@@ -1,3 +1,5 @@
+import { chatNameSchema } from '@taucad/project-core/stored-chat-id';
+import { storedProjectIdSchema } from '@taucad/project-core/stored-project-id';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render as renderBare, screen, waitFor } from '@testing-library/react';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
@@ -75,9 +77,9 @@ function createMockTreeService(entries: FileEntry[] = []): FileTreeService {
 
 function createChats(items: Array<{ id: string; name: string }>): Chat[] {
   return items.map((c) => ({
-    id: c.id,
+    id: chatNameSchema.parse(c.id),
     name: c.name,
-    resourceId: 'r1',
+    resourceId: storedProjectIdSchema.parse('r1'),
     messages: [],
     createdAt: 0,
     updatedAt: 0,

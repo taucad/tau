@@ -16,6 +16,7 @@ import type {
   HostCommand,
   ReadAnswer,
   ReadRequest,
+  StoredRunId,
 } from '@taucad/agent-host/wire';
 import { randomUuid } from '@taucad/utils/id';
 import { Topic } from '@taucad/events';
@@ -548,13 +549,13 @@ type Incarnation = {
 type ProjectRegistration = { options: AgentHostClientOptions; clients: number };
 
 /** When the page showed a live run's model text, on the page's clock (T10). @public */
-export type BrowserRunPresentation = Readonly<{ projectId: string; chatId: ChatId; runId: string; at: number }>;
+export type BrowserRunPresentation = Readonly<{ projectId: string; chatId: ChatId; runId: StoredRunId; at: number }>;
 
 /** The account's rating of one run, on the page's clock (T12). @public */
 export type BrowserRunRating = Readonly<{
   projectId: string;
   chatId: ChatId;
-  runId: string;
+  runId: StoredRunId;
   value: 'positive' | 'negative';
   at: number;
 }>;

@@ -1,4 +1,6 @@
 import type Stripe from 'stripe';
+import type { StripeCustomerId } from '@taucad/billing/stripe-ids';
+import type { Recorded } from '@taucad/billing/recorded-billing-id';
 
 /** The customer's default saved card — the one thing both the top-up charge path and the display projection resolve. */
 export type DefaultCard = {
@@ -19,7 +21,10 @@ export type DefaultCard = {
  * @param customerId - The Stripe customer id
  * @returns The default card's `{ id, brand, last4 }`, or `undefined`
  */
-export const resolveDefaultCard = async (stripe: Stripe, customerId: string): Promise<DefaultCard | undefined> => {
+export const resolveDefaultCard = async (
+  stripe: Stripe,
+  customerId: Recorded<StripeCustomerId>,
+): Promise<DefaultCard | undefined> => {
   try {
     const customer = await stripe.customers.retrieve(customerId, {
       expand: ['invoice_settings.default_payment_method'],

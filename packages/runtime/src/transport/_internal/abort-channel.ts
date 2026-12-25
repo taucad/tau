@@ -18,6 +18,7 @@ import {
 } from '#framework/document-abort-state.js';
 import { cancelInterruptEpoch } from '#framework/interrupt-handoff.js';
 import type { InterruptHandoff } from '#framework/interrupt-handoff.js';
+import type { RuntimeEvaluationId } from '#types/runtime-ids.js';
 
 /**
  * Abort only the native document operation whose generation is still current. With the worker's interrupt hand-off,
@@ -33,7 +34,7 @@ import type { InterruptHandoff } from '#framework/interrupt-handoff.js';
 // oxlint-disable-next-line max-params -- the shared buffer and exact operation token, generation and reason form one CAS.
 export const signalDocumentAbort = (
   signalBuffer: SharedArrayBuffer | undefined,
-  evaluationId: string,
+  evaluationId: RuntimeEvaluationId,
   expectedGeneration: number | undefined,
   reason: (typeof abortReason)['superseded' | 'timeout'],
   interrupt?: InterruptHandoff,

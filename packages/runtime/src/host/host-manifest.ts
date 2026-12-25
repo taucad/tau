@@ -1,6 +1,8 @@
 import { cloneBoundedJson } from '@taucad/parameters/json';
 import { machineChannelProtocolVersion } from '#machines/machine-channel.js';
 import { protocolVersion } from '#types/protocol-header.types.js';
+import type { HostInstanceId } from '#host/host-ids.js';
+import { hostInstanceIdSchema } from '#host/host-ids.js';
 
 const manifestLimits = {
   code: 'HOST_MANIFEST',
@@ -38,7 +40,7 @@ export type HostCapabilityDescriptor = Readonly<{
 /** Bounded, re-serializable manifest-v2 wire value. @public */
 export type HostManifestV2 = Readonly<{
   v: 2;
-  hostId: string;
+  hostId: HostInstanceId;
   capabilities: ReadonlyArray<HostCapabilityDescriptor | Readonly<Record<string, unknown>>>;
 }>;
 
@@ -165,7 +167,11 @@ export const parseHostManifest = (input: unknown): AdmittedHostManifestV2 => {
     wireCapabilities.push(known);
   }
   return Object.freeze({
-    manifest: Object.freeze({ v: 2, hostId, capabilities: Object.freeze(wireCapabilities) }),
+    manifest: Object.freeze({
+      v: 2,
+      hostId: hostInstanceIdSchema.parse(hostId),
+      capabilities: Object.freeze(wireCapabilities),
+    }),
     knownCapabilities: Object.freeze(capabilities),
     unknownCapabilities: Object.freeze(unknownCapabilities),
   });

@@ -20,6 +20,8 @@ import { DirectModelInvocationService } from '@taucad/api-llm-gateway';
 import { StorageAccountingScheduler } from '@taucad/api-object-storage/accounting/scheduler';
 import { StorageSeeder } from '@taucad/api-object-storage/seed';
 import { testUserId } from '@taucad/types/testing/user-id.fixture';
+import { exampleId } from '@taucad/ids/testing';
+import { paymentRequestIdSchema } from '@taucad/billing/billing-ids';
 
 /**
  * Whole-graph DI guard. `compile()` instantiates every module, provider and
@@ -94,7 +96,7 @@ describe('AppModule', () => {
     expect(moduleRef.get<AuthRouteExtension[]>(authRouteExtensionsToken)).toHaveLength(2);
     await expect(
       payments.prepareTopup(testUserId('user'), {
-        requestId: 'request',
+        requestId: exampleId(paymentRequestIdSchema, 'request'),
         returnPath: '/',
         amountMinor: '500',
         method: 'checkout',

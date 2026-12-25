@@ -13,6 +13,8 @@
  *   directories this authority's own writes marked. A commit and a delete install their own result, as the filesystem
  *   cost test measures; a change made behind the authority's back reaches no pass.
  */
+import { operationIdSchema } from '@taucad/project-core/operation-id';
+import type { OperationId } from '@taucad/project-core/operation-id';
 import { Topic } from '@taucad/events';
 import type { Chat } from '@taucad/chat';
 import type {
@@ -30,6 +32,8 @@ import type {
 import { parseProjectManifestBytes, projectToManifest, serializeProjectManifest } from '@taucad/types';
 import type { ProjectManifest } from '@taucad/types';
 import { knownWorkingCopy } from '@taucad/files-ui/filesystem/working-copy-row';
+import { chatNameSchema } from '@taucad/project-core/stored-chat-id';
+import { storedProjectIdSchema } from '@taucad/project-core/stored-project-id';
 import { migratedWorkingCopyId, projectIdSchema, workingCopyIdSchema } from '@taucad/project-core/project-id';
 import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
 import { workspaceIdSchema } from '@taucad/project-core/workspace-id';
@@ -49,12 +53,7 @@ import type {
   ProjectLibraryState,
   ProjectListItem,
 } from '#types/project-library.types.js';
-import { operationIdSchema } from '#types/pending-project-operation.types.js';
-import type {
-  OperationId,
-  PendingProjectOperation,
-  PendingProjectStorage,
-} from '#types/pending-project-operation.types.js';
+import type { PendingProjectOperation, PendingProjectStorage } from '#types/pending-project-operation.types.js';
 import type { ChatStorage } from '#types/chat-storage.types.js';
 
 /* ------------------------------------------------------------------------------------------------------------------ */
@@ -854,7 +853,7 @@ export const createLibraryProfile = (shape: LibraryProfileShape = operatorLibrar
    * project its copy holds: the one a create named, else the copy's own key, which a migrated row's project id is.
    */
   const chats = new Map<string, Chat>();
-  const copyProjects = new Map<string, string>();
+  const copyProjects = new Map<string, ProjectId>();
   const chatOf = (workingCopyId: WorkingCopyId, id = `chat_${workingCopyId}`): Chat => {
     const key = `${workingCopyId}/${id}`;
     const existing = chats.get(key);
@@ -862,7 +861,14 @@ export const createLibraryProfile = (shape: LibraryProfileShape = operatorLibrar
       return existing;
     }
     const resourceId = copyProjects.get(workingCopyId) ?? workingCopyId;
-    const chat: Chat = { id, resourceId, name: 'Chat', messages: [], createdAt: 0, updatedAt: 0 };
+    const chat: Chat = {
+      id: chatNameSchema.parse(id),
+      resourceId: storedProjectIdSchema.parse(resourceId),
+      name: 'Chat',
+      messages: [],
+      createdAt: 0,
+      updatedAt: 0,
+    };
     chats.set(key, chat);
     return chat;
   };

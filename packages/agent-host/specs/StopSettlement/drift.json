@@ -2,12 +2,12 @@
   "alphabet": [],
   "sources": {
     "src/harness/session.ts#pendingAttemptWaits": "ee80ddcf01eee2bba2b1c3dbc3ec1b048ee261e26f957fa1327a7fe95a1a33e6",
-    "src/harness/session.ts#prepareInvocation": "f62aad0d36b8bcca8910e38fcb980f44b68c6efa99df194c8b20ee07e1d32d5b",
+    "src/harness/session.ts#prepareInvocation": "96594e255990d35fe7fae7eaedb3489630ef38dacc4ab004665444f5156ca524",
     "src/harness/session.ts#settledInvocation": "a29e58e4dd0aab45118424c8592987a6a257a15e167f53f02de68d3cb70449b2",
     "src/host/tau-agent-host.ts#resolveInvocations": "cf038b009d024662976b0c438ac57de59ff42883ea9b5a7e5f1cc6ba1006751f"
   },
   "specs": {
-    "StopSettlement.tla": "9c34da655eb8898925b4e3c3bd4587da814ab8a01c3694a193b5bb14eb0e154d"
+    "StopSettlement.tla": "e3466b741b5d90c0d29b0317cb689a99f83f8e8239f78b50ad75f329d687d698"
   },
   "tables": {}
 }

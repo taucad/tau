@@ -25,7 +25,7 @@ import type { FirstPartyToolDefinition } from '#registry/first-party-tool.js';
  * @public
  */
 export type ShellRunRequest = Pick<HostToolInvocation, 'toolCallId' | 'signal' | 'approve'> &
-  Readonly<{ runId: string; input: ShellInput }>;
+  Readonly<{ runId: NonNullable<HostToolInvocation['runId']>; input: ShellInput }>;
 
 /**
  * The narrow, browser-safe client the registry needs (D2): the host's probed shell. `@taucad/host`'s shell service

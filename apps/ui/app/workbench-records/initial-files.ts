@@ -1,5 +1,4 @@
-import { workbenchPaths, workbenchRecords } from '@taucad/workbench';
-import { mintViewRecordId } from '#workbench-records/converters.js';
+import { generateWorkbenchViewId, workbenchPaths, workbenchRecords } from '@taucad/workbench';
 
 type CreationFile = { content: Uint8Array<ArrayBuffer>; mode?: '100644' | '100755' };
 
@@ -11,7 +10,7 @@ export function seedInitialWorkbenchFiles<T extends CreationFile>(
   if (files[workbenchPaths.layout]) {
     return files;
   }
-  const viewId = mintViewRecordId();
+  const viewId = generateWorkbenchViewId();
   const view = workbenchRecords.view.schema.parse({ version: 1, entryPath: mainEntryPath ?? null });
   const layout = workbenchRecords.layout.schema.parse({
     version: 1,

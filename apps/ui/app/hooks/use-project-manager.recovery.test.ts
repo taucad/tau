@@ -50,7 +50,7 @@ import { testWorkspaceId } from '@taucad/files-ui/testing/workspace-id.fixture';
 /* Discovery brands a project id where it reads the identity record (project identity W2); the fixtures do too. */
 const fakeProjectId = projectIdSchema.parse('proj_aaaaaaaaaaaaaaaaaaaaa');
 const fakeProject: Project = createProjectFixture({
-  id: fakeProjectId,
+  id: migratedWorkingCopyId(fakeProjectId),
   name: 'Test Project',
   description: '',
   tags: [],

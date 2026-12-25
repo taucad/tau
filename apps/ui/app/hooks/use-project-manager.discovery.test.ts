@@ -36,7 +36,7 @@ import type {
 } from '@taucad/files-ui/filesystem/handle-store';
 import { rememberWorkingCopies } from '@taucad/files-ui/filesystem/working-copy-row';
 import type { WorkingCopyRow } from '@taucad/files-ui/filesystem/working-copy-row';
-import { generateWorkingCopyId } from '@taucad/project-core/project-id';
+import { generateWorkingCopyId, migratedWorkingCopyId } from '@taucad/project-core/project-id';
 import type { PendingProjectOperation } from '@taucad/project-library/types/pending-project-operation.types';
 import type { ProjectLibraryState } from '@taucad/project-library/types/project-library.types';
 import type { ProjectListing } from '@taucad/project-library/runtime/project-library-storage';
@@ -44,7 +44,7 @@ import type { ProjectListing } from '@taucad/project-library/runtime/project-lib
 /* Discovery brands a project id where it reads the identity record (project identity W2); the fixtures do too. */
 const fakeProjectId = projectIdSchema.parse('proj_aaaaaaaaaaaaaaaaaaaaa');
 const fakeProject: Project = createProjectFixture({
-  id: fakeProjectId,
+  id: migratedWorkingCopyId(fakeProjectId),
   name: 'Test Project',
   description: '',
   tags: [],

@@ -14,7 +14,7 @@ import {
   startLiveGateway,
 } from '#testing/live/live-gateway.harness.js';
 import type { LiveGateway } from '#testing/live/live-gateway.harness.js';
-import { chatIdSchema, messageIdSchema } from '@taucad/agent-host/wire';
+import { chatIdSchema, messageIdSchema, storedRunIdSchema } from '@taucad/agent-host/wire';
 
 const modelId = 'google-gemini-4-hydrogen';
 
@@ -56,7 +56,7 @@ describe.skipIf(!hasLiveCredential(modelId))(
         const session = await createLiveSession({
           gateway,
           chatId: chatIdSchema.parse(nonce),
-          runId: `${nonce}-run-1`,
+          runId: storedRunIdSchema.parse(`${nonce}-run-1`),
           leaderEpoch: `${nonce}-epoch-1`,
           systemPrompt: 'Answer in one short sentence. Do not call a tool.',
           model: liveSessionModel(modelId),

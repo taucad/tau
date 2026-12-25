@@ -11,6 +11,12 @@ import type { MiddlewarePlugin } from '#plugins/plugin-types.js';
 import type { MaterializedRender } from '#framework/render-artifact.js';
 /* oxlint-disable no-restricted-imports, import/extensions -- Runtime-private white-box fixture. */
 import { createMockFileSystem, createGeometryFile } from '../../test/support/kernel-worker.fixture.js';
+import {
+  runtimeDocumentIdSchema,
+  runtimeOperationIdSchema,
+  runtimeRequestIdSchema,
+  runtimeSubscriptionIdSchema,
+} from '#types/runtime-ids.js';
 /* oxlint-enable no-restricted-imports, import/extensions */
 const workers: KernelRuntimeWorker[] = [];
 afterEach(async () => {
@@ -121,20 +127,20 @@ const createHarness = async (
   const evaluate = async () => {
     const events: Array<Parameters<NonNullable<KernelRuntimeWorker['onEvaluated']>>[0]> = [];
     worker.onEvaluated = (event) => {
-      if (event.documentId === 'live') {
+      if (event.documentId === runtimeDocumentIdSchema.parse('live')) {
         events.push(event);
       }
     };
     if (intent === 0) {
       worker.handleOpenDocument({
-        documentId: 'live',
+        documentId: runtimeDocumentIdSchema.parse('live'),
         intent: intent++,
         file: createGeometryFile('main.ts'),
         parameters: {},
         watch: false,
       });
     } else {
-      worker.handleUpdateDocument({ documentId: 'live', intent: intent++ });
+      worker.handleUpdateDocument({ documentId: runtimeDocumentIdSchema.parse('live'), intent: intent++ });
     }
     await vi.waitFor(() => {
       expect(events).toHaveLength(1);
@@ -143,16 +149,16 @@ const createHarness = async (
   };
   const render = async () => {
     const events: Array<Parameters<NonNullable<KernelRuntimeWorker['onRendered']>>[0]> = [];
-    const subscriptionId = `view-${intent}`;
+    const subscriptionId = runtimeSubscriptionIdSchema.parse(`view-${intent}`);
     worker.onRendered = (event) => {
       if (event.subscriptionId === subscriptionId) {
         events.push(event);
       }
     };
     worker.handleOpenView({
-      documentId: 'live',
+      documentId: runtimeDocumentIdSchema.parse('live'),
       subscriptionId,
-      requestId: `request-${intent}`,
+      requestId: runtimeRequestIdSchema.parse(`request-${intent}`),
       view: 'model',
     });
     await vi.waitFor(() => {
@@ -161,7 +167,7 @@ const createHarness = async (
     return events[0]!;
   };
   const freshExport = async () => {
-    const documentId = randomUUID();
+    const documentId = runtimeDocumentIdSchema.parse(randomUUID());
     worker.handleOpenDocument({
       documentId,
       intent: 0,
@@ -170,7 +176,11 @@ const createHarness = async (
       watch: false,
     });
     try {
-      return await worker.exportDocument({ documentId, operationId: randomUUID(), target: 'text' });
+      return await worker.exportDocument({
+        documentId,
+        operationId: runtimeOperationIdSchema.parse(randomUUID()),
+        target: 'text',
+      });
     } finally {
       worker.handleCloseDocument({ documentId });
     }
@@ -204,12 +214,24 @@ describe('document results name the source revision they evaluated (R4)', () => 
       { measured: true },
     );
     const pinned = await evaluate();
-    const first = await worker.exportDocument({ documentId: 'live', operationId: 'first', target: 'text' });
+    const first = await worker.exportDocument({
+      documentId: runtimeDocumentIdSchema.parse('live'),
+      operationId: runtimeOperationIdSchema.parse('first'),
+      target: 'text',
+    });
     files.set('main.ts', 'rewritten');
     files.set('geometry.flag', 'g2');
-    const second = await worker.exportDocument({ documentId: 'live', operationId: 'second', target: 'text' });
+    const second = await worker.exportDocument({
+      documentId: runtimeDocumentIdSchema.parse('live'),
+      operationId: runtimeOperationIdSchema.parse('second'),
+      target: 'text',
+    });
     files.set('export.flag', 'e2');
-    const third = await worker.exportDocument({ documentId: 'live', operationId: 'third', target: 'text' });
+    const third = await worker.exportDocument({
+      documentId: runtimeDocumentIdSchema.parse('live'),
+      operationId: runtimeOperationIdSchema.parse('third'),
+      target: 'text',
+    });
     for (const [result, expected] of [
       [first, 'g1:e1'],
       [second, 'g1:e1'],
@@ -255,7 +277,11 @@ describe('document results name the source revision they evaluated (R4)', () => 
       }
       handles.restoreFails = scenario === 'restore-failed';
       files.set('main.ts', 'rewritten');
-      const result = await worker.exportDocument({ documentId: 'live', operationId: scenario, target: 'text' });
+      const result = await worker.exportDocument({
+        documentId: runtimeDocumentIdSchema.parse('live'),
+        operationId: runtimeOperationIdSchema.parse(scenario),
+        target: 'text',
+      });
       if (scenario === 'restored') {
         expect(result.success, JSON.stringify(result.issues)).toBe(true);
         if (!result.success) {
@@ -290,8 +316,8 @@ describe('document results name the source revision they evaluated (R4)', () => 
     await evaluate();
     files.set('main.ts', 'rewritten');
     const result = await worker.exportDocument({
-      documentId: 'live',
-      operationId: 'incompatible',
+      documentId: runtimeDocumentIdSchema.parse('live'),
+      operationId: runtimeOperationIdSchema.parse('incompatible'),
       target: 'text',
       options: { quality: 2 },
     });
@@ -303,9 +329,17 @@ describe('document results name the source revision they evaluated (R4)', () => 
   it('keeps a live document export pinned after its source file changes', async () => {
     const { worker, files, counts, evaluate, freshExport } = await createHarness({ 'main.ts': 'first' });
     const committed = await evaluate();
-    const first = await worker.exportDocument({ documentId: 'live', operationId: 'first', target: 'text' });
+    const first = await worker.exportDocument({
+      documentId: runtimeDocumentIdSchema.parse('live'),
+      operationId: runtimeOperationIdSchema.parse('first'),
+      target: 'text',
+    });
     files.set('main.ts', 'second');
-    const second = await worker.exportDocument({ documentId: 'live', operationId: 'second', target: 'text' });
+    const second = await worker.exportDocument({
+      documentId: runtimeDocumentIdSchema.parse('live'),
+      operationId: runtimeOperationIdSchema.parse('second'),
+      target: 'text',
+    });
     expect(first.success).toBe(true);
     expect(second.success).toBe(true);
     if (!first.success || !second.success) {
@@ -332,7 +366,11 @@ describe('document results name the source revision they evaluated (R4)', () => 
     artifact.liveNativeHandleSlot = undefined;
     files.set('main.ts', 'second');
 
-    const result = await worker.exportDocument({ documentId: 'live', operationId: 'restored', target: 'text' });
+    const result = await worker.exportDocument({
+      documentId: runtimeDocumentIdSchema.parse('live'),
+      operationId: runtimeOperationIdSchema.parse('restored'),
+      target: 'text',
+    });
     expect(result.success).toBe(true);
     if (!result.success) {
       throw new Error('Expected export from the committed serialized handle');
@@ -351,7 +389,11 @@ describe('document results name the source revision they evaluated (R4)', () => 
     artifact.serializedNativeHandleSlot = undefined;
     files.set('main.ts', 'second');
 
-    const result = await worker.exportDocument({ documentId: 'live', operationId: 'missing-handle', target: 'text' });
+    const result = await worker.exportDocument({
+      documentId: runtimeDocumentIdSchema.parse('live'),
+      operationId: runtimeOperationIdSchema.parse('missing-handle'),
+      target: 'text',
+    });
     expect(result).toMatchObject({ success: false, issues: [{ code: 'SOURCE_SNAPSHOT_CHANGED' }] });
     expect(counts.evaluations).toBe(1);
   });
@@ -362,8 +404,8 @@ describe('document results name the source revision they evaluated (R4)', () => 
     files.set('main.ts', 'second');
 
     const result = await worker.exportDocument({
-      documentId: 'live',
-      operationId: 'changed-construction',
+      documentId: runtimeDocumentIdSchema.parse('live'),
+      operationId: runtimeOperationIdSchema.parse('changed-construction'),
       target: 'text',
       options: { size: 2 },
     });
@@ -614,10 +656,18 @@ describe('document results name the source revision they evaluated (R4)', () => 
     });
     const { worker, files, evaluate } = await createHarness({ 'main.ts': 'same', [path]: exportValue }, [middleware()]);
     const pinned = await evaluate();
-    const first = await worker.exportDocument({ documentId: 'live', operationId: 'first', target: 'text' });
+    const first = await worker.exportDocument({
+      documentId: runtimeDocumentIdSchema.parse('live'),
+      operationId: runtimeOperationIdSchema.parse('first'),
+      target: 'text',
+    });
     files.set(path, 'second');
     exportValue = 'second';
-    const second = await worker.exportDocument({ documentId: 'live', operationId: 'second', target: 'text' });
+    const second = await worker.exportDocument({
+      documentId: runtimeDocumentIdSchema.parse('live'),
+      operationId: runtimeOperationIdSchema.parse('second'),
+      target: 'text',
+    });
     expect(first.success).toBe(true);
     expect(second.success).toBe(true);
     if (!first.success || !second.success) {
@@ -647,10 +697,18 @@ describe('document results name the source revision they evaluated (R4)', () => 
     });
     const { worker, files, evaluate } = await createHarness({ 'main.ts': 'same' }, [middleware()]);
     await evaluate();
-    const first = await worker.exportDocument({ documentId: 'live', operationId: 'missing', target: 'text' });
+    const first = await worker.exportDocument({
+      documentId: runtimeDocumentIdSchema.parse('live'),
+      operationId: runtimeOperationIdSchema.parse('missing'),
+      target: 'text',
+    });
     files.set(path, 'present');
     exportValue = 'present';
-    const second = await worker.exportDocument({ documentId: 'live', operationId: 'present', target: 'text' });
+    const second = await worker.exportDocument({
+      documentId: runtimeDocumentIdSchema.parse('live'),
+      operationId: runtimeOperationIdSchema.parse('present'),
+      target: 'text',
+    });
     expect(first.success).toBe(true);
     expect(second.success).toBe(true);
     if (!first.success || !second.success) {

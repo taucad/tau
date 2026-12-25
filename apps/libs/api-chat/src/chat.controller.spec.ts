@@ -10,6 +10,10 @@ import type { ChatService } from '#chat.service.js';
 import { ChatMessagesValidationPipe } from '#chat.dto.js';
 import { generateProjectId } from '@taucad/project-core/project-id';
 import { testUserId } from '@taucad/types/testing/user-id.fixture';
+import { creditOperationIdSchema } from '@taucad/project-core/credit-operation-id';
+import { revisionIdSchema } from '@taucad/project-core/revision-id';
+import { chatIdSchema } from '@taucad/project-core/chat-id';
+import { checkoutIdSchema } from '@taucad/project-core/checkout-id';
 
 /** Nest's own `METHOD_METADATA` key: `@nestjs/common/constants` is not an exported subpath of the installed package. */
 const methodMetadataKey = 'method';
@@ -17,7 +21,7 @@ const methodMetadataKey = 'method';
 const projectId = generateProjectId();
 
 const generatorBody = (profile: 'project_name' | 'commit_name'): ChatTurnRequest => ({
-  id: 'chat_1',
+  id: chatIdSchema.parse('chat_1'),
   projectId,
   admission: { version: 1, idempotencyKey: chatAdmissionKeySchema.parse('request_chat_1_00000000') },
   messages: [{ id: 'msg_1', role: 'user', parts: [{ type: 'text', text: 'hello' }] }],
@@ -25,9 +29,13 @@ const generatorBody = (profile: 'project_name' | 'commit_name'): ChatTurnRequest
 });
 
 const cadBody = (): ChatTurnRequest => ({
-  id: 'chat_1',
+  id: chatIdSchema.parse('chat_1'),
   projectId,
-  execution: { hostId: agentHostIdSchema.parse('host_1'), workspaceId: 'workspace_1', baseRevisionId: 'rev_1' },
+  execution: {
+    hostId: agentHostIdSchema.parse('host_1'),
+    workspaceId: checkoutIdSchema.parse('workspace_1'),
+    baseRevisionId: revisionIdSchema.parse('rev_1'),
+  },
   admission: { version: 1, idempotencyKey: chatAdmissionKeySchema.parse('request_chat_1_00000000') },
   messages: [{ id: 'msg_1', role: 'user', parts: [{ type: 'text', text: 'hello' }] }],
   agent: {
@@ -59,7 +67,7 @@ const fastifyRequest = (): FastifyRequest => {
 const streamResult = () =>
   ({
     state: 'streaming',
-    operationId: 'operation',
+    operationId: creditOperationIdSchema.parse('operation'),
     response: new Response(
       new ReadableStream({
         start(controller) {

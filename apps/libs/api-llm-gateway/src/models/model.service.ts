@@ -7,6 +7,8 @@ import { filterProviderFacingToolNamesByModelSupport } from '@taucad/chat/schema
 import type { Model, ModelFamily, ModelProviderKind, ModelSupport, ProviderId } from '@taucad/chat/model-catalog';
 import type { ChatUsageCost, ChatUsageTokens } from '#chat.schema.js';
 import type { Environment } from '@taucad/api-core';
+import type { ModelRouteId } from '@taucad/project-core/model-route-id';
+import { isOneOf } from '@taucad/utils/one-of';
 import { ProviderService } from '#providers/provider.service.js';
 import {
   assertSingleDefaultModel,
@@ -15,10 +17,11 @@ import {
   modelListEntryToModel,
 } from '#models/model.constants.js';
 import {
-  isFundedGatewayProviderId,
+  fundedGatewayProviderIds,
   isGatewayProviderConfigured,
   isGatewayProviderId,
 } from '#providers/provider-gateway.js';
+import { modelRouteIdSchema } from '@taucad/project-core/model-route-id';
 
 export type CloudProviderId = Exclude<ProviderId, 'ollama'>;
 
@@ -47,7 +50,7 @@ export class ModelService implements OnModuleInit {
     const cloudEntries = catalogEntries.filter(
       (entry) =>
         isGatewayProviderId(entry.provider.id) &&
-        (!tauCloudEnabled || isFundedGatewayProviderId(entry.provider.id)) &&
+        (!tauCloudEnabled || isOneOf(fundedGatewayProviderIds, entry.provider.id)) &&
         isGatewayProviderConfigured(this.configService, entry.provider.id),
     );
     const cloudModels = cloudEntries.map((entry) => modelListEntryToModel(entry));
@@ -58,7 +61,7 @@ export class ModelService implements OnModuleInit {
     return [...listedCloud, ...ollamaModels];
   }
 
-  public getOtelProviderName(modelId: string): string | undefined {
+  public getOtelProviderName(modelId: ModelRouteId): string | undefined {
     const modelConfig = this.models.find((model) => model.id === modelId);
     if (!modelConfig) {
       return undefined;
@@ -66,7 +69,7 @@ export class ModelService implements OnModuleInit {
     return this.providerService.getProvider(modelConfig.provider.id).otelProviderName;
   }
 
-  public normalizeUsageTokens(modelId: string, usage: ChatUsageTokens): ChatUsageTokens {
+  public normalizeUsageTokens(modelId: ModelRouteId, usage: ChatUsageTokens): ChatUsageTokens {
     const modelConfig = this.models.find((model) => model.id === modelId);
     if (!modelConfig) {
       throw new Error(`Could not find model ${modelId}`);
@@ -88,27 +91,27 @@ export class ModelService implements OnModuleInit {
     };
   }
 
-  public getContextWindow(modelId: string): number | undefined {
+  public getContextWindow(modelId: ModelRouteId): number | undefined {
     const modelConfig = this.models.find((model) => model.id === modelId);
     return modelConfig?.details.contextWindow;
   }
 
-  public getProviderId(modelId: string): ProviderId | undefined {
+  public getProviderId(modelId: ModelRouteId): ProviderId | undefined {
     const modelConfig = this.models.find((model) => model.id === modelId);
     return modelConfig?.provider.id;
   }
 
-  public getProviderKind(modelId: string): ModelProviderKind | undefined {
+  public getProviderKind(modelId: ModelRouteId): ModelProviderKind | undefined {
     const modelConfig = this.models.find((model) => model.id === modelId);
     return modelConfig?.providerKind;
   }
 
-  public getKnowledgeCutoff(modelId: string): string | undefined {
+  public getKnowledgeCutoff(modelId: ModelRouteId): string | undefined {
     const modelConfig = this.models.find((model) => model.id === modelId);
     return modelConfig?.details.knowledgeCutoff;
   }
 
-  public getModelSupport(modelId: string): ModelSupport | undefined {
+  public getModelSupport(modelId: ModelRouteId): ModelSupport | undefined {
     const modelConfig = this.models.find((model) => model.id === modelId);
     return modelConfig?.support;
   }
@@ -117,7 +120,7 @@ export class ModelService implements OnModuleInit {
     modelId,
     toolNames,
   }: {
-    modelId: string;
+    modelId: ModelRouteId;
     toolNames: readonly ToolName[];
   }): ToolName[] {
     return filterProviderFacingToolNamesByModelSupport({
@@ -126,7 +129,7 @@ export class ModelService implements OnModuleInit {
     });
   }
 
-  public getModelCost(modelId: string, usage: ChatUsageTokens): ChatUsageCost {
+  public getModelCost(modelId: ModelRouteId, usage: ChatUsageTokens): ChatUsageCost {
     const modelConfig = this.models.find((model) => model.id === modelId);
     if (!modelConfig) {
       throw new Error(`Could not find model ${modelId}`);
@@ -163,7 +166,7 @@ export class ModelService implements OnModuleInit {
         ollamaModels.models.map(async (model) => {
           const fullModel = await ollama.show({ model: model.model });
           return {
-            id: model.name,
+            id: modelRouteIdSchema.parse(model.name),
             providerKind: 'local',
             name: model.name,
             slug: model.name,

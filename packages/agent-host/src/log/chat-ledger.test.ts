@@ -14,6 +14,7 @@ import { projectLogRow } from '#log/projection-facts.js';
 import { abandonedTurnOf } from '#log/event-types.js';
 import type { AgentLogEvent } from '#log/event-types.js';
 import { testChatId, testMessageId, testTurnId } from '#test/wire-ids.fixture.js';
+import { storedRunIdSchema, storedCheckoutIdSchema } from '#wire/stored-ids.js';
 
 /** Rows of one term, `e01` with epoch 1, numbered from 0 in order. */
 const term = (bodies: ReadonlyArray<Record<string, unknown>>, leaderEpoch = 'e01', epoch = 1): AgentLogEvent[] =>
@@ -70,14 +71,14 @@ describe('turn change proof', () => {
       ledger,
       leaderEpoch: 'e01',
       recordedAt: 'now',
-      runId: 'run-1',
+      runId: storedRunIdSchema.parse('run-1'),
       bodies: [
         {
           type: 'turn.changed',
           turnId: testTurnId('turn-1'),
           chatId: testChatId('chat-1'),
           attempt: 1,
-          checkoutId: 'live',
+          checkoutId: storedCheckoutIdSchema.parse('live'),
         },
       ],
     });
@@ -361,7 +362,7 @@ describe('foldChatLedger', () => {
     const reopen = stampRows({
       ledger: fatal,
       leaderEpoch: 'e02',
-      runId: 'run-1',
+      runId: storedRunIdSchema.parse('run-1'),
       recordedAt: '2026-09-26T00:00:01.000Z',
       bodies: [{ type: 'run.lifecycle', state: 'running' }],
     });
@@ -369,7 +370,7 @@ describe('foldChatLedger', () => {
     const second = stampRows({
       ledger: fatal,
       leaderEpoch: 'e02',
-      runId: 'run-1',
+      runId: storedRunIdSchema.parse('run-1'),
       recordedAt: '2026-09-26T00:00:01.000Z',
       bodies: [settled('second') as LogRowBody],
     });
@@ -393,10 +394,10 @@ describe('foldChatLedger', () => {
     const running = foldChatLedger(emptyChatLedger, term([life('admitted'), committed, life('running')]));
     const ended = foldChatLedger(emptyChatLedger, term([life('admitted'), committed, life('completed')]));
 
-    expect(replayedStartOutcome(admitted, 'run-1')).toBe('recover');
-    expect(replayedStartOutcome(running, 'run-1')).toBe('resume');
-    expect(replayedStartOutcome(ended, 'run-1')).toBe('settled');
-    expect(replayedStartOutcome(ended, 'run-2')).toBe('admit');
+    expect(replayedStartOutcome(admitted, storedRunIdSchema.parse('run-1'))).toBe('recover');
+    expect(replayedStartOutcome(running, storedRunIdSchema.parse('run-1'))).toBe('resume');
+    expect(replayedStartOutcome(ended, storedRunIdSchema.parse('run-1'))).toBe('settled');
+    expect(replayedStartOutcome(ended, storedRunIdSchema.parse('run-2'))).toBe('admit');
   });
 
   // CL-A20

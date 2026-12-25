@@ -21,6 +21,8 @@ Import `getIsolationStatus` from `@taucad/runtime/cross-origin-isolation` to che
 
 `relayElectronPorts` installs the preload bridge. `awaitElectronRelayedPort` waits for the renderer's matching request and transferred port. `electronUtilityMainClient` accepts `ElectronUtilityMainClientOptions` for a main-brokered port used by another utility; `electronUtilityMainTransport` wraps that client as a transport plugin. The `/utility` export `serveElectronFileSystemBridgePort` and the `/filesystem` export `createFileSystemBridgePort` connect a host-minted rooted filesystem capability over an admitted port. A port alone is not a filesystem path grant.
 
+The bridge ids are `ElectronRuntimeHostId` and `ElectronRuntimeRequestId`; parse them with `electronRuntimeHostIdSchema` and `electronRuntimeRequestIdSchema`.
+
 ## Related
 
 - [Transport API](./transport)

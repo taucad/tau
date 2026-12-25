@@ -27,6 +27,8 @@ import type {
   TerminalSessionRequest,
 } from '@taucad/shell-service';
 import { terminalClientFrameSchema, terminalLimits } from '@taucad/types/desktop-terminal';
+import { terminalAccessRequestIdSchema, terminalSessionIdSchema } from '@taucad/types/desktop-ids';
+import type { TerminalAccessRequestId } from '@taucad/types/desktop-ids';
 import type {
   TerminalAccess,
   TerminalClientFrame,
@@ -241,7 +243,7 @@ export const createTerminalConcern = (options: TerminalConcernOptions): Terminal
     let sent = 0;
     let acknowledged = 0;
     let acknowledgement: PromiseWithResolvers<void> | undefined;
-    let pendingAccess: { id: string; access: TerminalAccess; accessExpires: number } | undefined;
+    let pendingAccess: { id: TerminalAccessRequestId; access: TerminalAccess; accessExpires: number } | undefined;
     let opening = false;
     /** Set while a start waits for its project's first admission (see `awaitAdmission`). */
     let awaitingAdmission = false;
@@ -486,7 +488,7 @@ export const createTerminalConcern = (options: TerminalConcernOptions): Terminal
       post({
         type: 'opened',
         session: {
-          id: outcome.session.id,
+          id: terminalSessionIdSchema.parse(outcome.session.id),
           projectLabel: basename(projectRoot),
           access: {
             read: [...outcome.session.access.read],
@@ -580,7 +582,11 @@ export const createTerminalConcern = (options: TerminalConcernOptions): Terminal
           }
           /* One outstanding request per session; a newer one replaces it, and the older id stops answering. */
           const accessExpires = now() + accessRequestMilliseconds;
-          pendingAccess = { id: randomUUID(), access: frame.access, accessExpires };
+          pendingAccess = {
+            id: terminalAccessRequestIdSchema.parse(randomUUID()),
+            access: frame.access,
+            accessExpires,
+          };
           post({
             type: 'access-requested',
             requestId: pendingAccess.id,

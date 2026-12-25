@@ -5,8 +5,8 @@
 
 import { idPrefix } from '@taucad/ids';
 import { examplePrefixedId } from '@taucad/ids/testing';
-import { operationIdSchema } from '#types/pending-project-operation.types.js';
-import type { OperationId } from '#types/pending-project-operation.types.js';
+import { operationIdSchema } from '@taucad/project-core/operation-id';
+import type { OperationId } from '@taucad/project-core/operation-id';
 
 /**
  * An operation id named by `seed`.

@@ -30,6 +30,20 @@ import {
 } from '#billing-payments.recovery.js';
 import { testUserId } from '@taucad/types/testing/user-id.fixture';
 import type { UserId } from '@taucad/types/user-id';
+import { exampleId } from '@taucad/ids/testing';
+import {
+  stripeAccountIdSchema,
+  stripeCustomerIdSchema,
+  stripePriceIdSchema,
+  stripeProductIdSchema,
+} from '@taucad/billing/stripe-ids';
+import { customerBindingIdSchema, providerLegIdSchema } from '@taucad/billing/ledger-ids';
+import {
+  billingSubjectIdSchema,
+  paymentActionIdSchema,
+  paymentRequestIdSchema,
+  reloadConsentIdSchema,
+} from '@taucad/billing/billing-ids';
 
 const address = {
   city: 'Wellington',
@@ -43,9 +57,9 @@ const address = {
 describe('billing reload source qualification', () => {
   it('binds an owned Customer billing location to a stable revision', () => {
     const location = qualifyReloadCustomerLocation({
-      accountId: 'account_reload',
-      customerBindingId: 'binding_reload',
-      customerId: 'cus_reload',
+      accountId: exampleId(billingSubjectIdSchema, 'account_reload'),
+      customerBindingId: exampleId(customerBindingIdSchema, 'binding_reload'),
+      customerId: exampleId(stripeCustomerIdSchema, 'cus_reload'),
       livemode: false,
       customer: {
         id: 'cus_reload',
@@ -98,11 +112,11 @@ describe('billing reload source qualification', () => {
 
     expect(
       qualifyReloadSetup({
-        consentId: 'consent_reload',
+        consentId: exampleId(reloadConsentIdSchema, 'consent_reload'),
         consentVersion: 1,
-        customerId: 'cus_reload',
+        customerId: exampleId(stripeCustomerIdSchema, 'cus_reload'),
         livemode: false,
-        providerLegId: 'leg_setup',
+        providerLegId: exampleId(providerLegIdSchema, 'leg_setup'),
         source,
       }),
     ).toEqual({
@@ -114,11 +128,11 @@ describe('billing reload source qualification', () => {
     });
     expect(
       qualifyReloadSetup({
-        consentId: 'consent_reload',
+        consentId: exampleId(reloadConsentIdSchema, 'consent_reload'),
         consentVersion: 1,
-        customerId: 'cus_reload',
+        customerId: exampleId(stripeCustomerIdSchema, 'cus_reload'),
         livemode: false,
-        providerLegId: 'foreign_leg',
+        providerLegId: exampleId(providerLegIdSchema, 'foreign_leg'),
         source,
       }),
     ).toEqual({ status: 'unsupported', reason: 'setup_source_mismatch' });
@@ -150,10 +164,10 @@ describe('billing reload source qualification', () => {
       tax_behavior: 'exclusive',
     } as Stripe.Tax.CalculationLineItem;
     const qualified = qualifyReloadTaxCalculation({
-      customerId: 'cus_reload',
+      customerId: exampleId(stripeCustomerIdSchema, 'cus_reload'),
       livemode: false,
       principalMinor: 2500,
-      productId: 'prod_reload',
+      productId: exampleId(stripeProductIdSchema, 'prod_reload'),
       reference: 'reload:consent_reload:1',
       location,
       observedAt: new Date('2030-01-01T00:00:00Z'),
@@ -163,10 +177,10 @@ describe('billing reload source qualification', () => {
     expect(qualified).toMatchObject({ status: 'qualified', taxMinor: 375, grossMinor: 2875 });
     expect(
       qualifyReloadTaxCalculation({
-        customerId: 'cus_reload',
+        customerId: exampleId(stripeCustomerIdSchema, 'cus_reload'),
         livemode: false,
         principalMinor: 2500,
-        productId: 'prod_reload',
+        productId: exampleId(stripeProductIdSchema, 'prod_reload'),
         reference: 'reload:consent_reload:1',
         location,
         observedAt: new Date('2030-01-01T00:00:00Z'),
@@ -479,7 +493,7 @@ describe('billing reload native service foundation', { concurrent: false }, () =
     ledger = new CreditLedgerService({ database: runtimeDatabase }, policy);
     const cash = new BillingCashService({ database: runtimeDatabase }, stripe, ledger, {
       environment: 'development',
-      stripeAccountId,
+      stripeAccountId: exampleId(stripeAccountIdSchema, stripeAccountId),
       livemode: false,
     });
     payments = new BillingPaymentsService(
@@ -488,11 +502,15 @@ describe('billing reload native service foundation', { concurrent: false }, () =
       stripe,
       {
         environment: 'development',
-        stripeAccountId,
+        stripeAccountId: exampleId(stripeAccountIdSchema, stripeAccountId),
         livemode: false,
         uiOrigin: 'http://127.0.0.1:3000',
         webhookSecret: 'whsec_reload_fixture_123456',
-        collection: { kind: 'local_fixture', monthlyPriceId: 'price_monthly', topupProductId: 'prod_reload' },
+        collection: {
+          kind: 'local_fixture',
+          monthlyPriceId: exampleId(stripePriceIdSchema, 'price_monthly'),
+          topupProductId: exampleId(stripeProductIdSchema, 'prod_reload'),
+        },
       },
       policy,
       ledger,
@@ -522,7 +540,10 @@ describe('billing reload native service foundation', { concurrent: false }, () =
     await seedPolicy(undefined);
     const userId = await seedUser();
     await expect(
-      payments.prepareReloadConsent(userId, { requestId: randomUUID(), returnPath: '/settings/billing' }),
+      payments.prepareReloadConsent(userId, {
+        requestId: exampleId(paymentRequestIdSchema, randomUUID()),
+        returnPath: '/settings/billing',
+      }),
     ).rejects.toMatchObject({ response: { code: 'automatic_reload_unavailable' } });
     await seedPolicy(controls());
   });
@@ -531,7 +552,7 @@ describe('billing reload native service foundation', { concurrent: false }, () =
     const userId = await seedUser();
     const posts = setupPostCount;
     const prepared = await payments.prepareReloadConsent(userId, {
-      requestId: randomUUID(),
+      requestId: exampleId(paymentRequestIdSchema, randomUUID()),
       returnPath: '/settings/billing',
     });
     expect(prepared.state).toBe('prepared');
@@ -575,7 +596,7 @@ describe('billing reload native service foundation', { concurrent: false }, () =
   it('expires an abandoned setup Session once and retries a failed expiry only after its pacing', async () => {
     const userId = await seedUser();
     const prepared = await payments.prepareReloadConsent(userId, {
-      requestId: randomUUID(),
+      requestId: exampleId(paymentRequestIdSchema, randomUUID()),
       returnPath: '/settings/billing',
     });
     nextSetupOpenAndExpired = true;
@@ -622,14 +643,17 @@ describe('billing reload native service foundation', { concurrent: false }, () =
       setupAction: { state: 'canceled', redirectUrl: null },
     });
     await expect(
-      payments.prepareReloadConsent(userId, { requestId: randomUUID(), returnPath: '/settings/billing' }),
+      payments.prepareReloadConsent(userId, {
+        requestId: exampleId(paymentRequestIdSchema, randomUUID()),
+        returnPath: '/settings/billing',
+      }),
     ).resolves.toMatchObject({ state: 'prepared' });
   });
 
   it('finishes the expired setup Session source as idle, leaving the setup to provider-leg recovery', async () => {
     const userId = await seedUser();
     const prepared = await payments.prepareReloadConsent(userId, {
-      requestId: randomUUID(),
+      requestId: exampleId(paymentRequestIdSchema, randomUUID()),
       returnPath: '/settings/billing',
     });
     nextSetupOpenAndExpired = true;
@@ -691,7 +715,10 @@ describe('billing reload native service foundation', { concurrent: false }, () =
     // Killed after Stripe accepted the calculation but before the local identity update.
     dropTaxResponse = true;
     await expect(
-      payments.prepareReloadConsent(userId, { requestId, returnPath: '/settings/billing' }),
+      payments.prepareReloadConsent(userId, {
+        requestId: exampleId(paymentRequestIdSchema, requestId),
+        returnPath: '/settings/billing',
+      }),
     ).rejects.toBeDefined();
     expect(taxPostCount).toBe(posts + 1);
     const accountId = await accountFor(userId);
@@ -704,7 +731,10 @@ describe('billing reload native service foundation', { concurrent: false }, () =
 
     // The same request repeats without a second POST and stays a visible unknown.
     await expect(
-      payments.prepareReloadConsent(userId, { requestId, returnPath: '/settings/billing' }),
+      payments.prepareReloadConsent(userId, {
+        requestId: exampleId(paymentRequestIdSchema, requestId),
+        returnPath: '/settings/billing',
+      }),
     ).rejects.toMatchObject({ response: { code: 'reload_tax_outcome_unknown' } });
     expect(taxPostCount).toBe(posts + 1);
     expect(
@@ -729,13 +759,16 @@ describe('billing reload native service foundation', { concurrent: false }, () =
 
     // An already active consent fails the final transaction only after the calculation is known.
     await expect(
-      payments.prepareReloadConsent(blocking.userId, { requestId, returnPath: '/settings/billing' }),
+      payments.prepareReloadConsent(blocking.userId, {
+        requestId: exampleId(paymentRequestIdSchema, requestId),
+        returnPath: '/settings/billing',
+      }),
     ).rejects.toMatchObject({ response: { code: 'reload_consent_already_active' } });
     expect(taxPostCount).toBe(posts + 1);
 
-    await payments.revokeReloadConsent(blocking.userId, blocking.consentId);
+    await payments.revokeReloadConsent(blocking.userId, exampleId(reloadConsentIdSchema, blocking.consentId));
     const replay = await payments.prepareReloadConsent(blocking.userId, {
-      requestId,
+      requestId: exampleId(paymentRequestIdSchema, requestId),
       returnPath: '/settings/billing',
     });
     expect(taxPostCount).toBe(posts + 1);
@@ -745,12 +778,12 @@ describe('billing reload native service foundation', { concurrent: false }, () =
   it('revokes without a new automatic purchase and never repeats a lost setup dispatch', async () => {
     const { userId, consentId, accountId } = await enableConsent();
     await queueReloadWork(accountId);
-    await payments.revokeReloadConsent(userId, consentId);
+    await payments.revokeReloadConsent(userId, exampleId(reloadConsentIdSchema, consentId));
     expect(await reloadOutcome(accountId)).toEqual(declined);
     expect(await automaticPurchases(accountId)).toHaveLength(0);
 
     const replacement = await payments.prepareReloadConsent(userId, {
-      requestId: randomUUID(),
+      requestId: exampleId(paymentRequestIdSchema, randomUUID()),
       returnPath: '/settings/billing',
     });
     const replacementConsent = await consentRow(replacement.actionId);
@@ -861,7 +894,7 @@ describe('billing reload native service foundation', { concurrent: false }, () =
     taxHook = {
       customerId: await customerFor(revoked.accountId),
       run: async () => {
-        await payments.revokeReloadConsent(revoked.userId, revoked.consentId);
+        await payments.revokeReloadConsent(revoked.userId, exampleId(reloadConsentIdSchema, revoked.consentId));
       },
     };
     expect(await reloadOutcome(revoked.accountId)).toEqual(declined);
@@ -942,13 +975,13 @@ describe('billing reload native service foundation', { concurrent: false }, () =
     if (automatic === undefined) {
       throw new Error('Automatic purchase fixture missing');
     }
-    await expect(payments.getAction(userId, automatic.id)).resolves.toMatchObject({
+    await expect(payments.getAction(userId, exampleId(paymentActionIdSchema, automatic.id))).resolves.toMatchObject({
       state: 'attention_required',
       attention: { reason: 'authentication_required', action: 'continue_hosted' },
     });
 
     const replacements = checkoutPaymentPostCount;
-    const recovered = await payments.recoverAction(userId, automatic.id);
+    const recovered = await payments.recoverAction(userId, exampleId(paymentActionIdSchema, automatic.id));
     expect(recovered.actionId).toBe(automatic.id);
     expect(checkoutPaymentPostCount).toBe(replacements + 1);
     expect(await automaticPurchases(accountId)).toHaveLength(1);
@@ -1048,10 +1081,14 @@ describe('billing reload native service foundation', { concurrent: false }, () =
 
     // Cancelled by hand the row would be immutable without a terminal outcome, holding the account's one pending
     // reload slot forever; confirmed by hand its leg (the worker's envelope) would be dispatched as a bare request.
-    await expect(payments.cancelAction(userId, seeded.purchaseId)).rejects.toMatchObject({
+    await expect(
+      payments.cancelAction(userId, exampleId(paymentActionIdSchema, seeded.purchaseId)),
+    ).rejects.toMatchObject({
       response: { code: 'action_not_cancelable' },
     });
-    await expect(payments.confirmAction(userId, seeded.purchaseId)).rejects.toMatchObject({
+    await expect(
+      payments.confirmAction(userId, exampleId(paymentActionIdSchema, seeded.purchaseId)),
+    ).rejects.toMatchObject({
       response: { code: 'action_not_confirmable' },
     });
     const purchase = await database.query.billingPurchase.findFirst({
@@ -1078,7 +1115,7 @@ describe('billing reload native service foundation', { concurrent: false }, () =
     });
     // The wake row still sits at the generation frozen in the leg: only the consent moved, and it never returns.
     await parkReloadWork(accountId);
-    await payments.revokeReloadConsent(userId, consentId);
+    await payments.revokeReloadConsent(userId, exampleId(reloadConsentIdSchema, consentId));
     const posts = paymentPostCount;
 
     await payments.recoverPayments({ environment: 'development', limit: 50 });
@@ -1353,7 +1390,7 @@ type EnabledConsent = {
 async function enableConsent(): Promise<EnabledConsent> {
   const userId = await seedUser();
   const prepared = await payments.prepareReloadConsent(userId, {
-    requestId: randomUUID(),
+    requestId: exampleId(paymentRequestIdSchema, randomUUID()),
     returnPath: '/settings/billing',
   });
   await payments.confirmAction(userId, prepared.actionId);

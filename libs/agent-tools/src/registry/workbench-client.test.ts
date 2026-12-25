@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { createRuntimeWorkbenchClient } from '#registry/workbench-client.js';
+import { workbenchViewIdSchema } from '@taucad/workbench';
 
 describe('createRuntimeWorkbenchClient', () => {
   it('offers no model extensions without a runtime', async () => {
@@ -31,9 +32,12 @@ describe('createRuntimeWorkbenchClient', () => {
 
   it('passes the device port through on a host with a person and offers none without one (BD7)', async () => {
     const markViewFieldsSet = vi.fn();
-    await createRuntimeWorkbenchClient(undefined, { markViewFieldsSet }).markViewFieldsSet?.('v-1', {
-      'display.grid': true,
-    });
+    await createRuntimeWorkbenchClient(undefined, { markViewFieldsSet }).markViewFieldsSet?.(
+      workbenchViewIdSchema.parse('v-1'),
+      {
+        'display.grid': true,
+      },
+    );
     expect(markViewFieldsSet).toHaveBeenCalledExactlyOnceWith('v-1', { 'display.grid': true });
     expect(createRuntimeWorkbenchClient()).not.toHaveProperty('markViewFieldsSet');
   });

@@ -4,7 +4,7 @@ import { and, asc, desc, eq, gt, lte, ne } from 'drizzle-orm';
 import type { Redis } from 'ioredis';
 import { Topic } from '@taucad/events';
 import { generateDurableEventId, storedDurableEventIdSchema, storedDurableStreamIdSchema } from '@taucad/jobs';
-import type { DurableStreamId, StoredDurableStreamId } from '@taucad/jobs';
+import type { DurableStreamId, StoredDurableStreamId, JobId } from '@taucad/jobs';
 import type { DatabaseType } from '@taucad/api-database';
 import { DatabaseService } from '@taucad/api-database';
 import { durableStream, durableStreamEvent } from '@taucad/api-database/schema';
@@ -27,6 +27,7 @@ import {
 } from '#api/durable-events/durable-events.types.js';
 import { projectIdSchema } from '@taucad/project-core/project-id';
 import type { ProjectId } from '@taucad/project-core/project-id';
+import type { UserId } from '@taucad/types/user-id';
 
 const durableEventChannel = 'tau:durable-events:v1';
 /** Snapshot-complete streams retain this many replayable events after compaction. */
@@ -36,15 +37,15 @@ type StreamRow = typeof durableStream.$inferSelect;
 
 type CreateStreamInput = {
   readonly streamId: DurableStreamId;
-  readonly ownerId: string;
+  readonly ownerId: UserId;
   readonly kind: DurableStreamKind;
-  readonly subjectId: string;
+  readonly subjectId: JobId | ProjectId;
   readonly snapshot: Record<string, unknown>;
 };
 
 type AppendEventInput = {
   readonly streamId: DurableStreamId;
-  readonly ownerId: string;
+  readonly ownerId: UserId;
   readonly expectedSequence?: number;
   readonly attempt?: number;
   readonly type: string;
@@ -55,7 +56,7 @@ type AppendEventInput = {
 type ReadEventsInput = {
   /** A stored id: a stream an earlier build wrote under a legacy id still replays. */
   readonly streamId: StoredDurableStreamId;
-  readonly ownerId: string;
+  readonly ownerId: UserId;
   readonly afterSequence: number;
   readonly limit?: number;
   /** `forward` preserves every delta; `tail` reconstructs from the latest snapshot with bounded activity. */
@@ -71,7 +72,7 @@ type WaitForEventsInput = ReadEventsInput & {
 
 type WaitForCallerEventsInput = Omit<WaitForEventsInput, 'ownerId'> & {
   /** The authenticated caller, never the stream's owner. */
-  readonly userId: string;
+  readonly userId: UserId;
 };
 
 @Injectable()
@@ -336,7 +337,7 @@ export class DurableEventsService implements OnModuleInit, OnModuleDestroy {
    * @returns The appended event.
    */
   public async appendRevision(
-    input: RevisionCommittedPayload & { readonly projectId: ProjectId; readonly ownerId: string },
+    input: RevisionCommittedPayload & { readonly projectId: ProjectId; readonly ownerId: UserId },
   ): Promise<DurableAppendOutcome> {
     const payload: RevisionCommittedPayload = { generation: input.generation, refs: input.refs, heads: input.heads };
     const entry = {

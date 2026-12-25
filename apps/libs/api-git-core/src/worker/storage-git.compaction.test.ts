@@ -23,6 +23,8 @@ import { testRepositoryId } from '#testing/project-repository-id.fixture.js';
 import type { ProjectRepositoryId } from '#project-repository-id.js';
 import { testUserId } from '@taucad/types/testing/user-id.fixture';
 import type { UserId } from '@taucad/types/user-id';
+import { exampleId } from '@taucad/ids/testing';
+import { gitCallerIdSchema } from '#git-ids.js';
 
 /**
  * A push's compaction off the reply path (push latency F2): the push past the
@@ -141,7 +143,7 @@ const newRepository = (
           path: storagePath(project, 'git-receive-pack'),
           owner,
           project,
-          callerId: owner,
+          callerId: exampleId(gitCallerIdSchema, owner),
           committedBy: owner,
           /* Stock git writes these commits, as on a project linked to GitHub (B4). */
           forge: 'github',

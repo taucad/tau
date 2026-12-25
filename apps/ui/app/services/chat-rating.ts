@@ -1,3 +1,6 @@
+import { readStored } from '@taucad/ids';
+import { storedRunIdSchema } from '@taucad/agent-host/wire';
+import type { StoredRunId } from '@taucad/agent-host/wire';
 import type { ChatId } from '@taucad/project-core/chat-id';
 import { Topic } from '@taucad/events';
 import { chatRatingPath, createChatRatingStore, undeliveredRatings } from '@taucad/chat-ui/db/chat-rating-store';
@@ -25,7 +28,7 @@ import type { ChatProjection } from '#machines/chat-projection.logic.js';
  * @returns The run id, or `undefined`.
  * @public
  */
-export const selectRatableRun = (projection: ChatProjection | undefined, turnId: string): string | undefined => {
+export const selectRatableRun = (projection: ChatProjection | undefined, turnId: string): StoredRunId | undefined => {
   if (projection === undefined || !selectCaughtUp(projection)) {
     return undefined;
   }
@@ -36,7 +39,9 @@ export const selectRatableRun = (projection: ChatProjection | undefined, turnId:
   ];
   /* A native pause also ends its attempt, but the run resumes: only an ended lifecycle closes the reply. */
   const ended = run?.lifecycle === 'completed' || run?.lifecycle === 'failed' || run?.lifecycle === 'cancelled';
-  return ended && (run.appendState === 'terminal' || run.appendState === 'settled') ? runId : undefined;
+  return ended && (run.appendState === 'terminal' || run.appendState === 'settled')
+    ? readStored(storedRunIdSchema, runId)
+    : undefined;
 };
 
 /** The account's rating of one ended run, on this device's clock, as it is delivered to a project's hosts (T12). */
@@ -64,7 +69,7 @@ export type RatingDelivery = (rating: RunRating) => Promise<readonly RatingAnswe
 export const selectRunRating = (
   ratings: ChatRatingRecord | undefined,
   chatId: ChatId,
-  runId: string,
+  runId: StoredRunId,
 ): RunRatingValue | undefined => ratings?.chats[chatId]?.[runId]?.value;
 
 /** What the ratings read and write through. */

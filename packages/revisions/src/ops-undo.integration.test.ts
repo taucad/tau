@@ -39,7 +39,7 @@ import type { SyncQueueRecord } from '#sync.types.js';
 import { startGitHttpBackend } from '#test/git-http-backend.js';
 import { gitToolchainOnPath } from '#test/native-git-harness.js';
 import { recordedBy } from '#test/identity.js';
-import { exampleCheckoutId, exampleProjectId } from '#test/example-ids.js';
+import { exampleCheckoutId, exampleProjectId, exampleHostDeviceId } from '#test/example-ids.js';
 import { revisionBranchName } from '#revision-authority.js';
 
 const author = { name: 'Tau', email: 'noreply@tau.new' };
@@ -320,7 +320,7 @@ describe('Undo through the tree (D15)', () => {
       port: target.port,
       projectId: exampleProjectId('project-1'),
       filesystem: async () => target.filesystem,
-      deviceId: () => 'laptop-7',
+      deviceId: () => exampleHostDeviceId('laptop-7'),
       identity: { via: 'browser', resolve: () => current },
     });
     await mint(actors, target.port);

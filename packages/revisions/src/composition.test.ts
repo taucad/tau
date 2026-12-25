@@ -50,8 +50,10 @@ import {
   exampleRunId,
   exampleTreeId,
   exampleTurnId,
+  exampleHostDeviceId,
 } from '#test/example-ids.js';
 import { revisionBranchName } from '#revision-authority.js';
+import { revisionRequestIdSchema } from '#revision-request-id.js';
 
 /** Let every queued microtask and the actors' promise handlers run. */
 const flush = async (): Promise<void> => {
@@ -424,7 +426,10 @@ describe('revision machine composition (S48 Node set)', () => {
     };
     await openRegistry(tree, [live, branched]);
 
-    tree.actor.send({ type: 'branch', event: { type: 'merge', requestId: 'merge-1', branch: 'bracket-fillet' } });
+    tree.actor.send({
+      type: 'branch',
+      event: { type: 'merge', requestId: revisionRequestIdSchema.parse('merge-1'), branch: 'bracket-fillet' },
+    });
     await flush();
     tree.promises.settle('checkBranch', { output: {} });
     await flush();
@@ -461,7 +466,10 @@ describe('revision machine composition (S48 Node set)', () => {
     const tree = startTree();
     await openRegistry(tree, [{ ...live, headRevisionId: toRevisionId('rev-1') }]);
 
-    tree.actor.send({ type: 'branch', event: { type: 'merge', requestId: 'merge-1', branch: 'bracket-fillet' } });
+    tree.actor.send({
+      type: 'branch',
+      event: { type: 'merge', requestId: revisionRequestIdSchema.parse('merge-1'), branch: 'bracket-fillet' },
+    });
     await flush();
     tree.promises.settle('checkBranch', { output: {} });
     await flush();
@@ -564,7 +572,7 @@ describe('revision machine composition (S48 Node set)', () => {
     await openRegistry(tree, [live, branched]);
     expect(selectRevisionStatus(tree.actor.getSnapshot()).checkoutRoot).toBe('/projects/project-1');
 
-    tree.actor.send({ type: 'switch', requestId: 'switch-1', branch: 'bracket-fillet' });
+    tree.actor.send({ type: 'switch', requestId: revisionRequestIdSchema.parse('switch-1'), branch: 'bracket-fillet' });
     await flush();
 
     const status = selectRevisionStatus(tree.actor.getSnapshot());
@@ -592,7 +600,7 @@ describe('revision machine composition (S48 Node set)', () => {
     const tree = startTree();
     await openRegistry(tree);
 
-    tree.actor.send({ type: 'switch', requestId: 'switch-1', branch: 'bracket-fillet' });
+    tree.actor.send({ type: 'switch', requestId: revisionRequestIdSchema.parse('switch-1'), branch: 'bracket-fillet' });
     await flush();
     tree.promises.settle('checkBranch', { output: { checkoutId: 'checkout-live', mode: 'applyToLive' } });
     await flush();
@@ -644,7 +652,7 @@ describe('revision machine composition (S48 Node set)', () => {
     await flush();
 
     /* The dialog, through to the push it waits for the settlement of. */
-    publish?.send({ type: 'publish', requestId: 'publish-1' });
+    publish?.send({ type: 'publish', requestId: revisionRequestIdSchema.parse('publish-1') });
     tree.promises.settle('listVersions', {
       output: { tags: [], revisionId: 'rev-2', expected: 'rev-1', remoteTags: {} },
     });
@@ -808,7 +816,7 @@ const runScriptedTurn = async (set: ActorSet): Promise<Dump> => {
         via: 'browser',
         resolve: () => ({ kind: 'agent', id: 'model-1', runId: exampleRunId('run-1'), onBehalfOf: testPerson }),
       },
-      deviceId: () => 'device-1',
+      deviceId: () => exampleHostDeviceId('device-1'),
       onPlacement: (placement) => {
         placements.push(placement);
         facts.push({ effect: 'placement', placement });

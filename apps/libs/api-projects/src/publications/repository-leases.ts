@@ -3,6 +3,8 @@ import type { RepositoryLocator } from '@taucad/api-git-core/store/port';
 import type { ProjectRole } from '#collaboration/project-access.service.js';
 import type { GitChildRunner } from '#publications/publication-materializer.js';
 import type { ProjectId } from '@taucad/project-core/project-id';
+import type { UserId } from '@taucad/types/user-id';
+import type { GitCallerId } from '@taucad/api-git-core/git-ids';
 
 /** A read lease the publication materializer holds through tau-storage. */
 export type ReadLease = {
@@ -17,10 +19,10 @@ export type ReadLease = {
 export type RepositoryLeaseAccess = {
   readonly projectId: ProjectId;
   /** The tenant whose repository is read. */
-  readonly ownerId: string;
+  readonly ownerId: UserId;
   readonly role: ProjectRole;
   /** Who asked: keys the hydrate budget the lease spends (D22). */
-  readonly callerId: string;
+  readonly callerId: GitCallerId;
   readonly remainingBytes: number;
   readonly storageLimitBytes: number;
 };

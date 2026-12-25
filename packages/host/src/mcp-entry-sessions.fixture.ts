@@ -8,6 +8,7 @@ import type { Evaluation, Rendering } from '@taucad/runtime/client';
 import type { KernelIssue, SourceRevision } from '@taucad/runtime/types';
 
 import type { EntryDocument, EntrySessionRuntime, EntryView } from '#mcp-entry-sessions.js';
+import { runtimeEvaluationIdSchema, runtimeRequestIdSchema } from '@taucad/runtime/types';
 
 /** What a scripted render answers: GLB bytes, or a failure with its issues. */
 export type ScriptedRender = Readonly<{ bytes: Uint8Array<ArrayBuffer> } | { issues: readonly KernelIssue[] }>;
@@ -107,8 +108,8 @@ export const scriptedRuntime = (
       renders += 1;
       const outcome = renderOf(input.source.path, renders);
       const base = {
-        requestId: `render-${String(renders)}`,
-        evaluationId: evaluation?.id ?? '',
+        requestId: runtimeRequestIdSchema.parse(`render-${String(renders)}`),
+        evaluationId: evaluation?.id ?? runtimeEvaluationIdSchema.parse('none'),
         transient: isTransient,
         sourceRevision: {
           entry: input.source.path,
@@ -144,7 +145,7 @@ export const scriptedRuntime = (
       emit(handlers, 'status', 'evaluating');
       emit(handlers, 'described', { success: true, kernelId, issues: [], parameters: {} });
       evaluation = {
-        id: `evaluation-${String(evaluations)}`,
+        id: runtimeEvaluationIdSchema.parse(`evaluation-${String(evaluations)}`),
         success: true,
         views: [...(options.views ?? [{ id: 'model', title: 'Model', mimeType: 'model/gltf-binary' }])],
         exports: [],

@@ -50,7 +50,8 @@ import { createAgentLauncher, serveAgentChannel } from '@taucad/agent-host/launc
 import type { AgentLauncher, AgentLauncherOptions } from '@taucad/agent-host/launcher';
 import { createBrowserChatStore, createRootedLogObserver } from '@taucad/agent-host/browser';
 import type { BrowserChatStoreOptions } from '@taucad/agent-host/browser';
-import type { ChatId, GatewayHostLabels } from '@taucad/agent-host/wire';
+import { chatScopeIdSchema, agentWorkerIdSchema } from '@taucad/agent-host/wire';
+import type { ChatId, GatewayHostLabels, StoredRunId } from '@taucad/agent-host/wire';
 import { createDefaultKernelOptions } from '#constants/kernel-worker.constants.js';
 import { createSkillResolver } from '#lib/skill-resolver.js';
 import type { SkillResolver } from '#lib/skill-resolver.js';
@@ -130,7 +131,7 @@ export type BrowserProjectHost = Readonly<{
   /** Read this host's current leadership actor without taking a lock. */
   stoppability: (chatId: ChatId) => ReturnType<AgentLauncher['stoppability']>;
   /** The page showed a live run's model text at `at`; reported with the run's summaries, when they are allowed (T10). */
-  presented: (chatId: ChatId, runId: string, at: number) => void;
+  presented: (chatId: ChatId, runId: StoredRunId, at: number) => void;
   /**
    * The account rated a run; reported at once, only on the feedback plane, when ratings are allowed (T12). Answers
    * `held` once settled; a host with no evidence (no signed-in account) has nothing to report it under (D11).
@@ -1145,7 +1146,7 @@ const composeProjectHost = async (
   const placementConnection = (port: MessagePort): TurnPlacementChannel =>
     connectTurnPlacementChannel({
       port,
-      projectId: provide.authority.projectId,
+      scopeId: chatScopeIdSchema.parse(provide.authority.projectId),
       toolsFor: placedTools,
     });
   const diagnose = (event: Parameters<typeof recordChannelDiagnostic>[0]['event']): void => {
@@ -1226,10 +1227,10 @@ const composeProjectHost = async (
       worker.forwardTelemetry?.(refusal as unknown as Parameters<ForwardEntry>[0]);
     },
     chats: createBrowserChatStore({
-      projectId: provide.authority.projectId,
+      scopeId: chatScopeIdSchema.parse(provide.authority.projectId),
       /* Per incarnation: a released host drains beside its successor in this worker, and M2 never hears its own
        * sender, so each needs its own to hear the other's heartbeats (T3). */
-      tabId: `${worker.tabId}/${provide.hostId}`,
+      tabId: agentWorkerIdSchema.parse(`${worker.tabId}/${provide.hostId}`),
       build: agentHostWorkerBuild,
       log:
         opfs === undefined

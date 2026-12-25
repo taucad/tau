@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { BillingRecoveryNoticeEmailTransport } from '#billing-recovery-notice.transport.js';
 import { RecoveryNoticeUndeliverableError } from '#billing-payments.service.js';
 import type { DatabaseService } from '@taucad/api-database';
+import { exampleId } from '@taucad/ids/testing';
+import { billingSubjectIdSchema } from '@taucad/billing/billing-ids';
 
 type OwnerRows = ReadonlyArray<{ readonly email: string }>;
 
@@ -50,7 +52,7 @@ describe('BillingRecoveryNoticeEmailTransport', () => {
 
     const result = await transport.deliver({
       kind: 'renewal_failed',
-      accountId: 'acct_1',
+      accountId: exampleId(billingSubjectIdSchema, 'acct_1'),
       payload,
       dedupeKey: 'renewal-failed:in_1',
     });
@@ -74,7 +76,7 @@ describe('BillingRecoveryNoticeEmailTransport', () => {
     // These notices carry no account in their payload; the row's own account names the owner.
     const result = await transport.deliver({
       kind,
-      accountId: 'acct_1',
+      accountId: exampleId(billingSubjectIdSchema, 'acct_1'),
       payload: { consentId: 'consent_1', actionId: 'purchase_1' },
       dedupeKey,
     });
@@ -91,7 +93,12 @@ describe('BillingRecoveryNoticeEmailTransport', () => {
     const { transport, email } = createTransport([]);
 
     await expect(
-      transport.deliver({ kind: 'renewal_failed', accountId: 'acct_1', payload, dedupeKey: 'renewal-failed:in_1' }),
+      transport.deliver({
+        kind: 'renewal_failed',
+        accountId: exampleId(billingSubjectIdSchema, 'acct_1'),
+        payload,
+        dedupeKey: 'renewal-failed:in_1',
+      }),
     ).rejects.toThrow(/no active account owner/iu);
     expect(email.sendPaymentFailed).not.toHaveBeenCalled();
   });
@@ -100,7 +107,12 @@ describe('BillingRecoveryNoticeEmailTransport', () => {
     const { transport, email } = createTransport([{ email: 'owner@example.com' }]);
 
     await expect(
-      transport.deliver({ kind: 'reload_failed', accountId: 'acct_1', payload, dedupeKey: 'reload-failed:pi_1' }),
+      transport.deliver({
+        kind: 'reload_failed',
+        accountId: exampleId(billingSubjectIdSchema, 'acct_1'),
+        payload,
+        dedupeKey: 'reload-failed:pi_1',
+      }),
     ).rejects.toThrow(/unsupported/iu);
     expect(email.sendPaymentFailed).not.toHaveBeenCalled();
     expect(email.sendAutoReloadDisabled).not.toHaveBeenCalled();
@@ -118,7 +130,7 @@ describe('BillingRecoveryNoticeEmailTransport', () => {
 
       const delivery = transport.deliver({
         kind,
-        accountId: 'acct_1',
+        accountId: exampleId(billingSubjectIdSchema, 'acct_1'),
         payload,
         dedupeKey: `${kind}:1`,
       });

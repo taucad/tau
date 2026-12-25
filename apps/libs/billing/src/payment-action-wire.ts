@@ -1,7 +1,13 @@
 import { z } from 'zod';
 import { userIdSchema } from '@taucad/types/user-id';
-import { billingSubjectIdSchema } from '#billing-ids.js';
-import { financialEnvironmentSchema, financialIdentitySchema, unsignedIntegerStringSchema } from '#financial-wire.js';
+import {
+  billingOfferIdSchema,
+  billingSubjectIdSchema,
+  creditTransactionIdSchema,
+  paymentActionIdSchema,
+  paymentRequestIdSchema,
+} from '#billing-ids.js';
+import { financialEnvironmentSchema, unsignedIntegerStringSchema } from '#financial-wire.js';
 
 const cardSchema = z.object({ brand: z.string().min(1).max(40), last4: z.string().regex(/^[0-9]{4}$/u) }).strict();
 const purposeSchema = z.enum([
@@ -19,7 +25,7 @@ const receiptlessCompletions = new Set<string>(['reload_setup', 'billing_portal'
 export const wirePaymentActionSchema = z
   .object({
     version: z.literal('payment-action-v1'),
-    actionId: financialIdentitySchema,
+    actionId: paymentActionIdSchema,
     environment: financialEnvironmentSchema,
     ownerId: userIdSchema,
     subjectId: billingSubjectIdSchema,
@@ -38,7 +44,7 @@ export const wirePaymentActionSchema = z
     ]),
     frozen: z
       .object({
-        offerId: financialIdentitySchema,
+        offerId: billingOfferIdSchema,
         currency: z.literal('usd'),
         principalMinor: unsignedIntegerStringSchema,
         taxMinor: unsignedIntegerStringSchema.nullable(),
@@ -59,7 +65,7 @@ export const wirePaymentActionSchema = z
       .nullable(),
     receipt: z
       .object({
-        receiptId: financialIdentitySchema,
+        receiptId: creditTransactionIdSchema,
         grantedCreditAtoms: unsignedIntegerStringSchema,
         revision: unsignedIntegerStringSchema,
         chargedPaymentMethod: cardSchema.nullable(),
@@ -133,7 +139,7 @@ const returnPathSchema = z
 
 /** A request identity correlates retries; the server supplies the economic identity. */
 export const paymentActionRequestSchema = z
-  .object({ requestId: financialIdentitySchema, returnPath: returnPathSchema })
+  .object({ requestId: paymentRequestIdSchema, returnPath: returnPathSchema })
   .strict();
 
 /**

@@ -2,6 +2,7 @@
 import { randomUUID } from 'node:crypto';
 import { HttpStatus, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { modelRouteIdSchema } from '@taucad/project-core/model-route-id';
 import { safeParseBillableModelRequest } from '#billable-model-request.js';
 import { LlmGatewayError } from '#llm-gateway.error.js';
 import { validateAnthropicHeaders } from '#llm-gateway.headers.js';
@@ -35,6 +36,7 @@ import { ModelService } from '#models/model.service.js';
 import type { Environment } from '@taucad/api-core';
 import { startGenAiChatSpan } from '@taucad/api-observability';
 import type { GenAiChatSpan } from '@taucad/api-observability';
+import type { SupplierModelId } from '@taucad/billing/billing-ids';
 
 const encoder = new TextEncoder();
 
@@ -58,6 +60,9 @@ const helperUnavailable = (): LlmGatewayError =>
 
 /** Anthropic's Messages API version; the helper names it as the provider's SDK does. */
 const anthropicVersion = '2023-06-01';
+
+/** The model a helper runs on when the catalog offers it. */
+const preferredHelperModelId = modelRouteIdSchema.parse('openai-gpt-6-luna');
 
 /** Self-host provider execution with request validation and no financial side effects. */
 @Injectable()
@@ -190,7 +195,7 @@ export class DirectModelInvocationService implements ModelInvocationService {
    */
   private logTerminalFailure(input: {
     readonly providerId: GatewayProviderId;
-    readonly modelId: string;
+    readonly modelId: SupplierModelId;
     readonly requestId: string | undefined;
     readonly failure: ProviderTerminalFailure;
   }): void {
@@ -258,7 +263,7 @@ export class DirectModelInvocationService implements ModelInvocationService {
     }
     const available = await this.models.getModels();
     const selected =
-      available.find((model) => model.id === 'openai-gpt-6-luna') ??
+      available.find((model) => model.id === preferredHelperModelId) ??
       available.find((model) => model.recommended) ??
       available[0];
     const route = selected === undefined ? undefined : helperModelRoute(selected);
@@ -270,7 +275,7 @@ export class DirectModelInvocationService implements ModelInvocationService {
       );
     }
     const span = startGenAiChatSpan({
-      providerName: this.models.getOtelProviderName(selected.id) ?? route.providerId,
+      providerName: this.models.getOtelProviderName(modelRouteIdSchema.parse(selected.id)) ?? route.providerId,
       requestModel: route.modelId,
       maxTokens: prompt.maximumOutputTokens,
     });

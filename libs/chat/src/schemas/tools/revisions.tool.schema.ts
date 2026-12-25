@@ -1,4 +1,5 @@
 import { leasedRunIdSchema } from '@taucad/project-core/chat-history-id';
+import { revisionIdSchema } from '@taucad/project-core/revision-id';
 import { z } from 'zod';
 
 /**
@@ -83,7 +84,7 @@ export const revisionWhoSchema = z
  * @public
  */
 export const revisionRowSchema = z.object({
-  revisionId: z.string().describe('The entry’s id, for `diff`. History shows its first seven characters.'),
+  revisionId: revisionIdSchema.describe('The entry’s id, for `diff`. History shows its first seven characters.'),
   who: revisionWhoSchema,
   source: z.string().describe('What made it: user, agent, restore, merge or import.'),
   createdAt: z.number().describe('Milliseconds since the Unix epoch.'),
@@ -119,12 +120,12 @@ export const revisionsOutputSchema = z.object({
   revisions: z.array(revisionRowSchema).optional().describe('Present for log.'),
   changes: z.array(revisionChangeSchema).optional().describe('Present for diff.'),
   branches: z
-    .array(z.object({ name: z.string(), revisionId: z.string() }))
+    .array(z.object({ name: z.string(), revisionId: revisionIdSchema }))
     .optional()
     .describe('Present for describe.'),
   conflict: z
     .object({
-      revisionId: z.string(),
+      revisionId: revisionIdSchema,
       labels: z.object({ ours: z.string(), theirs: z.string() }),
       files: z.array(revisionConflictFileSchema),
     })

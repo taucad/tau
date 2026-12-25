@@ -12,6 +12,7 @@
  * 3. `{camera: framed, section: settled}`: `cameraChanged`
  * 4. `{camera: framed, section: editing}`: `sectionEdited`, `cameraChanged`
  */
+import { measurementIdSchema } from '@taucad/project-core/measurement-id';
 import { createCameraView } from '@taucad/camera';
 import type { CameraBounds } from '@taucad/camera';
 import { cameraIgnoredEvents, createCameraActor } from '@taucad/camera/machine';
@@ -72,7 +73,7 @@ const cameraPose = (direction: [number, number, number], verticalSpan: number): 
 
 /* A pinned measurement, the owner change a person makes that the binding still writes. */
 const measured = (id: string): WorkbenchView['measurements'] => [
-  { id, frameId: 'tau:root', startPoint: [0, 0, 0], endPoint: [1, 0, 0], distance: 1 },
+  { id: measurementIdSchema.parse(id), frameId: 'tau:root', startPoint: [0, 0, 0], endPoint: [1, 0, 0], distance: 1 },
 ];
 
 /* One guard per test over every actor the test starts (MC-R23). */

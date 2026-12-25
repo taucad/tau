@@ -1,3 +1,4 @@
+import type { ParameterRequestId } from '@taucad/project-core/parameter-request-id';
 import type { ParameterSetRequestBase } from '@taucad/parameters';
 import type { JSONValue } from '@taucad/types';
 
@@ -25,8 +26,8 @@ export type ParameterDraft = Readonly<{
   valid: boolean;
   /** The service owns final settlement; rejected text remains separate from the authority value. */
   final?:
-    | Readonly<{ status: 'pending'; requestId: string; base: ParameterSetRequestBase }>
-    | Readonly<{ status: 'refused'; requestId: string; base: ParameterSetRequestBase; message: string }>;
+    | Readonly<{ status: 'pending'; requestId: ParameterRequestId; base: ParameterSetRequestBase }>
+    | Readonly<{ status: 'refused'; requestId: ParameterRequestId; base: ParameterSetRequestBase; message: string }>;
 }>;
 
 /**

@@ -50,6 +50,7 @@
     "@taucad/api-observability": "workspace:*",
     "@taucad/billing": "workspace:*",
     "@taucad/ids": "workspace:*",
+    "@taucad/project-core": "workspace:*",
     "@taucad/types": "workspace:*",
     "@taucad/utils": "workspace:*",
     "better-auth": "catalog:",

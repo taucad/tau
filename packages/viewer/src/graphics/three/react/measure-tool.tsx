@@ -5,6 +5,8 @@ import type { ReactNode } from 'react';
 import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
 import type { EventManager } from '@react-three/fiber';
+import { generateMeasurementId } from '@taucad/project-core/measurement-id';
+import type { MeasurementId } from '@taucad/project-core/measurement-id';
 import { fromThreeRenderPoint, toThreeRenderPoint } from '@taucad/three/spatial';
 import {
   LabelTextGeometry as createLabelTextGeometry,
@@ -65,8 +67,6 @@ import type {
   ExactOccurrenceDistance,
   ExactOccurrenceDistanceResult,
 } from '#graphics/three/react/exact-measurement.jsx';
-import { generatePrefixedId } from '@taucad/utils/id';
-import { idPrefix } from '@taucad/types/constants';
 
 const measurementPickBlockingSceneTags = new Set<SceneTagKey>([
   sceneTag.measurementUi,
@@ -1220,7 +1220,7 @@ export function MeasureTool(): React.JSX.Element {
           : modelInteractionUnitId
             ? selectUnitAsBuilt(kinematicsRef, modelInteractionUnitId)
             : false;
-        const id = generatePrefixedId(idPrefix.measurement);
+        const id = generateMeasurementId();
         const record: MeasurementRecord = {
           ...createRecord(0, 'minimum-distance', 'cad', currentStartRef.current, pointMeters, firstAnchor, anchor),
           id,
@@ -1937,7 +1937,7 @@ function SnapPointIndicator({ position, kind, isActive, camera }: SnapPointIndic
 }
 
 type MeasurementLineProps = {
-  readonly id?: string;
+  readonly id?: MeasurementId;
   readonly start: THREE.Vector3 | readonly [number, number, number];
   readonly end: THREE.Vector3 | readonly [number, number, number];
   readonly distance?: number;

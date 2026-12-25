@@ -51,6 +51,7 @@ import { nodeFsPortOfSocket } from '#files-socket.js';
 import { agentSubprotocol, createLoopbackHandOff, sessionOfSubprotocols } from '#hand-off.js';
 import { isolationHeaders, serveStaticUi } from '#static-ui.js';
 import type { StaticUiHandler, StaticUiWasmMount } from '#static-ui.js';
+import type { ProjectId } from '@taucad/project-core/project-id';
 
 /** Cookie the daemon-served UI presents on its same-origin upgrade. @public */
 export const hostSessionCookieName = 'tau_host_session';
@@ -138,7 +139,7 @@ export type HostWorkspace = {
   /** The served folder's name under `root`: the only child of `root` the `files` route serves. */
   readonly directory: string;
   /** The served folder's project id, from its `.tau/project.json`. */
-  readonly projectId: string;
+  readonly projectId: ProjectId;
 };
 
 /** The daemon's folder served to its own page. @public */

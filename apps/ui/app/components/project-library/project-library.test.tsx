@@ -30,6 +30,7 @@ import type {
 } from '@taucad/project-library/runtime/project-library-storage';
 import { workingCopyIdSchema } from '@taucad/project-core/project-id';
 import { testWorkspaceId } from '@taucad/files-ui/testing/workspace-id.fixture';
+import { routeIdOf } from '@taucad/project-library/types/project-library.types';
 
 const listedCloudProject = projectIdSchema.parse('proj_cloud1000000000000000');
 const recoveryProject = projectIdSchema.parse('proj_recovery0000000000000');
@@ -832,7 +833,7 @@ describe('ProjectLibrary', () => {
           projectId: projectIdSchema.parse('proj_ccccccccccccccccccccc'),
           manifest: projectToManifest(
             createProjectFixture({
-              id: 'proj_ccccccccccccccccccccc',
+              id: routeIdOf('proj_ccccccccccccccccccccc'),
               name: 'Blocked Project',
               description: '',
               tags: [],
@@ -877,7 +878,7 @@ describe('ProjectLibrary', () => {
           projectId: projectIdSchema.parse('proj_ccccccccccccccccccccc'),
           manifest: projectToManifest(
             createProjectFixture({
-              id: 'proj_ccccccccccccccccccccc',
+              id: routeIdOf('proj_ccccccccccccccccccccc'),
               name: 'Blocked Project',
               description: '',
               tags: [],

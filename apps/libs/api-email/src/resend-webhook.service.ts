@@ -76,7 +76,7 @@ const warningTypes: ReadonlySet<ResendWebhookEventType> = new Set([
 type StoredEvent = {
   readonly type: ResendWebhookEventType;
   readonly environment: string;
-  readonly resendEmailId: string | undefined;
+  readonly resendEmailId: NonNullable<(typeof emailEvent.$inferSelect)['resendEmailId']> | undefined;
   readonly kind: string | undefined;
   readonly recipient: string | undefined;
   readonly bounceType: string | undefined;

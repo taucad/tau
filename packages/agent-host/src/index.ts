@@ -31,7 +31,7 @@ export type {
   TurnObservation,
 } from '#log/turn-observation.js';
 export { compareSegmentDeviceIds, mergeLogSegments, mergeSegmentRows, parseLogSegments } from '#log/segments.js';
-export type { ChatLogSegment, MergeLogSegmentsOptions, ParsedLogSegment } from '#log/segments.js';
+export type { ChatLogSegment, MergeableLogSegment, MergeLogSegmentsOptions, ParsedLogSegment } from '#log/segments.js';
 export {
   foreignRunAskPullMilliseconds,
   foreignRunStaleMilliseconds,

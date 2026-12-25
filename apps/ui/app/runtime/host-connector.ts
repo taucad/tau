@@ -27,6 +27,8 @@
  *
  * @module
  */
+import { storedRunIdSchema } from '@taucad/agent-host/wire';
+import { readStored } from '@taucad/ids';
 import type { ChatId } from '@taucad/project-core/chat-id';
 import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import { createActor, createCallbackLogic, setup } from 'xstate';
@@ -282,11 +284,13 @@ export const hostConnectorCallback =
           try {
             const stored = await chatSessions.getChatHostSettings({ routeKey, chatId });
             const hostChatId = hostChatIdOf(chatId);
+            const storedRunId = readStored(storedRunIdSchema, runId);
             if (
               hostChatId !== undefined &&
+              storedRunId !== undefined &&
               daemonPlacementOf(stored?.activeExecution ?? ports.choices().defaultExecution) === undefined
             ) {
-              await noteBrowserRunPresented({ projectId: routeKey, chatId: hostChatId, runId, at });
+              await noteBrowserRunPresented({ projectId: routeKey, chatId: hostChatId, runId: storedRunId, at });
             }
           } catch {
             /* A lost time is only a missing presentation fact. */

@@ -5,6 +5,7 @@ import { mock } from 'vitest-mock-extended';
 import { readFaceTable, readParametricArtifact, writeParametricArtifact } from '@taucad/brep-table-core';
 import type { TracedArtifact } from '@taucad/brep-table-core';
 import type { Evaluation, Rendering, ViewSubscription } from '@taucad/runtime';
+import { runtimeDocumentIdSchema, runtimeEvaluationIdSchema, runtimeRequestIdSchema } from '@taucad/runtime/types';
 import { createMockRuntimeClient, createMockRuntimeDocument } from '@taucad/runtime-testing';
 import { scalarOpArity, scalarOps } from '@taucad/scalar-core';
 import { fromSafeAsync } from '@taucad/ui-core/lib/xstate.lib';
@@ -161,7 +162,7 @@ async function tableUnit() {
   const evaluate = (id: string, transient = false): void => {
     const evaluation: Evaluation = {
       success: true,
-      id,
+      id: runtimeEvaluationIdSchema.parse(id),
       transient,
       views: [
         {
@@ -181,8 +182,8 @@ async function tableUnit() {
   };
   const renderingOf = (evaluationId: string, content: Bytes, transient = false): Successful => ({
     success: true,
-    requestId: `request-${evaluationId}`,
-    evaluationId,
+    requestId: runtimeRequestIdSchema.parse(`request-${evaluationId}`),
+    evaluationId: runtimeEvaluationIdSchema.parse(evaluationId),
     transient,
     view: 'brep',
     hash: `table-${evaluationId}`,
@@ -205,7 +206,7 @@ async function tableUnit() {
       type: 'tableShown',
       viewer: 'pane',
       shown: {
-        documentId: 'mock-document',
+        documentId: runtimeDocumentIdSchema.parse('mock-document'),
         rendering: renderingOf(evaluationId, content, transient),
         request: { view: 'brep' },
         content,

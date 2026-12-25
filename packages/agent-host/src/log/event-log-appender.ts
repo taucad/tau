@@ -6,7 +6,7 @@ import type { ReplayAnomaly } from '#log/reducer.js';
 import { parseSegmentFrom, unsettledParsedRuns } from '#log/foreign-runs.js';
 import type { ForeignRun, SegmentParse } from '#log/foreign-runs.js';
 import { foreignClockAheadMilliseconds, mergeSegmentsUpTo, segmentRefreshMilliseconds } from '#log/segments.js';
-import type { ChatLogSegment, ParsedLogSegment } from '#log/segments.js';
+import type { ChatLogSegment, MergeableLogSegment, ParsedLogSegment } from '#log/segments.js';
 import {
   parseEventLogBytes,
   serializeCompactLogEventBytes,
@@ -16,6 +16,7 @@ import {
 import { compactLogRow } from '#log/compact-rows.js';
 import type { AgentLogEvent, ProviderMessage, RowKey } from '#log/event-types.js';
 import { isAbandonedTurn } from '#log/event-types.js';
+import type { StoredRunId } from '#wire/stored-ids.js';
 
 /**
  * Result of an idempotent event-log append: whether a row was written, and the log's end cursor after it, so a
@@ -184,7 +185,7 @@ export type EventLogAppender = {
    *
    * @param runId - This device's run, as its own rows name it.
    */
-  runTakenOver?(runId: string): Promise<boolean>;
+  runTakenOver?(runId: StoredRunId): Promise<boolean>;
   /**
    * When a row written now is stamped (XD1, a hybrid logical clock): `now`, or one millisecond past the newest term
    * start in the history the last open or refresh folded, and past every row of another device's unsettled run that
@@ -632,7 +633,7 @@ export const createEventLogAppender = async (
       ids.add(run.runId);
       held.set(run.deviceId, ids);
     }
-    const toMerge: ParsedLogSegment[] = [
+    const toMerge: MergeableLogSegment[] = [
       { deviceId: ownDeviceId, events: ownRows },
       ...foreign.map((segment) => {
         const heldIds = held.get(segment.deviceId);

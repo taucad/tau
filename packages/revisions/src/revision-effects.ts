@@ -138,8 +138,8 @@ import type {
 } from '#checkouts.machine.js';
 import { chatProjectionConcurrency, settleBounded } from '#chat-projection-pool.js';
 import { chatIdOfRef, chatRefName, chatRefPrefix, projectChats } from '#chat-ref.js';
-import { chatIdsOfNames, parseChatName } from '#chat-name.js';
-import type { ChatName } from '#chat-name.js';
+import { chatIdsOfNames, parseChatName } from '@taucad/project-core/stored-chat-id';
+import type { ChatName } from '@taucad/project-core/stored-chat-id';
 import { parseLeasedRunName, turnIdSchema } from '@taucad/project-core/chat-history-id';
 import type {
   ChatId,
@@ -313,6 +313,7 @@ import type { CompareObservation, CompareReading, CompareRecord } from '#compare
 import { checkoutIdSchema } from '@taucad/project-core/checkout-id';
 import { parseLeasedShellExecutionName } from '@taucad/project-core/shell-execution-id';
 import type { TreeId } from '@taucad/project-core/checkout-id';
+import type { RecordDeviceId } from '@taucad/project-core/record-device-id';
 
 /**
  * What a capture asks of the head it inherits modes from: each path's mode and whether the head tracks it.
@@ -384,11 +385,8 @@ export type TurnFinalizedEvent = Readonly<{
   turnId: TurnId;
   runId: LeasedRunName;
   chatId: ChatId;
-  /*
-   * Text, not a `ProjectId`: a Node host writes this event into the chat's durable log, where an earlier build's
-   * record keeps the project as that build named it, and nothing reads it back (OQ-B6).
-   */
-  projectId: string;
+  /* A Node host writes this event into the chat's durable log, where it is text again: nothing reads it back (OQ-B6). */
+  projectId: ProjectId;
   checkoutId: CheckoutId | undefined;
   /** Absent when the turn changed nothing, so nothing was minted (I5). */
   revisionId?: RevisionId;
@@ -654,7 +652,7 @@ export type RevisionActors = Readonly<{
    * A random id from the record set, never the host's own `deviceId`: a host stamps it where a synced row has to say
    * which device wrote it, so a renamed machine keeps its id and two machines that share a name do not.
    */
-  chatDevice: () => Promise<string | undefined>;
+  chatDevice: () => Promise<RecordDeviceId | undefined>;
   /**
    * Whether this host pulls the project's chats from a remote at all (round 27): the project syncs its chats
    * (`tau.json` `syncChats`, read each time) and this host has a device id to read them under (one not told yet, or
@@ -4247,8 +4245,8 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
   };
   const reportOpened = async (log: OpsLog, held: boolean): Promise<void> => {
     if (options.onOpened !== undefined) {
-      let own: ReadonlySet<string>;
-      let current: ReadonlySet<string>;
+      let own: ReadonlySet<RecordDeviceId>;
+      let current: ReadonlySet<RecordDeviceId>;
       try {
         [own, current] = await Promise.all([log.ownDevices(), log.currentDevices()]);
       } catch (error) {
@@ -4290,7 +4288,7 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
         return true;
       }
       const seen = options.cloudHeld.devices;
-      const current = await log.currentDevices();
+      const current: ReadonlySet<string> = await log.currentDevices();
       return seen.some((device) => current.has(device)) || (seen.length === 0 && current.size === 0);
     };
     let hold = await readCloudHold(files);
@@ -6245,7 +6243,7 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
      * record devices now, cannot tell, so it pulls: a read failure is never taken for no identity. */
     pullsChats: async () => {
       const { syncChats } = await projectSyncPreferences();
-      return syncChats && options.deviceId !== undefined && options.deviceId() !== '';
+      return syncChats && options.deviceId !== undefined;
     },
     checkout: {
       cut: fromAuthorityPromise<CheckoutCutActorOutput, CheckoutCutActorInput>(async ({ input }) => {
@@ -8650,7 +8648,7 @@ export type ProjectRevisions = Readonly<{
   /** See {@link RevisionActors.readEntryClosure}. */
   readEntryClosure: RevisionActors['readEntryClosure'];
   /** The record device this host's chat segments sync under; see {@link RevisionActors.chatDevice}. */
-  chatDevice: () => Promise<string | undefined>;
+  chatDevice: () => Promise<RecordDeviceId | undefined>;
   /** Whether this host pulls the project's chats at all; see {@link RevisionActors.pullsChats}. */
   pullsChats: () => Promise<boolean>;
   /** See {@link RevisionActors.keepInSync}; the remote is then read afresh. */

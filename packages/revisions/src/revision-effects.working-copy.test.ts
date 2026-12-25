@@ -24,7 +24,7 @@ import type { LargeObjectsReport } from '#project-revisions.types.js';
 import { RevisionPortError } from '#revision-port.js';
 import type { Checkout, RevisionPort } from '#revision-port.js';
 import { recordedBy, testIdentity, testPerson } from '#test/identity.js';
-import { exampleCheckoutId } from '#test/example-ids.js';
+import { exampleCheckoutId, exampleHostDeviceId } from '#test/example-ids.js';
 import { revisionBranchName } from '#revision-authority.js';
 
 const githubRepository22 = githubRepositoryIdSchema.parse('22');
@@ -1504,7 +1504,7 @@ describe('the person chooses for a held copy (OQ1, OQ19, W9)', () => {
   /* W9 review: the session's own log writes under the device the separation made current, never a retired one. */
   it('should write the session’s records under the device the separation made current', async () => {
     const root = await syncedProject();
-    const { actors } = open(root, { deviceId: () => 'host-1' });
+    const { actors } = open(root, { deviceId: () => exampleHostDeviceId('host-1') });
     await run(actors.remote.readRemote, { projectId });
     await expect(actors.chatDevice()).resolves.toBe(sourceDevice);
 

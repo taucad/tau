@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { terminalAccessRequestIdSchema, terminalSessionIdSchema } from '#desktop-ids.js';
+import type { TerminalAccessRequestId } from '#desktop-ids.js';
 
 /**
  * The desktop `terminal` services concern wire (desktop Bash/Terminal blueprint W5, API guide rev 8).
@@ -83,7 +85,7 @@ export const terminalClientFrameSchema = z.discriminatedUnion('type', [
   /** The person's answer in trusted pane chrome, bound to the host's request id. Allow starts a new session. */
   z.strictObject({
     type: z.literal('decide-access'),
-    requestId: z.string().min(1).max(terminalLimits.requestIdCharacters),
+    requestId: terminalAccessRequestIdSchema,
     decision: z.enum(['allow', 'deny']),
   }),
   z.strictObject({ type: z.literal('close') }),
@@ -119,7 +121,7 @@ export const terminalHostFrameSchema = z.discriminatedUnion('type', [
   z.strictObject({
     type: z.literal('opened'),
     session: z.strictObject({
-      id: z.string().max(terminalLimits.requestIdCharacters),
+      id: terminalSessionIdSchema,
       projectLabel: z.string().max(terminalLimits.projectRootCharacters),
       access: terminalAccessSchema,
     }),
@@ -132,7 +134,7 @@ export const terminalHostFrameSchema = z.discriminatedUnion('type', [
   }),
   z.strictObject({
     type: z.literal('access-requested'),
-    requestId: z.string().max(terminalLimits.requestIdCharacters),
+    requestId: terminalAccessRequestIdSchema,
     access: terminalAccessSchema,
     /** When the request lapses; a later decision is refused with `request-expired`. */
     expiresAt: z.string().max(64),
@@ -173,7 +175,7 @@ export type DesktopTerminalSession = {
   resize(size: TerminalSize): void;
   ack(offset: number): void;
   requestAccess(access: TerminalAccess): void;
-  decideAccess(requestId: string, decision: 'allow' | 'deny'): void;
+  decideAccess(requestId: TerminalAccessRequestId, decision: 'allow' | 'deny'): void;
   close(): void;
 };
 

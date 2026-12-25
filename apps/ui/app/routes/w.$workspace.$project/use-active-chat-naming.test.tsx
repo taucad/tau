@@ -4,6 +4,8 @@ import type { Chat } from '@taucad/chat';
 import { projectIdSchema } from '@taucad/project-core/project-id';
 import type { ProjectId } from '@taucad/project-core/project-id';
 import { mintWorkingCopyFixture } from '@taucad/files-ui/testing/working-copy.fixture';
+import { chatNameSchema } from '@taucad/project-core/stored-chat-id';
+import { storedProjectIdSchema } from '@taucad/project-core/stored-project-id';
 
 const generate = vi.fn();
 const client = { generate };
@@ -23,7 +25,7 @@ vi.mock('#hooks/use-project.js', () => ({ useProject: () => route }));
 const { useActiveChatNaming } = await import('#routes/w.$workspace.$project/use-active-chat-naming.js');
 
 const makeChat = (overrides: Partial<Chat> = {}): Chat => ({
-  id: 'chat_new',
+  id: chatNameSchema.parse('chat_new'),
   resourceId: routeProjectId,
   name: 'New chat',
   messages: [
@@ -77,7 +79,7 @@ describe('useActiveChatNaming', () => {
     generate.mockResolvedValue('Bracket design');
     renderHook(() =>
       useActiveChatNaming({
-        activeChat: makeChat({ resourceId: 'proj_record00000000000000' }),
+        activeChat: makeChat({ resourceId: storedProjectIdSchema.parse('proj_record00000000000000') }),
         firstMessage: makeChat().messages[0],
         isProjectLoading: false,
         isChatsLoading: false,
@@ -102,7 +104,7 @@ describe('useActiveChatNaming', () => {
     generate.mockResolvedValue('Bracket design');
     renderHook(() =>
       useActiveChatNaming({
-        activeChat: makeChat({ resourceId: copy.routeKey }),
+        activeChat: makeChat({ resourceId: storedProjectIdSchema.parse(copy.routeKey) }),
         firstMessage: makeChat().messages[0],
         isProjectLoading: false,
         isChatsLoading: false,
@@ -174,7 +176,7 @@ describe('useActiveChatNaming', () => {
         }),
       { initialProps: { activeChat: makeChat({ name: 'Custom' }) } },
     );
-    rerender({ activeChat: makeChat({ id: 'chat_empty', messages: [] }) });
+    rerender({ activeChat: makeChat({ id: chatNameSchema.parse('chat_empty'), messages: [] }) });
 
     await Promise.resolve();
     expect(generate).not.toHaveBeenCalled();

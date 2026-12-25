@@ -23,7 +23,6 @@ type RowSeed = Partial<Omit<RevisionRow, 'revisionId' | 'parent'>> & { revisionI
 /** A row from its seed: the seed's revision ids are parsed, as a host's would be. */
 const row = ({ revisionId: id, parent, ...over }: RowSeed): RevisionRow => ({
   revisionNumber: undefined,
-  changeId: `change-${id}`,
   who: { kind: 'recorded', identity: { kind: 'user', id: 'usr_ada' } },
   source: 'user',
   createdAt: 1_788_220_800_000,

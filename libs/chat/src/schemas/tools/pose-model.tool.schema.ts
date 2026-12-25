@@ -3,7 +3,7 @@ import { z } from 'zod';
 /** What `pose_model` does to an animation. @public */
 export const poseModelAnimationActions = ['play', 'pause', 'seek', 'reset'] as const;
 
-const animationIdSchema = z.string().min(1).max(128);
+const animationNameSchema = z.string().min(1).max(128);
 
 /*
  * Driver coordinates keyed by degree-of-freedom id. A record serializes its key as `propertyNames`, which some
@@ -24,7 +24,7 @@ export const capturePoseSchema = z
   .union([
     z.strictObject({
       animation: z.strictObject({
-        id: animationIdSchema.describe('An animation id from evaluate_model mechanism.animations.'),
+        id: animationNameSchema.describe('An animation id from evaluate_model mechanism.animations.'),
         time: z.number().nonnegative().describe('Seconds into the animation.'),
       }),
     }),
@@ -37,13 +37,13 @@ export type CapturePose = z.infer<typeof capturePoseSchema>;
 /** One poseable mechanism, as the shown GLB carries it. @public */
 export const poseModelMechanismSchema = z.strictObject({
   joints: z.number().int().nonnegative(),
-  animations: z.array(animationIdSchema).describe('Animation ids pose_model takes.'),
+  animations: z.array(animationNameSchema).describe('Animation ids pose_model takes.'),
 });
 
 /** The viewer's playback of one model, as its Motion pane runs it. @public */
 export const poseModelPlaybackSchema = z.strictObject({
   status: z.enum(['stopped', 'playing', 'paused']),
-  animationId: animationIdSchema.optional().describe('The selected animation; absent for none.'),
+  animationId: animationNameSchema.optional().describe('The selected animation; absent for none.'),
   time: z.number().nonnegative().describe('Seconds into the animation.'),
   speed: z.number().positive().describe('Playback rate; 1 is real time.'),
 });
@@ -66,7 +66,7 @@ export const poseModelInputSchema = z
       ),
     animation: z
       .strictObject({
-        id: animationIdSchema.describe('An animation id from show_model or evaluate_model mechanism.animations.'),
+        id: animationNameSchema.describe('An animation id from show_model or evaluate_model mechanism.animations.'),
         action: z
           .enum(poseModelAnimationActions)
           .describe('play from the current time, pause, seek to time, or reset to the as-built pose.'),

@@ -9,6 +9,9 @@ import { connectTurnPlacementChannel, serveTurnPlacementChannel } from '#channel
 import type { TurnPlacementSession } from '#channel/turn-placement-channel.js';
 import type { ToolRegistry, TurnPlacementFact } from '#waist/ports.js';
 import { testChatId, testPlacementRequestId, testRunId, testTurnId } from '#test/wire-ids.fixture.js';
+import { storedCheckoutIdSchema, storedChatIdSchema } from '#wire/stored-ids.js';
+import { chatScopeIdSchema } from '#wire/ids.js';
+import { generateWorkingCopyId } from '@taucad/project-core/project-id';
 
 const key = { chatId: testChatId('chat-1'), turnId: testTurnId('turn-1'), runId: testRunId('run-1'), attempt: 1 };
 const registry: ToolRegistry = { list: () => [], invoke: async () => ({ content: null, isError: false }) };
@@ -34,12 +37,17 @@ const session = (facts: readonly TurnPlacementFact[] = []): TurnPlacementSession
   return {
     toolPort: tools.port2,
     admit: vi.fn<TurnPlacementSession['admit']>(async ({ requestId, checkoutId }) =>
-      checkoutId === 'gone'
+      checkoutId === storedCheckoutIdSchema.parse('gone')
         ? { requestId, status: 'refused', code: 'CHECKOUT_UNKNOWN', message: 'Choose another checkout.' }
         : {
             requestId,
             status: 'applied',
-            placement: { checkoutId: 'live', mode: 'direct', root: '/project', tools: connection },
+            placement: {
+              checkoutId: storedCheckoutIdSchema.parse('live'),
+              mode: 'direct',
+              root: '/project',
+              tools: connection,
+            },
           },
     ),
     complete: vi.fn<TurnPlacementSession['complete']>(async ({ requestId }) => ({ requestId, status: 'applied' })),
@@ -51,7 +59,7 @@ const session = (facts: readonly TurnPlacementFact[] = []): TurnPlacementSession
     reconcile: vi.fn<TurnPlacementSession['reconcile']>(async ({ requestId }) => ({
       requestId,
       status: 'applied',
-      held: [{ key, checkoutId: 'live' }],
+      held: [{ key, checkoutId: storedCheckoutIdSchema.parse('live') }],
     })),
     settlements: () => ({
       [Symbol.asyncIterator]: async function* replay(): AsyncGenerator<TurnPlacementFact> {
@@ -63,9 +71,17 @@ const session = (facts: readonly TurnPlacementFact[] = []): TurnPlacementSession
 
 const connect = (served: TurnPlacementSession) => {
   const { port1, port2 } = new MessageChannel();
-  const handle = serveTurnPlacementChannel({ port: port1, projectId: 'project-1', session: served });
+  const handle = serveTurnPlacementChannel({
+    port: port1,
+    scopeId: chatScopeIdSchema.parse('project-1'),
+    session: served,
+  });
   const toolsFor = vi.fn((_tools: { readonly port: MessagePort }) => registry);
-  const client = connectTurnPlacementChannel({ port: port2, projectId: 'project-1', toolsFor });
+  const client = connectTurnPlacementChannel({
+    port: port2,
+    scopeId: chatScopeIdSchema.parse('project-1'),
+    toolsFor,
+  });
   closers.push(() => {
     client.close();
   });
@@ -80,11 +96,20 @@ describe('the placement session channel', () => {
     await expect(client.admit({ requestId: testPlacementRequestId('admit-1'), key })).resolves.toMatchObject({
       requestId: testPlacementRequestId('admit-1'),
       status: 'applied',
-      placement: { checkoutId: 'live', mode: 'direct', root: '/project', tools: registry },
+      placement: {
+        checkoutId: storedCheckoutIdSchema.parse('live'),
+        mode: 'direct',
+        root: '/project',
+        tools: registry,
+      },
     });
     expect(toolsFor).toHaveBeenCalledWith({ port: expect.any(MessagePort) as unknown });
     await expect(
-      client.admit({ requestId: testPlacementRequestId('admit-2'), key, checkoutId: 'gone' }),
+      client.admit({
+        requestId: testPlacementRequestId('admit-2'),
+        key,
+        checkoutId: storedCheckoutIdSchema.parse('gone'),
+      }),
     ).resolves.toMatchObject({
       status: 'refused',
       code: 'CHECKOUT_UNKNOWN',
@@ -96,7 +121,7 @@ describe('the placement session channel', () => {
       },
     );
     await expect(client.reconcile({ requestId: testPlacementRequestId('reconcile-1') })).resolves.toMatchObject({
-      held: [{ key, checkoutId: 'live' }],
+      held: [{ key, checkoutId: storedCheckoutIdSchema.parse('live') }],
     });
     expect(served.complete).toHaveBeenCalledWith({ requestId: testPlacementRequestId('complete-1'), key, cut: true });
   });
@@ -138,10 +163,14 @@ describe('the placement session channel', () => {
           })(),
       },
       label: 'turn-placement',
-      hello: { projectId: 'project-1' },
+      hello: { projectId: chatScopeIdSchema.parse('project-1') },
       keepaliveInterval: 1000,
     });
-    const client = connectTurnPlacementChannel({ port: port2, projectId: 'project-1', toolsFor: () => registry });
+    const client = connectTurnPlacementChannel({
+      port: port2,
+      scopeId: chatScopeIdSchema.parse('project-1'),
+      toolsFor: () => registry,
+    });
     closers.push(() => {
       client.close();
       port1.close();
@@ -153,6 +182,21 @@ describe('the placement session channel', () => {
       requestId: testPlacementRequestId('publish-1'),
       status: 'refused',
       code: 'CHAT_NOT_SHARED',
+    });
+  });
+
+  /* The Tau page keys the directory by its working copy, whose key is no project id. */
+  it('should serve a scope that is a working copy’s key', async () => {
+    const { port1, port2 } = new MessageChannel();
+    const scopeId = chatScopeIdSchema.parse(generateWorkingCopyId());
+    serveTurnPlacementChannel({ port: port1, scopeId, session: session() });
+    const client = connectTurnPlacementChannel({ port: port2, scopeId, toolsFor: () => registry });
+    closers.push(() => {
+      client.close();
+    });
+
+    await expect(client.reconcile({ requestId: testPlacementRequestId('reconcile-1') })).resolves.toMatchObject({
+      status: 'applied',
     });
   });
 
@@ -198,7 +242,7 @@ describe('the placement session channel', () => {
         })),
       };
       const { port1, port2 } = new MessageChannel();
-      serveTurnPlacementChannel({ port: port1, projectId: 'project-1', session: served });
+      serveTurnPlacementChannel({ port: port1, scopeId: chatScopeIdSchema.parse('project-1'), session: served });
       type OlderCall = { args: unknown; wireArgs: unknown; result: unknown; wireResult: unknown };
       type OlderClient = {
         readonly hello: Readonly<{ projectId: string }>;
@@ -241,15 +285,19 @@ describe('the placement session channel', () => {
   );
 
   it('should stream the settlement facts and tell the server when the client lets go', async () => {
-    const fact: TurnPlacementFact = { kind: 'leaseHeld', key, checkoutId: 'live' };
-    const change: TurnPlacementFact = { kind: 'changed', key, checkoutId: 'live' };
+    const fact: TurnPlacementFact = { kind: 'leaseHeld', key, checkoutId: storedCheckoutIdSchema.parse('live') };
+    const change: TurnPlacementFact = { kind: 'changed', key, checkoutId: storedCheckoutIdSchema.parse('live') };
     /* A lease record whose chat id is no chat id still streams: its reader leaves that one lease, not the listen. */
-    const unparsed: TurnPlacementFact = { kind: 'leaseHeld', key: { ...key, chatId: 'my chat' }, checkoutId: 'live' };
+    const unparsed: TurnPlacementFact = {
+      kind: 'leaseHeld',
+      key: { ...key, chatId: storedChatIdSchema.parse('my chat') },
+      checkoutId: storedCheckoutIdSchema.parse('live'),
+    };
     /* So does one whose run is no run name (OQ-B6): the facts after it still arrive. */
     const unparsedRun: TurnPlacementFact = {
       kind: 'changed',
       key: { ...key, runId: 'r'.repeat(95) },
-      checkoutId: 'live',
+      checkoutId: storedCheckoutIdSchema.parse('live'),
     };
     const { client, handle } = connect(session([change, unparsed, unparsedRun, fact]));
     const closed = vi.fn();

@@ -247,8 +247,20 @@ const unthreadedStems = (stem: string): readonly string[] => [
   stem.replace(threadedWord, ''),
 ];
 
-/** A pack's variants: one per execution mode where the pack ships a threaded wasm with an unthreaded twin. */
-const packVariants = (files: readonly KernelAssetFile[]): KernelPackVariant[] => {
+/**
+ * Kernels whose threaded mode loads the unthreaded wasm too, so their threaded variant keeps it. PicoVoxel serves its
+ * fast lane from `pico-multi` and replays every export in the exact lane on the serial `pico.wasm`, and a failed multi
+ * session retries there once (D21). Its one kernel module names both files, as replicad's either-or pair is named, so
+ * the build graph cannot tell the two apart: this is a per-kernel rule.
+ */
+const threadedKeepsUnthreaded: ReadonlySet<string> = new Set(['picovoxel']);
+
+/**
+ * A pack's variants: one per execution mode where the pack ships a threaded wasm with an unthreaded twin. The
+ * unthreaded variant omits the threaded wasm; the threaded variant omits the unthreaded twin, unless the kernel is in
+ * {@link threadedKeepsUnthreaded}.
+ */
+const packVariants = (kernel: string, files: readonly KernelAssetFile[]): KernelPackVariant[] => {
   const stems = new Map(files.filter(({ kind }) => kind === 'wasm').map((file) => [wasmStem(file.url), file.url]));
   const threaded = new Set<string>();
   const unthreaded = new Set<string>();
@@ -267,7 +279,7 @@ const packVariants = (files: readonly KernelAssetFile[]): KernelPackVariant[] =>
     ? [variant({ runtime: 'browser' }, new Set())]
     : [
         variant({ runtime: 'browser', threads: false }, threaded),
-        variant({ runtime: 'browser', threads: true }, unthreaded),
+        variant({ runtime: 'browser', threads: true }, threadedKeepsUnthreaded.has(kernel) ? new Set() : unthreaded),
       ];
 };
 
@@ -579,7 +591,7 @@ export const buildKernelAssetIndex = (input: KernelAssetIndexInput): KernelAsset
       variants:
         id === corePackId
           ? [{ target: { runtime: 'browser' }, byteLength: sumBytes(files), files }]
-          : packVariants(files),
+          : packVariants(id, files),
     };
   }
   return {

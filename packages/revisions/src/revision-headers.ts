@@ -11,6 +11,8 @@ import { z } from 'zod';
 import type { RevisionId } from '#algorithms/index.js';
 import { revisionProvenanceSchema, setAsideIfRefused } from '#algorithms/revision-metadata.js';
 import { leasedRunIdSchema } from '@taucad/project-core/chat-history-id';
+import { userIdSchema } from '@taucad/project-core/user-id';
+import type { UserId } from '@taucad/project-core/user-id';
 import type {
   RevisionActor,
   RevisionIdentity,
@@ -22,6 +24,8 @@ import type { GitSignature } from '#git-objects.js';
 import { digest } from '#object-hash.js';
 import type { ObjectFormat } from '#object-hash.js';
 import { GitObjectError } from '#git-objects.js';
+import { revisionVersionIdSchema } from '#revision-version-id.js';
+import type { RevisionVersionId } from '#revision-version-id.js';
 import type { TreeId } from '@taucad/project-core/checkout-id';
 
 /** Commit-message trailer prefix carrying Tau provenance. @public */
@@ -53,10 +57,10 @@ export const anonymousActorEmailDomain = 'users.noreply.tau.new';
  * @returns The account id, or `undefined` when the address is not one account's Tau no-reply address.
  * @public
  */
-export const tauNoreplyAccountOf = (email: string): string | undefined => {
+export const tauNoreplyAccountOf = (email: string): UserId | undefined => {
   const suffix = `@${anonymousActorEmailDomain}`;
   const id = email.endsWith(suffix) ? email.slice(0, -suffix.length) : '';
-  return id === '' || id.startsWith('anon:') || /[@\s<>]/u.test(id) ? undefined : id;
+  return id.startsWith('anon:') ? undefined : userIdSchema.safeParse(id).data;
 };
 
 /**
@@ -70,7 +74,7 @@ export const tauNoreplyAccountOf = (email: string): string | undefined => {
  */
 export const unrecordedAuthorOf = (
   commit: Readonly<{ author: Readonly<{ name: string; email: string }> }>,
-): Readonly<{ authorName: string; authorAccountId?: string }> => {
+): Readonly<{ authorName: string; authorAccountId?: UserId }> => {
   const account = tauNoreplyAccountOf(commit.author.email);
   return account === undefined
     ? { authorName: commit.author.name }
@@ -396,7 +400,7 @@ export type RevisionTagTrailer = Readonly<{
    * versions made on two devices differ here even on the same entry in the
    * same second, which is what Tau Cloud and renumbering compare.
    */
-  id: string;
+  id: RevisionVersionId;
   /**
    * The version's name, free text such as "Ready for print". The ref is
    * `refs/tags/v<number>` (`versionTagRef`), so the name is read from here and
@@ -407,12 +411,9 @@ export type RevisionTagTrailer = Readonly<{
   actor: RevisionActor | undefined;
 }>;
 
-/** What a version id looks like: 16 random bytes as lowercase hex. @public */
-export const versionIdPattern = /^[\da-f]{32}$/u;
-
 const tagTrailerSchema = z.object({
   version: z.literal(2),
-  id: z.string().regex(versionIdPattern),
+  id: revisionVersionIdSchema,
   name: z.string().min(1),
   note: z.string().optional(),
   actor: actorSchema.optional(),

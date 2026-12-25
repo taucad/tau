@@ -37,6 +37,8 @@ import {
 import type { DatabaseService } from '@taucad/api-database';
 import { applicationNameOf } from '@taucad/api-database/application-name';
 import { createPostgresClient, probeDatabaseTransport } from '@taucad/api-database/postgres-client';
+import { stripeAccountIdSchema, stripePriceIdSchema, stripeProductIdSchema } from '@taucad/billing/stripe-ids';
+import { recordedBillingId, optionalRecordedBillingId } from '@taucad/billing/recorded-billing-id';
 
 /**
  * Recovery notices become email only when this worker knows where the app lives (`TAU_FRONTEND_URL`) and
@@ -178,11 +180,14 @@ async function main(): Promise<void> {
           ? null
           : resolveBillingCollection({
               environment,
-              stripeAccountId,
+              stripeAccountId: recordedBillingId(stripeAccountIdSchema, stripeAccountId),
               livemode: mode === 'true',
               liveCollectionEnabled: String(process.env.BILLING_LIVE_COLLECTION_ENABLED) === 'true',
-              monthlyPriceId: process.env.STRIPE_PRICE_ID_PRO_MONTHLY,
-              topupProductId: process.env.STRIPE_PRODUCT_ID_CREDIT_PACK,
+              monthlyPriceId: optionalRecordedBillingId(stripePriceIdSchema, process.env.STRIPE_PRICE_ID_PRO_MONTHLY),
+              topupProductId: optionalRecordedBillingId(
+                stripeProductIdSchema,
+                process.env.STRIPE_PRODUCT_ID_CREDIT_PACK,
+              ),
             });
         const result = await runBillingLifecycleCommand({
           database: { database: drizzle(client, { schema }) },
@@ -190,7 +195,10 @@ async function main(): Promise<void> {
           ...(protectedKey && fixtureUrl && monthlyPriceId && topupProductId
             ? {
                 protectedStripe: createBillingStripeClient({ secretKey: protectedKey, fixtureUrl }),
-                fixture: { monthlyPriceId, topupProductId },
+                fixture: {
+                  monthlyPriceId: recordedBillingId(stripePriceIdSchema, monthlyPriceId),
+                  topupProductId: recordedBillingId(stripeProductIdSchema, topupProductId),
+                },
               }
             : {
                 ...(collection ? { collection } : {}),
@@ -199,7 +207,7 @@ async function main(): Promise<void> {
                   : {}),
               }),
           environment: financialEnvironmentSchema.parse(environment),
-          stripeAccountId,
+          stripeAccountId: recordedBillingId(stripeAccountIdSchema, stripeAccountId),
           livemode: mode === 'true',
           request: JSON.parse(await readFile(args[4], 'utf8')),
         });
@@ -299,7 +307,7 @@ async function main(): Promise<void> {
         const ledger = new CreditLedgerService(database, policy);
         const cash = new BillingCashService(database, sourceStripe, ledger, {
           environment: financialEnvironmentSchema.parse(environment),
-          stripeAccountId,
+          stripeAccountId: recordedBillingId(stripeAccountIdSchema, stripeAccountId),
           livemode: livemode === 'true',
         });
         // This command holds only the read-only key and never dispatches a creation/cancellation.
@@ -309,7 +317,7 @@ async function main(): Promise<void> {
           sourceStripe,
           {
             environment: financialEnvironmentSchema.parse(environment),
-            stripeAccountId,
+            stripeAccountId: recordedBillingId(stripeAccountIdSchema, stripeAccountId),
             livemode: livemode === 'true',
             uiOrigin: 'https://unused.invalid',
             webhookSecret: '',
@@ -370,7 +378,7 @@ async function main(): Promise<void> {
           new MetricsService(),
           {
             environment: financialEnvironmentSchema.parse(environment),
-            stripeAccountId,
+            stripeAccountId: recordedBillingId(stripeAccountIdSchema, stripeAccountId),
             livemode: livemode === 'true',
           },
         );
@@ -479,18 +487,18 @@ async function main(): Promise<void> {
         // collects exactly when the API may, and never in a mode the API would refuse.
         const collection = resolveBillingCollection({
           environment: billingEnvironment,
-          stripeAccountId,
+          stripeAccountId: recordedBillingId(stripeAccountIdSchema, stripeAccountId),
           livemode: livemode === 'true',
           liveCollectionEnabled: String(process.env.BILLING_LIVE_COLLECTION_ENABLED) === 'true',
-          monthlyPriceId: process.env.STRIPE_PRICE_ID_PRO_MONTHLY,
-          topupProductId: process.env.STRIPE_PRODUCT_ID_CREDIT_PACK,
+          monthlyPriceId: optionalRecordedBillingId(stripePriceIdSchema, process.env.STRIPE_PRICE_ID_PRO_MONTHLY),
+          topupProductId: optionalRecordedBillingId(stripeProductIdSchema, process.env.STRIPE_PRODUCT_ID_CREDIT_PACK),
         });
         const database = { database: drizzle(client, { schema }) };
         const policy = new BillingPolicyService(database);
         const ledger = new CreditLedgerService(database, policy);
         const cash = new BillingCashService(database, sourceStripe, ledger, {
           environment: billingEnvironment,
-          stripeAccountId,
+          stripeAccountId: recordedBillingId(stripeAccountIdSchema, stripeAccountId),
           livemode: livemode === 'true',
         });
         const payments = new BillingPaymentsService(
@@ -499,7 +507,7 @@ async function main(): Promise<void> {
           sourceStripe,
           {
             environment: billingEnvironment,
-            stripeAccountId,
+            stripeAccountId: recordedBillingId(stripeAccountIdSchema, stripeAccountId),
             livemode: livemode === 'true',
             // Worker charges never build redirect URLs; the hosted origin belongs to the API process.
             uiOrigin: 'https://unused.invalid',
@@ -521,7 +529,7 @@ async function main(): Promise<void> {
                   sourceStripe,
                   protectedStripe: stripe,
                   environment: billingEnvironment,
-                  stripeAccountId,
+                  stripeAccountId: recordedBillingId(stripeAccountIdSchema, stripeAccountId),
                   livemode: livemode === 'true',
                 },
                 input,
@@ -532,7 +540,7 @@ async function main(): Promise<void> {
         const { sdk } = await import('@taucad/api-observability/otel');
         const sourceConfig = {
           environment: billingEnvironment,
-          stripeAccountId,
+          stripeAccountId: recordedBillingId(stripeAccountIdSchema, stripeAccountId),
           livemode: livemode === 'true',
         };
         const caseMetrics = new MetricsService();

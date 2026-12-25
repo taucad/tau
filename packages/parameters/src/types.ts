@@ -1,3 +1,4 @@
+import type { ParameterRequestId } from '@taucad/project-core/parameter-request-id';
 import type { FileParameterEntry, JSONValue } from '@taucad/types';
 
 /** Serializable identity of one persisted parameter authority target. @public */
@@ -115,7 +116,7 @@ export type ParameterSetRequestBase = Readonly<{
 
 /** Correlated request accepted by the parameter-set owner. @public */
 export type ParameterSetRequest = Readonly<{
-  requestId: string;
+  requestId: ParameterRequestId;
   /** Caller correlation label; it never reaches the record. */
   fingerprint?: string;
   /** The manifest this request was built from; the planner refuses it once the live one differs. */
@@ -144,26 +145,26 @@ export type ParameterSetPlanResult =
 export type ParameterSetOutcome =
   | Readonly<{
       status: 'committed';
-      requestId: string;
+      requestId: ParameterRequestId;
       revision: ParameterSetIdentity;
       write: 'applied' | 'authority-no-op' | 'durable-no-op' | 'reconciled';
     }>
   | Readonly<{
       status: 'rejected';
-      requestId: string;
+      requestId: ParameterRequestId;
       code: string;
       message: string;
     }>
-  | Readonly<{ status: 'cancelled-before-apply'; requestId: string }>
+  | Readonly<{ status: 'cancelled-before-apply'; requestId: ParameterRequestId }>
   | Readonly<{
       status: 'known-not-applied-failure';
-      requestId: string;
+      requestId: ParameterRequestId;
       code: string;
       message: string;
     }>
   | Readonly<{
       status: 'indeterminate';
-      requestId: string;
+      requestId: ParameterRequestId;
       code: string;
       message: string;
     }>;

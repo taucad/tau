@@ -1,6 +1,7 @@
 /* oxlint-disable typescript/prefer-optional-chain -- Explicit null checks distinguish missing checked bytes. */
 /* oxlint-disable typescript/no-restricted-types -- Checked filesystem absence uses null. */
 /* oxlint-disable eslint/no-await-in-loop -- Interleaving cases intentionally run in sequence. */
+import { measurementIdSchema } from '@taucad/project-core/measurement-id';
 import { describe, expect, it, vi } from 'vitest';
 import { workbenchPaths, workbenchRecords } from '@taucad/workbench';
 import type { WorkbenchView } from '@taucad/workbench';
@@ -1110,7 +1111,15 @@ describe('workbench view checked store', () => {
           field: 'measurements',
           edit: (v) => ({
             ...v,
-            measurements: [{ id: 'm1', frameId: 'f', startPoint: [0, 0, 0], endPoint: [1, 0, 0], distance: 1 }],
+            measurements: [
+              {
+                id: measurementIdSchema.parse('m1'),
+                frameId: 'f',
+                startPoint: [0, 0, 0],
+                endPoint: [1, 0, 0],
+                distance: 1,
+              },
+            ],
           }),
           value: (v) => v.measurements,
         },
@@ -1224,11 +1233,27 @@ describe('workbench view checked store', () => {
           field: 'measurements',
           a: (v) => ({
             ...v,
-            measurements: [{ id: 'm1', frameId: 'f', startPoint: [0, 0, 0], endPoint: [1, 0, 0], distance: 1 }],
+            measurements: [
+              {
+                id: measurementIdSchema.parse('m1'),
+                frameId: 'f',
+                startPoint: [0, 0, 0],
+                endPoint: [1, 0, 0],
+                distance: 1,
+              },
+            ],
           }),
           b: (v) => ({
             ...v,
-            measurements: [{ id: 'm2', frameId: 'f', startPoint: [0, 0, 0], endPoint: [0, 1, 0], distance: 1 }],
+            measurements: [
+              {
+                id: measurementIdSchema.parse('m2'),
+                frameId: 'f',
+                startPoint: [0, 0, 0],
+                endPoint: [0, 1, 0],
+                distance: 1,
+              },
+            ],
           }),
           value: (v) => v.measurements,
         },

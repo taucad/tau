@@ -128,7 +128,7 @@ describe('createParametersSource', () => {
     expect(callTool).toHaveBeenCalledWith('apply_parameter_operation', {
       action: 'propose',
       targetFile: 'main.ts',
-      requestId: expect.stringMatching(/^pane-/u) as unknown,
+      requestId: expect.stringMatching(/^[\da-f-]{36}$/u) as unknown,
       expected: { manifestRevision: 'manifest-1' },
       pressure: 'final',
       operation: { kind: 'native-value', group: 'default', pointer: '/width', value: 42 },

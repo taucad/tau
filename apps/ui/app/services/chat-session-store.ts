@@ -158,6 +158,7 @@ import {
   refusalOf,
   runIdSchema,
   startCommandIdOf,
+  interruptIdSchema,
 } from '@taucad/agent-host/wire';
 import type { ChatId, CommandAnswer, CommandId, HostCommand, RunId } from '@taucad/agent-host/wire';
 import type { ChatStartupRequestId } from '@taucad/project-core/chat-id';
@@ -2095,7 +2096,7 @@ export class ChatSessionStore {
       payload: {
         chatId: commandableChatIdOf(key.chatId),
         runId,
-        interruptId,
+        interruptId: interruptIdSchema.parse(interruptId),
         outcome: decision.approved ? 'approved' : 'denied',
         ...(decision.optionId === undefined ? {} : { optionId: decision.optionId }),
         ...(decision.reason === undefined ? {} : { payload: { reason: decision.reason } }),

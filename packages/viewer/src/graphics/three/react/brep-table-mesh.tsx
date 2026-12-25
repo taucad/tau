@@ -89,6 +89,8 @@ export type BrepTableMeshProperties = Readonly<{
   artifactKey?: string;
   /** The file the build came from: with it the table is the same model as that file's mesh, and keeps its selection. */
   sourceFile?: string;
+  /** Whether to shade the faces by the matcap instead of the scene's lights. */
+  enableMatcap?: boolean;
   /** Whether to draw the faces. */
   enableSurfaces?: boolean;
   /** Whether to draw the edge lines. */
@@ -129,11 +131,12 @@ export type BrepTableMeshProperties = Readonly<{
  * no compile, one frame a step.
  *
  * Its components are the mesh view's (W42): the same ids under the pointer, in the model tree and in the unit's hover,
- * selection, hidden and isolated state, with the edge lines and the emphasis a glTF part has.
+ * selection, hidden and isolated state, with the edge lines and the emphasis a glTF part has. A material that lets light
+ * through blends, and so does a component the person fades or the focus dims, as in the mesh view.
  *
  * The measure tool measures it from its records (W42).
  *
- * Not here yet: opacity, matcap and section (the rest of W42), and the governor's rungs (no host drives them).
+ * Not here yet: section (the rest of W42), and the governor's rungs (no host drives them).
  *
  * @param props - The table artifact and the host's callbacks.
  * @returns The table's scene group.
@@ -143,6 +146,7 @@ export function BrepTableMesh({
   artifact,
   artifactKey,
   sourceFile,
+  enableMatcap = false,
   enableSurfaces = true,
   enableLines = true,
   onModelComponentSecondaryPointerCandidate,
@@ -328,6 +332,7 @@ export function BrepTableMesh({
     isReplaced: settled !== undefined && settled.content !== content,
     groupRef,
     unitId,
+    enableMatcap,
     enableSurfaces,
     enableLines,
     onModelComponentSecondaryPointerCandidate,

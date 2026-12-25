@@ -247,11 +247,18 @@ describe('glTF surface batches', () => {
     },
   );
 
-  it.each(['webgl', 'webgpu'] as const)(
-    'should retain initially dimmed classic capacity and preserve current opaque depthWrite on %s',
-    (backend) => {
+  it.each([
+    { backend: 'webgl', alphaTest: 0 },
+    { backend: 'webgpu', alphaTest: 0 },
+    { backend: 'webgpu', alphaTest: 0.5 },
+  ] as const)(
+    'should retain initially dimmed classic capacity and preserve current opaque depthWrite on $backend (cutoff $alphaTest)',
+    ({ backend, alphaTest }) => {
       const { root, occurrences } = fixture(4);
       const clip = createSectionClip(backend);
+      for (const { material } of occurrences) {
+        material.alphaTest = alphaTest;
+      }
       const snapshots = occurrences.map(({ material }) => getOrCaptureModelMaterialAppearance(material));
       for (const [index, mesh] of occurrences.entries()) {
         installSectionClip(mesh.material, clip);

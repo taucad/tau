@@ -1,9 +1,12 @@
 /*
- * The ids a journaled project operation holds, as the journal reads them back. The journal is device state an earlier
- * build may have written: its rows can name an operation by a request id, or a project or workspace by text this build's
- * kinds refuse. Such a row still lists, so the person can discard it, and only its own replay fails. So each kind here
- * reads every text: the id's own kind when it parses, the legacy kind otherwise, never changed and never rewritten.
- * Whoever acts on one parses its own kind first.
+ * The ids a journaled project operation holds. The journal is device state an earlier build may have written: its rows
+ * can name an operation by a request id, or a project or workspace by text this build's kinds refuse. Such a row still
+ * lists, so the person can discard it, and only its own replay fails.
+ *
+ * The journal's rows are read back unparsed: any text that is not empty is one of these kinds, so a parse on the read
+ * would refuse nothing, and the types say only that the id is not yet known to be its current kind. Whoever acts on one
+ * parses that kind first (`operationIdSchema`, `projectIdSchema`, `workspaceIdSchema`). The schemas here are for a value
+ * that is still a plain string.
  */
 import { z } from 'zod';
 import { legacyStoredIdSchema } from '@taucad/agent-host/wire';

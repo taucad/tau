@@ -8,8 +8,9 @@
  */
 import type { WorkspaceId } from '@taucad/project-core/workspace-id';
 import type { LibraryDiscoveryResult } from '#types/library-discovery.types.js';
-import { projectIdSchema } from '@taucad/project-core/project-id';
-import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
+import { storedProjectIdSchema } from '@taucad/project-core/stored-project-id';
+import type { StoredProjectId } from '@taucad/project-core/stored-project-id';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import { generateOperationId } from '@taucad/project-core/operation-id';
 import type { OperationId } from '@taucad/project-core/operation-id';
 import type { JournaledOperationId } from '#types/journal-ids.js';
@@ -62,8 +63,11 @@ const maxEvidenceSubfolders = 64;
 /** A project's generated identity, `.tau/project.json` (`@taucad/project-core`'s `projectIdentityPath`). */
 const projectIdentityFile = '.tau/project.json';
 
-/** The project a folder's identity record names; `undefined` when it names none this build reads as a project id. */
-const parseProjectId = (text: string | undefined): ProjectId | undefined => {
+/**
+ * The project a folder's identity record names, whatever text names it: a folder that holds a project another build
+ * named is still evidence of a different project. `undefined` when it names none.
+ */
+const parseProjectId = (text: string | undefined): StoredProjectId | undefined => {
   if (text === undefined) {
     return undefined;
   }
@@ -74,7 +78,7 @@ const parseProjectId = (text: string | undefined): ProjectId | undefined => {
       'version' in record &&
       record.version === 1 &&
       'projectId' in record
-      ? projectIdSchema.safeParse(record.projectId).data
+      ? storedProjectIdSchema.safeParse(record.projectId).data
       : undefined;
   } catch {
     return undefined;

@@ -104,7 +104,7 @@ describe('Locate folder evidence (blueprint D2 step 3)', () => {
   it('should read the marker, the projects one level down and the projects inside a parent, through scoped reads only', async () => {
     const tree: Record<string, readonly string[]> = {
       '': ['gearbox', 'archive', '.tau', 'empty'],
-      archive: ['bracket'],
+      archive: ['bracket', 'renamed'],
       empty: [],
       gearbox: [],
     };
@@ -117,6 +117,8 @@ describe('Locate folder evidence (blueprint D2 step 3)', () => {
       }),
       'gearbox/.tau/project.json': JSON.stringify({ version: 1, projectId: gearbox }),
       'archive/bracket/.tau/project.json': JSON.stringify({ version: 1, projectId: bracket }),
+      /* An id no project id has now: the folder still holds a project, and not one this device looks for. */
+      'archive/renamed/.tau/project.json': JSON.stringify({ version: 1, projectId: 'proj_abc-def_1' }),
     };
     const scope = { backend: 'node', path: '/Volumes/Archive/Workshop' } as const;
     const readShallowDirectory = vi.fn(async (path: string, options: { scope: unknown }) => {
@@ -143,7 +145,13 @@ describe('Locate folder evidence (blueprint D2 step 3)', () => {
     expect(evidence.marker?.workspaceId).toBe('wsp_locate000000000000000');
     expect(evidence.projects).toEqual([{ projectId: gearbox, directory: 'gearbox' }]);
     expect(evidence.subfolders).toEqual([
-      { name: 'archive', projects: [{ projectId: bracket, directory: 'bracket' }] },
+      {
+        name: 'archive',
+        projects: [
+          { projectId: bracket, directory: 'bracket' },
+          { projectId: 'proj_abc-def_1', directory: 'renamed' },
+        ],
+      },
     ]);
   });
 });

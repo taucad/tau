@@ -7,8 +7,8 @@ import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
 import type { ProjectLibraryState } from '#types/project-library.types.js';
 import type { JournaledOperationId, JournaledProjectId, JournaledWorkspaceId } from '#types/journal-ids.js';
 
-/* A row's ids are read as the journal's kinds (`journal-ids.ts`), which hold every text an earlier build wrote. A row
- * whose operation id was minted before operations had their own prefix is refused by its replay, never migrated: it
+/* A row is read back unparsed. Its ids are typed as the journal's kinds (`journal-ids.ts`), which hold every text an
+ * earlier build wrote. A row whose operation id was minted before operations had their own prefix is refused by its replay, never migrated: it
  * lists and the person can discard it. */
 export type PendingProjectBackend = Exclude<FileSystemBackend, 'memory'>;
 

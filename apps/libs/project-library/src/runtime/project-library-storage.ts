@@ -99,7 +99,7 @@ import type {
   ProjectLibraryState,
   ProjectLibraryStateLocator,
 } from '#types/project-library.types.js';
-import { routeKeysOf } from '#types/project-library.types.js';
+import { routeIdOrUndefined, routeKeysOf } from '#types/project-library.types.js';
 import { projectSlugsOf } from '@taucad/files-ui/utils/project-url.utils';
 import type { DiscoveryPlan, DiscoveryWrites } from '#machines/library-discovery.machine.js';
 import type { RecoveryRowInput, ReplayOutcome } from '#machines/library-recovery.machine.js';
@@ -1048,21 +1048,6 @@ export const scanDiscovery = async (
   return { result: { ...discovered, entries }, rows, quarantinedLocators };
 };
 
-/**
- * A stored row's key as its kind: a minted key, or a migrated row's project id (OQ3).
- *
- * @param routeKey - The key as a plan carries it.
- * @returns The key, or `undefined` when it is neither shape.
- */
-const rowKeyOf = (routeKey: string): WorkingCopyId | undefined => {
-  const minted = workingCopyIdSchema.safeParse(routeKey);
-  if (minted.success) {
-    return minted.data;
-  }
-  const migrated = projectIdSchema.safeParse(routeKey);
-  return migrated.success ? migratedWorkingCopyId(migrated.data) : undefined;
-};
-
 /** The storage-root key a row names, or `undefined` for a memory row, which no pass reads. */
 const rowRootKey = (row: WorkingCopyRow): string | undefined =>
   row.backend === 'memory' ? undefined : persistentStorageRootKey(row);
@@ -1693,12 +1678,12 @@ export const applyDiscovery = async (
      * read as one names no device state. */
     await Promise.all(
       deletes.flatMap((routeKey) => {
-        const key = rowKeyOf(routeKey);
+        const key = routeIdOrUndefined(routeKey);
         return key === undefined ? [] : [readied.deleteProjectResources(key)];
       }),
     );
     for (const routeKey of deletes) {
-      const key = rowKeyOf(routeKey);
+      const key = routeIdOrUndefined(routeKey);
       if (key !== undefined) {
         releaseIntent?.(key);
       }

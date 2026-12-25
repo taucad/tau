@@ -14,6 +14,7 @@ import { randomUuid } from '@taucad/utils/id';
 import { base64ToUint8Array, uint8ArrayToBase64 } from 'uint8array-extras';
 import { URI } from 'vscode-uri';
 import type { WorkingCopyId } from '@taucad/project-core/project-id';
+import type { RevisionActorId } from '@taucad/ui-core/lib/revision-actor-id';
 import { decodeTextFile } from '@taucad/ui-core/utils/filesystem.utils';
 import { EditorDocument } from '#lib/editor-document.js';
 import type { DocumentChange, DocumentTransaction } from '#lib/editor-document.js';
@@ -102,7 +103,7 @@ function holdEditorConflictRecord(projectId: WorkingCopyId): () => void {
 }
 
 /** Who a project's unconfirmed editor text belongs to (A7e, B7): the session's workspace and the person it records as. */
-export type EditorTextScope = Readonly<{ workspace: string; actorId: string }>;
+export type EditorTextScope = Readonly<{ workspace: string; actorId: RevisionActorId }>;
 
 /**
  * Text a document had not confirmed on disk when its page went (A7e). `base` is the base64 of the bytes it was edited

@@ -22,6 +22,8 @@ import type {
 } from '#lib/editor-document-session.js';
 import { revisionId } from '@taucad/revisions/algorithms';
 import { exampleId } from '@taucad/ids/testing';
+import { anonymousActorIdSchema } from '@taucad/ui-core/lib/revision-actor-id';
+import { userIdSchema } from '@taucad/types/user-id';
 import { workingCopyIdSchema } from '@taucad/project-core/project-id';
 
 /** The same working copy for the same seed. */
@@ -35,8 +37,8 @@ const copyNamed = (seed: string) => exampleId(workingCopyIdSchema, seed);
 
 const bytes = (text: string): Uint8Array<ArrayBuffer> => new TextEncoder().encode(text);
 const outcome = (text: string): FileContentResult => ({ kind: 'text', content: bytes(text) });
-const ada: EditorTextScope = { workspace: 'w', actorId: 'usr_1' };
-const bea: EditorTextScope = { workspace: 'w', actorId: 'usr_2' };
+const ada: EditorTextScope = { workspace: 'w', actorId: exampleId(userIdSchema, 'usr_1') };
+const bea: EditorTextScope = { workspace: 'w', actorId: exampleId(userIdSchema, 'usr_2') };
 
 /** A Map-backed debt port, keyed as the real one is, so scopes never share a record. */
 function createDebts(): EditorTextDebtPort & { records: Map<string, OwedEditorText> } {
@@ -394,6 +396,18 @@ describe('EditorDocumentSession owed text (A7e)', () => {
     vi.setSystemTime(1_000_000_000_000 + editorTextDebtLimit + editorTextDebtMaxAgeMilliseconds + 1);
     expect(editorTextDebts.list({ scope: ada, projectId: copyNamed('p-cap') })).toEqual([]);
     expect(Object.keys(localStorage).filter((key) => key.startsWith(editorTextDebtStorageKeyPrefix))).toEqual([]);
+  });
+
+  it('should find the text an earlier build left owed, under the account or the pseudonym it was written as', () => {
+    const projectId = copyNamed('p-earlier');
+    const record: OwedEditorText = { token: 't', path: 'main.ts', base: '', text: 'owed', at: Date.now() };
+    for (const actorId of [exampleId(userIdSchema, 'usr_1'), anonymousActorIdSchema.parse('anon:0ac5a17e')]) {
+      const key = `tau-editor-text-owed:["w","${projectId}","${actorId}","main.ts","t"]`;
+      localStorage.setItem(key, JSON.stringify(record));
+      expect(editorTextDebts.list({ scope: { workspace: 'w', actorId }, projectId })).toEqual([record]);
+      editorTextDebts.clear({ scope: { workspace: 'w', actorId }, projectId }, 'main.ts', 't');
+      expect(localStorage.getItem(key)).toBeNull();
+    }
   });
 
   it('should owe text for a project while a record exists under its scope, even with no editor mounted', () => {

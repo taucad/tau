@@ -14,6 +14,7 @@ import { createKclLogger } from '#lib/kcl-language/lsp/kcl-logs.js';
 
 const log = createKclLogger('StreamDemuxer');
 
+/* JSON-RPC's `id`, text or a number: the protocol's own payload field, so it has no kind and no `IdSchema` name. */
 const jsonRpcCorrelationSchema = z.union([z.string(), z.number()]);
 const jsonRpcResponseSchema = z.union([
   z.object({ jsonrpc: z.literal('2.0').optional(), id: jsonRpcCorrelationSchema.nullable(), result: z.unknown() }),

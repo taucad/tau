@@ -18,7 +18,13 @@ import {
 } from '#offline/pwa-messages.js';
 import { createCachingStop } from '#offline/service-worker-stop.js';
 import { headroomMinimumBytes, readVersionList, versionRecordKeys } from '#offline/service-worker-store.js';
-import { readBootTierStored, readFillRecord, readVersionPointers, recordKey } from '#offline/version-records.js';
+import {
+  readBootTierStored,
+  readFillRecord,
+  readVersionPointers,
+  readVersionWhole,
+  recordKey,
+} from '#offline/version-records.js';
 import { deleteOrphanWorkerCaches } from '#offline/pwa-caches.js';
 
 type Listener = (event: unknown) => void;
@@ -462,6 +468,39 @@ describe('the rebuild on the real worker (OW8, FL7)', () => {
     expect(later.fetched).toStrictEqual([]);
   });
 
+  it('should reload the index after a rebuild, so the next fill writes no whole record over a boot-tier-only precache', async () => {
+    const doubles = createCacheStorage({});
+    const installer = await loadWorker(doubles.storage, { lazy: [lazyChunk] });
+    await installer.dispatch('install', {});
+    installer.worker.state = 'activated';
+    await installer.requestFill();
+    expect(precacheOf(doubles)?.has(`${origin}${lazyChunk}`)).toBe(true);
+
+    vi.unstubAllGlobals();
+    // A start the store check does not run in (a subresource fetch or a version-state message): its index lists the
+    // whole catalogue.
+    const network = recordingFetch(async (url) => {
+      if (url.endsWith(lazyChunk)) {
+        throw new TypeError('Failed to fetch');
+      }
+      return new Response('file');
+    });
+    const started = await loadWorker(doubles.storage, { lazy: [lazyChunk], state: 'activated', fetch: network.fetch });
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0);
+    });
+    // A page sweep with no stop deletes both caches; the next navigation's check rebuilds them.
+    await Promise.all(Array.from(doubles.stores.keys(), async (name) => doubles.storage.delete(name)));
+    await started.navigate();
+    expect(precacheOf(doubles)?.has(`${origin}${lazyChunk}`)).toBe(false);
+
+    await started.requestFill();
+
+    const versions = await doubles.storage.open(versionStateCacheName);
+    await expect(readVersionWhole(versions, origin, 2)).resolves.toBeUndefined();
+    expect(network.fetched.filter((url) => url.endsWith(lazyChunk)).length).toBeGreaterThan(0);
+  });
+
   it('should fetch nothing for the top-up while an update waits', async () => {
     const doubles = await installedWithoutBootChunk();
     const network = recordingFetch();
@@ -502,6 +541,46 @@ describe('the diff batch and the quota stop on the real worker (OW8)', () => {
       Response.json({ quota: { usage: 5, at: Date.now() }, slow: [], bodyFailures: [] }),
     );
     const worker = await loadWorker(doubles.storage, { lazy: ['/assets/lazy-def456.js'], state: 'activated' });
+    const answer = await new Promise<Record<string, unknown>>((resolve) => {
+      // async-iife: bootstrap -- the worker answers on the port.
+      void worker.dispatch('message', {
+        data: { type: versionStateMessageType },
+        ports: [
+          {
+            postMessage: (value: Record<string, unknown>) => {
+              resolve(value);
+            },
+          },
+        ],
+      });
+    });
+    expect(answer).toMatchObject({ whole: false, cause: 'quota' });
+  });
+
+  it('should name quota in the same start when the quota stop’s record cannot be written', async () => {
+    const { origin: workerOrigin } = globalThis.location;
+    const doubles = createCacheStorage({});
+    const lazy = ['/assets/lazy-def456.js'];
+    const installer = await loadWorker(doubles.storage, { lazy });
+    await installer.dispatch('install', {});
+    vi.unstubAllGlobals();
+    // Storage is full: every put throws a quota error, so the batch, the purge and the fill record all fail.
+    const full = {
+      ...doubles.storage,
+      open: async (name: string) => {
+        const cache = await doubles.storage.open(name);
+        return {
+          ...cache,
+          put: async () => {
+            throw new DOMException('full', 'QuotaExceededError');
+          },
+        };
+      },
+    };
+    const worker = await loadWorker(full, { lazy, state: 'activated' });
+    await worker.requestFill();
+    const versions = await doubles.storage.open(versionStateCacheName);
+    await expect(readFillRecord(versions, workerOrigin, 2)).resolves.not.toHaveProperty('quota');
     const answer = await new Promise<Record<string, unknown>>((resolve) => {
       // async-iife: bootstrap -- the worker answers on the port.
       void worker.dispatch('message', {

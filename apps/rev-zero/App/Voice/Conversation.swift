@@ -234,7 +234,7 @@ final class Conversation {
             await earlier?.value
             request = before
             // The last words are written down a moment after the voice has understood them.
-            for wait in 0..<8 where wait == 0 || !lines.contains(where: { $0.role == .person }) {
+            for wait in 0..<8 where wait == 0 || (before.isEmpty && !lines.contains { $0.role == .person }) {
                 try? await Task.sleep(for: .milliseconds(300))
             }
             // A request that was typed comes first.

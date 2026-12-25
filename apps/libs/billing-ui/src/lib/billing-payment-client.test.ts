@@ -10,7 +10,7 @@ import { testUserId } from '@taucad/types/testing/user-id.fixture';
 import { testBillingSubjectId } from '@taucad/billing/testing/billing-ids.fixture';
 import { paymentRequestIdSchema } from '@taucad/billing/billing-ids';
 
-const request_1 = paymentRequestIdSchema.parse('request_1');
+const requestOne = paymentRequestIdSchema.parse('request_1');
 
 const recordBillingRevisionMinimum = vi.hoisted(() => vi.fn(async () => undefined));
 
@@ -79,7 +79,7 @@ describe('billing payment client', () => {
         ownerId: testUserId('user-a'),
       },
       {
-        requestId: request_1,
+        requestId: requestOne,
         amountMinor: '2500',
         method: 'saved_card',
         returnPath: '/work',
@@ -107,7 +107,7 @@ describe('billing payment client', () => {
     await prepareTopup(
       { apiBaseUrl: 'https://api.tau.new', environment: 'development', ownerId: testUserId('user-a') },
       {
-        requestId: request_1,
+        requestId: requestOne,
         amountMinor: '2500',
         method: 'saved_card',
         returnPath: '/',
@@ -136,7 +136,7 @@ describe('billing payment client', () => {
           ownerId: testUserId('user-a'),
         },
         {
-          requestId: request_1,
+          requestId: requestOne,
           amountMinor: '2500',
           method: 'saved_card',
           returnPath: '/',
@@ -158,7 +158,7 @@ describe('billing payment client', () => {
         ownerId: testUserId('user-a'),
       },
       {
-        requestId: request_1,
+        requestId: requestOne,
         amountMinor: '2500',
         method: 'checkout',
         returnPath: '/',
@@ -183,7 +183,7 @@ describe('billing payment client', () => {
           ownerId: testUserId('user-a'),
         },
         {
-          requestId: request_1,
+          requestId: requestOne,
           amountMinor: '2500',
           method: 'saved_card',
           returnPath: '/',
@@ -211,7 +211,7 @@ describe('billing payment client', () => {
         financialSession: { generation: 1, signal: new AbortController().signal, isCurrent: () => current },
       },
       {
-        requestId: request_1,
+        requestId: requestOne,
         amountMinor: '2500',
         method: 'saved_card',
         returnPath: '/',
@@ -250,7 +250,7 @@ describe('billing payment client', () => {
           ownerId: testUserId('user-a'),
         },
         {
-          requestId: request_1,
+          requestId: requestOne,
           amountMinor: '2500',
           method: 'saved_card',
           returnPath: '/',
@@ -274,7 +274,7 @@ describe('billing payment client', () => {
           subjectId: testBillingSubjectId('account-a'),
         },
         {
-          requestId: request_1,
+          requestId: requestOne,
           amountMinor: '2500',
           method: 'saved_card',
           returnPath: '/',
@@ -298,7 +298,7 @@ describe('billing payment client', () => {
         financialSession: { generation: 1, signal: new AbortController().signal, isCurrent: () => isCurrent },
       },
       {
-        requestId: request_1,
+        requestId: requestOne,
         amountMinor: '2500',
         method: 'saved_card',
         returnPath: '/',

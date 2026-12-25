@@ -265,7 +265,7 @@ async function tableUnit() {
     asked[length]!(renderingOf(evaluationId, own.content, true));
     show(evaluationId, own, bracket);
   };
-  return { actor, settle, drag, release, levelOf, answerSample };
+  return { actor, settle, show, drag, release, levelOf, answerSample };
 }
 
 describe('the program lane with the real table worker', () => {
@@ -317,6 +317,37 @@ describe('the program lane with the real table worker', () => {
     const lane = await unit.release('wide', plain, bracket);
     expect(lane).toMatchObject({ check: { outcome: 'agrees', demoted: [] }, mismatches: 0 });
     expect(workerWords).toContain('checked');
+  });
+
+  it('should use no program of a build whose check failed, when it comes later, and the next build’s again', async () => {
+    const program = await readFixture(`${bracketFixtures}l-bracket.tpa0.gz`);
+    const wide = asTable(await readFixture(`${bracketFixtures}l-bracket.0.tft1.gz`));
+    const own = withOwnProgram(program, wide, 45);
+    const unit = await tableUnit();
+    await unit.settle(program, bracket);
+    expect(unit.drag('h', 30, 33)).toEqual({ steps: 40, kernelRuns: 0 });
+
+    // The worker cannot read the bytes that arrived, so nothing says whether the program was right.
+    const unreadable = { ...wide, content: wide.content.slice(0, 64) };
+    const failed = await unit.release('wide', unreadable, { ...bracket, w: 45 });
+    expect(workerWords).toContain('failed');
+    expect(workerWords).not.toContain('checked');
+    expect(failed).toMatchObject({ program: undefined, check: undefined, demotions: {}, mismatches: 0 });
+
+    // The build's own program comes after that: it is on screen, and draws no step and holds none back.
+    await waitFor(unit.actor, (snapshot) => snapshot.value === 'idle');
+    unit.show('wide', own, { ...bracket, w: 45 });
+    const { program: late, comparisons } = unit.actor.getSnapshot().context.parameterLane;
+    expect({ late, comparisons }).toEqual({ late: undefined, comparisons: [] });
+    const sample = { parameters: { h: 33 }, record: { ...bracket, w: 45 } };
+    expect(isKernelFreeSample(unit.actor.getSnapshot(), sample)).toBe(false);
+    expect(isSampleAwaitingProgram(unit.actor.getSnapshot(), sample)).toBe(false);
+    expect(unit.drag('h', 30, 33).steps).toBe(0);
+
+    // The next build has nothing against it.
+    await unit.release('base-again', asArtifact(new Uint8Array(program)), bracket);
+    await waitFor(unit.actor, (snapshot) => snapshot.value === 'idle');
+    expect(unit.drag('h', 30, 33)).toEqual({ steps: 40, kernelRuns: 0 });
   });
 
   it.each([

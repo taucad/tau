@@ -14,6 +14,17 @@ final class RoomLight {
     /// Lies under the model, in its millimetres.
     let floor = Entity()
 
+    /// From 0, a model with no shade and no shadow, to 1. For a model on its way into the room or out of it.
+    var presence: Float = 1 {
+        didSet {
+            guard presence != oldValue else { return }
+            floor.components.set(OpacityComponent(opacity: presence))
+            guard sky.count > 0, let commands = queue.makeCommandBuffer() else { return }
+            fillTable(commands)
+            commands.commit()
+        }
+    }
+
     private let device: any MTLDevice
     private let queue: any MTLCommandQueue
     private let drawing: any MTLRenderPipelineState
@@ -252,6 +263,7 @@ final class RoomLight {
         var values = [SIMD4<Float>](repeating: .zero, count: Self.tableWidth * height)
         values[0] = SIMD4(sky.box, Float(sky.count))
         values[1] = SIMD4(sky.toward, sky.gain)
+        values[2] = SIMD4(presence, 0, 0, 0)
         for (index, part) in parts.prefix(height - 1).enumerated() {
             let start = (index + 1) * Self.tableWidth
             let placed = rows(of: part.instance)

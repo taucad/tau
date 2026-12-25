@@ -397,6 +397,7 @@ export const startPageKernelPacks = (
   const update = { running: false, dirty: false };
   /** Whether a worker installed while the rule ran (read through a call: the loop's await changes it). */
   const rerun = (): boolean => update.dirty && !life.stopped;
+  const stopped = (): boolean => life.stopped;
   const runUpdates = async (): Promise<void> => {
     update.running = true;
     try {
@@ -428,8 +429,9 @@ export const startPageKernelPacks = (
         life.page = deps.open();
         // A worker of the page's build already active at attach announces no install: its build may not be the pins'
         // (KA5b). An older controller runs nothing here: the page's own build's worker announces its install.
-        // A stop during the question starts nothing.
-        if ((await deps.workerActive?.()) === true && !life.stopped) {
+        const active = (await deps.workerActive?.()) === true;
+        // A stop during the question starts nothing (read through a call: the await changes it).
+        if (active && !stopped()) {
           onWorkerInstalled();
         }
       }

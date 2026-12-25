@@ -288,6 +288,53 @@ fn written_files_stay_in_the_project() {
     assert!(model || path.ends_with(b".usda"));
 }
 
+// --------------------------------------------------------------- glides ----
+
+fn any_glide() -> Glide {
+    let glide = Glide { elapsed: kani::any(), length: kani::any() };
+    kani::assume((GLIDE_SHORTEST..=GLIDE_LONGEST).contains(&glide.length) && glide.elapsed < glide.length);
+    glide
+}
+
+/// A glide is never longer than its limit, whatever came before, and every tick brings it nearer to its end.
+#[kani::proof]
+fn glides_end() {
+    let start = glide_start(kani::any());
+    assert!(start.elapsed == 0 && (GLIDE_SHORTEST..=GLIDE_LONGEST).contains(&start.length));
+    let (glide, by) = (any_glide(), kani::any());
+    match glide_tick(glide, by) {
+        Some(next) => assert!(next.length == glide.length && next.elapsed - glide.elapsed == by && next.elapsed < next.length),
+        None => assert!(glide.elapsed.saturating_add(by) >= glide.length),
+    }
+}
+
+/// It starts where the picture was and at the speed it had, so a build that arrives makes no jump and no jerk.
+#[kani::proof]
+fn glides_start_where_the_picture_was() {
+    let shares = glide_shares(glide_start(kani::any()));
+    assert!(shares.offset == 1.0 && shares.speed == 0.0);
+    assert!(shares.offset_change == 0.0 && shares.speed_change == 1.0);
+}
+
+/// It ends exactly on the build, at rest.
+#[kani::proof]
+fn glides_end_on_the_build() {
+    let length = any_glide().length;
+    let shares = glide_shares(Glide { elapsed: length, length });
+    assert!(shares.offset == 0.0 && shares.speed == 0.0);
+    assert!(shares.offset_change == 0.0 && shares.speed_change == 0.0);
+}
+
+/// From rest a point goes straight from its old place to its new one: never back, never beyond either.
+#[kani::proof]
+fn glides_never_turn_back() {
+    let (offset, speed, change, _) = glide_parts(any_glide());
+    let whole = 1u64 << 36;
+    assert!(offset <= whole && change <= 0);
+    // The most that an earlier speed can carry it is four parts in 27 of what that speed would cover.
+    assert!(speed * 27 <= whole * 4);
+}
+
 // -------------------------------------------------------------- the room ----
 
 fn any_placement() -> RoomPlacement {

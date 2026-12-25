@@ -45,6 +45,11 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     private var palette = Renderer.Palette.light
     private var (lines, grid) = (true, true)
     private var drawing = Renderer.Drawing()
+    /// The picture is on its way to the scene.
+    private var motion: Motion?
+    /// Parts that the scene no longer has, while they fade.
+    private var leaving: Renderer.Drawing?
+    private var lastScene = -Double.infinity
     private var targets: Renderer.Targets?
     private var shownCamera = Camera()
     private var goal = Camera()
@@ -58,6 +63,8 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     /// Something changed that no presented frame shows yet.
     private var isStale = true
     private var lastFrame = CACurrentMediaTime()
+    /// Seconds since the last frame that was drawn, for the motion of the model.
+    private var glided = 0.0
     /// The GPU has a frame of ours that it has not finished.
     private var isDrawing = false
 
@@ -113,6 +120,8 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         isPaused = true
         delegate = nil
         scene = nil
+        motion = nil
+        leaving = nil
         drawing = Renderer.Drawing()
         targets = nil
         releaseDrawables()
@@ -120,7 +129,7 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
 
     func show(_ scene: ModelScene?, selection: Range<UInt32>?, part: String?, palette: Renderer.Palette, lines: Bool, grid: Bool) {
         let wasEmpty = drawing.isEmpty
-        self.scene = scene
+        if scene?.id != self.scene?.id { set(scene, palette: palette) }
         self.selection = selection
         self.part = part
         self.palette = palette
@@ -131,8 +140,24 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         redraw()
     }
 
+    /// Glide from what is on screen to a new scene. From one with too little in common, or none, it is simply shown.
+    private func set(_ scene: ModelScene?, palette: Renderer.Palette) {
+        let now = CACurrentMediaTime()
+        if let scene, let old = self.scene, let arrival = scene.handover.take() {
+            motion = Motion(
+                to: scene, from: old, arrival: arrival, last: motion, gap: now - lastScene,
+                fadesOnly: UIAccessibility.isReduceMotionEnabled, palette: palette, device: renderer.device
+            )
+        } else {
+            motion = nil
+        }
+        leaving = motion?.leaving.map { renderer.drawing(of: $0.scene, selection: nil, palette: palette, motion: $0.motion, only: $0.parts) }
+        lastScene = now
+        self.scene = scene
+    }
+
     private func compose() {
-        drawing = renderer.drawing(of: scene, selection: selection, part: part, held: Set(grasp?.handle.parts ?? []), palette: palette)
+        drawing = renderer.drawing(of: scene, selection: selection, part: part, held: Set(grasp?.handle.parts ?? []), palette: palette, motion: motion)
     }
 
     private var aspect: Float { Float(bounds.width / max(bounds.height, 1)) }
@@ -173,6 +198,7 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         let now = CACurrentMediaTime()
         let elapsed = Float(min(now - lastFrame, 0.05))
         lastFrame = now
+        glided += Double(elapsed)
         if !isTouched, spin != .zero {
             goal.orbit(by: spin * elapsed)
             spin *= exp(-4 * elapsed)
@@ -189,13 +215,21 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
             targets = Renderer.Targets(device: renderer.device, width: width, height: height)
         }
         guard let targets else { return }
+        if let motion, !motion.advance(by: glided) {
+            // From here on it is the scene itself, with nothing added.
+            self.motion = nil
+            leaving = nil
+            compose()
+            isStale = true
+        }
         let commands = renderer.draw(
-            drawing, camera: camera, palette: palette, scale: Float(contentScaleFactor), targets: targets,
+            drawing, leaving: leaving, camera: camera, palette: palette, scale: Float(contentScaleFactor), targets: targets,
             into: drawable.texture, presenting: drawable, lines: lines, grid: grid, onFinish: { [weak self] in self?.isDrawing = false }
         )
         isDrawing = commands != nil
+        if commands != nil { glided = 0 }
         // Rest only after a second frame of the same thing, so the last change is never the one that was lost.
-        if isResting, !isStale { isPaused = true }
+        if isResting, motion == nil, !isStale { isPaused = true }
         isStale = false
     }
 

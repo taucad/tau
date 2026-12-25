@@ -8,6 +8,9 @@ nonisolated struct ModelScene: Sendable {
     var build: Build
     var meshes: [UInt64: GPUMesh]
     var pictures: [UInt64: GPUPicture]
+    let id = UUID()
+    /// How it follows from the scene before, for whoever shows it first.
+    var handover = Handover(nil)
 }
 
 /// Runs the native engine off the main thread, one call at a time, and owns the GPU copies.
@@ -28,6 +31,7 @@ actor EngineHost {
     /// Mesh keys of recent builds, newest last: what to keep when over budget.
     private var recent: [UInt64: Int] = [:]
     private var generation = 0
+    private var last: ModelScene?
 
     init(device: any MTLDevice, project: Project, files: [ProjectFile]) {
         let plan = memoryPlan(available: UInt64(Self.available))
@@ -67,7 +71,10 @@ actor EngineHost {
             kept[picture.key] = pictures[picture.key] ?? engine.picture(path: picture.path).flatMap { GPUPicture($0, device: device) }
         }
         trim()
-        return ModelScene(build: build, meshes: scene, pictures: pictures)
+        var next = ModelScene(build: build, meshes: scene, pictures: pictures)
+        next.handover = Handover(last.map { Arrival(of: next, after: $0, device: device) })
+        last = next
+        return next
     }
 
     /// Tell the engine what the project's files say now. It does not wait for a build, which keeps the files it began with.
@@ -129,6 +136,7 @@ actor EngineHost {
         // What is waiting for the disk goes there now instead of being lost.
         while engine.saveNext() {}
         engine.clear()
+        last = nil
         meshes.removeAll()
         pictures.removeAll()
         recent.removeAll()

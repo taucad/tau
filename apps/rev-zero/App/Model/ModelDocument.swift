@@ -280,8 +280,9 @@ final class ModelDocument: Identifiable {
 
     /// Waits for the same quiet, so the values a drag passes through never reach the disk.
     private func saveGeometry() {
-        savingGeometry = Task { [engine] in
+        savingGeometry = Task { [weak self, engine] in
             do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
+            self?.scene?.handover.take()
             await engine.save()
         }
     }

@@ -78,6 +78,7 @@ describe('useChatName', () => {
   it.each([
     { label: 'no chat', projectHint: gearbox, chatHint: null },
     { label: 'no project to look in', projectHint: null, chatHint: 'chat_two' },
+    { label: 'a project hint that is no project id', projectHint: 'my-old-project', chatHint: 'chat_two' },
   ])('reads nothing at all when the receipt has $label', ({ projectHint, chatHint }) => {
     const { result } = renderHook(() => useChatName(projectHint, chatHint, getChatRecordsForResource), { wrapper });
 

@@ -32,7 +32,7 @@ import { readBuildIdentity } from '#lib/build-identity.js';
 import type { AgentPageId, ProjectHostId, AgentHostSessionId } from '#workers/agent-host-ids.js';
 import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import type { WorkbenchViewId } from '@taucad/workbench';
-import { workingCopyIdSchema } from '@taucad/project-core/project-id';
+import { routeIdSchema } from '@taucad/project-core/project-id';
 import { agentPageIdSchema, projectHostIdSchema, agentHostSessionIdSchema } from '#workers/agent-host-ids.js';
 import { checkoutIdSchema } from '@taucad/project-core/checkout-id';
 import type { CheckoutId } from '@taucad/project-core/checkout-id';
@@ -455,7 +455,7 @@ const capabilityReportSchema = z.union([
   }),
 ]);
 const provideSchema = z.strictObject({
-  projectId: workingCopyIdSchema,
+  projectId: routeIdSchema,
   hostId: projectHostIdSchema,
   fileSystemPort: messagePortSchema,
   projectRootPort: messagePortSchema,
@@ -465,7 +465,7 @@ const provideSchema = z.strictObject({
   revisionsPort: messagePortSchema.optional(),
   placementPort: messagePortSchema,
   projectStorage: projectStorageSchema,
-  authority: z.strictObject({ projectId: workingCopyIdSchema, workspaceId: checkoutIdSchema }),
+  authority: z.strictObject({ projectId: routeIdSchema, workspaceId: checkoutIdSchema }),
   gatewayBaseUrl: z.url(),
   systemPrompt: z.string(),
   systemPromptBlocks: z.union([
@@ -508,7 +508,7 @@ export const agentHostWorkerProtocolSchemas = {
     provide: { args: provideSchema, result: z.strictObject({ replaced: projectHostIdSchema.optional() }) },
     rebridge: {
       args: z.strictObject({
-        projectId: workingCopyIdSchema,
+        projectId: routeIdSchema,
         hostId: projectHostIdSchema,
         fileSystemPort: messagePortSchema,
         projectRootPort: messagePortSchema,
@@ -519,15 +519,15 @@ export const agentHostWorkerProtocolSchemas = {
       result: z.strictObject({ status: z.enum(['rebridged', 'needs']) }),
     },
     release: {
-      args: z.strictObject({ projectId: workingCopyIdSchema, hostId: projectHostIdSchema }),
+      args: z.strictObject({ projectId: routeIdSchema, hostId: projectHostIdSchema }),
       result: z.unknown(),
     },
     connect: {
-      args: z.strictObject({ projectId: workingCopyIdSchema, hostId: projectHostIdSchema, port: messagePortSchema }),
+      args: z.strictObject({ projectId: routeIdSchema, hostId: projectHostIdSchema, port: messagePortSchema }),
       result: z.strictObject({ status: z.enum(['connected', 'needs']) }),
     },
     status: {
-      args: z.strictObject({ projectId: workingCopyIdSchema }),
+      args: z.strictObject({ projectId: routeIdSchema }),
       result: z.strictObject({
         hostId: projectHostIdSchema.optional(),
         needsRebridge: z.boolean().optional(),
@@ -535,12 +535,12 @@ export const agentHostWorkerProtocolSchemas = {
       }),
     },
     runStoppability: {
-      args: z.strictObject({ projectId: workingCopyIdSchema, chatId: chatIdSchema }),
+      args: z.strictObject({ projectId: routeIdSchema, chatId: chatIdSchema }),
       result: z.enum(['stoppable', 'other-build', 'background-window']),
     },
     runPresented: {
       args: z.strictObject({
-        projectId: workingCopyIdSchema,
+        projectId: routeIdSchema,
         chatId: chatIdSchema,
         runId: storedRunIdSchema,
         at: z.number().nonnegative(),
@@ -549,7 +549,7 @@ export const agentHostWorkerProtocolSchemas = {
     },
     runRated: {
       args: z.strictObject({
-        projectId: workingCopyIdSchema,
+        projectId: routeIdSchema,
         chatId: chatIdSchema,
         runId: storedRunIdSchema,
         value: z.enum(['positive', 'negative']),
@@ -561,9 +561,9 @@ export const agentHostWorkerProtocolSchemas = {
     composerFocus: { args: z.strictObject({}), result: z.unknown() },
   },
   notifies: {
-    rebridgeRequested: z.strictObject({ projectId: workingCopyIdSchema, hostId: projectHostIdSchema }),
+    rebridgeRequested: z.strictObject({ projectId: routeIdSchema, hostId: projectHostIdSchema }),
     viewFieldsSet: z.strictObject({
-      projectId: workingCopyIdSchema,
+      projectId: routeIdSchema,
       viewId: workbenchViewIdSchema,
       fields: viewFieldsSetSchema,
     }),

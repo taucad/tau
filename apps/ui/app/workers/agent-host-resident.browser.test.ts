@@ -22,6 +22,7 @@ import type { RunId } from '@taucad/agent-host/wire';
 import { exampleId } from '@taucad/ids/testing';
 import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import type { ProjectHostId } from '#workers/agent-host-ids.js';
+import { routeKeyOrigins } from '#machines/route-key.fixture.js';
 import { projectHostIdSchema, generateAgentPageId } from '#workers/agent-host-ids.js';
 
 const host1Id = exampleId(projectHostIdSchema, 'host-1');
@@ -114,82 +115,88 @@ const streamOn = async (control: ReturnType<typeof controlOf>, projectId: Workin
 
 /* RH-A26 (I31, RH-R4, RV3-F1): the page's last-close `release` names its incarnation, so one that arrives after a
  * newer provide replaced that incarnation closes nothing; the newer host keeps serving on its own bridges. */
-it("should keep a new project host's bridges when the previous host's project-closed arrives late", async () => {
-  const options = await opfsProject();
-  const worker = new Worker(new URL('agent-host.worker.ts', import.meta.url), { type: 'module' });
-  const control = controlOf(worker);
-  const provide = provideOver(control, options);
-  const { projectId } = options.authority;
-  try {
-    await control.call('init', { tabId: generateAgentPageId() });
-    await expect(provide(host1Id)).resolves.toEqual({});
-    await expect(provide(host2Id)).resolves.toEqual({ replaced: 'host-1' });
+it.each(routeKeyOrigins)(
+  "should keep a new project host's bridges when the previous host's project-closed arrives late, for a %s copy",
+  async (origin) => {
+    const options = await opfsProject(origin);
+    const worker = new Worker(new URL('agent-host.worker.ts', import.meta.url), { type: 'module' });
+    const control = controlOf(worker);
+    const provide = provideOver(control, options);
+    const { projectId } = options.authority;
+    try {
+      await control.call('init', { tabId: generateAgentPageId() });
+      await expect(provide(host1Id)).resolves.toEqual({});
+      await expect(provide(host2Id)).resolves.toEqual({ replaced: 'host-1' });
 
-    await control.call('release', { projectId, hostId: host1 });
+      await control.call('release', { projectId, hostId: host1 });
 
-    await expect(control.call('status', { projectId })).resolves.toMatchObject({ hostId: host2 });
-    const stream = await streamOn(control, projectId, host2);
-    expect(stream.answer).toEqual({ status: 'connected' });
-    await expect(
-      stream.client.execute({
-        type: 'attach',
-        commandId: testCommandId('req_late-release'),
-        payload: { chatId: testChatId('chat-late') },
-      } as Parameters<AgentChannelClient['execute']>[0]),
-    ).resolves.toMatchObject({ status: 'applied' });
-    stream.client.close();
-  } finally {
-    control.close();
-    worker.terminate();
-  }
-});
+      await expect(control.call('status', { projectId })).resolves.toMatchObject({ hostId: host2 });
+      const stream = await streamOn(control, projectId, host2);
+      expect(stream.answer).toEqual({ status: 'connected' });
+      await expect(
+        stream.client.execute({
+          type: 'attach',
+          commandId: testCommandId('req_late-release'),
+          payload: { chatId: testChatId('chat-late') },
+        } as Parameters<AgentChannelClient['execute']>[0]),
+      ).resolves.toMatchObject({ status: 'applied' });
+      stream.client.close();
+    } finally {
+      control.close();
+      worker.terminate();
+    }
+  },
+);
 
 /* RH-A26: bridges sent for an incarnation that is no longer open are closed, never handed to the registered host. */
-it('should answer needs to a rebridge that names a host that is no longer open', async () => {
-  const options = await opfsProject();
-  const worker = new Worker(new URL('agent-host.worker.ts', import.meta.url), { type: 'module' });
-  const control = controlOf(worker);
-  const provide = provideOver(control, options);
-  const { projectId } = options.authority;
-  try {
-    await control.call('init', { tabId: generateAgentPageId() });
-    await expect(provide(host1Id)).resolves.toEqual({});
-    await expect(provide(host2Id)).resolves.toEqual({ replaced: 'host-1' });
-    /* The first host closes once its (empty) drain ends; a rebridge naming it then finds nothing to rebridge. */
-    await control.call('release', { projectId, hostId: host1 });
-    const fileSystem = options.openFileSystemBridge();
-    const projectRoot = options.openProjectRootBridge();
-    const placementPort = options.openPlacementPort();
+it.each(routeKeyOrigins)(
+  'should answer needs to a rebridge that names a host that is no longer open, for a %s copy',
+  async (origin) => {
+    const options = await opfsProject(origin);
+    const worker = new Worker(new URL('agent-host.worker.ts', import.meta.url), { type: 'module' });
+    const control = controlOf(worker);
+    const provide = provideOver(control, options);
+    const { projectId } = options.authority;
+    try {
+      await control.call('init', { tabId: generateAgentPageId() });
+      await expect(provide(host1Id)).resolves.toEqual({});
+      await expect(provide(host2Id)).resolves.toEqual({ replaced: 'host-1' });
+      /* The first host closes once its (empty) drain ends; a rebridge naming it then finds nothing to rebridge. */
+      await control.call('release', { projectId, hostId: host1 });
+      const fileSystem = options.openFileSystemBridge();
+      const projectRoot = options.openProjectRootBridge();
+      const placementPort = options.openPlacementPort();
 
-    /* Closed in the worker, which this Chromium does not report to the page (no MessagePort `close` event); the
-     * registry's test asserts the close. */
-    await expect(
-      control.call('rebridge', {
-        value: {
-          projectId,
-          hostId: host1,
-          fileSystemPort: fileSystem.port,
-          projectRootPort: projectRoot.port,
-          placementPort,
-        },
-        transferables: [fileSystem.port, projectRoot.port, placementPort],
-      }),
-    ).resolves.toEqual({ status: 'needs' });
-    await expect(streamOn(control, projectId, host1)).resolves.toMatchObject({ answer: { status: 'needs' } });
-    const stream = await streamOn(control, projectId, host2);
-    await expect(
-      stream.client.execute({
-        type: 'attach',
-        commandId: testCommandId('req_stale-host'),
-        payload: { chatId: testChatId('chat-stale') },
-      } as Parameters<AgentChannelClient['execute']>[0]),
-    ).resolves.toMatchObject({ status: 'applied' });
-    stream.client.close();
-  } finally {
-    control.close();
-    worker.terminate();
-  }
-});
+      /* Closed in the worker, which this Chromium does not report to the page (no MessagePort `close` event); the
+       * registry's test asserts the close. */
+      await expect(
+        control.call('rebridge', {
+          value: {
+            projectId,
+            hostId: host1,
+            fileSystemPort: fileSystem.port,
+            projectRootPort: projectRoot.port,
+            placementPort,
+          },
+          transferables: [fileSystem.port, projectRoot.port, placementPort],
+        }),
+      ).resolves.toEqual({ status: 'needs' });
+      await expect(streamOn(control, projectId, host1)).resolves.toMatchObject({ answer: { status: 'needs' } });
+      const stream = await streamOn(control, projectId, host2);
+      await expect(
+        stream.client.execute({
+          type: 'attach',
+          commandId: testCommandId('req_stale-host'),
+          payload: { chatId: testChatId('chat-stale') },
+        } as Parameters<AgentChannelClient['execute']>[0]),
+      ).resolves.toMatchObject({ status: 'applied' });
+      stream.client.close();
+    } finally {
+      control.close();
+      worker.terminate();
+    }
+  },
+);
 
 /* W6.r1 round 3: a host whose project-root bridge rejects (a read-only root) closes the bridge that did open and every
  * port its provide transferred, the unused ones included. Opened in the page, so the ports' closes are observed. */

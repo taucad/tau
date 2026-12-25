@@ -4,11 +4,11 @@ import type { AgentHostWorkerProtocol } from '#workers/agent-host.contract.js';
 import { exampleId } from '@taucad/ids/testing';
 import type { ProjectHostId } from '#workers/agent-host-ids.js';
 import { agentPageIdSchema, projectHostIdSchema } from '#workers/agent-host-ids.js';
-import { routeKeyFixture } from '#machines/route-key.fixture.js';
+import { routeKeyFixture, routeKeyOrigins } from '#machines/route-key.fixture.js';
 import { checkoutIdSchema } from '@taucad/project-core/checkout-id';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import { storedProjectIdSchema } from '@taucad/project-core/stored-project-id';
 
-const project1 = routeKeyFixture('project-1');
 const pageTab1 = exampleId(agentPageIdSchema, 'tab-1');
 
 /* The page's half of the worker's control channel. */
@@ -19,6 +19,7 @@ const implementation = vi.hoisted(() => ({ evaluations: 0 }));
 
 /* A `provide` the wire accepts; each call transfers fresh ports. */
 const provideArgs = (
+  project1: WorkingCopyId,
   hostId: ProjectHostId,
 ): Readonly<{ value: AgentHostWorkerProtocol['calls']['provide']['args']; transferables: MessagePort[] }> => {
   const fileSystem = new MessageChannel();
@@ -136,40 +137,44 @@ describe('agent-host worker', () => {
   });
 
   /* STO-25 SP6: the page sends its connect right behind its provide, so the worker answers it in the project's order. */
-  it('connects a connect that arrives while its provide is still opening the host, opening it once', async () => {
-    const opening = Promise.withResolvers<void>();
-    const connected: MessagePort[] = [];
-    const openBrowserProjectHost = vi.fn(async (args: { hostId: string }) => {
-      await opening.promise;
-      return {
-        hostId: args.hostId,
-        connect: (port: MessagePort) => {
-          connected.push(port);
-        },
-        rebridge: vi.fn(async () => undefined),
-        drain: vi.fn(async () => undefined),
-        close: vi.fn(async () => undefined),
-        needsRebridge: () => false,
-      };
-    });
-    vi.doMock('#workers/agent-host.impl.js', () => ({ openBrowserProjectHost }));
-    channel = await connectWorker();
-    await channel.call('init', { tabId: pageTab1 });
+  it.each(routeKeyOrigins)(
+    'connects a connect that arrives while its provide is still opening the host, opening it once, for a %s copy',
+    async (origin) => {
+      const project1 = routeKeyFixture('project-1', origin);
+      const opening = Promise.withResolvers<void>();
+      const connected: MessagePort[] = [];
+      const openBrowserProjectHost = vi.fn(async (args: { hostId: string }) => {
+        await opening.promise;
+        return {
+          hostId: args.hostId,
+          connect: (port: MessagePort) => {
+            connected.push(port);
+          },
+          rebridge: vi.fn(async () => undefined),
+          drain: vi.fn(async () => undefined),
+          close: vi.fn(async () => undefined),
+          needsRebridge: () => false,
+        };
+      });
+      vi.doMock('#workers/agent-host.impl.js', () => ({ openBrowserProjectHost }));
+      channel = await connectWorker();
+      await channel.call('init', { tabId: pageTab1 });
 
-    const provide = channel.call('provide', provideArgs(exampleId(projectHostIdSchema, 'host-1')));
-    const stream = new MessageChannel();
-    const connect = channel.call('connect', {
-      value: { projectId: project1, hostId: exampleId(projectHostIdSchema, 'host-1'), port: stream.port1 },
-      transferables: [stream.port1],
-    });
-    await vi.waitFor(() => {
+      const provide = channel.call('provide', provideArgs(project1, exampleId(projectHostIdSchema, 'host-1')));
+      const stream = new MessageChannel();
+      const connect = channel.call('connect', {
+        value: { projectId: project1, hostId: exampleId(projectHostIdSchema, 'host-1'), port: stream.port1 },
+        transferables: [stream.port1],
+      });
+      await vi.waitFor(() => {
+        expect(openBrowserProjectHost).toHaveBeenCalledOnce();
+      });
+      opening.resolve();
+
+      await expect(provide).resolves.toEqual({});
+      await expect(connect).resolves.toEqual({ status: 'connected' });
       expect(openBrowserProjectHost).toHaveBeenCalledOnce();
-    });
-    opening.resolve();
-
-    await expect(provide).resolves.toEqual({});
-    await expect(connect).resolves.toEqual({ status: 'connected' });
-    expect(openBrowserProjectHost).toHaveBeenCalledOnce();
-    expect(connected).toHaveLength(1);
-  });
+      expect(connected).toHaveLength(1);
+    },
+  );
 });

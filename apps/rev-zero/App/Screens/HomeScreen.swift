@@ -4,12 +4,16 @@ import SwiftUI
 struct HomeScreen: View {
     @Environment(AppModel.self) private var app
     @State private var doomed: Project?
+    /// The project whose screen last came up.
+    @State private var shown: UUID?
     @Environment(\.dynamicTypeSize) private var textSize
 
     private let columns = [GridItem(.adaptive(minimum: 156, maximum: 280), spacing: Theme.gap)]
 
     var body: some View {
         @Bindable var app = app
+        // Read here, so that `leave` can make the stack look again.
+        let _ = shown
         NavigationStack {
             ScrollView {
                 if isWelcome { welcome } else { grid }
@@ -28,11 +32,12 @@ struct HomeScreen: View {
                 }
             }
             .safeAreaBar(edge: .bottom) { AgentBar(placeholder: textSize.isAccessibilitySize ? "Describe it" : "What do you want to make?") }
-            .navigationDestination(isPresented: Binding(get: { app.document != nil }, set: { if !$0 { Task { await app.close() } } })) {
+            .navigationDestination(isPresented: Binding(get: { app.document != nil }, set: { if !$0 { leave() } })) {
                 if let document = app.document {
                     ProjectScreen(document: document)
                         .id(document.id)
                         .background { BackButtonOnly() }
+                        .onAppear { shown = document.id }
                 }
             }
         }
@@ -50,6 +55,16 @@ struct HomeScreen: View {
         } message: { _ in
             Text("It exists only on this device, so this cannot be undone.")
         }
+    }
+
+    /// The person went back. The stack also says so when a screen has finished sliding away, and on a slow device the
+    /// next project can be open by then. That one stays.
+    private func leave() {
+        guard app.document?.id == shown else {
+            shown = nil
+            return
+        }
+        Task { await app.close() }
     }
 
     /// Nothing made yet: the mark and a few things to ask for.

@@ -53,3 +53,5 @@ quiet upload xcodebuild -exportArchive -archivePath "$archive" -exportPath build
   -authenticationKeyPath "$key" -authenticationKeyID "$APP_STORE_CONNECT_KEY_ID" \
   -authenticationKeyIssuerID "$APP_STORE_CONNECT_ISSUER_ID"
 echo "Uploaded build $build to TestFlight"
+# What it takes on a phone, before the App Store packs it.
+du -sh "$archive"/Products/Applications/*.app "$archive"/Products/Applications/*.app/* | sort -rh | head -6 || true

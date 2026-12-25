@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-25T07:34:03.173Z",
+  "updatedAt": "2026-12-25T07:40:59.952Z",
   "ingested": [
     {
       "run": 48727092818,
@@ -11,19 +11,6 @@
       "conclusion": "success",
       "artifacts": 4,
       "counted": 334,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 48733883050,
-      "attempt": 1,
-      "event": "push",
-      "lineage": "push:main",
-      "sha": "777e3cc96380f966c2de2323ceb1e3608fe1b230",
-      "at": "2026-12-11T07:38:22Z",
-      "conclusion": "success",
-      "artifacts": 14,
-      "counted": 172,
       "replayed": 0,
       "rejected": 0
     },
@@ -16117,6 +16104,18 @@
       "rejected": 0
     },
     {
+      "run": 51744492920,
+      "attempt": 1,
+      "event": "workflow_run",
+      "sha": "3f19d4a31311738cc724a50bb998bdd865909b94",
+      "at": "2026-12-25T07:40:43Z",
+      "conclusion": "cancelled",
+      "artifacts": 0,
+      "counted": 0,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
       "run": 51744694913,
       "attempt": 1,
       "event": "merge_group",
@@ -16152,6 +16151,19 @@
       "conclusion": "success",
       "artifacts": 23,
       "counted": 23055,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
+      "run": 51748271853,
+      "attempt": 1,
+      "event": "push",
+      "lineage": "push:main",
+      "sha": "0f6c3c312f49f22f5d83b4e24524c6f310978844",
+      "at": "2026-12-25T07:40:40Z",
+      "conclusion": "success",
+      "artifacts": 1,
+      "counted": 1,
       "replayed": 0,
       "rejected": 0
     }
@@ -16500,14 +16512,14 @@
       }
     },
     "apps-runtime-e2e:vitest": {
-      "executions": 861,
-      "tests": 861,
+      "executions": 862,
+      "tests": 862,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:40:19Z",
-      "lastSeen": "2026-12-25T07:05:20Z",
+      "lastSeen": "2026-12-25T07:40:40Z",
       "targets": {
-        "vitest linux-x64 project=suites": 828
+        "vitest linux-x64 project=suites": 829
       }
     },
     "archive-core:test": {

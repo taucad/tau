@@ -194,7 +194,7 @@ struct AgentBar: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel("Add context")
                 .accessibilityShowsLargeContentViewer { Label("Add context", systemImage: "plus") }
-                .popover(isPresented: isShowing(.kernel), arrowEdge: .top) { KernelChooser(done: closeChooser) }
+                .popover(isPresented: isShowing(.kernel)) { KernelChooser(done: closeChooser) }
         } else {
             addMenu
         }
@@ -220,7 +220,7 @@ struct AgentBar: View {
             Chip(symbol: "plus")
         }
         .menuOrder(.fixed)
-        .popover(isPresented: isShowing(.kernel), arrowEdge: .top) { KernelChooser(done: closeChooser) }
+        .popover(isPresented: isShowing(.kernel)) { KernelChooser(done: closeChooser) }
         .accessibilityLabel("Add pictures and choose how it works")
         .accessibilityShowsLargeContentViewer { Label("Add", systemImage: "plus") }
     }

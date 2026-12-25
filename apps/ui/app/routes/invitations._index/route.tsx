@@ -206,7 +206,10 @@ export default function AcceptInvitation(): React.JSX.Element {
         /* N2: the listing this accept has just joined is the one the project
            route reads its role from. Dropping it left the opened project a frame
            with no role at all, which folds every collaborator affordance away. */
-        queryClient.setQueryData(cloudProjectsQueryKeyFor(userIdSchema.parse(session.user.id)), listing);
+        const userId = userIdSchema.safeParse(session.user.id).data;
+        if (userId !== undefined) {
+          queryClient.setQueryData(cloudProjectsQueryKeyFor(userId), listing);
+        }
         const listed = listing.find((project) => project.id === accepted.projectId);
         if (listed === undefined) {
           /* Accepted, but the listing did not answer: the library is where every

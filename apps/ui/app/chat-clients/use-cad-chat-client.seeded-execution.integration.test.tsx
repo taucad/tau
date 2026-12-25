@@ -123,7 +123,7 @@ vi.mock('#hooks/use-context-payload.js', () => ({
   awaitContextPayload: async () => undefined,
 }));
 vi.mock('#hooks/use-project.js', () => ({
-  useProject: () => ({ routeKey: 'proj_seeded', mainEntryPath: 'main.ts', geometryUnits: new Map() }),
+  useProject: () => ({ routeKey: seededRouteKey, mainEntryPath: 'main.ts', geometryUnits: new Map() }),
 }));
 // Absent file manager: this scope publishes an explicit host-command stub.
 vi.mock('#hooks/use-file-manager.js', () => ({
@@ -320,7 +320,7 @@ describe('seeded first turn execution', () => {
 
     await waitFor(() => {
       expect(harness.patchChat).toHaveBeenCalledWith(chatId, 'activeExecution', { kind: 'tau', model: cookieModelId });
-      expect(harness.recordsOf).toHaveBeenCalledWith('proj_seeded');
+      expect(harness.recordsOf).toHaveBeenCalledWith(seededRouteKey);
     });
   });
 

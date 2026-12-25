@@ -16,6 +16,8 @@ import { geoSpecRequestIdSchema, geoSpecSessionIdSchema } from '#workers/geospec
 import type { GeoSpecRequestId, GeoSpecSessionId } from '#workers/geospec-runner-ids.js';
 
 const request1 = exampleId(geoSpecRequestIdSchema, 'request-1');
+const progress1 = exampleId(geoSpecRequestIdSchema, 'progress-1');
+const phaseInitialize = exampleId(geoSpecRequestIdSchema, 'phase-initialize');
 
 const workerMocks = vi.hoisted(() => {
   const fsProxy = {
@@ -358,10 +360,10 @@ describe('geospec-runner.worker', () => {
 
     await import('#workers/geospec-runner.worker.js');
     const sessionId = await initializeWorkerSession({ messageListener, postMessage });
-    sendRunRequest({ messageListener, requestId: 'progress-1', sessionId, args: {} });
+    sendRunRequest({ messageListener, requestId: progress1, sessionId, args: {} });
 
     await vi.waitFor(() => {
-      expect(postMessage).toHaveBeenCalledWith(expect.objectContaining({ type: 'result', requestId: 'progress-1' }));
+      expect(postMessage).toHaveBeenCalledWith(expect.objectContaining({ type: 'result', requestId: progress1 }));
     });
     const posted = postMessage.mock.calls.map(([message]) => message);
     expect(posted.map((message) => (message.type === 'progress' ? message.event.type : message.type))).toStrictEqual([
@@ -370,7 +372,7 @@ describe('geospec-runner.worker', () => {
       'test-complete',
       'result',
     ]);
-    expect(posted.every((message) => !('requestId' in message) || message.requestId === 'progress-1')).toBe(true);
+    expect(posted.every((message) => !('requestId' in message) || message.requestId === progress1)).toBe(true);
     expect(handlers.size).toBe(0);
   });
 
@@ -494,7 +496,7 @@ describe('geospec-runner.worker', () => {
     messageListener?.({
       data: {
         type: 'initialize',
-        requestId: 'phase-initialize',
+        requestId: phaseInitialize,
         sessionId: 'phase-session',
         runtimeConfig: defaultRuntimeConfig,
         fileSystemPort: new MessageChannel().port1,
@@ -505,13 +507,13 @@ describe('geospec-runner.worker', () => {
     });
 
     const posted = postMessage.mock.calls.map(([message]) => message);
-    expect(posted.every((message) => !('requestId' in message) || message.requestId === 'phase-initialize')).toBe(true);
+    expect(posted.every((message) => !('requestId' in message) || message.requestId === phaseInitialize)).toBe(true);
     const phases = posted.flatMap((message) => (message.type === 'start-phase' ? [message.phase] : []));
     // `modules` and `runtime` run side by side, so only their place between `filesystem` and `engine` is fixed.
     expect(phases.slice(0, 2)).toEqual(['implementation', 'filesystem']);
     expect(new Set(phases.slice(2, 4))).toEqual(new Set(['modules', 'runtime']));
     expect(phases.slice(4)).toEqual(['engine']);
-    expect(posted.at(-1)).toEqual({ type: 'initialized', requestId: 'phase-initialize', sessionId: 'phase-session' });
+    expect(posted.at(-1)).toEqual({ type: 'initialized', requestId: phaseInitialize, sessionId: 'phase-session' });
   });
 
   it('should run tests with a worker-owned runtime client and bridged project filesystem', async () => {

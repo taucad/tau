@@ -235,7 +235,11 @@ export const useTurnAdmission = (liveExecution: CadAgentExecution): TurnAdmissio
          * gateway's own 402 would have carried. An unavailable balance or a
          * route with no published estimate returns silently — the server's
          * admission stays the authority, and a failed read never blocks a turn. */
-        creditPreflight(modelRouteIdSchema.parse(turnExecution.model), resolved.name);
+        /* A model a chat stored that names no route has no published estimate either. */
+        const modelId = modelRouteIdSchema.safeParse(turnExecution.model).data;
+        if (modelId !== undefined) {
+          creditPreflight(modelId, resolved.name);
+        }
       }
       /* Every host places its own turn: the daemon on its tree, the resident agent host through the file-manager
        * worker's revision root (W8 TS-S5). */

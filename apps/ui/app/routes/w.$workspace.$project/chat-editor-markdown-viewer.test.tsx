@@ -3,7 +3,7 @@ import { render, screen } from '@testing-library/react';
 import { exampleId } from '@taucad/ids/testing';
 import { editorPaneIdSchema } from '@taucad/ui-core/types/editor-pane-id';
 
-const paneDoc = exampleId(editorPaneIdSchema, 'pane-doc');
+const documentPane = exampleId(editorPaneIdSchema, 'pane-doc');
 
 vi.mock('#routes/w.$workspace.$project/chat-editor-code-viewer.js', () => ({
   ChatEditorCodeViewer: () => <div role='textbox' aria-label='Source editor' />,
@@ -26,7 +26,7 @@ const baseProps = {
 
 describe('ChatEditorMarkdownViewer', () => {
   it('should render preview by default without inline tabs', () => {
-    render(<ChatEditorMarkdownViewer paneId={paneDoc} filePath='README.md' {...baseProps} />);
+    render(<ChatEditorMarkdownViewer paneId={documentPane} filePath='README.md' {...baseProps} />);
 
     expect(screen.getByTestId('markdown-preview')).toHaveTextContent('# hello');
     expect(screen.queryByRole('tab')).not.toBeInTheDocument();
@@ -34,7 +34,7 @@ describe('ChatEditorMarkdownViewer', () => {
   });
 
   it('should render the source editor when controlled by the pane view', () => {
-    render(<ChatEditorMarkdownViewer paneId={paneDoc} filePath='README.md' viewId='source' {...baseProps} />);
+    render(<ChatEditorMarkdownViewer paneId={documentPane} filePath='README.md' viewId='source' {...baseProps} />);
 
     expect(screen.getByRole('textbox', { name: 'Source editor' })).toBeInTheDocument();
     expect(screen.queryByTestId('markdown-preview')).not.toBeInTheDocument();

@@ -19,17 +19,24 @@ import { quitAttemptIdSchema } from '@taucad/types/desktop-ids';
 import type { QuitAttemptId } from '@taucad/types/desktop-ids';
 
 /* A0.2: the desktop quit seam `environment` is composed with, captured so a row can ask the renderer to quit. */
-const desktopQuit = {
-  ask: undefined as ((attemptId: QuitAttemptId) => void) | undefined,
-  answers: [] as string[],
+type DesktopQuit = Readonly<{
+  answers: string[];
+  seam: Readonly<{
+    onQuitRequested: (handler: (attemptId: QuitAttemptId) => void) => () => void;
+    reportQuiesced: (attemptId: QuitAttemptId, forced: boolean) => void;
+  }>;
+}> & { ask: ((attemptId: QuitAttemptId) => void) | undefined };
+const desktopQuit: DesktopQuit = {
+  ask: undefined,
+  answers: [],
   seam: {
-    onQuitRequested: (handler: (attemptId: QuitAttemptId) => void) => {
+    onQuitRequested: (handler) => {
       desktopQuit.ask = handler;
       return () => {
         desktopQuit.ask = undefined;
       };
     },
-    reportQuiesced: (attemptId: QuitAttemptId, forced: boolean) => {
+    reportQuiesced: (attemptId, forced) => {
       desktopQuit.answers.push(`${attemptId}:${String(forced)}`);
     },
   },

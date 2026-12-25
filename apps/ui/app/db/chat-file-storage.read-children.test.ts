@@ -14,7 +14,6 @@ import { chatIdSchema } from '@taucad/project-core/chat-id';
 import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
 import { createChatFileStore } from '#db/chat-file-storage.js';
 import type { ChatStoreClient } from '#db/chat-file-storage.js';
-import { chatIdSchema } from '@taucad/project-core/chat-id';
 
 const decoder = new TextDecoder();
 

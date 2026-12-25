@@ -880,7 +880,13 @@ const checkStoresOnce = async (): Promise<void> => {
     return;
   }
   await indexReady;
-  await settle(checkStores());
+  const outcome = await settle(checkStores());
+  if (outcome === 'rebuilt' || outcome === 'resumed') {
+    // `onStored` only adds keys: an index loaded before the caches vanished still lists what they held, so it is read
+    // again from the new precache before a fill trusts it.
+    reloadIndex();
+    await indexReady;
+  }
 };
 
 /** Whether a page asks for the next fill batch. */
@@ -960,7 +966,10 @@ scope.addEventListener('message', (event) => {
             ]),
             ...(settled === undefined ? {} : { settled }),
             // OW8: the quota stop is read from the fill record, so a worker start that ran no batch still names it.
-            quota: fillRecord?.quota !== undefined && Date.now() - fillRecord.quota.at < fillSkipTtl,
+            // This start's own stop names it too, when the record could not be written (storage full).
+            quota:
+              fillStoppedForQuota ||
+              (fillRecord?.quota !== undefined && Date.now() - fillRecord.quota.at < fillSkipTtl),
             headroom: { order: fillCatalogueOrder, isSkipped: fillTracker.isSkipped, estimate: estimateStorage },
           });
           event.ports?.[0]?.postMessage(answer);

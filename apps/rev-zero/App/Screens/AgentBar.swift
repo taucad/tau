@@ -5,7 +5,7 @@ import SwiftUI
 ///
 /// It is one view everywhere, so asking works the same on the project list, over the parameters and in the room. At
 /// rest it is one short row, which it can share with the screen's own buttons. A tap opens it to a card over the whole
-/// width, with the words on top and one row below them: add a picture, the model, the kernel, talk and send.
+/// width, with the words on top and one row below them: add pictures or pick the kernel, the model, talk and send.
 struct AgentBar: View {
     /// A button of the screen's own, on the same row while the bar is at rest.
     struct Action: Identifiable {
@@ -150,10 +150,13 @@ struct AgentBar: View {
     private var controls: some View {
         HStack(spacing: 0) {
             addButton
-            pill(app.models.name(of: app.models.inUse(app.content.pack)), label: "Model", opens: .model) { ModelChooser(done: closeChooser) }
+            pill(app.models.name(of: app.models.inUse(app.content.pack)), label: "Model", opens: .model)
+                .popover(isPresented: isShowing(.model)) { ModelChooser(done: closeChooser) }
                 .layoutPriority(2)
-            pill(app.kernel.title, symbol: app.kernel.symbol, label: "Kernel", opens: .kernel) { KernelChooser(done: closeChooser) }
-                .layoutPriority(1)
+            // Automatic goes without saying.
+            if app.kernel != .auto {
+                pill(app.kernel.title, symbol: app.kernel.symbol, label: "Kernel", opens: .kernel).layoutPriority(1)
+            }
             Spacer(minLength: 0)
             talk
             sendButton
@@ -173,24 +176,29 @@ struct AgentBar: View {
     private var addButton: some View {
         Menu { // NATIVE
             // In the room the camera is already at work.
-            if CameraPicker.isAvailable, !app.isInRoom { Button("Camera", systemImage: "camera") { source = .camera } }
+            if CameraPicker.isAvailable, !app.isInRoom { Button("Camera", systemImage: "camera") { source = .camera }.disabled(room == 0) }
             Button("Photos", systemImage: "photo") {
                 source = .photos
                 isTyping = false
             }
-            Button("Files", systemImage: "doc") { source = .files }
+            .disabled(room == 0)
+            Button("Files", systemImage: "doc") { source = .files }.disabled(room == 0)
+            Divider()
+            Button { chooser = .kernel } label: {
+                Text("Kernel")
+                Text(app.kernel.title)
+                Image(systemName: app.kernel.symbol)
+            }
         } label: {
             Chip(symbol: "plus")
         }
         .menuOrder(.fixed)
-        .disabled(room == 0)
-        .accessibilityLabel("Add a picture")
-        .accessibilityShowsLargeContentViewer { Label("Add a picture", systemImage: "plus") }
+        .popover(isPresented: isShowing(.kernel)) { KernelChooser(done: closeChooser) }
+        .accessibilityLabel("Add pictures and choose how it works")
+        .accessibilityShowsLargeContentViewer { Label("Add", systemImage: "plus") }
     }
 
-    private func pill<List: View>(
-        _ title: String, symbol: String? = nil, label: String, opens: Chooser, @ViewBuilder list: @escaping () -> List
-    ) -> some View {
+    private func pill(_ title: String, symbol: String? = nil, label: String, opens: Chooser) -> some View {
         Button { chooser = opens } label: {
             // Where a long name leaves no room, the symbol stands for the words.
             ViewThatFits(in: .horizontal) {
@@ -206,7 +214,6 @@ struct AgentBar: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .popover(isPresented: Binding(get: { chooser == opens }, set: { if !$0, chooser == opens { chooser = nil } }), content: list)
         .accessibilityLabel(label)
         .accessibilityValue(title)
         .accessibilityShowsLargeContentViewer { Text(title) }
@@ -333,6 +340,10 @@ struct AgentBar: View {
 
     private func isShowing(_ picker: Source) -> Binding<Bool> {
         Binding(get: { source == picker }, set: { if !$0, source == picker { source = nil } })
+    }
+
+    private func isShowing(_ list: Chooser) -> Binding<Bool> {
+        Binding(get: { chooser == list }, set: { if !$0, chooser == list { chooser = nil } })
     }
 
     private func openFiles(_ result: Result<[URL], any Error>) {

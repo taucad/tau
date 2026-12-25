@@ -167,7 +167,7 @@ describe('section clip regions', () => {
     let [inSpans, segments] = [0, 0];
     for (let index = 0; index + 37 < samplePoints.length; index += 37) {
       const [from, to] = [samplePoints[index]!, samplePoints[samplePoints.length - 1 - index]!];
-      const spans = removedSectionSpans(clip, at(from), at(to));
+      const spans = removedSectionSpans(clip, [at(from), at(to)]);
       expect(spans.every(([low, high], span) => low < high && (span === 0 || spans[span - 1]![1] < low))).toBe(true);
       segments += 1;
       for (let step = 0; step <= 20; step++) {

@@ -210,7 +210,7 @@ describe('combineAnchors', () => {
     expect(words!.valuesAt(1.2)).toBeDefined();
     expect(words!.valuesAt(0.6)).toBeUndefined();
     // Corners that meet to within the table's tolerance, on either side of a border of the grid they are looked up in.
-    const beside = [0.000_49, 0.000_51] as const;
+    const beside = [4.9e-4, 5.1e-4] as const;
     expect(combineAnchors([torn(1.2, beside), torn(0, beside)])!.valuesAt(0.6)).toBeUndefined();
 
     const cubes = combineAnchors([cube(12), cube(10)]);

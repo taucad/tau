@@ -144,6 +144,30 @@ describe('model component appearance', () => {
     expect(material.depthWrite).toBe(false);
   });
 
+  it.each([
+    { authored: 1, cutoff: 0.5, opacity: 0.3, drawn: [true, true, false] },
+    { authored: 0.3, cutoff: 0.3, opacity: 0.1, drawn: [true, false, false] },
+    { authored: 0.25, cutoff: 0.5, opacity: 0.9, drawn: [false, false, false] },
+    { authored: 0, cutoff: 0.5, opacity: 0.9, drawn: [false, false, false] },
+  ])(
+    'should draw the same of a masked material of alpha $authored and cutoff $cutoff when it is faded to $opacity',
+    ({ authored, cutoff, opacity, drawn }) => {
+      const material = new MeshStandardMaterial({ opacity: authored, alphaTest: cutoff });
+      const snapshot = getOrCaptureModelMaterialAppearance(material);
+      // Three discards a fragment whose alpha, the opacity times the texture's, is below the cutoff.
+      const drawnTexels = (): boolean[] =>
+        [1, 0.75, 0.25].map((alpha) => material.opacity * alpha >= material.alphaTest);
+      expect(drawnTexels()).toEqual(drawn);
+
+      applyModelMaterialAppearance(material, snapshot, opacity);
+      expect(material.opacity).toBe(opacity);
+      expect(drawnTexels()).toEqual(drawn);
+
+      applyModelMaterialAppearance(material, snapshot, 1);
+      expect(material).toMatchObject({ opacity: authored, alphaTest: cutoff, transparent: false, depthWrite: true });
+    },
+  );
+
   it('should apply translucent model opacity without writing depth', () => {
     const material = new MeshBasicMaterial({ color: 0x40_40_40 });
 

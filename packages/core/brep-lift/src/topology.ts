@@ -367,11 +367,14 @@ export function* readTopology(
       }
       const na = unit3(gradientOf((x) => implicitOf(a, x), point));
       const nb = unit3(gradientOf((x) => implicitOf(b, x), point));
-      if (length3(cross3(na, nb)) < 1e-6) {
-        const pair: [number, number] = [Math.min(ref.face, ref.neighbour), Math.max(ref.face, ref.neighbour)];
-        if (!tangentPairs.some((known) => known[0] === pair[0] && known[1] === pair[1])) {
-          tangentPairs.push(pair);
-        }
+      const pair: [number, number] = [Math.min(ref.face, ref.neighbour), Math.max(ref.face, ref.neighbour)];
+      if (
+        length3(cross3(na, nb)) < 1e-6 &&
+        // The two halves of a circle are on one cylinder, which is no contact.
+        distinctFaces({ faces: pair }, records).length > 1 &&
+        !tangentPairs.some((known) => known[0] === pair[0] && known[1] === pair[1])
+      ) {
+        tangentPairs.push(pair);
       }
     }
     const vertex: Vertex = { id, point, faces, seamFaces, tangentPairs, aux: [], method: 'none' };

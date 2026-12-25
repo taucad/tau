@@ -78,7 +78,7 @@ const moved: Record<string, string> = {
     .shell(1, (f) => f.inPlane('XY', 30))`,
   'flat-arc.ts': `draw([0, 0]).hLine(20).vLine(5).hLine(-3).tangentArc(-10, 3 - p.x).lineTo([0, 9]).close().sketchOnPlane()
     .extrude(8)`,
-  // Its hollow is `x` + 1 shorter at one end: there is hardly an arc left of it at 2.95.
+  // Its hollow is `x` + 1 shorter at one end: an arc of 0.01 radians is left of it at 2.
   'flat-hollow.ts': `draw([0, 0]).hLine(20).tangentArc(4, 0.08).vLineTo(15).hLineTo(0).close().sketchOnPlane().extrude(8)
     .shell(p.x + 1, (f) => f.inPlane('XY', 8))`,
   'flat-ring.ts': `draw([0, 0]).hLine(20).vLine(5).tangentArc(3 - p.x, 10).hLineTo(0).close().sketchOnPlane('XZ').revolve()`,
@@ -461,10 +461,10 @@ describe('boolean guards', () => {
     ['closed-ring.ts', 2.99],
     ['square-rim.ts', 4.96],
     ['short-side.ts', 4.535],
-    ['flat-arc.ts', 2.98],
-    ['flat-hollow.ts', 2.78],
-    ['flat-turned.ts', 0.345],
-    ['flat-turned-hollow.ts', 2.7],
+    ['flat-arc.ts', 2.94],
+    ['flat-hollow.ts', 1.9],
+    ['flat-turned.ts', 0.3],
+    ['flat-turned-hollow.ts', 1.9],
     ['flat-ring.ts', 2.998],
     ['thin-cup.ts', 0.998],
     ['slight-turned.ts', 2.45],

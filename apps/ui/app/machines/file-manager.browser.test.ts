@@ -417,7 +417,7 @@ it('owns durable compute by admitted project and preserves generation across aut
     await expect(
       rawComputeRequest(first.ready.context.worker!, {
         type: 'computeStoreConnect',
-        projectId: 'candidate-workspace',
+        projectId: routeKeyFixture('candidate-workspace'),
       }),
     ).resolves.toEqual({
       error: 'Compute store project authority does not match a live project.',
@@ -458,7 +458,7 @@ it('owns durable compute by admitted project and preserves generation across aut
     await expect(
       rawComputeRequest(first.ready.context.worker!, {
         type: 'computeStoreControl',
-        projectId: 'candidate-workspace',
+        projectId: routeKeyFixture('candidate-workspace'),
         action: 'inspect',
       }),
     ).resolves.toEqual({

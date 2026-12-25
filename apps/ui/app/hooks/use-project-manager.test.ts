@@ -2062,7 +2062,7 @@ describe('useProjectManager.createProject', () => {
 
     it('keeps a route whose directory carries its own identity, or none it can read', async () => {
       const unreadableLocator: ProjectLocator = { ...fakeLocator, relativeDirectory: 'unreadable' };
-      const unreadableId = exampleId(projectIdSchema, 'proj_uuuuuuuuuuuuuuuuuuuuu');
+      const unreadableId = projectIdSchema.parse('proj_uuuuuuuuuuuuuuuuuuuuu');
       mockGetAllProjectFileSystemConfigs.mockResolvedValue([
         boundToOriginal,
         { projectId: unreadableId, backend: 'opfs', providerBasePath: unreadableLocator.relativeDirectory },
@@ -4855,7 +4855,7 @@ describe('useProjectManager.createProject', () => {
      second copy belongs at the owner rather than in the one caller. */
   it('refuses an id this device already holds', async () => {
     mockGetProjectFileSystemConfig.mockResolvedValue({
-      projectId: exampleId(projectIdSchema, 'proj_ccccccccccccccccccccc'),
+      projectId: projectIdSchema.parse('proj_ccccccccccccccccccccc'),
       backend: 'opfs',
       providerBasePath: 'already-here',
     });
@@ -4875,7 +4875,7 @@ describe('useProjectManager.createProject', () => {
   /* OQ5: every copy here is in a folder that is not connected, and the person chose *Download another copy*. */
   it('should make another copy of an id this device holds when the person asks for one', async () => {
     mockGetProjectFileSystemConfig.mockResolvedValue({
-      projectId: exampleId(projectIdSchema, 'proj_ccccccccccccccccccccc'),
+      projectId: projectIdSchema.parse('proj_ccccccccccccccccccccc'),
       backend: 'opfs',
       providerBasePath: 'already-here',
     });
@@ -4896,7 +4896,7 @@ describe('useProjectManager.createProject', () => {
   /* I11: another tab downloaded or found a copy after the prompt read the rows. The create re-reads them and refuses. */
   it('should refuse another copy when the project’s rows are not the ones the prompt read', async () => {
     mockGetProjectFileSystemConfig.mockResolvedValue({
-      projectId: exampleId(projectIdSchema, 'proj_ccccccccccccccccccccc'),
+      projectId: projectIdSchema.parse('proj_ccccccccccccccccccccc'),
       backend: 'opfs',
       providerBasePath: 'already-here',
     });
@@ -5914,7 +5914,7 @@ describe('useProjectManager.createProject', () => {
     mockListProjectManifests.mockResolvedValue(validProjectDiscovery);
     mockGetAllProjectFileSystemConfigs.mockResolvedValue([
       {
-        projectId: exampleId(projectIdSchema, 'proj_ccccccccccccccccccccc'),
+        projectId: projectIdSchema.parse('proj_ccccccccccccccccccccc'),
         backend: 'opfs',
         providerBasePath: 'gone',
       },
@@ -5945,7 +5945,7 @@ describe('useProjectManager.createProject', () => {
     mockListProjectManifests.mockResolvedValue(validProjectDiscovery);
     mockGetAllProjectFileSystemConfigs.mockResolvedValue([
       {
-        projectId: exampleId(projectIdSchema, 'proj_ccccccccccccccccccccc'),
+        projectId: projectIdSchema.parse('proj_ccccccccccccccccccccc'),
         backend: 'opfs',
         providerBasePath: 'gone',
       },
@@ -5967,7 +5967,7 @@ describe('useProjectManager.createProject', () => {
     mockListProjectManifests.mockResolvedValue(validProjectDiscovery);
     mockGetAllProjectFileSystemConfigs.mockResolvedValue([
       {
-        projectId: exampleId(projectIdSchema, 'proj_ccccccccccccccccccccc'),
+        projectId: projectIdSchema.parse('proj_ccccccccccccccccccccc'),
         backend: 'opfs',
         providerBasePath: 'gone',
       },
@@ -5990,7 +5990,7 @@ describe('useProjectManager.createProject', () => {
     mockListProjectManifests.mockResolvedValue(validProjectDiscovery);
     mockGetAllProjectFileSystemConfigs.mockResolvedValue([
       {
-        projectId: exampleId(projectIdSchema, 'proj_ccccccccccccccccccccc'),
+        projectId: projectIdSchema.parse('proj_ccccccccccccccccccccc'),
         backend: 'opfs',
         providerBasePath: 'gone',
       },
@@ -6043,7 +6043,7 @@ describe('useProjectManager.createProject', () => {
     mockListProjectManifests.mockResolvedValue(validProjectDiscovery);
     mockGetAllProjectFileSystemConfigs.mockResolvedValue([
       {
-        projectId: exampleId(projectIdSchema, 'proj_ccccccccccccccccccccc'),
+        projectId: projectIdSchema.parse('proj_ccccccccccccccccccccc'),
         backend: 'opfs',
         providerBasePath: 'gone',
       },

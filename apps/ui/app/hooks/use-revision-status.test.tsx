@@ -1172,7 +1172,7 @@ describe('the page client of the worker revision root', () => {
     const { worker, ports } = controlledWorker();
     const revisionClient = getRevisionClient({ projectId, worker });
     revisionClient.open();
-    const copyProjectId = exampleId(projectIdSchema, 'proj_minted000000000000000');
+    const copyProjectId = projectIdSchema.parse('proj_minted000000000000000');
     ports[0]?.postMessage({
       type: 'event',
       event: { type: 'chats.projected', projectId: copyProjectId, chatIds: [testChatId('remote-chat')] },

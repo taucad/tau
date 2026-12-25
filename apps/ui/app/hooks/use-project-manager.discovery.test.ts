@@ -40,7 +40,6 @@ import { generateWorkingCopyId, migratedWorkingCopyId, projectIdSchema } from '@
 import type { PendingProjectOperation } from '@taucad/project-library/types/pending-project-operation.types';
 import type { ProjectLibraryState } from '@taucad/project-library/types/project-library.types';
 import type { ProjectListing } from '@taucad/project-library/runtime/project-library-storage';
-import { exampleId } from '@taucad/ids/testing';
 
 /* Discovery brands a project id where it reads the identity record (project identity W2); the fixtures do too. */
 const fakeProjectId = projectIdSchema.parse('proj_aaaaaaaaaaaaaaaaaaaaa');
@@ -51,7 +50,7 @@ const fakeProject: Project = createProjectFixture({
   tags: [],
   assets: { main: { entryPath: 'main.ts' } },
 });
-const orphanProjectId = exampleId(projectIdSchema, 'proj_ccccccccccccccccccccc');
+const orphanProjectId = projectIdSchema.parse('proj_ccccccccccccccccccccc');
 const fakeLocator: ProjectLocator = {
   backend: 'opfs',
   storageRootKey: 'opfs:origin',

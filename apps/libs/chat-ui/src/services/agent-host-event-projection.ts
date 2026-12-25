@@ -8,8 +8,10 @@ import {
   externalAgentStopSchema,
   providerPermissionSchema,
   providerPermissionResolutionSchema,
+  interruptIdSchema,
+  legacyStoredIdSchema,
 } from '@taucad/agent-host/wire';
-import type { ChatId, ProviderPermission } from '@taucad/agent-host/wire';
+import type { ChatId, ProviderPermission, InterruptId, Stored } from '@taucad/agent-host/wire';
 import type { AcpSessionData, MyUIMessage, ShellApprovalPayload, UsageData } from '@taucad/chat';
 import type { AgentHostId } from '@taucad/project-core/agent-host-id';
 import {
@@ -37,6 +39,13 @@ import { isAttachmentUrl } from '#utils/attachment.utils.js';
 import { imageUrlsOf } from '#chat-clients/turn-intent.js';
 import { isRecordedOnHost } from '#utils/chat-execution.js';
 import { normalizedErrorCategoryOf } from '#utils/chat-error-card.js';
+import type { MachineJobId, MachineId, MachineOperationId, MachineRunId } from '@taucad/runtime/machine/ids';
+import {
+  machineIdSchema,
+  machineJobIdSchema,
+  machineOperationIdSchema,
+  machineRunIdSchema,
+} from '@taucad/runtime/machine/ids';
 
 /** Presentation consumes canonical rows or distinct validated compact events. */
 type PresentationEvent = AgentLogEvent | KnownProjectionEvent;
@@ -1217,7 +1226,7 @@ export type AgentHostApprovalOption = {
 
 /** The pending interrupt a presenter renders, projected from `interrupt.recorded`. @public */
 export type AgentHostApproval = {
-  readonly interruptId: string;
+  readonly interruptId: InterruptId;
   readonly kind: 'approval' | 'operator' | 'safeguard';
   readonly prompt: string;
   readonly options: readonly AgentHostApprovalOption[];
@@ -1262,13 +1271,13 @@ export type AgentHostApproval = {
 
 /** Ledger correlation a tool attaches to the interrupt it raises. @public */
 export type AgentHostApprovalContext = {
-  readonly jobId?: string | undefined;
-  readonly machineId?: string | undefined;
+  readonly jobId?: Stored<MachineJobId> | undefined;
+  readonly machineId?: Stored<MachineId> | undefined;
   readonly fileName?: string | undefined;
   /** For a machine action: the component, the action id, the operation it will send and its label. */
   readonly componentId?: string | undefined;
   readonly action?: string | undefined;
-  readonly operationId?: string | undefined;
+  readonly operationId?: Stored<MachineOperationId> | undefined;
   readonly label?: string | undefined;
   /** For a machine action: the parameters of the exact intent the person approves, from the tool's `intent`. */
   readonly parameters?: Readonly<Record<string, unknown>> | undefined;
@@ -1279,7 +1288,7 @@ export type AgentHostApprovalContext = {
    * this run only (R16).
    */
   // oxlint-disable-next-line typescript/no-restricted-types -- null is the agent's statement that it saw no run.
-  readonly expectedRunId?: string | null | undefined;
+  readonly expectedRunId?: Stored<MachineRunId> | null | undefined;
 };
 
 /** One sign-in method an external agent offered. @public */
@@ -1314,6 +1323,24 @@ const approvalOptionSchema = z.looseObject({
   kind: z.string().optional(),
 });
 
+/**
+ * The machine ids an approval's context holds, read without a refusal: an older log can hold text no machine kind
+ * accepts, and dropping it would let the request be answered as an ordinary one. Whoever acts on one parses its kind.
+ */
+const storedMachineIdSchema: z.ZodType<Stored<MachineId>, string> = z.union([machineIdSchema, legacyStoredIdSchema]);
+const storedMachineJobIdSchema: z.ZodType<Stored<MachineJobId>, string> = z.union([
+  machineJobIdSchema,
+  legacyStoredIdSchema,
+]);
+const storedMachineOperationIdSchema: z.ZodType<Stored<MachineOperationId>, string> = z.union([
+  machineOperationIdSchema,
+  legacyStoredIdSchema,
+]);
+const storedMachineRunIdSchema: z.ZodType<Stored<MachineRunId>, string> = z.union([
+  machineRunIdSchema,
+  legacyStoredIdSchema,
+]);
+
 const interruptRequestSchema = z.looseObject({
   kind: z.enum(['approval', 'operator', 'safeguard']).optional(),
   prompt: z.string().optional(),
@@ -1324,19 +1351,19 @@ const interruptRequestSchema = z.looseObject({
       options: z.array(approvalOptionSchema).optional(),
       providerPermission: z.unknown().optional(),
       input: z.json().optional(),
-      requestId: z.string().min(1).optional(),
-      jobId: z.string().min(1).optional(),
-      machineId: z.string().min(1).optional(),
+      requestId: storedMachineJobIdSchema.optional(),
+      jobId: storedMachineJobIdSchema.optional(),
+      machineId: storedMachineIdSchema.optional(),
       fileName: z.string().min(1).optional(),
       componentId: z.string().min(1).optional(),
       action: z.string().min(1).optional(),
-      operationId: z.string().min(1).optional(),
+      operationId: storedMachineOperationIdSchema.optional(),
       label: z.string().min(1).optional(),
       intent: z
         .looseObject({
           parameters: z.record(z.string(), z.unknown()).optional(),
           version: z.number().int().optional(),
-          expectedRunId: z.string().min(1).nullable().optional(),
+          expectedRunId: storedMachineRunIdSchema.nullable().optional(),
         })
         .optional(),
     })
@@ -1344,16 +1371,16 @@ const interruptRequestSchema = z.looseObject({
 });
 
 const agentHostApprovalContextSchema = z.object({
-  jobId: z.string().min(1).optional(),
-  machineId: z.string().min(1).optional(),
+  jobId: storedMachineJobIdSchema.optional(),
+  machineId: storedMachineIdSchema.optional(),
   fileName: z.string().min(1).optional(),
   componentId: z.string().min(1).optional(),
   action: z.string().min(1).optional(),
-  operationId: z.string().min(1).optional(),
+  operationId: storedMachineOperationIdSchema.optional(),
   label: z.string().min(1).optional(),
   parameters: z.record(z.string(), z.unknown()).optional(),
   version: z.number().int().optional(),
-  expectedRunId: z.string().min(1).nullable().optional(),
+  expectedRunId: storedMachineRunIdSchema.nullable().optional(),
 });
 
 /**
@@ -1365,13 +1392,13 @@ const agentHostApprovalContextSchema = z.object({
 const approvalContextOf = (
   context:
     | (AgentHostApprovalContext & {
-        readonly requestId?: string | undefined;
+        readonly requestId?: Stored<MachineJobId> | undefined;
         readonly intent?:
           | {
               readonly parameters?: Readonly<Record<string, unknown>> | undefined;
               readonly version?: number | undefined;
               // oxlint-disable-next-line typescript/no-restricted-types -- null is the agent's statement that it saw no run.
-              readonly expectedRunId?: string | null | undefined;
+              readonly expectedRunId?: Stored<MachineRunId> | null | undefined;
             }
           | undefined;
       })
@@ -1462,7 +1489,7 @@ const interruptResolutionSchema = z.looseObject({
 });
 
 const agentHostApprovalSchema = z.object({
-  interruptId: z.string().min(1),
+  interruptId: interruptIdSchema,
   kind: z.enum(['approval', 'operator', 'safeguard']),
   prompt: z.string(),
   options: z.array(z.object({ optionId: z.string().min(1), name: z.string(), kind: z.string().optional() })),

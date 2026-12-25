@@ -6,13 +6,24 @@
 import { z } from 'zod';
 import { cadAgentExecutionSchema, safeValidateUiMessages } from '@taucad/chat';
 import type { CadAgentExecution, MyUIMessage } from '@taucad/chat';
-import { chatIdSchema, commandIdSchema, commandPayloads, runIdSchema, startCommandIdOf } from '@taucad/agent-host/wire';
-import type { CommandId, HostCommand, RunId } from '@taucad/agent-host/wire';
+import {
+  chatIdSchema,
+  commandIdSchema,
+  commandPayloads,
+  runIdSchema,
+  startCommandIdOf,
+  storedRunIdSchema,
+} from '@taucad/agent-host/wire';
+import type { CommandId, HostCommand, RunId, StoredRunId } from '@taucad/agent-host/wire';
 import { idPrefix, prefixedIdFormat } from '@taucad/ids';
 import { composerRecordPaths } from '#db/composer-record-store.js';
 import type { ComposerRecordClient } from '#db/composer-record-store.js';
 import { isNotFound } from '#db/attachment-store.js';
 import { attachmentReferenceOf } from '#utils/attachment.utils.js';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
+import type { ChatName } from '@taucad/project-core/stored-chat-id';
+import type { MessageId } from '@taucad/project-core/chat-history-id';
+import { messageIdSchema } from '@taucad/project-core/chat-history-id';
 
 /**
  * What a send means, captured when the person sends it, before any asynchronous preparation.
@@ -22,17 +33,18 @@ import { attachmentReferenceOf } from '#utils/attachment.utils.js';
  *   with a steer that cancels exactly this run, as Send now writes one.
  */
 export type ChatMessageQueueIntent = Readonly<{
-  afterTerminalRunId?: string;
+  afterTerminalRunId?: StoredRunId;
   steerRunId?: RunId;
 }>;
 
 export type QueuedStartCommand = Extract<HostCommand, { type: 'start' }>;
 export type QueuedCancelCommand = Extract<HostCommand, { type: 'cancel' }>;
 export type QueuedChatMessage = Readonly<{
-  id: string;
+  /** The queued message's own id. */
+  id: MessageId;
   /** The run the send starts, minted when it is queued; its start command's key is `startCommandIdOf(requestId)`. */
   requestId: RunId;
-  afterTerminalRunId?: string;
+  afterTerminalRunId?: StoredRunId;
   message: MyUIMessage;
   execution?: CadAgentExecution;
   command?: QueuedStartCommand;
@@ -57,7 +69,7 @@ export type QueuedChatMessage = Readonly<{
 export type ChatMessageQueueRecord = Readonly<{
   version: 1;
   items: readonly QueuedChatMessage[];
-  afterRunId?: string;
+  afterRunId?: StoredRunId;
   /** Accepting connection key; absent is an unqualified older receipt. */
   afterPlacement?: string;
   /** Explicit destination allowed to continue an older, unqualified receipt. */
@@ -78,13 +90,13 @@ export const withChatQueueLock: QueueLock = async (name, task) => {
   return navigator.locks.request(`tau-chat-queue:${name}`, task);
 };
 
-export const chatMessageQueuePath = (projectId: string, chatId: string): string =>
+export const chatMessageQueuePath = (projectId: WorkingCopyId, chatId: ChatName): string =>
   composerRecordPaths.chat(projectId, chatId).replace(/\.json$/u, '/queue.json');
 
 const itemSchema = z.strictObject({
-  id: z.string().min(1),
+  id: messageIdSchema,
   requestId: runIdSchema,
-  afterTerminalRunId: z.string().min(1).optional(),
+  afterTerminalRunId: storedRunIdSchema.optional(),
   message: z.unknown(),
   execution: cadAgentExecutionSchema.optional(),
   command: z
@@ -101,7 +113,7 @@ const itemSchema = z.strictObject({
 const recordSchema = z.strictObject({
   version: z.literal(1),
   items: z.array(itemSchema),
-  afterRunId: z.string().min(1).optional(),
+  afterRunId: storedRunIdSchema.optional(),
   afterPlacement: z.string().min(1).optional(),
   rebasedPlacement: z.string().min(1).optional(),
 });
@@ -131,8 +143,8 @@ const validate = async (input: unknown, source: 'saved' | 'updated'): Promise<Ch
   if (!messages.success) {
     throw new Error(unreadableFile, { cause: messages.error });
   }
-  const ids = new Set<string>();
-  const requests = new Set<string>();
+  const ids = new Set<MessageId>();
+  const requests = new Set<RunId>();
   const items = record.items.map((item, index): QueuedChatMessage => {
     const message = messages.data[index]!;
     if (message.role !== 'user' || message.id !== item.id || ids.has(item.id) || requests.has(item.requestId)) {
@@ -266,16 +278,16 @@ export type ChatMessageQueueStore = {
   exclusive<T>(task: () => Promise<T>): Promise<T>;
   enqueue(item: QueuedChatMessage): Promise<ChatMessageQueueRecord>;
   change(
-    id: string,
+    id: MessageId,
     change: (item: QueuedChatMessage) => QueuedChatMessage | undefined,
   ): Promise<ChatMessageQueueRecord>;
-  move(id: string, beforeId: string | undefined): Promise<ChatMessageQueueRecord>;
-  acknowledge(id: string, commandId: CommandId, placement?: string): Promise<ChatMessageQueueRecord>;
+  move(id: MessageId, beforeId: MessageId | undefined): Promise<ChatMessageQueueRecord>;
+  acknowledge(id: MessageId, commandId: CommandId, placement?: string): Promise<ChatMessageQueueRecord>;
   /**
    * HA-I4 (HA4): the host answered the item's command applied with nothing to do (`not-applied`), so it ends without a
    * receipt: no run started, and the next item's terminal barrier stays where it was.
    */
-  end(id: string, commandId: CommandId): Promise<ChatMessageQueueRecord>;
+  end(id: MessageId, commandId: CommandId): Promise<ChatMessageQueueRecord>;
   remove(): Promise<void>;
 };
 export const createChatMessageQueueStore = (
@@ -331,7 +343,7 @@ export const createChatMessageQueueStore = (
         record.items.some((entry) => entry.id === item.id) ? record : { ...record, items: [...record.items, item] },
       ),
     change: async (
-      id: string,
+      id: MessageId,
       change: (item: QueuedChatMessage) => QueuedChatMessage | undefined,
     ): Promise<ChatMessageQueueRecord> =>
       update((record) => ({
@@ -347,7 +359,7 @@ export const createChatMessageQueueStore = (
           return next === undefined ? [] : [next];
         }),
       })),
-    move: async (id: string, beforeId: string | undefined): Promise<ChatMessageQueueRecord> =>
+    move: async (id: MessageId, beforeId: MessageId | undefined): Promise<ChatMessageQueueRecord> =>
       lock(`${path}:delivery`, async () =>
         update((record) => {
           if (record.items.some((entry) => entry.command !== undefined || entry.steer !== undefined)) {
@@ -366,7 +378,7 @@ export const createChatMessageQueueStore = (
           return { ...record, items };
         }),
       ),
-    acknowledge: async (id: string, commandId: CommandId, placement?: string): Promise<ChatMessageQueueRecord> =>
+    acknowledge: async (id: MessageId, commandId: CommandId, placement?: string): Promise<ChatMessageQueueRecord> =>
       update((record) => {
         const item = record.items.find((entry) => entry.id === id);
         return item?.command?.commandId === commandId
@@ -379,7 +391,7 @@ export const createChatMessageQueueStore = (
             }
           : record;
       }),
-    end: async (id: string, commandId: CommandId): Promise<ChatMessageQueueRecord> =>
+    end: async (id: MessageId, commandId: CommandId): Promise<ChatMessageQueueRecord> =>
       update((record) =>
         record.items.some((entry) => entry.id === id && entry.command?.commandId === commandId)
           ? { ...record, items: record.items.filter((entry) => entry.id !== id) }

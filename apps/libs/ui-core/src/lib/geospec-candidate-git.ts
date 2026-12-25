@@ -4,6 +4,7 @@ import { sha256Bytes } from '@taucad/utils/hash';
 import { createRawObjectReader } from '@taucad/revisions';
 import type { RevisionCaptureIdentity, RevisionPort, RevisionPushRef } from '@taucad/revisions';
 import { candidateConsentChannelName, withCandidateConsentLock } from '#lib/geospec-candidate-consent.js';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 
 export const geoSpecCandidateRef = 'refs/tau/artifacts/geospec-candidates';
 const maximumClosureBytes = 16 * 1024 * 1024;
@@ -91,7 +92,7 @@ export const validTree = async (tree: ImmutableRevisionTree): Promise<ReadonlyAr
 /** Fetch one exact candidate ref, then return integrity-checked foreign bytes for local recomputation. */
 export const fetchGeoSpecCandidates = async (
   input: Readonly<{
-    projectId: string;
+    projectId: WorkingCopyId;
     port: RevisionPort;
     filesystem: CandidateGitFileSystem;
     remote: string;
@@ -149,7 +150,7 @@ export const fetchGeoSpecCandidates = async (
 /** Publish a locally established candidate only, with a separate exact-ref lease. */
 export const publishGeoSpecCandidate = async (
   input: Readonly<{
-    projectId: string;
+    projectId: WorkingCopyId;
     port: RevisionPort;
     filesystem: CandidateGitFileSystem;
     remote: string;

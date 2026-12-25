@@ -15,6 +15,7 @@ import type { ProjectLibraryState } from '@taucad/project-library/types/project-
 import { migratedWorkingCopyId, projectIdSchema, workingCopyIdSchema } from '@taucad/project-core/project-id';
 import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
 import { editorPaneIdSchema } from '@taucad/ui-core/types/editor-pane-id';
+import { journaledOperationIdSchema } from '@taucad/project-library/types/journal-ids';
 
 const projectOneId = projectIdSchema.parse('proj_one000000000000000000');
 const projectTwoId = projectIdSchema.parse('proj_two000000000000000000');
@@ -345,16 +346,17 @@ describe('IndexedDbStorageProvider', () => {
     it('round-trips and removes an exact replay record', async () => {
       const provider = new IndexedDbStorageProvider();
       const project = await freshProject(provider);
-      const manifest = sampleManifest();
+      const copiedProjectId = nextProjectId();
+      const manifest = sampleManifest(copiedProjectId);
       const operation: PendingProjectOperation = {
-        operationId: 'req_pending_create',
+        operationId: journaledOperationIdSchema.parse('req_pending_create'),
         kind: 'duplicate',
         backend: 'opfs',
         providerBasePath: 'test',
         sourceProjectId: project.projectId,
-        projectId: manifest.id,
+        projectId: copiedProjectId,
         manifest: projectToManifest(manifest),
-        library: libraryStateOf(manifest.id, { lastActivityAt: 3 }),
+        library: libraryStateOf(copiedProjectId, { lastActivityAt: 3 }),
         files: { 'main.ts': { content: new Uint8Array([1]) } },
         chats: [],
       };
@@ -406,7 +408,7 @@ describe('IndexedDbStorageProvider', () => {
           reject(request.error ?? new Error('Pending operation database failed'));
         });
       });
-      const recovered = await provider.getPendingProjectOperation(legacy.operationId);
+      const recovered = await provider.getPendingProjectOperation(journaledOperationIdSchema.parse(legacy.operationId));
       expect(structuredClone(recovered)).toMatchObject(
         structuredClone({
           projectId: project.id,
@@ -519,7 +521,7 @@ describe('IndexedDbStorageProvider', () => {
       const provider = new IndexedDbStorageProvider();
       const project = await freshProject(provider);
       const operation = {
-        operationId: 'req_permanent_delete',
+        operationId: journaledOperationIdSchema.parse('req_permanent_delete'),
         kind: 'permanent-delete',
         projectId: project.projectId,
         storage: { backend: 'indexeddb', providerBasePath: 'delete' },
@@ -543,7 +545,7 @@ describe('IndexedDbStorageProvider', () => {
       const provider = new IndexedDbStorageProvider();
       const project = await freshProject(provider);
       const operation = {
-        operationId: 'req_permanent_delete_copy',
+        operationId: journaledOperationIdSchema.parse('req_permanent_delete_copy'),
         kind: 'permanent-delete',
         projectId: project.projectId,
         storage: { backend: 'opfs', providerBasePath: 'copy' },
@@ -554,9 +556,12 @@ describe('IndexedDbStorageProvider', () => {
 
       expect(await provider.getProjectLibraryState(project.workingCopyId)).not.toHaveProperty('deletedAt');
       expect(await provider.getPendingProjectOperations()).toEqual([operation]);
-      await expect(provider.beginPermanentDeleteProject({ ...operation, operationId: 'req_second' })).rejects.toThrow(
-        'Permanent delete is already pending',
-      );
+      await expect(
+        provider.beginPermanentDeleteProject({
+          ...operation,
+          operationId: journaledOperationIdSchema.parse('req_second'),
+        }),
+      ).rejects.toThrow('Permanent delete is already pending');
     });
 
     it('serializes restore against permanent-delete admission across storage instances', async () => {
@@ -565,7 +570,7 @@ describe('IndexedDbStorageProvider', () => {
       const project = await freshProject(first);
       await first.trashProject(project.workingCopyId, 42);
       const operation = {
-        operationId: 'req_permanent_delete_race',
+        operationId: journaledOperationIdSchema.parse('req_permanent_delete_race'),
         kind: 'permanent-delete',
         projectId: project.projectId,
         storage: { backend: 'opfs', providerBasePath: 'delete' },
@@ -942,7 +947,7 @@ describe('IndexedDbStorageProvider — working copies (project identity W5)', ()
     ]);
     await provider.trashProject(second, 9);
     const operation = {
-      operationId: 'req_w5_delete_second',
+      operationId: journaledOperationIdSchema.parse('req_w5_delete_second'),
       kind: 'permanent-delete',
       projectId: project,
       routeId: second,
@@ -961,7 +966,7 @@ describe('IndexedDbStorageProvider — working copies (project identity W5)', ()
 
   it('carries a journaled duplicate from before the re-key into its migrated key', async () => {
     const legacy = {
-      operationId: 'req_w5_legacy_create',
+      operationId: journaledOperationIdSchema.parse('req_w5_legacy_create'),
       kind: 'duplicate',
       backend: 'opfs',
       providerBasePath: 'legacy',
@@ -1006,7 +1011,9 @@ describe('IndexedDbStorageProvider — working copies (project identity W5)', ()
     const pending = await new IndexedDbStorageProvider().getPendingProjectOperations();
 
     expect(pending.find((operation) => operation.operationId === unparseable.operationId)).toEqual(unparseable);
-    const parseable = pending.find((operation) => operation.operationId === 'req_w5_parseable');
+    const parseable = pending.find(
+      (operation) => operation.operationId === journaledOperationIdSchema.parse('req_w5_parseable'),
+    );
     expect(parseable?.kind === 'duplicate' && parseable.library).toEqual({
       workingCopyId: migratedWorkingCopyId(project),
       projectId: project,

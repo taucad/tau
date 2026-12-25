@@ -22,9 +22,7 @@ export type PersonField = {
  * @public
  */
 export const personFieldFromProfile = (profile: PersonProfile): PersonField | undefined => {
-  const makes = goalIds.filter(
-    (goal): goal is Exclude<GoalId, 'exploring'> => goal !== 'exploring' && profile.goals.includes(goal),
-  );
+  const makes = goalIds.flatMap((goal) => (goal !== 'exploring' && profile.goals.includes(goal) ? [goal] : []));
   const reads = languageIds.filter((language) => profile.languages.includes(language));
   return makes.length === 0 && reads.length === 0 ? undefined : { makes, reads };
 };

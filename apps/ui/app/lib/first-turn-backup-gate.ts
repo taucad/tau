@@ -14,6 +14,7 @@
  */
 
 import { Topic } from '@taucad/events';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 
 /** Milliseconds after the hold at which the backup starts even if the first turn never streamed. */
 export const firstTurnBackupDeadline = 5000;
@@ -32,7 +33,7 @@ const notify = (): void => {
  * @param projectId - The project just created.
  * @param deadline - Milliseconds until the hold lets go on its own.
  */
-export const holdFirstTurnBackup = (projectId: string, deadline = firstTurnBackupDeadline): void => {
+export const holdFirstTurnBackup = (projectId: WorkingCopyId, deadline = firstTurnBackupDeadline): void => {
   if (holds.has(projectId)) {
     return;
   }
@@ -57,7 +58,7 @@ export const holdFirstTurnBackup = (projectId: string, deadline = firstTurnBacku
  *
  * @param projectId - The project.
  */
-export const releaseFirstTurnBackup = (projectId: string): void => {
+export const releaseFirstTurnBackup = (projectId: WorkingCopyId): void => {
   holds.get(projectId)?.release();
 };
 
@@ -67,7 +68,8 @@ export const releaseFirstTurnBackup = (projectId: string): void => {
  * @param projectId - The project.
  * @returns Settles when the backup may start; `undefined` when nothing holds it.
  */
-export const firstTurnBackupHold = (projectId: string): Promise<void> | undefined => holds.get(projectId)?.released;
+export const firstTurnBackupHold = (projectId: WorkingCopyId): Promise<void> | undefined =>
+  holds.get(projectId)?.released;
 
 /**
  * Listen for holds starting and ending, for `useSyncExternalStore` over {@link firstTurnBackupHold}.

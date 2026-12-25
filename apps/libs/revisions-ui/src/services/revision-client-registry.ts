@@ -1,5 +1,6 @@
 import { Topic } from '@taucad/events';
 import type { RevisionClient } from '#types/revision-client.types.js';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 
 type ClientState = {
   readonly client: RevisionClient;
@@ -18,14 +19,14 @@ type ClientState = {
 const clientTopic = new Topic<void>({ name: 'revision-clients' });
 
 /* A map that says when a project's client is set or removed, so a wait can follow a client that arrives later. */
-class ClientRegistry extends Map<string, ClientState> {
-  public override set(projectId: string, state: ClientState): this {
+class ClientRegistry extends Map<WorkingCopyId, ClientState> {
+  public override set(projectId: WorkingCopyId, state: ClientState): this {
     super.set(projectId, state);
     notifyClientListeners();
     return this;
   }
 
-  public override delete(projectId: string): boolean {
+  public override delete(projectId: WorkingCopyId): boolean {
     const deleted = super.delete(projectId);
     notifyClientListeners();
     return deleted;
@@ -65,5 +66,5 @@ export const subscribeRevisionClients = (listener: () => void): (() => void) => 
  * @returns Its client, when its route subtree already opened one.
  * @public
  */
-export const peekRevisionClient = (projectId: string): RevisionClient | undefined =>
+export const peekRevisionClient = (projectId: WorkingCopyId): RevisionClient | undefined =>
   revisionClients.get(projectId)?.client;

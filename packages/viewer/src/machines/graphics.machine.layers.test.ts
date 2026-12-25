@@ -3,7 +3,7 @@ import { createActor, createAsyncLogic, createCallbackLogic } from 'xstate';
 import { electricalLayerIdSchema, electricalMarkerIdSchema } from '@taucad/electrical';
 import type { TauElectricalPayload } from '@taucad/electrical';
 import type { Actor } from 'xstate';
-import { issueMarkerIdSchema } from '#graphics/metadata/issue-marker.js';
+import { issueMarkerIdSchema } from '#graphics/metadata/issue-marker-id.js';
 import { graphicsMachine, selectSvgMarkerIds, selectSvgVisibleLayers } from '#machines/graphics.machine.js';
 import type { SvgDrawnLayer } from '#graphics/svg/svg-layer-style.js';
 import { electricalDocumentFixture } from '#graphics/metadata/electrical-manifest.test-utils.js';

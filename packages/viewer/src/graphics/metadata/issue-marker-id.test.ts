@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { readIssueMarker } from '#graphics/metadata/issue-marker.js';
+import { readIssueMarker } from '#graphics/metadata/issue-marker-id.js';
 
 describe('readIssueMarker', () => {
   it('should read the marker an issue names beside its other details', () => {

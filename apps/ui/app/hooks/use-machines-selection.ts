@@ -1,26 +1,30 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Topic } from '@taucad/events';
-import type { MachineDirectoryEntry } from '@taucad/runtime/machine';
+import type { MachineDirectoryEntry, MachineId } from '@taucad/runtime/machine';
 import { machineSelectionStoragePrefix } from '#lib/working-copy-device-stores.js';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
+import { readStored } from '@taucad/ids';
+import { machineIdSchema } from '@taucad/runtime/machine';
 
-const selectionChanges = new Topic<Readonly<{ projectId: string; machineId: string }>>({
+const selectionChanges = new Topic<Readonly<{ selectionKey: string; machineId: MachineId }>>({
   name: 'print-machine-selection',
 });
 
 /* Keyed by the route's key, its working copy's (project identity W5, audit row 19): a migrated key is its project id. */
-const storageKey = (workingCopyId: string): string => `${machineSelectionStoragePrefix}${workingCopyId}`;
+const storageKey = (hostId: string, projectId: WorkingCopyId): string =>
+  `${machineSelectionStoragePrefix}${JSON.stringify([hostId, projectId])}`;
 
-const readSelection = (projectId: string): string | undefined => {
+const readSelection = (hostId: string, projectId: WorkingCopyId): MachineId | undefined => {
   try {
-    return globalThis.localStorage.getItem(storageKey(projectId)) ?? undefined;
+    return readStored(machineIdSchema, globalThis.localStorage.getItem(storageKey(hostId, projectId)));
   } catch {
     return undefined;
   }
 };
 
-const writeSelection = (projectId: string, machineId: string): void => {
+const writeSelection = (hostId: string, projectId: WorkingCopyId, machineId: MachineId): void => {
   try {
-    globalThis.localStorage.setItem(storageKey(projectId), machineId);
+    globalThis.localStorage.setItem(storageKey(hostId, projectId), machineId);
   } catch {
     /* A private window or SSR pass has no storage; the selection lives for this mount. */
   }
@@ -29,7 +33,7 @@ const writeSelection = (projectId: string, machineId: string): void => {
 /** The machine the Print pane works with and how to change it. @public */
 export type MachineSelection = Readonly<{
   selected: MachineDirectoryEntry | undefined;
-  select: (machineId: string) => void;
+  select: (machineId: MachineId) => void;
 }>;
 
 /**
@@ -46,33 +50,33 @@ export type MachineSelection = Readonly<{
  * @public
  */
 export const useMachinesSelection = (
-  sourceProjectId: string,
+  sourceProjectId: WorkingCopyId,
   entries: readonly MachineDirectoryEntry[],
   hostId = '',
 ): MachineSelection => {
-  const projectId = JSON.stringify([hostId, sourceProjectId]);
+  const selectionKey = storageKey(hostId, sourceProjectId);
   // ponytail: per-project browser storage behind this one seam; move to `PanelState.printMachineId` once the panel-state types admit it.
-  const [state, setState] = useState(() => ({ projectId, machineId: readSelection(projectId) }));
-  if (state.projectId !== projectId) {
-    setState({ projectId, machineId: readSelection(projectId) });
+  const [state, setState] = useState(() => ({ selectionKey, machineId: readSelection(hostId, sourceProjectId) }));
+  if (state.selectionKey !== selectionKey) {
+    setState({ selectionKey, machineId: readSelection(hostId, sourceProjectId) });
   }
   useEffect(
     () =>
       selectionChanges.subscribe({
-        interestedIn: (change) => change.projectId === projectId,
+        interestedIn: (change) => change.selectionKey === selectionKey,
         handler: (change) => {
           setState(change);
         },
       }),
-    [projectId],
+    [selectionKey],
   );
   const select = useCallback(
-    (machineId: string) => {
-      writeSelection(projectId, machineId);
-      setState({ projectId, machineId });
-      selectionChanges.emit({ projectId, machineId });
+    (machineId: MachineId) => {
+      writeSelection(hostId, sourceProjectId, machineId);
+      setState({ selectionKey, machineId });
+      selectionChanges.emit({ selectionKey, machineId });
     },
-    [projectId],
+    [hostId, sourceProjectId, selectionKey],
   );
   const selected = entries.find((entry) => entry.machineId === state.machineId) ?? entries[0];
   return { selected, select };

@@ -9,6 +9,9 @@ import { testChatId, testMessageId, testTurnId } from '#services/agent-ids.fixtu
 import { storedRunIdSchema } from '@taucad/agent-host/wire';
 import { chatNameSchema } from '@taucad/project-core/stored-chat-id';
 import { storedProjectIdSchema } from '@taucad/project-core/stored-project-id';
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
+
+const project = routeKeyFixture('project');
 
 const visible = (messages: readonly MyUIMessage[]): Array<{ id: string; text: string }> =>
   messages.map((message) => ({
@@ -26,7 +29,7 @@ const createStore = (
   store.setDependencies({
     getChat: async () => ({
       id: chatNameSchema.parse('chat'),
-      resourceId: storedProjectIdSchema.parse('project'),
+      resourceId: storedProjectIdSchema.parse(project),
       name: '',
       messages: [],
       createdAt: 0,
@@ -61,7 +64,7 @@ describe('ChatSessionStore live delivery through the displayed fold (T3)', () =>
         encode.encode(foreignRows.map((row) => JSON.stringify(row)).join('\n') + '\n'),
       );
       const store = createStore({ readdir: async () => (foreignRows.length === 0 ? [] : ['peer.jsonl']), readFile });
-      const session = store.acquire(testChatId('chat'), 'project');
+      const session = store.acquire(testChatId('chat'), project);
       await vi.waitFor(() => {
         expect(store.get(testChatId('chat'))?.persistenceActorRef.getSnapshot().context.isLoadingChat).toBe(false);
       });
@@ -224,9 +227,9 @@ describe('ChatSessionStore live delivery through the displayed fold (T3)', () =>
         },
         close: vi.fn(async () => undefined),
       });
-      const session = store.acquire(testChatId('chat'), 'project');
-      const unobserve = store.observe(testChatId('chat'), 'project');
-      const unpublish = store.publishProjectHostConnector('project', connect);
+      const session = store.acquire(testChatId('chat'), project);
+      const unobserve = store.observe(testChatId('chat'), project);
+      const unpublish = store.publishProjectHostConnector(project, connect);
       const output = (): string =>
         session.messages
           .flatMap((message) =>
@@ -363,9 +366,9 @@ describe('ChatSessionStore live delivery through the displayed fold (T3)', () =>
         close: vi.fn(async () => undefined),
       });
       const presented = vi.fn<(chatId: string, runId: string, at: number) => Promise<void>>(async () => undefined);
-      const session = store.acquire(testChatId('chat'), 'project');
-      const unobserve = store.observe(testChatId('chat'), 'project');
-      const unpublish = store.publishProjectHostConnector('project', connect, { presented });
+      const session = store.acquire(testChatId('chat'), project);
+      const unobserve = store.observe(testChatId('chat'), project);
+      const unpublish = store.publishProjectHostConnector(project, connect, { presented });
       await vi.waitFor(() => {
         expect(deliverLive).toBeDefined();
         expect(session.messages[0]?.id).toBe('u');
@@ -403,7 +406,7 @@ describe('ChatSessionStore live delivery through the displayed fold (T3)', () =>
    * re-rendered the transcript once per token. */
   it('should coalesce a burst of message updates into one leading and one trailing notification', async () => {
     const store = createStore();
-    store.acquire(testChatId('chat'), 'project');
+    store.acquire(testChatId('chat'), project);
     await vi.waitFor(() => {
       expect(store.get(testChatId('chat'))?.persistenceActorRef.getSnapshot().context.isLoadingChat).toBe(false);
     });
@@ -446,7 +449,7 @@ describe('ChatSessionStore live delivery through the displayed fold (T3)', () =>
 
   it('should hold the throttled transcript for a reader the projection topic wakes per live event (D-UI-10)', async () => {
     const store = createStore();
-    store.acquire(testChatId('chat'), 'project');
+    store.acquire(testChatId('chat'), project);
     await vi.waitFor(() => {
       expect(store.get(testChatId('chat'))?.persistenceActorRef.getSnapshot().context.isLoadingChat).toBe(false);
     });
@@ -490,7 +493,7 @@ describe('ChatSessionStore live delivery through the displayed fold (T3)', () =>
 
   it('keeps durable steering between preceding and subsequent output throughout live delivery', async () => {
     const store = createStore();
-    const session = store.acquire(testChatId('chat'), 'project');
+    const session = store.acquire(testChatId('chat'), project);
     const user = { id: testMessageId('original'), role: 'user', content: 'Make a part' };
     const snapshots: Array<ReturnType<typeof visible>> = [];
     const unsubscribe = store.subscribeChat(testChatId('chat'), () => {
@@ -578,7 +581,7 @@ describe('ChatSessionStore live delivery through the displayed fold (T3)', () =>
 
   it('should show no answer for a new run until its canonical input is available', async () => {
     const store = createStore();
-    const session = store.acquire(testChatId('chat'), 'project');
+    const session = store.acquire(testChatId('chat'), project);
     const first = { id: testMessageId('original'), role: 'user', content: 'Which printer?' };
     publishLogRows(store, testChatId('chat'), [
       {

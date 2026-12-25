@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { useSearchParams } from 'react-router';
 import { z } from 'zod';
 import { useDeploymentMode } from '#cloud/use-deployment-mode.js';
-import type { SettingId } from '@taucad/settings-ui/components/settings/settings-catalogue';
+import type { SettingKey } from '@taucad/settings-ui/components/settings/settings-catalogue';
 import { settingsSectionSchema } from '@taucad/settings-ui/components/settings/settings-section';
 import type { SettingsSection } from '@taucad/settings-ui/components/settings/settings-section';
 import { searchParameterName } from '@taucad/ui-core/constants/search-parameter.constants';
@@ -25,7 +25,7 @@ type SettingsDialogState = {
   /** The setting the dialog should reveal in `section`, when one was asked for. */
   readonly target: string | undefined;
   /** Opens the dialog, on `section` when given, revealing the `target` setting when given. */
-  readonly open: (section?: SettingsSection, target?: SettingId) => void;
+  readonly open: (section?: SettingsSection, target?: SettingKey) => void;
   /** Closes the dialog by deleting its parameters. */
   readonly close: () => void;
 };
@@ -70,7 +70,7 @@ export function useSettingsDialog(): SettingsDialogState {
       );
     };
     return {
-      open: (next?: SettingsSection, nextTarget?: SettingId): void => {
+      open: (next?: SettingsSection, nextTarget?: SettingKey): void => {
         write(next ?? defaultSection, nextTarget ?? '');
       },
       close: (): void => {

@@ -23,6 +23,8 @@ import { dockAdapterId, dockAdapterIdsOf, workbenchAdapterLogic } from '#workben
 import type { WorkbenchDockReady, WorkbenchDockReleased } from '#workbench-records/workbench-adapter.js';
 import { viewerAdapterLogic } from '#workbench-records/viewer-adapter.js';
 import type { ViewerDockReady, ViewerDockReleased } from '#workbench-records/viewer-adapter.js';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
+import type { WorkbenchViewId } from '@taucad/workbench';
 
 const maxOpenFiles = 200;
 
@@ -93,7 +95,7 @@ function rekeyFileSidebarsForRename(
  * Editor state Machine Context
  */
 export type EditorStateContext = {
-  projectId: string;
+  projectId: WorkingCopyId;
   openFiles: OpenFile[];
   /**
    * Stable pane identity of the currently-active tab. Path-based lookup
@@ -145,7 +147,7 @@ type PendingOpenFile = Readonly<{
  * Editor state Machine Input
  */
 type EditorStateMachineInput = {
-  projectId: string;
+  projectId: WorkingCopyId;
   requestedChatId?: ChatId;
 };
 
@@ -180,7 +182,7 @@ export type EditorStateEvent =
   // Browser-local presentation only; portable arrangement belongs to workbench records.
   | { type: 'setPreviousLayout'; layout: PreviousWorkbenchLayout | undefined }
   | { type: 'setFileSidebarWidth'; path: string; width: number }
-  | { type: 'setGraphicsBackendPreference'; viewId: string; preference: GraphicsBackendPreference }
+  | { type: 'setGraphicsBackendPreference'; viewId: WorkbenchViewId; preference: GraphicsBackendPreference }
   // Flush pending state immediately (bypasses debounce, used on tab close)
   | { type: 'flushNow' }
   | { type: 'editorStateRetrieved'; state: EditorState | undefined }
@@ -307,21 +309,22 @@ type EditorStateEmitted =
   | { type: 'motionRevealRequested'; entryPath: string; unitId: string; componentId: string };
 
 // Actors to be provided by the consumer
+type LoadEditorStateInput = { projectId: WorkingCopyId };
+
 const loadEditorStateActor = fromSafeAsync<
   { type: 'editorStateRetrieved'; state: EditorState | undefined },
-  { projectId: string }
+  LoadEditorStateInput
 >(async () => {
   throw new Error('Not implemented. Please supply via provide.');
 });
+
+type SaveEditorStateInput = { projectId: WorkingCopyId; editorState: Omit<EditorStateInput, 'workingCopyId'> };
 
 /*
  * The layout is saved for the route's project key; the consumer stores it under the working copy that key names
  * (project identity blueprint, audit row 13).
  */
-const saveEditorStateActor = fromSafeAsync<
-  void,
-  { projectId: string; editorState: Omit<EditorStateInput, 'workingCopyId'> }
->(async () => {
+const saveEditorStateActor = fromSafeAsync<void, SaveEditorStateInput>(async () => {
   throw new Error('Not implemented. Please supply via provide.');
 });
 
@@ -354,7 +357,7 @@ type EnsureFocusedChatOutput =
   | { type: 'focusedChatEnsured'; focusedChatId: ChatId }
   | { type: 'focusedChatDeferred'; focusedChatId?: undefined };
 type EnsureFocusedChatInput = {
-  projectId: string;
+  projectId: WorkingCopyId;
   requestedChatId: ChatId | undefined;
   persistedChatId: ChatId | undefined;
 };

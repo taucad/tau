@@ -19,6 +19,7 @@ import { ephemeralKernelOptions, ephemeralPreviewStage } from '#constants/epheme
 import { useProjectKernelOptions } from '#hooks/use-project-kernel-options.js';
 import { nativeKernelRequirementForEntryPath } from '#constants/available-kernel-configurations.js';
 import type { fileManagerMachine } from '#machines/file-manager.machine.js';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 
 /**
  * Status of the CAD preview.
@@ -48,11 +49,13 @@ const CadPreviewContext = createContext<CadPreviewContextValue | undefined>(unde
 /**
  * Props for CadPreviewProvider.
  */
-export type CadPreviewProviderProps = {
-  readonly projectId: string;
+/** The model comes from an open project's stored files, or from files the preview writes to a mount of its own. */
+type CadPreviewSource =
+  | { readonly projectId: WorkingCopyId; readonly files?: undefined }
+  | { readonly projectId?: undefined; readonly files: Record<string, { content: Uint8Array<ArrayBuffer> }> };
+
+type CadPreviewOptions = {
   readonly mainFile: string;
-  /** When provided, files are written to the filesystem before kernel init. Omit for dynamic projects where files already exist. */
-  readonly files?: Record<string, { content: Uint8Array<ArrayBuffer> }>;
   readonly parameters?: Record<string, unknown>;
   /** Whether the rendering should be triggered (default: true) */
   readonly isEnabled?: boolean;
@@ -61,6 +64,8 @@ export type CadPreviewProviderProps = {
   readonly initialVerticalFieldOfView?: number;
   readonly children: ReactNode;
 };
+
+export type CadPreviewProviderProps = CadPreviewOptions & CadPreviewSource;
 
 function deriveStatus(cadState: string): CadPreviewStatus {
   switch (cadState) {
@@ -124,7 +129,7 @@ export const deriveCadPreviewStatus = (args: {
  *
  * @example <caption>Simple thumbnail (isolated ephemeral mount)</caption>
  * ```tsx
- * <CadPreviewProvider projectId="my-project" mainFile="main.ts" files={files}>
+ * <CadPreviewProvider mainFile="main.ts" files={files}>
  *   <CadPreviewViewer className="size-full" />
  * </CadPreviewProvider>
  * ```
@@ -136,11 +141,13 @@ export const deriveCadPreviewStatus = (args: {
  * </CadPreviewProvider>
  * ```
  */
-type CadPreviewPipelineProps = Omit<CadPreviewProviderProps, 'kernelOptionsFactory'> & {
+type CadPreviewPipelineProps = CadPreviewProviderProps & {
   readonly kernelOptionsFactory: LazyKernelOptionsFactory;
 };
 
-function PersistentCadPreviewProvider(props: Omit<CadPreviewProviderProps, 'files'>): React.JSX.Element {
+function PersistentCadPreviewProvider(
+  props: CadPreviewOptions & Extract<CadPreviewSource, { files?: undefined }>,
+): React.JSX.Element {
   const requirement = nativeKernelRequirementForEntryPath(props.mainFile);
   const selection = useProjectKernelOptions({
     projectId: props.projectId,
@@ -166,22 +173,23 @@ export function CadPreviewProvider(props: CadPreviewProviderProps): React.JSX.El
   return <PersistentCadPreviewProvider {...props} />;
 }
 
-function CadPreviewPipeline({
-  projectId,
-  mainFile,
-  files,
-  parameters,
-  isEnabled = true,
-  kernelOptionsFactory,
-  initialVerticalFieldOfView,
-  children,
-}: CadPreviewPipelineProps): React.JSX.Element {
+function CadPreviewPipeline(props: CadPreviewPipelineProps): React.JSX.Element {
   'use no memo';
+
+  const {
+    mainFile,
+    files,
+    parameters,
+    isEnabled = true,
+    kernelOptionsFactory,
+    initialVerticalFieldOfView,
+    children,
+  } = props;
 
   const { fileManagerRef, previewFiles, workspace } = useFileManager();
   const previewInstance = useId().replaceAll(':', '');
   const previewPrefix = joinPath('/previews', previewInstance);
-  const fileSystemRoot = files === undefined ? joinPath('/projects', projectId) : previewPrefix;
+  const fileSystemRoot = props.files === undefined ? joinPath('/projects', props.projectId) : previewPrefix;
 
   // Set only after this provider instance successfully installs its isolated mount.
   const mountedPrefixRef = useRef<string | undefined>(undefined);
@@ -268,7 +276,6 @@ function CadPreviewPipeline({
     {
       input: {
         cadRef,
-        projectId,
         mainFile,
         files,
         stage: files === undefined ? undefined : ephemeralPreviewStage(files),
@@ -287,7 +294,7 @@ function CadPreviewPipeline({
   // Release the preview on React teardown: the ephemeral prefix, and the kernel
   // client (stopping the CAD actor runs no exit actions, so it is released here,
   // as ProjectProvider does for workbench units). `cadRef` is stable, so this runs
-  // once at unmount; callers remount via `key={projectId-mainFile}`.
+  // once at unmount; callers remount via a `key`.
   useEffect(() => {
     return () => {
       disposeCadRuntime(cadRef.getSnapshot().context);

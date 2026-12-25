@@ -231,8 +231,8 @@ export function getCategories(items: ContextSuggestionItem[]): CategoryDescripto
  * For "Files & Folders", items are sorted by modification time descending,
  * then alphabetically for ties.
  */
-export function getItemsForCategory(items: ContextSuggestionItem[], categoryId: string): ContextSuggestionItem[] {
-  if (categoryId === filesFoldersGroup) {
+export function getItemsForCategory(items: ContextSuggestionItem[], group: string): ContextSuggestionItem[] {
+  if (group === filesFoldersGroup) {
     return items
       .filter((item) => item.group === filesFoldersGroup)
       .sort((a, b) => {
@@ -244,11 +244,11 @@ export function getItemsForCategory(items: ContextSuggestionItem[], categoryId: 
       });
   }
 
-  if (categoryId === pastChatsGroup) {
+  if (group === pastChatsGroup) {
     return items.filter((item) => item.group === pastChatsGroup).sort((a, b) => (b.sortKey ?? 0) - (a.sortKey ?? 0));
   }
 
-  return items.filter((item) => item.group === categoryId);
+  return items.filter((item) => item.group === group);
 }
 
 export type FilterAndRankResult = {

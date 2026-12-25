@@ -19,6 +19,7 @@ import type { StoredAttachmentRef } from '@taucad/chat-ui/utils/attachment.utils
 import type { RefusedGesture } from '#utils/run-auto-resume-plan.js';
 import { useModels } from '#hooks/use-models.js';
 import { useTurnAdmission } from '#chat-clients/_internal/use-turn-admission.js';
+import type { InterruptId } from '@taucad/agent-host/wire';
 
 /**
  * Input payload for {@link CadChatClient.submit}. Mirrors the surface the
@@ -79,7 +80,7 @@ export type CadChatClient = {
    * its guess for the human's decision (V6).
    */
   respondToToolApproval: (
-    approvalId: string,
+    approvalId: InterruptId,
     approved: boolean,
     decision?: { readonly reason?: string | undefined; readonly optionId?: string | undefined },
   ) => Promise<void>;
@@ -281,7 +282,7 @@ export const useCadChatClient = (): CadChatClient => {
 
   const respondToToolApproval = useCallback(
     async (
-      approvalId: string,
+      approvalId: InterruptId,
       approved: boolean,
       decision?: { readonly reason?: string | undefined; readonly optionId?: string | undefined },
     ): Promise<void> => {

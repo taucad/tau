@@ -8,7 +8,7 @@
  */
 
 import type { NodeFsPort } from '#backend/node/port.js';
-import type { EntryIdentity } from '#backend/node/entry-identity.js';
+import type { EntryIdentity } from '#backend/node/entry-identity-id.js';
 import type {
   NodeFsBatchReceipt,
   NodeFsImportCopyReceipt,

@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { describe, expect, it } from 'vitest';
-import { isProposableBranchName, revisionBranchName, revisionBranchNameSchema } from '#revision-authority.js';
+import { isProposableBranchName, revisionBranchName } from '#revision-authority.js';
+import { revisionBranchNameSchema } from '#revision-branch-id.js';
 
 /** Whether stock git takes `refs/heads/<name>` as a valid ref name. */
 const validRef = (name: string): boolean => {

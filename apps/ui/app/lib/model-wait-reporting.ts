@@ -1,6 +1,8 @@
 import type { LargeObjectsFacet, ProjectReadiness, SyncFailureReason } from '@taucad/revisions';
 import type { ErrorDetails } from '#lib/error-details.js';
 import { reportUiError } from '#lib/error-reporting.js';
+import type { CheckoutId } from '@taucad/project-core/checkout-id';
+import type { ProjectId } from '@taucad/project-core/project-id';
 
 /*
  * R7 (Brain research/new-project-viewer-stuck-downloading-blueprint.md, L9): a model surface that waits on the
@@ -55,8 +57,8 @@ export type ModelWaitObservation = Readonly<{
   /** Whether the model gate is closed on the project's large objects: `filesChecking`, `files` or `filesFailed`. */
   gated: boolean;
   /** The project whose cap the reports count against; a watch with none yet counts its own. */
-  projectId: string | undefined;
-  checkoutId: string | undefined;
+  projectId: ProjectId | undefined;
+  checkoutId: CheckoutId | undefined;
   readiness: ProjectReadiness | undefined;
   facet: Pick<LargeObjectsFacet, 'phase' | 'objects' | 'totalObjects' | 'bytes' | 'totalBytes' | 'error'> | undefined;
   /** Set while the project's own gate shows its failure; absent otherwise. */
@@ -105,7 +107,7 @@ export const createModelWaitReporter = (
   const unattributed: Record<Kind, number> = { stalled: 0, failed: 0, openFailed: 0 };
   /* Whether the project gate's current failure has been reported: one report per failure, however often it re-renders. */
   let openFailureReported = false;
-  const sentFor = (projectId: string | undefined): Record<Kind, number> => {
+  const sentFor = (projectId: ProjectId | undefined): Record<Kind, number> => {
     if (projectId === undefined) {
       return unattributed;
     }

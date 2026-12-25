@@ -22,13 +22,24 @@
  * @module
  */
 import { createCallbackLogic } from 'xstate';
+import { isOneOf } from '@taucad/utils/one-of';
 import { phoneMediaQuery } from '@taucad/ui/utils/phone-viewport';
 import type { ActorOptions, ActorRefFrom, AnyActorLogic, CallbackActorLogic } from 'xstate';
-import type { WorkbenchLayout, WorkbenchLaneNode, WorkbenchTab, WorkbenchView, ViewerNode } from '@taucad/workbench';
+import type {
+  WorkbenchLayout,
+  WorkbenchLaneNode,
+  WorkbenchTab,
+  WorkbenchView,
+  ViewerNode,
+  WorkbenchViewId,
+} from '@taucad/workbench';
 import type { PreviousWorkbenchLayout } from '@taucad/ui-core/types/editor.types';
 import type { editorMachine } from '#machines/editor.machine.js';
 import { holdUnheardFileReveal, holdUnheardReveal } from '#routes/w.$workspace.$project/workbench-reveal.js';
-import { mobilePanelByWorkbenchPanel } from '#routes/w.$workspace.$project/project-workspace-context.panels.js';
+import {
+  mobilePanelByWorkbenchPanel,
+  workbenchPanelIds,
+} from '#routes/w.$workspace.$project/project-workspace-context.panels.js';
 import type { WorkbenchPanelId } from '#routes/w.$workspace.$project/project-workspace-context.panels.js';
 import { ensureViewFile } from '#workbench-records/view-actions.js';
 import type { ViewRecordHost, ViewRecordPortsHandle } from '#workbench-records/view-record-session.js';
@@ -45,6 +56,7 @@ import type {
   WorkbenchLayoutMachine,
   WorkbenchLayoutView,
 } from '#workbench-records/workbench-layout.machine.js';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 
 /** A live project's layout actor, as a child of its runtime. */
 export type WorkbenchLayoutRef = ActorRefFrom<WorkbenchLayoutMachine>;
@@ -100,7 +112,8 @@ const initialFacts = (): ProjectLayoutFacts => ({
  * @returns The host. The runtime spawns {@link ProjectLayoutHost.logic} and runs {@link createLayoutBridgeLogic}.
  */
 export function createProjectLayoutHost(
-  options: Readonly<{ projectId: string; ports: ViewRecordPortsHandle }> & Pick<ActorOptions<AnyActorLogic>, 'clock'>,
+  options: Readonly<{ projectId: WorkingCopyId; ports: ViewRecordPortsHandle }> &
+    Pick<ActorOptions<AnyActorLogic>, 'clock'>,
 ): ProjectLayoutHost {
   const { projectId, ports, clock } = options;
   const remembered = new Map<string, WorkbenchView>();
@@ -211,7 +224,7 @@ const tabsIn = (node: ViewerNode | WorkbenchLaneNode): readonly WorkbenchTab[] =
   node.kind === 'group' ? node.tabs : node.children.flatMap(tabsIn);
 
 /** The view ids an arrangement's viewer shows. */
-export const viewIdsIn = (node: ViewerNode): string[] =>
+export const viewIdsIn = (node: ViewerNode): WorkbenchViewId[] =>
   tabsIn(node)
     .filter((tab): tab is Extract<WorkbenchTab, { kind: 'view' }> => tab.kind === 'view')
     .map((tab) => tab.view);
@@ -356,13 +369,14 @@ export const createLayoutBridgeLogic = (
         showWorkbench();
       }),
       layout.on('mobileTabRequested', ({ target }) => {
-        editor.send({
-          type: 'setPanelState',
-          panelState: {
-            mobileActiveTab:
-              target.kind === 'file' ? 'editor' : mobilePanelByWorkbenchPanel[target.pane as WorkbenchPanelId],
-          },
-        });
+        if (target.kind === 'file') {
+          editor.send({ type: 'setPanelState', panelState: { mobileActiveTab: 'editor' } });
+        } else if (isOneOf(workbenchPanelIds, target.pane)) {
+          editor.send({
+            type: 'setPanelState',
+            panelState: { mobileActiveTab: mobilePanelByWorkbenchPanel[target.pane] },
+          });
+        }
       }),
       // An applied arrangement brings its lanes; a lane the person changed since is theirs (rule 8 fences it).
       layout.on('arranged', ({ layout: arrangement, baseline }) => {
@@ -443,7 +457,7 @@ export const createLayoutBridgeLogic = (
   });
 
 /** What a restore command names: the record bytes and the rollback slot the card read, and its own eligibility. */
-export type RestoreCommand = Readonly<{ layoutDigest: string; target: string; eligible: () => boolean }>;
+export type RestoreCommand = Readonly<{ layoutDigest: LayoutDigest; target: string; eligible: () => boolean }>;
 
 let restores = 0;
 
@@ -526,7 +540,7 @@ export async function restorePreviousLayout(
     layout.send({
       type: 'restore',
       restoreId,
-      expected: command.layoutDigest as LayoutDigest,
+      expected: command.layoutDigest,
       layout: previous.layout,
     });
   });

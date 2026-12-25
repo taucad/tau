@@ -13,6 +13,8 @@ import { parsePublicationRecord, publicationFileFetchInit } from '#components/sh
 import type { ParsedPublication } from '#components/share/parsed-publication.js';
 import { usePublicationViewerServices } from '#components/share/publication-viewer-services.js';
 import { ClientOnly } from '@taucad/ui/components/client-only';
+import { projectIdSchema } from '@taucad/project-core/project-id';
+import { projectShareIdSchema } from '@taucad/project-core/publication-id';
 
 export type PublicationRouteLoaderData = {
   publication: Record<string, unknown>;
@@ -27,7 +29,8 @@ export type PublicationRouteLoaderData = {
   };
   manifest: {
     version: 1;
-    projectId: string;
+    /** As the version was published with; the viewer reads it with `projectIdSchema`. */
+    projectId: unknown;
     entryPath: string;
     files: Record<string, string>;
     kernels: string[];
@@ -37,9 +40,6 @@ export type PublicationRouteLoaderData = {
   };
   files: Record<string, string>;
 };
-
-/** A project's cloud link id, `shr_…`: the reference in `/s/tau~shr_…`. */
-const projectShareIdPattern = /^shr_[\w-]+$/u;
 
 /*
  * Never stored by a shared cache: a cloud link shows the version last published and stops working on Stop sharing,
@@ -82,8 +82,8 @@ export type PublicationLoader = (args: LoaderFunctionArgs) => Promise<unknown>;
 export const createPublicationLoader =
   (apiBaseUrl: () => Promise<string>): PublicationLoader =>
   async ({ request, params }) => {
-    const shareId = params['id'];
-    if (shareId === undefined || !projectShareIdPattern.test(shareId)) {
+    const shareId = projectShareIdSchema.safeParse(params['id']).data;
+    if (shareId === undefined) {
       throwPublicationLock('not-found', 404);
     }
 
@@ -288,7 +288,7 @@ export const PublicationInteractiveSurface = ({
       <Suspense fallback={<OpeningScreen />}>
         <SharedProjectWorkbench
           shouldTrackView={shouldTrackView}
-          projectId={data.manifest.projectId}
+          projectId={projectIdSchema.safeParse(data.manifest.projectId).data}
           kernel={data.manifest.kernels[0]}
           publication={publication}
           hydratedFiles={filesRecord}

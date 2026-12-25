@@ -49,7 +49,7 @@ import { tauPathPolicy } from '@taucad/filesystem/path-registry';
 import type { EmitterPort, ImportSourceGrant } from '@taucad/filesystem/backend/node';
 import { serveAgentChannel } from '@taucad/agent-host/launcher';
 import { readStored } from '@taucad/ids';
-import { permissionRequestIdSchema, quitAttemptIdSchema } from '@taucad/types/desktop-ids';
+import { permissionRequestIdSchema, quitAttemptIdSchema, servicesQuestionIdSchema } from '@taucad/types/desktop-ids';
 import { userIdSchema } from '@taucad/project-core/user-id';
 import type { UserId } from '@taucad/project-core/user-id';
 import { workingCopyKeysSchema } from '@taucad/project-core/project-id';
@@ -124,6 +124,7 @@ import type { createDesktopRuntime } from '#desktop-runtime.factory.js';
 import { createPermissionHost } from '#permission-host.js';
 import { createPermissionStore, permissionModeOfRun, recordShellCall } from '#permission-store.js';
 import type { PermissionStore } from '#permission-store.js';
+import type { ServicesQuestionId } from '@taucad/types/desktop-ids';
 
 /**
  * Context label every dispatch on the channel carries.
@@ -389,13 +390,13 @@ export type ServicesHostOptions = {
   readonly agentHostRatingAnswered?: (request: string, answer: 'held' | 'pending') => void;
   /** Reply to main with one binding ceremony's outcome, or why it failed. */
   readonly machineBindingCompleted?: (
-    requestId: string,
+    requestId: ServicesQuestionId,
     result: Readonly<{ outcome: MachineBindingOutcome }> | Readonly<{ error: string; code?: string }>,
   ) => void;
   /** Reply to main with the machines a streamed run is feeding now, by name, so quit can refuse (Q-streamed-host). */
-  readonly machinesStreaming?: (requestId: string, machines: readonly StreamingMachine[]) => void;
+  readonly machinesStreaming?: (requestId: ServicesQuestionId, machines: readonly StreamingMachine[]) => void;
   /** Reply to main with how many human Terminal sessions this utility serves, so quit can ask first (T15). */
-  readonly terminalSessionsAnswered?: (requestId: string, sessions: number) => void;
+  readonly terminalSessionsAnswered?: (requestId: ServicesQuestionId, sessions: number) => void;
   /** The contained shell the agent's `shell` tool runs on (`services-host-shell.ts`); absent, no project offers it. */
   readonly shell?: DesktopShell | undefined;
   /** The desktop shell probe the `terminal` concern opens human sessions through; absent, each is refused. */
@@ -1823,8 +1824,9 @@ export const createServicesHost = (options: ServicesHostOptions = {}): ServicesH
         /* Quit's Terminal question (T15): the sessions this utility serves now. Asked for a quit attempt, it also
          * holds new shell starts until the quit is called off or quiesce stops every Terminal, so the count main
          * asks about cannot grow before then. */
-        const { requestId, attemptId } = frame;
-        if (typeof requestId !== 'string') {
+        const { attemptId } = frame;
+        const requestId = readStored(servicesQuestionIdSchema, frame['requestId']);
+        if (requestId === undefined) {
           return;
         }
         if (typeof attemptId === 'string') {
@@ -1835,8 +1837,8 @@ export const createServicesHost = (options: ServicesHostOptions = {}): ServicesH
         return;
       }
       case 'machines-streaming': {
-        const { requestId } = frame;
-        if (typeof requestId !== 'string') {
+        const requestId = readStored(servicesQuestionIdSchema, frame['requestId']);
+        if (requestId === undefined) {
           return;
         }
         // async-iife: bootstrap -- a control frame has no caller to await the directory read.
@@ -1888,8 +1890,8 @@ export const createServicesHost = (options: ServicesHostOptions = {}): ServicesH
       case 'machines-streaming-peek': {
         /* Whether a program streams now, so main keeps the computer awake while one does. Unlike the quit
          * question, it holds no start: it only reads. */
-        const { requestId } = frame;
-        if (typeof requestId !== 'string') {
+        const requestId = readStored(servicesQuestionIdSchema, frame['requestId']);
+        if (requestId === undefined) {
           return;
         }
         // async-iife: bootstrap -- a control frame has no caller to await the directory read.
@@ -1921,8 +1923,9 @@ export const createServicesHost = (options: ServicesHostOptions = {}): ServicesH
         /* The secret half of the ceremony, and the only frame that carries a
          * code: pinned from the endpoint the provider connects to, never the
          * `address` an older renderer still sends. */
-        const { requestId, ceremonyId, accessCode } = frame;
-        if (typeof requestId !== 'string' || typeof ceremonyId !== 'string') {
+        const { ceremonyId, accessCode } = frame;
+        const requestId = readStored(servicesQuestionIdSchema, frame['requestId']);
+        if (requestId === undefined || typeof ceremonyId !== 'string') {
           return;
         }
         // async-iife: bootstrap -- a control frame has no caller to await the ceremony.

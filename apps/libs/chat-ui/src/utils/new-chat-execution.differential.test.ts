@@ -19,6 +19,7 @@ import type { CadAgentExecution, TauAgentExecution } from '@taucad/chat';
 import { reasoningLevels } from '@taucad/chat/constants';
 import { resolveNewChatExecution, tauModelReadiness } from '#utils/new-chat-execution.js';
 import type { AgentModelLists, ModelCatalog } from '#utils/new-chat-execution.js';
+import { modelRouteIdSchema } from '@taucad/project-core/model-route-id';
 
 const corpusDirectory = fileURLToPath(new URL('../../specs/lean/corpus/', import.meta.url));
 const updating = process.env['FORMAL_UPDATE'] === '1';
@@ -129,7 +130,7 @@ const typescriptLines = (name: string, entry: Case): string[] => {
       : 'acp' in entry.last
         ? acpExecution(entry.last.acp)
         : tauExecution(entry.last.tau);
-  const readiness = tauModelReadiness(`m${entry.probe}`, catalog);
+  const readiness = tauModelReadiness(modelRouteIdSchema.parse(`m${entry.probe}`), catalog);
   return [
     `T ${name}`,
     resultText(

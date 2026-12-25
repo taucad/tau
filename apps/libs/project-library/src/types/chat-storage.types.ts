@@ -10,6 +10,7 @@ import type { AgentHostId } from '@taucad/project-core/agent-host-id';
 import type { ChatRecord } from '@taucad/chat/schemas';
 import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
 import type { PartialDeep } from 'type-fest';
+import type { ChatName } from '@taucad/project-core/stored-chat-id';
 
 /** What an empty-cancel restore writes. @public */
 export type CommitCancelledDraftRestoreInput = {
@@ -78,7 +79,7 @@ export type ChatStorage = {
    * Legacy partial-merge update. Prefer the field-scoped helpers below for new
    * code; this is retained for the full-row replacement path.
    */
-  updateChat(workingCopyId: WorkingCopyId, chatId: string, update: PartialDeep<Chat>): Promise<Chat | undefined>;
+  updateChat(workingCopyId: WorkingCopyId, chatId: ChatName, update: PartialDeep<Chat>): Promise<Chat | undefined>;
   applyGeneratedChatName(workingCopyId: WorkingCopyId, chatId: ChatId, name: string): Promise<Chat | undefined>;
   /**
    * Atomic, field-scoped writer for a single top-level chat field. Preferred
@@ -87,7 +88,7 @@ export type ChatStorage = {
    */
   patchChat<K extends keyof Chat>(
     workingCopyId: WorkingCopyId,
-    chatId: string,
+    chatId: ChatName,
     key: K,
     value: Chat[K],
   ): Promise<Chat | undefined>;
@@ -128,9 +129,9 @@ export type ChatStorage = {
   /**
    * Atomic soft-delete: sets `deletedAt` and bumps `updatedAt` in one txn.
    */
-  softDeleteChat(workingCopyId: WorkingCopyId, chatId: string): Promise<Chat | undefined>;
+  softDeleteChat(workingCopyId: WorkingCopyId, chatId: ChatName): Promise<Chat | undefined>;
   /** One chat of one working copy; `undefined` when that copy holds none by this id. */
-  getChat(workingCopyId: WorkingCopyId, chatId: string): Promise<Chat | undefined>;
+  getChat(workingCopyId: WorkingCopyId, chatId: ChatName): Promise<Chat | undefined>;
   /** Navigation metadata of every working copy's chats, each with its copy, without deriving a transcript. */
   getAllChatRecords(options?: { includeDeleted?: boolean }): Promise<Array<WorkingCopyChat<ChatRecord>>>;
   /** The chat records one working copy holds. */
@@ -145,10 +146,10 @@ export type ChatStorage = {
    * This device's own log of a chat (`events.jsonl`) as it is now, empty when it has none. A headless reader's bytes
    * (W30): nothing is opened, locked or kept, so a caller that must trust them holds the chat's lease while it reads.
    */
-  readChatLog(workingCopyId: WorkingCopyId, chatId: string): Promise<Uint8Array<ArrayBuffer>>;
-  deleteChat(workingCopyId: WorkingCopyId, chatId: string): Promise<void>;
+  readChatLog(workingCopyId: WorkingCopyId, chatId: ChatName): Promise<Uint8Array<ArrayBuffer>>;
+  deleteChat(workingCopyId: WorkingCopyId, chatId: ChatName): Promise<void>;
   /** Irreversibly remove an archived chat from discovery, retaining its sync tombstone. */
-  purgeChat(workingCopyId: WorkingCopyId, chatId: string): Promise<void>;
+  purgeChat(workingCopyId: WorkingCopyId, chatId: ChatName): Promise<void>;
   /** Write one chat record as given into a working copy, for replaying a project creation. */
   putChatRecord(workingCopyId: WorkingCopyId, chat: Chat): Promise<void>;
 };

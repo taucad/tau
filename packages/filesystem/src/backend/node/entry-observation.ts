@@ -6,8 +6,8 @@ import { createHash, randomUUID } from 'node:crypto';
 import { assertRootedPath } from '@taucad/utils/path';
 import type { PathPolicy } from '#types.js';
 import type { EntryObservation, ObserveEntryInput } from '#backend/node/host.js';
-import { entryIdentitySchema } from '#backend/node/entry-identity.js';
-import type { EntryIdentity } from '#backend/node/entry-identity.js';
+import { entryIdentitySchema } from '#backend/node/entry-identity-id.js';
+import type { EntryIdentity } from '#backend/node/entry-identity-id.js';
 
 const failure = (code: string, message: string): Error =>
   Object.assign(new Error(message), { code, applicationState: 'known-not-applied' });

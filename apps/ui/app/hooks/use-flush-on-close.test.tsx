@@ -14,19 +14,29 @@ import type { EnvironmentHostFixture } from '#runtime/environment.fixture.js';
 import { createSessionsRegistryLogic } from '#services/sessions-store.js';
 import { sessionRuntimeOpenerStandIn } from '#runtime/project-runtime.session.fixture.js';
 import { openSessionFileManagerStandIn } from '#runtime/session-file-manager.fixture.js';
+import { exampleId } from '@taucad/ids/testing';
+import { quitAttemptIdSchema } from '@taucad/types/desktop-ids';
+import type { QuitAttemptId } from '@taucad/types/desktop-ids';
 
 /* A0.2: the desktop quit seam `environment` is composed with, captured so a row can ask the renderer to quit. */
-const desktopQuit = {
-  ask: undefined as ((attemptId: string) => void) | undefined,
-  answers: [] as string[],
+type DesktopQuit = Readonly<{
+  answers: string[];
+  seam: Readonly<{
+    onQuitRequested: (handler: (attemptId: QuitAttemptId) => void) => () => void;
+    reportQuiesced: (attemptId: QuitAttemptId, forced: boolean) => void;
+  }>;
+}> & { ask: ((attemptId: QuitAttemptId) => void) | undefined };
+const desktopQuit: DesktopQuit = {
+  ask: undefined,
+  answers: [],
   seam: {
-    onQuitRequested: (handler: (attemptId: string) => void) => {
+    onQuitRequested: (handler) => {
       desktopQuit.ask = handler;
       return () => {
         desktopQuit.ask = undefined;
       };
     },
-    reportQuiesced: (attemptId: string, forced: boolean) => {
+    reportQuiesced: (attemptId, forced) => {
       desktopQuit.answers.push(`${attemptId}:${String(forced)}`);
     },
   },
@@ -456,7 +466,7 @@ describe('the quit guard — producers before the session close (A0.2 item 9, D2
     );
 
     await act(async () => {
-      desktopQuit.ask?.('quit-attempt');
+      desktopQuit.ask?.(exampleId(quitAttemptIdSchema, 'quit-attempt'));
       await Promise.resolve();
     });
     const producers = registrations.filter(({ stage }) => stage === 'producer');
@@ -504,7 +514,7 @@ describe('the quit guard — producers before the session close (A0.2 item 9, D2
     );
 
     await act(async () => {
-      desktopQuit.ask?.('quit-attempt');
+      desktopQuit.ask?.(exampleId(quitAttemptIdSchema, 'quit-attempt'));
       await Promise.resolve();
     });
     expect(sequence).toContain('producer:actor:hidden:start');

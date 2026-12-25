@@ -19,7 +19,7 @@
  * - `reason`: who mints the value, and why no other party reads it. When a kind of that name exists, say why this value
  *   is not one.
  *
- * Every name and every path must cover a site: `scripts/src/branded-id-baseline.test.ts` fails on one that does not, so
+ * Every name and every path must cover a site: `scripts/src/branded-ids.test.ts` fails on one that does not, so
  * an entry goes when its sites do. Entries are sorted by their first path, so entries for two projects merge cleanly.
  *
  * @typedef {'module-local' | 'opaque-handle' | 'author-chosen' | 'third-party-payload'} IdExemptionClass
@@ -64,6 +64,42 @@ export const idExemptions = [
     paths: ['apps/api/app/api/test-api/test-api.dto.ts'],
     fields: true,
     reason: "A sample body of the endpoint that proves the API's request validation. It names nothing.",
+  },
+  {
+    class: 'author-chosen',
+    names: ['profileId'],
+    paths: ['apps/desktop/src/main/bambu-studio-service.ts'],
+    fields: true,
+    reason:
+      "The name of a filament preset, as the slicing application's vendor or its user wrote it. It is matched against that application's own preset list. It is not a `MachineProfileId`.",
+  },
+  {
+    class: 'module-local',
+    names: ['launchId'],
+    paths: ['apps/desktop/src/main/boot-health.ts'],
+    reason:
+      "Main writes one at random into its own launch ledger, so a person who reads the file can tell two launches apart. The next launch reads the record's outcome and looks nothing up by this.",
+  },
+  {
+    class: 'opaque-handle',
+    names: ['windowId'],
+    paths: ['apps/desktop/src/main/terminal-relay.ts'],
+    reason:
+      "Electron's number for one window, as text, valid while the window is open. The services host files a terminal under it for that time.",
+  },
+  {
+    class: 'author-chosen',
+    names: ['keyId'],
+    paths: ['apps/desktop/src/main/update-identity.ts'],
+    fields: true,
+    reason:
+      'The name the release operator gives a signing key. The updater compares it with the names of the keys built into the app.',
+  },
+  {
+    class: 'author-chosen',
+    names: ['runtimeKernelId'],
+    paths: ['apps/desktop/src/shared/desktop-bootstrap.ts'],
+    reason: "A kernel's name, which its author chooses in its package.",
   },
   {
     class: 'third-party-payload',
@@ -186,11 +222,354 @@ export const idExemptions = [
       'run hands it back to git and drops it, so it is not the `GitObjectId` a store keeps.',
   },
   {
+    class: 'author-chosen',
+    names: ['questionId'],
+    paths: ['apps/libs/chat-surfaces/src/hooks/use-chat-questions.ts'],
+    reason:
+      'The asking agent names each question of its ask, and the answers file keeps the answers under those names. It ' +
+      'means nothing outside its ask, which has the kind: `AskId`.',
+  },
+  {
+    class: 'third-party-payload',
+    names: ['id'],
+    paths: ['apps/libs/chat-ui/src/services/agent-host-event-projection.ts'],
+    fields: true,
+    reason:
+      "An external agent's name for one of its own sign-in methods, handed back to that agent when the person picks it. " +
+      'The ids of the interrupt that carries it have their kinds.',
+  },
+  {
+    class: 'author-chosen',
+    names: ['kernelId'],
+    paths: ['apps/libs/desktop-services-host/src/kernel-diagnostics.ts'],
+    reason:
+      "The kernel's author names it, and the runtime loads any kernel, so it is not the apps' closed `KernelId`. It is " +
+      'written to the log and read by no code.',
+  },
+  {
+    class: 'author-chosen',
+    names: ['languageId'],
+    paths: [
+      'apps/libs/editor-ui/src/components/code/',
+      'apps/libs/editor-ui/src/lib/editor-language-runtime.ts',
+      'apps/libs/editor-ui/src/lib/editor-syntax.ts',
+    ],
+    reason:
+      "A source language's name, from the table of file types or from the fence of a documentation block, whose author " +
+      'may write any word. The grammar registry resolves the ones it knows, and any other is shown as plain text.',
+  },
+  {
+    class: 'module-local',
+    names: ['viewId', 'groupId'],
+    paths: [
+      'apps/libs/editor-ui/src/components/code/code-editor.client.tsx',
+      'apps/libs/editor-ui/src/lib/editor-document.ts',
+    ],
+    reason:
+      'The surface that mounts a code editor names it, by its pane or by the side of a comparison it shows, and the ' +
+      "editor counts its typing groups under that name. The document's undo history compares them for as long as the " +
+      'page lives. A `WorkbenchViewId` names a stored view, which this is not.',
+  },
+  {
+    class: 'third-party-payload',
+    names: ['id'],
+    paths: ['apps/libs/editor-ui/src/lib/kcl-language/lsp/codec/stream-demuxer.ts'],
+    fields: true,
+    reason: "JSON-RPC's own `id`, text or a number, which the language server returns on the answer to one call.",
+  },
+  {
+    class: 'author-chosen',
+    names: ['activeKernelId', 'runtimeKernelId'],
+    paths: [
+      'apps/libs/files-ui/src/components/files/use-export-to-disk.ts',
+      'apps/libs/files-ui/src/filesystem/desktop-bridge.ts',
+      'apps/libs/files-ui/src/utils/export-formats.utils.ts',
+    ],
+    reason:
+      "The kernel's author names it. The runtime reports the one that ran and the desktop app the ones it ships, which " +
+      "can be kernels this page does not list, so it is not the apps' closed `KernelId`.",
+  },
+  {
+    class: 'module-local',
+    names: ['initialSelectedId', 'rootId', 'itemId'],
+    paths: [
+      'apps/libs/files-ui/src/components/magicui/file-tree.tsx',
+      'apps/libs/files-ui/src/utils/file-tree.utils.ts',
+    ],
+    reason: "A row's key in a file tree: the file's path, or the name the tree gives its unseen root.",
+  },
+  {
+    class: 'module-local',
+    names: ['requestId'],
+    paths: ['apps/libs/project-library/src/machines/*.machine.ts'],
+    reason:
+      'The project library counts them out to its own machines, which hand each back with the outcome. Both run in one ' +
+      'page, and no worker message, stored row or other tab carries one.',
+  },
+  {
+    class: 'module-local',
+    names: ['parentId'],
+    paths: ['apps/libs/project-workspace/src/utils/chat-kernel-types.ts'],
+    reason: "The span a trace row hangs from, by the name the runtime's tracer gave it, valid within that one trace.",
+  },
+  {
+    class: 'module-local',
+    names: ['rootId'],
+    paths: ['apps/libs/project-workspace/src/utils/file-tree-targets.ts'],
+    reason: 'The name the file tree gives its unseen root, compared with the path of the row a drop landed on.',
+  },
+  {
+    class: 'author-chosen',
+    names: ['providerId'],
+    paths: ['apps/libs/publish-ui/src/components/share/github-gist-services.tsx', 'apps/libs/share/src/registry.ts'],
+    reason:
+      'A share provider names itself in its descriptor, and a link carries that name. The registry looks it up and ' +
+      'refuses one it does not hold.',
+  },
+  {
+    class: 'author-chosen',
+    names: ['runId', 'journeyId', 'buildId', 'fixtureId'],
+    paths: ['apps/libs/ui-core/src/lib/project-open-performance.ts'],
+    reason:
+      "The local measurement harness labels its own run, journey, build and fixture, and entries of the page's " +
+      "performance timeline carry the labels. `runId` here is a measurement, not a chat's `RunId`.",
+  },
+  {
+    class: 'module-local',
+    names: ['spanId', 'parentSpanId'],
+    paths: ['apps/libs/ui-core/src/lib/project-open-performance.ts'],
+    reason:
+      'The page draws one at random for each span it measures, to nest the entries of its own performance timeline. It ' +
+      'names no span of a stored trace, which has the kind `SpanId`.',
+  },
+  {
     class: 'third-party-payload',
     names: ['tokenId'],
     paths: ['apps/r2-audit/src/environment.ts'],
     reason:
       "The access keys an operator lists as expected writers, compared as text with the audit log's `accessKeyId`.",
+  },
+  {
+    class: 'author-chosen',
+    names: ['modelId', 'tauModelId'],
+    paths: ['apps/ui/app/components/chat/chat-agent-models.tsx'],
+    reason:
+      "The value of a row in the model menu. An external agent names its own models, and the menu shows Tau's beside them; whoever acts on a Tau row parses it as a `ModelRouteId`.",
+  },
+  {
+    class: 'third-party-payload',
+    names: ['messageId'],
+    paths: [
+      'apps/ui/app/components/chat/chat-approval-banner.tsx',
+      'apps/ui/app/components/comments/comment-list.tsx',
+      'apps/ui/app/components/comments/shown-comments.tsx',
+      'apps/ui/app/routes/w.$workspace.$project/chat-message-rating.tsx',
+      'apps/ui/app/routes/w.$workspace.$project/chat-transcript-dividers.tsx',
+      'apps/ui/app/routes/w.$workspace.$project/chat-turn-groups.ts',
+    ],
+    reason:
+      "The AI SDK's `UIMessage.id`, which its type declares as text. These components look a message up in the transcript they were given; whatever sends or stores one parses it as a `MessageId`.",
+  },
+  {
+    class: 'author-chosen',
+    names: ['questionId'],
+    paths: ['apps/ui/app/components/chat/question-card.tsx'],
+    reason:
+      'The name the asking agent gives a question inside one ask. It is a key of the answers to that ask and names nothing else.',
+  },
+  {
+    class: 'module-local',
+    names: ['matchId', 'descriptionId'],
+    paths: ['apps/ui/app/components/layout/command-palette.tsx', 'apps/ui/app/components/nav/sidebar-row.tsx'],
+    reason:
+      'A name a component makes for one mount: the palette registration it replaces and removes, and the DOM id of a row description. No other component reads one.',
+  },
+  {
+    class: 'author-chosen',
+    names: ['profileId'],
+    paths: ['apps/ui/app/components/print/machine-facts.ts'],
+    reason:
+      "The filament vendor's own code for a profile, such as `GFA01`, as the printer reports it. It is shown and compared as text. It is not a `MachineProfileId`.",
+  },
+  {
+    class: 'author-chosen',
+    names: ['providerId'],
+    paths: ['apps/ui/app/components/settings/machine-details.tsx'],
+    reason: "A machine provider's name, which the plugin's author chooses.",
+  },
+  {
+    class: 'author-chosen',
+    names: ['terminalPanelId'],
+    paths: ['apps/ui/app/components/terminal/agent-sign-in-workbench.ts'],
+    reason: 'The name the Terminal panel is declared with in code.',
+  },
+  {
+    class: 'author-chosen',
+    names: ['kernelId', 'activeKernelId', 'nativeKernelId', '_nativeKernelId', 'runtimeKernelId'],
+    paths: [
+      'apps/ui/app/constants/available-kernel-configurations.ts',
+      'apps/ui/app/constants/desktop-kernel-options.ts',
+      'apps/ui/app/constants/local-kernel-options.ts',
+      'apps/ui/app/hooks/use-project-kernel-options.ts',
+      'apps/ui/app/hooks/use-project-kernel-owner.ts',
+      'apps/ui/app/lib/interactive-view-content.ts',
+      'apps/ui/app/machines/cad.machine.ts',
+      'apps/ui/app/machines/focus.machine.ts',
+      'apps/ui/app/machines/project-session.machine.ts',
+      'apps/ui/app/routes/w.$workspace.$project/chat-converter.tsx',
+      'apps/ui/app/runtime/choices-kernel-selection.ts',
+    ],
+    reason:
+      "A kernel's name, which its author chooses in its package. A kernel outside Tau's catalog has one too, so it is not the catalog's `KernelId`.",
+  },
+  {
+    class: 'third-party-payload',
+    names: ['routeId'],
+    paths: [
+      'apps/ui/app/lib/browser-reports.server.ts',
+      'apps/ui/app/lib/route-classes.ts',
+      'apps/ui/app/lib/sentry.server.ts',
+    ],
+    reason: "React Router's id of a route module, made from its file path. It is not a `ModelRouteId`.",
+  },
+  {
+    class: 'author-chosen',
+    names: ['buildId'],
+    paths: ['apps/ui/app/lib/memory-kill-signal.ts'],
+    reason:
+      'The label a release build stamps on the page. A crash record repeats it for the person who reads the report.',
+  },
+  {
+    class: 'module-local',
+    names: ['segmentId'],
+    paths: ['apps/ui/app/machines/chat-projection.logic.ts'],
+    reason:
+      "The id the projection composes for the answer that follows a steering message, from the run's and the message's. Only the page's transcript uses it.",
+  },
+  {
+    class: 'module-local',
+    names: ['requestId', 'flushId', 'openId', 'withdrawnId'],
+    paths: [
+      'apps/ui/app/machines/focus.machine.ts',
+      'apps/ui/app/machines/project-session.machine.ts',
+      'apps/ui/app/runtime/session-revisions.ts',
+      'apps/ui/app/services/sessions-store.ts',
+    ],
+    fields: true,
+    reason:
+      "The page's machines number their own requests to match each answer to its question. Both ends run in the page, and nothing stores one.",
+  },
+  {
+    class: 'module-local',
+    names: ['claimId', 'actorId'],
+    paths: ['apps/ui/app/machines/project.machine.ts'],
+    reason:
+      'A claim is named by the component that holds a geometry unit and releases it. An actor is named by the running actor system, so that only the unit that reported a refusal clears it. Neither leaves the page.',
+  },
+  {
+    class: 'third-party-payload',
+    names: ['eventId'],
+    paths: ['apps/ui/app/routes/api.reports/route.ts'],
+    reason: "Sentry's id for an event, in Sentry's envelope format. Sentry alone looks an event up by it.",
+  },
+  {
+    class: 'module-local',
+    names: ['labelId'],
+    paths: ['apps/ui/app/routes/import.$/branch-selector.tsx'],
+    reason: "The DOM id of the selector's label, for `aria-labelledby`.",
+  },
+  {
+    class: 'author-chosen',
+    names: ['viewId', 'defaultViewId'],
+    paths: [
+      'apps/ui/app/routes/w.$workspace.$project/chat-editor-markdown-viewer.tsx',
+      'apps/ui/app/routes/w.$workspace.$project/chat-workbench-dockview.tsx',
+      'apps/ui/app/routes/w.$workspace.$project/file-viewers/file-viewer.types.ts',
+      'apps/ui/app/workbench-records/workbench-adapter.ts',
+    ],
+    reason:
+      'The name of one presentation of a file, such as rendered or source, which its viewer declares in code. It is not a `WorkbenchViewId`.',
+  },
+  {
+    class: 'opaque-handle',
+    names: ['spanId', 'selectedSpanId', 'targetId'],
+    paths: [
+      'apps/ui/app/routes/w.$workspace.$project/chat-kernel-traces.tsx',
+      'apps/ui/app/routes/w.$workspace.$project/chat-kernel-utils.ts',
+    ],
+    reason:
+      "One span of the kernel traces on screen, named by its tracer's count and the client it came from. It is valid while the page holds the trace. It is not a `SpanId`, which is 16 hex digits.",
+  },
+  {
+    class: 'module-local',
+    names: ['placeholderId', 'paletteId'],
+    paths: [
+      'apps/ui/app/routes/w.$workspace.$project/chat-viewer-dockview.tsx',
+      'apps/ui/app/routes/w.$workspace.$project/project-command-items.tsx',
+      'apps/ui/app/workbench-records/workbench-adapter.ts',
+    ],
+    reason:
+      'A name for one mounted surface: an empty tab a file replaces, and the palette registration of the focused project. Nothing stores or sends one.',
+  },
+  {
+    class: 'author-chosen',
+    names: ['nextId'],
+    paths: ['apps/ui/app/routes/w.$workspace.$project/chat-viewer-projection-picker.tsx'],
+    reason: "The name a kernel or a model's author gives a view the build offers.",
+  },
+  {
+    class: 'author-chosen',
+    names: ['panelId'],
+    paths: ['apps/ui/app/routes/w.$workspace.$project/use-chat-interface-state.ts'],
+    reason: 'The name a paneview section is declared with in code. The saved sizes are keyed by it.',
+  },
+  {
+    class: 'third-party-payload',
+    names: ['chunkId'],
+    paths: ['apps/ui/app/services/chat-presentation-diagnostics.ts'],
+    reason: "A field of the AI SDK's stream error, repeated in a log line.",
+  },
+  {
+    class: 'opaque-handle',
+    names: ['omittedSectionCutId'],
+    paths: ['apps/ui/app/services/headless-capture.ts'],
+    reason:
+      "The viewer makes a section cut's id anew each time it opens a view. The capture's caller only counts them.",
+  },
+  {
+    class: 'author-chosen',
+    names: ['manualPartId'],
+    paths: ['apps/ui/app/services/part-thumbnail.service.ts'],
+    reason: "A part's name in the model's own manifest, which the kernel that built the model writes.",
+  },
+  {
+    class: 'author-chosen',
+    names: ['viewId', 'instanceId'],
+    paths: ['apps/ui/app/workbench-records/live-view-options.ts', 'apps/ui/app/workbench-records/local-instance.ts'],
+    reason:
+      "The names a kernel or a model's author gives a view the build offers and one instance of it. This `viewId` is not a `WorkbenchViewId`.",
+  },
+  {
+    class: 'module-local',
+    names: ['requestId', 'intentId', 'restoreId', 'dockId'],
+    paths: [
+      'apps/ui/app/workbench-records/pane-intents.ts',
+      'apps/ui/app/workbench-records/record-sync.machine.ts',
+      'apps/ui/app/workbench-records/record-sync.ts',
+      'apps/ui/app/workbench-records/view-record-binding.machine.ts',
+      'apps/ui/app/workbench-records/viewer-adapter.ts',
+      'apps/ui/app/workbench-records/workbench-adapter.ts',
+      'apps/ui/app/workbench-records/workbench-layout.machine.ts',
+    ],
+    reason:
+      "The page's record and layout machines number their own requests, and a dock numbers its own mount, to match each answer to its question. Both ends run in the page, and nothing stores one.",
+  },
+  {
+    class: 'third-party-payload',
+    names: ['eventId'],
+    paths: ['apps/ui/netlify/edge-functions/marketing-events.ts'],
+    reason:
+      "PostHog's `uuid` of an event, which the marketing page makes at random. PostHog drops a repeat by it, as this function does for its own lifetime.",
   },
   {
     class: 'author-chosen',

@@ -83,6 +83,7 @@
 /* oxlint-disable typescript/no-restricted-types -- Refused record bytes may be absent (null), as the store reports them. */
 /* oxlint-disable eslint/max-params -- A transition's helpers take its context, view and enqueuer beside their own arguments. */
 import { createActor, createCallbackLogic, setup, types } from 'xstate';
+import type { ContentDigest } from '@taucad/cache-core';
 import type {
   Actor,
   ActorOptions,
@@ -131,12 +132,13 @@ import type {
   PaneIntents,
   PaneIntentTarget,
 } from '#workbench-records/pane-intents.js';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 
 /** The device the layout is shown on: a phone has no lane, and its workbench shows only on the editor tab. */
 export type WorkbenchLayoutDevice = 'desktop' | 'phone';
 
-/** A layout digest as the record reports it. */
-export type LayoutDigest = `sha256:${string}` | 'missing';
+/** A layout digest as the record reports it: its bytes' digest, or `missing` while there is no record. */
+export type LayoutDigest = ContentDigest | 'missing';
 
 /** Input of {@link workbenchLayoutMachine}. */
 export type WorkbenchLayoutInput = Readonly<{
@@ -1450,7 +1452,7 @@ export type LayoutRecordWatch = (absolutePath: string, listener: (event: WatchEv
  * record's issue (refused, newer, unconfirmed or unreadable) with its recoveries, as `WorkbenchRecordHost` did.
  */
 export type LayoutRecordSession = Readonly<{
-  projectId: string;
+  projectId: WorkingCopyId;
   /** The watch port now. */
   watch: () => LayoutRecordWatch;
   /** Hear of a replaced watch port: the session reopens its watch on it. */

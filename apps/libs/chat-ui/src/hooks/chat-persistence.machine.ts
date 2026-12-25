@@ -11,7 +11,6 @@ import { eventSchemas } from '@taucad/ui-core/lib/xstate.lib';
 /** @public */
 export type ChatPersistenceMachineInput = {
   activeChatId?: ChatId;
-  resourceId?: string;
 };
 
 /** The interrupted tool renderer still uses the request's terminal cause. @public */
@@ -20,7 +19,6 @@ export type RequestTerminationCause = 'user_stop' | 'preempt' | 'disconnect' | '
 /** @public */
 export type ChatPersistenceMachineContext = {
   activeChatId?: ChatId;
-  resourceId?: string;
   isLoadingChat: boolean;
   loadError?: Error;
   /** The last refused command; host run failures are selected from the log. */
@@ -185,7 +183,6 @@ export const chatPersistenceMachine = setup({
   }),
   context: ({ input }) => ({
     activeChatId: input.activeChatId,
-    resourceId: input.resourceId,
     isLoadingChat: false,
     loadError: undefined,
     persistedError: undefined,

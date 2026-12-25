@@ -15,6 +15,7 @@ import type { ChatSidebarStatus } from '#hooks/use-sidebar-status.js';
 import type { ChatSidebarState } from '@taucad/chat-ui/types/chat-sidebar.types';
 import type { ChatHistoricalUsage, ChatKey, ChatSession, ChatSessionStore } from '#services/chat-session-store.js';
 import { getChatRecencyAt } from '@taucad/chat-ui/utils/chat-recency.utils';
+import type { CreditOperationId } from '@taucad/project-core/credit-operation-id';
 
 export type AgentProjectionState = 'waiting' | 'running' | 'error' | 'idle';
 
@@ -52,7 +53,7 @@ export type AgentProjection = {
    * operation's authoritative receipt, so no local catalog multiplication can
    * reach a user-facing amount (B4 R2).
    */
-  readonly operationIds: readonly string[];
+  readonly operationIds: readonly CreditOperationId[];
   readonly unread: boolean;
   readonly detail?: string;
 };
@@ -132,8 +133,8 @@ const lastMessageActivityAt = (messages: readonly MyUIMessage[], fallback: numbe
   return lastActivityAt;
 };
 
-const usageOperationIds = (messages: readonly MyUIMessage[]): string[] => {
-  const ids = new Set<string>();
+const usageOperationIds = (messages: readonly MyUIMessage[]): CreditOperationId[] => {
+  const ids = new Set<CreditOperationId>();
   for (const message of messages) {
     for (const part of message.parts) {
       if (part.type === 'data-usage' && part.data.operationId !== undefined) {

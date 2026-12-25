@@ -2,6 +2,7 @@ import { wireAccountClosureSchema, wireAutoReloadConsentSchema, wirePaymentActio
 import type { WireAccountClosure, WireAutoReloadConsent, WirePaymentAction } from '@taucad/billing';
 import { parseCollectionRefusal } from '#lib/billing-payment-client.js';
 import type { PaymentActionBinding } from '#lib/billing-payment-client.js';
+import type { AccountClosureId, PaymentRequestId, ReloadConsentId } from '@taucad/billing/billing-ids';
 import { recordApiRequestId } from '@taucad/ui-core/lib/api-request-id';
 
 /** Automatic reload quotes tax from a billing address that only a Checkout purchase saves; retrying cannot help. */
@@ -92,7 +93,7 @@ export const getReloadConsent = async (binding: PaymentActionBinding): Promise<W
 
 export const prepareReloadConsent = async (
   binding: PaymentActionBinding,
-  input: { readonly requestId: string; readonly returnPath: string; readonly taxLocationRevision?: string },
+  input: { readonly requestId: PaymentRequestId; readonly returnPath: string; readonly taxLocationRevision?: string },
 ): Promise<WirePaymentAction> =>
   owned(
     wirePaymentActionSchema.parse(
@@ -103,7 +104,7 @@ export const prepareReloadConsent = async (
 
 export const revokeReloadConsent = async (
   binding: PaymentActionBinding,
-  consentId: string,
+  consentId: ReloadConsentId,
 ): Promise<WireAutoReloadConsent> =>
   owned(
     wireAutoReloadConsentSchema.parse(
@@ -121,7 +122,7 @@ export const getCurrentAccountClosure = async (
 
 export const getAccountClosure = async (
   binding: PaymentActionBinding,
-  closureId: string,
+  closureId: AccountClosureId,
 ): Promise<WireAccountClosure> =>
   owned(
     wireAccountClosureSchema.parse(await request(binding, `/account-closure/${encodeURIComponent(closureId)}`)),
@@ -130,7 +131,7 @@ export const getAccountClosure = async (
 
 export const prepareAccountClosure = async (
   binding: PaymentActionBinding,
-  requestId: string,
+  requestId: PaymentRequestId,
 ): Promise<WireAccountClosure> =>
   owned(
     wireAccountClosureSchema.parse(

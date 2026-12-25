@@ -10,10 +10,13 @@
 import { renderHook, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { exampleId } from '@taucad/ids/testing';
+import { projectIdSchema } from '@taucad/project-core/project-id';
 import { useChatName } from '#components/usage/use-chat-name.js';
 import type { ChatRecordsReader } from '#components/usage/use-chat-name.js';
 import { chatLabel } from '#components/usage/activity-names.js';
 
+const gearbox = exampleId(projectIdSchema, 'proj_gearbox');
 const getChatRecordsForResource = vi.fn<ChatRecordsReader>();
 
 const wrapper = ({ children }: { readonly children: React.ReactNode }): React.JSX.Element => (
@@ -28,7 +31,7 @@ const chat = (
 ): { readonly id: string; readonly name: string; readonly resourceId: string } => ({
   id,
   name,
-  resourceId: 'proj_gearbox',
+  resourceId: gearbox,
 });
 
 beforeEach(() => {
@@ -38,7 +41,7 @@ beforeEach(() => {
 
 describe('useChatName', () => {
   it('names the chat from the one project the receipt points at', async () => {
-    const { result } = renderHook(() => useChatName('proj_gearbox', 'chat_two', getChatRecordsForResource), {
+    const { result } = renderHook(() => useChatName(gearbox, 'chat_two', getChatRecordsForResource), {
       wrapper,
     });
 
@@ -46,11 +49,11 @@ describe('useChatName', () => {
     await waitFor(() => {
       expect(result.current).toBe('Gear ratios');
     });
-    expect(getChatRecordsForResource).toHaveBeenCalledWith('proj_gearbox', { includeDeleted: true });
+    expect(getChatRecordsForResource).toHaveBeenCalledWith(gearbox, { includeDeleted: true });
   });
 
   it('settles on nothing when this device does not hold the chat', async () => {
-    const { result } = renderHook(() => useChatName('proj_gearbox', 'chat_elsewhere', getChatRecordsForResource), {
+    const { result } = renderHook(() => useChatName(gearbox, 'chat_elsewhere', getChatRecordsForResource), {
       wrapper,
     });
 
@@ -62,7 +65,7 @@ describe('useChatName', () => {
   it('settles on nothing rather than retrying when storage cannot answer', async () => {
     getChatRecordsForResource.mockRejectedValue(new Error('storage unavailable'));
 
-    const { result } = renderHook(() => useChatName('proj_gearbox', 'chat_two', getChatRecordsForResource), {
+    const { result } = renderHook(() => useChatName(gearbox, 'chat_two', getChatRecordsForResource), {
       wrapper,
     });
 
@@ -73,8 +76,9 @@ describe('useChatName', () => {
   });
 
   it.each([
-    { label: 'no chat', projectHint: 'proj_gearbox', chatHint: null },
+    { label: 'no chat', projectHint: gearbox, chatHint: null },
     { label: 'no project to look in', projectHint: null, chatHint: 'chat_two' },
+    { label: 'a project hint that is no project id', projectHint: 'my-old-project', chatHint: 'chat_two' },
   ])('reads nothing at all when the receipt has $label', ({ projectHint, chatHint }) => {
     const { result } = renderHook(() => useChatName(projectHint, chatHint, getChatRecordsForResource), { wrapper });
 

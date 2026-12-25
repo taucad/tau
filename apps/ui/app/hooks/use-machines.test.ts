@@ -14,6 +14,11 @@ import {
   useMachinesFacet,
 } from '#hooks/use-machines.js';
 import { hostAuthorityIdSchema, hostInstanceIdSchema, machineIdSchema } from '@taucad/runtime/machine';
+import { exampleId } from '@taucad/ids/testing';
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
+
+const selectionSync = routeKeyFixture('selection-sync');
+const selectionOther = routeKeyFixture('selection-other');
 
 const state = vi.hoisted(() => ({ bridge: undefined as unknown, enabled: true }));
 vi.mock('#flags/use-feature.js', () => ({ useFeature: () => state.enabled }));
@@ -255,17 +260,42 @@ describe('machine identity across telemetry', () => {
       entry({ machineId: machineIdSchema.parse('mini') }),
     ];
     const panes = renderHook(() => ({
-      print: useMachinesSelection('selection-sync', entries),
-      preview: useMachinesSelection('selection-sync', entries),
-      other: useMachinesSelection('selection-other', entries),
+      print: useMachinesSelection(selectionSync, entries),
+      preview: useMachinesSelection(selectionSync, entries),
+      other: useMachinesSelection(selectionOther, entries),
     }));
     act(() => {
-      panes.result.current.print.select('mini');
+      panes.result.current.print.select(exampleId(machineIdSchema, 'mini'));
     });
     expect(panes.result.current.preview.selected?.machineId).toBe('mini');
     expect(panes.result.current.other.selected?.machineId).toBe('x1');
     panes.unmount();
     // oxlint-disable-next-line typescript/no-unnecessary-condition -- Node26/jsdom can omit storage; the selection owner intentionally supports that environment.
-    globalThis.localStorage?.removeItem('tau:print:selected-machine:selection-sync');
+    globalThis.localStorage?.removeItem(`tau:print:selected-machine:${JSON.stringify([undefined, selectionSync])}`);
+  });
+
+  it('should read a selection an earlier build stored, and leave one it cannot use where it is', () => {
+    const entries = [
+      entry({ machineId: machineIdSchema.parse('x1') }),
+      entry({ machineId: machineIdSchema.parse('Büro Drucker') }),
+    ];
+    /* Earlier builds wrote the id bare, under the host and the project's migrated key. */
+    const storedKey = (project: string): string => `tau:print:selected-machine:${JSON.stringify(['host', project])}`;
+    globalThis.localStorage.setItem(storedKey(selectionSync), 'Büro Drucker');
+    globalThis.localStorage.setItem(storedKey(selectionOther), '');
+    try {
+      const panes = renderHook(() => ({
+        named: useMachinesSelection(selectionSync, entries, 'host'),
+        unusable: useMachinesSelection(selectionOther, entries, 'host'),
+      }));
+      expect(panes.result.current.named.selected?.machineId).toBe('Büro Drucker');
+      expect(panes.result.current.unusable.selected?.machineId).toBe('x1');
+      expect(globalThis.localStorage.getItem(storedKey(selectionSync))).toBe('Büro Drucker');
+      expect(globalThis.localStorage.getItem(storedKey(selectionOther))).toBe('');
+      panes.unmount();
+    } finally {
+      globalThis.localStorage.removeItem(storedKey(selectionSync));
+      globalThis.localStorage.removeItem(storedKey(selectionOther));
+    }
   });
 });

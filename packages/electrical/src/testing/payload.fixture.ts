@@ -8,7 +8,7 @@ import {
   electricalPourIdSchema,
   electricalTraceIdSchema,
   electricalViaIdSchema,
-} from '#types.js';
+} from '#electrical-ids.js';
 import type { TauElectricalPayload } from '#types.js';
 
 const board = electricalBoardIdSchema.parse('board:0');

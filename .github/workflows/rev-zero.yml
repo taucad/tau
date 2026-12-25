@@ -12,9 +12,11 @@ on:
     branches: [rev-zero]
     paths: [apps/rev-zero/**, .github/workflows/rev-zero.yml]
 
+# A newer push to a pull request replaces its older run. A run on the trunk is never cancelled as a whole: its
+# upload below waits its turn, and its photographs give way to a newer merge's.
 concurrency:
-  group: rev-zero-${{ github.ref }}
-  cancel-in-progress: true
+  group: rev-zero-${{ github.event_name == 'push' && github.run_id || github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'push' }}
 
 permissions:
   contents: read
@@ -51,6 +53,10 @@ jobs:
     name: App
     runs-on: xcode-27
     timeout-minutes: 90
+    # On the trunk this looks at the merged result after the fact. Only the newest merge is worth the Mac.
+    concurrency:
+      group: rev-zero-app-${{ github.event_name == 'push' && github.ref || github.run_id }}
+      cancel-in-progress: true
     env:
       # What core/replicad needs. The Macs have an older one.
       RUSTUP_TOOLCHAIN: '1.98'
@@ -156,12 +162,22 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+  # A merge reaches TestFlight without waiting for the photographs: its pull request had them taken already.
+  # One upload runs at a time and is never cancelled. Of the merges that arrive meanwhile only the newest waits,
+  # and its build holds them all, so nobody has to time a merge. The job needs no other, so that merges queue
+  # here in the order they were pushed; it waits for its own run's proofs before it uploads.
   testflight:
     name: TestFlight
     if: github.event_name == 'push'
-    needs: [proofs, app]
     runs-on: xcode-27
     timeout-minutes: 90
+    concurrency:
+      group: rev-zero-testflight
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      # To read how this run's proofs ended.
+      actions: read
     # Holds the App Store Connect key and admits only the `rev-zero` branch.
     environment: rev-zero
     env:
@@ -206,6 +222,20 @@ jobs:
         run: |
           scripts/build-core.sh device
           xcodegen generate
+      # Nothing unproved goes to a phone. The proofs take a few minutes and have nearly always ended by now.
+      - name: Wait for the proofs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for _ in $(seq 120); do
+            ended="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs" \
+              --jq '.jobs[] | select(.name == "Proofs") | .conclusion // "running"')"
+            [[ "$ended" == success ]] && exit 0
+            [[ "$ended" == running ]] || { echo "::error::The proofs ended with: ${ended:-no such job}"; exit 1; }
+            sleep 15
+          done
+          echo "::error::The proofs did not end in half an hour"
+          exit 1
       - name: Archive, sign and upload
         env:
           APP_STORE_CONNECT_KEY_P8_BASE64: ${{ secrets.APP_STORE_CONNECT_KEY_P8_BASE64 }}

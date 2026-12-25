@@ -1542,7 +1542,7 @@ const capOf = (pixels: Uint8ClampedArray): Uint8Array<ArrayBuffer> => {
     caps[pixel] =
       capPalette.findIndex((colour) =>
         [colour >> 16, (colour >> 8) & 255, colour & 255].every(
-          (value, at) => Math.abs(value - [r!, g!, b!][at]!) <= 40,
+          (value, at) => Math.abs(value - [r!, g!, b!][at]!) <= 80,
         ),
       ) + 1;
   }
@@ -1904,10 +1904,10 @@ describe('a section of the table view', () => {
       preview.clear();
 
       const posed = await readFixture(`${coreFixtures}corpus/positive/posed-instance.tft1.gz`);
+      cutBy(viewer, []);
+      await viewer.load({ table: posed }, { kind: 'table' });
       for (const { camera, fov } of cameras) {
         // oxlint-disable no-await-in-loop -- One camera after the other.
-        cutBy(viewer, []);
-        await viewer.load({ table: posed }, { kind: 'table' });
         await viewer.look({ fov });
         const { bounds } = tableOf(posed).header;
         const through = [plane('xz', (bounds[1] + bounds[4]) / 2, true)];

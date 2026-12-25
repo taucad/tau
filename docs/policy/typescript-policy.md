@@ -382,6 +382,8 @@ Three tests settle the hard cases:
 - **Author-chosen or client-chosen?** A name that is content inside a record is text. A name a client chooses for one stored entity, with a format to keep, is an id, as `ChatId` is.
 - **Foreign id or payload field?** Inside a type that mirrors the other system's payload it is a field. Once Tau stores it or passes it across its own boundary, it is an id with an opaque kind.
 
+A maintenance job that only matches a column against itself may take the column's own row type (`(typeof table.$inferSelect)['id']`). That type is text, not a kind: parse it before it leaves the job.
+
 Declare a kind once, in a kind module of its owner (`ids.ts`, `<name>-id.ts`, `<name>-ids.ts`) that holds only kinds, their schemas and mints. Put it in the lowest project that names it: a package never names an app's kind. Its schema is `<kind>Schema`, its one mint `generate<Kind>`; it has no guard. Then run `node scripts/src/check-id-kinds.ts --write`, so lint messages can name it.
 
 ```typescript
@@ -426,7 +428,7 @@ export const rowSchema = z.object({ projectId: z.string() }); // a kind's name w
 
 React state may hold a kind (`useState<ChatId>()`, `useRef`, `createContext`). Import `Id`, `IdSchema` and `idSchema` from `@taucad/ids` by name, unrenamed; never re-export them, and never call `.brand()` elsewhere. The branded-id rules see syntax, not types: a value typed `any` (`JSON.parse`, an untyped dependency) assigns to a kind without any of the forms above, so parse it at the boundary where it arrives. `typescript/no-unsafe-assignment` and `typescript/no-unsafe-return` catch most of those.
 
-A Tau Cloud project is addressed only through `@taucad/project-core/cloud-path` with a `ProjectId`, and a working copy's route key reaches one only through `cloudProjectOf`: never hand-build a `/v1/projects/` or `/v1/git/` URL, and never parse a route key with `projectIdSchema`.
+A Tau Cloud project is addressed only through `@taucad/project-core/cloud-path` with a `ProjectId`, and a working copy's route key reaches one only through `cloudProjectOf`: never hand-build a `/v1/projects/` or `/v1/git/` URL, and never parse a route key with `projectIdSchema`. A field that carries a route key is read with `routeIdSchema`: `workingCopyIdSchema` refuses the key of every project made before working copies had their own ids.
 
 **Why**: Ids are otherwise strings whose checks drift; a brand turns two kinds meeting into a compile error and leaves one check per kind.
 

@@ -733,7 +733,7 @@ export const createWorkerProjectRevisions = (given: WorkerProjectRevisionsOption
    * keys the worker parsed together (`workingCopyKeysSchema`), so its project id is always one (ID3). */
   const { projectId } = options;
   /* The directory's key on this device: routes, device state and local locks are its (W4; I7). */
-  const routeKey: string = options.workingCopyId ?? projectId;
+  const routeKey: WorkingCopyId = options.workingCopyId ?? migratedWorkingCopyId(projectId);
   /* Whether the copy's open concluded: until it does, a copy found to be a byte copy is held (OQ19, I13). */
   let openConcluded = false;
   let cloudHeld = false;

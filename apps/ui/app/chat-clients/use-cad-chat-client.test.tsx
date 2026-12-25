@@ -26,7 +26,7 @@ import type { StoredAttachmentRef } from '@taucad/chat-ui/utils/attachment.utils
 import { storedRef } from '@taucad/chat-ui/utils/attachment.test-utils';
 import type { ChatProjection } from '#machines/chat-projection.logic.js';
 import type { HostCommand } from '@taucad/agent-host/wire';
-import { startCommandIdOf, interruptIdSchema } from '@taucad/agent-host/wire';
+import { startCommandIdOf, interruptIdSchema, storedRunIdSchema } from '@taucad/agent-host/wire';
 import { exampleId } from '@taucad/ids/testing';
 
 const interrupt1 = exampleId(interruptIdSchema, 'interrupt-1');
@@ -785,7 +785,7 @@ describe('useCadChatClient', () => {
         sending = view.result.current.submit({ text: 'Wait for the current turn', attachments: [imageAttachment] });
       });
       expect(actions.sendMessage).not.toHaveBeenCalled();
-      intent = { afterTerminalRunId: `run-${terminal}` };
+      intent = { afterTerminalRunId: storedRunIdSchema.parse(`run-${terminal}`) };
       chatStatus = 'ready';
       view.rerender();
       await act(async () => {
@@ -830,7 +830,7 @@ describe('useCadChatClient', () => {
   it('should retain the exact terminal intent captured before attachment promotion', async () => {
     const actions = buildActions();
     installActions(actions);
-    let intent: ChatMessageQueueIntent = { afterTerminalRunId: 'run-stopped' };
+    let intent: ChatMessageQueueIntent = { afterTerminalRunId: storedRunIdSchema.parse('run-stopped') };
     const captureMessageQueueIntent = vi.fn(() => intent);
     installSessionStore({ captureMessageQueueIntent, promoteDraftAttachments });
     const saved = Promise.withResolvers<void>();
@@ -840,7 +840,7 @@ describe('useCadChatClient', () => {
     act(() => {
       sending = view.result.current.submit({ text: 'Continue after Stop', attachments: [imageAttachment] });
     });
-    intent = { afterTerminalRunId: 'another-run' };
+    intent = { afterTerminalRunId: storedRunIdSchema.parse('another-run') };
     await act(async () => {
       saved.resolve();
       await sending;

@@ -209,7 +209,7 @@ export const routeChatWorkingCopy = (routeKey: string): ChatWorkingCopy => {
  * @param copy - The row's keys, or the route's key.
  * @returns The working copy's key and the project it holds.
  */
-export const chatWorkingCopyOf = (copy: string | ChatWorkingCopy): ChatWorkingCopy =>
+export const chatWorkingCopyOf = (copy: WorkingCopyId | ChatWorkingCopy): ChatWorkingCopy =>
   typeof copy === 'string' ? routeChatWorkingCopy(copy) : copy;
 
 /**
@@ -218,7 +218,7 @@ export const chatWorkingCopyOf = (copy: string | ChatWorkingCopy): ChatWorkingCo
  * @param copy - The row's keys, or the route's key.
  * @returns The copy's key as the query key names it.
  */
-export const chatQueryKeyOf = (copy: string | ChatWorkingCopy): string =>
+export const chatQueryKeyOf = (copy: WorkingCopyId | ChatWorkingCopy): WorkingCopyId =>
   typeof copy === 'string' ? copy : copy.workingCopyId;
 
 /*

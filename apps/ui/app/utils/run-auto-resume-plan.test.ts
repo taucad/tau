@@ -23,6 +23,7 @@ import {
   selectVisibleFailureResumable,
 } from '#utils/run-auto-resume-plan.js';
 import type { VisibleFailureSource } from '#utils/run-auto-resume-plan.js';
+import { storedRunIdSchema } from '@taucad/agent-host/wire';
 
 /* The caught-up log of one run that failed on its first attempt with `error`, as the chat's views read it. */
 const failedRun = (error: ChatErrorPayload): VisibleFailureSource => {
@@ -110,14 +111,14 @@ describe('autoResumePlanOf (audit R5)', () => {
 
   it('should stop offering a rate limit once the run has spent its automatic resumes', () => {
     for (let attempt = 1; attempt <= maximumRateLimitAutoResumes; attempt += 1) {
-      recordRateLimitAutoResume('run_1', attempt + 10);
+      recordRateLimitAutoResume(storedRunIdSchema.parse('run_1'), attempt + 10);
     }
 
     expect(autoResumePlanOf(failedRun(rateLimited()), now, noJitter)).toBeUndefined();
   });
 
   it('should never offer the same failed attempt twice', () => {
-    recordRateLimitAutoResume('run_1', 1);
+    recordRateLimitAutoResume(storedRunIdSchema.parse('run_1'), 1);
 
     expect(autoResumePlanOf(failedRun(rateLimited()), now, noJitter)).toBeUndefined();
   });
@@ -132,7 +133,7 @@ describe('autoResumePlanOf (audit R5)', () => {
       resumeAt: now + providerUnavailableRetryDelayMilliseconds,
     });
 
-    recordProviderUnavailableAutoResume('run_1', 1);
+    recordProviderUnavailableAutoResume(storedRunIdSchema.parse('run_1'), 1);
     expect(autoResumePlanOf(failedRun(providerUnavailable), now)).toBeUndefined();
   });
 
@@ -156,7 +157,7 @@ describe('autoResumePlanOf (audit R5)', () => {
   });
 
   it('should not wait on a pending model attempt this page already resumed', () => {
-    recordModelPendingAutoResume('run_1', 1);
+    recordModelPendingAutoResume(storedRunIdSchema.parse('run_1'), 1);
 
     expect(autoResumePlanOf(failedRun(abandonedOnPendingAttempt), now)).toBeUndefined();
   });
@@ -187,7 +188,7 @@ describe('autoResumePlanOf (audit R5)', () => {
     if (plan === undefined) {
       return;
     }
-    recordRateLimitAutoResume('run_1', 1);
+    recordRateLimitAutoResume(storedRunIdSchema.parse('run_1'), 1);
 
     expect(autoResumeStillAnswers(plan, failedRun(rateLimited()))).toBe(true);
     expect(autoResumeStillAnswers({ ...plan, key: 'rateLimit:run_1:2', attempt: 2 }, failedRun(rateLimited()))).toBe(

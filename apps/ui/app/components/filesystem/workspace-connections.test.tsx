@@ -9,6 +9,8 @@ import { toast } from '@taucad/ui/components/sonner';
 import type { RootStatus } from '@taucad/filesystem';
 import { WorkspaceRecoveryPendingError } from '@taucad/ui-core/filesystem/workspace-errors';
 import { testWorkspaceId } from '@taucad/files-ui/testing/workspace-id.fixture';
+import { exampleId } from '@taucad/ids/testing';
+import { operationIdSchema } from '@taucad/project-core/operation-id';
 
 const homePath = vi.hoisted(() => '/Users/tester/Library/Application Support/Tau/home');
 const state = vi.hoisted(() => ({
@@ -191,7 +193,7 @@ describe('WorkspaceConnections', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Could not load workspace projects.');
     state.connection.mockReturnValue({
       phase: 'failed',
-      operationId: 'connect-workspace',
+      operationId: exampleId(operationIdSchema, 'connect-workspace'),
       workspace,
       failedPhase: 'discovering',
       message: 'Could not load workspace projects.',
@@ -218,7 +220,7 @@ describe('WorkspaceConnections', () => {
       state.paths = [];
       state.connection.mockReturnValue({
         phase: 'failed',
-        operationId: 'connect-workspace',
+        operationId: exampleId(operationIdSchema, 'connect-workspace'),
         workspace,
         failedPhase: 'registering',
         message: 'Could not save workspace access.',

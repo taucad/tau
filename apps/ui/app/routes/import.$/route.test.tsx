@@ -17,12 +17,14 @@ import { githubProjectBinding } from '@taucad/ui-core/lib/github-project-binding
 import type * as LinkedImportModule from '#lib/github-linked-import.js';
 import type * as ReactRouterModule from 'react-router';
 import { routeIdOf } from '@taucad/project-library/types/project-library.types';
+import { exampleId } from '@taucad/ids/testing';
+import { workingCopyIdSchema } from '@taucad/project-core/project-id';
 
 const githubConnection1 = githubConnectionIdSchema.parse('00000000-0000-4000-8000-000000000001');
 
 type GitHubApiClient = ReturnType<typeof getGitHubClient>;
 
-const existingProjectId = 'proj_existing0000000000000';
+const existingProjectId = exampleId(workingCopyIdSchema, 'proj_existing0000000000000');
 const picker = vi.hoisted(() => ({ available: true as boolean | undefined }));
 const slugs = vi.hoisted(() => ({
   byId: new Map<string, { workspaceSlug: string; projectSlug: string }>(),
@@ -264,7 +266,7 @@ describe('ImportRoute GitHub card', () => {
 
   it("should find a repository's project by the working copy its binding is kept under (project identity W5, audit row 19)", async () => {
     const user = userEvent.setup();
-    const copyKey = 'wc_linkedcopy00000000000';
+    const copyKey = exampleId(workingCopyIdSchema, 'wc_linkedcopy00000000000');
     picked.selection = {
       ...selection,
       connection: {

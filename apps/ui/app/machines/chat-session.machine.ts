@@ -52,7 +52,7 @@ export type ChatRunPhase = 'admitted' | 'running' | 'paused' | 'completed' | 'fa
 /** The sync facet of the project's revision status, as this chat sees it. @public */
 export type ChatSyncState = 'synced' | 'pending' | 'conflicted';
 
-export type ChatRequest = Readonly<{ command?: HostCommand; queueId?: string }> &
+export type ChatRequest = Readonly<{ command?: HostCommand; queueId?: MessageId }> &
   (
     | { kind: 'send'; message: MyUIMessage }
     | { kind: 'regenerate' }
@@ -87,7 +87,7 @@ export type ChatTurnGesture =
       requestId?: RunId;
       execution?: CadAgentExecution;
       command?: Extract<HostCommand, { type: 'start' }>;
-      queueId?: string;
+      queueId?: MessageId;
       queueIntent?: ChatMessageQueueIntent;
     }>
   | Readonly<{
@@ -202,7 +202,7 @@ export type ChatSessionMachineEvent =
    * because the host places only a dispatched turn (V4). Without one (the sidebar Stop) it withdraws whatever gesture
    * is being admitted, and only that.
    */
-  | { readonly type: 'withdrawTurn'; readonly queueId?: string }
+  | { readonly type: 'withdrawTurn'; readonly queueId?: MessageId }
   /** The store's release (TD2, TD3): the turn's run ended above its attempt, or its command reached an outcome. */
   | ({ readonly type: 'turnReleased' } & ChatTurnRelease)
   /** The chat's log as last read holds no live run (TD2 L4). */

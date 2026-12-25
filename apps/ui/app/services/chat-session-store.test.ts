@@ -83,11 +83,13 @@ import {
   testToolCallId,
   testTurnId,
 } from '#services/agent-ids.fixture.js';
-import { chatIdSchema, startCommandIdOf } from '@taucad/agent-host/wire';
-import { chatStartupRequestIdSchema } from '@taucad/project-core/chat-id';
+import { startCommandIdOf } from '@taucad/agent-host/wire';
+import { chatStartupRequestIdSchema, chatIdSchema } from '@taucad/project-core/chat-id';
 import { chatNameSchema } from '@taucad/project-core/stored-chat-id';
 import { storedProjectIdSchema } from '@taucad/project-core/stored-project-id';
 import type { ModelAttemptId } from '@taucad/project-core/model-attempt-id';
+import { messageIdSchema } from '@taucad/project-core/chat-history-id';
+import { exampleId } from '@taucad/ids/testing';
 
 const projectQueue = routeKeyFixture('project_queue');
 
@@ -4196,7 +4198,9 @@ describe('ChatSessionStore', () => {
       await store.removeChat(keyProjectRetention, testChatId('deleted_chat'));
       expect(store.getProjection(testChatId('deleted_chat'))).toBeUndefined();
       retire(store, testChatId('deleted_project_chat'), { projectId: deletedProject });
-      const kept = retire(store, testChatId('kept_project_chat'), { projectId: 'kept_project' });
+      const kept = retire(store, testChatId('kept_project_chat'), {
+        projectId: exampleId(workingCopyIdSchema, 'kept_project'),
+      });
       await store.removeProject(deletedProject);
       expect(store.getProjection(testChatId('deleted_project_chat'))).toBeUndefined();
       expect(store.getProjection(testChatId('kept_project_chat'))).toBe(kept);
@@ -11397,7 +11401,7 @@ describe('ChatSessionStore — the chat resumes on its own (audit R5)', () => {
     };
     const reply = Promise.withResolvers<CommandAnswer>();
     const hostCommand = vi.fn(async () => reply.promise);
-    const unpublish = store.publishProjectHostConnector(session.projectId, async () =>
+    const unpublish = store.publishProjectHostConnector(session.key.routeKey, async () =>
       mock<AgentHostClient>({ catchUp: writerOwnedCatchUp, hostCommand, close: vi.fn(async () => undefined) }),
     );
     // The store's resume is admitted; the person's gesture after it is refused.
@@ -11446,7 +11450,7 @@ describe('ChatSessionStore — the chat resumes on its own (audit R5)', () => {
     };
     const reply = Promise.withResolvers<CommandAnswer>();
     const hostCommand = vi.fn(async () => reply.promise);
-    const unpublish = store.publishProjectHostConnector(session.projectId, async () =>
+    const unpublish = store.publishProjectHostConnector(session.key.routeKey, async () =>
       mock<AgentHostClient>({ catchUp: writerOwnedCatchUp, hostCommand, close: vi.fn(async () => undefined) }),
     );
     publishAdmission(session.key, (gesture) => {
@@ -11616,7 +11620,7 @@ describe('ChatSessionStore — the chat resumes on its own (audit R5)', () => {
 
   it('should end the wait when the chat’s last view closes, and offer it again when it reopens', async () => {
     const { clock, store, session } = await openOnClock(testChatId('chat_r5_closed'));
-    store.acquire(session.chatId, session.projectId);
+    store.acquire(session.chatId, session.key.routeKey);
     publishLogRows(store, session.chatId, rateLimitedRows('run_r5_closed'));
 
     store.release(session.chatId);
@@ -11629,7 +11633,7 @@ describe('ChatSessionStore — the chat resumes on its own (audit R5)', () => {
     // The closed chat's admission went with it; its route publishes a new one when it opens again.
     expect(store.get(session.chatId)).toBeUndefined();
     admitNothing(session.key);
-    const reopened = store.acquire(session.chatId, session.projectId);
+    const reopened = store.acquire(session.chatId, session.key.routeKey);
     /* The projection was kept: the reopened view's read answers from where it ends, an answer the log is read by. */
     publishLogRows(store, session.chatId, [], rateLimitedRows('run_r5_closed').length);
     expect(selectAutoResumePlan(reopened.stateActorRef.getSnapshot())).toMatchObject({ kind: 'rateLimit', attempt: 1 });
@@ -11757,7 +11761,7 @@ describe('ChatSessionStore — a run this page did not start ends here too (audi
 // STO-25 E2d: the input lane's outbox before the chat binds, reached only through the store.
 describe('ChatSessionStore — early outbox (E2d)', () => {
   const early = (id: string): QueuedChatMessage => ({
-    id,
+    id: messageIdSchema.parse(id),
     requestId: testRunId(`req_${id}`),
     message: { id, role: 'user', parts: [{ type: 'text', text: id }] },
   });
@@ -11774,7 +11778,7 @@ describe('ChatSessionStore — early outbox (E2d)', () => {
     await expect(store.movePendingSends(projectE, testChatId('chat_e'))).resolves.toBe(true);
     await expect(store.movePendingSends(projectE, testChatId('chat_e'))).resolves.toBe(false);
 
-    expect(deps.client.json(chatMessageQueuePath(projectE, 'chat_e'))).toMatchObject({
+    expect(deps.client.json(chatMessageQueuePath(projectE, chatIdSchema.parse('chat_e')))).toMatchObject({
       items: [{ id: 'msg_one', requestId: testRunId('req_msg_one') }],
     });
     expect(deps.client.json(`/.tau/composers/chats/${projectE}/pending.json`)).toMatchObject({ items: [] });
@@ -11794,7 +11798,9 @@ describe('ChatSessionStore — early outbox (E2d)', () => {
     const [item] = record.items;
     expect(item?.message.parts).toEqual([{ type: 'text', text: 'make it taller' }]);
     expect(item?.requestId).not.toBe(item?.id);
-    expect(deps.client.json(chatMessageQueuePath(projectE, 'chat_r'))).toMatchObject({ items: [{ id: item?.id }] });
+    expect(deps.client.json(chatMessageQueuePath(projectE, chatIdSchema.parse('chat_r')))).toMatchObject({
+      items: [{ id: item?.id }],
+    });
   });
 
   it("should name the sending tab on a pending Send, and wait for no tab over this tab's own sends", async () => {

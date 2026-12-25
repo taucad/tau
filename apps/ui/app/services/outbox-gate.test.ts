@@ -5,9 +5,10 @@ import type { OutboxGateFacts, OutboxReadiness } from '#services/outbox-gate.js'
 import { testChatId, testCommandId, testRunId } from '#services/agent-ids.fixture.js';
 import { startCommandIdOf } from '@taucad/agent-host/wire';
 import type { RunId } from '@taucad/agent-host/wire';
+import { messageIdSchema } from '@taucad/project-core/chat-history-id';
 
 const entry = (id: string, extra: Partial<QueuedChatMessage> = {}): QueuedChatMessage => ({
-  id,
+  id: messageIdSchema.parse(id),
   requestId: testRunId(id),
   message: { id, role: 'user', parts: [{ type: 'text', text: id }] },
   ...extra,

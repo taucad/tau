@@ -4,6 +4,7 @@ import { registrationProbeChatId } from '@taucad/ui-core/lib/chat-observation-gu
 import { desktopWorkspaceRoot, localAgentHostId, openProjectAgentHostChannel } from '#lib/agent-host-placement.js';
 import { probeBrowserAgentHostCapability } from '#services/agent-host-client.js';
 import { getProjectFileSystemConfig } from '@taucad/files-ui/filesystem/handle-store';
+import { routeKeysOf } from '@taucad/project-library/types/project-library.types';
 import type { AgentChannelClient, StorageDurabilityClass } from '@taucad/agent-host';
 import type { FileSystemBackend } from '@taucad/types';
 import { chatIdSchema, generateCommandId } from '@taucad/agent-host/wire';
@@ -92,8 +93,7 @@ export const registerProjectAgentHost = async (
   const workspaceRoot = await desktopWorkspaceRoot(projectId);
   /* `projectId` is the working copy's route key; main files the launcher under the project id its row holds, as the
    * channel names it (project identity W8). */
-  const row = await getProjectFileSystemConfig(projectId);
-  const heldProject = row?.projectId ?? projectId;
+  const heldProject = (await getProjectFileSystemConfig(projectId))?.projectId ?? routeKeysOf(projectId).projectId;
   await bridge.agentHost.retain(workspaceRoot, heldProject, attachmentId);
   try {
     const client = await openProjectAgentHostChannel(desktopAgentHostId, projectId);

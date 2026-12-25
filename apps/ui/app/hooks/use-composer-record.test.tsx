@@ -12,11 +12,13 @@ import { describe, expect, it } from 'vitest';
 import type { ComposerRecordStore } from '@taucad/chat-ui/db/composer-record-store';
 import { composerRecordPaths, createComposerRecordStore } from '@taucad/chat-ui/db/composer-record-store';
 import { useComposerRecord } from '@taucad/chat-ui/hooks/composer-record';
+import { exampleId } from '@taucad/ids/testing';
+import { workingCopyIdSchema } from '@taucad/project-core/project-id';
 
 const notFound = (path: string): Error => Object.assign(new Error(`ENOENT: ${path}`), { code: 'ENOENT' });
 
 const storeHolding = (mode: 'plan' | 'agent'): ComposerRecordStore => {
-  const path = composerRecordPaths.chat('project_1', `chat_${mode}`);
+  const path = composerRecordPaths.chat(exampleId(workingCopyIdSchema, 'project_1'), `chat_${mode}`);
   const files = new Map([[path, new TextEncoder().encode(JSON.stringify({ version: 1, mode }))]]);
   return createComposerRecordStore(
     {

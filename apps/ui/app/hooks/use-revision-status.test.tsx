@@ -47,6 +47,7 @@ import {
   workingCopyKeysSchema,
 } from '@taucad/project-core/project-id';
 import { testProjectId } from '#services/revision-ids.fixture.js';
+import { exampleId } from '@taucad/ids/testing';
 
 type RevisionAnswer = Awaited<ReturnType<AgentChannelClient['revision']>>;
 
@@ -679,7 +680,10 @@ describe('the page client of the worker revision root', () => {
         origin: 'cloned',
       },
     ]);
-    const client = createHostRevisionClient({ projectId: copyKey, connect: async () => channel });
+    const client = createHostRevisionClient({
+      projectId: exampleId(workingCopyIdSchema, copyKey),
+      connect: async () => channel,
+    });
 
     client.open();
     await waitFor(() => {
@@ -720,7 +724,10 @@ describe('the page client of the worker revision root', () => {
         origin: 'created',
       },
     ]);
-    const client = createHostRevisionClient({ projectId: copyKey, connect: async () => channel });
+    const client = createHostRevisionClient({
+      projectId: exampleId(workingCopyIdSchema, copyKey),
+      connect: async () => channel,
+    });
 
     client.open();
     await waitFor(() => {
@@ -775,7 +782,10 @@ describe('the page client of the worker revision root', () => {
         origin: 'created',
       },
     ]);
-    const client = createHostRevisionClient({ projectId: copyKey, connect: async () => channel });
+    const client = createHostRevisionClient({
+      projectId: exampleId(workingCopyIdSchema, copyKey),
+      connect: async () => channel,
+    });
 
     client.open();
     await waitFor(() => {
@@ -1151,7 +1161,7 @@ describe('the page client of the worker revision root', () => {
     const { worker, ports } = controlledWorker();
     const revisionClient = getRevisionClient({ projectId, worker });
     revisionClient.open();
-    const copyProjectId = 'proj_minted000000000000000';
+    const copyProjectId = exampleId(projectIdSchema, 'proj_minted000000000000000');
     ports[0]?.postMessage({
       type: 'event',
       event: { type: 'chats.projected', projectId: copyProjectId, chatIds: [testChatId('remote-chat')] },

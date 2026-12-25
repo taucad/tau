@@ -28,6 +28,7 @@ import type { FileManagerRef } from '#machines/file-manager.machine.types.js';
 import type { WorkerRevisionCommand, WorkerRevisionEvent } from '@taucad/revisions-ui/types/revision-worker-protocol';
 import { exampleId } from '@taucad/ids/testing';
 import { revisionIdSchema } from '@taucad/project-core/revision-id';
+import { projectIdSchema } from '@taucad/project-core/project-id';
 
 const revisionRevConflicted = exampleId(revisionIdSchema, 'rev-conflicted');
 
@@ -93,7 +94,11 @@ describe('ChatWorkspaceAuthorityProvider', () => {
     renderHook(() => useChatWorkspaceAuthority(), { wrapper: wrapper() });
 
     for (const listener of revisionRoot.eventListeners) {
-      listener({ type: 'chats.projected', projectId: hookState.projectId, chatIds: [testChatId('chat_remote')] });
+      listener({
+        type: 'chats.projected',
+        projectId: exampleId(projectIdSchema, hookState.projectId),
+        chatIds: [testChatId('chat_remote')],
+      });
     }
 
     await waitFor(() => {
@@ -108,7 +113,7 @@ describe('ChatWorkspaceAuthorityProvider', () => {
     renderHook(() => useChatWorkspaceAuthority(), { wrapper: wrapper() });
 
     for (const listener of revisionRoot.eventListeners) {
-      listener({ type: 'chats.projected', projectId: hookState.projectId, chatIds: [] });
+      listener({ type: 'chats.projected', projectId: exampleId(projectIdSchema, hookState.projectId), chatIds: [] });
     }
     await waitFor(() => {
       expect(hookState.invalidateProjectedChats).toHaveBeenCalledWith(hookState.routeKey, []);
@@ -116,7 +121,11 @@ describe('ChatWorkspaceAuthorityProvider', () => {
     expect(hookState.refreshFromStorage).not.toHaveBeenCalled();
 
     for (const listener of revisionRoot.eventListeners) {
-      listener({ type: 'chats.projected', projectId: hookState.projectId, chatIds: [testChatId('chat_remote')] });
+      listener({
+        type: 'chats.projected',
+        projectId: exampleId(projectIdSchema, hookState.projectId),
+        chatIds: [testChatId('chat_remote')],
+      });
     }
     await waitFor(() => {
       expect(hookState.refreshFromStorage).toHaveBeenCalledExactlyOnceWith('chat_remote');
@@ -130,7 +139,11 @@ describe('ChatWorkspaceAuthorityProvider', () => {
     renderHook(() => useChatWorkspaceAuthority(), { wrapper: wrapper() });
 
     for (const listener of revisionRoot.eventListeners) {
-      listener({ type: 'chats.projected', projectId: hookState.projectId, chatIds: [testChatId('chat_remote')] });
+      listener({
+        type: 'chats.projected',
+        projectId: exampleId(projectIdSchema, hookState.projectId),
+        chatIds: [testChatId('chat_remote')],
+      });
     }
 
     await waitFor(() => {

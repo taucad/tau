@@ -5,6 +5,7 @@ import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { AgentHostApproval } from '@taucad/chat-ui/services/agent-host-event-projection';
 import { ChatPermissionRequest, permissionContent } from '#components/chat/chat-permission-request.js';
+import { interruptIdSchema } from '@taucad/agent-host/wire';
 
 let isDebug = false;
 let machinesEnabled = true;
@@ -12,7 +13,7 @@ vi.mock('#flags/use-feature.js', () => ({
   useFeature: (flag: string) => (flag === 'machines' ? machinesEnabled : isDebug),
 }));
 const approval: AgentHostApproval = {
-  interruptId: 'request-1',
+  interruptId: interruptIdSchema.parse('request-1'),
   kind: 'approval',
   prompt: 'Allow shell with {"cmd":"pnpm test"}?',
   request: { title: 'Run the checks', input: { cmd: 'pnpm test', cwd: '/project', diagnostic: 'private detail' } },
@@ -211,7 +212,11 @@ describe('compact permission requests', () => {
     const { rerender } = render(<ChatPermissionRequest approval={approval} name='Codex' onRespond={respond} />);
     await user.click(screen.getByRole('button', { name: 'Allow' }));
     rerender(
-      <ChatPermissionRequest approval={{ ...approval, interruptId: 'request-2' }} name='Codex' onRespond={respond} />,
+      <ChatPermissionRequest
+        approval={{ ...approval, interruptId: interruptIdSchema.parse('request-2') }}
+        name='Codex'
+        onRespond={respond}
+      />,
     );
     expect(screen.getByRole('button', { name: 'Allow' })).toBeEnabled();
     expect(screen.queryByRole('status')).toBeNull();

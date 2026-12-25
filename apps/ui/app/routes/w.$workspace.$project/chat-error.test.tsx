@@ -713,7 +713,7 @@ describe('ChatError', () => {
 
   it('should return a provider outage to the paused card once its automatic resume is spent', () => {
     resetAutoResumes();
-    recordProviderUnavailableAutoResume('run_1', 1);
+    recordProviderUnavailableAutoResume(storedRunIdSchema.parse('run_1'), 1);
     projected({
       category: errorCategory.overloaded,
       title: 'Service Temporarily Unavailable',

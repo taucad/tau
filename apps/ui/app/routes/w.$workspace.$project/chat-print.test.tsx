@@ -1541,7 +1541,7 @@ describe('Print pane jobs', () => {
       options: [],
       messageId: 'assistant-1',
       approvalId: interrupt1,
-      context: { jobId: 'job-agent-1' },
+      context: { jobId: machineJobIdSchema.parse('job-agent-1') },
     });
     const user = userEvent.setup();
     renderPane(fixture.client, bridge);
@@ -1611,7 +1611,7 @@ describe('Print pane jobs', () => {
       options: [],
       messageId: 'assistant-1',
       approvalId: interrupt1,
-      context: { jobId: 'job-agent-1' },
+      context: { jobId: machineJobIdSchema.parse('job-agent-1') },
     });
     const first = createFixture({ jobs: [agentJob()] });
     const user = userEvent.setup();
@@ -2216,7 +2216,12 @@ describe('Print pane monitor and controls', () => {
       options: [],
       messageId: 'assistant-1',
       approvalId: exampleId(interruptIdSchema, 'interrupt-2'),
-      context: { machineId: 'machine-1', componentId: 'filament', action: 'material.load', operationId: 'op-9' },
+      context: {
+        machineId: machineIdSchema.parse('machine-1'),
+        componentId: 'filament',
+        action: 'material.load',
+        operationId: machineOperationIdSchema.parse('op-9'),
+      },
     } as const;
     const { bridge } = createBridge(undefined, [
       {
@@ -2248,7 +2253,12 @@ describe('Print pane monitor and controls', () => {
       options: [],
       messageId: 'assistant-1',
       approvalId: exampleId(interruptIdSchema, 'interrupt-2'),
-      context: { machineId: 'machine-1', componentId: 'chamber-light', action: 'switch.set', operationId: 'op-9' },
+      context: {
+        machineId: machineIdSchema.parse('machine-1'),
+        componentId: 'chamber-light',
+        action: 'switch.set',
+        operationId: machineOperationIdSchema.parse('op-9'),
+      },
     } as const;
     const { bridge, respond } = createBridge(undefined, [
       {
@@ -2300,7 +2310,12 @@ describe('Print pane monitor and controls', () => {
       options: [],
       messageId: 'assistant-1',
       approvalId: exampleId(interruptIdSchema, 'interrupt-4'),
-      context: { machineId: 'machine-1', componentId: 'chamber-light', action: 'switch.set', operationId: 'op-11' },
+      context: {
+        machineId: machineIdSchema.parse('machine-1'),
+        componentId: 'chamber-light',
+        action: 'switch.set',
+        operationId: machineOperationIdSchema.parse('op-11'),
+      },
     } as const;
     const { bridge, respond } = createBridge(undefined, [
       {
@@ -2346,10 +2361,10 @@ describe('Print pane monitor and controls', () => {
       messageId: 'assistant-1',
       approvalId: exampleId(interruptIdSchema, 'interrupt-3'),
       context: {
-        machineId: 'machine-1',
+        machineId: machineIdSchema.parse('machine-1'),
         componentId: 'chamber-light',
         action: 'switch.set',
-        operationId: 'op-10',
+        operationId: machineOperationIdSchema.parse('op-10'),
         label: 'Chamber light',
       },
     } as const;
@@ -4088,10 +4103,10 @@ describe('Agent machine actions an interrupt names', () => {
       messageId: 'assistant-1',
       approvalId: exampleId(interruptIdSchema, 'interrupt-9'),
       context: {
-        machineId: 'machine-1',
+        machineId: machineIdSchema.parse('machine-1'),
         componentId: 'chamber-light',
         action: 'switch.set',
-        operationId: 'op-12',
+        operationId: machineOperationIdSchema.parse('op-12'),
         parameters: { on: true },
         version: 1,
       },

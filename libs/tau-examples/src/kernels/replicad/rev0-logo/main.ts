@@ -100,10 +100,14 @@ export const faceNames: Record<Face, string> = {
   under: 'Undersides',
 };
 
+/** The depth in whole fine pixels. A depth below nothing is the flat mark. */
+const depthSteps = (depth: number): number =>
+  Math.max(0, Math.round(depth * fine));
+
 /** Width and height of the mark in fine pixels, depth included. */
 export const extent = (depth: number): readonly [number, number] => [
-  cells[0]!.length * fine + Math.round(depth * fine),
-  cells.length * fine + Math.round(depth * fine),
+  cells[0]!.length * fine + depthSteps(depth),
+  cells.length * fine + depthSteps(depth),
 ];
 
 /**
@@ -112,7 +116,7 @@ export const extent = (depth: number): readonly [number, number] => [
  * on whether it lies under that letter or beside it.
  */
 const fineGrid = (depth: number): string[] => {
-  const steps = Math.round(depth * fine);
+  const steps = depthSteps(depth);
   const [width, height] = extent(depth);
   const isLetter = (x: number, y: number): boolean =>
     x >= 0 &&
@@ -145,49 +149,84 @@ type Corner = readonly [column: number, row: number];
 const outlines = (rows: readonly string[], ink: string): Corner[][] => {
   const isInk = (column: number, row: number): boolean =>
     rows[row]?.[column] === ink;
-  // Pixel edges with ink on their right, keyed by where they start. No two
-  // pixels of one face touch only at a corner, so a start has one edge.
-  const edges = new Map<string, Corner>();
+  // Pixel edges with ink on their right, by where they start. Where two
+  // pixels of a face touch only at a corner, that corner starts two edges.
+  const edges = new Map<string, Corner[]>();
+  const add = (from: Corner, to: Corner): void => {
+    const key = from.join(',');
+    edges.set(key, [...(edges.get(key) ?? []), to]);
+  };
   for (const [row, line] of rows.entries()) {
     for (let column = 0; column < line.length; column += 1) {
       if (!isInk(column, row)) {
         continue;
       }
       if (!isInk(column, row - 1)) {
-        edges.set(`${column},${row}`, [column + 1, row]);
+        add([column, row], [column + 1, row]);
       }
       if (!isInk(column + 1, row)) {
-        edges.set(`${column + 1},${row}`, [column + 1, row + 1]);
+        add([column + 1, row], [column + 1, row + 1]);
       }
       if (!isInk(column, row + 1)) {
-        edges.set(`${column + 1},${row + 1}`, [column, row + 1]);
+        add([column + 1, row + 1], [column, row + 1]);
       }
       if (!isInk(column - 1, row)) {
-        edges.set(`${column},${row + 1}`, [column, row]);
+        add([column, row + 1], [column, row]);
       }
     }
   }
 
-  const loops: Corner[][] = [];
-  while (edges.size > 0) {
-    const [start] = edges.keys();
-    const loop: Corner[] = [];
-    for (let key = start!, next = edges.get(key); next; ) {
-      edges.delete(key);
-      loop.push(next);
-      key = next.join(',');
-      next = edges.get(key);
-    }
-    loops.push(
-      loop.filter(([column, row], index) => {
-        const before = loop.at(index - 1)!;
-        const after = loop[(index + 1) % loop.length]!;
-        return !(
-          (before[0] === column && after[0] === column) ||
-          (before[1] === row && after[1] === row)
-        );
-      }),
+  // At such a corner the outline turns clockwise and so stays with its own
+  // pixel: pixels that meet at a corner alone are two outlines, never one.
+  const turnsClockwise = (from: Corner, at: Corner, to: Corner): boolean =>
+    (at[0] - from[0]) * (to[1] - at[1]) - (at[1] - from[1]) * (to[0] - at[0]) >
+    0;
+
+  /** Where the outline goes after the edge that ran from `previous` to `at`. */
+  const onward = (previous: Corner, at: Corner): Corner => {
+    const choices = edges.get(at.join(','))!;
+    return (
+      choices.find((next) => turnsClockwise(previous, at, next)) ?? choices[0]!
     );
+  };
+
+  const walked = new Set<string>();
+  /** The corners of the outline that starts with one edge; none once walked. */
+  const walk = (start: Corner, first: Corner): Corner[] => {
+    const loop: Corner[] = [];
+    let from = start;
+    let to = first;
+    for (
+      let id = `${from.join(',')}>${to.join(',')}`;
+      !walked.has(id);
+      id = `${from.join(',')}>${to.join(',')}`
+    ) {
+      walked.add(id);
+      loop.push(to);
+      [from, to] = [to, onward(from, to)];
+    }
+    return loop;
+  };
+
+  const loops: Corner[][] = [];
+  for (const [key, targets] of edges) {
+    const [column, row] = key.split(',').map(Number);
+    for (const first of targets) {
+      const loop = walk([column!, row!], first);
+      if (loop.length === 0) {
+        continue;
+      }
+      loops.push(
+        loop.filter(([x, y], index) => {
+          const before = loop.at(index - 1)!;
+          const after = loop[(index + 1) % loop.length]!;
+          return !(
+            (before[0] === x && after[0] === x) ||
+            (before[1] === y && after[1] === y)
+          );
+        }),
+      );
+    }
   }
   return loops;
 };

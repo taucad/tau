@@ -22,10 +22,12 @@
  *   the previous activated version's list names ({@link activateVersion}). The records a page reads too (the `active`
  *   and `previous` pointers, "install started", "boot tier stored" and whole) are read through `version-records.ts`.
  */
+import type { OfflineReportEvent, OfflineReportProps } from '#offline/offline-report.js';
 import {
   activeVersionPath,
   bootTierStoredPath,
   fillHoldPath,
+  fillRecordPath,
   installStartedPath,
   settledPathsShown,
   versionSettledPath,
@@ -42,7 +44,13 @@ import {
   recordKey,
 } from '#offline/version-records.js';
 import type { FillStopCause, VersionStateAnswer } from '#offline/pwa-messages.js';
-import type { MissingEntry, MissingReason, VersionSettled } from '#offline/version-records.js';
+import type {
+  FillRecord,
+  MissingEntry,
+  MissingReason,
+  VersionSettled,
+  VersionWhole,
+} from '#offline/version-records.js';
 
 /** A cache as the store uses it. */
 export type StoreCache = Pick<Cache, 'keys' | 'match' | 'put' | 'delete'>;
@@ -56,6 +64,11 @@ export type InstallReport = Readonly<{
   failed: ReadonlyArray<Readonly<{ url: string; reason: string }>>;
   /** Whether a write hit the storage quota. */
   quotaExceeded: boolean;
+  /**
+   * Whether a fetch rejected or was aborted, so the pass cannot tell a missing file from a missing network (OW8, the
+   * boot-tier top-up records only a pass with none).
+   */
+  rejected: boolean;
 }>;
 
 const describe = (error: unknown): string => {
@@ -83,7 +96,10 @@ export const readStoredUrls = async (caches: readonly StoreCache[]): Promise<Set
  *
  * While the version is not whole, the answer also carries its settled record, when one is stored (OW7: the count, up to
  * ten missing paths and `shells`), and what keeps the fill from going on: `quota` when this worker start's fill was
- * refused by the quota, otherwise `no-headroom` when the next entry the fill would take does not fit the headroom now.
+ * refused by the quota, otherwise `no-headroom` when the next entry the fill would take does not fit the headroom now,
+ * otherwise `quota` when the recorded quota stop still holds for the next batch by the rule the fill applies at its
+ * start ({@link quotaStopHolds} over the estimate and the bytes of the batch {@link nextFillBatch} picks and the
+ * headroom fits), so a stop the fill would lift is not named.
  * `no-headroom` is worked out at each question, never remembered: the browser stops an idle worker after about 30 s,
  * and the row's question then starts one that has run no batch.
  *
@@ -101,11 +117,16 @@ export const readVersionState = async (
     buildId: number;
     superseded?: ReadonlySet<string>;
     settled?: VersionSettled;
+    /** Whether this worker start's own fill was refused by the quota: no batch runs again in this start. */
     quota?: boolean;
+    /** The fill record's quota stop, and the time to judge it at. */
+    quotaStop?: Readonly<{ stop: FillRecord['quota']; now: number }>;
     headroom?: Readonly<{
       order: readonly FillEntry[];
       isSkipped: (url: string) => boolean;
       estimate: () => Promise<Readonly<{ usage?: number; quota?: number }> | undefined>;
+      /** The entry the fill takes alone first, if any. */
+      soloCandidate?: () => string | undefined;
     }>;
   }>,
 ): Promise<VersionStateAnswer> => {
@@ -145,7 +166,10 @@ export const readVersionState = async (
   return { ...answer, ...(settled === undefined ? {} : { settled }), ...(cause === undefined ? {} : { cause }) };
 };
 
-/** What keeps the fill from going on (OW7): the quota stop, or the next entry not fitting the headroom now. */
+/**
+ * What keeps the fill from going on (OW7, OW8), in the order the fill's batch decides it: this start's quota stop, the
+ * next entry not fitting the headroom now, then the recorded quota stop still holding for the next batch.
+ */
 const readStopCause = async (
   stored: ReadonlySet<string>,
   superseded: ReadonlySet<string>,
@@ -154,17 +178,44 @@ const readStopCause = async (
   if (version.quota === true) {
     return 'quota';
   }
-  const { headroom } = version;
+  const { headroom, quotaStop } = version;
   if (headroom === undefined) {
-    return undefined;
+    return quotaStop !== undefined && quotaStopHolds(quotaStop.stop, quotaStop.now) ? 'quota' : undefined;
   }
-  const next = headroom.order.find(
+  const eligible = headroom.order.filter(
     (entry) => !stored.has(entry.cacheKey) && !superseded.has(entry.url) && !headroom.isSkipped(entry.url),
   );
-  if (next === undefined) {
+  if (eligible.length === 0) {
     return undefined;
   }
-  return fitHeadroom([next], await headroom.estimate()).length === 0 ? 'no-headroom' : undefined;
+  const estimate = await headroom.estimate();
+  const fitting = fitHeadroom(nextFillBatch(eligible, headroom.soloCandidate?.()).entries, estimate);
+  if (fitting.length === 0) {
+    return 'no-headroom';
+  }
+  const bytes = fitting.reduce((sum, entry) => sum + entry.bytes, 0);
+  return quotaStop !== undefined && quotaStopHolds(quotaStop.stop, quotaStop.now, { ...estimate, bytes })
+    ? 'quota'
+    : undefined;
+};
+
+/**
+ * The fill's next batch before the headroom (F6): the solo candidate first, when it is eligible, then the other
+ * eligible entries in fill order, up to the batch's size.
+ *
+ * @param eligible - The entries left, in fill order, that no skip holds back.
+ * @param soloUrl - The URL of the entry the fill takes alone first, if any.
+ * @param size - The batch's size in entries.
+ * @returns The solo entry, if it is eligible, and the batch's entries in the order they are fetched.
+ */
+export const nextFillBatch = (
+  eligible: readonly FillEntry[],
+  soloUrl: string | undefined,
+  size: number = fillBatchEntries,
+): Readonly<{ solo?: FillEntry; entries: readonly FillEntry[] }> => {
+  const solo = eligible.find((entry) => entry.url === soloUrl);
+  const rest = eligible.filter((entry) => entry !== solo).slice(0, size - (solo === undefined ? 0 : 1));
+  return solo === undefined ? { entries: rest } : { solo, entries: [solo, ...rest] };
 };
 
 /** A clock for an unbounded run: the install's boot tier has no time bound of its own (the event's limit is the bound). */
@@ -196,6 +247,9 @@ export const installPrecache = async (
     write?: GatedWrite;
     /** Overrides the fetch of one entry (the cache-lock harness's variant). */
     fetchEntry?: (entry: FillEntry, signal: AbortSignal) => Promise<Response>;
+    /** Ends the pass at once (safe mode's stop, FP5; OW8's rebuild passes the worker's batch stop). */
+    stop?: AbortSignal;
+    digest?: (bytes: ArrayBuffer, length: number) => Promise<string>;
   }>,
 ): Promise<InstallReport> => {
   const pending = input.items.filter((item) => !input.stored.has(item.cacheKey));
@@ -224,6 +278,8 @@ export const installPrecache = async (
       input.fetchEntry ??
       (async (entry, signal) => fetchCatalogueFile(input.fetchFile, { origin: input.origin, entry }, signal)),
     write,
+    ...(input.stop === undefined ? {} : { stop: input.stop }),
+    ...(input.digest === undefined ? {} : { digest: input.digest }),
   });
   const reasonOf = (outcome: EntryOutcome): string | undefined => {
     switch (outcome.kind) {
@@ -261,6 +317,9 @@ export const installPrecache = async (
         .map((entry) => ({ url: entry.url, reason: 'writes stopped' })),
     ],
     quotaExceeded: report.outcomes.some((outcome) => outcome.kind === 'quota'),
+    rejected: report.outcomes.some(
+      (outcome) => outcome.kind === 'network' || outcome.kind === 'aborted' || outcome.kind === 'strike',
+    ),
   };
 };
 
@@ -794,6 +853,19 @@ export const strikeRetryLimit = 20;
  */
 export type Witness = (signal: AbortSignal) => Promise<boolean>;
 
+/** Whether a response is HTML, by its `Content-Type`. */
+const isHtmlAnswer = (response: Response): boolean =>
+  (response.headers.get('content-type') ?? '').split(';')[0]?.trim().toLowerCase() === 'text/html';
+
+/** Whether a catalogue entry is a document: its path ends in `.html`, as every shell and offline document's does. */
+const isDocumentUrl = (url: string): boolean => {
+  try {
+    return new URL(url, 'https://tau.invalid').pathname.endsWith('.html');
+  } catch {
+    return false;
+  }
+};
+
 /** What a gated write answered: stored, or refused for good (`stopped`). */
 export type GatedWrite = (cacheKey: string, response: Response) => Promise<'stored' | 'stopped'>;
 
@@ -896,6 +968,10 @@ export const runBatch = async (
     try {
       if (response.status !== 200 || response.redirected) {
         return { kind: 'refused', entry, reason: `answered ${String(response.status)}` };
+      }
+      if (isHtmlAnswer(response) && !isDocumentUrl(entry.url)) {
+        // An HTML fallback (a host's 200 for a missing file) under an asset name: never stored (OW8, FL8).
+        return { kind: 'refused', entry, reason: 'answered text/html' };
       }
       let stored = response;
       if (entry.revision !== undefined) {
@@ -1030,32 +1106,58 @@ export const runBatch = async (
 };
 
 /**
- * Why an entry is skipped for the rest of a worker start (OW7, Failure classes): `blocked`, two strikes; `refused`, an
- * HTTP error or a refused write twice; `slow`, its solo fetch was aborted at the bound.
+ * Why an entry is skipped (OW7, Failure classes): `blocked`, two strikes; `refused`, an HTTP error or a refused write
+ * twice; `slow`, its solo fetch was aborted at the bound, or its body failed after a 200 for the
+ * {@link bodyFailureLimit}th time (OW8). `blocked` and `refused` last a worker start; `slow` is recorded in the fill
+ * record and lasts 24 hours (OW8, Skips that last).
  */
 export type SkipReason = MissingReason | 'slow';
+
+/** The failed bodies after a 200 that make an entry `slow` (OW8, Skips that last). */
+export const bodyFailureLimit = 5;
+
+/** How long a `slow` entry and a quota stop are kept (OW8, Skips that last). Milliseconds. */
+export const fillSkipTtl = 24 * 60 * 60 * 1000;
 
 /**
  * What one worker start remembers about the catalogue's failures (Retry, Bounded, OW7's Failure classes): a file that
  * failed with a non-network error is tried at most once more, then skipped as `refused` (a hashed file) or superseded (a
- * non-hashed one the server no longer serves); an entry with two strikes is skipped as `blocked`; an entry aborted twice
- * is fetched alone at the start of the next batch, and skipped as `slow` if that solo fetch is aborted too. A network
- * error only waits for a later batch. Kept in memory: a worker restart forgets it, except what the settled record seeds.
+ * non-hashed one the server no longer serves, which is also counted `unserved`: OW8, item 4); an entry with two strikes
+ * is skipped as `blocked`; an entry aborted twice is fetched alone at the start of the next batch, and skipped as
+ * `slow` if that solo fetch is aborted too; an entry whose body fails after a 200 is counted, and skipped as `slow` at
+ * the {@link bodyFailureLimit}th failure. Any other network error only waits for a later batch. Kept in memory: a worker
+ * restart forgets it, except what the whole, settled and fill records seed.
  */
 export type FillTracker = Readonly<{
   /** Record a batch's outcomes; `solo` is the entry the batch fetched alone, if any. */
   record: (outcomes: readonly EntryOutcome[], solo?: string) => void;
   /**
-   * Seed this worker start from the settled record (OW7, How it heals): each missing entry is one failure away from its
-   * recorded reason (a `blocked` entry one strike, a `refused` one an HTTP error), and the superseded entries stay so.
+   * Seed this worker start from the whole or the settled record (OW7, How it heals; OW8, item 4): each missing entry is
+   * one failure away from its recorded reason (a `blocked` entry one strike, a `refused` one an HTTP error); a
+   * superseded entry stays so, except an `unserved` one, which is fetched once more and is one such answer away from
+   * superseded again.
    */
-  seed: (settled: Pick<VersionSettled, 'missing' | 'superseded'>) => void;
+  seed: (
+    record: Readonly<{
+      superseded: readonly string[];
+      unserved?: readonly string[];
+      missing?: readonly MissingEntry[];
+    }>,
+  ) => void;
+  /** Seed the `slow` entries still skipped and the failed-body counts from the fill record (OW8). */
+  seedSkips: (skips: Readonly<{ slow: readonly string[]; bodyFailures: ReadonlyMap<string, number> }>) => void;
   /** Whether an entry is skipped until the worker restarts. */
   isSkipped: (url: string) => boolean;
   /** Why an entry is skipped, or `undefined` when it is not. */
   skipReason: (url: string) => SkipReason | undefined;
   /** The entries found superseded this worker start. */
   superseded: () => ReadonlySet<string>;
+  /** The superseded entries that were twice answered other than a plain 200, not found to mismatch (OW8, item 4). */
+  unserved: () => ReadonlySet<string>;
+  /** The entries skipped as `slow`. */
+  slow: () => readonly string[];
+  /** The failed-body count of each entry that has one. */
+  bodyFailures: () => ReadonlyMap<string, number>;
   /** The entry the next batch fetches alone, if one was aborted twice. */
   soloCandidate: () => string | undefined;
 }>;
@@ -1064,9 +1166,35 @@ export const createFillTracker = (initialSuperseded: Iterable<string> = []): Fil
   const refusals = new Map<string, number>();
   const strikes = new Map<string, number>();
   const aborts = new Map<string, number>();
+  const bodies = new Map<string, number>();
   const skipped = new Map<string, SkipReason>();
   const superseded = new Set<string>(initialSuperseded);
+  const unserved = new Set<string>();
   let solo: string | undefined;
+  /** An HTTP error or a refused write: the second skips a hashed entry as `refused`, supersedes a non-hashed one. */
+  const refuse = (entry: FillEntry): void => {
+    const count = (refusals.get(entry.url) ?? 0) + 1;
+    refusals.set(entry.url, count);
+    if (count < 2) {
+      return;
+    }
+    if (entry.revision === undefined) {
+      skipped.set(entry.url, 'refused');
+    } else {
+      superseded.add(entry.url);
+      unserved.add(entry.url);
+    }
+  };
+  /** A body that failed after a 200 (OW8): the {@link bodyFailureLimit}th makes the entry `slow`. */
+  const countBody = (url: string): void => {
+    const count = (bodies.get(url) ?? 0) + 1;
+    if (count >= bodyFailureLimit) {
+      bodies.delete(url);
+      skipped.set(url, 'slow');
+    } else {
+      bodies.set(url, count);
+    }
+  };
   return {
     record: (outcomes, soloUrl) => {
       for (const outcome of outcomes) {
@@ -1074,18 +1202,11 @@ export const createFillTracker = (initialSuperseded: Iterable<string> = []): Fil
         switch (outcome.kind) {
           case 'mismatch': {
             superseded.add(url);
+            unserved.delete(url);
             break;
           }
           case 'refused': {
-            const count = (refusals.get(url) ?? 0) + 1;
-            refusals.set(url, count);
-            if (count >= 2) {
-              if (outcome.entry.revision === undefined) {
-                skipped.set(url, 'refused');
-              } else {
-                superseded.add(url);
-              }
-            }
+            refuse(outcome.entry);
             break;
           }
           case 'strike': {
@@ -1093,6 +1214,12 @@ export const createFillTracker = (initialSuperseded: Iterable<string> = []): Fil
             strikes.set(url, count);
             if (count >= 2) {
               skipped.set(url, 'blocked');
+            }
+            break;
+          }
+          case 'network': {
+            if (outcome.stage === 'body') {
+              countBody(url);
             }
             break;
           }
@@ -1113,6 +1240,10 @@ export const createFillTracker = (initialSuperseded: Iterable<string> = []): Fil
             if (url === solo) {
               solo = undefined;
             }
+            bodies.delete(url);
+            refusals.delete(url);
+            superseded.delete(url);
+            unserved.delete(url);
             break;
           }
           default: {
@@ -1121,18 +1252,34 @@ export const createFillTracker = (initialSuperseded: Iterable<string> = []): Fil
         }
       }
     },
-    seed: (settled) => {
-      for (const url of settled.superseded) {
+    seed: (record) => {
+      for (const url of record.superseded) {
         superseded.add(url);
       }
-      for (const { url, reason } of settled.missing) {
+      for (const url of record.unserved ?? []) {
+        // Fetched once more in this worker start: one more answer other than a plain 200 supersedes it again.
+        superseded.delete(url);
+        refusals.set(url, Math.max(refusals.get(url) ?? 0, 1));
+      }
+      for (const { url, reason } of record.missing ?? []) {
         const counts = reason === 'blocked' ? strikes : refusals;
         counts.set(url, Math.max(counts.get(url) ?? 0, 1));
+      }
+    },
+    seedSkips: (skips) => {
+      for (const url of skips.slow) {
+        skipped.set(url, 'slow');
+      }
+      for (const [url, count] of skips.bodyFailures) {
+        bodies.set(url, Math.max(bodies.get(url) ?? 0, count));
       }
     },
     isSkipped: (url) => skipped.has(url),
     skipReason: (url) => skipped.get(url),
     superseded: () => superseded,
+    unserved: () => unserved,
+    slow: () => [...skipped].flatMap(([url, reason]) => (reason === 'slow' ? [url] : [])),
+    bodyFailures: () => bodies,
     soloCandidate: () => solo,
   };
 };
@@ -1221,13 +1368,14 @@ export const versionRecordKeys = {
     recordKey(origin, `${bootTierStoredPath}${String(buildId)}`),
   whole: (origin: string, buildId: number): string => recordKey(origin, `${versionWholePath}${String(buildId)}`),
   settled: (origin: string, buildId: number): string => recordKey(origin, `${versionSettledPath}${String(buildId)}`),
+  fill: (origin: string, buildId: number): string => recordKey(origin, `${fillRecordPath}${String(buildId)}`),
   hold: (origin: string, nonce: string): string => recordKey(origin, `${fillHoldPath}${encodeURIComponent(nonce)}`),
 } as const;
 
 /**
  * Activation's bookkeeping of the install records (H2, H3): the "boot tier stored" records of builds that never
  * activated are deleted with their lists, except the record that carries the newest "install started" record's nonce
- * (the install still under way); whole and settled records are kept only for the current and the previous version, and
+ * (the install still under way); whole, settled and fill records are kept only for the current and the previous version, and
  * holds whose lease has ended are deleted.
  *
  * @param input - The version records, the origin, the builds that activated (current and previous) and the time.
@@ -1242,6 +1390,7 @@ export const pruneInstallRecords = async (
   const bootPrefix = recordKey(origin, bootTierStoredPath);
   const wholePrefix = recordKey(origin, versionWholePath);
   const settledPrefix = recordKey(origin, versionSettledPath);
+  const fillPrefix = recordKey(origin, fillRecordPath);
   const holdPrefix = recordKey(origin, fillHoldPath);
   const activated = new Set(input.activated.map(String));
   const deletions: string[] = [];
@@ -1258,6 +1407,8 @@ export const pruneInstallRecords = async (
     } else if (key.startsWith(wholePrefix) && !activated.has(key.slice(wholePrefix.length))) {
       deletions.push(key);
     } else if (key.startsWith(settledPrefix) && !activated.has(key.slice(settledPrefix.length))) {
+      deletions.push(key);
+    } else if (key.startsWith(fillPrefix) && !activated.has(key.slice(fillPrefix.length))) {
       deletions.push(key);
     } else if (key.startsWith(holdPrefix)) {
       // oxlint-disable-next-line no-await-in-loop -- A handful of records, read in turn.
@@ -1344,23 +1495,43 @@ export type FillDeps = Readonly<{
   isStopped: () => boolean;
   /** Safe mode's stop (FP5): ends a running batch at once ({@link runBatch}). */
   stop?: AbortSignal;
-  /** Whether this worker's registration has a waiting worker: an update that waits to activate (Update rule). */
+  /**
+   * Whether this worker's registration has a waiting worker: an update that waits to activate (Update rule). No batch
+   * starts then, and a batch in hand starts no further fetch (OW8, item 7).
+   */
   isUpdateWaiting?: () => boolean;
   /** Stop for the life of this worker: a quota error. */
   stopForQuota: () => void;
   /** On a quota error, purge the entries only the previous version names. */
   purgePreviousOnly: () => Promise<void>;
-  /** Record the whole record (gated) and tell the pages; resolves once written. */
-  recordWhole: (superseded: readonly string[]) => Promise<void>;
+  /** Delete one stored entry from the precache and the index (OW8: room for the quota stop's record). */
+  removeStored?: (cacheKey: string) => Promise<void>;
+  /**
+   * Write the whole record (gated) and tell the pages; resolves with whether it was written (OW8, item 6: a refused
+   * write is tried again at the next request).
+   */
+  recordWhole: (superseded: readonly string[], unserved: readonly string[]) => Promise<boolean>;
+  /** This build's whole record, read once, at the first request of the worker start (OW8, item 4). */
+  readWhole?: () => Promise<VersionWhole | undefined>;
   /**
    * This build's settled record, read once, at the first request of the worker start (OW7, How it heals): its missing
    * entries are tried once more in this start.
    */
   readSettled?: () => Promise<VersionSettled | undefined>;
   /** Write this build's settled record (gated); the worker adds `shells`. Resolves once written or refused. */
-  recordSettled?: (settled: Pick<VersionSettled, 'missing' | 'superseded'>) => Promise<void>;
+  recordSettled?: (settled: Pick<VersionSettled, 'missing' | 'superseded' | 'unserved'>) => Promise<void>;
   /** Delete this build's settled record, after the whole record is written. */
   clearSettled?: () => Promise<void>;
+  /** This build's fill record, read once, at the first request of the worker start (OW8, Skips that last). */
+  readFillRecord?: () => Promise<FillRecord>;
+  /**
+   * Change this build's fill record in the worker's one queue of fill-record writes ({@link createFillRecordUpdates}):
+   * the fill changes its own fields only (`quota`, `slow`, `bodyFailures`), so the top-up's `bootTopUp` survives.
+   * Rejects with the quota error when storage refuses it.
+   */
+  updateFillRecord?: FillRecordUpdate;
+  /** Write a report record (Observability: `quota-stop`, `slow-skip`). Never rejects. */
+  report?: (event: OfflineReportEvent, props: OfflineReportProps) => Promise<void>;
   /** The witness each batch passes to {@link runBatch} (OW7, Failure classes). */
   witness?: Witness;
   digest?: (bytes: ArrayBuffer, length: number) => Promise<string>;
@@ -1375,6 +1546,110 @@ export type FillOutcome = Readonly<{
 }>;
 
 /**
+ * Whether a fill record's quota stop still holds (OW8, Skips that last): it is lifted after {@link fillSkipTtl}, or
+ * once the estimate shows the bytes of the batch that would run next freed since the stop. Without a usage figure only
+ * the time lifts it.
+ *
+ * @param stop - The record's quota stop, or `undefined`.
+ * @param now - The time, in epoch milliseconds.
+ * @param freed - The storage usage now and the bytes of the next batch, when known.
+ * @returns `true` while the stop holds.
+ */
+export const quotaStopHolds = (
+  stop: FillRecord['quota'],
+  now: number,
+  freed?: Readonly<{ usage?: number; bytes: number }>,
+): boolean => {
+  if (stop === undefined || now - stop.at >= fillSkipTtl) {
+    return false;
+  }
+  return freed?.usage === undefined || freed.usage > stop.usage - freed.bytes;
+};
+
+/**
+ * A change to one build's fill record (OW8, Skips that last): `change` gets the record as stored when the write runs and
+ * returns the record to write, changing only its caller's own fields. Resolves `stored` or `stopped` (writes stopped,
+ * the records gone); rejects with the quota error when storage refuses it, or when the record cannot be read.
+ */
+export type FillRecordUpdate = (change: (current: FillRecord) => FillRecord) => Promise<'stored' | 'stopped'>;
+
+/**
+ * The worker's one queue of writes to its build's fill record (OW8, review round 3): the fill and the boot-tier top-up
+ * run side by side and each writes the record, so each write is a read-modify-write that runs after the one before it
+ * settles and reads the record again inside it. A write that rejects ends only its own turn.
+ *
+ * @param io - Read this build's stored fill record; write it.
+ * @returns The update.
+ */
+export const createFillRecordUpdates = (
+  io: Readonly<{ read: () => Promise<FillRecord>; write: (record: FillRecord) => Promise<'stored' | 'stopped'> }>,
+): FillRecordUpdate => {
+  let last: Promise<unknown> = Promise.resolve();
+  return async (change) => {
+    const turn = (async () => {
+      await last;
+      return io.write(change(await io.read()));
+    })();
+    last = (async () => {
+      try {
+        await turn;
+      } catch {
+        // A refused or failed write ends its own turn only; the next one runs.
+      }
+    })();
+    return turn;
+  };
+};
+
+/**
+ * The skips a fill record seeds into a worker start's tracker (OW8, Skips that last): its `slow` entries recorded less
+ * than {@link fillSkipTtl} ago, and its failed-body counts. The fill and the version-state answer seed from it alike.
+ *
+ * @param record - The fill record.
+ * @param now - The time, in epoch milliseconds.
+ * @returns The skips, as {@link FillTracker.seedSkips} takes them.
+ */
+export const fillRecordSkips = (
+  record: FillRecord,
+  now: number,
+): Readonly<{ slow: readonly string[]; bodyFailures: ReadonlyMap<string, number> }> => ({
+  slow: record.slow.filter((item) => now - item.at < fillSkipTtl).map((item) => item.url),
+  bodyFailures: new Map(record.bodyFailures.map((item) => [item.url, item.count])),
+});
+
+/**
+ * Write a quota stop's record, making room for it from the batch's own entries (OW8, Skips that last; SQ3): when the
+ * write is refused by the quota, the entries this batch stored are deleted, newest first, until it is written.
+ *
+ * @param input - The record's write, the batch's stored keys in the order they were stored, and the deletion.
+ * @returns Whether the record was written, and the keys deleted to make room.
+ */
+export const writeQuotaStop = async (
+  input: Readonly<{
+    write: () => Promise<'stored' | 'stopped'>;
+    stored: readonly string[];
+    remove: (cacheKey: string) => Promise<void>;
+  }>,
+): Promise<Readonly<{ written: boolean; removed: readonly string[] }>> => {
+  const removed: string[] = [];
+  const left = [...input.stored];
+  for (;;) {
+    try {
+      // oxlint-disable-next-line no-await-in-loop -- each attempt follows the deletion that made room for it.
+      return { written: (await input.write()) === 'stored', removed };
+    } catch (error) {
+      const newest = left.pop();
+      if (!isQuotaError(error) || newest === undefined) {
+        return { written: false, removed };
+      }
+      // oxlint-disable-next-line no-await-in-loop -- one entry at a time, newest first, until the record fits.
+      await input.remove(newest);
+      removed.push(newest);
+    }
+  }
+};
+
+/**
  * The fill (Fill): one batch at a time per worker, on a page's request. A request that arrives during a batch joins it
  * and gets that batch's answer. Each batch takes the next entries the precache does not hold, in fill order, so a cut
  * batch loses only its unfinished entries. The worker answers each request with a reason ({@link FillOutcome}).
@@ -1385,26 +1660,36 @@ export type FillOutcome = Readonly<{
  * of a worker start the settled record seeds the tracker, so each missing entry is tried once more; once none is left,
  * the whole record is written and the settled record deleted after it.
  *
+ * **Recorded skips** (OW8). At the first request of a worker start the whole record seeds the superseded entries (an
+ * `unserved` one is fetched once more) and the fill record seeds the `slow` entries younger than 24 hours, the
+ * failed-body counts and a quota stop. A quota stop is recorded after the purge, with room made from the batch's own
+ * entries; while it holds, the fill answers `stopped`. A batch in hand starts no further fetch once an update waits.
+ *
  * @param deps - The worker's catalogue, index, clock, holds, storage estimate, network and gated writes.
  * @returns The request handler.
  */
 export const createFill = (deps: FillDeps): (() => Promise<FillOutcome>) => {
   const order = fillOrder(deps.entries);
   let running: Promise<FillOutcome> | undefined;
-  let wholeRecorded = false;
+  /** The whole record last written or read this worker start, as JSON: an unchanged one is not written again. */
+  let wholeWritten: string | undefined;
   let seeded = false;
   /** The settled record last written this worker start, as JSON: an unchanged one is not written again. */
   let settledWritten: string | undefined;
+  /** This build's fill record as this worker start holds it (OW8). */
+  let fillRecord: FillRecord = { slow: [], bodyFailures: [] };
   const remaining = (): FillEntry[] => {
     const superseded = deps.tracker.superseded();
     return order.filter((entry) => !deps.isStored(entry.cacheKey) && !superseded.has(entry.url));
   };
   const whole = async (): Promise<FillOutcome> => {
-    if (!wholeRecorded) {
-      await deps.recordWhole([...deps.tracker.superseded()]);
+    const superseded = [...deps.tracker.superseded()];
+    const unserved = superseded.filter((url) => deps.tracker.unserved().has(url));
+    const json = JSON.stringify({ superseded, unserved });
+    if (json !== wholeWritten && (await deps.recordWhole(superseded, unserved))) {
+      wholeWritten = json;
       // Whole first, then the settled record goes: a reader that finds both takes whole.
       await deps.clearSettled?.();
-      wholeRecorded = true;
     }
     return { result: 'whole' };
   };
@@ -1421,7 +1706,12 @@ export const createFill = (deps: FillDeps): (() => Promise<FillOutcome>) => {
     return missing.length === 0 ? undefined : missing;
   };
   const settle = async (missing: readonly MissingEntry[]): Promise<FillOutcome> => {
-    const record = { missing, superseded: [...deps.tracker.superseded()] };
+    const superseded = [...deps.tracker.superseded()];
+    const record = {
+      missing,
+      superseded,
+      unserved: superseded.filter((url) => deps.tracker.unserved().has(url)),
+    };
     const json = JSON.stringify(record);
     if (json !== settledWritten) {
       await deps.recordSettled?.(record);
@@ -1429,15 +1719,87 @@ export const createFill = (deps: FillDeps): (() => Promise<FillOutcome>) => {
     }
     return { result: 'settled' };
   };
+  /**
+   * The stored record with the fill's own fields as it holds them in memory: the top-up's `bootTopUp` is kept as stored.
+   */
+  const withOwnFields = (current: FillRecord): FillRecord => ({
+    ...(fillRecord.quota === undefined ? {} : { quota: fillRecord.quota }),
+    slow: fillRecord.slow,
+    bodyFailures: fillRecord.bodyFailures,
+    ...(current.bootTopUp === undefined ? {} : { bootTopUp: current.bootTopUp }),
+  });
+  /** Write the fill record when it changed; a refusal keeps it in memory, to be written with the next change. */
+  const persistFillRecord = async (next: FillRecord): Promise<void> => {
+    const changed = JSON.stringify(next) !== JSON.stringify(fillRecord);
+    fillRecord = next;
+    if (changed) {
+      try {
+        await deps.updateFillRecord?.(withOwnFields);
+      } catch {
+        // Refused (the quota): the skips still hold in this worker start.
+      }
+    }
+  };
   const seed = async (): Promise<void> => {
     if (seeded) {
       return;
     }
     seeded = true;
-    const settled = await deps.readSettled?.();
-    if (settled !== undefined) {
+    const [wholeRecord, settled, stored] = await Promise.all([
+      deps.readWhole?.(),
+      deps.readSettled?.(),
+      deps.readFillRecord?.(),
+    ]);
+    if (wholeRecord !== undefined) {
+      deps.tracker.seed(wholeRecord);
+      wholeWritten = JSON.stringify({ superseded: wholeRecord.superseded, unserved: wholeRecord.unserved });
+    } else if (settled !== undefined) {
       deps.tracker.seed(settled);
     }
+    if (stored !== undefined) {
+      fillRecord = stored;
+      deps.tracker.seedSkips(fillRecordSkips(stored, deps.clock.now()));
+    }
+  };
+  /** The fill record after a batch: the tracker's `slow` entries and failed-body counts, each with its time. */
+  const recordSkips = async (): Promise<void> => {
+    const now = deps.clock.now();
+    const slowAt = new Map(fillRecord.slow.map((item) => [item.url, item.at]));
+    const slow = deps.tracker.slow().map((url) => ({ url, at: slowAt.get(url) ?? now }));
+    const countedAt = new Map(fillRecord.bodyFailures.map((item) => [item.url, item]));
+    const bodyFailures = [...deps.tracker.bodyFailures()].map(([url, count]) => {
+      const before = countedAt.get(url);
+      return { url, count, at: before?.count === count ? before.at : now };
+    });
+    const newlySlow = slow.filter((item) => !slowAt.has(item.url));
+    await persistFillRecord({ ...fillRecord, slow, bodyFailures });
+    for (const item of newlySlow) {
+      // oxlint-disable-next-line no-await-in-loop -- one report per newly skipped entry, rarely more than one.
+      await deps.report?.('slow-skip', { path: item.url });
+    }
+  };
+  /** Record the quota stop (SQ3): after the purge, with room made from this batch's own entries if storage refuses it. */
+  const recordQuotaStop = async (stored: readonly string[]): Promise<void> => {
+    const estimate = await deps.estimate();
+    const next: FillRecord = { ...fillRecord, quota: { usage: estimate?.usage ?? 0, at: deps.clock.now() } };
+    const { updateFillRecord } = deps;
+    fillRecord = next;
+    if (updateFillRecord === undefined) {
+      return;
+    }
+    const { written, removed } = await writeQuotaStop({
+      write: async () => updateFillRecord(withOwnFields),
+      stored,
+      remove: async (cacheKey) => {
+        await deps.removeStored?.(cacheKey);
+      },
+    });
+    await deps.report?.('quota-stop', {
+      usage: estimate?.usage ?? 0,
+      quota: estimate?.quota ?? 0,
+      recorded: written,
+      removed: removed.length,
+    });
   };
   /** The answer to a batch that ran: whole, settled, stored, or `network` when it stored nothing for that reason. */
   const answerAfter = async (outcomes: readonly EntryOutcome[], stored: number): Promise<FillOutcome> => {
@@ -1455,52 +1817,29 @@ export const createFill = (deps: FillDeps): (() => Promise<FillOutcome>) => {
     if (stored > 0 || outcomes.some(({ kind }) => kind === 'strike')) {
       return { result: 'stored', stored };
     }
+    // Every remaining entry skipped (a body that kept failing is now `slow`): asking again would fetch nothing (OW8).
+    if (after.length > 0 && after.every((entry) => deps.tracker.isSkipped(entry.url))) {
+      return { result: 'nothing-storable' };
+    }
     const failures = outcomes.filter(({ kind }) => kind !== 'stored');
     if (failures.length > 0 && failures.every(({ kind }) => kind === 'network')) {
       return { result: 'network' };
     }
     return { result: 'stored', stored: 0 };
   };
-  const batch = async (): Promise<FillOutcome> => {
-    /* No batch starts while an update waits: the version it would fill is being replaced, and Chrome activates the
-     * waiting worker only in a gap with no event in flight on the active one, which batches asked for back to back
-     * never leave. `stopped` ends the pages' requests until the new worker activates, and its own fill goes on. */
-    if (deps.isStopped() || deps.isUpdateWaiting?.() === true) {
-      return { result: 'stopped' };
-    }
-    await seed();
-    const left = remaining();
-    if (left.length === 0) {
-      return whole();
-    }
-    const eligible = left.filter((entry) => !deps.tracker.isSkipped(entry.url));
-    if (eligible.length === 0) {
-      const missing = settledMissing(left);
-      return missing === undefined ? { result: 'nothing-storable' } : settle(missing);
-    }
-    await deps.refreshHolds?.();
-    if (deps.isHeld()) {
-      return { result: 'held', until: deps.heldUntil() };
-    }
-    const soloUrl = deps.tracker.soloCandidate();
-    const solo = eligible.find((entry) => entry.url === soloUrl);
-    const rest = eligible
-      .filter((entry) => entry !== solo)
-      .slice(0, (deps.batchEntries ?? fillBatchEntries) - (solo === undefined ? 0 : 1));
-    const fitting = fitHeadroom(solo === undefined ? rest : [solo, ...rest], await deps.estimate());
-    if (fitting.length === 0) {
-      return { result: 'no-headroom' };
-    }
-    const write = await deps.openWriter();
-    if (write === undefined) {
-      return { result: 'stopped' };
-    }
+  /** Run a batch's fitting entries: the solo entry alone first, then the rest under the batch's remaining bounds. */
+  const runFitting = async (
+    fitting: readonly FillEntry[],
+    solo: FillEntry | undefined,
+    write: GatedWrite,
+  ): Promise<Readonly<{ outcomes: EntryOutcome[]; report: BatchReport | undefined }>> => {
     const started = deps.clock.now();
     const outcomes: EntryOutcome[] = [];
     let report: BatchReport | undefined;
     const common = {
       clock: deps.clock,
-      isHeld: deps.isHeld,
+      // A batch in hand starts no further fetch once an update waits (OW8, item 7; H5).
+      isHeld: () => deps.isHeld() || deps.isUpdateWaiting?.() === true,
       ...(deps.stop === undefined ? {} : { stop: deps.stop }),
       fetchEntry: deps.fetchEntry,
       write,
@@ -1523,14 +1862,79 @@ export const createFill = (deps: FillDeps): (() => Promise<FillOutcome>) => {
       report = second;
       outcomes.push(...second.outcomes);
     }
+    return { outcomes, report };
+  };
+  /**
+   * Whether a recorded quota stop still holds for this batch (OW8, Skips that last); one that is lifted (the estimate
+   * shows the batch's bytes freed, or a day has passed) leaves the fill record.
+   */
+  const quotaStopped = async (
+    fitting: readonly FillEntry[],
+    estimate: Readonly<{ usage?: number; quota?: number }> | undefined,
+  ): Promise<boolean> => {
+    if (fillRecord.quota === undefined) {
+      return false;
+    }
+    const bytes = fitting.reduce((sum, entry) => sum + entry.bytes, 0);
+    if (quotaStopHolds(fillRecord.quota, deps.clock.now(), { ...estimate, bytes })) {
+      return true;
+    }
+    await persistFillRecord({
+      slow: fillRecord.slow,
+      bodyFailures: fillRecord.bodyFailures,
+      ...(fillRecord.bootTopUp === undefined ? {} : { bootTopUp: fillRecord.bootTopUp }),
+    });
+    return false;
+  };
+  const batch = async (): Promise<FillOutcome> => {
+    /* No batch starts while an update waits: the version it would fill is being replaced, and Chrome activates the
+     * waiting worker only in a gap with no event in flight on the active one, which batches asked for back to back
+     * never leave. `stopped` ends the pages' requests until the new worker activates, and its own fill goes on. */
+    if (deps.isStopped() || deps.isUpdateWaiting?.() === true) {
+      return { result: 'stopped' };
+    }
+    await seed();
+    const left = remaining();
+    if (left.length === 0) {
+      return whole();
+    }
+    const eligible = left.filter((entry) => !deps.tracker.isSkipped(entry.url));
+    if (eligible.length === 0) {
+      const missing = settledMissing(left);
+      return missing === undefined ? { result: 'nothing-storable' } : settle(missing);
+    }
+    await deps.refreshHolds?.();
+    if (deps.isHeld()) {
+      return { result: 'held', until: deps.heldUntil() };
+    }
+    const { solo, entries: next } = nextFillBatch(
+      eligible,
+      deps.tracker.soloCandidate(),
+      deps.batchEntries ?? fillBatchEntries,
+    );
+    const estimate = await deps.estimate();
+    const fitting = fitHeadroom(next, estimate);
+    if (fitting.length === 0) {
+      return { result: 'no-headroom' };
+    }
+    if (await quotaStopped(fitting, estimate)) {
+      return { result: 'stopped' };
+    }
+    const write = await deps.openWriter();
+    if (write === undefined) {
+      return { result: 'stopped' };
+    }
+    const { outcomes, report } = await runFitting(fitting, solo, write);
     deps.tracker.record(outcomes, solo?.url);
     const stored = outcomes.flatMap((outcome) => (outcome.kind === 'stored' ? [outcome.entry.cacheKey] : []));
     deps.markStored(stored);
     if (outcomes.some(({ kind }) => kind === 'quota')) {
       deps.stopForQuota();
       await deps.purgePreviousOnly();
+      await recordQuotaStop(stored);
       return { result: 'stopped' };
     }
+    await recordSkips();
     if (report?.stopped === true || deps.isStopped()) {
       return { result: 'stopped' };
     }

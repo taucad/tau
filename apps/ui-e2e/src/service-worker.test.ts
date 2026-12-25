@@ -1681,4 +1681,54 @@ describe('the web app’s service worker on a built app (PL7)', () => {
       await fresh.close();
     }
   }, 900_000);
+  /*
+   * FL7 (offline PWA blueprint revision 7, OW8): the precache and the version records vanish under a live registration
+   * (Tau's own sweeps reach this state in Chromium with a second tab open). The worker is stopped, so the next app page
+   * starts it again; at that page's navigation the worker rebuilds both caches (the list, the `active` pointer and the
+   * boot tier), and the page's fill makes the version whole again. Offline, the project then opens. Before OW8 the fill
+   * answered `stopped`, since the fill never recreates a cache, and offline the project did not open.
+   */
+  it('FL7: should rebuild the caches deleted under a live registration, reach whole again and open a project offline', async () => {
+    const fresh = await freshContext();
+    try {
+      const online = await fresh.newPage();
+      const projectUrl = await createProject(online, 'Rebuilt gearbox');
+      await online.goto(`${origin()}/projects`);
+      await waitForWhole(online);
+      await online.evaluate(async () => {
+        for (const name of await caches.keys()) {
+          if (name.startsWith('tau-precache-') || name === 'tau-versions-v3') {
+            // oxlint-disable-next-line no-await-in-loop -- two caches, deleted in turn.
+            await caches.delete(name);
+          }
+        }
+      });
+      const session = await fresh.newCDPSession(online);
+      await session.send('ServiceWorker.enable');
+      await session.send('ServiceWorker.stopAllWorkers');
+      await session.detach();
+      expect(await readVersionWhole(online)).toBe(false);
+
+      await online.goto(`${origin()}/projects`);
+      await waitForControllingWorker(online);
+      await waitForWhole(online, 240_000);
+      await keepOnlyPrecache(fresh, online);
+      await online.close();
+
+      await fresh.setOffline(true);
+      const page = await fresh.newPage();
+      const project = await readOpen(page, await page.goto(projectUrl));
+      await page.locator(workspace).waitFor({ timeout: 60_000 });
+      expect({
+        project,
+        frame: await page.locator('[data-slot="workspace-frame"]').count(),
+        error: await page.getByRole('heading', { name: 'Something went wrong' }).count(),
+        offlineOpen: await page.getByText(/Couldn.t open this project/u).count(),
+      }).toStrictEqual({ project: isolatedFromCache, frame: 1, error: 0, offlineOpen: 0 });
+      await page.close();
+    } finally {
+      await fresh.setOffline(false).catch(() => undefined);
+      await fresh.close();
+    }
+  }, 600_000);
 });

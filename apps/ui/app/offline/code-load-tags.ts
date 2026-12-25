@@ -6,14 +6,21 @@
  * outside the catalogue, so `true` says every chunk the page could load from the version is held, packs aside; `false`
  * is the fill window, a version whose missing files only the fill fetches. While an update waits the page asks the
  * active worker nothing (OW9, K1): the tags then come from the version records, the `active` pointer and its whole
- * record, as Settings' offline row reads them, from a chunk loaded only then. The course review's claim is that a
+ * record, as Settings' offline row reads them, with two small reads of the version records' cache kept here: no
+ * code is loaded on that path, so a failed read is never a new code-load failure the stale-build recovery would see. The course review's claim is that a
  * page opened from a version the device wholly holds never sees a module-load error, so the target is zero events
  * tagged `controlled` = `true` and `version_whole` = `true`. Instrumentation only: nothing here recovers, retries or
  * changes what the page does.
  */
 import { isPageHidden } from '@taucad/ui-core/lib/page-visibility';
 import { readBuildId } from '#lib/build-identity.js';
-import { isUpdateWaiting, versionStateCacheName, versionStateMessageType } from '#offline/pwa-messages.js';
+import {
+  activeVersionPath,
+  isUpdateWaiting,
+  versionStateCacheName,
+  versionStateMessageType,
+  versionWholePath,
+} from '#offline/pwa-messages.js';
 import type { VersionStateAnswer } from '#offline/pwa-messages.js';
 
 /**
@@ -212,7 +219,38 @@ const askWorker = async (
   }
 };
 
-/** The tags from the version records, the `active` pointer's build and its whole record (OW9: an update waits). */
+/** The version records' cache, as the tags read it. */
+type RecordCache = Pick<Cache, 'match'>;
+
+/**
+ * The `active` pointer's build id, or `undefined` when none is stored. Read here, not through `version-records.ts`, so
+ * the path that runs while an update waits loads no code (`readVersionPointers` reads it the same way).
+ */
+const readActiveBuild = async (state: RecordCache, origin: string): Promise<number | undefined> => {
+  const stored = await state.match(new URL(activeVersionPath, origin).href);
+  const text = stored === undefined ? '' : await stored.text();
+  const buildId = /^\d+$/u.test(text) ? Number(text) : Number.NaN;
+  return Number.isSafeInteger(buildId) && buildId > 0 ? buildId : undefined;
+};
+
+/** Whether a build's whole record is stored and well formed, as `readVersionWhole` tells it. */
+const readIsWhole = async (state: RecordCache, origin: string, buildId: number): Promise<boolean> => {
+  const stored = await state.match(new URL(`${versionWholePath}${String(buildId)}`, origin).href);
+  if (stored === undefined) {
+    return false;
+  }
+  try {
+    return Array.isArray(((await stored.json()) as { superseded?: unknown } | undefined)?.superseded);
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * The tags from the version records, the `active` pointer's build and its whole record (OW9: an update waits). Loads
+ * no code, so a failure here never reaches the stale-build recovery as a module-load failure; any failure answers
+ * `now`.
+ */
 const readRecords = async (
   now: CodeLoadWorkerTags,
   buildId: number,
@@ -223,11 +261,8 @@ const readRecords = async (
     if (storage === undefined || !(await storage.has(versionStateCacheName))) {
       return now;
     }
-    // Loaded on demand (progressive loading T2): the records are read only while an update waits, so the page's
-    // error reporting, in every interactive tier, does not carry them. A chunk that does not load answers `now`.
-    const { readVersionPointers, readVersionWhole } = await import('#offline/version-records.js');
     const state = await storage.open(versionStateCacheName);
-    const { active } = await readVersionPointers(state, records.origin);
+    const active = await readActiveBuild(state, records.origin);
     if (active === undefined) {
       return now;
     }
@@ -235,7 +270,7 @@ const readRecords = async (
       // eslint-disable-next-line @typescript-eslint/naming-convention -- A Sentry tag name, filtered on by operators.
       return { ...now, version_whole: 'other_build' };
     }
-    const whole = (await readVersionWhole(state, records.origin, active)) !== undefined;
+    const whole = await readIsWhole(state, records.origin, active);
     // eslint-disable-next-line @typescript-eslint/naming-convention -- A Sentry tag name, filtered on by operators.
     return { ...now, version_whole: whole ? 'true' : 'false' };
   } catch {

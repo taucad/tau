@@ -7,13 +7,10 @@
  * reads them without pulling the worker's store into the server or page graph, where it would be split into a chunk
  * named after a worker module (`scripts/check-server-output.mts`), as `quota-error.ts` does for the quota check.
  */
-import { bootTierStoredPath, installStartedPath, versionWholePath } from '#offline/pwa-messages.js';
+import { activeVersionPath, bootTierStoredPath, installStartedPath, versionWholePath } from '#offline/pwa-messages.js';
 
 /** A cache as a version record's reader uses it. */
 type RecordCache = Pick<Cache, 'match'>;
-
-/** Where the state cache keeps the build id of the worker that activated last (H2). */
-export const activeVersionPath = '/__tau/active';
 
 /** Where the state cache keeps the build id of the version that worker replaced (H2). */
 export const previousVersionPath = '/__tau/previous';

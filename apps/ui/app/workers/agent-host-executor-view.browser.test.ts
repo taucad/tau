@@ -12,8 +12,9 @@ import type { ComposedView } from '@taucad/filesystem/composed-view';
 import { systemSkillBundles } from '@taucad/skills/resources';
 import { projectHostIdSchema, generateAgentPageId } from '#workers/agent-host-ids.js';
 import { exampleId } from '@taucad/ids/testing';
-import { projectIdSchema, generateWorkingCopyId } from '@taucad/project-core/project-id';
+import { generateWorkingCopyId } from '@taucad/project-core/project-id';
 import { checkoutIdSchema } from '@taucad/project-core/checkout-id';
+import { storedProjectIdSchema } from '@taucad/project-core/stored-project-id';
 
 const liveCheckout = checkoutIdSchema.parse('live');
 
@@ -91,7 +92,7 @@ const openHost = async (workspace: MemoryProvider): Promise<BrowserProjectHost> 
       projectRootPort: createFileSystemBridgePort(workspace).port,
       placementPort: livePlacementPort(workspace, projectId, createFileSystemBridgePort),
       projectStorage: {
-        projectId: exampleId(projectIdSchema, 'stored'),
+        projectId: storedProjectIdSchema.parse(projectId),
         backend: 'memory',
         storageRootKey: `memory:${projectId}`,
         providerBasePath: '',

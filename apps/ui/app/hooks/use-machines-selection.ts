@@ -11,19 +11,20 @@ const selectionChanges = new Topic<Readonly<{ selectionKey: string; machineId: M
 });
 
 /* Keyed by the route's key, its working copy's (project identity W5, audit row 19): a migrated key is its project id. */
-const storageKey = (workingCopyId: string): string => `${machineSelectionStoragePrefix}${workingCopyId}`;
+const storageKey = (hostId: string, projectId: WorkingCopyId): string =>
+  `${machineSelectionStoragePrefix}${JSON.stringify([hostId, projectId])}`;
 
-const readSelection = (selectionKey: string): MachineId | undefined => {
+const readSelection = (hostId: string, projectId: WorkingCopyId): MachineId | undefined => {
   try {
-    return readStored(machineIdSchema, globalThis.localStorage.getItem(storageKey(selectionKey)));
+    return readStored(machineIdSchema, globalThis.localStorage.getItem(storageKey(hostId, projectId)));
   } catch {
     return undefined;
   }
 };
 
-const writeSelection = (selectionKey: string, machineId: MachineId): void => {
+const writeSelection = (hostId: string, projectId: WorkingCopyId, machineId: MachineId): void => {
   try {
-    globalThis.localStorage.setItem(storageKey(selectionKey), machineId);
+    globalThis.localStorage.setItem(storageKey(hostId, projectId), machineId);
   } catch {
     /* A private window or SSR pass has no storage; the selection lives for this mount. */
   }
@@ -53,11 +54,11 @@ export const useMachinesSelection = (
   entries: readonly MachineDirectoryEntry[],
   hostId = '',
 ): MachineSelection => {
-  const selectionKey = JSON.stringify([hostId, sourceProjectId]);
+  const selectionKey = storageKey(hostId, sourceProjectId);
   // ponytail: per-project browser storage behind this one seam; move to `PanelState.printMachineId` once the panel-state types admit it.
-  const [state, setState] = useState(() => ({ selectionKey, machineId: readSelection(selectionKey) }));
+  const [state, setState] = useState(() => ({ selectionKey, machineId: readSelection(hostId, sourceProjectId) }));
   if (state.selectionKey !== selectionKey) {
-    setState({ selectionKey, machineId: readSelection(selectionKey) });
+    setState({ selectionKey, machineId: readSelection(hostId, sourceProjectId) });
   }
   useEffect(
     () =>
@@ -71,11 +72,11 @@ export const useMachinesSelection = (
   );
   const select = useCallback(
     (machineId: MachineId) => {
-      writeSelection(selectionKey, machineId);
+      writeSelection(hostId, sourceProjectId, machineId);
       setState({ selectionKey, machineId });
       selectionChanges.emit({ selectionKey, machineId });
     },
-    [selectionKey],
+    [hostId, sourceProjectId, selectionKey],
   );
   const selected = entries.find((entry) => entry.machineId === state.machineId) ?? entries[0];
   return { selected, select };

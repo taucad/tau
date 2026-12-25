@@ -195,7 +195,7 @@ export const isAfterRunUnseen = (
  * @public
  */
 export const selectDepartingSend = (
-  queue: Readonly<{ items: readonly QueuedChatMessage[]; sendingId: string | undefined; error: string | undefined }>,
+  queue: Readonly<{ items: readonly QueuedChatMessage[]; sendingId: MessageId | undefined; error: string | undefined }>,
   gate: OutboxGate,
 ): QueuedChatMessage | undefined => {
   if (queue.error !== undefined) {

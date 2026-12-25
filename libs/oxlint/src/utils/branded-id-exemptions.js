@@ -265,10 +265,10 @@ export const idExemptions = [
   {
     class: 'author-chosen',
     names: ['actorId'],
-    paths: ['apps/libs/editor-ui/src/lib/editor-document-session.ts'],
+    paths: ['apps/libs/editor-ui/src/lib/editor-document-session.ts', 'apps/ui/app/runtime/session-revisions.ts'],
     reason:
       "Whoever the project's revisions record as: a `UserId`, or this browser's `anon:` pseudonym when nobody is signed " +
-      'in. It is one part of the key the unsaved text is stored under, compared whole and never looked up as an account.',
+      'in. It is one part of the key the unsaved text, or the close cut still owed, is stored under, compared whole and never looked up as an account.',
   },
   {
     class: 'third-party-payload',

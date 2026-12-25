@@ -76,7 +76,7 @@ vi.mock('#hooks/use-project.js', () => ({
     }
     const geometryUnits = new Map([['main.ts', cadActor]]);
     return {
-      routeKey: 'project-1',
+      routeKey: exampleId(workingCopyIdSchema, 'project-1'),
       geometryUnits,
       mainEntryPath: 'main.ts',
       projectRef: {

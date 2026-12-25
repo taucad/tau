@@ -4,8 +4,6 @@
  * channel, with one agent-wire stream per client. The fake worker speaks the real control protocol and serves each
  * stream with `serveAgentChannel` over a scripted launcher.
  */
-import { projectIdSchema } from '@taucad/project-core/project-id';
-import { exampleId } from '@taucad/ids/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 import { writerOwnedCatchUp } from '#machines/chat-projection.fixture.js';
@@ -42,6 +40,7 @@ import { agentHostWorkerProtocolSchemas, parseAgentHostWorkerConnect } from '#wo
 import { testChatId, testCommandId, testMessageId, testRunId, testTurnId } from '#services/agent-ids.fixture.js';
 import { routeKeyFixture } from '#machines/route-key.fixture.js';
 import { checkoutIdSchema } from '@taucad/project-core/checkout-id';
+import { storedProjectIdSchema } from '@taucad/project-core/stored-project-id';
 
 const projectOne = routeKeyFixture('project-one');
 const projectTwo = routeKeyFixture('project-two');
@@ -449,7 +448,7 @@ const stubPlatform = (): void => {
 };
 
 const baseOptions = {
-  projectStorage: { projectId: exampleId(projectIdSchema, 'one'), backend: 'opfs', providerBasePath: projectOne },
+  projectStorage: { projectId: storedProjectIdSchema.parse(projectOne), backend: 'opfs', providerBasePath: projectOne },
   durability: 'exclusive-append',
   authority: { projectId: projectOne, workspaceId: checkoutIdSchema.parse('workspace-one') },
   gatewayBaseUrl: 'https://api.tau.test',

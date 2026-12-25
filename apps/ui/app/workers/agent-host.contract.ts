@@ -32,10 +32,12 @@ import { readBuildIdentity } from '#lib/build-identity.js';
 import type { AgentPageId, ProjectHostId, AgentHostSessionId } from '#workers/agent-host-ids.js';
 import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import type { WorkbenchViewId } from '@taucad/workbench';
-import { projectIdSchema, workingCopyIdSchema } from '@taucad/project-core/project-id';
+import { workingCopyIdSchema } from '@taucad/project-core/project-id';
 import { agentPageIdSchema, projectHostIdSchema, agentHostSessionIdSchema } from '#workers/agent-host-ids.js';
 import { checkoutIdSchema } from '@taucad/project-core/checkout-id';
 import type { CheckoutId } from '@taucad/project-core/checkout-id';
+import { storedProjectIdSchema } from '@taucad/project-core/stored-project-id';
+import type { StoredProjectId } from '@taucad/project-core/stored-project-id';
 
 /** The worker's hello and leadership `build` (I32), compared for equality between workers (`#lib/build-identity`). */
 export const agentHostWorkerBuild = readBuildIdentity();
@@ -100,6 +102,18 @@ export type AgentHostAdmissionConfig = Omit<
   readonly contextPayload?: ClientContext | undefined;
 };
 
+type NamedAsStored<Config> = Config extends unknown
+  ? Omit<Config, 'projectId'> & { readonly projectId: StoredProjectId }
+  : never;
+
+/**
+ * Where a project's files are, as its device row says. The row's project is read as stored text: a row an earlier build
+ * wrote may hold text that is no `ProjectId`, and its host still opens.
+ *
+ * @public
+ */
+export type AgentHostProjectStorage = NamedAsStored<ProjectFileSystemConfig>;
+
 /**
  * One project host's ports and defaults, which the page provides to the resident worker (RH-S8). `hostId` names this
  * incarnation: a later `provide` for the project replaces it, and the page disposes only the replaced host's bridges
@@ -118,7 +132,7 @@ export type AgentHostProjectProvide = {
   readonly revisionsPort?: MessagePort | undefined;
   /** The project's placement session in the file-manager worker (W8 TS-S5); required, so no turn runs unplaced (D13). */
   readonly placementPort: MessagePort;
-  readonly projectStorage: ProjectFileSystemConfig;
+  readonly projectStorage: AgentHostProjectStorage;
   readonly authority: { readonly projectId: WorkingCopyId; readonly workspaceId: CheckoutId };
   readonly gatewayBaseUrl: string;
   readonly systemPrompt: string;
@@ -355,26 +369,30 @@ const clientContextSchema = z.strictObject({
   memory: z.record(z.string(), z.string()).optional(),
 });
 const projectStorageSchema = z.discriminatedUnion('backend', [
-  z.strictObject({ projectId: projectIdSchema, backend: z.literal('indexeddb'), providerBasePath: nonEmptyString }),
-  z.strictObject({ projectId: projectIdSchema, backend: z.literal('opfs'), providerBasePath: nonEmptyString }),
+  z.strictObject({
+    projectId: storedProjectIdSchema,
+    backend: z.literal('indexeddb'),
+    providerBasePath: nonEmptyString,
+  }),
+  z.strictObject({ projectId: storedProjectIdSchema, backend: z.literal('opfs'), providerBasePath: nonEmptyString }),
   // A project on real disk (the desktop shell's node backend): `path` is the
   // picked root and is absent for Home, whose root is ambient — the same shape
   // `ProjectFileSystemConfig` declares. Durability comes from the provider's
   // own report (`transactional-rewrite`), never from OPFS sync handles.
   z.strictObject({
-    projectId: projectIdSchema,
+    projectId: storedProjectIdSchema,
     backend: z.literal('node'),
     path: nonEmptyString.optional(),
     providerBasePath: nonEmptyString,
   }),
   z.strictObject({
-    projectId: projectIdSchema,
+    projectId: storedProjectIdSchema,
     backend: z.literal('memory'),
     storageRootKey: nonEmptyString,
     providerBasePath: nonEmptyString,
   }),
   z.strictObject({
-    projectId: projectIdSchema,
+    projectId: storedProjectIdSchema,
     backend: z.literal('webaccess'),
     workspaceId: workspaceIdSchema,
     providerBasePath: nonEmptyString,

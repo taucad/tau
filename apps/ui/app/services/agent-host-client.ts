@@ -21,7 +21,6 @@ import type {
 import { Topic } from '@taucad/events';
 import { readBuildRelease } from '#lib/build-identity.js';
 import { reportForwardedClaimRefusal } from '#lib/chat-read-reporting.js';
-import type { ProjectFileSystemConfig } from '@taucad/files-ui/filesystem/handle-store';
 import type { UiRuntimeConfigInput } from '#runtime/ui-runtime.config.js';
 import type {
   AgentHostAdmissionConfig,
@@ -30,6 +29,7 @@ import type {
   AgentHostExternalContext,
   AgentHostModel,
   AgentHostWorkerProtocol,
+  AgentHostProjectStorage,
 } from '#workers/agent-host.contract.js';
 import {
   agentHostWorkerProtocolSchemas,
@@ -47,6 +47,9 @@ import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import { generateAgentHostSessionId, generateAgentPageId, generateProjectHostId } from '#workers/agent-host-ids.js';
 import type { ProjectHostId } from '#workers/agent-host-ids.js';
 import type { CheckoutId } from '@taucad/project-core/checkout-id';
+
+/** The host a provide was sent for; `undefined` when it failed before it was sent. */
+type PostedHost = ProjectHostId | undefined;
 
 /** The page's telemetry context for a provided host, only when the page would record its entries. */
 const telemetryContextOf = (
@@ -163,7 +166,7 @@ export type AgentHostClientOptions = {
    * refused `REVISIONS_UNAVAILABLE`: no turn runs unplaced (D13).
    */
   readonly openPlacementPort: () => MessagePort | undefined;
-  readonly projectStorage: ProjectFileSystemConfig;
+  readonly projectStorage: AgentHostProjectStorage;
   readonly durability: StorageDurabilityClass;
   readonly authority: { readonly projectId: WorkingCopyId; readonly workspaceId: CheckoutId };
   readonly gatewayBaseUrl: string;
@@ -624,7 +627,7 @@ const createResidentAgentWorker = (createWorker: () => Worker): ResidentAgentWor
   let lastCodeLoadFailure: unknown;
   const recovering = new Map<string, Promise<void>>();
   /* Each provide's host id once the provide is sent, by the provide's own promise (STO-25 SP6). */
-  const postedHostIds = new WeakMap<Promise<ProjectHostId>, Promise<ProjectHostId | undefined>>();
+  const postedHostIds = new WeakMap<Promise<ProjectHostId>, Promise<PostedHost>>();
   const recoveryWanted = new Set<string>();
   /* Consecutive retirements for missed keepalives; each one doubles the next worker's bound (D-UI-23). */
   let unresponsiveRetirements = 0;
@@ -961,7 +964,7 @@ const createResidentAgentWorker = (createWorker: () => Worker): ResidentAgentWor
       return existing;
     }
     /* The host id once the provide is sent; `undefined` when the provide failed before it was, and its error speaks. */
-    const posted = Promise.withResolvers<ProjectHostId | undefined>();
+    const posted = Promise.withResolvers<PostedHost>();
     const opening = provideTo(live, projectId, posted.resolve);
     postedHostIds.set(opening, posted.promise);
     live.provided.set(projectId, opening);

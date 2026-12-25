@@ -3063,12 +3063,13 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
     const statuses = (): RevisionStatusFrame[] =>
       alpha.frames.flatMap((frame) => (frame.type === 'status' ? [frame.status] : []));
 
-    alpha.send({
+    /* Text on the wire, as a page that never parsed it would post. */
+    alpha.port.postMessage({
       command: 'connectRemote',
       kind: 'git',
       url: 'https://git.example.invalid/owner/repository.git',
       provider: 'github',
-      repositoryId: githubRepositoryIdSchema.parse('ghe-abc'),
+      repositoryId: 'ghe-abc',
     });
 
     await vi.waitFor(() => {

@@ -428,7 +428,8 @@ export const startPageKernelPacks = (
         life.page = deps.open();
         // A worker of the page's build already active at attach announces no install: its build may not be the pins'
         // (KA5b). An older controller runs nothing here: the page's own build's worker announces its install.
-        if ((await deps.workerActive?.()) === true) {
+        // A stop during the question starts nothing.
+        if ((await deps.workerActive?.()) === true && !life.stopped) {
           onWorkerInstalled();
         }
       }

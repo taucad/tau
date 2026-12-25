@@ -8,12 +8,12 @@
  */
 
 // oxlint-disable-next-line import/no-unassigned-import -- side-effect import polyfills IndexedDB for tests
+import { migratedWorkingCopyId, projectIdSchema } from '@taucad/project-core/project-id';
 import 'fake-indexeddb/auto';
 import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type * as DesktopKernelOptions from '#constants/desktop-kernel-options.js';
 import type * as HandleStore from '@taucad/files-ui/filesystem/handle-store';
-import { routeIdOf } from '@taucad/project-library/types/project-library.types';
 
 /** The build target `@taucad/*` libraries resolve; the app's own reads still follow `TAU_TARGET`. */
 const buildTarget = vi.hoisted(() => ({ desktop: false }));
@@ -24,7 +24,9 @@ vi.mock('@taucad/ui-core/lib/build-target', () => ({
 }));
 
 const homeRoot = '/Users/tester/Library/Application Support/Tau/home';
-const projectId = routeIdOf('proj_aaaaaaaaaaaaaaaaaaaaa');
+/* A migrated copy: its route key is its project id. */
+const heldProjectId = projectIdSchema.parse('proj_aaaaaaaaaaaaaaaaaaaaa');
+const projectId = migratedWorkingCopyId(heldProjectId);
 
 const requestRuntimePort = vi.fn();
 const releaseRuntimeHost = vi.fn();
@@ -114,7 +116,11 @@ describe('desktopKernelOptions', () => {
       installDesktopBridge();
       installRuntimeBridge();
       const { desktop, handleStore } = await loadModules();
-      await handleStore.setProjectFileSystemConfig({ projectId, backend: 'node', providerBasePath: 'widget' });
+      await handleStore.setProjectFileSystemConfig({
+        projectId: heldProjectId,
+        backend: 'node',
+        providerBasePath: 'widget',
+      });
 
       const factory = await desktop.desktopKernelOptions(projectId, undefined, 'off')();
 
@@ -144,7 +150,11 @@ describe('desktopKernelOptions', () => {
       installDesktopBridge({ services: true });
       installRuntimeBridge();
       const { desktop, handleStore } = await loadModules();
-      await handleStore.setProjectFileSystemConfig({ projectId, backend: 'node', providerBasePath: 'widget' });
+      await handleStore.setProjectFileSystemConfig({
+        projectId: heldProjectId,
+        backend: 'node',
+        providerBasePath: 'widget',
+      });
       const fileSystem = {
         get fileSystem(): never {
           throw new Error('host-local runtime must not read the renderer filesystem');
@@ -166,7 +176,7 @@ describe('desktopKernelOptions', () => {
       installRuntimeBridge();
       const { desktop, handleStore } = await loadModules();
       await handleStore.setProjectFileSystemConfig({
-        projectId,
+        projectId: heldProjectId,
         backend: 'node',
         path: '/Users/tester/Projects/Workshop',
         providerBasePath: 'widget',
@@ -189,7 +199,11 @@ describe('desktopKernelOptions', () => {
       installDesktopBridge();
       installRuntimeBridge();
       const { desktop, handleStore } = await loadModules();
-      await handleStore.setProjectFileSystemConfig({ projectId, backend: 'opfs', providerBasePath: 'widget' });
+      await handleStore.setProjectFileSystemConfig({
+        projectId: heldProjectId,
+        backend: 'opfs',
+        providerBasePath: 'widget',
+      });
 
       await expect(desktop.desktopKernelOptions(projectId, undefined, 'off')()).rejects.toThrow(/not on disk/);
       expect(requestRuntimePort).not.toHaveBeenCalled();

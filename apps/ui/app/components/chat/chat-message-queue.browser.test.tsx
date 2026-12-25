@@ -117,7 +117,7 @@ describe('message queue pointer reordering', () => {
           </Button>
           <ChatMessageQueueView
             items={['one', 'two', 'three'].map((id) => ({
-              id,
+              id: messageIdSchema.parse(id),
               requestId: testRunId(id),
               message: { id, role: 'user', parts: [{ type: 'text', text: id }] },
             }))}

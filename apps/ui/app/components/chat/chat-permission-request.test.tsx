@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { machineIdSchema, machineJobIdSchema } from '@taucad/runtime/machine';
 import { testToolCallId } from '#services/agent-ids.fixture.js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, render, screen, waitFor } from '@testing-library/react';
@@ -117,7 +118,10 @@ describe('compact permission requests', () => {
     const onReview = vi.fn();
     render(
       <ChatPermissionRequest
-        approval={{ ...approval, context: { machineId: 'mill', jobId: 'job' } }}
+        approval={{
+          ...approval,
+          context: { machineId: machineIdSchema.parse('mill'), jobId: machineJobIdSchema.parse('job') },
+        }}
         name='Tau'
         onRespond={onRespond}
         onReview={onReview}
@@ -597,7 +601,10 @@ describe('compact permission requests', () => {
   );
   it('preserves generic machine consequences, unknown requests and old payload-free summaries', () => {
     expect(
-      permissionContent({ ...approval, context: { machineId: 'printer', fileName: 'bracket.3mf' } }).consequence,
+      permissionContent({
+        ...approval,
+        context: { machineId: machineIdSchema.parse('printer'), fileName: 'bracket.3mf' },
+      }).consequence,
     ).toBe('This changes the machine. Review the action before allowing it.');
     expect(permissionContent({ ...approval, request: undefined }).title).toBe('Allow shell');
     expect(permissionContent({ ...approval, request: undefined, prompt: 'Allow call_unknown?' }).consequence).toContain(

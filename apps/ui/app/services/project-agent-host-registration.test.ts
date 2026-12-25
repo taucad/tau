@@ -1,3 +1,4 @@
+import { agentHostHoldIdSchema } from '@taucad/types/desktop-ids';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { routeKeyFixture } from '#machines/route-key.fixture.js';
 
@@ -44,7 +45,7 @@ describe('project agent-host registration', () => {
     local.open.mockResolvedValue({ execute: local.execute, close: local.close });
     local.execute.mockResolvedValue({ status: 'accepted' });
 
-    const registration = await registerProjectAgentHost(projectA, 'window-a');
+    const registration = await registerProjectAgentHost(projectA, agentHostHoldIdSchema.parse('window-a'));
 
     expect(local.open).toHaveBeenCalledExactlyOnceWith('origin', projectA);
     expect(local.execute).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ type: 'attach' }) as unknown);
@@ -58,7 +59,7 @@ describe('project agent-host registration', () => {
     local.open.mockResolvedValue({ execute: local.execute, close: local.close });
     local.execute.mockResolvedValue({ status: 'refused', code: 'HOST_REFUSED', message: 'Not this folder.' });
 
-    await expect(registerProjectAgentHost(projectA, 'window-a')).rejects.toMatchObject({
+    await expect(registerProjectAgentHost(projectA, agentHostHoldIdSchema.parse('window-a'))).rejects.toMatchObject({
       message: 'Not this folder.',
       code: 'HOST_REFUSED',
     });
@@ -67,11 +68,11 @@ describe('project agent-host registration', () => {
 
   it('reports the functional browser worker probe result', async () => {
     probe.mockResolvedValueOnce({ supported: true });
-    const registration = await registerProjectAgentHost(projectA, 'window-a');
+    const registration = await registerProjectAgentHost(projectA, agentHostHoldIdSchema.parse('window-a'));
     await expect(registration.release()).resolves.toBeUndefined();
 
     probe.mockResolvedValueOnce({ supported: false, reason: 'worker-protocol' });
-    await expect(registerProjectAgentHost(projectB, 'window-a')).rejects.toThrow(
+    await expect(registerProjectAgentHost(projectB, agentHostHoldIdSchema.parse('window-a'))).rejects.toThrow(
       'Browser agent host is unavailable: worker-protocol',
     );
   });
@@ -85,7 +86,7 @@ describe('project agent-host registration', () => {
     readConfig.mockResolvedValueOnce({ projectId: projectA, backend, providerBasePath: projectA });
     probe.mockResolvedValueOnce({ supported: true });
 
-    await registerProjectAgentHost(projectA, 'window-a');
+    await registerProjectAgentHost(projectA, agentHostHoldIdSchema.parse('window-a'));
 
     expect(readConfig).toHaveBeenCalledWith(projectA);
     expect(probe).toHaveBeenCalledWith({ durability });
@@ -97,7 +98,7 @@ describe('project agent-host registration', () => {
       durability === 'exclusive-append' ? { supported: false, reason: 'STORAGE_NOT_WRITABLE' } : { supported: true },
     );
 
-    await expect(registerProjectAgentHost(projectA, 'window-a')).resolves.toMatchObject({
+    await expect(registerProjectAgentHost(projectA, agentHostHoldIdSchema.parse('window-a'))).resolves.toMatchObject({
       release: expect.any(Function) as unknown,
     });
   });
@@ -106,7 +107,7 @@ describe('project agent-host registration', () => {
     readConfig.mockResolvedValueOnce(undefined);
     probe.mockResolvedValueOnce({ supported: true });
 
-    await registerProjectAgentHost(projectA, 'window-a');
+    await registerProjectAgentHost(projectA, agentHostHoldIdSchema.parse('window-a'));
 
     expect(probe).toHaveBeenCalledWith({ durability: 'exclusive-append' });
   });

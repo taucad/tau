@@ -4945,9 +4945,9 @@ describe('useProjectManager.createProject', () => {
 
     beforeEach(() => {
       /* The route config survives until something deletes it. */
-      mockGetProjectFileSystemConfig.mockImplementation(async (projectId: string) =>
-        projectId === orphanedId && !mockDeleteProjectFileSystemConfig.mock.calls.some(([id]) => id === orphanedId)
-          ? { projectId, backend: 'opfs', providerBasePath: 'audit-sandbox' }
+      mockGetProjectFileSystemConfig.mockImplementation(async (key: string) =>
+        key === orphanedId && !mockDeleteProjectFileSystemConfig.mock.calls.some(([id]) => id === orphanedId)
+          ? { projectId: projectIdSchema.parse(key), backend: 'opfs', providerBasePath: 'audit-sandbox' }
           : undefined,
       );
     });
@@ -5018,9 +5018,9 @@ describe('useProjectManager.createProject', () => {
   it('creates one project when two creations of the same id race, refusing the second', async () => {
     const id = 'proj_ccccccccccccccccccccc';
     /* The route config exists once a creation of that id has been prepared. */
-    mockGetProjectFileSystemConfig.mockImplementation(async (projectId: string) =>
-      mockPrepareProjectCreation.mock.calls.some(([input]) => input.projectId === projectId)
-        ? { projectId, backend: 'opfs', providerBasePath: 'already-here' }
+    mockGetProjectFileSystemConfig.mockImplementation(async (key: string) =>
+      mockPrepareProjectCreation.mock.calls.some(([input]) => input.projectId === key)
+        ? { projectId: projectIdSchema.parse(key), backend: 'opfs', providerBasePath: 'already-here' }
         : undefined,
     );
     const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });

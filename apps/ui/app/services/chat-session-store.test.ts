@@ -5654,7 +5654,7 @@ describe('ChatSessionStore', () => {
             ]);
           });
           expect(first.hostCommand).not.toHaveBeenCalled();
-          await reopened.editQueuedMessage(chatId, 'before', undefined);
+          await reopened.editQueuedMessage(chatId, messageIdSchema.parse('before'), undefined);
           await vi.waitFor(() => {
             expect(first.hostCommand).toHaveBeenCalledTimes(1);
           });
@@ -6132,7 +6132,7 @@ describe('ChatSessionStore', () => {
         publishLogRows(store, chatId, runningRows(testRunId('old')));
         await store.requestTurn(chatId, queuedGesture('later'));
         await store.requestTurn(chatId, queuedGesture('urgent'));
-        await store.steerQueuedMessage(chatId, 'urgent');
+        await store.steerQueuedMessage(chatId, messageIdSchema.parse('urgent'));
         await vi.waitFor(() => {
           expect(hostCommand).toHaveBeenCalledTimes(1);
         });
@@ -6174,7 +6174,7 @@ describe('ChatSessionStore', () => {
           }
         ).items.find((entry) => entry.id === 'urgent');
         expect(queued?.requestId).toMatch(/^run_/u);
-        await expect(store.steerQueuedMessage(chatId, 'urgent')).rejects.toThrow(
+        await expect(store.steerQueuedMessage(chatId, messageIdSchema.parse('urgent'))).rejects.toThrow(
           'The current turn was recorded by an earlier version of Tau and cannot be stopped from here.',
         );
         /* Refused, the send stays queued as it was. */
@@ -6182,7 +6182,7 @@ describe('ChatSessionStore', () => {
           expect.objectContaining({ items: [queued] }),
         );
         publishLogRows(store, chatId, [lifecycleRow(2, 'completed', legacyRunId)], 2);
-        await expect(store.steerQueuedMessage(chatId, 'urgent')).resolves.toBeUndefined();
+        await expect(store.steerQueuedMessage(chatId, messageIdSchema.parse('urgent'))).resolves.toBeUndefined();
         /* With no run to stop, the steer names the send's own run, as Send now does with nothing running. */
         expect(deps.client.json(chatMessageQueuePath(projectId, chatId))).toMatchObject({
           items: [{ id: 'urgent', steer: { type: 'cancel', payload: { chatId, runId: queued!.requestId } } }],
@@ -6374,7 +6374,7 @@ describe('ChatSessionStore', () => {
       try {
         publishLogRows(store, chatId, runningRows(testRunId('old')));
         await store.requestTurn(chatId, queuedGesture('urgent'));
-        await store.steerQueuedMessage(chatId, 'urgent');
+        await store.steerQueuedMessage(chatId, messageIdSchema.parse('urgent'));
         await vi.waitFor(() => {
           expect(hostCommand).toHaveBeenCalledTimes(2);
         });
@@ -7670,7 +7670,7 @@ describe('ChatSessionStore', () => {
           publishLogRows(store, chatId, runningRows(testRunId('old')));
           await store.requestTurn(chatId, queuedGesture('later'));
           await store.requestTurn(chatId, queuedGesture('urgent'));
-          await store.steerQueuedMessage(chatId, 'urgent');
+          await store.steerQueuedMessage(chatId, messageIdSchema.parse('urgent'));
           await vi.waitFor(() => {
             expect(hostCommand).toHaveBeenCalledOnce();
           });
@@ -7707,7 +7707,7 @@ describe('ChatSessionStore', () => {
         try {
           publishLogRows(store, chatId, runningRows(testRunId('old')));
           await store.requestTurn(chatId, queuedGesture('urgent'));
-          await store.steerQueuedMessage(chatId, 'urgent');
+          await store.steerQueuedMessage(chatId, messageIdSchema.parse('urgent'));
           await vi.waitFor(() => {
             expect(hostCommand).toHaveBeenCalledOnce();
           });
@@ -11401,8 +11401,10 @@ describe('ChatSessionStore — the chat resumes on its own (audit R5)', () => {
     };
     const reply = Promise.withResolvers<CommandAnswer>();
     const hostCommand = vi.fn(async () => reply.promise);
-    const unpublish = store.publishProjectHostConnector(session.key.routeKey, async () =>
-      mock<AgentHostClient>({ catchUp: writerOwnedCatchUp, hostCommand, close: vi.fn(async () => undefined) }),
+    const unpublish = store.publishProjectHostConnector(
+      exampleId(workingCopyIdSchema, session.key.routeKey),
+      async () =>
+        mock<AgentHostClient>({ catchUp: writerOwnedCatchUp, hostCommand, close: vi.fn(async () => undefined) }),
     );
     // The store's resume is admitted; the person's gesture after it is refused.
     publishAdmission(session.key, (gesture) => {
@@ -11450,8 +11452,10 @@ describe('ChatSessionStore — the chat resumes on its own (audit R5)', () => {
     };
     const reply = Promise.withResolvers<CommandAnswer>();
     const hostCommand = vi.fn(async () => reply.promise);
-    const unpublish = store.publishProjectHostConnector(session.key.routeKey, async () =>
-      mock<AgentHostClient>({ catchUp: writerOwnedCatchUp, hostCommand, close: vi.fn(async () => undefined) }),
+    const unpublish = store.publishProjectHostConnector(
+      exampleId(workingCopyIdSchema, session.key.routeKey),
+      async () =>
+        mock<AgentHostClient>({ catchUp: writerOwnedCatchUp, hostCommand, close: vi.fn(async () => undefined) }),
     );
     publishAdmission(session.key, (gesture) => {
       admitted.push(gesture);
@@ -11620,7 +11624,7 @@ describe('ChatSessionStore — the chat resumes on its own (audit R5)', () => {
 
   it('should end the wait when the chat’s last view closes, and offer it again when it reopens', async () => {
     const { clock, store, session } = await openOnClock(testChatId('chat_r5_closed'));
-    store.acquire(session.chatId, session.key.routeKey);
+    store.acquire(session.chatId, exampleId(workingCopyIdSchema, session.key.routeKey));
     publishLogRows(store, session.chatId, rateLimitedRows('run_r5_closed'));
 
     store.release(session.chatId);
@@ -11633,7 +11637,7 @@ describe('ChatSessionStore — the chat resumes on its own (audit R5)', () => {
     // The closed chat's admission went with it; its route publishes a new one when it opens again.
     expect(store.get(session.chatId)).toBeUndefined();
     admitNothing(session.key);
-    const reopened = store.acquire(session.chatId, session.key.routeKey);
+    const reopened = store.acquire(session.chatId, exampleId(workingCopyIdSchema, session.key.routeKey));
     /* The projection was kept: the reopened view's read answers from where it ends, an answer the log is read by. */
     publishLogRows(store, session.chatId, [], rateLimitedRows('run_r5_closed').length);
     expect(selectAutoResumePlan(reopened.stateActorRef.getSnapshot())).toMatchObject({ kind: 'rateLimit', attempt: 1 });

@@ -346,16 +346,17 @@ describe('IndexedDbStorageProvider', () => {
     it('round-trips and removes an exact replay record', async () => {
       const provider = new IndexedDbStorageProvider();
       const project = await freshProject(provider);
-      const manifest = sampleManifest();
+      const copiedProjectId = nextProjectId();
+      const manifest = sampleManifest(copiedProjectId);
       const operation: PendingProjectOperation = {
         operationId: journaledOperationIdSchema.parse('req_pending_create'),
         kind: 'duplicate',
         backend: 'opfs',
         providerBasePath: 'test',
         sourceProjectId: project.projectId,
-        projectId: manifest.id,
+        projectId: copiedProjectId,
         manifest: projectToManifest(manifest),
-        library: libraryStateOf(manifest.id, { lastActivityAt: 3 }),
+        library: libraryStateOf(copiedProjectId, { lastActivityAt: 3 }),
         files: { 'main.ts': { content: new Uint8Array([1]) } },
         chats: [],
       };
@@ -520,7 +521,7 @@ describe('IndexedDbStorageProvider', () => {
       const provider = new IndexedDbStorageProvider();
       const project = await freshProject(provider);
       const operation = {
-        operationId: 'req_permanent_delete',
+        operationId: journaledOperationIdSchema.parse('req_permanent_delete'),
         kind: 'permanent-delete',
         projectId: project.projectId,
         storage: { backend: 'indexeddb', providerBasePath: 'delete' },
@@ -544,7 +545,7 @@ describe('IndexedDbStorageProvider', () => {
       const provider = new IndexedDbStorageProvider();
       const project = await freshProject(provider);
       const operation = {
-        operationId: 'req_permanent_delete_copy',
+        operationId: journaledOperationIdSchema.parse('req_permanent_delete_copy'),
         kind: 'permanent-delete',
         projectId: project.projectId,
         storage: { backend: 'opfs', providerBasePath: 'copy' },
@@ -569,7 +570,7 @@ describe('IndexedDbStorageProvider', () => {
       const project = await freshProject(first);
       await first.trashProject(project.workingCopyId, 42);
       const operation = {
-        operationId: 'req_permanent_delete_race',
+        operationId: journaledOperationIdSchema.parse('req_permanent_delete_race'),
         kind: 'permanent-delete',
         projectId: project.projectId,
         storage: { backend: 'opfs', providerBasePath: 'delete' },
@@ -946,7 +947,7 @@ describe('IndexedDbStorageProvider — working copies (project identity W5)', ()
     ]);
     await provider.trashProject(second, 9);
     const operation = {
-      operationId: 'req_w5_delete_second',
+      operationId: journaledOperationIdSchema.parse('req_w5_delete_second'),
       kind: 'permanent-delete',
       projectId: project,
       routeId: second,
@@ -965,7 +966,7 @@ describe('IndexedDbStorageProvider — working copies (project identity W5)', ()
 
   it('carries a journaled duplicate from before the re-key into its migrated key', async () => {
     const legacy = {
-      operationId: 'req_w5_legacy_create',
+      operationId: journaledOperationIdSchema.parse('req_w5_legacy_create'),
       kind: 'duplicate',
       backend: 'opfs',
       providerBasePath: 'legacy',

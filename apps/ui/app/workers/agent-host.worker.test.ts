@@ -1,3 +1,4 @@
+import { projectIdSchema } from '@taucad/project-core/project-id';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { connectAgentWorkerChannel } from '@taucad/agent-host/channel-client';
 import type { AgentHostWorkerProtocol } from '#workers/agent-host.contract.js';
@@ -30,7 +31,7 @@ const provideArgs = (
       fileSystemPort: fileSystem.port1,
       projectRootPort: projectRoot.port1,
       placementPort: placement.port1,
-      projectStorage: { projectId: project1, backend: 'opfs', providerBasePath: '/projects' },
+      projectStorage: { projectId: exampleId(projectIdSchema, '1'), backend: 'opfs', providerBasePath: '/projects' },
       authority: { projectId: project1, workspaceId: checkoutIdSchema.parse('live') },
       gatewayBaseUrl: 'http://localhost:4000',
       systemPrompt: '',

@@ -33,7 +33,7 @@ import { livePlacementPort } from '#workers/test/agent-host-resident.fixture.js'
 import { testChatId, testCommandId, testMessageId, testRunId } from '#services/agent-ids.fixture.js';
 import { projectHostIdSchema, generateAgentPageId } from '#workers/agent-host-ids.js';
 import { exampleId } from '@taucad/ids/testing';
-import { generateWorkingCopyId } from '@taucad/project-core/project-id';
+import { projectIdSchema, generateWorkingCopyId } from '@taucad/project-core/project-id';
 import { checkoutIdSchema } from '@taucad/project-core/checkout-id';
 import type { WorkingCopyId } from '@taucad/project-core/project-id';
 
@@ -276,7 +276,7 @@ const harness = async (): Promise<Harness> => {
     openFileSystemBridge: () => createFileSystemBridgePort(fileSystemProvider),
     openProjectRootBridge: () => createFileSystemBridgePort(project),
     openPlacementPort: () => livePlacementPort(project, providerBasePath, createFileSystemBridgePort),
-    projectStorage: { projectId: providerBasePath, backend: 'opfs', providerBasePath },
+    projectStorage: { projectId: exampleId(projectIdSchema, 'stored'), backend: 'opfs', providerBasePath },
     durability: 'exclusive-append',
     authority: { projectId: providerBasePath, workspaceId: liveCheckout },
     gatewayBaseUrl: location.origin,

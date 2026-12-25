@@ -65,7 +65,6 @@ import { workingCopyIdSchema, migratedWorkingCopyId } from '@taucad/project-core
 import { IndexedDbStorageProvider } from '#db/indexeddb-storage.js';
 import type { ChatId } from '@taucad/project-core/chat-id';
 import { revisionIdSchema } from '@taucad/project-core/revision-id';
-import { checkoutIdSchema } from '@taucad/project-core/checkout-id';
 
 /* The options each root hands the shared revisions actor, so a test can raise what a fetch reports. */
 const actorOptions = vi.hoisted(

@@ -11,6 +11,7 @@ import { startCommandIdOf, storedRunIdSchema } from '@taucad/agent-host/wire';
 import { exampleId } from '@taucad/ids/testing';
 import { workingCopyIdSchema } from '@taucad/project-core/project-id';
 import { messageIdSchema } from '@taucad/project-core/chat-history-id';
+import { chatIdSchema } from '@taucad/project-core/chat-id';
 
 const specs = import.meta.dirname;
 const workspace = path.resolve(specs, '../../../..');
@@ -41,7 +42,7 @@ const queueFixture = () => {
   const open = () =>
     createChatMessageQueueStore(
       client,
-      chatMessageQueuePath(exampleId(workingCopyIdSchema, 'project'), 'chat'),
+      chatMessageQueuePath(exampleId(workingCopyIdSchema, 'project'), chatIdSchema.parse('chat')),
       mutex.run.bind(mutex),
     );
   return { open };

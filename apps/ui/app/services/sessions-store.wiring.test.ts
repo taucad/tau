@@ -113,7 +113,9 @@ const harness = (
   const clock = new StepClock();
   const files: SessionFileManagerStandIn[] = [];
   const opener = sessionRuntimeOpenerStandIn(options.facts);
-  const focusedProject = observable<WorkingCopyId | undefined>(exampleId(workingCopyIdSchema, options.focused));
+  const focusedProject = observable<WorkingCopyId | undefined>(
+    options.focused === undefined ? undefined : exampleId(workingCopyIdSchema, options.focused),
+  );
   const documentVisible = observable(options.visible ?? true);
   const revisions: Harness['revisions'] = [];
   const connectors: Harness['connectors'] = [];

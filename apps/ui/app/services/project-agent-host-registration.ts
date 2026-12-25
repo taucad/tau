@@ -1,3 +1,4 @@
+import type { AgentHostHoldId } from '@taucad/types/desktop-ids';
 import { desktopBridge } from '@taucad/files-ui/filesystem/desktop-bridge';
 import { desktopAgentHostId, originAgentHostId } from '@taucad/project-core/agent-host-id';
 import { registrationProbeChatId } from '@taucad/ui-core/lib/chat-observation-guard';
@@ -66,7 +67,7 @@ const probeAttach = async (client: AgentChannelClient): Promise<void> => {
  */
 export const registerProjectAgentHost = async (
   projectId: WorkingCopyId,
-  attachmentId: string,
+  attachmentId: AgentHostHoldId,
 ): Promise<ProjectAgentHostRegistration> => {
   const localHost = localAgentHostId();
   if (localHost === originAgentHostId) {

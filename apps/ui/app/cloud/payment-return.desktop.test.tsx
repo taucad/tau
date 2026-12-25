@@ -4,6 +4,7 @@
  * the browser, once, in the return's own copy; an end state forgets it; a stored id survives a reload and is announced
  * on the next launch.
  */
+import { paymentActionIdSchema } from '@taucad/billing/billing-ids';
 import { render, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router';
@@ -36,7 +37,7 @@ vi.mock('#cloud/cloud-financial-session.js', () => ({
 vi.mock('sonner', () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), warning: vi.fn(), dismiss: vi.fn() }) }));
 
 const fulfilled = {
-  actionId: 'action_1',
+  actionId: paymentActionIdSchema.parse('action_1'),
   purpose: 'manual_topup',
   state: 'fulfilled',
   redirectUrl: null,
@@ -65,7 +66,7 @@ afterEach(() => {
 describe('DesktopPaymentFollowUp (D14)', () => {
   it('announces a payment opened before a relaunch once, then forgets it at its end state', async () => {
     rememberPendingPaymentAction({
-      actionId: 'action_1',
+      actionId: paymentActionIdSchema.parse('action_1'),
       environment: 'development',
       ownerId: testUserId('user-a'),
       openedAt: Date.now(),
@@ -93,7 +94,7 @@ describe('DesktopPaymentFollowUp (D14)', () => {
 
   it("does not announce another owner's stored action", async () => {
     rememberPendingPaymentAction({
-      actionId: 'action_9',
+      actionId: paymentActionIdSchema.parse('action_9'),
       environment: 'development',
       ownerId: testUserId('user-b'),
       openedAt: Date.now(),

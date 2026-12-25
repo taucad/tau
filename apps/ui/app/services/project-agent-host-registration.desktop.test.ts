@@ -1,3 +1,4 @@
+import { agentHostHoldIdSchema } from '@taucad/types/desktop-ids';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { desktopAgentHostId } from '@taucad/project-core/agent-host-id';
 import { routeKeyFixture } from '#machines/route-key.fixture.js';
@@ -48,7 +49,7 @@ describe('desktop GeoSpec engine selection', () => {
 
   it.each([false, true])('should ignore the stale opt-in %s for registration and turn dialing', async (enabled) => {
     desktop.enabled = enabled;
-    const registration = await registerProjectAgentHost(projectWidget, 'window-1');
+    const registration = await registerProjectAgentHost(projectWidget, agentHostHoldIdSchema.parse('window-1'));
     await dialAgentHost(desktopAgentHostId, projectWidget);
 
     expect(desktop.open).toHaveBeenCalledTimes(2);
@@ -64,7 +65,7 @@ describe('desktop GeoSpec engine selection', () => {
   /* Project identity W8: main files the launcher's checkouts under the project id, so the hold names the row's project
    * id, never a minted copy's route key. */
   it('should retain and release the launcher under the project id a minted copy’s row holds', async () => {
-    const registration = await registerProjectAgentHost(wcWidget, 'window-1');
+    const registration = await registerProjectAgentHost(wcWidget, agentHostHoldIdSchema.parse('window-1'));
 
     expect(desktop.open).toHaveBeenCalledWith('desktop', wcWidget);
     expect(desktop.retain).toHaveBeenCalledExactlyOnceWith('/projects/widget', cloudWidget, 'window-1');

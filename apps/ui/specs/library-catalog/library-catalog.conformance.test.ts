@@ -77,7 +77,7 @@ import type {
   AccessQueryContext,
 } from '@taucad/project-library/machines/library-access.machine';
 import { migratedWorkingCopyId, projectIdSchema } from '@taucad/types';
-import { journaledOperationIdSchema } from '#types/journal-ids.js';
+import { journaledOperationIdSchema } from '@taucad/project-library/types/journal-ids';
 
 /** The route a cancelled delete names beside its project (project identity W2); the model's rows name no real id. */
 const cancelledProjectId = projectIdSchema.parse('proj_p00000000000000000000');

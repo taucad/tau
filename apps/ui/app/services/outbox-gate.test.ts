@@ -3,7 +3,7 @@ import type { QueuedChatMessage } from '@taucad/chat-ui/db/chat-message-queue-st
 import { isAfterRunUnseen, selectDepartingSend, selectOutboxGate, selectQueueStrip } from '#services/outbox-gate.js';
 import type { OutboxGateFacts, OutboxReadiness } from '#services/outbox-gate.js';
 import { testChatId, testCommandId, testRunId } from '#services/agent-ids.fixture.js';
-import { startCommandIdOf } from '@taucad/agent-host/wire';
+import { storedRunIdSchema, startCommandIdOf } from '@taucad/agent-host/wire';
 import type { RunId } from '@taucad/agent-host/wire';
 import { messageIdSchema } from '@taucad/project-core/chat-history-id';
 
@@ -134,12 +134,12 @@ describe('selectOutboxGate', () => {
     },
     {
       name: 'a send being taken back',
-      overrides: { withdrawing: 'a' },
+      overrides: { withdrawing: messageIdSchema.parse('a') },
       expected: { kind: 'hold', reason: 'withdrawing' },
     },
     {
       name: 'a send being taken back while the log catches up',
-      overrides: { withdrawing: 'a', caughtUp: false, readiness: { ...ready, host: false } },
+      overrides: { withdrawing: messageIdSchema.parse('a'), caughtUp: false, readiness: { ...ready, host: false } },
       expected: { kind: 'hold', reason: 'withdrawing' },
     },
     {
@@ -226,18 +226,20 @@ describe('selectDepartingSend', () => {
 
   it('should never show a send being taken back, even while it is still being delivered', () => {
     const items = [entry('a')];
-    const gate = selectOutboxGate(facts({ items, caughtUp: false, withdrawing: 'a', readiness: undefined }));
+    const gate = selectOutboxGate(
+      facts({ items, caughtUp: false, withdrawing: messageIdSchema.parse('a'), readiness: undefined }),
+    );
     expect(selectDepartingSend(queue(items, 'a'), gate)).toBeUndefined();
   });
 });
 
 describe('selectQueueStrip', () => {
   it('should leave the departing send out and keep a prepared one as sending', () => {
-    expect(selectQueueStrip({ items: [entry('a'), entry('b')] }, 'a')).toEqual({
+    expect(selectQueueStrip({ items: [entry('a'), entry('b')] }, messageIdSchema.parse('a'))).toEqual({
       items: [entry('b')],
       sendingId: undefined,
     });
-    expect(selectQueueStrip({ items: [prepared('a'), entry('b')] }, 'a')).toEqual({
+    expect(selectQueueStrip({ items: [prepared('a'), entry('b')] }, messageIdSchema.parse('a'))).toEqual({
       items: [entry('b')],
       sendingId: 'a',
     });
@@ -249,11 +251,26 @@ describe('isAfterRunUnseen', () => {
 
   it.each([
     { record: {}, runs: [], observed: undefined, unseen: false },
-    { record: { afterRunId: 'r' }, runs: ['r'], observed: undefined, unseen: false },
-    { record: { afterRunId: 'r' }, runs: [], observed: undefined, unseen: true },
-    { record: { afterRunId: 'r', afterPlacement: 'host-a' }, runs: [], observed: 'host-b', unseen: false },
-    { record: { afterRunId: 'r', afterPlacement: 'host-a' }, runs: [], observed: 'host-a', unseen: true },
-    { record: { afterRunId: 'r', rebasedPlacement: 'host-b' }, runs: [], observed: 'host-b', unseen: false },
+    { record: { afterRunId: storedRunIdSchema.parse('r') }, runs: ['r'], observed: undefined, unseen: false },
+    { record: { afterRunId: storedRunIdSchema.parse('r') }, runs: [], observed: undefined, unseen: true },
+    {
+      record: { afterRunId: storedRunIdSchema.parse('r'), afterPlacement: 'host-a' },
+      runs: [],
+      observed: 'host-b',
+      unseen: false,
+    },
+    {
+      record: { afterRunId: storedRunIdSchema.parse('r'), afterPlacement: 'host-a' },
+      runs: [],
+      observed: 'host-a',
+      unseen: true,
+    },
+    {
+      record: { afterRunId: storedRunIdSchema.parse('r'), rebasedPlacement: 'host-b' },
+      runs: [],
+      observed: 'host-b',
+      unseen: false,
+    },
   ])('should hold behind an unseen handover: $unseen', ({ record, runs, observed, unseen }) => {
     expect(isAfterRunUnseen(record, ledger(runs), observed)).toBe(unseen);
   });

@@ -196,7 +196,7 @@ const objectStoreWorker = {
 
   /** Prepare stable replay data before any cross-store duplicate writes. */
   async prepareProjectDuplicate(options: {
-    sourceProjectId: string;
+    sourceProjectId: ProjectId;
     /** The duplicated copy's key, whose layout the duplicate starts from (project identity W5). */
     sourceWorkingCopyId: WorkingCopyId;
     targetProjectId: ProjectId;
@@ -308,7 +308,7 @@ const objectStoreWorker = {
   },
 
   async beginPermanentDeleteProject(
-    projectId: string,
+    projectId: ProjectId,
     storageConfig: PendingProjectStorage,
     options: Readonly<{ routeId: WorkingCopyId; copy?: boolean }>,
   ): Promise<OperationId> {

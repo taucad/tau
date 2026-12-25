@@ -20,6 +20,7 @@
  * visibility from `environment` and focus.
  */
 
+import { agentHostHoldIdSchema } from '@taucad/types/desktop-ids';
 import type { ChatId } from '@taucad/project-core/chat-id';
 import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import { randomUuid } from '@taucad/utils/id';
@@ -1170,7 +1171,10 @@ const agentHostRegistrations = new Map<string, Promise<ProjectAgentHostRegistrat
 
 /** The real browser probe or desktop launcher attachment owned by one session. */
 const agentHostRegion = createCallbackLogic<EventObject, ProjectSessionChildInput>(({ input, sendBack }) => {
-  const registration = registerProjectAgentHost(input.routeKey, `${sessionEpoch}:${input.routeKey}`);
+  const registration = registerProjectAgentHost(
+    input.routeKey,
+    agentHostHoldIdSchema.parse(`${sessionEpoch}:${input.routeKey}`),
+  );
   agentHostRegistrations.set(input.routeKey, registration);
   // async-iife: bootstrap -- `createCallbackLogic` is synchronous; the registration settles through `sendBack`.
   void (async () => {

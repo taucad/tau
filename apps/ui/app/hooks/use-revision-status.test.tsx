@@ -954,7 +954,7 @@ describe('the page client of the worker revision root', () => {
       async *revisionEvents() {
         yield {
           kind: 'event',
-          value: { type: 'chats.projected', projectId, chatIds: ['remote-chat'] },
+          value: { type: 'chats.projected', projectId: testProjectId('alpha'), chatIds: ['remote-chat'] },
         };
       },
       close: vi.fn(),
@@ -969,7 +969,7 @@ describe('the page client of the worker revision root', () => {
     expect(observed).toEqual([
       {
         type: 'event',
-        event: { type: 'chats.projected', projectId, chatIds: ['remote-chat'] },
+        event: { type: 'chats.projected', projectId: testProjectId('alpha'), chatIds: ['remote-chat'] },
       },
     ]);
     client.close();
@@ -981,7 +981,11 @@ describe('the page client of the worker revision root', () => {
       async *revisionEvents() {
         yield {
           kind: 'event',
-          value: { type: 'chats.projected', projectId, chatIds: ['chat/legacy', 'chat_remote'] },
+          value: {
+            type: 'chats.projected',
+            projectId: testProjectId('alpha'),
+            chatIds: ['chat/legacy', 'chat_remote'],
+          },
         };
       },
       close: vi.fn(),
@@ -995,7 +999,10 @@ describe('the page client of the worker revision root', () => {
 
     client.subscribeEvents((event) => replayed.push({ type: 'event', event }));
 
-    const parsed = { type: 'event', event: { type: 'chats.projected', projectId, chatIds: ['chat_remote'] } };
+    const parsed = {
+      type: 'event',
+      event: { type: 'chats.projected', projectId: testProjectId('alpha'), chatIds: ['chat_remote'] },
+    };
     expect(live).toEqual([parsed]);
     expect(replayed).toEqual([parsed]);
     client.close();
@@ -1005,7 +1012,7 @@ describe('the page client of the worker revision root', () => {
     const channel = revisionChannel({
       revision: vi.fn(async (): Promise<RevisionAnswer> => ({ result: null, status: { projectId, branch: 'main' } })),
       async *revisionEvents() {
-        yield { kind: 'event', value: { type: 'chats.projected', projectId, chatIds: [] } };
+        yield { kind: 'event', value: { type: 'chats.projected', projectId: testProjectId('alpha'), chatIds: [] } };
       },
       close: vi.fn(),
     });
@@ -1014,7 +1021,9 @@ describe('the page client of the worker revision root', () => {
     await settle();
     const before: WorkerRevisionResponse[] = [];
     client.subscribeEvents((event) => before.push({ type: 'event', event }));
-    expect(before).toEqual([{ type: 'event', event: { type: 'chats.projected', projectId, chatIds: [] } }]);
+    expect(before).toEqual([
+      { type: 'event', event: { type: 'chats.projected', projectId: testProjectId('alpha'), chatIds: [] } },
+    ]);
 
     client.close();
     const observed: WorkerRevisionResponse[] = [];
@@ -1123,7 +1132,7 @@ describe('the page client of the worker revision root', () => {
     revisionClient.open();
     ports[0]?.postMessage({
       type: 'event',
-      event: { type: 'chats.projected', projectId, chatIds: [testChatId('remote-chat')] },
+      event: { type: 'chats.projected', projectId: testProjectId('alpha'), chatIds: [testChatId('remote-chat')] },
     } satisfies WorkerRevisionResponse);
 
     const observed: WorkerRevisionResponse[] = [];
@@ -1132,7 +1141,7 @@ describe('the page client of the worker revision root', () => {
     expect(observed).toEqual([
       {
         type: 'event',
-        event: { type: 'chats.projected', projectId, chatIds: ['remote-chat'] },
+        event: { type: 'chats.projected', projectId: testProjectId('alpha'), chatIds: ['remote-chat'] },
       },
     ]);
     unsubscribe();
@@ -1146,13 +1155,15 @@ describe('the page client of the worker revision root', () => {
     revisionClient.open();
     ports[0]?.postMessage({
       type: 'event',
-      event: { type: 'chats.projected', projectId, chatIds: [] },
+      event: { type: 'chats.projected', projectId: testProjectId('alpha'), chatIds: [] },
     } satisfies WorkerRevisionResponse);
 
     const observed: WorkerRevisionResponse[] = [];
     const unsubscribe = revisionClient.subscribeEvents((event) => observed.push({ type: 'event', event }));
 
-    expect(observed).toEqual([{ type: 'event', event: { type: 'chats.projected', projectId, chatIds: [] } }]);
+    expect(observed).toEqual([
+      { type: 'event', event: { type: 'chats.projected', projectId: testProjectId('alpha'), chatIds: [] } },
+    ]);
     unsubscribe();
     revisionClient.close();
   });
@@ -1183,7 +1194,7 @@ describe('the page client of the worker revision root', () => {
     revisionClient.open();
     ports[0]?.postMessage({
       type: 'event',
-      event: { type: 'chats.projected', projectId, chatIds: [testChatId('closed-chat')] },
+      event: { type: 'chats.projected', projectId: testProjectId('alpha'), chatIds: [testChatId('closed-chat')] },
     } satisfies WorkerRevisionResponse);
 
     revisionClient.close();
@@ -1201,7 +1212,7 @@ describe('the page client of the worker revision root', () => {
     revisionClient.open();
     ports[0]?.postMessage({
       type: 'event',
-      event: { type: 'chats.projected', projectId, chatIds: [testChatId('quiesced-chat')] },
+      event: { type: 'chats.projected', projectId: testProjectId('alpha'), chatIds: [testChatId('quiesced-chat')] },
     } satisfies WorkerRevisionResponse);
 
     await revisionClient.quiesce();
@@ -1397,11 +1408,11 @@ describe('the page client of the worker revision root', () => {
 
     ports[0]?.postMessage({
       type: 'event',
-      event: { type: 'chats.projected', projectId, chatIds: [testChatId('retired-chat')] },
+      event: { type: 'chats.projected', projectId: testProjectId('alpha'), chatIds: [testChatId('retired-chat')] },
     } satisfies WorkerRevisionResponse);
     ports[1]?.postMessage({
       type: 'event',
-      event: { type: 'chats.projected', projectId, chatIds: [testChatId('current-chat')] },
+      event: { type: 'chats.projected', projectId: testProjectId('alpha'), chatIds: [testChatId('current-chat')] },
     } satisfies WorkerRevisionResponse);
     const observed: WorkerRevisionResponse[] = [];
     revisionClient.subscribeEvents((event) => observed.push({ type: 'event', event }));

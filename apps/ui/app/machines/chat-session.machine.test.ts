@@ -32,6 +32,7 @@ import { exampleId } from '@taucad/ids/testing';
 import type { StoredRunId } from '@taucad/agent-host/wire';
 import { routeKeyFixture } from '#machines/route-key.fixture.js';
 import { storedRunIdSchema } from '@taucad/agent-host/wire';
+import { messageIdSchema } from '@taucad/project-core/chat-history-id';
 
 const run2 = exampleId(storedRunIdSchema, 'run-2');
 
@@ -397,13 +398,13 @@ describe('chatSessionMachine run ownership', () => {
     actor.on('startTurnRequest', (event) => dispatched.push(event));
     const message: MyUIMessage = { id: 'msg-q', role: 'user', parts: [{ type: 'text', text: 'hi' }] };
 
-    actor.send(request({ kind: 'send', message, queueId: 'msg-q' }));
+    actor.send(request({ kind: 'send', message, queueId: messageIdSchema.parse('msg-q') }));
     expect(runState(actor)).toBe('admitting');
     /* Another send's Stop leaves this admission alone. */
-    actor.send({ type: 'withdrawTurn', queueId: 'other' });
+    actor.send({ type: 'withdrawTurn', queueId: messageIdSchema.parse('other') });
     expect(runState(actor)).toBe('admitting');
 
-    actor.send({ type: 'withdrawTurn', queueId: 'msg-q' });
+    actor.send({ type: 'withdrawTurn', queueId: messageIdSchema.parse('msg-q') });
     expect(runState(actor)).toBe('idle');
     expect(selectChatTurn(actor.getSnapshot())).toBeUndefined();
     expect(selectChatGesture(actor.getSnapshot())).toBeUndefined();
@@ -445,14 +446,14 @@ describe('chatSessionMachine run ownership', () => {
     const message: MyUIMessage = { id: 'msg-q', role: 'user', parts: [] };
     const queued: ChatTurn = {
       ...turnOf(exampleId(storedRunIdSchema, 'run-q'), 'msg-q'),
-      request: { kind: 'send', message, queueId: 'msg-q' },
+      request: { kind: 'send', message, queueId: messageIdSchema.parse('msg-q') },
     };
     const actor = await dispatchedActor(turnActors({ admit: async () => queued }));
 
-    actor.send({ type: 'withdrawTurn', queueId: 'other' });
+    actor.send({ type: 'withdrawTurn', queueId: messageIdSchema.parse('other') });
     expect(runState(actor)).toBe('dispatched');
     actor.send(request(edit, 'live'));
-    actor.send({ type: 'withdrawTurn', queueId: 'msg-q' });
+    actor.send({ type: 'withdrawTurn', queueId: messageIdSchema.parse('msg-q') });
     expect(runState(actor)).toBe('holding.log.unread');
     expect(selectChatGesture(actor.getSnapshot())).toEqual(edit);
     actor.stop();
@@ -578,7 +579,7 @@ describe('chatSessionMachine — the machine contract (PV-S5, MC-R17)', () => {
       (log) => ({ type: 'requestTurn', gesture: { kind: 'continue' }, log }) as const,
     ),
     { type: 'turnAdmitted', turn },
-    { type: 'withdrawTurn', queueId: 'q' },
+    { type: 'withdrawTurn', queueId: messageIdSchema.parse('q') },
     { type: 'withdrawTurn' },
     { type: 'turnReleased', cause: 'ended', runId: testRunId('r'), attempt: 1 },
     { type: 'turnReleased', cause: 'refused', commandId: undefined },

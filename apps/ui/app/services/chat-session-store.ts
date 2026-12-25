@@ -203,6 +203,7 @@ import { ChatRatings } from '#services/chat-rating.js';
 import { withChatRatingLock } from '@taucad/chat-ui/db/chat-rating-store';
 import type { CreditOperationId } from '@taucad/project-core/credit-operation-id';
 import type { WorkingCopyId } from '@taucad/project-core/project-id';
+import type { MessageId } from '@taucad/project-core/chat-history-id';
 import type { ModelAttemptId } from '@taucad/project-core/model-attempt-id';
 import { routeIdOrUndefined } from '@taucad/project-library/types/project-library.types';
 
@@ -839,7 +840,7 @@ type InternalSession = ChatSession & {
    * *departing* (the cue reads it as starting, and it cannot be edited) only until the log has its request (`logged`),
    * and a Stop aims at its run until that run ends.
    */
-  handedOff: Readonly<{ message: MyUIMessage; runId: StoredRunId; logged?: true }> | undefined;
+  handedOff: Readonly<{ queueId: MessageId; message: MyUIMessage; runId: StoredRunId; logged?: true }> | undefined;
   dispatchTask: Promise<void> | undefined;
   /** The chat's machine as the root this store started; `stateActorRef` is the same actor. */
   readonly chatRoot: Actor<typeof chatSessionMachine>;
@@ -3173,7 +3174,7 @@ export class ChatSessionStore {
     const key = this.#keyOf(chatId);
     const session = this.#sessions.get(key);
     const handedOff = session?.handedOff;
-    return session?.departing?.id ?? (handedOff?.logged === true ? undefined : handedOff?.message.id);
+    return session?.departing?.id ?? (handedOff?.logged === true ? undefined : handedOff?.queueId);
   }
   /**
    * The id of the send the queue strip leaves out: the departing send ({@link ChatSessionStore.departingSendOf}), or a
@@ -4994,7 +4995,7 @@ export class ChatSessionStore {
     if (session.departing?.id !== queueId) {
       return;
     }
-    session.handedOff = { message, runId };
+    session.handedOff = { queueId, message, runId };
     const projection = this.#projectionContext(session.key);
     if (projection !== undefined) {
       this.#settleHandedOff(session, projection);

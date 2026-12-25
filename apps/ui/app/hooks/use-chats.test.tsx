@@ -9,12 +9,13 @@ import { useChatSessionStore } from '#hooks/chat-session-store-provider.js';
 import { useChats, useProjectChatUsage } from '#hooks/use-chats.js';
 import { useProjectManager } from '#hooks/use-project-manager.js';
 import type { ChatSessionStore } from '#services/chat-session-store.js';
-import { projectIdSchema, workingCopyIdSchema } from '@taucad/project-core/project-id';
+import { migratedWorkingCopyId, projectIdSchema, workingCopyIdSchema } from '@taucad/project-core/project-id';
 import { generatePrefixedId } from '@taucad/utils/id';
 import { idPrefix } from '@taucad/types/constants';
 import { creditOperationIdSchema } from '@taucad/project-core/credit-operation-id';
 import { exampleId } from '@taucad/ids/testing';
 import { routeKeyFixture } from '#machines/route-key.fixture.js';
+import { chatIdSchema } from '@taucad/project-core/chat-id';
 
 const project = routeKeyFixture('project');
 
@@ -24,7 +25,7 @@ const healthyCopy = {
   projectId: projectIdSchema.parse('proj_healthy00000000000000'),
 };
 /* A project route's key: still its project id's migrated key until W5 keys routes by working copy. */
-const routeKey = 'proj_project00000000000000';
+const routeKey = migratedWorkingCopyId(projectIdSchema.parse('proj_project00000000000000'));
 
 vi.mock('#hooks/chat-session-store-provider.js', () => ({ useChatSessionStore: vi.fn() }));
 vi.mock('#hooks/use-project-manager.js', () => ({ useProjectManager: vi.fn() }));
@@ -72,7 +73,7 @@ it('stops a live writer before purging and invalidates collection and row caches
     <QueryClientProvider client={client}>{children}</QueryClientProvider>
   );
   const { result } = renderHook(() => useChats(routeKey, { enabled: false }), { wrapper });
-  const purge = result.current.purgeChat('chat');
+  const purge = result.current.purgeChat(chatIdSchema.parse('chat'));
   expect(store.removeChat).toHaveBeenCalledWith(routeKey, 'chat');
   expect(manager.purgeChat).not.toHaveBeenCalled();
   stopped.resolve();
@@ -104,7 +105,7 @@ it.each(['stop', 'purge'])('propagates %s failure without invalidating caches', 
     <QueryClientProvider client={client}>{children}</QueryClientProvider>
   );
   const { result } = renderHook(() => useChats(routeKey, { enabled: false }), { wrapper });
-  await expect(result.current.purgeChat('chat')).rejects.toThrow(`${failure} failed`);
+  await expect(result.current.purgeChat(chatIdSchema.parse('chat'))).rejects.toThrow(`${failure} failed`);
   if (failure === 'stop') {
     expect(manager.purgeChat).not.toHaveBeenCalled();
   }
@@ -128,7 +129,7 @@ it.each(['deleteChat', 'softDeleteChat', 'purgeChat'] as const)(
       <QueryClientProvider client={client}>{children}</QueryClientProvider>
     );
     const { result } = renderHook(() => useChats(routeKey, { enabled: false }), { wrapper });
-    await result.current[verb]('chat+legacy');
+    await result.current[verb](chatIdSchema.parse('chat+legacy'));
     expect(manager[verb]).toHaveBeenCalledExactlyOnceWith(routeKey, 'chat+legacy');
     expect(store.removeChat).not.toHaveBeenCalled();
   },

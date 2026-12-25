@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-import { workingCopyIdSchema } from '@taucad/project-core/project-id';
+import { exampleId } from '@taucad/ids/testing';
+import { projectIdSchema, workingCopyIdSchema } from '@taucad/project-core/project-id';
 import { act, render, renderHook } from '@testing-library/react';
 import { mock } from 'vitest-mock-extended';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -57,7 +58,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   bridge = mock<DesktopBridge>({ directories });
   config = {
-    projectId: projOne,
+    projectId: exampleId(projectIdSchema, 'one'),
     backend: 'node',
     path: '/picked',
     providerBasePath: 'One',
@@ -72,7 +73,7 @@ describe('revealProjectPathInFileManager', () => {
 
   it('should reveal the project folder itself for the root path and resolve Home projects', async () => {
     config = {
-      projectId: projOne,
+      projectId: exampleId(projectIdSchema, 'one'),
       backend: 'node',
       providerBasePath: 'projects/One',
     };
@@ -83,7 +84,7 @@ describe('revealProjectPathInFileManager', () => {
   it('should refuse browser-stored projects, escaping paths and hosts without a file manager', async () => {
     await expect(revealProjectPathInFileManager(projOne, '../outside')).rejects.toThrow();
     config = {
-      projectId: projOne,
+      projectId: exampleId(projectIdSchema, 'one'),
       backend: 'indexeddb',
       providerBasePath: 'one',
     };

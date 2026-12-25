@@ -92,6 +92,7 @@ import {
   versionRecordKeys,
   whenActivated,
 } from '#offline/service-worker-store.js';
+import { readListedWants, wantsOfAge } from '#offline/service-worker-wants.js';
 import {
   readBootTierStored,
   readFillRecord,
@@ -760,6 +761,20 @@ const shellsStored = (): boolean =>
   completeDocuments(classes, cacheKeyFor, precached).size === Object.keys(classes).length;
 
 /** The fill (offline PWA blueprint revision 6, OW3): one batch per page request, in the active worker only. */
+// KA5a: the pack files a page loaded that the HTTP cache did not keep, fetched at the head of a batch. The
+// version-state answer reads them too, so it judges the batch the fill would run (review D1).
+const fillWants = kernelPacksOnWeb
+  ? createFillWants({
+      caches: scope.caches,
+      locks: scope.navigator.locks,
+      origin: scope.location.origin,
+      packFiles,
+      gate: async (write) => caching.write(write),
+      collect: collectAfterFirstUse,
+      onStored: loadKernelPackRoutes,
+    })
+  : undefined;
+
 const requestFill = createFill({
   entries: catalogue,
   isStored: (cacheKey) => precached.has(cacheKey),
@@ -839,19 +854,7 @@ const requestFill = createFill({
   report: reportOffline,
   witness,
   // KA5a: the pack files a page loaded that the HTTP cache did not keep, fetched at the head of a batch.
-  ...(kernelPacksOnWeb
-    ? {
-        wants: createFillWants({
-          caches: scope.caches,
-          locks: scope.navigator.locks,
-          origin: scope.location.origin,
-          packFiles,
-          gate: async (write) => caching.write(write),
-          collect: collectAfterFirstUse,
-          onStored: loadKernelPackRoutes,
-        }),
-      }
-    : {}),
+  ...(fillWants === undefined ? {} : { wants: fillWants }),
   readSettled: async () => {
     const versions = await openExisting(versionStateCacheName);
     return versions === undefined
@@ -1038,6 +1041,10 @@ scope.addEventListener('message', (event) => {
               isSkipped: (url) => fillTracker.isSkipped(url) || recordSkips.isSkipped(url),
               estimate: estimateStorage,
               soloCandidate: fillTracker.soloCandidate,
+              // KA5a: the wants of age the fill's next batch takes beside the catalogue part.
+              ...(fillWants === undefined
+                ? {}
+                : { wanted: async () => wantsOfAge(await readListedWants(fillWants), Date.now()).ofAge }),
             },
           });
           event.ports?.[0]?.postMessage(answer);

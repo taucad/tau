@@ -108,6 +108,80 @@ export const fitWantsBeside = <Entry extends Readonly<{ bytes: number }>>(
 };
 
 /**
+ * The wants of age as the fill's entries (keyed by URL, sized by this worker's pack list, in the `S4` group), and when
+ * each younger one comes of age.
+ *
+ * @param wants - The pending wants this worker's list names, with their listed sizes.
+ * @param now - The time, in epoch milliseconds.
+ * @returns The wants at least {@link wantMinimumAge} old, as entries, and the times the others come of age.
+ */
+export const wantsOfAge = (
+  wants: readonly ListedWant[],
+  now: number,
+): Readonly<{
+  ofAge: Array<Readonly<{ url: string; cacheKey: string; group: 'S4'; bytes: number }>>;
+  comesOfAge: number[];
+}> => ({
+  ofAge: wants
+    .filter((want) => now - want.at >= wantMinimumAge)
+    .map(
+      (want): Readonly<{ url: string; cacheKey: string; group: 'S4'; bytes: number }> => ({
+        url: want.url,
+        cacheKey: want.url,
+        group: 'S4',
+        bytes: want.bytes,
+      }),
+    ),
+  comesOfAge: wants.filter((want) => now - want.at < wantMinimumAge).map((want) => want.at + wantMinimumAge),
+});
+
+/**
+ * A batch's write with its wants written through the first-use write (KA5a); every other entry goes to `write`. A
+ * refused first-use write throws, so the batch counts it as a failed body, a network error as for any entry.
+ *
+ * @param write - The batch's gated write.
+ * @param wantKeys - The cache keys of the batch's wants.
+ * @param store - The first-use write, or `undefined` when the fill has no wants.
+ * @returns The batch's write.
+ */
+export const writeThroughWants = <Written extends string>(
+  write: (cacheKey: string, response: Response) => Promise<Written>,
+  wantKeys: ReadonlySet<string>,
+  store: FillWants['store'] | undefined,
+): ((cacheKey: string, response: Response) => Promise<Written | 'stored' | 'mismatch'>) => {
+  return async (cacheKey, response) => {
+    if (!wantKeys.has(cacheKey) || store === undefined) {
+      return write(cacheKey, response);
+    }
+    const written = await store(cacheKey, await response.arrayBuffer());
+    if (written === 'refused') {
+      throw new Error('The pack store refused the write');
+    }
+    return written;
+  };
+};
+
+/**
+ * The pending wants this worker's list names, with their listed sizes, read without ending any: the version-state
+ * answer judges the fill's next batch with them (KA5a, review D1), and only the fill deletes a want its list lacks.
+ *
+ * @param wants - The pack store's wants.
+ * @returns The listed pending wants, or none when they cannot be read.
+ */
+export const readListedWants = async (wants: FillWants): Promise<ListedWant[]> => {
+  let pending: readonly FillWant[];
+  try {
+    pending = await wants.read();
+  } catch {
+    return [];
+  }
+  return pending.flatMap((want) => {
+    const bytes = wants.listedBytes(want.url);
+    return bytes === undefined ? [] : [{ url: want.url, at: want.at, bytes }];
+  });
+};
+
+/**
  * One worker start's reading and ending of the wants.
  *
  * @param input - The pack store's wants, the wants' own tracker and the report write.

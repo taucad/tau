@@ -1,19 +1,7 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-25T02:00:08.077Z",
+  "updatedAt": "2026-12-25T02:01:42.810Z",
   "ingested": [
-    {
-      "run": 48682327531,
-      "attempt": 1,
-      "event": "workflow_run",
-      "sha": "6ce15527cba927892b6cda249ef01cac27161979",
-      "at": "2026-12-11T02:00:27Z",
-      "conclusion": "success",
-      "artifacts": 4,
-      "counted": 334,
-      "replayed": 0,
-      "rejected": 0
-    },
     {
       "run": 48683694627,
       "attempt": 1,
@@ -16845,6 +16833,19 @@
       "sha": "ac6a7cc048f460c12e70fe248cfe0976415d040d",
       "at": "2026-12-25T01:59:50Z",
       "conclusion": "success",
+      "artifacts": 0,
+      "counted": 0,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
+      "run": 51705539913,
+      "attempt": 1,
+      "event": "push",
+      "lineage": "push:main",
+      "sha": "80858106ce012e6501c882a08a4de3800378984b",
+      "at": "2026-12-25T02:00:15Z",
+      "conclusion": "cancelled",
       "artifacts": 0,
       "counted": 0,
       "replayed": 0,
@@ -139134,7 +139135,6 @@
     }
   },
   "shadowTimedRuns": [
-    49691765564,
     49692641429,
     49695117825,
     49697722735,
@@ -139533,9 +139533,19 @@
     51702000503,
     51702125377,
     51703686652,
-    51705091407
+    51705091407,
+    51705539913
   ],
   "quarantineTracks": {
+    "apps/cli-e2e/quarantine.json [\"src/commands/mcp.integration.test.ts > tau mcp with one thread per project > should stop every thread within the shutdown grace, even one running a model that never returns\",null,null,null] #346 2026-12-25": {
+      "path": "apps/cli-e2e/quarantine.json",
+      "id": "cli-e2e › src/commands/mcp.integration.test.ts > tau mcp with one thread per project > should stop every thread within the shutdown grace, even one running a model that never returns",
+      "since": "2026-12-25T02:01:42.810Z",
+      "executions": 0,
+      "failures": 0,
+      "streak": 0,
+      "streakRuns": []
+    },
     "apps/ui-e2e/quarantine.json [\"src/daemon-agent-host.spec.ts > the served folder as the project (served-folder TS-3 to TS-5) > reattaches the read by itself after the daemon restarts, with no reload and the transcript kept\",null,null,null] #351 2026-12-23": {
       "path": "apps/ui-e2e/quarantine.json",
       "id": "ui-e2e › src/daemon-agent-host.spec.ts > the served folder as the project (served-folder TS-3 to TS-5) > reattaches the read by itself after the daemon restarts, with no reload and the transcript kept",

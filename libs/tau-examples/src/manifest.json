@@ -1344,6 +1344,19 @@
   },
   {
     "kind": "model",
+    "geometry": "2d",
+    "kernel": "replicad",
+    "name": "rev0-logo",
+    "mainFile": "main.ts",
+    "files": [
+      "README.md",
+      "generate-logo.ts",
+      "main.ts",
+      "rev0.svg"
+    ]
+  },
+  {
+    "kind": "model",
     "geometry": "3d",
     "kernel": "replicad",
     "name": "simple-tray",

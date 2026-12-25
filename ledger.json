@@ -1,20 +1,7 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-25T03:11:00.627Z",
+  "updatedAt": "2026-12-25T03:14:07.496Z",
   "ingested": [
-    {
-      "run": 48701440808,
-      "attempt": 1,
-      "event": "merge_group",
-      "lineage": "pr-3626",
-      "sha": "f57a5c1d04b04d1fa11d267405366bf6766f6c1c",
-      "at": "2026-12-11T03:12:13Z",
-      "conclusion": "success",
-      "artifacts": 29,
-      "counted": 21967,
-      "replayed": 0,
-      "rejected": 0
-    },
     {
       "run": 48701719336,
       "attempt": 1,
@@ -16762,6 +16749,18 @@
       "rejected": 0
     },
     {
+      "run": 51712669740,
+      "attempt": 1,
+      "event": "workflow_run",
+      "sha": "14426970f662d126317e8a90f63e7da5acc1fef4",
+      "at": "2026-12-25T03:13:50Z",
+      "conclusion": "cancelled",
+      "artifacts": 0,
+      "counted": 0,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
       "run": 51714437520,
       "attempt": 1,
       "event": "push",
@@ -16771,6 +16770,19 @@
       "conclusion": "cancelled",
       "artifacts": 0,
       "counted": 0,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
+      "run": 51714437558,
+      "attempt": 1,
+      "event": "push",
+      "lineage": "push:main",
+      "sha": "fdb248da7796cd6d303905e932e76db27caf2f7e",
+      "at": "2026-12-25T03:13:47Z",
+      "conclusion": "success",
+      "artifacts": 1,
+      "counted": 1,
       "replayed": 0,
       "rejected": 0
     }
@@ -17119,14 +17131,14 @@
       }
     },
     "apps-runtime-e2e:vitest": {
-      "executions": 854,
-      "tests": 854,
+      "executions": 855,
+      "tests": 855,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:40:19Z",
-      "lastSeen": "2026-12-25T02:53:11Z",
+      "lastSeen": "2026-12-25T03:13:47Z",
       "targets": {
-        "vitest linux-x64 project=suites": 821
+        "vitest linux-x64 project=suites": 822
       }
     },
     "archive-core:test": {
@@ -59087,19 +59099,6 @@
         }
       ],
       "openFailures": [
-        {
-          "run": 48701440808,
-          "attempt": 1,
-          "at": "2026-12-11T03:12:13Z",
-          "hash": "8386534124168314113",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "f57a5c1d04b04d1fa11d267405366bf6766f6c1c",
-          "lineage": "pr-3626",
-          "base": "d8577fb5b2a5c7899751e56cee8c02edf6f31a98",
-          "execution": 187,
-          "variantExecution": 187,
-          "error": "AssertionError: expected 1 to be 2 // Object.is equality"
-        },
         {
           "run": 49944564913,
           "attempt": 1,

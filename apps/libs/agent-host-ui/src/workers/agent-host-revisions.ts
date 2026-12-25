@@ -10,7 +10,7 @@ import type {
   WorkerRevisionResult,
 } from '@taucad/revisions-ui/types/revision-worker-protocol';
 import { revisionIdSchema } from '@taucad/project-core/revision-id';
-import type { RevisionId } from '@taucad/project-core/revision-id';
+import { requestedRevisionId } from '@taucad/revisions-ui/lib/requested-revision-id';
 
 type RevisionStatus = Extract<WorkerRevisionResponse, { type: 'status' }>['status'];
 
@@ -23,17 +23,6 @@ export type PortRevisionsClient = RpcRevisionsClient &
     largeObjects: () => LargeObjectsFacet | undefined;
     close: () => void;
   }>;
-
-/** The revision a tool call names, refused as the revision root would refuse it. */
-const requestedRevision = (value: string): RevisionId => {
-  const parsed = revisionIdSchema.safeParse(value);
-  if (!parsed.success) {
-    throw Object.assign(new Error('Revision request revisionId is not a revision id.'), {
-      code: 'INVALID_REVISION_REQUEST',
-    });
-  }
-  return parsed.data;
-};
 
 /**
  * Serve `log`, `diff`, `describe` and `conflict` over a revision port.
@@ -114,7 +103,7 @@ export const createPortRevisionsClient = (port: MessagePort): PortRevisionsClien
     },
     diff: async (from, to) => {
       const { entries } = await ask(
-        { command: 'diff', revisionId: requestedRevision(to), ...(from === undefined ? {} : { from }) },
+        { command: 'diff', revisionId: requestedRevisionId(to, 'revisionId'), ...(from === undefined ? {} : { from }) },
         'diff',
       );
       return entries;
@@ -144,7 +133,10 @@ export const createPortRevisionsClient = (port: MessagePort): PortRevisionsClien
       if (id === undefined) {
         return undefined;
       }
-      const result = await ask({ command: 'readConflict', revisionId: requestedRevision(id) }, 'conflict');
+      const result = await ask(
+        { command: 'readConflict', revisionId: requestedRevisionId(id, 'revisionId') },
+        'conflict',
+      );
       return result.conflict;
     },
     close: () => {

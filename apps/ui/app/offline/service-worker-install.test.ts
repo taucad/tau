@@ -113,6 +113,8 @@ type WorkerOptions = Readonly<{
   fetch?: (request: Request) => Promise<Response>;
   /** The IndexedDB the caching stop reads; a new one by default. */
   idbFactory?: IDBFactory;
+  /** A lazy file's size in bytes, by path; ten by default. */
+  bytes?: Readonly<Record<string, number>>;
 }>;
 
 /** Load the real worker over the doubles; answers its listeners by type. */
@@ -126,7 +128,7 @@ const loadWorker = async (caches: ReturnType<typeof createCacheStorage>['storage
   vi.stubGlobal('__TAU_CATALOGUE', [
     ['/index.html', 'boot', 10],
     ['/assets/boot-abc123.js', 'boot', 10],
-    ...lazy.map((url) => [url, 'S1', 10]),
+    ...lazy.map((url) => [url, 'S1', options.bytes?.[url] ?? 10]),
   ]);
   if (options.estimate !== undefined || options.saveData === true) {
     vi.stubGlobal('navigator', {
@@ -532,6 +534,116 @@ describe('the rebuild on the real worker (OW8, FL7)', () => {
     expect(answer).toMatchObject({ type: fillMessageType });
   });
 
+  /** The fill record of build 2, as the version records hold it now. */
+  const fillRecordOf = async (doubles: ReturnType<typeof createCacheStorage>) =>
+    readFillRecord(await doubles.storage.open(versionStateCacheName), origin, 2);
+
+  it('should keep the quota stop the fill records while a slow top-up is under way', async () => {
+    const doubles = await installedWithoutBootChunk();
+    let releaseTopUp: (response: Response) => void = () => undefined;
+    let bootRequests = 0;
+    const network = recordingFetch(async (url) => {
+      if (url === bootChunk) {
+        bootRequests += 1;
+        if (bootRequests === 1) {
+          // The top-up's fetch: answered only once the fill has recorded its quota stop.
+          return new Promise<Response>((resolve) => {
+            releaseTopUp = resolve;
+          });
+        }
+      }
+      return new Response('file');
+    });
+    // The precache refuses the lazy chunk for the quota: the fill's batch records a quota stop.
+    const full = {
+      ...doubles.storage,
+      open: async (name: string) => {
+        const cache = await doubles.storage.open(name);
+        return name.startsWith('tau-precache-')
+          ? {
+              ...cache,
+              put: async (key: RequestInfo | URL, response: Response) => {
+                if (String(key instanceof Request ? key.url : key).endsWith(lazyChunk)) {
+                  throw new DOMException('full', 'QuotaExceededError');
+                }
+                await cache.put(key, response);
+              },
+            }
+          : cache;
+      },
+    };
+    const started = await loadWorker(full, { lazy: [lazyChunk], state: 'activated', fetch: network.fetch });
+    await started.requestFill();
+    await expect(fillRecordOf(doubles)).resolves.toHaveProperty('quota');
+
+    releaseTopUp(new Response('file'));
+    await vi.waitFor(async () => {
+      await expect(fillRecordOf(doubles)).resolves.toHaveProperty('bootTopUp');
+    });
+    await expect(fillRecordOf(doubles)).resolves.toHaveProperty('quota');
+  });
+
+  it('should keep the top-up’s time when the fill records a failed body after it', async () => {
+    const doubles = await installedWithoutBootChunk();
+    let releaseTopUp: (response: Response) => void = () => undefined;
+    let releaseLazy: (response: Response) => void = () => undefined;
+    let bootRequests = 0;
+    const network = recordingFetch(async (url) => {
+      if (url === bootChunk) {
+        bootRequests += 1;
+        if (bootRequests === 1) {
+          return new Promise<Response>((resolve) => {
+            releaseTopUp = resolve;
+          });
+        }
+      }
+      if (url.endsWith(lazyChunk)) {
+        return new Promise<Response>((resolve) => {
+          releaseLazy = resolve;
+        });
+      }
+      return new Response('file');
+    });
+    // A put reads the body, as Cache Storage does: a body that fails after its 200 fails the write.
+    const reading = {
+      ...doubles.storage,
+      open: async (name: string) => {
+        const cache = await doubles.storage.open(name);
+        return {
+          ...cache,
+          put: async (key: RequestInfo | URL, response: Response) => {
+            await cache.put(key, new Response(await response.arrayBuffer(), response));
+          },
+        };
+      },
+    };
+    const started = await loadWorker(reading, { lazy: [lazyChunk], state: 'activated', fetch: network.fetch });
+    const answered = started.requestFill();
+    // The fill has read the record and fetches the lazy chunk; the top-up records its time meanwhile.
+    await vi.waitFor(() => {
+      expect(network.fetched.filter((url) => url.endsWith(lazyChunk))).toHaveLength(1);
+    });
+    releaseTopUp(new Response('file'));
+    await vi.waitFor(async () => {
+      await expect(fillRecordOf(doubles)).resolves.toHaveProperty('bootTopUp');
+    });
+    // The lazy chunk's body fails after its 200: the fill records the failed body.
+    releaseLazy(
+      new Response(
+        new ReadableStream({
+          start: (controller) => {
+            controller.error(new TypeError('connection cut'));
+          },
+        }),
+      ),
+    );
+    await answered;
+    await expect(fillRecordOf(doubles)).resolves.toMatchObject({
+      bodyFailures: [{ url: lazyChunk, count: 1 }],
+      bootTopUp: expect.any(Number),
+    });
+  });
+
   it('should fetch nothing for the top-up while an update waits', async () => {
     const doubles = await installedWithoutBootChunk();
     const network = recordingFetch();
@@ -601,6 +713,45 @@ describe('the diff batch and the quota stop on the real worker (OW8)', () => {
       lazy: ['/assets/lazy-def456.js'],
       state: 'activated',
       estimate: async () => ({ quota: 100 * headroomMinimumBytes, usage: 1000 }),
+    });
+    const answer = await new Promise<Record<string, unknown>>((resolve) => {
+      // async-iife: bootstrap -- the worker answers on the port.
+      void worker.dispatch('message', {
+        data: { type: versionStateMessageType },
+        ports: [
+          {
+            postMessage: (value: Record<string, unknown>) => {
+              resolve(value);
+            },
+          },
+        ],
+      });
+    });
+    expect(answer).toMatchObject({ whole: false });
+    expect(answer).not.toHaveProperty('cause');
+  });
+
+  it('should name no cause when the freed bytes fit the next batch but not a slow entry the fill skips', async () => {
+    const doubles = createCacheStorage({});
+    const versions = await doubles.storage.open(versionStateCacheName);
+    const hour = 60 * 60 * 1000;
+    const big = '/assets/lazy-big999.js';
+    const small = '/assets/lazy-def456.js';
+    // Stopped an hour ago at a usage of 1 MB; 35 bytes are freed since. The big entry, first in fill order, is `slow`
+    // and skipped for a day: the fill's next batch is the boot tier and the small entry, 30 bytes.
+    await versions.put(
+      `${origin}/__tau/fill/2`,
+      Response.json({
+        quota: { usage: 1_000_000, at: Date.now() - hour },
+        slow: [{ url: big, at: Date.now() - hour }],
+        bodyFailures: [],
+      }),
+    );
+    const worker = await loadWorker(doubles.storage, {
+      lazy: [big, small],
+      bytes: { [big]: 1000 },
+      state: 'activated',
+      estimate: async () => ({ quota: 100 * headroomMinimumBytes, usage: 1_000_000 - 35 }),
     });
     const answer = await new Promise<Record<string, unknown>>((resolve) => {
       // async-iife: bootstrap -- the worker answers on the port.

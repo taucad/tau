@@ -5,7 +5,7 @@ import SwiftUI
 ///
 /// It is one view everywhere, so asking works the same on the project list, over the parameters and in the room. At
 /// rest it is one short row, which it can share with the screen's own buttons. A tap opens it to a card over the whole
-/// width, with the words on top and one row below them: add a picture, the model, the kernel, talk and send.
+/// width, with the words on top and one row below them: add pictures or pick the kernel, the model, talk and send.
 struct AgentBar: View {
     /// A button of the screen's own, on the same row while the bar is at rest.
     struct Action: Identifiable {
@@ -34,6 +34,9 @@ struct AgentBar: View {
     @State private var pictures: [Attachment] = []
     @State private var photos: [PhotosPickerItem] = []
     @State private var source: Source?
+    @State private var libraryHeight = AgentBar.libraryShort
+    /// Its height when the finger took hold of the handle.
+    @State private var libraryStart: CGFloat?
     @State private var chooser: Chooser?
     @FocusState private var isTyping: Bool
 
@@ -156,10 +159,13 @@ struct AgentBar: View {
     private var controls: some View {
         HStack(spacing: 0) {
             addButton
-            pill(app.models.name(of: app.models.inUse(app.content.pack)), label: "Model", opens: .model) { ModelChooser(done: closeChooser) }
+            pill(app.models.name(of: app.models.inUse(app.content.pack)), label: "Model", opens: .model)
+                .popover(isPresented: isShowing(.model)) { ModelChooser(done: closeChooser) }
                 .layoutPriority(2)
-            pill(app.kernel.title, symbol: app.kernel.symbol, label: "Kernel", opens: .kernel) { KernelChooser(done: closeChooser) }
-                .layoutPriority(1)
+            // Automatic goes without saying.
+            if app.kernel != .auto {
+                pill(app.kernel.title, symbol: app.kernel.symbol, label: "Kernel", opens: .kernel).layoutPriority(1)
+            }
             Spacer(minLength: 0)
             talk
             // With nothing written there is nothing to send, and its place offers to speak instead.
@@ -187,26 +193,32 @@ struct AgentBar: View {
                         keep(await Attachment.make(from: photo))
                     }
                 }
+                .disabled(room == 0)
             } else if CameraPicker.isAvailable, !app.isInRoom {
-                Button("Camera", systemImage: "camera") { source = .camera }
+                Button("Camera", systemImage: "camera") { source = .camera }.disabled(room == 0)
             }
             Button("Photos", systemImage: "photo") {
                 source = .photos
                 isTyping = false
             }
-            Button("Files", systemImage: "doc") { source = .files }
+            .disabled(room == 0)
+            Button("Files", systemImage: "doc") { source = .files }.disabled(room == 0)
+            Divider()
+            Button { chooser = .kernel } label: {
+                Text("Kernel")
+                Text(app.kernel.title)
+                Image(systemName: app.kernel.symbol)
+            }
         } label: {
             Chip(symbol: "plus")
         }
         .menuOrder(.fixed)
-        .disabled(room == 0)
-        .accessibilityLabel("Add a picture")
-        .accessibilityShowsLargeContentViewer { Label("Add a picture", systemImage: "plus") }
+        .popover(isPresented: isShowing(.kernel)) { KernelChooser(done: closeChooser) }
+        .accessibilityLabel("Add pictures and choose how it works")
+        .accessibilityShowsLargeContentViewer { Label("Add", systemImage: "plus") }
     }
 
-    private func pill<List: View>(
-        _ title: String, symbol: String? = nil, label: String, opens: Chooser, @ViewBuilder list: @escaping () -> List
-    ) -> some View {
+    private func pill(_ title: String, symbol: String? = nil, label: String, opens: Chooser) -> some View {
         Button { chooser = opens } label: {
             // Where a long name leaves no room, the symbol stands for the words.
             ViewThatFits(in: .horizontal) {
@@ -222,7 +234,6 @@ struct AgentBar: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .popover(isPresented: Binding(get: { chooser == opens }, set: { if !$0, chooser == opens { chooser = nil } }), content: list)
         .accessibilityLabel(label)
         .accessibilityValue(title)
         .accessibilityShowsLargeContentViewer { Text(title) }
@@ -294,24 +305,71 @@ struct AgentBar: View {
             .photosPickerStyle(.inline)
             .photosPickerDisabledCapabilities([.search, .collectionNavigation, .stagingArea, .selectionActions])
             .photosPickerAccessoryVisibility(.hidden, edges: .all)
-            .frame(height: 300)
+            .frame(height: libraryHeight)
             .clipShape(.rect(cornerRadius: Theme.cardRadius))
+            .overlay { RoundedRectangle(cornerRadius: Theme.cardRadius).strokeBorder(Theme.line).allowsHitTesting(false) }
+            .overlay(alignment: .top) { handle }
             .overlay(alignment: .topLeading) {
-                RoundButton("Close the photos", symbol: "xmark", action: closeLibrary).padding(8)
+                Button(action: closeLibrary) {
+                    Image(systemName: "xmark").font(.system(size: 17, weight: .medium)).foregroundStyle(Theme.onAccent)
+                        .frame(width: Theme.target, height: Theme.target)
+                        .background(Theme.accent, in: .circle)
+                }
+                .buttonStyle(.plain)
+                .padding(Theme.gap)
+                .accessibilityLabel("Close the photos")
             }
             .overlay(alignment: .bottomTrailing) {
                 if !photos.isEmpty {
                     Button(action: addPhotos) {
-                        Text(photos.count == 1 ? "Add 1 photo" : "Add \(photos.count) photos")
-                            .fontWeight(.semibold).foregroundStyle(Theme.onAccent)
-                            .padding(.horizontal, Theme.pad).frame(minHeight: Theme.target)
+                        Text(photos.count == 1 ? "Attach 1 item" : "Attach \(photos.count) items")
+                            .font(.body.weight(.medium)).foregroundStyle(Theme.onAccent)
+                            .monospacedDigit().contentTransition(.numericText())
+                            .padding(.horizontal, 24).frame(minHeight: 52)
                             .background(Theme.accent, in: .capsule)
                     }
                     .buttonStyle(.plain)
-                    .padding(Theme.gap)
+                    .padding(Theme.pad)
+                    .transition(.scale(scale: 0.8).combined(with: .opacity))
                 }
             }
+            .animation(Theme.quick, value: photos.count)
     }
+
+    // CUSTOM: only a sheet has the system's handle, and a sheet would cover the words.
+    private var handle: some View {
+        Capsule().fill(.white).frame(width: 52, height: 5)
+            .shadow(color: .black.opacity(0.35), radius: 2)
+            .padding(.top, 6)
+            .frame(width: 140, height: Theme.target, alignment: .top)
+            .contentShape(.rect)
+            .gesture(
+                // Measured on the screen, because the handle moves with the panel.
+                DragGesture(minimumDistance: 2, coordinateSpace: .global)
+                    .onChanged { drag in
+                        let start = libraryStart ?? libraryHeight
+                        libraryStart = start
+                        libraryHeight = min(max(start - drag.translation.height, 120), Self.libraryTall)
+                    }
+                    .onEnded { drag in
+                        let end = (libraryStart ?? libraryHeight) - drag.predictedEndTranslation.height
+                        libraryStart = nil
+                        withAnimation(Theme.quick) {
+                            if end < Self.libraryShort * 0.6 { closeLibrary() }
+                            libraryHeight = end > (Self.libraryShort + Self.libraryTall) / 2 ? Self.libraryTall : Self.libraryShort
+                        }
+                    }
+            )
+            .accessibilityElement()
+            .accessibilityLabel("Height of the photos")
+            .accessibilityValue(libraryHeight > Self.libraryShort ? "Tall" : "Short")
+            .accessibilityAdjustableAction { direction in
+                withAnimation(Theme.quick) { libraryHeight = direction == .increment ? Self.libraryTall : Self.libraryShort }
+            }
+    }
+
+    /// About the keyboard it stands in for, and most of a phone.
+    private static let (libraryShort, libraryTall): (CGFloat, CGFloat) = (320, 520)
 
     private func closeLibrary() {
         photos = []
@@ -360,6 +418,10 @@ struct AgentBar: View {
 
     private func isShowing(_ picker: Source) -> Binding<Bool> {
         Binding(get: { source == picker }, set: { if !$0, source == picker { source = nil } })
+    }
+
+    private func isShowing(_ list: Chooser) -> Binding<Bool> {
+        Binding(get: { chooser == list }, set: { if !$0, chooser == list { chooser = nil } })
     }
 
     private func openFiles(_ result: Result<[URL], any Error>) {

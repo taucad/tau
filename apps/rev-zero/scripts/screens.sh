@@ -144,7 +144,7 @@ xcrun simctl terminate "$device" "$bundle" || true
 xcrun simctl shutdown "$device"
 start iPad Pro
 prefix=ipad-
-for view in welcome projects model composer photos models reply-parameters parameters parts conversation settings assembly-parts room room-parameters; do shoot "$view" light || failed=1; done
+for view in welcome projects examples model composer photos models reply-parameters parameters parts conversation settings assembly-parts room room-parameters; do shoot "$view" light || failed=1; done
 xcrun simctl terminate "$device" "$bundle" || true
 cat "$out"/*.log | grep -E "^(demo|shared)" | sort -u || true
 if ls ~/Library/Logs/DiagnosticReports/RevZero*.ips > /dev/null 2>&1; then

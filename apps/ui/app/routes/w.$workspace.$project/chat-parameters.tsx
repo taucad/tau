@@ -190,6 +190,9 @@ const selectIsTablePreviewed = (unit: GeometryUnit): boolean => selectCadTablePr
 const selectIsPreviewUncommitted = (unit: GeometryUnit): boolean =>
   isUncommittedPreview(selectCadTablePreview(unit.getSnapshot()));
 
+/** Whether a unit has kernel answers to estimate from. */
+const selectHasAnchors = (unit: GeometryUnit): boolean => selectCadHasAnchors(unit.getSnapshot());
+
 /** How long the kernel's next sample waits for a pane that has not shown the last one's table. Milliseconds. */
 const anchorWaitLimit = 2000;
 
@@ -382,7 +385,7 @@ function useScrubDispatch(
         // A final that found its value already in the record writes nothing, so no build ends the preview.
         if (!committed || (unit !== undefined && selectIsPreviewUncommitted(unit))) {
           unit?.send({ type: 'restoreParameters' });
-        } else if (unit !== undefined && selectCadHasAnchors(unit.getSnapshot())) {
+        } else if (unit !== undefined && selectHasAnchors(unit)) {
           // Nor does one end an estimate then. A commit has ended the drag already, and this says nothing to it.
           unit.send({ type: 'estimateParameters', sample: undefined });
         }

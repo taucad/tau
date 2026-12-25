@@ -1076,7 +1076,7 @@ describe('the program lane of a table view', () => {
 
     const beside = await releasedWide();
     await beside.compared();
-    beside.actor.send({ type: 'setViewerEdges', viewerId: 'mesh', shown: true });
+    beside.actor.send({ type: 'setViewerEdges', viewerId: workbenchViewIdSchema.parse('mesh'), shown: true });
     expect(beside.awaits({ h: 33 })).toBe(false);
     beside.actor.stop();
   });

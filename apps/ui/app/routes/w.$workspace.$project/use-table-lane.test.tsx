@@ -9,7 +9,7 @@ import type { FaceTable, TracedArtifact } from '@taucad/brep-table-core';
 import { CadProvider } from '#hooks/use-cad.js';
 import type { cadMachine } from '#machines/cad.machine.js';
 import { emptyParameterLane, tableRequestKey } from '#machines/parameter-lane.js';
-import type { ParameterLane } from '#machines/parameter-lane.js';
+import type { ParameterLane, ShownTable } from '#machines/parameter-lane.js';
 import { useTableLane } from '#routes/w.$workspace.$project/use-table-lane.js';
 
 type Context = Readonly<{ parameterLane: ParameterLane }>;

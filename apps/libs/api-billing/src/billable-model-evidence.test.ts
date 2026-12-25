@@ -30,7 +30,7 @@ describe('createBillableModelEvidenceCollector', () => {
     );
     collector.accept(
       bytes(
-        `data: ${JSON.stringify({ type: 'response.completed', response: { id, status: 'completed', usage: { input_tokens: '10', output_tokens: '2' } } })}\n\n`,
+        `data: {"type":"response.completed","response":{"id":"${id}","status":"completed","usage":{"input_tokens":"10","output_tokens":"2"}}}\n\n`,
       ),
     );
 

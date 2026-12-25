@@ -72,6 +72,12 @@ jobs:
           xcodebuild -version
           rustc --version
           command -v xcodegen || brew install xcodegen
+      # The simulator has no camera, so its build leaves this file's code out.
+      - name: Check the camera for a phone
+        run: |
+          xcrun --sdk iphoneos swiftc -typecheck -swift-version 6 -default-isolation MainActor \
+            -enable-upcoming-feature InferIsolatedConformances -enable-upcoming-feature NonisolatedNonsendingByDefault \
+            -target arm64-apple-ios26.0 App/AR/RoomCamera.swift
       - name: Build the core
         run: scripts/build-core.sh simulator
       # Kept even when the app itself does not build yet.

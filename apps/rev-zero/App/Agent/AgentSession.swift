@@ -30,6 +30,9 @@ final class AgentSession {
     /// What to ask again with `alternative`.
     @ObservationIgnored private var unanswered: Request?
     @ObservationIgnored private var task: Task<Void, Never>?
+    /// Words that arrived and are not on the screen yet.
+    @ObservationIgnored private var arrived: [Character] = []
+    @ObservationIgnored private var writing: Task<Void, Never>?
     @ObservationIgnored private unowned let app: AppModel
 
     init(app: AppModel) { self.app = app }
@@ -54,7 +57,7 @@ final class AgentSession {
         alternative = nil
         unanswered = nil
         progress = "Thinking"
-        reply = ""
+        clearReply()
         problem = nil
         let model = app.models.inUse(app.content.pack)
         let entry = ChatEntry(role: .person, text: request.words, pictures: request.pictures.isEmpty ? nil : request.pictures.count)
@@ -75,6 +78,8 @@ final class AgentSession {
                     if model != usual { alternative = usual }
                 }
             }
+            // The conversation keeps all of it, also after a stop.
+            finishWriting()
             if place == nil, !request.isSaid { app.document?.say(entry) }
             if alternative != nil {
                 unanswered = request
@@ -89,8 +94,47 @@ final class AgentSession {
 
     func stop() { task?.cancel() }
 
-    func dismiss() {
+    // MARK: - Writing the reply
+
+    /// The network brings words in lumps. They go on the screen at an even pace, faster while more of them wait, so the
+    /// reply is never far behind and never jumps.
+    private func write(_ words: String) {
+        arrived += words
+        guard writing == nil else { return }
+        writing = Task { [weak self] in
+            while !Task.isCancelled, self?.writeNext() == true { try? await Task.sleep(for: .milliseconds(16)) }
+        }
+    }
+
+    /// Returns false when there is nothing left to write.
+    private func writeNext() -> Bool {
+        let count = min(arrived.count, max(2, arrived.count / 8))
+        guard count > 0 else {
+            writing = nil
+            return false
+        }
+        reply += String(arrived.prefix(count))
+        arrived.removeFirst(count)
+        return true
+    }
+
+    private func finishWriting() {
+        writing?.cancel()
+        writing = nil
+        guard !arrived.isEmpty else { return }
+        reply += String(arrived)
+        arrived = []
+    }
+
+    private func clearReply() {
+        writing?.cancel()
+        writing = nil
+        arrived = []
         reply = ""
+    }
+
+    func dismiss() {
+        clearReply()
         problem = nil
         needsSignIn = false
         alternative = nil
@@ -120,7 +164,10 @@ final class AgentSession {
             state = step.next
             switch step.decision {
             // `check` cannot follow a check; that is proved.
-            case .finish, .check: return
+            case .finish, .check:
+                // The last words come at the same pace.
+                await writing?.value
+                return
             case .finishFlawed:
                 problem = "One thing is still not right. \(check.plain)"
                 return
@@ -171,10 +218,10 @@ final class AgentSession {
         for attempt in 0... {
             let token = try await app.account.accessToken()
             // Only the newest reply is shown; what came before a tool call was a step, not the answer.
-            reply = ""
+            clearReply()
             do {
                 return try await Gateway.reply(to: body, token: token, project: app.document?.id, kernel: app.kernelLabel) { [weak self] text in
-                    self?.reply += text
+                    self?.write(text)
                 }
             } catch GatewayError.status(401, _) where attempt == 0 {
                 app.account.reject(token)

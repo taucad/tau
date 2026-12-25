@@ -987,7 +987,7 @@ export function* guardBooleans({
       solids.every(({ caps }) => sameDirection(caps[0]!.n, n)),
       'different axes',
     );
-    demand(!solids.some(({ turns }) => turns), 'a turned solid, or a side that turns');
+    demand(!solids.some(({ turns }) => turns), 'a side that turns');
     const walls = solids.flatMap(({ sides }) => sides);
     const heights = new Map(
       solids.flatMap(({ caps, leaf }) =>
@@ -1402,7 +1402,7 @@ export function* guardBooleans({
   ease = undefined;
   for (const use of finders) {
     const { region } = use.operand;
-    if (!region || use.elements !== 'edges') {
+    if (!region || use.elements !== 'edges' || leavesOf(region).some(({ isTurned }) => isTurned)) {
       left.push(use);
       continue;
     }

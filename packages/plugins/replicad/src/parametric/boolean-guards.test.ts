@@ -44,6 +44,9 @@ const moved: Record<string, string> = {
   'notch-flush.ts': holed('drawRectangle(10, 10).translate(p.x + 5, 15)'),
   'hole-flush.ts': holed('drawRectangle(10, 10).translate(15 + p.x, 3)'),
   'hole-tool.ts': holed('drawCircle(9).cut(drawCircle(p.x + 4))'),
+  // The post stands on the plane of the plate's top: over a hole, where all of its end shows, or beside it.
+  'post-over-hole.ts': `${holed('drawCircle(6)')}.fuse(drawCircle(3).sketchOnPlane().extrude(10).translate([0, 0, 7 + p.x]))`,
+  'post-by-hole.ts': `${holed('drawCircle(3)')}.fuse(drawCircle(4).sketchOnPlane().extrude(10).translate([10, 0, 7 + p.x]))`,
   'moved-twice.ts': `drawRoundedRectangle(20, 14, 3).translate(p.x, 0).translate([0, p.x]).sketchOnPlane('XZ').extrude(6)`,
   'arc-three.ts': `draw([0, 0]).hLine(20).threePointsArcTo([20, 16], [23 + p.x, 8]).hLineTo(0).close()
     .sketchOnPlane().extrude(5)`,
@@ -475,6 +478,7 @@ describe('boolean guards', () => {
     ['notch-flush.ts', 'a side of a notch comes to a side of the plate', 9.9999],
     ['notch-flush.ts', 'a notch passes the corner of the plate', 12],
     ['hole-flush.ts', 'a side of the hole is on a side of the plate at the base', -3],
+    ['post-over-hole.ts', 'a post sinks into a hole of the plate', -2],
     ['hole-tool.ts', 'no guard says what a tool with a hole leaves', 0.5],
     ['arc-three.ts', 'an arc turns the other way', -4],
     ['arc-three.ts', 'an arc is nearly flat', -2.999],
@@ -543,6 +547,7 @@ describe('boolean guards', () => {
     ['hole-round.ts', 5.9],
     ['notch-flush.ts', 9.97],
     ['notch-flush.ts', -19.97],
+    ['post-by-hole.ts', -2],
     ['moved-twice.ts', 12],
     ['moved-twice.ts', -7],
     ['arc-three.ts', -2.9],

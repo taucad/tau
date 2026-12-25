@@ -33,7 +33,6 @@ import { livePlacementPort } from '#workers/test/agent-host-resident.fixture.js'
 import { testChatId, testCommandId, testMessageId, testRunId } from '#services/agent-ids.fixture.js';
 import { projectHostIdSchema, generateAgentPageId } from '#workers/agent-host-ids.js';
 import { exampleId } from '@taucad/ids/testing';
-import { routeKeyFixture } from '#machines/route-key.fixture.js';
 import { generateWorkingCopyId } from '@taucad/project-core/project-id';
 import { checkoutIdSchema } from '@taucad/project-core/checkout-id';
 import type { WorkingCopyId } from '@taucad/project-core/project-id';

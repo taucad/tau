@@ -151,7 +151,7 @@ describe('agent-host worker', () => {
     channel = await connectWorker();
     await channel.call('init', { tabId: pageTab1 });
 
-    const provide = channel.call('provide', provideArgs('host-1'));
+    const provide = channel.call('provide', provideArgs(exampleId(projectHostIdSchema, 'host-1')));
     const stream = new MessageChannel();
     const connect = channel.call('connect', {
       value: { projectId: project1, hostId: exampleId(projectHostIdSchema, 'host-1'), port: stream.port1 },

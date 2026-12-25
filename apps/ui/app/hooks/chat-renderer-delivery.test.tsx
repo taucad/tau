@@ -40,7 +40,7 @@ const dependencies = vi.hoisted(() => {
     },
     activeSession: undefined as ChatSession | undefined,
     sessions: undefined as ReturnType<typeof createSessionsActor> | undefined,
-    getChat: async () => ({ id: 'mounted', resourceId: 'project', name: '', messages: [], createdAt: 0, updatedAt: 0 }),
+    getChat: async () => ({ id: 'mounted', resourceId: project, name: '', messages: [], createdAt: 0, updatedAt: 0 }),
     patchChat: async () => undefined,
     touchChatRecency: async () => undefined,
     consumeChatStartupRequest: async () => undefined,
@@ -102,7 +102,7 @@ vi.mock('#chat-clients/_internal/use-turn-admission.js', () => ({
   useTurnAdmission: () => ({ surfaceDispatchFailure: vi.fn() }),
 }));
 vi.mock('#hooks/use-sessions.js', () => ({ useSessions: () => dependencies.sessions }));
-vi.mock('#hooks/use-project.js', () => ({ useProject: () => ({ routeKey: 'project' }) }));
+vi.mock('#hooks/use-project.js', () => ({ useProject: () => ({ routeKey: project }) }));
 vi.mock('#hooks/use-telemetry-purposes.js', () => ({ useTelemetryPurposes: () => ({ isAllowed: () => false }) }));
 vi.mock('#hooks/use-privacy-preferences.js', () => ({ usePrivacyPreferences: () => ({ preferences: undefined }) }));
 vi.mock('#hooks/use-theme.js', async (importOriginal) => ({

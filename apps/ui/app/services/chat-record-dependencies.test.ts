@@ -8,9 +8,6 @@ import { mock } from 'vitest-mock-extended';
 import type { ProjectLibraryChatPorts } from '@taucad/project-library/runtime/project-library';
 import { routeKeysOf, routeIdOf } from '@taucad/project-library/types/project-library.types';
 import { chatRecordDependencies } from '#services/chat-record-dependencies.js';
-import { routeKeyFixture } from '#machines/route-key.fixture.js';
-
-const notARoute = routeKeyFixture('not-a-route');
 
 /* A project route's key: still its project id's migrated key until W5 keys routes by working copy. */
 const route = routeIdOf('proj_route0000000000000000');
@@ -86,6 +83,6 @@ describe('chatRecordDependencies', () => {
   it('should refuse a route key that names no working copy', () => {
     const dependencies = chatRecordDependencies(mock<ProjectLibraryChatPorts>());
 
-    expect(() => dependencies.chatRecordsOf(notARoute)).toThrow();
+    expect(() => dependencies.chatRecordsOf(routeIdOf('not-a-route'))).toThrow();
   });
 });

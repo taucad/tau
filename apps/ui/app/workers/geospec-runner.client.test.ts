@@ -198,7 +198,10 @@ describe('createGeoSpecWorkerRpcClient', () => {
     if (firstRequest.type !== 'run') {
       throw new Error('Expected run request.');
     }
-    geoSpecWorker.emitMessage({ ...successResult('unsolicited'), candidates: [candidate] });
+    geoSpecWorker.emitMessage({
+      ...successResult(exampleId(geoSpecRequestIdSchema, 'unsolicited')),
+      candidates: [candidate],
+    });
     controller.abort();
     geoSpecWorker.emitMessage({ ...successResult(firstRequest.requestId), candidates: [candidate] });
     await expect(first).resolves.toMatchObject({ success: false });

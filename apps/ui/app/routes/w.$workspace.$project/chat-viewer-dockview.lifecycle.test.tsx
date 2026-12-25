@@ -9,6 +9,7 @@ import type { CheckedFileWriteResult } from '@taucad/types';
 import { adoptViewerRecordNode } from '#workbench-records/viewer-adapter.js';
 import { viewTabTitle } from '#workbench-records/view-titles.js';
 import { createWorkbenchViewStore } from '#workbench-records/view-store.js';
+import { exampleId } from '@taucad/ids/testing';
 
 describe('live viewer record binding', () => {
   it('keeps a retained named panel bound through a structural layout adoption', async () => {
@@ -85,7 +86,7 @@ describe('live viewer record binding', () => {
     };
     api!.layout(900, 600);
     api!.onDidAddPanel((event) => {
-      publish(event.id);
+      publish(workbenchViewIdSchema.parse(event.id));
     });
     await act(async () => {
       api!.addPanel({ id: 'front', component: 'viewer', title: 'front', params: { viewId: 'front' } });

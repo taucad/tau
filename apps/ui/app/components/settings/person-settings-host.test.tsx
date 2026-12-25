@@ -5,8 +5,8 @@ import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
-import { resolveViewSettings, tauViewDefaults, workbenchRecords } from '@taucad/workbench';
-import type { WorkbenchView } from '@taucad/workbench';
+import { resolveViewSettings, tauViewDefaults, workbenchRecords, workbenchViewIdSchema } from '@taucad/workbench';
+import type { WorkbenchView, WorkbenchViewId } from '@taucad/workbench';
 import { cookieName } from '@taucad/ui-core/constants/cookie.constants';
 import { ViewerSettings } from '@taucad/settings-ui/components/settings/viewer/viewer-settings';
 import { metaConfig } from '#constants/meta.constants.js';
@@ -14,6 +14,7 @@ import { personRecordStores } from '#preferences/person-record.store.js';
 import { useViewLevels } from '#workbench-records/view-levels.js';
 import { viewExceptions } from '#workbench-records/view-exceptions.js';
 import { routeKeyFixture } from '#machines/route-key.fixture.js';
+import { exampleId } from '@taucad/ids/testing';
 
 const projectA = routeKeyFixture('project-a');
 
@@ -100,8 +101,8 @@ describe('Settings → Viewer over the person record', () => {
     const inherits = workbenchRecords.view.schema.parse({ version: 1, entryPath: 'main.ts' });
     const sets: WorkbenchView = { ...inherits, display: { ...inherits.display, grid: false } };
     // The same file as `inherits`, but this device lists the grid as set in the view, at its format value.
-    viewExceptions.add(projectA, 'pinned', 'display.grid');
-    function OpenView({ viewId, record }: { readonly viewId: string; readonly record: WorkbenchView }) {
+    viewExceptions.add(projectA, exampleId(workbenchViewIdSchema, 'pinned'), 'display.grid');
+    function OpenView({ viewId, record }: { readonly viewId: WorkbenchViewId; readonly record: WorkbenchView }) {
       const levels = useViewLevels(projectA, viewId);
       const grid = resolveViewSettings({ tau: tauViewDefaults, ...levels, view: record }).values['display.grid'];
       return <output aria-label={viewId}>{String(grid)}</output>;
@@ -112,9 +113,9 @@ describe('Settings → Viewer over the person record', () => {
         <PersonSettingsHost>
           <ViewerSettings />
         </PersonSettingsHost>
-        <OpenView viewId='inherits' record={inherits} />
-        <OpenView viewId='sets' record={sets} />
-        <OpenView viewId='pinned' record={inherits} />
+        <OpenView viewId={exampleId(workbenchViewIdSchema, 'inherits')} record={inherits} />
+        <OpenView viewId={exampleId(workbenchViewIdSchema, 'sets')} record={sets} />
+        <OpenView viewId={exampleId(workbenchViewIdSchema, 'pinned')} record={inherits} />
       </TooltipProvider>,
     );
     expect(screen.getByLabelText('inherits')).toHaveTextContent('false');

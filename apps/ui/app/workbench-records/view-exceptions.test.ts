@@ -17,12 +17,13 @@ import { routeKeyFixture } from '#machines/route-key.fixture.js';
 
 const copyP1 = routeKeyFixture('p1');
 const copyP2 = routeKeyFixture('p2');
-const viewV0 = exampleId(workbenchViewIdSchema, 'v0');
 const copyP3 = routeKeyFixture('p3');
 const copyP0 = routeKeyFixture('p0');
-const constructorKey = routeKeyFixture('constructor');
+const viewV0 = exampleId(workbenchViewIdSchema, 'v0');
+const viewV1 = exampleId(workbenchViewIdSchema, 'v1');
+const viewV2 = exampleId(workbenchViewIdSchema, 'v2');
+const viewV3 = exampleId(workbenchViewIdSchema, 'v3');
 const viewConstructor = exampleId(workbenchViewIdSchema, 'constructor');
-const viewHasOwnProperty = exampleId(workbenchViewIdSchema, 'hasOwnProperty');
 
 const key = `tau-${cookieName.viewExceptions}`;
 
@@ -41,29 +42,29 @@ afterEach(() => {
 
 describe('view exceptions', () => {
   it('adds and removes a leaf for one view (V7)', () => {
-    expect(viewExceptions.add(copyP1, 'v1', 'display.grid')).toBe('saved');
-    expect(viewExceptions.add(copyP1, 'v1', 'display.grid')).toBe('saved');
-    expect(exceptionsForView(viewExceptionsStore.read(), copyP1, 'v1')).toEqual(['display.grid']);
-    expect(exceptionsForView(viewExceptionsStore.read(), copyP1, 'v2')).toEqual([]);
-    viewExceptions.remove(copyP1, 'v1', 'display.grid');
+    expect(viewExceptions.add(copyP1, viewV1, 'display.grid')).toBe('saved');
+    expect(viewExceptions.add(copyP1, viewV1, 'display.grid')).toBe('saved');
+    expect(exceptionsForView(viewExceptionsStore.read(), copyP1, viewV1)).toEqual(['display.grid']);
+    expect(exceptionsForView(viewExceptionsStore.read(), copyP1, viewV2)).toEqual([]);
+    viewExceptions.remove(copyP1, viewV1, 'display.grid');
     expect(stored()).toEqual({ version: 1, byProject: {} });
   });
 
   it('copies a view’s exceptions to a new view id (V8)', () => {
-    viewExceptions.add(copyP1, 'v1', 'display.grid');
-    viewExceptions.add(copyP1, 'v1', 'fieldOfView');
-    viewExceptions.copy(copyP1, 'v1', 'v2');
-    expect(exceptionsForView(viewExceptionsStore.read(), copyP1, 'v2')).toEqual(['display.grid', 'fieldOfView']);
+    viewExceptions.add(copyP1, viewV1, 'display.grid');
+    viewExceptions.add(copyP1, viewV1, 'fieldOfView');
+    viewExceptions.copy(copyP1, viewV1, viewV2);
+    expect(exceptionsForView(viewExceptionsStore.read(), copyP1, viewV2)).toEqual(['display.grid', 'fieldOfView']);
     // Copying from a view with none clears the target.
-    viewExceptions.copy(copyP1, 'v3', 'v2');
-    expect(exceptionsForView(viewExceptionsStore.read(), copyP1, 'v2')).toEqual([]);
+    viewExceptions.copy(copyP1, viewV3, viewV2);
+    expect(exceptionsForView(viewExceptionsStore.read(), copyP1, viewV2)).toEqual([]);
   });
 
   it('drops a deleted view and a deleted project', () => {
-    viewExceptions.add(copyP1, 'v1', 'display.grid');
-    viewExceptions.add(copyP1, 'v2', 'display.axes');
-    viewExceptions.add(copyP2, 'v1', 'display.grid');
-    viewExceptions.clearView(copyP1, 'v1');
+    viewExceptions.add(copyP1, viewV1, 'display.grid');
+    viewExceptions.add(copyP1, viewV2, 'display.axes');
+    viewExceptions.add(copyP2, viewV1, 'display.grid');
+    viewExceptions.clearView(copyP1, viewV1);
     expect(stored()?.byProject).toEqual({ [copyP1]: { v2: ['display.axes'] }, [copyP2]: { v1: ['display.grid'] } });
     viewExceptions.dropProject(copyP1);
     expect(stored()?.byProject).toEqual({ [copyP2]: { v1: ['display.grid'] } });
@@ -117,7 +118,7 @@ describe('view exceptions', () => {
     otherTab.write({
       kind: 'add',
       projectId: copyP1,
-      viewId: exampleId(workbenchViewIdSchema, 'v1'),
+      viewId: viewV1,
       leaf: 'display.grid',
     });
 
@@ -125,7 +126,7 @@ describe('view exceptions', () => {
       staleTab.write({
         kind: 'add',
         projectId: copyP1,
-        viewId: exampleId(workbenchViewIdSchema, 'v2'),
+        viewId: viewV2,
         leaf: 'display.axes',
       }),
     ).toBe('saved');
@@ -135,13 +136,12 @@ describe('view exceptions', () => {
   it('reads an unreadable or newer section as empty and never overwrites a newer one', () => {
     globalThis.localStorage.setItem(key, JSON.stringify({ value: { version: 2, byProject: {} } }));
     expect(viewExceptionsStore.read()).toEqual(emptyViewExceptions);
-    expect(viewExceptions.add(copyP1, 'v1', 'display.grid')).toBe('newer');
+    expect(viewExceptions.add(copyP1, viewV1, 'display.grid')).toBe('newer');
     expect(globalThis.localStorage.getItem(key)).toBe(JSON.stringify({ value: { version: 2, byProject: {} } }));
   });
 
-  it('reads and writes only its own entries for ids that name Object.prototype members', () => {
-    expect(exceptionsForView(emptyViewExceptions, constructorKey, 'toString')).toEqual([]);
-    expect(exceptionsForView(emptyViewExceptions, copyP1, constructorKey)).toEqual([]);
+  it('reads and writes only its own entries for a view id that names an Object.prototype member', () => {
+    expect(exceptionsForView(emptyViewExceptions, copyP1, viewConstructor)).toEqual([]);
     expect(
       mergeViewExceptions(emptyViewExceptions, {
         kind: 'remove',
@@ -151,23 +151,23 @@ describe('view exceptions', () => {
       }),
     ).toBe(emptyViewExceptions);
     expect(
-      mergeViewExceptions(emptyViewExceptions, { kind: 'clearView', projectId: copyP1, viewId: viewHasOwnProperty }),
+      mergeViewExceptions(emptyViewExceptions, { kind: 'clearView', projectId: copyP1, viewId: viewConstructor }),
     ).toBe(emptyViewExceptions);
     expect(
-      mergeViewExceptions(emptyViewExceptions, { kind: 'copy', projectId: copyP1, from: constructorKey, to: 'v2' }),
+      mergeViewExceptions(emptyViewExceptions, { kind: 'copy', projectId: copyP1, from: viewConstructor, to: viewV2 }),
     ).toBe(emptyViewExceptions);
-    expect(mergeViewExceptions(emptyViewExceptions, { kind: 'dropProject', projectId: constructorKey })).toBe(
+    expect(mergeViewExceptions(emptyViewExceptions, { kind: 'dropProject', projectId: copyP1 })).toBe(
       emptyViewExceptions,
     );
     const added = mergeViewExceptions(emptyViewExceptions, {
       kind: 'add',
-      projectId: constructorKey,
+      projectId: copyP1,
       viewId: viewConstructor,
       leaf: 'display.grid',
     });
-    expect(added.byProject).toEqual({ constructor: { constructor: ['display.grid'] } });
-    expect(exceptionsForView(added, constructorKey, constructorKey)).toEqual(['display.grid']);
-    expect(viewExceptions.add(copyP1, 'toString', 'display.axes')).toBe('saved');
-    expect(exceptionsForView(viewExceptionsStore.read(), copyP1, 'toString')).toEqual(['display.axes']);
+    expect(added.byProject).toEqual({ [copyP1]: { constructor: ['display.grid'] } });
+    expect(exceptionsForView(added, copyP1, viewConstructor)).toEqual(['display.grid']);
+    expect(viewExceptions.add(copyP1, viewConstructor, 'display.axes')).toBe('saved');
+    expect(exceptionsForView(viewExceptionsStore.read(), copyP1, viewConstructor)).toEqual(['display.axes']);
   });
 });

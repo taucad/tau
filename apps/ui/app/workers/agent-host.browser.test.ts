@@ -26,7 +26,7 @@ import { authoritativeGatewayWireFixtures } from '../../../../packages/agent-hos
 import { testChatId, testCommandId, testMessageId, testRunId, testTurnId } from '#services/agent-ids.fixture.js';
 import { exampleId } from '@taucad/ids/testing';
 import type { ProjectHostId } from '#workers/agent-host-ids.js';
-import { projectHostIdSchema, agentPageIdSchema, generateAgentPageId } from '#workers/agent-host-ids.js';
+import { projectHostIdSchema, generateAgentPageId, generateProjectHostId } from '#workers/agent-host-ids.js';
 import { routeKeyFixture } from '#machines/route-key.fixture.js';
 import { generateWorkingCopyId } from '@taucad/project-core/project-id';
 import { checkoutIdSchema } from '@taucad/project-core/checkout-id';
@@ -95,7 +95,7 @@ const completedBrowserSnapshot = async (
 const sessions = new Map<string, { readonly host: BrowserProjectHost; readonly client: AgentChannelClient }>();
 const visibility = { visible: () => true, subscribe: () => () => undefined };
 
-const sessionOf = (sessionId: string): AgentChannelClient => {
+const sessionOf = (sessionId: ProjectHostId): AgentChannelClient => {
   const session = sessions.get(sessionId);
   if (session === undefined) {
     throw new Error(`No project host is open for ${sessionId}.`);
@@ -105,7 +105,7 @@ const sessionOf = (sessionId: string): AgentChannelClient => {
 
 /** One keyed command over the session's stream; a new key unless named. */
 const command = async (
-  sessionId: string,
+  sessionId: ProjectHostId,
   input: { readonly type: CommandVerb; readonly payload: unknown; readonly commandId?: string },
 ): Promise<CommandAnswer> => {
   keys += 1;
@@ -116,7 +116,7 @@ const command = async (
 };
 
 /** Every durable row of a chat up to the end `attach` reports, read page by page without parking at the end. */
-const readAll = async (sessionId: string, chatId: ChatId, endCursor?: number): Promise<AgentLogEvent[]> => {
+const readAll = async (sessionId: ProjectHostId, chatId: ChatId, endCursor?: number): Promise<AgentLogEvent[]> => {
   let end = endCursor;
   if (end === undefined) {
     const answer = await command(sessionId, { type: 'attach', payload: { chatId } });
@@ -151,7 +151,7 @@ type Attached = {
 };
 
 /** The page's reattach: the `attach` command, then the chat's rows up to the end it reported. */
-const attach = async (sessionId: string, chatId: ChatId): Promise<Attached> => {
+const attach = async (sessionId: ProjectHostId, chatId: ChatId): Promise<Attached> => {
   const answer = await command(sessionId, { type: 'attach', payload: { chatId } });
   const details = answer.status === 'applied' && answer.effect === 'not-applied' ? answer.details : {};
   const endCursor = Number((details as { endCursor?: number }).endCursor ?? 0);
@@ -169,7 +169,7 @@ const initializeSession = async (
 ): Promise<BrowserProjectHost> => {
   const host = await openBrowserProjectHost(
     { ...request, projectId: request.authority.projectId, hostId: sessionId, computeMode: 'off' },
-    { tabId: sessionId, visibility, ...(delays === undefined ? {} : { delays }) },
+    { tabId: generateAgentPageId(), visibility, ...(delays === undefined ? {} : { delays }) },
   );
   const client = createAgentChannelClient({
     connect: () => {
@@ -183,7 +183,7 @@ const initializeSession = async (
   return host;
 };
 
-const closeSession = async (sessionId: string): Promise<void> => {
+const closeSession = async (sessionId: ProjectHostId): Promise<void> => {
   const session = sessions.get(sessionId);
   sessions.delete(sessionId);
   session?.client.close();
@@ -586,7 +586,7 @@ it('runs the file tools over the one relayed workspace provider and refuses a no
   const { createFileSystemBridgePort } = await import('@taucad/fs-bridge');
   const providerBasePath = generateWorkingCopyId();
   const workspace = rootedProvider(fileSystemProvider, providerBasePath);
-  const sessionId = `session-${crypto.randomUUID()}`;
+  const sessionId = generateProjectHostId();
   const turns = authoritativeGatewayWireFixtures.browserFileToolTurns;
   let served = 0;
   const realFetch = globalThis.fetch.bind(globalThis);
@@ -675,7 +675,7 @@ it('refuses a start that names an external agent instead of running it on Tau', 
   const { createFileSystemBridgePort } = await import('@taucad/fs-bridge');
   const providerBasePath = generateWorkingCopyId();
   const workspace = rootedProvider(fileSystemProvider, providerBasePath);
-  const sessionId = `session-${crypto.randomUUID()}`;
+  const sessionId = generateProjectHostId();
 
   try {
     await initializeSession(sessionId, {
@@ -760,7 +760,7 @@ const initializeSeededSession = async (
   fileSystemProvider: FileSystemProvider,
   input: {
     readonly providerBasePath: WorkingCopyId;
-    readonly sessionId: string;
+    readonly sessionId: ProjectHostId;
     readonly workspaceId?: CheckoutId;
     readonly delays?: ResidentWorkerContext['delays'];
   },
@@ -807,7 +807,7 @@ it('records an attached run whose driver is gone as abandoned instead of resumin
   const providerBasePath = generateWorkingCopyId();
   const chatId = testChatId('chat-abandoned');
   const runId = testRunId('run-abandoned');
-  const sessionId = `session-${crypto.randomUUID()}`;
+  const sessionId = generateProjectHostId();
   // A partial stream is never durable, so the orphan carries its user turn and
   // no assistant content — exactly what a resume would have re-asked for.
   await seedChatLog(fileSystemProvider, {
@@ -870,7 +870,7 @@ it('leaves an attached paused run paused and republishes its pending interrupt',
   const providerBasePath = generateWorkingCopyId();
   const chatId = testChatId('chat-paused');
   const runId = testRunId('run-paused');
-  const sessionId = `session-${crypto.randomUUID()}`;
+  const sessionId = generateProjectHostId();
   await seedChatLog(fileSystemProvider, {
     providerBasePath,
     chatId,
@@ -929,7 +929,7 @@ it('attaches to a chat whose log holds records but no admitted run', async () =>
   const providerBasePath = generateWorkingCopyId();
   const chatId = testChatId('chat-runless');
   const runId = testRunId('run-runless');
-  const sessionId = `session-${crypto.randomUUID()}`;
+  const sessionId = generateProjectHostId();
   await seedChatLog(fileSystemProvider, {
     providerBasePath,
     chatId,
@@ -1029,14 +1029,14 @@ const startPayload = (chatId: ChatId, runId: string) => ({
 });
 
 /** A seeded IndexedDB project for the in-page host rows. */
-const seededProject = async (label: string) => {
+const seededProject = async () => {
   const fileSystemProvider = new DirectIdbProvider(`agent-host-${crypto.randomUUID()}`);
   provider = fileSystemProvider;
   await fileSystemProvider.initialize();
   return { fileSystemProvider, providerBasePath: generateWorkingCopyId() };
 };
 
-const settled = async (sessionId: string, chatId: ChatId, state: HostRunSnapshot['state']) =>
+const settled = async (sessionId: ProjectHostId, chatId: ChatId, state: HostRunSnapshot['state']) =>
   vi.waitFor(
     async () => {
       const { snapshot } = await attach(sessionId, chatId);
@@ -1050,7 +1050,7 @@ const settled = async (sessionId: string, chatId: ChatId, state: HostRunSnapshot
 
 /* RH-A1 (RH-S8): one resident worker serves every chat of a project, one stream each. */
 it('should serve two chats of one project over two connections in one worker', async () => {
-  const options = await opfsProject('two-chats');
+  const options = await opfsProject();
   const workers: Worker[] = [];
   /* A fresh worker each call, as the page's factory makes one: a retired worker is never handed back. */
   const createWorker = vi.fn(() => {
@@ -1091,8 +1091,8 @@ it('should serve two chats of one project over two connections in one worker', a
 
 /* RH-A2 (D17): closing a stream only detaches it; the run goes on and a new stream replays it. */
 it('should keep executing a run after its connection closes and replay it on reattach', async () => {
-  const { fileSystemProvider, providerBasePath } = await seededProject('detach');
-  const sessionId = `session-${crypto.randomUUID()}`;
+  const { fileSystemProvider, providerBasePath } = await seededProject();
+  const sessionId = generateProjectHostId();
   const model = gateModel();
   try {
     const host = await initializeSeededSession(fileSystemProvider, { providerBasePath, sessionId });
@@ -1122,9 +1122,9 @@ it('should keep executing a run after its connection closes and replay it on rea
 
 /* RH-A4 (W0.17, RH-R6): the channel is keyed on the project and chat alone. */
 it('should answer a follower on another checkout within one heartbeat', async () => {
-  const { fileSystemProvider, providerBasePath } = await seededProject('checkouts');
-  const leader = `session-${crypto.randomUUID()}`;
-  const follower = `session-${crypto.randomUUID()}`;
+  const { fileSystemProvider, providerBasePath } = await seededProject();
+  const leader = generateProjectHostId();
+  const follower = generateProjectHostId();
   const model = gateModel();
   try {
     await initializeSeededSession(fileSystemProvider, { providerBasePath, sessionId: leader });
@@ -1186,9 +1186,9 @@ const kernelToolCall = (callId: string, targetFile: string): readonly string[] =
 /* RH-A6 (RH-S9): the runtime client lives with the project host, not with a turn or a stream. Every turn asks the
  * kernel, so a runtime worker per turn (or per stream) would show as more than one. */
 it('should construct one runtime worker across three turns on one checkout', async () => {
-  const { fileSystemProvider, providerBasePath } = await seededProject('kernel');
+  const { fileSystemProvider, providerBasePath } = await seededProject();
   await fileSystemProvider.writeFile(`${providerBasePath}/main.scad`, 'cube(10);\n');
-  const sessionId = `session-${crypto.randomUUID()}`;
+  const sessionId = generateProjectHostId();
   /* Even calls ask the kernel; odd calls close the turn. */
   const model = scriptModel((call) =>
     call % 2 === 0
@@ -1228,8 +1228,8 @@ it('should construct one runtime worker across three turns on one checkout', asy
 /* RH-A15 (T7, EQ4): a finished chat's actors stop, its writer closes and it holds no lock; its next command opens it
  * again. On this leg EQ4's relinquish does it before the eviction bound (C6), which the Node leg's RH-A15 covers. */
 it("should stop an idle chat's actors and hold no lock", async () => {
-  const { fileSystemProvider, providerBasePath } = await seededProject('idle');
-  const sessionId = `session-${crypto.randomUUID()}`;
+  const { fileSystemProvider, providerBasePath } = await seededProject();
+  const sessionId = generateProjectHostId();
   const writerLock = `${providerBasePath}/.tau/chats/${testChatId('chat-idle')}/events.jsonl.lock`;
   try {
     await initializeSeededSession(fileSystemProvider, { providerBasePath, sessionId, delays: { idleEviction: 250 } });
@@ -1256,8 +1256,8 @@ it("should stop an idle chat's actors and hold no lock", async () => {
  * hanging. M2's leg (its `onError`) is `leadership.test.ts`'s "should keep chat b leading when chat a's leadership
  * faults". */
 it("should keep chat b streaming when chat a's actor fails", async () => {
-  const { fileSystemProvider, providerBasePath } = await seededProject('fault');
-  const sessionId = `session-${crypto.randomUUID()}`;
+  const { fileSystemProvider, providerBasePath } = await seededProject();
+  const sessionId = generateProjectHostId();
   const faultedLog = `${providerBasePath}/.tau/chats/${testChatId('chat-a')}/events.jsonl`;
   /* A directory where chat a's log belongs: every read of it throws inside the chat's actors. */
   await fileSystemProvider.mkdir(faultedLog, { recursive: true });
@@ -1311,9 +1311,9 @@ const runningRows = (runId: string) => [
 
 /* RH-A19 (I25): reconciliation never takes a chat another live tab leads; it runs when that tab lets go. */
 it("should skip a chat another tab leads and reconcile it when that tab's lock is released", async () => {
-  const { fileSystemProvider, providerBasePath } = await seededProject('skip');
-  const leader = `session-${crypto.randomUUID()}`;
-  const other = `session-${crypto.randomUUID()}`;
+  const { fileSystemProvider, providerBasePath } = await seededProject();
+  const leader = generateProjectHostId();
+  const other = generateProjectHostId();
   const model = gateModel();
   try {
     await initializeSeededSession(fileSystemProvider, { providerBasePath, sessionId: leader });
@@ -1344,9 +1344,9 @@ it("should skip a chat another tab leads and reconcile it when that tab's lock i
 
 /* T3: the last client's release never stops a live run. The host drains it to its end, then closes. */
 it('should finish a live run after its project host is released, then close', async () => {
-  const { fileSystemProvider, providerBasePath } = await seededProject('drain');
-  const sessionId = `session-${crypto.randomUUID()}`;
-  const reader = `session-${crypto.randomUUID()}`;
+  const { fileSystemProvider, providerBasePath } = await seededProject();
+  const sessionId = generateProjectHostId();
+  const reader = generateProjectHostId();
   const model = gateModel();
   try {
     const host = await initializeSeededSession(fileSystemProvider, { providerBasePath, sessionId });
@@ -1389,7 +1389,7 @@ it.todo("should queue for a chat's lock on a leaseHeld fact");
 
 /* RH-A19 (RH-R16): a hidden page never queues for a chat's lock; it queues again once visible. */
 it('should drop a queued reconcile request when the page is hidden and queue it again when visible', async () => {
-  const { fileSystemProvider, providerBasePath } = await seededProject('hidden');
+  const { fileSystemProvider, providerBasePath } = await seededProject();
   const chatId = testChatId('chat-hidden');
   await seedChatLog(fileSystemProvider, {
     providerBasePath,
@@ -1505,10 +1505,10 @@ it("should publish the worker's capability in the project-host status", async ()
 
 /* RH-A21 (SC-R12): a reader refused `owner-fenced` reads again from whoever holds the chat now. */
 it('should serve a re-read after owner-fenced from the new holder', async () => {
-  const { fileSystemProvider, providerBasePath } = await seededProject('fenced');
+  const { fileSystemProvider, providerBasePath } = await seededProject();
   const chatId = testChatId('chat-fenced');
-  const leader = `session-${crypto.randomUUID()}`;
-  const reader = `session-${crypto.randomUUID()}`;
+  const leader = generateProjectHostId();
+  const reader = generateProjectHostId();
   const model = gateModel();
   try {
     await initializeSeededSession(fileSystemProvider, { providerBasePath, sessionId: leader });
@@ -1532,9 +1532,9 @@ it('should serve a re-read after owner-fenced from the new holder', async () => 
 
 /* RH-A21 (RH-R7): a follower's cancel runs on the tab that leads the run. */
 it("should forward a follower's cancel to the tab that leads the run", async () => {
-  const { fileSystemProvider, providerBasePath } = await seededProject('cancel');
-  const leader = `session-${crypto.randomUUID()}`;
-  const follower = `session-${crypto.randomUUID()}`;
+  const { fileSystemProvider, providerBasePath } = await seededProject();
+  const leader = generateProjectHostId();
+  const follower = generateProjectHostId();
   const model = gateModel();
   try {
     await initializeSeededSession(fileSystemProvider, { providerBasePath, sessionId: leader });
@@ -1560,8 +1560,8 @@ it("should forward a follower's cancel to the tab that leads the run", async () 
 /* RH-A22 (RH-S8): the browser host offers the read-only `history` tool once it has a revisions port (#1878 renamed
  * the agent's `revisions` tool to `history`). */
 it('should offer the history tool on the browser host', async () => {
-  const { fileSystemProvider, providerBasePath } = await seededProject('revisions');
-  const sessionId = `session-${crypto.randomUUID()}`;
+  const { fileSystemProvider, providerBasePath } = await seededProject();
+  const sessionId = generateProjectHostId();
   const { createFileSystemBridgePort } = await import('@taucad/fs-bridge');
   const workspace = rootedProvider(fileSystemProvider, providerBasePath);
   const revisions = new MessageChannel();
@@ -1601,8 +1601,8 @@ it('should offer the history tool on the browser host', async () => {
 
 /* RH-A23 (RH-R21): reading a chat observes it; it takes no lock, opens no writer and starts no run actor or timer. */
 it('should observe fifty listed chats with no lock, writer, run actor or timer', async () => {
-  const { fileSystemProvider, providerBasePath } = await seededProject('observe');
-  const sessionId = `session-${crypto.randomUUID()}`;
+  const { fileSystemProvider, providerBasePath } = await seededProject();
+  const sessionId = generateProjectHostId();
   const chatIds = Array.from({ length: 50 }, (_, index) => testChatId(`chat-${String(index)}`));
   for (const chatId of chatIds) {
     // oxlint-disable-next-line no-await-in-loop -- seeding is ordered.
@@ -1645,13 +1645,13 @@ it('should observe fifty listed chats with no lock, writer, run actor or timer',
 /* RH-S8 (RV9-F1): the revisions port is asked for when the host is provided, never when the client is composed; a
  * host provided while the project's revision client is closed gets no port, and so offers no `history` tool. */
 it("should broker the revisions port only after the project's revision client opens", async () => {
-  const options = await opfsProject('revisions-port');
+  const options = await opfsProject();
   const worker = new Worker(new URL('agent-host.worker.ts', import.meta.url), { type: 'module' });
   /* The revision client has not opened: the composition has no port to give. */
   const openRevisionsPort = vi.fn((): MessagePort | undefined => undefined);
   const client = createBrowserAgentHostClient({ ...options, openRevisionsPort, createWorker: () => worker });
-  const { fileSystemProvider, providerBasePath } = await seededProject('revisions-gate');
-  const sessionId = `session-${crypto.randomUUID()}`;
+  const { fileSystemProvider, providerBasePath } = await seededProject();
+  const sessionId = generateProjectHostId();
   const model = gateModel();
   try {
     expect(openRevisionsPort).not.toHaveBeenCalled();

@@ -87,7 +87,12 @@ import { chatIdSchema, startCommandIdOf } from '@taucad/agent-host/wire';
 import { chatStartupRequestIdSchema } from '@taucad/project-core/chat-id';
 import { chatNameSchema } from '@taucad/project-core/stored-chat-id';
 import { storedProjectIdSchema } from '@taucad/project-core/stored-project-id';
+import type { ModelAttemptId } from '@taucad/project-core/model-attempt-id';
 
+const projectQueue = routeKeyFixture('project_queue');
+
+const queueProject = routeKeyFixture('queue_project');
+const departingProject = routeKeyFixture('departing_project');
 const projectExternalApproval = routeKeyFixture('project_external_approval');
 const projectHandoff = routeKeyFixture('project_handoff');
 const projectSeedWaitingAck = routeKeyFixture('project_seed_waiting_ack');
@@ -110,10 +115,7 @@ const resource1 = routeKeyFixture('resource_1');
 const copyOther = routeKeyFixture('copy_other');
 const copyCreated = routeKeyFixture('copy_created');
 const resourceOrphan = routeKeyFixture('resource_orphan');
-const projectChatR5Held = routeKeyFixture('project_chat_r5_held');
-const projectChatR5Answer = routeKeyFixture('project_chat_r5_answer');
 const projectR5Read = routeKeyFixture('project_r5_read');
-const projectChatR5Closed = routeKeyFixture('project_chat_r5_closed');
 const projectE = routeKeyFixture('project_e');
 
 const keyProjA = routeKeyFixture('proj_a');
@@ -3873,7 +3875,7 @@ describe('ChatSessionStore', () => {
       }),
       lifecycleRow(3, 'completed'),
     ];
-    const retire = (store: StoreType, chatId: ChatId, options: { projectId?: string; text?: string } = {}) => {
+    const retire = (store: StoreType, chatId: ChatId, options: { projectId?: WorkingCopyId; text?: string } = {}) => {
       const release = store.observe(chatId, options.projectId ?? keyProjectRetention);
       publishLogRows(store, chatId, completedRows(options.text));
       const projection = store.getProjection(chatId);
@@ -5552,7 +5554,7 @@ describe('ChatSessionStore', () => {
 
     it('should wake a persisted queue once when draft attachment cleanup fails', async () => {
       const chatId = testChatId('queue_cleanup_failure');
-      const projectId = 'queue_project';
+      const projectId = queueProject;
       const { store, session, deps, hostCommand, unpublish } = await open(chatId, projectId);
       const unadmit = queueAdmission(session.key);
       const failure = new Error('Draft cleanup failed');
@@ -5593,8 +5595,8 @@ describe('ChatSessionStore', () => {
 
     it.each(['cancelled', 'failed'] as const)('should send a new message after observing %s', async (phase) => {
       const chatId = testChatId(`queue_after_${phase}`);
-      const { store, hostCommand, unpublish } = await open(chatId, 'queue_project');
-      const unadmit = queueAdmission({ routeKey: 'queue_project', chatId });
+      const { store, hostCommand, unpublish } = await open(chatId, queueProject);
+      const unadmit = queueAdmission({ routeKey: queueProject, chatId });
       try {
         publishLogRows(store, chatId, [...runningRows(testRunId('old')), lifecycleRow(2, phase, testRunId('old'))]);
         await store.requestTurn(chatId, queuedGesture('new'));
@@ -5617,7 +5619,7 @@ describe('ChatSessionStore', () => {
       'should keep pre-terminal messages ahead of new messages after %s and reopen',
       async (phase) => {
         const chatId = testChatId(`queue_hold_${phase}`);
-        const projectId = routeKeyFixture('queue_project');
+        const projectId = queueProject;
         const first = await open(chatId, projectId);
         const terminal = [...runningRows(testRunId('old')), lifecycleRow(2, phase, testRunId('old'))];
         publishLogRows(first.store, chatId, runningRows(testRunId('old')));
@@ -5668,7 +5670,7 @@ describe('ChatSessionStore', () => {
       'should not authorize delivery through a different %s run',
       async (phase) => {
         const chatId = testChatId(`queue_changed_${phase}`);
-        const projectId = 'queue_project';
+        const projectId = queueProject;
         const { store, session, deps, hostCommand, unpublish } = await open(chatId, projectId);
         const terminal = [...runningRows(testRunId('old')), lifecycleRow(2, 'cancelled', testRunId('old'))];
         publishLogRows(store, chatId, terminal);
@@ -5699,7 +5701,7 @@ describe('ChatSessionStore', () => {
 
     it('should not authorize a pre-stop submission when terminal arrives during execution lookup', async () => {
       const chatId = testChatId('queue_lookup_terminal');
-      const projectId = 'queue_project';
+      const projectId = queueProject;
       const { store, session, deps, hostCommand, unpublish } = await open(chatId, projectId);
       const gate = Promise.withResolvers<ChatEntity | undefined>();
       const unadmit = queueAdmission(session.key);
@@ -5732,7 +5734,7 @@ describe('ChatSessionStore', () => {
 
     it('should retain the empty intent captured before asynchronous attachment preparation', async () => {
       const chatId = testChatId('queue_captured_before_stop');
-      const { store, session, hostCommand, unpublish } = await open(chatId, 'queue_project');
+      const { store, session, hostCommand, unpublish } = await open(chatId, queueProject);
       const unadmit = queueAdmission(session.key);
       try {
         publishLogRows(store, chatId, runningRows(testRunId('old')));
@@ -5761,7 +5763,7 @@ describe('ChatSessionStore', () => {
       'should not bypass a resumed %s run with matching terminal authorization',
       async (phase) => {
         const chatId = testChatId('queue_resumed_terminal');
-        const { store, session, hostCommand, unpublish } = await open(chatId, 'queue_project');
+        const { store, session, hostCommand, unpublish } = await open(chatId, queueProject);
         const terminal = [...runningRows(testRunId('old')), lifecycleRow(2, 'cancelled', testRunId('old'))];
         publishLogRows(store, chatId, terminal);
         await store.requestTurn(chatId, queuedGesture('after'));
@@ -5788,7 +5790,7 @@ describe('ChatSessionStore', () => {
       'should not authorize a message from a %s terminal projection',
       async (state) => {
         const chatId = testChatId(`queue_unhealthy_${state}`);
-        const { store, session, hostCommand, unpublish } = await open(chatId, 'queue_project');
+        const { store, session, hostCommand, unpublish } = await open(chatId, queueProject);
         const terminal = [...runningRows(testRunId('old')), lifecycleRow(2, 'cancelled', testRunId('old'))];
         const unadmit = queueAdmission(session.key);
         try {
@@ -5817,7 +5819,7 @@ describe('ChatSessionStore', () => {
 
     it('should wait for full completion and preserve FIFO through a fast acknowledgement and delayed projection', async () => {
       const chatId = testChatId('queue_fifo');
-      const projectId = 'queue_project';
+      const projectId = queueProject;
       const { store, session, hostCommand, unpublish } = await open(chatId, projectId);
       const unadmit = queueAdmission(session.key);
       try {
@@ -5914,7 +5916,7 @@ describe('ChatSessionStore', () => {
      * fails, and the gate holds it while the other run is live. */
     it('should never cancel an unrelated live run when retrying a prepared command', async () => {
       const chatId = testChatId('queue_refused');
-      const projectId = 'queue_refused_project';
+      const projectId = routeKeyFixture('queue_refused_project');
       const { store, session, hostCommand, unpublish } = await open(chatId, projectId);
       const unadmit = queueAdmission(session.key);
       hostCommand.mockResolvedValue({
@@ -5954,7 +5956,7 @@ describe('ChatSessionStore', () => {
     /* HA-I4 (HA4): applied with nothing to do is the host's decision, so the item ends and is never sent again. */
     it('should end a prepared message the host applied with nothing to do', async () => {
       const chatId = testChatId('queue_no_decision');
-      const { store, session, hostCommand, unpublish } = await open(chatId, 'queue_project');
+      const { store, session, hostCommand, unpublish } = await open(chatId, queueProject);
       const unadmit = queueAdmission(session.key);
       hostCommand.mockRejectedValueOnce(new Error('Lost acknowledgement'));
       try {
@@ -5989,7 +5991,7 @@ describe('ChatSessionStore', () => {
     /* Review N1: an applied not-applied answer naming the run live keeps a Stop pressed meanwhile for that run. */
     it('should keep a Stop for a run the host answers live with nothing to do', async () => {
       const chatId = testChatId('queue_no_decision_live');
-      const { store, session, hostCommand, unpublish } = await open(chatId, 'queue_project');
+      const { store, session, hostCommand, unpublish } = await open(chatId, queueProject);
       const unadmit = queueAdmission(session.key);
       const answer = Promise.withResolvers<Awaited<ReturnType<AgentHostClient['hostCommand']>>>();
       hostCommand.mockRejectedValueOnce(new Error('Lost acknowledgement'));
@@ -6037,7 +6039,7 @@ describe('ChatSessionStore', () => {
       'should not send a prepared message after %s deletion during connection',
       async (deleted) => {
         const chatId = testChatId('queue_delete_connect');
-        const projectId = routeKeyFixture('queue_project');
+        const projectId = queueProject;
         const { store, deps, hostCommand, unpublish } = await open(chatId, projectId);
         const unadmit = queueAdmission({ routeKey: projectId, chatId });
         const gate = Promise.withResolvers<void>();
@@ -6070,7 +6072,7 @@ describe('ChatSessionStore', () => {
 
     it('should not recreate a deleted queue after pending execution lookup', async () => {
       const chatId = testChatId('queue_delete_lookup');
-      const projectId = 'queue_project';
+      const projectId = queueProject;
       const { store, deps, unpublish } = await open(chatId, projectId);
       const gate = Promise.withResolvers<ChatEntity | undefined>();
       deps.getChat.mockReturnValueOnce(gate.promise);
@@ -6085,7 +6087,7 @@ describe('ChatSessionStore', () => {
 
     it('should dispose a deleted chat whose queued send is admitted after the deletion, once nothing views it', async () => {
       const chatId = testChatId('queue_delete_admitted');
-      const projectId = 'queue_project';
+      const projectId = queueProject;
       const { store, session, deps, hostCommand, unpublish } = await open(chatId, projectId);
       const admitting = Promise.withResolvers<void>();
       const admitted = Promise.withResolvers<void>();
@@ -6119,7 +6121,7 @@ describe('ChatSessionStore', () => {
 
     it('should target Steer at the observed run and wait for its durable cancellation', async () => {
       const chatId = testChatId('queue_steer');
-      const projectId = 'queue_steer_project';
+      const projectId = routeKeyFixture('queue_steer_project');
       const { store, hostCommand, unpublish } = await open(chatId, projectId);
       const unadmit = queueAdmission({ routeKey: projectId, chatId });
       try {
@@ -6156,7 +6158,7 @@ describe('ChatSessionStore', () => {
     /* Branded ids ID2 (OQ-B5): a run an earlier version recorded holds a request id no command names. */
     it('should refuse Send now over a live run an earlier version recorded, and not once that run has ended', async () => {
       const chatId = testChatId('queue_steer_legacy');
-      const projectId = 'queue_steer_project';
+      const projectId = routeKeyFixture('queue_steer_project');
       const { store, deps, hostCommand, unpublish } = await open(chatId, projectId);
       const legacyRunId = 'req_0123456789ABCDEFGHijk';
       try {
@@ -6190,7 +6192,7 @@ describe('ChatSessionStore', () => {
 
     it('should capture the live run a send interrupts, and only when it interrupts', async () => {
       const chatId = testChatId('queue_interrupt_intent');
-      const { store, unpublish } = await open(chatId, 'queue_project');
+      const { store, unpublish } = await open(chatId, queueProject);
       try {
         publishLogRows(store, chatId, []);
         expect(store.captureMessageQueueIntent(chatId, { interrupt: true })).toEqual({});
@@ -6211,7 +6213,7 @@ describe('ChatSessionStore', () => {
 
     it('should write an interrupting send with Send now’s steer and hand the turn straight to it', async () => {
       const chatId = testChatId('queue_interrupt');
-      const projectId = 'queue_interrupt_project';
+      const projectId = routeKeyFixture('queue_interrupt_project');
       const { store, deps, hostCommand, unpublish } = await open(chatId, projectId);
       const unadmit = queueAdmission({ routeKey: projectId, chatId });
       try {
@@ -6250,7 +6252,7 @@ describe('ChatSessionStore', () => {
 
     it('should queue an interrupting send without a steer while another entry is already steering', async () => {
       const chatId = testChatId('queue_interrupt_behind_steer');
-      const projectId = 'queue_interrupt_project';
+      const projectId = routeKeyFixture('queue_interrupt_project');
       const { store, deps, unpublish } = await open(chatId, projectId);
       const unadmit = queueAdmission({ routeKey: projectId, chatId });
       try {
@@ -6272,7 +6274,7 @@ describe('ChatSessionStore', () => {
 
     it('should queue an interrupting send without a steer while another entry is being admitted', async () => {
       const chatId = testChatId('queue_interrupt_behind_admission');
-      const projectId = 'queue_interrupt_project';
+      const projectId = routeKeyFixture('queue_interrupt_project');
       const { store, deps, unpublish } = await open(chatId, projectId);
       const admitting = Promise.withResolvers<void>();
       const admitted = Promise.withResolvers<void>();
@@ -6311,7 +6313,7 @@ describe('ChatSessionStore', () => {
       'should send an interrupting send as an ordinary send once its run has ended, when the steer is refused $code',
       async ({ code, details }) => {
         const chatId = testChatId(`queue_interrupt_refused_${code}`);
-        const projectId = 'queue_interrupt_project';
+        const projectId = routeKeyFixture('queue_interrupt_project');
         const { store, session, hostCommand, unpublish } = await open(chatId, projectId);
         hostCommand.mockImplementationOnce(async (command) => ({
           commandId: command.commandId,
@@ -6354,7 +6356,7 @@ describe('ChatSessionStore', () => {
 
     it('should send Send now again without `supersede` to a host that cannot read it', async () => {
       const chatId = testChatId('queue_steer_older_host');
-      const projectId = 'queue_steer_project';
+      const projectId = routeKeyFixture('queue_steer_project');
       const { store, hostCommand, unpublish } = await open(chatId, projectId);
       const unadmit = queueAdmission({ routeKey: projectId, chatId });
       hostCommand.mockImplementationOnce(async (command) => ({
@@ -6438,7 +6440,7 @@ describe('ChatSessionStore', () => {
 
     it('should reconcile a lost acknowledgement from durable history without resending', async () => {
       const chatId = testChatId('queue_receipt');
-      const projectId = 'queue_receipt_project';
+      const projectId = routeKeyFixture('queue_receipt_project');
       const { store, session, hostCommand, unpublish } = await open(chatId, projectId);
       const unadmit = queueAdmission(session.key);
       hostCommand.mockRejectedValue(new Error('Lost receipt'));
@@ -6502,7 +6504,7 @@ describe('ChatSessionStore', () => {
 
       it('should show a send in the thread, not the queue, while the host has not answered', async () => {
         const chatId = testChatId('departing_send');
-        const { store, session, hostCommand, unpublish } = await open(chatId, 'departing_project');
+        const { store, session, hostCommand, unpublish } = await open(chatId, departingProject);
         const answer = pending<Awaited<ReturnType<AgentHostClient['hostCommand']>>>();
         hostCommand.mockImplementationOnce(async () => answer.promise);
         const unadmit = queueAdmission(session.key);
@@ -6549,7 +6551,7 @@ describe('ChatSessionStore', () => {
 
       it('should show a handed-over send once, even when a later request reaches the thread before it ends', async () => {
         const chatId = testChatId('departing_once');
-        const { store, session, unpublish } = await open(chatId, 'departing_project');
+        const { store, session, unpublish } = await open(chatId, departingProject);
         const unadmit = queueAdmission(session.key);
         try {
           publishLogRows(store, chatId, [
@@ -6594,7 +6596,7 @@ describe('ChatSessionStore', () => {
 
       it('should keep a send queued, and out of the thread, while a run is live', async () => {
         const chatId = testChatId('departing_behind_live');
-        const { store, session, unpublish } = await open(chatId, 'departing_project');
+        const { store, session, unpublish } = await open(chatId, departingProject);
         const info = vi.spyOn(console, 'info').mockImplementation(() => undefined);
         const unadmit = queueAdmission(session.key);
         try {
@@ -6623,7 +6625,7 @@ describe('ChatSessionStore', () => {
 
       it('should put a send stopped during admission back in the composer, with nothing sent or left behind', async () => {
         const chatId = testChatId('departing_withdrawn');
-        const projectId = 'departing_project';
+        const projectId = departingProject;
         const { store, session, deps, hostCommand, unpublish } = await open(chatId, projectId);
         const admission = pending<never>();
         const unadmit = publishChatTurnAdmission({ routeKey: projectId, chatId }, async () => admission.promise);
@@ -6675,7 +6677,7 @@ describe('ChatSessionStore', () => {
 
       it('should hold a send its host refuses with a wait, and send it again by its key until it is taken', async () => {
         const chatId = testChatId('departing_host_wait');
-        const projectId = 'departing_project';
+        const projectId = departingProject;
         const { store, session, deps, hostCommand, unpublish } = await open(chatId, projectId);
         hostCommand
           .mockResolvedValueOnce(writerLocked(testCommandId('req_waits')))
@@ -6724,9 +6726,9 @@ describe('ChatSessionStore', () => {
       it("should show a waiting send's line only once it has waited its bound (HA-I4)", async () => {
         vi.useFakeTimers({ shouldAdvanceTime: true });
         const chatId = testChatId('departing_host_wait_line');
-        const { store, hostCommand, unpublish } = await open(chatId, 'departing_project');
+        const { store, hostCommand, unpublish } = await open(chatId, departingProject);
         hostCommand.mockImplementation(async (command) => writerLocked(command.commandId));
-        const unadmit = queueAdmission({ routeKey: 'departing_project', chatId });
+        const unadmit = queueAdmission({ routeKey: departingProject, chatId });
         try {
           publishLogRows(store, chatId, [
             ...runningRows(testRunId('old')),
@@ -6758,7 +6760,7 @@ describe('ChatSessionStore', () => {
       it('should keep a send whose answer was lost and send it again by its key until the host answers', async () => {
         vi.useFakeTimers({ shouldAdvanceTime: true });
         const chatId = testChatId('departing_host_lost');
-        const { store, session, hostCommand, unpublish } = await open(chatId, 'departing_project');
+        const { store, session, hostCommand, unpublish } = await open(chatId, departingProject);
         let reachable = false;
         hostCommand.mockImplementation(async (command) => {
           if (!reachable) {
@@ -6799,7 +6801,7 @@ describe('ChatSessionStore', () => {
       it('should end a send the host applied but whose answer was lost, without sending it again', async () => {
         vi.useFakeTimers({ shouldAdvanceTime: true });
         const chatId = testChatId('departing_host_applied_lost');
-        const { store, session, hostCommand, unpublish } = await open(chatId, 'departing_project');
+        const { store, session, hostCommand, unpublish } = await open(chatId, departingProject);
         hostCommand.mockImplementation(async () => {
           throw Object.assign(new Error('The host stopped answering.'), { code: 'PEER_UNRESPONSIVE' });
         });
@@ -6842,7 +6844,7 @@ describe('ChatSessionStore', () => {
        * so the acknowledgement does not see it: the advance ends it by its request id once the log applied it. */
       it('should end an unprepared send whose request the log already applied, with no second turn', async () => {
         const chatId = testChatId('early_reappended');
-        const projectId = 'early_project';
+        const projectId = routeKeyFixture('early_project');
         const { store, session, deps, hostCommand, unpublish } = await open(chatId, projectId);
         const unadmit = queueAdmission(session.key);
         try {
@@ -6895,7 +6897,7 @@ describe('ChatSessionStore', () => {
       it('should say "Reconnecting…", and show no line, over a send refused with a transport wait code', async () => {
         vi.useFakeTimers({ shouldAdvanceTime: true });
         const chatId = testChatId('departing_cue_transport');
-        const { store, hostCommand, unpublish } = await open(chatId, 'departing_project');
+        const { store, hostCommand, unpublish } = await open(chatId, departingProject);
         hostCommand.mockImplementation(async (command) => ({
           commandId: command.commandId,
           generation: 1,
@@ -6904,7 +6906,7 @@ describe('ChatSessionStore', () => {
           code: 'PEER_GONE',
           message: 'The host went away.',
         }));
-        const unadmit = queueAdmission({ routeKey: 'departing_project', chatId });
+        const unadmit = queueAdmission({ routeKey: departingProject, chatId });
         try {
           publishLogRows(store, chatId, [
             ...runningRows(testRunId('old')),
@@ -6930,7 +6932,7 @@ describe('ChatSessionStore', () => {
       /* HA5 (I1): a `never` code ends the send with its card, the update line here, and the strip says only that. */
       it('should end a send refused WIRE_VERSION_UNSUPPORTED with its card, not the host’s sentence', async () => {
         const chatId = testChatId('departing_wire_version');
-        const { store, session, hostCommand, unpublish } = await open(chatId, 'departing_project');
+        const { store, session, hostCommand, unpublish } = await open(chatId, departingProject);
         hostCommand.mockImplementation(async (command) => ({
           commandId: command.commandId,
           generation: 1,
@@ -6974,8 +6976,8 @@ describe('ChatSessionStore', () => {
 
       it('should say "Reconnecting…" over a send whose answer was lost, never over a coded wait or a pause', async () => {
         vi.useFakeTimers({ shouldAdvanceTime: true });
-        const lost = await open(testChatId('departing_cue_lost'), 'departing_project');
-        const coded = await open(testChatId('departing_cue_coded'), 'departing_project');
+        const lost = await open(testChatId('departing_cue_lost'), departingProject);
+        const coded = await open(testChatId('departing_cue_coded'), departingProject);
         lost.hostCommand.mockImplementation(async () => {
           throw Object.assign(new Error('The host stopped answering.'), { code: 'PEER_UNRESPONSIVE' });
         });
@@ -7012,7 +7014,7 @@ describe('ChatSessionStore', () => {
 
       it('should take a send that waits for its host back to the composer on Stop, with no cancel sent', async () => {
         const chatId = testChatId('departing_host_wait_stopped');
-        const projectId = 'departing_project';
+        const projectId = departingProject;
         const { store, session, deps, hostCommand, unpublish } = await open(chatId, projectId);
         hostCommand.mockImplementation(async (command) => writerLocked(command.commandId));
         const unadmit = queueAdmission(session.key);
@@ -7060,7 +7062,7 @@ describe('ChatSessionStore', () => {
        * outbox, under the delivery lock, sent it anyway. Past the write, the cancel takes the send back as Stop does. */
       it('should take back a send the outbox is admitting, keep the draft and report it cancelled', async () => {
         const chatId = testChatId('composer_cancel_admitting');
-        const projectId = 'departing_project';
+        const projectId = departingProject;
         const { store, session, deps, hostCommand, unpublish } = await open(chatId, projectId);
         const admitting = Promise.withResolvers<void>();
         const admitted = Promise.withResolvers<void>();
@@ -7111,7 +7113,7 @@ describe('ChatSessionStore', () => {
 
       it('should report a send its host was already handed as sent, and leave it to Stop', async () => {
         const chatId = testChatId('composer_cancel_handed');
-        const projectId = 'departing_project';
+        const projectId = departingProject;
         const { store, deps, hostCommand, unpublish } = await open(chatId, projectId);
         const handed = Promise.withResolvers<void>();
         const answered = Promise.withResolvers<void>();
@@ -7151,7 +7153,7 @@ describe('ChatSessionStore', () => {
       });
       it('should take back an interrupting send cancelled before its steer reached the host', async () => {
         const chatId = testChatId('composer_cancel_steering');
-        const projectId = 'departing_project';
+        const projectId = departingProject;
         const { store, session, deps, hostCommand, unpublish } = await open(chatId, projectId);
         try {
           publishLogRows(store, chatId, runningRows(testRunId('old')));
@@ -7189,7 +7191,7 @@ describe('ChatSessionStore', () => {
 
       it('should return a send its host refused without applying it to the composer, sent once (H-1)', async () => {
         const chatId = testChatId('departing_host_refusal');
-        const projectId = 'departing_project';
+        const projectId = departingProject;
         const { store, session, deps, hostCommand, unpublish } = await open(chatId, projectId);
         hostCommand.mockImplementationOnce(async (command) => ({
           commandId: command.commandId,
@@ -7223,7 +7225,7 @@ describe('ChatSessionStore', () => {
 
       it('should leave a refused send editable in the outbox when the composer holds new text (H-1)', async () => {
         const chatId = testChatId('departing_host_refusal_kept');
-        const projectId = 'departing_project';
+        const projectId = departingProject;
         const { store, session, deps, hostCommand, unpublish } = await open(chatId, projectId);
         hostCommand.mockImplementationOnce(async (command) => {
           session.draftActorRef.send({ type: 'setDraftText', text: 'a newer thought' });
@@ -7263,7 +7265,7 @@ describe('ChatSessionStore', () => {
 
       it('should return a refused send to the composer instead of holding it as undelivered', async () => {
         const chatId = testChatId('departing_refused');
-        const projectId = 'departing_project';
+        const projectId = departingProject;
         const { store, session, deps, hostCommand, unpublish } = await open(chatId, projectId);
         const unadmit = publishChatTurnAdmission({ routeKey: projectId, chatId }, async () => {
           throw new Error('You have no credits left.');
@@ -7290,7 +7292,7 @@ describe('ChatSessionStore', () => {
 
       it('should not send a cancel, or stay stopping, when Stop finds no live run', async () => {
         const chatId = testChatId('stop_without_run');
-        const { store, hostCommand, unpublish } = await open(chatId, 'departing_project');
+        const { store, hostCommand, unpublish } = await open(chatId, departingProject);
         try {
           publishLogRows(store, chatId, [
             ...runningRows(testRunId('old')),
@@ -7311,7 +7313,7 @@ describe('ChatSessionStore', () => {
         'should offer Stop again when the cancel is %s (audit A-5)',
         async (outcome) => {
           const chatId = testChatId(`stop_${outcome}`);
-          const { store, hostCommand, unpublish } = await open(chatId, 'departing_project');
+          const { store, hostCommand, unpublish } = await open(chatId, departingProject);
           hostCommand.mockImplementation(async (command) => {
             if (outcome === 'thrown') {
               throw new Error('host closed');
@@ -7342,7 +7344,7 @@ describe('ChatSessionStore', () => {
       /* HA5 (STOP-SILENT): a refused Stop is a refused gesture, so its card shows over the live run, not hidden. */
       it('should show a Stop the host refused with HOST_FAULT over the run it aimed at', async () => {
         const chatId = testChatId('stop_host_fault');
-        const { store, session, hostCommand, unpublish } = await open(chatId, 'departing_project');
+        const { store, session, hostCommand, unpublish } = await open(chatId, departingProject);
         hostCommand.mockImplementation(async (command) => ({
           commandId: command.commandId,
           generation: 1,
@@ -7379,7 +7381,7 @@ describe('ChatSessionStore', () => {
 
       it('should send a Stop pressed before the host attached once it attaches (audit A-5)', async () => {
         const chatId = testChatId('stop_owed');
-        const projectId = routeKeyFixture('departing_project');
+        const projectId = departingProject;
         const { store, hostCommand, unpublish } = await open(chatId, projectId);
         unpublish();
         publishLogRows(store, chatId, runningRows(testRunId('live')));
@@ -7404,7 +7406,7 @@ describe('ChatSessionStore', () => {
       });
       it('should hold work queued behind a send taken back with Stop until Send now', async () => {
         const chatId = testChatId('departing_withdrawn_behind');
-        const projectId = 'departing_project';
+        const projectId = departingProject;
         const { store, session, deps, hostCommand, unpublish } = await open(chatId, projectId);
         const admission = pending<never>();
         const admit = vi.fn(async () => admission.promise);
@@ -7445,7 +7447,7 @@ describe('ChatSessionStore', () => {
        * send stopped by closing its chat goes back to the composer as from the composer's Stop. It used to go out. */
       it('should take a send back to the composer when its chat is closed during admission', async () => {
         const chatId = testChatId('departing_closed');
-        const { store, session, unpublish } = await open(chatId, 'departing_project');
+        const { store, session, unpublish } = await open(chatId, departingProject);
         const admission = pending<never>();
         const unadmit = publishChatTurnAdmission(session.key, async () => admission.promise);
         try {
@@ -7475,7 +7477,7 @@ describe('ChatSessionStore', () => {
       it("should say a kept refused send wasn't sent without the failure's raw text", async () => {
         /* A `chat_` id: the chat's record takes the stamped refusal only for a valid chat id. */
         const chatId = testChatId('chat_departing_refused_coded');
-        const projectId = 'departing_project';
+        const projectId = departingProject;
         const { store, session, deps, unpublish } = await open(chatId, projectId);
         const coded = JSON.stringify({
           category: 'auth',
@@ -7522,7 +7524,7 @@ describe('ChatSessionStore', () => {
 
       it('should keep a refused send in its place when others wait behind it', async () => {
         const chatId = testChatId('departing_refused_behind');
-        const projectId = 'departing_project';
+        const projectId = departingProject;
         const { store, session, deps, unpublish } = await open(chatId, projectId);
         let refuse: (error: Error) => void = () => undefined;
         const refusal = new Promise<never>((_resolve, reject) => {
@@ -7556,7 +7558,7 @@ describe('ChatSessionStore', () => {
 
       it('should send a Stop once, however often the host attaches again', async () => {
         const chatId = testChatId('stop_once');
-        const projectId = routeKeyFixture('departing_project');
+        const projectId = departingProject;
         const { store, hostCommand, unpublish } = await open(chatId, projectId);
         const answer = pending<Awaited<ReturnType<AgentHostClient['hostCommand']>>>();
         hostCommand.mockImplementationOnce(async () => answer.promise);
@@ -7589,7 +7591,7 @@ describe('ChatSessionStore', () => {
 
       it('should send a Stop again without `withdraw` to a host that cannot read it', async () => {
         const chatId = testChatId('stop_older_host');
-        const { store, hostCommand, unpublish } = await open(chatId, 'departing_project');
+        const { store, hostCommand, unpublish } = await open(chatId, departingProject);
         hostCommand.mockImplementationOnce(async (command) => ({
           commandId: command.commandId,
           generation: 1,
@@ -7620,7 +7622,7 @@ describe('ChatSessionStore', () => {
       /* A stopped send is never lost, and never in two places. */
       it('should keep a send stopped during admission held in its place when the composer holds new text', async () => {
         const chatId = testChatId('departing_kept');
-        const projectId = 'departing_project';
+        const projectId = departingProject;
         const { store, session, deps, hostCommand, unpublish } = await open(chatId, projectId);
         const admission = pending<never>();
         const unadmit = publishChatTurnAdmission({ routeKey: projectId, chatId }, async () => admission.promise);
@@ -7656,7 +7658,7 @@ describe('ChatSessionStore', () => {
 
       it('should take back a send that was steered in, like any other departing send', async () => {
         const chatId = testChatId('departing_steered');
-        const projectId = 'departing_project';
+        const projectId = departingProject;
         const { store, session, deps, hostCommand, unpublish } = await open(chatId, projectId);
         const admission = pending<never>();
         const unadmit = publishChatTurnAdmission({ routeKey: projectId, chatId }, async () => admission.promise);
@@ -7694,7 +7696,7 @@ describe('ChatSessionStore', () => {
 
       it('should park a steered send taken back into a busy composer, so only Send now takes it out', async () => {
         const chatId = testChatId('departing_steered_kept');
-        const projectId = 'departing_project';
+        const projectId = departingProject;
         const { store, session, deps, hostCommand, unpublish } = await open(chatId, projectId);
         const admission = pending<never>();
         const unadmit = publishChatTurnAdmission({ routeKey: projectId, chatId }, async () => admission.promise);
@@ -7739,7 +7741,7 @@ describe('ChatSessionStore', () => {
 
       it('should stop plainly, keeping the request in the thread, when the composer holds new text', async () => {
         const chatId = testChatId('stop_with_draft');
-        const { store, session, hostCommand, unpublish } = await open(chatId, 'departing_project');
+        const { store, session, hostCommand, unpublish } = await open(chatId, departingProject);
         try {
           publishLogRows(store, chatId, runningRows(testRunId('live')));
           session.draftActorRef.send({ type: 'setDraftText', text: 'a newer thought' });
@@ -7760,7 +7762,7 @@ describe('ChatSessionStore', () => {
 
       it('should let go of a Stop quietly when its run ended before the cancel arrived', async () => {
         const chatId = testChatId('stop_run_ended');
-        const { store, session, hostCommand, unpublish } = await open(chatId, 'departing_project');
+        const { store, session, hostCommand, unpublish } = await open(chatId, departingProject);
         hostCommand.mockImplementationOnce(async (command) => ({
           commandId: command.commandId,
           generation: 1,
@@ -7791,7 +7793,7 @@ describe('ChatSessionStore', () => {
 
       it('should keep a send the host took back in the outbox, held, when the composer took new text first', async () => {
         const chatId = testChatId('withdrawn_into_draft');
-        const projectId = 'departing_project';
+        const projectId = departingProject;
         const { store, session, deps, hostCommand, unpublish } = await open(chatId, projectId);
         try {
           publishLogRows(store, chatId, [
@@ -7859,7 +7861,7 @@ describe('ChatSessionStore', () => {
 
       it('should ask the outbox again for a request the host took back while the composer holds new text', async () => {
         const chatId = testChatId('withdrawn_write_retried');
-        const projectId = 'departing_project';
+        const projectId = departingProject;
         const { store, session, deps, hostCommand, unpublish } = await open(chatId, projectId);
         const write = deps.client.writeFile.bind(deps.client);
         let failures = 1;
@@ -7900,7 +7902,7 @@ describe('ChatSessionStore', () => {
 
       it('should keep a taken-back request parked when its attachment cannot be copied to the composer', async () => {
         const chatId = testChatId('withdrawn_copy_failed');
-        const projectId = 'departing_project';
+        const projectId = departingProject;
         const { store, session, deps, hostCommand, unpublish } = await open(chatId, projectId);
         /* The chat's copy of the image is missing, so the composer cannot take its own. */
         const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
@@ -7934,7 +7936,7 @@ describe('ChatSessionStore', () => {
 
       it('should keep a taken-back request parked until the composer record holds it', async () => {
         const chatId = testChatId('withdrawn_draft_unsaved');
-        const projectId = 'departing_project';
+        const projectId = departingProject;
         const { store, session, deps, hostCommand, unpublish } = await open(chatId, projectId);
         const write = deps.client.writeFile.bind(deps.client);
         vi.spyOn(deps.client, 'writeFile').mockImplementation(async (path, bytes) => {
@@ -7968,7 +7970,7 @@ describe('ChatSessionStore', () => {
 
       it('should leave a parked send queued when another page sends it while it returns to the composer', async () => {
         const chatId = testChatId('withdrawn_sent_elsewhere');
-        const projectId = 'departing_project';
+        const projectId = departingProject;
         const { store, session, deps, hostCommand, unpublish } = await open(chatId, projectId);
         deps.client.files.set(`${chatAttachmentsDirectory(projectId, chatId)}/${pngHash}.png`, pngBytes);
         const copying = pending<undefined>();
@@ -8020,7 +8022,7 @@ describe('ChatSessionStore', () => {
 
       it('should not send a Stop again without `withdraw` once that Stop has settled', async () => {
         const chatId = testChatId('stop_older_host_settled');
-        const { store, hostCommand, unpublish } = await open(chatId, 'departing_project');
+        const { store, hostCommand, unpublish } = await open(chatId, departingProject);
         const answer = pending<Awaited<ReturnType<AgentHostClient['hostCommand']>>>();
         hostCommand.mockImplementationOnce(async () => answer.promise);
         try {
@@ -8055,7 +8057,7 @@ describe('ChatSessionStore', () => {
 
       it('should stop calling a handed-over send departing once the log has its request', async () => {
         const chatId = testChatId('departing_logged');
-        const { store, session, unpublish } = await open(chatId, 'departing_project');
+        const { store, session, unpublish } = await open(chatId, departingProject);
         const unadmit = queueAdmission(session.key);
         try {
           publishLogRows(store, chatId, [
@@ -8095,7 +8097,7 @@ describe('ChatSessionStore', () => {
 
       it('should return a send the host took back even when its Stop was let go first', async () => {
         const chatId = testChatId('withdrawn_after_release');
-        const projectId = 'departing_project';
+        const projectId = departingProject;
         const { store, session, deps, hostCommand, unpublish } = await open(chatId, projectId);
         hostCommand.mockRejectedValueOnce(new Error('Channel closed'));
         const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
@@ -8145,7 +8147,7 @@ describe('ChatSessionStore', () => {
 
       it('should finish a take-back as it started when Stop is pressed again', async () => {
         const chatId = testChatId('departing_stopped_twice');
-        const projectId = 'departing_project';
+        const projectId = departingProject;
         const { store, session, deps, hostCommand, unpublish } = await open(chatId, projectId);
         const admission = pending<never>();
         const unadmit = publishChatTurnAdmission({ routeKey: projectId, chatId }, async () => admission.promise);
@@ -8180,7 +8182,7 @@ describe('ChatSessionStore', () => {
 
       it('should keep a send taken back during admission held when the composer takes new text before it returns', async () => {
         const chatId = testChatId('departing_raced');
-        const projectId = 'departing_project';
+        const projectId = departingProject;
         const { store, session, deps, hostCommand, unpublish } = await open(chatId, projectId);
         const admission = pending<never>();
         const unadmit = publishChatTurnAdmission({ routeKey: projectId, chatId }, async () => admission.promise);
@@ -8216,7 +8218,7 @@ describe('ChatSessionStore', () => {
 
       it('should hold the sends queued behind a turn the host took back until Send now', async () => {
         const chatId = testChatId('withdrawn_followers');
-        const projectId = 'departing_project';
+        const projectId = departingProject;
         const { store, session, deps, hostCommand, unpublish } = await open(chatId, projectId);
         try {
           publishLogRows(store, chatId, [
@@ -8264,8 +8266,8 @@ describe('ChatSessionStore', () => {
 
       it('should let go of a Stop once its own run ended, even when a later run is already current', async () => {
         const chatId = testChatId('stop_aimed_run');
-        const { store, hostCommand, unpublish } = await open(chatId, 'departing_project');
-        const unadmit = queueAdmission({ routeKey: 'departing_project', chatId });
+        const { store, hostCommand, unpublish } = await open(chatId, departingProject);
+        const unadmit = queueAdmission({ routeKey: departingProject, chatId });
         try {
           publishLogRows(store, chatId, [
             ...runningRows(testRunId('old')),
@@ -8309,7 +8311,7 @@ describe('ChatSessionStore', () => {
 
       it('should never let a late answer to an earlier cancel settle a later Stop of the same run', async () => {
         const chatId = testChatId('stop_stale_answer');
-        const { store, hostCommand, unpublish } = await open(chatId, 'departing_project');
+        const { store, hostCommand, unpublish } = await open(chatId, departingProject);
         const first = pending<Awaited<ReturnType<AgentHostClient['hostCommand']>>>();
         hostCommand.mockImplementationOnce(async () => first.promise);
         const second = pending<Awaited<ReturnType<AgentHostClient['hostCommand']>>>();
@@ -8361,7 +8363,7 @@ describe('ChatSessionStore', () => {
 
       it('should not call a send departing when the log ended its run while its acceptance was written', async () => {
         const chatId = testChatId('handoff_ended_during_ack');
-        const projectId = 'departing_project';
+        const projectId = departingProject;
         const { store, deps, unpublish } = await open(chatId, projectId);
         const unadmit = queueAdmission({ routeKey: projectId, chatId });
         const acknowledging = pending<undefined>();
@@ -8417,17 +8419,17 @@ describe('ChatSessionStore', () => {
 
       it('should still stop a run the host accepted when this page could not record the acceptance', async () => {
         const chatId = testChatId('stop_ack_failed');
-        const { store, deps, hostCommand, unpublish } = await open(chatId, 'departing_project');
+        const { store, deps, hostCommand, unpublish } = await open(chatId, departingProject);
         const answer = pending<Awaited<ReturnType<AgentHostClient['hostCommand']>>>();
         hostCommand.mockImplementationOnce(async () => answer.promise);
-        const unadmit = queueAdmission({ routeKey: 'departing_project', chatId });
+        const unadmit = queueAdmission({ routeKey: departingProject, chatId });
         /* The acknowledgement's write, which hands the run over and lets go of the entry, fails once. */
         const write = deps.client.writeFile.bind(deps.client);
         let failures = 1;
         vi.spyOn(deps.client, 'writeFile').mockImplementation(async (path, bytes) => {
           if (
             failures > 0 &&
-            path === chatMessageQueuePath('departing_project', chatId) &&
+            path === chatMessageQueuePath(departingProject, chatId) &&
             new TextDecoder().decode(bytes).includes(`"afterRunId":"${testRunId('req_first')}"`)
           ) {
             failures -= 1;
@@ -8474,7 +8476,7 @@ describe('ChatSessionStore', () => {
 
       it('should keep a replayed send in the thread from its acceptance until the log has it', async () => {
         const chatId = testChatId('replay_accepted_shown');
-        const projectId = routeKeyFixture('departing_project');
+        const projectId = departingProject;
         const first = await open(chatId, projectId);
         const unadmit = queueAdmission({ routeKey: projectId, chatId });
         first.hostCommand.mockRejectedValueOnce(new Error('Acknowledgement lost'));
@@ -8525,7 +8527,7 @@ describe('ChatSessionStore', () => {
       /* HA5 (I1): a replayed send that meets a `never` code ends with that code's card, not the host's sentence. */
       it('should end a replayed send refused WIRE_VERSION_UNSUPPORTED with its card', async () => {
         const chatId = testChatId('replay_wire_version');
-        const projectId = routeKeyFixture('departing_project');
+        const projectId = departingProject;
         const first = await open(chatId, projectId);
         const unadmit = queueAdmission({ routeKey: projectId, chatId });
         first.hostCommand.mockRejectedValueOnce(new Error('Acknowledgement lost'));
@@ -8586,7 +8588,7 @@ describe('ChatSessionStore', () => {
 
       it('should let go of a Stop waiting for a replayed send whose replay the host refused', async () => {
         const chatId = testChatId('stop_refused_replay');
-        const projectId = routeKeyFixture('departing_project');
+        const projectId = departingProject;
         const first = await open(chatId, projectId);
         const unadmit = queueAdmission({ routeKey: projectId, chatId });
         first.hostCommand.mockRejectedValueOnce(new Error('Acknowledgement lost'));
@@ -8644,7 +8646,7 @@ describe('ChatSessionStore', () => {
     });
 
     it('should retain a streaming follow-up without cancelling the active run', async () => {
-      const { store, hostCommand, unpublish } = await open(testChatId('chat_queue'), 'project_queue');
+      const { store, hostCommand, unpublish } = await open(testChatId('chat_queue'), projectQueue);
       try {
         publishLogRows(store, testChatId('chat_queue'), runningRows('run_streaming'));
         await store.requestTurn(testChatId('chat_queue'), {
@@ -8664,7 +8666,7 @@ describe('ChatSessionStore', () => {
 
     it('restores a cancelled user-only turn and its attachment only after the host confirms cancellation', async () => {
       const chatId = testChatId('chat_projected_empty_cancel');
-      const projectId = 'project_projected_empty_cancel';
+      const projectId = routeKeyFixture('project_projected_empty_cancel');
       const runId = testRunId('run_projected_empty_cancel');
       const { store, deps, session, hostCommand, unpublish } = await open(chatId, projectId);
       deps.client.files.set(`${chatAttachmentsDirectory(projectId, chatId)}/${pngHash}.png`, pngBytes);
@@ -8738,7 +8740,7 @@ describe('ChatSessionStore', () => {
 
     it('keeps a cancelled turn with assistant output in the transcript instead of restoring its draft', async () => {
       const chatId = testChatId('chat_projected_partial_cancel');
-      const projectId = 'project_projected_partial_cancel';
+      const projectId = routeKeyFixture('project_projected_partial_cancel');
       const runId = testRunId('run_projected_partial_cancel');
       const { store, deps, session, hostCommand, unpublish } = await open(chatId, projectId);
       publishLogRows(store, chatId, [
@@ -11256,7 +11258,7 @@ describe('ChatSessionStore — the chat resumes on its own (audit R5)', () => {
   const chatSessionOnRoute = chatSessionMachine.provide({
     actors: {
       admitTurn: chatTurnAdmission,
-      lookUpModelAttempt: createAsyncLogic<'settled' | 'waiting', { readonly attemptId: string }>({
+      lookUpModelAttempt: createAsyncLogic<'settled' | 'waiting', { readonly attemptId: ModelAttemptId | '' }>({
         run: async ({ input }) => {
           lookups.push(input.attemptId);
           return lookupAnswers[lookups.length - 1] ?? 'waiting';
@@ -11278,8 +11280,9 @@ describe('ChatSessionStore — the chat resumes on its own (audit R5)', () => {
     const clock = new StepClock();
     const store = new ChatSessionStore({ projectSessions: liveSessions, chatSession: chatSessionOnRoute, clock });
     store.setDependencies(createStubDeps());
-    admitNothing({ routeKey: `project_${chatId}`, chatId });
-    const session = store.acquire(chatId, routeKeyFixture(`project_${chatId}`));
+    const routeKey = routeKeyFixture(`r5-${chatId.slice('chat_'.length)}`);
+    admitNothing({ routeKey, chatId });
+    const session = store.acquire(chatId, routeKey);
     await vi.waitFor(() => {
       expect(session.persistenceActorRef.getSnapshot().context.isLoadingChat).toBe(false);
     });
@@ -11394,7 +11397,7 @@ describe('ChatSessionStore — the chat resumes on its own (audit R5)', () => {
     };
     const reply = Promise.withResolvers<CommandAnswer>();
     const hostCommand = vi.fn(async () => reply.promise);
-    const unpublish = store.publishProjectHostConnector(projectChatR5Held, async () =>
+    const unpublish = store.publishProjectHostConnector(session.projectId, async () =>
       mock<AgentHostClient>({ catchUp: writerOwnedCatchUp, hostCommand, close: vi.fn(async () => undefined) }),
     );
     // The store's resume is admitted; the person's gesture after it is refused.
@@ -11443,7 +11446,7 @@ describe('ChatSessionStore — the chat resumes on its own (audit R5)', () => {
     };
     const reply = Promise.withResolvers<CommandAnswer>();
     const hostCommand = vi.fn(async () => reply.promise);
-    const unpublish = store.publishProjectHostConnector(projectChatR5Answer, async () =>
+    const unpublish = store.publishProjectHostConnector(session.projectId, async () =>
       mock<AgentHostClient>({ catchUp: writerOwnedCatchUp, hostCommand, close: vi.fn(async () => undefined) }),
     );
     publishAdmission(session.key, (gesture) => {
@@ -11613,7 +11616,7 @@ describe('ChatSessionStore — the chat resumes on its own (audit R5)', () => {
 
   it('should end the wait when the chat’s last view closes, and offer it again when it reopens', async () => {
     const { clock, store, session } = await openOnClock(testChatId('chat_r5_closed'));
-    store.acquire(session.chatId, projectChatR5Closed);
+    store.acquire(session.chatId, session.projectId);
     publishLogRows(store, session.chatId, rateLimitedRows('run_r5_closed'));
 
     store.release(session.chatId);
@@ -11626,7 +11629,7 @@ describe('ChatSessionStore — the chat resumes on its own (audit R5)', () => {
     // The closed chat's admission went with it; its route publishes a new one when it opens again.
     expect(store.get(session.chatId)).toBeUndefined();
     admitNothing(session.key);
-    const reopened = store.acquire(session.chatId, projectChatR5Closed);
+    const reopened = store.acquire(session.chatId, session.projectId);
     /* The projection was kept: the reopened view's read answers from where it ends, an answer the log is read by. */
     publishLogRows(store, session.chatId, [], rateLimitedRows('run_r5_closed').length);
     expect(selectAutoResumePlan(reopened.stateActorRef.getSnapshot())).toMatchObject({ kind: 'rateLimit', attempt: 1 });

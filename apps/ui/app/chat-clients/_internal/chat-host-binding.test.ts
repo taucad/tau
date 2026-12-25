@@ -1,4 +1,4 @@
-import { testChatId, testTurnId } from '#services/agent-ids.fixture.js';
+import { testChatId, testRunId, testTurnId } from '#services/agent-ids.fixture.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createActor } from 'xstate';
 

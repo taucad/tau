@@ -17,6 +17,12 @@ import {
 import { exampleId } from '@taucad/ids/testing';
 import type { StoredRunId } from '@taucad/agent-host/wire';
 import { storedRunIdSchema } from '@taucad/agent-host/wire';
+import { toolCallIdSchema } from '@taucad/project-core/chat-history-id';
+
+const toolCallCallA = exampleId(toolCallIdSchema, 'call_a');
+const toolCallCallB = exampleId(toolCallIdSchema, 'call_b');
+const toolCallCallD = exampleId(toolCallIdSchema, 'call_d');
+const runOnce = exampleId(storedRunIdSchema, 'run_once');
 
 const runDelivered = exampleId(storedRunIdSchema, 'run_delivered');
 const runReplayed = exampleId(storedRunIdSchema, 'run_replayed');
@@ -173,7 +179,7 @@ const usageRow = (id: string, input: number) =>
 
 describe('trackAgentTurn', () => {
   it('reports one completed turn with time to first update, tool kinds and reported tokens', () => {
-    const { publish, report, listeners } = harness('run_ok');
+    const { publish, report, listeners } = harness(exampleId(storedRunIdSchema, 'run_ok'));
     publish([lifecycleRow(0, 'admitted', 'run_ok'), lifecycleRow(0, 'running', 'run_ok')], 1200);
     expect(report).not.toHaveBeenCalled();
     publish([...toolRows('c1', 'execute', false), ...toolRows('c2', 'read', true)], 1500);
@@ -250,7 +256,7 @@ describe('trackAgentTurn', () => {
         output: { files: [{ path: '.tau/artifacts/x/main.stl', name: 'main.stl', mimeType: 'model/stl' }] },
       });
     const settle = (
-      runId: string,
+      runId: StoredRunId,
       rows: ReadonlyArray<Record<string, unknown>>,
       options?: Parameters<typeof harness>[1],
     ) => {
@@ -308,7 +314,7 @@ describe('trackAgentTurn', () => {
   it('tells onSettled the chat’s turns and whether the turn evaluated, after reporting it', () => {
     const order: string[] = [];
     const onSettled = vi.fn(() => order.push('settled'));
-    const { publish, report } = harness('run_eval', { onSettled });
+    const { publish, report } = harness(exampleId(storedRunIdSchema, 'run_eval'), { onSettled });
     report.mockImplementation(() => order.push('reported'));
     publish([lifecycleRow(0, 'admitted', 'run_eval'), lifecycleRow(0, 'running', 'run_eval')], 1200);
     publish(
@@ -323,7 +329,7 @@ describe('trackAgentTurn', () => {
   });
 
   it('omits tokens an agent never reported and carries the failure code', () => {
-    const { publish, report } = harness('run_fail');
+    const { publish, report } = harness(exampleId(storedRunIdSchema, 'run_fail'));
     publish(
       [
         lifecycleRow(0, 'admitted', 'run_fail'),
@@ -360,7 +366,7 @@ describe('trackAgentTurn', () => {
       logRow(0, failed),
     ];
     const onAccepted = vi.fn();
-    const { publish, report } = harness('run_resume', { prior: attemptOne, onAccepted });
+    const { publish, report } = harness(exampleId(storedRunIdSchema, 'run_resume'), { prior: attemptOne, onAccepted });
     expect(report).not.toHaveBeenCalled();
     expect(onAccepted).not.toHaveBeenCalled();
     publish([logRow(0, { type: 'run.lifecycle', state: 'running', attempt: 2 })], 1300);
@@ -389,7 +395,7 @@ describe('trackAgentTurn', () => {
   });
 
   it('names Tau tools and folds the turn context only with usage-metrics consent, never its paths or messages', () => {
-    const { publish, report } = harness('run_ctx', {
+    const { publish, report } = harness(exampleId(storedRunIdSchema, 'run_ctx'), {
       identity: { agentId: 'tau', placement: 'browser' },
       usageMetrics: { kernelId: 'replicad' },
     });
@@ -440,7 +446,7 @@ describe('trackAgentTurn', () => {
   });
 
   it('counts a WGSL field written by a turn as its first model write', () => {
-    const { publish, report } = harness('run_wgsl', {
+    const { publish, report } = harness(exampleId(storedRunIdSchema, 'run_wgsl'), {
       identity: { agentId: 'tau', placement: 'browser' },
       usageMetrics: { kernelId: 'wgsl' },
     });
@@ -465,7 +471,9 @@ describe('trackAgentTurn', () => {
   });
 
   it('folds a Codex PicoGK turn over ACP from its staged skill paths, naming no tool and reading no bytes', () => {
-    const { publish, report } = harness('run_acp', { usageMetrics: { kernelId: 'picogk' } });
+    const { publish, report } = harness(exampleId(storedRunIdSchema, 'run_acp'), {
+      usageMetrics: { kernelId: 'picogk' },
+    });
     publish([lifecycleRow(0, 'admitted', 'run_acp'), lifecycleRow(0, 'running', 'run_acp')], 1200);
     publish(
       [
@@ -526,7 +534,9 @@ describe('trackAgentTurn', () => {
   });
 
   it('reports an empty context for a turn that answered without writing', () => {
-    const { publish, report } = harness('run_qa', { usageMetrics: { kernelId: 'openscad' } });
+    const { publish, report } = harness(exampleId(storedRunIdSchema, 'run_qa'), {
+      usageMetrics: { kernelId: 'openscad' },
+    });
     publish([lifecycleRow(0, 'admitted', 'run_qa'), lifecycleRow(0, 'running', 'run_qa')], 1200);
     publish(
       [
@@ -558,7 +568,10 @@ describe('trackAgentTurn', () => {
         detail: { message: 'stalled', code: 'MODEL_STREAM_STALLED', resumable: true },
       }),
     ];
-    const { publish, report } = harness('run_again', { prior: attemptOne, usageMetrics: { kernelId: 'openscad' } });
+    const { publish, report } = harness(exampleId(storedRunIdSchema, 'run_again'), {
+      prior: attemptOne,
+      usageMetrics: { kernelId: 'openscad' },
+    });
     publish([logRow(0, { type: 'run.lifecycle', state: 'running', attempt: 2 })], 1300);
     publish(
       [
@@ -577,7 +590,7 @@ describe('trackAgentTurn', () => {
   });
 
   it('omits tool names and context without consent', () => {
-    const { publish, report } = harness('run_quiet');
+    const { publish, report } = harness(exampleId(storedRunIdSchema, 'run_quiet'));
     publish([lifecycleRow(0, 'admitted', 'run_quiet'), lifecycleRow(0, 'running', 'run_quiet')], 1200);
     publish(
       [
@@ -619,7 +632,7 @@ describe('trackAgentTurn', () => {
         detail: { message: 'stalled', code: 'MODEL_STREAM_STALLED', resumable: true },
       }),
     ];
-    const { publish, report } = harness('run_loop', { prior: attemptOne });
+    const { publish, report } = harness(exampleId(storedRunIdSchema, 'run_loop'), { prior: attemptOne });
     publish([logRow(0, { type: 'run.lifecycle', state: 'running', attempt: 2 })], 1300);
     publish(
       [
@@ -645,7 +658,7 @@ describe('trackAgentTurn', () => {
   });
 
   it('reports no safeguard or compaction field for a turn without either', () => {
-    const { publish, report } = harness('run_plain');
+    const { publish, report } = harness(exampleId(storedRunIdSchema, 'run_plain'));
     publish([lifecycleRow(0, 'admitted', 'run_plain'), lifecycleRow(0, 'completed', 'run_plain')], 1100);
     const { detail } = report.mock.calls[0]![0] as Extract<ClientMetricEntry, { name: 'agent.turn' }>;
     expect(detail).not.toHaveProperty('safeguards');
@@ -695,7 +708,7 @@ describe('trackAgentTurn', () => {
         detail: { message: 'stalled', code: 'MODEL_STREAM_STALLED', resumable: true },
       }),
     ];
-    const { publish, report } = harness('run_breaks', { prior: attemptOne });
+    const { publish, report } = harness(exampleId(storedRunIdSchema, 'run_breaks'), { prior: attemptOne });
     publish([logRow(0, { type: 'run.lifecycle', state: 'running', attempt: 2 })], 1300);
     publish(
       [
@@ -717,27 +730,27 @@ describe('trackAgentTurn', () => {
   });
 
   it('counts a cancelled run as cancelled', () => {
-    const { publish, report } = harness('run_stop');
+    const { publish, report } = harness(exampleId(storedRunIdSchema, 'run_stop'));
     publish([lifecycleRow(0, 'admitted', 'run_stop'), lifecycleRow(0, 'cancelled', 'run_stop')], 1100);
     expect(report.mock.calls[0]![0]).toMatchObject({ detail: { outcome: 'cancelled' } });
   });
 
   /* B4, C3: the store records delivery and admission facts by run; the turn's entry carries them, content-free. */
   it('should report the recorded admission phases and tool-result delivery, counting an unshown result as unsettled', () => {
-    const { publish, report } = harness('run_delivered');
+    const { publish, report } = harness(exampleId(storedRunIdSchema, 'run_delivered'));
     recordTurnAdmission(runDelivered, { admissionDelay: { create: 1.2, page: 0.05 }, hostStart: 'cold' });
     recordTurnAdmission(runDelivered, {
       admissionDelay: { dispatch: 0.03, host: 0.08, delivery: 0.02 },
       chatState: 'reopened',
       deploymentRefetched: true,
     });
-    recordToolResultFolded(runDelivered, 'call_a', true);
-    recordToolResultFolded(runDelivered, 'call_b', true);
-    recordToolResultFolded(runDelivered, 'call_c', true);
-    recordToolResultFolded(runDelivered, 'call_d', false);
-    recordToolResultShown(runDelivered, 'call_a', 0.2);
-    recordToolResultShown(runDelivered, 'call_b', 0.9);
-    recordToolResultShown(runDelivered, 'call_d', 5);
+    recordToolResultFolded(runDelivered, toolCallCallA, true);
+    recordToolResultFolded(runDelivered, toolCallCallB, true);
+    recordToolResultFolded(runDelivered, exampleId(toolCallIdSchema, 'call_c'), true);
+    recordToolResultFolded(runDelivered, toolCallCallD, false);
+    recordToolResultShown(runDelivered, toolCallCallA, 0.2);
+    recordToolResultShown(runDelivered, toolCallCallB, 0.9);
+    recordToolResultShown(runDelivered, toolCallCallD, 5);
 
     publish([lifecycleRow(0, 'admitted', 'run_delivered'), lifecycleRow(0, 'completed', 'run_delivered')], 1100);
 
@@ -757,12 +770,12 @@ describe('trackAgentTurn', () => {
 
   /* The ingest rejects a negative count or NaN for the whole batch, so a replay or a bad clock must not produce one. */
   it('should keep the counts nonnegative when a shown result is folded again untimed, and drop a delay that is not finite', () => {
-    const { publish, report } = harness('run_replayed');
-    recordToolResultFolded(runReplayed, 'call_a', true);
-    recordToolResultShown(runReplayed, 'call_a', 0.4);
-    recordToolResultFolded(runReplayed, 'call_a', false);
-    recordToolResultFolded(runReplayed, 'call_b', true);
-    recordToolResultShown(runReplayed, 'call_b', Number.NaN);
+    const { publish, report } = harness(exampleId(storedRunIdSchema, 'run_replayed'));
+    recordToolResultFolded(runReplayed, toolCallCallA, true);
+    recordToolResultShown(runReplayed, toolCallCallA, 0.4);
+    recordToolResultFolded(runReplayed, toolCallCallA, false);
+    recordToolResultFolded(runReplayed, toolCallCallB, true);
+    recordToolResultShown(runReplayed, toolCallCallB, Number.NaN);
 
     publish([lifecycleRow(0, 'admitted', 'run_replayed'), lifecycleRow(0, 'completed', 'run_replayed')], 1100);
 
@@ -772,12 +785,12 @@ describe('trackAgentTurn', () => {
   });
 
   it('should report no delivery field for a run with nothing recorded, nor reuse one already reported', () => {
-    recordToolResultFolded(exampleId(storedRunIdSchema, 'run_once'), 'call_a', true);
-    const first = harness('run_once');
+    recordToolResultFolded(exampleId(storedRunIdSchema, 'run_once'), toolCallCallA, true);
+    const first = harness(runOnce);
     first.publish([lifecycleRow(0, 'admitted', 'run_once'), lifecycleRow(0, 'completed', 'run_once')], 1100);
     expect(first.report.mock.calls[0]![0]).toMatchObject({ detail: { toolResults: 1, toolResultsUnsettled: 1 } });
 
-    const second = harness('run_once');
+    const second = harness(runOnce);
     second.publish([lifecycleRow(0, 'admitted', 'run_once'), lifecycleRow(0, 'completed', 'run_once')], 1100);
     const { detail } = second.report.mock.calls[0]![0] as Extract<ClientMetricEntry, { name: 'agent.turn' }>;
     expect(detail).not.toHaveProperty('toolResults');

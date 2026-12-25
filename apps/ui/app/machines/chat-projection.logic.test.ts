@@ -49,7 +49,7 @@ import {
 } from '#machines/chat-projection.logic.js';
 import type { ChatProjection, ChatProjectionEvent, ChatProjectionReadAnswer } from '#machines/chat-projection.logic.js';
 import { lifecycleRow, logRow, runningRows } from '#machines/chat-projection.fixture.js';
-import { testChatId, testMessageId, testToolCallId, testTurnId } from '#services/agent-ids.fixture.js';
+import { testChatId, testMessageId, testRunId, testToolCallId, testTurnId } from '#services/agent-ids.fixture.js';
 import { storedRunIdSchema, segmentDeviceIdSchema } from '@taucad/agent-host/wire';
 import { turnIdSchema } from '@taucad/project-core/chat-history-id';
 import { exampleId } from '@taucad/ids/testing';

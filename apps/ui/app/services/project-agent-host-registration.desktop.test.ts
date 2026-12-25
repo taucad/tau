@@ -1,9 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { desktopAgentHostId } from '@taucad/project-core/agent-host-id';
 import { routeKeyFixture } from '#machines/route-key.fixture.js';
+import { testProjectId } from '#services/revision-ids.fixture.js';
 
 const projectWidget = routeKeyFixture('project-widget');
 const wcWidget = routeKeyFixture('wc_widget');
+const cloudWidget = testProjectId('widget');
 
 const desktop = vi.hoisted(() => ({
   enabled: false,
@@ -29,7 +31,7 @@ vi.mock('#services/agent-host-client.js', () => ({ probeBrowserAgentHostCapabili
 vi.mock('@taucad/files-ui/filesystem/handle-store', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   getProjectFileSystemConfig: async (routeKey: string) => ({
-    projectId: routeKey.startsWith('wc_') ? 'prj_widget' : routeKey,
+    projectId: routeKey === wcWidget ? cloudWidget : routeKey,
     backend: 'node',
     providerBasePath: 'widget',
   }),
@@ -65,8 +67,8 @@ describe('desktop GeoSpec engine selection', () => {
     const registration = await registerProjectAgentHost(wcWidget, 'window-1');
 
     expect(desktop.open).toHaveBeenCalledWith('desktop', wcWidget);
-    expect(desktop.retain).toHaveBeenCalledExactlyOnceWith('/projects/widget', 'prj_widget', 'window-1');
+    expect(desktop.retain).toHaveBeenCalledExactlyOnceWith('/projects/widget', cloudWidget, 'window-1');
     await registration.release();
-    expect(desktop.release).toHaveBeenCalledExactlyOnceWith('/projects/widget', 'prj_widget', 'window-1');
+    expect(desktop.release).toHaveBeenCalledExactlyOnceWith('/projects/widget', cloudWidget, 'window-1');
   });
 });

@@ -23,6 +23,9 @@ import { exampleId } from '@taucad/ids/testing';
 import type { WorkbenchViewId } from '@taucad/workbench';
 import { workbenchViewIdSchema } from '@taucad/workbench';
 
+const viewV1Id = exampleId(workbenchViewIdSchema, 'v1');
+const viewV2Id = exampleId(workbenchViewIdSchema, 'v2');
+
 const viewV1 = exampleId(workbenchViewIdSchema, 'v1');
 const viewV2 = exampleId(workbenchViewIdSchema, 'v2');
 
@@ -142,7 +145,7 @@ describe('project view manifest reconciliation (G11b)', () => {
   it('should clear the manifest of a unit when the last view presenting it closes', () => {
     const project = createProjectActor().start();
     try {
-      presentInView(project, 'v1', 'unit:a');
+      presentInView(project, viewV1Id, 'unit:a');
       expect(heldFor(project, 'unit:a')).toEqual(kept);
 
       const listener = project.getSnapshot().context.viewPresentationListeners.get('v1')!;
@@ -159,8 +162,8 @@ describe('project view manifest reconciliation (G11b)', () => {
   it('should keep the manifest of a unit while another view still presents it', () => {
     const project = createProjectActor().start();
     try {
-      presentInView(project, 'v1', 'unit:a');
-      presentInView(project, 'v2', 'unit:a');
+      presentInView(project, viewV1Id, 'unit:a');
+      presentInView(project, viewV2Id, 'unit:a');
 
       project.send({ type: 'destroyViewGraphics', viewId: viewV1 });
       expect(heldFor(project, 'unit:a')).toEqual(kept);
@@ -172,7 +175,7 @@ describe('project view manifest reconciliation (G11b)', () => {
   it('should clear the manifest once the view that presented it is cleared', () => {
     const project = createProjectActor().start();
     try {
-      presentInView(project, 'v1', 'unit:a');
+      presentInView(project, viewV1Id, 'unit:a');
       const graphics = project.getSnapshot().context.viewGraphics.get('v1')!;
 
       graphics.send({ type: 'clearArtifact' });
@@ -185,7 +188,7 @@ describe('project view manifest reconciliation (G11b)', () => {
   it('should clear the manifest of a unit once its only view commits another unit', () => {
     const project = createProjectActor().start();
     try {
-      presentInView(project, 'v1', 'unit:a');
+      presentInView(project, viewV1Id, 'unit:a');
       const v1 = project.getSnapshot().context.viewGraphics.get('v1')!;
       v1.send({ type: 'updateArtifact', artifact: gltf(), hash: 'glb-unit:b' });
       const { requestedRevision } = v1.getSnapshot().context.gltfPresentation;
@@ -207,8 +210,8 @@ describe('project view manifest reconciliation (G11b)', () => {
   it('should not count a view whose newer artifact is still preparing as presenting a new unit', () => {
     const project = createProjectActor().start();
     try {
-      presentInView(project, 'v1', 'unit:a');
-      presentInView(project, 'v2', 'unit:b');
+      presentInView(project, viewV1Id, 'unit:a');
+      presentInView(project, viewV2Id, 'unit:b');
       const v1 = project.getSnapshot().context.viewGraphics.get('v1')!;
       // The first view asks for unit:b, but unit:a stays on screen until that commit lands.
       v1.send({ type: 'updateArtifact', artifact: gltf(), hash: 'glb-unit:b' });
@@ -224,7 +227,7 @@ describe('project view manifest reconciliation (G11b)', () => {
     const project = createProjectActor().start();
     try {
       const unitId = deriveModelInteractionUnitId({ sourceFile: 'main.ts' });
-      presentInView(project, 'v1', unitId);
+      presentInView(project, viewV1Id, unitId);
       project.send({ type: 'createViewGraphics', viewId: viewV2 });
       const v2 = project.getSnapshot().context.viewGraphics.get('v2')!;
       v2.send({
@@ -246,7 +249,7 @@ describe('project view manifest reconciliation (G11b)', () => {
     const project = createProjectActor().start();
     try {
       const unitId = deriveModelInteractionUnitId({ sourceFile: 'main.ts' });
-      presentInView(project, 'v1', unitId);
+      presentInView(project, viewV1Id, unitId);
       project.send({ type: 'createViewGraphics', viewId: viewV2 });
       const v2 = project.getSnapshot().context.viewGraphics.get('v2')!;
       v2.send({
@@ -273,7 +276,7 @@ describe('project view manifest reconciliation (G11b)', () => {
   it('should keep the manifest of a unit whose view failed to present a replacement', () => {
     const project = createProjectActor().start();
     try {
-      presentInView(project, 'v1', 'unit:a');
+      presentInView(project, viewV1Id, 'unit:a');
       const v1 = project.getSnapshot().context.viewGraphics.get('v1')!;
       v1.send({ type: 'updateArtifact', artifact: gltf(), hash: 'glb-unit:b' });
       const { requestedRevision } = v1.getSnapshot().context.gltfPresentation;

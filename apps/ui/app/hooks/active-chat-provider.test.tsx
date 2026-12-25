@@ -31,6 +31,10 @@ import { exampleId } from '@taucad/ids/testing';
 import { modelRouteIdSchema } from '@taucad/project-core/model-route-id';
 import { routeKeyFixture } from '#machines/route-key.fixture.js';
 
+const projPersist = routeKeyFixture('proj_persist');
+const projLoad = routeKeyFixture('proj_load');
+const projToast = routeKeyFixture('proj_toast');
+
 const routeNewModel = exampleId(modelRouteIdSchema, 'new-model');
 const copyHome = routeKeyFixture('home');
 
@@ -1483,12 +1487,12 @@ describe('ActiveChatProvider', () => {
   // Rewritten (P40): a project chat's draft lives in its composer record, not on the chat row (D2).
   it('should persist the draft to the chat’s composer record when chatId is defined', async () => {
     harness.getChat.mockResolvedValue(
-      makeChat({ id: chatNameSchema.parse('chat_persist'), resourceId: storedProjectIdSchema.parse('proj_persist') }),
+      makeChat({ id: chatNameSchema.parse('chat_persist'), resourceId: storedProjectIdSchema.parse(projPersist) }),
     );
     vi.useFakeTimers({ shouldAdvanceTime: true });
 
     const { result } = renderHook(() => useActiveChatSession(), {
-      wrapper: createSessionWrapper(testChatId('chat_persist'), 'proj_persist'),
+      wrapper: createSessionWrapper(testChatId('chat_persist'), projPersist),
     });
 
     act(() => {
@@ -1499,12 +1503,12 @@ describe('ActiveChatProvider', () => {
     });
 
     await waitFor(() => {
-      expect(readRecord(chatRecordPath('proj_persist', 'chat_persist'))).toMatchObject({
+      expect(readRecord(chatRecordPath(projPersist, 'chat_persist'))).toMatchObject({
         draft: { parts: [{ type: 'text', text: 'hello world' }] },
       });
     });
     expect(harness.patchChat).not.toHaveBeenCalledWith(
-      fixtureWorkingCopyOf('proj_persist'),
+      fixtureWorkingCopyOf(projPersist),
       'chat_persist',
       'draft',
       expect.anything(),
@@ -1718,14 +1722,14 @@ describe('ActiveChatProvider', () => {
   it('should hydrate the draft from the chat’s composer record when one exists', async () => {
     writeRecord(
       { version: 1, draft: textDraft('preserved homepage draft') },
-      chatRecordPath('proj_load', 'chat_with_draft'),
+      chatRecordPath(projLoad, 'chat_with_draft'),
     );
     harness.getChat.mockResolvedValue(
-      makeChat({ id: chatNameSchema.parse('chat_with_draft'), resourceId: storedProjectIdSchema.parse('proj_load') }),
+      makeChat({ id: chatNameSchema.parse('chat_with_draft'), resourceId: storedProjectIdSchema.parse(projLoad) }),
     );
 
     const { result } = renderHook(() => useActiveChatSession(), {
-      wrapper: createSessionWrapper(testChatId('chat_with_draft'), 'proj_load'),
+      wrapper: createSessionWrapper(testChatId('chat_with_draft'), projLoad),
     });
 
     await waitFor(() => {
@@ -1759,11 +1763,11 @@ describe('ActiveChatProvider', () => {
     it('should not toast on successful resize', async () => {
       harness.resize.mockResolvedValueOnce('data:image/jpeg;base64,resized');
       harness.getChat.mockResolvedValue(
-        makeChat({ id: chatNameSchema.parse('chat_no_toast'), resourceId: storedProjectIdSchema.parse('proj_toast') }),
+        makeChat({ id: chatNameSchema.parse('chat_no_toast'), resourceId: storedProjectIdSchema.parse(projToast) }),
       );
 
       const { result } = renderHook(() => useActiveChatSession(), {
-        wrapper: createSessionWrapper(testChatId('chat_no_toast'), 'proj_toast'),
+        wrapper: createSessionWrapper(testChatId('chat_no_toast'), projToast),
       });
 
       act(() => {
@@ -1782,7 +1786,7 @@ describe('ActiveChatProvider', () => {
       });
       const [stored] = result.current.draftActorRef.getSnapshot().context.draftAttachments;
       expect(
-        harness.homeFiles.has(`/.tau/composers/chats/proj_toast/chat_no_toast/attachments/${stored!.hash}.jpg`),
+        harness.homeFiles.has(`/.tau/composers/chats/${projToast}/chat_no_toast/attachments/${stored!.hash}.jpg`),
       ).toBe(true);
 
       expect(harness.toastError).not.toHaveBeenCalled();

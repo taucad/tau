@@ -17,6 +17,7 @@ import { editorPaneIdSchema } from '@taucad/ui-core/types/editor-pane-id';
 import { exampleId } from '@taucad/ids/testing';
 import { workbenchViewIdSchema } from '@taucad/workbench';
 import { routeKeyFixture } from '#machines/route-key.fixture.js';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 
 const testBuild = routeKeyFixture('test-build');
 const dockHost = routeKeyFixture('dock-host');
@@ -57,7 +58,7 @@ function selectActivePath(context: {
 // ---------------------------------------------------------------------------
 
 type EnsureFocusedChatInput = {
-  projectId: string;
+  projectId: WorkingCopyId;
   requestedChatId: ChatId | undefined;
   persistedChatId: ChatId | undefined;
 };
@@ -80,7 +81,7 @@ function createTestActor(options?: {
   loadResult?: EditorState | undefined | (() => Promise<EditorState | undefined>);
   saveResult?: () => Promise<void>;
   ensureResult?: (input: EnsureFocusedChatInput) => Promise<EnsureFocusedChatResult>;
-  projectId?: string;
+  projectId?: WorkingCopyId;
   requestedChatId?: ChatId;
 }) {
   const loadResult = options?.loadResult;

@@ -36,7 +36,7 @@ const dependencies = vi.hoisted(() => {
       files.clear();
     },
     activeSession: undefined as ChatSession | undefined,
-    getChat: async () => ({ id: 'mounted', resourceId: 'project', name: '', messages: [], createdAt: 0, updatedAt: 0 }),
+    getChat: async () => ({ id: 'mounted', resourceId: project, name: '', messages: [], createdAt: 0, updatedAt: 0 }),
     patchChat: async () => undefined,
     touchChatRecency: async () => undefined,
     consumeChatStartupRequest: async () => undefined,

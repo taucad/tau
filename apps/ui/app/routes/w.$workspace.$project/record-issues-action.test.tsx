@@ -16,7 +16,7 @@ const editorSend = vi.hoisted(() => vi.fn());
 
 vi.mock('#hooks/use-project.js', () => ({
   useProject: () => ({
-    routeKey: 'radial',
+    routeKey: radial,
     projectRef: { getSnapshot: () => ({ context: { project: { name: 'Radial Engine' } } }) },
     editorRef: { send: editorSend },
   }),

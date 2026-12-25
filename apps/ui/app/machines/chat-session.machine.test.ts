@@ -31,6 +31,9 @@ import { modelAttemptIdSchema } from '@taucad/project-core/model-attempt-id';
 import { exampleId } from '@taucad/ids/testing';
 import type { StoredRunId } from '@taucad/agent-host/wire';
 import { routeKeyFixture } from '#machines/route-key.fixture.js';
+import { storedRunIdSchema } from '@taucad/agent-host/wire';
+
+const run2 = exampleId(storedRunIdSchema, 'run-2');
 
 const proj1 = routeKeyFixture('proj_1');
 
@@ -362,7 +365,7 @@ describe('chatSessionMachine run ownership', () => {
   it('should hold only the replacing gesture’s turn when a second gesture replaces an admission', async () => {
     const first = Promise.withResolvers<ChatTurn>();
     const script = turnActors({
-      admit: async ({ gesture }) => (gesture.kind === 'regenerate' ? first.promise : turnOf('run-2', 'user-2')),
+      admit: async ({ gesture }) => (gesture.kind === 'regenerate' ? first.promise : turnOf(run2, 'user-2')),
     });
     const actor = startOwning(script.actors);
     const dispatched: Array<{ readonly request: unknown }> = [];
@@ -380,7 +383,7 @@ describe('chatSessionMachine run ownership', () => {
     await vi.waitFor(() => {
       expect(dispatched).toHaveLength(1);
     });
-    expect(selectChatTurn(actor.getSnapshot())).toEqual(turnOf('run-2', 'user-2'));
+    expect(selectChatTurn(actor.getSnapshot())).toEqual(turnOf(run2, 'user-2'));
     expect(runState(actor)).toBe('dispatched');
 
     actor.stop();
@@ -440,7 +443,10 @@ describe('chatSessionMachine run ownership', () => {
 
   it('withdraws a dispatched queued send by its queue id, and a held gesture then waits unread', async () => {
     const message: MyUIMessage = { id: 'msg-q', role: 'user', parts: [] };
-    const queued: ChatTurn = { ...turnOf('run-q', 'msg-q'), request: { kind: 'send', message, queueId: 'msg-q' } };
+    const queued: ChatTurn = {
+      ...turnOf(exampleId(storedRunIdSchema, 'run-q'), 'msg-q'),
+      request: { kind: 'send', message, queueId: 'msg-q' },
+    };
     const actor = await dispatchedActor(turnActors({ admit: async () => queued }));
 
     actor.send({ type: 'withdrawTurn', queueId: 'other' });

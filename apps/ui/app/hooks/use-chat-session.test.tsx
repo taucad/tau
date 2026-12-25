@@ -61,7 +61,7 @@ const gate = vi.hoisted(() => {
   };
 });
 vi.mock('#hooks/use-project.js', () => ({
-  useProject: () => ({ routeKey: 'proj_a', editorRef: gate.editorRef }),
+  useProject: () => ({ routeKey: projA, editorRef: gate.editorRef }),
 }));
 vi.mock('#chat-clients/chat-turn-host.js', () => ({ ChatTurnHost: () => null }));
 vi.mock('#routes/w.$workspace.$project/chat-sign-in-return.js', () => ({ ChatSignInReturn: () => null }));
@@ -240,7 +240,7 @@ describe('useChatSession', () => {
     );
     rerender({ chatId: testChatId('chat_b'), projectId: projB });
     expect(result.current?.chatId).toBe('chat_b');
-    expect(seen).not.toContainEqual({ projectId: 'proj_b', chatId: 'chat_a' });
+    expect(seen).not.toContainEqual({ projectId: projB, chatId: 'chat_a' });
   });
 
   it('survives strict-mode-style mount/unmount/mount cycles without losing the session', () => {

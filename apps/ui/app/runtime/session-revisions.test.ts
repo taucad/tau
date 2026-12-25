@@ -48,8 +48,8 @@ import { testCheckoutId } from '#services/revision-ids.fixture.js';
 import { revisionBranchName } from '@taucad/revisions';
 import { testUserId } from '@taucad/types/testing/user-id.fixture';
 
-const copyP0 = routeKeyFixture('p0');
-const copyP1 = routeKeyFixture('p1');
+const copyP0 = routeKeyFixture('p0x');
+const copyP1 = routeKeyFixture('p1x');
 
 /* The session's route key as the root table files it, spelled out because the mock is hoisted: `routeKeyFixture('prj_revisions')`. */
 const { tableKey } = vi.hoisted(() => ({ tableKey: 'wc_prjrevisions000000000' }));
@@ -1737,7 +1737,7 @@ describe('session revisions take a close cut owed by an earlier document (A7d)',
       for (let index = 0; index <= closeDebtLimit; index += 1) {
         vi.setSystemTime(1_000_000_000_000 + index);
         sessionRevisionsCloseDebt.write(
-          { ...adaKey, projectId: routeKeyFixture(`p${String(index)}`) },
+          { ...adaKey, projectId: routeKeyFixture(`p${String(index)}x`) },
           { token: `t${String(index)}` },
         );
       }

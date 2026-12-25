@@ -37,7 +37,7 @@ const bridgeHarness = vi.hoisted(() => {
     open,
     syncProjectRoots,
     fileManagerRef: {
-      getSnapshot: () => ({ context: { rootDirectory: '/projects/project-test', openFileSystemBridge: open } }),
+      getSnapshot: () => ({ context: { rootDirectory: `/projects/${projectTest}`, openFileSystemBridge: open } }),
     },
   };
 });
@@ -70,7 +70,7 @@ vi.mock('#flags/use-feature.js', () => ({
 vi.mock('#preferences/use-person-record.js', () => ({
   usePersonRecord: () => ({ profile: personHarness.profile }),
 }));
-vi.mock('#hooks/use-project.js', () => ({ useProject: () => ({ routeKey: 'project-test' }) }));
+vi.mock('#hooks/use-project.js', () => ({ useProject: () => ({ routeKey: projectTest }) }));
 vi.mock('#hooks/use-file-manager.js', () => ({
   useFileManager: () => ({
     fileManagerRef: bridgeHarness.fileManagerRef,
@@ -83,9 +83,9 @@ vi.mock('#hooks/use-file-manager.js', () => ({
 }));
 vi.mock('@taucad/files-ui/filesystem/handle-store', () => ({
   getProjectFileSystemConfig: async () => ({
-    projectId: 'project-test',
+    projectId: projectTest,
     backend: 'indexeddb',
-    providerBasePath: 'project-test',
+    providerBasePath: projectTest,
   }),
 }));
 vi.mock('#providers/chat-workspace-authority-provider.js', () => ({

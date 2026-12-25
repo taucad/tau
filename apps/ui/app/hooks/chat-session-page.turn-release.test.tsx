@@ -46,7 +46,7 @@ const dependencies = vi.hoisted(() => {
       files.clear();
     },
     activeSession: undefined as ChatSession | undefined,
-    getChat: async () => ({ id: 'mounted', resourceId: 'project', name: '', messages: [], createdAt: 0, updatedAt: 0 }),
+    getChat: async () => ({ id: 'mounted', resourceId: project, name: '', messages: [], createdAt: 0, updatedAt: 0 }),
     patchChat: async () => undefined,
     touchChatRecency: async () => undefined,
     consumeChatStartupRequest: async () => undefined,
@@ -88,7 +88,7 @@ vi.mock('#hooks/use-file-manager.js', () => ({ useFileManager: () => ({ recordFi
 vi.mock('#hooks/active-chat-provider.js', () => ({
   useActiveChatSession: () => ({
     activeChatId: 'mounted',
-    activeChatKey: dependencies.activeSession?.key ?? { routeKey: 'project', chatId: 'mounted' },
+    activeChatKey: dependencies.activeSession?.key ?? { routeKey: project, chatId: 'mounted' },
     draftActorRef: dependencies.activeSession?.draftActorRef,
   }),
 }));

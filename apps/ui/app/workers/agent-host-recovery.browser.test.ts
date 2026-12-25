@@ -28,7 +28,7 @@ afterEach(disposeOpfsProject);
 it.each(['admit', 'complete', 'acknowledge', 'bridges', 'active', 'restart', 'reader', 'reopen'] as const)(
   'should recover %s interruption with the same attempt and no repeated model invocation',
   async (lost) => {
-    const options = await opfsProject(`lost-${lost}`);
+    const options = await opfsProject();
     /* The revision root's project: one per case, as each case has its own storage. */
     const revisionsProject = testProjectId(`lost${lost}`);
     const mounts = new MountTable();
@@ -345,7 +345,7 @@ it.each(['admit', 'complete', 'acknowledge', 'bridges', 'active', 'restart', 're
         client.close();
         await host.drain(AbortSignal.timeout(5000));
         await host.close();
-        hostId = 'reopened-host';
+        hostId = exampleId(projectHostIdSchema, 'reopened-host');
         host = await openHost();
         const reopened = new MessageChannel();
         host.connect(reopened.port1);

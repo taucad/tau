@@ -19,6 +19,8 @@ import { revisionId } from '@taucad/revisions/algorithms';
 import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import { routeKeyFixture } from '#machines/route-key.fixture.js';
 
+const projRecording = routeKeyFixture('proj-recording');
+
 const projWork = routeKeyFixture('proj-work');
 
 /** One flush of the runtime's parts, as its session's `project` child asks it. */
@@ -209,7 +211,7 @@ describe('sessionRuntimeWork — the close flush (A7c, S6)', () => {
     const gate = Promise.withResolvers<void>();
     const session = new EditorDocumentSession({
       contentService: content,
-      projectId: 'proj-recording',
+      projectId: projRecording,
       recordEditorConflict: async () => {
         await gate.promise;
         return { status: 'recorded', revisionId: revisionId('r1'), line: 'main', into: 'main' };
@@ -220,11 +222,11 @@ describe('sessionRuntimeWork — the close flush (A7c, S6)', () => {
       session.apply('main.ts', { origin: 'view', expectedVersion: 1, changes: [{ from: 0, to: 3, insert: 'mine' }] });
       const saved = session.save('main.ts');
       await vi.waitFor(() => {
-        expect(isRecordingEditorConflict('proj-recording')).toBe(true);
+        expect(isRecordingEditorConflict(projRecording)).toBe(true);
       });
       await expect(
         closeFlush({
-          projectId: 'proj-recording',
+          projectId: projRecording,
           parameterService: parameters,
           projectRef: project,
           editorRef: editor,

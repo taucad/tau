@@ -316,7 +316,7 @@ describe('RevisionOutcomes', () => {
       turnId: testTurnId('turn-3'),
       runId: testRunId('run-3'),
       chatId: testChatId('chat-1'),
-      projectId: testProjectId(copyP),
+      projectId: testProjectId('p'),
       checkoutId: testCheckoutId('live'),
       revisionId: revisionId('rev-1'),
       changedPaths: [],
@@ -344,7 +344,7 @@ describe('RevisionOutcomes', () => {
       </QueryClientProvider>,
     );
 
-    publish({ type: 'chats.projected', projectId: testProjectId(copyP), chatIds: [testChatId('remote-chat')] });
+    publish({ type: 'chats.projected', projectId: testProjectId('p'), chatIds: [testChatId('remote-chat')] });
 
     expect(invalidate).not.toHaveBeenCalled();
     expect(queryClient.getQueryState(['chats', copyP, { includeDeleted: false }])?.isInvalidated).toBe(false);

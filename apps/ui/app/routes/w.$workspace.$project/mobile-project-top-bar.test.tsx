@@ -50,7 +50,7 @@ const projectRef = {
   subscribe: () => ({ unsubscribe: () => undefined }),
 };
 vi.mock('#hooks/use-project.js', () => ({
-  useProject: () => ({ routeKey: 'p', editorRef, projectRef }),
+  useProject: () => ({ routeKey: copyP, editorRef, projectRef }),
 }));
 let unavailableReason: string | undefined;
 const fileManagerRef = {

@@ -13,7 +13,6 @@ import type { createBrowserAgentHostClient } from '#services/agent-host-client.j
 import type { AgentHostWorkerProtocol } from '#workers/agent-host.contract.js';
 import { agentHostWorkerProtocolSchemas, parseAgentHostWorkerConnect } from '#workers/agent-host.contract.js';
 import { rootedProvider } from '@taucad/ui-core/workers/test/rooted-provider.fixture';
-import { randomUuid } from '@taucad/utils/id';
 import { chatScopeIdSchema, legacyStoredIdSchema } from '@taucad/agent-host/wire';
 import { generateAgentHostSessionId } from '#workers/agent-host-ids.js';
 import type { WorkingCopyId } from '@taucad/project-core/project-id';
@@ -152,7 +151,7 @@ const projectOptions = (
   }) as const satisfies Parameters<typeof createBrowserAgentHostClient>[0];
 
 /** Client options over a real OPFS project, for the rows that drive a real resident worker. */
-export const opfsProject = async (label: string): Promise<ReturnType<typeof projectOptions>> => {
+export const opfsProject = async (): Promise<ReturnType<typeof projectOptions>> => {
   const fileSystemProvider = new OPFSProvider();
   provider = fileSystemProvider;
   await fileSystemProvider.initialize();

@@ -32,7 +32,7 @@ import { routeKeyFixture } from '#machines/route-key.fixture.js';
 
 const copyP = routeKeyFixture('p');
 
-vi.mock('#hooks/use-project.js', () => ({ useProject: () => ({ routeKey: 'p' }) }));
+vi.mock('#hooks/use-project.js', () => ({ useProject: () => ({ routeKey: copyP }) }));
 vi.mock('#hooks/use-revision-status.js', async () => {
   const harness = await import('#hooks/use-revision-status.test-harness.js');
   return harness.revisionStatusMock();

@@ -27,7 +27,7 @@ vi.mock('#flags/feature-flags.js', () => ({
 }));
 vi.mock('#hooks/use-analytics.js', () => ({ useAnalytics: () => ({ capture: state.capture }) }));
 vi.mock('#hooks/use-project.js', () => ({
-  useProject: () => ({ routeKey: 'project-a', viewRecords: state.viewRecords }),
+  useProject: () => ({ routeKey: projectA, viewRecords: state.viewRecords }),
 }));
 vi.mock('#workbench-records/view-actions.js', () => ({ useWorkbenchViewCommands: () => ({ edit: state.edit }) }));
 
@@ -66,7 +66,7 @@ describe("a view's menu states (T5.3, V5)", () => {
   });
 
   it('counts a leaf this device lists as set in the view at its format value', () => {
-    viewExceptions.add(projectA, 'view-1', 'display.lines');
+    viewExceptions.add(projectA, exampleId(workbenchViewIdSchema, 'view-1'), 'display.lines');
     const { result } = mount();
     expect(result.current?.sourceOf?.('display.lines')).toBe('view');
   });

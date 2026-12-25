@@ -30,6 +30,7 @@ import { exampleId } from '@taucad/ids/testing';
 import { projectIdSchema } from '@taucad/project-core/project-id';
 import { pairedDeviceIdSchema } from '@taucad/project-core/paired-device-id';
 import type { PairedDeviceId } from '@taucad/project-core/paired-device-id';
+import { hostSessionIdSchema } from '@taucad/project-core/host-session-id';
 
 const projectProjWidget = exampleId(projectIdSchema, 'proj_widget');
 
@@ -330,7 +331,7 @@ describe('listAgentHostPlacements', () => {
   it('leaves out and reports a paired device whose id does not parse, and lists the rest', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     try {
-      const device = (id: PairedDeviceId, label: string) => ({
+      const device = <Id extends string>(id: Id, label: string) => ({
         id,
         label,
         createdAt: new Date(0),
@@ -342,7 +343,10 @@ describe('listAgentHostPlacements', () => {
       await expect(
         listAgentHostPlacements({
           discoverOrigin: async () => undefined,
-          listHosts: async () => [device('h'.repeat(257), 'unreadable'), device('device-agent', 'workshop')],
+          listHosts: async () => [
+            device('h'.repeat(257), 'unreadable'),
+            device(exampleId(pairedDeviceIdSchema, 'device-agent'), 'workshop'),
+          ],
           desktop: false,
         }),
       ).resolves.toEqual([
@@ -635,7 +639,7 @@ describe('openAgentHostChannel', () => {
           },
         ],
         createSession: async () => ({
-          id: 'session-1',
+          id: exampleId(hostSessionIdSchema, 'session-1'),
           runtimeVersion: '0.0.0',
           expiresAt: new Date().toISOString(),
           url: 'wss://api.tau.test/relay',

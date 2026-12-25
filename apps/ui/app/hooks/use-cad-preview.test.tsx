@@ -2,7 +2,6 @@ import { act, render, screen } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { routeKeyFixture } from '#machines/route-key.fixture.js';
 
-const projPersistent = routeKeyFixture('proj_persistent');
 const projX = routeKeyFixture('proj_X');
 const projPython = routeKeyFixture('proj_python');
 const projExplicit = routeKeyFixture('proj_explicit');
@@ -144,9 +143,9 @@ describe('CadPreviewProvider isolated filesystem contract', () => {
     mockCadSelection.failureIssues = undefined;
   });
 
-  it('uses an instance-scoped preview root even when its project id matches a persistent project', async () => {
+  it('uses an instance-scoped preview root for files no project holds', async () => {
     const result = render(
-      <CadPreviewProvider projectId={projPersistent} mainFile='main.scad' files={makeFiles([['main.scad', [1, 2, 3]]])}>
+      <CadPreviewProvider mainFile='main.scad' files={makeFiles([['main.scad', [1, 2, 3]]])}>
         <div data-testid='child' />
       </CadPreviewProvider>,
     );

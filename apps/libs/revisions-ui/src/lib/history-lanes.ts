@@ -22,6 +22,7 @@ import type { RevisionConflictFacet, RevisionStatusProjection } from '@taucad/re
 import type { RevisionCard } from '#hooks/use-revisions.js';
 import { branchSlotsOf } from '#components/revisions/revision-graph-view.js';
 import type { BranchSlot } from '#components/revisions/revision-graph-view.js';
+import type { RevisionId } from '@taucad/project-core/revision-id';
 
 /** Which branches History draws. */
 export type HistoryFilter = 'this' | 'all';
@@ -44,7 +45,7 @@ export type HistoryLanesInput = Readonly<{
 /** A merge waiting on a decision, drawn as one node on the branch it lands on. */
 export type PendingMerge = Readonly<{
   /** The conflicted entry. */
-  revisionId: string;
+  revisionId: RevisionId;
   /** The branch it lands on. */
   into: string;
   /** The branch it brings in, when that is a branch History can draw. */

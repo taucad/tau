@@ -33,6 +33,8 @@ import type {
   RecoveryRowInput,
   ReplayOutcome,
 } from '#machines/library-recovery.machine.js';
+import { journaledOperationIdSchema, journaledWorkspaceIdSchema } from '#types/journal-ids.js';
+import type { JournaledOperationId, JournaledWorkspaceId } from '#types/journal-ids.js';
 
 /* Each row is its project's migrated copy (OQ3): its route is its project id's key. */
 const projectOf = (seed: string): ProjectId => projectIdSchema.parse(examplePrefixedId(idPrefix.project, seed));
@@ -51,16 +53,20 @@ const heldPort = <I, O>() => {
   return { calls, port };
 };
 
+/* Ids no current build mints, as a journal an earlier build wrote holds them. */
+const operationNamed = (text: string): JournaledOperationId => journaledOperationIdSchema.parse(text);
+const workspaceNamed = (text: string): JournaledWorkspaceId => journaledWorkspaceIdSchema.parse(text);
+
 /** A row on Home storage, or on a picked folder when `workspaceId` is given (cited by its storage, as the journal holds it). */
 const row = (operationId: string, projectId: ProjectId, workspaceId?: string): RecoveryRowInput => ({
-  operationId,
+  operationId: operationNamed(operationId),
   routeId: migratedWorkingCopyId(projectId),
   projectId,
   kind: 'create',
   storage:
     workspaceId === undefined
       ? { backend: 'indexeddb', providerBasePath: projectId }
-      : { backend: 'webaccess', workspaceId, providerBasePath: projectId },
+      : { backend: 'webaccess', workspaceId: workspaceNamed(workspaceId), providerBasePath: projectId },
 });
 
 const recovered: ReplayOutcome = { status: 'recovered' };
@@ -69,9 +75,9 @@ const workspaceGone: ReplayOutcome = { status: 'failed', reason: 'workspace-unav
 const start = () => {
   const guard = guardActors({ ignore: { 'library-recovery': libraryRecoveryIgnoredEvents } });
   const readJournal = heldPort<AbortSignal, readonly RecoveryRowInput[]>();
-  const replay = heldPort<{ operationId: string; projectId: ProjectId | undefined }, ReplayOutcome>();
-  const check = heldPort<{ rows: readonly RecoveryRowInput[] }, readonly string[]>();
-  const discard = heldPort<{ operationId: string }, void>();
+  const replay = heldPort<{ operationId: JournaledOperationId; projectId: ProjectId | undefined }, ReplayOutcome>();
+  const check = heldPort<{ rows: readonly RecoveryRowInput[] }, readonly JournaledOperationId[]>();
+  const discard = heldPort<{ operationId: JournaledOperationId }, void>();
   const actor = createLibraryRecovery({
     clock: new StepClock(),
     inspect: guard.inspect,
@@ -152,14 +158,22 @@ describe('libraryRecovery', () => {
       harness.send({ type: 'mutationAsked', requestId: 'm1', projectId: proj1 });
       harness.send({ type: 'mutationJournaled', requestId: 'm1', row: row('o1', proj1) });
       // A caller that breaks the outcome's contract: the transition that reads it throws, each time differently.
-      harness.send({ type: 'mutationSettled', operationId: 'o1', outcome: undefined as unknown as ReplayOutcome });
+      harness.send({
+        type: 'mutationSettled',
+        operationId: operationNamed('o1'),
+        outcome: undefined as unknown as ReplayOutcome,
+      });
       const first = harness.actor.getSnapshot().context.fault;
       expect(first).toMatch(/undefined/u);
-      harness.send({ type: 'mutationSettled', operationId: 'o1', outcome: null as unknown as ReplayOutcome });
+      harness.send({
+        type: 'mutationSettled',
+        operationId: operationNamed('o1'),
+        outcome: null as unknown as ReplayOutcome,
+      });
       expect(harness.guard.take('fault').length).toBeGreaterThan(0);
       expect(harness.actor.getSnapshot().context.fault).toBe(first);
       // It keeps answering: the row is still applying, and a well-formed report settles it.
-      harness.send({ type: 'mutationSettled', operationId: 'o1', outcome: recovered });
+      harness.send({ type: 'mutationSettled', operationId: operationNamed('o1'), outcome: recovered });
       expect(harness.statusOf('o1')).toEqual(expect.objectContaining({ status: 'recovered' }));
     });
 
@@ -219,7 +233,7 @@ describe('libraryRecovery', () => {
   /* FW3, the operator's "cancel and say so": a permanent delete the authority cancelled removed nothing. */
   describe('a cancelled delete', () => {
     const cancellation = {
-      operationId: 'o1',
+      operationId: operationNamed('o1'),
       routeId: migratedWorkingCopyId(proj1),
       projectId: proj1,
       reason: 'absent',
@@ -250,7 +264,11 @@ describe('libraryRecovery', () => {
       harness.send({ type: 'mutationAsked', requestId: 'm1', projectId: proj1 });
       harness.send({ type: 'mutationJournaled', requestId: 'm1', row: row('o1', proj1) });
 
-      harness.send({ type: 'mutationSettled', operationId: 'o1', outcome: { status: 'cancelled', cancellation } });
+      harness.send({
+        type: 'mutationSettled',
+        operationId: operationNamed('o1'),
+        outcome: { status: 'cancelled', cancellation },
+      });
 
       expect(harness.of('rowCancelled')).toEqual([
         { type: 'rowCancelled', operationId: 'o1', projectId: proj1, via: 'mutation', cancellation },
@@ -291,7 +309,7 @@ describe('libraryRecovery', () => {
         // A lapsed permission counts as present (D14): the attempt is made, counted and fails.
         // oxlint-disable-next-line no-await-in-loop -- each step settles before the next is taken.
         await settleReplay(harness, workspaceGone);
-        harness.send({ type: 'workspaceReturned', workspaceId: 'w1' });
+        harness.send({ type: 'workspaceReturned', workspaceId: workspaceNamed('w1') });
       }
       expect(harness.replay.calls).toHaveLength(maxRecoveryAttempts);
       expect(harness.statusOf('o1')).toEqual(
@@ -321,7 +339,7 @@ describe('libraryRecovery', () => {
       expect(selectRecoveries(harness.actor.getSnapshot())).toEqual(before);
       // The workspace returns: the check finds it and the row joins the loop.
       harness.send({ type: 'retryRequested' });
-      harness.check.calls[3]?.resolve(['o1']);
+      harness.check.calls[3]?.resolve([operationNamed('o1')]);
       await flush();
       expect(harness.replay.calls).toHaveLength(2);
       await settleReplay(harness, recovered);
@@ -353,7 +371,7 @@ describe('libraryRecovery', () => {
       harness.check.calls[0]?.reject(new Error('picker gone'));
       await flush();
       expect(harness.check.calls).toHaveLength(2);
-      harness.check.calls[1]?.resolve(['o1']);
+      harness.check.calls[1]?.resolve([operationNamed('o1')]);
       await flush();
       expect(harness.replay.calls).toHaveLength(2);
     });
@@ -367,7 +385,7 @@ describe('libraryRecovery', () => {
       harness.send({ type: 'workspaceReturned' });
       await settleReplay(harness, workspaceGone);
       expect(harness.statusOf('o1')).toEqual(expect.objectContaining({ status: 'failed', attempts: 2 }));
-      harness.check.calls[0]?.resolve(['o1']);
+      harness.check.calls[0]?.resolve([operationNamed('o1')]);
       await flush();
       expect(harness.replay.calls).toHaveLength(2);
       expect(harness.statusOf('o1')).toEqual(expect.objectContaining({ status: 'failed', attempts: 2 }));
@@ -379,7 +397,7 @@ describe('libraryRecovery', () => {
       await settleReplay(harness, workspaceGone);
       await settleReplay(harness, workspaceGone);
       expect(harness.replay.calls).toHaveLength(2);
-      harness.send({ type: 'workspaceReturned', workspaceId: 'w2' });
+      harness.send({ type: 'workspaceReturned', workspaceId: workspaceNamed('w2') });
       expect(harness.replay.calls.at(-1)?.input.operationId).toBe('o2');
       await settleReplay(harness, recovered);
       expect(harness.replay.calls).toHaveLength(3);
@@ -390,7 +408,7 @@ describe('libraryRecovery', () => {
       const harness = start();
       await ready(harness, [row('o1', proj1)]);
       await settleReplay(harness, workspaceGone);
-      harness.send({ type: 'workspaceReturned', workspaceId: 'w2' });
+      harness.send({ type: 'workspaceReturned', workspaceId: workspaceNamed('w2') });
       expect(harness.replay.calls).toHaveLength(1);
       harness.send({ type: 'workspaceReturned' });
       expect(harness.replay.calls).toHaveLength(2);
@@ -451,7 +469,7 @@ describe('libraryRecovery', () => {
       harness.send({ type: 'mutationJournaled', requestId: 'm1', row: row('o2', proj1) });
       // It waits for the mutation's own apply as well.
       expect(harness.replay.calls).toHaveLength(1);
-      harness.send({ type: 'mutationSettled', operationId: 'o2', outcome: recovered });
+      harness.send({ type: 'mutationSettled', operationId: operationNamed('o2'), outcome: recovered });
       expect(harness.replay.calls.map((call) => call.input.operationId)).toEqual(['o1', 'o1']);
     });
 
@@ -476,8 +494,8 @@ describe('libraryRecovery', () => {
     it('should re-arm a row that failed on its workspace while the journal was read, when the workspace returns', async () => {
       const harness = start();
       harness.send({ type: 'mutationJournaled', requestId: 'm1', row: row('o1', proj1, 'w1') });
-      harness.send({ type: 'mutationSettled', operationId: 'o1', outcome: workspaceGone });
-      harness.send({ type: 'workspaceReturned', workspaceId: 'w1' });
+      harness.send({ type: 'mutationSettled', operationId: operationNamed('o1'), outcome: workspaceGone });
+      harness.send({ type: 'workspaceReturned', workspaceId: workspaceNamed('w1') });
       expect(harness.statusOf('o1')).toEqual(expect.objectContaining({ status: 'waiting' }));
       await ready(harness, [row('o1', proj1, 'w1')]);
       expect(harness.replay.calls.map((call) => call.input.operationId)).toEqual(['o1']);
@@ -506,7 +524,7 @@ describe('libraryRecovery', () => {
       const harness = start();
       harness.send({ type: 'mutationAsked', requestId: 'm1', projectId: proj1 });
       harness.send({ type: 'mutationJournaled', requestId: 'm1', row: row('o1', proj1) });
-      harness.send({ type: 'mutationSettled', operationId: 'o1', outcome: recovered });
+      harness.send({ type: 'mutationSettled', operationId: operationNamed('o1'), outcome: recovered });
       await ready(harness, []);
       expect(harness.of('mutationAdmitted')).toEqual([]);
       harness.send({ type: 'mutationAsked', requestId: 'm2', projectId: proj1 });
@@ -603,7 +621,7 @@ describe('libraryRecovery', () => {
         settleFirst(harness);
         await flush();
         expect(harness.check.calls[1]?.input.rows.map((pending) => pending.operationId)).toEqual(['o1', 'o2']);
-        harness.check.calls[1]?.resolve(['o1', 'o2']);
+        harness.check.calls[1]?.resolve([operationNamed('o1'), operationNamed('o2')]);
         await flush();
         expect(harness.statusOf('o2')?.status).not.toBe('failed');
         expect(harness.replay.calls).toHaveLength(3);
@@ -662,9 +680,9 @@ describe('libraryRecovery', () => {
       expect(harness.replay.calls).toHaveLength(0);
       expect(harness.of('mutationAdmitted').map((event) => event.requestId)).toEqual(['m1']);
       // A late or foreign report does not settle the row.
-      harness.send({ type: 'mutationSettled', operationId: 'o9', outcome: recovered });
+      harness.send({ type: 'mutationSettled', operationId: operationNamed('o9'), outcome: recovered });
       expect(harness.of('mutationAdmitted').map((event) => event.requestId)).toEqual(['m1']);
-      harness.send({ type: 'mutationSettled', operationId: 'o1', outcome: recovered });
+      harness.send({ type: 'mutationSettled', operationId: operationNamed('o1'), outcome: recovered });
       expect(harness.of('mutationAdmitted').map((event) => event.requestId)).toEqual(['m1', 'm2']);
       harness.send({ type: 'mutationAbandoned', requestId: 'm2' });
       expect(harness.of('mutationAdmitted').map((event) => event.requestId)).toEqual(['m1', 'm2', 'm3']);
@@ -675,7 +693,7 @@ describe('libraryRecovery', () => {
       harness.send({ type: 'mutationAsked', requestId: 'm2', projectId: proj1 });
       // A caller that skipped the gate journaled and applied its row before this tab's read returned.
       harness.send({ type: 'mutationJournaled', requestId: 'm1', row: row('o1', proj1) });
-      harness.send({ type: 'mutationSettled', operationId: 'o1', outcome: recovered });
+      harness.send({ type: 'mutationSettled', operationId: operationNamed('o1'), outcome: recovered });
       expect(harness.statusOf('o1')).toEqual(expect.objectContaining({ status: 'recovered' }));
       expect(harness.of('mutationAdmitted')).toEqual([]);
       await ready(harness, [row('o1', proj1)]);
@@ -686,7 +704,7 @@ describe('libraryRecovery', () => {
     it("should not let a mutation's report settle a row the loop is replaying", async () => {
       const harness = start();
       await ready(harness, [row('o1', proj1)]);
-      harness.send({ type: 'mutationSettled', operationId: 'o1', outcome: recovered });
+      harness.send({ type: 'mutationSettled', operationId: operationNamed('o1'), outcome: recovered });
       expect(harness.statusOf('o1')).toEqual(expect.objectContaining({ status: 'replaying', via: 'journal' }));
       expect(harness.of('rowSettled')).toEqual([]);
       await settleReplay(harness, recovered);
@@ -734,12 +752,12 @@ describe('libraryRecovery', () => {
 
     it('should discard only a failed row, one at a time', async () => {
       const harness = start();
-      harness.send({ type: 'discardAsked', requestId: 'x0', operationId: 'o1' });
+      harness.send({ type: 'discardAsked', requestId: 'x0', operationId: operationNamed('o1') });
       await ready(harness, [row('o1', proj1), row('o2', proj2)]);
-      harness.send({ type: 'discardAsked', requestId: 'x1', operationId: 'o1' });
+      harness.send({ type: 'discardAsked', requestId: 'x1', operationId: operationNamed('o1') });
       await settleReplay(harness, { status: 'failed', reason: 'local-state-error' });
-      harness.send({ type: 'discardAsked', requestId: 'x2', operationId: 'o1' });
-      harness.send({ type: 'discardAsked', requestId: 'x3', operationId: 'o1' });
+      harness.send({ type: 'discardAsked', requestId: 'x2', operationId: operationNamed('o1') });
+      harness.send({ type: 'discardAsked', requestId: 'x3', operationId: operationNamed('o1') });
       expect(harness.discard.calls).toHaveLength(1);
       harness.discard.calls[0]?.resolve();
       await flush();
@@ -758,7 +776,7 @@ describe('libraryRecovery', () => {
       const harness = start();
       await ready(harness, [row('o1', proj1, 'w1')]);
       await settleReplay(harness, workspaceGone);
-      harness.send({ type: 'discardAsked', requestId: 'x1', operationId: 'o1' });
+      harness.send({ type: 'discardAsked', requestId: 'x1', operationId: operationNamed('o1') });
       harness.send({ type: 'replayAsked', requestId: 'c1', row: row('o1', proj1) });
       harness.send({ type: 'workspaceReturned' });
       expect(harness.replay.calls).toHaveLength(1);
@@ -773,11 +791,11 @@ describe('libraryRecovery', () => {
       const harness = start();
       await ready(harness, [row('o1', proj1)]);
       await settleReplay(harness, { status: 'failed', reason: 'local-state-error' });
-      harness.send({ type: 'discardAsked', requestId: 'x1', operationId: 'o1' });
+      harness.send({ type: 'discardAsked', requestId: 'x1', operationId: operationNamed('o1') });
       harness.discard.calls[0]?.reject(new Error('locked'));
       await flush();
       expect(harness.statusOf('o1')).toEqual(expect.objectContaining({ status: 'failed', discarding: false }));
-      harness.send({ type: 'discardAsked', requestId: 'x2', operationId: 'o1' });
+      harness.send({ type: 'discardAsked', requestId: 'x2', operationId: operationNamed('o1') });
       expect(harness.discard.calls).toHaveLength(2);
       harness.discard.calls[1]?.resolve();
       await flush();
@@ -796,11 +814,11 @@ const samples: Samples = {
   mutationAsked: [{ type: 'mutationAsked', requestId: 'm', projectId: proj1 }],
   mutationJournaled: [{ type: 'mutationJournaled', requestId: 'm', row: row('o9', proj1) }],
   mutationAbandoned: [{ type: 'mutationAbandoned', requestId: 'm' }],
-  mutationSettled: [{ type: 'mutationSettled', operationId: 'o9', outcome: recovered }],
-  workspaceReturned: [{ type: 'workspaceReturned' }, { type: 'workspaceReturned', workspaceId: 'w1' }],
+  mutationSettled: [{ type: 'mutationSettled', operationId: operationNamed('o9'), outcome: recovered }],
+  workspaceReturned: [{ type: 'workspaceReturned' }, { type: 'workspaceReturned', workspaceId: workspaceNamed('w1') }],
   retryRequested: [{ type: 'retryRequested' }],
   replayAsked: [{ type: 'replayAsked', requestId: 'c', row: row('o1', proj1) }],
-  discardAsked: [{ type: 'discardAsked', requestId: 'x', operationId: 'o1' }],
+  discardAsked: [{ type: 'discardAsked', requestId: 'x', operationId: operationNamed('o1') }],
 };
 
 const options = {
@@ -828,7 +846,7 @@ const liveStates: ReadonlyArray<readonly [name: string, reach: (harness: ReturnT
         await settleReplay(harness, workspaceGone);
         await settleReplay(harness, { status: 'failed', reason: 'local-state-error' });
         harness.send({ type: 'retryRequested' });
-        harness.send({ type: 'discardAsked', requestId: 'x', operationId: 'o2' });
+        harness.send({ type: 'discardAsked', requestId: 'x', operationId: operationNamed('o2') });
       },
     ],
   ];

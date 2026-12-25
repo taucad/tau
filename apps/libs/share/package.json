@@ -51,6 +51,7 @@
     "jszip": "^3.10.1"
   },
   "devDependencies": {
+    "@taucad/ids": "workspace:*",
     "vitest": "catalog:"
   }
 }

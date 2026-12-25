@@ -31,7 +31,7 @@ import {
 export const gltfSurfacePresentationTag = sceneTag.gltfSurfacePresentation;
 const occurrenceLayers = new WeakMap<Object3D, Layers>();
 type KnownHooks = Pick<Material, 'onBeforeCompile' | 'customProgramCacheKey'> & {
-  base: Pick<Material, 'opacity' | 'transparent' | 'depthWrite'>;
+  base: Pick<Material, 'opacity' | 'transparent' | 'depthWrite'> & Readonly<{ _alphaTest: number }>;
   sealed: boolean;
 };
 const qualifiedMaterials = new WeakMap<Material, KnownHooks>();
@@ -64,6 +64,7 @@ export function qualifyGltfSurfaceMaterial(material: Material): void {
       opacity: material.opacity,
       transparent: material.transparent,
       depthWrite: material.depthWrite,
+      _alphaTest: material.alphaTest,
     },
     sealed: false,
   });
@@ -83,6 +84,7 @@ export function sealGltfSurfaceMaterial(material: Material): void {
       opacity: authored.opacity,
       transparent: authored.transparent,
       depthWrite: authored.depthWrite,
+      _alphaTest: authored.alphaTest,
     },
     sealed: true,
   });
@@ -197,7 +199,7 @@ function materialKey(material: Material, owningCohort = false): string | undefin
           ? bias[key]
           : owningCohort &&
               (material.transparent || material.opacity < 1) &&
-              (key === 'opacity' || key === 'transparent' || key === 'depthWrite')
+              (key === 'opacity' || key === 'transparent' || key === 'depthWrite' || key === '_alphaTest')
             ? known.base[key]
             : descriptor.value;
       // Unqualified executable material properties cannot be compared by function text.

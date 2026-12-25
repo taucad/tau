@@ -43,11 +43,12 @@ import type {
   ViewerEventInput,
   TelemetryPolicyStore,
 } from '@taucad/telemetry/client';
+import type { UserId } from '@taucad/project-core/user-id';
 
 /** The page's identity, three-state (AR-W15-06). Never the session token. */
 export type BrowserIdentity =
   | Readonly<{ kind: 'unresolved' }>
-  | Readonly<{ kind: 'signed-in'; accountId: string }>
+  | Readonly<{ kind: 'signed-in'; accountId: UserId }>
   | Readonly<{ kind: 'signed-out' }>;
 
 /** The analytics-cookie decision (`@taucad/consent`); the desktop renderer has none and stays `unknown`. */

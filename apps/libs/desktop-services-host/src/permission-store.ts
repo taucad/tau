@@ -60,14 +60,14 @@ export type PermissionLogEntry =
       event: 'mode-consulted';
       projectRoot: string;
       chatId: ChatId | undefined;
-      runId: string;
+      runId: StoredRunId;
       mode: PermissionMode;
     }>
   | Readonly<{
       event: 'shell-call';
       projectRoot: string;
       chatId: ChatId | undefined;
-      runId: string;
+      runId: StoredRunId;
       toolCallId: ToolCallId;
       /** The mode in force when the call ran: the one the decision recorded, else the chat's. */
       mode: PermissionMode;
@@ -360,7 +360,7 @@ export const recordShellCall = async (
   call: Readonly<{
     projectRoot: string;
     chatId: ChatId | undefined;
-    runId: string;
+    runId: StoredRunId;
     toolCallId: ToolCallId;
     widened: boolean;
     output: ShellOutput;

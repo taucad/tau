@@ -37,7 +37,7 @@ import { readSpecGraph, suiteBehaviours } from '@taucad/formal/graph';
 import type { CoveringSuite, SpecView } from '@taucad/formal/graph';
 import { replaySuite } from '@taucad/formal/replay';
 import type { ConformanceAdapter } from '@taucad/formal/replay';
-import { workbenchPaths, workbenchRecords } from '@taucad/workbench';
+import { workbenchPaths, workbenchRecords, workbenchViewIdSchema } from '@taucad/workbench';
 import type { WorkbenchView } from '@taucad/workbench';
 import { graphicsMachine } from '@taucad/viewer/machines/graphics.machine';
 import { StepClock } from '@taucad/xstate-testing/clock';
@@ -48,13 +48,15 @@ import {
   startViewRecordSession,
   viewRecordEditDebounce,
 } from '#workbench-records/view-record-session.js';
+import { exampleId } from '@taucad/ids/testing';
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
 
 const specs = path.resolve(import.meta.dirname, '../../../../packages/camera/specs');
 const graph = readSpecGraph(path.join(specs, 'CameraAuthority/graph.json'));
 const suite = JSON.parse(readFileSync(path.join(specs, 'CameraAuthority/suite.json'), 'utf8')) as CoveringSuite;
 
-const projectId = 'conformance';
-const viewId = 'view-1';
+const projectId = routeKeyFixture('conformance');
+const viewId = exampleId(workbenchViewIdSchema, 'view-1');
 const recordPath = `/projects/${projectId}/${workbenchPaths.view(viewId)}`;
 const rigPose = 0;
 const foreignPose = (count: number): number => 100 + count;

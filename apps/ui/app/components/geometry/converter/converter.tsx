@@ -14,6 +14,11 @@ import { cn } from '@taucad/ui/utils/cn';
 import { createExportArtifactZip } from '@taucad/ui-core/utils/export-artifact-set.utils';
 import type { ConverterExportFormat, ConverterImportFormat } from '@taucad/converter/runtime';
 
+/** The File System Access API's save picker, which TypeScript's DOM library does not declare. */
+type SaveFilePickerWindow = Readonly<{
+  showSaveFilePicker: (options: Readonly<{ suggestedName: string }>) => Promise<FileSystemFileHandle>;
+}>;
+
 type UploadedFileInfo = {
   readonly name: string;
   readonly format: ConverterImportFormat;
@@ -71,10 +76,9 @@ export function Converter({
 
   const saveFileWithPicker = useCallback(async (blob: Blob, filename: string): Promise<void> => {
     try {
-      // oxlint-disable-next-line @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-call -- File System Access API is not yet in TypeScript lib
-      const handle = (await (globalThis as any).showSaveFilePicker({
+      const handle = await (globalThis as unknown as SaveFilePickerWindow).showSaveFilePicker({
         suggestedName: filename,
-      })) as FileSystemFileHandle;
+      });
 
       const writable = await handle.createWritable();
       await writable.write(blob);

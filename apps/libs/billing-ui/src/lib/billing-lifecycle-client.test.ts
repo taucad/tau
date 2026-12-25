@@ -10,6 +10,9 @@ import {
 import type { PaymentActionBinding } from '#lib/billing-payment-client.js';
 import { testUserId } from '@taucad/types/testing/user-id.fixture';
 import { testBillingSubjectId } from '@taucad/billing/testing/billing-ids.fixture';
+import { paymentRequestIdSchema } from '@taucad/billing/billing-ids';
+
+const requestA = paymentRequestIdSchema.parse('request-a');
 
 const binding = {
   apiBaseUrl: 'https://api.tau.new',
@@ -34,7 +37,7 @@ describe('billing lifecycle client', () => {
   it('uses frozen closure routes and validates identity', async () => {
     const fetch = vi.fn().mockResolvedValue(new Response(JSON.stringify(closure), { status: 200 }));
     vi.stubGlobal('fetch', fetch);
-    await expect(prepareAccountClosure(binding, 'request-a')).resolves.toEqual(closure);
+    await expect(prepareAccountClosure(binding, requestA)).resolves.toEqual(closure);
     expect(fetch).toHaveBeenCalledWith(
       'https://api.tau.new/v1/billing/account-closure',
       expect.objectContaining({
@@ -49,11 +52,11 @@ describe('billing lifecycle client', () => {
     const refuse = (code: string) =>
       vi.fn().mockResolvedValue(new Response(JSON.stringify({ code, statusCode: 409 }), { status: 409 }));
     vi.stubGlobal('fetch', refuse('customer_tax_location_invalid'));
-    await expect(prepareReloadConsent(binding, { requestId: 'request-a', returnPath: '/' })).rejects.toBeInstanceOf(
+    await expect(prepareReloadConsent(binding, { requestId: requestA, returnPath: '/' })).rejects.toBeInstanceOf(
       BillingAddressRequired,
     );
     vi.stubGlobal('fetch', refuse('payment_action_pending'));
-    await expect(prepareAccountClosure(binding, 'request-a')).rejects.toBeInstanceOf(AccountClosurePaymentPending);
+    await expect(prepareAccountClosure(binding, requestA)).rejects.toBeInstanceOf(AccountClosurePaymentPending);
     const pendingAction = {
       version: 'payment-action-v1',
       actionId: 'action-a',
@@ -85,11 +88,11 @@ describe('billing lifecycle client', () => {
         }),
       ),
     );
-    await expect(prepareAccountClosure(binding, 'request-a')).rejects.toMatchObject({
+    await expect(prepareAccountClosure(binding, requestA)).rejects.toMatchObject({
       action: { actionId: 'action-a', state: 'redirect_required' },
     });
     vi.stubGlobal('fetch', refuse('automatic_reload_unavailable'));
-    await expect(prepareReloadConsent(binding, { requestId: 'request-a', returnPath: '/' })).rejects.toThrow(
+    await expect(prepareReloadConsent(binding, { requestId: requestA, returnPath: '/' })).rejects.toThrow(
       'Billing lifecycle request failed with 409',
     );
   });
@@ -106,9 +109,9 @@ describe('billing lifecycle client', () => {
       .fn()
       .mockResolvedValue(new Response(JSON.stringify({ ...closure, ownerId: testUserId('user-b') }), { status: 200 }));
     vi.stubGlobal('fetch', fetch);
-    await expect(prepareAccountClosure(binding, 'request-a')).rejects.toThrow('identity changed');
+    await expect(prepareAccountClosure(binding, requestA)).rejects.toThrow('identity changed');
     const token = { generation: 1, signal: new AbortController().signal, isCurrent: () => false };
-    await expect(prepareAccountClosure({ ...binding, financialSession: token }, 'request-a')).rejects.toThrow(
+    await expect(prepareAccountClosure({ ...binding, financialSession: token }, requestA)).rejects.toThrow(
       'session changed',
     );
   });
@@ -125,7 +128,7 @@ describe('billing lifecycle client', () => {
         ...binding,
         financialSession: { generation: 1, signal: new AbortController().signal, isCurrent: () => isCurrent },
       },
-      'request-a',
+      requestA,
     );
     await Promise.resolve();
     isCurrent = false;

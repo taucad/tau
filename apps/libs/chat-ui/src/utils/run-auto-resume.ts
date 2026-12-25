@@ -1,4 +1,6 @@
 import { attemptReceiptSchema } from '@taucad/agent-host/wire';
+import type { StoredRunId } from '@taucad/agent-host/wire';
+import type { ModelAttemptId } from '@taucad/project-core/model-attempt-id';
 
 /**
  * Automatic resume of a run that ended on something that passes by itself: a provider's rate limit, or a model
@@ -67,7 +69,7 @@ const resumedAttempts = new Map<string, Set<number>>();
  * @returns The 1-based retry number, or `undefined` once the budget is spent or this attempt was already resumed.
  * @public
  */
-export const nextRateLimitRetry = (runId: string, attempt: number): number | undefined => {
+export const nextRateLimitRetry = (runId: StoredRunId, attempt: number): number | undefined => {
   const resumed = resumedAttempts.get(runId);
   if (resumed?.has(attempt)) {
     return undefined;
@@ -83,7 +85,7 @@ export const nextRateLimitRetry = (runId: string, attempt: number): number | und
  * @param attempt - The run's failed attempt.
  * @public
  */
-export const recordRateLimitAutoResume = (runId: string, attempt: number): void => {
+export const recordRateLimitAutoResume = (runId: StoredRunId, attempt: number): void => {
   const resumed = resumedAttempts.get(runId) ?? new Set<number>();
   resumed.add(attempt);
   resumedAttempts.set(runId, resumed);
@@ -119,7 +121,7 @@ const resumedUnavailableAttempts = new Map<string, Set<number>>();
  * @returns The 1-based retry number, or `undefined` once the run's budget is spent or this attempt was resumed.
  * @public
  */
-export const nextProviderUnavailableRetry = (runId: string, attempt: number): number | undefined => {
+export const nextProviderUnavailableRetry = (runId: StoredRunId, attempt: number): number | undefined => {
   const resumed = resumedUnavailableAttempts.get(runId);
   if (resumed?.has(attempt)) {
     return undefined;
@@ -135,7 +137,7 @@ export const nextProviderUnavailableRetry = (runId: string, attempt: number): nu
  * @param attempt - The run's failed attempt.
  * @public
  */
-export const recordProviderUnavailableAutoResume = (runId: string, attempt: number): void => {
+export const recordProviderUnavailableAutoResume = (runId: StoredRunId, attempt: number): void => {
   const resumed = resumedUnavailableAttempts.get(runId) ?? new Set<number>();
   resumed.add(attempt);
   resumedUnavailableAttempts.set(runId, resumed);
@@ -174,7 +176,7 @@ const resumedPendingAttempts = new Set<string>();
  * @returns The epoch milliseconds past which the run is no longer resumed automatically.
  * @public
  */
-export const modelPendingResumeBy = (runId: string, now: number): number => {
+export const modelPendingResumeBy = (runId: StoredRunId, now: number): number => {
   const since = pendingSince.get(runId) ?? now;
   pendingSince.set(runId, since);
   return since + modelPendingAutoResumeBoundMilliseconds;
@@ -189,7 +191,7 @@ export const modelPendingResumeBy = (runId: string, now: number): number => {
  * @returns `true` while an automatic resume is still allowed.
  * @public
  */
-export const canAutoResumeModelPending = (runId: string, attempt: number, now: number): boolean =>
+export const canAutoResumeModelPending = (runId: StoredRunId, attempt: number, now: number): boolean =>
   !resumedPendingAttempts.has(`${runId}:${String(attempt)}`) && now < modelPendingResumeBy(runId, now);
 
 /**
@@ -199,7 +201,7 @@ export const canAutoResumeModelPending = (runId: string, attempt: number, now: n
  * @param attempt - The run's failed attempt.
  * @public
  */
-export const recordModelPendingAutoResume = (runId: string, attempt: number): void => {
+export const recordModelPendingAutoResume = (runId: StoredRunId, attempt: number): void => {
   resumedPendingAttempts.add(`${runId}:${String(attempt)}`);
 };
 
@@ -222,7 +224,7 @@ export const lookUpModelAttempt = async ({
   fetch = globalThis.fetch.bind(globalThis),
 }: {
   readonly apiBaseUrl: string;
-  readonly attemptId: string;
+  readonly attemptId: ModelAttemptId;
   readonly signal: AbortSignal;
   readonly fetch?: typeof globalThis.fetch;
 }): Promise<'settled' | 'waiting'> => {

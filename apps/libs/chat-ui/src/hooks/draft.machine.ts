@@ -95,7 +95,7 @@ type DraftTouched = {
   readonly toolChoice: boolean;
   readonly mode: boolean;
   /** Messages the user has opened, saved or cleared an edit for. */
-  readonly editIds: readonly string[];
+  readonly editIds: readonly MessageId[];
 };
 
 // Context for draft state
@@ -393,7 +393,7 @@ const withoutAttachmentAt = (
 const touch = (
   touched: DraftTouched,
   fields: Partial<Omit<DraftTouched, 'editIds'>>,
-  editId?: string,
+  editId?: MessageId,
 ): DraftTouched => ({
   ...touched,
   ...fields,
@@ -681,7 +681,7 @@ export const draftMachine = setup({
             const { touched } = context;
             const loaded = touched.draft || event.draft === undefined ? undefined : loadMessage(event.draft);
             const storedEdits = Object.entries(event.messageEdits ?? {}).filter(
-              ([id]) => !touched.editIds.includes(id),
+              ([id]) => !touched.editIds.some((editId) => editId === id),
             );
             return {
               ...(loaded && {

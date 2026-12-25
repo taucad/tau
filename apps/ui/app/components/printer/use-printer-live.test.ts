@@ -24,6 +24,9 @@ import {
   observedAt,
   x1cManifest,
 } from '#components/print/testing/machines.fixture.js';
+import { exampleId } from '@taucad/ids/testing';
+
+const machineMini = exampleId(machineIdSchema, 'mini');
 
 // SAFETY: the brand names exactly this shape; the test never verifies bytes.
 const digest = `sha256:${'a'.repeat(64)}` as MachineJob['artifact']['digest'];
@@ -224,18 +227,20 @@ it('keeps the selected Mini even while another printer runs or changes order', (
     [x1, mini],
     [mini, x1],
   ]) {
-    expect(selectPrinterLive(entries, undefined, { machineId: 'mini' })).toMatchObject({
+    expect(selectPrinterLive(entries, undefined, { machineId: machineMini })).toMatchObject({
       machineId: 'mini',
       isActive: false,
     });
   }
-  expect(selectPrinterLive([x1, { ...mini, freshness: 'stale' }], undefined, { machineId: 'mini' })).toMatchObject({
-    machineId: 'mini',
-    isActive: false,
-    printsThisFile: false,
-    chamberLight: 'unknown',
-    nozzleTarget: undefined,
-  });
+  expect(selectPrinterLive([x1, { ...mini, freshness: 'stale' }], undefined, { machineId: machineMini })).toMatchObject(
+    {
+      machineId: 'mini',
+      isActive: false,
+      printsThisFile: false,
+      chamberLight: 'unknown',
+      nozzleTarget: undefined,
+    },
+  );
 });
 
 describe('useMachineDirectoryEntries', () => {

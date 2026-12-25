@@ -30,6 +30,8 @@ import { ChatTurnHost } from '#chat-clients/chat-turn-host.js';
 import { chatTurnAdmit, resetChatTurnServices } from '#chat-clients/_internal/chat-host-binding.js';
 import { listAgentHostPlacements } from '#lib/agent-host-placement.js';
 import type { TauHostDescriptor } from '#lib/agent-host-placement.js';
+import { exampleId } from '@taucad/ids/testing';
+import { interruptIdSchema } from '@taucad/agent-host/wire';
 
 const workspaceHarness = vi.hoisted(() => ({
   current: undefined as
@@ -369,7 +371,7 @@ describe('admission against the placement book a real discovery pass filled', ()
 
     const { result } = renderHook(() => useCadChatClient());
     await act(async () => {
-      await result.current.respondToToolApproval('approval-1', true);
+      await result.current.respondToToolApproval(exampleId(interruptIdSchema, 'approval-1'), true);
     });
 
     expect(workspaceHarness.prepare).not.toHaveBeenCalled();

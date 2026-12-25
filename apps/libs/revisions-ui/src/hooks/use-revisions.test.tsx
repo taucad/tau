@@ -10,11 +10,14 @@ import type { RevisionGraph, RevisionRow, RevisionStatusProjection } from '@tauc
 import { createRevisionHistoryHooks, revisionPageSize } from '#hooks/use-revisions.js';
 import type { RevisionAuthorship, RevisionHistoryServices, RevisionSettlementStore } from '#hooks/use-revisions.js';
 import type { RevisionClient, RevisionClientLogRequest } from '#types/revision-client.types.js';
-import { generateProjectId, generateWorkingCopyId } from '@taucad/project-core/project-id';
+import { generateProjectId, generateWorkingCopyId, workingCopyIdSchema } from '@taucad/project-core/project-id';
 import type { ProjectId } from '@taucad/project-core/project-id';
 import { revisionId } from '@taucad/revisions/algorithms';
 import { checkoutIdSchema } from '@taucad/project-core/checkout-id';
 import { testUserId } from '@taucad/types/testing/user-id.fixture';
+import { exampleId } from '@taucad/ids/testing';
+
+const routeCopy = exampleId(workingCopyIdSchema, 'p');
 
 const cloudProject = generateProjectId();
 
@@ -44,14 +47,14 @@ const line = (count: number): readonly RevisionRow[] =>
 
 /* What the services answer, and what the hooks asked of them. */
 const state = {
-  routeKey: 'p',
+  routeKey: routeCopy,
   status: undefined as RevisionStatusProjection | undefined,
   rows: [] as readonly RevisionRow[],
   graph: undefined as RevisionGraph | undefined,
   logRequests: [] as RevisionClientLogRequest[],
   settlements: [] as Array<{ turnId: string; revisionId: string; changedPaths: readonly string[] }>,
 };
-/* The cloud project the route's copy holds; the route key above is 'p'. */
+/* The cloud project the route's copy holds; the route key above is another id. */
 const cloud: { projectId: ProjectId | undefined } = { projectId: cloudProject };
 
 const emptyStatus: RevisionStatusProjection = {
@@ -198,7 +201,7 @@ beforeEach(() => {
   state.graph = undefined;
   state.logRequests = [];
   state.settlements = [];
-  state.routeKey = 'p';
+  state.routeKey = routeCopy;
   cloud.projectId = cloudProject;
   holdRevisionGraph.mockClear();
   refreshPushRecords.mockClear();
@@ -237,7 +240,7 @@ describe('createRevisionHistoryHooks', () => {
     ]);
     expect(result.current.byTurnId.get('u2')?.revisionId).toBe('rev-2');
     expect(result.current.branchFacts?.get('main')).toEqual({ revisionNumber: 2, ahead: 0, behind: 0 });
-    expect(holdRevisionGraph).toHaveBeenCalledWith('p', [
+    expect(holdRevisionGraph).toHaveBeenCalledWith(routeCopy, [
       { revisionId: 'rev-2', parents: ['rev-1'] },
       { revisionId: 'rev-1', parents: [] },
     ]);
@@ -257,7 +260,7 @@ describe('createRevisionHistoryHooks', () => {
 
     await waitFor(() => {
       expect(refreshPushRecords).toHaveBeenCalledWith({
-        routeKey: 'p',
+        routeKey: routeCopy,
         cloudProjectId: cloudProject,
         accountId: testUserId('usr_ada'),
         token: 'backedUp:rev-1',

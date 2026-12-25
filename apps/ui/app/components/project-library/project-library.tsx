@@ -15,6 +15,7 @@ import {
 import type { VisibilityState, SortingState } from '@tanstack/react-table';
 import type { ProjectLocator, ProjectDiscoveryIssue } from '@taucad/filesystem';
 import { describeProjectManifestIssue } from '@taucad/types';
+import type { JournaledOperationId } from '@taucad/project-library/types/journal-ids';
 import type { ProjectListItem } from '@taucad/project-library/types/project-library.types';
 import type {
   PendingProjectRecovery,
@@ -534,7 +535,7 @@ export function ProjectLibrary({
   );
 
   const handleDiscardRecovery = useCallback(
-    async (operationId: string): Promise<void> => {
+    async (operationId: JournaledOperationId): Promise<void> => {
       try {
         await projectManager.discardRecovery(operationId);
       } catch (error) {

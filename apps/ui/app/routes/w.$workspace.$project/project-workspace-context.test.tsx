@@ -15,6 +15,9 @@ import {
 } from '#runtime/project-runtime.layout.js';
 import type { ProjectRuntime } from '#runtime/project-runtime.js';
 import { createViewRecordPorts } from '#workbench-records/view-record-session.js';
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
+
+const copyP = routeKeyFixture('p');
 
 const state = vi.hoisted(() => ({ isMobile: false, isEditorReady: true }));
 const route = vi.hoisted<{
@@ -96,8 +99,8 @@ function createLayoutActor(read: Promise<void>, editor: typeof editorRef) {
     writeFileChecked: async (): Promise<CheckedFileWriteResult> => ({ status: 'applied', content: bytes }),
   };
   const ports = createViewRecordPorts({
-    projectId: 'p',
-    root: '/projects/p',
+    projectId: copyP,
+    root: `/projects/${copyP}`,
     host: {
       files,
       watch: () => ({
@@ -112,7 +115,7 @@ function createLayoutActor(read: Promise<void>, editor: typeof editorRef) {
     setViewEntryPath: () => undefined,
     setAppliedWorkbenchRevision: () => undefined,
   });
-  const host = createProjectLayoutHost({ projectId: 'p', ports });
+  const host = createProjectLayoutHost({ projectId: copyP, ports });
   const { desktopLayout } = editor.getSnapshot().context.panelState;
   const actor = createActor(host.logic, {
     input: {

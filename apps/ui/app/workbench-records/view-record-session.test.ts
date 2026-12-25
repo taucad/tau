@@ -10,7 +10,7 @@
 import { electricalLayerIdSchema } from '@taucad/electrical';
 import type { WatchEvent } from '@taucad/filesystem';
 import { cameraPoseSettleMilliseconds } from '@taucad/camera/machine';
-import { workbenchPaths, workbenchRecords } from '@taucad/workbench';
+import { workbenchPaths, workbenchRecords, workbenchViewIdSchema } from '@taucad/workbench';
 import type { WorkbenchView } from '@taucad/workbench';
 import { graphicsMachine, sectionSettleDelay } from '@taucad/viewer/machines/graphics.machine';
 import type { GraphicsEvent } from '@taucad/viewer/machines/graphics.machine';
@@ -25,9 +25,11 @@ import {
   startViewRecordSession,
   viewRecordEditDebounce,
 } from '#workbench-records/view-record-session.js';
+import { exampleId } from '@taucad/ids/testing';
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
 
-const projectId = 'session-test';
-const viewId = 'view-1';
+const projectId = routeKeyFixture('session-test');
+const viewId = exampleId(workbenchViewIdSchema, 'view-1');
 const path = `/projects/${projectId}/${workbenchPaths.view(viewId)}`;
 const encode = (record: WorkbenchView): Uint8Array<ArrayBuffer> =>
   new TextEncoder().encode(workbenchRecords.view.serialize(record));

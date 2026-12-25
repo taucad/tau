@@ -189,3 +189,33 @@ describe('projectAgentHostEvent usage of an older log', () => {
     expect(usage).not.toHaveProperty('attemptId');
   });
 });
+
+describe('the machine ids of a stored approval', () => {
+  it('keeps ids no machine kind accepts, so the request is still answered as the machine action it is', () => {
+    const [part] = projectAgentHostEvent({
+      ...appended({ type: 'text', text: '' }),
+      type: 'interrupt.recorded',
+      interruptId: interruptIdSchema.parse('approval-older'),
+      phase: 'requested',
+      reason: 'Set speed',
+      payload: {
+        kind: 'approval',
+        prompt: 'Set speed?',
+        context: {
+          jobId: 'job of 2025',
+          machineId: 'Workshop / X1C',
+          action: 'level.set',
+          operationId: 'an operation',
+          intent: { version: 2, expectedRunId: 'run #7', parameters: { ratio: 1.5 } },
+        },
+      },
+    });
+    const input = part !== undefined && 'input' in part ? part.input : undefined;
+    expect(parseAgentHostApproval(input)?.context).toMatchObject({
+      jobId: 'job of 2025',
+      machineId: 'Workshop / X1C',
+      operationId: 'an operation',
+      expectedRunId: 'run #7',
+    });
+  });
+});

@@ -61,6 +61,10 @@ import { resolveCatalogModel } from '#hooks/use-models.js';
 import type { fileManagerMachine } from '#machines/file-manager.machine.js';
 import type { ProjectChoices } from '#runtime/choices.js';
 import { hostChatIdOf } from '#services/agent-chat-id.js';
+import { checkoutIdSchema } from '@taucad/project-core/checkout-id';
+
+/** The checkout a page's own agent host works in: the live one. */
+const liveCheckout = checkoutIdSchema.parse('live');
 
 /**
  * The chat-store calls the connector makes. A2 makes the store a runtime child; tests pass a fake. A store without
@@ -233,7 +237,7 @@ export const hostConnectorCallback =
           },
           projectStorage,
           durability: capabilities.durability,
-          authority: { projectId: routeKey, workspaceId: 'live' },
+          authority: { projectId: routeKey, workspaceId: liveCheckout },
           gatewayBaseUrl: ENV.TAU_API_URL,
           ...agentHostClientConfig({
             agent: {

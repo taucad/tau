@@ -12,6 +12,7 @@ import { revisionPushRecordOf, revisionWho } from '#lib/revision-who.js';
 import type { RevisionPushRecord, RevisionWhoContext, RevisionWhoEntry } from '#lib/revision-who.js';
 import type { PushEntry, PushRecordSnapshot } from '#types/revision-push.types.js';
 import { testUserId } from '@taucad/types/testing/user-id.fixture';
+import { revisionIdSchema } from '@taucad/project-core/revision-id';
 
 describe('revisionWho', () => {
   const ada = { id: testUserId('user-ada'), name: 'Ada' };
@@ -23,7 +24,7 @@ describe('revisionWho', () => {
   });
   const pseudonym = (id: string): RevisionRowWho => recorded(id, true);
   const entry = (who: RevisionRowWho | string, source = 'user'): RevisionWhoEntry => ({
-    revisionId: 'rev-1',
+    revisionId: revisionIdSchema.parse('rev-1'),
     who: typeof who === 'string' ? recorded(who) : who,
     source,
   });
@@ -291,35 +292,35 @@ describe('revisionPushRecordOf', () => {
       ),
     );
 
-    expect(record.pushedBy('rev-named')).toStrictEqual({
+    expect(record.pushedBy(revisionIdSchema.parse('rev-named'))).toStrictEqual({
       kind: 'account',
       accountId: testUserId('user-bea'),
       name: 'Bea',
     });
-    expect(record.pushedBy('rev-directory')).toStrictEqual({
+    expect(record.pushedBy(revisionIdSchema.parse('rev-directory'))).toStrictEqual({
       kind: 'account',
       accountId: testUserId('user-maya'),
       name: 'Maya',
     });
-    expect(record.pushedBy('rev-unnamed')).toStrictEqual({
+    expect(record.pushedBy(revisionIdSchema.parse('rev-unnamed'))).toStrictEqual({
       kind: 'account',
       accountId: testUserId('user-sam'),
       name: '',
     });
-    expect(record.pushedBy('rev-never-pushed')).toBeUndefined();
+    expect(record.pushedBy(revisionIdSchema.parse('rev-never-pushed'))).toBeUndefined();
   });
 
   it("keeps a recorded pusher's text, named by the record, then the directory", () => {
     const record = revisionPushRecordOf({
       ...snapshot(new Map()),
       pushOf: (revisionId) =>
-        revisionId === 'rev-restored'
+        revisionId === revisionIdSchema.parse('rev-restored')
           ? push({ kind: 'recorded', label: 'restore:jane@example.com' }, { viaDevice: true })
           : undefined,
       nameOf: (key) => (key === 'restore:jane@example.com' ? 'Restore' : undefined),
     });
 
-    expect(record.pushedBy('rev-restored')).toStrictEqual({
+    expect(record.pushedBy(revisionIdSchema.parse('rev-restored'))).toStrictEqual({
       kind: 'recorded',
       label: 'restore:jane@example.com',
       name: 'Restore',
@@ -341,15 +342,15 @@ describe('revisionPushRecordOf', () => {
       ),
     );
 
-    expect(record.pushedBy('rev-owner')).toStrictEqual({
+    expect(record.pushedBy(revisionIdSchema.parse('rev-owner'))).toStrictEqual({
       kind: 'account',
       accountId: testUserId('user-maya'),
       name: 'Maya',
       recordedAnonymous: true,
       viaDevice: true,
     });
-    expect(record.pushedBy('rev-member')).toStrictEqual({ kind: 'anonymous', viaDevice: true });
-    expect(record.pushedBy('rev-plain')).toStrictEqual({ kind: 'anonymous' });
+    expect(record.pushedBy(revisionIdSchema.parse('rev-member'))).toStrictEqual({ kind: 'anonymous', viaDevice: true });
+    expect(record.pushedBy(revisionIdSchema.parse('rev-plain'))).toStrictEqual({ kind: 'anonymous' });
   });
 
   it('reads member names and the member count from the snapshot', () => {

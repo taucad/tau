@@ -5,7 +5,7 @@ import type { Actor } from 'xstate';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { admitElectrical, electricalMarkerIdSchema } from '@taucad/electrical';
 import type { TauElectricalPayload } from '@taucad/electrical';
-import { issueMarkerIdSchema } from '#graphics/metadata/issue-marker.js';
+import { issueMarkerIdSchema } from '#graphics/metadata/issue-marker-id.js';
 import { SvgViewer } from '#graphics/svg/svg-viewer.jsx';
 import { GraphicsProvider } from '#hooks/use-graphics.jsx';
 import { graphicsMachine } from '#machines/graphics.machine.js';

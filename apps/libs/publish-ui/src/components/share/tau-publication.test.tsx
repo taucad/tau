@@ -12,8 +12,14 @@ import {
 import type { PublicationRouteLoaderData } from '#components/share/tau-publication.js';
 import type { PublicationLockReason } from '#components/share/publication-lock-screen.js';
 import { parsePublicationRecord } from '#components/share/parsed-publication.js';
+import { projectIdSchema } from '@taucad/project-core/project-id';
+import { projectShareIdSchema } from '@taucad/project-core/publication-id';
+import { exampleId } from '@taucad/ids/testing';
 import { PublicationViewerServicesProvider } from '#components/share/publication-viewer-services.js';
 import type { PublicationViewerServices } from '#components/share/publication-viewer-services.js';
+
+const share = exampleId(projectShareIdSchema, 'shr_1');
+const published = exampleId(projectIdSchema, 'published');
 
 /* The app's API origin, as its environment reads it. */
 const apiBaseUrl = vi.fn<() => Promise<string>>();
@@ -38,9 +44,14 @@ const loaderHeaders = (result: unknown): Headers => {
   return new Headers(init?.headers);
 };
 
-vi.mock('@taucad/ui/components/client-only', () => ({ ClientOnly: () => null }));
+/* Outside the client unless a test says otherwise. */
+const client = vi.hoisted(() => ({ isClient: false }));
+vi.mock('@taucad/ui/components/client-only', () => ({
+  ClientOnly: ({ children }: { readonly children: React.ReactNode }): React.ReactNode =>
+    client.isClient ? children : null,
+}));
 
-const sharedProjectWorkbench = vi.fn(() => null);
+const sharedProjectWorkbench = vi.fn<PublicationViewerServices['sharedProjectWorkbench']>(() => null);
 const viewerServices: PublicationViewerServices = {
   sharedProjectWorkbench,
   openingScreen: () => null,
@@ -63,8 +74,8 @@ const sampleLoaderData: PublicationRouteLoaderData = {
   },
   viewerRole: 'public',
   urls: {
-    view: 'https://tau.example/s/tau~shr_1',
-    share: 'https://tau.example/s/tau~shr_1',
+    view: `https://tau.example/s/tau~${share}`,
+    share: `https://tau.example/s/tau~${share}`,
     og: 'https://cdn.example/defaults/og.png',
     thumbnail: 'https://cdn.example/defaults/thumb.webp',
   },
@@ -144,13 +155,13 @@ describe('Tau publication loader', () => {
   it('returns JSON from GET /v1/shares/:shareId', async () => {
     const data = await loaderJson(
       loaderArgs({
-        request: new Request('http://localhost/s/tau~shr_1'),
-        params: { id: 'shr_1' },
+        request: new Request(`http://localhost/s/tau~${share}`),
+        params: { id: share },
       }),
     );
 
     expect(data['publication']).toEqual(sampleLoaderData.publication);
-    expect(globalThis.fetch).toHaveBeenCalledWith('http://api.test/v1/shares/shr_1', expect.anything());
+    expect(globalThis.fetch).toHaveBeenCalledWith(`http://api.test/v1/shares/${share}`, expect.anything());
   });
 
   /* Stable cloud link D2: an old per-version link is not found, with no redirect and no request. */
@@ -172,8 +183,8 @@ describe('Tau publication loader', () => {
   it('marks private link responses as private and non-cacheable', async () => {
     const result = await loader(
       loaderArgs({
-        request: new Request('http://localhost/s/tau~shr_1'),
-        params: { id: 'shr_1' },
+        request: new Request(`http://localhost/s/tau~${share}`),
+        params: { id: share },
       }),
     );
 
@@ -197,8 +208,8 @@ describe('Tau publication loader', () => {
 
     const result = await loader(
       loaderArgs({
-        request: new Request('http://localhost/s/tau~shr_1'),
-        params: { id: 'shr_1' },
+        request: new Request(`http://localhost/s/tau~${share}`),
+        params: { id: share },
       }),
     );
 
@@ -229,8 +240,8 @@ describe('Tau publication loader', () => {
 
     const result = await loader(
       loaderArgs({
-        request: new Request('http://localhost/s/tau~shr_1', { headers: [['Cookie', cookie]] }),
-        params: { id: 'shr_1' },
+        request: new Request(`http://localhost/s/tau~${share}`, { headers: [['Cookie', cookie]] }),
+        params: { id: share },
       }),
     );
 
@@ -253,8 +264,8 @@ describe('Tau publication loader', () => {
 
     const result = await loader(
       loaderArgs({
-        request: new Request('http://localhost/s/tau~shr_1'),
-        params: { id: 'shr_1' },
+        request: new Request(`http://localhost/s/tau~${share}`),
+        params: { id: share },
       }),
     );
 
@@ -267,8 +278,8 @@ describe('Tau publication loader', () => {
       async () =>
         loader(
           loaderArgs({
-            request: new Request('http://localhost/s/tau~shr_1'),
-            params: { id: 'shr_1' },
+            request: new Request(`http://localhost/s/tau~${share}`),
+            params: { id: share },
           }),
         ),
       404,
@@ -280,8 +291,8 @@ describe('Tau publication loader', () => {
       async () =>
         loader(
           loaderArgs({
-            request: new Request('http://localhost/s/tau~shr_1'),
-            params: { id: 'shr_1' },
+            request: new Request(`http://localhost/s/tau~${share}`),
+            params: { id: share },
           }),
         ),
       410,
@@ -293,8 +304,8 @@ describe('Tau publication loader', () => {
       async () =>
         loader(
           loaderArgs({
-            request: new Request('http://localhost/s/tau~shr_1'),
-            params: { id: 'shr_1' },
+            request: new Request(`http://localhost/s/tau~${share}`),
+            params: { id: share },
           }),
         ),
       429,
@@ -313,8 +324,8 @@ describe('Tau publication loader', () => {
     try {
       await loader(
         loaderArgs({
-          request: new Request('http://localhost/s/tau~shr_1'),
-          params: { id: 'shr_1' },
+          request: new Request(`http://localhost/s/tau~${share}`),
+          params: { id: share },
         }),
       );
       throw new Error('expected Response rejection');
@@ -341,8 +352,8 @@ describe('Tau publication loader', () => {
       async () =>
         loader(
           loaderArgs({
-            request: new Request('http://localhost/s/tau~shr_1'),
-            params: { id: 'shr_1' },
+            request: new Request(`http://localhost/s/tau~${share}`),
+            params: { id: share },
           }),
         ),
       403,
@@ -357,8 +368,8 @@ describe('Tau publication loader', () => {
       async () =>
         loader(
           loaderArgs({
-            request: new Request('http://localhost/s/tau~shr_1'),
-            params: { id: 'shr_1' },
+            request: new Request(`http://localhost/s/tau~${share}`),
+            params: { id: share },
           }),
         ),
       503,
@@ -373,8 +384,8 @@ describe('Tau publication loader', () => {
       async () =>
         loader(
           loaderArgs({
-            request: new Request('http://localhost/s/tau~shr_1'),
-            params: { id: 'shr_1' },
+            request: new Request(`http://localhost/s/tau~${share}`),
+            params: { id: share },
           }),
         ),
       503,
@@ -394,8 +405,8 @@ describe('Tau publication loader', () => {
       async () =>
         loader(
           loaderArgs({
-            request: new Request('http://localhost/s/tau~shr_1'),
-            params: { id: 'shr_1' },
+            request: new Request(`http://localhost/s/tau~${share}`),
+            params: { id: share },
           }),
         ),
       503,
@@ -411,6 +422,7 @@ describe('Tau publication client environment', () => {
 
   afterEach(() => {
     cleanup();
+    client.isClient = false;
   });
 
   /* The view ping is the workbench's: outside the client the workbench, and so the ping, never mounts. */
@@ -428,6 +440,26 @@ describe('Tau publication client environment', () => {
     expect(apiBaseUrl).not.toHaveBeenCalled();
     expect(sharedProjectWorkbench).not.toHaveBeenCalled();
   });
+
+  it.each([
+    ['proj_x', undefined],
+    [undefined, undefined],
+    [published, published],
+  ])('opens a version published with the project %j', (projectId, shown) => {
+    client.isClient = true;
+    const publication = parsePublicationRecord(sampleLoaderData.publication, 'public');
+    render(
+      <PublicationViewerServicesProvider value={viewerServices}>
+        <PublicationInteractiveSurface
+          data={{ ...sampleLoaderData, manifest: { ...sampleLoaderData.manifest, projectId } }}
+          publication={publication!}
+          hydratedFiles={{}}
+        />
+      </PublicationViewerServicesProvider>,
+    );
+
+    expect(sharedProjectWorkbench.mock.calls[0]?.[0].projectId).toBe(shown);
+  });
 });
 
 /**
@@ -435,7 +467,7 @@ describe('Tau publication client environment', () => {
  * reads.
  */
 describe('Tau publication metadata', () => {
-  const page = { origin: 'https://tau.example', url: 'https://tau.example/s/tau~shr_1' };
+  const page = { origin: 'https://tau.example', url: `https://tau.example/s/tau~${share}` };
   const publicData = {
     ...sampleLoaderData,
     publication: { ...sampleLoaderData.publication, visibility: 'public', description: 'A demo.' },
@@ -448,7 +480,7 @@ describe('Tau publication metadata', () => {
   };
 
   it('names a public project and shows its card', () => {
-    const card = 'https://api.example/v1/shares/shr_1/card/demo-pub.jpg?v=1-00000000';
+    const card = `https://api.example/v1/shares/${share}/card/demo-pub.jpg?v=1-00000000`;
     const tags = publicationMeta({
       ...page,
       loaderData: { ...publicData, urls: { ...publicData.urls, card } },

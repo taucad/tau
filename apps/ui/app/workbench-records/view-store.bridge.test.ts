@@ -10,9 +10,10 @@ import {
   WorkspaceFileService,
 } from '@taucad/filesystem';
 import { createFileSystemBridgePort, createFileSystemBridgeProxy } from '@taucad/fs-bridge';
-import { workbenchPaths, workbenchRecords } from '@taucad/workbench';
+import { workbenchPaths, workbenchRecords, workbenchViewIdSchema } from '@taucad/workbench';
 import { createWorkbenchViewStore } from '#workbench-records/view-store.js';
 import { deleteViewFile, ensureViewFile } from '#workbench-records/view-actions.js';
+import { exampleId } from '@taucad/ids/testing';
 
 // These UI composition hooks are unused by the real record commands exercised below.
 vi.mock('#hooks/use-file-manager.js', () => ({ useFileManager: vi.fn() }));
@@ -21,7 +22,7 @@ vi.mock('#hooks/use-project.js', () => ({ useProject: vi.fn() }));
 const seed = workbenchRecords.view.schema.parse({ version: 1, entryPath: 'main.cs', name: 'Original' });
 const { serialize } = workbenchRecords.view;
 const root = 'project';
-const viewId = 'v-bridge';
+const viewId = exampleId(workbenchViewIdSchema, 'v-bridge');
 const path = `${root}/${workbenchPaths.view(viewId)}`;
 
 /** Real authority and ports; only the platform LockManager is supplied by the fixture. */

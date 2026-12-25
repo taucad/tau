@@ -105,7 +105,6 @@ export type FieldEntries = Readonly<{ field: string; material?: string; gradient
  */
 export type FieldDistance = Readonly<{ quality: 'bound' | 'unknown'; stepScale: number }>;
 /** @public */
-// oxlint-disable-next-line tau-lint/branded-id-signature -- a part id is wire data the kernel names, not a Tau entity id.
 export type FieldPart = Readonly<{ id: string; name: string }>;
 /** Module lines `at … at + count - 1` came from `file` lines `line … line + count - 1`. 1-based. @public */
 export type FieldSourceSpan = Readonly<{ file: string; at: number; line: number; count: number }>;

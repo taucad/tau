@@ -11,6 +11,10 @@ import { agentHostConfig } from '#chat-clients/_internal/turn-body.js';
 import { turnReferencesOf } from '@taucad/chat-ui/chat-clients/turn-intent';
 import { buildUserMessage } from '#utils/chat.utils.js';
 import { modelRouteIdSchema } from '@taucad/project-core/model-route-id';
+import { exampleId } from '@taucad/ids/testing';
+import { storedRunIdSchema } from '@taucad/agent-host/wire';
+
+const run1 = exampleId(storedRunIdSchema, 'run-1');
 
 const workbench = {
   layoutDigest: `sha256:${'a'.repeat(64)}`,
@@ -72,7 +76,7 @@ describe('browser agent host snapshot context', () => {
       snapshot,
     };
 
-    const admission = agentHostConfig({ agent, chatId: testChatId('chat-1'), runId: 'run-1', resolvedModel });
+    const admission = agentHostConfig({ agent, chatId: testChatId('chat-1'), runId: run1, resolvedModel });
     const contextMessage = admission.contextMessages?.[0];
     expect(contextMessage?.id).toBe('tau:snapshot-context:run-1');
     expect(contextMessage?.metadata?.tauInternal?.['kind']).toBe('snapshot-context');
@@ -239,7 +243,7 @@ describe('browser agent host snapshot context', () => {
       const content = agentHostConfig({
         agent,
         chatId: testChatId('chat-1'),
-        runId: 'run-1',
+        runId: run1,
         resolvedModel,
         references,
       }).contextMessages?.[0]?.content;
@@ -257,7 +261,7 @@ describe('browser agent host snapshot context', () => {
     const bare = agentHostConfig({
       agent,
       chatId: testChatId('chat-1'),
-      runId: 'run-1',
+      runId: run1,
       resolvedModel,
     }).contextMessages;
     expect(bare?.map((message) => message.metadata?.tauInternal?.['kind'])).toEqual(['snapshot-context', 'chat-state']);

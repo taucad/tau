@@ -7,7 +7,7 @@ import { Topic } from '@taucad/events';
 
 /** A focused-project stand-in. @public */
 export type FocusedProjectStandIn = Readonly<{
-  get: () => string | undefined;
+  get: () => WorkingCopyId | undefined;
   subscribe: (listener: () => void) => () => void;
   /** Move focus; every listener hears it. */
   set: (routeKey: WorkingCopyId | undefined) => void;
@@ -20,7 +20,7 @@ export type FocusedProjectStandIn = Readonly<{
  * @returns The stand-in.
  * @public
  */
-export function focusedProjectStandIn(initial?: string): FocusedProjectStandIn {
+export function focusedProjectStandIn(initial?: WorkingCopyId): FocusedProjectStandIn {
   let current = initial;
   const moves = new Topic<void>({ name: 'focusedProjectStandIn.moves' });
   return {

@@ -21,6 +21,10 @@ import type {
   ChatTurnGesture,
   ChatTurnRelease,
 } from './chat-session.machine.js';
+import type { StoredRunId } from '@taucad/agent-host/wire';
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
+
+const copyP = routeKeyFixture('p');
 
 test('chat-session.machine types', () => {
   expectTypeOf(chatSessionMachine).toExtend<AnyStateMachine>();
@@ -31,7 +35,7 @@ test('chat-session.machine types', () => {
 
   expectTypeOf<ChatTurn['request']>().toEqualTypeOf<ChatRequest>();
   /* Turn reduction TD1: a turn always names its run and the attempt it waits above. */
-  expectTypeOf<ChatTurn['runId']>().toEqualTypeOf<string>();
+  expectTypeOf<ChatTurn['runId']>().toEqualTypeOf<StoredRunId>();
   expectTypeOf<ChatTurn['attempt']>().toEqualTypeOf<number>();
   expectTypeOf<ChatLogAtGesture>().toEqualTypeOf<'quiet' | 'live' | 'unknown'>();
   expectTypeOf<ChatTurnRelease['cause']>().toEqualTypeOf<'ended' | 'refused' | 'nothing' | 'gone'>();
@@ -51,7 +55,7 @@ test('the wait, the heartbeat and the branch are per-state context, absent from 
   expectTypeOf<ChatSessionMachineContext>().not.toHaveProperty('pullHeartbeatMilliseconds');
   expectTypeOf<ChatSessionMachineContext>().not.toHaveProperty('branch');
   const snapshot = createActor(chatSessionMachine, {
-    input: { chatId: testChatId('c'), projectId: 'p' },
+    input: { chatId: testChatId('c'), projectId: copyP },
   }).getSnapshot();
   // @ts-expect-error -- the automatic resume's plan is the context of the states that hold one.
   void snapshot.context.autoResume;

@@ -4,6 +4,8 @@ import { WorkerChangeChannel } from '@taucad/fs-client/worker-change-channel';
 import type { ContentChangeEvent } from '@taucad/fs-client/file-content-service';
 import type { FileSystemBackend } from '@taucad/types';
 import { observeHomeProjectSaves } from '#filesystem/observe-home-project-saves.js';
+import { exampleId } from '@taucad/ids/testing';
+import { workingCopyIdSchema } from '@taucad/project-core/project-id';
 
 const request = vi.hoisted(() => vi.fn(async () => undefined));
 vi.mock('#filesystem/handle-store.js', () => ({ requestHomeStoragePersistence: request }));
@@ -17,7 +19,7 @@ function setup(backend: FileSystemBackend = 'opfs', projectId: string | undefine
   const channel = new WorkerChangeChannel({ transport: { listen: (_event, handler) => remote.subscribe(handler) } });
   const unsubscribe = observeHomeProjectSaves({
     backend,
-    projectId,
+    projectId: projectId ? exampleId(workingCopyIdSchema, projectId) : undefined,
     channel,
     contentService: { onDidContentChange: (handler) => writes.subscribe(handler) },
   });

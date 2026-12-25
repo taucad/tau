@@ -141,30 +141,15 @@ function plainContact(a: BaseRecord, b: BaseRecord): PlainEquation | undefined {
         normal: unit3(cross3(p.z, sub3(q.origin, p.origin))),
       });
     }
-    if (p.kind === 'torus') {
-      let t: [number, number] | undefined;
-      switch (q.kind) {
-        case 'plane': {
-          t = [1, 0];
-
-          break;
-        }
-        case 'cylinder': {
-          t = [0, dot3(q.z, p.z)];
-
-          break;
-        }
-        case 'cone': {
-          t = [Math.sin(q.semiAngle), Math.cos(q.semiAngle) * dot3(q.z, p.z)];
-
-          break;
-        }
-        // No default
-      }
-      if (!t) {
-        return undefined;
-      }
-      const [t0, t1] = t;
+    if (p.kind === 'torus' && q.kind === 'plane') {
+      const quadric: BaseRecord = { ...p, kind: 'cylinder', radius: p.major };
+      return { f: (x) => implicitOf(quadric, x), quadric };
+    }
+    if (p.kind === 'torus' && q.kind === 'cylinder') {
+      return planeEquation({ point: p.origin, normal: q.z });
+    }
+    if (p.kind === 'torus' && q.kind === 'cone') {
+      const [t0, t1] = [Math.sin(q.semiAngle), Math.cos(q.semiAngle) * dot3(q.z, p.z)];
       return {
         f: (x) => {
           const l = localOf(p, x);

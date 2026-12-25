@@ -12,7 +12,7 @@ import { Label } from '@taucad/ui/components/label';
 import { Skeleton } from '@taucad/ui/components/skeleton';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
 import { cn } from '@taucad/ui/utils/cn';
-import type { SettingId, SettingsSectionDefinition } from '#components/settings/settings-catalogue.js';
+import type { SettingKey, SettingsSectionDefinition } from '#components/settings/settings-catalogue.js';
 import { createSettingsCatalogue } from '#components/settings/settings-catalogue.js';
 
 /*
@@ -38,7 +38,7 @@ export function SettingsSectionsProvider({
 }
 
 type SettingsItemProps = {
-  readonly settingId: SettingId;
+  readonly settingId: SettingKey;
   readonly children: ReactNode;
   readonly className?: string;
 };
@@ -49,7 +49,7 @@ type SettingsItemProps = {
  * The provided sections are the single source of truth for which settings exist
  * in this deployment, so a setting the host filters out (Tau Cloud entries in a
  * self-hosted build) renders nothing instead of crashing the panel. Unknown ids
- * are a compile error via `SettingId`.
+ * are a compile error via `SettingKey`.
  */
 export function SettingsItem({ settingId, children, className }: SettingsItemProps): React.JSX.Element | undefined {
   const settingsSections = useContext(SettingsSectionsContext);
@@ -226,7 +226,7 @@ const switchRowReachClassName = {
 
 type SettingsRowProps = {
   /** Registers the row as a search destination. */
-  readonly settingId?: SettingId;
+  readonly settingId?: SettingKey;
   readonly title: ReactNode;
   /** One short sentence; anything longer belongs in `info`. */
   readonly description?: ReactNode;

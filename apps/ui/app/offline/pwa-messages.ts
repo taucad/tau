@@ -104,8 +104,8 @@ export type VersionStateAnswer = Readonly<{
    */
   settled?: VersionSettledSummary;
   /**
-   * What keeps the fill from going on, when it is not whole (OW7): `quota`, the storage quota refused a write in this
-   * worker start; `no-headroom`, the next entry the fill would take does not fit the headroom now.
+   * What keeps the fill from going on, when it is not whole (OW7): `quota`, the fill record holds a quota stop (OW8);
+   * `no-headroom`, the next entry the fill would take does not fit the headroom now.
    */
   cause?: FillStopCause;
 }>;
@@ -202,6 +202,25 @@ export type FillAnswer = Readonly<{
 }>;
 
 /**
+ * `type` of the message the worker posts its pages after it recorded a want (offline PWA blueprint KA5a): a pack file a
+ * page loaded that the HTTP cache did not keep. A page's fill driver clears its halt and asks at idle, so the fill takes
+ * the want once it is two minutes old, even on a page whose requests `whole` had ended.
+ */
+export const fillWantedMessageType = 'fill-wanted';
+
+/** The worker's message after it recorded a want (KA5a). It carries nothing else. */
+export type FillWantedMessage = Readonly<{ type: typeof fillWantedMessageType }>;
+
+/**
+ * Whether a message from the worker is {@link fillWantedMessageType}.
+ *
+ * @param data - The message's data.
+ * @returns `true` for the want message.
+ */
+export const isFillWantedMessage = (data: unknown): data is FillWantedMessage =>
+  typeof data === 'object' && data !== null && (data as { type?: unknown }).type === fillWantedMessageType;
+
+/**
  * `type` of a page's hold on the fill while its project open runs (H1): `{ type, nonce, until }`, with `nonce` the
  * page's own draw, which lets it renew or release only its own hold, and `until` the lease's end in epoch milliseconds
  * (at most {@link fillHoldLease} ahead), or `0` to release it. Kept in the version records, so an installing worker's
@@ -232,6 +251,13 @@ export const versionWholePath = '/__tau/whole/';
  * browser will not give the worker, each with its reason, the superseded entries, and `shells`.
  */
 export const versionSettledPath = '/__tau/settled/';
+
+/**
+ * Where the version records keep each build's fill record, by build id (OW8, Skips that last): the quota stop, the
+ * entries skipped as `slow` with their times, the count of bodies that failed after a 200 per entry, and the time of
+ * the last recorded boot-tier top-up.
+ */
+export const fillRecordPath = '/__tau/fill/';
 
 /** Where the version records keep live holds, by hold id (H1). */
 export const fillHoldPath = '/__tau/holds/';

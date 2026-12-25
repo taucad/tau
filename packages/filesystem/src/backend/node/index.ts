@@ -11,7 +11,7 @@ export type { ImportSourceGrant, ImportSourceIdentity } from '#backend/node/impo
 export { acquireNodeAuthorityWriter, NodeAuthorityWriterError } from '#backend/node/authority-writer-lock.js';
 export type { AcquireNodeAuthorityWriterInput, NodeAuthorityWriter } from '#backend/node/authority-writer-lock.js';
 export { NodeFsAuthorityHost, serveNodeFsProvider } from '#backend/node/host.js';
-export type { EntryIdentity } from '#backend/node/entry-identity.js';
+export type { EntryIdentity } from '#backend/node/entry-identity-id.js';
 export type {
   CheckedDirectory,
   CheckedEntryRename,

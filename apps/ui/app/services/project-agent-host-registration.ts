@@ -1,12 +1,15 @@
+import type { AgentHostHoldId } from '@taucad/types/desktop-ids';
 import { desktopBridge } from '@taucad/files-ui/filesystem/desktop-bridge';
 import { desktopAgentHostId, originAgentHostId } from '@taucad/project-core/agent-host-id';
 import { registrationProbeChatId } from '@taucad/ui-core/lib/chat-observation-guard';
 import { desktopWorkspaceRoot, localAgentHostId, openProjectAgentHostChannel } from '#lib/agent-host-placement.js';
 import { probeBrowserAgentHostCapability } from '#services/agent-host-client.js';
 import { getProjectFileSystemConfig } from '@taucad/files-ui/filesystem/handle-store';
+import { routeKeysOf } from '@taucad/project-library/types/project-library.types';
 import type { AgentChannelClient, StorageDurabilityClass } from '@taucad/agent-host';
 import type { FileSystemBackend } from '@taucad/types';
 import { chatIdSchema, generateCommandId } from '@taucad/agent-host/wire';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 
 export type ProjectAgentHostRegistration = Readonly<{ release: () => Promise<void> }>;
 
@@ -23,7 +26,7 @@ const backendDurability: Readonly<Record<FileSystemBackend, StorageDurabilityCla
 };
 
 /* A project whose storage row cannot be read keeps the strictest probe. */
-const projectDurability = async (projectId: string): Promise<StorageDurabilityClass> => {
+const projectDurability = async (projectId: WorkingCopyId): Promise<StorageDurabilityClass> => {
   try {
     const config = await getProjectFileSystemConfig(projectId);
     return config === undefined ? 'exclusive-append' : backendDurability[config.backend];
@@ -63,8 +66,8 @@ const probeAttach = async (client: AgentChannelClient): Promise<void> => {
  * process, so the page retains nothing.
  */
 export const registerProjectAgentHost = async (
-  projectId: string,
-  attachmentId: string,
+  projectId: WorkingCopyId,
+  attachmentId: AgentHostHoldId,
 ): Promise<ProjectAgentHostRegistration> => {
   const localHost = localAgentHostId();
   if (localHost === originAgentHostId) {
@@ -92,7 +95,7 @@ export const registerProjectAgentHost = async (
   /* `projectId` is the working copy's route key; main files the launcher under the project id its row holds, as the
    * channel names it (project identity W8). */
   const row = await getProjectFileSystemConfig(projectId);
-  const heldProject = row?.projectId ?? projectId;
+  const heldProject = row?.projectId ?? routeKeysOf(projectId).projectId;
   await bridge.agentHost.retain(workspaceRoot, heldProject, attachmentId);
   try {
     const client = await openProjectAgentHostChannel(desktopAgentHostId, projectId);

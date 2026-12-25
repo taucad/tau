@@ -20,6 +20,12 @@ import {
   libraryProfileWorkspaceId,
   operatorLibraryProfile,
 } from '#runtime/project-library.fixture.js';
+import { exampleId } from '@taucad/ids/testing';
+import { workingCopyIdSchema } from '@taucad/project-core/project-id';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
+
+const projectA = exampleId(workingCopyIdSchema, 'proj_a');
+const projectB = exampleId(workingCopyIdSchema, 'proj_b');
 
 /**
  * The operator profile's 386 directories (84 in Home, 302 in the folder) as 386 listed projects. The profile routes
@@ -165,7 +171,7 @@ const startObservation = async (
     stop: () => {
       actor.stop();
     },
-    refresh: (resourceId: string) => {
+    refresh: (resourceId: WorkingCopyId) => {
       actor.send({ type: 'refreshObservations', resourceId });
     },
   };
@@ -259,43 +265,43 @@ describe('chat-metadata watches for mounted readers', () => {
 
   it("should invalidate only the changed project's chat queries when Home hears a change no reader watches", async () => {
     const queryClient = new QueryClient();
-    queryClient.setQueryData(['projects'], listingOf(['proj_a', 'proj_b']));
+    queryClient.setQueryData(['projects'], listingOf([projectA, projectB]));
     const observation = await startObservation(queryClient);
-    queryClient.setQueryData(['chats', 'proj_a'], []);
-    queryClient.setQueryData(['chats', 'proj_b'], []);
+    queryClient.setQueryData(['chats', projectA], []);
+    queryClient.setQueryData(['chats', projectB], []);
     await turns();
 
-    observation.emitHome({ type: 'change', path: 'projects/proj_a/.tau/chats/chat_1/chat.json' });
+    observation.emitHome({ type: 'change', path: `projects/${projectA}/.tau/chats/chat_1/chat.json` });
     await turns();
 
-    expect(queryClient.getQueryState(['chats', 'proj_a'])?.isInvalidated).toBe(true);
-    expect(queryClient.getQueryState(['chats', 'proj_b'])?.isInvalidated).toBe(false);
+    expect(queryClient.getQueryState(['chats', projectA])?.isInvalidated).toBe(true);
+    expect(queryClient.getQueryState(['chats', projectB])?.isInvalidated).toBe(false);
   });
 
   it("should recover one reader's closed watch on retry while a sibling's stays open", async () => {
     const queryClient = new QueryClient();
-    queryClient.setQueryData(['projects'], listingOf(['proj_a', 'proj_b']));
+    queryClient.setQueryData(['projects'], listingOf([projectA, projectB]));
     const observation = await startObservation(queryClient);
-    observation.mountReader('proj_a');
-    observation.mountReader('proj_b');
+    observation.mountReader(projectA);
+    observation.mountReader(projectB);
     await turns();
     const openWatch = (projectId: string) =>
       observation.watches.find((watch) => watch.path === chatsOf(projectId) && watch.isOpen());
-    const siblingWatch = openWatch('proj_a');
-    const closing = openWatch('proj_b');
+    const siblingWatch = openWatch(projectA);
+    const closing = openWatch(projectB);
 
     closing?.close();
     await turns();
-    expect(observation.health).toHaveBeenLastCalledWith('proj_b', expect.any(String));
-    expect(observation.open()).toEqual([chatsOf('proj_a')]);
+    expect(observation.health).toHaveBeenLastCalledWith(projectB, expect.any(String));
+    expect(observation.open()).toEqual([chatsOf(projectA)]);
 
-    observation.refresh('proj_b');
+    observation.refresh(projectB);
     await turns();
 
-    expect(observation.open().toSorted()).toEqual([chatsOf('proj_a'), chatsOf('proj_b')]);
-    expect(openWatch('proj_b')).not.toBe(closing);
-    expect(openWatch('proj_a')).toBe(siblingWatch);
-    expect(observation.health).toHaveBeenLastCalledWith('proj_b', undefined);
+    expect(observation.open().toSorted()).toEqual([chatsOf(projectA), chatsOf(projectB)]);
+    expect(openWatch(projectB)).not.toBe(closing);
+    expect(openWatch(projectA)).toBe(siblingWatch);
+    expect(observation.health).toHaveBeenLastCalledWith(projectB, undefined);
   });
 
   it('should keep a watch for a reader that mounts while a metadata read is still running', async () => {

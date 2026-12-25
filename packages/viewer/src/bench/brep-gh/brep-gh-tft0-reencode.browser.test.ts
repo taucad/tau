@@ -388,9 +388,10 @@ export const reencodeTft0 = (
       ids: extra.ids,
     };
     const normalized = normalizeFrames(input);
+    // A re-framed face has its `z` turned round; a plane keeps its `reversed` flag (§ 6).
     for (let face = 0; face < part.faces.length; face += 1) {
-      const at = face * faceWords + 4;
-      if (((normalized.sections.faces[at]! ^ input.sections.faces[at]!) & faceFlag.reversed) !== 0) {
+      const z = input.sections.faces[face * faceWords + 1]! + 9;
+      if ([z, z + 1, z + 2].some((at) => normalized.sections.surfaces[at] !== input.sections.surfaces[at])) {
         stats.framesMadeRightHanded += 1;
       }
     }

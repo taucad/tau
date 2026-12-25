@@ -1,11 +1,11 @@
 import { ExternalLink } from 'lucide-react';
 import { Button } from '@taucad/ui/components/button';
 import { SettingsRow } from '#components/settings/settings-item.js';
-import type { SettingId } from '#components/settings/settings-catalogue.js';
+import type { SettingKey } from '#components/settings/settings-catalogue.js';
 
 export type WebHandOffRowProps = {
   /** The catalogue id the row answers for search, when it stands in for that setting. */
-  readonly settingId?: SettingId;
+  readonly settingId?: SettingKey;
   readonly title: string;
   readonly description?: string;
   /** The page on Tau's website that holds this setting. */

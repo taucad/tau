@@ -5,6 +5,10 @@ import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MachineProjectLink } from '#components/machines/machine-project-link.js';
 import { agentJob } from '#routes/w.$workspace.$project/chat-print.fixture.js';
+import { exampleId } from '@taucad/ids/testing';
+import { hostInstanceIdSchema } from '@taucad/runtime/host';
+
+const hostInstanceHostA = exampleId(hostInstanceIdSchema, 'host-a');
 const { getProjectListing } = vi.hoisted(() => ({ getProjectListing: vi.fn() }));
 vi.mock('#hooks/use-project-manager.js', () => ({
   useProjectManager: () => ({
@@ -33,7 +37,7 @@ describe('machine source provenance', () => {
     render(
       <QueryClientProvider client={client}>
         <MemoryRouter>
-          <MachineProjectLink job={job} hostId='host-a' />
+          <MachineProjectLink job={job} hostId={hostInstanceHostA} />
         </MemoryRouter>
       </QueryClientProvider>,
     );
@@ -60,7 +64,7 @@ describe('machine source provenance', () => {
     render(
       <QueryClientProvider client={client}>
         <MemoryRouter>
-          <MachineProjectLink job={job} hostId='host-a' />
+          <MachineProjectLink job={job} hostId={hostInstanceHostA} />
         </MemoryRouter>
       </QueryClientProvider>,
     );

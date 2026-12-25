@@ -2,6 +2,7 @@
  * Separation guards of booleans, on the rules alone: operation streams go through the interpreter, and the guards are
  * evaluated at other parameter values. No kernel runs; the property test compares with the exact topology of boxes.
  */
+import type { SlotResolver } from '#expression.js';
 import { failedScalarGuards, scalarGuardMargins } from '@taucad/scalar-core';
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
@@ -51,6 +52,8 @@ function run<R>(steps: Generator<undefined, R>): R {
 }
 
 type Guarded = BooleanGuards & {
+  /** Why the interpreter lowers a parameter. */
+  lowered: readonly string[];
   /** The guards, of any rule, that fail at these values. */
   failed(changed?: Values): string[];
   /** Whether surfaces that share a plane at the base alone are still on it. */
@@ -67,11 +70,12 @@ function guard(base: Values, model: (p: Scalars) => readonly TracedOperation[]):
   );
   const operations = model(scalars);
   const rules = new Map(operations.map(({ op: rule }) => [rule, rule as LiftRuleName]));
+  const resolve: SlotResolver = ({ label }) => {
+    const slot = slots.find(({ name }) => name === label);
+    return slot && tape.slot(slot.index, base[slot.name]!);
+  };
   const interpretation = run(
-    interpret(tape, { table, shadows, slots: [], operations, rules, interpreter: liftInterpreter }, ({ label }) => {
-      const slot = slots.find(({ name }) => name === label);
-      return slot && tape.slot(slot.index, base[slot.name]!);
-    }),
+    interpret(tape, { table, shadows, slots: [], operations, rules, interpreter: liftInterpreter }, resolve, []),
   );
   const at = (changed: Values) => tape.builder.follow(names.map((name) => changed[name] ?? base[name]!));
   const generic = [1.0137, 1.0531].map((factor) =>
@@ -80,8 +84,8 @@ function guard(base: Values, model: (p: Scalars) => readonly TracedOperation[]):
   const found = run(
     guardBooleans({
       tape,
-      booleans: interpretation.booleans,
-      opaque: interpretation.opaque,
+      resolve,
+      ...interpretation,
       identical: (value) => generic.every((registers) => Math.abs(registers()[value.r]!) < 1e-9 * (1 + value.v)),
     }),
   );
@@ -92,6 +96,7 @@ function guard(base: Values, model: (p: Scalars) => readonly TracedOperation[]):
   const margin = scalarGuardMargins.topology;
   return {
     ...found,
+    lowered: interpretation.marks.map(({ detail }) => detail),
     failed: (changed = {}) => {
       const plain = guards.map(({ value }) => ({ reg: value.r, margin, source: 'topology', slots: [] }) as const);
       return failedScalarGuards(plain, Float64Array.from(at(changed)())).map((index) => guards[index]!.detail);
@@ -749,6 +754,286 @@ describe('guardBooleans', () => {
     },
     60_000,
   );
+});
+
+describe('finders of edges on extrusions', () => {
+  const [w, l, h, r] = [40, 30, 10, 1];
+  const block = (p: Scalars): TracedOperation[] => solid(op('drawing.rectangle', p['w']!, p['l']!), p['h']!);
+  const post = (p: Scalars): TracedOperation[] => [
+    ...block(p),
+    ...solid(op('drawing.rectangle', 6, 6), p['g']!, [p['x']!, p['y'] ?? 0, 0]),
+    fuse,
+  ];
+  type Model = (p: Scalars) => readonly TracedOperation[];
+  /** A fillet of the edges some clauses select. */
+  const rounded = (more: Values, model: Model, clauses: Model): Guarded =>
+    guard({ w, l, h, r, ...more }, (p) => [...model(p), op('solid.fillet', p['r']!), ...clauses(p)]);
+  const box = (p: Scalars, low: LiftExpression, high: LiftExpression): TracedOperation =>
+    op('edges.inBox', [-100, -100, low], [p['m'] ?? 100, 100, high]);
+
+  it.each<[string, Values, Model, Model, Values, Values]>([
+    ['the top', {}, block, (p) => [op('edges.inPlane', 'XY', p['h'])], { h: 1.01 }, { h: 0.99 }],
+    ['the lower edge of a box', { q: 6 }, block, (p) => [box(p, p['q']!, 50)], { q: 9.99 }, { q: 10.01 }],
+    ['the lower edge of a box, downwards', { q: 6 }, block, (p) => [box(p, p['q']!, 50)], { q: 0.01 }, { q: -0.01 }],
+    ['a box that has an edge all inside', { q: 6 }, block, (p) => [box(p, p['q']!, 50)], { q: 9.998 }, { q: 9.9992 }],
+    ['the upper edge of a box', { q: 16 }, block, (p) => [box(p, 5, p['q']!)], { q: 10.01 }, { q: 9.99 }],
+    ['the side of a box', { m: 25 }, block, (p) => [box(p, 5, 50)], { m: 20.01 }, { m: 19.99 }],
+    ['a box that has a wall all inside', { m: 25 }, block, (p) => [box(p, 5, 50)], { m: 20.002 }, { m: 20.0008 }],
+    [
+      'a box that has a wall all inside its other side',
+      { m: -25 },
+      block,
+      (p) => [op('edges.inBox', [p['m'], -100, 5], [100, 100, 50])],
+      { m: -20.002 },
+      { m: -20.0008 },
+    ],
+    [
+      'the side of a box that leaves a post out',
+      { g: 18, x: 12, m: 7 },
+      post,
+      (p) => [op('edges.inPlane', 'XY', 18), op('edges.inBox', [p['m'], -50, 5], [50, 50, 50])],
+      { m: 8.99 },
+      { m: 9.01 },
+    ],
+    [
+      'a plane beside a wall it does not hold',
+      { g: 18, x: 12 },
+      post,
+      (p) => [op('edges.inPlane', 'YZ', mul(p['w']!, 0.5))],
+      { x: 15.9 },
+      { x: 17.01 },
+    ],
+    [
+      'a plane beside a wall that is far from the edge in it',
+      { g: 18, x: 12, y: 30 },
+      post,
+      (p) => [op('edges.inPlane', 'YZ', mul(p['w']!, 0.5))],
+      { x: 16.99 },
+      { x: 17.01 },
+    ],
+    [
+      'the side of a box beside a post it leaves out',
+      { g: 18, x: -40 },
+      post,
+      () => [op('edges.inBox', [-30, -50, 5], [50, 50, 50])],
+      { x: -33.01 },
+      { x: -32.99 },
+    ],
+    ['a direction', {}, block, () => [op('edges.inDirection', 'Z')], { w: 2.01 }, { w: 1.99 }],
+    ['a plane alone', {}, block, () => [op('edges.parallelTo', 'XY')], { h: 2.01 }, { h: 1.99 }],
+    ['every edge', {}, block, () => [], { l: 2.01 }, { l: 1.99 }],
+  ])('should hold what %s selects up to its limit', (...[, more, model, clauses, within, beyond]) => {
+    const found = rounded(more, model, clauses);
+    expect(found.finders).toEqual([]);
+    expect(found.failed()).toEqual([]);
+    expect(found.failed(within)).toEqual([]);
+    expect(found.failed(beyond)).toContainEqual(expect.stringMatching(/^finder:solid\.fillet: /u));
+  });
+
+  it('should tell a limit that an edge is on for good from one it is on at the base', () => {
+    const follows = rounded({}, block, (p) => [op('edges.inPlane', 'XY', p['h'])]);
+    expect(follows.coincides({ h: 12 })).toBe(true);
+    const stays = rounded({}, block, () => [op('edges.inPlane', 'XY', h)]);
+    expect(stays.coincides({ h: 12 })).toBe(false);
+    const touches = rounded({}, block, (p) => [box(p, h, 50)]);
+    expect(touches.coincides({ h: 12 })).toBe(false);
+    const side = rounded({}, block, () => [op('edges.inPlane', 'YZ', w / 2)]);
+    expect(side.coincides({ w: 41 })).toBe(false);
+  });
+
+  it.each<[string, Values, Model, Model, RegExp]>([
+    ['a wall in the box in part', {}, block, () => [op('edges.inBox', [0, -50, 5], [50, 50, 50])], /crosses the side/u],
+    ['a wall less inside the box than the kernel sees', { m: w / 2 + 5e-4 }, block, (p) => [box(p, 5, 50)], /nearly/u],
+    ['a length', {}, block, (p) => [op('edges.ofLength', p['h'])], /ofLength has no clause rule/u],
+    ['a plane that nearly touches', {}, block, () => [op('edges.inPlane', 'XY', h - 1e-5)], /nearly touches/u],
+    ['a direction that is nearly one of an edge', {}, block, () => [op('edges.inDirection', [1e-5, 0, 1])], /nearly/u],
+    ['a direction that turns', { x: 1 }, block, (p) => [op('edges.inDirection', [p['x'], 0, 1])], /that turns/u],
+    [
+      'a plane across a circle',
+      {},
+      (p) => solid(op('drawing.circle', p['w']), p['h']!),
+      () => [op('edges.inDirection', 'Z'), op('edges.inPlane', 'YZ', 40)],
+      /inPlane across a circle/u,
+    ],
+    [
+      'a direction across a circle',
+      {},
+      (p) => solid(op('drawing.circle', p['w']), p['h']!),
+      () => [op('edges.parallelTo', 'YZ')],
+      /direction across a circle/u,
+    ],
+    [
+      'a direction across two arcs of one circle',
+      {},
+      (p) => solid(op('drawing.roundedRectangle', w, l, l / 2), p['h']!),
+      () => [op('edges.parallelTo', 'YZ')],
+      /direction across a circle/u,
+    ],
+    [
+      'a wall at an angle to the plane, which another may cut short',
+      { g: 18, x: 0 },
+      (p) => [
+        ...solid(
+          [
+            op('draw', [-20, -15]),
+            op('pen.lineTo', [20, -15]),
+            op('pen.lineTo', [30, 15]),
+            op('pen.lineTo', [-20, 15]),
+            op('pen.close'),
+          ],
+          p['h']!,
+        ),
+        ...post(p).slice(4),
+      ],
+      () => [op('edges.inPlane', 'YZ', 30)],
+      /at an angle/u,
+    ],
+    [
+      'extrusions along two axes',
+      {},
+      (p) => [
+        ...block(p),
+        op('drawing.rectangle', 6, 6),
+        op('sketch.onPlane', 'YZ'),
+        op('solid.extrude', 90),
+        op('solid.translate', [-45, 0, 5]),
+        fuse,
+      ],
+      () => [op('edges.parallelTo', 'XY')],
+      /different axes/u,
+    ],
+    [
+      'a sharp corner',
+      {},
+      (p) => solid([op('draw', [0, 0]), op('pen.lineTo', [w, 0]), op('pen.lineTo', [0, l]), op('pen.close')], p['h']!),
+      (p) => [op('edges.inPlane', 'XY', p['h'])],
+      /sharp corner/u,
+    ],
+    ['a radius with no room', { r: 6 }, block, () => [op('edges.parallelTo', 'XY')], /no room/u],
+  ])('should leave %s to the kernel, and say why', (...[, more, model, clauses, why]) => {
+    const { finders, guards } = rounded(more, model, clauses);
+    expect(finders).toHaveLength(1);
+    expect(guards.filter(({ detail }) => detail.startsWith('finder:'))).toEqual([]);
+    expect(finders[0]!.refused).toMatch(why);
+  });
+
+  it('should lower the numbers of a fillet for which the kernel has no face', () => {
+    expect(rounded({}, block, () => []).lowered).toContain('a fillet that made no face');
+  });
+
+  it('should write no guard beside an operation with no rule', () => {
+    const { finders, guards } = rounded({}, block, (p) => [
+      op('edges.inPlane', 'XY', p['h']),
+      op('an operation with no rule' as LiftRuleName),
+    ]);
+    expect(finders[0]?.refused).toMatch(/no rule/u);
+    expect(guards).toEqual([]);
+  });
+
+  it('should keep room for a fillet between a wall it rounds and one beside it', () => {
+    const found = rounded({ g: 18, x: 12 }, post, (p) => [op('edges.inPlane', 'XY', p['h'])]);
+    expect(found.finders).toEqual([]);
+    // The post, 6 wide, has its foot in the plane: a radius for it, and one for the side of the block.
+    expect(found.failed({ x: 14.9 })).toEqual([]);
+    expect(found.failed({ x: 15.1 })).toContainEqual(expect.stringContaining('room for a fillet'));
+  });
+
+  it('should keep that room round a corner the kernel carries the fillet over', () => {
+    const plate: Model = (p) => [
+      ...solid(op('drawing.roundedRectangle', p['w'], p['l'], 4), p['h']!),
+      ...post(p).slice(4),
+    ];
+    const found = rounded({ g: 18, x: 0 }, plate, (p) => [
+      op('edges.inPlane', 'XY', p['h']),
+      op('edges.inPlane', 'YZ', mul(p['w']!, 0.5)),
+    ]);
+    expect(found.finders).toEqual([]);
+    // The side that is chosen is the other one.
+    expect(found.failed({ x: -11.9 })).toEqual([]);
+    expect(found.failed({ x: -16.1 })).toContainEqual(expect.stringContaining('room for a fillet'));
+  });
+
+  it('should keep that room all along a face two extrusions share', () => {
+    const tower: Model = (p) => [
+      ...block(p),
+      ...solid(op('drawing.rectangle', p['w'], p['l']), 8, [0, 0, p['h']!]),
+      fuse,
+      ...solid(op('drawing.rectangle', 6, 6), 1, [p['x']!, 0, 0]),
+      fuse,
+    ];
+    // The upright edges run from top to bottom, though the box holds the upper extrusion alone.
+    const found = rounded({ x: 25 }, tower, () => [op('edges.inBox', [-90, -90, 12], [90, 90, 50])]);
+    expect(found.finders).toEqual([]);
+    expect(found.failed({ x: 24.1 })).toEqual([]);
+    expect(found.failed({ x: 23.9 })).toContainEqual(expect.stringContaining('room for a fillet'));
+  });
+
+  it('should not look at an end that is buried', () => {
+    const sunk: Model = (p) => [...block(p), ...solid(op('drawing.rectangle', 6, 6), 20, [0, 0, p['s']!]), fuse];
+    const found = rounded({ s: h }, sunk, (p) => [op('edges.inPlane', 'XY', p['h'])]);
+    expect(found.finders).toEqual([]);
+    expect(found.coincides({ s: 8 })).toBe(true);
+    expect(found.failed({ s: 8 })).toEqual([]);
+  });
+
+  describe('a callback', () => {
+    const cup: Model = (p) => [
+      ...solid(op('drawing.circle', p['w']), p['h']!),
+      ...solid(op('drawing.circle', p['q']), 50, [0, 0, p['g']!]),
+      cut,
+    ];
+    const at = (value: number): LiftNode => ({ ...node('read', value, []), label: 'middle.z' });
+    /** The answers of `z > m`, at the middles of the edges of a cup. */
+    const above = (p: Scalars, points: ReadonlyArray<readonly [number, number, number]>): TracedOperation =>
+      op(
+        'edges.when',
+        ...points.map((point) => {
+          const kept = point[2] > valueOf(p['m']!);
+          return { point, kept, tests: [kept ? sub(at(point[2]), p['m']!) : sub(p['m']!, at(point[2]))] };
+        }),
+      );
+    const middles = [
+      [w, 0, 0],
+      [w, 0, h],
+      [30, 0, 4],
+      [30, 0, h],
+    ] as const;
+    const more = { q: 30, g: 4, m: 7 };
+
+    it('should hold a test of each middle on its side', () => {
+      const found = rounded(more, cup, (p) => [above(p, middles)]);
+      expect(found.finders).toEqual([]);
+      expect(found.failed({ m: 9.99 })).toEqual([]);
+      expect(found.failed({ m: 10.01 })).toContainEqual(expect.stringContaining('a test of the script'));
+      expect(found.failed({ m: 4.01 })).toEqual([]);
+      expect(found.failed({ m: 3.99 })).toContainEqual(expect.stringContaining('a test of the script'));
+      expect(found.failed({ g: 6.99 })).toEqual([]);
+      expect(found.failed({ g: 7.01 })).toContainEqual(expect.stringContaining('a test of the script'));
+    });
+
+    it('should know the middle of an upright edge of a cylinder', () => {
+      const found = rounded(more, cup, (p) => [above(p, [...middles, [w, 0, h / 2]])]);
+      expect(found.finders).toEqual([]);
+      expect(found.failed({ h: 13.9 })).toEqual([]);
+      expect(found.failed({ h: 14.1 })).toContainEqual(expect.stringContaining('a test of the script'));
+    });
+
+    it('should not take the middle of a straight edge for that of a circle', () => {
+      const boss: Model = (p) => [...block(p), ...solid(op('drawing.circle', p['q']), 5, [0, 0, p['h']!]), fuse];
+      // The side of the block touches the circle of the boss at (20, 0, 10).
+      const { finders } = rounded({ q: w / 2, m: 7 }, boss, (p) => [above(p, [[w / 2, 0, h]])]);
+      expect(finders[0]?.refused).toMatch(/no circles/u);
+    });
+
+    it.each<[string, Values, readonly [number, number, number], RegExp]>([
+      ['is on no circle', {}, [20, 0, h], /has no rule/u],
+      ['may be of two edges', { g: 5 }, [w, 0, 5], /one of two/u],
+      ['is nearly on the limit of a test', { m: h - 1e-4 }, [w, 0, h], /nearly changes/u],
+    ])('should leave a middle that %s to the kernel', (...[, changed, point, why]) => {
+      const { finders } = rounded({ ...more, ...changed }, cup, (p) => [above(p, [point])]);
+      expect(finders[0]?.refused).toMatch(why);
+    });
+  });
 });
 
 /**

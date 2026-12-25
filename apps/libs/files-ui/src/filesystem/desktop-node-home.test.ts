@@ -14,6 +14,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as HandleStore from '#filesystem/handle-store.js';
 import type * as BrowserConstants from '#constants/browser.constants.js';
 import { fileManagerWorkerName, homeBackendFromWorkerName } from '#machines/file-manager-worker-name.js';
+import { exampleId } from '@taucad/ids/testing';
+import { projectIdSchema } from '@taucad/project-core/project-id';
 
 /** The build target the modules under test resolve; each case sets it before loading them. */
 const buildTarget = vi.hoisted(() => ({ desktop: false }));
@@ -98,7 +100,11 @@ describe('desktop node Home', () => {
     installDesktopBridge();
     const { handleStore } = await loadModules();
     const projectId = 'proj_aaaaaaaaaaaaaaaaaaaaa';
-    await handleStore.setProjectFileSystemConfig({ projectId, backend: 'node', providerBasePath: 'alpha' });
+    await handleStore.setProjectFileSystemConfig({
+      projectId: exampleId(projectIdSchema, projectId),
+      backend: 'node',
+      providerBasePath: 'alpha',
+    });
 
     const { projects } = await handleStore.getProjectRootConfigs();
 
@@ -117,7 +123,7 @@ describe('desktop node Home', () => {
     const { handleStore } = await loadModules();
     const projectId = 'proj_ddddddddddddddddddddd';
     await handleStore.setProjectFileSystemConfig({
-      projectId,
+      projectId: exampleId(projectIdSchema, projectId),
       backend: 'node',
       path: homeRoot,
       providerBasePath: 'alpha',
@@ -166,7 +172,7 @@ describe('picked node workspaces', () => {
     const { handleStore } = await loadModules();
     const entry = await handleStore.createNodeWorkspace(picked);
     const config = {
-      projectId: 'proj_bbbbbbbbbbbbbbbbbbbbb',
+      projectId: projectIdSchema.parse('proj_bbbbbbbbbbbbbbbbbbbbb'),
       backend: 'node',
       path: picked,
       providerBasePath: 'widget',
@@ -218,7 +224,7 @@ describe('picked node workspaces', () => {
     await handleStore.createNodeWorkspace(picked);
     const projectId = 'proj_bbbbbbbbbbbbbbbbbbbbb';
     await handleStore.setProjectFileSystemConfig({
-      projectId,
+      projectId: exampleId(projectIdSchema, projectId),
       backend: 'node',
       path: picked,
       providerBasePath: 'widget',
@@ -243,7 +249,7 @@ describe('picked node workspaces', () => {
     installDesktopBridge();
     const { handleStore } = await loadModules();
     await handleStore.setProjectFileSystemConfig({
-      projectId: 'proj_ccccccccccccccccccccc',
+      projectId: projectIdSchema.parse('proj_ccccccccccccccccccccc'),
       backend: 'node',
       path: '/Volumes/Detached/Workshop',
       providerBasePath: 'widget',

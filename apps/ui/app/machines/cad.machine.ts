@@ -39,6 +39,7 @@ import type { TableCheck } from '@taucad/brep-lift-core/check';
 import { workerReplacement, workerReplacementBound } from '#lib/worker-realm-recovery.js';
 import { defaultWorkbenchView } from '#lib/workbench-view.js';
 import { subscribeFieldViewSupport } from '#lib/field-view-support.js';
+import type { WorkbenchViewId } from '@taucad/workbench';
 import {
   answerComparison,
   answerTable,
@@ -221,7 +222,7 @@ type CadEvent =
   | { type: 'setEvaluateOptions'; evaluateOptions: Record<string, unknown> }
   /** A viewer shows or hides lines; `undefined` when it stops presenting this unit. */
   /** `isTable`: the pane shows a BRep table and reports what it has on screen. */
-  | { type: 'setViewerEdges'; viewerId: string; shown: boolean | undefined; isTable?: boolean }
+  | { type: 'setViewerEdges'; viewerId: WorkbenchViewId; shown: boolean | undefined; isTable?: boolean }
   | { type: 'capabilitiesUpdated'; capabilities: AppCapabilitiesManifest }
   | { type: 'activeKernelChanged'; kernelId: string | undefined }
   | { type: 'parkRuntime' }

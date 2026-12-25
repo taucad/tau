@@ -41,6 +41,14 @@ import type {
   WorkbenchDockReleased,
 } from '#workbench-records/workbench-adapter.js';
 import { editorPaneIdSchema } from '@taucad/ui-core/types/editor-pane-id';
+import { exampleId } from '@taucad/ids/testing';
+
+const testPane = exampleId(editorPaneIdSchema, 'test-pane');
+const hiddenPane = exampleId(editorPaneIdSchema, 'hidden-pane');
+const sourcePane = exampleId(editorPaneIdSchema, 'source-pane');
+const waitPane = exampleId(editorPaneIdSchema, 'wait-pane');
+const pane1 = exampleId(editorPaneIdSchema, 'pane-1');
+const otherPane = exampleId(editorPaneIdSchema, 'other-pane');
 
 const { featureState, mobileState, mockOpenPanel, mockProjectSend, mockToastError, mockPrintBody, mockExportBody } =
   vi.hoisted(() => ({
@@ -705,7 +713,7 @@ describe('FileEditor routing', () => {
   it('should render the pane placeholder when outcome is loading', () => {
     mockUseFileContent.mockReturnValue({ kind: 'loading' });
 
-    render(<FileEditor paneId='test-pane' filePath='mystery.dat' panelApi={mockPanelApi} />);
+    render(<FileEditor paneId={testPane} filePath='mystery.dat' panelApi={mockPanelApi} />);
 
     const placeholder = screen.getByRole('group', { name: 'Loading mystery.dat' });
     expect(placeholder).toHaveAttribute('data-slot', 'editor-pane-placeholder');
@@ -716,7 +724,7 @@ describe('FileEditor routing', () => {
   it('does not load the editor runtime or syntax for a hidden source pane', async () => {
     const api = { ...mockPanelApi, isVisible: false } as unknown as IDockviewPanelProps['api'];
     mockUseFileContent.mockReturnValue({ kind: 'loading' });
-    render(<FileEditor paneId='hidden-pane' filePath='main.ts' panelApi={api} />);
+    render(<FileEditor paneId={hiddenPane} filePath='main.ts' panelApi={api} />);
 
     await act(async () => undefined);
     expect(screen.getByRole('group', { name: 'Loading main.ts' })).toHaveAttribute('aria-busy', 'true');
@@ -728,7 +736,7 @@ describe('FileEditor routing', () => {
   it('loads the visible source editor runtime while file content is still pending', async () => {
     let content: FileContentResult = { kind: 'loading' };
     mockUseFileContent.mockImplementation(() => content);
-    const pane = render(<FileEditor paneId='source-pane' filePath='main.ts' panelApi={mockPanelApi} />);
+    const pane = render(<FileEditor paneId={sourcePane} filePath='main.ts' panelApi={mockPanelApi} />);
 
     expect(screen.getByRole('group', { name: 'Loading main.ts' })).toHaveAttribute('aria-busy', 'true');
     await waitFor(() => {
@@ -741,7 +749,7 @@ describe('FileEditor routing', () => {
     content = { kind: 'text', content: new TextEncoder().encode('let ready = true;') };
     pane.rerender(
       <FileEditor
-        paneId='source-pane'
+        paneId={sourcePane}
         filePath='main.ts'
         panelApi={mockPanelApi}
         parameters={{ filePath: 'main.ts' }}
@@ -760,7 +768,7 @@ describe('FileEditor routing', () => {
     });
     let content: FileContentResult = { kind: 'loading' };
     mockUseFileContent.mockImplementation(() => content);
-    const pane = render(<FileEditor paneId='wait-pane' filePath='main.ts' panelApi={mockPanelApi} />);
+    const pane = render(<FileEditor paneId={waitPane} filePath='main.ts' panelApi={mockPanelApi} />);
     const slot = pane.container.querySelector('[data-slot="wait-indicator"]');
     expect(slot).toHaveAttribute('data-state', 'waiting');
     expect(slot).toHaveTextContent('Opening file…');
@@ -773,7 +781,7 @@ describe('FileEditor routing', () => {
     now.mockReturnValue(600);
     content = { kind: 'text', content: new TextEncoder().encode('let ready = true;') };
     pane.rerender(
-      <FileEditor paneId='wait-pane' filePath='main.ts' panelApi={mockPanelApi} parameters={{ filePath: 'main.ts' }} />,
+      <FileEditor paneId={waitPane} filePath='main.ts' panelApi={mockPanelApi} parameters={{ filePath: 'main.ts' }} />,
     );
     expect(screen.getByTestId('viewer-content')).toHaveTextContent('let ready = true;');
     // The same node, still first in the actions: shown at 400 ms, it holds until 900 ms, 300 ms after the text.
@@ -797,7 +805,9 @@ describe('FileEditor routing', () => {
     });
     const retry = vi.fn();
     mockUseFileContent.mockReturnValue({ kind: 'loading', retry });
-    const pane = render(<FileEditor paneId='retry-pane' filePath='main.ts' panelApi={mockPanelApi} />);
+    const pane = render(
+      <FileEditor paneId={exampleId(editorPaneIdSchema, 'retry-pane')} filePath='main.ts' panelApi={mockPanelApi} />,
+    );
 
     now.mockReturnValue(20_000);
     // The slow words and Retry are laid out from the wait's start; CSS shows them at 10,000 ms.
@@ -824,7 +834,9 @@ describe('FileEditor routing', () => {
       vi.unstubAllGlobals();
     });
     mockUseFileContent.mockReturnValue({ kind: 'loading' });
-    const pane = render(<FileEditor paneId='late-pane' filePath='main.ts' panelApi={mockPanelApi} />);
+    const pane = render(
+      <FileEditor paneId={exampleId(editorPaneIdSchema, 'late-pane')} filePath='main.ts' panelApi={mockPanelApi} />,
+    );
 
     const slot = pane.container.querySelector('[data-slot="wait-indicator"]');
     const revealDelay = slot
@@ -846,7 +858,9 @@ describe('FileEditor routing', () => {
     });
     const retry = vi.fn();
     mockUseFileContent.mockReturnValue({ kind: 'loading', retry });
-    const pane = render(<FileEditor paneId='restored-pane' filePath='main.ts' panelApi={mockPanelApi} />);
+    const pane = render(
+      <FileEditor paneId={exampleId(editorPaneIdSchema, 'restored-pane')} filePath='main.ts' panelApi={mockPanelApi} />,
+    );
     const slot = pane.container.querySelector('[data-slot="wait-indicator"]');
     expect(slot).not.toHaveAttribute('role');
 
@@ -869,7 +883,9 @@ describe('FileEditor routing', () => {
       vi.unstubAllGlobals();
     });
     mockUseFileContent.mockReturnValue({ kind: 'loading' });
-    const pane = render(<FileEditor paneId='opened-pane' filePath='main.ts' panelApi={mockPanelApi} />);
+    const pane = render(
+      <FileEditor paneId={exampleId(editorPaneIdSchema, 'opened-pane')} filePath='main.ts' panelApi={mockPanelApi} />,
+    );
 
     expect(pane.container.querySelector('[data-slot="wait-indicator"]')).toHaveAttribute('role', 'status');
   });
@@ -877,7 +893,7 @@ describe('FileEditor routing', () => {
   it('does not rerender for unrelated or unchanged open file entries', () => {
     mockUseFileContent.mockReturnValue({ kind: 'loading' });
     editorMachineSnapshot.context.openFiles = [{ paneId: editorPaneIdSchema.parse('pane-1'), path: 'image.png' }];
-    render(<FileEditor paneId='pane-1' filePath='image.png' panelApi={mockPanelApi} />);
+    render(<FileEditor paneId={pane1} filePath='image.png' panelApi={mockPanelApi} />);
     const renders = mockUseFileContent.mock.calls.length;
 
     act(() => {
@@ -901,7 +917,7 @@ describe('FileEditor routing', () => {
 
   it('offers text editing without a language service readiness gate', () => {
     mockUseFileContent.mockReturnValue({ kind: 'text', content: new TextEncoder().encode('x') });
-    render(<FileEditor paneId='test-pane' filePath='main.ts' panelApi={mockPanelApi} />);
+    render(<FileEditor paneId={testPane} filePath='main.ts' panelApi={mockPanelApi} />);
     expect(screen.getByTestId('viewer')).toBeInTheDocument();
     expect(mockResolveViewer).toHaveBeenCalled();
   });
@@ -917,7 +933,7 @@ describe('FileEditor routing', () => {
       },
     } as unknown as IDockviewPanelProps['api'];
     mockUseFileContent.mockReturnValue({ kind: 'text', content: new TextEncoder().encode('x') });
-    render(<FileEditor paneId='hidden-pane' filePath='main.ts' panelApi={api} />);
+    render(<FileEditor paneId={hiddenPane} filePath='main.ts' panelApi={api} />);
     expect(screen.queryByTestId('viewer')).not.toBeInTheDocument();
     act(() => {
       Object.assign(api, { isVisible: true });
@@ -934,7 +950,7 @@ describe('FileEditor routing', () => {
       revision: 1,
     });
 
-    render(<FileEditor paneId='test-pane' filePath='mystery.dat' panelApi={mockPanelApi} />);
+    render(<FileEditor paneId={testPane} filePath='mystery.dat' panelApi={mockPanelApi} />);
 
     expect(screen.getByText(/binary or uses an unsupported text encoding/i)).toBeInTheDocument();
     expect(screen.getAllByRole('group', { name: 'File actions for mystery.dat' })).toHaveLength(1);
@@ -949,7 +965,7 @@ describe('FileEditor routing', () => {
       revision: 1,
     });
 
-    render(<FileEditor paneId='test-pane' filePath='mystery.dat' panelApi={mockPanelApi} />);
+    render(<FileEditor paneId={testPane} filePath='mystery.dat' panelApi={mockPanelApi} />);
 
     await user.click(screen.getByRole('button', { name: /open anyway/i }));
 
@@ -966,7 +982,7 @@ describe('FileEditor routing', () => {
       limit: 2 * 1024 * 1024,
     });
 
-    render(<FileEditor paneId='test-pane' filePath='mystery.dat' panelApi={mockPanelApi} />);
+    render(<FileEditor paneId={testPane} filePath='mystery.dat' panelApi={mockPanelApi} />);
 
     expect(screen.getByText(/5\.0 MB/)).toBeInTheDocument();
     expect(screen.getByText(/2\.0 MB/)).toBeInTheDocument();
@@ -981,7 +997,7 @@ describe('FileEditor routing', () => {
       limit: 2 * 1024 * 1024,
     });
 
-    render(<FileEditor paneId='test-pane' filePath='mystery.dat' panelApi={mockPanelApi} />);
+    render(<FileEditor paneId={testPane} filePath='mystery.dat' panelApi={mockPanelApi} />);
 
     await user.click(screen.getByRole('button', { name: /open anyway/i }));
 
@@ -993,7 +1009,7 @@ describe('FileEditor routing', () => {
   it('should render the error placeholder with the cause when outcome is error', () => {
     mockUseFileContent.mockReturnValue({ kind: 'error', cause: new Error('disk on fire') });
 
-    render(<FileEditor paneId='test-pane' filePath='mystery.dat' panelApi={mockPanelApi} />);
+    render(<FileEditor paneId={testPane} filePath='mystery.dat' panelApi={mockPanelApi} />);
 
     expect(screen.getByText(/failed to load file/i)).toBeInTheDocument();
     expect(screen.getByText(/disk on fire/)).toBeInTheDocument();
@@ -1003,7 +1019,7 @@ describe('FileEditor routing', () => {
   it('should render the file-not-found placeholder with the file selector when outcome is orphaned', () => {
     mockUseFileContent.mockReturnValue({ kind: 'orphaned' });
 
-    render(<FileEditor paneId='test-pane' filePath='mystery.dat' panelApi={mockPanelApi} />);
+    render(<FileEditor paneId={testPane} filePath='mystery.dat' panelApi={mockPanelApi} />);
 
     expect(screen.getByText(/file not found/i)).toBeInTheDocument();
     expect(screen.getAllByTestId('file-selector')).toHaveLength(2);
@@ -1015,7 +1031,7 @@ describe('FileEditor routing', () => {
     surfaceAvailability.current = new Map([['absence', 'preparing']]);
     mockUseFileContent.mockReturnValue({ kind: 'orphaned' });
     try {
-      render(<FileEditor paneId='test-pane' filePath='lib/gear.scad' panelApi={mockPanelApi} />);
+      render(<FileEditor paneId={testPane} filePath='lib/gear.scad' panelApi={mockPanelApi} />);
 
       expect(screen.queryByText(/file not found/i)).not.toBeInTheDocument();
       expect(screen.getByRole('group', { name: 'Waiting for gear.scad' })).toBeInTheDocument();
@@ -1032,7 +1048,7 @@ describe('FileEditor routing', () => {
     surfaceAvailability.current = new Map([['absence', 'preparing']]);
     mockUseFileContent.mockReturnValue({ kind: 'text', content: new TextEncoder().encode('old') });
     try {
-      render(<FileEditor paneId='other-pane' filePath='lib/gear.ts' panelApi={mockPanelApi} />);
+      render(<FileEditor paneId={otherPane} filePath='lib/gear.ts' panelApi={mockPanelApi} />);
       expect(screen.getByRole('group', { name: 'Waiting for gear.ts' })).toBeInTheDocument();
       expect(screen.queryByTestId('viewer')).not.toBeInTheDocument();
     } finally {
@@ -1045,14 +1061,14 @@ describe('FileEditor routing', () => {
     surfaceAvailability.current = new Map([['absence', 'preparing']]);
     mockUseFileContent.mockReturnValue({ kind: 'text', content: new TextEncoder().encode('new') });
     try {
-      const { unmount } = render(<FileEditor paneId='other-pane' filePath='lib/gear.ts' panelApi={mockPanelApi} />);
+      const { unmount } = render(<FileEditor paneId={otherPane} filePath='lib/gear.ts' panelApi={mockPanelApi} />);
       expect(screen.getByRole('group', { name: 'Waiting for gear.ts' })).toBeInTheDocument();
       expect(screen.queryByTestId('viewer')).not.toBeInTheDocument();
       unmount();
 
       /* The host names it landed: the same pane opens on its new bytes. */
       landedState.paths.add('lib/gear.ts');
-      render(<FileEditor paneId='other-pane' filePath='lib/gear.ts' panelApi={mockPanelApi} />);
+      render(<FileEditor paneId={otherPane} filePath='lib/gear.ts' panelApi={mockPanelApi} />);
       expect(screen.getByTestId('viewer')).toBeInTheDocument();
     } finally {
       surfaceAvailability.current = new Map();
@@ -1066,7 +1082,7 @@ describe('FileEditor routing', () => {
     surfaceAvailability.current = new Map([['absence', 'preparing']]);
     mockUseFileContent.mockReturnValue({ kind: 'text', content: new TextEncoder().encode('old') });
     try {
-      const waiting = render(<FileEditor paneId='other-pane' filePath='lib/gear.ts' panelApi={mockPanelApi} />);
+      const waiting = render(<FileEditor paneId={otherPane} filePath='lib/gear.ts' panelApi={mockPanelApi} />);
       expect(screen.getByRole('group', { name: 'Waiting for gear.ts' })).toBeInTheDocument();
       expect(mockUseFileContent).not.toHaveBeenCalledWith('lib/gear.ts');
       waiting.unmount();
@@ -1074,14 +1090,14 @@ describe('FileEditor routing', () => {
       /* Landed, but the fresh read has not settled: still waiting, still nothing read for the pane. */
       landedState.paths.add('lib/gear.ts');
       freshState.held.add('lib/gear.ts');
-      const landed = render(<FileEditor paneId='other-pane' filePath='lib/gear.ts' panelApi={mockPanelApi} />);
+      const landed = render(<FileEditor paneId={otherPane} filePath='lib/gear.ts' panelApi={mockPanelApi} />);
       expect(screen.getByRole('group', { name: 'Waiting for gear.ts' })).toBeInTheDocument();
       expect(screen.queryByTestId('viewer')).not.toBeInTheDocument();
       expect(mockUseFileContent).not.toHaveBeenCalledWith('lib/gear.ts');
       landed.unmount();
 
       freshState.held.clear();
-      render(<FileEditor paneId='other-pane' filePath='lib/gear.ts' panelApi={mockPanelApi} />);
+      render(<FileEditor paneId={otherPane} filePath='lib/gear.ts' panelApi={mockPanelApi} />);
       expect(screen.getByTestId('viewer')).toBeInTheDocument();
       expect(mockUseFileContent).toHaveBeenCalledWith('lib/gear.ts');
     } finally {
@@ -1099,7 +1115,7 @@ describe('FileEditor routing', () => {
     freshState.failed.set('lib/gear.ts', new Error('disk on fire'));
     mockUseFileContent.mockReturnValue({ kind: 'text', content: new TextEncoder().encode('old') });
     try {
-      render(<FileEditor paneId='other-pane' filePath='lib/gear.ts' panelApi={mockPanelApi} />);
+      render(<FileEditor paneId={otherPane} filePath='lib/gear.ts' panelApi={mockPanelApi} />);
       expect(screen.getByText(/disk on fire/)).toBeInTheDocument();
       expect(screen.queryByTestId('viewer')).not.toBeInTheDocument();
       await user.click(screen.getByRole('button', { name: 'Try again' }));
@@ -1118,14 +1134,14 @@ describe('FileEditor routing', () => {
     const content = new TextEncoder().encode('landed');
     mockUseFileContent.mockReturnValue({ kind: 'text', content, observation: { status: 'pending' } });
     try {
-      const pending = render(<FileEditor paneId='other-pane' filePath='lib/gear.ts' panelApi={mockPanelApi} />);
+      const pending = render(<FileEditor paneId={otherPane} filePath='lib/gear.ts' panelApi={mockPanelApi} />);
       expect(mockUseFileContent).toHaveBeenLastCalledWith('lib/gear.ts');
       expect(freshState.retainValue).toBe(false);
       expect(settled).not.toHaveBeenCalled();
       pending.unmount();
 
       mockUseFileContent.mockReturnValue({ kind: 'text', content, observation: { status: 'ready' } });
-      render(<FileEditor paneId='other-pane' filePath='lib/gear.ts' panelApi={mockPanelApi} />);
+      render(<FileEditor paneId={otherPane} filePath='lib/gear.ts' panelApi={mockPanelApi} />);
       expect(settled).toHaveBeenCalledExactlyOnceWith('lib/gear.ts');
     } finally {
       freshState.readAfresh.clear();
@@ -1138,7 +1154,7 @@ describe('FileEditor routing', () => {
     landedState.paths.add('lib/gone.ts');
     mockUseFileContent.mockReturnValue({ kind: 'orphaned' });
     try {
-      render(<FileEditor paneId='other-pane' filePath='lib/gone.ts' panelApi={mockPanelApi} />);
+      render(<FileEditor paneId={otherPane} filePath='lib/gone.ts' panelApi={mockPanelApi} />);
       expect(screen.queryByText(/file not found/i)).not.toBeInTheDocument();
       expect(screen.getByTestId('project-wait-preparing')).toBeInTheDocument();
     } finally {
@@ -1155,7 +1171,7 @@ describe('FileEditor routing', () => {
     landedState.paths.add('lib/gear.ts');
     mockUseFileContent.mockReturnValue({ kind: 'text', content: new TextEncoder().encode('partial') });
     try {
-      render(<FileEditor paneId='other-pane' filePath='lib/gear.ts' panelApi={mockPanelApi} />);
+      render(<FileEditor paneId={otherPane} filePath='lib/gear.ts' panelApi={mockPanelApi} />);
       expect(screen.getByTestId('project-wait-failed')).toBeInTheDocument();
       expect(screen.queryByTestId('viewer')).not.toBeInTheDocument();
     } finally {
@@ -1168,7 +1184,9 @@ describe('FileEditor routing', () => {
     surfaceAvailability.current = new Map([['absence', 'preparing']]);
     mockUseFileContent.mockReturnValue({ kind: 'text', content: new TextEncoder().encode('x') });
     try {
-      render(<FileEditor paneId='main-pane' filePath='main.ts' panelApi={mockPanelApi} />);
+      render(
+        <FileEditor paneId={exampleId(editorPaneIdSchema, 'main-pane')} filePath='main.ts' panelApi={mockPanelApi} />,
+      );
       expect(screen.getByTestId('viewer')).toBeInTheDocument();
     } finally {
       surfaceAvailability.current = new Map();
@@ -1190,7 +1208,7 @@ describe('FileEditor routing', () => {
       mockUseFileContent.mockReturnValue({ kind: 'orphaned' });
       render(
         <FileEditor
-          paneId='pane-original'
+          paneId={exampleId(editorPaneIdSchema, 'pane-original')}
           filePath='src/original.ts'
           panelApi={original.api as unknown as IDockviewPanelProps['api']}
         />,
@@ -1227,7 +1245,7 @@ describe('FileEditor routing', () => {
     const content = new TextEncoder().encode('unsaved edit');
     const retry = vi.fn();
     mockUseFileContent.mockReturnValue({ kind: 'text', content, observation: { status: 'ready' }, retry });
-    const pane = render(<FileEditor paneId='test-pane' filePath='main.ts' panelApi={mockPanelApi} />);
+    const pane = render(<FileEditor paneId={testPane} filePath='main.ts' panelApi={mockPanelApi} />);
     const editor = screen.getByTestId('viewer');
     mockUseFileContent.mockReturnValue({
       kind: 'text',
@@ -1236,7 +1254,7 @@ describe('FileEditor routing', () => {
       retry,
     });
     pane.rerender(
-      <FileEditor paneId='test-pane' filePath='main.ts' panelApi={mockPanelApi} parameters={{ filePath: 'main.ts' }} />,
+      <FileEditor paneId={testPane} filePath='main.ts' panelApi={mockPanelApi} parameters={{ filePath: 'main.ts' }} />,
     );
     expect(screen.getByTestId('viewer')).toBe(editor);
     expect(screen.getByRole('status')).toHaveTextContent('File updates unavailable');
@@ -1250,7 +1268,7 @@ describe('FileEditor routing', () => {
     mockUseFileContent.mockReturnValue({ kind: 'text', content: new TextEncoder().encode(pointer) });
     largeObjectState.pending.add('models/part.step');
     try {
-      const { unmount } = render(<FileEditor paneId='test-pane' filePath='models/part.step' panelApi={mockPanelApi} />);
+      const { unmount } = render(<FileEditor paneId={testPane} filePath='models/part.step' panelApi={mockPanelApi} />);
       const placeholder = screen.getByRole('status');
       expect(placeholder).toHaveAttribute('data-slot', 'large-object-pending');
       expect(placeholder).toHaveTextContent('Downloading part.step');
@@ -1263,7 +1281,7 @@ describe('FileEditor routing', () => {
       mockUseFileContent.mockReturnValue({ kind: 'text', content: new TextEncoder().encode('solid part') });
       /* The real hook repaints on the projection; the mock is re-read by a fresh mount. */
       unmount();
-      render(<FileEditor paneId='test-pane' filePath='models/part.step' panelApi={mockPanelApi} />);
+      render(<FileEditor paneId={testPane} filePath='models/part.step' panelApi={mockPanelApi} />);
       expect(screen.getByTestId('viewer-content').textContent).toBe('solid part');
     } finally {
       largeObjectState.pending.clear();
@@ -1275,7 +1293,7 @@ describe('FileEditor routing', () => {
     const content = new TextEncoder().encode('hello world');
     mockUseFileContent.mockReturnValue({ kind: 'text', content });
 
-    render(<FileEditor paneId='test-pane' filePath='main.ts' panelApi={mockPanelApi} />);
+    render(<FileEditor paneId={testPane} filePath='main.ts' panelApi={mockPanelApi} />);
 
     expect(screen.getByTestId('viewer')).toBeInTheDocument();
     expect(screen.getByTestId('viewer-content').textContent).toBe('hello world');
@@ -1287,7 +1305,7 @@ describe('FileEditor routing', () => {
 
     render(
       <FileEditor
-        paneId='test-pane'
+        paneId={testPane}
         filePath='main.ts'
         parameters={{ filePath: 'main.ts', filesOpen: true, filesWidth: 312 }}
         panelApi={mockPanelApi}
@@ -1312,7 +1330,7 @@ describe('FileEditor routing', () => {
     mockUseFileContent.mockReturnValue({ kind: 'text', content: new TextEncoder().encode('hello') });
     const { rerender } = render(
       <FileEditor
-        paneId='test-pane'
+        paneId={testPane}
         filePath='main.ts'
         parameters={{ filePath: 'main.ts', filesOpen: true, filesWidth: 200 }}
         panelApi={mockPanelApi}
@@ -1324,7 +1342,7 @@ describe('FileEditor routing', () => {
 
     rerender(
       <FileEditor
-        paneId='test-pane'
+        paneId={testPane}
         filePath='main.ts'
         parameters={{ filePath: 'main.ts', filesOpen: true, filesWidth: 344 }}
         panelApi={mockPanelApi}
@@ -1344,7 +1362,7 @@ describe('FileEditor routing', () => {
     mockUseFileContent.mockImplementation(() => content);
     const parameters = { filePath: 'main.ts', filesOpen: true, filesWidth: 240 };
     const { rerender } = render(
-      <FileEditor paneId='test-pane' filePath='main.ts' parameters={parameters} panelApi={mockPanelApi} />,
+      <FileEditor paneId={testPane} filePath='main.ts' parameters={parameters} panelApi={mockPanelApi} />,
     );
     const region = screen.getByRole('region', { name: 'Files for main.ts' });
     const tree = screen.getByTestId('file-tree');
@@ -1352,7 +1370,7 @@ describe('FileEditor routing', () => {
     /* A move, rename or delete of the open file re-reads it: the tree beside it, and the folders open in it, stay. */
     content = interim;
     rerender(
-      <FileEditor paneId='test-pane' filePath='main.ts' parameters={{ ...parameters }} panelApi={mockPanelApi} />,
+      <FileEditor paneId={testPane} filePath='main.ts' parameters={{ ...parameters }} panelApi={mockPanelApi} />,
     );
 
     expect(screen.getByRole('region', { name: 'Files for main.ts' })).toBe(region);
@@ -1363,7 +1381,7 @@ describe('FileEditor routing', () => {
     mockUseFileContent.mockReturnValue({ kind: 'text', content: new TextEncoder().encode('hello') });
     render(
       <FileEditor
-        paneId='test-pane'
+        paneId={testPane}
         filePath='main.ts'
         parameters={{ filePath: 'main.ts', filesOpen: true, filesWidth: 240 }}
         panelApi={mockPanelApi}
@@ -1407,7 +1425,7 @@ describe('FileEditor routing', () => {
     mockUseFileContent.mockReturnValue({ kind: 'text', content: new TextEncoder().encode('hello') });
     const { rerender } = render(
       <FileEditor
-        paneId='test-pane'
+        paneId={testPane}
         filePath='main.ts'
         parameters={{ filePath: 'main.ts', filesOpen: true }}
         panelApi={mockPanelApi}
@@ -1423,7 +1441,7 @@ describe('FileEditor routing', () => {
 
     rerender(
       <FileEditor
-        paneId='test-pane'
+        paneId={testPane}
         filePath='main.ts'
         parameters={{ filePath: 'main.ts', filesOpen: false }}
         panelApi={mockPanelApi}
@@ -1443,7 +1461,7 @@ describe('FileEditor routing', () => {
 
     render(
       <FileEditor
-        paneId='image-pane'
+        paneId={exampleId(editorPaneIdSchema, 'image-pane')}
         filePath='image.bin'
         parameters={{ filePath: 'image.bin', filesOpen: true }}
         panelApi={mockPanelApi}
@@ -1459,7 +1477,7 @@ describe('FileEditor routing', () => {
 
     render(
       <FileEditor
-        paneId='markdown-pane'
+        paneId={exampleId(editorPaneIdSchema, 'markdown-pane')}
         filePath='README.md'
         parameters={{ filePath: 'README.md', filesOpen: false, viewId: 'preview' }}
         panelApi={mockPanelApi}
@@ -1498,13 +1516,13 @@ describe('FileEditor routing', () => {
     render(
       <>
         <FileEditor
-          paneId='first-pane'
+          paneId={exampleId(editorPaneIdSchema, 'first-pane')}
           filePath='first.ts'
           parameters={{ filePath: 'first.ts', filesOpen: true, filesWidth: 200 }}
           panelApi={firstApi}
         />
         <FileEditor
-          paneId='second-pane'
+          paneId={exampleId(editorPaneIdSchema, 'second-pane')}
           filePath='second.ts'
           parameters={{ filePath: 'second.ts', filesOpen: true, filesWidth: 344 }}
           panelApi={secondApi}
@@ -1524,7 +1542,7 @@ describe('FileEditor routing', () => {
     mockUseFileContent.mockReturnValue({ kind: 'text', content: new TextEncoder().encode('# Hello') });
     const { rerender } = render(
       <FileEditor
-        paneId='test-pane'
+        paneId={testPane}
         filePath='README.md'
         parameters={{ filePath: 'README.md', filesOpen: false, viewId: 'preview' }}
         panelApi={mockPanelApi}
@@ -1534,7 +1552,7 @@ describe('FileEditor routing', () => {
 
     rerender(
       <FileEditor
-        paneId='test-pane'
+        paneId={testPane}
         filePath='main.ts'
         parameters={{ filePath: 'main.ts', filesOpen: false }}
         panelApi={mockPanelApi}
@@ -1551,7 +1569,7 @@ describe('FileEditor routing', () => {
       head[0] = 0x00;
       mockUseFileContent.mockReturnValue({ kind: 'binary', size: 5 * 1024 * 1024, head, revision: 1 });
 
-      render(<FileEditor paneId='test-pane' filePath='mystery.dat' panelApi={mockPanelApi} />);
+      render(<FileEditor paneId={testPane} filePath='mystery.dat' panelApi={mockPanelApi} />);
 
       expect(screen.getByText(/binary or uses an unsupported text encoding/i)).toBeInTheDocument();
     });
@@ -1563,7 +1581,7 @@ describe('FileEditor routing', () => {
         limit: 2 * 1024 * 1024,
       });
 
-      render(<FileEditor paneId='test-pane' filePath='mystery.dat' panelApi={mockPanelApi} />);
+      render(<FileEditor paneId={testPane} filePath='mystery.dat' panelApi={mockPanelApi} />);
 
       expect(screen.getByText(/exceeds the .* editor limit/)).toBeInTheDocument();
     });
@@ -1574,7 +1592,7 @@ describe('FileEditor routing', () => {
         content: new TextEncoder().encode('plain text'),
       });
 
-      render(<FileEditor paneId='test-pane' filePath='mystery.dat' panelApi={mockPanelApi} />);
+      render(<FileEditor paneId={testPane} filePath='mystery.dat' panelApi={mockPanelApi} />);
 
       expect(screen.getByTestId('viewer')).toBeInTheDocument();
       expect(screen.getByTestId('viewer-content').textContent).toBe('plain text');
@@ -1613,7 +1631,7 @@ describe('FileEditor routing', () => {
       editorMachineSnapshot.context.openFiles = [{ paneId: editorPaneIdSchema.parse('pane-1'), path: document.path }];
       mockUseFileContent.mockReturnValue({ kind: 'text', content: new TextEncoder().encode('hello') });
       showEditButton(document, 'new content');
-      render(<FileEditor paneId='pane-1' filePath='src/original.ts' panelApi={mockPanelApi} />);
+      render(<FileEditor paneId={pane1} filePath='src/original.ts' panelApi={mockPanelApi} />);
       await userEvent.click(screen.getByTestId('trigger-change'));
       expect(document.text).toBe('new content');
       expect(mockSessionApply).toHaveBeenCalledWith('src/renamed.ts', expect.objectContaining({ origin: 'view' }));
@@ -1627,7 +1645,7 @@ describe('FileEditor routing', () => {
       editorMachineSnapshot.context.openFiles = [];
       mockUseFileContent.mockReturnValue({ kind: 'text', content: new TextEncoder().encode('hello') });
       showEditButton(document, 'orphan write');
-      render(<FileEditor paneId='pane-1' filePath={document.path} panelApi={mockPanelApi} />);
+      render(<FileEditor paneId={pane1} filePath={document.path} panelApi={mockPanelApi} />);
       await userEvent.click(screen.getByTestId('trigger-change'));
       expect(mockSessionApply).not.toHaveBeenCalled();
       expect(mockSessionSave).not.toHaveBeenCalled();
@@ -1639,7 +1657,7 @@ describe('FileEditor routing', () => {
       editorMachineSnapshot.context.openFiles = [{ paneId: editorPaneIdSchema.parse('pane-1'), path: document.path }];
       mockUseFileContent.mockReturnValue({ kind: 'text', content: new TextEncoder().encode('hello') });
       showEditButton(document, 'changed');
-      render(<FileEditor paneId='pane-1' filePath={document.path} readOnly panelApi={mockPanelApi} />);
+      render(<FileEditor paneId={pane1} filePath={document.path} readOnly panelApi={mockPanelApi} />);
       await userEvent.click(screen.getByTestId('trigger-change'));
       expect(mockSessionApply).not.toHaveBeenCalled();
       expect(mockSessionSave).not.toHaveBeenCalled();
@@ -1652,7 +1670,7 @@ describe('FileEditor routing', () => {
       mockSessionSave.mockRejectedValueOnce(new Error('disk full'));
       mockUseFileContent.mockReturnValue({ kind: 'text', content: new TextEncoder().encode('hello') });
       showEditButton(document, 'changed');
-      render(<FileEditor paneId='pane-1' filePath={document.path} panelApi={mockPanelApi} />);
+      render(<FileEditor paneId={pane1} filePath={document.path} panelApi={mockPanelApi} />);
       await userEvent.click(screen.getByTestId('trigger-change'));
       await vi.waitFor(() => {
         expect(mockToastError).toHaveBeenCalledWith("Couldn't save 'main.ts'");
@@ -1676,7 +1694,7 @@ describe('FileEditor routing', () => {
           undo
         </button>
       ));
-      render(<FileEditor paneId='pane-1' filePath={document.path} panelApi={mockPanelApi} />);
+      render(<FileEditor paneId={pane1} filePath={document.path} panelApi={mockPanelApi} />);
       await userEvent.click(screen.getByTestId('trigger-undo'));
       expect(document.text).toBe('hello');
       expect(mockSessionSave).toHaveBeenCalledWith(document.path);
@@ -1692,7 +1710,7 @@ describe('FileEditor routing', () => {
 
     it('flushes the live path when focus leaves the pane', async () => {
       textPane('src/renamed.ts');
-      render(<FileEditor paneId='pane-1' filePath='src/original.ts' panelApi={mockPanelApi} />);
+      render(<FileEditor paneId={pane1} filePath='src/original.ts' panelApi={mockPanelApi} />);
       await userEvent.click(screen.getByTestId('pane-input'));
       mockSessionFlush.mockClear();
       await userEvent.tab();
@@ -1703,13 +1721,13 @@ describe('FileEditor routing', () => {
     it('flushes when the pane is hidden by a tab switch', () => {
       textPane('src/main.ts');
       const hidden = { ...mockPanelApi, isVisible: false } as unknown as IDockviewPanelProps['api'];
-      render(<FileEditor paneId='pane-1' filePath='src/main.ts' panelApi={hidden} />);
+      render(<FileEditor paneId={pane1} filePath='src/main.ts' panelApi={hidden} />);
       expect(mockSessionFlush).toHaveBeenCalledWith('src/main.ts');
     });
 
     it('flushes when the pane closes', () => {
       textPane('src/main.ts');
-      const { unmount } = render(<FileEditor paneId='pane-1' filePath='src/main.ts' panelApi={mockPanelApi} />);
+      const { unmount } = render(<FileEditor paneId={pane1} filePath='src/main.ts' panelApi={mockPanelApi} />);
       expect(mockSessionFlush).not.toHaveBeenCalled();
       unmount();
       expect(mockSessionFlush).toHaveBeenCalledWith('src/main.ts');

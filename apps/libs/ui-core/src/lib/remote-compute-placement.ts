@@ -1,11 +1,12 @@
 import { Topic } from '@taucad/events';
 import { useSyncExternalStore } from 'react';
+import type { PairedDeviceId } from '@taucad/project-core/paired-device-id';
 
 export type RemoteComputePlacement =
   | { readonly state: 'local' }
   | {
       readonly state: 'connecting' | 'remote' | 'device-offline' | 'busy' | 'version-mismatch' | 'disconnected';
-      readonly deviceId: string;
+      readonly deviceId: PairedDeviceId;
       readonly message?: string;
     };
 
@@ -29,7 +30,7 @@ export const setRemoteComputePlacement = (next: RemoteComputePlacement): void =>
   publish(next);
 };
 
-export const selectRemoteComputeDevice = (deviceId: string): void => {
+export const selectRemoteComputeDevice = (deviceId: PairedDeviceId): void => {
   selectionRevision += 1;
   publish({ state: 'connecting', deviceId });
 };

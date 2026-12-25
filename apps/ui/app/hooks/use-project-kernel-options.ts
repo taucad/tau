@@ -7,6 +7,7 @@ import type { RemoteComputePlacement } from '@taucad/ui-core/lib/remote-compute-
 import { useComputeReuseMode, useComputeReuseRevision } from '@taucad/ui-core/lib/compute-reuse-preference';
 import { selectProjectKernelSelection } from '#runtime/choices-kernel-selection.js';
 import type { LazyKernelOptionsFactory } from '#types/runtime-client.alias.js';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 
 export type ProjectKernelSelection = {
   readonly kernelOptionsFactory: LazyKernelOptionsFactory;
@@ -28,7 +29,7 @@ export const useProjectKernelOptions = ({
   projectId,
   nativeKernelId,
 }: {
-  readonly projectId: string;
+  readonly projectId: WorkingCopyId;
   readonly nativeKernelId?: string;
 }): ProjectKernelSelection => {
   const placement = useRemoteComputePlacement();

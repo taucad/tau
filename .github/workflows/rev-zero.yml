@@ -58,6 +58,24 @@ jobs:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           persist-credentials: false
+      # For the eye, and early: the icon as the Home Screen draws it, from the Icon Composer document. The tool
+      # comes with Xcode and says little about itself, so a look it does not know is no failure.
+      - name: Draw the icon
+        continue-on-error: true
+        run: |
+          tool="$(xcode-select -p)/../Applications/Icon Composer.app/Contents/Executables/ictool"
+          mkdir -p icon
+          "$tool" --help || true
+          for look in Light Dark ClearLight ClearDark TintedLight TintedDark; do
+            "$tool" Icon/AppIcon.icon --export-preview iOS "$look" 1024 1024 1 "icon/$look.png" || true
+          done
+          ls -l icon
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: icon
+          path: apps/rev-zero/icon
+          if-no-files-found: ignore
+          retention-days: 14
       # Hashed once, before a build adds files under core/.
       - id: core-key
         run: echo "key=${{ hashFiles('apps/rev-zero/core/**') }}" >> "$GITHUB_OUTPUT"
@@ -120,6 +138,12 @@ jobs:
             -destination 'generic/platform=iOS Simulator' -derivedDataPath build \
             ARCHS=arm64 CODE_SIGNING_ALLOWED=NO OTHER_SWIFT_FLAGS='-continue-building-after-errors' > build.log 2>&1 \
             || { grep -E "(error|warning):" build.log | sort -u | head -80; tail -20 build.log; exit 1; }
+      # Which icon went into the app: the document's layers, or only the pictures.
+      - name: List the icon in the app
+        continue-on-error: true
+        run: |
+          xcrun assetutil --info build/Build/Products/Debug-iphonesimulator/RevZero.app/Assets.car \
+            | grep -E '"(AssetType|Name|RenditionName)"' | grep -B1 -A1 -i icon | sort | uniq -c | head -40
       - name: Photograph every screen
         run: scripts/screens.sh build/Build/Products/Debug-iphonesimulator/RevZero.app screens
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

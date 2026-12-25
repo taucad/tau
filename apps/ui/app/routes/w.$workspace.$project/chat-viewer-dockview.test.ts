@@ -29,12 +29,10 @@ import { phoneMediaQuery } from '@taucad/ui/utils/phone-viewport';
 import { exampleId } from '@taucad/ids/testing';
 import { routeKeyFixture } from '#machines/route-key.fixture.js';
 
-const viewVSourceId = exampleId(workbenchViewIdSchema, 'v-source');
-const viewVNewId = exampleId(workbenchViewIdSchema, 'v-new');
+const sourceViewId = exampleId(workbenchViewIdSchema, 'v-source');
+const newViewId = exampleId(workbenchViewIdSchema, 'v-new');
 
 const copyP = routeKeyFixture('p');
-const viewVNew = exampleId(workbenchViewIdSchema, 'v-new');
-const viewVSource = exampleId(workbenchViewIdSchema, 'v-source');
 const viewNew = exampleId(workbenchViewIdSchema, 'view:new');
 
 describe('record-driven viewer adoption', () => {
@@ -158,21 +156,21 @@ describe('viewer split launchers', () => {
 
   it("copies the source's exceptions to the new id before the record is written (V8)", async () => {
     globalThis.localStorage.clear();
-    viewExceptions.add(copyP, viewVSourceId, 'display.grid');
+    viewExceptions.add(copyP, sourceViewId, 'display.grid');
     const source = workbenchRecords.view.schema.parse({ version: 1, entryPath: 'models/old.ts' });
     const written: WorkbenchView[] = [];
     const edit = vi.fn(async (_viewId: string, change: (current: WorkbenchView | undefined) => WorkbenchView) => {
       // The exception is already there when the record lands.
-      expect(exceptionsForView(viewExceptionsStore.read(), copyP, viewVNewId)).toEqual(['display.grid']);
+      expect(exceptionsForView(viewExceptionsStore.read(), copyP, newViewId)).toEqual(['display.grid']);
       written.push(change(undefined));
       return true;
     });
 
     await recordNewView({
       projectId: copyP,
-      viewId: viewVNew,
+      viewId: newViewId,
       entryPath: 'models/new.ts',
-      source: { viewId: viewVSource, record: source },
+      source: { viewId: sourceViewId, record: source },
       edit,
     });
 
@@ -183,17 +181,17 @@ describe('viewer split launchers', () => {
 
   it('writes no record when the copy of the exceptions is not saved', async () => {
     globalThis.localStorage.clear();
-    viewExceptions.add(copyP, viewVSourceId, 'display.grid');
+    viewExceptions.add(copyP, sourceViewId, 'display.grid');
     const refused = vi.spyOn(viewExceptions, 'copy').mockReturnValue('refused');
     const edit = vi.fn(async () => true);
     try {
       await expect(
         recordNewView({
           projectId: copyP,
-          viewId: viewVNew,
+          viewId: newViewId,
           entryPath: 'models/new.ts',
           source: {
-            viewId: viewVSource,
+            viewId: sourceViewId,
             record: workbenchRecords.view.schema.parse({ version: 1, entryPath: 'a.ts' }),
           },
           edit,
@@ -216,20 +214,20 @@ describe('viewer split launchers', () => {
     ],
   ])('puts the new view id exceptions back when the record store %s the write after the copy', async (name, write) => {
     globalThis.localStorage.clear();
-    viewExceptions.add(copyP, viewVSourceId, 'display.grid');
-    viewExceptions.add(copyP, viewVNewId, 'display.axes');
+    viewExceptions.add(copyP, sourceViewId, 'display.grid');
+    viewExceptions.add(copyP, newViewId, 'display.axes');
     const outcome = recordNewView({
       projectId: copyP,
-      viewId: viewVNew,
+      viewId: newViewId,
       entryPath: 'models/new.ts',
-      source: { viewId: viewVSource, record: workbenchRecords.view.schema.parse({ version: 1, entryPath: 'a.ts' }) },
+      source: { viewId: sourceViewId, record: workbenchRecords.view.schema.parse({ version: 1, entryPath: 'a.ts' }) },
       edit: async () => {
-        expect(exceptionsForView(viewExceptionsStore.read(), copyP, viewVNewId)).toEqual(['display.grid']);
+        expect(exceptionsForView(viewExceptionsStore.read(), copyP, newViewId)).toEqual(['display.grid']);
         return write();
       },
     });
     await (name === 'fails' ? expect(outcome).rejects.toThrow('closed') : expect(outcome).resolves.toBe(false));
-    expect(exceptionsForView(viewExceptionsStore.read(), copyP, viewVNewId)).toEqual(['display.axes']);
+    expect(exceptionsForView(viewExceptionsStore.read(), copyP, newViewId)).toEqual(['display.axes']);
     globalThis.localStorage.clear();
   });
 
@@ -246,12 +244,12 @@ describe('viewer split launchers', () => {
     globalThis.localStorage.clear();
     await recordNewView({
       projectId: copyP,
-      viewId: viewVNew,
+      viewId: newViewId,
       entryPath: 'models/new.ts',
       source: undefined,
       edit: async () => true,
     });
-    expect(exceptionsForView(viewExceptionsStore.read(), copyP, viewVNewId)).toEqual([]);
+    expect(exceptionsForView(viewExceptionsStore.read(), copyP, newViewId)).toEqual([]);
   });
 
   it('opens a Viewer launcher in the newly split group', () => {

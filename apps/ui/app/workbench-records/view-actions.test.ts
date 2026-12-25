@@ -14,7 +14,7 @@ import {
 import { createWorkbenchViewStore } from '#workbench-records/view-store.js';
 import { exampleId } from '@taucad/ids/testing';
 
-const viewVAbcd1234 = exampleId(workbenchViewIdSchema, 'v-abcd1234');
+const viewAbcd1234 = exampleId(workbenchViewIdSchema, 'v-abcd1234');
 const viewV1234abcd = exampleId(workbenchViewIdSchema, 'v-1234abcd');
 const viewV8765abcd = exampleId(workbenchViewIdSchema, 'v-8765abcd');
 const viewV5678abcd = exampleId(workbenchViewIdSchema, 'v-5678abcd');
@@ -57,13 +57,13 @@ describe('view panel record commands', () => {
       workbenchFiles: files,
     };
     const { result, unmount } = renderHook(() => useWorkbenchViewCommands());
-    expect(await result.current.edit(viewVAbcd1234, (current) => ({ ...current!, name: 'Live edit' }))).toBe(true);
+    expect(await result.current.edit(viewAbcd1234, (current) => ({ ...current!, name: 'Live edit' }))).toBe(true);
     expect(workbenchRecords.view.read(content.get(path)!)).toMatchObject({
       status: 'current',
       record: { name: 'Live edit' },
     });
     expect(content.has('/checkouts/c/.tau/workbench/views/v-abcd1234.json')).toBe(false);
-    expect(await result.current.remove(viewVAbcd1234)).toBe(true);
+    expect(await result.current.remove(viewAbcd1234)).toBe(true);
     expect(content.has(path)).toBe(false);
     expect(files.deleteFileChecked).toHaveBeenCalledWith(expect.objectContaining({ path }));
     unmount();
@@ -97,10 +97,10 @@ describe('view panel record commands', () => {
     };
     const onError = vi.fn();
     expect(
-      await editViewFile({ root: '/projects/p', viewId: viewVAbcd1234, files, change: () => base(), onError }),
+      await editViewFile({ root: '/projects/p', viewId: viewAbcd1234, files, change: () => base(), onError }),
     ).toBe(true);
     expect(workbenchRecords.view.read(bytes!)).toMatchObject({ status: 'current', record: { entryPath: 'a.ts' } });
-    expect(await deleteViewFile({ root: '/projects/p', viewId: viewVAbcd1234, files, onError })).toBe(true);
+    expect(await deleteViewFile({ root: '/projects/p', viewId: viewAbcd1234, files, onError })).toBe(true);
     expect(bytes).toBeNull();
     expect(onError).not.toHaveBeenCalled();
   });
@@ -132,7 +132,7 @@ describe('view panel record commands', () => {
     };
     const creating = ensureViewFile({
       root: '/projects/p',
-      viewId: viewVAbcd1234,
+      viewId: viewAbcd1234,
       files,
       seed: base(),
       eligible: () => true,
@@ -157,7 +157,7 @@ describe('view panel record commands', () => {
       writeFileChecked: vi.fn(),
       deleteFileChecked: vi.fn(),
     };
-    expect(await deleteViewFile({ root: '/projects/p', viewId: viewVAbcd1234, files, onError: () => undefined })).toBe(
+    expect(await deleteViewFile({ root: '/projects/p', viewId: viewAbcd1234, files, onError: () => undefined })).toBe(
       true,
     );
     expect(files.writeFileChecked).not.toHaveBeenCalled();

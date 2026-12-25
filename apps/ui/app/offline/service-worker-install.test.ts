@@ -643,6 +643,110 @@ describe('the rebuild on the real worker (OW8, FL7)', () => {
     expect(record.bootTopUp).toBeTypeOf('number');
   });
 
+  it('should load the index once per start after a rebuild, so a fill request during a batch keeps the key it stores', async () => {
+    const doubles = createCacheStorage({});
+    const installer = await loadWorker(doubles.storage, { lazy: [lazyChunk] });
+    await installer.dispatch('install', {});
+    vi.unstubAllGlobals();
+    let releaseLazy: (response: Response) => void = () => undefined;
+    const network = recordingFetch(async (url) =>
+      // The batch's fetch of the lazy chunk waits for the row; a fetch of it again answers at once.
+      url.endsWith(lazyChunk) && !network.fetched.slice(0, -1).some((fetched) => fetched.endsWith(lazyChunk))
+        ? new Promise<Response>((resolve) => {
+            releaseLazy = resolve;
+          })
+        : new Response('file'),
+    );
+    // Once armed, the next read of the precache's keys takes its list, then waits until the row lets it go on.
+    let release: () => void = () => undefined;
+    const released = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const held = { armed: false };
+    const holding = {
+      ...doubles.storage,
+      open: async (name: string) => {
+        const cache = await doubles.storage.open(name);
+        return name.startsWith('tau-precache-')
+          ? {
+              ...cache,
+              keys: async () => {
+                const keys = await cache.keys();
+                if (held.armed) {
+                  held.armed = false;
+                  await released;
+                }
+                return keys;
+              },
+            }
+          : cache;
+      },
+    };
+    const started = await loadWorker(holding, { lazy: [lazyChunk], state: 'activated', fetch: network.fetch });
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0);
+    });
+    // A page sweep with no stop deletes both caches; the next navigation's check rebuilds them.
+    await Promise.all(Array.from(doubles.stores.keys(), async (name) => doubles.storage.delete(name)));
+    await started.navigate();
+
+    const first = started.requestFill();
+    await vi.waitFor(() => {
+      expect(network.fetched.filter((url) => url.endsWith(lazyChunk))).toHaveLength(1);
+    });
+    // A second request joins the batch; an index load it started would read the precache before the batch stores.
+    held.armed = true;
+    const second = started.requestFill();
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0);
+    });
+    releaseLazy(new Response('file'));
+    await vi.waitFor(() => {
+      expect(precacheOf(doubles)?.has(`${origin}${lazyChunk}`)).toBe(true);
+    });
+    release();
+    await Promise.all([first, second]);
+    // An index that dropped the key sends the next batch for it again.
+    expect(network.fetched.filter((url) => url.endsWith(lazyChunk))).toHaveLength(1);
+
+    const answered: unknown[] = [];
+    await started.dispatch('fetch', {
+      request: new Request(`${origin}${lazyChunk}`),
+      respondWith: (response: unknown) => {
+        answered.push(response);
+      },
+    });
+    expect(answered).toHaveLength(1);
+  });
+
+  it('should top up at the next online start when the precache vanished after a recorded top-up and the rebuild ran offline', async () => {
+    const doubles = await installedWithoutBootChunk();
+    const missing = recordingFetch(async () => new Response('missing', { status: 404 }));
+    const recorded = await loadWorker(doubles.storage, { state: 'activated', fetch: missing.fetch });
+    await recorded.navigate();
+    await expect(fillRecordOf(doubles)).resolves.toHaveProperty('bootTopUp');
+
+    vi.unstubAllGlobals();
+    const offline = recordingFetch(async () => {
+      throw new TypeError('Failed to fetch');
+    });
+    const rebuilt = await loadWorker(doubles.storage, { state: 'activated', fetch: offline.fetch });
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0);
+    });
+    const precacheName = [...doubles.stores.keys()].find((name) => name.startsWith('tau-precache-')) ?? '';
+    await doubles.storage.delete(precacheName);
+    await rebuilt.navigate();
+    expect(precacheOf(doubles)?.has(bootChunk)).toBe(false);
+
+    vi.unstubAllGlobals();
+    const online = recordingFetch();
+    const nextStart = await loadWorker(doubles.storage, { state: 'activated', fetch: online.fetch });
+    await nextStart.navigate();
+    expect(online.fetched).toContain(bootChunk);
+    expect(precacheOf(doubles)?.has(bootChunk)).toBe(true);
+  });
+
   it('should fetch nothing for the top-up while an update waits', async () => {
     const doubles = await installedWithoutBootChunk();
     const network = recordingFetch();

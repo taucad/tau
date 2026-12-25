@@ -46,7 +46,7 @@ final class AppModel {
     private(set) var document: ModelDocument?
     var panel: Panel?
     /// The message the conversation goes to next.
-    var message: ChatEntry.ID?
+    var messageToShow: ChatEntry.ID?
     var isInRoom = false
     /// Takes a picture of the room with the model in it, while the room is open.
     var roomPicture: (() async -> UIImage?)?
@@ -200,7 +200,7 @@ final class AppModel {
     /// Open the conversation at what the assistant just said. The card over the bar has then done its work, unless it
     /// holds something to act on.
     func showReply() {
-        message = agent.isWorking ? nil : document?.project.chat.last { $0.role != .person }?.id
+        messageToShow = agent.isWorking ? nil : document?.project.chat.last { $0.role != .person }?.id
         panel = .conversation
         if !agent.isWorking, agent.problem == nil { agent.dismiss() }
     }

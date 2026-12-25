@@ -1,6 +1,6 @@
 # Rev0
 
-A native iPhone and iPad app that turns a spoken request into a 3D model. Read [the charter](docs/charter.md) for the decisions and the assistant's feedback loop, and [the README](README.md) for commands.
+A native iPhone and iPad app that turns a spoken request into a 3D model. Read [the charter](docs/charter.md) for the decisions, [the design guide](DESIGN.md) before changing a screen or its words, and [the README](README.md) for commands.
 
 These rules apply here only and win over the repository's.
 
@@ -9,7 +9,7 @@ These rules apply here only and win over the repository's.
 - **No unit tests, of any kind.** They are a second copy of the code. Do not add XCTest, Swift Testing, `#[test]`, snapshot suites or a test target.
 - **Whatever needs testing is formally verified.** Write the rule as a pure function from a state and an event to a new state and an effect in `core/src/protocol.rs`. The app runs that function. Prove its properties with Kani in `core/proofs`, which includes the same file by path.
 - Prove invariants by induction: they hold at the start, and one step from any state that satisfies them leads to another that does. Never narrow an assumption to make a proof pass, or delete one that fails.
-- Use a TLA+ specification (`tools/formal`) only when a rule spans processes or devices, as syncing will.
+- Use a TLA+ specification (`tools/formal`) only when a rule spans processes or devices.
 - **The owner checks the app by hand before any production push or publication.** Nothing goes to the App Store, or to people outside the internal TestFlight group, without their word for that build.
 - CI proves the rules, builds the app, photographs every screen and runs `App/App/Stress.swift`, which fails if memory keeps growing. Look at the photographs before you call a change done.
 
@@ -19,7 +19,7 @@ These rules apply here only and win over the repository's.
 
 ## Performance and memory
 
-The web version ran out of memory on phones. Treat growth as a defect.
+The web version ran out of memory. Growth is a defect.
 
 - One project is open at a time. Closing it frees its engine, meshes, textures and tasks.
 - Rebuild only what changed. The core caches geometry by structure and keeps no copy of a mesh. Every input of a build is in its key or its recorded reads.
@@ -48,4 +48,4 @@ The web version ran out of memory on phones. Treat growth as a defect.
 ## Updates
 
 - The assistant's instructions, model and starters are in `content/pack.json`. Installed apps read it from the trunk, so **merging a change there releases it**. Raise `version` with every change. Raise `schema` only with an app that understands it.
-- Apple allows no downloaded code. New app code reaches people through TestFlight and the App Store.
+- Apple allows no downloaded code. App code comes through TestFlight and the App Store.

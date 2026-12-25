@@ -1524,8 +1524,12 @@ export type FillDeps = Readonly<{
   clearSettled?: () => Promise<void>;
   /** This build's fill record, read once, at the first request of the worker start (OW8, Skips that last). */
   readFillRecord?: () => Promise<FillRecord>;
-  /** Write this build's fill record through a gated write; rejects with the quota error when storage refuses it. */
-  writeFillRecord?: (record: FillRecord) => Promise<'stored' | 'stopped'>;
+  /**
+   * Change this build's fill record in the worker's one queue of fill-record writes ({@link createFillRecordUpdates}):
+   * the fill changes its own fields only (`quota`, `slow`, `bodyFailures`), so the top-up's `bootTopUp` survives.
+   * Rejects with the quota error when storage refuses it.
+   */
+  updateFillRecord?: FillRecordUpdate;
   /** Write a report record (Observability: `quota-stop`, `slow-skip`). Never rejects. */
   report?: (event: OfflineReportEvent, props: OfflineReportProps) => Promise<void>;
   /** The witness each batch passes to {@link runBatch} (OW7, Failure classes). */
@@ -1561,6 +1565,57 @@ export const quotaStopHolds = (
   }
   return freed?.usage === undefined || freed.usage > stop.usage - freed.bytes;
 };
+
+/**
+ * A change to one build's fill record (OW8, Skips that last): `change` gets the record as stored when the write runs and
+ * returns the record to write, changing only its caller's own fields. Resolves `stored` or `stopped` (writes stopped,
+ * the records gone); rejects with the quota error when storage refuses it, or when the record cannot be read.
+ */
+export type FillRecordUpdate = (change: (current: FillRecord) => FillRecord) => Promise<'stored' | 'stopped'>;
+
+/**
+ * The worker's one queue of writes to its build's fill record (OW8, review round 3): the fill and the boot-tier top-up
+ * run side by side and each writes the record, so each write is a read-modify-write that runs after the one before it
+ * settles and reads the record again inside it. A write that rejects ends only its own turn.
+ *
+ * @param io - Read this build's stored fill record; write it.
+ * @returns The update.
+ */
+export const createFillRecordUpdates = (
+  io: Readonly<{ read: () => Promise<FillRecord>; write: (record: FillRecord) => Promise<'stored' | 'stopped'> }>,
+): FillRecordUpdate => {
+  let last: Promise<unknown> = Promise.resolve();
+  return async (change) => {
+    const turn = (async () => {
+      await last;
+      return io.write(change(await io.read()));
+    })();
+    last = (async () => {
+      try {
+        await turn;
+      } catch {
+        // A refused or failed write ends its own turn only; the next one runs.
+      }
+    })();
+    return turn;
+  };
+};
+
+/**
+ * The skips a fill record seeds into a worker start's tracker (OW8, Skips that last): its `slow` entries recorded less
+ * than {@link fillSkipTtl} ago, and its failed-body counts. The fill and the version-state answer seed from it alike.
+ *
+ * @param record - The fill record.
+ * @param now - The time, in epoch milliseconds.
+ * @returns The skips, as {@link FillTracker.seedSkips} takes them.
+ */
+export const fillRecordSkips = (
+  record: FillRecord,
+  now: number,
+): Readonly<{ slow: readonly string[]; bodyFailures: ReadonlyMap<string, number> }> => ({
+  slow: record.slow.filter((item) => now - item.at < fillSkipTtl).map((item) => item.url),
+  bodyFailures: new Map(record.bodyFailures.map((item) => [item.url, item.count])),
+});
 
 /**
  * Write a quota stop's record, making room for it from the batch's own entries (OW8, Skips that last; SQ3): when the
@@ -1664,13 +1719,22 @@ export const createFill = (deps: FillDeps): (() => Promise<FillOutcome>) => {
     }
     return { result: 'settled' };
   };
+  /**
+   * The stored record with the fill's own fields as it holds them in memory: the top-up's `bootTopUp` is kept as stored.
+   */
+  const withOwnFields = (current: FillRecord): FillRecord => ({
+    ...(fillRecord.quota === undefined ? {} : { quota: fillRecord.quota }),
+    slow: fillRecord.slow,
+    bodyFailures: fillRecord.bodyFailures,
+    ...(current.bootTopUp === undefined ? {} : { bootTopUp: current.bootTopUp }),
+  });
   /** Write the fill record when it changed; a refusal keeps it in memory, to be written with the next change. */
   const persistFillRecord = async (next: FillRecord): Promise<void> => {
     const changed = JSON.stringify(next) !== JSON.stringify(fillRecord);
     fillRecord = next;
     if (changed) {
       try {
-        await deps.writeFillRecord?.(next);
+        await deps.updateFillRecord?.(withOwnFields);
       } catch {
         // Refused (the quota): the skips still hold in this worker start.
       }
@@ -1693,12 +1757,8 @@ export const createFill = (deps: FillDeps): (() => Promise<FillOutcome>) => {
       deps.tracker.seed(settled);
     }
     if (stored !== undefined) {
-      const now = deps.clock.now();
       fillRecord = stored;
-      deps.tracker.seedSkips({
-        slow: stored.slow.filter((item) => now - item.at < fillSkipTtl).map((item) => item.url),
-        bodyFailures: new Map(stored.bodyFailures.map((item) => [item.url, item.count])),
-      });
+      deps.tracker.seedSkips(fillRecordSkips(stored, deps.clock.now()));
     }
   };
   /** The fill record after a batch: the tracker's `slow` entries and failed-body counts, each with its time. */
@@ -1722,19 +1782,18 @@ export const createFill = (deps: FillDeps): (() => Promise<FillOutcome>) => {
   const recordQuotaStop = async (stored: readonly string[]): Promise<void> => {
     const estimate = await deps.estimate();
     const next: FillRecord = { ...fillRecord, quota: { usage: estimate?.usage ?? 0, at: deps.clock.now() } };
-    const { writeFillRecord } = deps;
-    if (writeFillRecord === undefined) {
-      fillRecord = next;
+    const { updateFillRecord } = deps;
+    fillRecord = next;
+    if (updateFillRecord === undefined) {
       return;
     }
     const { written, removed } = await writeQuotaStop({
-      write: async () => writeFillRecord(next),
+      write: async () => updateFillRecord(withOwnFields),
       stored,
       remove: async (cacheKey) => {
         await deps.removeStored?.(cacheKey);
       },
     });
-    fillRecord = next;
     await deps.report?.('quota-stop', {
       usage: estimate?.usage ?? 0,
       quota: estimate?.quota ?? 0,

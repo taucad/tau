@@ -638,10 +638,9 @@ describe('the rebuild on the real worker (OW8, FL7)', () => {
       ),
     );
     await answered;
-    await expect(fillRecordOf(doubles)).resolves.toMatchObject({
-      bodyFailures: [{ url: lazyChunk, count: 1 }],
-      bootTopUp: expect.any(Number),
-    });
+    const record = await fillRecordOf(doubles);
+    expect(record.bodyFailures).toMatchObject([{ url: lazyChunk, count: 1 }]);
+    expect(record.bootTopUp).toBeTypeOf('number');
   });
 
   it('should fetch nothing for the top-up while an update waits', async () => {

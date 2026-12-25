@@ -68,11 +68,13 @@ import {
   activateVersion,
   completeDocuments,
   createFill,
+  createFillRecordUpdates,
   createFillTracker,
   createGatedWriter,
   fetchCatalogueFile,
   fillFromHttpCache,
   fillOrder,
+  fillRecordSkips,
   fitHeadroom,
   installPrecache,
   pruneInstallRecords,
@@ -690,6 +692,29 @@ const readOwnFillRecord = async (): Promise<FillRecord> => {
     ? { slow: [], bodyFailures: [] }
     : readFillRecord(versions, scope.location.origin, workerBuildId);
 };
+/**
+ * Every write of this build's fill record, the fill's and the top-up's, in one queue: each reads the record again and
+ * changes only its own fields, so neither writes back a stale copy over the other's (OW8, review round 3).
+ */
+const updateFillRecord = createFillRecordUpdates({
+  read: readOwnFillRecord,
+  write: async (record) => {
+    const versions = await openExisting(versionStateCacheName);
+    if (versions === undefined) {
+      return 'stopped';
+    }
+    // Not through a writer that stops this worker on its first refusal: a refused fill record is not a deleted cache.
+    const written = { done: false };
+    await caching.write(async () => {
+      if (storageCleared || !isInState('activated') || !(await scope.caches.has(versionStateCacheName))) {
+        return;
+      }
+      await versions.put(versionRecordKeys.fill(scope.location.origin, workerBuildId), Response.json(record));
+      written.done = true;
+    });
+    return written.done ? 'stored' : 'stopped';
+  },
+});
 /** What this worker start remembers of the catalogue's failures (Retry). */
 const fillTracker = createFillTracker();
 /** The catalogue in the order the fill takes it: the version-state answer's headroom check reads its next entry. */
@@ -788,22 +813,7 @@ const requestFill = createFill({
       : settle(readVersionWhole(versions, scope.location.origin, workerBuildId));
   },
   readFillRecord: async () => (await settle(readOwnFillRecord())) ?? { slow: [], bodyFailures: [] },
-  writeFillRecord: async (record) => {
-    const versions = await openExisting(versionStateCacheName);
-    if (versions === undefined) {
-      return 'stopped';
-    }
-    // Not through a writer that stops this worker on its first refusal: a refused fill record is not a deleted cache.
-    const written = { done: false };
-    await caching.write(async () => {
-      if (storageCleared || !isInState('activated') || !(await scope.caches.has(versionStateCacheName))) {
-        return;
-      }
-      await versions.put(versionRecordKeys.fill(scope.location.origin, workerBuildId), Response.json(record));
-      written.done = true;
-    });
-    return written.done ? 'stored' : 'stopped';
-  },
+  updateFillRecord,
   report: reportOffline,
   witness,
   readSettled: async () => {
@@ -864,6 +874,7 @@ const checkStores = createStoreCheck({
     fetchCatalogueFile(async (request) => scope.fetch(request), { origin: scope.location.origin, entry }, signal),
   now: () => Date.now(),
   newNonce: randomUuid,
+  updateFillRecord,
   onStored: (cacheKeys) => {
     for (const key of cacheKeys) {
       precached.add(key);
@@ -959,6 +970,12 @@ scope.addEventListener('message', (event) => {
                   readVersionSettled(versions, origin, workerBuildId),
                   readFillRecord(versions, origin, workerBuildId),
                 ]);
+          // The skips the fill seeds from its record at its first batch, seeded alike, so the answer's next batch is the
+          // fill's.
+          const recordSkips = createFillTracker();
+          if (fillRecord !== undefined) {
+            recordSkips.seedSkips(fillRecordSkips(fillRecord, Date.now()));
+          }
           // OW7: the settled record and what keeps the fill from going on. `no-headroom` is worked out now, from the
           // estimate and the next entry the fill would take, since a worker started for this question ran no batch.
           const answer = await readVersionState(await openExisting(precacheName), catalogueKeys, {
@@ -976,7 +993,8 @@ scope.addEventListener('message', (event) => {
             ...(fillRecord === undefined ? {} : { quotaStop: { stop: fillRecord.quota, now: Date.now() } }),
             headroom: {
               order: fillCatalogueOrder,
-              isSkipped: fillTracker.isSkipped,
+              // OW8: what the fill skips, its record's `slow` entries included in a start that ran no batch yet.
+              isSkipped: (url) => fillTracker.isSkipped(url) || recordSkips.isSkipped(url),
               estimate: estimateStorage,
               soloCandidate: fillTracker.soloCandidate,
             },

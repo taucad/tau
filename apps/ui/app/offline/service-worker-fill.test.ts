@@ -11,6 +11,7 @@ import { activeVersionPath } from '#offline/pwa-messages.js';
 import {
   contentRevision,
   createFill,
+  createFillRecordUpdates,
   createFillTracker,
   createGatedWriter,
   fillAbortAfter,
@@ -760,6 +761,20 @@ describe('the rebuild (OW8, FL7)', () => {
       },
       now: () => 0,
       newNonce: () => 'rebuild-nonce',
+      updateFillRecord: createFillRecordUpdates({
+        read: async () =>
+          (await doubles.storage.has(versionsName))
+            ? readFillRecord(await doubles.storage.open(versionsName), origin, buildId)
+            : { slow: [], bodyFailures: [] },
+        write: async (record) => {
+          if (!(await doubles.storage.has(versionsName))) {
+            return 'stopped';
+          }
+          const versions = await doubles.storage.open(versionsName);
+          await versions.put(versionRecordKeys.fill(origin, buildId), Response.json(record));
+          return 'stored';
+        },
+      }),
       digest: async (bytes) => contentRevision(bytes),
       ...overrides,
     };
@@ -928,14 +943,17 @@ const createRecords = (options: Readonly<{ refuseFillWrites?: number }> = {}) =>
     readWhole: async () => readVersionWhole(cache, origin, buildId),
     readSettled: async () => readVersionSettled(cache, origin, buildId),
     readFillRecord: async () => readFillRecord(cache, origin, buildId),
-    writeFillRecord: async (record) => {
-      if (refusals > 0) {
-        refusals -= 1;
-        throw new DOMException('full', 'QuotaExceededError');
-      }
-      state.set(fillKey, Response.json(record));
-      return 'stored';
-    },
+    updateFillRecord: createFillRecordUpdates({
+      read: async () => readFillRecord(cache, origin, buildId),
+      write: async (record) => {
+        if (refusals > 0) {
+          refusals -= 1;
+          throw new DOMException('full', 'QuotaExceededError');
+        }
+        state.set(fillKey, Response.json(record));
+        return 'stored';
+      },
+    }),
     recordWhole: async (superseded, unserved) => {
       state.set(`${origin}/__tau/whole/${String(buildId)}`, Response.json({ superseded, unserved }));
       return true;

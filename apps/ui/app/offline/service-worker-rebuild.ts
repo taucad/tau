@@ -16,7 +16,13 @@ import {
   versionListPath,
   versionRecordKeys,
 } from '#offline/service-worker-store.js';
-import type { FillEntry, GatedWrite, InstallReport, StoreCache } from '#offline/service-worker-store.js';
+import type {
+  FillEntry,
+  FillRecordUpdate,
+  GatedWrite,
+  InstallReport,
+  StoreCache,
+} from '#offline/service-worker-store.js';
 import {
   readBootTierStored,
   readFillRecord,
@@ -24,7 +30,6 @@ import {
   readVersionWhole,
   recordKey,
 } from '#offline/version-records.js';
-import type { FillRecord } from '#offline/version-records.js';
 
 /** Cache Storage as the check uses it: `has`, and `open`, which creates a cache that does not exist. */
 export type CheckStorage = Readonly<{
@@ -59,6 +64,11 @@ export type StoreCheckDeps = Readonly<{
   fetchEntry: (entry: FillEntry, signal: AbortSignal) => Promise<Response>;
   now: () => number;
   newNonce: () => string;
+  /**
+   * Change this build's fill record in the worker's one queue of fill-record writes, which the fill shares: the top-up
+   * sets its `bootTopUp` only, over the record as stored when its write runs.
+   */
+  updateFillRecord: FillRecordUpdate;
   /** The keys the check stored, for the worker's index. */
   onStored?: (cacheKeys: readonly string[]) => void;
   /** Write a `rebuild` report (Observability). Never rejects. */
@@ -187,9 +197,9 @@ export const createStoreCheck = (deps: StoreCheckDeps): StoreCheck => {
     }
     const report = await passBoot(precache, writerFor(deps.precacheName, precache), missing);
     if (!report.rejected && live()) {
-      const record: FillRecord = { ...fill, bootTopUp: deps.now() };
+      const bootTopUp = deps.now();
       try {
-        await writerFor(deps.versionsName, versions)(versionRecordKeys.fill(origin, buildId), Response.json(record));
+        await deps.updateFillRecord((current) => ({ ...current, bootTopUp }));
       } catch {
         // Refused by the quota: the next start tries the top-up again, at the cost of one small answer.
       }

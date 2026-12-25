@@ -53,7 +53,7 @@ import { getSectionFieldCap } from '#graphics/three/utils/section-field-caps.js'
 import type { SectionFieldCapSource } from '#graphics/three/utils/section-field-caps.js';
 import { getSectionTableCaps } from '#graphics/three/utils/section-table-caps.js';
 import type { SectionTablePart } from '#graphics/three/utils/section-table-caps.js';
-import { createTableCapPace, tableCapRestMilliseconds } from '#graphics/three/utils/section-table-cap-pace.js';
+import { createTableCapPace } from '#graphics/three/utils/section-table-cap-pace.js';
 import { createFieldFrameClock } from '#graphics/three/materials/field-frame-timing.js';
 import type { FieldFrameClock } from '#graphics/three/materials/field-frame-timing.js';
 import { recordRendererSpan } from '#lib/renderer-telemetry.js';
@@ -247,8 +247,7 @@ export function SectionContourFills({
     Readonly<{ presenter: THREE.Object3D; clock: FieldFrameClock; size: string }> | undefined
   >(undefined);
   const hasDrawnTableCapsRef = React.useRef(false);
-  /** The view of the last frame, whose change is motion, and the wait for its rest. */
-  const tableViewRef = React.useRef('');
+  /** The wait for the view's rest. */
   const restTimerRef = React.useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   /**
    * Each part's hatch, assigned once per set of sources so that moving a cut never re-hatches a part; emphasis changes
@@ -437,14 +436,12 @@ export function SectionContourFills({
     const { presenter } = collectSectionTable(innerRef.current!);
     const revision = presenter === undefined ? 0 : getModelOwnMaterials(presenter)?.revision();
     const view = [identity, revision, ...camera.matrixWorld.elements, ...camera.projectionMatrix.elements].join(',');
-    const isMoving = tableViewRef.current !== view;
-    tableViewRef.current = view;
-    if (!isMoving || !tablePace.isAtRestOnly()) {
-      return true;
-    }
+    const wait = tablePace.waitFor(view, performance.now());
     clearTimeout(restTimerRef.current);
-    restTimerRef.current = setTimeout(invalidate, tableCapRestMilliseconds);
-    return false;
+    if (wait > 0) {
+      restTimerRef.current = setTimeout(invalidate, wait);
+    }
+    return wait === 0;
   };
 
   // The caps: after the model's pass, on the canvas, against the frame's depth.

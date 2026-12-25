@@ -26,4 +26,18 @@ describe('the pace of table caps', () => {
     pace.reset();
     expect(pace.isAtRestOnly()).toBe(false);
   });
+
+  it('should wait until nothing has moved for a while, however many frames are drawn meanwhile', () => {
+    const pace = createTableCapPace();
+    expect(pace.waitFor('a', 0)).toBe(0);
+    feed(
+      pace,
+      Array.from({ length: 30 }, () => 40),
+    );
+    expect(pace.waitFor('b', 1000)).toBe(100);
+    expect(pace.waitFor('b', 1016)).toBe(84);
+    expect(pace.waitFor('c', 1050)).toBe(100);
+    expect(pace.waitFor('c', 1149)).toBe(1);
+    expect(pace.waitFor('c', 1150)).toBe(0);
+  });
 });

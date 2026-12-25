@@ -331,6 +331,7 @@ export function useBrepTableInteraction({
   /** The instances out of view; a new table starts with none hidden. */
   useLayoutEffect(() => {
     if (presenter === undefined || components === undefined || pack === undefined) {
+      setOpenParts(noNames);
       return undefined;
     }
     const [hidden, isolated] = [new Set(hiddenComponentIds), new Set(isolatedComponentIds)];
@@ -385,6 +386,12 @@ export function useBrepTableInteraction({
   useEffect(() => {
     uncappedRef.current?.(isSectionViewActive ? openParts : noNames);
   }, [isSectionViewActive, openParts]);
+  useEffect(
+    () => () => {
+      uncappedRef.current?.(noNames);
+    },
+    [],
+  );
 
   /** The faded instances; a new table starts with none. */
   useLayoutEffect(() => {

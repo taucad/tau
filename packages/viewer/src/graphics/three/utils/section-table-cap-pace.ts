@@ -15,6 +15,13 @@ export const tableCapRestMilliseconds = 100;
 export type TableCapPace = Readonly<{
   /** Whether caps wait for the view to rest. */
   isAtRestOnly: () => boolean;
+  /**
+   * Say what a frame shows, and get how long until its caps are due: 0 to draw them in it.
+   *
+   * @param view - Anything whose change is motion.
+   * @param now - The time, in milliseconds.
+   */
+  waitFor: (view: string, now: number) => number;
   /** Take the GPU time of a frame that drew caps. */
   add: (milliseconds: number) => void;
   /** Judge anew: another table is on screen, or it is drawn at another size. */
@@ -25,8 +32,17 @@ export type TableCapPace = Readonly<{
 export const createTableCapPace = (): TableCapPace => {
   let times: number[] = [];
   let isAtRestOnly = false;
+  let shown = '';
+  let movedAt = Number.NEGATIVE_INFINITY;
   return {
     isAtRestOnly: () => isAtRestOnly,
+    waitFor: (view, now) => {
+      if (view !== shown) {
+        shown = view;
+        movedAt = now;
+      }
+      return isAtRestOnly ? Math.max(0, movedAt + tableCapRestMilliseconds - now) : 0;
+    },
     add: (milliseconds) => {
       times.push(milliseconds);
       if (times.length === measuredFrames) {

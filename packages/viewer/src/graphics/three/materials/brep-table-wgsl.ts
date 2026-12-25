@@ -491,7 +491,9 @@ fn tb_normal(f: TbFace, l: vec3f) -> vec3f {
 // Roots of a·t² + 2·b·t + c, ascending; TB_INF where there is none (S3).
 fn tb_quadratic(a: f32, b: f32, c: f32) -> vec2f {
   let disc = b * b - a * c;
-  if (disc < 0.0 || a == 0.0) { return vec2f(TB_INF); }
+  // A ray along a cone's generator crosses it once.
+  if (a == 0.0) { return vec2f(select(-0.5 * c / b, TB_INF, b == 0.0), TB_INF); }
+  if (disc < 0.0) { return vec2f(TB_INF); }
   let s = sqrt(disc);
   let q = -(b + select(-s, s, b >= 0.0));
   let r1 = q / a;

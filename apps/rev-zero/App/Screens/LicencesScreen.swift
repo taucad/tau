@@ -20,7 +20,6 @@ struct LicencesScreen: View {
         .background(Theme.canvas)
         .navigationTitle("Licences")
         .navigationBarTitleDisplayMode(.inline)
-        .safeAreaBar(edge: .bottom) { AgentBar() }
         .task {
             do {
                 licences = try await Licence.all()
@@ -49,7 +48,6 @@ private struct LicenceText: View {
         .background(Theme.canvas)
         .navigationTitle(licence.name)
         .navigationBarTitleDisplayMode(.inline)
-        .safeAreaBar(edge: .bottom) { AgentBar() }
     }
 }
 

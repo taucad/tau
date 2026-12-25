@@ -24,7 +24,7 @@ enum Demo {
     private static var prepared: Composer?
 
     static func composer() async -> Composer? {
-        guard let view, ["composer", "photos", "models", "kernels"].contains(view) else { return nil }
+        guard let view, ["composer", "photos", "models", "effort", "kernels", "context"].contains(view) else { return nil }
         while prepared == nil {
             do { try await Task.sleep(for: .milliseconds(200)) } catch { return nil }
         }
@@ -97,11 +97,11 @@ enum Demo {
             await app.document?.settled()
             switch view {
             case "projects": await app.close()
-            case "models", "kernels":
+            case "models", "effort", "kernels", "context":
                 await app.close()
                 await app.models.refresh()
                 try await Task.sleep(for: .seconds(1))
-                prepared = Composer(chooser: view == "models" ? .model : .kernel)
+                prepared = Composer(chooser: view == "kernels" ? .kernel : view == "context" ? .context : .model)
                 try await Task.sleep(for: .seconds(1))
             case "composer":
                 let picture = app.document?.scene.flatMap { app.renderer?.closeUp(of: $0, from: .front, part: nil, size: 512)?.data }
@@ -128,6 +128,12 @@ enum Demo {
                 app.document?.selection = app.document?.scene?.build.instances.first.flatMap { part in
                     part.sourceStart.flatMap { start in part.sourceEnd.map { start..<$0 } }
                 }
+            case "room":
+                _ = await app.go(to: .room)
+                // The first room of a run starts RealityKit, which takes a stalled machine a while.
+                for _ in 0..<120 where app.roomPicture == nil { try await Task.sleep(for: .milliseconds(500)) }
+                guard app.roomPicture != nil else { return print("demo failed: the room never opened") } // lint: allow read by CI
+                try await Task.sleep(for: .seconds(3))
             default: _ = await app.go(to: Destination(rawValue: view) ?? .model)
             }
             print("demo ready: \(view) \(app.document?.summary(withSource: false) ?? "")") // lint: allow read by CI

@@ -5,18 +5,31 @@ import {
   buildFloorKey,
   completeDocuments,
   createBuildFloorWriter,
+  createFillTracker,
+  fillAbortAfter,
   fillFromHttpCache,
+  fillNoNewFetchAfter,
   installPrecache,
   readStoredBuildFloor,
   readStoredUrls,
   readVersionList,
   readVersionState,
+  runBatch,
   storeBuildFloor,
   storeVersionList,
   subresourceKey,
   versionListPath,
+  witnessTimeout,
 } from '#offline/service-worker-store.js';
-import type { FloorStorage, PrecacheItem, StoreCache, VersionCleanup } from '#offline/service-worker-store.js';
+import type {
+  FillClock,
+  FillEntry,
+  FloorStorage,
+  GatedWrite,
+  PrecacheItem,
+  StoreCache,
+  VersionCleanup,
+} from '#offline/service-worker-store.js';
 import { readVersionPointers } from '#offline/version-records.js';
 import type { VersionPointers } from '#offline/version-records.js';
 import { stateCacheName, versionStateCacheName, versionStateMessageType } from '#offline/pwa-messages.js';
@@ -647,5 +660,201 @@ describe('the version records and activation’s cleanup (offline PWA blueprint 
     await expect(readVersionList(await storage.open(versionStateCacheName), origin, n.buildId)).resolves.toStrictEqual(
       n.cacheKeys,
     );
+  });
+});
+
+describe('failure classes: the witness and strikes (OW7, FL4)', () => {
+  const settle = async (): Promise<void> => {
+    for (let turn = 0; turn < 20; turn += 1) {
+      // oxlint-disable-next-line eslint/no-await-in-loop -- each turn lets one more microtask settle.
+      await Promise.resolve();
+    }
+  };
+
+  /** A fake clock whose timers run on `advance`, in time order. */
+  const createClock = (): FillClock & { advance: (milliseconds: number) => Promise<void> } => {
+    let now = 0;
+    let timers: Array<{ at: number; run: () => void }> = [];
+    return {
+      now: () => now,
+      setTimer: (milliseconds, run) => {
+        const timer = { at: now + milliseconds, run };
+        timers.push(timer);
+        return () => {
+          timers = timers.filter((other) => other !== timer);
+        };
+      },
+      advance: async (milliseconds) => {
+        const end = now + milliseconds;
+        for (;;) {
+          const due = timers.filter((timer) => timer.at <= end).toSorted((left, right) => left.at - right.at)[0];
+          if (due === undefined) {
+            break;
+          }
+          timers = timers.filter((timer) => timer !== due);
+          now = due.at;
+          due.run();
+          // oxlint-disable-next-line eslint/no-await-in-loop -- each timer's effects settle before the next runs.
+          await settle();
+        }
+        now = end;
+        await settle();
+      },
+    };
+  };
+
+  const blocked: FillEntry = {
+    url: '/assets/use-cookie-consent-cccccccc.js',
+    cacheKey: `${origin}/assets/use-cookie-consent-cccccccc.js`,
+    group: 'S1',
+    bytes: 10,
+  };
+  const write: GatedWrite = async () => 'stored';
+  /** A fetch the network refuses before any response, as a content blocker's refusal reaches the worker. */
+  const refuse = async (): Promise<Response> => {
+    throw new TypeError('Failed to fetch');
+  };
+  /** A fetch that never answers and rejects only when aborted. */
+  const hang = async (_entry: FillEntry, signal: AbortSignal): Promise<Response> =>
+    new Promise<Response>((_resolve, reject) => {
+      signal.addEventListener('abort', () => {
+        reject(new DOMException('aborted', 'AbortError'));
+      });
+    });
+
+  it('should class a fetch that rejects twice while the witness answers as a strike, and two batches as blocked', async () => {
+    const clock = createClock();
+    const fetchEntry = vi.fn(refuse);
+    const witness = vi.fn(async () => true);
+    const tracker = createFillTracker();
+    for (let batch = 0; batch < 2; batch += 1) {
+      // oxlint-disable-next-line eslint/no-await-in-loop -- two batches, one after the other, as one worker start runs them.
+      const report = await runBatch({ entries: [blocked], clock, fetchEntry, write, witness });
+      expect(report.outcomes.map(({ kind }) => kind)).toStrictEqual(['strike']);
+      tracker.record(report.outcomes);
+    }
+    expect(fetchEntry).toHaveBeenCalledTimes(4);
+    expect(witness).toHaveBeenCalledTimes(4);
+    expect(tracker.skipReason(blocked.url)).toBe('blocked');
+  });
+
+  it('should leave every rejection network and count nothing when the witness fails (the device is offline)', async () => {
+    const clock = createClock();
+    const fetchEntry = vi.fn(refuse);
+    const tracker = createFillTracker();
+    for (let batch = 0; batch < 2; batch += 1) {
+      // oxlint-disable-next-line eslint/no-await-in-loop -- two batches, one after the other.
+      const report = await runBatch({ entries: [blocked], clock, fetchEntry, write, witness: async () => false });
+      expect(report.outcomes.map(({ kind }) => kind)).toStrictEqual(['network']);
+      tracker.record(report.outcomes);
+    }
+    expect(fetchEntry).toHaveBeenCalledTimes(2);
+    expect(tracker.skipReason(blocked.url)).toBeUndefined();
+  });
+
+  it(`should count a witness with no answer in ${String(witnessTimeout / 1000)} s as none, and retry nothing`, async () => {
+    const clock = createClock();
+    const fetchEntry = vi.fn(refuse);
+    // A witness that never answers: only the 5 s bound ends it.
+    const silent = async (signal: AbortSignal): Promise<boolean> => {
+      await hang(blocked, signal);
+      return true;
+    };
+    const report = runBatch({ entries: [blocked], clock, fetchEntry, write, witness: silent });
+    await settle();
+    await clock.advance(witnessTimeout - 1);
+    expect(fetchEntry).toHaveBeenCalledOnce();
+    await clock.advance(1);
+    const { outcomes } = await report;
+    expect(outcomes.map(({ kind }) => kind)).toStrictEqual(['network']);
+    expect(fetchEntry).toHaveBeenCalledOnce();
+  });
+
+  it('should start no witness or retry after the no-new-fetch bound, nor under a hold', async () => {
+    const clock = createClock();
+    const witness = vi.fn(async () => true);
+    // The rejection lands just after the no-new-fetch bound.
+    const late = vi.fn(
+      async () =>
+        new Promise<Response>((_resolve, reject) => {
+          clock.setTimer(fillNoNewFetchAfter + 1, () => {
+            reject(new TypeError('Failed to fetch'));
+          });
+        }),
+    );
+    const report = runBatch({ entries: [blocked], clock, fetchEntry: late, write, witness });
+    await settle();
+    await clock.advance(fillNoNewFetchAfter + 1);
+    const { outcomes } = await report;
+    expect(outcomes.map(({ kind }) => kind)).toStrictEqual(['network']);
+    expect(witness).not.toHaveBeenCalled();
+
+    const fetchEntry = vi.fn(refuse);
+    // The hold arrives while the fetch is in flight: the pool ends under it.
+    const held = await runBatch({
+      entries: [blocked],
+      clock: createClock(),
+      isHeld: () => fetchEntry.mock.calls.length > 0,
+      fetchEntry,
+      write,
+      witness,
+    });
+    expect(held.outcomes.map(({ kind }) => kind)).toStrictEqual(['network']);
+    expect(witness).not.toHaveBeenCalled();
+  });
+
+  it('should abort a retry still running at the abort bound, which gives no strike', async () => {
+    const clock = createClock();
+    let calls = 0;
+    const fetchEntry = vi.fn(async (entry: FillEntry, signal: AbortSignal) => {
+      calls += 1;
+      return calls === 1 ? refuse() : hang(entry, signal);
+    });
+    const report = runBatch({ entries: [blocked], clock, fetchEntry, write, witness: async () => true });
+    await settle();
+    expect(fetchEntry).toHaveBeenCalledTimes(2);
+    await clock.advance(fillAbortAfter);
+    const { outcomes } = await report;
+    expect(outcomes.map(({ kind }) => kind)).toStrictEqual(['aborted']);
+  });
+
+  it('should call no witness and retry nothing in the install’s boot tier', async () => {
+    const requests: string[] = [];
+    const report = await installPrecache({
+      items: [{ url: root, cacheKey: root, revisioned: false }],
+      stored: new Set(),
+      fetchFile: async (request) => {
+        requests.push(`${request.method} ${request.cache}`);
+        throw new TypeError('Failed to fetch');
+      },
+      cache: { put: async () => undefined },
+      origin,
+    });
+    // One read of the HTTP cache, one fetch past it; no `HEAD`, no second pass.
+    expect(requests).toStrictEqual(['GET only-if-cached', 'GET no-store']);
+    expect(report.failed).toStrictEqual([{ url: root, reason: 'Failed to fetch' }]);
+  });
+
+  it('should keep a body that fails after a 200 network, with no strike, whatever the witness answers', async () => {
+    const clock = createClock();
+    const witness = vi.fn(async () => true);
+    const tracker = createFillTracker();
+    const failingWrite: GatedWrite = async () => {
+      throw new TypeError('network error');
+    };
+    for (let batch = 0; batch < 2; batch += 1) {
+      // oxlint-disable-next-line eslint/no-await-in-loop -- two batches, one after the other.
+      const report = await runBatch({
+        entries: [blocked],
+        clock,
+        fetchEntry: async () => new Response('file'),
+        write: failingWrite,
+        witness,
+      });
+      expect(report.outcomes.map(({ kind }) => kind)).toStrictEqual(['network']);
+      tracker.record(report.outcomes);
+    }
+    expect(witness).not.toHaveBeenCalled();
+    expect(tracker.skipReason(blocked.url)).toBeUndefined();
   });
 });

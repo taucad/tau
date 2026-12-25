@@ -204,6 +204,7 @@ function createTableCadRef({ isCooperative = false }: Readonly<{ isCooperative?:
     edgeViewers: { pane: false },
     document: { id: 'document' },
     evaluation: { id: 'build', success: true, transient: false },
+    parameterRender: undefined as unknown,
     ...(isCooperative ? { capabilities: cooperative } : {}),
   };
   const listeners = new Set<(snapshot: unknown) => void>();
@@ -267,6 +268,7 @@ function createTableCadRef({ isCooperative = false }: Readonly<{ isCooperative?:
     const build: unknown = { build: 'build' };
     const anchors = { ...parameterLane.anchors, builds: [build as ParameterLane['anchors']['builds'][number]] };
     set({ parameterLane: { ...parameterLane, program: undefined, step: { lane: 'kernel', causes: [] }, anchors } });
+    set({ parameterRender: { kind: 'scrub', parameters: {}, record: undefined } });
   };
   return {
     ref,
@@ -1533,6 +1535,46 @@ describe('ChatParameters', () => {
       }
       expect(scrubs[1]).toEqual(scrubs[0]);
       expect(scrubs[1]).toHaveLength(2);
+    } finally {
+      requestFrame.mockRestore();
+    }
+  });
+
+  it('should leave a pane time for the table of the last sample before the kernel gets the next, and no more than that', () => {
+    const { requestFrame, runFrame } = holdFrames();
+    try {
+      const unit = createTableCadRef({ isCooperative: true });
+      const answer = (evaluationId: string): void => {
+        act(() => {
+          unit.set({ evaluation: { id: evaluationId, success: true, transient: true } });
+        });
+      };
+      unit.showAnchor();
+      mockGeometryUnits.set('main.ts', unit.ref);
+      render(<ChatParameters isExpanded setIsExpanded={vi.fn()} />);
+      fireEvent.click(screen.getByTestId('scrub-param-number'));
+      runFrame(1000);
+      runFrame(1250);
+      expect(unit.scrubs()).toHaveLength(1);
+
+      // The kernel has evaluated it, and the pane still shows the table before.
+      answer('next');
+      fireEvent.click(screen.getByTestId('scrub-param-number'));
+      runFrame(2000);
+      runFrame(2400);
+      expect(unit.scrubs()).toHaveLength(1);
+      expect(unit.estimates()).toHaveLength(1);
+      answer('build');
+      runFrame(2500);
+      expect(unit.scrubs()).toHaveLength(2);
+
+      answer('lost');
+      fireEvent.click(screen.getByTestId('scrub-param-number'));
+      runFrame(3000);
+      runFrame(4999);
+      expect(unit.scrubs()).toHaveLength(2);
+      runFrame(5000);
+      expect(unit.scrubs()).toHaveLength(3);
     } finally {
       requestFrame.mockRestore();
     }

@@ -29,6 +29,7 @@ import {
   selectCadHasKernelFreeLane,
   selectCadHasAnchors,
   selectCadHasTable,
+  selectIsAnchorOwed,
   selectCadParameterLevels,
   selectCadTablePreview,
 } from '#machines/cad.machine.js';
@@ -189,6 +190,9 @@ const selectIsTablePreviewed = (unit: GeometryUnit): boolean => selectCadTablePr
 const selectIsPreviewUncommitted = (unit: GeometryUnit): boolean =>
   isUncommittedPreview(selectCadTablePreview(unit.getSnapshot()));
 
+/** How long the kernel's next sample waits for a pane that has not shown the last one's table. Milliseconds. */
+const anchorWaitLimit = 2000;
+
 /**
  * Drag-time dispatch for one geometry unit (D2).
  *
@@ -215,7 +219,9 @@ const selectIsPreviewUncommitted = (unit: GeometryUnit): boolean =>
  * of that sample's build, which takes the drag over. The unit ends these waits after a few that bring no program.
  *
  * While the kernel is at work on a sample, a unit with answers to draw from is also told where the pointer has got to:
- * it may show an estimate there. That is no request, and the kernel is sent the same samples as without it.
+ * it may show an estimate there, which is no request. The kernel gets its next sample once every pane has the table of the
+ * last one, or after {@link anchorWaitLimit}: sent before, it would end their views of it, and there would be nothing to
+ * estimate from.
  */
 function useScrubDispatch(
   cadRef: ActorRefFrom<typeof cadMachine> | undefined,
@@ -242,6 +248,8 @@ function useScrubDispatch(
   const frame = useRef<number | undefined>(undefined);
   /** The frame time at which the sample in hand began to wait for a table's program or check. Milliseconds. */
   const programAwaitedSince = useRef<number | undefined>(undefined);
+  /** The frame time at which a pane began to owe the table of the kernel's last answer. Milliseconds. */
+  const anchorOwedSince = useRef<number | undefined>(undefined);
   /** The sample last shown ahead of the kernel. */
   const estimated = useRef<HeldSample | undefined>(undefined);
   /** Counts the gestures that sent a sample; the held one has its number from its first sample on. */
@@ -253,6 +261,7 @@ function useScrubDispatch(
     const clearPending = (): void => {
       pending.current = undefined;
       programAwaitedSince.current = undefined;
+      anchorOwedSince.current = undefined;
       if (frame.current !== undefined) {
         cancelAnimationFrame(frame.current);
         frame.current = undefined;
@@ -293,7 +302,10 @@ function useScrubDispatch(
         return;
       }
       const snapshot = unit.getSnapshot();
-      if (snapshot.hasTag('cad-loading')) {
+      const isLoading = snapshot.hasTag('cad-loading');
+      anchorOwedSince.current =
+        !isLoading && selectIsAnchorOwed(snapshot) ? (anchorOwedSince.current ?? now) : undefined;
+      if (isLoading || (anchorOwedSince.current !== undefined && now - anchorOwedSince.current < anchorWaitLimit)) {
         // A load is no part of the wait: the table it ends with has a program and a check of its own.
         programAwaitedSince.current = undefined;
         frame.current = requestAnimationFrame(pump);

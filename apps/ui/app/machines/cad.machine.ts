@@ -2429,6 +2429,21 @@ export const selectCadTablePreview = ({ context }: CadSnapshot): TablePreview | 
 /** Whether the drag in hand can have a picture between the kernel's answers, so the unit wants every sample of it. */
 export const selectCadHasAnchors = ({ context }: CadSnapshot): boolean =>
   context.parameterLane.anchors.builds.length > 0;
+/**
+ * Whether the kernel's last answer to such a drag is still on its way to a pane. The unit is idle once its default view
+ * is drawn, and the next sample would end the pane's own view of this one: a pointer that keeps moving would never give
+ * the pane a table.
+ */
+export const selectIsAnchorOwed = ({ context }: CadSnapshot): boolean => {
+  const { evaluation, parameterRender, parameterLane } = context;
+  return (
+    parameterLane.anchors.builds.length > 0 &&
+    parameterRender?.kind === 'scrub' &&
+    evaluation?.success === true &&
+    evaluation.transient &&
+    Object.values(parameterLane.shown).some(({ rendering }) => rendering.evaluationId !== evaluation.id)
+  );
+};
 /** The preview one pane draws: none once its own next table is on screen, whatever the panes beside it still show. */
 export const selectCadPanePreview = (snapshot: CadSnapshot, viewer: string): TablePreview | undefined => {
   const { preview } = snapshot.context;

@@ -25,14 +25,14 @@ import { fileURLToPath } from 'node:url';
  * The smaller room is kept, so the lower number is a change of measure, not a raise. One difference remains: `du`
  * rounded each file up to 4 KiB, so a change that adds many small files counts for less than it did.
  *
+ * Raised later that day, with the same room, from 33,940,967 to 34,083,591 measured: `main` had grown to 34,065,837
+ * (0d1081be0d, 2,106 bytes under the limit), and reusing a model's unchanged meshes in the viewer added 17,688.
+ *
  * Before that: re-based in RR0 (React Router 8 migration) on the cleaned output, once no worker bundle, WASM file or
  * client asset is left in it (`check-server-output.mts`), and raised by 128 KiB for the shared close glyph
  * (`CloseIcon`, OP30).
- *
- * Since: raised by 8 KiB on 2026-12-24. Linux CI measured 34,070,186 bytes, 2,243 over, with the id kinds of the runtime
- * and revisions packages and what `main` gained after 361181ce20. No dependency entered the output.
  */
-const ssrBundleByteBudget = 33_940_967 + 126_976 + 8192;
+const ssrBundleByteBudget = 34_083_591 + 126_976;
 
 /** Main SSR entry path — cap cold-parse surface even when code splits into `assets/`. */
 const ssrIndexFileByteBudget = 3 * 1024 * 1024;

@@ -367,7 +367,11 @@ export function useBrepTableInteraction({
           ];
     });
     setSectionTableCaps(presenter.mesh, { unitId, parts });
-    setOpenParts(parts.flatMap(({ name, isClosed }) => (isClosed ? [] : [name])));
+    const open = parts.flatMap(({ name, isClosed }) => (isClosed ? [] : [name]));
+    // The same names are the same state, or every hidden part and new theme would render the table once more.
+    setOpenParts((names) =>
+      names.length === open.length && names.every((name, index) => name === open[index]) ? names : open,
+    );
     invalidate();
     return () => {
       setSectionTableCaps(presenter.mesh, undefined);

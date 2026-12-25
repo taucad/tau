@@ -44,6 +44,8 @@ final class Account {
 
     var isSignedIn: Bool { state.signedIn }
 
+    /// Someone signed in to the other service is signed out here, and signed in again if the app moves back.
+    private static let nameKey = TauService.current.key("accountName")
     private static let client = "rev0"
     /// Only the sign-in sheet this app opened can receive an address with this scheme.
     private static let scheme = "com.taucad.revzero"
@@ -54,7 +56,7 @@ final class Account {
         let stored = Keychain.read()
         tokens = stored
         state = SessionState(epoch: 0, signedIn: stored != nil, refreshing: false)
-        name = UserDefaults.standard.string(forKey: "accountName")
+        name = UserDefaults.standard.string(forKey: Self.nameKey)
     }
 
     // MARK: - Tokens
@@ -88,7 +90,7 @@ final class Account {
             tokens = nil
             name = nil
             Keychain.erase()
-            UserDefaults.standard.removeObject(forKey: "accountName")
+            UserDefaults.standard.removeObject(forKey: Self.nameKey)
         case .refresh(let epoch):
             guard let token = tokens?.refresh else { return step(.signedOut) }
             refreshing = Task { await refresh(token, epoch: epoch) }
@@ -173,7 +175,7 @@ final class Account {
             let (data, _) = try await URLSession.shared.data(for: request)
             let user = try JSONDecoder().decode(JSONValue.self, from: data)["user"]
             name = user?["name"]?.string ?? user?["email"]?.string
-            UserDefaults.standard.set(name, forKey: "accountName")
+            UserDefaults.standard.set(name, forKey: Self.nameKey)
         } catch {
             log.notice("Account name not loaded: \(error, privacy: .public)")
         }
@@ -231,7 +233,7 @@ private final class PresentationWindow: NSObject, ASWebAuthenticationPresentatio
 /// The one stored secret. It never leaves this device and is unreadable while the phone is locked after a restart.
 nonisolated enum Keychain {
     private static var query: [CFString: Any] {
-        [kSecClass: kSecClassGenericPassword, kSecAttrService: "com.taucad.revzero", kSecAttrAccount: "tokens"]
+        [kSecClass: kSecClassGenericPassword, kSecAttrService: "com.taucad.revzero", kSecAttrAccount: TauService.current.key("tokens")]
     }
 
     static func read() -> Tokens? {

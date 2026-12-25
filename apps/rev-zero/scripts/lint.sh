@@ -30,10 +30,11 @@ forbid 'import (WebKit|JavaScriptCore)' 'Native only: no web view and no JavaScr
 forbid 'Rev[ ]Zero' 'The name is written Rev0.' App content project.yml docs README.md AGENTS.md
 
 # Tau refuses a model it does not list under this exact name, and every request with it.
-model="$(jq -r .model content/pack.json)"
-if ! grep -qF "'$model'" ../libs/api-billing/src/billable-model-qualification.ts; then
-  printf 'content/pack.json asks for %s, which is not a model of the gateway.\n\n' "$model"
-  failed=1
-fi
+for model in $(jq -r '.model, .stagingModel // empty' content/pack.json); do
+  if ! grep -qF "'$model'" ../libs/api-billing/src/billable-model-qualification.ts; then
+    printf 'content/pack.json asks for %s, which is not a model of the gateway.\n\n' "$model"
+    failed=1
+  fi
+done
 
 exit "$failed"

@@ -22,7 +22,7 @@ export { projectIdSchema } from '#project-id-schema.js';
 export type { ProjectId } from '#project-id-schema.js';
 /* oxlint-enable no-barrel-files/no-barrel-files */
 
-/** The device-local key of one working copy: one project directory on this device. @public */
+/** The device-local key of one working copy; a message or route that carries one reads it with `routeIdSchema`. @public */
 export type WorkingCopyId = Id<'WorkingCopyId'>;
 
 /**

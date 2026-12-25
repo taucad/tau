@@ -201,6 +201,10 @@ export const leaveServiceWorker = async (): Promise<void> => {
  * @returns The telemetry, or `undefined` when its chunk did not load.
  */
 const startTelemetry = async (startsFillNow: () => boolean): Promise<OfflineTelemetry | undefined> => {
+  // Client only (SSR bundle policy): the guard drops the telemetry's chunk and its graph from the server build.
+  if (import.meta.env.SSR) {
+    return undefined;
+  }
   try {
     const { startOfflineTelemetry } = await import('#offline/offline-telemetry.js');
     return startOfflineTelemetry({ buildId, startsFill: startsFillNow });

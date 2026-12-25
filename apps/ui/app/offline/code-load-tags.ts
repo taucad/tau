@@ -6,15 +6,15 @@
  * outside the catalogue, so `true` says every chunk the page could load from the version is held, packs aside; `false`
  * is the fill window, a version whose missing files only the fill fetches. While an update waits the page asks the
  * active worker nothing (OW9, K1): the tags then come from the version records, the `active` pointer and its whole
- * record, as Settings' offline row reads them. The course review's claim is that a page opened from a version the
- * device wholly holds never sees a module-load error, so the target is zero events tagged `controlled` = `true` and
- * `version_whole` = `true`. Instrumentation only: nothing here recovers, retries or changes what the page does.
+ * record, as Settings' offline row reads them, from a chunk loaded only then. The course review's claim is that a
+ * page opened from a version the device wholly holds never sees a module-load error, so the target is zero events
+ * tagged `controlled` = `true` and `version_whole` = `true`. Instrumentation only: nothing here recovers, retries or
+ * changes what the page does.
  */
 import { isPageHidden } from '@taucad/ui-core/lib/page-visibility';
 import { readBuildId } from '#lib/build-identity.js';
 import { isUpdateWaiting, versionStateCacheName, versionStateMessageType } from '#offline/pwa-messages.js';
 import type { VersionStateAnswer } from '#offline/pwa-messages.js';
-import { readVersionPointers, readVersionWhole } from '#offline/version-records.js';
 
 /**
  * The two tags, as Sentry tag values. `version_whole`: `true` or `false` for the page's own build's worker,
@@ -223,6 +223,9 @@ const readRecords = async (
     if (storage === undefined || !(await storage.has(versionStateCacheName))) {
       return now;
     }
+    // Loaded on demand (progressive loading T2): the records are read only while an update waits, so the page's
+    // error reporting, in every interactive tier, does not carry them. A chunk that does not load answers `now`.
+    const { readVersionPointers, readVersionWhole } = await import('#offline/version-records.js');
     const state = await storage.open(versionStateCacheName);
     const { active } = await readVersionPointers(state, records.origin);
     if (active === undefined) {

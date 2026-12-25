@@ -15,6 +15,8 @@ enum Router {
         Option("standard", "Making or reshaping one ordinary object."),
         Option("demanding", "A complicated design. Many parts that fit or move together, engineering precision, or a hard fault to find."),
     ]
+    /// What a request may wait for the decision.
+    private static let patience = Duration.milliseconds(600)
     private static let log = Logger(subsystem: "com.taucad.revzero", category: "router")
 
     /// While the person types, so that sending does not wait for it.
@@ -30,7 +32,10 @@ enum Router {
         let clock = ContinuousClock()
         let start = clock.now
         do {
-            let decision = try await Decider.shared.choose(question, about: "\(place(document)) The person says: \(words)", among: options)
+            guard let decision = try await decision(about: "\(place(document)) The person says: \(words)") else {
+                log.notice("No decision in time")
+                return .standard
+            }
             let parts = decision.likelihoods.map { UInt32($0 * 1_000) }
             guard let quick = parts.first, let demanding = parts.last else { return .standard }
             let answer = RevZeroCore.demand(quick: quick, demanding: demanding)
@@ -41,6 +46,22 @@ enum Router {
             log.notice("No decision: \(error, privacy: .public)")
             return .standard
         }
+    }
+
+    /// `nil` when it takes too long. The first one after an update waits while the system compiles for the graphics
+    /// processor, which took seconds on a Mac. It goes on by itself, so the next one is quick.
+    private static func decision(about text: String) async throws -> Decision? {
+        let (answers, answer) = AsyncThrowingStream.makeStream(of: Decision?.self)
+        Task {
+            do { answer.yield(try await Decider.shared.choose(question, about: text, among: options)) } catch { answer.finish(throwing: error) }
+        }
+        let deadline = Task {
+            try await Task.sleep(for: patience)
+            answer.yield(nil)
+        }
+        defer { deadline.cancel() }
+        for try await first in answers { return first }
+        throw CancellationError()
     }
 
     /// What is open, and the end of what the assistant said last: “yes” means nothing without it.

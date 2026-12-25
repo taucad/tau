@@ -14,6 +14,7 @@ import {
   createFillRecordUpdates,
   createFillTracker,
   createGatedWriter,
+  fetchCatalogueFile,
   fillAbortAfter,
   fillBatchEntries,
   fillNoNewFetchAfter,
@@ -25,7 +26,15 @@ import {
   versionRecordKeys,
   whenActivated,
 } from '#offline/service-worker-store.js';
-import type { FillClock, FillDeps, FillEntry, GatedWrite, LifecycleWorker } from '#offline/service-worker-store.js';
+import type {
+  FillClock,
+  FillDeps,
+  FillEntry,
+  FillWant,
+  FillWants,
+  GatedWrite,
+  LifecycleWorker,
+} from '#offline/service-worker-store.js';
 import { createStoreCheck } from '#offline/service-worker-rebuild.js';
 import type { StoreCheckDeps } from '#offline/service-worker-rebuild.js';
 import {
@@ -1175,5 +1184,171 @@ describe('the whole record’s write (OW8, item 6)', () => {
     await expect(harness.fill()).resolves.toStrictEqual({ result: 'whole' });
     await expect(harness.fill()).resolves.toStrictEqual({ result: 'whole' });
     expect(recordWhole).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('wants: pack files a page loaded that the HTTP cache did not keep (KA5a)', () => {
+  const minutes = 60 * 1000;
+  const start = 10 * 60 * minutes;
+  const wanted = `${origin}/assets/kernel-a.wasm`;
+  const witness = async (): Promise<boolean> => true;
+
+  /** The pack store's wants as the fill reads them: pending ones, each URL's listed size, and their ends. */
+  const createWants = (pending: readonly FillWant[], listed: Readonly<Record<string, number>> = { [wanted]: 10 }) => {
+    const wants = new Map(pending.map((want) => [want.url, want]));
+    const dropped = new Map<string, string>();
+    const stored: string[] = [];
+    const removed: string[] = [];
+    const deps: FillWants = {
+      read: async () => [...wants.values()],
+      listedBytes: (url) => listed[url],
+      remove: async (url) => {
+        wants.delete(url);
+        removed.push(url);
+      },
+      drop: async (url, reason) => {
+        wants.delete(url);
+        dropped.set(url, reason);
+      },
+      store: async (url) => {
+        stored.push(url);
+        return 'stored';
+      },
+    };
+    return { deps, wants, dropped, stored, removed };
+  };
+
+  it.each([
+    // A strike is a fetch and its retry, in each of two batches.
+    ['refused', 'not-found', 2, 2],
+    ['blocked', 'network', 2, 4],
+    ['slow', 'body', 5, 5],
+  ] as const)(
+    'should drop a want classed %s, then answer as the catalogue stands',
+    async (reason, behaviour, tries, fetches) => {
+      const wants = createWants([{ url: wanted, at: start - 5 * minutes }]);
+      const report = vi.fn(async () => undefined);
+      const harness = createFillHarness([], {
+        at: start,
+        behaviours: { [wanted]: behaviour },
+        witness,
+        report,
+        wants: wants.deps,
+      });
+      for (let batch = 0; batch < tries; batch += 1) {
+        // oxlint-disable-next-line eslint/no-await-in-loop -- each batch is answered before the next starts.
+        await harness.fill();
+      }
+
+      expect(wants.dropped.get(wanted)).toBe(reason);
+      expect(report).toHaveBeenCalledWith('first-use', { outcome: 'dropped', path: '/assets/kernel-a.wasm', reason });
+      await expect(harness.fill()).resolves.toStrictEqual({ result: 'whole' });
+      expect(harness.recordWhole).toHaveBeenCalledWith([], []);
+      expect(harness.network.fetched.filter((url) => url === wanted)).toHaveLength(fetches);
+    },
+  );
+
+  it('should list no want in the settled record of a catalogue that settles beside one', async () => {
+    const wants = createWants([{ url: wanted, at: start - 5 * minutes }]);
+    const recordSettled = vi.fn(async () => undefined);
+    const harness = createFillHarness([entry('/assets/gone.js')], {
+      at: start,
+      behaviours: { '/assets/gone.js': 'not-found', [wanted]: 'not-found' },
+      recordSettled,
+      wants: wants.deps,
+    });
+    await harness.fill();
+    await harness.fill();
+    await expect(harness.fill()).resolves.toStrictEqual({ result: 'settled' });
+    expect(wants.dropped.get(wanted)).toBe('refused');
+    expect(recordSettled).toHaveBeenLastCalledWith({
+      missing: [{ url: '/assets/gone.js', reason: 'refused' }],
+      superseded: [],
+      unserved: [],
+    });
+  });
+
+  it('should leave out a want that does not fit the headroom and store the catalogue entries that fit', async () => {
+    const quota = 4000 * 1024 * 1024;
+    const small = `${origin}/assets/small-b.wasm`;
+    const wants = createWants(
+      [
+        { url: wanted, at: start - 5 * minutes },
+        { url: small, at: start - 5 * minutes },
+      ],
+      { [wanted]: quota, [small]: 10 },
+    );
+    const harness = createFillHarness([entry('/assets/a.js'), entry('/assets/b.js')], {
+      at: start,
+      estimate: async () => ({ quota, usage: 0 }),
+      wants: wants.deps,
+    });
+
+    await expect(harness.fill()).resolves.toStrictEqual({ result: 'stored', stored: 3 });
+    expect(harness.network.fetched).toStrictEqual([small, '/assets/a.js', '/assets/b.js']);
+    expect(wants.wants.has(wanted)).toBe(true);
+    await expect(harness.fill()).resolves.toStrictEqual({ result: 'whole' });
+  });
+
+  it('should fetch wants before catalogue entries, none under a hold, and answer stored for a whole catalogue’s want', async () => {
+    const wants = createWants([{ url: wanted, at: start - 5 * minutes }]);
+    const harness = createFillHarness([entry('/assets/a.js')], { at: start, wants: wants.deps });
+    harness.holds.until = start + minutes;
+    await expect(harness.fill()).resolves.toStrictEqual({ result: 'held', until: start + minutes });
+    expect(harness.network.fetched).toStrictEqual([]);
+
+    harness.holds.until = undefined;
+    await expect(harness.fill()).resolves.toStrictEqual({ result: 'stored', stored: 2 });
+    expect(harness.network.fetched).toStrictEqual([wanted, '/assets/a.js']);
+    expect(wants.stored).toStrictEqual([wanted]);
+    expect(wants.removed).toStrictEqual([wanted]);
+
+    // A whole catalogue: a want of age runs a batch of its own, answered stored, not whole.
+    const later = createWants([{ url: wanted, at: start - 5 * minutes }]);
+    const whole = createFillHarness([], { at: start, wants: later.deps });
+    await expect(whole.fill()).resolves.toStrictEqual({ result: 'stored', stored: 1 });
+    await expect(whole.fill()).resolves.toStrictEqual({ result: 'whole' });
+  });
+
+  it('should hold a want younger than two minutes, fetch it once of age, and take it from the HTTP cache', async () => {
+    const wants = createWants([{ url: wanted, at: start - 30_000 }]);
+    const requests: Array<RequestCache> = [];
+    const harness = createFillHarness([], {
+      at: start,
+      wants: wants.deps,
+      fetchEntry: async (target, signal) =>
+        fetchCatalogueFile(
+          async (request) => {
+            requests.push(request.cache);
+            return request.cache === 'only-if-cached' ? new Response('file') : Response.error();
+          },
+          { origin, entry: target },
+          signal,
+        ),
+    });
+
+    await expect(harness.fill()).resolves.toStrictEqual({ result: 'held', until: start + 90_000 });
+    expect(requests).toStrictEqual([]);
+    await harness.clock.advance(90_000);
+    await expect(harness.fill()).resolves.toStrictEqual({ result: 'stored', stored: 1 });
+    expect(requests).toStrictEqual(['only-if-cached']);
+    expect(wants.stored).toStrictEqual([wanted]);
+  });
+
+  it('should answer network for a whole catalogue’s want the network rejects, and whole for one that does not fit', async () => {
+    const rejected = createWants([{ url: wanted, at: start - 5 * minutes }]);
+    const offline = createFillHarness([], { at: start, behaviours: { [wanted]: 'network' }, wants: rejected.deps });
+    await expect(offline.fill()).resolves.toStrictEqual({ result: 'network' });
+    expect(rejected.wants.has(wanted)).toBe(true);
+
+    const quota = 4000 * 1024 * 1024;
+    const large = createWants([{ url: wanted, at: start - 5 * minutes }], { [wanted]: quota });
+    const full = createFillHarness([], {
+      at: start,
+      estimate: async () => ({ quota, usage: 0 }),
+      wants: large.deps,
+    });
+    await expect(full.fill()).resolves.toStrictEqual({ result: 'whole' });
+    expect(full.network.fetched).toStrictEqual([]);
   });
 });

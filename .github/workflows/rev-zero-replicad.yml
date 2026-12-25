@@ -76,17 +76,15 @@ jobs:
           for name in birdhouse bottle cycloidal-gear gridfinity-box hex-screwdriver table vase; do
             models+=("$GITHUB_WORKSPACE/libs/tau-examples/src/kernels/replicad/$name/main.ts")
           done
+          models+=("$PWD/content/examples/helical-gear/main.ts" "$PWD/content/examples/bench-vise/main.ts")
+          # A simulator that has just started keeps every processor busy for minutes, and builds then take ten times as long.
+          for _ in $(seq 40); do
+            [[ "$(sysctl -n vm.loadavg | awk '{print int($2)}')" -lt 4 ]] && break
+            sleep 15
+          done
           echo "$(sysctl -n hw.ncpu) processors, load $(sysctl -n vm.loadavg)"
           run="$PWD/core/target/${{ matrix.triple }}/release/examples/run"
           xcrun simctl spawn "$device" "$run" "${models[@]}"
           # An iPhone runs an app's scripts without compiling them.
           SIMCTL_CHILD_JSC_useJIT=0 xcrun simctl spawn "$device" "$run" "${models[@]}"
-          for name in helical-gear bench-vise; do
-            xcrun simctl spawn "$device" "$run" "$PWD/content/examples/$name/main.ts" &
-            for _ in $(seq 100); do pid="$(pgrep -f "examples/run .*$name" | tail -1)" && break; sleep 0.05; done
-            sample "$pid" 8 1 -file "$RUNNER_TEMP/$name.txt" > /dev/null 2>&1 || true
-            wait
-            echo "== $name"
-            sed -n '/Sort by top of stack/,/Binary Images/p' "$RUNNER_TEMP/$name.txt" | head -45
-          done
           xcrun simctl shutdown "$device"

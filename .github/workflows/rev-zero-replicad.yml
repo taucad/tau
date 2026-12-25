@@ -81,4 +81,12 @@ jobs:
           xcrun simctl spawn "$device" "$run" "${models[@]}"
           # An iPhone runs an app's scripts without compiling them.
           SIMCTL_CHILD_JSC_useJIT=0 xcrun simctl spawn "$device" "$run" "${models[@]}"
+          for name in helical-gear bench-vise; do
+            xcrun simctl spawn "$device" "$run" "$PWD/content/examples/$name/main.ts" &
+            for _ in $(seq 100); do pid="$(pgrep -f "examples/run .*$name" | tail -1)" && break; sleep 0.05; done
+            sample "$pid" 8 1 -file "$RUNNER_TEMP/$name.txt" > /dev/null 2>&1 || true
+            wait
+            echo "== $name"
+            sed -n '/Sort by top of stack/,/Binary Images/p' "$RUNNER_TEMP/$name.txt" | head -45
+          done
           xcrun simctl shutdown "$device"

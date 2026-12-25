@@ -32,6 +32,8 @@ enum Appearance: String, CaseIterable, Identifiable {
 @Observable
 final class AppModel {
     private(set) var projects: [Project] = []
+    /// How often each project's picture was written since the app started, so that its tile reads it again.
+    private(set) var pictures: [UUID: Int] = [:]
     private(set) var isLoaded = false
     private(set) var document: ModelDocument?
     var panel: Panel?
@@ -121,6 +123,7 @@ final class AppModel {
         guard let document else { return }
         let picture = document.scene.flatMap { renderer?.thumbnail(of: $0, size: 512) }
         await document.close(thumbnail: picture)
+        if picture != nil { pictures[document.id, default: 0] += 1 }
     }
 
     func delete(_ project: Project) async {

@@ -84,7 +84,7 @@ struct HomeScreen: View {
                 Button {
                     Task { do { try await app.open(project) } catch { app.problem = message(for: error) } }
                 } label: {
-                    ProjectTile(project: project, picture: app.store.thumbnail(of: project.id))
+                    ProjectTile(project: project, picture: app.store.thumbnail(of: project.id), version: app.pictures[project.id, default: 0])
                 }
                 .buttonStyle(.plain)
                 .contextMenu {
@@ -99,6 +99,8 @@ struct HomeScreen: View {
 private struct ProjectTile: View {
     let project: Project
     let picture: URL
+    /// Rises when the picture is written, which is after the list is already back on screen.
+    let version: Int
     @State private var image: UIImage?
 
     var body: some View {
@@ -123,7 +125,7 @@ private struct ProjectTile: View {
         .contentShape(.rect)
         .accessibilityElement(children: .combine)
         // Decoded at tile size: a grid of full pictures is how a project list runs out of memory.
-        .task(id: project.updatedAt) {
+        .task(id: version) {
             image = await UIImage(contentsOfFile: picture.path(percentEncoded: false))?.byPreparingThumbnail(ofSize: CGSize(width: 512, height: 512))
         }
     }

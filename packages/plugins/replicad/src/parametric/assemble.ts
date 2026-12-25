@@ -182,6 +182,19 @@ function* withPose(
 const lowered = (slot: ScalarSlot, reason: ScalarReason, detail: string): ScalarSlot =>
   slot.level === 'structural' ? slot : { ...slot, level: 'first-order', reason, detail };
 
+/** The levels where the lift does not answer for a test of evaluated geometry that the trace left to it. */
+const answered = (slots: readonly ScalarSlot[], held: ReadonlySet<string>): ScalarSlot[] =>
+  slots.map((slot) =>
+    held.has(slot.pointer) && slot.level !== 'exact' && slot.level !== 'structural'
+      ? {
+          ...slot,
+          level: 'structural',
+          reason: 'geometry-read',
+          detail: 'a value read from evaluated geometry reaches an operation or a test',
+        }
+      : slot,
+  );
+
 type Refusal = Readonly<{ reason: ScalarReason; detail: string }>;
 
 /**
@@ -326,7 +339,7 @@ export function* assembleParametricArtifact(input: AssembleInput): Steps<Assembl
         guards: stream.guards,
       });
       // The lift reads a posed shape at its base placement, so a pose parameter is unused there by construction.
-      const slots = artifact.slots.map((slot, index) => {
+      const slots = answered(artifact.slots, stream.held).map((slot, index) => {
         const own = trace.slots[index]!;
         return own.level === 'pose' && (slot.level !== 'structural' || slot.reason === 'unused-at-base') ? own : slot;
       });
@@ -348,14 +361,16 @@ export function* assembleParametricArtifact(input: AssembleInput): Steps<Assembl
   }
   const { reason, detail } = refusal ?? { reason: 'no-rule', detail: 'the lift gave no program' };
   if (pose) {
-    const slots = trace.slots.map((slot) => (slot.level === 'pose' ? slot : lowered(slot, reason, detail)));
+    const slots = answered(trace.slots, stream.held).map((slot) =>
+      slot.level === 'pose' ? slot : lowered(slot, reason, detail),
+    );
     const written = yield* writeTraced({ slots, ...(yield* withPose({ pose, slots, instances })) });
     if (written) {
       return written;
     }
   }
   const slots = limited(
-    trace.slots.map((slot) => lowered(slot, reason, detail)),
+    answered(trace.slots, stream.held).map((slot) => lowered(slot, reason, detail)),
     stream.limits,
     demoted,
   );

@@ -1751,9 +1751,9 @@ describe('the web app’s service worker on a built app (PL7)', () => {
     const decoderUrl = `${origin()}${decoder}`;
     const expected = createHash('sha384')
       .update(await readFile(join(clientRoot, decoder)))
-      .digest('base64');
+      .digest('hex');
     const glb = resolve(import.meta.dirname, '../../../packages/plugins/gltf/src/fixtures/cube-draco.glb');
-    /** The stored decoder's sha384, base64, or `undefined` when the precache does not hold it. */
+    /** The stored decoder's sha384, in hex, or `undefined` when the precache does not hold it. */
     const readStoredDigest = async (page: Page): Promise<string | undefined> =>
       page.evaluate(async (url) => {
         const stored = await caches.match(url);
@@ -1761,7 +1761,7 @@ describe('the web app’s service worker on a built app (PL7)', () => {
           return undefined;
         }
         const digest = new Uint8Array(await crypto.subtle.digest('SHA-384', await stored.arrayBuffer()));
-        return btoa(String.fromCodePoint(...digest));
+        return [...digest].map((byte) => byte.toString(16).padStart(2, '0')).join('');
       }, decoderUrl);
     /** Open the GLB in Convert; resolves with whether the model opened (its Start over action) or the page said why not. */
     const openGlb = async (page: Page): Promise<'opened' | string> => {
@@ -1775,10 +1775,17 @@ describe('the web app’s service worker on a built app (PL7)', () => {
       return (await opened.count()) > 0 ? 'opened' : ((await failed.first().textContent()) ?? 'failed');
     };
     const fresh = await freshContext();
+    /** The page's answers for the decoder, and the worker's own downloads of it (the fill's, then the repair's). */
     const answers: Array<{ fromServiceWorker: boolean; status: number }> = [];
+    const workerDownloads: number[] = [];
     fresh.on('response', (response) => {
-      if (response.url() === decoderUrl) {
+      if (response.url() !== decoderUrl) {
+        return;
+      }
+      if (response.request().serviceWorker() === null) {
         answers.push({ fromServiceWorker: response.fromServiceWorker(), status: response.status() });
+      } else {
+        workerDownloads.push(response.status());
       }
     });
     try {
@@ -1804,6 +1811,8 @@ describe('the web app’s service worker on a built app (PL7)', () => {
       const session = await fresh.newCDPSession(online);
       await session.send('Network.clearBrowserCache');
       await session.detach();
+      answers.length = 0;
+      workerDownloads.length = 0;
 
       expect(await openGlb(online)).toBe('opened');
       expect(answers[0], 'the worker answered the first request, with the wrong bytes').toStrictEqual({
@@ -1812,13 +1821,16 @@ describe('the web app’s service worker on a built app (PL7)', () => {
       });
       expect(answers.at(-1), 'the retry was the network’s').toStrictEqual({ fromServiceWorker: false, status: 200 });
       await expect.poll(async () => readStoredDigest(online), { timeout: 60_000 }).toBe(expected);
+      expect(workerDownloads, 'the worker downloaded the decoder once, to replace its copy').toStrictEqual([200]);
       await online.close();
 
       answers.length = 0;
+      workerDownloads.length = 0;
       await fresh.setOffline(true);
       const page = await fresh.newPage();
       expect(await openGlb(page)).toBe('opened');
       expect(answers).toStrictEqual([{ fromServiceWorker: true, status: 200 }]);
+      expect(workerDownloads).toStrictEqual([]);
       await page.close();
     } finally {
       await fresh.setOffline(false).catch(() => undefined);

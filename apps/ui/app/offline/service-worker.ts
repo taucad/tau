@@ -27,6 +27,7 @@
  * | Any other GET navigation (marketing at `/` included), or one whose class is not wholly stored (the next class that claims it answers) | The browser's own navigation; Tau's offline notice only when it fails with a network error (`offline-only`) |
  * | The same, while the notice is not wholly stored | The browser's own navigation: the navigation preload response |
  * | A safe-mode navigation (`?safe=1`) | None: the browser handles it (FP5), so, once the notice is wholly held, it is the one offline navigation that shows the browser's error page |
+ * | Online, a same-origin `.wasm` asked for past every cache (`reload` or `no-store`: the wasm loader's retry, OW11) | None: the browser handles it. A copy the precache or the pack store holds is checked against the request's integrity and replaced if it fails (`service-worker-repair.ts`); a listed pack file not stored is still copied on first use |
  * | A file the worker holds (the precache, the file service's workers included, or cached on first use) | The cache |
  * | With `kernelPacksOnWeb`: a URL a kernel asset index copy or first-use entry lists, its blob stored (KA5) | The pack store, by digest (`kernel-pack-route.ts`) |
  * | The same, its blob not stored | None: the browser handles it, and the file is then copied from the HTTP cache into the pack store, verified |
@@ -63,6 +64,7 @@ import {
   heldNotice,
   navigationNetworkTimeout,
   readBuildFloorMessage,
+  wasmStepAside,
 } from '#offline/service-worker-routing.js';
 import {
   activateVersion,
@@ -125,6 +127,7 @@ import {
 import { saveDataBlocksFill } from '#offline/offline-request.js';
 import { createStoreCheck } from '#offline/service-worker-rebuild.js';
 import { createCachingStop } from '#offline/service-worker-stop.js';
+import { createRepair, parseRepairRecord, repairRecordPath } from '#offline/service-worker-repair.js';
 import {
   collectKernelPacks,
   firstUseRouteFor,
@@ -1288,6 +1291,88 @@ const keepKernelOnFirstUse = (event: FetchEventLike, route: KernelRoute): void =
   event.waitUntil(copy());
 };
 
+/**
+ * Integrity self-repair (OW11, I5): a stored wasm that fails the integrity a page's request carries is replaced from the
+ * network, bounded and gated (`service-worker-repair.ts`).
+ */
+const repairRecordKey = new URL(repairRecordPath, scope.location.origin).href;
+const mayRepair = (): boolean => isInState('activated') && !storageCleared && !caching.isStopped();
+const repair = createRepair({
+  origin: scope.location.origin,
+  precacheName,
+  caches: scope.caches,
+  locks: scope.navigator.locks,
+  mayStart: mayRepair,
+  mayWrite: mayRepair,
+  gate: async (write) => caching.write(write),
+  openPrecacheWriter: async () => {
+    if (storageCleared || caching.isStopped()) {
+      return undefined;
+    }
+    const cache = await openExisting(precacheName);
+    return cache === undefined ? undefined : gatedWriter(precacheName, cache, 'activated');
+  },
+  fetchFile: async (input, init) => scope.fetch(input, init),
+  readRecord: async () => {
+    const versions = await openExisting(versionStateCacheName);
+    const stored = versions === undefined ? undefined : await settle(versions.match(repairRecordKey));
+    return parseRepairRecord(stored === undefined ? undefined : await settle(stored.json() as Promise<unknown>));
+  },
+  writeRecord: async (record) => {
+    const versions = await openExisting(versionStateCacheName);
+    if (versions === undefined) {
+      return 'stopped';
+    }
+    // Not through a writer that stops this worker on its first refusal: a refused record is not a deleted cache.
+    const written = { done: false };
+    await caching.write(async () => {
+      if (!mayRepair() || !(await scope.caches.has(versionStateCacheName))) {
+        return;
+      }
+      await versions.put(repairRecordKey, Response.json(record));
+      written.done = true;
+    });
+    return written.done ? 'stored' : 'stopped';
+  },
+  report: reportOffline,
+  clock: fillClock,
+  stop: batchStop.signal,
+});
+
+/**
+ * Online, a `.wasm` asked for past every cache (the wasm loader's retry) gets no answer, so the network's copy loads; the
+ * copy the worker would have answered with is checked against the request's integrity and replaced if it fails (OW11,
+ * `wasmStepAside`). A listed pack file the worker does not hold is still copied on first use.
+ *
+ * @returns Whether the worker stepped aside.
+ */
+const stepAsideForRepair = (event: FetchEventLike, location: ReturnType<typeof locateStored>): boolean => {
+  const { request } = event;
+  const route = kernelPacksOnWeb ? kernelRouteFor(kernelRoutes, request) : undefined;
+  const firstUse = kernelPacksOnWeb ? firstUseRouteFor(kernelRoutes, request) : undefined;
+  const step = wasmStepAside({
+    request,
+    origin: scope.location.origin,
+    online: scope.navigator.onLine,
+    stored: location === undefined ? undefined : location.cacheName === precacheName ? 'precache' : 'assets',
+    kernelRoute: route !== undefined,
+    firstUseRoute: firstUse !== undefined,
+  });
+  if (step === undefined) {
+    return false;
+  }
+  const { integrity } = request;
+  if (step.check === 'precache' && location !== undefined) {
+    event.waitUntil(repair.check({ url: request.url, integrity, copy: { kind: 'precache', key: location.key } }));
+  } else if (step.check === 'blob' && route !== undefined) {
+    event.waitUntil(repair.check({ url: request.url, integrity, copy: { kind: 'blob', route } }));
+  }
+  if (step.firstUse && firstUse !== undefined && !filling.has(request.url) && !caching.isStopped() && !storageCleared) {
+    keepKernelOnFirstUse(event, firstUse);
+  }
+  return true;
+};
+
 scope.addEventListener('fetch', (event) => {
   const { request } = event;
   if (request.method !== 'GET') {
@@ -1319,6 +1404,9 @@ scope.addEventListener('fetch', (event) => {
     return;
   }
   const location = locateStored(request.url);
+  if (stepAsideForRepair(event, location)) {
+    return;
+  }
   if (location !== undefined) {
     event.respondWith(answerFromCache(event, location.cacheName, location.key));
     return;

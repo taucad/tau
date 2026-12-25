@@ -15,9 +15,10 @@ const url = `${origin}/assets/draco_decoder_gltf-Dy0AidmB.wasm`;
 const precacheName = 'tau-precache-v3-test';
 const right = Uint8Array.from([0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00]);
 const wrong = Uint8Array.from([0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x01]);
-const integrityOf = (bytes: Uint8Array): string => `sha384-${createHash('sha384').update(bytes).digest('base64')}`;
+const integrityOf = (bytes: Uint8Array<ArrayBuffer>): string =>
+  `sha384-${createHash('sha384').update(bytes).digest('base64')}`;
 const integrity = integrityOf(right);
-const wasmResponse = (bytes: Uint8Array, init: ResponseInit = {}): Response =>
+const wasmResponse = (bytes: Uint8Array<ArrayBuffer>, init: ResponseInit = {}): Response =>
   new Response(Uint8Array.from(bytes), {
     status: 200,
     headers: { 'content-type': 'application/wasm' },
@@ -27,13 +28,13 @@ const wasmResponse = (bytes: Uint8Array, init: ResponseInit = {}): Response =>
 /** Cache Storage in memory, as far as the module reads and writes it: the bytes of each entry, by cache and key. */
 const createCaches = (): {
   caches: RepairDeps['caches'];
-  entries: Map<string, Map<string, Uint8Array>>;
+  entries: Map<string, Map<string, Uint8Array<ArrayBuffer>>>;
   opened: string[];
 } => {
-  const entries = new Map<string, Map<string, Uint8Array>>();
+  const entries = new Map<string, Map<string, Uint8Array<ArrayBuffer>>>();
   const opened: string[] = [];
   const cacheFor = (name: string): Cache => {
-    const store = entries.get(name) ?? new Map<string, Uint8Array>();
+    const store = entries.get(name) ?? new Map<string, Uint8Array<ArrayBuffer>>();
     entries.set(name, store);
     return {
       put: async (key: string, response: Response) => {
@@ -55,7 +56,7 @@ const createCaches = (): {
         return cacheFor(name);
       },
       match: async (key, options) => {
-        const bytes = entries.get(options?.cacheName ?? '')?.get(String(key));
+        const bytes = entries.get(options?.cacheName ?? '')?.get(key instanceof Request ? key.url : key.toString());
         return bytes === undefined ? undefined : wasmResponse(bytes);
       },
     },
@@ -80,7 +81,7 @@ const createClock = (): { clock: RepairDeps['clock']; advance: (ms: number) => v
     },
     advance: (ms) => {
       time.now += ms;
-      for (const timer of [...timers]) {
+      for (const timer of timers) {
         if (timer.at <= time.now) {
           timers.delete(timer);
           timer.run();
@@ -93,7 +94,7 @@ const createClock = (): { clock: RepairDeps['clock']; advance: (ms: number) => v
 type Harness = Readonly<{
   repair: ReturnType<typeof createRepair>;
   deps: RepairDeps;
-  entries: Map<string, Map<string, Uint8Array>>;
+  entries: Map<string, Map<string, Uint8Array<ArrayBuffer>>>;
   opened: string[];
   record: { current: RepairRecord };
   fetchFile: ReturnType<typeof vi.fn>;
@@ -106,13 +107,17 @@ type Harness = Readonly<{
 }>;
 
 const setUp = (
-  options: Readonly<{ stored?: Uint8Array; fetchFile?: (input: string, init: RequestInit) => Promise<Response> }> = {},
+  options: Readonly<{
+    stored?: Uint8Array<ArrayBuffer>;
+    fetchFile?: (input: string, init: RequestInit) => Promise<Response>;
+  }> = {},
 ): Harness => {
   const { caches, entries, opened } = createCaches();
   const stored = options.stored ?? wrong;
   entries.set(precacheName, new Map([[url, Uint8Array.from(stored)]]));
   const { clock, advance, time } = createClock();
-  const record = { current: { repairs: [] } as RepairRecord };
+  const empty: RepairRecord = { repairs: [] };
+  const record = { current: empty };
   const state = { mayWrite: true, mayStart: true };
   const stop = new AbortController();
   const fetchFile = vi.fn(options.fetchFile ?? (async () => wasmResponse(right)));
@@ -163,7 +168,8 @@ const setUp = (
 };
 
 const precacheCopy = { kind: 'precache', key: url } as const;
-const storedBytes = (harness: Harness): Uint8Array | undefined => harness.entries.get(precacheName)?.get(url);
+const storedBytes = (harness: Harness): Uint8Array<ArrayBuffer> | undefined =>
+  harness.entries.get(precacheName)?.get(url);
 
 describe('the integrity check', () => {
   it('should pass bytes whose digest a token names and fail any other', async () => {

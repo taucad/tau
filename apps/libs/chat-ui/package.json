@@ -125,7 +125,6 @@
     "@taucad/filesystem": "workspace:*",
     "@taucad/fs-client": "workspace:*",
     "@taucad/revisions": "workspace:*",
-    "@taucad/runtime": "workspace:*",
     "@taucad/types": "workspace:*",
     "@taucad/ui": "workspace:*",
     "@taucad/ui-core": "workspace:*",
@@ -152,6 +151,7 @@
   "devDependencies": {
     "@taucad/ids": "workspace:*",
     "@taucad/project-core": "workspace:*",
+    "@taucad/runtime": "workspace:*",
     "@taucad/viewer": "workspace:*",
     "@taucad/xstate-testing": "workspace:*",
     "@testing-library/dom": "catalog:",

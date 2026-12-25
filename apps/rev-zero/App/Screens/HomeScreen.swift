@@ -52,7 +52,8 @@ struct HomeScreen: View {
 
     private var welcome: some View {
         VStack(alignment: .leading, spacing: Theme.gap) {
-            Image("Mark").resizable().scaledToFit().frame(height: 76)
+            // At its own size, where every pixel of the mark is two points.
+            Image("Mark")
                 .accessibilityHidden(true) // The title above already says Rev0.
                 .padding(.bottom, Theme.gap)
             Text("Describe a thing. Get a model you can turn, resize and print.")

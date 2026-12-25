@@ -28,6 +28,10 @@ targets:
     platform: iOS
     sources:
       - path: App
+      # An Icon Composer document. Xcode uses it in place of AppIcon in the asset catalog, which older tools still read.
+      - path: Icon/AppIcon.icon
+        type: file
+        buildPhase: resources
       - path: content/pack.json
         buildPhase: resources
       - path: content/examples

@@ -15,9 +15,10 @@ struct HomeScreen: View {
                 if isWelcome { welcome } else { grid }
             }
             .background(Theme.canvas)
-            // On the welcome the mark is the name, so the bar does not say it a second time.
+            // On the welcome the mark is the name, so the bar does not say it a second time. The title is small on
+            // both, because a bar that goes from small to large after the first project stays small until pulled.
             .navigationTitle(isWelcome ? "" : "Rev0")
-            .toolbarTitleDisplayMode(isWelcome ? .inline : .large)
+            .toolbarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button("Examples", systemImage: "books.vertical") { app.showsExamples = true }

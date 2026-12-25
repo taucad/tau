@@ -6,7 +6,7 @@ import {
   workbenchViewSchema,
   workbenchEntriesSchema,
 } from '@taucad/workbench';
-import type { WorkbenchTab, WorkbenchNode, WorkbenchView, WorkbenchEntries } from '@taucad/workbench';
+import type { WorkbenchTab, WorkbenchNode, WorkbenchView, WorkbenchViewId, WorkbenchEntries } from '@taucad/workbench';
 import { sha256String } from '@taucad/utils/hash';
 import type {
   ArrangeWorkbenchInput,
@@ -22,7 +22,7 @@ type Failure = { success: false; errorCode: ArrangeWorkbenchErrorCode; message: 
 type Result = RpcResult<'arrange_workbench'>;
 type Group = { kind: 'group'; size?: number; tabs: WorkbenchTab[]; active?: number };
 type Node = Group | { kind: 'split'; size?: number; direction: 'row' | 'column'; children: Node[] };
-type Write = { path: string; text?: string; previous?: string; viewId?: string };
+type Write = { path: string; text?: string; previous?: string; viewId?: WorkbenchViewId };
 type ViewInput = NonNullable<ArrangeWorkbenchInput['views']>[number];
 
 /* The inheritable leaves a view patch names, with the values written: these are set in that view (V8). */
@@ -147,7 +147,7 @@ const decode = <T>(
 };
 const newer = (name: string): Failure =>
   failure('INVALID_RECORD', `The ${name} record was written by a newer Tau. Update Tau to use it.`);
-const namedViewIds = (input: ArrangeWorkbenchInput): Set<string> =>
+const namedViewIds = (input: ArrangeWorkbenchInput): Set<WorkbenchViewId> =>
   new Set([
     ...(input.views ?? []).map((view) => view.id),
     ...(input.open ?? []).filter((tab) => tab.kind === 'view').map((tab) => tab.view),
@@ -239,8 +239,8 @@ export async function handleArrangeWorkbench(
           }
         }
       }
-      const viewTexts = new Map<string, string | undefined>();
-      const viewRecords = new Map<string, WorkbenchView | undefined>();
+      const viewTexts = new Map<WorkbenchViewId, string | undefined>();
+      const viewRecords = new Map<WorkbenchViewId, WorkbenchView | undefined>();
       for (const id of viewIds) {
         const path = workbenchPaths.view(id);
         const text = await readOptional(fileSystem, path);
@@ -254,9 +254,9 @@ export async function handleArrangeWorkbench(
         viewTexts.set(id, text);
         viewRecords.set(id, record);
       }
-      const inputViews = new Set<string>();
-      const viewWrites = new Map<string, string>();
-      const viewFieldsSet = new Map<string, ViewFieldsSet>();
+      const inputViews = new Set<WorkbenchViewId>();
+      const viewWrites = new Map<WorkbenchViewId, string>();
+      const viewFieldsSet = new Map<WorkbenchViewId, ViewFieldsSet>();
       for (const [index, patch] of (input.views ?? []).entries()) {
         if (inputViews.has(patch.id)) {
           return failure('VALIDATION_ERROR', `views[${index}].id: duplicate view id ${patch.id}. Nothing was written.`);

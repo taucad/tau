@@ -9,7 +9,8 @@
 import type { WorkspaceId } from '@taucad/project-core/workspace-id';
 import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import type { LibraryDiscoveryResult } from '#types/library-discovery.types.js';
-import { generateOperationId } from '#types/pending-project-operation.types.js';
+import { generateOperationId } from '@taucad/project-core/operation-id';
+import type { OperationId } from '@taucad/project-core/operation-id';
 import { selectWorkspaceConnectionState } from '@taucad/files-ui/machines/workspace-connection.machine';
 import type {
   PreparedWorkspaceCatalog,
@@ -33,7 +34,7 @@ import type {
 import type { ScopedStorageClient } from '@taucad/fs-client/file-system-client';
 import { parseWorkspaceMarker, workspaceMarkerPath } from '@taucad/types';
 import { deriveWorkspaceBindingRepairs } from '#runtime/project-library-storage.js';
-import type { OperationId, PendingProjectOperation } from '#types/pending-project-operation.types.js';
+import type { PendingProjectOperation } from '#types/pending-project-operation.types.js';
 import type { ProjectLibraryFileManager } from '#types/project-library-io.types.js';
 import type { WorkspaceTelemetry } from '@taucad/files-ui/utils/workspace-telemetry.utils';
 import type { Actor, SnapshotFrom } from 'xstate';

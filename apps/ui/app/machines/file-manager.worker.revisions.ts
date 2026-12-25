@@ -18,6 +18,7 @@
 import { generatePlacementRequestId } from '@taucad/agent-host/wire';
 import { chatIdSchema } from '@taucad/project-core/chat-id';
 import { checkoutIdSchema } from '@taucad/project-core/checkout-id';
+import type { HostDeviceId } from '@taucad/project-core/host-device-id';
 import type { CheckoutId } from '@taucad/project-core/checkout-id';
 import type { ChatId } from '@taucad/project-core/chat-id';
 import { Topic } from '@taucad/events';
@@ -76,6 +77,7 @@ import { tauPathPolicy } from '@taucad/filesystem/path-registry';
 import {
   cleanLargeObjects,
   readGithubRepositoryId,
+  generateRevisionRequestId,
   revisionBranchNameSchema,
   guardCloudHold,
   hasCloudHold,
@@ -823,7 +825,7 @@ export const createWorkerProjectRevisions = (given: WorkerProjectRevisionsOption
   };
   /* The page's own answer, read per use: a chat ref written under the wrong
    * device id would overwrite another device's log segment (W17). */
-  let device: string | undefined;
+  let device: HostDeviceId | undefined;
   /** Monotonic per checkout, one increment per content-change event (A38, F9). */
   const generations = new Map<string, number>();
   /* The live placement session, if the agent host opened one (TS-S5). */
@@ -1718,7 +1720,7 @@ export const createWorkerProjectRevisions = (given: WorkerProjectRevisionsOption
       throw Object.assign(new Error('This project has no branch verbs running.'), { code: 'REVISIONS_UNAVAILABLE' });
     }
     const created = Promise.withResolvers<BranchCreated>();
-    const requestId = randomUuid();
+    const requestId = generateRevisionRequestId();
     const subscriptions = [
       branchChild.on('toast.branch', (toast) => {
         if (toast.requestId !== requestId) {
@@ -2028,7 +2030,7 @@ export const createWorkerProjectRevisions = (given: WorkerProjectRevisionsOption
             type: 'publish',
             event: {
               type: 'publish',
-              requestId: randomUuid(),
+              requestId: generateRevisionRequestId(),
               ...(command.tag === undefined ? {} : { tag: command.tag }),
               ...(named === undefined ? {} : { revisionId: named }),
             },
@@ -2079,7 +2081,7 @@ export const createWorkerProjectRevisions = (given: WorkerProjectRevisionsOption
             type: 'branch',
             event: {
               type: 'discard',
-              requestId: randomUuid(),
+              requestId: generateRevisionRequestId(),
               branch,
               ...(checkoutId === undefined ? {} : { checkoutId }),
             },
@@ -2092,7 +2094,7 @@ export const createWorkerProjectRevisions = (given: WorkerProjectRevisionsOption
             refuseCommand('merge', command.branch, 'BRANCH_NAME_INVALID');
             return;
           }
-          actor.send({ type: 'branch', event: { type: 'merge', requestId: randomUuid(), branch } });
+          actor.send({ type: 'branch', event: { type: 'merge', requestId: generateRevisionRequestId(), branch } });
           return;
         }
         case 'renameBranch': {
@@ -2103,7 +2105,7 @@ export const createWorkerProjectRevisions = (given: WorkerProjectRevisionsOption
           }
           actor.send({
             type: 'branch',
-            event: { type: 'rename', requestId: randomUuid(), branch, name: command.name },
+            event: { type: 'rename', requestId: generateRevisionRequestId(), branch, name: command.name },
           });
           return;
         }
@@ -2122,7 +2124,7 @@ export const createWorkerProjectRevisions = (given: WorkerProjectRevisionsOption
             refuseCommand('switch', command.branch, 'BRANCH_NAME_INVALID');
             return;
           }
-          actor.send({ type: 'switch', requestId: randomUuid(), branch });
+          actor.send({ type: 'switch', requestId: generateRevisionRequestId(), branch });
           return;
         }
         case 'undo':

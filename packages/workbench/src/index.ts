@@ -1,3 +1,5 @@
+export { generateWorkbenchViewId, workbenchLayoutIdSchema, workbenchViewIdSchema } from '#workbench-ids.js';
+export type { WorkbenchLayoutId, WorkbenchViewId } from '#workbench-ids.js';
 export { workbenchPaths, workbenchRecords } from '#records.js';
 export type { WorkbenchRecordCodec, WorkbenchRecordRead, WorkbenchRecordRefusal } from '#records.js';
 export {
@@ -25,7 +27,6 @@ export {
   viewTabSchema,
   workbenchDeviceSchema,
   workbenchEntriesSchema,
-  workbenchIdSchema,
   workbenchLaneNodeSchema,
   workbenchLanesSchema,
   workbenchLaneTabSchema,

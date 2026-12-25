@@ -61,9 +61,8 @@ import { useSearchParameter } from '#hooks/use-search-parameter.js';
 import { flagParameter } from '@taucad/ui-core/utils/search-parameter.codecs';
 import { desktopBridge } from '@taucad/files-ui/filesystem/desktop-bridge';
 import { largeObjectThresholdBytes, RevisionPortError } from '@taucad/revisions';
-import { idPrefix } from '@taucad/types/constants';
-import { generatePrefixedId } from '@taucad/utils/id';
-import { generateOperationId } from '@taucad/project-library/types/pending-project-operation.types';
+import { generateProjectId } from '@taucad/project-core/project-id';
+import { generateOperationId } from '@taucad/project-core/operation-id';
 import { workbenchPaths } from '@taucad/workbench';
 import { GithubRepositoryPicker, useGithubConnectionAvailable } from '#components/github/github-repository-picker.js';
 import type { GithubRepositorySelection } from '#components/github/github-repository-picker.js';
@@ -904,7 +903,7 @@ export default function ImportRoute(): React.JSX.Element {
           await navigate(projectUrl(existing.slugs));
           return;
         }
-        const projectId = generatePrefixedId(idPrefix.project);
+        const projectId = generateProjectId();
         const projectData = linkedProjectData({
           selection: linkedSelection,
           mainFile: linkedMainFile,

@@ -286,3 +286,19 @@ export type {
   RuntimeTransport,
   WorkerOperationFacts,
 } from '#types/runtime-observation.types.js';
+export {
+  runtimeDocumentIdSchema,
+  runtimeEvaluationIdSchema,
+  runtimeOperationIdSchema,
+  runtimeRequestIdSchema,
+  runtimeSessionIdSchema,
+  runtimeSubscriptionIdSchema,
+} from '#types/runtime-ids.js';
+export type {
+  RuntimeDocumentId,
+  RuntimeEvaluationId,
+  RuntimeOperationId,
+  RuntimeRequestId,
+  RuntimeSessionId,
+  RuntimeSubscriptionId,
+} from '#types/runtime-ids.js';

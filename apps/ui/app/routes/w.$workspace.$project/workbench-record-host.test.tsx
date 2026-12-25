@@ -37,7 +37,7 @@ import { StrictMode } from 'react';
 import { createActor } from 'xstate';
 import type { ActorRefFrom } from 'xstate';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { workbenchRecords, workbenchPaths } from '@taucad/workbench';
+import { workbenchRecords, workbenchPaths, workbenchViewIdSchema } from '@taucad/workbench';
 import type { WorkbenchLaneNode, WorkbenchLayout, WorkbenchView } from '@taucad/workbench';
 import type { PreviousWorkbenchLayout } from '@taucad/ui-core/types/editor.types';
 import type { CheckedFileWriteResult } from '@taucad/types';
@@ -80,7 +80,7 @@ const encoder = new TextEncoder();
 const first = (): WorkbenchLayout => ({
   version: 1,
   lanes: { chat: true, workbench: true },
-  viewer: { kind: 'group', tabs: [{ kind: 'view', view: 'v-abcd1234' }] },
+  viewer: { kind: 'group', tabs: [{ kind: 'view', view: workbenchViewIdSchema.parse('v-abcd1234') }] },
   workbench: { kind: 'group', tabs: [{ kind: 'pane', pane: 'parameters' }] },
 });
 const second = (): WorkbenchLayout => ({

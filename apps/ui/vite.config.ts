@@ -16,6 +16,8 @@ import { visualizer } from 'rollup-plugin-visualizer';
 import { testReporters, testRetry } from '@taucad/vitest-ci';
 import { defaultClientConditions, defaultServerConditions, defineConfig } from 'vite';
 import type { EnvironmentOptions, Plugin, UserConfig } from 'vite';
+import { isKindModuleName } from '@taucad/oxlint/id-kind-module';
+import { idKinds } from '@taucad/oxlint/id-kinds';
 import { tauRuntime } from '@taucad/runtime/vite';
 import { base64Loader } from '@taucad/vite/base64-loader';
 import { moduleIdManifest } from '@taucad/vite/module-id-manifest';
@@ -229,11 +231,9 @@ const uiTableModulePattern = /[\\/]packages[\\/]ui[\\/]src[\\/]components[\\/]ta
 const imageViewerModulePattern =
   /[\\/](?:apps[\\/]ui[\\/]app[\\/]components[\\/]ui[\\/]image-carousel-dialog\.tsx|packages[\\/]ui[\\/]src[\\/]components[\\/]carousel\.tsx|apps[\\/]libs[\\/]ui-kit[\\/]src[\\/]components[\\/]viewer-layer\.tsx|node_modules[\\/](?:.+[\\/])?embla-carousel[^\\/]*[\\/].+)$/u;
 
-/**
- * The GitHub connection id kind (`@taucad/types/github-connection-id`), pinned to the image viewer's chunk beside
- * `@taucad/ids`, which that group already takes (gate G1).
- */
-export const githubConnectionIdModulePattern = /[\\/]libs[\\/]types[\\/]src[\\/]github-connection-id\.ts$/u;
+/** The roots of the code that reads a chat's log and folds it into messages, pinned to one client chunk (gate G1). */
+export const chatLogModulePattern =
+  /[\\/](?:packages[\\/]agent-host[\\/]src[\\/](?:launchers[\\/]chat-store|log[\\/]event-log-appender)|apps[\\/]ui[\\/]app[\\/]machines[\\/]chat-projection\.logic)\.ts$/u;
 
 /**
  * The link preview tags (`@taucad/share-card`, `app/lib/site-origin.ts`), pinned to the `cloud-core` chunk that every
@@ -247,6 +247,23 @@ const normalizeProvenancePath = (moduleId: string): string => {
   const workspaceRoot = `${path.resolve(__dirname, '../..').replaceAll('\\', '/')}/`;
   return normalized.startsWith(workspaceRoot) ? normalized.slice(workspaceRoot.length) : normalized;
 };
+
+/** The modules that declare id kinds and nothing else, as the kind index lists them. */
+const idKindModules = new Set(
+  Object.values(idKinds)
+    .map(({ file }) => file)
+    .filter((file) => isKindModuleName(file)),
+);
+
+/**
+ * Whether a module declares id kinds and nothing else, so it is pinned to the image viewer's chunk beside `@taucad/ids`,
+ * which that group already takes (gate G1).
+ *
+ * @param modulePath - The absolute path the bundler names the module by, with or without a query.
+ * @returns `true` for a kind module of the workspace.
+ */
+export const isIdKindModule = (modulePath: string): boolean =>
+  idKindModules.has(normalizeProvenancePath(modulePath.split('?', 1)[0] ?? modulePath));
 
 /** Shared with `desktop/vite.config.ts`, which reuses the web plugin list. */
 export const createUiSourceAliasPlugin = (options: UiSourceAliasPluginOptions = {}): Plugin => {
@@ -816,17 +833,26 @@ export default defineConfig(({ command, mode }) => {
                    * route measured 309 requests and Home 230.
                    */
                   /*
-                   * The GitHub connection id kind rides in the same chunk. The project route's GitHub binding store and
-                   * the GitHub client both read it, and the client is also on the connection completion page
-                   * (`github.complete`), so left to automatic chunking the kind matched no other chunk's set of entries
-                   * and became a 0.5 KB chunk of its own (project route 317 requests, Home 239). Every page that reads
-                   * it loads this chunk already; pinned, the project route measured 316 requests and Home 238.
+                   * Every id kind rides in the same chunk (TypeScript policy § 14). A kind module is a few hundred bytes
+                   * that many chunks import, so left to automatic chunking one whose importers matched no other chunk's
+                   * became a chunk of its own: the GitHub connection id's did, one more request on the project route and
+                   * on Home. `@taucad/ids` is already here, so a page that reads any kind loads this chunk anyway. Pinned
+                   * all together they cost no request against the one pinned by hand, and about 0.2 KB brotli less
+                   * (2026-12-22), and a new kind can no longer add one.
                    */
                   {
                     name: 'image-viewer',
-                    test: (id: string): boolean =>
-                      imageViewerModulePattern.test(id) || githubConnectionIdModulePattern.test(id),
+                    test: (id: string): boolean => imageViewerModulePattern.test(id) || isIdKindModule(id),
                   },
+                  /*
+                   * Gate G1: the code that reads a chat's log and folds it into messages, in one named chunk with the
+                   * dependencies the group takes (the chat schemas and the agent host's log and wire modules). The app's
+                   * client entry loads all of it on every page. Automatic chunking kept it in one chunk or cut it in
+                   * four depending on small changes elsewhere: the id kinds made it four, and Home measured 244 requests
+                   * and the project route 319. Pinned, they measured 231 and 306, and about 13 and 15 KB brotli less
+                   * (2026-12-22).
+                   */
+                  { name: 'chat-log', test: chatLogModulePattern },
                 ],
               },
             },

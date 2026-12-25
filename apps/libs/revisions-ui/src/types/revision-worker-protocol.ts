@@ -5,6 +5,7 @@
  */
 
 import type { ChatId } from '@taucad/project-core/chat-id';
+import type { HostDeviceId } from '@taucad/project-core/host-device-id';
 import type { ProjectId } from '@taucad/project-core/project-id';
 import type { CheckoutId } from '@taucad/project-core/checkout-id';
 import type { RevisionId } from '@taucad/project-core/revision-id';
@@ -199,7 +200,7 @@ export type WorkerRevisionCommand =
    * counts as this host's own for a segment written before record devices
    * existed (`apps/libs/ui-core/src/lib/device-id.ts` is the one source).
    */
-  | Readonly<{ command: 'setDeviceId'; deviceId: string }>
+  | Readonly<{ command: 'setDeviceId'; deviceId: HostDeviceId }>
   /*
    * The `pagehide` last word (A32, S41).
    *

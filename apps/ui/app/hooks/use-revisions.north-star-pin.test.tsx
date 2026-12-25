@@ -52,7 +52,6 @@ const chat = (id: string): Chat =>
 const row = (turnId: string, revision: string, parentOrdinal: number): RevisionRow => ({
   revisionNumber: parentOrdinal,
   revisionId: revisionId(revision),
-  changeId: `change-${turnId}`,
   who: {
     kind: 'recorded',
     identity: { kind: 'agent', id: 'agent', runId: testRunId('run-1'), onBehalfOf: { kind: 'user', id: 'usr_other' } },

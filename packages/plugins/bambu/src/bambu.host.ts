@@ -30,6 +30,7 @@ import {
 } from '#bambu.protocol.js';
 import { openBambuSession } from '#bambu.session.js';
 import type { BambuSubmission } from '#bambu.session.js';
+import { machineCandidateIdSchema } from '@taucad/runtime/machine';
 
 /** The admitted binding; where the printer is lives in the discovery endpoint, not here. @internal */
 export type BambuBinding = Readonly<{
@@ -97,7 +98,7 @@ export async function* discoverBambuMachines(
     yield Object.freeze({
       type: 'found',
       candidate: Object.freeze({
-        id: `${bambuModels[model].providerId}:${input.configuration.serial ?? address}`,
+        id: machineCandidateIdSchema.parse(`${bambuModels[model].providerId}:${input.configuration.serial ?? address}`),
         // What was entered and what it claims to be; the person names the machine at bind. A 253-character hostname
         // would overrun the 256-character candidate name, so it is cut (the address is ASCII).
         name: `${model} at ${address}`.slice(0, 256),

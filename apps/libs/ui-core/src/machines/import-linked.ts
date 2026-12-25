@@ -25,6 +25,7 @@
  * @module
  */
 
+import type { OperationId } from '@taucad/project-core/operation-id';
 import { planImport, stageImport, stagedControlDirectory } from '@taucad/filesystem/importer';
 import type {
   ImportDecoder,
@@ -189,7 +190,7 @@ const emptyPlan = (pin: ImportSourcePin): ImportPlan => ({
 export const stageLinkedImport = async (
   input: Readonly<{
     port: ImportStagingPort;
-    operationId: string;
+    operationId: OperationId;
     request: LinkedImportRequest;
     target: string;
     decode: ImportDecoder;

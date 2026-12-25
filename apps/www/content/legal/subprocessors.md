@@ -42,7 +42,7 @@ When you use an AI feature, your prompt and the design context the agent needs g
 | Grafana Labs | Server logs and metrics | API logs and performance metrics | United States |
 | Langfuse (Langfuse GmbH, part of ClickHouse, Inc.) | Stores agent task recordings (Privacy Policy section 2) | Task summaries and ratings and, when your setting allows it, prompts, designs, tool calls and replies, under a pseudonymous account id | United States (Oregon) |
 
-Sign-in through GitHub or Google, and GitHub repositories you connect, are services you choose to use under their own terms; they are not sub-processors.
+Sign-in through Apple, GitHub or Google, and GitHub repositories you connect, are services you choose to use under their own terms; they are not sub-processors.
 
 ## Changes
 

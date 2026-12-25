@@ -1510,7 +1510,6 @@ describe('projectTurnFinalized', () => {
       turnId: testTurnId('user-turn-1'),
       runId: 'run-1',
       chatId: testChatId('chat-1'),
-      projectId: 'project-1',
       checkoutId: 'live',
       revisionId: 'rev-1',
       branch: 'main',

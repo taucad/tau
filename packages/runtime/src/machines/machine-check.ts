@@ -19,6 +19,7 @@ import type { MachineManifest } from '#machines/machine-manifest.js';
 import { componentValue, withValidity } from '#machines/machine-observation.js';
 import type { MachineReport } from '#machines/machine-observation.js';
 import type { MachineInstalledCapabilities } from '#machines/machine.js';
+import type { MachineRunId } from '#machines/machine-ids.js';
 
 /** The answer a surface shows before anything is sent. @public */
 export type MachineActionCheck =
@@ -55,7 +56,7 @@ export type MachineActionCheckInput = Readonly<{
   kind?: 'action' | 'hold';
   /** The run the caller saw; defaults to the run the entry shows. */
   // oxlint-disable-next-line typescript/no-restricted-types -- null is the caller's statement that it saw no run.
-  expectedRunId?: string | null;
+  expectedRunId?: MachineRunId | null;
   /** Who would send it, so a control an agent may not use says so before it tries. */
   caller: 'person' | 'agent';
   /** Whether the person has said they are at the machine. */
@@ -274,7 +275,7 @@ export const checkMachineActionAtSend = (
     kind?: 'action' | 'hold';
     /** The run the caller saw, as the host passed it; null for an idle action. */
     // oxlint-disable-next-line typescript/no-restricted-types -- null is the caller's statement that it saw no run.
-    expectedRunId: string | null;
+    expectedRunId: MachineRunId | null;
     /** The provider's clock. Milliseconds. */
     now: number;
   }>,

@@ -18,6 +18,7 @@ import {
   createParameterDeclaration,
 } from '../../test/support/kernel-worker.fixture.js';
 import type { MockKernelWorkerOptions } from '../../test/support/kernel-worker.fixture.js';
+import { runtimeDocumentIdSchema } from '#types/runtime-ids.js';
 
 class CountingParameterWorker extends MockKernelWorker {
   public calls = 0;
@@ -1128,7 +1129,7 @@ describe('parameter admission in the kernel worker', () => {
       evaluated.push(event);
     };
     worker.handleOpenDocument({
-      documentId: 'unsafe-integer',
+      documentId: runtimeDocumentIdSchema.parse('unsafe-integer'),
       intent: 1,
       file: createGeometryFile('main.ts'),
       parameters: { count: 2 ** 53 },

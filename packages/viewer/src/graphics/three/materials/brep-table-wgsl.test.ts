@@ -5,6 +5,9 @@ import {
   brepTableColorEntry,
   brepTableCornerEntry,
   brepTableFaceEntry,
+  brepTableGridDrawEntry,
+  brepTableGridInsideEntry,
+  brepTableGridVertexEntry,
   brepTableHitEntry,
   brepTableLibrary,
   brepTableSurfaceEntry,
@@ -33,12 +36,34 @@ ${brepTableHitEntry}
 ${brepTableFaceEntry}
 ${brepTableColorEntry}
 ${brepTableSurfaceEntry}
+${brepTableGridVertexEntry}
+${brepTableGridDrawEntry}
+${brepTableGridInsideEntry}
 @vertex fn vs(@builtin(instance_index) draw: u32) -> @builtin(position) vec4f {
   return vec4f(tau_brep_corner_entry(draw, vec3f(0.5)), 1.0);
 }
 @fragment fn fs(@builtin(position) p: vec4f) -> @location(0) vec4f {
   let hit = tau_brep_hit_entry(0u, p.xyz, vec3f(0.0, 0.0, 1.0), 0.1);
   return hit + tau_brep_color_entry(0u) + vec4f(tau_brep_surface_entry(0u), tau_brep_face_entry(0u), 0.0);
+}
+struct GridOut {
+  @builtin(position) position: vec4f,
+  @location(0) uv: vec2f,
+  @location(1) normal: vec3f,
+  @location(2) @interpolate(flat) instance: u32,
+}
+@vertex fn vsGrid(@builtin(instance_index) instance: u32, @location(0) xy: vec2f) -> GridOut {
+  var out: GridOut;
+  let vertex = tau_brep_grid_vertex_entry(instance, xy);
+  out.position = vec4f(vertex[0], 1.0);
+  out.uv = vertex[2].xy;
+  out.normal = vertex[1];
+  out.instance = instance;
+  return out;
+}
+@fragment fn fsGrid(in: GridOut) -> @location(0) vec4f {
+  let draw = tau_brep_grid_draw_entry(in.instance);
+  return vec4f(in.normal, tau_brep_grid_inside_entry(draw, in.uv)) + tau_brep_color_entry(draw);
 }
 `;
 

@@ -51,6 +51,7 @@ import type {
   KernelSuccessResult,
   RuntimeSourceSnapshotResult,
 } from '@taucad/runtime/types';
+import { runtimeDocumentIdSchema, runtimeEvaluationIdSchema, runtimeRequestIdSchema } from '@taucad/runtime/types';
 import type { AnyRuntimeDefinition, RuntimeDefinition } from '@taucad/runtime/worker';
 import { expect, vi } from 'vitest';
 import type { Mock } from 'vitest';
@@ -563,7 +564,7 @@ export const createMockRuntimeDocument = (): MockRuntimeDocumentFixture => {
   const documentListeners = new Map<string, Set<unknown>>();
   const viewListeners = new Map<string, Set<unknown>>();
   const evaluation: Evaluation = {
-    id: 'mock-evaluation',
+    id: runtimeEvaluationIdSchema.parse('mock-evaluation'),
     success: true,
     transient: false,
     views: [{ id: 'model', title: 'Model', mimeType: 'model/gltf-binary' }],
@@ -572,7 +573,7 @@ export const createMockRuntimeDocument = (): MockRuntimeDocumentFixture => {
   };
   const rendering: Rendering = {
     success: true,
-    requestId: 'mock-rendering',
+    requestId: runtimeRequestIdSchema.parse('mock-rendering'),
     evaluationId: evaluation.id,
     transient: false,
     view: 'model',
@@ -595,7 +596,7 @@ export const createMockRuntimeDocument = (): MockRuntimeDocumentFixture => {
     return viewSpy(id, request);
   }
   const document: RuntimeDocument = {
-    id: 'mock-document',
+    id: runtimeDocumentIdSchema.parse('mock-document'),
     view: documentView,
     export: vi.fn(async (): Promise<ExportResult> => ({ success: false, issues: [] })),
     evaluation: vi.fn(async (): Promise<UpdateOutcome> => ({ superseded: false, evaluation })),

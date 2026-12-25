@@ -44,6 +44,13 @@ import { createKernelParameterDeclaration } from '#kernels/kernel-module-helpers
 import { abortReason } from '#types/runtime-wire.types.js';
 import { attachRuntimePluginDefinition } from '#plugins/plugin-runtime-definition.js';
 import { admitJsonSchema } from '@taucad/parameters/schema';
+import {
+  runtimeDocumentIdSchema,
+  runtimeOperationIdSchema,
+  runtimeRequestIdSchema,
+  runtimeSubscriptionIdSchema,
+} from '#types/runtime-ids.js';
+import type { RuntimeDocumentId, RuntimeEvaluationId } from '#types/runtime-ids.js';
 
 const tessellationSchema = z.object({
   tessellation: z
@@ -118,9 +125,9 @@ async function openDocument(
   worker: MockKernelWorker,
   parameters: Record<string, unknown> = {},
   file = createGeometryFile('test.kcl'),
-  settings: { documentId?: string; watch?: boolean; stage?: Record<string, Uint8Array<ArrayBuffer>> } = {},
+  settings: { documentId?: RuntimeDocumentId; watch?: boolean; stage?: Record<string, Uint8Array<ArrayBuffer>> } = {},
 ): Promise<Parameters<NonNullable<MockKernelWorker['onEvaluated']>>[0]> {
-  const { documentId = 'test-document', watch = false, stage } = settings;
+  const { documentId = runtimeDocumentIdSchema.parse('test-document'), watch = false, stage } = settings;
   const evaluated = Promise.withResolvers<Parameters<NonNullable<MockKernelWorker['onEvaluated']>>[0]>();
   worker.onEvaluated = (event) => {
     if (event.documentId === documentId) {
@@ -136,9 +143,9 @@ async function updateDocument(
   worker: MockKernelWorker,
   parameters: Record<string, unknown>,
   intent: number,
-  settings: { documentId?: string; stage?: Record<string, Uint8Array<ArrayBuffer>> } = {},
+  settings: { documentId?: RuntimeDocumentId; stage?: Record<string, Uint8Array<ArrayBuffer>> } = {},
 ): Promise<Parameters<NonNullable<MockKernelWorker['onEvaluated']>>[0]> {
-  const { documentId = 'test-document', stage } = settings;
+  const { documentId = runtimeDocumentIdSchema.parse('test-document'), stage } = settings;
   const evaluated = Promise.withResolvers<Parameters<NonNullable<MockKernelWorker['onEvaluated']>>[0]>();
   worker.onEvaluated = (event) => {
     if (event.documentId === documentId && event.intent === intent) {
@@ -152,8 +159,8 @@ async function updateDocument(
 let exportOperationId = 0;
 const exportDocument = async (worker: MockKernelWorker, target: string, options?: Record<string, unknown>) =>
   worker.exportDocument({
-    documentId: 'test-document',
-    operationId: `test-export-${++exportOperationId}`,
+    documentId: runtimeDocumentIdSchema.parse('test-document'),
+    operationId: runtimeOperationIdSchema.parse(`test-export-${++exportOperationId}`),
     target,
     options,
   });
@@ -163,18 +170,27 @@ async function openView(
   worker: MockKernelWorker,
   options?: Record<string, unknown>,
 ): Promise<Parameters<NonNullable<MockKernelWorker['onRendered']>>[0]> {
-  const requestId = `test-view-${++viewRequestId}`;
+  const requestId = runtimeRequestIdSchema.parse(`test-view-${++viewRequestId}`);
   const rendered = Promise.withResolvers<Parameters<NonNullable<MockKernelWorker['onRendered']>>[0]>();
   worker.onRendered = (event) => {
     if (event.requestId === requestId) {
       rendered.resolve(event);
     }
   };
-  worker.handleOpenView({ documentId: 'test-document', subscriptionId: requestId, requestId, view: 'model', options });
+  worker.handleOpenView({
+    documentId: runtimeDocumentIdSchema.parse('test-document'),
+    subscriptionId: runtimeSubscriptionIdSchema.parse(requestId),
+    requestId,
+    view: 'model',
+    options,
+  });
   return rendered.promise;
 }
 
-const documentArtifact = (worker: MockKernelWorker, documentId = 'test-document'): MaterializedRender | undefined =>
+const documentArtifact = (
+  worker: MockKernelWorker,
+  documentId = runtimeDocumentIdSchema.parse('test-document'),
+): MaterializedRender | undefined =>
   (worker as unknown as { documents: Map<string, { current?: { artifact?: MaterializedRender } }> }).documents.get(
     documentId,
   )?.current?.artifact;
@@ -402,7 +418,12 @@ describe('KernelWorker lifecycle', () => {
       const rendered: Array<Parameters<NonNullable<typeof worker.onRendered>>[0]> = [];
       worker.onRendered = (event) => rendered.push(event);
       const evaluated = await openDocument(worker, parameters, file);
-      worker.handleOpenView({ documentId: 'test-document', subscriptionId: 'view', requestId: 'first', view: 'model' });
+      worker.handleOpenView({
+        documentId: runtimeDocumentIdSchema.parse('test-document'),
+        subscriptionId: runtimeSubscriptionIdSchema.parse('view'),
+        requestId: runtimeRequestIdSchema.parse('first'),
+        view: 'model',
+      });
       expect(evaluated).toMatchObject({ success: false, issues: [issue] });
       await vi.waitFor(() => {
         expect(rendered).toEqual([expect.objectContaining({ success: false, issues: [issue] })]);
@@ -439,7 +460,12 @@ describe('KernelWorker lifecycle', () => {
     const rendered = Promise.withResolvers<Parameters<NonNullable<typeof worker.onRendered>>[0]>();
     worker.onRendered = rendered.resolve;
     const evaluation = await openDocument(worker, parameters, file);
-    worker.handleOpenView({ documentId: 'test-document', subscriptionId: 'view', requestId: 'first', view: 'model' });
+    worker.handleOpenView({
+      documentId: runtimeDocumentIdSchema.parse('test-document'),
+      subscriptionId: runtimeSubscriptionIdSchema.parse('view'),
+      requestId: runtimeRequestIdSchema.parse('first'),
+      view: 'model',
+    });
     {
       const operationResult = await rendered.promise;
       expect(operationResult.success).toBe(true);
@@ -832,7 +858,7 @@ describe('KernelWorker lifecycle', () => {
       });
 
       worker.handleOpenDocument({
-        documentId: 'test-document',
+        documentId: runtimeDocumentIdSchema.parse('test-document'),
         intent: 0,
         file: createGeometryFile('main.ts'),
         parameters: { revision: 1 },
@@ -840,7 +866,11 @@ describe('KernelWorker lifecycle', () => {
       });
       await renderAEntered;
 
-      worker.handleUpdateDocument({ documentId: 'test-document', intent: 1, parameters: { revision: 2 } });
+      worker.handleUpdateDocument({
+        documentId: runtimeDocumentIdSchema.parse('test-document'),
+        intent: 1,
+        parameters: { revision: 2 },
+      });
       await flushMicrotasks();
       expect(createGeometryCallCount).toBe(1);
 
@@ -903,10 +933,14 @@ describe('KernelWorker lifecycle', () => {
 
     it('keeps a document handle pinned while newer documents evaluate', async () => {
       const worker = createDisposingWorker();
-      await openDocument(worker, { size: 1 }, createGeometryFile('test.kcl'), { documentId: 'first' });
-      await openDocument(worker, { size: 2 }, createGeometryFile('test.kcl'), { documentId: 'second' });
+      await openDocument(worker, { size: 1 }, createGeometryFile('test.kcl'), {
+        documentId: runtimeDocumentIdSchema.parse('first'),
+      });
+      await openDocument(worker, { size: 2 }, createGeometryFile('test.kcl'), {
+        documentId: runtimeDocumentIdSchema.parse('second'),
+      });
       expect(worker.disposedHandles).toEqual([]);
-      await updateDocument(worker, { size: 3 }, 1, { documentId: 'second' });
+      await updateDocument(worker, { size: 3 }, 1, { documentId: runtimeDocumentIdSchema.parse('second') });
       await vi.waitFor(() => {
         expect(worker.disposedHandles).toEqual([{ build: 2 }]);
       });
@@ -1024,10 +1058,10 @@ describe('KernelWorker lifecycle', () => {
         }
       };
       worker.supersede = () => {
-        worker.handleUpdateDocument({ documentId: 'doc', intent: 1, parameters: {} });
+        worker.handleUpdateDocument({ documentId: runtimeDocumentIdSchema.parse('doc'), intent: 1, parameters: {} });
       };
       worker.handleOpenDocument({
-        documentId: 'doc',
+        documentId: runtimeDocumentIdSchema.parse('doc'),
         intent: 0,
         file: createGeometryFile('test.kcl'),
         parameters: {},
@@ -1069,14 +1103,18 @@ describe('KernelWorker lifecycle', () => {
       const evaluated: number[] = [];
       worker.onEvaluated = ({ intent }) => evaluated.push(intent);
       worker.handleOpenDocument({
-        documentId: 'doc',
+        documentId: runtimeDocumentIdSchema.parse('doc'),
         intent: 0,
         file: createGeometryFile('main.ts'),
         parameters: {},
         watch: false,
       });
       await entered.promise;
-      worker.handleUpdateDocument({ documentId: 'doc', intent: 1, parameters: { size: 2 } });
+      worker.handleUpdateDocument({
+        documentId: runtimeDocumentIdSchema.parse('doc'),
+        intent: 1,
+        parameters: { size: 2 },
+      });
       gate.resolve();
       await vi.waitFor(() => {
         expect(evaluated).toEqual([1]);
@@ -1257,7 +1295,7 @@ describe('KernelWorker lifecycle', () => {
       const evaluated = Promise.withResolvers<Parameters<NonNullable<typeof worker.onEvaluated>>[0]>();
       worker.onEvaluated = evaluated.resolve;
       worker.handleOpenDocument({
-        documentId: 'arming',
+        documentId: runtimeDocumentIdSchema.parse('arming'),
         intent: 0,
         file: createGeometryFile('main.ts'),
         parameters: {},
@@ -1369,7 +1407,7 @@ public static class Params
       worker.onEvaluated = (event) => evaluations.push(event);
       try {
         worker.handleOpenDocument({
-          documentId: 'test-document',
+          documentId: runtimeDocumentIdSchema.parse('test-document'),
           intent: 0,
           file: createGeometryFile('main.cs'),
           parameters: {},
@@ -1525,7 +1563,7 @@ public static class Params
         const reconciliation = worker.reconcileWatchSet(new Map([['main.cs', 50]]));
         await reading.promise;
         worker.handleOpenDocument({
-          documentId: 'unrelated',
+          documentId: runtimeDocumentIdSchema.parse('unrelated'),
           intent: 0,
           file: createGeometryFile('unrelated.ts'),
           parameters: {},
@@ -1682,7 +1720,7 @@ public static class Params
       const worker = createConfiguredWorker();
       try {
         await openWatchedDocument(worker, createGeometryFile('main.ts'));
-        worker.handleCloseDocument({ documentId: 'test-document' });
+        worker.handleCloseDocument({ documentId: runtimeDocumentIdSchema.parse('test-document') });
         const settled = openDocument(worker, {}, createGeometryFile('renamed.ts'), { watch: true });
         await worker.notifyFileChanged(['main.ts']);
         await settled;
@@ -1700,7 +1738,7 @@ public static class Params
         const evaluated = vi.fn();
         worker.onEvaluated = evaluated;
         worker.handleOpenDocument({
-          documentId: 'peer',
+          documentId: runtimeDocumentIdSchema.parse('peer'),
           intent: 0,
           file: createGeometryFile('peer.ts'),
           parameters: {},
@@ -2526,14 +2564,18 @@ public static class Params
     it('misses the parameter cache when entry, kernel, options, or middleware identity changes', async () => {
       const worker = createPreparationWorker();
 
-      await openDocument(worker, {}, createGeometryFile('main.ts'), { documentId: 'main' });
-      await openDocument(worker, {}, createGeometryFile('other.ts'), { documentId: 'other' });
+      await openDocument(worker, {}, createGeometryFile('main.ts'), {
+        documentId: runtimeDocumentIdSchema.parse('main'),
+      });
+      await openDocument(worker, {}, createGeometryFile('other.ts'), {
+        documentId: runtimeDocumentIdSchema.parse('other'),
+      });
       worker.kernelVersion = '2.0.0';
-      await updateDocument(worker, {}, 1, { documentId: 'other' });
+      await updateDocument(worker, {}, 1, { documentId: runtimeDocumentIdSchema.parse('other') });
       worker.setKernelOptions({ feature: true });
-      await updateDocument(worker, {}, 2, { documentId: 'other' });
+      await updateDocument(worker, {}, 2, { documentId: runtimeDocumentIdSchema.parse('other') });
       worker.middlewareRevision = 'b';
-      await updateDocument(worker, {}, 3, { documentId: 'other' });
+      await updateDocument(worker, {}, 3, { documentId: runtimeDocumentIdSchema.parse('other') });
 
       expect(worker.parameterCalls).toBe(5);
     });
@@ -2780,7 +2822,7 @@ public static class Params
       worker.onEvaluated = ({ id }) => published.push(id);
       try {
         worker.handleOpenDocument({
-          documentId: 'doc',
+          documentId: runtimeDocumentIdSchema.parse('doc'),
           intent: 0,
           file: createGeometryFile('main.ts'),
           parameters: {},
@@ -2789,7 +2831,10 @@ public static class Params
         await entered.promise;
         expect(worker.getWatchedPaths()).toContain('main.ts');
         expect(watchHandler).toBeDefined();
-        worker.handleOperationAbort({ operationId: `evaluate:doc:${admissions[0]}`, reason: abortReason.superseded });
+        worker.handleOperationAbort({
+          operationId: runtimeOperationIdSchema.parse(`evaluate:doc:${admissions[0]}`),
+          reason: abortReason.superseded,
+        });
         expect(signal?.aborted).toBe(true);
         revision = new Uint8Array([4]);
         watchHandler!({ type: 'change', path: 'main.ts' });
@@ -2801,7 +2846,7 @@ public static class Params
         expect(published).toEqual([admissions[1]]);
         expect(published).not.toContain(admissions[0]);
         expect(worker.createGeometryCalls).toBe(1);
-        expect(documentArtifact(worker, 'doc')?.identity.file.filename).toBe('main.ts');
+        expect(documentArtifact(worker, runtimeDocumentIdSchema.parse('doc'))?.identity.file.filename).toBe('main.ts');
       } finally {
         gate.resolve();
         await worker.cleanup();
@@ -2810,14 +2855,22 @@ public static class Params
 
     it('should terminally settle a buffered preview before buffering the next watched successor', async () => {
       const worker = createConfiguredWorker();
-      const admissions: Array<{ intent: number; evaluationId: string }> = [];
+      const admissions: Array<{ intent: number; evaluationId: RuntimeEvaluationId }> = [];
       const published: number[] = [];
       try {
         await openWatchedDocument(worker, createGeometryFile('main.ts'));
         worker.onEvaluating = ({ intent, evaluationId }) => admissions.push({ intent, evaluationId });
         worker.onEvaluated = ({ intent }) => published.push(intent);
-        worker.handleUpdateDocument({ documentId: 'test-document', intent: 1, parameters: { size: 4 } });
-        worker.handleUpdateDocument({ documentId: 'test-document', intent: 2, parameters: { size: 5 } });
+        worker.handleUpdateDocument({
+          documentId: runtimeDocumentIdSchema.parse('test-document'),
+          intent: 1,
+          parameters: { size: 4 },
+        });
+        worker.handleUpdateDocument({
+          documentId: runtimeDocumentIdSchema.parse('test-document'),
+          intent: 2,
+          parameters: { size: 5 },
+        });
         await vi.waitFor(() => {
           expect(published).toEqual([2]);
         });
@@ -2853,21 +2906,29 @@ public static class Params
         }
       }
       const worker = new HeldWorker({ middleware: [], onLog: noopLog, filesystem: createMockFileSystem() });
-      const admissions: Array<{ intent: number; evaluationId: string }> = [];
+      const admissions: Array<{ intent: number; evaluationId: RuntimeEvaluationId }> = [];
       const published: number[] = [];
       worker.onEvaluating = ({ intent, evaluationId }) => admissions.push({ intent, evaluationId });
       worker.onEvaluated = ({ intent }) => published.push(intent);
       try {
         worker.handleOpenDocument({
-          documentId: 'doc',
+          documentId: runtimeDocumentIdSchema.parse('doc'),
           intent: 0,
           file: createGeometryFile('main.ts'),
           parameters: {},
           watch: true,
         });
         await entered.promise;
-        worker.handleUpdateDocument({ documentId: 'doc', intent: 1, parameters: { size: 4 } });
-        worker.handleUpdateDocument({ documentId: 'doc', intent: 2, parameters: { size: 5 } });
+        worker.handleUpdateDocument({
+          documentId: runtimeDocumentIdSchema.parse('doc'),
+          intent: 1,
+          parameters: { size: 4 },
+        });
+        worker.handleUpdateDocument({
+          documentId: runtimeDocumentIdSchema.parse('doc'),
+          intent: 2,
+          parameters: { size: 5 },
+        });
         expect(firstSignal?.aborted).toBe(true);
         gate.resolve();
         await vi.waitFor(() => {
@@ -2876,7 +2937,9 @@ public static class Params
         expect(admissions.map(({ intent }) => intent)).toEqual([0, 1, 2]);
         expect(new Set(admissions.map(({ evaluationId }) => evaluationId)).size).toBe(3);
         expect(worker.createGeometryCalls).toBe(1);
-        expect(documentArtifact(worker, 'doc')?.identity.parameters).toEqual({ size: 5 });
+        expect(documentArtifact(worker, runtimeDocumentIdSchema.parse('doc'))?.identity.parameters).toEqual({
+          size: 5,
+        });
       } finally {
         gate.resolve();
         await worker.cleanup();
@@ -2914,9 +2977,13 @@ public static class Params
         worker.onDocumentError = errors;
         const admissions: string[] = [];
         worker.onEvaluating = ({ evaluationId }) => admissions.push(evaluationId);
-        worker.handleUpdateDocument({ documentId: 'test-document', intent: 1, parameters: { size: 4 } });
+        worker.handleUpdateDocument({
+          documentId: runtimeDocumentIdSchema.parse('test-document'),
+          intent: 1,
+          parameters: { size: 4 },
+        });
         await entered.promise;
-        const operationId = `evaluate:test-document:${admissions[0]}`;
+        const operationId = runtimeOperationIdSchema.parse(`evaluate:test-document:${admissions[0]}`);
         worker.handleOperationAbort({ operationId, reason: abortReason.timeout });
         release.resolve();
         await vi.waitFor(() => {
@@ -3227,7 +3294,7 @@ public static class Params
     const evaluated: number[] = [];
     worker.onEvaluated = ({ intent }) => evaluated.push(intent);
     worker.handleOpenDocument({
-      documentId: 'doc',
+      documentId: runtimeDocumentIdSchema.parse('doc'),
       intent: 0,
       file: createGeometryFile('main.ts'),
       parameters: {},
@@ -3280,14 +3347,18 @@ describe('document cancellation', () => {
     worker.onEvaluated = ({ intent }) => evaluated.push(intent);
     worker.onDocumentError = (event) => errors.push(event);
     worker.handleOpenDocument({
-      documentId: 'doc',
+      documentId: runtimeDocumentIdSchema.parse('doc'),
       intent: 0,
       file: createGeometryFile('main.ts'),
       parameters: {},
       watch: false,
     });
     await entered.promise;
-    worker.handleUpdateDocument({ documentId: 'doc', intent: 1, parameters: { size: 2 } });
+    worker.handleUpdateDocument({
+      documentId: runtimeDocumentIdSchema.parse('doc'),
+      intent: 1,
+      parameters: { size: 2 },
+    });
     release.resolve();
     await vi.waitFor(() => {
       expect(evaluated).toEqual([1]);
@@ -3344,7 +3415,7 @@ describe('document cancellation', () => {
     const evaluated: number[] = [];
     worker.onEvaluated = ({ intent }) => evaluated.push(intent);
     worker.handleOpenDocument({
-      documentId: 'doc',
+      documentId: runtimeDocumentIdSchema.parse('doc'),
       intent: 0,
       file: createGeometryFile('main.ts'),
       parameters: {},
@@ -3353,7 +3424,11 @@ describe('document cancellation', () => {
     await entered.promise;
     expect(middlewareSignals[0]).toBe(kernelSignals[0]);
     expect(bundlerSignals[0]).toBe(kernelSignals[0]);
-    worker.handleUpdateDocument({ documentId: 'doc', intent: 1, parameters: { size: 2 } });
+    worker.handleUpdateDocument({
+      documentId: runtimeDocumentIdSchema.parse('doc'),
+      intent: 1,
+      parameters: { size: 2 },
+    });
     const firstSignal = kernelSignals[0]!;
     expect(firstSignal.aborted).toBe(true);
     release.resolve();
@@ -3403,7 +3478,7 @@ describe('document cancellation', () => {
     const evaluated: number[] = [];
     worker.onEvaluated = ({ intent }) => evaluated.push(intent);
     worker.handleOpenDocument({
-      documentId: 'doc',
+      documentId: runtimeDocumentIdSchema.parse('doc'),
       intent: 0,
       file: createGeometryFile('main.ts'),
       parameters: {},
@@ -3424,7 +3499,7 @@ describe('document cancellation', () => {
     }
     expect(() => {
       worker.handleOpenDocument({
-        documentId: 'invalid',
+        documentId: runtimeDocumentIdSchema.parse('invalid'),
         intent: 0,
         file: { path: '', filename: '../escape.ts' },
         parameters: {},
@@ -3447,7 +3522,7 @@ describe('document cancellation', () => {
     }
     expect(() => {
       worker.handleOpenDocument({
-        documentId: 'test-document',
+        documentId: runtimeDocumentIdSchema.parse('test-document'),
         intent: 0,
         file: createGeometryFile('other.ts'),
         parameters: { size: 999 },
@@ -4158,8 +4233,8 @@ describe('transcoder loading', () => {
 
     await openDocument(worker);
     const result = await worker.exportDocument({
-      documentId: 'test-document',
-      operationId: 'webp-image-export',
+      documentId: runtimeDocumentIdSchema.parse('test-document'),
+      operationId: runtimeOperationIdSchema.parse('webp-image-export'),
       target: 'webp',
       options: { mode: 'single' },
       content: { includeEdges: true },
@@ -4776,7 +4851,11 @@ describe('export schema hard-fail', () => {
 
     await expect(
       worker.exportDocument(
-        { documentId: 'test-document', operationId: 'aborted-export', target: 'glb' },
+        {
+          documentId: runtimeDocumentIdSchema.parse('test-document'),
+          operationId: runtimeOperationIdSchema.parse('aborted-export'),
+          target: 'glb',
+        },
         controller.signal,
       ),
     ).rejects.toBeDefined();
@@ -4900,9 +4979,9 @@ describe('document projection retention', () => {
       const rendered: Array<Parameters<NonNullable<typeof worker.onRendered>>[0]> = [];
       worker.onRendered = (event) => rendered.push(event);
       worker.handleOpenView({
-        documentId: 'test-document',
-        subscriptionId: 'scrubbed',
-        requestId: 'scrub-0',
+        documentId: runtimeDocumentIdSchema.parse('test-document'),
+        subscriptionId: runtimeSubscriptionIdSchema.parse('scrubbed'),
+        requestId: runtimeRequestIdSchema.parse('scrub-0'),
         view: 'model',
         options: { step: 0 },
       });
@@ -4910,8 +4989,12 @@ describe('document projection retention', () => {
         expect(rendered.map(({ requestId }) => requestId)).toContain('scrub-0');
       });
       for (let step = 1; step <= 5; step++) {
-        const requestId = `scrub-${step}`;
-        worker.handleUpdateView({ subscriptionId: 'scrubbed', requestId, options: { step } });
+        const requestId = runtimeRequestIdSchema.parse(`scrub-${step}`);
+        worker.handleUpdateView({
+          subscriptionId: runtimeSubscriptionIdSchema.parse('scrubbed'),
+          requestId,
+          options: { step },
+        });
         // oxlint-disable-next-line no-await-in-loop -- each option change renders before the next one is sent.
         await vi.waitFor(() => {
           expect(rendered.map((event) => event.requestId)).toContain(requestId);

@@ -45,6 +45,10 @@ import {
   machineActionDescriptorOf,
   standardMachineAction,
   standardMachineActions,
+  machineRunIdSchema,
+  machinePhysicalIdSchema,
+  machineIdSchema,
+  machineOperationIdSchema,
 } from '@taucad/runtime/machine';
 import type { MachineArtifactReference, MachineClient, MachineDirectoryEntry } from '@taucad/runtime/machine';
 
@@ -905,12 +909,12 @@ describe('the mounted /mcp route', () => {
     ].map((definition) => machineActionDescriptorOf(definition));
     const stop = { motion: 'halts', spindle: 'none', heaters: 'off', position: 'kept', recovery: [] } as const;
     const machine: MachineDirectoryEntry = {
-      machineId: 'machine-1',
+      machineId: machineIdSchema.parse('machine-1'),
       name: 'Workshop X1C',
       providerId: 'bambu',
       freshness: 'current',
       descriptor: {
-        id: 'physical-machine-1',
+        id: machinePhysicalIdSchema.parse('physical-machine-1'),
         name: 'X1C',
         vendor: 'Bambu Lab',
         model: 'X1C',
@@ -978,7 +982,7 @@ describe('the mounted /mcp route', () => {
         observedAt: timestamp,
         state: { status: 'active' },
         run: {
-          runId: 'run-1',
+          runId: machineRunIdSchema.parse('run-1'),
           origin: 'tau',
           delivery: 'stored',
           state: 'running',
@@ -1013,7 +1017,7 @@ describe('the mounted /mcp route', () => {
       status: 'accepted',
     }));
     const stopMachine = vi.fn<MachineClient['stop']>(async (input) => ({
-      operationId: input.operationId ?? 'stop',
+      operationId: input.operationId ?? machineOperationIdSchema.parse('stop'),
       machineId: input.machineId,
       kind: 'stop',
       observedAt: timestamp,

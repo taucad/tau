@@ -174,12 +174,13 @@ export type TracedArtifact = ArtifactBase &
 export type ParametricArtifact = TableArtifact | AnchorsArtifact | TracedArtifact;
 
 /**
- * An artifact to write: its table as `TFT1` bytes from `writeFaceTable`; `structure` is taken from that table.
+ * An artifact to write: its table as `TFT1` bytes from `writeFaceTable`, or as `readFaceTable` read them; `structure`
+ * is taken from that table.
  *
  * @public
  */
 export type ParametricInput<A extends ParametricArtifact = ParametricArtifact> = A extends unknown
-  ? Omit<A, 'table' | 'structure'> & Readonly<{ table: Uint8Array<ArrayBuffer> }>
+  ? Omit<A, 'table' | 'structure'> & Readonly<{ table: Uint8Array<ArrayBuffer> | FaceTable }>
   : never;
 
 /** Output word 1: bits 0 to 3 the target, bit 4 `angle`, bits 8 to 15 the section. */

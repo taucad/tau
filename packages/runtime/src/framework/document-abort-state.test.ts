@@ -11,6 +11,7 @@ import {
 import { checkAbort, clearAbortContext, setAbortContext } from '#framework/cooperative-abort.js';
 import { signalDocumentAbort } from '#transport/_internal/abort-channel.js';
 import { abortReason } from '#types/runtime-wire.types.js';
+import { runtimeEvaluationIdSchema } from '#types/runtime-ids.js';
 
 describe('atomic document abort state', () => {
   it('publishes exact timeout reason with the target transition, including signed sequence values', () => {
@@ -29,9 +30,14 @@ describe('atomic document abort state', () => {
       onSharedAbort,
     });
     try {
-      expect(signalDocumentAbort(buffer, String(sequence), documentAbortGeneration(initial), abortReason.timeout)).toBe(
-        true,
-      );
+      expect(
+        signalDocumentAbort(
+          buffer,
+          runtimeEvaluationIdSchema.parse(String(sequence)),
+          documentAbortGeneration(initial),
+          abortReason.timeout,
+        ),
+      ).toBe(true);
       expect(documentAbortReason(Atomics.load(view, 0))).toBe(abortReason.timeout);
       expect(checkAbort).toThrow('Render aborted');
       expect(onSharedAbort).toHaveBeenCalledExactlyOnceWith(abortReason.timeout);
@@ -50,10 +56,26 @@ describe('atomic document abort state', () => {
     const old = beginDocumentAbort(view, 1);
     endDocumentAbort(view, 1);
     expect(documentAbortSequence(Atomics.load(view, 0))).toBe(0);
-    expect(signalDocumentAbort(buffer, '1', undefined, abortReason.superseded)).toBe(false);
+    expect(signalDocumentAbort(buffer, runtimeEvaluationIdSchema.parse('1'), undefined, abortReason.superseded)).toBe(
+      false,
+    );
     const current = beginDocumentAbort(view, 2);
-    expect(signalDocumentAbort(buffer, '1', documentAbortGeneration(old), abortReason.timeout)).toBe(false);
-    expect(signalDocumentAbort(buffer, '2', documentAbortGeneration(current), abortReason.superseded)).toBe(true);
+    expect(
+      signalDocumentAbort(
+        buffer,
+        runtimeEvaluationIdSchema.parse('1'),
+        documentAbortGeneration(old),
+        abortReason.timeout,
+      ),
+    ).toBe(false);
+    expect(
+      signalDocumentAbort(
+        buffer,
+        runtimeEvaluationIdSchema.parse('2'),
+        documentAbortGeneration(current),
+        abortReason.superseded,
+      ),
+    ).toBe(true);
     expect(documentAbortReason(Atomics.load(view, 0))).toBe(abortReason.superseded);
     endDocumentAbort(view, 2);
     expect(documentAbortSequence(Atomics.load(view, 0))).toBe(0);
@@ -70,8 +92,8 @@ describe('atomic document abort state', () => {
     }
     const state = beginDocumentAbort(view, 42);
     const generation = documentAbortGeneration(state);
-    expect(signalDocumentAbort(buffer, '42', generation, first)).toBe(true);
-    expect(signalDocumentAbort(buffer, '42', generation, second)).toBe(false);
+    expect(signalDocumentAbort(buffer, runtimeEvaluationIdSchema.parse('42'), generation, first)).toBe(true);
+    expect(signalDocumentAbort(buffer, runtimeEvaluationIdSchema.parse('42'), generation, second)).toBe(false);
     expect(documentAbortReason(Atomics.load(view, 0))).toBe(first);
     endDocumentAbort(view, 42);
   });
@@ -85,7 +107,9 @@ describe('atomic document abort state', () => {
       throw new Error('Expected the document signal view.');
     }
     beginDocumentAbort(view, 1);
-    expect(signalDocumentAbort(buffer, '4294967297', undefined, abortReason.timeout)).toBe(false);
+    expect(
+      signalDocumentAbort(buffer, runtimeEvaluationIdSchema.parse('4294967297'), undefined, abortReason.timeout),
+    ).toBe(false);
     endDocumentAbort(view, 1);
   });
 });

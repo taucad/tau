@@ -89,6 +89,7 @@
     "@taucad/chat": "workspace:*",
     "@taucad/geometry-core": "workspace:*",
     "@taucad/middleware": "workspace:*",
+    "@taucad/project-core": "workspace:*",
     "@taucad/runtime": "workspace:*",
     "@taucad/runtime-testing": "workspace:*",
     "@taucad/types": "workspace:*",

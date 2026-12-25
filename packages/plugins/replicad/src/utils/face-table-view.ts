@@ -18,7 +18,7 @@
 import { writeFaceTable } from '@taucad/brep-table-core';
 import type { FaceTablePartInput, MaterialInput } from '@taucad/brep-table-core';
 import { decodeTfn2Part } from '@taucad/occt-core';
-import type { Tfn2FatalFace, Tfn2Part } from '@taucad/occt-core';
+import type { Tfn2FailureCause, Tfn2FatalFace, Tfn2Part } from '@taucad/occt-core';
 import { cadMaterialDefaults } from '@taucad/runtime/types';
 import type { KernelIssue } from '@taucad/runtime/types';
 import {
@@ -31,6 +31,7 @@ import {
   uniqueShapeName,
 } from '@taucad/geometry-core';
 import { extractFaceTableV1Bytes } from 'replicad/shape-functions';
+import type { ParametricTable } from '#parametric/assemble.js';
 import type { NamedInputShape } from '#utils/render-output.js';
 import type { ReplicadMeshMemo } from '#utils/mesh-memo.js';
 
@@ -53,9 +54,7 @@ const surfaceClasses = [
 ] as const;
 
 /** A table, or the one issue that refuses the view. */
-export type FaceTableView =
-  | Readonly<{ ok: true; content: Uint8Array<ArrayBuffer> }>
-  | Readonly<{ ok: false; issue: KernelIssue }>;
+export type FaceTableView = Readonly<{ ok: true } & ParametricTable> | Readonly<{ ok: false; issue: KernelIssue }>;
 
 /** What the `brep` view reads. */
 export type FaceTableViewInput = Readonly<{
@@ -77,6 +76,13 @@ export type FaceTableViewInput = Readonly<{
 const surfaceClassName = (surfaceClass: number): string =>
   surfaceClasses[surfaceClass] ?? `surface class ${surfaceClass}`;
 
+/** What each fatal cause means for the face, as the refusal's message states it. */
+const failureCauses: Readonly<Record<Tfn2FailureCause, string>> = {
+  'no-record': 'has no face table record',
+  'trim-dropped': 'has an incomplete trim loop',
+  'wire-dropped': 'has lost a trim loop',
+};
+
 /**
  * The refusal of a face the extractor could not write.
  * @param part - The part index.
@@ -85,7 +91,7 @@ const surfaceClassName = (surfaceClass: number): string =>
  * @returns A `BREP_FACE_UNSUPPORTED` issue naming the face and its surface class.
  */
 const faceUnsupported = (part: number, name: string, fatal: Tfn2FatalFace): KernelIssue => ({
-  message: `Face ${fatal.face} (${surfaceClassName(fatal.surfaceClass)}) of '${name}' has no face table record (${fatal.cause}); the BRep view is unavailable for this model.`,
+  message: `Face ${fatal.face} (${surfaceClassName(fatal.surfaceClass)}) of '${name}' ${failureCauses[fatal.cause]} (${fatal.cause}); the BRep view is unavailable for this model.`,
   code: 'BREP_FACE_UNSUPPORTED',
   type: 'kernel',
   severity: 'error',
@@ -115,19 +121,36 @@ const tableInvalid = (first: Readonly<{ code: string; message: string }>, part?:
 });
 
 /**
+ * The opacity glTF gives an authored material: its alpha counts only when the material blends or masks.
+ * @param material - The authored material.
+ * @returns 1 when opaque, the alpha when blended, and 1 or 0 either side of the cutoff when masked.
+ */
+const opacityOf = ({
+  alphaMode,
+  alphaCutoff = 0.5,
+  pbrMetallicRoughness,
+}: NonNullable<NamedInputShape['material']>): number => {
+  const alpha = pbrMetallicRoughness?.baseColorFactor?.[3] ?? 1;
+  if (alphaMode === 'BLEND') {
+    return alpha;
+  }
+  return alphaMode === 'MASK' && alpha < alphaCutoff ? 0 : 1;
+};
+
+/**
  * The table material of one shape, as the mesh view would colour it.
  * @param shape - The shape's config.
  * @returns The material.
  */
 const materialOf = (shape: NamedInputShape): MaterialInput => {
-  const pbr = shape.material?.pbrMetallicRoughness;
-  if (pbr) {
-    const [red = 1, green = 1, blue = 1, alpha = 1] = pbr.baseColorFactor ?? [];
+  if (shape.material) {
     // The glTF defaults for an authored material's absent factors.
+    const pbr = shape.material.pbrMetallicRoughness ?? {};
+    const [red = 1, green = 1, blue = 1] = pbr.baseColorFactor ?? [];
     return {
       authored: true,
       colour: [red, green, blue],
-      opacity: alpha,
+      opacity: opacityOf(shape.material),
       roughness: pbr.roughnessFactor ?? 1,
       metallic: pbr.metallicFactor ?? 1,
     };
@@ -249,7 +272,14 @@ export function renderFaceTable(input: FaceTableViewInput): FaceTableView {
     materials,
     edgeTolerance: tolerance,
   });
-  return written.ok ? { ok: true, content: written.value } : { ok: false, issue: tableInvalid(written.issues[0]) };
+  return written.ok
+    ? {
+        ok: true,
+        content: written.value,
+        shadows: parts.flatMap(({ shadows }) => (shadows ? [shadows] : [])),
+        parameterMaps: parts.map(({ parameterMaps }) => parameterMaps),
+      }
+    : { ok: false, issue: tableInvalid(written.issues[0]) };
 }
 
 /** Each part is in the model's frame: the extractor writes located faces. */

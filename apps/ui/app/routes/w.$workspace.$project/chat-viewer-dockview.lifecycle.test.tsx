@@ -3,7 +3,7 @@ import { act, render, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { DockviewReact } from 'dockview-react';
 import type { DockviewApi } from 'dockview-react';
-import { workbenchRecords } from '@taucad/workbench';
+import { workbenchRecords, workbenchViewIdSchema } from '@taucad/workbench';
 import type { ViewerNode, WorkbenchView } from '@taucad/workbench';
 import type { CheckedFileWriteResult } from '@taucad/types';
 import { adoptViewerRecordNode } from '#workbench-records/viewer-adapter.js';
@@ -102,11 +102,11 @@ describe('live viewer record binding', () => {
         {
           kind: 'group',
           tabs: [
-            { kind: 'view', view: 'front' },
-            { kind: 'view', view: 'left' },
+            { kind: 'view', view: workbenchViewIdSchema.parse('front') },
+            { kind: 'view', view: workbenchViewIdSchema.parse('left') },
           ],
         },
-        { kind: 'group', tabs: [{ kind: 'view', view: 'joint' }] },
+        { kind: 'group', tabs: [{ kind: 'view', view: workbenchViewIdSchema.parse('joint') }] },
       ],
     };
 

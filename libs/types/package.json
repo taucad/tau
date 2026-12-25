@@ -29,7 +29,8 @@
     "./desktop-wgsl-validation": "./src/desktop-wgsl-validation.ts",
     "./github-connection-id": "./src/github-connection-id.ts",
     "./deployment": "./src/deployment.ts",
-    "./user-id": "./src/user-id.ts",
+    "./machine-settings-edit-id": "./src/machine-settings-edit-id.ts",
+    "./user-id": "./src/user-id/index.ts",
     "./testing/user-id.fixture": "./src/testing/user-id.fixture.ts"
   },
   "imports": {

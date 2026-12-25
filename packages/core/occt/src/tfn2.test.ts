@@ -14,6 +14,14 @@ import type { Tfn2Host, Tfn2IssueCode, Tfn2Part } from '#tfn2.js';
 const golden = (): Uint8Array<ArrayBuffer> =>
   new Uint8Array(readFileSync(new URL('fixtures/box-10x20x30.tfn2', import.meta.url)));
 
+/**
+ * A buffer from fork release 5 whose loop the extractor closed: the fork's one-face `card-holder-face-gap.brep`
+ * extracted with `(0.1, 0.5, 0)`, buffer version 3, id sections zeroed. The kernel leaves two gaps of up to 0.096 mm
+ * between its trims, each within its shared vertex's tolerance.
+ */
+const goldenClosure = (): Uint8Array<ArrayBuffer> =>
+  new Uint8Array(readFileSync(new URL('fixtures/card-holder-face-gap.tfn2', import.meta.url)));
+
 const host: Tfn2Host = {
   name: 'box',
   componentId: 'box-component',
@@ -121,6 +129,9 @@ describe('decodeTfn2Part on the golden box buffer', () => {
       skippedWires: 0,
       unorderedLoops: 0,
       droppedUntrimmedLoops: 0,
+      droppedDegenerateTrims: 0,
+      closedGaps: 0,
+      kernelClosure: 0,
     });
   });
 
@@ -165,7 +176,7 @@ describe('decodeTfn2Part on the golden box buffer', () => {
     expect(part.ids).toEqual({ kernel: kernelIds, mesh });
   });
 
-  it('normalises a left-handed frame', () => {
+  it('normalises the left-handed frame of a plane, which keeps its reversed flag', () => {
     const bytes = golden();
     const surfaces = getWord(bytes, 6);
     const shadows = getWord(bytes, 26);
@@ -177,7 +188,38 @@ describe('decodeTfn2Part on the golden box buffer', () => {
     }
     const after = decoded(bytes).part;
     expect([...after.sections.surfaces.subarray(0, 12)]).toEqual([...before.sections.surfaces.subarray(0, 12)]);
-    expect(after.sections.faces[4]).not.toBe(before.sections.faces[4]);
+    expect([...after.sections.faces]).toEqual([...before.sections.faces]);
+  });
+});
+
+describe('decodeTfn2Part: loop conformance statistics (PA-3)', () => {
+  it('reports a closure of the kernel apart from the trim approximation', () => {
+    const { part, fatalFaces, statistics } = decoded(goldenClosure());
+    expect(statistics).toMatchObject({ droppedDegenerateTrims: 0, closedGaps: 2 });
+    expect(statistics.kernelClosure).toBeCloseTo(0.0956, 3);
+    expect(part.tolerance).toEqual({ trimApproximation: 0, surfaceFit: 0 });
+    expect(fatalFaces).toEqual([]);
+    expect(readFaceTable(written(part), { strict: true }).ok).toBe(true);
+  });
+
+  it('reads `f64` words 13 to 15, and none of them changes the part or refuses it', () => {
+    const bytes = golden();
+    const before = decoded(bytes);
+    for (const [word, value] of [
+      [13, 20],
+      [14, 2],
+      [15, 0.5],
+    ] as const) {
+      view(bytes).setFloat64(256 + word * 8, value, true);
+    }
+    const after = decoded(bytes);
+    expect(after.statistics).toEqual({
+      ...before.statistics,
+      droppedDegenerateTrims: 20,
+      closedGaps: 2,
+      kernelClosure: 0.5,
+    });
+    expect(after.part).toEqual(before.part);
   });
 });
 

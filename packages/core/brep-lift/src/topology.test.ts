@@ -1,0 +1,22 @@
+import { describe, expect, it } from 'vitest';
+
+import { bestLinearTriple, lineQuadricOf } from '#topology.js';
+
+type Equations = Parameters<typeof bestLinearTriple>[0];
+const plane = (...normal: [number, number, number]) => ({ linear: { normal, d: 0 } });
+const cylinder = { quadric: {} };
+const at = (...list: unknown[]): Equations => list as Equations;
+
+describe('the planes of a vertex', () => {
+  it('should answer with the first plane of each normal, whichever way it faces', () => {
+    const planes = at(plane(0, 0, 1), plane(0, 0, -1), plane(1, 0, 0), plane(0, 0, 1), plane(-1, 0, 0), plane(0, 1, 0));
+    expect(bestLinearTriple(planes)).toEqual([0, 2, 5]);
+    expect(lineQuadricOf(at(plane(0, 0, 1), plane(0, 0, 1), cylinder, plane(1, 0, 0)))).toEqual([0, 3, 2]);
+    expect(bestLinearTriple(at(plane(0, 0, 1), plane(0, 0, -1), plane(1, 0, 0)))).toBeUndefined();
+  });
+
+  it('should solve a corner that hundreds of coplanar faces share', () => {
+    const bottoms = Array.from({ length: 1000 }, () => plane(0, 0, 1));
+    expect(bestLinearTriple(at(...bottoms, plane(1, 0, 0), plane(0, 1, 0)))).toEqual([0, 1000, 1001]);
+  });
+});

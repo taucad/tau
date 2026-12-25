@@ -434,12 +434,16 @@ export const mcpCommand = defineCommand({
        * this process holds. Another Tau app holding it leaves the CAD tools serving without printers. A server whose
        * calls all work in one folder (`--project`, or Claude Code's project) holds the store only when that folder is a
        * Tau project; Codex names each call's folder, so a server it starts names the project per call. */
+      const agentActor = async () => {
+        const runtimeHost = await import('@taucad/runtime/host');
+        return runtimeHost.hostActorIdSchema.parse('tau-mcp');
+      };
       const opened = args.machines
         ? await openLocalMachines({
             workspaceRoot,
             requireProject: started.source !== 'working directory',
             providers: await defaultMachineProviders(),
-            actorId: 'tau-mcp',
+            actorId: await agentActor(),
             ...(telemetry === undefined
               ? {}
               : {
@@ -569,7 +573,14 @@ export const mcpCommand = defineCommand({
         await machines?.close().catch((error: unknown) => {
           process.stderr.write(`tau mcp: the printer store did not close: ${String(error)}\n`);
         });
-        await clients.closeAll();
+        /* Settled, so a kernel that fails to close does not keep the store below open. */
+        const kernelsClosed = Promise.allSettled([clients.closeAll()]);
+        /* A client reports what it was running as it starts to close, before it waits for its thread. So the last
+         * telemetry goes out beside that wait: one after the other, a stuck model and a slow telemetry server
+         * together would use up the grace. */
+        await sleep(0);
+        const telemetrySent = telemetry?.shutdown();
+        await kernelsClosed;
         try {
           const store = await computeStore;
           await store?.close();
@@ -580,7 +591,7 @@ export const mcpCommand = defineCommand({
           const opened = await preparation;
           await opened.dispose();
         }
-        await telemetry?.shutdown();
+        await telemetrySent;
       };
       await Promise.race([close().catch(() => undefined), sleep(shutdownGrace)]);
       /* Not `process.exit`: a kernel's WebAssembly tier-up still compiling on V8's threads would hold it for seconds,

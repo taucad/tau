@@ -28,6 +28,8 @@ import type {
   MachineRequester,
 } from '#machines/machine-jobs.js';
 import type { MachineCommandReceipt } from '#machines/machine.js';
+import type { MachineId, MachineOperationId } from '#machines/machine-ids.js';
+import { machineIdSchema, machineOperationIdSchema, machinePhysicalIdSchema } from '#machines/machine-ids.js';
 
 /** A well-formed string of 1–256 characters: every id, name and code the host records. @internal */
 export const identity = z
@@ -65,10 +67,10 @@ const receiptSchema = z.unknown().transform((value) => parseMachineOperationRece
 const plannedSchema = z.strictObject({
   version: z.literal(journalVersion),
   type: z.literal('machine-operation-planned'),
-  machineId: identity,
+  machineId: machineIdSchema,
   providerId: identity,
-  physicalMachineId: identity,
-  operationId: identity,
+  physicalMachineId: machinePhysicalIdSchema,
+  operationId: machineOperationIdSchema,
   kind: z.enum(['action', 'stop', 'hold', 'transfer', 'start']),
   inputDigest: contentDigestSchema,
   /** What was asked, as digested; what a confirmation or reconciliation needs to ask the provider again. */
@@ -90,13 +92,13 @@ const plannedSchema = z.strictObject({
 const sendingSchema = z.strictObject({
   version: z.literal(journalVersion),
   type: z.literal('machine-operation-sending'),
-  operationId: identity,
+  operationId: machineOperationIdSchema,
   observedAt: timestamp,
 });
 const resultSchema = z.strictObject({
   version: z.literal(journalVersion),
   type: z.literal('machine-operation-result'),
-  operationId: identity,
+  operationId: machineOperationIdSchema,
   source: z.enum(['attempt', 'confirmation', 'reconciliation', 'escalation', 'recovery']),
   state: z.enum(['accepted', 'rejected', 'confirming', 'attention']),
   receipt: receiptSchema,
@@ -174,10 +176,10 @@ export const applyOperationResult = (
  * @returns Each recorded operation's latest state, by operation id.
  */
 export const replayJournal = async (
-  machineId: string,
+  machineId: MachineId,
   log: MachineEventLog<NodeMachineJournalEvent>,
-): Promise<Map<string, NodeMachineOperationState>> => {
-  const replayed = new Map<string, NodeMachineOperationState>();
+): Promise<Map<MachineOperationId, NodeMachineOperationState>> => {
+  const replayed = new Map<MachineOperationId, NodeMachineOperationState>();
   for (let cursor = 0; ; ) {
     // oxlint-disable-next-line eslint/no-await-in-loop -- the journal folds in sequence.
     const page = await log.replay({ cursor, limit: 128 });
@@ -236,7 +238,7 @@ export const requesterOf = (actor: HostActor, claimed: MachineRequester): Machin
  * @returns The digest.
  */
 export const operationInputDigest = async (
-  input: Readonly<{ machineId: string; kind: MachineOperationKind; intent: unknown }>,
+  input: Readonly<{ machineId: MachineId; kind: MachineOperationKind; intent: unknown }>,
 ): Promise<ContentDigest> =>
   digestContent({
     bytes: encoder.encode(

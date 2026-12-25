@@ -17,6 +17,7 @@ import type { ActorRefFrom, AnyActorRef, SnapshotFrom } from 'xstate';
 import type { DockviewPanelApi } from 'dockview-react';
 import type { Geometry } from '@taucad/types';
 import type { Artifact, Rendering } from '@taucad/runtime';
+import { runtimeEvaluationIdSchema, runtimeRequestIdSchema } from '@taucad/runtime/types';
 import type { GraphicsContext } from '@taucad/viewer/machines/graphics.machine';
 import { eventSchemas } from '@taucad/ui-core/lib/xstate.lib';
 import type * as ProjectAvailability from '#hooks/use-project-availability.js';
@@ -30,8 +31,8 @@ type GltfGeometry = Extract<Geometry, { format: 'gltf' }>;
 const gltf = (hash: string): GltfGeometry => ({ format: 'gltf', content: new Uint8Array([1, 2, 3, 4]), hash });
 const renderingFrom = (geometry: GltfGeometry): Rendering => ({
   success: true,
-  requestId: geometry.hash,
-  evaluationId: 'evaluation',
+  requestId: runtimeRequestIdSchema.parse(geometry.hash),
+  evaluationId: runtimeEvaluationIdSchema.parse('evaluation'),
   transient: false,
   view: 'model',
   issues: [],

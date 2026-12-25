@@ -7,6 +7,7 @@ const baseConfig: UserConfig = {
   entry: [
     'src/index.ts',
     'src/native-kernel-adopter.ts',
+    'src/native-request-id.ts',
     'src/store.ts',
     'src/shell.ts',
     'src/shell/srt-supervisor.ts',

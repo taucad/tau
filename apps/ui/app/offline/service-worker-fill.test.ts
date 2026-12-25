@@ -22,6 +22,7 @@ import {
   headroomMinimumBytes,
   runBatch,
   readVersionList,
+  readVersionState,
   runsDiffBatch,
   versionRecordKeys,
   whenActivated,
@@ -1345,4 +1346,73 @@ describe('wants: pack files a page loaded that the HTTP cache did not keep (KA5a
     await expect(full.fill()).resolves.toStrictEqual({ result: 'whole' });
     expect(full.network.fetched).toStrictEqual([]);
   });
+
+  /* D1: the version-state answer and the fill judge a recorded quota stop on one batch, picked by one function: the
+   * catalogue part as the answer picks it (a want takes its slot from the end, within the batch's size), with the wants
+   * beside it, and the stop judged on the catalogue part. */
+  const megabyte = 1024 * 1024;
+  it.each([
+    { name: 'holds', freed: 5, catalogue: [1, 1, 1, 1, 1, 1, 1, 1], want: 40, size: undefined, holds: true },
+    {
+      name: 'lifts despite a large want',
+      freed: 10,
+      catalogue: [1, 1, 1, 1, 1, 1, 1, 1],
+      want: 40,
+      size: undefined,
+      holds: false,
+    },
+    {
+      name: 'lifts on the catalogue part the want leaves',
+      freed: 5,
+      catalogue: [1, 9],
+      want: 1,
+      size: 2,
+      holds: false,
+    },
+  ])(
+    'should name the quota stop in the version-state answer exactly when the fill holds it, with a want present ($name)',
+    async ({ freed, catalogue, want, size, holds }) => {
+      const stopUsage = 10_000 * megabyte;
+      const quotaStop = { usage: stopUsage, at: start - 60 * minutes };
+      const estimate = async () => ({ quota: 100_000 * megabyte, usage: stopUsage - freed * megabyte });
+      const entries = catalogue.map((bytes, index) =>
+        entry(`/assets/c${String(index)}.js`, 'S1', { bytes: bytes * megabyte }),
+      );
+      const wants = createWants([{ url: wanted, at: start - 5 * minutes }], { [wanted]: want * megabyte });
+
+      const records = createRecords();
+      records.state.set(
+        `${origin}/__tau/fill/${String(buildId)}`,
+        Response.json({ quota: quotaStop, slow: [], bodyFailures: [] }),
+      );
+      const harness = createFillHarness(entries, {
+        ...records.deps,
+        at: start,
+        estimate,
+        wants: wants.deps,
+        ...(size === undefined ? {} : { batchEntries: size }),
+      });
+      const filled = await harness.fill();
+
+      const answer = await readVersionState(
+        undefined,
+        entries.map((item) => [item.url, item.cacheKey, item.bytes] as const),
+        {
+          buildId,
+          quotaStop: { stop: quotaStop, now: start },
+          headroom: {
+            order: entries,
+            isSkipped: () => false,
+            estimate,
+            wanted: async () => [{ url: wanted, cacheKey: wanted, group: 'S4', bytes: want * megabyte }],
+            ...(size === undefined ? {} : { size }),
+          },
+        },
+      );
+
+      expect({ fill: filled.result, cause: answer.cause }).toStrictEqual(
+        holds ? { fill: 'stopped', cause: 'quota' } : { fill: 'stored', cause: undefined },
+      );
+    },
+  );
 });

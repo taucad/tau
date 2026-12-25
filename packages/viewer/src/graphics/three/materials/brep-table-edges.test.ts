@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
 import { OrthographicCamera, PerspectiveCamera, Vector2, Vector3 } from 'three';
-import type { Camera, InterleavedBufferAttribute } from 'three';
+import type { Camera, InterleavedBufferAttribute, Mesh } from 'three';
 import type { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { planPreview } from '@taucad/scalar-core';
@@ -24,7 +24,7 @@ import type { BrepTablePack, BrepTableSliceClock } from '#graphics/three/materia
 import { createBrepTablePresenter } from '#graphics/three/materials/brep-table-presenter.node.js';
 import { createBrepTablePreview, drawnBrepTable } from '#graphics/three/materials/brep-table-preview.js';
 import type { BrepTablePreview } from '#graphics/three/materials/brep-table-preview.js';
-import { createSectionClip, writeSectionClip } from '#graphics/three/materials/section-clip.js';
+import { createSectionClip, setSectionOpenSurfaces, writeSectionClip } from '#graphics/three/materials/section-clip.js';
 import { resolveSectionPieces } from '#graphics/section-cuts.js';
 import type { SectionCut } from '#graphics/section-cuts.js';
 
@@ -585,6 +585,16 @@ describe('createBrepTableEdges', () => {
       expect(pickBehind(z0)).toMatchObject({ edge: top!.edge, distance: expect.closeTo(Math.SQRT2, 3) as number });
       cutBy([across(5)]);
       expect(pickBehind(z0)).toBeUndefined();
+      // A plane on the top face takes its edges with it, unless they are drawn there because a part has no cap.
+      const onTop: SectionCut = { id: 'on-top', kind: 'plane', plane: 'xy', offset: z1, isFlipped: false };
+      writeSectionClip(sectionClip, resolveSectionPieces([onTop]), -1e-4);
+      expect(pickBehind(z0)?.edge).toBe(bottom!.edge);
+      setSectionOpenSurfaces(
+        sectionClip,
+        edges.group.children.flatMap((line) => (line as Mesh).material),
+      );
+      expect(pickBehind(z0)?.edge).toBe(top!.edge);
+      setSectionOpenSurfaces(sectionClip, []);
       cutBy([]);
       expect(pickBehind(z0)).toEqual(top);
       edges.dispose();

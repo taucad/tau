@@ -660,6 +660,7 @@ export const createBrepTableEdges = (
                 sectionClip,
                 from.set(ax, ay, az).applyMatrix4(line.matrixWorld),
                 to.set(bx, by, bz).applyMatrix4(line.matrixWorld),
+                line.material,
               ).find(([low, high]) => low < along && along < high);
               if (removed !== undefined) {
                 distance = Infinity;

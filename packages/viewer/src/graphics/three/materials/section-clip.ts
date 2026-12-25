@@ -309,13 +309,17 @@ export const hasSectionClip = (material: Material): boolean => installedClips.ha
  * @param clip - The clip.
  * @param from - The segment's start, in the render frame.
  * @param to - Its end.
+ * @param material - What draws the segment, which can be a part's that no cap closes ({@link setSectionOpenSurfaces}).
  * @returns The spans, each with its two ends; they run past 0 and 1 where the clip goes on past the segment.
  */
 export const removedSectionSpans = (
-  { settings, first, second }: SectionClip,
+  clip: SectionClip,
   from: Vector3Like,
   to: Vector3Like,
+  material?: Material,
 ): ReadonlyArray<readonly [number, number]> => {
+  const { first, second } = clip;
+  const settings = material !== undefined && clip.open.has(material) ? clip.openSettings : clip.settings;
   const beyond = (halfSpace: Vector4, { x, y, z }: Vector3Like): number =>
     x * halfSpace.x + y * halfSpace.y + z * halfSpace.z - halfSpace.w - settings.y;
   const spans: Array<[number, number]> = [];

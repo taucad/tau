@@ -216,7 +216,9 @@ const pastCacheModes: ReadonlySet<string> = new Set(['reload', 'no-store']);
  * - A copy in the old first-use cache (`tau-assets-v3`) is neither checked nor answered: OW6a's move drops one whose
  *   bytes fail the pack list's check.
  * - `firstUse` for a listed pack file the worker does not hold: it is still copied on first use (and wanted, KA5a).
- * - A `.wasm` the worker does not hold otherwise gets nothing: the fill owns it.
+ * - A `.wasm` the worker neither holds nor lists is no step aside (`undefined`): the worker has no answer for it anyway,
+ *   and the request goes on as any other miss, so its copy from the HTTP cache on first use (`keepForOffline`) still
+ *   runs.
  *
  * Offline the rule does not apply (`undefined`): the network has no copy to give, and the worker answers as usual.
  *
@@ -248,7 +250,7 @@ export const wasmStepAside = (
   if (input.kernelRoute) {
     return { check: 'blob', firstUse: false };
   }
-  return { check: undefined, firstUse: input.firstUseRoute };
+  return input.firstUseRoute ? { check: undefined, firstUse: true } : undefined;
 };
 
 const describeError = (error: unknown): string => {

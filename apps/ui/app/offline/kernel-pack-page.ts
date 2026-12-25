@@ -24,8 +24,13 @@
  * reason `other-build`, and `downloading` with reason `update` while it runs. Not offline, and not under `Save-Data`,
  * where the Kernels section asks (KD3). A worker that installs while the rule runs runs it again once it ends, with
  * the index fetched then. A worker already active when the page attaches announces no install, so a page with a pin runs
- * the rule once at start when a worker controls it (KA5b).
+ * the rule once at start when a worker of the page's own build controls it (KA5b; {@link controllerServesPage}). Under
+ * an older controller, which may not serve what a prepare stores (one built with `kernelPacksOnWeb` off answers nothing
+ * from the pack store), the start runs nothing: the page's own build's worker announces its install, or is found
+ * waiting, and the rule runs then.
  */
+import { activeVersionPath, versionStateCacheName } from '#offline/pwa-messages.js';
+import { readBuildId } from '#lib/build-identity.js';
 import {
   kernelPackLockName,
   kernelPackStateKey,
@@ -326,20 +331,54 @@ export type PageKernelPacksDeps = Readonly<{
   /** Open the page's store, with the running deploy's index fetched now. */
   open: () => KernelPackStore;
   /**
-   * Whether a service worker already controls the page when it attaches (KA5b): no install event fires for it, so the
-   * update rule runs once at start. Not by default.
+   * Whether a service worker of the page's own build already controls the page when it attaches (KA5b): no install
+   * event fires for it, so the update rule runs once at start. Not by default.
    */
-  workerActive?: () => boolean;
+  workerActive?: () => boolean | Promise<boolean>;
 }>;
+
+/**
+ * Whether the worker that controls the page is of the page's own build, by the `active` version pointer the worker
+ * writes when it activates (`tau-versions-v3`). Only then does the start run the update rule: an older controller may
+ * not serve what a prepare stores, and the page's own build's worker announces its install when it comes.
+ *
+ * @param input - Whether a worker controls the page, the page's build id (`0` when unknown) and the pointer's read.
+ * @returns Whether the controller is of the page's build; `false` when anything is unknown.
+ */
+export const controllerServesPage = async (
+  input: Readonly<{ controlled: boolean; buildId: number; readActiveBuild: () => Promise<number | undefined> }>,
+): Promise<boolean> => {
+  if (!input.controlled || input.buildId === 0) {
+    return false;
+  }
+  try {
+    return (await input.readActiveBuild()) === input.buildId;
+  } catch {
+    return false;
+  }
+};
+
+/** The `active` version pointer's build id, or `undefined` when none is stored. Opens no cache. */
+const readActiveBuild = async (): Promise<number | undefined> => {
+  const stored = await globalThis.caches.match(new URL(activeVersionPath, globalThis.location.origin).href, {
+    cacheName: versionStateCacheName,
+  });
+  const text = stored === undefined ? '' : await stored.text();
+  return /^\d+$/u.test(text) ? Number(text) : undefined;
+};
 
 const pageDeps = (): PageKernelPacksDeps => ({
   onLine: () => globalThis.navigator.onLine,
   saveData: saveDataOn,
   hasPins: hasPinnedKernels,
   open: () => openPageKernelPackStore().store,
-  workerActive: () => {
+  workerActive: async () => {
     const controller = (globalThis.navigator as Partial<Navigator> | undefined)?.serviceWorker?.controller;
-    return controller !== null && controller !== undefined;
+    return controllerServesPage({
+      controlled: controller !== null && controller !== undefined,
+      buildId: readBuildId(),
+      readActiveBuild,
+    });
   },
 });
 
@@ -387,8 +426,9 @@ export const startPageKernelPacks = (
       const pinned = await deps.hasPins();
       if (pinned && !life.stopped) {
         life.page = deps.open();
-        // A worker already active at attach announces no install: its build may not be the pins' (KA5b).
-        if (deps.workerActive?.() === true) {
+        // A worker of the page's build already active at attach announces no install: its build may not be the pins'
+        // (KA5b). An older controller runs nothing here: the page's own build's worker announces its install.
+        if ((await deps.workerActive?.()) === true) {
           onWorkerInstalled();
         }
       }

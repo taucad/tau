@@ -1683,4 +1683,72 @@ describe('the web app’s service worker across a deploy (PL7)', () => {
       blockedStored: settledStored.includes(blocked),
     }).toStrictEqual({ build: String(renamed.nextBuildId), withinTwoBatches: true, blockedStored: false });
   }, 900_000);
+
+  /*
+   * KA-ON row 4 (offline PWA blueprint; PK8's control): a kernel stored by first use in the pack store
+   * (`tau-kernel-blobs-v1`, by digest) still renders offline after a deploy that leaves its wasm unchanged, without
+   * another online run. The deploy renames only the viewer chunk. `goOfflineOnPrecache` drops `tau-assets-v3` and the
+   * HTTP cache, so the wasm can only come from the pack store.
+   *
+   * The row's other half, a deploy that renames the wasm, is not written: the harness renames a file without changing
+   * its bytes, and the pack store keys a blob by its digest, so a renamed file of the same bytes is still stored and
+   * renders offline. Only a deploy that changes the wasm's bytes reaches PK8, which this harness cannot build.
+   */
+  it('KA-ON row 4: should render a kernel offline from the pack store after a deploy that leaves its wasm unchanged', async () => {
+    const { page, live } = await openFilled('service-worker-ka-on-4', viewerChunk);
+    const replicadWasm = /^\/assets\/replicad[\w.-]*\.wasm$/u;
+    const loaded: string[] = [];
+    page.on('response', (response) => {
+      if (response.ok() && replicadWasm.test(new URL(response.url()).pathname)) {
+        loaded.push(new URL(response.url()).pathname);
+      }
+    });
+    const waitForModel = async (): Promise<void> => {
+      await page.locator('[data-project-workspace]').waitFor({ timeout: 60_000 });
+      const sectionView = page
+        .getByRole('group', { name: 'Viewer controls' })
+        .first()
+        .getByRole('button', { name: 'Section view', exact: true });
+      await expect.poll(async () => sectionView.getAttribute('aria-disabled'), { timeout: 120_000 }).toBe('false');
+    };
+    await page.goto(`${live.origin}/s/builtin~replicad.hollow-box`, { waitUntil: 'load' });
+    await page.getByRole('button', { name: 'Remix', exact: true }).click({ timeout: 60_000 });
+    await page.waitForURL(/\/w\/[^/]+\/[^/?]+$/u, { timeout: 60_000 });
+    await waitForModel();
+    const projectUrl = page.url();
+    const packs = JSON.parse(await readFile(join(buildRoot, 'service-worker-packs.json'), 'utf8')) as Array<
+      readonly [string, string, number, string]
+    >;
+    const tuple = packs.find(([url]) => loaded.includes(url));
+    if (tuple === undefined) {
+      expect.fail('the kernel loaded no listed replicad wasm');
+    }
+    const [path, integrity] = tuple;
+    const blob = `/__tau/blobs/sha384/${Buffer.from(integrity.slice('sha384-'.length), 'base64').toString('hex')}`;
+    const stored = async (): Promise<boolean> =>
+      page.evaluate(
+        async (key) =>
+          (await caches.match(new URL(key, location.origin).href, { cacheName: 'tau-kernel-blobs-v1' })) !== undefined,
+        blob,
+      );
+    await expect.poll(stored, { timeout: 60_000, interval: 1000 }).toBe(true);
+
+    live.deploy();
+    await activateNextWorker(page);
+    const offlineAnswers: Array<{ fromServiceWorker: boolean; status: number }> = [];
+    page.on('response', (response) => {
+      if (new URL(response.url()).pathname === path && response.request().serviceWorker() === null) {
+        offlineAnswers.push({ fromServiceWorker: response.fromServiceWorker(), status: response.status() });
+      }
+    });
+    await goOfflineOnPrecache(page);
+    try {
+      await page.goto(projectUrl, { waitUntil: 'load' });
+      await waitForModel();
+    } finally {
+      await context?.setOffline(false);
+    }
+    expect(offlineAnswers.length, 'the kernel wasm was not asked for offline').toBeGreaterThan(0);
+    expect(offlineAnswers.every((answer) => answer.fromServiceWorker && answer.status === 200)).toBe(true);
+  }, 900_000);
 });

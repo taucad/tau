@@ -34,13 +34,16 @@ struct AgentBar: View {
     @State private var pictures: [Attachment] = []
     @State private var photos: [PhotosPickerItem] = []
     @State private var source: Source?
+    @State private var libraryHeight = AgentBar.libraryShort
+    /// Its height when the finger took hold of the handle.
+    @State private var libraryStart: CGFloat?
     @State private var chooser: Chooser?
     @FocusState private var isTyping: Bool
 
     var body: some View {
         VStack(spacing: Theme.gap) {
             if let note { AgentNote(text: note.text, isProblem: note.isProblem, open: openNote).padding(.horizontal, Theme.pad) }
-            HStack(alignment: .bottom, spacing: 8) {
+            HStack(alignment: isOpen ? .bottom : .center, spacing: 8) {
                 if !isOpen, app.dictation.phase == .idle {
                     ForEach(actions) { RoundButton($0.title, symbol: $0.symbol, isOn: $0.isOn, action: $0.run) }
                         .transition(.scale(scale: 0.6).combined(with: .opacity))
@@ -127,7 +130,7 @@ struct AgentBar: View {
     private var composer: some View {
         VStack(alignment: .leading, spacing: 0) {
             if !pictures.isEmpty { strip }
-            HStack(alignment: .bottom, spacing: 0) {
+            HStack(spacing: 0) {
                 TextField(hint, text: $draft, axis: .vertical)
                     .font(isOpen ? .callout : .subheadline)
                     .lineLimit(1...(isOpen ? 6 : 1))
@@ -194,7 +197,7 @@ struct AgentBar: View {
             Chip(symbol: "plus")
         }
         .menuOrder(.fixed)
-        .popover(isPresented: isShowing(.kernel)) { KernelChooser(done: closeChooser) }
+        .popover(isPresented: isShowing(.kernel), arrowEdge: .top) { KernelChooser(done: closeChooser) }
         .accessibilityLabel("Add pictures and choose how it works")
         .accessibilityShowsLargeContentViewer { Label("Add", systemImage: "plus") }
     }
@@ -275,24 +278,71 @@ struct AgentBar: View {
             .photosPickerStyle(.inline)
             .photosPickerDisabledCapabilities([.search, .collectionNavigation, .stagingArea, .selectionActions])
             .photosPickerAccessoryVisibility(.hidden, edges: .all)
-            .frame(height: 300)
+            .frame(height: libraryHeight)
             .clipShape(.rect(cornerRadius: Theme.cardRadius))
+            .overlay { RoundedRectangle(cornerRadius: Theme.cardRadius).strokeBorder(Theme.line).allowsHitTesting(false) }
+            .overlay(alignment: .top) { handle }
             .overlay(alignment: .topLeading) {
-                RoundButton("Close the photos", symbol: "xmark", action: closeLibrary).padding(8)
+                Button(action: closeLibrary) {
+                    Image(systemName: "xmark").font(.system(size: 17, weight: .medium)).foregroundStyle(Theme.onAccent)
+                        .frame(width: Theme.target, height: Theme.target)
+                        .background(Theme.accent, in: .circle)
+                }
+                .buttonStyle(.plain)
+                .padding(Theme.gap)
+                .accessibilityLabel("Close the photos")
             }
             .overlay(alignment: .bottomTrailing) {
                 if !photos.isEmpty {
                     Button(action: addPhotos) {
-                        Text(photos.count == 1 ? "Add 1 photo" : "Add \(photos.count) photos")
-                            .fontWeight(.semibold).foregroundStyle(Theme.onAccent)
-                            .padding(.horizontal, Theme.pad).frame(minHeight: Theme.target)
+                        Text(photos.count == 1 ? "Attach 1 item" : "Attach \(photos.count) items")
+                            .font(.body.weight(.medium)).foregroundStyle(Theme.onAccent)
+                            .monospacedDigit().contentTransition(.numericText())
+                            .padding(.horizontal, 24).frame(minHeight: 52)
                             .background(Theme.accent, in: .capsule)
                     }
                     .buttonStyle(.plain)
-                    .padding(Theme.gap)
+                    .padding(Theme.pad)
+                    .transition(.scale(scale: 0.8).combined(with: .opacity))
                 }
             }
+            .animation(Theme.quick, value: photos.count)
     }
+
+    // CUSTOM: only a sheet has the system's handle, and a sheet would cover the words.
+    private var handle: some View {
+        Capsule().fill(.white).frame(width: 52, height: 5)
+            .shadow(color: .black.opacity(0.35), radius: 2)
+            .padding(.top, 6)
+            .frame(width: 140, height: Theme.target, alignment: .top)
+            .contentShape(.rect)
+            .gesture(
+                // Measured on the screen, because the handle moves with the panel.
+                DragGesture(minimumDistance: 2, coordinateSpace: .global)
+                    .onChanged { drag in
+                        let start = libraryStart ?? libraryHeight
+                        libraryStart = start
+                        libraryHeight = min(max(start - drag.translation.height, 120), Self.libraryTall)
+                    }
+                    .onEnded { drag in
+                        let end = (libraryStart ?? libraryHeight) - drag.predictedEndTranslation.height
+                        libraryStart = nil
+                        withAnimation(Theme.quick) {
+                            if end < Self.libraryShort * 0.6 { closeLibrary() }
+                            libraryHeight = end > (Self.libraryShort + Self.libraryTall) / 2 ? Self.libraryTall : Self.libraryShort
+                        }
+                    }
+            )
+            .accessibilityElement()
+            .accessibilityLabel("Height of the photos")
+            .accessibilityValue(libraryHeight > Self.libraryShort ? "Tall" : "Short")
+            .accessibilityAdjustableAction { direction in
+                withAnimation(Theme.quick) { libraryHeight = direction == .increment ? Self.libraryTall : Self.libraryShort }
+            }
+    }
+
+    /// About the keyboard it stands in for, and most of a phone.
+    private static let (libraryShort, libraryTall): (CGFloat, CGFloat) = (320, 520)
 
     private func closeLibrary() {
         photos = []

@@ -155,9 +155,9 @@ const projectNamedKeys: Readonly<Record<string, ProjectNamedKeying>> = {
     by: 'working-copy',
     auditRow: 19,
   },
-  /* The browser host's `projectId` is its authority's route key: one host, and one log per chat, per copy. */
+  /* The browser host's `scopeId` is its authority's route key: one host, and one log per chat, per copy. */
   // oxlint-disable-next-line no-template-curly-in-string -- the key quotes its source's template literal
-  'packages/agent-host/src/browser.ts `tau-log-append:${options.projectId}/${requireChatPathSegment(chatId)}`': {
+  'packages/agent-host/src/browser.ts `tau-log-append:${options.scopeId}/${requireChatPathSegment(chatId)}`': {
     by: 'working-copy',
     auditRow: 22,
   },
@@ -293,8 +293,8 @@ const keyedCallIn = (text: string): RegExp =>
     ].join('|'),
     'gu',
   );
-/** A value named for a project's id. */
-const projectNamed = /\bproject(?:Id|ID)\b|\bproject\.id\b/u;
+/** A value named for a project's id, or for the scope of a chat store, which in the browser is a project's route key. */
+const projectNamed = /\bproject(?:Id|ID)\b|\bproject\.id\b|\bscopeId\b/u;
 /** An object store and its key path. */
 const objectStoreKeyPath = /\.createObjectStore\s*\(\s*([^,)]+?)\s*,\s*\{[^}]*?\bkeyPath\s*:\s*([^,}]+)/gu;
 

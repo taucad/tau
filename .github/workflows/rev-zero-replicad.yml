@@ -76,6 +76,12 @@ jobs:
           for name in birdhouse bottle cycloidal-gear gridfinity-box hex-screwdriver table vase; do
             models+=("$GITHUB_WORKSPACE/libs/tau-examples/src/kernels/replicad/$name/main.ts")
           done
+          models+=("$PWD/content/examples/helical-gear/main.ts" "$PWD/content/examples/bench-vise/main.ts")
+          # A simulator that has just started keeps every processor busy for minutes, and builds then take up to ten times as long.
+          for _ in $(seq 40); do
+            [[ "$(sysctl -n vm.loadavg | awk '{print int($2)}')" -lt 4 ]] && break
+            sleep 15
+          done
           echo "$(sysctl -n hw.ncpu) processors, load $(sysctl -n vm.loadavg)"
           run="$PWD/core/target/${{ matrix.triple }}/release/examples/run"
           xcrun simctl spawn "$device" "$run" "${models[@]}"

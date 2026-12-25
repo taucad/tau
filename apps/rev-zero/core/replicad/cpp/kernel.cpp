@@ -124,8 +124,13 @@ static void execute(RzEngine* e, RzPlan* p, const RzModule* modules, size_t coun
     if (Val f = run(Str(code), Str("module:" + std::to_string(i))); f && !ex) call("__module", {string(c, copy(modules[i].path)), f});
   }
   if (font.length) call("__font", {string(c, copy(font))});
-  // Promises settle between these two calls.
   call("__start", {string(c, copy(entry)), string(c, copy(values))});
+  // Promises settle as a call returns. One run on a Mac was seen to skip that, so a model gets a few more returns.
+  for (int i = 0; i < 8 && !ex; i++) {
+    JSObjectRef settled = object(c, get(c, g, "__settled"));
+    Val done = settled ? JSObjectCallAsFunction(c, settled, nullptr, 0, nullptr, &ex) : nullptr;
+    if (!done || JSValueToBoolean(c, done)) break;
+  }
   if (JSObjectRef parts = call("__finish", {})) {
     int n = static_cast<int>(JSValueToNumber(c, get(c, parts, "length"), nullptr));
     for (int i = 0; i < n && !ex; i++) {

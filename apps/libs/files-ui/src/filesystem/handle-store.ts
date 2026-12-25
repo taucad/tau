@@ -42,6 +42,7 @@ import { Topic } from '@taucad/events';
 import { generateWorkingCopyId, workingCopyIdSchema } from '@taucad/project-core/project-id';
 import type { WorkingCopyId, ProjectId } from '@taucad/project-core/project-id';
 import { generateWorkspaceId, workspaceIdSchema } from '@taucad/project-core/workspace-id';
+import type { StoredProjectId } from '@taucad/project-core/stored-project-id';
 import type { WorkspaceId } from '@taucad/project-core/workspace-id';
 import { assertRootedPath } from '@taucad/utils/path';
 import type {
@@ -1306,8 +1307,13 @@ export async function createNodeWorkspace(hostPath: string, options?: { name?: s
 
 // ============ Locate (blueprint D2) ============
 
-/** One project the file service found in a folder: its manifest id and the immediate child directory holding it. @public */
-export type FolderProject = { readonly projectId: ProjectId; readonly directory: string };
+/**
+ * One project the file service found in a folder: the id its identity record names, kept as written when it is no
+ * project id, and the immediate child directory holding it.
+ *
+ * @public
+ */
+export type FolderProject = { readonly projectId: StoredProjectId; readonly directory: string };
 
 /** What Locate reads from a picked folder before it decides anything (D2 steps 3 and 8). @public */
 export type FolderEvidence = {

@@ -11,6 +11,10 @@ enum Theme {
     static let canvas = Color("Canvas")
     static let card = Color("Card")
     static let warning = Color.orange
+    /// Behind a small button on a card.
+    static let fill = Color.primary.opacity(0.06)
+    /// The hairline around a card that floats.
+    static let line = Color.primary.opacity(0.12)
 
     /// Screen margin.
     static let pad: CGFloat = 16
@@ -21,6 +25,8 @@ enum Theme {
     static let barWidth: CGFloat = 640
     /// Every round button, and the smallest thing a finger is asked to hit.
     static let target: CGFloat = 44
+    /// What is seen of a small button inside a card. Its target is still the full size.
+    static let chip: CGFloat = 36
 
     static let quick = Animation.snappy(duration: 0.28)
 }

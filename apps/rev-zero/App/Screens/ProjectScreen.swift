@@ -74,6 +74,11 @@ struct ProjectScreen: View {
             }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+        .overlay(alignment: .topTrailing) {
+            if document.isBuilding || isExporting {
+                ProgressView().padding(Theme.pad).transition(.opacity).accessibilityLabel("Building")
+            }
+        }
         // A sheet brings its own bar; a second one would only show through it.
         .safeAreaInset(edge: .bottom) { if !isCovered { dock } }
     }
@@ -102,15 +107,12 @@ struct ProjectScreen: View {
                     .background(Theme.card, in: .capsule)
                     .padding(.horizontal, Theme.pad)
             }
-            HStack(spacing: Theme.gap) {
-                RoundButton("Sliders", symbol: "slider.horizontal.3") { app.panel = .sliders }
-                RoundButton("Parts", symbol: "square.stack.3d.up") { app.panel = .parts }
-                RoundButton("Conversation", symbol: "text.bubble") { app.panel = .conversation }
-                Spacer()
-                if document.isBuilding || isExporting { ProgressView().transition(.opacity).accessibilityLabel("Building") }
-            }
-            .padding(.horizontal, Theme.pad)
-            AgentBar()
+            // One row while the bar is at rest.
+            AgentBar(actions: [
+                .init(title: "Parameters", symbol: "slider.horizontal.3") { app.panel = .parameters },
+                .init(title: "Parts", symbol: "square.stack.3d.up") { app.panel = .parts },
+                .init(title: "Conversation", symbol: "text.bubble") { app.panel = .conversation },
+            ])
         }
         .frame(maxWidth: Theme.barWidth)
     }
@@ -176,14 +178,14 @@ private struct PanelSheet: View {
     }
 }
 
-/// Sliders, parts or the conversation.
+/// Parameters, parts or the conversation.
 private struct PanelContent: View {
     let panel: Panel
     let document: ModelDocument
 
     var body: some View {
         switch panel {
-        case .sliders: SlidersPanel(document: document)
+        case .parameters: ParametersPanel(document: document)
         case .parts where document.project.isAssembly: AssemblyPanel(document: document)
         case .parts: PartsPanel(document: document)
         case .conversation: ConversationPanel(document: document)

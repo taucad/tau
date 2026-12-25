@@ -8,7 +8,14 @@ struct ConversationPanel: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: Theme.gap) {
-                ForEach(document.project.chat) { bubble($0.role, $0.text) }
+                ForEach(document.project.chat) { entry in
+                    bubble(entry.role, entry.text)
+                    if let count = entry.pictures {
+                        Label(count == 1 ? "1 picture" : "\(count) pictures", systemImage: "photo")
+                            .font(.caption).foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, alignment: .trailing)
+                    }
+                }
                 if app.agent.isWorking, !app.agent.reply.isEmpty { bubble(.assistant, app.agent.reply) }
             }
             .padding(Theme.pad)

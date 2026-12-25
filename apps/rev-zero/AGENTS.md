@@ -39,7 +39,7 @@ The web version ran out of memory on phones. Treat growth as a defect.
 ## Interface
 
 - The name is written **Rev0**, with no space.
-- Minimal. No file viewer, no code, no OpenSCAD words. `Naming` holds the plain ones.
+- Minimal. No file viewer, no code, no OpenSCAD words. `Naming` holds the plain ones. The kernel list is the one place that names kernels, because the owner asked for it.
 - Every screen carries `AgentBar`. A new screen adds itself to `AppModel.screenDescription` and, if it has something to change, gives the assistant a tool that uses the same path as the person's tap.
 - Use the system's control first, marked `// NATIVE:`. Mark our own `// CUSTOM:` with the reason.
 - Colours and spacing come from `Theme`. Glass is for controls that float, never behind reading text.

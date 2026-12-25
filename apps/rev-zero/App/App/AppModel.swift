@@ -6,12 +6,12 @@ import SwiftUI
 
 /// Views the assistant can take the person to.
 enum Destination: String, CaseIterable {
-    case model, sliders, parts, conversation, room, projects
+    case model, parameters, parts, conversation, room, projects
 }
 
 /// What can cover the lower half of the model, or stand beside it on a wide screen.
 enum Panel: String, Identifiable {
-    case sliders, parts, conversation
+    case parameters, parts, conversation
     var id: String { rawValue }
     var title: String { rawValue.capitalized }
 }
@@ -45,7 +45,18 @@ final class AppModel {
         didSet { UserDefaults.standard.set(appearance.rawValue, forKey: "appearance") }
     }
 
+    /// How new models are made.
+    var kernel = Kernel(rawValue: UserDefaults.standard.string(forKey: "kernel") ?? "") ?? .auto {
+        didSet { UserDefaults.standard.set(kernel.rawValue, forKey: "kernel") }
+    }
+    /// The kernel at work, as Tau's records name it. The open model's own comes before the choice for new ones.
+    var kernelLabel: String {
+        let open = document.flatMap { $0.isEmpty ? nil : $0.project.kernel }
+        return (open ?? kernel) == .replicad ? "replicad" : "openscad"
+    }
+
     let content = ContentLibrary()
+    let models = ModelCatalog()
     let account = Account()
     let dictation = Dictation()
     @ObservationIgnored let store = ProjectStore()
@@ -61,6 +72,7 @@ final class AppModel {
         await Demo.run(in: self)
         #endif
         await content.refresh()
+        await models.refresh()
     }
 
     func enterBackground() async {
@@ -148,7 +160,7 @@ final class AppModel {
         guard document != nil else { return false }
         isInRoom = destination == .room
         switch destination {
-        case .sliders: panel = .sliders
+        case .parameters: panel = .parameters
         case .parts: panel = .parts
         case .conversation: panel = .conversation
         case .model, .room, .projects: panel = nil
@@ -162,7 +174,7 @@ final class AppModel {
         if let document {
             let view = switch panel {
             case _ where isInRoom: "the model standing in their room, through the camera"
-            case .sliders: "the model and its sliders"
+            case .parameters: "the model and its parameters, as sliders and switches"
             case .parts: "the model and the tree of its parts"
             case .conversation: "the model and this conversation"
             case nil: "the model"
@@ -178,6 +190,8 @@ final class AppModel {
                 lines.append("Their projects, newest first:\n" + projects.prefix(30).map { "\($0.id.uuidString) \($0.name)" }.joined(separator: "\n"))
             }
         }
+        if let brief = kernel.brief { lines.append(brief) }
+        lines.append("The assistant's model is \(models.name(of: models.inUse(content.pack))).")
         if showsSettings { lines.append("The settings are open on top: account, appearance and licences.") }
         if showsExamples { lines.append("The list of examples is open on top: finished models they can open a copy of.") }
         return "<screen>\n\(lines.joined(separator: "\n"))\n</screen>"

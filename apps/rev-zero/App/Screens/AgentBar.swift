@@ -1,106 +1,343 @@
+import PhotosUI
 import SwiftUI
 
 /// The assistant, at the bottom of every screen: tap and talk, or type.
 ///
-/// It is one view everywhere, so asking works the same on the project list, over the sliders and in the room.
+/// It is one view everywhere, so asking works the same on the project list, over the parameters and in the room. At
+/// rest it is one short row, which it can share with the screen's own buttons. A tap opens it to a card over the whole
+/// width, with the words on top and one row below them: add a picture, the model, the kernel, talk and send.
 struct AgentBar: View {
+    /// A button of the screen's own, on the same row while the bar is at rest.
+    struct Action: Identifiable {
+        let title: String
+        let symbol: String
+        let run: () -> Void
+        var id: String { title }
+    }
+
+    private enum Source { case camera, photos, files }
+
     var placeholder = "Ask for a change"
+    /// Open without a tap, where asking is what the screen is for.
+    var isAlwaysOpen = false
+    var actions: [Action] = []
     @Environment(AppModel.self) private var app
+    @Environment(\.dynamicTypeSize) private var textSize
     @State private var draft = ""
+    @State private var pictures: [Attachment] = []
+    @State private var photos: [PhotosPickerItem] = []
+    @State private var source: Source?
+    @State private var chooser: Chooser?
     @FocusState private var isTyping: Bool
 
     var body: some View {
         VStack(spacing: Theme.gap) {
-            if let note { AgentNote(text: note.text, isProblem: note.isProblem) }
-            Group {
-                if app.dictation.phase != .idle { listening } else if app.agent.isWorking { working } else { composer }
+            if let note { AgentNote(text: note.text, isProblem: note.isProblem).padding(.horizontal, Theme.pad) }
+            HStack(alignment: .bottom, spacing: 8) {
+                if !isOpen, app.dictation.phase == .idle {
+                    ForEach(actions) { RoundButton($0.title, symbol: $0.symbol, action: $0.run) }
+                        .transition(.scale(scale: 0.6).combined(with: .opacity))
+                }
+                card
             }
-            .padding(6)
-            .frame(minHeight: 56)
-            // Tinted, so the words stay readable over a scrolling panel.
-            .glassEffect(.regular.tint(Theme.card.opacity(0.8)).interactive(), in: .rect(cornerRadius: 28)) // NATIVE: Liquid Glass
+            .padding(.horizontal, isOpen ? 8 : Theme.pad)
         }
-        .padding(.horizontal, Theme.pad)
         .padding(.bottom, 8)
         .frame(maxWidth: Theme.barWidth)
+        .animation(Theme.quick, value: isOpen)
+        .animation(Theme.quick, value: pictures)
         .animation(Theme.quick, value: app.dictation.phase)
         .animation(Theme.quick, value: app.agent.isWorking)
         .sensoryFeedback(.start, trigger: app.dictation.phase) { $1 == .listening }
         .sensoryFeedback(.success, trigger: app.agent.isWorking) { $0 && !$1 && app.agent.problem == nil }
+        .photosPicker(isPresented: isShowing(.photos), selection: $photos, maxSelectionCount: max(1, room), matching: .images) // NATIVE
+        .fileImporter(isPresented: isShowing(.files), allowedContentTypes: [.image], allowsMultipleSelection: true, onCompletion: openFiles) // NATIVE
+        .fullScreenCover(isPresented: isShowing(.camera)) {
+            CameraPicker { photo in
+                source = nil
+                if let photo { Task { keep(await Attachment.make(from: photo)) } }
+            }
+            .ignoresSafeArea()
+        }
+        .onChange(of: photos) {
+            let chosen = photos
+            guard !chosen.isEmpty else { return }
+            photos = []
+            Task { for item in chosen { await read(try? await item.loadTransferable(type: Data.self)) } }
+        }
+        #if DEBUG
+        .task {
+            // For the photographs: the open card over a model, and the two lists.
+            guard Demo.view == "composer" ? !actions.isEmpty : isAlwaysOpen, let wanted = await Demo.composer() else { return }
+            chooser = wanted.chooser
+            draft = wanted.draft
+            if let picture = wanted.picture { keep(await Attachment.make(from: picture)) }
+            isTyping = wanted.chooser == nil
+        }
+        #endif
     }
+
+    private var isBusy: Bool { app.agent.isWorking || app.dictation.phase != .idle }
+    /// A list or a picker takes the keyboard away and must not close the card beneath it.
+    private var isOpen: Bool { !isBusy && (isAlwaysOpen || isTyping || source != nil || chooser != nil || !pictures.isEmpty) }
 
     private var note: (text: String, isProblem: Bool)? {
         if let problem = app.dictation.problem ?? app.agent.problem { return (problem, true) }
         return app.agent.reply.isEmpty || app.panel == .conversation ? nil : (app.agent.reply, false)
     }
 
+    private var card: some View {
+        let shape = RoundedRectangle(cornerRadius: isOpen ? Theme.cardRadius : Theme.target / 2)
+        return Group {
+            if app.dictation.phase != .idle { listening } else if app.agent.isWorking { working } else { composer }
+        }
+        .frame(maxWidth: .infinity, minHeight: Theme.target)
+        // CUSTOM: paper and a hairline, not glass, because it holds words to read and write.
+        .background(Theme.card, in: shape)
+        .overlay { shape.strokeBorder(Theme.line) }
+        .shadow(color: .black.opacity(0.06), radius: 12, y: 4)
+    }
+
+    // MARK: - Writing
+
     private var composer: some View {
-        HStack(alignment: .bottom, spacing: 4) {
-            TextField(placeholder, text: $draft, axis: .vertical)
-                .lineLimit(1...5)
-                .focused($isTyping)
-                .submitLabel(.send)
-                .onSubmit(send)
-                .padding(.leading, 14)
-                .padding(.vertical, 11)
-            if draft.isEmpty {
-                circle("Talk", symbol: "mic.fill", action: listen)
-            } else {
-                circle("Send", symbol: "arrow.up", action: send)
+        VStack(alignment: .leading, spacing: 0) {
+            if !pictures.isEmpty { strip }
+            HStack(alignment: .bottom, spacing: 0) {
+                TextField(hint, text: $draft, axis: .vertical)
+                    .font(isOpen ? .callout : .subheadline)
+                    .lineLimit(1...(isOpen ? 6 : 1))
+                    .focused($isTyping)
+                    .submitLabel(.send)
+                    .onSubmit(send)
+                    .padding(.leading, Theme.pad)
+                    .padding(.trailing, isOpen ? Theme.pad : 0)
+                    .padding(.top, isOpen ? 14 : 12)
+                    .padding(.bottom, isOpen ? 6 : 12)
+                if !isOpen { if draft.isEmpty { talk } else { sendButton } }
+            }
+            if isOpen { controls }
+        }
+        .contentShape(.rect)
+        .onTapGesture { isTyping = true }
+    }
+
+    private var hint: String { textSize.isAccessibilitySize && !isOpen ? "Ask" : placeholder }
+
+    private var controls: some View {
+        HStack(spacing: 0) {
+            addButton
+            pill(app.models.name(of: app.models.inUse(app.content.pack)), label: "Model", opens: .model) { ModelChooser { chooser = nil } }
+                .layoutPriority(2)
+            pill(app.kernel.title, symbol: app.kernel.symbol, label: "Kernel", opens: .kernel) { KernelChooser { chooser = nil } }
+                .layoutPriority(1)
+            Spacer(minLength: 0)
+            talk
+            sendButton
+        }
+        .padding(.horizontal, 4)
+        .padding(.bottom, 4)
+        // The row has one height. Larger text is held down for a moment to be read.
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+    }
+
+    private var addButton: some View {
+        Menu { // NATIVE
+            // In the room the camera is already at work.
+            if CameraPicker.isAvailable, !app.isInRoom { Button("Camera", systemImage: "camera") { source = .camera } }
+            Button("Photos", systemImage: "photo") { source = .photos }
+            Button("Files", systemImage: "doc") { source = .files }
+        } label: {
+            Chip(symbol: "plus")
+        }
+        .menuOrder(.fixed)
+        .disabled(room == 0)
+        .accessibilityLabel("Add a picture")
+        .accessibilityShowsLargeContentViewer { Label("Add a picture", systemImage: "plus") }
+    }
+
+    private func pill<List: View>(
+        _ title: String, symbol: String? = nil, label: String, opens: Chooser, @ViewBuilder list: @escaping () -> List
+    ) -> some View {
+        Button { chooser = opens } label: {
+            // Where a long name leaves no room, the symbol stands for the words.
+            ViewThatFits(in: .horizontal) {
+                Text(title).lineLimit(1).fixedSize()
+                if let symbol { Image(systemName: symbol) } else { Text(title).lineLimit(1) }
+            }
+            .font(.subheadline)
+            .padding(.horizontal, 12)
+            .frame(height: Theme.chip)
+            .background(Theme.fill, in: .capsule)
+            .padding(.horizontal, 4)
+            .frame(height: Theme.target)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .popover(isPresented: Binding(get: { chooser == opens }, set: { if !$0, chooser == opens { chooser = nil } }), content: list)
+        .accessibilityLabel(label)
+        .accessibilityValue(title)
+        .accessibilityShowsLargeContentViewer { Text(title) }
+    }
+
+    private var talk: some View {
+        Button(action: listen) { Chip(symbol: "mic", isQuiet: !isOpen) }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Talk")
+            .accessibilityShowsLargeContentViewer { Label("Talk", systemImage: "mic") }
+    }
+
+    private var sendButton: some View {
+        Button(action: send) { Chip(symbol: "arrow.up", isMain: true).opacity(isReady ? 1 : 0.3) }
+            .buttonStyle(.plain)
+            .disabled(!isReady)
+            .accessibilityLabel("Send")
+            .accessibilityShowsLargeContentViewer { Label("Send", systemImage: "arrow.up") }
+    }
+
+    private var isReady: Bool { !pictures.isEmpty || !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+
+    private func listen() {
+        app.agent.dismiss()
+        app.dictation.start { [app] words in
+            // Words said on top of a written request join it. Alone they are the request.
+            guard isReady else { return app.agent.send(words) }
+            draft = draft.isEmpty ? words : "\(draft) \(words)"
+            isTyping = true
+        }
+    }
+
+    private func send() {
+        guard isReady else { return }
+        app.agent.send(draft, pictures: pictures)
+        draft = ""
+        pictures = []
+        isTyping = false
+    }
+
+    // MARK: - Pictures
+
+    private var room: Int { max(0, Attachment.limit - pictures.count) }
+
+    private var strip: some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: 8) {
+                ForEach(pictures) { picture in
+                    if let image = UIImage(data: picture.preview) {
+                        Image(uiImage: image).resizable().scaledToFill()
+                            .frame(width: 72, height: 72)
+                            .clipShape(.rect(cornerRadius: 14))
+                            .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(Theme.line) }
+                            .accessibilityLabel("Picture to send")
+                            .overlay(alignment: .topTrailing) {
+                                Button { pictures.removeAll { $0.id == picture.id } } label: {
+                                    Image(systemName: "xmark")
+                                        .font(.system(size: 10, weight: .bold))
+                                        .foregroundStyle(Theme.onAccent)
+                                        .frame(width: 22, height: 22)
+                                        .background(Theme.accent, in: .circle)
+                                        .padding(4)
+                                        .frame(width: Theme.target, height: Theme.target, alignment: .topTrailing)
+                                        .contentShape(.rect)
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel("Remove the picture")
+                            }
+                    }
+                }
+            }
+            .padding(.horizontal, 12)
+        }
+        .scrollIndicators(.hidden)
+        .padding(.top, 12)
+    }
+
+    private func isShowing(_ picker: Source) -> Binding<Bool> {
+        Binding(get: { source == picker }, set: { if !$0, source == picker { source = nil } })
+    }
+
+    private func openFiles(_ result: Result<[URL], any Error>) {
+        guard case .success(let files) = result else { return }
+        Task {
+            for file in files {
+                let isGranted = file.startAccessingSecurityScopedResource()
+                let data = await Self.contents(of: file)
+                if isGranted { file.stopAccessingSecurityScopedResource() }
+                await read(data)
             }
         }
     }
 
+    @concurrent private nonisolated static func contents(of file: URL) async -> Data? {
+        try? Data(contentsOf: file, options: .mappedIfSafe)
+    }
+
+    private func read(_ data: Data?) async {
+        guard let data else { return keep(nil) }
+        keep(await Attachment.make(from: data))
+    }
+
+    private func keep(_ picture: Attachment?) {
+        guard let picture else { return app.problem = "That picture could not be read." }
+        if room > 0 { pictures.append(picture) }
+    }
+
+    // MARK: - Listening and working
+
     private var listening: some View {
-        HStack(spacing: Theme.gap) {
-            Button("Cancel", systemImage: "xmark") { app.dictation.cancel() }
-                .labelStyle(.iconOnly)
-                .foregroundStyle(.secondary)
-                .frame(width: Theme.target, height: Theme.target)
+        HStack(spacing: 0) {
+            Button { app.dictation.cancel() } label: { Chip(symbol: "xmark", isQuiet: true) }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Cancel")
             Text(app.dictation.transcript.isEmpty ? (app.dictation.phase == .preparing ? "One moment" : "Listening") : app.dictation.transcript)
+                .font(.subheadline)
                 .foregroundStyle(app.dictation.transcript.isEmpty ? .secondary : .primary)
                 .lineLimit(4)
+                .padding(.vertical, 10)
                 .frame(maxWidth: .infinity, alignment: .leading)
             VoiceBars(level: app.dictation.level)
-            circle("Send", symbol: "arrow.up") { app.dictation.finish() }
+            Button { app.dictation.finish() } label: { Chip(symbol: "arrow.up", isMain: true) }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Send")
         }
     }
 
     private var working: some View {
-        HStack(spacing: Theme.gap) {
+        HStack(spacing: 8) {
             ProgressView().padding(.leading, 14)
             Text(app.agent.progress)
+                .font(.footnote)
                 .foregroundStyle(.secondary)
+                .lineLimit(2)
+                .minimumScaleFactor(0.8)
                 .contentTransition(.opacity)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            circle("Stop", symbol: "stop.fill") { app.agent.stop() }
+            Button { app.agent.stop() } label: { Chip(symbol: "stop.fill", isMain: true) }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Stop")
         }
         .animation(Theme.quick, value: app.agent.progress)
         .accessibilityElement(children: .contain)
     }
+}
 
-    private func circle(_ title: String, symbol: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(Theme.onAccent)
-                .frame(width: Theme.target, height: Theme.target)
-                .background(Theme.accent, in: .circle)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(title)
-    }
+/// A small round button face inside the bar, with room for a finger around it.
+// CUSTOM: the system's round buttons are glass, or larger than the row.
+private struct Chip: View {
+    let symbol: String
+    /// The one main action.
+    var isMain = false
+    /// Without a disc.
+    var isQuiet = false
 
-    private func listen() {
-        app.agent.dismiss()
-        app.dictation.start { [app] in app.agent.send($0) }
-    }
-
-    private func send() {
-        guard !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
-        app.agent.send(draft)
-        draft = ""
-        isTyping = false
+    var body: some View {
+        Image(systemName: symbol)
+            .font(.system(size: 16, weight: isMain ? .semibold : .regular))
+            .foregroundStyle(isMain ? Theme.onAccent : .primary)
+            .frame(width: Theme.chip, height: Theme.chip)
+            .background(isMain ? Theme.accent : isQuiet ? Color.clear : Theme.fill, in: .circle)
+            .frame(width: Theme.target, height: Theme.target)
+            .contentShape(.rect)
     }
 }
 
@@ -118,6 +355,11 @@ private struct AgentNote: View {
                     .lineLimit(6)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 if app.agent.needsSignIn { SignInButton() }
+                if let other = app.agent.alternative {
+                    Button("Try with \(app.models.name(of: other))") { app.agent.retry() }
+                        .buttonStyle(.bordered) // NATIVE
+                        .buttonBorderShape(.capsule)
+                }
             }
             if !app.agent.isWorking {
                 Button("Dismiss", systemImage: "xmark") {
@@ -146,7 +388,7 @@ struct SignInButton: View {
         VStack(alignment: .leading, spacing: Theme.gap) {
             button
             // App Review asks for this before anything is sent, and by name (5.1.2).
-            Text("When you ask the assistant, your words, your model and pictures of it go to Tau and to the AI service behind it, such as Anthropic or OpenAI.")
+            Text("When you ask the assistant, your words, any pictures you add, your model and pictures of it go to Tau and to the AI service behind it, such as Anthropic or OpenAI.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
         }

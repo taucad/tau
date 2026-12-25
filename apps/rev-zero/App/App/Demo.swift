@@ -7,10 +7,31 @@ import SwiftUI
 ///
 /// `simctl launch booted com.taucad.revzero --demo parts`
 enum Demo {
-    static func run(in app: AppModel) async {
+    /// The view asked for, from the start.
+    static let view: String? = {
         let arguments = ProcessInfo.processInfo.arguments
-        guard let flag = arguments.firstIndex(of: "--demo"), arguments.indices.contains(flag + 1) else { return }
-        let view = arguments[flag + 1]
+        guard let flag = arguments.firstIndex(of: "--demo"), arguments.indices.contains(flag + 1) else { return nil }
+        return arguments[flag + 1]
+    }()
+
+    /// What a bar should show by itself, once the view is ready for it.
+    struct Composer {
+        var chooser: Chooser?
+        var draft = ""
+        var picture: Data?
+    }
+    private static var prepared: Composer?
+
+    static func composer() async -> Composer? {
+        guard let view, ["composer", "models", "kernels"].contains(view) else { return nil }
+        while prepared == nil {
+            do { try await Task.sleep(for: .milliseconds(200)) } catch { return nil }
+        }
+        return prepared
+    }
+
+    static func run(in app: AppModel) async {
+        guard let view else { return }
         for project in app.projects where project.name == name || Example.all.contains(where: { $0.name == project.name }) { await app.delete(project) }
         // Written straight away, so CI sees it even if the app then stops.
         setvbuf(stdout, nil, _IONBF, 0)
@@ -19,7 +40,7 @@ enum Demo {
             if view.hasPrefix("assembly"), let example = Example.with(id: "heat-exchanger") {
                 try await app.open(example)
                 await app.document?.settled()
-                _ = await app.go(to: view == "assembly-parts" ? .parts : view == "assembly-sliders" ? .sliders : .model)
+                _ = await app.go(to: view == "assembly-parts" ? .parts : view == "assembly-parameters" ? .parameters : .model)
                 if view == "assembly-shared" { try await showShared(in: app) }
                 return print("demo ready: \(view) \(app.document?.summary(withSource: false) ?? "")") // lint: allow read by CI
             }
@@ -35,7 +56,7 @@ enum Demo {
                 await app.document?.settled()
                 if view == "arm-moved" { _ = app.document?.set(["Elbow.position": "-70", "Shoulder.position": "40", "Grip.position": "20"]) }
                 await app.document?.settled()
-                _ = await app.go(to: view == "arm-sliders" ? .sliders : .model)
+                _ = await app.go(to: view == "arm-parameters" ? .parameters : .model)
                 if view == "arm-hand" { try await workByHand(in: app) }
                 if view == "box-shared" { try await showShared(in: app) }
                 return print("demo ready: \(view) \(app.document?.summary(withSource: false) ?? "")") // lint: allow read by CI
@@ -53,6 +74,17 @@ enum Demo {
             await app.document?.settled()
             switch view {
             case "projects": await app.close()
+            case "models", "kernels":
+                await app.close()
+                await app.models.refresh()
+                try await Task.sleep(for: .seconds(1))
+                prepared = Composer(chooser: view == "models" ? .model : .kernel)
+                try await Task.sleep(for: .seconds(1))
+            case "composer":
+                let picture = app.document?.scene.flatMap { app.renderer?.closeUp(of: $0, from: .front, part: nil, size: 512)?.data }
+                try await Task.sleep(for: .seconds(1))
+                prepared = Composer(draft: "Make the cup taller, like the one in this picture", picture: picture)
+                try await Task.sleep(for: .seconds(2))
             case "settings":
                 await app.close()
                 app.showsSettings = true

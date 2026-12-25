@@ -202,6 +202,7 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     private func track(_ recognizer: UIGestureRecognizer) {
         switch recognizer.state {
         case .began:
+            window?.endEditing(true)
             isTouched = true
             spin = .zero
             wake()
@@ -252,6 +253,7 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     }
 
     @objc private func pick(_ recognizer: UITapGestureRecognizer) {
+        window?.endEditing(true)
         let ray = ray(at: recognizer.location(in: self))
         let hit = scene?.hit(origin: ray.origin, direction: ray.direction)
         if hit != nil { UISelectionFeedbackGenerator().selectionChanged() }

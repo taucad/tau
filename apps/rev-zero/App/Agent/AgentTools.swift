@@ -36,6 +36,7 @@ enum AgentTool: String, CaseIterable {
     case undo
     case show
     case setAppearance = "set_appearance"
+    case setChoices = "set_choices"
 
     /// Shown while it runs.
     var progress: String {
@@ -53,6 +54,7 @@ enum AgentTool: String, CaseIterable {
         case .undo: "Undoing"
         case .show: "Moving to another view"
         case .setAppearance: "Changing the appearance"
+        case .setChoices: "Changing how it works"
         }
     }
 
@@ -70,8 +72,9 @@ enum AgentTool: String, CaseIterable {
         case .readModel: "Read the open model's current text, parameter values and build result, or one file of an assembly."
         case .lookAtModel: "See the open model from another side, close up on one part, or cut open. Use it for what the picture you already have cannot show: a hidden side, a small feature, a wall or hollow inside."
         case .undo: "Take back the last change to the open model."
-        case .show: "Take the person to a view: the model, its sliders, its parts, the conversation, the room (augmented reality) or the project list."
+        case .show: "Take the person to a view: the model, its parameters, its parts, the conversation, the room (augmented reality) or the project list."
         case .setAppearance: "Make the app light, dark, or follow the phone."
+        case .setChoices: "Change the choices beside the message box, only when the person asks for it: the kernel new models are made with, and the model that answers from their next request on."
         }
     }
 
@@ -132,6 +135,11 @@ enum AgentTool: String, CaseIterable {
         case .setAppearance:
             let choices = JSONValue.array(Appearance.allCases.map { .string($0.rawValue) })
             return object(["appearance": ["type": "string", "enum": choices]], required: ["appearance"])
+        case .setChoices:
+            return object([
+                "kernel": ["type": "string", "enum": .array(Kernel.allCases.map { .string($0.rawValue) })],
+                "model": ["type": "string", "description": "The model's name, such as GPT-6.2 Sol."],
+            ], required: [])
         case .readModel:
             return object(["file": ["type": "string", "description": "The path of one file of an assembly, for its text alone."]], required: [])
         case .undo:
@@ -180,6 +188,16 @@ extension AppModel {
             guard let choice = input["appearance"]?.string.flatMap(Appearance.init(rawValue:)) else { return .failure("Unknown appearance.") }
             appearance = choice
             return ToolResult(text: "Done.")
+        case .setChoices:
+            if let named = input["model"]?.string, !named.isEmpty {
+                guard let model = models.models.first(where: { $0.name.localizedCaseInsensitiveContains(named) }) else {
+                    return .failure("There is no such model. There are: \(models.models.map(\.name).joined(separator: ", ")).")
+                }
+                if let pause = content.pack.pause(of: model.id) { return .failure("\(model.name) cannot answer now. \(pause.reason)") }
+                models.choose(model.id)
+            }
+            if let choice = input["kernel"]?.string.flatMap(Kernel.init(rawValue:)) { kernel = choice }
+            return ToolResult(text: "New models: \(kernel.title). The next request goes to \(models.name(of: models.inUse(content.pack))).")
         case .lookUpLibrary:
             return ToolResult(text: await reference(for: input["query"]?.string ?? ""))
         default: break
@@ -228,7 +246,9 @@ extension AppModel {
             guard !document.project.isAssembly else {
                 return .failure("This project is an assembly of several models. Use write_assembly or edit_model, or create a project for a new model.")
             }
-            guard !document.project.isExact || document.isEmpty else {
+            guard kernel != .replicad || !document.isEmpty else { return .failure("The person chose exact models. Use write_exact_model.") }
+            // Someone who picked OpenSCAD may want an exact model made again in it.
+            guard !document.project.isExact || document.isEmpty || kernel == .openscad else {
                 return .failure("This project is an exact model. Use write_exact_model or edit_model, or create a project for a new model.")
             }
             document.write(source, startingIn: Project.defaultEntry)
@@ -237,6 +257,7 @@ extension AppModel {
             guard !document.project.isAssembly else {
                 return .failure("This project is an assembly of several models. Use write_assembly or edit_model, or create a project for a new model.")
             }
+            guard kernel != .openscad || !document.isEmpty else { return .failure("The person chose OpenSCAD for new models. Use write_model.") }
             document.write(source, startingIn: Project.exactEntry)
         case .writeAssembly:
             do { try document.writeAssembly(input) } catch { return .failure("\(message(for: error)) Nothing was changed.") }

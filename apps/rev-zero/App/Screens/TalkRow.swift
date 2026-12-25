@@ -1,0 +1,47 @@
+import SwiftUI
+
+/// The bar while the person and the assistant talk: what is being said, and what is being done about it.
+struct TalkRow: View {
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Button { app.conversation.press() } label: { Chip(symbol: "xmark", isQuiet: true) }
+                .buttonStyle(.plain)
+                .accessibilityLabel("End the conversation")
+            VStack(alignment: .leading, spacing: 2) {
+                Text(words)
+                    .font(.subheadline)
+                    .foregroundStyle(app.conversation.caption.isEmpty ? .secondary : .primary)
+                    .lineLimit(3)
+                if app.agent.isWorking {
+                    Text(app.agent.progress)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .contentTransition(.opacity)
+                        .transition(.opacity)
+                }
+            }
+            .padding(.vertical, 10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            VoiceBars(level: app.conversation.level)
+                .padding(.trailing, app.agent.isWorking ? 0 : Theme.gap)
+            if app.agent.isWorking {
+                Button { app.agent.stop() } label: { Chip(symbol: "stop.fill", isMain: true) }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Stop")
+            }
+        }
+        .animation(Theme.quick, value: app.agent.progress)
+        .accessibilityElement(children: .contain)
+    }
+
+    private var words: String {
+        if !app.conversation.isLive { return "One moment" }
+        let caption = app.conversation.caption.trimmingCharacters(in: .whitespacesAndNewlines)
+        if caption.isEmpty { return "Go ahead, I’m listening" }
+        // The newest words matter, so a long sentence loses its beginning.
+        return caption.count > 90 ? "…" + caption.suffix(90).drop { !$0.isWhitespace } : caption
+    }
+}

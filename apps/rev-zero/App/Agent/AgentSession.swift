@@ -89,6 +89,9 @@ final class AgentSession {
 
     func stop() { task?.cancel() }
 
+    /// Returns when nothing is being worked on.
+    func finished() async { await task?.value }
+
     func dismiss() {
         reply = ""
         problem = nil
@@ -152,6 +155,7 @@ final class AgentSession {
 
     private func ask(_ pack: ContentPack, _ model: String, _ messages: [JSONValue]) async throws -> Reply {
         #if DEBUG
+        if Demo.view == "talk-working" { try await Task.sleep(for: .seconds(60)) }
         if let scripted = Demo.nextReply(to: messages) {
             reply = scripted.text
             return scripted

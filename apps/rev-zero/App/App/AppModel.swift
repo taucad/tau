@@ -82,6 +82,7 @@ final class AppModel {
     /// `nil` only where Metal is missing, which no supported device is.
     @ObservationIgnored let renderer = MTLCreateSystemDefaultDevice().flatMap { Renderer(device: $0) }
     @ObservationIgnored private(set) lazy var agent = AgentSession(app: self)
+    @ObservationIgnored private(set) lazy var conversation = Conversation(app: self)
 
     // MARK: - Life cycle
 
@@ -95,6 +96,7 @@ final class AppModel {
     }
 
     func enterBackground() async {
+        conversation.leave()
         // A few seconds are enough to write the project and its geometry.
         let task = UIApplication.shared.beginBackgroundTask()
         await keep()

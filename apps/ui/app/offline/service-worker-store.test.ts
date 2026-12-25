@@ -140,6 +140,7 @@ describe('installPrecache', () => {
       stored: [shellKey, root],
       failed: [{ url: consent, reason: 'Failed to fetch' }],
       quotaExceeded: false,
+      rejected: true,
     });
     // The pool writes in the order fetches settle: the set of writes is the contract, not their order.
     expect(put.mock.calls.map(([key]) => key).toSorted()).toStrictEqual([shellKey, root].toSorted());

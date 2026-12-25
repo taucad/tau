@@ -11,7 +11,6 @@ import { activeVersionPath } from '#offline/pwa-messages.js';
 import {
   contentRevision,
   createFill,
-  createStoreCheck,
   createFillTracker,
   createGatedWriter,
   fillAbortAfter,
@@ -25,14 +24,9 @@ import {
   versionRecordKeys,
   whenActivated,
 } from '#offline/service-worker-store.js';
-import type {
-  FillClock,
-  FillDeps,
-  FillEntry,
-  GatedWrite,
-  LifecycleWorker,
-  StoreCheckDeps,
-} from '#offline/service-worker-store.js';
+import type { FillClock, FillDeps, FillEntry, GatedWrite, LifecycleWorker } from '#offline/service-worker-store.js';
+import { createStoreCheck } from '#offline/service-worker-rebuild.js';
+import type { StoreCheckDeps } from '#offline/service-worker-rebuild.js';
 import {
   readBootTierStored,
   readFillRecord,
@@ -335,6 +329,7 @@ describe('the fill’s answers (F6, worker side)', () => {
     expect(recordSettled).toHaveBeenCalledWith({
       missing: [{ url: '/assets/gone.js', reason: 'refused' }],
       superseded: [],
+      unserved: [],
     });
   });
 
@@ -345,7 +340,7 @@ describe('the fill’s answers (F6, worker side)', () => {
     ]);
     await expect(harness.fill()).resolves.toStrictEqual({ result: 'stored', stored: 1 });
     expect([...harness.tracker.superseded()]).toStrictEqual(['/warm.json']);
-    expect(harness.recordWhole).toHaveBeenCalledWith(['/warm.json']);
+    expect(harness.recordWhole).toHaveBeenCalledWith(['/warm.json'], []);
     await expect(harness.fill()).resolves.toStrictEqual({ result: 'whole' });
   });
 
@@ -390,6 +385,7 @@ describe('settled versions (OW7, FL4)', () => {
     expect(recordSettled).toHaveBeenCalledWith({
       missing: [{ url: '/assets/blocked.js', reason: 'blocked' }],
       superseded: [],
+      unserved: [],
     });
 
     // The same two strikes with a worker restart in between: the second worker start forgets the first strike.
@@ -416,6 +412,7 @@ describe('settled versions (OW7, FL4)', () => {
         { url: '/assets/gone.js', reason: 'refused' },
       ],
       superseded: [],
+      unserved: [],
     });
     expect(harness.recordWhole).not.toHaveBeenCalled();
   });
@@ -423,6 +420,7 @@ describe('settled versions (OW7, FL4)', () => {
   const settledRecord = (missing: VersionSettled['missing']): VersionSettled => ({
     missing,
     superseded: [],
+    unserved: [],
     shells: true,
   });
 
@@ -444,6 +442,7 @@ describe('settled versions (OW7, FL4)', () => {
     expect(recordSettled).toHaveBeenCalledWith({
       missing: [{ url: '/assets/blocked.js', reason: 'blocked' }],
       superseded: [],
+      unserved: [],
     });
   });
 
@@ -457,6 +456,7 @@ describe('settled versions (OW7, FL4)', () => {
         ]),
       recordWhole: async () => {
         order.push('whole');
+        return true;
       },
       clearSettled: async () => {
         order.push('clear settled');
@@ -692,7 +692,9 @@ const createCacheStorage = () => {
     return {
       put: async (key: RequestInfo | URL, response: Response) => {
         if (hang.has(keyOf(key))) {
-          await new Promise<never>(() => undefined);
+          await new Promise<never>(() => {
+            // A put that never settles: the worker was stopped during it.
+          });
         }
         puts.push(`${name} ${keyOf(key)}`);
         store().set(keyOf(key), response);
@@ -764,8 +766,16 @@ describe('the rebuild (OW8, FL7)', () => {
     return { check: createStoreCheck(deps), fetched };
   };
 
-  const precachedKeys = async (doubles: ReturnType<typeof createCacheStorage>): Promise<string[]> =>
-    (await (await doubles.storage.open(precacheName)).keys()).map((request) => request.url);
+  const precachedKeys = async (doubles: ReturnType<typeof createCacheStorage>): Promise<string[]> => {
+    const cache = await doubles.storage.open(precacheName);
+    const keys = await cache.keys();
+    return keys.map((request) => request.url);
+  };
+
+  const precachedKeysSorted = async (doubles: ReturnType<typeof createCacheStorage>): Promise<string[]> => {
+    const keys = await precachedKeys(doubles);
+    return keys.toSorted();
+  };
 
   it('should store the list, the pointer and the boot tier when a fill request finds the caches absent, then run a batch', async () => {
     const doubles = createCacheStorage();
@@ -814,9 +824,7 @@ describe('the rebuild (OW8, FL7)', () => {
     );
     await expect(readVersionPointers(versions, origin)).resolves.toStrictEqual({ active: buildId });
     await expect(readBootTierStored(versions, origin, buildId)).resolves.toBe('rebuild-nonce');
-    expect((await precachedKeys(doubles)).toSorted()).toStrictEqual(
-      catalogue.map(({ cacheKey }) => cacheKey).toSorted(),
-    );
+    expect(await precachedKeysSorted(doubles)).toStrictEqual(catalogue.map(({ cacheKey }) => cacheKey).toSorted());
     expect(network.fetched).toStrictEqual(lazy.map(({ url }) => url));
   });
 
@@ -838,9 +846,7 @@ describe('the rebuild (OW8, FL7)', () => {
     batchStop.abort();
     await caching.stop();
     const putsAtAck = doubles.puts.length;
-    for (const name of [...doubles.stores.keys()]) {
-      await doubles.storage.delete(name);
-    }
+    await Promise.all(Array.from(doubles.stores.keys(), async (name) => doubles.storage.delete(name)));
     await running;
     expect(doubles.puts.length).toBe(putsAtAck);
     expect([...doubles.stores.keys()]).toStrictEqual([]);
@@ -856,7 +862,7 @@ describe('the rebuild (OW8, FL7)', () => {
     const versions = await unstamped.storage.open(versionsName);
     await expect(readVersionList(versions, origin, 0)).resolves.toBeUndefined();
     await expect(readVersionPointers(versions, origin)).resolves.toStrictEqual({});
-    expect((await precachedKeys(unstamped)).toSorted()).toStrictEqual(boot.map(({ cacheKey }) => cacheKey).toSorted());
+    expect(await precachedKeysSorted(unstamped)).toStrictEqual(boot.map(({ cacheKey }) => cacheKey).toSorted());
   });
 
   it('should finish at the next start a rebuild cut after it created the caches, and fetch nothing once the record and the boot tier are stored', async () => {
@@ -873,7 +879,7 @@ describe('the rebuild (OW8, FL7)', () => {
     const next = startCheck(doubles);
     await next.check();
     await expect(readBootTierStored(versions, origin, buildId)).resolves.toBe('rebuild-nonce');
-    expect((await precachedKeys(doubles)).toSorted()).toStrictEqual(boot.map(({ cacheKey }) => cacheKey).toSorted());
+    expect(await precachedKeysSorted(doubles)).toStrictEqual(boot.map(({ cacheKey }) => cacheKey).toSorted());
 
     const third = startCheck(doubles);
     await third.check();

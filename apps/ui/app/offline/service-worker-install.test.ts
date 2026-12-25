@@ -23,6 +23,9 @@ import { deleteOrphanWorkerCaches } from '#offline/pwa-caches.js';
 
 type Listener = (event: unknown) => void;
 
+/** The content revision of `file`, the body every request answers by default, as the build writes it. */
+const fileRevision = '3b9c358f36f0a31b6ad3e14f309c7cf1';
+
 /** A gate the test opens: a Cache Storage call waits on it. */
 const createGate = () => {
   let open: () => void = () => undefined;
@@ -110,7 +113,8 @@ type WorkerOptions = Readonly<{
 const loadWorker = async (caches: ReturnType<typeof createCacheStorage>['storage'], options: WorkerOptions = {}) => {
   const listeners = new Map<string, Listener[]>();
   const lazy = options.lazy ?? [];
-  vi.stubGlobal('__WB_MANIFEST', [{ url: '/index.html', revision: 'r1' }, '/assets/boot-abc123.js', ...lazy]);
+  // The shell's revision is the content revision of the body the network double answers (`file`), so it stores.
+  vi.stubGlobal('__WB_MANIFEST', [{ url: '/index.html', revision: fileRevision }, '/assets/boot-abc123.js', ...lazy]);
   vi.stubGlobal('__TAU_PRECACHE_CLASSES', {});
   vi.stubGlobal('__TAU_BUILD_ID', 2);
   vi.stubGlobal('__TAU_CATALOGUE', [
@@ -163,7 +167,13 @@ const loadWorker = async (caches: ReturnType<typeof createCacheStorage>['storage
       preloadResponse: Promise.resolve(new Response('document')),
       respondWith: (response: Promise<Response> | Response) => {
         // async-iife: bootstrap -- the answer settles on its own; the row reads the caches.
-        void Promise.resolve(response).catch(() => undefined);
+        void (async () => {
+          try {
+            await response;
+          } catch {
+            // The browser's own navigation failed: the row reads the caches, not the answer.
+          }
+        })();
       },
     });
   /** A page's fill request; resolves with the worker's answer. */
@@ -350,7 +360,7 @@ describe('the rebuild on the real worker (OW8, FL7)', () => {
     await expect(readVersionPointers(versions, origin)).resolves.toStrictEqual({ active: 2 });
     await expect(readBootTierStored(versions, origin, 2)).resolves.toBeTypeOf('string');
     expect([...(precacheOf(doubles)?.keys() ?? [])].toSorted()).toStrictEqual(
-      [`${origin}/index.html?__WB_REVISION__=r1`, bootChunk].toSorted(),
+      [`${origin}/index.html?__WB_REVISION__=${fileRevision}`, bootChunk].toSorted(),
     );
     expect(network.fetched.filter((url) => url.endsWith(lazyChunk))).toStrictEqual([]);
   });
@@ -359,7 +369,8 @@ describe('the rebuild on the real worker (OW8, FL7)', () => {
     const factory = new IDBFactory();
     await createCachingStop(factory).stop();
     const stopped = createCacheStorage({});
-    await (await loadWorker(stopped.storage, { state: 'activated', indexedDB: factory })).navigate();
+    const started = await loadWorker(stopped.storage, { state: 'activated', indexedDB: factory });
+    await started.navigate();
     expect([...stopped.stores.keys()]).toStrictEqual([]);
 
     vi.unstubAllGlobals();
@@ -380,9 +391,7 @@ describe('the rebuild on the real worker (OW8, FL7)', () => {
     const sameStart = await loadWorker(fresh.storage, { lazy: [lazyChunk] });
     await sameStart.dispatch('install', {});
     sameStart.worker.state = 'activated';
-    for (const name of [...fresh.stores.keys()]) {
-      await fresh.storage.delete(name);
-    }
+    await Promise.all(Array.from(fresh.stores.keys(), async (name) => fresh.storage.delete(name)));
     await sameStart.navigate();
     expect([...fresh.stores.keys()]).toStrictEqual([]);
   });
@@ -424,35 +433,40 @@ describe('the rebuild on the real worker (OW8, FL7)', () => {
     const rejecting = recordingFetch(async () => {
       throw new TypeError('Failed to fetch');
     });
-    await (await loadWorker(doubles.storage, { state: 'activated', fetch: rejecting.fetch })).navigate();
+    const started = await loadWorker(doubles.storage, { state: 'activated', fetch: rejecting.fetch });
+    await started.navigate();
     expect(rejecting.fetched).toStrictEqual([bootChunk]);
     const versions = await doubles.storage.open(versionStateCacheName);
     await expect(readFillRecord(versions, origin, 2)).resolves.not.toHaveProperty('bootTopUp');
 
     vi.unstubAllGlobals();
     const again = recordingFetch();
-    await (await loadWorker(doubles.storage, { state: 'activated', fetch: again.fetch })).navigate();
+    const nextStart = await loadWorker(doubles.storage, { state: 'activated', fetch: again.fetch });
+    await nextStart.navigate();
     expect(again.fetched).toStrictEqual([bootChunk]);
   });
 
   it('should record a top-up answered 404 and fetch nothing at a start within 24 hours', async () => {
     const doubles = await installedWithoutBootChunk();
     const missing = recordingFetch(async () => new Response('missing', { status: 404 }));
-    await (await loadWorker(doubles.storage, { state: 'activated', fetch: missing.fetch })).navigate();
+    const started = await loadWorker(doubles.storage, { state: 'activated', fetch: missing.fetch });
+    await started.navigate();
     expect(missing.fetched).toStrictEqual([bootChunk]);
     const versions = await doubles.storage.open(versionStateCacheName);
     await expect(readFillRecord(versions, origin, 2)).resolves.toHaveProperty('bootTopUp');
 
     vi.unstubAllGlobals();
     const later = recordingFetch();
-    await (await loadWorker(doubles.storage, { state: 'activated', fetch: later.fetch })).navigate();
+    const nextStart = await loadWorker(doubles.storage, { state: 'activated', fetch: later.fetch });
+    await nextStart.navigate();
     expect(later.fetched).toStrictEqual([]);
   });
 
   it('should fetch nothing for the top-up while an update waits', async () => {
     const doubles = await installedWithoutBootChunk();
     const network = recordingFetch();
-    await (await loadWorker(doubles.storage, { state: 'activated', waiting: true, fetch: network.fetch })).navigate();
+    const started = await loadWorker(doubles.storage, { state: 'activated', waiting: true, fetch: network.fetch });
+    await started.navigate();
     expect(network.fetched).toStrictEqual([]);
   });
 });

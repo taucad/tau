@@ -2,12 +2,15 @@ import { describe, expect, it } from 'vitest';
 
 import type { Rgb } from '#board-colors.js';
 import { solderMaskPresets } from '#board-colors.js';
-import { maskOverCopper, maskOverHole, maskScattering } from '#engine/mask-optics.js';
+import { laminateInOpening, maskOverCopper, maskOverHole, maskScattering } from '#engine/mask-optics.js';
 
 const toLinear = (value: number): number => (value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
 
 /** Relative luminance of an sRGB colour, from its linear channels. */
 const luminance = ([r, g, b]: Rgb): number => 0.2126 * toLinear(r) + 0.7152 * toLinear(g) + 0.0722 * toLinear(b);
+
+/** Relative luminance of a linear colour. */
+const linearLuminance = ([r, g, b]: Rgb): number => 0.2126 * r + 0.7152 * g + 0.0722 * b;
 
 /** HSV chroma: the spread between the brightest and darkest channel. */
 const chromaOf = (rgb: Rgb): number => Math.max(...rgb) - Math.min(...rgb);
@@ -115,6 +118,52 @@ describe('mask optics', () => {
         expect(value).toBeGreaterThanOrEqual(0);
         expect(value).toBeLessThanOrEqual(1);
       }
+    }
+  });
+});
+
+describe('bare laminate in a mask opening', () => {
+  /** Bare laminate far from any mask or copper, linear. */
+  const open: Rgb = [0.24, 0.22, 0.1];
+  const presets = Object.entries(solderMaskPresets);
+
+  it.each<[string, Rgb, Rgb]>([
+    ['green', solderMaskPresets['green']!, [0.0332, 0.0974, 0.0194]],
+    ['dark green', [0x1f / 255, 0x32 / 255, 0x27 / 255], [0.0292, 0.0527, 0.0275]],
+    ['red', solderMaskPresets['red']!, [0.201, 0.008, 0.004]],
+    ['blue', solderMaskPresets['blue']!, [0.008, 0.028, 0.1]],
+    ['purple', solderMaskPresets['purple']!, [0.08, 0.012, 0.1]],
+    ['black', solderMaskPresets['black']!, [0.008, 0.007, 0.003]],
+    ['white', solderMaskPresets['white']!, [0.024, 0.023, 0.009]],
+    ['yellow', solderMaskPresets['yellow']!, [0.24, 0.18, 0.003]],
+  ])('should show the light one pass of a %s mask lets into a 50 µm clearance', (_, mask, expected) => {
+    for (const [index, value] of laminateInOpening(mask, 0.05).entries()) {
+      expect(Math.abs(value - expected[index]!)).toBeLessThan(0.0006);
+    }
+  });
+
+  it.each(presets)('should lighten with the width of an opening in a %s mask, up to open laminate', (_, mask) => {
+    const widths = [0, 0.025, 0.05, 0.1, 0.5, 2, 10, 1e3];
+    const luminances = widths.map((width) => linearLuminance(laminateInOpening(mask, width)));
+    for (const [index, value] of luminances.entries()) {
+      expect(value).toBeGreaterThan(luminances[index - 1] ?? 0);
+    }
+    expect(luminances.at(-1)).toBeGreaterThan(0.99 * linearLuminance(open));
+    for (const [index, value] of laminateInOpening(mask, Number.POSITIVE_INFINITY).entries()) {
+      expect(value).toBeCloseTo(open[index]!, 12);
+    }
+  });
+
+  it('should hardly depend on how far a mask is misregistered', () => {
+    const green = solderMaskPresets['green']!;
+    const [narrow, wide] = [0.025, 0.075].map((width) => linearLuminance(laminateInOpening(green, width)));
+    expect(wide! / narrow!).toBeLessThan(1.1);
+  });
+
+  it('should be dark under a mask that hides the laminate, whether it absorbs light or scatters it back', () => {
+    for (const name of ['black', 'white']) {
+      const seen = linearLuminance(laminateInOpening(solderMaskPresets[name]!, 0.05));
+      expect(seen, name).toBeLessThan(0.15 * linearLuminance(open));
     }
   });
 });

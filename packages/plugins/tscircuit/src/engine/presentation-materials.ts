@@ -19,9 +19,9 @@ import { KHRMaterialsIOR, KHRMaterialsTransmission, KHRMaterialsVolume } from '@
 import { linearToSrgb, srgbToLinear } from '@taucad/geometry-core';
 
 import { roundedSlab } from '#chip-mesh.js';
-import type { BandColor } from '#resistor-bands.js';
-import { paintColorBands } from '#resistor-bands.js';
-import { weldSmoothSeams } from '#smooth-seams.js';
+import type { BandColor } from '#engine/resistor-bands.js';
+import { paintColorBands } from '#engine/resistor-bands.js';
+import { weldSmoothSeams } from '#engine/smooth-seams.js';
 
 /** An sRGB colour, each channel in `[0, 1]`. @public */
 export type Rgb = readonly [number, number, number];

@@ -38,6 +38,9 @@ const WRAPPER: &str = "#export.usda";
 const SHAPES: &str = "GeneratedShapes";
 const LOOKS: &str = "GeneratedLooks";
 const COLLIDER: &str = "Collider_";
+/// What a shape without a colour looks like, as the viewer has it in daylight (`Palette.light.part`). Apple's
+/// viewer paints a shape without a material bright pink.
+const UNPAINTED: [f32; 4] = [0.83, 0.85, 0.85, 1.0];
 /// The box that holds nothing yet.
 const NOWHERE: (Point, Point) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
 
@@ -88,6 +91,8 @@ struct Writer<'a> {
     places: HashMap<Path, Mat4d>,
     /// The prims whose material has a picture, which needs to know where on the surface it goes.
     pictured: HashSet<Path>,
+    /// The colour each prim has from its author, from a material or without one.
+    colors: HashMap<Path, [f32; 4]>,
     bodies: BTreeMap<Path, Body>,
 }
 
@@ -121,12 +126,16 @@ pub(crate) fn package(
         joints::pose(&stage)?;
     }
     let from_ours = Space::of(&stage)?.from_ours;
-    let (mut places, mut pictured) = (HashMap::new(), HashSet::new());
+    let (mut places, mut pictured, mut colors) = (HashMap::new(), HashSet::new(), HashMap::new());
     let mut known = XformCache::default();
     for prim in stage.prim("/").map_err(failed)?.filtered_descendants(PrimPredicate::DEFAULT).map_err(failed)? {
         let prim = prim.map_err(failed)?;
-        if look::of(&prim, &files).map_err(failed)?.picture.is_some() {
+        let look = look::of(&prim, &files).map_err(failed)?;
+        if look.picture.is_some() {
             pictured.insert(prim.path().clone());
+        }
+        if let Some(color) = look.color {
+            colors.insert(prim.path().clone(), color);
         }
         places.insert(prim.path().clone(), known.local_to_world_transform(&prim).map_err(failed)?);
     }
@@ -147,6 +156,7 @@ pub(crate) fn package(
         built: HashMap::new(),
         places,
         pictured,
+        colors,
         bodies: BTreeMap::new(),
     };
     writer.fill()?;
@@ -455,7 +465,9 @@ impl Writer<'_> {
             let transform = row_matrix(&self.from_ours.then_inside(&part.transform));
             self.attribute(&place, "xformOp:transform", "matrix4d", transform)?;
             self.order(&place, vec!["xformOp:transform".into()])?;
-            if let (Some(color), false) = (part.color, painted) {
+            // The colours of its regions lie further in, so they win over this one.
+            if !painted {
+                let color = part.color.or_else(|| self.colors.get(prim).copied()).unwrap_or(UNPAINTED);
                 let look = self.look(color)?;
                 self.bind(&place, look)?;
             }

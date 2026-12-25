@@ -324,19 +324,12 @@ describe('kindModuleProblems', () => {
     'a/plan-digests.ts',
     'a/plan-id-schema.ts',
   ])('should accept a kind in %s', (file) => {
-    expect(kindModuleProblems([declaring(file)], [])).toEqual([]);
+    expect(kindModuleProblems([declaring(file)])).toEqual([]);
   });
 
-  it('should refuse a kind among other code, unless listed from before the rule', () => {
-    expect(kindModuleProblems([declaring('a/plan.ts')], [])).toEqual([
+  it('should refuse a kind among other code', () => {
+    expect(kindModuleProblems([declaring('a/plan.ts')])).toEqual([
       'a/plan.ts declares an id kind; move it to a kind module of its own (`<name>-id.ts`, `<name>-ids.ts`) that holds only kinds, their schemas and mints',
-    ]);
-    expect(kindModuleProblems([declaring('a/plan.ts')], ['a/plan.ts'])).toEqual([]);
-  });
-
-  it('should refuse a listed file that declares none any more, so the list only shrinks', () => {
-    expect(kindModuleProblems([declaring('a/plan-id.ts')], ['a/plan.ts'])).toEqual([
-      'a/plan.ts declares no kind any more; delete it from `kindModuleStrays`',
     ]);
   });
 });
@@ -386,7 +379,7 @@ describe('checkIdKinds', () => {
       'apps/ui/app/plain.ts': 'export const x = 1;',
       'apps/ui/app/dup.test.ts': "export type ProjectId = Id<'ProjectId'>;",
     });
-    expect(checkIdKinds(root, [])).toMatchObject({ problems: [], brands: 3, prefixedKinds: 3 });
+    expect(checkIdKinds(root)).toMatchObject({ problems: [], brands: 3, prefixedKinds: 3 });
   });
 
   it('should skip a tracked file the working tree deleted', () => {
@@ -397,7 +390,7 @@ describe('checkIdKinds', () => {
     });
     execFileSync('git', ['add', '.'], { cwd: root });
     rmSync(join(root, 'apps/ui/app/gone.ts'));
-    expect(checkIdKinds(root, []).problems).toEqual([]);
+    expect(checkIdKinds(root).problems).toEqual([]);
   });
 
   it('should report a brand declared in two owners', () => {
@@ -406,7 +399,7 @@ describe('checkIdKinds', () => {
       'packages/core/project/src/project-id.ts': projectOwner,
       'apps/ui/app/ids.ts': "export type ChatId = Id<'ProjectId'>;",
     });
-    expect(checkIdKinds(root, []).problems).toEqual([
+    expect(checkIdKinds(root).problems).toEqual([
       'brand `ProjectId` is declared 2 times: apps/ui/app/ids.ts:1, packages/core/project/src/project-id.ts:5',
     ]);
   });

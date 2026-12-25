@@ -5,7 +5,7 @@ import { GoneException } from '@nestjs/common';
 import { and, eq, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/postgres-js';
 import postgres from 'postgres';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { mock, mockDeep } from 'vitest-mock-extended';
 import type { RepositoryLease } from '@taucad/api-git-core/store/lease';
 import {
@@ -34,7 +34,7 @@ import { generateProjectShareId, generatePublicationId } from '@taucad/project-c
 import { testUserId } from '@taucad/types/testing/user-id.fixture';
 import { revisionIdSchema } from '@taucad/project-core/revision-id';
 import { exampleId } from '@taucad/ids/testing';
-import { projectRepositoryIdSchema } from '@taucad/api-git-core/project-repository-id';
+import { projectRepositoryIdSchema, repositoryIdOfProject } from '@taucad/api-git-core/project-repository-id';
 
 /** Real transactions and independent pooled connections; all data lives in a disposable database. */
 describe.skipIf(!(await databaseReachable(process.env.DATABASE_URL)))('publication deletion lifecycle', () => {
@@ -62,6 +62,10 @@ describe.skipIf(!(await databaseReachable(process.env.DATABASE_URL)))('publicati
     scratch = await createScratchDatabase('cpd_publications');
     client = postgres(scratch.url, { max: 5 });
     database = drizzle(client, { schema });
+  });
+  // The blob collector reads every count, so a zero one test leaves must not reach the next.
+  afterEach(async () => {
+    await database.delete(schema.blobRef);
   });
   afterAll(async () => {
     await client?.end();
@@ -110,7 +114,7 @@ describe.skipIf(!(await databaseReachable(process.env.DATABASE_URL)))('publicati
     await database.insert(schema.projectShare).values({ id: shareId, projectId, ownerId, visibility: 'private' });
     const manifest: RetiredPublicationManifest = {
       version: 1,
-      projectId,
+      projectId: projectRepositoryIdSchema.parse(projectId),
       entryPath: 'main.ts',
       files: {},
       kernels: [],
@@ -334,7 +338,7 @@ describe.skipIf(!(await databaseReachable(process.env.DATABASE_URL)))('publicati
           .values({ sha256: last, sizeBytes: 1n, refcount: fault === 'insufficient count' ? 1 : 3 });
       }
       if (fault === 'wrong project') {
-        fixture.manifest.projectId = generateProjectId();
+        fixture.manifest.projectId = repositoryIdOfProject(generateProjectId());
       }
       if (fault === 'bad digest') {
         fixture.manifest.files['other.ts'] = 'invalid';

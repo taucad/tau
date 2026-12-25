@@ -28,8 +28,8 @@ import { gitObjectIdSchema } from '#git-object-id.js';
 import type { GitObjectId } from '#git-object-id.js';
 import { parseLeasedRunName } from '@taucad/project-core/chat-history-id';
 import { checkoutIdSchema } from '@taucad/project-core/checkout-id';
-import { idSchema, opaqueIdFormat } from '@taucad/ids';
-import type { Id, IdSchema } from '@taucad/ids';
+import { ownerRunIdSchema } from '#owner-run-id.js';
+import type { OwnerRunId } from '#owner-run-id.js';
 import type { LeasedRunName } from '#revision-ids.types.js';
 import type {
   BindNativeGitWorkspaceInput,
@@ -98,17 +98,7 @@ const hasControlCharacter = (value: string): boolean =>
     return codePoint !== undefined && (codePoint <= 0x1f || (codePoint >= 0x7f && codePoint <= 0x9f));
   });
 
-/**
- * The run a workspace ownership record names, as it was bound: a run name this build binds, or a run an earlier build
- * bound, which then admitted any 1 to 256 characters without a control character, so its record still reads (OQ-B6).
- * It is only compared with the run that asks.
- */
-export type OwnerRunId = Id<'OwnerRunId'>;
-const ownerRunIdSchema: IdSchema<OwnerRunId> = idSchema(
-  opaqueIdFormat({ noun: 'workspace owner run id', maxLength: 256, alphabet: 'any' }).refine(
-    (value) => !hasControlCharacter(value),
-  ),
-);
+/** The run that asks, as an ownership record names it. */
 const ownerRunId = (runId: LeasedRunName): OwnerRunId => ownerRunIdSchema.parse(runId);
 
 const transportValueSchema = z

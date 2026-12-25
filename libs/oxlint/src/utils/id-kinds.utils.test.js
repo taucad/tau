@@ -69,7 +69,7 @@ describe('parseAdviceFor', () => {
 
   it('should name the file of a schema its package does not export', () => {
     expect(parseAdviceFor('EntryIdentity', library, false)).toBe(
-      ' Parse it with `entryIdentitySchema` (`packages/filesystem/src/backend/node/entry-identity.ts`).',
+      ' Parse it with `entryIdentitySchema` (`packages/filesystem/src/backend/node/entry-identity-id.ts`).',
     );
   });
 

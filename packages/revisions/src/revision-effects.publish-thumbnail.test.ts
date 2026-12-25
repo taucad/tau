@@ -9,7 +9,7 @@ import type { PublishPublicationActorInput, PublishPublicationActorOutput } from
 import { createRevisionActors } from '#revision-effects.js';
 import type { RevisionFileSystem } from '#revision-effects.js';
 import type { RevisionPort } from '#revision-port.js';
-import { revisionBranchNameSchema } from '#revision-authority.js';
+import { revisionBranchNameSchema } from '#revision-branch-id.js';
 import { exampleProjectId, examplePublicationId } from '#test/example-ids.js';
 import { testIdentity } from '#test/identity.js';
 

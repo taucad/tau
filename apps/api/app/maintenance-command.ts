@@ -55,6 +55,7 @@ import { pruneDesktopRefreshTokens } from '@taucad/api-auth/desktop-sign-in-rete
 import { optionValue, optionalOperand as optionalOperandOf, requiredOperand } from '#maintenance-arguments.js';
 import { storableProjectId } from '@taucad/api-git-core/project-repository-id';
 import { storageAccountIdSchema } from '@taucad/api-object-storage/storage-ids';
+import { storedProjectIdSchema } from '@taucad/project-core/stored-project-id';
 
 /**
  * `revisions-maintenance`: the singleton entry for everything that must happen
@@ -738,7 +739,9 @@ async function main(): Promise<void> {
               : { accountId: storageAccountIdSchema.parse(target.storageAccountId) }),
           });
         };
-        const projectId = optionalOperand(args, 'project');
+        const projectOperand = optionalOperand(args, 'project');
+        // A project stored under an older id is audited like any other, so the operand reads as a stored name does.
+        const projectId = projectOperand === undefined ? undefined : storedProjectIdSchema.parse(projectOperand);
         for await (const line of auditProvenance(
           {
             database,

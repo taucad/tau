@@ -429,7 +429,7 @@ export type MountEntry = {
   /**
    * Route identity carried by the prefix: a project route's id, a checkout id or a preview instance. A project route's
    * id is a working-copy key that only its pair with the route's project id parses (`workingCopyKeysSchema`), and
-   * checkout and preview ids have no kind yet, so the prefix's segment is kept as it reads.
+   * a preview instance has no kind, so the prefix's segment is kept as it reads.
    */
   // oxlint-disable-next-line tau-lint/branded-id-signature -- one of three route kinds, read from the prefix.
   readonly routeId?: string;

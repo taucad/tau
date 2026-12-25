@@ -146,7 +146,6 @@ export type BooleanTreeInput = Readonly<{
  * @public
  */
 export type FaceTableInput = Readonly<{
-  // oxlint-disable-next-line tau-lint/branded-id-signature -- A build id is the producer's wire string, not a Tau entity id.
   build: Readonly<{ kernel: string; kernelVersion: string; extractor: string; extractorVersion: string; id?: string }>;
   parts: readonly FaceTablePartInput[];
   instances: readonly InstanceInput[];

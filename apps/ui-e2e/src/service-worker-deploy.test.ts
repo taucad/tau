@@ -1699,23 +1699,28 @@ describe('the web app’s service worker across a deploy (PL7)', () => {
     }).toStrictEqual({ build: String(renamed.nextBuildId), withinTwoBatches: true, blockedStored: false });
   }, 900_000);
 
-  /*
-   * KA-ON row 4 (offline PWA blueprint; PK8's control): a kernel stored by first use in the pack store
-   * (`tau-kernel-blobs-v1`, by digest) still renders offline after a deploy that leaves its wasm unchanged, without
-   * another online run. The deploy renames only the viewer chunk. `goOfflineOnPrecache` drops `tau-assets-v3` and the
-   * HTTP cache, so the wasm can only come from the pack store.
+  /** Replicad's wasm, either build (`replicad_single`, `replicad_multi`). */
+  const replicadWasm = /^\/assets\/replicad_(?:single|multi)-[\w-]{8}\.wasm$/u;
+
+  /**
+   * KA-ON row 4 (offline PWA blueprint; PK8's control), for a deploy 2 that renames the files `rename` names: a kernel
+   * used once online on deploy 1 is stored by first use in the pack store (`tau-kernel-blobs-v1`, keyed by digest); deploy
+   * 2 activates and the project opens offline, with no online run on deploy 2 in between. `goOfflineOnPrecache` drops
+   * `tau-assets-v3` and the HTTP cache, and no cache holds the wasm by its URL, so every offline answer for it, a 200 from
+   * the worker under deploy 2's URL, came from the blob deploy 1's first use stored.
    *
-   * The row's other half, a deploy that renames the wasm, is not written: the harness renames a file without changing
-   * its bytes, and the pack store keys a blob by its digest, so a renamed file of the same bytes is still stored and
-   * renders offline. Only a deploy that changes the wasm's bytes reaches PK8, which this harness cannot build.
+   * @returns Deploy 1's wasm path and deploy 2's path for it.
    */
-  it('KA-ON row 4: should render a kernel offline from the pack store after a deploy that leaves its wasm unchanged', async () => {
-    const { page, live } = await openFilled('service-worker-ka-on-4', viewerChunk, { persistent: true });
-    const replicadWasm = /^\/assets\/replicad[\w.-]*\.wasm$/u;
-    const loaded: string[] = [];
+  const renderKernelOfflineAfterDeploy = async (
+    name: string,
+    rename: RegExp,
+  ): Promise<Record<'path' | 'next', string>> => {
+    const { page, live, renamed } = await openFilled(name, rename, { persistent: true });
+    const answers: Array<{ path: string; fromServiceWorker: boolean; status: number }> = [];
     page.on('response', (response) => {
-      if (response.ok() && replicadWasm.test(new URL(response.url()).pathname)) {
-        loaded.push(new URL(response.url()).pathname);
+      const path = new URL(response.url()).pathname;
+      if (replicadWasm.test(path) && response.request().serviceWorker() === null) {
+        answers.push({ path, fromServiceWorker: response.fromServiceWorker(), status: response.status() });
       }
     });
     const waitForModel = async (): Promise<void> => {
@@ -1734,28 +1739,30 @@ describe('the web app’s service worker across a deploy (PL7)', () => {
     const packs = JSON.parse(await readFile(join(buildRoot, 'service-worker-packs.json'), 'utf8')) as Array<
       readonly [string, string, number, string]
     >;
-    const tuple = packs.find(([url]) => loaded.includes(url));
+    const tuple = packs.find(([url]) => answers.some((answer) => answer.path === url && answer.status === 200));
     if (tuple === undefined) {
       expect.fail('the kernel loaded no listed replicad wasm');
     }
     const [path, integrity] = tuple;
+    const next = renamed.renamed.get(path) ?? path;
     const blob = `/__tau/blobs/sha384/${Buffer.from(integrity.slice('sha384-'.length), 'base64').toString('hex')}`;
-    const stored = async (): Promise<boolean> =>
+    const held = async (): Promise<Record<'blob' | 'byUrl', boolean>> =>
       page.evaluate(
-        async (key) =>
-          (await caches.match(new URL(key, location.origin).href, { cacheName: 'tau-kernel-blobs-v1' })) !== undefined,
-        blob,
+        async ([key, url]) => ({
+          blob:
+            (await caches.match(new URL(key, location.origin).href, { cacheName: 'tau-kernel-blobs-v1' })) !==
+            undefined,
+          byUrl: (await caches.match(new URL(url, location.origin).href)) !== undefined,
+        }),
+        [blob, next] as const,
       );
-    await expect.poll(stored, { timeout: 60_000, interval: 1000 }).toBe(true);
+    await expect
+      .poll(async () => held().then(({ blob: stored }) => stored), { timeout: 60_000, interval: 1000 })
+      .toBe(true);
 
     live.deploy();
     await activateNextWorker(page);
-    const offlineAnswers: Array<{ fromServiceWorker: boolean; status: number }> = [];
-    page.on('response', (response) => {
-      if (new URL(response.url()).pathname === path && response.request().serviceWorker() === null) {
-        offlineAnswers.push({ fromServiceWorker: response.fromServiceWorker(), status: response.status() });
-      }
-    });
+    answers.length = 0;
     await goOfflineOnPrecache(page);
     try {
       await page.goto(projectUrl, { waitUntil: 'load' });
@@ -1763,7 +1770,24 @@ describe('the web app’s service worker across a deploy (PL7)', () => {
     } finally {
       await context?.setOffline(false);
     }
-    expect(offlineAnswers.length, 'the kernel wasm was not asked for offline').toBeGreaterThan(0);
-    expect(offlineAnswers.every((answer) => answer.fromServiceWorker && answer.status === 200)).toBe(true);
+    expect(answers.length, 'the kernel wasm was not asked for offline').toBeGreaterThan(0);
+    expect(answers).toStrictEqual(answers.map(() => ({ path: next, fromServiceWorker: true, status: 200 })));
+    expect(await held()).toStrictEqual({ blob: true, byUrl: false });
+    return { path, next };
+  };
+
+  it('KA-ON row 4: should render a kernel offline from the pack store after a deploy that leaves its wasm unchanged', async () => {
+    const { path, next } = await renderKernelOfflineAfterDeploy('service-worker-ka-on-4', viewerChunk);
+    expect(next).toBe(path);
+  }, 900_000);
+
+  /*
+   * KA-ON row 4, the rename: the harness renames the wasm, and every file that names it, without changing its bytes, so
+   * deploy 2's worker lists the new URL with the same digest and answers it from the same blob. A rename that changes
+   * the bytes is a staging check (PK8), not a row.
+   */
+  it('KA-ON row 4: should render a kernel offline from the same blob after a deploy that renames its wasm with the same bytes', async () => {
+    const { path, next } = await renderKernelOfflineAfterDeploy('service-worker-ka-on-4-renamed', replicadWasm);
+    expect(next, 'deploy 2 did not rename the wasm the kernel loaded').not.toBe(path);
   }, 900_000);
 });

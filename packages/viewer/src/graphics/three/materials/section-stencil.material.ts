@@ -37,7 +37,8 @@ export const sectionStencilBits = {
  * - `agree-raise`, `agree-lower`: make both odd (3) a verdict (12), so the lowest two bits are left where the counts
  *   disagree.
  * - `recount-past`, `recount-before`: there alone, count a second ray beside the first into bits 2 and 3.
- * - `settle-both`: keeps the count where the first ray's two were odd, or the second's where the first's disagreed.
+ * - `settle-both`: keeps the count where the first ray's two were odd or, where they disagreed, where either of the second's
+ *   was: one of the second's odd is a tie of four, and an open pixel shows more in a cap than a filled one at its edge.
  * - `settle-past`: keeps it by the first bit alone, for an eye that may itself be inside the solid.
  * - `mark-overlap`: where the count is non-zero and an earlier owner's source held the point, sets `overlap`.
  * - `cap`: the source's tint where the count is non-zero and the cap wins the depth test; sets `visible` and
@@ -133,8 +134,8 @@ const stencilStates: Readonly<Record<SectionStencilPass, StencilState>> = {
   // 0 ≠ the lowest two bits: the counts disagree.
   'recount-past': { ...inverting(0x04), func: THREE.NotEqualStencilFunc, funcMask: 0x03, fail: keep },
   'recount-before': { ...inverting(0x08), func: THREE.NotEqualStencilFunc, funcMask: 0x03, fail: keep },
-  // 12 ≤ the count: 12 is the first ray's verdict, 13 and 14 the second's.
-  'settle-both': { ...settling, func: THREE.LessEqualStencilFunc, ref: 0x0c, funcMask: count },
+  // 4 ≤ the count: 12 is the first ray's verdict, and bits 2 and 3 beside a lower one are the second's counts.
+  'settle-both': { ...settling, func: THREE.LessEqualStencilFunc, ref: 0x04, funcMask: count },
   'settle-past': { ...settling, func: THREE.EqualStencilFunc, ref: 0x01, funcMask: 0x01 },
   // `previousSeen` < the masked byte: `previousSeen` is set and the count is non-zero.
   'mark-overlap': {

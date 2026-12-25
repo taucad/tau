@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-25T03:14:07.496Z",
+  "updatedAt": "2026-12-25T03:16:03.363Z",
   "ingested": [
     {
       "run": 48701719336,
@@ -13,19 +13,6 @@
       "artifacts": 27,
       "counted": 8808,
       "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 48702064766,
-      "attempt": 1,
-      "event": "merge_group",
-      "lineage": "pr-3605",
-      "sha": "43ef64f64e3372c3dd4cbf8a2a93bcfc599de74c",
-      "at": "2026-12-11T03:15:59Z",
-      "conclusion": "success",
-      "artifacts": 24,
-      "counted": 28225,
-      "replayed": 4688,
       "rejected": 0
     },
     {
@@ -16783,6 +16770,32 @@
       "conclusion": "success",
       "artifacts": 1,
       "counted": 1,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
+      "run": 51714771157,
+      "attempt": 1,
+      "event": "push",
+      "lineage": "push:main",
+      "sha": "1b1d4744ee2743c5367878fac2cf42ee01c1bd8b",
+      "at": "2026-12-25T03:15:20Z",
+      "conclusion": "cancelled",
+      "artifacts": 0,
+      "counted": 0,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
+      "run": 51714885607,
+      "attempt": 1,
+      "event": "merge_group",
+      "lineage": "pr-4029",
+      "sha": "93d68bf589b19fdc30523ba906833e7aff05c1a5",
+      "at": "2026-12-25T03:15:01Z",
+      "conclusion": "success",
+      "artifacts": 0,
+      "counted": 0,
       "replayed": 0,
       "rejected": 0
     }
@@ -137739,8 +137752,6 @@
     }
   },
   "shadowTimedRuns": [
-    49703051706,
-    49703056803,
     49703059262,
     49703061831,
     49703355186,
@@ -138138,7 +138149,9 @@
     51712160764,
     51712164098,
     51712333329,
-    51714437520
+    51714437520,
+    51714771157,
+    51714885607
   ],
   "quarantineTracks": {
     "apps/cli-e2e/quarantine.json [\"src/commands/mcp.integration.test.ts > tau mcp with one thread per project > should stop every thread within the shutdown grace, even one running a model that never returns\",null,null,null] #346 2026-12-25": {
@@ -140756,6 +140769,15 @@
         "attempt": 1,
         "at": "2026-12-22T06:29:08Z"
       }
+    },
+    "packages/revisions/quarantine.json [\"src/revision-effects.working-copy.test.ts > the person chooses for a held copy (OQ1, OQ19, W9) > should converge when two clients with separate locks take the first-open step at once (W9)\",null,\"win32\",null] #402 2026-12-25": {
+      "path": "packages/revisions/quarantine.json",
+      "id": "revisions › src/revision-effects.working-copy.test.ts > the person chooses for a held copy (OQ1, OQ19, W9) > should converge when two clients with separate locks take the first-open step at once (W9)",
+      "since": "2026-12-25T03:16:03.363Z",
+      "executions": 0,
+      "failures": 0,
+      "streak": 0,
+      "streakRuns": []
     }
   },
   "identityTracks": {

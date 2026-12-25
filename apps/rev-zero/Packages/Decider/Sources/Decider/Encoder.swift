@@ -32,7 +32,7 @@ struct Encoder {
         let real = MLXArray(rows.flatMap { row in (0 ..< length).map { $0 < row.count } }, [rows.count, length])
         let everywhere = real[0..., .newAxis, .newAxis, 0...]
         let place = MLXArray(0 ..< Int32(length))
-        let nearby = everywhere && (abs(place[0..., .newAxis] - place[.newAxis, 0...]) .<= Self.reach)
+        let nearby = logicalAnd(everywhere, abs(place[0..., .newAxis] - place[.newAxis, 0...]) .<= Self.reach)
 
         let table = "embeddings.tok_embeddings"
         var x = try dequantized(

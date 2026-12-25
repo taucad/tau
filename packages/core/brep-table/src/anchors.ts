@@ -9,7 +9,7 @@
 
 import { ownersOf } from '#apply.js';
 import type { ArtifactOutput, WritableSection } from '#artifact.js';
-import { curveType, recordWords } from '#constants.js';
+import { curveType, faceKind, recordWords } from '#constants.js';
 import { bezierPoles, curveHeader, surfaceU32Words } from '#records.js';
 import type { PartWords } from '#records.js';
 import { evaluateSurface, readSurface } from '#surface.js';
@@ -34,7 +34,7 @@ export type TableAnchor = Readonly<{
  * @public
  */
 export type AnchoredWords = Readonly<{
-  /** Every word the combination writes, for `applyOutputs` on the newest anchor's table. */
+  /** Every word the combination writes, for `applyOutputs` on a copy of the newest anchor's table. */
   outputs: readonly ArtifactOutput[];
   /**
    * The words at a value of the parameter: an estimate, exact only where every word follows the parameter linearly.
@@ -151,11 +151,21 @@ const middlesOf = (corners: Float64Array, runs: readonly Run[]): Float64Array =>
   return middles;
 };
 
+/** Places about their own middle, so that a shift of all of them counts for nothing. */
+const centred = (places: ArrayLike<number>): Float64Array => {
+  const middle = [0, 0, 0];
+  for (let at = 0; at < places.length; at++) {
+    middle[at % 3]! += (places[at]! * 3) / places.length;
+  }
+  return Float64Array.from(places, (place, at) => place - middle[at % 3]!);
+};
+
 /**
  * Whether another pairing of the same places is shorter, by the sum of squares. A shift or a stretch of all of them
  * never makes one shorter, however far it goes, and things that change places in the list always do.
  */
-const isReordered = (before: ArrayLike<number>, after: ArrayLike<number>): boolean => {
+const isReordered = (from: ArrayLike<number>, to: ArrayLike<number>): boolean => {
+  const [before, after] = [centred(from), centred(to)];
   const count = before.length / 3;
   let direct = 0;
   for (let index = 0; index < count; index++) {
@@ -379,12 +389,37 @@ const scratchOf = (table: FaceTable): FaceTable => {
   };
 };
 
+/** The cells of a grid a place is in or all but in: one, but for a place near a border. */
+const cellsOf = (corners: Float64Array, curve: number): string[] => {
+  const [x, y, z] = [0, 1, 2].map((axis) => {
+    const at = corners[curve * 3 + axis]! / meeting;
+    return [...new Set([Math.round(at), Math.round(at - 0.25), Math.round(at + 0.25)])];
+  });
+  return x!.flatMap((i) => y!.flatMap((j) => z!.map((k) => `${i},${j},${k}`)));
+};
+
 /** Where corners of a part meet: the curves that start at one place, in lists of two or more. */
 const meetingsOf = (corners: Float64Array): number[][] => {
-  const places = Map.groupBy(upTo(corners.length / 3), (curve) =>
-    [0, 1, 2].map((axis) => Math.round(corners[curve * 3 + axis]! / meeting)).join(','),
-  );
-  return [...places.values()].filter((curves) => curves.length > 1 && isPlaced(corners, curves[0]!));
+  const places = new Map<string, number[]>();
+  const meetings: number[][] = [];
+  for (let curve = 0; curve < corners.length / 3; curve++) {
+    if (!isPlaced(corners, curve)) {
+      continue;
+    }
+    const cells = cellsOf(corners, curve);
+    let curves = cells.map((cell) => places.get(cell)).find((found) => found !== undefined);
+    if (curves === undefined) {
+      curves = [];
+      meetings.push(curves);
+    }
+    curves.push(curve);
+    for (const cell of cells) {
+      if (!places.has(cell)) {
+        places.set(cell, curves);
+      }
+    }
+  }
+  return meetings.filter((curves) => curves.length > 1);
 };
 
 /**
@@ -409,6 +444,15 @@ const tearOf = (newest: Read, outputs: readonly ArtifactOutput[]): ((values: Flo
       if (section !== undefined) {
         writes.push([scratch.floats(part, section), word, index]);
         faces.add(section === 'faces' ? Math.floor(word / recordWords.face) : owners[section][word]!);
+      }
+    }
+    // A face drawn at a distance from another moves with it. A base is never such a face, so one level is all.
+    for (let at = 0; at < words.faces.length; at += recordWords.face) {
+      if (
+        words.faces[at] === faceKind.offsetOf &&
+        faces.has(words.surfaces[words.faces[at + 1]! + recordWords.frame]!)
+      ) {
+        faces.add(at / recordWords.face);
       }
     }
     const corners = new Float64Array(newest.corners[part]!);
@@ -447,7 +491,7 @@ const tearOf = (newest: Read, outputs: readonly ArtifactOutput[]): ((values: Flo
  *
  * @example <caption>A picture ahead of the kernel</caption>
  * ```typescript
- * import { applyOutputs, combineAnchors } from '@taucad/brep-table-core';
+ * import { applyOutputs, combineAnchors, readFaceTable } from '@taucad/brep-table-core';
  * import type { TableAnchor } from '@taucad/brep-table-core';
  *
  * declare const newest: TableAnchor;
@@ -455,8 +499,10 @@ const tearOf = (newest: Read, outputs: readonly ArtifactOutput[]): ((values: Flo
  *
  * const words = combineAnchors([newest, before]);
  * const outputs = words?.valuesAt(42);
- * if (words !== undefined && outputs !== undefined) {
- *   applyOutputs(newest.table, words.outputs, { lane: 'program', slots: new Float64Array(0), outputs, moved: [] });
+ * // Into a copy: the answers stay as they are, to be combined again.
+ * const drawn = readFaceTable(Uint8Array.from(newest.table.bytes));
+ * if (words !== undefined && outputs !== undefined && drawn.ok) {
+ *   applyOutputs(drawn.value, words.outputs, { lane: 'program', slots: new Float64Array(0), outputs, moved: [] });
  * }
  * ```
  */

@@ -156,6 +156,29 @@ describe('combineAnchors', () => {
       );
     });
 
+    it('should refuse four instances that go round a square, however far all of them moved', () => {
+      const corners = [
+        [0, 0],
+        [10, 0],
+        [10, 10],
+        [0, 10],
+      ] as const;
+      const square = (from: number, shift: number) => ({
+        instances: corners.map((_, index) => {
+          const [x, y] = corners[(index + from) % 4]!;
+          return { part: 0, transform: rotateZ(0, [x + shift, y + shift, 0]) };
+        }),
+      });
+      refused(tableInput(partsOf(cubeFaces()), square(0, 0)), tableInput(partsOf(cubeFaces()), square(1, 100)));
+      const [near, far] = [0, 100].map((shift) => tableOf(tableInput(partsOf(cubeFaces()), square(0, shift))));
+      expect(
+        combineAnchors([
+          { value: 2, table: far! },
+          { value: 1, table: near! },
+        ]),
+      ).toBeDefined();
+    });
+
     it('should not take a long way for another order', () => {
       const row = (step: number): FaceSpec['loops'] => [1, 2, 3].map((index) => hole([index * step, 50]));
       // Each hole passes the place the next one had.
@@ -176,20 +199,38 @@ describe('combineAnchors', () => {
 
   it('should refuse a picture whose faces come apart, and one far past its anchors', () => {
     // Two faces that meet in an edge: it is a length along the one's turning axis, and the other's origin.
-    const torn = (value: number): TableAnchor => {
+    const torn = (value: number, [y0, y1]: readonly [number, number] = [0, 0]): TableAnchor => {
       const [x, z] = [Math.cos(value), Math.sin(value)];
       const length = 100 * (1 + value);
-      const tilted = { ...plate([], length), surface: [0, 0, 0, x, 0, z, 0, 1, 0, -z, 0, x] };
-      const across = { ...plate([]), surface: [length * x, 0, length * z, 0, 0, 1, 0, 1, 0, -1, 0, 0] };
+      const tilted = { ...plate([], length), surface: [0, y0, 0, x, 0, z, 0, 1, 0, -z, 0, x] };
+      const across = { ...plate([]), surface: [length * x, y1, length * z, 0, 0, 1, 0, 1, 0, -1, 0, 0] };
       return { value, table: tableOf(tableInput(partsOf([tilted, across]))) };
     };
     const words = combineAnchors([torn(1.2), torn(0)]);
     expect(words!.valuesAt(1.2)).toBeDefined();
     expect(words!.valuesAt(0.6)).toBeUndefined();
+    // Corners that meet to within the table's tolerance, on either side of a border of the grid they are looked up in.
+    const beside = [0.000_49, 0.000_51] as const;
+    expect(combineAnchors([torn(1.2, beside), torn(0, beside)])!.valuesAt(0.6)).toBeUndefined();
 
     const cubes = combineAnchors([cube(12), cube(10)]);
     expect(cubes!.valuesAt(12 + 2 * 32)).toBeDefined();
     expect(cubes!.valuesAt(12 + 2 * 33)).toBeUndefined();
+  });
+
+  it('should move a face drawn at a distance from another one along with it, and see that its edges still meet', () => {
+    const shelled = (z: number): TableAnchor => {
+      const base = { ...plate([]), surface: [0, 0, z, 1, 0, 0, 0, 1, 0, 0, 0, 1] };
+      const frame = [...base.surface, 0, 2, 0, 0];
+      const offset = {
+        ...plate([]),
+        kind: faceKind.offsetOf,
+        surface: new Uint32Array(Float32Array.from(frame).buffer),
+      };
+      const side = { ...plate([]), surface: [0, 0, z + 2, 1, 0, 0, 0, 0, 1, 0, -1, 0] };
+      return { value: z, table: tableOf(tableInput(partsOf([base, offset, side]))) };
+    };
+    expect(drawnAt([shelled(20), shelled(10)], 40)?.surfaceBlock).toEqual(shelled(40).table.surfaceBlock);
   });
 
   it('should leave a picture of more words than a frame has time for to the kernel', () => {

@@ -115,20 +115,22 @@ if (plan.lane === 'program') {
 Any other lane needs the kernel, and `applyOutputs` refuses it: a parameter demoted by a failed check plans `anchors` with the outputs that failed. A step it cannot draw (a value or box that is not finite, a radius or weight that is not positive) throws a `RangeError` and leaves the table as it was.
 
 Where a parameter has no program, `combineAnchors` estimates the words between the kernel tables a drag was already
-given, newest first, and `applyOutputs` writes them into the newest one. It answers `undefined` where nothing can be
+given, newest first, and `applyOutputs` writes them into a copy of the newest one. It answers `undefined` where nothing can be
 combined: another structure, another order of the faces, a picture that falls apart. Mark what it draws as approximate,
 and never commit or export it:
 
 ```typescript
-import { applyOutputs, combineAnchors } from '@taucad/brep-table-core';
+import { applyOutputs, combineAnchors, readFaceTable } from '@taucad/brep-table-core';
 
 const words = combineAnchors([
   { value: 40, table: newest },
   { value: 30, table: before },
 ]);
 const outputs = words?.valuesAt(43);
-if (words !== undefined && outputs !== undefined) {
-  applyOutputs(newest, words.outputs, { lane: 'program', slots: new Float64Array(0), outputs, moved: [] });
+// Into a copy: the answers stay as they are, to be combined again.
+const drawn = readFaceTable(Uint8Array.from(newest.bytes));
+if (words !== undefined && outputs !== undefined && drawn.ok) {
+  applyOutputs(drawn.value, words.outputs, { lane: 'program', slots: new Float64Array(0), outputs, moved: [] });
 }
 ```
 

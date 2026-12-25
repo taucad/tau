@@ -6,7 +6,7 @@
 import { renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { heldSaveCopy, useHeldSaveToast } from '#routes/w.$workspace.$project/held-save-toast.js';
-import { parseChatName } from '@taucad/revisions';
+import { parseChatName } from '@taucad/project-core/stored-chat-id';
 import { testChatId, testRunId, testTurnId } from '#services/agent-ids.fixture.js';
 
 const toastInfo = vi.hoisted(() => vi.fn());

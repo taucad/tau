@@ -293,7 +293,7 @@ const keyedCallIn = (text: string): RegExp =>
     ].join('|'),
     'gu',
   );
-/** A value named for a project's id, or for the scope of a chat store, which in the browser is a project's route key. */
+/** A value named for a project's id, or for the scope a browser host leads chats under, which is the copy's route key. */
 const projectNamed = /\bproject(?:Id|ID)\b|\bproject\.id\b|\bscopeId\b/u;
 /** An object store and its key path. */
 const objectStoreKeyPath = /\.createObjectStore\s*\(\s*([^,)]+?)\s*,\s*\{[^}]*?\bkeyPath\s*:\s*([^,}]+)/gu;

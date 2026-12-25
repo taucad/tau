@@ -18,7 +18,6 @@ import type { Environment } from '@taucad/api-core';
 import type { Model, ProviderId } from '@taucad/chat/model-catalog';
 import { testUserId } from '@taucad/types/testing/user-id.fixture';
 import { modelRouteIdSchema } from '@taucad/project-core/model-route-id';
-import { exampleId } from '@taucad/ids/testing';
 
 /**
  * Live acceptance for the self-host helper path (Tau Cloud off).
@@ -69,7 +68,7 @@ type LiveCase = {
   readonly pick?: (model: Model) => boolean;
 };
 
-const togetherKimi = exampleId(modelRouteIdSchema, 'together-kimi-k3.1-pro');
+const togetherKimi = modelRouteIdSchema.parse('together-kimi-k3.1-pro');
 
 const liveCases: readonly LiveCase[] = [
   { label: 'openai', providerId: 'openai' },
@@ -296,11 +295,11 @@ describe.skipIf(!enabled)('self-host helper path (live)', () => {
     );
     const narrowed = {
       getModels: async () => offered,
-      getOtelProviderName: (modelId: string) => models.getOtelProviderName(exampleId(modelRouteIdSchema, modelId)),
+      getOtelProviderName: (modelId: string) => models.getOtelProviderName(modelRouteIdSchema.parse(modelId)),
     } as unknown as ModelService;
     // The service's own selection order.
     const model =
-      offered.find((row) => row.id === exampleId(modelRouteIdSchema, 'openai-gpt-6-luna')) ??
+      offered.find((row) => row.id === modelRouteIdSchema.parse('openai-gpt-6-luna')) ??
       offered.find((row) => row.recommended) ??
       offered[0];
     return { service: new DirectModelInvocationService(config, narrowed), model };

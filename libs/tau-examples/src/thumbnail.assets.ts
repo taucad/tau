@@ -95,29 +95,30 @@ import thumbnail88 from './kernels/replicad/pot-plant/thumbnail.webp?url';
 import thumbnail89 from './kernels/replicad/projection-test/thumbnail.webp?url';
 import thumbnail90 from './kernels/replicad/rao-nozzle/thumbnail.webp?url';
 import thumbnail91 from './kernels/replicad/replicad-logo/thumbnail.webp?url';
-import thumbnail92 from './kernels/replicad/simple-tray/thumbnail.webp?url';
-import thumbnail93 from './kernels/replicad/six-axis-arm/thumbnail.webp?url';
-import thumbnail94 from './kernels/replicad/spur-gearbox/thumbnail.webp?url';
-import thumbnail95 from './kernels/replicad/staircase/thumbnail.webp?url';
-import thumbnail96 from './kernels/replicad/standing-fan/thumbnail.webp?url';
-import thumbnail97 from './kernels/replicad/stress-test/thumbnail.webp?url';
-import thumbnail98 from './kernels/replicad/t-slot-rail/thumbnail.webp?url';
-import thumbnail99 from './kernels/replicad/table/thumbnail.webp?url';
-import thumbnail100 from './kernels/replicad/tau-wordmark/thumbnail.webp?url';
-import thumbnail101 from './kernels/replicad/tray/thumbnail.webp?url';
-import thumbnail102 from './kernels/replicad/turbofan/thumbnail.webp?url';
-import thumbnail103 from './kernels/replicad/v8-engine/thumbnail.webp?url';
-import thumbnail104 from './kernels/replicad/vase/thumbnail.webp?url';
-import thumbnail105 from './kernels/replicad/wavy-vase/thumbnail.webp?url';
-import thumbnail106 from './kernels/replicad/wedge-door-stopper/thumbnail.webp?url';
-import thumbnail107 from './kernels/replicad/wheelbarrow/thumbnail.webp?url';
-import thumbnail108 from './kernels/replicad/worm-gear-system/thumbnail.webp?url';
-import thumbnail109 from './kernels/replicad/worm-mechanism-fixture/thumbnail.webp?url';
-import thumbnail110 from './kernels/replicad/wren-85-micro-drone/thumbnail.webp?url';
-import thumbnail111 from './kernels/smlib/hinged-box/thumbnail.webp?url';
-import thumbnail112 from './kernels/smlib/parametric-plate/thumbnail.webp?url';
-import thumbnail113 from './kernels/smlib/pbr-materials/thumbnail.webp?url';
-import thumbnail114 from './kernels/tscircuit/led-board/thumbnail.webp?url';
+import thumbnail92 from './kernels/replicad/rev0-logo/thumbnail.webp?url';
+import thumbnail93 from './kernels/replicad/simple-tray/thumbnail.webp?url';
+import thumbnail94 from './kernels/replicad/six-axis-arm/thumbnail.webp?url';
+import thumbnail95 from './kernels/replicad/spur-gearbox/thumbnail.webp?url';
+import thumbnail96 from './kernels/replicad/staircase/thumbnail.webp?url';
+import thumbnail97 from './kernels/replicad/standing-fan/thumbnail.webp?url';
+import thumbnail98 from './kernels/replicad/stress-test/thumbnail.webp?url';
+import thumbnail99 from './kernels/replicad/t-slot-rail/thumbnail.webp?url';
+import thumbnail100 from './kernels/replicad/table/thumbnail.webp?url';
+import thumbnail101 from './kernels/replicad/tau-wordmark/thumbnail.webp?url';
+import thumbnail102 from './kernels/replicad/tray/thumbnail.webp?url';
+import thumbnail103 from './kernels/replicad/turbofan/thumbnail.webp?url';
+import thumbnail104 from './kernels/replicad/v8-engine/thumbnail.webp?url';
+import thumbnail105 from './kernels/replicad/vase/thumbnail.webp?url';
+import thumbnail106 from './kernels/replicad/wavy-vase/thumbnail.webp?url';
+import thumbnail107 from './kernels/replicad/wedge-door-stopper/thumbnail.webp?url';
+import thumbnail108 from './kernels/replicad/wheelbarrow/thumbnail.webp?url';
+import thumbnail109 from './kernels/replicad/worm-gear-system/thumbnail.webp?url';
+import thumbnail110 from './kernels/replicad/worm-mechanism-fixture/thumbnail.webp?url';
+import thumbnail111 from './kernels/replicad/wren-85-micro-drone/thumbnail.webp?url';
+import thumbnail112 from './kernels/smlib/hinged-box/thumbnail.webp?url';
+import thumbnail113 from './kernels/smlib/parametric-plate/thumbnail.webp?url';
+import thumbnail114 from './kernels/smlib/pbr-materials/thumbnail.webp?url';
+import thumbnail115 from './kernels/tscircuit/led-board/thumbnail.webp?url';
 
 /** Static thumbnail URLs keyed by `<kernel>/<example>`. @public */
 export const thumbnailAssets = {
@@ -213,29 +214,30 @@ export const thumbnailAssets = {
   'replicad/projection-test': thumbnail89,
   'replicad/rao-nozzle': thumbnail90,
   'replicad/replicad-logo': thumbnail91,
-  'replicad/simple-tray': thumbnail92,
-  'replicad/six-axis-arm': thumbnail93,
-  'replicad/spur-gearbox': thumbnail94,
-  'replicad/staircase': thumbnail95,
-  'replicad/standing-fan': thumbnail96,
-  'replicad/stress-test': thumbnail97,
-  'replicad/t-slot-rail': thumbnail98,
-  'replicad/table': thumbnail99,
-  'replicad/tau-wordmark': thumbnail100,
-  'replicad/tray': thumbnail101,
-  'replicad/turbofan': thumbnail102,
-  'replicad/v8-engine': thumbnail103,
-  'replicad/vase': thumbnail104,
-  'replicad/wavy-vase': thumbnail105,
-  'replicad/wedge-door-stopper': thumbnail106,
-  'replicad/wheelbarrow': thumbnail107,
-  'replicad/worm-gear-system': thumbnail108,
-  'replicad/worm-mechanism-fixture': thumbnail109,
-  'replicad/wren-85-micro-drone': thumbnail110,
-  'smlib/hinged-box': thumbnail111,
-  'smlib/parametric-plate': thumbnail112,
-  'smlib/pbr-materials': thumbnail113,
-  'tscircuit/led-board': thumbnail114,
+  'replicad/rev0-logo': thumbnail92,
+  'replicad/simple-tray': thumbnail93,
+  'replicad/six-axis-arm': thumbnail94,
+  'replicad/spur-gearbox': thumbnail95,
+  'replicad/staircase': thumbnail96,
+  'replicad/standing-fan': thumbnail97,
+  'replicad/stress-test': thumbnail98,
+  'replicad/t-slot-rail': thumbnail99,
+  'replicad/table': thumbnail100,
+  'replicad/tau-wordmark': thumbnail101,
+  'replicad/tray': thumbnail102,
+  'replicad/turbofan': thumbnail103,
+  'replicad/v8-engine': thumbnail104,
+  'replicad/vase': thumbnail105,
+  'replicad/wavy-vase': thumbnail106,
+  'replicad/wedge-door-stopper': thumbnail107,
+  'replicad/wheelbarrow': thumbnail108,
+  'replicad/worm-gear-system': thumbnail109,
+  'replicad/worm-mechanism-fixture': thumbnail110,
+  'replicad/wren-85-micro-drone': thumbnail111,
+  'smlib/hinged-box': thumbnail112,
+  'smlib/parametric-plate': thumbnail113,
+  'smlib/pbr-materials': thumbnail114,
+  'tscircuit/led-board': thumbnail115,
 } as const;
 
 /** Key of a generated example thumbnail asset. @public */

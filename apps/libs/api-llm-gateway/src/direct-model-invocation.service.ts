@@ -2,6 +2,7 @@
 import { randomUUID } from 'node:crypto';
 import { HttpStatus, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { modelRouteIdSchema } from '@taucad/project-core/model-route-id';
 import { safeParseBillableModelRequest } from '#billable-model-request.js';
 import { LlmGatewayError } from '#llm-gateway.error.js';
 import { validateAnthropicHeaders } from '#llm-gateway.headers.js';
@@ -36,12 +37,8 @@ import type { Environment } from '@taucad/api-core';
 import { startGenAiChatSpan } from '@taucad/api-observability';
 import type { GenAiChatSpan } from '@taucad/api-observability';
 import type { SupplierModelId } from '@taucad/billing/billing-ids';
-import { modelRouteIdSchema } from '@taucad/project-core/model-route-id';
 
 const encoder = new TextEncoder();
-
-/** The catalog model a helper call runs on when this deployment lists it. */
-const preferredHelperModelId = modelRouteIdSchema.parse('openai-gpt-6-luna');
 
 const sse = (event: unknown): Uint8Array<ArrayBuffer> =>
   encoder.encode(`data: ${typeof event === 'string' ? event : JSON.stringify(event)}\n\n`);
@@ -63,6 +60,9 @@ const helperUnavailable = (): LlmGatewayError =>
 
 /** Anthropic's Messages API version; the helper names it as the provider's SDK does. */
 const anthropicVersion = '2023-06-01';
+
+/** The model a helper runs on when the catalog offers it. */
+const preferredHelperModelId = modelRouteIdSchema.parse('openai-gpt-6-luna');
 
 /** Self-host provider execution with request validation and no financial side effects. */
 @Injectable()

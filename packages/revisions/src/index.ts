@@ -236,5 +236,3 @@ export type { BranchOperation } from '#branch.types.js';
 export type { ResolutionSide } from '#resolution.types.js';
 /* W5 RM-S9: the attempt key every turn verb and answer carries (D14); plain data, so the barrel stays free of `xstate`. */
 export type { LeasedAttemptKey, TurnAttemptKey } from '#turn.types.js';
-export { parseChatName } from '@taucad/project-core/stored-chat-id';
-export type { ChatName } from '@taucad/project-core/stored-chat-id';

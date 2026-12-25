@@ -13,11 +13,13 @@ import {
   kernelBlobCacheName,
   kernelPackChannelName,
   kernelPackLockName,
+  kernelPackStateKey,
   kernelPackStoreLockName,
   kernelStateCacheName,
   openKernelPackStore,
 } from '#offline/kernel-pack-store.js';
 import type {
+  FirstUseEntry,
   KernelPackEvent,
   KernelPackFile,
   KernelPackIndex,
@@ -964,6 +966,7 @@ describe('the precache as a source of present files (KA4 Install steps 1 and 4)'
     expect(await statusOf(store, 'replicad')).toEqual({
       state: 'on-device',
       presentBytes: size * 3,
+      complete: false,
       reason: 'missing-precache-file',
     });
     await expect
@@ -1624,7 +1627,8 @@ describe('the pack store’s amendments for the web read path (KA5)', () => {
     const opened = open({ index, threads: false });
     const row = await Promise.race([opened.status('openscad'), delay(5000).then((): 'timed out' => 'timed out')]);
 
-    expect(row).toMatchObject({ kernel: 'openscad', status: { state: 'on-device' } });
+    // One of its own files is stored and the core pack is not yet: a partial closure reads not-downloaded (KA5b).
+    expect(row).toMatchObject({ kernel: 'openscad', status: { state: 'not-downloaded', presentBytes: size } });
     expect(await blobStored(index, 'openscad', 'openscad-js')).toBe(true);
     await release(run);
     expect(await installing).toEqual({ status: 'ready', kernel: 'replicad' });
@@ -1772,5 +1776,155 @@ describe('the pack store’s amendments for the web read path (KA5)', () => {
     await store.prepare('replicad');
 
     expect(await store.pinnedKernels()).toEqual(['openscad', 'replicad']);
+  });
+});
+
+describe('the pack store before the flag (offline PWA blueprint KA5b)', () => {
+  /** Record a first-use entry for a fixture file, stored as the worker's read path would have stored it. */
+  const recordFirstUse = async (
+    index: KernelPackIndex,
+    file: Readonly<{ pack: string; name: string; usedAt: string }>,
+  ): Promise<void> => {
+    const { pack, name, usedAt } = file;
+    await storeBlob(index, pack, name);
+    const listed = fileOf(index, pack, name);
+    const entry: FirstUseEntry = {
+      url: new URL(listed.url, location.origin).href,
+      integrity: listed.integrity,
+      byteLength: listed.byteLength,
+      contentType: listed.contentType,
+      usedAt,
+    };
+    const state = await caches.open(kernelStateCacheName);
+    await state.put(kernelPackStateKey('first-use', entry.url, location.origin), Response.json(entry));
+  };
+
+  const firstUseStored = async (index: KernelPackIndex, pack: string, name: string): Promise<boolean> => {
+    const state = await caches.open(kernelStateCacheName);
+    const url = new URL(fileOf(index, pack, name).url, location.origin).href;
+    return (await state.match(kernelPackStateKey('first-use', url, location.origin))) !== undefined;
+  };
+
+  it('should read a kernel with one of several files stored as not downloaded with its bytes, and on this device and complete with all', async () => {
+    const run = crypto.randomUUID();
+    const index = await fixtureIndex(run);
+    const store = open({ index, threads: false });
+    await storeBlob(index, 'replicad', 'replicad-wasm');
+
+    expect(await store.status('replicad')).toEqual({
+      kernel: 'replicad',
+      pinned: false,
+      superseded: false,
+      status: { state: 'not-downloaded', presentBytes: size },
+    });
+
+    await storeBlob(index, 'replicad', 'replicad-js');
+    await storeBlob(index, 'replicad', 'replicad-worker');
+    // Every file of its own pack, but not the core pack it requires: still not the whole closure.
+    expect(await statusOf(store, 'replicad')).toEqual({ state: 'not-downloaded', presentBytes: size * 3 });
+
+    await storeBlob(index, 'core', 'esbuild');
+    await storeBlob(index, 'core', 'draco');
+    expect(await statusOf(store, 'replicad')).toEqual({ state: 'on-device', presentBytes: size * 3, complete: true });
+  });
+
+  it('should drop the least recently used first-use entries over the budget, and their blobs, with no index copy and no pin', async () => {
+    const run = crypto.randomUUID();
+    const index = await fixtureIndex(run);
+    await recordFirstUse(index, { pack: 'openscad', name: 'openscad-wasm', usedAt: '2026-12-01T00:00:00.000Z' });
+    await recordFirstUse(index, { pack: 'openscad', name: 'openscad-js', usedAt: '2026-12-05T00:00:00.000Z' });
+    await recordFirstUse(index, { pack: 'replicad', name: 'replicad-wasm', usedAt: '2026-12-10T00:00:00.000Z' });
+    // A blob no entry, pin or receipt names.
+    await storeBlob(index, 'core', 'draco');
+
+    const offline = open({ index: fetchIndex(refusingIndex), threads: false, firstUseBudgetBytes: size * 2 });
+
+    expect(await statusOf(offline, 'replicad')).toMatchObject({ state: 'error', code: 'OFFLINE' });
+    expect(await offline.collectGarbage()).toBe(2);
+    expect(await blobStored(index, 'openscad', 'openscad-wasm')).toBe(false);
+    expect(await firstUseStored(index, 'openscad', 'openscad-wasm')).toBe(false);
+    expect(await blobStored(index, 'core', 'draco')).toBe(false);
+    expect(await blobStored(index, 'openscad', 'openscad-js')).toBe(true);
+    expect(await blobStored(index, 'replicad', 'replicad-wasm')).toBe(true);
+    expect(await firstUseStored(index, 'replicad', 'replicad-wasm')).toBe(true);
+  });
+
+  it('should delete nothing with a pin and no index copy, first-use entries over the budget included', async () => {
+    const run = crypto.randomUUID();
+    const index = await fixtureIndex(run);
+    const online = open({ index, threads: false, holdBuild: false });
+    expect(await online.prepare('replicad')).toEqual({ status: 'ready', kernel: 'replicad' });
+    online.close();
+    const state = await caches.open(kernelStateCacheName);
+    const prefix = new URL('/__tau/kernel-packs/', location.origin).href;
+    const requests = await state.keys();
+    await Promise.all(
+      requests
+        .filter((request) => request.url.startsWith(`${prefix}indexes/`) || request.url === `${prefix}current-index`)
+        .map(async (request) => state.delete(request)),
+    );
+    await recordFirstUse(index, { pack: 'openscad', name: 'openscad-wasm', usedAt: '2026-12-01T00:00:00.000Z' });
+    await recordFirstUse(index, { pack: 'openscad', name: 'openscad-js', usedAt: '2026-12-05T00:00:00.000Z' });
+
+    const offline = open({ index: fetchIndex(refusingIndex), threads: false, firstUseBudgetBytes: size });
+
+    expect(await offline.collectGarbage()).toBe(0);
+    expect(await blobStored(index, 'openscad', 'openscad-wasm')).toBe(true);
+    expect(await firstUseStored(index, 'openscad', 'openscad-wasm')).toBe(true);
+    expect(await blobStored(index, 'replicad', 'replicad-wasm')).toBe(true);
+    expect(await blobStored(index, 'core', 'esbuild')).toBe(true);
+  });
+
+  it('should keep the opening build’s files from a collection requested between the open’s two locks', async () => {
+    const first = await fixtureIndex(crypto.randomUUID());
+    // A file of the first deploy that only an open tab of that deploy roots.
+    await storeBlob(first, 'openscad', 'openscad-wasm');
+    const requested = Promise.withResolvers<void>();
+    const granted = Promise.withResolvers<void>();
+    unblock.push(granted.resolve);
+    const buildLock = kernelBuildLockName(first.build);
+    // The page's Web Locks, except that the first deploy's build lock is asked for only once `granted` resolves.
+    const gatedLocks = new Proxy(navigator.locks, {
+      get(target, property) {
+        if (property !== 'request') {
+          return bound(Reflect.get(target, property), target);
+        }
+        return async (...values: Parameters<LockManager['request']>): Promise<unknown> => {
+          if (values[0] === buildLock) {
+            requested.resolve();
+            await granted.promise;
+          }
+          return Reflect.apply(target.request, target, values);
+        };
+      },
+    });
+    const oldTab = open({ index: first, threads: false, locks: gatedLocks });
+    await requested.promise;
+
+    // A tab of the next deploy moves the pointer and collects while the first tab's open has asked for its build lock.
+    const next = await fixtureIndex(crypto.randomUUID());
+    const newTab = open({ index: next, threads: false });
+    await stateOf(newTab, 'replicad');
+    await newTab.collectGarbage();
+    granted.resolve();
+    await expect.poll(async () => lockHeld(buildLock)).toBe(true);
+    await newTab.collectGarbage();
+
+    expect(await storedIndexBuilds()).toContain(first.build);
+    expect(await blobStored(first, 'openscad', 'openscad-wasm')).toBe(true);
+    // The older tab still reads its rows, against the pointer's build (Stores, Index).
+    expect(await oldTab.status('openscad')).toMatchObject({ superseded: true });
+  });
+
+  it('should report a quota-refused index write at an online open as insufficient storage, not offline', async () => {
+    const run = crypto.randomUUID();
+    const index = await fixtureIndex(run);
+    const refused = refusingPut(kernelPackStateKey('indexes', index.build, location.origin), Promise.resolve());
+
+    const store = open({ index, threads: false, caches: refused });
+
+    expect(await statusOf(store, 'replicad')).toMatchObject({ state: 'error', code: 'INSUFFICIENT_STORAGE' });
+    expect(await store.prepare('replicad')).toMatchObject({ status: 'failed', code: 'INSUFFICIENT_STORAGE' });
+    expect(await counts(run)).toEqual({});
   });
 });

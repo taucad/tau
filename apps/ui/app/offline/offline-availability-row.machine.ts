@@ -22,6 +22,50 @@ export type OfflineAvailabilityRow = Readonly<{
   availability: OfflineAvailability | undefined;
 }>;
 
+/**
+ * What the row's status line says (OW7), worked out from a reading: whether a worker can keep Tau offline here, whether
+ * the active version is whole or settled (with or without every shell's closure), or, while it is not, what keeps the
+ * download from going on: data saver without the person's request, a full storage quota or too little free storage.
+ */
+export type OfflineRowStatus =
+  | Readonly<{ kind: 'unsupported' }>
+  | Readonly<{ kind: 'whole' }>
+  /** Settled, and every shell's closure is stored: Tau opens offline, without the files this browser refused. */
+  | Readonly<{ kind: 'settled'; missing: number }>
+  /** Settled, and a shell's closure is among the missing files: Tau cannot open offline in this browser. */
+  | Readonly<{ kind: 'cannot-open'; missing: number }>
+  | Readonly<{ kind: 'save-data' }>
+  | Readonly<{ kind: 'quota' }>
+  | Readonly<{ kind: 'no-headroom' }>
+  | Readonly<{ kind: 'filling' }>;
+
+/**
+ * The row's status for a reading.
+ *
+ * @param row - The reading.
+ * @returns What the status line says.
+ */
+export const offlineRowStatus = (row: OfflineAvailabilityRow): OfflineRowStatus => {
+  const { availability } = row;
+  if (!row.supported) {
+    return { kind: 'unsupported' };
+  }
+  if (availability?.whole === true) {
+    return { kind: 'whole' };
+  }
+  if (availability?.settled !== undefined) {
+    const missing = availability.settled.count;
+    return availability.settled.shells ? { kind: 'settled', missing } : { kind: 'cannot-open', missing };
+  }
+  if (row.saveData && !row.requested) {
+    return { kind: 'save-data' };
+  }
+  if (availability?.cause !== undefined) {
+    return { kind: availability.cause };
+  }
+  return { kind: 'filling' };
+};
+
 type RowContext = { readonly row: OfflineAvailabilityRow | undefined };
 
 type RowEvent = { readonly type: 'requestChanged'; readonly requested: boolean };

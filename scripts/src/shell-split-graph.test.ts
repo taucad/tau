@@ -75,8 +75,12 @@ const desktopTerminalRoot = 'apps/libs/desktop-terminal';
 const desktopTerminalFiles = globSync(`${desktopTerminalRoot}/src/**/*.ts`, { cwd: root }).toSorted();
 const desktopTerminalProductionFiles = desktopTerminalFiles.filter((file) => isProduction(file));
 
-/** The only workspace modules the concern's production files import: the service's types and the wire. */
-const desktopTerminalAllowedWorkspaceImports = new Set(['@taucad/shell-service', '@taucad/types/desktop-terminal']);
+/** The only workspace modules the concern's production files import: the service's types, the wire and the wire's ids. */
+const desktopTerminalAllowedWorkspaceImports = new Set([
+  '@taucad/shell-service',
+  '@taucad/types/desktop-ids',
+  '@taucad/types/desktop-terminal',
+]);
 
 /** Modules no file of the concern imports: Electron, the services host and what the service already wraps. */
 const desktopTerminalForbiddenImports = [

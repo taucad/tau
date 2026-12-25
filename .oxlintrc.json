@@ -1123,7 +1123,8 @@
       // project a separation's hold names, as the revision client answers it (`held-copy-commands.ts`,
       // `use-revision-status.ts`). Branded ids ID1: the project a cloud link's answer names (`project-share-panel.tsx`).
       // Branded ids ID3: the project a host's status frame names (`revision-status-frame.ts`), and the disposable
-      // project the observability harness names to its own revision worker.
+      // project the observability harness names to its own revision worker. Branded ids GI6: a receipt's project hint
+      // (`use-chat-name.ts`) and a published version's manifest (`tau-publication.tsx`), each text the API stored.
       "files": [
         "apps/libs/billing-ui/src/components/usage/use-chat-name.ts",
         "apps/libs/files-ui/src/filesystem/handle-store.ts",
@@ -1131,7 +1132,6 @@
         "apps/libs/project-library/src/runtime/held-copy-commands.ts",
         "apps/libs/project-library/src/runtime/project-library-commands.ts",
         "apps/libs/project-library/src/runtime/project-library-storage.ts",
-        "apps/libs/project-library/src/runtime/project-library-workspace.ts",
         "apps/libs/project-library/src/types/project-library.types.ts",
         "apps/libs/publish-ui/src/components/publish/project-share-panel.tsx",
         "apps/libs/publish-ui/src/components/share/tau-publication.tsx",

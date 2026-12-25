@@ -271,14 +271,6 @@ export const idExemptions = [
       'page lives. A `WorkbenchViewId` names a stored view, which this is not.',
   },
   {
-    class: 'author-chosen',
-    names: ['actorId'],
-    paths: ['apps/libs/editor-ui/src/lib/editor-document-session.ts', 'apps/ui/app/runtime/session-revisions.ts'],
-    reason:
-      "Whoever the project's revisions record as: a `UserId`, or this browser's `anon:` pseudonym when nobody is signed " +
-      'in. It is one part of the key the unsaved text, or the close cut still owed, is stored under, compared whole and never looked up as an account.',
-  },
-  {
     class: 'third-party-payload',
     names: ['id'],
     paths: ['apps/libs/editor-ui/src/lib/kcl-language/lsp/codec/stream-demuxer.ts'],
@@ -336,12 +328,19 @@ export const idExemptions = [
   },
   {
     class: 'author-chosen',
-    names: ['runId', 'journeyId', 'buildId', 'fixtureId', 'spanId', 'parentSpanId'],
+    names: ['runId', 'journeyId', 'buildId', 'fixtureId'],
     paths: ['apps/libs/ui-core/src/lib/project-open-performance.ts'],
     reason:
-      'The local measurement harness labels its own run, journey, build and fixture, and the page draws one for each ' +
-      "span it measures. They label entries of the page's performance timeline. `runId` here is a measurement, not a " +
-      "chat's `RunId`, and `spanId` names no span of a stored trace, which has the kind `SpanId`.",
+      "The local measurement harness labels its own run, journey, build and fixture, and entries of the page's " +
+      "performance timeline carry the labels. `runId` here is a measurement, not a chat's `RunId`.",
+  },
+  {
+    class: 'module-local',
+    names: ['spanId', 'parentSpanId'],
+    paths: ['apps/libs/ui-core/src/lib/project-open-performance.ts'],
+    reason:
+      'The page draws one at random for each span it measures, to nest the entries of its own performance timeline. It ' +
+      'names no span of a stored trace, which has the kind `SpanId`.',
   },
   {
     class: 'third-party-payload',

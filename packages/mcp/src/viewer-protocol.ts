@@ -4,9 +4,16 @@
  * The page imports this module, so it holds names, shapes and pure helpers
  * only: no SDK, no zod and no Node built-ins. The runtime's issue and source revision types are imported as types only.
  */
-import type { ComponentDisplay, ViewFieldValues, ViewSettings, WorkbenchView } from '@taucad/workbench';
+import type {
+  ComponentDisplay,
+  ViewFieldValues,
+  ViewSettings,
+  WorkbenchView,
+  WorkbenchViewId,
+} from '@taucad/workbench';
 
 import type { KernelIssue, SourceRevision } from '@taucad/runtime/types';
+import type { ViewerCaptureId, ViewerModelId } from '#viewer-ids.js';
 
 /** Tools the viewer page and its host entrypoints call. @public */
 export const tauViewerToolName = {
@@ -43,7 +50,7 @@ export const tauViewerToolName = {
  */
 export type TauViewerPreviewParametersInput = Readonly<{
   /** The shown model; it must be a render of a watched source. */
-  modelId: string;
+  modelId: ViewerModelId;
   /** Partial values over the committed record's active group; omitted, the preview ends and the committed render returns. */
   parameters?: Readonly<Record<string, unknown>> | undefined;
 }>;
@@ -90,7 +97,7 @@ export type TauViewerPresentation = 'inline' | 'openai' | 'text';
 /** One model the server prepared for the page. @public */
 export type TauViewerModel = Readonly<{
   /** Opaque handle `app_read` takes; valid for the server process that issued it. */
-  id: string;
+  id: ViewerModelId;
   /** What the person sees as the model's name. */
   title: string;
   /**
@@ -172,7 +179,7 @@ export type TauViewerFileEntry = Readonly<{
 /** Arguments of `app_list_files`: a folder to list, or a search, never both. @public */
 export type TauViewerListFilesInput = Readonly<{
   /** A model the page shows; its project is the one listed. Without it, the project of the call. */
-  modelId?: string | undefined;
+  modelId?: ViewerModelId | undefined;
   /** The folder to list; `''` is the project root. */
   path?: string | undefined;
   /** Find the files whose path contains this text, ignoring case. */
@@ -194,7 +201,7 @@ export type TauViewerOpenFileInput = Readonly<{
   /** The calling page, as its `app_sync` names it. */
   pageId: string;
   /** A model the page shows; the file is opened in that model's project. Without it, the project of the call. */
-  modelId?: string | undefined;
+  modelId?: ViewerModelId | undefined;
   /** Project-relative path of the file to show. */
   path: string;
 }>;
@@ -207,7 +214,7 @@ export type TauViewerReadEncoding = (typeof tauViewerReadEncodings)[number];
 
 /** Arguments of `app_read`. @public */
 export type TauViewerReadInput = Readonly<{
-  modelId: string;
+  modelId: ViewerModelId;
   offset: number;
   length: number;
   /** Encodings the page can undo; the server uses one only when it makes the reply smaller (blueprint W9). */
@@ -255,7 +262,7 @@ export type TauViewerComponent = Readonly<{
 /** What the person sees in one viewer page. @public */
 export type TauViewerViewState = Readonly<{
   model: Readonly<{
-    id: string;
+    id: ViewerModelId;
     title: string;
     path: string;
     sourceFile?: string | undefined;
@@ -331,7 +338,7 @@ export type TauViewerPlayback = Readonly<{
 export type TauViewerPoseCommand = Readonly<{
   sequence: number;
   /** The model the command poses; a page showing another model ignores it. */
-  modelId: string;
+  modelId: ViewerModelId;
   animation?:
     | Readonly<{
         id: string;
@@ -402,7 +409,7 @@ export type TauViewerSyncResult = Readonly<{
    */
   status?: Readonly<Record<string, TauViewerEntryStatus>> | undefined;
   /** A capture of this page's view the agent is waiting for. */
-  capture?: Readonly<{ requestId: string }> | undefined;
+  capture?: Readonly<{ requestId: ViewerCaptureId }> | undefined;
   /** The latest `pose_model` command for the pages of this conversation. */
   pose?: TauViewerPoseCommand | undefined;
   /**
@@ -418,7 +425,7 @@ export type TauViewerSyncResult = Readonly<{
 }>;
 
 /** Arguments of `app_workbench_state`. @public */
-export type TauViewerWorkbenchStateInput = Readonly<{ modelId: string }>;
+export type TauViewerWorkbenchStateInput = Readonly<{ modelId: ViewerModelId }>;
 
 /**
  * Structured result of `app_workbench_state`: what the project's `.tau/workbench` records keep for the shown model's
@@ -433,7 +440,7 @@ export type TauViewerWorkbenchState = Readonly<{
     | Readonly<Omit<WorkbenchView, 'version' | 'entryPath' | 'name' | 'kernelViews' | 'selectedKernelView'>>
     | undefined;
   /** That view's id in `.tau/workbench/views`. */
-  viewId?: string | undefined;
+  viewId?: WorkbenchViewId | undefined;
   /** The entry's component display in `.tau/workbench/entries.json`. */
   components?: Readonly<Pick<ComponentDisplay, 'hidden' | 'isolated'>> | undefined;
 }>;
@@ -446,7 +453,7 @@ export type TauViewerImage = Readonly<{
 
 /** Arguments of `app_capture_reply`. @public */
 export type TauViewerCaptureReplyInput = Readonly<{
-  requestId: string;
+  requestId: ViewerCaptureId;
   pageId: string;
   image?: TauViewerImage | undefined;
   /** Why the page could not capture, instead of an image. */

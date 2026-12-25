@@ -19,7 +19,7 @@ import { disposeOpfsProject, opfsProject, opfsProvider } from '#workers/test/age
 import { rootedProvider } from '@taucad/ui-core/workers/test/rooted-provider.fixture';
 import { testChatId, testCommandId, testMessageId, testRunId } from '#services/agent-ids.fixture.js';
 import { testProjectId } from '#services/revision-ids.fixture.js';
-import { generateCommandId } from '@taucad/agent-host/wire';
+import { chatScopeIdSchema, generateCommandId } from '@taucad/agent-host/wire';
 
 afterEach(disposeOpfsProject);
 
@@ -92,7 +92,7 @@ it.each(['admit', 'complete', 'acknowledge', 'bridges', 'active', 'restart', 're
       const first = servers.length === 1;
       serveTurnPlacementChannel({
         port: port2,
-        projectId: options.authority.projectId,
+        scopeId: chatScopeIdSchema.parse(options.authority.projectId),
         session: {
           ...active,
           admit: async (input) => {

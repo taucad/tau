@@ -5,7 +5,11 @@ import { join } from 'node:path';
 import { expect, test } from 'vitest';
 import type { Page } from 'playwright';
 import { z } from 'zod';
-import { readMachineSettings, serializeMachineSettings } from '@taucad/runtime/machine/settings';
+import {
+  machineProfileIdSchema,
+  readMachineSettings,
+  serializeMachineSettings,
+} from '@taucad/runtime/machine/settings';
 import { launchDesktopApp } from '#support/desktop-app.js';
 
 const choose = async (page: Page, label: string, name: string): Promise<void> => {
@@ -176,7 +180,7 @@ test('should manage profiles and restore their independent settings after a desk
       const bytes = serializeMachineSettings({
         record: {
           ...saved.record,
-          activeProfile: 'profile-14',
+          activeProfile: machineProfileIdSchema.parse('profile-14'),
           profiles: {
             ...profiles,
             'profile-15': {

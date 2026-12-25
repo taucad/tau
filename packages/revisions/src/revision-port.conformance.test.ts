@@ -32,6 +32,7 @@ import type {
 } from '#revision-authority.js';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createInlineCompute } from '#compute-worker/compute-worker.js';
+import { changeIdSchema } from '#change-id.js';
 import { encodeCommit, parseChangeId } from '#git-objects.js';
 import type { GitSignature } from '#git-objects.js';
 import { withCommitAuthor } from '#commit-author.js';
@@ -348,7 +349,7 @@ const conformance = (adapter: Adapter): void => {
       expect(record?.receipt.objectFormat).toBe('sha1');
       expect(child).toMatch(/^[\da-f]{40}$/u);
       expect(record?.receipt.changeId).toMatch(/^[k-z]{32}$/u);
-      expect(() => parseChangeId(record!.receipt.changeId)).not.toThrow();
+      expect(parseChangeId(changeIdSchema.parse(record?.receipt.changeId))).toHaveLength(16);
       expect(await port.changeId?.(child)).toBe(record?.receipt.changeId);
     });
 
@@ -2114,6 +2115,54 @@ describe.runIf(gitToolchainOnPath)('transport against a git http-backend fixture
           const [recorded] = await reader.log({ heads: [head] });
           expect(recorded?.authorName).toBeUndefined();
           expect(recorded?.authorAccountId).toBeUndefined();
+        } finally {
+          await second.dispose();
+        }
+      }, 180_000);
+
+      /* A change id is read on its own: a commit with none, or with another tool's text there, still lists. */
+      it('lists a commit whose change-id header is missing or is not a change id', async () => {
+        await publish();
+        const cwd = fixture.repositoryPath;
+        const run = (args: readonly string[], input = ''): string =>
+          execFileSync('git', [...args], { cwd, input, encoding: 'utf8' });
+        const emptyTree = run(['mktree']).trim();
+        const identity = 'Octo Dev <octo@example.com> 981147906 +0000';
+        const commit = (headers: readonly string[]): string =>
+          run(
+            ['hash-object', '-t', 'commit', '-w', '--stdin'],
+            [
+              `tree ${emptyTree}`,
+              ...headers.filter((line) => line.startsWith('parent ')),
+              `author ${identity}`,
+              `committer ${identity}`,
+              ...headers.filter((line) => !line.startsWith('parent ')),
+              '',
+              'Elsewhere\n',
+            ].join('\n'),
+          ).trim();
+        const without = commit([]);
+        const foreign = commit([`parent ${without}`, 'change-id I8473b95934b5732ac55d26311a706c9c2bde9940']);
+        const carried = 'k'.repeat(32);
+        const tip = commit([`parent ${foreign}`, `change-id ${carried}`]);
+        execFileSync('git', ['update-ref', 'refs/heads/elsewhere', tip], { cwd, stdio: 'ignore' });
+        const second = await adapter.create();
+        try {
+          const reader = second.withTransport();
+          await reader.init({ author });
+          await reader.setRemote({ name: 'tau', url: fixture.url });
+          await reader.fetch({ remote: 'tau', refs: ['refs/heads/elsewhere'] });
+
+          const entries = await reader.log({ heads: [revisionId(tip)] });
+          expect(entries.map(({ id }) => id)).toStrictEqual([tip, foreign, without]);
+          expect(entries.map((entry) => ('changeId' in entry ? entry.changeId : 'absent'))).toStrictEqual([
+            carried,
+            'absent',
+            'absent',
+          ]);
+          const receipt = await reader.readRevision(revisionId(foreign));
+          expect(receipt?.receipt).not.toHaveProperty('changeId');
+          expect(await reader.changeId?.(revisionId(foreign))).toBeUndefined();
         } finally {
           await second.dispose();
         }

@@ -15,6 +15,7 @@ import type {
 } from '@taucad/agent-host';
 import { createNodeEventLog } from '@taucad/agent-host/node';
 import { chatIdSchema } from '@taucad/agent-host/wire';
+import { storedRunIdSchema } from '#wire/stored-ids.js';
 
 type ProviderCase = {
   readonly providerKind: Extract<ModelProviderKind, 'openai' | 'anthropic' | 'vertexai' | 'xai'>;
@@ -131,7 +132,7 @@ describe('live gateway provider streaming', () => {
       } as const;
       const first = await createAgentSession({
         chatId: nonce,
-        runId: `${nonce}-run-1`,
+        runId: storedRunIdSchema.parse(`${nonce}-run-1`),
         leaderEpoch: `${nonce}-epoch-1`,
         systemPrompt:
           'Solve the optimization problem before calling echo_probe exactly once. Preserve the supplied nonce, put the solution and supplied padding in payload, then report the returned nonce.',
@@ -200,7 +201,7 @@ describe('live gateway provider streaming', () => {
 
       const second = await createAgentSession({
         chatId: nonce,
-        runId: `${nonce}-run-2`,
+        runId: storedRunIdSchema.parse(`${nonce}-run-2`),
         leaderEpoch: `${nonce}-epoch-2`,
         systemPrompt: 'Answer from the durable conversation history. Do not call a tool.',
         model,

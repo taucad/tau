@@ -366,6 +366,7 @@ describe('Vitest Browser test-runner ownership', () => {
         'apps/ui/app/components/subject-has.vitest.browser.config.ts',
         'apps/ui/app/components/terminal/terminal-renderer.vitest.browser.config.ts',
         'apps/ui/app/hooks/attachment-image.vitest.browser.config.ts',
+        'apps/ui/app/machines/parameter-lane.vitest.browser.config.ts',
         'apps/ui/app/machines/project-open.vitest.browser.config.ts',
         'apps/ui/app/offline/kernel-pack-store.vitest.browser.config.ts',
         'apps/ui/app/offline/precache-cache-lock.vitest.browser.config.ts',

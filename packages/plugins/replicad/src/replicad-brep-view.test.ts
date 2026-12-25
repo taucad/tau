@@ -86,6 +86,24 @@ const sources = {
     export const defaultParams = { size: 11 };
     export default (params: typeof defaultParams) => ({ name: 'Body', shape: makeBaseBox(params.size, 9, 7) });
   `,
+  'materials.ts': `
+    import { makeBaseBox } from 'replicad';
+    const alpha = (value, mode) => ({
+      ...mode,
+      pbrMetallicRoughness: { baseColorFactor: [0.5, 0.25, 1, value], roughnessFactor: 0.25, metallicFactor: 0 },
+    });
+    const materials = [
+      alpha(0.5, {}),
+      alpha(0.5, { alphaMode: 'OPAQUE' }),
+      alpha(0.5, { alphaMode: 'BLEND' }),
+      alpha(0.5, { alphaMode: 'MASK' }),
+      alpha(0.25, { alphaMode: 'MASK' }),
+      alpha(0.25, { alphaMode: 'MASK', alphaCutoff: 0.25 }),
+      { name: 'Bare' },
+    ];
+    export default () =>
+      materials.map((material, index) => ({ shape: makeBaseBox(1, 1, 1).translateX(index * 2), material }));
+  `,
   'drawing.ts': `
     import { draw } from 'replicad';
     export default () => ({ name: 'Front', shape: draw().hLine(5).vLine(5).close() });
@@ -335,31 +353,62 @@ describe('Replicad brep view extraction', () => {
     }
   });
 
-  it('refuses the view with BREP_FACE_UNSUPPORTED naming the first fatal face, and keeps the mesh view (B2)', async () => {
-    // Mark face 1 of every part `no-record` (faceInfo bits 8 to 11 = 1) and set the fatal count (header word 52).
+  it.each([
+    ['no-record', 1, 'has no face table record'],
+    ['trim-dropped', 2, 'has an incomplete trim loop'],
+    ['wire-dropped', 3, 'has lost a trim loop'],
+  ])('refuses a %s face with BREP_FACE_UNSUPPORTED, and keeps the mesh view (B2)', async (cause, code, reason) => {
+    // Mark face 1 of every part with the cause (faceInfo bits 8 to 11) and set the fatal count (header word 52).
     extractor.patch = (bytes) => {
       const copy = new Uint8Array(bytes);
       const view = new DataView(copy.buffer);
       const faceInfoOffset = view.getUint32(53 * 4, true);
-      // Face 1 (a plane, cause 0) gains cause 1 in bits 8 to 11: add 0x100.
-      view.setUint32(faceInfoOffset + 4, view.getUint32(faceInfoOffset + 4, true) + 0x1_00, true);
+      // Face 1 (a plane, cause 0) gains the cause in bits 8 to 11.
+      view.setUint32(faceInfoOffset + 4, view.getUint32(faceInfoOffset + 4, true) + code * 0x1_00, true);
       view.setUint32(52 * 4, 1, true);
       return copy;
     };
-    await withDocument('refused.ts', async (document) => {
+    // Its own size a case: the client keeps renderings.
+    const operation = async (document: Document): Promise<void> => {
       const rendering = await renderView(document, 'brep');
       expect(rendering.success).toBe(false);
       expect(rendering.issues).toEqual([
         expect.objectContaining({
           code: 'BREP_FACE_UNSUPPORTED',
-          message: expect.stringMatching(/^Face 1 \(plane\) of 'Body' has no face table record \(no-record\)/),
-          details: expect.objectContaining({ producer: 'replicad', part: 0, face: 1, cause: 'no-record' }),
+          message: expect.stringContaining(`Face 1 (plane) of 'Body' ${reason} (${cause});`),
+          details: expect.objectContaining({ producer: 'replicad', part: 0, face: 1, cause }),
         }),
       ]);
       extractor.patch = undefined;
       const glb = await glbOf(document);
       expect(glb.byteLength).toBeGreaterThan(0);
-    });
+    };
+    await withDocument('refused.ts', operation, { size: 20 + code });
+  });
+
+  it('writes the opacity glTF gives an authored material, by its alphaMode', async () => {
+    const read = readFaceTable(await withDocument('materials.ts', async (document) => tableOf(document)));
+    if (!read.ok) {
+      throw new Error(read.issues.map(({ code }) => code).join(', '));
+    }
+    const floats = read.value.floats(-1, 'materials');
+    const words = read.value.words(-1, 'materials');
+    // A record is 8 words: colour, opacity, roughness, metallic, flags (bit 0: authored).
+    const records = Array.from({ length: words.length / 8 }, (_, index) => ({
+      factors: [...floats.subarray(index * 8, index * 8 + 6)],
+      flags: words[index * 8 + 6],
+    }));
+    const authored = (opacity: number) => ({ factors: [0.5, 0.25, 1, opacity, 0.25, 0], flags: 1 });
+    expect(records).toEqual([
+      authored(1),
+      authored(1),
+      authored(0.5),
+      authored(1),
+      authored(0),
+      authored(1),
+      // Without `pbrMetallicRoughness`: glTF's defaults, still authored.
+      { factors: [1, 1, 1, 1, 1, 1], flags: 1 },
+    ]);
   });
 
   it('refuses a buffer the decoder refuses with BREP_TABLE_INVALID and the first code', async () => {

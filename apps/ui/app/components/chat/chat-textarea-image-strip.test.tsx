@@ -8,6 +8,7 @@ import type { FileManagerContextValue } from '@taucad/ui-core/contexts/file-mana
 import { ChatTextareaAttachmentRail } from '#components/chat/chat-textarea-image-strip.js';
 import type { DraftAttachment } from '@taucad/chat-ui/hooks/draft.machine';
 import { storedRef } from '@taucad/chat-ui/utils/attachment.test-utils';
+import { annotationImageIdSchema } from '@taucad/chat/annotations';
 
 const directory = '/.tau/composers/chats/p1/c1/attachments';
 const stored = (digit: string): DraftAttachment =>
@@ -107,8 +108,14 @@ describe('ChatTextareaAttachmentRail', () => {
             [
               pinnedUrl,
               {
-                image: { id: 'img-1', width: 400, height: 300, attachment: pinnedUrl, marks: [] },
-                comments: [{ number: 1, text: 'Here', image: 'img-1', at: [0.2, 0.2] }],
+                image: {
+                  id: annotationImageIdSchema.parse('img-1'),
+                  width: 400,
+                  height: 300,
+                  attachment: pinnedUrl,
+                  marks: [],
+                },
+                comments: [{ number: 1, text: 'Here', image: annotationImageIdSchema.parse('img-1'), at: [0.2, 0.2] }],
               },
             ],
           ])
@@ -140,10 +147,16 @@ describe('ChatTextareaAttachmentRail', () => {
             [
               pinnedUrl,
               {
-                image: { id: 'img-1', width: 400, height: 300, attachment: pinnedUrl, marks: [] },
+                image: {
+                  id: annotationImageIdSchema.parse('img-1'),
+                  width: 400,
+                  height: 300,
+                  attachment: pinnedUrl,
+                  marks: [],
+                },
                 comments: [
-                  { number: 1, text: 'Here', image: 'img-1', at: [0.2, 0.2] },
-                  { number: 3, text: 'There', image: 'img-1', at: [0.6, 0.4] },
+                  { number: 1, text: 'Here', image: annotationImageIdSchema.parse('img-1'), at: [0.2, 0.2] },
+                  { number: 3, text: 'There', image: annotationImageIdSchema.parse('img-1'), at: [0.6, 0.4] },
                 ],
               },
             ],
@@ -170,11 +183,17 @@ describe('ChatTextareaAttachmentRail', () => {
             [
               pinnedUrl,
               {
-                image: { id: 'img-1', width: 400, height: 300, attachment: pinnedUrl, marks: [] },
+                image: {
+                  id: annotationImageIdSchema.parse('img-1'),
+                  width: 400,
+                  height: 300,
+                  attachment: pinnedUrl,
+                  marks: [],
+                },
                 comments: numbers.map((number) => ({
                   number,
                   text: `Comment ${number}`,
-                  image: 'img-1',
+                  image: annotationImageIdSchema.parse('img-1'),
                   at: [0.1 * number, 0.5] as const,
                 })),
               },
@@ -201,7 +220,7 @@ describe('ChatTextareaAttachmentRail', () => {
               pinnedUrl,
               {
                 image: {
-                  id: 'img-1',
+                  id: annotationImageIdSchema.parse('img-1'),
                   width: 400,
                   height: 300,
                   attachment: pinnedUrl,

@@ -23,10 +23,9 @@ import {
   listenRtspProxy,
   parseChallenges,
 } from '#rtsps-still.js';
+import { contentDigestSchema } from '@taucad/cache-core';
 import type { RtspSession } from '#rtsps-still.js';
 import { createMemorySecretVault } from '#secret-vault.js';
-
-type PinnedDigest = Extract<MachineTransportTrust, { type: 'pinned' }>['digest'];
 
 const accessCode = 'Zq8Wx3Kp';
 const secretRef = 'vault:machine/bambu/camera-test';
@@ -153,7 +152,9 @@ beforeAll(async () => {
   const cert = await readFile(join(directory, 'cert.pem'));
   pin = {
     type: 'pinned',
-    digest: `sha256:${createHash('sha256').update(new X509Certificate(cert).raw).digest('hex')}` as PinnedDigest,
+    digest: contentDigestSchema.parse(
+      `sha256:${createHash('sha256').update(new X509Certificate(cert).raw).digest('hex')}`,
+    ),
   };
   camera = createServer({ cert, key: await readFile(join(directory, 'key.pem')) }, (socket) => {
     tlsConnections += 1;
@@ -291,7 +292,7 @@ describe('captureNetworkStill', () => {
 
   it('should reject a camera whose certificate misses the pin once, without naming the access code', async () => {
     tlsConnections = 0;
-    const error = await capture({ type: 'pinned', digest: `sha256:${'0'.repeat(64)}` as PinnedDigest }).then(
+    const error = await capture({ type: 'pinned', digest: contentDigestSchema.parse(`sha256:${'0'.repeat(64)}`) }).then(
       () => expect.fail('a mismatched pin should reject'),
       (error: unknown) => error,
     );

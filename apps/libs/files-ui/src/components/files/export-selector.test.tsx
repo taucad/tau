@@ -8,6 +8,7 @@ import { createMockRuntimeDocument } from '@taucad/runtime-testing';
 import type * as FileUtilsModuleType from '@taucad/utils/file';
 import type { FileExtension } from '@taucad/types';
 import type { CadExportActor } from '#components/files/use-export-to-disk.js';
+import { runtimeEvaluationIdSchema } from '@taucad/runtime/types';
 
 vi.mock('@xstate/react', () => ({
   useSelector: (actor: { getSnapshot: () => unknown } | undefined, selector: (state: unknown) => unknown) => {
@@ -34,7 +35,7 @@ const { document: mockDocument } = createMockRuntimeDocument();
 const mockExport = vi.mocked(mockDocument.export).mockResolvedValue({
   success: true,
   exportId: 'glb',
-  evaluationId: 'mock-evaluation',
+  evaluationId: runtimeEvaluationIdSchema.parse('mock-evaluation'),
   files: [{ bytes: new Uint8Array([1, 2, 3]), name: 'model.glb', mimeType: 'model/gltf-binary' }],
   issues: [],
 } satisfies ExportResult);

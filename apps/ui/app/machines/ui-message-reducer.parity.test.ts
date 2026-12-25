@@ -20,6 +20,7 @@ import { parsePartialJson } from '@taucad/chat-ui/utils/partial-json';
 import { chunksOf, initialChatProjection, reduceChatProjection } from '#machines/chat-projection.logic.js';
 import type { ChatProjection, ChatProjectionEvent, ProjectedChunks } from '#machines/chat-projection.logic.js';
 import { logRow, prestartedSkillPairRows } from '#machines/chat-projection.fixture.js';
+import { storedRunIdSchema } from '@taucad/agent-host/wire';
 
 // ===========================================================================
 // Frozen answers of the pinned SDK readers (T4)
@@ -190,13 +191,13 @@ const prestartedPairEvents = (): readonly ChatProjectionEvent[] => {
   const rows = prestartedSkillPairRows();
   const at = (sequence: number): ChatProjectionEvent => batchOf([rows[sequence]], sequence, rows.length);
   const tool = {
-    runId: 'run_1',
+    runId: storedRunIdSchema.parse('run_1'),
     messageId: testMessageId('step-1'),
     contentIndex: 1,
     toolCallId: testToolCallId('skill-b'),
     toolName: 'use_skill',
   };
-  const text = { runId: 'run_1', messageId: testMessageId('step-2'), contentIndex: 0 };
+  const text = { runId: storedRunIdSchema.parse('run_1'), messageId: testMessageId('step-2'), contentIndex: 0 };
   return [
     at(0),
     at(1),
@@ -253,7 +254,7 @@ const steeringMidStream = (): readonly ChatProjectionEvent[] => {
     }),
     logRow(6, { type: 'run.lifecycle', state: 'completed', attempt: 1 }),
   ];
-  const text = { runId: 'run_1', messageId: testMessageId('step-1'), contentIndex: 0 };
+  const text = { runId: storedRunIdSchema.parse('run_1'), messageId: testMessageId('step-1'), contentIndex: 0 };
   const at = (sequence: number): ChatProjectionEvent => batchOf([rows[sequence]], sequence, rows.length);
   return [
     at(0),

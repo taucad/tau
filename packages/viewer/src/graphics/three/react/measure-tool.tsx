@@ -5,6 +5,8 @@ import type { ReactNode } from 'react';
 import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
 import type { EventManager } from '@react-three/fiber';
+import { generateMeasurementId } from '@taucad/project-core/measurement-id';
+import type { MeasurementId } from '@taucad/project-core/measurement-id';
 import { fromThreeRenderPoint, toThreeRenderPoint } from '@taucad/three/spatial';
 import {
   LabelTextGeometry as createLabelTextGeometry,
@@ -13,12 +15,21 @@ import {
 import {
   findMeasurementTargets,
   getCachedMeshMeasurementFeatures,
-  getLineMeasurementFeatures,
+  getMeasurementGraph,
+  getMeasurementSource,
   listMeasurementTargets,
   measureFeature,
+  measurementSurfacesOf,
   measureTargetPair,
+  preferKernelEdge,
 } from '#graphics/three/utils/measurement-features.js';
-import type { MeasurementTarget, MeshFeature, MeshFeatureGraph } from '#graphics/three/utils/measurement-features.js';
+import type {
+  FeatureMeasurement,
+  MeasurementCarrier,
+  MeasurementTarget,
+  MeshFeature,
+  MeshFeatureGraph,
+} from '#graphics/three/utils/measurement-features.js';
 import { createMeasurementFeatureWorkerClient } from '#graphics/three/utils/measurement-features-worker-client.js';
 import type { MeasurementFeatureWorkerClient } from '#graphics/three/utils/measurement-features-worker-client.js';
 import type { MeasurementAnchor, MeasurementRecord } from '#constants/measurement.types.js';
@@ -40,7 +51,7 @@ import type { MeshPick } from '#graphics/three/utils/bvh-raycast.js';
 import { resolveSectionViewRaycastClip } from '#graphics/three/use-section-view.js';
 import { measureSessionMachine } from '#machines/measure-session.machine.js';
 import type { MeasurePointerAt } from '#machines/measure-session.machine.js';
-import { selectPresentedGeometryKey } from '#machines/graphics.machine.js';
+import { selectMeasuredGeometryKey } from '#machines/graphics.machine.js';
 import { createMeasureToolAdapters } from '#graphics/three/react/measure-tool.adapter.js';
 import type {
   MeasureCommitOutcome,
@@ -52,28 +63,30 @@ import type { GraphicsContext, KinematicsRef } from '#machines/graphics.machine.
 import { getModelInteractionUnitState } from '#machines/model-interaction.machine.js';
 import { getKinematicsUnitState, selectKinematicsPoseMoving } from '#machines/kinematics.machine.js';
 import { useExactMeasurement } from '#graphics/three/react/exact-measurement.jsx';
-import { generatePrefixedId } from '@taucad/utils/id';
-import { idPrefix } from '@taucad/types/constants';
+import type {
+  ExactOccurrenceDistance,
+  ExactOccurrenceDistanceResult,
+} from '#graphics/three/react/exact-measurement.jsx';
 
 const measurementPickBlockingSceneTags = new Set<SceneTagKey>([
   sceneTag.measurementUi,
   sceneTag.sectionViewHelper,
   sceneTag.gltfSurfacePresentation,
+  sceneTag.brepTablePresentation,
 ]);
 const featureOrdinals = new WeakMap<MeshFeatureGraph, Map<string, number>>();
 
 /** Human-facing target names use build-local feature order while opaque IDs remain the selection values. */
 export function describeMeasurementTarget(
   target: MeasurementTarget,
-  mesh: THREE.Object3D & { geometry: THREE.BufferGeometry },
+  mesh: MeasurementCarrier,
   manifest?: { nodesById: Record<string, { name?: string }> },
 ): string {
   const metadata = mesh.userData['measurementFeatures'] as { componentId?: string; kind?: string } | undefined;
   const owner =
     [metadata?.componentId ? manifest?.nodesById[metadata.componentId]?.name : undefined, mesh.name].find(Boolean) ??
     'Model';
-  const graph =
-    metadata?.kind === 'line' ? getLineMeasurementFeatures(mesh) : getCachedMeshMeasurementFeatures(mesh as THREE.Mesh);
+  const graph = getMeasurementGraph(mesh);
   const endpoint =
     target.kind === 'endpoint'
       ? target.id.endsWith(':start')
@@ -100,8 +113,56 @@ export function describeMeasurementTarget(
   return `${owner}: ${target.label} ${ordinal}${endpoint}`;
 }
 
+/** A pick of a mesh, or of a face of a table: its `object` is then the instance's stand-in and `faceIndex` the face. */
+type MeasurePick = Omit<MeshPick, 'hit'> &
+  Readonly<{
+    hit: Readonly<{ object: THREE.Object3D; point: THREE.Vector3; distance: number; faceIndex?: number }> | undefined;
+    /** How far in front of an edge a face it bounds can be hit; set for a table. */
+    tolerance?: number;
+  }>;
+
+/**
+ * The first thing a ray meets that clipping keeps: a mesh, or a face of a table among `features`. A table is asked for
+ * nothing past `farthest`.
+ */
+const pickFirst = ({
+  features,
+  farthest,
+  ...options
+}: Parameters<typeof raycastFirstVisibleMeshHit>[0] &
+  Readonly<{ features: readonly MeasurementCarrier[]; farthest?: number }>): MeasurePick => {
+  const { hit, ...pick } = raycastFirstVisibleMeshHit(options);
+  let first: MeasurePick = {
+    ...pick,
+    hit: hit && { object: hit.object, point: hit.point, distance: hit.distance, faceIndex: hit.faceIndex ?? undefined },
+  };
+  const isKept = createRaycastClipTest(options.clipping) ?? undefined;
+  for (const surface of measurementSurfacesOf(features)) {
+    const found = surface.pick(options.raycaster, isKept, farthest);
+    if (found && !(first.hit && first.hit.distance <= found.distance)) {
+      first = { ...pick, cap: undefined, hit: found, tolerance: surface.tolerance() };
+    }
+  }
+  return first;
+};
+
+/** A bound in two digits, never less than it is. */
+const roundedUp = (bound: number): string => {
+  if (!(bound > 0)) {
+    return '0';
+  }
+  const digit = 10 ** (Math.floor(Math.log10(bound)) - 1);
+  return (Math.ceil(bound / digit) * digit).toPrecision(2);
+};
+
+/** The metres a table's measurement may be off by, in words. */
+export const tableEvidence = (errorMeters: number, isAngle = false): string => {
+  const error = isAngle ? `${roundedUp((errorMeters * 180) / Math.PI)}°` : `${roundedUp(errorMeters * 1000)} mm`;
+  return `Calculated from the CAD surfaces and curves of the table on screen; estimated to be right within ${error}. Gaps the CAD kernel closed within its own tolerance are not recorded.`;
+};
+
 /** Whether nothing the pick answered lies in front of `support`. A pending pick is not an answer: not visible yet. */
-function isSupportVisible(pick: MeshPick, ray: THREE.Ray, support: THREE.Vector3): boolean {
+function isSupportVisible(pick: MeasurePick, ray: THREE.Ray, support: THREE.Vector3): boolean {
   const { hit } = pick;
   if (pick.pending) {
     return false;
@@ -111,7 +172,10 @@ function isSupportVisible(pick: MeshPick, ray: THREE.Ray, support: THREE.Vector3
   }
   const distance = ray.origin.distanceTo(support);
   /* A point on a cut's outline sits on the cap's own plane: the cap hides only what lies clearly past it. */
-  const tolerance = (pick.cap ? 1e-6 : 1e-9) * Math.max(1, distance, ray.origin.length(), support.length());
+  const tolerance = Math.max(
+    pick.tolerance ?? 0,
+    (pick.cap ? 1e-6 : 1e-9) * Math.max(1, distance, ray.origin.length(), support.length()),
+  );
   return hit.distance + tolerance >= distance;
 }
 
@@ -125,7 +189,7 @@ const supportSampleCount = 16;
 function featureSupports(
   feature: MeshFeature,
   world: THREE.Vector3,
-  view: Readonly<{ object: THREE.Object3D & { geometry: THREE.BufferGeometry }; camera: THREE.Camera }>,
+  view: Readonly<{ object: MeasurementCarrier; camera: THREE.Camera }>,
 ): THREE.Vector3[] {
   const { object, camera } = view;
   if (feature.kind === 'body' || feature.kind === 'circle') {
@@ -153,6 +217,10 @@ function featureSupports(
       chosen.add(index);
     }
     return [...chosen].map((index) => points[index]!.clone().applyMatrix4(object.matrixWorld));
+  }
+  const source = getMeasurementSource(object);
+  if (feature.kind === 'face' && source) {
+    return source.supports(feature, object).map((point) => point.clone().applyMatrix4(object.matrixWorld));
   }
   if (feature.kind === 'face' && !feature.centroidOnSurface) {
     const firstTriangle = feature.triangleIndices[0];
@@ -265,6 +333,7 @@ type GraphicsActorRef = ReturnType<typeof useGraphics>;
 type MeasureToolGraphicsContext = Pick<
   GraphicsContext,
   | 'isMeasureActive'
+  | 'isBrepTablePreviewing'
   | 'measureMessage'
   | 'measureActiveCandidateId'
   | 'measureCandidates'
@@ -289,6 +358,7 @@ type MeasureToolGraphicsContext = Pick<
 const selectGraphicsContext = (graphics: GraphicsActorRef): MeasureToolGraphicsContext => {
   const {
     isMeasureActive,
+    isBrepTablePreviewing,
     measureMessage,
     measureActiveCandidateId,
     measureCandidates,
@@ -307,6 +377,7 @@ const selectGraphicsContext = (graphics: GraphicsActorRef): MeasureToolGraphicsC
   } = graphics.getSnapshot().context;
   return {
     isMeasureActive,
+    isBrepTablePreviewing,
     measureMessage,
     measureActiveCandidateId,
     measureCandidates,
@@ -337,6 +408,9 @@ const selectPoseMoving = (kinematics: KinematicsRef): boolean =>
 
 /** What Measure says when a pick lands while parts move. */
 const movingMeasureMessage = 'Measuring waits while parts move. Pause playback or release the part to measure.';
+
+/** What Measure says while a parameter's preview is on screen, which is no build to measure. */
+const previewMeasureMessage = 'Measuring waits until the change on screen is built.';
 
 /** The kinematics actor's pose revision now: the pose a picked point stands at, which a measurement is stamped with. */
 const selectPoseRevision = (kinematics: KinematicsRef): number => kinematics.getSnapshot().context.revision;
@@ -413,7 +487,7 @@ export function MeasureTool(): React.JSX.Element {
   const graphicsActor = useGraphics();
   const measureExact = useExactMeasurement();
   const renderFrame = useRenderFrame();
-  const geometryKey = useGraphicsSelector(selectPresentedGeometryKey);
+  const geometryKey = useGraphicsSelector(selectMeasuredGeometryKey);
   const modelInteractionUnitId = useGraphicsSelector((state) => state.context.modelInteractionUnitId);
   const manifest = useModelInteractionSelector((state) =>
     modelInteractionUnitId ? getModelInteractionUnitState(state.context, modelInteractionUnitId).manifest : undefined,
@@ -449,15 +523,9 @@ export function MeasureTool(): React.JSX.Element {
   const currentStartRef = useRef(currentStart);
   const chosenCandidateIdRef = useRef(explicitCandidateId);
   const lockedTargetIdRef = useRef(lockedTargetId);
-  const candidateReferences = useRef(
-    new Map<string, { target: MeasurementTarget; mesh: THREE.Object3D & { geometry: THREE.BufferGeometry } }>(),
-  );
-  const catalogReferences = useRef(
-    new Map<string, { target: MeasurementTarget; mesh: THREE.Object3D & { geometry: THREE.BufferGeometry } }>(),
-  );
-  const selectedTargetRef = useRef<
-    { target: MeasurementTarget; mesh: THREE.Object3D & { geometry: THREE.BufferGeometry } } | undefined
-  >(undefined);
+  const candidateReferences = useRef(new Map<string, { target: MeasurementTarget; mesh: MeasurementCarrier }>());
+  const catalogReferences = useRef(new Map<string, { target: MeasurementTarget; mesh: MeasurementCarrier }>());
+  const selectedTargetRef = useRef<{ target: MeasurementTarget; mesh: MeasurementCarrier } | undefined>(undefined);
   /** Drops the hint that a pick waits on moving parts, and leaves any other message alone. */
   const clearMovingMessage = useCallback((): void => {
     if (selectGraphicsContext(graphicsActor).measureMessage === movingMeasureMessage) {
@@ -466,22 +534,22 @@ export function MeasureTool(): React.JSX.Element {
   }, [graphicsActor]);
   const describeTarget = useCallback(
     (target: MeasurementTarget, mesh: THREE.Object3D): string => {
-      return describeMeasurementTarget(target, mesh as THREE.Object3D & { geometry: THREE.BufferGeometry }, manifest);
+      return describeMeasurementTarget(target, mesh as MeasurementCarrier, manifest);
     },
     [manifest],
   );
   /** Failures per surface, so an unrelated graph cannot cancel a waiting press. */
-  const pointerGraphFailuresRef = useRef(new WeakMap<THREE.Mesh, number>());
+  const pointerGraphFailuresRef = useRef(new WeakMap<THREE.Object3D, number>());
   const catalogVersionRef = useRef(0);
   const catalogScanRef = useRef<
     | {
-        meshes: Array<THREE.Object3D & { geometry: THREE.BufferGeometry }>;
+        meshes: MeasurementCarrier[];
         meshIndex: number;
         graph?: MeshFeatureGraph;
         featureIndex: number;
         targets: MeasurementTarget[];
         targetIndex: number;
-        catalog: Map<string, { target: MeasurementTarget; mesh: THREE.Object3D & { geometry: THREE.BufferGeometry } }>;
+        catalog: Map<string, { target: MeasurementTarget; mesh: MeasurementCarrier }>;
       }
     | undefined
   >(undefined);
@@ -509,7 +577,7 @@ export function MeasureTool(): React.JSX.Element {
   // the current ones, whose session holds the resting pointer.
   const adaptersRef = useRef(adapters);
   // Each mesh's feature graph request from a pointer, while it is in flight.
-  const pointerGraphPendingRef = useRef(new WeakMap<THREE.Mesh, Promise<void>>());
+  const pointerGraphPendingRef = useRef(new WeakMap<THREE.Object3D, Promise<void>>());
   const graphSource = useMemo(
     () => ({
       geometryKey,
@@ -525,14 +593,26 @@ export function MeasureTool(): React.JSX.Element {
     graphClientRef.current ??= createMeasurementFeatureWorkerClient();
     return graphClientRef.current;
   }, []);
+  /** Prepares the features of an object: a mesh's in the worker, a table's from its records in slices. */
+  const prepareGraph = useCallback(
+    async (surface: MeasurementCarrier): Promise<MeshFeatureGraph | undefined> =>
+      getMeasurementSource(surface)?.prepare(surface) ?? graphClient().prepare(surface as THREE.Mesh),
+    [graphClient],
+  );
   /**
    * Has the graph of the mesh under a waiting press built next, ahead of the meshes a hover queued before it.
    *
    * @param snapshot - The press's pointer snapshot.
    */
   const prioritizePressSurface = useCallback((snapshot: MeasurePointerSnapshot): void => {
-    if (snapshot.pendingSurface) {
-      graphClientRef.current?.prioritize(snapshot.pendingSurface);
+    const { pendingSurface } = snapshot;
+    if (pendingSurface) {
+      const source = getMeasurementSource(pendingSurface);
+      if (source) {
+        source.prioritize(pendingSurface);
+      } else {
+        graphClientRef.current?.prioritize(pendingSurface as THREE.Mesh);
+      }
     }
   }, []);
   useEffect(() => {
@@ -548,7 +628,7 @@ export function MeasureTool(): React.JSX.Element {
   }, [graphSource]);
   // A pick that waited on a tree still building in the worker asks again from the last pointer once it lands.
   const replayArmedRef = useRef(false);
-  const replayWhenReady = useCallback((pick: MeshPick): void => {
+  const replayWhenReady = useCallback((pick: Pick<MeshPick, 'whenReady'>): void => {
     if (!pick.whenReady || replayArmedRef.current) {
       return;
     }
@@ -566,7 +646,7 @@ export function MeasureTool(): React.JSX.Element {
   // Invalidated when geometry, component display or a kinematic pose changes: a pose moves meshes, and the
   // snap points cached under them hold world positions.
   const cachedMeshesRef = useRef<THREE.Mesh[]>([]);
-  const cachedLinesRef = useRef<Array<THREE.Object3D & { geometry: THREE.BufferGeometry }>>([]);
+  const cachedLinesRef = useRef<MeasurementCarrier[]>([]);
   const cachedMeshKeyRef = useRef<string | undefined>(undefined);
   // Keep scene ref in sync for getCachedMeshes (stable callback reference)
   const sceneRef = useRef(scene);
@@ -607,7 +687,7 @@ export function MeasureTool(): React.JSX.Element {
     }
 
     const meshes: THREE.Mesh[] = [];
-    const lines: Array<THREE.Object3D & { geometry: THREE.BufferGeometry }> = [];
+    const lines: MeasurementCarrier[] = [];
     sceneRef.current.traverseVisible((object) => {
       if (
         !getGltfOccurrenceLayers(object).test(cameraRef.current.layers) ||
@@ -625,12 +705,12 @@ export function MeasureTool(): React.JSX.Element {
       ) {
         meshes.push(object as THREE.Mesh);
       } else if (
-        object.userData['measurementFeatures']?.kind === 'line' &&
+        (object.userData['measurementFeatures']?.kind === 'line' || getMeasurementSource(object)) &&
         object.userData['fatLineSource'] !== true &&
         'geometry' in object &&
         object.geometry instanceof THREE.BufferGeometry
       ) {
-        lines.push(object as THREE.Object3D & { geometry: THREE.BufferGeometry });
+        lines.push(object as MeasurementCarrier);
       }
     });
     cachedMeshesRef.current = meshes;
@@ -644,7 +724,7 @@ export function MeasureTool(): React.JSX.Element {
   }, [getCachedMeshes]);
   /** Requests a mesh's feature graph for the pointer; settles once that request has, however it ends. */
   const requestPointerGraph = useCallback(
-    async (surface: THREE.Mesh, presentedKey: string | undefined): Promise<void> => {
+    async (surface: MeasurementCarrier, presentedKey: string | undefined): Promise<void> => {
       if (graphSourceRef.current !== graphSource) {
         return;
       }
@@ -655,7 +735,7 @@ export function MeasureTool(): React.JSX.Element {
       }
       const request = (async (): Promise<void> => {
         try {
-          const ready = await graphClient().prepare(surface);
+          const ready = await prepareGraph(surface);
           if (graphSourceRef.current !== graphSource) {
             return;
           }
@@ -693,7 +773,7 @@ export function MeasureTool(): React.JSX.Element {
       pending.set(surface, request);
       return request;
     },
-    [graphClient, graphSource, graphicsActor],
+    [graphSource, graphicsActor, prepareGraph],
   );
 
   const updatePointerSnapshot = useCallback(
@@ -707,9 +787,10 @@ export function MeasureTool(): React.JSX.Element {
       // Read here, not selected: a section drag step must not re-render the tool or reset its pointer coalescer.
       const clipping = resolveSectionViewRaycastClip(selectGraphicsContext(graphicsActor), renderFrame);
       /* Caps stop the pointer's ray too, so a point can be placed on a cut face. */
-      const firstPick = raycastFirstVisibleMeshHit({
+      const firstPick = pickFirst({
         raycaster: raycasterRef.current,
         meshes: getCachedMeshes(),
+        features: getCachedLines(),
         clipping,
         caps: true,
       });
@@ -717,10 +798,7 @@ export function MeasureTool(): React.JSX.Element {
       const firstIntersection = firstPick.hit;
       const preparing: Array<Promise<unknown>> = firstPick.whenReady ? [firstPick.whenReady] : [];
 
-      const nextCandidates = new Map<
-        string,
-        { target: MeasurementTarget; mesh: THREE.Object3D & { geometry: THREE.BufferGeometry } }
-      >();
+      const nextCandidates = new Map<string, { target: MeasurementTarget; mesh: MeasurementCarrier }>();
       const isKept = createRaycastClipTest(clipping);
       for (const mesh of measureSnapEnabled ? [...getCachedMeshes(), ...getCachedLines()] : []) {
         const isVisible = (
@@ -741,9 +819,11 @@ export function MeasureTool(): React.JSX.Element {
               return false;
             }
             setRaycasterFromCamera(raycasterRef.current, new THREE.Vector2(projected.x, projected.y), camera);
-            const visiblePick = raycastFirstVisibleMeshHit({
+            const visiblePick = pickFirst({
               raycaster: raycasterRef.current,
+              farthest: raycasterRef.current.ray.origin.distanceTo(support),
               meshes: getCachedMeshes(),
+              features: getCachedLines(),
               clipping,
               caps: true,
             });
@@ -754,13 +834,10 @@ export function MeasureTool(): React.JSX.Element {
             return isSupportVisible(visiblePick, raycasterRef.current.ray, support);
           });
         };
-        const graph =
-          mesh.userData['measurementFeatures']?.kind === 'line'
-            ? getLineMeasurementFeatures(mesh)
-            : getCachedMeshMeasurementFeatures(mesh as THREE.Mesh);
+        const graph = getMeasurementGraph(mesh);
         if (!graph) {
           // Pointer snapshots cannot await an off-thread graph; a press waits on it instead (`whenReady`).
-          preparing.push(requestPointerGraph(mesh as THREE.Mesh, geometryKeyRef.current));
+          preparing.push(requestPointerGraph(mesh, geometryKeyRef.current));
           continue;
         }
         const targets = findMeasurementTargets(graph, {
@@ -776,7 +853,7 @@ export function MeasureTool(): React.JSX.Element {
           filter: measureMode === 'point' ? 'point' : measureFilter,
           isKept: isKept ?? undefined,
           surfaceHit: firstIntersection?.object === mesh ? firstIntersection.point : undefined,
-          faceIndex: firstIntersection?.object === mesh ? (firstIntersection.faceIndex ?? undefined) : undefined,
+          faceIndex: firstIntersection?.object === mesh ? firstIntersection.faceIndex : undefined,
           capBodyFaceIndex: firstIntersection?.object === mesh ? firstPick.cap?.bodyFaceIndex : undefined,
           isVisible,
         });
@@ -802,7 +879,7 @@ export function MeasureTool(): React.JSX.Element {
             face: 7,
             body: 8,
           };
-          return priority[a.kind] - priority[b.kind] || a.id.localeCompare(b.id);
+          return priority[a.kind] - priority[b.kind] || preferKernelEdge(a, b) || a.id.localeCompare(b.id);
         })
         .slice(0, 5);
       candidateReferences.current = new Map([...catalogReferences.current, ...nextCandidates]);
@@ -850,10 +927,8 @@ export function MeasureTool(): React.JSX.Element {
       }
       invalidate();
 
-      const pendingSurface =
-        firstIntersection?.object instanceof THREE.Mesh && !getCachedMeshMeasurementFeatures(firstIntersection.object)
-          ? firstIntersection.object
-          : undefined;
+      const hitObject = firstIntersection?.object as MeasurementCarrier | undefined;
+      const pendingSurface = hitObject && !getMeasurementGraph(hitObject) ? hitObject : undefined;
       const surfacePreparing = pendingSurface ? pointerGraphPendingRef.current.get(pendingSurface) : undefined;
       return {
         hasTarget: Boolean(firstIntersection) && (measureMode === 'point' || !measureSnapEnabled),
@@ -884,6 +959,44 @@ export function MeasureTool(): React.JSX.Element {
       snapDistance,
     ],
   );
+  /** Two bodies' distance: from the records of the table on screen, or else from the host's CAD source. */
+  const measureBodies = useMemo((): ExactOccurrenceDistance => {
+    const carrierOf = (componentId: string): MeasurementCarrier | undefined =>
+      getCachedLines().find(
+        (object) => getMeasurementSource(object) && object.userData['measurementFeatures']?.componentId === componentId,
+      );
+    const fromTable = async (
+      carriers: readonly [MeasurementCarrier, MeasurementCarrier],
+      signal?: AbortSignal,
+    ): Promise<ExactOccurrenceDistanceResult> => {
+      const measured = await getMeasurementSource(carriers[0])!.measureBodies(...carriers, signal);
+      if (!measured) {
+        return { status: 'unavailable', reason: 'The table on screen has no distance between these bodies.' };
+      }
+      const [start, end] = measured.witnesses.map((point): [number, number, number] => [
+        ...fromThreeRenderPoint({ renderFrame, point }),
+      ]) as [[number, number, number], [number, number, number]];
+      return {
+        status: 'cad-geometry',
+        distanceMeters: measured.value * renderFrame.metersPerRenderUnit,
+        // eslint-disable-next-line @typescript-eslint/naming-convention -- The answer's own field names.
+        pointAMeters: start,
+        // eslint-disable-next-line @typescript-eslint/naming-convention -- The answer's own field names.
+        pointBMeters: end,
+        source: 'brep-table',
+        evidenceDetails: tableEvidence(measured.error * renderFrame.metersPerRenderUnit),
+      };
+    };
+    return async (request) => {
+      const [first, second] = [carrierOf(request.occurrenceA), carrierOf(request.occurrenceB)];
+      if (first && second) {
+        return fromTable([first, second], request.signal);
+      }
+      return measureExact
+        ? measureExact(request)
+        : { status: 'unavailable', reason: 'No verified CAD occurrence mapping is available.' };
+    };
+  }, [getCachedLines, measureExact, renderFrame]);
   const commitTarget = useCallback(
     (snapshot: MeasurePointerSnapshot): MeasureCommitOutcome | undefined => {
       const { point } = snapshot;
@@ -899,6 +1012,8 @@ export function MeasureTool(): React.JSX.Element {
       // Any commit that places a point replaces a running exact query: the session cancels it on `committed`.
       const pointMeters = [...fromThreeRenderPoint({ renderFrame, point })] as [number, number, number];
       const { target } = snapshot;
+      const [tableSurface] = measurementSurfacesOf(getCachedLines());
+      const surfaceQuality = tableSurface ? 'cad' : 'mesh';
       const source = target ? candidateReferences.current.get(target.id) : undefined;
       const anchor: MeasurementAnchor = {
         point: pointMeters,
@@ -908,7 +1023,7 @@ export function MeasureTool(): React.JSX.Element {
         featureId: target?.featureId,
         featureKind: target?.feature.kind ?? 'point',
         label: target?.label ?? 'Surface point',
-        quality: target?.evidence ?? 'mesh',
+        quality: target?.evidence ?? surfaceQuality,
       };
       const basisMesh = selectedTargetRef.current?.mesh ?? source?.mesh;
       const frameOrigin = fromThreeRenderPoint({ renderFrame, point: new THREE.Vector3() });
@@ -927,7 +1042,7 @@ export function MeasureTool(): React.JSX.Element {
             }) as MeasurementRecord['frameBasis'])
           : undefined;
       const fitDetails = [selectedTargetRef.current?.target, target].flatMap((candidate) =>
-        candidate?.feature.kind === 'circle'
+        candidate?.feature.kind === 'circle' && candidate.evidence === 'fitted'
           ? [
               {
                 max: candidate.feature.maxResidual,
@@ -950,6 +1065,7 @@ export function MeasureTool(): React.JSX.Element {
         end: [number, number, number],
         first?: MeasurementAnchor,
         second?: MeasurementAnchor,
+        measured?: Pick<FeatureMeasurement, 'error' | 'operation'>,
       ): Omit<MeasurementRecord, 'id' | 'isPinned'> => ({
         frameId: frameBasis ? `feature:${(first ?? anchor).occurrenceId ?? 'local'}` : 'tau:root',
         frameBasis,
@@ -960,7 +1076,14 @@ export function MeasureTool(): React.JSX.Element {
         quality,
         evidenceDetails:
           quality === 'cad'
-            ? 'AP242 whole-shape minimum; unsigned, no interference classification; numerical tolerance not provided.'
+            ? tableSurface
+              ? tableEvidence(
+                  measured?.operation === 'angle'
+                    ? (measured.error ?? 0)
+                    : (measured?.error ?? 2 * tableSurface.pointError()) * renderFrame.metersPerRenderUnit,
+                  measured?.operation === 'angle',
+                )
+              : 'AP242 whole-shape minimum; unsigned, no interference classification; numerical tolerance not provided.'
             : quality === 'fitted'
               ? fitEvidence
               : 'Calculated from the rendered mesh; source deviation bound unknown.',
@@ -1025,6 +1148,9 @@ export function MeasureTool(): React.JSX.Element {
                 result.evidence,
                 [...fromThreeRenderPoint({ renderFrame, point: witnessStart })],
                 [...fromThreeRenderPoint({ renderFrame, point: witnessEnd })],
+                undefined,
+                undefined,
+                result,
               ),
             });
             return {};
@@ -1084,35 +1210,40 @@ export function MeasureTool(): React.JSX.Element {
           const graph = getCachedMeshMeasurementFeatures(selected.mesh as THREE.Mesh);
           return count === 1 && graph?.features.filter((feature) => feature.kind === 'body').length === 1;
         };
-        const asBuilt = modelInteractionUnitId ? selectUnitAsBuilt(kinematicsRef, modelInteractionUnitId) : false;
-        const id = generatePrefixedId(idPrefix.measurement);
+        // An instance of a table is its whole component, measured where the table on screen places it.
+        const isTable = Boolean(getMeasurementSource(source.mesh));
+        const isAnswerable = isTable
+          ? componentA !== componentB
+          : isWholePrimitive(componentA, selectedTargetRef.current) && isWholePrimitive(componentB, source);
+        const asBuilt = isTable
+          ? true
+          : modelInteractionUnitId
+            ? selectUnitAsBuilt(kinematicsRef, modelInteractionUnitId)
+            : false;
+        const id = generateMeasurementId();
         const record: MeasurementRecord = {
           ...createRecord(0, 'minimum-distance', 'cad', currentStartRef.current, pointMeters, firstAnchor, anchor),
           id,
           isPinned: false,
           poseRevision: pose,
           status:
-            measureExact &&
-            manifest &&
-            componentA &&
-            componentB &&
-            asBuilt &&
-            isWholePrimitive(componentA, selectedTargetRef.current) &&
-            isWholePrimitive(componentB, source)
+            (isTable || measureExact) && manifest && componentA && componentB && asBuilt && isAnswerable
               ? 'pending'
               : 'unavailable',
           unavailableReason: asBuilt
-            ? !measureExact || !manifest || !componentA || !componentB
+            ? !(isTable || measureExact) || !manifest || !componentA || !componentB
               ? 'No verified CAD occurrence mapping is available.'
-              : !isWholePrimitive(componentA, selectedTargetRef.current) || !isWholePrimitive(componentB, source)
-                ? 'The selected body is only part of the CAD occurrence.'
-                : undefined
+              : isAnswerable
+                ? undefined
+                : isTable
+                  ? 'Choose two different bodies.'
+                  : 'The selected body is only part of the CAD occurrence.'
             : 'Exact geometry is unavailable for a moved assembly.',
         };
         graphicsActor.send({ type: 'cancelCurrentMeasurement' });
         graphicsActor.send({ type: 'addMeasurementRecord', record });
         selectedTargetRef.current = undefined;
-        if (record.status === 'unavailable' || !measureExact || !manifest || !componentA || !componentB) {
+        if (record.status === 'unavailable' || !manifest || !componentA || !componentB) {
           return {};
         }
         return {
@@ -1142,7 +1273,8 @@ export function MeasureTool(): React.JSX.Element {
         result?.witnesses[0] ?? toThreeRenderPoint({ renderFrame, pointMeters: currentStartRef.current });
       const witnessEnd = result?.witnesses[1] ?? point;
       const quality =
-        result?.evidence ?? (anchor.quality === 'fitted' || firstAnchor.quality === 'fitted' ? 'fitted' : 'mesh');
+        result?.evidence ??
+        (anchor.quality === 'fitted' || firstAnchor.quality === 'fitted' ? 'fitted' : surfaceQuality);
       graphicsActor.send({
         type: 'completeFeatureMeasurement',
         record: createRecord(
@@ -1157,6 +1289,7 @@ export function MeasureTool(): React.JSX.Element {
           [...fromThreeRenderPoint({ renderFrame, point: witnessEnd })],
           firstAnchor,
           anchor,
+          result,
         ),
       });
       graphicsActor.send({ type: 'setMeasureMessage' });
@@ -1169,6 +1302,7 @@ export function MeasureTool(): React.JSX.Element {
       graphicsActor,
       kinematicsRef,
       manifest,
+      getCachedLines,
       measureExact,
       measureFrame,
       measureMode,
@@ -1199,6 +1333,14 @@ export function MeasureTool(): React.JSX.Element {
       graphicsActor.send({ type: 'measurementSourceChanged', geometryKey: presented });
       graphicsActor.send({ type: 'cancelCurrentMeasurement' });
       selectedTargetRef.current = undefined;
+      // Use target before the next hover must not place a target of what was on screen.
+      candidateReferences.current.clear();
+      const { isMeasureActive: isActive, isBrepTablePreviewing, measureMessage } = selectGraphicsContext(graphicsActor);
+      if (isActive && isBrepTablePreviewing) {
+        graphicsActor.send({ type: 'setMeasureMessage', message: previewMeasureMessage });
+      } else if (measureMessage === previewMeasureMessage) {
+        graphicsActor.send({ type: 'setMeasureMessage' });
+      }
     },
     [graphicsActor],
   );
@@ -1274,10 +1416,13 @@ export function MeasureTool(): React.JSX.Element {
         graphicsActor.send({ type: 'setMeasureCandidates', candidates, activeId: candidates[0]?.id, hasMore });
       };
       /** Prepares a mesh's graph off the main thread; `true` when the scan goes on with it. */
-      const prepareCatalogGraph = async (surface: THREE.Mesh, presentedKey: string | undefined): Promise<boolean> => {
+      const prepareCatalogGraph = async (
+        surface: MeasurementCarrier,
+        presentedKey: string | undefined,
+      ): Promise<boolean> => {
         graphicsActor.send({ type: 'setMeasureMessage', message: catalogPreparingMessage });
         try {
-          const ready = await graphClient().prepare(surface);
+          const ready = await prepareGraph(surface);
           if (!isLive() || graphSourceRef.current !== graphSource || presentedKey !== geometryKeyRef.current) {
             return false;
           }
@@ -1304,7 +1449,7 @@ export function MeasureTool(): React.JSX.Element {
       type Slice =
         | { type: 'yield' }
         | { type: 'end' }
-        | { type: 'graph'; mesh: THREE.Mesh }
+        | { type: 'graph'; mesh: MeasurementCarrier }
         | { type: 'wait'; ready: Promise<void> };
       /** One slice of the scan, bounded by a time and target budget. */
       const slice = (): Slice => {
@@ -1319,12 +1464,9 @@ export function MeasureTool(): React.JSX.Element {
               }
               const mesh = scan.meshes[scan.meshIndex++]!;
               scan.featureIndex = 0;
-              scan.graph =
-                mesh.userData['measurementFeatures']?.kind === 'line'
-                  ? getLineMeasurementFeatures(mesh)
-                  : getCachedMeshMeasurementFeatures(mesh as THREE.Mesh);
+              scan.graph = getMeasurementGraph(mesh);
               if (!scan.graph) {
-                return { type: 'graph', mesh: mesh as THREE.Mesh };
+                return { type: 'graph', mesh };
               }
             }
             const { graph } = scan;
@@ -1344,7 +1486,7 @@ export function MeasureTool(): React.JSX.Element {
             continue;
           }
           const target = scan.targets[scan.targetIndex++]!;
-          const mesh = target.sourceMesh as THREE.Object3D & { geometry: THREE.BufferGeometry };
+          const mesh = target.sourceMesh as MeasurementCarrier;
           checked++;
           const supportPoints =
             target.kind === 'center' || target.kind === 'centroid' || target.kind === 'body'
@@ -1360,9 +1502,11 @@ export function MeasureTool(): React.JSX.Element {
               return false;
             }
             setRaycasterFromCamera(catalogRaycaster, new THREE.Vector2(projected.x, projected.y), camera);
-            const pick = raycastFirstVisibleMeshHit({
+            const pick = pickFirst({
               raycaster: catalogRaycaster,
+              farthest: catalogRaycaster.ray.origin.distanceTo(support),
               meshes: getCachedMeshes(),
+              features: getCachedLines(),
               clipping,
               caps: true,
             });
@@ -1420,10 +1564,10 @@ export function MeasureTool(): React.JSX.Element {
       describeTarget,
       getCachedLines,
       getCachedMeshes,
-      graphClient,
       graphSource,
       gl.domElement,
       graphicsActor,
+      prepareGraph,
       renderFrame,
     ],
   );
@@ -1464,7 +1608,7 @@ export function MeasureTool(): React.JSX.Element {
     snapshot: updatePointerSnapshot,
     commit: commitTarget,
     commitChosen,
-    measureExact,
+    measureExact: measureBodies,
     scanCatalog,
     catalogStopped,
     presentGeometry,
@@ -1638,16 +1782,13 @@ export function MeasureTool(): React.JSX.Element {
 function FeatureHighlight({
   source,
 }: Readonly<{
-  source: { target: MeasurementTarget; mesh: THREE.Object3D & { geometry: THREE.BufferGeometry } };
+  source: { target: MeasurementTarget; mesh: MeasurementCarrier };
 }>): React.JSX.Element | undefined {
   const { target, mesh } = source;
   const group = useMemo(() => {
     const highlighted = new THREE.Group();
     highlighted.userData = sceneTagData(sceneTag.measurementUi);
-    const graph =
-      mesh.userData['measurementFeatures']?.kind === 'line'
-        ? getLineMeasurementFeatures(mesh)
-        : getCachedMeshMeasurementFeatures(mesh as THREE.Mesh);
+    const graph = getMeasurementGraph(mesh);
     const paths =
       target.feature.kind === 'edge' || target.feature.kind === 'circle'
         ? [target.feature]
@@ -1673,7 +1814,7 @@ function FeatureHighlight({
         depthWrite: false,
       });
       highlighted.add(
-        path.kind === 'circle' || path.closed
+        (path.kind === 'circle' ? !path.isArc : path.closed)
           ? new THREE.LineLoop(geometry, material)
           : new THREE.Line(geometry, material),
       );
@@ -1796,7 +1937,7 @@ function SnapPointIndicator({ position, kind, isActive, camera }: SnapPointIndic
 }
 
 type MeasurementLineProps = {
-  readonly id?: string;
+  readonly id?: MeasurementId;
   readonly start: THREE.Vector3 | readonly [number, number, number];
   readonly end: THREE.Vector3 | readonly [number, number, number];
   readonly distance?: number;

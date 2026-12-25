@@ -1,5 +1,4 @@
-import { idSchema, opaqueIdFormat } from '@taucad/ids';
-import type { Id, IdSchema } from '@taucad/ids';
+import { parameterRequestIdSchema } from '@taucad/project-core/parameter-request-id';
 import { fileParameterEntrySchema } from '@taucad/types';
 import { z } from 'zod';
 import { rootedFilePathSchema } from '#schemas/rooted-path.schema.js';
@@ -232,25 +231,6 @@ export const getParametersOutputSchema = z
     }
   });
 
-/**
- * One parameter operation (`apply_parameter_operation`'s `requestId`): chosen by the agent that proposes it, reused
- * only for an identical retry, and named again to confirm or cancel the plan it proposed (branded ids ID2).
- *
- * @public
- */
-export type ParameterRequestId = Id<'ParameterRequestId'>;
-
-/** The format of a parameter request id, unbranded, for the flat input object that pipes into its kind. */
-const parameterRequestIdFormat = opaqueIdFormat({ noun: 'parameter request id', maxLength: 256, alphabet: 'any' });
-
-/**
- * A parameter request id: the agent chooses it, so it is opaque. Any characters, 1 to 256 of them; the tool's input
- * also refuses one of whitespace only.
- *
- * @public
- */
-export const parameterRequestIdSchema: IdSchema<ParameterRequestId> = idSchema(parameterRequestIdFormat);
-
 /** An id of whitespace only names nothing an agent could reuse. */
 const isNotBlank = (value: string): boolean => value.trim().length > 0;
 const notBlankMessage = 'A parameter request id holds a character other than whitespace.';
@@ -258,7 +238,10 @@ const notBlankMessage = 'A parameter request id holds a character other than whi
 const targetFileField = rootedFilePathSchema.describe('Geometry source file relative to the project root.');
 const requestIdDescription =
   'Stable caller-owned identifier. Reuse it only for an identical retry, and reuse the proposal’s id to confirm or cancel it.';
-const requestIdField = parameterRequestIdSchema.refine(isNotBlank, notBlankMessage).describe(requestIdDescription);
+/** The field as the flat input object reads it, as text: the action schema it pipes into parses it as its kind. */
+const requestIdText: z.ZodType<string, string> = parameterRequestIdSchema
+  .refine(isNotBlank, notBlankMessage)
+  .describe(requestIdDescription);
 
 /**
  * The narrow shape each action really carries. Every field a given action does not use is refused,
@@ -269,7 +252,7 @@ const applyParameterOperationActionSchema = z.discriminatedUnion('action', [
     .object({
       action: z.enum(['propose']),
       targetFile: targetFileField,
-      requestId: requestIdField,
+      requestId: parameterRequestIdSchema,
       expected: parameterSetIdentitySchema,
       pressure: z.enum(['transient', 'final']),
       operation: parameterSetOperationSchema,
@@ -279,7 +262,7 @@ const applyParameterOperationActionSchema = z.discriminatedUnion('action', [
     .object({
       action: z.enum(['confirm']),
       targetFile: targetFileField,
-      requestId: requestIdField,
+      requestId: parameterRequestIdSchema,
       planFingerprint: tokenSchema,
     })
     .strict(),
@@ -287,7 +270,7 @@ const applyParameterOperationActionSchema = z.discriminatedUnion('action', [
     .object({
       action: z.enum(['cancel']),
       targetFile: targetFileField,
-      requestId: requestIdField,
+      requestId: parameterRequestIdSchema,
     })
     .strict(),
 ]);
@@ -309,8 +292,7 @@ export const applyParameterOperationInputSchema = z
         'propose submits one operation; confirm applies a plan a previous propose returned as confirmation-required; cancel discards it.',
       ),
     targetFile: targetFileField,
-    /* Text here: the action schema it pipes into parses it as a parameter request id. */
-    requestId: parameterRequestIdFormat.refine(isNotBlank, notBlankMessage).describe(requestIdDescription),
+    requestId: requestIdText,
     expected: parameterSetIdentitySchema
       .describe('Required for propose: the exact identity get_parameters returned.')
       .optional(),

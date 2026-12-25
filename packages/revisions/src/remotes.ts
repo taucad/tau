@@ -14,11 +14,11 @@
  * kind's UI; the data model already holds it.
  */
 
-import { uint8ArrayToBase64 } from 'uint8array-extras';
 import type { GithubRepositoryId } from '#github-repository-id.js';
 import { cloudGitRemoteUrl, cloudProjectUrl } from '@taucad/project-core/cloud-path';
 import { projectIdSchema } from '@taucad/project-core/project-id';
 import type { ProjectId } from '@taucad/project-core/project-id';
+import { publicationIdSchema } from '@taucad/project-core/publication-id';
 import { isIncompleteRepositoryRefusal, isStorageRefusal, refusalCodeLineDetail } from '#refusal-markers.js';
 import { RevisionPortError } from '#revision-port.js';
 import type { Remote, RemoteKind, RevisionPortErrorCode } from '#revision-port.js';
@@ -828,12 +828,13 @@ export const remoteTransportError = (error: unknown, context: RemoteTransportCon
 export type TauCloudAuth = Readonly<{ kind: 'cookie' }> | Readonly<{ kind: 'bearer'; authorization: string }>;
 
 /* The headers and credential mode one leg's request carries. */
-const tauCloudRequestInit = (auth: TauCloudAuth): RequestInit => ({
+const tauCloudRequestInit = (auth: TauCloudAuth, body: 'json' | 'form' = 'json'): RequestInit => ({
   ...(auth.kind === 'cookie' ? { credentials: 'include' } : {}),
   /* eslint-disable @typescript-eslint/naming-convention -- HTTP header names retain TitleCase on the wire. */
   headers: {
     Accept: 'application/json',
-    'Content-Type': 'application/json',
+    /* `fetch` names a form's own type, with the boundary it chose. */
+    ...(body === 'json' ? { 'Content-Type': 'application/json' } : {}),
     ...(auth.kind === 'bearer' ? { Authorization: auth.authorization } : {}),
   },
   /* eslint-enable @typescript-eslint/naming-convention -- end wire header names. */
@@ -905,7 +906,7 @@ export const publishOverHttp = async (
   input: PublishPublicationActorInput,
 ): Promise<PublishPublicationActorOutput> => {
   /* Named field by field, so nothing a draft carries for the machine (a note, the auto-name flag) reaches the API. */
-  const request = {
+  const request = JSON.stringify({
     projectId: input.projectId,
     projectName: input.projectName,
     tag: input.tag,
@@ -914,18 +915,28 @@ export const publishOverHttp = async (
     ...(input.description === undefined ? {} : { description: input.description }),
     ...(input.visibility === undefined ? {} : { visibility: input.visibility }),
     ...(input.defaultVisibility === undefined ? {} : { defaultVisibility: input.defaultVisibility }),
-    /* One over the ceiling would refuse the whole publish, so it is left out. */
-    ...(input.thumbnail === undefined ||
-    input.thumbnail.length === 0 ||
-    input.thumbnail.length > publishedThumbnailMaximumBytes
-      ? {}
-      : { thumbnail: uint8ArrayToBase64(input.thumbnail) }),
-  };
-  const response = await globalThis.fetch(`${apiBaseUrl.replace(/\/$/u, '')}/v1/publications`, {
-    method: 'POST',
-    ...tauCloudRequestInit(auth),
-    body: JSON.stringify(request),
   });
+  const send = async (body: string | FormData): Promise<Response> =>
+    globalThis.fetch(`${apiBaseUrl.replace(/\/$/u, '')}/v1/publications`, {
+      method: 'POST',
+      ...tauCloudRequestInit(auth, typeof body === 'string' ? 'json' : 'form'),
+      body,
+    });
+  /* The picture travels as its own bytes. It is an extra, so one the API would refuse the publish for is left out, and
+   * an API from before forms answers 415 having done nothing: it gets the publish without the picture. */
+  const { thumbnail } = input;
+  let response: Response;
+  if (thumbnail === undefined || thumbnail.length === 0 || thumbnail.length > publishedThumbnailMaximumBytes) {
+    response = await send(request);
+  } else {
+    const form = new FormData();
+    form.append('request', request);
+    form.append('thumbnail', new Blob([thumbnail], { type: 'image/webp' }), 'thumbnail.webp');
+    response = await send(form);
+    if (response.status === 415) {
+      response = await send(request);
+    }
+  }
   if (!response.ok) {
     const answered = await answeredCode(response);
     throw new Error(publishFailureMessage(response.status, answered.code));
@@ -936,10 +947,11 @@ export const publishOverHttp = async (
   }>;
   const url = body.share?.url;
   const visibility = body.share?.visibility;
-  if (body.id === undefined || url === undefined || (visibility !== 'private' && visibility !== 'public')) {
+  const publicationId = publicationIdSchema.safeParse(body.id);
+  if (!publicationId.success || url === undefined || (visibility !== 'private' && visibility !== 'public')) {
     throw new Error('Couldn’t create the link. Try again.');
   }
-  return { publicationId: body.id, url, visibility };
+  return { publicationId: publicationId.data, url, visibility };
 };
 
 /**

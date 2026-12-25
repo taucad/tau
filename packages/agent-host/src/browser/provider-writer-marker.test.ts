@@ -7,6 +7,7 @@ import { createBrowserChatStore } from '#browser.js';
 import { chatStoreBinding } from '#launchers/chat-store.js';
 import { foreignRunStaleMilliseconds } from '#log/foreign-runs.js';
 import { testChatId } from '#test/wire-ids.fixture.js';
+import { agentWorkerIdSchema, chatScopeIdSchema } from '#wire/ids.js';
 
 const logPath = '.tau/chats/chat/events.jsonl';
 const lockPath = `${logPath}.lock`;
@@ -75,8 +76,8 @@ const open = async (
 ) =>
   chatStoreBinding(
     createBrowserChatStore({
-      projectId: 'project',
-      tabId: 'tab',
+      scopeId: chatScopeIdSchema.parse('project'),
+      tabId: agentWorkerIdSchema.parse('tab'),
       build: 'build',
       log: { kind: 'provider', fileSystem: createFileSystem(files, mtimes, hold) },
     }),

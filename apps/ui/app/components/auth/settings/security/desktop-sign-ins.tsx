@@ -7,7 +7,7 @@ import { Spinner } from '@taucad/ui-kit/components/spinner';
 import { recordApiRequestId } from '@taucad/ui-core/lib/api-request-id';
 import { ENV } from '#environment.config.js';
 
-/** One Tau Desktop sign-in as `GET /v1/account/desktop-sign-ins` answers it. */
+/** One native app sign-in (Tau Desktop or Rev0) as `GET /v1/account/desktop-sign-ins` answers it. */
 export type DesktopSignIn = {
   readonly id: string;
   readonly client: string;
@@ -43,8 +43,8 @@ const revokeDesktopSignIn = async (signInId: string): Promise<void> => {
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
 /**
- * The account's Tau Desktop sign-ins, each with Sign out (operator ruling D5=B: the web's list of signed-in apps is
- * the after-the-fact signal for a desktop sign-in). Web only: the desktop reaches this page through its hand-off row.
+ * The account's native app sign-ins, each with Sign out (operator ruling D5=B: the web's list of signed-in apps is
+ * the after-the-fact signal for an app's sign-in). Web only: the desktop reaches this page through its hand-off row.
  *
  * @returns The settings group.
  */
@@ -63,9 +63,9 @@ export function DesktopSignIns(): React.JSX.Element {
   });
 
   return (
-    <SettingsGroup title='Tau Desktop'>
+    <SettingsGroup title='Signed-in apps'>
       {isPending ? (
-        <div role='status' aria-busy='true' aria-label='Loading Tau Desktop sign-ins'>
+        <div role='status' aria-busy='true' aria-label='Loading signed-in apps'>
           <div className='flex items-center justify-between gap-4 py-3.5'>
             <Skeleton className='h-4 w-40' />
             <Skeleton className='h-8 w-20 rounded-md' />
@@ -77,7 +77,7 @@ export function DesktopSignIns(): React.JSX.Element {
             title={
               <>
                 <CircleAlert aria-hidden='true' className='size-4 shrink-0 text-muted-foreground' />
-                Couldn’t load your Tau Desktop sign-ins.
+                Couldn’t load your signed-in apps.
               </>
             }
             control={
@@ -95,7 +95,7 @@ export function DesktopSignIns(): React.JSX.Element {
           />
         </div>
       ) : data.length === 0 ? (
-        <SettingsRow title='Tau Desktop is not signed in to this account.' />
+        <SettingsRow title='No Tau app is signed in to this account.' />
       ) : (
         data.map((signIn) => (
           <SettingsRow

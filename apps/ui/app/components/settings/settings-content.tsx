@@ -15,6 +15,7 @@ import { RemoteComputeSettings } from '#components/settings/remote-compute-setti
 import { ComputeReuseSettings } from '#components/settings/compute-reuse-settings.js';
 import { MachinesSettings } from '#components/settings/machines-settings.js';
 import { ViewerSettings } from '@taucad/settings-ui/components/settings/viewer/viewer-settings';
+import { WorkbenchSettings } from '@taucad/settings-ui/components/settings/workbench/workbench-settings';
 import { PersonSettingsHost } from '#components/settings/person-settings-host.js';
 import type { SettingsSection } from '@taucad/settings-ui/components/settings/settings-section';
 import { SettingsItem } from '@taucad/settings-ui/components/settings/settings-item';
@@ -29,7 +30,7 @@ import { DeploymentSettingsProvider } from '#components/settings/deployment-sett
  * when not yet shown online in this dialog session; shown online once, it opens and stays mounted offline and disables
  * what would send a request, saying so once.
  * Data controls' Improve Tau and Close account rows are disabled and say so in their own descriptions. Every other section keeps its
- * settings on this device and works offline: General, Browser, the rest of Data controls, Viewer, Compute reuse,
+ * settings on this device and works offline: General, Browser, the rest of Data controls, Viewer, Workbench, Compute reuse,
  * Machines, Agents, Filesystem, Experimental and Models, which reads the model catalog the shell carries and says it
  * is offline only when that catalog has no rows (`ModelSettings`).
  */
@@ -100,6 +101,13 @@ function SectionContent({
       return (
         <PersonSettingsHost>
           <ViewerSettings />
+        </PersonSettingsHost>
+      );
+    }
+    case 'workbench': {
+      return (
+        <PersonSettingsHost>
+          <WorkbenchSettings />
         </PersonSettingsHost>
       );
     }

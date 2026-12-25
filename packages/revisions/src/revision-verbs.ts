@@ -18,6 +18,8 @@
  * graph, so deleting a chat never renumbers anything.
  */
 
+import type { UserId } from '@taucad/project-core/user-id';
+import type { ChangeId } from '#change-id.js';
 import type { RevisionId } from '#algorithms/index.js';
 import { revisionId } from '#algorithms/index.js';
 import type { RevisionBranchName, RevisionIdentity, RevisionProvenance } from '#revision-authority.js';
@@ -56,7 +58,7 @@ export type RevisionRowWho =
        * Tau recorded, so a reader trusts it only as far as Tau Cloud's push
        * record confirms it.
        */
-      authorAccountId?: string;
+      authorAccountId?: UserId;
     }>;
 
 /** One revision as a person reads it. @public */
@@ -64,7 +66,8 @@ export type RevisionRow = Readonly<{
   /** First-parent ordinal on the branch, or `undefined` for a revision merged in. */
   revisionNumber: number | undefined;
   revisionId: RevisionId;
-  changeId: string;
+  /** Rendered Jujutsu change id; absent on a commit that has none, or whose header is not one. */
+  changeId?: ChangeId;
   /**
    * Object id of the tree it carries, for engineering details. Optional like
    * the other fields added after the row: a fixture that predates it is still
@@ -372,7 +375,7 @@ const rowOf = (
   Object.freeze({
     revisionNumber,
     revisionId: entry.id,
-    changeId: entry.changeId,
+    ...(entry.changeId === undefined ? {} : { changeId: entry.changeId }),
     treeId: entry.treeId,
     ...whoOf(entry),
     /* A5: a turn's base holds the person's bytes, never the agent's. */

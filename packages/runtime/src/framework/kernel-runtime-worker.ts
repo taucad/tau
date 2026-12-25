@@ -113,6 +113,10 @@ type KernelSelection = {
 /** Maximum registered extensions named in an unhandled-extension diagnostic before eliding. */
 const listedExtensionLimit = 12;
 
+/** Whether a kernel's digest is one the runtime passes on; any other value counts as none. */
+const isArtifactDigest = (value: unknown): value is string =>
+  typeof value === 'string' && /^[\u0021-\u007E]{1,128}$/u.test(value);
+
 /**
  * The view a request that names none renders: the first offered view that is not a BRep table. A table is reached by
  * choice only, never by default (D24), whatever order the kernel lists its views in.
@@ -828,7 +832,7 @@ class KernelRuntimeWorker extends KernelWorker<RuntimeWorkerOptions> {
         services: KernelRuntime,
         context: unknown,
       ) => Promise<RenderOutput>;
-      const output = await renderSelected(
+      const { issues, digest, ...output } = await renderSelected(
         {
           handle: input.nativeHandle,
           view: input.view,
@@ -842,12 +846,11 @@ class KernelRuntimeWorker extends KernelWorker<RuntimeWorkerOptions> {
       return {
         success: true,
         data: {
-          content: output.content,
+          ...output,
           mimeType: declaration.mimeType,
-          ...(output.units ? { units: output.units } : {}),
-          ...(output.tessellation ? { tessellation: output.tessellation } : {}),
+          ...(isArtifactDigest(digest) ? { digest } : {}),
         },
-        issues: [...(output.issues ?? [])],
+        issues: [...(issues ?? [])],
       };
     } catch (error) {
       if (isRenderAbortedError(error)) {

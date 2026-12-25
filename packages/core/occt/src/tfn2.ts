@@ -69,9 +69,13 @@ export type Tfn2Issue = ContractIssue<Tfn2IssueCode>;
  * Why a face cannot be drawn (`faceInfo` bits 8 to 11). The face keeps its words so the buffer still tiles, but
  * drawing it would show wrong geometry (I7).
  *
- * - `no-record`: no exact and no fitted record; the record is a placeholder identity plane.
- * - `trim-dropped`: an edge's pcurve could not be written, so its curves are missing from a loop.
- * - `wire-dropped`: every pcurve of a wire failed, so the loop is missing.
+ * - `no-record` (1): no record to draw. The face has no exact and no fitted record (its record is a placeholder
+ *   identity plane), or it is untrimmed on an unbounded surface, so its box is infinite.
+ * - `trim-dropped` (2): a loop is incomplete. An edge's pcurve could not be written, so its curves are missing, or a gap
+ *   between two trims is above what the kernel's tolerance allows there, so the loop is open.
+ * - `wire-dropped` (3): a loop is missing. Every pcurve of a wire failed, or the loop is larger than the kernel's
+ *   tolerance but is below rule V5's resolution in `(u, v)`, or would lose its enclosed area to it. A hole that a seam
+ *   cuts counts as one loop here, though its pieces are part of a larger one.
  *
  * @public
  */
@@ -92,7 +96,7 @@ export type Tfn2FatalFace = Readonly<{
 }>;
 
 /**
- * The extractor's counters (header words 44 to 50 and `f64` words 8 to 12). Reported, never written into a table.
+ * The extractor's statistics (header words 44 to 50 and `f64` words 8 to 15). Reported, never written into a table.
  *
  * @public
  */
@@ -111,6 +115,15 @@ export type Tfn2Statistics = Readonly<{
   skippedWires: number;
   unorderedLoops: number;
   droppedUntrimmedLoops: number;
+  /** Trims below rule V5's join tolerance that chords replaced; 0 from a writer older than fork release 4. */
+  droppedDegenerateTrims: number;
+  /** Gaps between trims that the extractor closed; 0 from a writer older than fork release 4. */
+  closedGaps: number;
+  /**
+   * The largest 3D distance, in mm, that the extractor closed within the kernel's own tolerance (a gap, or a whole
+   * loop). It is not part of `tolerance.trimApproximation`; 0 when none, and from a writer older than fork release 5.
+   */
+  kernelClosure: number;
 }>;
 
 /**
@@ -152,8 +165,6 @@ export type Tfn2Part = Readonly<{
 
 const headerWords = 64;
 const sectionCount = 17;
-/** Header words 55 to 63, reserved and 0. */
-const reservedWords: readonly number[] = Array.from({ length: 9 }, (_, index) => 55 + index);
 const closedFlag = 1;
 const causes: readonly Tfn2FailureCause[] = ['no-record', 'trim-dropped', 'wire-dropped'];
 const faceInfoReserved = 0x00_00_f0_fc;
@@ -274,7 +285,8 @@ const checkHeader = (bytes: Uint8Array<ArrayBuffer>, header: DataView): Tfn2Issu
     issues.push(issue('TFN2_HEADER_INVALID', 'Reserved flag set.', { word: 43 }));
   }
 
-  for (const index of reservedWords) {
+  // Words 55 to 63 are reserved and 0.
+  for (let index = 55; index < headerWords; index++) {
     if (word(index) !== 0) {
       issues.push(issue('TFN2_HEADER_INVALID', `Reserved word ${index} set.`, { word: index }));
     }
@@ -510,6 +522,9 @@ export function decodeTfn2Part(bytes: Uint8Array<ArrayBuffer>, host: Tfn2Host): 
     skippedWires: real(10),
     unorderedLoops: real(11),
     droppedUntrimmedLoops: real(12),
+    droppedDegenerateTrims: real(13),
+    closedGaps: real(14),
+    kernelClosure: real(15),
   };
   return toRead<Tfn2Part, Tfn2IssueCode>(
     {

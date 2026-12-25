@@ -12,7 +12,13 @@ import type { SourceLiveEvent, AgentLogEvent, ChannelServerHandle, HostRunSnapsh
 import { serveAgentWorkerChannel } from '@taucad/agent-host/channel-client';
 import { serveAgentChannel } from '@taucad/agent-host/launcher';
 import type { AgentLauncher } from '@taucad/agent-host/launcher';
-import { agentWireVersion, chatIdSchema, startCommandIdOf } from '@taucad/agent-host/wire';
+import {
+  agentWireVersion,
+  chatIdSchema,
+  startCommandIdOf,
+  interruptIdSchema,
+  storedRunIdSchema,
+} from '@taucad/agent-host/wire';
 import type {
   CatchUpFrame,
   ChatId,
@@ -71,7 +77,7 @@ const lifecycleRow = (sequence: number, runId: string, state: HostRunSnapshot['s
   leaderEpoch: 'epoch-1',
   sequence,
   recordedAt: '2026-09-01T00:00:00.000Z',
-  runId,
+  runId: storedRunIdSchema.parse(runId),
   state,
 });
 
@@ -357,7 +363,7 @@ class FakeResidentWorker {
     const state = name === 'cancel' ? 'cancelled' : this.deferRunCompletion ? 'running' : 'completed';
     this.snapshots.set(payload.chatId, {
       chatId: chatIdSchema.parse(payload.chatId),
-      runId,
+      runId: storedRunIdSchema.parse(runId),
       turnId: testTurnId(`turn-${runId}`),
       state,
       messages: [],
@@ -638,7 +644,7 @@ describe('createBrowserAgentHostClient', () => {
       payload: {
         chatId: testChatId('chat-approval-id'),
         runId: testRunId('run-approval-id'),
-        interruptId: 'interrupt-1',
+        interruptId: interruptIdSchema.parse('interrupt-1'),
         outcome: 'approved',
       },
     });

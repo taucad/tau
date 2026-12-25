@@ -18,6 +18,7 @@ const baseConfig: UserConfig = {
     'src/attachment-media.ts',
     'src/origin-answer.utils.ts',
     'src/deployment-mode.utils.ts',
+    'src/one-of.utils.ts',
   ],
   sourcemap: false,
   clean: ['dist'],

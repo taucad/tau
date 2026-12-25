@@ -44,9 +44,11 @@ import type { RevisionOpenOutcome } from '#index.js';
 import { projectIdSchema } from '@taucad/project-core/project-id';
 import { testChatId, testCommandId, testMessageId, testRunId } from '#wire-ids.fixture.js';
 import { startCommandIdOf } from '@taucad/agent-host/wire';
+import { modelRouteIdSchema } from '@taucad/project-core/model-route-id';
+import type { CheckoutId } from '@taucad/project-core/checkout-id';
 
 const model = {
-  id: 'fixture-model',
+  id: modelRouteIdSchema.parse('fixture-model'),
   providerKind: 'vertexai',
   contextWindow: 200_000,
   maxTokens: 4096,
@@ -336,7 +338,7 @@ const settlementsOf = async (launcher: AgentLauncher, runId = testRunId('run-1')
  */
 const startTurn = async (
   launcher: AgentLauncher,
-  turn: { readonly chatId: ChatId; readonly runId: RunId; readonly checkoutId?: string },
+  turn: { readonly chatId: ChatId; readonly runId: RunId; readonly checkoutId?: CheckoutId },
 ): Promise<CommandAnswer> =>
   launcher.execute({
     type: 'start',

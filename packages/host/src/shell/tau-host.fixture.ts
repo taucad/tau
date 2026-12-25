@@ -2,7 +2,7 @@
  * A Tau agent host's two collaborators for the shell's end-to-end rows: a scripted model and W8's placement port. The
  * same shapes as `@taucad/agent-tools`' own fixture, which is off its export map.
  */
-import { toolCallIdSchema } from '@taucad/agent-host/wire';
+import { legacyStoredIdSchema, toolCallIdSchema } from '@taucad/agent-host/wire';
 import type {
   JsonValue,
   ModelStreamEvent,
@@ -12,6 +12,8 @@ import type {
   TurnPlacementFact,
   TurnPlacementPort,
 } from '@taucad/agent-host';
+import { projectIdSchema } from '@taucad/project-core/project-id';
+import { exampleId } from '@taucad/ids/testing';
 
 /** One scripted model response: optional text, then tool calls. */
 export type ScriptedResponse = {
@@ -80,7 +82,12 @@ export const placementOver = (registry: ToolRegistry): TurnPlacementPort => {
     admit: async ({ requestId, checkoutId }) => ({
       requestId,
       status: 'applied',
-      placement: { checkoutId: checkoutId ?? 'checkout-live', mode: 'direct', root: '/work', tools: registry },
+      placement: {
+        checkoutId: legacyStoredIdSchema.parse(checkoutId ?? 'checkout-live'),
+        mode: 'direct',
+        root: '/work',
+        tools: registry,
+      },
     }),
     complete: async ({ requestId, key }) => {
       facts.push({
@@ -92,7 +99,7 @@ export const placementOver = (registry: ToolRegistry): TurnPlacementPort => {
           attempt: key.attempt,
           turnId: key.turnId,
           chatId: key.chatId,
-          projectId: 'project-1',
+          projectId: exampleId(projectIdSchema, 'project-1'),
           changedPaths: [],
           trigger: 'turn',
           runIds: [key.runId],

@@ -912,6 +912,11 @@
     "reason": "enumerates or probes sibling project directories"
   },
   {
+    "file": "packages/viewer/src/graphics/three/materials/brep-table-worker-client.test.ts",
+    "target": "packages/core/brep-table/src/fixtures/**",
+    "reason": "reads the committed BRep table corpus of a package it depends on, to hold the worker to the page loader's result on every table"
+  },
+  {
     "file": "scripts/spikes/native-deps/**",
     "target": "packages/**",
     "reason": "native-deps spike script imports plugin and core source directly instead of through their packages"
@@ -946,6 +951,11 @@
     "file": "scripts/src/branded-id-baseline.test.ts",
     "target": ".oxlintrc.json",
     "reason": "holds the branded-id rules' warn overrides to branded-id-baseline.json (TypeScript policy § 14); it also lints apps, libs and packages, so it runs uncached in validate-workspace-tests"
+  },
+  {
+    "file": "scripts/src/branded-id-baseline.test.ts",
+    "target": "docs/policy/typescript-policy.md",
+    "reason": "lints the examples of the policy the rules enforce; runs uncached in scripts:validate-workspace-tests"
   },
   {
     "file": "scripts/src/canvas-vite.config.ts",

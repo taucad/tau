@@ -21,7 +21,7 @@ import { noteWorkerCodeLoadFailure, resetWorkerRealmRecovery } from '#lib/worker
 import {
   cadMachine,
   disposeCadRuntime,
-  isUniformFieldSample,
+  isKernelFreeSample,
   selectCadBuildStep,
   selectCadEvaluateOptions,
   selectCadFailureIssues,
@@ -30,6 +30,7 @@ import {
 import type { CadContext } from '#machines/cad.machine.js';
 import type { AppRuntimeClient, KernelOptionsFactory, LazyKernelOptionsFactory } from '#types/runtime-client.alias.js';
 import type { StaleBuildOutcome } from '#lib/stale-build-recovery.js';
+import { runtimeEvaluationIdSchema, runtimeRequestIdSchema } from '@taucad/runtime/types';
 
 const recoverFromStaleBuild = vi.hoisted(() => vi.fn(async (): Promise<StaleBuildOutcome> => 'transient'));
 vi.mock(import('#lib/stale-build-recovery.js'), async (importOriginal) => ({
@@ -83,8 +84,8 @@ async function opened(f: ReturnType<typeof fixture>, entryPath = 'main.ts') {
 
 const failure: Rendering = {
   success: false,
-  requestId: 'failed-view',
-  evaluationId: 'eval-2',
+  requestId: runtimeRequestIdSchema.parse('failed-view'),
+  evaluationId: runtimeEvaluationIdSchema.parse('eval-2'),
   transient: false,
   view: 'model',
   issues: [{ code: 'RUNTIME', type: 'runtime', severity: 'error', message: 'projection failed' }],
@@ -92,7 +93,7 @@ const failure: Rendering = {
 
 const noViews: Evaluation = {
   success: true,
-  id: 'empty-evaluation',
+  id: runtimeEvaluationIdSchema.parse('empty-evaluation'),
   transient: false,
   views: [],
   exports: [],
@@ -241,7 +242,7 @@ describe('cadMachine watched document', () => {
     const initialCalls = f.runtime.viewSpy.mock.calls.length;
     f.runtime.emitEvaluated({
       ...f.runtime.evaluation,
-      id: 'same-offer-next-evaluation',
+      id: runtimeEvaluationIdSchema.parse('same-offer-next-evaluation'),
     });
     expect(f.runtime.viewSpy).toHaveBeenCalledTimes(initialCalls);
     f.runtime.emitEvaluated({
@@ -718,6 +719,8 @@ describe('cadMachine watched document', () => {
 
   it('should await the privately connecting client and fence binding and restore intents', async () => {
     const runtime = await import('@taucad/runtime/client');
+    // The connection loads these before it connects. Loaded here, a slow first load is not part of the wait below.
+    await Promise.all([import('@taucad/runtime/filesystem'), import('#telemetry/runtime-telemetry.js')]);
     const client = createMockRuntimeClient();
     const ready = Promise.withResolvers<void>();
     const closed = Promise.withResolvers<void>();
@@ -830,7 +833,7 @@ describe('cadMachine heap recycle', () => {
     if (!base.success) {
       throw new Error('The mock document renders successfully.');
     }
-    const rendering: Rendering = { ...base, requestId, heapBytes };
+    const rendering: Rendering = { ...base, requestId: runtimeRequestIdSchema.parse(requestId), heapBytes };
     f.runtime.emitRendered(rendering);
     return rendering;
   };
@@ -1170,6 +1173,23 @@ describe('cadMachine uniform preview of a field (parameter-record policy rule 6)
     f.actor.stop();
   });
 
+  it('should keep a field’s preview over a failed build and a change of entry, until a rendering ends it', async () => {
+    const f = await onField();
+    f.actor.send({ type: 'scrubParameters', parameters: { radius: 12 } });
+    const preview = selectCadFieldPreview(f.actor.getSnapshot());
+    expect(preview).toBeDefined();
+    f.runtime.emitEvaluated({
+      success: false,
+      id: runtimeEvaluationIdSchema.parse('broken'),
+      transient: false,
+      issues: [],
+    });
+    expect(selectCadFieldPreview(f.actor.getSnapshot())).toBe(preview);
+    f.actor.send({ type: 'setEntryPath', entryPath: 'other.ts' });
+    expect(selectCadFieldPreview(f.actor.getSnapshot())).toBe(preview);
+    f.actor.stop();
+  });
+
   it('should keep the GPU’s issues for the field on screen until another kind of rendering', async () => {
     const f = await onField();
     const issue = { message: 'too slow', code: 'RESOURCE_LIMIT', severity: 'warning' } as const;
@@ -1200,7 +1220,7 @@ describe('cadMachine uniform preview of a field (parameter-record policy rule 6)
     });
     expect(f.actor.getSnapshot().context.gpuIssues).toEqual([]);
     // A table never takes the field's uniform lane.
-    expect(isUniformFieldSample(f.actor.getSnapshot().context.rendering, { radius: 12 })).toBe(false);
+    expect(isKernelFreeSample(f.actor.getSnapshot(), { parameters: { radius: 12 } })).toBe(false);
     f.actor.stop();
   });
 
@@ -1242,8 +1262,8 @@ describe('one build, from its request to its default view', () => {
       view: 'model',
       artifact: { mimeType: 'model/gltf-binary', content: new Uint8Array() },
       hash: evaluationId,
-      requestId: evaluationId,
-      evaluationId,
+      requestId: runtimeRequestIdSchema.parse(evaluationId),
+      evaluationId: runtimeEvaluationIdSchema.parse(evaluationId),
       transient: false,
       issues: [],
     }) satisfies Rendering;

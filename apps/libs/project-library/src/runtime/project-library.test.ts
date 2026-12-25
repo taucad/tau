@@ -10,6 +10,8 @@
  * The chat store and the metadata read owner are doubles here, keyed by the facade's record client: these rows are
  * about which record client serves a call, and the observations they would wait on are the hook suites' subject.
  */
+import { chatNameSchema } from '@taucad/project-core/stored-chat-id';
+import { storedProjectIdSchema } from '@taucad/project-core/stored-project-id';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { QueryClient, QueryObserver } from '@tanstack/react-query';
 import { flush } from '@taucad/xstate-testing/clock';
@@ -99,7 +101,14 @@ function notCalledSync(): never {
 /** The working copy every chat port call here names. */
 const copy = workingCopyIdSchema.parse(generatePrefixedId(idPrefix.workingCopy));
 
-const chatOf = (id: string): Chat => ({ id, resourceId: 'p1', name: id, messages: [], createdAt: 0, updatedAt: 0 });
+const chatOf = (id: string): Chat => ({
+  id: chatNameSchema.parse(id),
+  resourceId: storedProjectIdSchema.parse('p1'),
+  name: id,
+  messages: [],
+  createdAt: 0,
+  updatedAt: 0,
+});
 
 type ChatPorts = Pick<ChatStorage, 'getChat' | 'patchChat'>;
 

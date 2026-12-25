@@ -45,7 +45,7 @@ import type { AgentHostId } from '@taucad/project-core/agent-host-id';
 import { admitMessage, createToolPartAdmissionCache } from '@taucad/chat/schemas/tool-part-admission';
 import type { ToolPartDemotion } from '@taucad/chat/schemas/tool-part-admission';
 import type { ToolPartUnreadableContext } from '#lib/chat-part-reporting.js';
-import { generatePrefixedId, randomUuid } from '@taucad/utils/id';
+import { randomUuid } from '@taucad/utils/id';
 import { idPrefix } from '@taucad/types/constants';
 import { chatRecordsPath } from '@taucad/revisions';
 import { getErrno } from '@taucad/utils/error';
@@ -151,7 +151,15 @@ import type {
 } from '#machines/chat-projection.logic.js';
 import { chatPulledAtFileName, pulledQuietOf, runHeartbeatMilliseconds, segmentDeviceIdOf } from '@taucad/agent-host';
 import type { AgentLiveEvent, ChatLedger, RowKey } from '@taucad/agent-host';
-import { generateCommandId, generateRunId, refusalOf, runIdSchema, startCommandIdOf } from '@taucad/agent-host/wire';
+import {
+  generateCommandId,
+  generateMessageId,
+  generateRunId,
+  refusalOf,
+  runIdSchema,
+  startCommandIdOf,
+  interruptIdSchema,
+} from '@taucad/agent-host/wire';
 import type { ChatId, CommandAnswer, CommandId, HostCommand, RunId } from '@taucad/agent-host/wire';
 import type { ChatStartupRequestId } from '@taucad/project-core/chat-id';
 import { commandableChatIdOf, hostChatIdOf } from '#services/agent-chat-id.js';
@@ -2088,7 +2096,7 @@ export class ChatSessionStore {
       payload: {
         chatId: commandableChatIdOf(key.chatId),
         runId,
-        interruptId,
+        interruptId: interruptIdSchema.parse(interruptId),
         outcome: decision.approved ? 'approved' : 'denied',
         ...(decision.optionId === undefined ? {} : { optionId: decision.optionId }),
         ...(decision.reason === undefined ? {} : { payload: { reason: decision.reason } }),
@@ -4820,7 +4828,7 @@ export class ChatSessionStore {
    * @param message - The request the host took back.
    */
   async #returnTakenBack(session: InternalSession, message: MyUIMessage, attempt = 0): Promise<void> {
-    const id = generatePrefixedId(idPrefix.message);
+    const id = generateMessageId();
     const entry: QueuedChatMessage = {
       id,
       requestId: generateRunId(),

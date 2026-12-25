@@ -330,8 +330,8 @@ describe('bundledLibraries()', () => {
     ]);
   });
 
-  it('assigns the private chat contracts to their public MCP bundle owner', () => {
-    expect(bundledLibraries(live, 'mcp')).toEqual(['@taucad/chat']);
+  it('assigns the private chat contracts and id kinds to their public MCP bundle owner', () => {
+    expect(bundledLibraries(live, 'mcp')).toEqual(['@taucad/chat', '@taucad/ids']);
   });
 
   it('yields nothing for every other publishable, or for an unknown project', () => {
@@ -428,6 +428,7 @@ describe('publishableClosure()', () => {
       'units',
       'brep-table-core',
       'kinematics',
+      'brep-lift-core',
       'filesystem',
       'parameters',
       'revisions',

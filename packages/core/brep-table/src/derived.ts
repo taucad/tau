@@ -32,6 +32,9 @@ const productRange = (a0: number, a1: number, b0: number, b1: number): [number, 
   return [Math.min(...products), Math.max(...products)];
 };
 
+/** Beyond this many radians a double no longer places the extrema within the interval, so the whole turn is taken. */
+const largestAngle = 2 ** 30;
+
 /**
  * The range of `f(θ) = p cos θ + q sin θ` over `θ ∈ [low, high]`. The ends are evaluated as written, so an end on a
  * zero of `f` gives exactly `0`; the interior extrema `±hypot(p, q)` sit at `θ = atan2(q, p) + kπ`, `+` for even `k`.
@@ -48,7 +51,7 @@ const axisRange = (p: number, q: number, low: number, high: number): [number, nu
     return [0, 0];
   }
   const amplitude = Math.hypot(p, q);
-  if (!(high - low < 2 * Math.PI)) {
+  if (!(high - low < 2 * Math.PI) || !(Math.abs(low) + Math.abs(high) < largestAngle)) {
     return [-amplitude, amplitude];
   }
   const values = [p * Math.cos(low) + q * Math.sin(low), p * Math.cos(high) + q * Math.sin(high)];
@@ -268,6 +271,25 @@ export function writeOutward(target: Float32Array, at: number, box: readonly num
 }
 
 /**
+ * Recomputes the loop boxes and the face box of one face in place.
+ *
+ * @param words - The part's views; `faceBoxes` and `loopBoxes` are written.
+ * @param face - The face ordinal.
+ */
+export function recomputeFaceBoxes(words: PartWords, face: number): void {
+  const base = face * recordWords.face;
+  const first = words.faces[base + 2]!;
+  const count = words.faces[base + 3]!;
+  for (let loop = first; loop < first + count; loop++) {
+    writeOutward(words.loopBoxes, loop * recordWords.loopBox, loopBox(words, loop));
+  }
+  const box = computeFaceBox(words, face);
+  if (box) {
+    writeOutward(words.faceBoxes, face * recordWords.faceBox, box);
+  }
+}
+
+/**
  * Recomputes the face and loop boxes of the given faces in place, and those of every `offsetOf` face naming one of
  * them as its base (face-table-v1.md § 6).
  *
@@ -291,16 +313,7 @@ export function recomputePartBoxes(words: PartWords, faces: Iterable<number>): v
     }
   }
   for (const face of touched) {
-    const base = face * recordWords.face;
-    const first = words.faces[base + 2]!;
-    const count = words.faces[base + 3]!;
-    for (let loop = first; loop < first + count; loop++) {
-      writeOutward(words.loopBoxes, loop * recordWords.loopBox, loopBox(words, loop));
-    }
-    const box = computeFaceBox(words, face);
-    if (box) {
-      writeOutward(words.faceBoxes, face * recordWords.faceBox, box);
-    }
+    recomputeFaceBoxes(words, face);
   }
 }
 

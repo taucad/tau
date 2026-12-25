@@ -16,7 +16,7 @@
  * operator ruling OQ-B5). A run an earlier build admitted under the `req_` prefix it once shared is no run id; a store
  * that must keep reading such a record reads it as its own legacy name (`@taucad/revisions`' `LeasedRunName`).
  */
-import { generatePrefixedId, idPrefix, idSchema, opaqueIdFormat, prefixedIdFormat } from '@taucad/ids';
+import { generatePrefixedId, idPrefix, idSchema, opaqueIdFormat, prefixedIdFormat, readStored } from '@taucad/ids';
 import type { Id, IdSchema } from '@taucad/ids';
 import { z } from 'zod';
 
@@ -175,11 +175,4 @@ export const leasedRunIdSchema: z.ZodType<LeasedRunName, string> = z.union([runI
  *   characters, or holding a space, a control character or a character outside ASCII).
  * @public
  */
-export const parseLeasedRunName = (value: unknown): LeasedRunName | undefined => {
-  const run = runIdSchema.safeParse(value);
-  if (run.success) {
-    return run.data;
-  }
-  const legacy = legacyRunIdSchema.safeParse(value);
-  return legacy.success ? legacy.data : undefined;
-};
+export const parseLeasedRunName = (value: unknown): LeasedRunName | undefined => readStored(leasedRunIdSchema, value);

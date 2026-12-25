@@ -963,7 +963,7 @@ describe('the Tau Cloud publish and register legs', () => {
 
   it('carries the document cookie on one leg and the bearer header on the other', async () => {
     const answered = capture(200, {
-      id: 'pub-1',
+      id: 'pub_a00000000000000000000',
       share: { id: 'shr_1', url: 'https://tau.new/s/tau~shr_1', visibility: 'private' },
     });
     try {
@@ -982,7 +982,7 @@ describe('the Tau Cloud publish and register legs', () => {
 
   it('sends the stable-link body and reads the link and its setting from the answer', async () => {
     const answered = capture(201, {
-      id: 'pub-1',
+      id: 'pub_a00000000000000000000',
       urls: { share: 'https://tau.new/s/tau~shr_1' },
       share: { id: 'shr_1', url: 'https://tau.new/s/tau~shr_1', visibility: 'public' },
       version: { tag: 'v3' },
@@ -1002,7 +1002,7 @@ describe('the Tau Cloud publish and register legs', () => {
       const output = await publishOverHttp('https://api.test', { kind: 'cookie' }, input);
 
       expect(output).toStrictEqual({
-        publicationId: 'pub-1',
+        publicationId: 'pub_a00000000000000000000',
         url: 'https://tau.new/s/tau~shr_1',
         visibility: 'public',
       });
@@ -1023,7 +1023,7 @@ describe('the Tau Cloud publish and register legs', () => {
 
   it('sends the default a new link takes only when the draft names one', async () => {
     const answered = capture(201, {
-      id: 'pub-1',
+      id: 'pub_a00000000000000000000',
       share: { id: 'shr_1', url: 'https://tau.new/s/tau~shr_1', visibility: 'public' },
     });
     try {
@@ -1055,33 +1055,67 @@ describe('the Tau Cloud publish and register legs', () => {
     }
   });
 
-  it('sends the thumbnail as base64, and leaves out one the API would refuse the publish for', async () => {
-    const answered = capture(201, {
-      id: 'pub-1',
+  describe('a publish with a thumbnail', () => {
+    const published = {
+      id: 'pub_a00000000000000000000',
       share: { id: 'shr_1', url: 'https://tau.new/s/tau~shr_1', visibility: 'public' },
-    });
-    try {
-      /* Longer than one encoding part, with every byte value. */
-      const picture = Uint8Array.from({ length: 70_000 }, (_, index) => index % 256);
-      await publishOverHttp('https://api.test', { kind: 'cookie' }, { ...draft, thumbnail: picture });
-      await publishOverHttp(
-        'https://api.test',
-        { kind: 'cookie' },
-        { ...draft, thumbnail: new Uint8Array(1024 * 1024 + 1) },
-      );
+    };
+    const pointer = { projectId: draft.projectId, tag: draft.tag, revisionId: draft.revisionId };
 
-      const [sent, oversized] = answered.calls.map(
-        (call) => JSON.parse(call.body as string) as { readonly thumbnail?: string },
+    it('sends the picture as its own bytes beside the request', async () => {
+      const answered = capture(201, published);
+      try {
+        const picture = Uint8Array.from({ length: 1024 * 1024 }, (_, index) => index % 256);
+        await publishOverHttp('https://api.test', { kind: 'cookie' }, { ...draft, thumbnail: picture });
+
+        const [call] = answered.calls;
+        /* `fetch` writes the header itself, because only it knows the boundary. */
+        expect(new Headers(call?.headers).has('content-type')).toBe(false);
+        const form = call?.body as FormData;
+        expect(JSON.parse(form.get('request') as string)).toMatchObject(pointer);
+        const sent = form.get('thumbnail') as File;
+        expect(sent.type).toBe('image/webp');
+        expect(Buffer.from(await sent.arrayBuffer()).equals(picture)).toBe(true);
+      } finally {
+        answered.restore();
+      }
+    });
+
+    it.each([0, 1024 * 1024 + 1])('leaves out one of %i bytes, which the API would refuse', async (length) => {
+      const answered = capture(201, published);
+      try {
+        await publishOverHttp('https://api.test', { kind: 'cookie' }, { ...draft, thumbnail: new Uint8Array(length) });
+
+        expect(answered.calls).toHaveLength(1);
+        expect(JSON.parse(answered.calls[0]?.body as string)).not.toHaveProperty('thumbnail');
+      } finally {
+        answered.restore();
+      }
+    });
+
+    it('publishes without the picture on an API that does not read forms', async () => {
+      const original = globalThis.fetch;
+      const older = vi.fn<typeof fetch>(async (_input, init) =>
+        typeof init?.body === 'string'
+          ? Response.json(published, { status: 201 })
+          : Response.json({ code: 'HTTP' }, { status: 415 }),
       );
-      expect(sent?.thumbnail).toBe(Buffer.from(picture).toString('base64'));
-      expect(oversized).not.toHaveProperty('thumbnail');
-    } finally {
-      answered.restore();
-    }
+      globalThis.fetch = older;
+      try {
+        await expect(
+          publishOverHttp('https://api.test', { kind: 'cookie' }, { ...draft, thumbnail: new Uint8Array(30) }),
+        ).resolves.toMatchObject({ publicationId: 'pub_a00000000000000000000' });
+
+        expect(older).toHaveBeenCalledTimes(2);
+        expect(JSON.parse(older.mock.calls[1]?.[1]?.body as string)).toMatchObject(pointer);
+      } finally {
+        globalThis.fetch = original;
+      }
+    });
   });
 
   it('refuses an answer without a cloud link', async () => {
-    const answered = capture(201, { id: 'pub-1', urls: { share: 'https://tau.new/s/tau~pub-1' } });
+    const answered = capture(201, { id: 'pub_a00000000000000000000', urls: { share: 'https://tau.new/s/tau~pub-1' } });
     try {
       await expect(publishOverHttp('https://api.test', { kind: 'cookie' }, draft)).rejects.toThrow(
         'Couldn’t create the link. Try again.',

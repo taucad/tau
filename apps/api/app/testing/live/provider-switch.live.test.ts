@@ -39,7 +39,7 @@ import {
   textOf,
   toolCalls,
 } from '#testing/live/live-assertions.js';
-import { chatIdSchema, messageIdSchema } from '@taucad/agent-host/wire';
+import { chatIdSchema, messageIdSchema, storedRunIdSchema } from '@taucad/agent-host/wire';
 
 /**
  * Live provider-switch suite.
@@ -259,7 +259,7 @@ type LegOptions = {
  */
 const runLeg = async (options: LegOptions): Promise<HostRunSnapshot> => {
   const { thread } = options;
-  const runId = `${thread.chatId}-run-${String(options.index)}`;
+  const runId = storedRunIdSchema.parse(`${thread.chatId}-run-${String(options.index)}`);
   const liveMessageIds = new Set<string>();
   // The abort hook is installed with the session it aborts, so the session
   // itself can only be reached through a holder.

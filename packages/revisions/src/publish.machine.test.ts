@@ -56,11 +56,12 @@ import { StepClock } from '@taucad/xstate-testing/clock';
 import { createFakeParent } from '@taucad/xstate-testing/fakes';
 import { guardActors } from '@taucad/xstate-testing/inspect';
 import { unansweredEvents, unreachedStates } from '@taucad/xstate-testing/paths';
-import { exampleProjectId } from '#test/example-ids.js';
+import { exampleProjectId, examplePublicationId, exampleRevisionVersionId } from '#test/example-ids.js';
+import { revisionRequestIdSchema } from '#revision-request-id.js';
 
 /* V2, on the older revision; the remote holds its tag object `tag-v2` (B6). */
 const tagV2: RevisionTag = {
-  id: '2'.repeat(32),
+  id: exampleRevisionVersionId('2'.repeat(32)),
   number: 2,
   name: 'Ready for print',
   revisionId: revisionId('rev-1'),
@@ -89,11 +90,11 @@ const pending = <Output, Input>(): AsyncActorLogic<Output, Input> =>
   });
 
 /** A stub that takes its slot's failure edge (I29). */
-const failing = <Output, Input>(message: string): AsyncActorLogic<Output, Input> =>
+const failing = <Output, Input>(failure: string | Error): AsyncActorLogic<Output, Input> =>
   createAsyncLogic<Output, Input>({
     run: async () => {
       await Promise.resolve();
-      throw new Error(message);
+      throw typeof failure === 'string' ? new Error(failure) : failure;
     },
   });
 
@@ -143,7 +144,7 @@ const startPushing = (overrides: Partial<PublishActors> = {}): Started =>
         tag: undefined,
         version: 3,
         versionName: 'Lid fit',
-        requestId: 'pub-1',
+        requestId: revisionRequestIdSchema.parse('pub-1'),
         draft,
         pushId: 'push-1',
         publicationId: undefined,
@@ -172,7 +173,7 @@ const start = (
   const actors: PublishActors = {
     listVersions: versions(head),
     createTag: record<RevisionTag, PublishTagActorInput>('createTag', (input) => ({
-      id: '3'.repeat(32),
+      id: exampleRevisionVersionId('3'.repeat(32)),
       number: input.number ?? 3,
       name: input.name ?? tagV2.name,
       revisionId: revisionId(input.revisionId),
@@ -182,7 +183,7 @@ const start = (
     })),
     push: record('push', () => ({ pushId: 'push-1', remote: 'tau' })),
     createPublication: record<PublishPublicationActorOutput, PublishPublicationActorInput>('createPublication', () => ({
-      publicationId: 'pub_1',
+      publicationId: examplePublicationId('pub_1'),
       url: 'https://tau.new/s/tau~shr_1',
       visibility: 'public',
     })),
@@ -241,7 +242,7 @@ describe('publishMachine', () => {
   it('1: reads this project’s names from the graph when the dialog opens', async () => {
     const { actor } = start();
 
-    actor.send({ type: 'publish', requestId: 'pub-1' });
+    actor.send({ type: 'publish', requestId: revisionRequestIdSchema.parse('pub-1') });
     await settle();
 
     expect(actor.getSnapshot().matches({ choosingVersion: 'ready' })).toBe(true);
@@ -258,7 +259,7 @@ describe('publishMachine', () => {
   it('2: fails visibly when the names cannot be read', async () => {
     const { actor, emitted } = start({ listVersions: failing('graph unreadable') });
 
-    actor.send({ type: 'publish', requestId: 'pub-1' });
+    actor.send({ type: 'publish', requestId: revisionRequestIdSchema.parse('pub-1') });
     await settle();
 
     expect(actor.getSnapshot().matches('error')).toBe(true);
@@ -267,10 +268,24 @@ describe('publishMachine', () => {
     actor.stop();
   });
 
+  it('2b: never shows the engine’s own words for a fault', async () => {
+    const { actor, emitted } = start({
+      listVersions: failing(new RangeError('Maximum call stack size exceeded')),
+    });
+
+    actor.send({ type: 'publish', requestId: revisionRequestIdSchema.parse('pub-1') });
+    await settle();
+
+    const message = 'Couldn’t publish this version. Try again.';
+    expect(selectPublishFacet(actor.getSnapshot()).error).toBe(message);
+    expect(emitted).toContainEqual({ type: 'toast.error', requestId: 'pub-1', message });
+    actor.stop();
+  });
+
   it('3: writes nothing when the dialog is cancelled before confirming', async () => {
     const { actor, calls } = start();
 
-    actor.send({ type: 'publish', requestId: 'pub-1' });
+    actor.send({ type: 'publish', requestId: revisionRequestIdSchema.parse('pub-1') });
     await settle();
     actor.send({ type: 'cancel' });
 
@@ -282,7 +297,7 @@ describe('publishMachine', () => {
   it('4: names, pushes and records the publication in one pass', async () => {
     const { actor, emitted, calls } = start();
 
-    actor.send({ type: 'publish', requestId: 'pub-1' });
+    actor.send({ type: 'publish', requestId: revisionRequestIdSchema.parse('pub-1') });
     await settle();
     actor.send({ type: 'confirm', draft });
     await settle();
@@ -303,7 +318,7 @@ describe('publishMachine', () => {
     expect(emitted).toContainEqual({
       type: 'published',
       requestId: 'pub-1',
-      publicationId: 'pub_1',
+      publicationId: examplePublicationId('pub_1'),
       url: 'https://tau.new/s/tau~shr_1',
       tag: 'v3',
       name: 'Lid fit',
@@ -316,7 +331,11 @@ describe('publishMachine', () => {
   it('4c: names and publishes an older revision when the dialog was opened on one, and the head again after', async () => {
     const { actor, calls } = start();
 
-    actor.send({ type: 'publish', requestId: 'publish-1', revisionId: revisionId('rev-0') });
+    actor.send({
+      type: 'publish',
+      requestId: revisionRequestIdSchema.parse('publish-1'),
+      revisionId: revisionId('rev-0'),
+    });
     await settle();
     actor.send({ type: 'confirm', draft });
     await settle();
@@ -328,7 +347,7 @@ describe('publishMachine', () => {
     expect(calls[2]?.input).toMatchObject({ tag: 'v3', revisionId: 'rev-0' });
 
     /* A later publish without one names the head, not the revision the last dialog was opened on. */
-    actor.send({ type: 'publish', requestId: 'publish-2' });
+    actor.send({ type: 'publish', requestId: revisionRequestIdSchema.parse('publish-2') });
     await settle();
     actor.send({ type: 'confirm', draft: { ...draft, tag: 'Hinge' } });
     await settle();
@@ -344,7 +363,7 @@ describe('publishMachine', () => {
      * three outcomes reachable at all. */
     const { actor, asked } = start({ push: pending() });
 
-    actor.send({ type: 'publish', requestId: 'pub-1' });
+    actor.send({ type: 'publish', requestId: revisionRequestIdSchema.parse('pub-1') });
     await settle();
     actor.send({ type: 'confirm', draft });
     await settle();
@@ -355,7 +374,7 @@ describe('publishMachine', () => {
     actor.stop();
 
     const settled = start();
-    settled.actor.send({ type: 'publish', requestId: 'pub-1' });
+    settled.actor.send({ type: 'publish', requestId: revisionRequestIdSchema.parse('pub-1') });
     await settle();
     settled.actor.send({ type: 'confirm', draft });
     await settle();
@@ -367,7 +386,7 @@ describe('publishMachine', () => {
   it('5: fails visibly when the name cannot be written', async () => {
     const { actor } = start({ createTag: failing('name already used by a branch') });
 
-    actor.send({ type: 'publish', requestId: 'pub-1' });
+    actor.send({ type: 'publish', requestId: revisionRequestIdSchema.parse('pub-1') });
     await settle();
     actor.send({ type: 'confirm', draft });
     await settle();
@@ -380,7 +399,7 @@ describe('publishMachine', () => {
   it('6: treats a refused push as an error, never as a publication', async () => {
     const { actor, calls } = start({ push: failing('someone else moved main') });
 
-    actor.send({ type: 'publish', requestId: 'pub-1' });
+    actor.send({ type: 'publish', requestId: revisionRequestIdSchema.parse('pub-1') });
     await settle();
     actor.send({ type: 'confirm', draft });
     await settle();
@@ -410,7 +429,7 @@ describe('publishMachine', () => {
     actor.on('toast.error', (event) => emitted.push(event));
     actor.start();
 
-    actor.send({ type: 'publish', requestId: 'pub-1' });
+    actor.send({ type: 'publish', requestId: revisionRequestIdSchema.parse('pub-1') });
     await settle();
     actor.send({ type: 'confirm', draft });
     await settle();
@@ -425,11 +444,11 @@ describe('publishMachine', () => {
   it('should refuse a verb while busy with REVISIONS_BUSY', async () => {
     const { actor, emitted } = start({ push: pending() });
 
-    actor.send({ type: 'publish', requestId: 'pub-1' });
+    actor.send({ type: 'publish', requestId: revisionRequestIdSchema.parse('pub-1') });
     await settle();
     actor.send({ type: 'confirm', draft });
     await settle();
-    actor.send({ type: 'publish', requestId: 'pub-2' });
+    actor.send({ type: 'publish', requestId: revisionRequestIdSchema.parse('pub-2') });
 
     expect(emitted).toStrictEqual([
       { type: 'toast.error', requestId: 'pub-2', message: 'Another publish is still running.', code: 'REVISIONS_BUSY' },
@@ -442,7 +461,7 @@ describe('publishMachine', () => {
   it('8: ignores a settlement that names another push', async () => {
     const { actor } = start({ push: pending() });
 
-    actor.send({ type: 'publish', requestId: 'pub-1' });
+    actor.send({ type: 'publish', requestId: revisionRequestIdSchema.parse('pub-1') });
     await settle();
     actor.send({ type: 'confirm', draft });
     await settle();
@@ -488,7 +507,7 @@ describe('publishMachine', () => {
   it('19: publishes a version again under the lease the remote advertised, never a force (P38)', async () => {
     const { actor, calls } = start();
 
-    actor.send({ type: 'publish', requestId: 'pub-1', revisionId: revisionId('rev-1') });
+    actor.send({ type: 'publish', requestId: revisionRequestIdSchema.parse('pub-1'), revisionId: revisionId('rev-1') });
     await settle();
     actor.send({ type: 'confirm', draft: { ...draft, tag: 'Ready for print' } });
     await settle();
@@ -504,7 +523,7 @@ describe('publishMachine', () => {
     const { actor, calls, emitted } = start();
 
     /* Opened on the branch head, rev-2, with the publication's title as the draft's name. */
-    actor.send({ type: 'publish', requestId: 'pub-1' });
+    actor.send({ type: 'publish', requestId: revisionRequestIdSchema.parse('pub-1') });
     await settle();
     actor.send({ type: 'confirm', draft: { ...draft, tag: 'Demo', version: 2 } });
     await settle();
@@ -524,7 +543,7 @@ describe('publishMachine', () => {
     const settler = Promise.withResolvers<PublishVersionsActorOutput>();
     const { actor, calls } = start({ listVersions: createAsyncLogic({ run: async () => settler.promise }) });
 
-    actor.send({ type: 'publish', requestId: 'pub-1' });
+    actor.send({ type: 'publish', requestId: revisionRequestIdSchema.parse('pub-1') });
     actor.send({ type: 'confirm', draft: { ...draft, tag: '', version: 2 } });
     settler.resolve(head);
     await settle();
@@ -537,7 +556,7 @@ describe('publishMachine', () => {
   it('19: refuses to republish a version this device does not hold, rather than make another (R8)', async () => {
     const { actor, calls, emitted } = start();
 
-    actor.send({ type: 'publish', requestId: 'pub-1' });
+    actor.send({ type: 'publish', requestId: revisionRequestIdSchema.parse('pub-1') });
     await settle();
     actor.send({ type: 'confirm', draft: { ...draft, tag: 'Demo', version: 7 } });
     await settle();
@@ -575,7 +594,7 @@ describe('publishMachine', () => {
   it('21: publishes an auto-named entry that already is a version under that version’s own name (rule 14)', async () => {
     const { actor, calls, emitted } = start();
 
-    actor.send({ type: 'publish', requestId: 'pub-1', revisionId: revisionId('rev-1') });
+    actor.send({ type: 'publish', requestId: revisionRequestIdSchema.parse('pub-1'), revisionId: revisionId('rev-1') });
     await settle();
     actor.send({ type: 'confirm', draft: { ...draft, tag: 'Shared Nov 19', isAutoNamed: true } });
     await settle();
@@ -590,7 +609,7 @@ describe('publishMachine', () => {
   it('21: gives an auto-named entry that is not a version yet the auto name', async () => {
     const { actor, calls, emitted } = start();
 
-    actor.send({ type: 'publish', requestId: 'pub-1' });
+    actor.send({ type: 'publish', requestId: revisionRequestIdSchema.parse('pub-1') });
     await settle();
     actor.send({ type: 'confirm', draft: { ...draft, tag: 'Shared Nov 19', isAutoNamed: true } });
     await settle();
@@ -603,7 +622,7 @@ describe('publishMachine', () => {
   it('21: refuses an explicit name an entry’s version does not have, naming that version (rule 14)', async () => {
     const { actor, calls } = start();
 
-    actor.send({ type: 'publish', requestId: 'pub-1', revisionId: revisionId('rev-1') });
+    actor.send({ type: 'publish', requestId: revisionRequestIdSchema.parse('pub-1'), revisionId: revisionId('rev-1') });
     await settle();
     actor.send({ type: 'confirm', draft: { ...draft, tag: 'Hinge' } });
     await settle();
@@ -620,7 +639,7 @@ describe('publishMachine', () => {
   it('21: refuses it too when the confirm arrives before the names were read', async () => {
     const { actor, calls } = start();
 
-    actor.send({ type: 'publish', requestId: 'pub-1', revisionId: revisionId('rev-1') });
+    actor.send({ type: 'publish', requestId: revisionRequestIdSchema.parse('pub-1'), revisionId: revisionId('rev-1') });
     actor.send({ type: 'confirm', draft: { ...draft, tag: 'Hinge' } });
     await settle();
 
@@ -632,7 +651,7 @@ describe('publishMachine', () => {
   it('21: publishes an explicit name the entry’s version already has as that version', async () => {
     const { actor, calls } = start();
 
-    actor.send({ type: 'publish', requestId: 'pub-1', revisionId: revisionId('rev-1') });
+    actor.send({ type: 'publish', requestId: revisionRequestIdSchema.parse('pub-1'), revisionId: revisionId('rev-1') });
     await settle();
     actor.send({ type: 'confirm', draft: { ...draft, tag: 'Ready for print' } });
     await settle();
@@ -644,7 +663,7 @@ describe('publishMachine', () => {
   it('22: sends no visibility and no draft-only fields when the person chose none', async () => {
     const { actor, calls } = start();
 
-    actor.send({ type: 'publish', requestId: 'pub-1' });
+    actor.send({ type: 'publish', requestId: revisionRequestIdSchema.parse('pub-1') });
     await settle();
     const { visibility: _visibility, ...unchosen } = draft;
     actor.send({
@@ -667,7 +686,7 @@ describe('publishMachine', () => {
   it('22: carries the default a new link takes apart from a chosen setting', async () => {
     const { actor, calls } = start();
 
-    actor.send({ type: 'publish', requestId: 'pub-1' });
+    actor.send({ type: 'publish', requestId: revisionRequestIdSchema.parse('pub-1') });
     await settle();
     const { visibility: _visibility, ...unchosen } = draft;
     actor.send({ type: 'confirm', draft: { ...unchosen, defaultVisibility: 'public' } });
@@ -689,7 +708,7 @@ describe('publishMachine', () => {
   it('19: makes a new version when the name is on another revision, and leases "must not exist" (P38)', async () => {
     const { actor, calls } = start();
 
-    actor.send({ type: 'publish', requestId: 'pub-1' });
+    actor.send({ type: 'publish', requestId: revisionRequestIdSchema.parse('pub-1') });
     await settle();
     actor.send({ type: 'confirm', draft: { ...draft, tag: 'Ready for print' } });
     await settle();
@@ -705,7 +724,7 @@ describe('publishMachine', () => {
   it('9: fails visibly when the publication cannot be recorded', async () => {
     const { actor } = start({ createPublication: failing('storage quota reached') });
 
-    actor.send({ type: 'publish', requestId: 'pub-1' });
+    actor.send({ type: 'publish', requestId: revisionRequestIdSchema.parse('pub-1') });
     await settle();
     actor.send({ type: 'confirm', draft });
     await settle();
@@ -718,11 +737,11 @@ describe('publishMachine', () => {
   it('10: retries from a failure without restarting the actor', async () => {
     const { actor } = start({ listVersions: failing('offline') });
 
-    actor.send({ type: 'publish', requestId: 'pub-1' });
+    actor.send({ type: 'publish', requestId: revisionRequestIdSchema.parse('pub-1') });
     await settle();
     expect(actor.getSnapshot().matches('error')).toBe(true);
 
-    actor.send({ type: 'publish', requestId: 'pub-1' });
+    actor.send({ type: 'publish', requestId: revisionRequestIdSchema.parse('pub-1') });
 
     expect(actor.getSnapshot().matches('choosingVersion')).toBe(true);
     expect(selectPublishFacet(actor.getSnapshot()).error).toBeUndefined();
@@ -732,13 +751,13 @@ describe('publishMachine', () => {
   it('11: re-publishing re-enters the picker with the names already taken', async () => {
     const { actor } = start();
 
-    actor.send({ type: 'publish', requestId: 'pub-1' });
+    actor.send({ type: 'publish', requestId: revisionRequestIdSchema.parse('pub-1') });
     await settle();
     actor.send({ type: 'confirm', draft });
     await settle();
     expect(actor.getSnapshot().matches('success')).toBe(true);
 
-    actor.send({ type: 'publish', requestId: 'pub-2', tag: 'v2' });
+    actor.send({ type: 'publish', requestId: revisionRequestIdSchema.parse('pub-2'), tag: 'v2' });
     await settle();
 
     expect(actor.getSnapshot().matches('choosingVersion')).toBe(true);
@@ -749,7 +768,7 @@ describe('publishMachine', () => {
   it('12: closes back to idle', async () => {
     const { actor } = start();
 
-    actor.send({ type: 'publish', requestId: 'pub-1' });
+    actor.send({ type: 'publish', requestId: revisionRequestIdSchema.parse('pub-1') });
     await settle();
     actor.send({ type: 'confirm', draft });
     await settle();
@@ -764,7 +783,7 @@ describe('publishMachine', () => {
       listVersions: versions({ tags: [], revisionId: undefined, expected: undefined, remoteTags: {} }),
     });
 
-    actor.send({ type: 'publish', requestId: 'pub-1' });
+    actor.send({ type: 'publish', requestId: revisionRequestIdSchema.parse('pub-1') });
     await settle();
     actor.send({ type: 'confirm', draft });
     await settle();
@@ -776,7 +795,7 @@ describe('publishMachine', () => {
 
   it('14: cancels out of naming and out of pushing', async () => {
     const naming = start({ createTag: pending() });
-    naming.actor.send({ type: 'publish', requestId: 'pub-1' });
+    naming.actor.send({ type: 'publish', requestId: revisionRequestIdSchema.parse('pub-1') });
     await settle();
     naming.actor.send({ type: 'confirm', draft });
     await settle();
@@ -786,7 +805,7 @@ describe('publishMachine', () => {
     naming.actor.stop();
 
     const pushing = start({ push: pending() });
-    pushing.actor.send({ type: 'publish', requestId: 'pub-1' });
+    pushing.actor.send({ type: 'publish', requestId: revisionRequestIdSchema.parse('pub-1') });
     await settle();
     pushing.actor.send({ type: 'confirm', draft });
     await settle();
@@ -817,7 +836,7 @@ describe('publishMachine', () => {
     const settler = Promise.withResolvers<PublishVersionsActorOutput>();
     const { actor, calls } = start({ listVersions: createAsyncLogic({ run: async () => settler.promise }) });
 
-    actor.send({ type: 'publish', requestId: 'pub-1' });
+    actor.send({ type: 'publish', requestId: revisionRequestIdSchema.parse('pub-1') });
     actor.send({ type: 'confirm', draft });
     await settle();
     expect(calls).toStrictEqual([]);
@@ -833,7 +852,7 @@ describe('publishMachine', () => {
   it('16: names the revision the dialog read, and never asks for a new one', async () => {
     const { actor, calls } = start();
 
-    actor.send({ type: 'publish', requestId: 'pub-1' });
+    actor.send({ type: 'publish', requestId: revisionRequestIdSchema.parse('pub-1') });
     await settle();
     actor.send({ type: 'confirm', draft: { ...draft, note: 'first release' } });
     await settle();
@@ -854,7 +873,7 @@ describe('publishMachine', () => {
       'publishing',
     ].map((path) => invokeOf(path));
     const publicEvents: readonly PublishMachineEvent[] = [
-      { type: 'publish', requestId: 'pub-1' },
+      { type: 'publish', requestId: revisionRequestIdSchema.parse('pub-1') },
       { type: 'confirm', draft },
       { type: 'cancel' },
       { type: 'pushSettled', pushId: 'push-1', outcome: 'backedUp' },
@@ -873,7 +892,7 @@ describe('publishMachine', () => {
         { type: `xstate.done.actor.${pushInvoke}`, output: { pushId: 'push-1', remote: 'tau' } },
         {
           type: `xstate.done.actor.${publishInvoke}`,
-          output: { publicationId: 'pub_1', url: 'https://tau.new/p/pub_1' },
+          output: { publicationId: examplePublicationId('pub_1'), url: 'https://tau.new/p/pub_1' },
         },
       ],
       limit: 200,

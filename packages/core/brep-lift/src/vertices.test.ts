@@ -10,6 +10,7 @@ import { describe, expect, it } from 'vitest';
 
 import { evaluateRecord, readBase } from '#base.js';
 import type { BasePart } from '#base.js';
+import { finish } from '#lift.js';
 import { loadModel } from '#fixtures.test-support.js';
 import { arithmetic, createTape } from '#tape.js';
 import type { Term, Vec, Vec3 } from '#tape.js';
@@ -42,7 +43,7 @@ function compile(fixture: ReturnType<typeof loadModel>) {
   }> = [];
   const parts: Compiled[] = [];
   const coincidences: Array<{ value: Term; detail: string }> = [];
-  for (const part of readBase(fixture.table, fixture.shadows)) {
+  for (const part of finish(readBase(fixture.table, fixture.shadows))) {
     const word = (index: number): Term => {
       const key = `${String(part.index)}:${String(index)}`;
       let slot = slotOf.get(key);
@@ -72,22 +73,26 @@ function compile(fixture: ReturnType<typeof loadModel>) {
       };
     });
     const plain = part.faces.map((face) => face.record);
-    const topology = readTopology(part, plain, []);
-    const { solved } = solveVertices({
-      eq,
-      part: part.index,
-      topology,
-      records,
-      plain,
-      auxPlanes: [],
-      auxScalar: [],
-      guard: (name, value, source) => {
-        if (tape.live(value)) {
-          pending.push({ name, value, source });
-        }
-      },
-      coincidence: (value, detail) => coincidences.push({ value, detail }),
-    });
+    const topology = finish(readTopology(part, plain, []));
+    const { solved } = finish(
+      solveVertices({
+        eq,
+        part: part.index,
+        topology,
+        records,
+        plain,
+        auxPlanes: [],
+        auxScalar: [],
+        corners: [],
+        identical: () => false,
+        guard: (name, value, source) => {
+          if (tape.live(value)) {
+            pending.push({ name, value, source });
+          }
+        },
+        coincidence: (value, detail) => coincidences.push({ value, detail }),
+      }),
+    );
     const ids = (method: string): number[] => topology.vertices.filter((v) => v.method === method).map((v) => v.id);
     parts.push({
       part,
@@ -136,6 +141,13 @@ function kernelVertex(moved: readonly BasePart[], compiled: Compiled, vertex: nu
   throw new Error(`vertex ${String(vertex)} has no line or arc trim`);
 }
 
+const errorOf = (registers: ArrayLike<number>, point: Vec, kernel: Vec3): number =>
+  Math.hypot(
+    registers[point[0].r]! - kernel[0],
+    registers[point[1].r]! - kernel[1],
+    registers[point[2].r]! - kernel[2],
+  );
+
 describe('line-against-quadric vertex solves (six-axis-arm)', () => {
   const fixture = loadModel('six-axis-arm');
   const compiled = compile(fixture);
@@ -159,31 +171,37 @@ describe('line-against-quadric vertex solves (six-axis-arm)', () => {
   it('gives the kernel vertex at the base and at every stored sample with the base structure', () => {
     let worst = 0;
     let compared = 0;
+    let refused = 0;
     for (const sample of [{ shadows: fixture.shadows }, ...moved]) {
-      const parts = readBase(fixture.table, sample.shadows!);
+      const parts = finish(readBase(fixture.table, sample.shadows!));
       const slots = compiled.baseSlots.map((_, slot) => slot);
       for (const [key, slot] of compiled.slotOf) {
         const [part, word] = key.split(':').map(Number) as [number, number];
         slots[slot] = sample.shadows![part]!.surfaces[word]!;
       }
       const registers = evaluateScalarProgram(compiled.program, slots);
-      expect(failedScalarGuards(compiled.guards, registers)).toEqual([]);
+      const failing = failedScalarGuards(compiled.guards, registers).map((index) => compiled.guards[index]!.name!);
+      expect(failing.filter((name) => !name.includes('Gauss-Newton'))).toEqual([]);
       for (const part of compiled.parts) {
-        for (const vertex of part.lineQuadric) {
-          const point = part.solved[vertex]!;
-          const kernel = kernelVertex(parts, part, vertex);
-          const error = Math.hypot(
-            registers[point[0].r]! - kernel[0],
-            registers[point[1].r]! - kernel[1],
-            registers[point[2].r]! - kernel[2],
+        for (const vertex of part.newton) {
+          const isRefused = failing.some((name) =>
+            name.startsWith(`part ${String(part.part.index)} vertex ${String(vertex)}:`),
           );
-          worst = Math.max(worst, error);
+          const off = errorOf(registers, part.solved[vertex]!, kernelVertex(parts, part, vertex));
+          // From the base vertex the solve finds another crossing of the same surfaces at some samples: those, and no
+          // others, are refused.
+          expect(isRefused, `part ${String(part.part.index)} vertex ${String(vertex)}`).toBe(off > 1e-6);
+          refused += isRefused ? 1 : 0;
+        }
+        for (const vertex of part.lineQuadric) {
+          worst = Math.max(worst, errorOf(registers, part.solved[vertex]!, kernelVertex(parts, part, vertex)));
           compared += 1;
         }
       }
     }
     expect(compared).toBe(lineQuadric * (moved.length + 1));
     expect(worst).toBeLessThan(1e-6);
+    expect(refused).toBe(11);
   });
 
   it('reports the equations an over-determined solve leaves out: zero on every kernel build, not identically', () => {

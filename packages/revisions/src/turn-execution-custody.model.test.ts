@@ -17,7 +17,13 @@ import { createTurnPlacementPort } from '#turn-placement.js';
 import type { RevisionActors } from '#revision-effects.js';
 import { recordedBy, testIdentity } from '#test/identity.js';
 import { revisionBranchName } from '#revision-authority.js';
-import { exampleChatId, exampleProjectId, exampleRunId, exampleTurnId } from '#test/example-ids.js';
+import {
+  exampleChatId,
+  exampleProjectId,
+  exampleRunId,
+  exampleTurnId,
+  examplePlacementRequestId,
+} from '#test/example-ids.js';
 
 /** Shell executions a host holds under a turn lease. */
 const executionOne = shellExecutionIdSchema.parse('00000000-0000-4000-8000-000000000001');
@@ -237,17 +243,21 @@ describe('TurnExecutionCustody completion admission projection', () => {
     revisions.actor.start();
     const placement = createTurnPlacementPort({ revisions, openTools: ({ filesystem: view }) => view });
     try {
-      const admitted = await placement.admit({ requestId: 'admit', key });
+      const admitted = await placement.admit({ requestId: examplePlacementRequestId('admit'), key });
       expect(admitted.status).toBe('applied');
       expect(await revisions.turns.executions.hold({ key, executionId: executionOne })).toEqual({ status: 'applied' });
 
       // Complete while held: a bounded refusal that keeps the lease and announces nothing.
-      expect(await placement.complete({ requestId: 'complete-1', key, cut: true })).toMatchObject({
+      expect(
+        await placement.complete({ requestId: examplePlacementRequestId('complete-1'), key, cut: true }),
+      ).toMatchObject({
         status: 'refused',
         code: 'CUT_FAILED',
       });
       expect(await filesystem.exists(path)).toBe(true);
-      expect(await placement.complete({ requestId: 'complete-2', key, cut: false })).toMatchObject({
+      expect(
+        await placement.complete({ requestId: examplePlacementRequestId('complete-2'), key, cut: false }),
+      ).toMatchObject({
         status: 'refused',
         code: 'CUT_FAILED',
       });
@@ -256,7 +266,9 @@ describe('TurnExecutionCustody completion admission projection', () => {
       expect(await revisions.turns.executions.release({ key, executionId: executionOne })).toEqual({
         status: 'applied',
       });
-      expect(await placement.complete({ requestId: 'complete-3', key, cut: true })).toMatchObject({
+      expect(
+        await placement.complete({ requestId: examplePlacementRequestId('complete-3'), key, cut: true }),
+      ).toMatchObject({
         status: 'applied',
       });
       expect(await revisions.turns.executions.hold({ key, executionId: executionTwo })).toMatchObject({

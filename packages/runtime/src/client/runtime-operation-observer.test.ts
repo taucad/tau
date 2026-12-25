@@ -13,6 +13,7 @@ import type {
   RuntimeOperationObservation,
   WorkerOperationFacts,
 } from '#types/runtime-observation.types.js';
+import { runtimeOperationIdSchema } from '#types/runtime-ids.js';
 
 const facts: WorkerOperationFacts = { queue: 1, execution: 2, cold: false, reuse: 'none' };
 
@@ -60,7 +61,10 @@ describe('ClientOperationObserver', () => {
       expect(observer.workerObservation).toEqual([]);
       expect(observer.observing).toBe(false);
       observer.observe('facts');
-      observer.settle(observer.begin({ operation: 'evaluate', operationId: 'op-1' }), success);
+      observer.settle(
+        observer.begin({ operation: 'evaluate', operationId: runtimeOperationIdSchema.parse('op-1') }),
+        success,
+      );
       expect(send).not.toHaveBeenCalled();
       expect(vi.getTimerCount()).toBe(0);
       expect(seen).toMatchObject([{ operationId: 'op-1', facts: 'not-observed', worker: undefined }]);
@@ -70,10 +74,13 @@ describe('ClientOperationObserver', () => {
   describe('the join', () => {
     it('should join the trailing facts once and never again', () => {
       const { observer, seen } = connect(['facts']);
-      observer.settle(observer.begin({ operation: 'render', operationId: 'op-1' }), success);
+      observer.settle(
+        observer.begin({ operation: 'render', operationId: runtimeOperationIdSchema.parse('op-1') }),
+        success,
+      );
       expect(seen).toEqual([]);
-      observer.receiveFacts('op-1', facts);
-      observer.receiveFacts('op-1', facts);
+      observer.receiveFacts(runtimeOperationIdSchema.parse('op-1'), facts);
+      observer.receiveFacts(runtimeOperationIdSchema.parse('op-1'), facts);
       expect(seen).toMatchObject([{ operationId: 'op-1', facts: 'joined', worker: facts }]);
       // The duplicate waits, bounded, for an attempt that never comes; the one armed sweep drops it unemitted.
       vi.advanceTimersByTime(1000);
@@ -83,26 +90,36 @@ describe('ClientOperationObserver', () => {
 
     it('should join facts that overtake the settlement', () => {
       const { observer, seen } = connect(['facts']);
-      const attempt = observer.begin({ operation: 'export', operationId: 'op-1', format: 'stl' });
-      observer.receiveFacts('op-1', { ...facts, plugin: 'converter' });
+      const attempt = observer.begin({
+        operation: 'export',
+        operationId: runtimeOperationIdSchema.parse('op-1'),
+        format: 'stl',
+      });
+      observer.receiveFacts(runtimeOperationIdSchema.parse('op-1'), { ...facts, plugin: 'converter' });
       observer.settle(attempt, success);
       expect(seen).toMatchObject([{ facts: 'joined', format: 'stl', plugin: 'converter' }]);
     });
 
     it('should emit missing-timeout after one second and drop the facts that arrive later', () => {
       const { observer, seen } = connect(['facts']);
-      observer.settle(observer.begin({ operation: 'evaluate', operationId: 'op-1' }), success);
+      observer.settle(
+        observer.begin({ operation: 'evaluate', operationId: runtimeOperationIdSchema.parse('op-1') }),
+        success,
+      );
       vi.advanceTimersByTime(999);
       expect(seen).toEqual([]);
       vi.advanceTimersByTime(1);
       expect(seen).toMatchObject([{ operationId: 'op-1', facts: 'missing-timeout', worker: undefined }]);
-      observer.receiveFacts('op-1', facts);
+      observer.receiveFacts(runtimeOperationIdSchema.parse('op-1'), facts);
       expect(seen).toHaveLength(1);
     });
 
     it('should emit missing-worker-gone synchronously when the worker dies between the reply and the facts', () => {
       const { observer, seen } = connect(['facts']);
-      observer.settle(observer.begin({ operation: 'evaluate', operationId: 'op-1' }), success);
+      observer.settle(
+        observer.begin({ operation: 'evaluate', operationId: runtimeOperationIdSchema.parse('op-1') }),
+        success,
+      );
       observer.workerGone();
       expect(seen).toMatchObject([{ operationId: 'op-1', facts: 'missing-worker-gone' }]);
       expect(vi.getTimerCount()).toBe(0);
@@ -110,13 +127,15 @@ describe('ClientOperationObserver', () => {
 
     it('should not wait for facts of an attempt that settled without a reply', () => {
       const { observer, seen } = connect(['facts']);
-      observer.settle(observer.begin({ operation: 'evaluate', operationId: 'op-1' }), { type: 'superseded' });
+      observer.settle(observer.begin({ operation: 'evaluate', operationId: runtimeOperationIdSchema.parse('op-1') }), {
+        type: 'superseded',
+      });
       expect(seen).toMatchObject([{ outcome: { type: 'superseded' }, facts: 'none' }]);
     });
 
     it('should settle each attempt exactly once', () => {
       const { observer, seen } = connect(['facts'], 'off');
-      const attempt = observer.begin({ operation: 'describe', operationId: 'op-1' });
+      const attempt = observer.begin({ operation: 'describe', operationId: runtimeOperationIdSchema.parse('op-1') });
       observer.settle(attempt, success);
       observer.settle(attempt, { type: 'closed' });
       expect(seen).toHaveLength(1);
@@ -124,14 +143,17 @@ describe('ClientOperationObserver', () => {
 
     it('should join several attempts in flight in whatever order their facts arrive', () => {
       const { observer, seen } = connect(['facts']);
-      for (const operationId of ['op-1', 'op-2', 'op-3']) {
+      for (const operationId of ['op-1', 'op-2', 'op-3'].map((id) => runtimeOperationIdSchema.parse(id))) {
         observer.settle(observer.begin({ operation: 'render', operationId }), success);
       }
-      observer.receiveFacts('op-2', facts);
-      observer.receiveFacts('op-1', { ...facts, plugin: 'converter' });
-      observer.settle(observer.begin({ operation: 'render', operationId: 'op-4' }), success);
-      observer.receiveFacts('op-4', facts);
-      observer.receiveFacts('op-3', facts);
+      observer.receiveFacts(runtimeOperationIdSchema.parse('op-2'), facts);
+      observer.receiveFacts(runtimeOperationIdSchema.parse('op-1'), { ...facts, plugin: 'converter' });
+      observer.settle(
+        observer.begin({ operation: 'render', operationId: runtimeOperationIdSchema.parse('op-4') }),
+        success,
+      );
+      observer.receiveFacts(runtimeOperationIdSchema.parse('op-4'), facts);
+      observer.receiveFacts(runtimeOperationIdSchema.parse('op-3'), facts);
       expect(seen.map(({ operationId, facts: status, plugin }) => [operationId, status, plugin])).toEqual([
         ['op-2', 'joined', undefined],
         ['op-1', 'joined', 'converter'],
@@ -143,11 +165,14 @@ describe('ClientOperationObserver', () => {
     it('should give up on the oldest attempt first, past 64 waiting or after one second', () => {
       const { observer, seen } = connect(['facts']);
       for (let index = 0; index <= 64; index++) {
-        observer.settle(observer.begin({ operation: 'render', operationId: `op-${String(index)}` }), success);
+        observer.settle(
+          observer.begin({ operation: 'render', operationId: runtimeOperationIdSchema.parse(`op-${String(index)}`) }),
+          success,
+        );
       }
       expect(seen).toMatchObject([{ operationId: 'op-0', facts: 'missing-timeout' }]);
-      observer.receiveFacts('op-0', facts);
-      observer.receiveFacts('op-1', facts);
+      observer.receiveFacts(runtimeOperationIdSchema.parse('op-0'), facts);
+      observer.receiveFacts(runtimeOperationIdSchema.parse('op-1'), facts);
       expect(seen.slice(1)).toMatchObject([{ operationId: 'op-1', facts: 'joined' }]);
       vi.advanceTimersByTime(1000);
       expect(seen.slice(2).map(({ operationId }) => operationId)).toEqual(
@@ -158,11 +183,14 @@ describe('ClientOperationObserver', () => {
 
     it('should emit the attempts still waiting in settlement order when the worker goes', () => {
       const { observer, seen } = connect(['facts']);
-      for (const operationId of ['op-1', 'op-2', 'op-3']) {
+      for (const operationId of ['op-1', 'op-2', 'op-3'].map((id) => runtimeOperationIdSchema.parse(id))) {
         observer.settle(observer.begin({ operation: 'render', operationId }), success);
       }
-      observer.receiveFacts('op-1', facts);
-      observer.settle(observer.begin({ operation: 'render', operationId: 'op-4' }), success);
+      observer.receiveFacts(runtimeOperationIdSchema.parse('op-1'), facts);
+      observer.settle(
+        observer.begin({ operation: 'render', operationId: runtimeOperationIdSchema.parse('op-4') }),
+        success,
+      );
       observer.workerGone();
       expect(seen.map(({ operationId, facts: status }) => [operationId, status])).toEqual([
         ['op-1', 'joined'],
@@ -175,10 +203,15 @@ describe('ClientOperationObserver', () => {
     it('should keep the observation fields in one order whatever facts it joins', () => {
       const { observer, seen } = connect(['facts']);
       observer.settle(
-        observer.begin({ operation: 'transcode', operationId: 'op-1', sourceFormat: 'step', entryFormat: 'ts' }),
+        observer.begin({
+          operation: 'transcode',
+          operationId: runtimeOperationIdSchema.parse('op-1'),
+          sourceFormat: 'step',
+          entryFormat: 'ts',
+        }),
         success,
       );
-      observer.receiveFacts('op-1', { ...facts, plugin: 'converter' });
+      observer.receiveFacts(runtimeOperationIdSchema.parse('op-1'), { ...facts, plugin: 'converter' });
       expect(Object.keys(seen[0]!)).toEqual([
         'operationId',
         'operation',
@@ -201,19 +234,23 @@ describe('ClientOperationObserver', () => {
 
     it('should build nothing when nobody listens', () => {
       const observer = new ClientOperationObserver('in-process');
-      expect(observer.begin({ operation: 'evaluate', operationId: 'op-1' })).toBeUndefined();
+      expect(
+        observer.begin({ operation: 'evaluate', operationId: runtimeOperationIdSchema.parse('op-1') }),
+      ).toBeUndefined();
     });
   });
 
   describe('the mode', () => {
     it('should send observe only on a change, for the next attempt', () => {
       const { observer, send } = connect(['facts'], 'off');
-      const before = observer.begin({ operation: 'evaluate', operationId: 'op-1' });
+      const before = observer.begin({ operation: 'evaluate', operationId: runtimeOperationIdSchema.parse('op-1') });
       observer.observe('facts');
       observer.observe('facts');
       expect(send.mock.calls).toEqual([['facts']]);
       expect(before?.observing).toBe(false);
-      expect(observer.begin({ operation: 'evaluate', operationId: 'op-2' })?.observing).toBe(true);
+      expect(
+        observer.begin({ operation: 'evaluate', operationId: runtimeOperationIdSchema.parse('op-2') })?.observing,
+      ).toBe(true);
       observer.observe('off');
       expect(send.mock.calls).toEqual([['facts'], ['off']]);
     });
@@ -222,35 +259,43 @@ describe('ClientOperationObserver', () => {
   describe('late terminal replies', () => {
     it('should report a reply that lands after a timed-out attempt, once, within ten minutes', () => {
       const { observer, late } = connect(['facts']);
-      observer.settle(observer.begin({ operation: 'evaluate', operationId: 'op-1' }), {
+      observer.settle(observer.begin({ operation: 'evaluate', operationId: runtimeOperationIdSchema.parse('op-1') }), {
         type: 'deadline',
         phase: 'evaluate',
       });
       vi.advanceTimersByTime(5000);
-      observer.terminal('op-1');
-      observer.terminal('op-1');
+      observer.terminal(runtimeOperationIdSchema.parse('op-1'));
+      observer.terminal(runtimeOperationIdSchema.parse('op-1'));
       expect(late).toEqual([{ operationId: 'op-1', operation: 'evaluate', settledAs: 'timed-out', after: 5000 }]);
     });
 
     it('should report a reply after a cancel under the id the worker named', () => {
       const { observer, late } = connect(['facts']);
-      observer.settle(observer.begin({ operation: 'render', operationId: 'render:doc:intent-1' }), {
-        type: 'abort-notice',
-        code: 'OPERATION_ABORTED',
-        phase: 'render',
-      });
+      observer.settle(
+        observer.begin({ operation: 'render', operationId: runtimeOperationIdSchema.parse('render:doc:intent-1') }),
+        {
+          type: 'abort-notice',
+          code: 'OPERATION_ABORTED',
+          phase: 'render',
+        },
+      );
       observer.rekey('render:doc:intent-1', 'op-9');
-      observer.terminal('op-9');
+      observer.terminal(runtimeOperationIdSchema.parse('op-9'));
       expect(late).toMatchObject([{ operationId: 'op-9', settledAs: 'cancelled' }]);
     });
 
     it('should drop a reply that lands after ten minutes, and never report a succeeded attempt', () => {
       const { observer, late } = connect(['facts']);
-      observer.settle(observer.begin({ operation: 'evaluate', operationId: 'op-1' }), { type: 'closed' });
-      observer.settle(observer.begin({ operation: 'evaluate', operationId: 'op-2' }), success);
+      observer.settle(observer.begin({ operation: 'evaluate', operationId: runtimeOperationIdSchema.parse('op-1') }), {
+        type: 'closed',
+      });
+      observer.settle(
+        observer.begin({ operation: 'evaluate', operationId: runtimeOperationIdSchema.parse('op-2') }),
+        success,
+      );
       vi.advanceTimersByTime(600_001);
-      observer.terminal('op-1');
-      observer.terminal('op-2');
+      observer.terminal(runtimeOperationIdSchema.parse('op-1'));
+      observer.terminal(runtimeOperationIdSchema.parse('op-2'));
       expect(late).toEqual([]);
     });
   });
@@ -263,7 +308,10 @@ describe('ClientOperationObserver', () => {
         throw new Error('subscriber failed');
       });
       expect(() => {
-        observer.settle(observer.begin({ operation: 'evaluate', operationId: 'op-1' }), success);
+        observer.settle(
+          observer.begin({ operation: 'evaluate', operationId: runtimeOperationIdSchema.parse('op-1') }),
+          success,
+        );
       }).not.toThrow();
       expect(seen).toHaveLength(1);
       quiet.mockRestore();
@@ -285,9 +333,9 @@ describe('operation-begin', () => {
     const begins: unknown[] = [];
     const stop = observer.onBegin((begin) => begins.push(begin));
 
-    const attempt = observer.begin({ operation: 'render', operationId: 'op-1' });
+    const attempt = observer.begin({ operation: 'render', operationId: runtimeOperationIdSchema.parse('op-1') });
     stop();
-    observer.begin({ operation: 'evaluate', operationId: 'op-2' });
+    observer.begin({ operation: 'evaluate', operationId: runtimeOperationIdSchema.parse('op-2') });
 
     expect(begins).toEqual([{ operation: 'render', operationId: 'op-1' }]);
     /* Announcing a beginning builds no attempt: only settle subscribers make one. */
@@ -300,7 +348,9 @@ describe('operation-begin', () => {
       throw new Error('host bug');
     });
 
-    expect(() => observer.begin({ operation: 'initialize', operationId: 'op-1' })).not.toThrow();
+    expect(() =>
+      observer.begin({ operation: 'initialize', operationId: runtimeOperationIdSchema.parse('op-1') }),
+    ).not.toThrow();
   });
 });
 
@@ -309,7 +359,7 @@ describe('outcomeOf', () => {
     const observer = new ClientOperationObserver('utility');
     const seen: RuntimeOperationObservation[] = [];
     observer.onOperation((observed) => seen.push(observed));
-    observer.settle(observer.begin({ operation: 'export', operationId: 'op-1' }), {
+    observer.settle(observer.begin({ operation: 'export', operationId: runtimeOperationIdSchema.parse('op-1') }), {
       type: 'transport-closed',
       close: { cause: 'host-exit', phase: 'session', exitCode: 137, released: true, exceeded: limit },
     });
@@ -334,9 +384,12 @@ describe('outcomeOf', () => {
           issues: [{ code: 'RESOURCE_LIMIT', severity: 'error', message: 'too many triangles', details }],
         },
       }) as const;
-    observer.settle(observer.begin({ operation: 'export', operationId: 'op-1' }), refusal(limit));
     observer.settle(
-      observer.begin({ operation: 'export', operationId: 'op-2' }),
+      observer.begin({ operation: 'export', operationId: runtimeOperationIdSchema.parse('op-1') }),
+      refusal(limit),
+    );
+    observer.settle(
+      observer.begin({ operation: 'export', operationId: runtimeOperationIdSchema.parse('op-2') }),
       refusal({ ...limit, maximum: Number.NaN }),
     );
     expect(seen).toMatchObject([

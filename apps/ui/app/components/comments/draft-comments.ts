@@ -1,5 +1,6 @@
 import { emptyAnnotations, renumberComments } from '@taucad/chat/annotations';
 import type {
+  AnnotationImageId,
   AnnotatedImage,
   AnnotationCamera,
   AnnotationComment,
@@ -32,7 +33,7 @@ export type PinPlacement = Readonly<{
   /** The size the pin's picture will be taken at, in pixels. */
   size: { width: number; height: number };
   /** The id a new picture takes, when the pin cannot share one. */
-  newImageId: string;
+  newImageId: AnnotationImageId;
 }>;
 
 /** The record after a pin was placed. */
@@ -40,7 +41,7 @@ export type PlacedPin = Readonly<{
   annotations: MessageAnnotations;
   number: number;
   /** The pin's picture. */
-  imageId: string;
+  imageId: AnnotationImageId;
   /** Whether that picture is new and still has to be taken. */
   needsPicture: boolean;
   /** The stored picture this pin's picture takes the place of, after a small orbit: the draft drops it. */

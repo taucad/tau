@@ -1,4 +1,4 @@
-import { toolCallIdSchema } from '@taucad/project-core/chat-history-id';
+import { leasedRunIdSchema, toolCallIdSchema } from '@taucad/project-core/chat-history-id';
 import { z } from 'zod';
 
 import { rootedPathSchema } from '#schemas/rooted-path.schema.js';
@@ -240,7 +240,7 @@ export const shellApprovalPayloadSchema = z.object({
   command: z.string(),
   commandDigest: z.string(),
   cwd: z.string(),
-  checkout: z.object({ runId: z.string(), admission: z.string(), fingerprint: z.string() }),
+  checkout: z.object({ runId: leasedRunIdSchema, admission: z.string(), fingerprint: z.string() }),
   access: z.object({
     reason: z.string(),
     read: z.array(z.string()),

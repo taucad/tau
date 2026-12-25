@@ -6,18 +6,22 @@
 import {
   createZodBindings,
   idNameOptionsSchema,
-  idScope,
   isClosedSetSchema,
   isIdName,
   isKindSchemaReference,
+  isNumericSchema,
   isZodRooted,
   ZOD_MODULE,
   observeZodImport,
   referenceName,
   stripTypeWrappers,
+  suggestedKind,
   unwrapSchema,
   zodFunctionName,
 } from '../utils/branded-ids.utils.js';
+import { exemptionKey, exemptionOf, isReportingExemptions } from '../utils/id-exemption.utils.js';
+import { adviceFor } from '../utils/id-kinds.utils.js';
+import { idScope, workspacePath } from '../utils/id-scope.utils.js';
 
 /** Zod functions whose first argument is an object's shape. */
 const OBJECT_FUNCTIONS = new Set(['object', 'strictObject', 'looseObject']);
@@ -68,15 +72,16 @@ export const brandedIdFieldRule = {
         "Require an id field in a Zod object to use its kind's schema (TypeScript policy § 14). A field named like an " +
         'id whose value is a Zod schema built in place, or a shared schema that is not a kind, is reported: in a Zod ' +
         'object or extend call, and in any other object literal (a shape kept in a variable): values built with Zod in a ' +
-        'module that imports it, and values named like a schema anywhere. A re-export of Zod is reported too.',
+        'module that imports it, and values named like a schema anywhere. A numeric field is not an id, and neither is a ' +
+        "name `branded-id-exemptions.js` lists for the file's fields. A re-export of Zod is reported too.",
     },
     messages: {
-      inlineId:
-        "`{{key}}` holds an id: use its kind's schema ({{suggestion}} from the module that owns it) instead of `{{found}}`.",
+      inlineId: '`{{key}}` holds an id, checked by `{{found}}`. {{advice}}',
+      exempt: '`{{key}}` is exempt as {{exemption}}.',
       zodReexport:
         'Import Zod from `zod` where it is used; a re-export hides which names are Zod from the branded-id rules.',
       notAKind:
-        "`{{key}}` holds an id: `{{found}}` is not an id kind's schema. Use the kind's schema ({{suggestion}} from the module that owns it); a kind schema's name ends in `IdSchema`, `IdsSchema` or `DigestSchema`.",
+        "`{{key}}` holds an id, and `{{found}}` is not a kind's schema (one is named `…IdSchema`, `…IdsSchema` or `…DigestSchema`). {{advice}}",
     },
     schema: [idNameOptionsSchema],
   },
@@ -134,13 +139,18 @@ export const brandedIdFieldRule = {
      * @returns {'inlineId' | 'notAKind' | undefined}
      */
     const classify = (value, inShape) => {
-      if (isKindSchemaReference(value, bindings) || isClosedSetSchema(value, bindings)) {
+      if (
+        isKindSchemaReference(value, bindings) ||
+        isClosedSetSchema(value, bindings) ||
+        isNumericSchema(value, bindings)
+      ) {
         return undefined;
       }
-      if (isZodRooted(value, bindings)) {
+      const inner = unwrapSchema(value, bindings);
+      if (isZodRooted(value, bindings) || isZodRooted(inner, bindings)) {
         return 'inlineId';
       }
-      const name = referenceName(unwrapSchema(value, bindings));
+      const name = referenceName(inner);
       if (name === undefined) {
         return undefined;
       }
@@ -218,11 +228,26 @@ export const brandedIdFieldRule = {
           if (finding === undefined) {
             continue;
           }
+          const exemption = exemptionOf({ name: key, filename: context.filename, site: 'field' });
+          if (exemption !== undefined) {
+            if (isReportingExemptions()) {
+              context.report({
+                node: property,
+                messageId: 'exempt',
+                data: { key, exemption: exemptionKey(exemption) },
+              });
+            }
+            continue;
+          }
           const text = sourceCode.getText(stripTypeWrappers(value));
           const found = text.length > MAX_FOUND_LENGTH ? `${text.slice(0, MAX_FOUND_LENGTH - 1)}…` : text;
-          const stem = key.replace(/IDs$/u, 'ID').replace(/Ids$/u, 'Id');
-          const suggestion = /^[a-z][\da-z]*[A-Z]/u.test(key) ? `\`${stem}Schema\`` : 'the one';
-          context.report({ node: property, messageId: finding, data: { key, found, suggestion } });
+          const advice = adviceFor({
+            name: key,
+            kindName: suggestedKind(key),
+            file: workspacePath(context.filename),
+            as: 'schema',
+          });
+          context.report({ node: property, messageId: finding, data: { key, found, advice } });
         }
       },
     };

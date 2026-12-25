@@ -10,8 +10,6 @@
 import type * as ReplicadModule from 'replicad';
 import type { KernelServices } from '@taucad/runtime/kernel';
 import type { OperationTier } from '#live-tier/operation-tier.js';
-import { createTraceSourceTransform } from '#tracer/source-transform.js';
-import { executeTracedModule, traceReplicadBuild, untracedLevels } from '#tracer/trace.js';
 import type { ReplicadTrace } from '#tracer/trace.js';
 
 type ReplicadLibrary = typeof ReplicadModule;
@@ -34,19 +32,6 @@ export type BuildTraceInput = {
   readonly current: () => boolean;
 };
 
-const refused = (
-  parameters: Readonly<Record<string, unknown>>,
-  outcome: ReplicadTrace['outcome'],
-  detail: string,
-): ReplicadTrace => ({
-  outcome,
-  detail,
-  replayTime: 0,
-  escapes: [],
-  instances: 0,
-  ...untracedLevels(parameters, outcome === 'answered' ? 'no-trace' : outcome, detail),
-});
-
 /**
  * Record a build's trace without running it.
  * @param input - The build, its document tier and the project's choice.
@@ -58,6 +43,9 @@ export const recordBuildTrace = (input: BuildTraceInput): BuildTrace => {
   return async (runtime) => {
     pending ??= (async (): Promise<ReplicadTrace> => {
       const { parameters, tier } = input;
+      // Loaded with the first trace: a kernel that never traces does not pay for the tracer, the rewrite or the lift.
+      const [{ executeTracedModule, refused, traceReplicadBuild, untracedLevels }, { createTraceSourceTransform }] =
+        await Promise.all([import('#tracer/trace.js'), import('#tracer/source-transform.js')]);
       if (!input.enabled) {
         return {
           outcome: 'answered',
@@ -105,6 +93,8 @@ export const recordBuildTrace = (input: BuildTraceInput): BuildTrace => {
         module: executed.value.value,
         parameters,
         sites: transform.sites,
+        gaps: transform.gaps,
+        leaks: executed.leaks,
         firstArg: input.firstArg,
       });
       span.end({
@@ -116,6 +106,12 @@ export const recordBuildTrace = (input: BuildTraceInput): BuildTrace => {
       const { delivered: _delivered, ...kept } = trace;
       return kept;
     })();
-    return pending;
+    try {
+      return await pending;
+    } catch (error) {
+      // An aborted request leaves no answer: the next one traces again.
+      pending = undefined;
+      throw error;
+    }
   };
 };

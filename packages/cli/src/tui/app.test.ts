@@ -28,8 +28,11 @@ import {
   chatIdSchema,
   generateCommandId,
   generateRunId,
+  interruptIdSchema,
+  legacyStoredIdSchema,
   messageIdSchema,
   runIdSchema,
+  storedRunIdSchema,
   turnIdSchema,
 } from '@taucad/agent-host/wire';
 import type { ChatId, CommandAnswer, ReadAnswer, RunId } from '@taucad/agent-host/wire';
@@ -320,7 +323,7 @@ const raiseInterrupt = async (input: {
       payload: {
         chatId: input.chatId,
         runId: input.runId,
-        interruptId: input.interruptId,
+        interruptId: interruptIdSchema.parse(input.interruptId),
         kind: 'approval',
         prompt: 'May I write the plate?',
         payload: { options: offeredOptions },
@@ -400,7 +403,7 @@ const mount = (
     terminal,
     finished: runTui({
       host: origin.href,
-      chatId,
+      chat: chatId,
       from: 0,
       stdin: terminal.stdin,
       stdout: terminal.stdout,
@@ -528,7 +531,7 @@ describe('tau tui', () => {
       const model = process.env['TAU_ACP_LIVE_CODEX_MODEL'] ?? 'gpt-5.6-sol';
       const finished = runTui({
         host: liveOrigin.href,
-        chatId: chatIdSchema.parse('chat-live-tui'),
+        chat: chatIdSchema.parse('chat-live-tui'),
         from: 0,
         stdin: terminal.stdin,
         stdout: terminal.stdout,
@@ -702,7 +705,7 @@ describe('tau tui', () => {
       const terminal = createTerminal();
       const finished = runTui({
         host: 'http://127.0.0.1:1',
-        chatId: chatIdSchema.parse('chat-tui-settling-cancel'),
+        chat: chatIdSchema.parse('chat-tui-settling-cancel'),
         from: 0,
         stdin: terminal.stdin,
         stdout: terminal.stdout,
@@ -782,7 +785,7 @@ describe('tau tui', () => {
       const terminal = createTerminal();
       const finished = runTui({
         host: 'http://127.0.0.1:1',
-        chatId: chatIdSchema.parse('chat-tui-cancel-unanswered'),
+        chat: chatIdSchema.parse('chat-tui-cancel-unanswered'),
         from: 0,
         stdin: terminal.stdin,
         stdout: terminal.stdout,
@@ -864,7 +867,7 @@ describe('tau tui', () => {
         type: 'turn.finalized',
         turnId: turnIdSchema.parse('old-user'),
         chatId,
-        projectId: 'project-1',
+        projectId: legacyStoredIdSchema.parse('project-1'),
         changedPaths: [],
         trigger: 'turn',
         runIds: [oldRunId],
@@ -914,7 +917,7 @@ describe('tau tui', () => {
       const terminal = createTerminal();
       const finished = runTui({
         host: 'http://127.0.0.1:1',
-        chatId,
+        chat: chatId,
         from: 0,
         stdin: terminal.stdin,
         stdout: terminal.stdout,
@@ -988,7 +991,7 @@ describe('tau tui', () => {
         sequence: 7,
         runId: retryRun,
         type: 'interrupt.recorded',
-        interruptId: 'retry-interrupt',
+        interruptId: interruptIdSchema.parse('retry-interrupt'),
         phase: 'requested',
         reason: 'May I write the retried plate?',
         payload: { context: { options: [{ optionId: 'allow-once', name: 'Allow once', kind: 'allow_once' }] } },
@@ -1024,7 +1027,7 @@ describe('tau tui', () => {
       const terminal = createTerminal();
       const finished = runTui({
         host: 'http://127.0.0.1:1',
-        chatId,
+        chat: chatId,
         from: 0,
         stdin: terminal.stdin,
         stdout: terminal.stdout,
@@ -1041,7 +1044,7 @@ describe('tau tui', () => {
           payload: {
             chatId,
             runId: retryRun,
-            interruptId: 'retry-interrupt',
+            interruptId: interruptIdSchema.parse('retry-interrupt'),
             outcome: 'approved',
             optionId: 'allow-once',
           },
@@ -1065,7 +1068,7 @@ describe('tau tui', () => {
       {
         ...base,
         sequence: 0,
-        runId: 'external-run',
+        runId: storedRunIdSchema.parse('external-run'),
         type: 'message.appended',
         message: {
           id: messageIdSchema.parse('external-user'),
@@ -1074,8 +1077,20 @@ describe('tau tui', () => {
           metadata: { tauInternal: { kind: 'external-agent', agentId: 'codex' } },
         },
       },
-      { ...base, sequence: 1, runId: 'external-run', type: 'run.lifecycle', state: 'admitted' },
-      { ...base, sequence: 2, runId: 'external-run', type: 'run.lifecycle', state: 'completed' },
+      {
+        ...base,
+        sequence: 1,
+        runId: storedRunIdSchema.parse('external-run'),
+        type: 'run.lifecycle',
+        state: 'admitted',
+      },
+      {
+        ...base,
+        sequence: 2,
+        runId: storedRunIdSchema.parse('external-run'),
+        type: 'run.lifecycle',
+        state: 'completed',
+      },
     ] satisfies AgentLogEvent[];
     let startedRunId: string | undefined;
     client.execute.mockImplementation(async (command) => {
@@ -1132,7 +1147,7 @@ describe('tau tui', () => {
       const terminal = createTerminal();
       const finished = runTui({
         host: 'http://127.0.0.1:1',
-        chatId,
+        chat: chatId,
         from: 0,
         stdin: terminal.stdin,
         stdout: terminal.stdout,
@@ -1165,7 +1180,7 @@ describe('tau tui', () => {
       version: 1,
       leaderEpoch: 'epoch-before-restart',
       recordedAt: new Date(0).toISOString(),
-      runId: 'run-tui-acp-recovery',
+      runId: storedRunIdSchema.parse('run-tui-acp-recovery'),
     };
     // The same interrupted durable tail used by the host's recovery gate.
     await writeFile(
@@ -1300,7 +1315,7 @@ describe('TUI authoritative read health', () => {
       const terminal = createTerminal();
       const finished = runTui({
         host: 'http://127.0.0.1:1',
-        chatId,
+        chat: chatId,
         from: 0,
         stdin: terminal.stdin,
         stdout: terminal.stdout,

@@ -181,7 +181,6 @@ describe('revision verbs', () => {
     const entries: readonly RevisionLogEntry[] = [
       {
         id: revisionId('2'.repeat(40)),
-        changeId: 'change-2',
         parents: [revisionId('1'.repeat(40))],
         treeId: treeIdSchema.parse('b'.repeat(40)),
         summary: { generated: 'Saved' },
@@ -190,7 +189,6 @@ describe('revision verbs', () => {
       },
       {
         id: revisionId('1'.repeat(40)),
-        changeId: 'change-1',
         parents: [],
         treeId: treeIdSchema.parse('c'.repeat(40)),
         summary: { generated: 'Initial commit' },
@@ -443,7 +441,6 @@ describe('setup entries on a long page', () => {
       const index = length - offset;
       return {
         id: idOf(index),
-        changeId: `change-${String(index)}`,
         parents: index === 1 ? [] : [idOf(index - 1)],
         treeId: treeIdSchema.parse('a'.repeat(40)),
         summary: { generated: 'Saved changes (idle)' },
@@ -473,7 +470,6 @@ describe('setup entries on a long page', () => {
     const entries: RevisionLogEntry[] = [
       {
         id: idOf(3),
-        changeId: 'change-3',
         parents: [idOf(2)],
         treeId: treeIdSchema.parse('a'.repeat(40)),
         summary: { generated: 'Saved changes (idle)' },
@@ -482,7 +478,6 @@ describe('setup entries on a long page', () => {
       },
       {
         id: idOf(2),
-        changeId: 'change-2',
         parents: [idOf(1)],
         treeId: treeIdSchema.parse('b'.repeat(40)),
         summary: { generated: 'Start' },
@@ -491,7 +486,6 @@ describe('setup entries on a long page', () => {
       },
       {
         id: idOf(1),
-        changeId: 'change-1',
         parents: [],
         treeId: treeIdSchema.parse('c'.repeat(40)),
         summary: { generated: 'Initial commit' },

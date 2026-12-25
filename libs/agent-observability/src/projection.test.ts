@@ -1,10 +1,11 @@
+import { modelRouteIdSchema } from '@taucad/project-core/model-route-id';
 import { describe, expect, it, vi } from 'vitest';
 import { evidenceSchema } from '#contract.js';
 import type { Evidence } from '#contract.js';
 import { compareEvidence, contractId, evidenceKeys, sha256Hex, verifyEvidenceDigest } from '#identity.js';
 import type { ProjectedRun, ProjectionContext } from '#projection.js';
 import { projectRun } from '#projection.js';
-import { chatIdSchema } from '@taucad/agent-host/wire';
+import { chatIdSchema, storedRunIdSchema } from '@taucad/agent-host/wire';
 
 const at = Date.parse('2026-10-29T00:00:00.000Z');
 const row = (sequence: number, leaderEpoch = 'epoch-a') => ({
@@ -15,7 +16,7 @@ const row = (sequence: number, leaderEpoch = 'epoch-a') => ({
 
 const run = (change: Partial<ProjectedRun> = {}): ProjectedRun => ({
   chatId: chatIdSchema.parse('chat-a:1'),
-  runId: 'run-1',
+  runId: storedRunIdSchema.parse('run-1'),
   termination: 'completed',
   tools: [
     {
@@ -492,9 +493,9 @@ describe('projectRun with the content grant (LW6)', () => {
       filesChanged: 1,
       priorTurns: 2,
       invocations: [
-        { purpose: 'generation', modelId: 'anthropic/model-a' },
-        { purpose: 'compaction', modelId: 'anthropic/model-a' },
-        { purpose: 'generation', modelId: 'anthropic/model-b' },
+        { purpose: 'generation', modelId: modelRouteIdSchema.parse('anthropic/model-a') },
+        { purpose: 'compaction', modelId: modelRouteIdSchema.parse('anthropic/model-a') },
+        { purpose: 'generation', modelId: modelRouteIdSchema.parse('anthropic/model-b') },
       ],
       content: {
         prompt: [{ type: 'text', text: 'Make a 10 mm cube' }],

@@ -14,6 +14,8 @@ Lift rules that turn a traced build and its kernel face table into a word progra
 ## Entrypoints
 
 - `src/index.ts`
+- `src/rules/index.ts` (`/rules`: the rule families, passed to `lift` as `interpreter`; the root imports only their types)
+- `src/check/index.ts` (`/check`)
 - `package.json`
 - `project.json`
 
@@ -57,3 +59,9 @@ Record durable project-specific facts here after verifying them in current sourc
   build and extractor version, and keep each file small. `six-axis-arm` keeps three same-structure samples with only
   their `surfaces` and `curves` deltas (the vertex test's inputs); the loader keeps the base's words for a section a
   sample leaves out.
+- `src/fixtures/check` holds small real-kernel builds for the host check (an asymmetric L-bracket and two posed parts):
+  a `TPA0` artifact and fresh `TFT1` tables at other values, listed in `manifest.json`. `src/drag.test.ts` runs the same
+  comparison over a larger set outside this repository with `TAU_LIFT_BUILDS=<dir>`, and prints step and check times
+  with `TAU_LIFT_TIMES=1`.
+- The record-by-record comparison is `compareOutputs` in `@taucad/brep-table-core`, which owns the record layout; this
+  package owns the tolerances, the plan, the causes and the mask.

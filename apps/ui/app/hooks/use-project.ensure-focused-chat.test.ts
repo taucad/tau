@@ -9,6 +9,8 @@ import { ensureFocusedChatForProject, isKnownChatId, mayCreateChat } from '#runt
 import { projectIdSchema, workingCopyIdSchema } from '@taucad/project-core/project-id';
 import { generatePrefixedId } from '@taucad/utils/id';
 import { idPrefix } from '@taucad/types/constants';
+import { chatNameSchema } from '@taucad/project-core/stored-chat-id';
+import { storedProjectIdSchema } from '@taucad/project-core/stored-project-id';
 
 /* The project route's working copy, with a minted key distinct from its project id (project identity W3). */
 const copy = {
@@ -17,7 +19,7 @@ const copy = {
 };
 
 const makeChat = (overrides: Partial<Chat> & { id: string }): CreatedChat => ({
-  resourceId: 'project_test',
+  resourceId: storedProjectIdSchema.parse('project_test'),
   name: 'New chat',
   messages: [],
   createdAt: 1000,
@@ -80,8 +82,8 @@ describe('ensureFocusedChatForProject', () => {
     const getChatRecordsForResource = vi.fn<ChatStorage['getChatRecordsForResource']>().mockResolvedValue([]);
     const createNavigationRepairChat = vi.fn<ChatStorage['createNavigationRepairChat']>().mockResolvedValue(
       makeChat({
-        id: 'chat_created',
-        resourceId: 'project_test',
+        id: chatNameSchema.parse('chat_created'),
+        resourceId: storedProjectIdSchema.parse('project_test'),
       }),
     );
     const onCreatedChat = vi.fn();
@@ -113,7 +115,7 @@ describe('ensureFocusedChatForProject', () => {
       persistedChatId: undefined,
       worker: {
         getChatRecordsForResource: async () => [],
-        createNavigationRepairChat: async () => makeChat({ id: 'chat_repaired' }),
+        createNavigationRepairChat: async () => makeChat({ id: chatNameSchema.parse('chat_repaired') }),
       },
       onCreatedChat,
     });
@@ -121,8 +123,8 @@ describe('ensureFocusedChatForProject', () => {
   });
 
   it('prefers a valid requested chat over the persisted selection', async () => {
-    const requested = makeChat({ id: 'chat_requested' });
-    const persisted = makeChat({ id: 'chat_persisted' });
+    const requested = makeChat({ id: chatNameSchema.parse('chat_requested') });
+    const persisted = makeChat({ id: chatNameSchema.parse('chat_persisted') });
     const getChatRecordsForResource = vi
       .fn<ChatStorage['getChatRecordsForResource']>()
       .mockResolvedValue([persisted, requested]);
@@ -143,7 +145,7 @@ describe('ensureFocusedChatForProject', () => {
   });
 
   it.each(['chat_foreign', 'chat_deleted'])('falls back from invalid requested %s to persisted chat', async (id) => {
-    const persisted = makeChat({ id: 'chat_persisted' });
+    const persisted = makeChat({ id: chatNameSchema.parse('chat_persisted') });
 
     const result = await ensureFocusedChatForProject({
       copy,
@@ -160,10 +162,10 @@ describe('ensureFocusedChatForProject', () => {
 
   it('uses deterministic recency ordering when neither requested nor persisted chat is valid', async () => {
     const chats = [
-      makeChat({ id: 'chat_z', createdAt: 2000, updatedAt: 9000, recencyAt: 3000 }),
-      makeChat({ id: 'chat_b', createdAt: 2500, updatedAt: 3000, recencyAt: 3000 }),
-      makeChat({ id: 'chat_a', createdAt: 2500, updatedAt: 3000, recencyAt: 3000 }),
-      makeChat({ id: 'chat_newer_activity', createdAt: 1000, updatedAt: 1000, recencyAt: 4000 }),
+      makeChat({ id: chatNameSchema.parse('chat_z'), createdAt: 2000, updatedAt: 9000, recencyAt: 3000 }),
+      makeChat({ id: chatNameSchema.parse('chat_b'), createdAt: 2500, updatedAt: 3000, recencyAt: 3000 }),
+      makeChat({ id: chatNameSchema.parse('chat_a'), createdAt: 2500, updatedAt: 3000, recencyAt: 3000 }),
+      makeChat({ id: chatNameSchema.parse('chat_newer_activity'), createdAt: 1000, updatedAt: 1000, recencyAt: 4000 }),
     ];
 
     const newestActivity = await ensureFocusedChatForProject({
@@ -195,8 +197,8 @@ describe('ensureFocusedChatForProject', () => {
    * focused. A refused URL or persisted selection never reaches here: each reads as no selection where it is parsed. */
   describe('a chat stored under a refused id', () => {
     const legacy = (id: string, recencyAt: number): ChatRecord => ({
-      id,
-      resourceId: 'project_test',
+      id: chatNameSchema.parse(id),
+      resourceId: storedProjectIdSchema.parse('project_test'),
       name: id,
       createdAt: recencyAt,
       updatedAt: recencyAt,
@@ -211,8 +213,8 @@ describe('ensureFocusedChatForProject', () => {
         persistedChatId: undefined,
         worker: {
           getChatRecordsForResource: async () => [
-            legacy('chat/legacy', 9000),
-            makeChat({ id: 'chat_older', recencyAt: 1000 }),
+            legacy('chat+legacy', 9000),
+            makeChat({ id: chatNameSchema.parse('chat_older'), recencyAt: 1000 }),
           ],
           createNavigationRepairChat,
         },
@@ -224,13 +226,13 @@ describe('ensureFocusedChatForProject', () => {
     it('makes a new chat when every listed chat is stored under a refused id, and keeps them listed', async () => {
       const createNavigationRepairChat = vi
         .fn<ChatStorage['createNavigationRepairChat']>()
-        .mockResolvedValue(makeChat({ id: 'chat_repaired' }));
+        .mockResolvedValue(makeChat({ id: chatNameSchema.parse('chat_repaired') }));
       const result = await ensureFocusedChatForProject({
         copy,
         requestedChatId: undefined,
         persistedChatId: undefined,
         worker: {
-          getChatRecordsForResource: async () => [legacy('chat/legacy', 9000), legacy('chat legacy', 8000)],
+          getChatRecordsForResource: async () => [legacy('chat+legacy', 9000), legacy('chat legacy', 8000)],
           createNavigationRepairChat,
         },
       });
@@ -244,7 +246,7 @@ describe('ensureFocusedChatForProject', () => {
         copy,
         requestedChatId: undefined,
         persistedChatId: undefined,
-        worker: { getChatRecordsForResource: async () => [legacy('chat/legacy', 9000)], createNavigationRepairChat },
+        worker: { getChatRecordsForResource: async () => [legacy('chat+legacy', 9000)], createNavigationRepairChat },
         canCreateChat: () => false,
       });
       expect(result).toEqual({ type: 'focusedChatDeferred' });
@@ -256,7 +258,7 @@ describe('ensureFocusedChatForProject', () => {
 /* Focusing a chat the client already holds must skip the ensure round trip —
  * that round trip is what flashed the chat pane skeleton on every switch. */
 describe('isKnownChatId', () => {
-  const knownChat = makeChat({ id: 'chat_listed' });
+  const knownChat = makeChat({ id: chatNameSchema.parse('chat_listed') });
 
   const clientWithChats = (chats: Chat[]): QueryClient => {
     const queryClient = new QueryClient();

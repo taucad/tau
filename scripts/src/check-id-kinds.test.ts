@@ -3,7 +3,15 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { checkIdKinds, findProblems, isScanned, kindsOf, prefixTablePath, readPrefixTable } from '#check-id-kinds.js';
+import {
+  checkIdKinds,
+  findProblems,
+  isScanned,
+  kindModuleProblems,
+  kindsOf,
+  prefixTablePath,
+  readPrefixTable,
+} from '#check-id-kinds.js';
 
 const table = `
 export const idPrefix = {
@@ -180,6 +188,159 @@ export const legacyChatIdSchema: IdSchema<ChatId> = idSchema(prefixedIdFormat({ 
   });
 });
 
+describe('findProblems, one mint per kind', () => {
+  const prefixes = readPrefixTable(table);
+  const owner = kindsOf(
+    'packages/core/project/src/project-id.ts',
+    `${projectOwner}
+export const generateProjectId = (): ProjectId => projectIdSchema.parse(generatePrefixedId(idPrefix.project));`,
+  );
+
+  it('should pass the mint its owner declares, by entry, literal or const, in any form of function', () => {
+    const chats = kindsOf(
+      'chat-id.ts',
+      `const chatPrefix = 'chat';
+const untouched = 1;
+export type ChatId = Id<'ChatId'>;
+export function generateChatId(): ChatId { return chatIdSchema.parse(generatePrefixedId(chatPrefix)); }`,
+    );
+    expect(chats.mints).toEqual([
+      { prefix: { literal: 'chat' }, returns: 'ChatId', mint: 'generateChatId', file: 'chat-id.ts', line: 4 },
+    ]);
+    expect(findProblems(prefixes, [owner, chats])).toEqual([]);
+  });
+
+  it('should refuse a mint elsewhere and name the one to call, however it is written', () => {
+    const elsewhere = kindsOf(
+      'apps/ui/app/import.ts',
+      `const id = generatePrefixedId('proj');
+export const make = (): string => generatePrefixedId(idPrefix.project);
+items.map(() => generatePrefixedId(idPrefix.project));`,
+    );
+    expect(findProblems(prefixes, [owner, elsewhere])).toEqual(
+      [1, 2, 3].map(
+        (line) =>
+          `apps/ui/app/import.ts:${String(line)} mints a \`proj_\` id itself; call \`generateProjectId\` (packages/core/project/src/project-id.ts)`,
+      ),
+    );
+  });
+
+  it('should refuse a mint of a kind that has none, and a kind minted twice', () => {
+    const keys = kindsOf(
+      'keys.ts',
+      `const key = generatePrefixedId(idPrefix.workingCopy);
+export const again = (): ProjectId => projectIdSchema.parse(generatePrefixedId(idPrefix.project));`,
+    );
+    expect(findProblems(prefixes, [owner, keys])).toEqual([
+      'keys.ts:1 mints a `wc_` id, and `WorkingCopyId` has no mint; declare one that returns `WorkingCopyId` in its kind module',
+      'kind `ProjectId` is minted in 2 places: packages/core/project/src/project-id.ts:14, keys.ts:2',
+    ]);
+  });
+
+  it("should refuse a mint with another kind's prefix, whether that kind has a format or only a mint", () => {
+    const chats = kindsOf(
+      'chat-id.ts',
+      `export type ChatId = Id<'ChatId'>;
+export const generateChatId = (): ChatId => chatIdSchema.parse(generatePrefixedId(idPrefix.project));`,
+    );
+    expect(findProblems(prefixes, [owner, chats])).toEqual([
+      'chat-id.ts:2 mints a `proj_` id itself; call `generateProjectId` (packages/core/project/src/project-id.ts)',
+    ]);
+    const logs = kindsOf(
+      'logs.ts',
+      `export type LogId = Id<'LogId'>;
+export type EntryId = Id<'EntryId'>;
+export const generateLogId = (): LogId => logIdSchema.parse(generatePrefixedId('log'));
+export const generateEntryId = (): EntryId => entryIdSchema.parse(generatePrefixedId('log'));`,
+    );
+    expect(findProblems(prefixes, [logs])).toEqual([
+      'logs.ts:4 mints a `log_` id itself; call `generateLogId` (logs.ts)',
+    ]);
+  });
+
+  it("should not count a token of no kind made inside a mint's own function", () => {
+    const select = kindsOf(
+      'select.ts',
+      `const selectProject = (): ProjectId => {
+  recordTrace(generatePrefixedId('trace'));
+  return generateProjectId();
+};`,
+    );
+    expect(findProblems(prefixes, [owner, select])).toEqual([]);
+  });
+
+  it('should read the prefix of a narrowed format', () => {
+    const chats = kindsOf(
+      'chat-id.ts',
+      "export const chatIdSchema: IdSchema<ChatId> = idSchema(prefixedIdFormat({ prefix: 'chat', noun: 'c' }).refine(isShort).describe('A chat'));",
+    );
+    expect(findProblems(prefixes, [chats, kindsOf('b.ts', "generatePrefixedId('chat');")])).toEqual([
+      'b.ts:1 mints a `chat_` id, and `ChatId` has no mint; declare one that returns `ChatId` in its kind module',
+    ]);
+  });
+
+  it("should name the kind when its owner's mint has no name", () => {
+    const chats = kindsOf(
+      'chat-id.ts',
+      `export type ChatId = Id<'ChatId'>;
+export const mints = { chat: (): ChatId => chatIdSchema.parse(generatePrefixedId('chat')) };`,
+    );
+    const stray = kindsOf('b.ts', "generatePrefixedId('chat');");
+    expect(findProblems(prefixes, [chats, stray])).toEqual([
+      'b.ts:1 mints a `chat_` id itself; call `ChatId` (chat-id.ts)',
+    ]);
+  });
+
+  it('should ignore a prefix no kind claims, and refuse one it cannot read', () => {
+    const others = kindsOf(
+      'a.ts',
+      `const log = generatePrefixedId('log');
+const id = generatePrefixedId(prefix);
+const { nested } = { nested: generatePrefixedId(other.log) };
+const none = generatePrefixedId();`,
+    );
+    expect(findProblems(prefixes, [others])).toEqual(
+      [2, 3, 4].map(
+        (line) =>
+          `a.ts:${String(line)} mints with a prefix this check cannot read; name it as \`idPrefix.<entry>\` or a literal`,
+      ),
+    );
+    const auth = kindsOf(
+      'apps/libs/api-auth/src/config/better-auth.config.ts',
+      'const generateId = ({ model }) => generatePrefixedId(prefixes[model]);',
+    );
+    expect(findProblems(prefixes, [auth])).toEqual([]);
+  });
+});
+
+describe('kindModuleProblems', () => {
+  const declaring = (file: string) => kindsOf(file, "export type PlanId = Id<'PlanId'>;");
+
+  it.each([
+    'a/plan-id.ts',
+    'a/plan-ids.ts',
+    'a/ids.ts',
+    'a/digest-kinds.ts',
+    'a/plan-digests.ts',
+    'a/plan-id-schema.ts',
+  ])('should accept a kind in %s', (file) => {
+    expect(kindModuleProblems([declaring(file)], [])).toEqual([]);
+  });
+
+  it('should refuse a kind among other code, unless listed from before the rule', () => {
+    expect(kindModuleProblems([declaring('a/plan.ts')], [])).toEqual([
+      'a/plan.ts declares an id kind; move it to a kind module of its own (`<name>-id.ts`, `<name>-ids.ts`) that holds only kinds, their schemas and mints',
+    ]);
+    expect(kindModuleProblems([declaring('a/plan.ts')], ['a/plan.ts'])).toEqual([]);
+  });
+
+  it('should refuse a listed file that declares none any more, so the list only shrinks', () => {
+    expect(kindModuleProblems([declaring('a/plan-id.ts')], ['a/plan.ts'])).toEqual([
+      'a/plan.ts declares no kind any more; delete it from `kindModuleStrays`',
+    ]);
+  });
+});
+
 describe('isScanned', () => {
   it.each([
     ['packages/core/project/src/project-id.ts', true],
@@ -189,6 +350,7 @@ describe('isScanned', () => {
     ['packages/core/project/src/project-id.test.ts', false],
     ['libs/ids/src/id-schema.test-d.ts', false],
     ['packages/runtime/src/testing/fixtures.ts', false],
+    ['packages/runtime/src/fixtures/run-id.ts', false],
     ['apps/ui-e2e/src/support/ids.ts', false],
     ['packages/runtime/src/generated/x.ts', false],
     ['packages/runtime/src/types/x.d.ts', false],
@@ -224,7 +386,7 @@ describe('checkIdKinds', () => {
       'apps/ui/app/plain.ts': 'export const x = 1;',
       'apps/ui/app/dup.test.ts': "export type ProjectId = Id<'ProjectId'>;",
     });
-    expect(checkIdKinds(root)).toEqual({ problems: [], brands: 3, prefixedKinds: 3 });
+    expect(checkIdKinds(root, [])).toMatchObject({ problems: [], brands: 3, prefixedKinds: 3 });
   });
 
   it('should skip a tracked file the working tree deleted', () => {
@@ -235,7 +397,7 @@ describe('checkIdKinds', () => {
     });
     execFileSync('git', ['add', '.'], { cwd: root });
     rmSync(join(root, 'apps/ui/app/gone.ts'));
-    expect(checkIdKinds(root).problems).toEqual([]);
+    expect(checkIdKinds(root, []).problems).toEqual([]);
   });
 
   it('should report a brand declared in two owners', () => {
@@ -244,7 +406,7 @@ describe('checkIdKinds', () => {
       'packages/core/project/src/project-id.ts': projectOwner,
       'apps/ui/app/ids.ts': "export type ChatId = Id<'ProjectId'>;",
     });
-    expect(checkIdKinds(root).problems).toEqual([
+    expect(checkIdKinds(root, []).problems).toEqual([
       'brand `ProjectId` is declared 2 times: apps/ui/app/ids.ts:1, packages/core/project/src/project-id.ts:5',
     ]);
   });

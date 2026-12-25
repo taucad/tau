@@ -13,7 +13,7 @@ Branded id kinds: the `Id` and `IdSchema` types, `idSchema`, the id formats, the
 
 ## Entrypoints
 
-- `src/index.ts` (`@taucad/ids`): `id-schema.ts`, `id-formats.ts`, `id-prefix.ts`, `id-mint.ts`
+- `src/index.ts` (`@taucad/ids`): `id-schema.ts`, `id-formats.ts`, `id-prefix.ts`, `id-mint.ts`, `random-uuid.ts`, `stored-read.ts`
 - `src/testing.ts` (`@taucad/ids/testing`)
 - `package.json`
 - `project.json`

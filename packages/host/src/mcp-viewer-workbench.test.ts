@@ -5,10 +5,12 @@ import { basename, join } from 'node:path';
 
 import type { TauViewerViewSettings, TauViewerViewState } from '@taucad/mcp/viewer-protocol';
 import { viewFieldValuesOf, viewRecordV1Defaults, workbenchPaths, workbenchRecords } from '@taucad/workbench';
+import { measurementIdSchema } from '@taucad/project-core/measurement-id';
 import type { WorkbenchView } from '@taucad/workbench';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createMcpViewerWorkbench } from '#mcp-viewer-workbench.js';
+import { viewerModelIdSchema } from '@taucad/mcp';
 
 /** Runs before the keeper stages a replacement for a record, so a test can play another writer in between. */
 const beforeStaging = vi.hoisted(() => ({ hook: undefined as ((record: string) => Promise<void>) | undefined }));
@@ -28,7 +30,12 @@ vi.mock('node:fs/promises', async (importOriginal) => {
 });
 
 const viewOf = (overrides: Partial<TauViewerViewState> = {}): TauViewerViewState => ({
-  model: { id: 'm1', title: 'plate', path: '.tau/artifacts/plate.glb', sourceFile: 'plate.ts' },
+  model: {
+    id: viewerModelIdSchema.parse('m1'),
+    title: 'plate',
+    path: '.tau/artifacts/plate.glb',
+    sourceFile: 'plate.ts',
+  },
   selected: [],
   hidden: [],
   isolated: [],
@@ -47,7 +54,15 @@ const settingsOf = (overrides: Partial<TauViewerViewSettings> = {}): TauViewerVi
   display: { surfaces: true, lines: true, gizmo: true, grid: false, axes: true, matcap: false },
   grid: { unit: 'cm' },
   section: { active: true, cuts: [{ kind: 'plane', plane: 'xy', offset: 0.01, isFlipped: false }] },
-  measurements: [{ id: 'm-1', frameId: 'tau:root', startPoint: [0, 0, 0], endPoint: [0.1, 0, 0], distance: 0.1 }],
+  measurements: [
+    {
+      id: measurementIdSchema.parse('m-1'),
+      frameId: 'tau:root',
+      startPoint: [0, 0, 0],
+      endPoint: [0.1, 0, 0],
+      distance: 0.1,
+    },
+  ],
   ...overrides,
 });
 

@@ -32,9 +32,9 @@ import type {
   ProjectManifestReplacementResult,
 } from '@taucad/project-core/identity';
 import { createAsyncLogic, toPromise } from 'xstate';
-import { generatePrefixedId } from '@taucad/utils/id';
 
 import { defaultConfigDirectory } from '#credential-store.js';
+import { generateProjectId } from '@taucad/project-core/project-id';
 import type { ProjectId } from '@taucad/project-core/project-id';
 
 const identityLimit = 1024;
@@ -267,7 +267,7 @@ const remoteProjectId = async (root: string): Promise<string | undefined> => {
 /** Inputs for explicit native admission; bootstrap permits an intentionally empty served directory. */
 export type NodeProjectIdentityInput = Readonly<{
   workspaceRoot: string;
-  projectId?: string;
+  projectId?: ProjectId;
   bootstrap?: boolean;
   filesystem?: Pick<NodeFsProviderClient, 'writeFileChecked'>;
 }>;
@@ -331,7 +331,7 @@ export const resolveNodeProjectIdentity = async (input: NodeProjectIdentityInput
       readIdentity: createAsyncLogic<ProjectIdentityRecord | undefined, ProjectIdentityLocation>({
         run: async () => record,
       }),
-      mintIdentity: createAsyncLogic<string, ProjectIdentityLocation>({ run: async () => generatePrefixedId('proj') }),
+      mintIdentity: createAsyncLogic<string, ProjectIdentityLocation>({ run: async () => generateProjectId() }),
       initializeIdentity: createAsyncLogic<ProjectIdentityRecord, InitializeProjectIdentityInput>({
         run: async ({ input: request, signal }) => {
           signal.throwIfAborted();

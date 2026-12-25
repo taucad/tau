@@ -20,8 +20,10 @@ import type {
   CommandAnswer,
   ExternalAgentLogin,
   HostCommand,
+  InterruptId,
   RetryClass,
   RunId,
+  StoredRunId,
 } from '@taucad/agent-host/wire';
 import type { z } from 'zod';
 
@@ -440,7 +442,9 @@ export const replayChat = async (input: {
 export const pendingInterrupts = async (input: {
   readonly client: AgentChannelClient;
   readonly chatId: ChatId;
-}): Promise<ReadonlyArray<{ readonly interruptId: string; readonly runId: string; readonly reason: string }>> => {
+}): Promise<
+  ReadonlyArray<{ readonly interruptId: InterruptId; readonly runId: StoredRunId; readonly reason: string }>
+> => {
   const rows = new Map<string, AgentLogEvent>();
   const { ledger } = await replayChat({
     ...input,
@@ -451,10 +455,12 @@ export const pendingInterrupts = async (input: {
     },
   });
   // The ledger keeps each run's unresolved requests by row; the rows carry their reasons.
-  return Object.entries(ledger.runs).flatMap(([runId, entry]) =>
-    Object.entries(entry.pendingInterrupts).flatMap(([interruptId, key]) => {
+  return Object.values(ledger.runs).flatMap((entry) =>
+    Object.values(entry.pendingInterrupts).flatMap((key) => {
       const row = rows.get(`${key.leaderEpoch}\u0000${String(key.sequence)}`);
-      return row?.type === 'interrupt.recorded' ? [{ interruptId, runId, reason: row.reason }] : [];
+      return row?.type === 'interrupt.recorded'
+        ? [{ interruptId: row.interruptId, runId: row.runId, reason: row.reason }]
+        : [];
     }),
   );
 };

@@ -9,7 +9,7 @@
 import { createHash } from 'node:crypto';
 
 import { defineConfiguration } from '@taucad/runtime/schema';
-import { defineMachine } from '@taucad/runtime/machine';
+import { defineMachine, machineCandidateIdSchema, machinePhysicalIdSchema } from '@taucad/runtime/machine';
 import type { MachineNetworkStream } from '@taucad/runtime/machine';
 import { z } from 'zod';
 
@@ -1194,7 +1194,7 @@ const defineSimulator = (input: Readonly<{ simulator?: CarveraSimulator; pollInt
       yield {
         type: 'found',
         candidate: {
-          id: 'carvera-simulator',
+          id: machineCandidateIdSchema.parse('carvera-simulator'),
           name: 'Simulated Carvera',
           endpoint: { transport: 'network', address: 'simulator.invalid', interface: 'simulator' },
           claimedIdentity: { model: 'Carvera' },
@@ -1206,7 +1206,7 @@ const defineSimulator = (input: Readonly<{ simulator?: CarveraSimulator; pollInt
     async connect(connection, runtime) {
       const simulator = input.simulator ?? createCarveraSimulator({ speed: connection.configuration.speed });
       const session = await connectCarveraSession({
-        id: connection.candidate.id,
+        id: machinePhysicalIdSchema.parse(connection.candidate.id),
         name: connection.candidate.name,
         manifest: carveraManifest(carveraSimulationProfile),
         clock: runtime.clock,

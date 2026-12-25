@@ -51,6 +51,8 @@ import type {
 import { projectIdSchema, projectManifestSchema, projectManifestSchemaUrl, workspaceIdSchema } from '@taucad/types';
 import { workingCopyKeysSchema } from '@taucad/project-core/project-id';
 import { filesystemBackends } from '@taucad/types/constants';
+import { machineProfileIdSchema } from '@taucad/types/machine-profile-id';
+import { machineSettingsEditIdSchema } from '@taucad/types/machine-settings-edit-id';
 import type { BridgeLongCall, BridgeProgress, BridgeProtocolSchemas } from '@taucad/rpc/bridge';
 import type { WireValidator } from '@taucad/rpc';
 import { assertRootedPath } from '@taucad/utils/path';
@@ -1577,7 +1579,7 @@ const changesetReceiptSchema: z.ZodType<ChangesetReceipt> = z.looseObject({
   state: z.enum(['applied', 'partially-applied', 'known-not-applied', 'potentially-applied']),
 });
 
-const machineSettingsTypeIdSchema = z.custom<MachineSettingsRecord['typeId']>(
+const machineSettingsTypeSchema = z.custom<MachineSettingsRecord['typeId']>(
   (value) =>
     typeof value === 'string' && value.length <= 64 && /^[a-z0-9][a-z0-9_-]*(?:\.[a-z0-9][a-z0-9_-]*)+$/u.test(value),
 );
@@ -1602,11 +1604,11 @@ const settingsKey = z
 const machineSettingsRecordSchema: z.ZodType<MachineSettingsRecord> = z
   .strictObject({
     version: z.literal(1),
-    typeId: machineSettingsTypeIdSchema,
-    activeProfile: z.string().min(1).max(64),
+    typeId: machineSettingsTypeSchema,
+    activeProfile: machineProfileIdSchema,
     profiles: z
       .record(
-        settingsKey,
+        settingsKey.pipe(machineProfileIdSchema),
         z.strictObject({
           name: z.string().min(1).max(128),
           configurations: z
@@ -1642,8 +1644,8 @@ const machineSettingsSnapshotSchema: z.ZodType<MachineSettingsSnapshot> = z.disc
   }),
 ]);
 const machineSettingsEditSchema: z.ZodType<MachineSettingsEdit> = z.strictObject({
-  operationId: z.string().min(1).max(128),
-  typeId: machineSettingsTypeIdSchema,
+  operationId: machineSettingsEditIdSchema,
+  typeId: machineSettingsTypeSchema,
   base: machineSettingsRecordSchema.nullable(),
   next: machineSettingsRecordSchema,
 });
@@ -1665,7 +1667,7 @@ const machineSettingsSaveSchema: z.ZodType<MachineSettingsSave> = z.union([
 
 const callSchemas = {
   readMachineSettings: {
-    args: z.tuple([machineSettingsTypeIdSchema]),
+    args: z.tuple([machineSettingsTypeSchema]),
     result: machineSettingsSnapshotSchema,
   },
   editMachineSettings: {
@@ -1673,7 +1675,7 @@ const callSchemas = {
     result: machineSettingsSaveSchema,
   },
   machineSettingsSettlement: {
-    args: z.tuple([z.string().min(1).max(128)]),
+    args: z.tuple([machineSettingsEditIdSchema]),
     result: machineSettingsSaveSchema,
   },
   readFile: {

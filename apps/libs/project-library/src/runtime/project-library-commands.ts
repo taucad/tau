@@ -985,9 +985,9 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
    * from storage (`verifyAbsent`), never from a listing (fast-path FW2, index-contract review A1).
    *
    * @param locator - The directory.
-   * @returns The adopted project.
+   * @returns The manifest now on disk. The project's row, and so its key, come from the next discovery pass.
    */
-  public readonly adoptProject = async (locator: ProjectLocator): Promise<Project> => {
+  public readonly adoptProject = async (locator: ProjectLocator): Promise<ProjectManifest> => {
     await this.#host.whenDiscoveryReady();
     // The route that last bound this directory keys its chats, library row and
     // editor state: the authority restores that id unless another directory now carries it (R6).
@@ -1003,12 +1003,7 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
     // The next discovery pass reconciles the rows from the manifest now on disk: the row naming this directory is
     // kept when it holds the adopted id, otherwise dropped and a row registered, so nothing else is written here.
     this.#host.invalidateListing();
-    /* A listed project's id is its row's key; a fresh id has no row until that pass, so its project id stands in
-     * (no caller reads it today; open by id resolves a project by its project id, never this key). */
-    return {
-      ...manifest.manifest,
-      id: rememberedRow?.projectId === manifest.projectId ? rememberedRow.workingCopyId : manifest.projectId,
-    };
+    return manifest.manifest;
   };
 
   /**

@@ -44,6 +44,16 @@ import type { MachineJob, MachinePreparedJob } from '#machines/machine-jobs.js';
 import type { MachineSnapshot } from '#machines/machine-observation.js';
 import { storedCandidateEndpointSchema } from '#machines/machine.js';
 import type { MachineCandidate, MachineDescriptor, MachineTransportTrust } from '#machines/machine.js';
+import type { MachineId, MachinePhysicalId } from '#machines/machine-ids.js';
+import {
+  machineCandidateIdSchema,
+  machineIdSchema,
+  machineJobIdSchema,
+  machineOperationIdSchema,
+  machinePhysicalIdSchema,
+} from '#machines/machine-ids.js';
+import type { HostWorkspaceId } from '#host/host-ids.js';
+import { hostWorkspaceIdSchema } from '#host/host-ids.js';
 
 const storeFileName = 'store.json';
 const machineFileName = 'machine.json';
@@ -78,7 +88,7 @@ const boundedJson = (code: string, maximumDepth: number, maximumNodes: number) =
     .unknown()
     .transform((value) => cloneBoundedJson(value, { code, maximumDepth, maximumNodes, maximumCharacters: 65_536 }));
 const candidateSchema = z.strictObject({
-  id: identity,
+  id: machineCandidateIdSchema,
   name: identity,
   endpoint: storedCandidateEndpointSchema,
   claimedIdentity: z.strictObject({ serial: identity.optional(), model: identity.optional() }),
@@ -104,10 +114,10 @@ const bindingConfiguration = boundedJson('NODE_MACHINE_BINDING_CONFIGURATION', 2
 const recordVersion = z.union([z.literal(1), z.literal(2)]).transform((): 2 => 2);
 const machineRecordSchema = z.strictObject({
   version: recordVersion,
-  id: z.string().regex(slugPattern),
+  id: machineIdSchema.refine((value) => slugPattern.test(value)),
   name: nameSchema,
   providerId: identity,
-  physicalId: identity,
+  physicalId: machinePhysicalIdSchema,
   candidate: candidateSchema,
   configuration: bindingConfiguration,
   connection: connectionSchema,
@@ -137,35 +147,35 @@ const preparationRecordSchema = z.strictObject({
 // The legacy journal's records, read only to migrate them; fields a migration ignores may be anything.
 const legacyBindingSchema = z.object({
   type: z.literal('machine-binding-committed'),
-  workspaceId: identity,
-  machineId: identity,
+  workspaceId: hostWorkspaceIdSchema,
+  machineId: machineIdSchema,
   providerId: identity,
-  physicalId: identity,
+  physicalId: machinePhysicalIdSchema,
   candidate: candidateSchema,
   configuration: bindingConfiguration,
   connection: connectionSchema,
 });
 const legacyRemovalSchema = z.object({
   type: z.enum(['machine-binding-removed', 'machine-directory-removed']),
-  workspaceId: identity,
-  machineId: identity,
+  workspaceId: hostWorkspaceIdSchema,
+  machineId: machineIdSchema,
 });
 const legacyEntrySchema = z.object({
   type: z.literal('machine-directory-upserted'),
-  workspaceId: identity,
-  entry: z.object({ machineId: identity, providerId: identity, descriptor: z.unknown(), snapshot: z.unknown() }),
+  workspaceId: hostWorkspaceIdSchema,
+  entry: z.object({ machineId: machineIdSchema, providerId: identity, descriptor: z.unknown(), snapshot: z.unknown() }),
 });
 const legacyRequestSchema = z.object({
   type: z.literal('machine-print-request'),
-  workspaceId: identity,
-  request: z.object({ requestId: identity, state: identity }),
+  workspaceId: hostWorkspaceIdSchema,
+  request: z.object({ requestId: machineJobIdSchema, state: identity }),
 });
 const legacyEffectSchema = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('machine-effect-intent'), operationId: identity }),
-  z.object({ type: z.literal('machine-effect-sending'), operationId: identity }),
+  z.object({ type: z.literal('machine-effect-intent'), operationId: machineOperationIdSchema }),
+  z.object({ type: z.literal('machine-effect-sending'), operationId: machineOperationIdSchema }),
   z.object({
     type: z.literal('machine-effect-result'),
-    operationId: identity,
+    operationId: machineOperationIdSchema,
     receipt: z.object({ status: identity }),
   }),
 ]);
@@ -182,12 +192,12 @@ export type MachineLastKnown = Readonly<{
 export type MachineBindingRecord = Readonly<{
   version: 2;
   /** The directory name and machine id: a slug of the name, fixed when the machine is bound. */
-  id: string;
+  id: MachineId;
   /** The display name the person gave the printer. */
   name: string;
   providerId: string;
   /** With `providerId`, the printer's identity; a directory name never is. */
-  physicalId: string;
+  physicalId: MachinePhysicalId;
   candidate: MachineCandidate;
   configuration: CacheValue;
   /** A credential reference and the approved per-service trust, never a secret. */
@@ -244,11 +254,11 @@ export type NodeMachineStore<Event> = Readonly<{
     record: NewMachineBindingRecord,
   ): Promise<Readonly<{ record: MachineBindingRecord; log: MachineEventLog<Event> }>>;
   /** Undo a {@link NodeMachineStore.createMachine} whose binding did not complete. */
-  discardMachine(id: string): Promise<void>;
+  discardMachine(id: MachineId): Promise<void>;
   /** Replace one machine's `machine.json`. */
   writeMachine(record: MachineBindingRecord): Promise<MachineBindingRecord>;
   /** Move one machine's directory aside as `<id>.removed-<epochMs>`; its files are kept and never read again. */
-  removeMachine(id: string): Promise<void>;
+  removeMachine(id: MachineId): Promise<void>;
   writePreparation(record: MachinePreparationRecord): Promise<MachinePreparationRecord>;
   writeJob(job: MachineJob): Promise<MachineJob>;
   /** Close every operations log and release the lock. */
@@ -297,12 +307,12 @@ export const machineSlug = (name: string): string => {
  * @param attempt - 1 for the slug itself.
  * @returns The id to try on that attempt.
  */
-export const machineIdCandidate = (slug: string, attempt: number): string => {
+export const machineIdCandidate = (slug: string, attempt: number): MachineId => {
   if (attempt === 1) {
-    return slug;
+    return machineIdSchema.parse(slug);
   }
   const suffix = `-${attempt}`;
-  return `${slug.slice(0, 63 - suffix.length).replace(/-+$/u, '')}${suffix}`;
+  return machineIdSchema.parse(`${slug.slice(0, 63 - suffix.length).replace(/-+$/u, '')}${suffix}`);
 };
 
 /**
@@ -509,7 +519,7 @@ const readLegacy = <Schema extends z.ZodType>(schema: Schema, event: unknown): z
 const foldLegacyJournal = (events: readonly unknown[], fold: MigrationFold): void => {
   const bindings = new Map<string, LegacyBinding>();
   const entries = new Map<string, Readonly<{ providerId: string; descriptor: unknown; snapshot: unknown }>>();
-  const scoped = (workspaceId: string, id: string): string => JSON.stringify([workspaceId, id]);
+  const scoped = (workspaceId: HostWorkspaceId, id: string): string => JSON.stringify([workspaceId, id]);
   for (const event of events) {
     const binding = readLegacy(legacyBindingSchema, event);
     if (binding) {

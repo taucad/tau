@@ -13,7 +13,7 @@ import type * as DesktopBridgeModule from '#filesystem/desktop-bridge.js';
 import { machineCeremonyIdSchema } from '@taucad/runtime/machine';
 import { exampleId } from '@taucad/ids/testing';
 import { runIdSchema } from '@taucad/project-core/chat-history-id';
-import { projectIdSchema } from '@taucad/project-core/project-id';
+import { projectIdSchema, workingCopyIdSchema } from '@taucad/project-core/project-id';
 import { agentHostHoldIdSchema } from '@taucad/types/desktop-ids';
 
 const projectWidget = exampleId(projectIdSchema, 'proj_widget');
@@ -212,14 +212,14 @@ describe('desktopBridge', () => {
       desktopBridge()?.agentHost.connect({
         workspaceRoot: '/Users/tester/Projects/widget',
         projectId: projectWidget,
-        routeKey: 'wc_widget',
+        routeKey: exampleId(workingCopyIdSchema, 'wc_widget'),
         computeMode: 'durable',
       }),
     ).resolves.toBe(port);
     expect(requestServicesPort).toHaveBeenCalledExactlyOnceWith(expect.any(String), 'agentHost', {
       workspaceRoot: '/Users/tester/Projects/widget',
       projectId: projectWidget,
-      routeKey: 'wc_widget',
+      routeKey: exampleId(workingCopyIdSchema, 'wc_widget'),
       computeMode: 'durable',
     });
   });
@@ -232,14 +232,14 @@ describe('desktopBridge', () => {
       desktopBridge()?.agentHost.connect({
         workspaceRoot: '/Users/tester/Projects/widget',
         projectId: projectWidget,
-        routeKey: 'wc_widget',
+        routeKey: exampleId(workingCopyIdSchema, 'wc_widget'),
         computeMode: 'durable',
       }),
     ).resolves.toBe(port);
     expect(requestServicesPort).toHaveBeenCalledExactlyOnceWith(expect.any(String), 'agentHost', {
       workspaceRoot: '/Users/tester/Projects/widget',
       projectId: projectWidget,
-      routeKey: 'wc_widget',
+      routeKey: exampleId(workingCopyIdSchema, 'wc_widget'),
       computeMode: 'durable',
     });
   });
@@ -253,7 +253,7 @@ describe('desktopBridge', () => {
       desktopBridge()?.agentHost.connect({
         workspaceRoot: '/Users/tester/Projects/widget',
         projectId: projectWidget,
-        routeKey: 'wc_widget',
+        routeKey: exampleId(workingCopyIdSchema, 'wc_widget'),
         computeMode: 'memory',
         machines: 'on',
       }),
@@ -261,7 +261,7 @@ describe('desktopBridge', () => {
     expect(requestServicesPort).toHaveBeenCalledExactlyOnceWith(expect.any(String), 'agentHost', {
       workspaceRoot: '/Users/tester/Projects/widget',
       projectId: projectWidget,
-      routeKey: 'wc_widget',
+      routeKey: exampleId(workingCopyIdSchema, 'wc_widget'),
       computeMode: 'memory',
       machines: 'on',
       machinesAsOf: requestServicesPort.mock.calls[0]![2]?.['machinesAsOf'],
@@ -358,7 +358,7 @@ describe('desktopBridge', () => {
     const { desktopBridge } = await loadBridge();
     const rating = {
       projectId: projectWidgetId,
-      routeKey: 'wc_widget',
+      routeKey: exampleId(workingCopyIdSchema, 'wc_widget'),
       chatId: chatIdSchema.parse('chat-1'),
       runId: exampleId(runIdSchema, 'run-1'),
       value: 'positive',
@@ -380,7 +380,7 @@ describe('desktopBridge', () => {
     await expect(
       desktopBridge()?.agentHost.rated({
         projectId: projectExample,
-        routeKey: 'w',
+        routeKey: exampleId(workingCopyIdSchema, 'w'),
         chatId: chatIdSchema.parse('c'),
         runId: runExample,
         value: 'negative',
@@ -400,7 +400,7 @@ describe('desktopBridge', () => {
     await expect(
       desktopBridge()?.agentHost.rated({
         projectId: projectExample,
-        routeKey: 'w',
+        routeKey: exampleId(workingCopyIdSchema, 'w'),
         chatId: chatIdSchema.parse('c'),
         runId: runExample,
         value: 'negative',
@@ -419,7 +419,7 @@ describe('desktopBridge', () => {
       bridge?.agentHost.connect({
         workspaceRoot: '/Users/tester/Projects/widget',
         projectId: projectWidget,
-        routeKey: 'wc_widget',
+        routeKey: exampleId(workingCopyIdSchema, 'wc_widget'),
         computeMode: 'off',
       }),
     ]);

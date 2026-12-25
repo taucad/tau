@@ -1,0 +1,83 @@
+#usda 1.0
+(
+    defaultPrim = "Gearbox"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+# An exact housing with gears from a library. Turn the small wheel and the big one follows at half the speed.
+
+def Xform "Gearbox" (
+    kind = "assembly"
+)
+{
+    def Scope "Looks"
+    {
+        def Material "Aluminium" (
+            prepend references = @./surfaces/materials.usda@</Materials/Aluminium>
+        )
+        {
+        }
+
+        def Material "Steel" (
+            prepend references = @./surfaces/materials.usda@</Materials/Steel>
+        )
+        {
+        }
+
+        def Material "Brass" (
+            prepend references = @./surfaces/materials.usda@</Materials/Brass>
+        )
+        {
+        }
+    }
+
+    def Xform "Housing" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+        prepend payload = @./housing.ts@
+    )
+    {
+        double tau:part:params:height = 20
+        double tau:part:params:blend = 3
+        rel material:binding = </Gearbox/Looks/Aluminium>
+    }
+
+    def Xform "Pinion" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+        prepend payload = @./pinion.scad@
+    )
+    {
+        rel material:binding = </Gearbox/Looks/Brass>
+        double3 xformOp:translate = (16.7112, 0, 7)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Xform "Wheel" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+        prepend payload = @./wheel.scad@
+    )
+    {
+        rel material:binding = </Gearbox/Looks/Steel>
+        double3 xformOp:translate = (-16.7112, 0, 7)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def PhysicsRevoluteJoint "Crank"
+    {
+        rel physics:body0 = </Gearbox/Housing>
+        rel physics:body1 = </Gearbox/Pinion>
+        uniform token physics:axis = "Z"
+        float physics:lowerLimit = -360
+        float physics:upperLimit = 360
+        double tau:joint:position = 0
+    }
+
+    def PhysicsRevoluteJoint "Output"
+    {
+        rel physics:body0 = </Gearbox/Housing>
+        rel physics:body1 = </Gearbox/Wheel>
+        uniform token physics:axis = "Z"
+        rel tau:joint:follows = </Gearbox/Crank>
+        double tau:joint:ratio = -0.5
+    }
+}

@@ -284,7 +284,8 @@ fn written_files_stay_in_the_project() {
         assert!(path[i] != b'/' || i + 1 < length && path[i + 1] != b'/' && path[i + 1] != b'.');
     }
     assert!(dots == 1);
-    assert!(path.ends_with(b".scad") || path.ends_with(b".field") || path.ends_with(b".usda"));
+    let model = path.ends_with(b".scad") || path.ends_with(b".field") || path.ends_with(b".ts");
+    assert!(model || path.ends_with(b".usda"));
 }
 
 // ---------------------------------------------------------------- memory ----

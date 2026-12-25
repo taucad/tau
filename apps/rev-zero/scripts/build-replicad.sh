@@ -42,4 +42,13 @@ cmake -S "$work/source" -B "$out/objects" -G Ninja -DCMAKE_BUILD_TYPE=Release -D
   -DINSTALL_DIR="$out" -DUSE_FREETYPE=OFF -DUSE_TK=OFF -DUSE_OPENGL=OFF -DUSE_XLIB=OFF -DBUILD_DOC_Overview=OFF \
   "${off[@]}" ${apple[@]+"${apple[@]}"} > "$out.log" 2>&1 || { tail -40 "$out.log"; exit 1; }
 ninja -C "$out/objects" install >> "$out.log" 2>&1 || { grep -A5 -E "error|FAILED" "$out.log" | head -60; exit 1; }
+# Writing STEP needs three more libraries. Asked for by name, they would bring the whole viewer and document
+# framework, which nothing here calls. So they are built after the rest is installed, without what they refer to.
+step=(TKDE TKXSBase TKDESTEP)
+cmake -S "$work/source" -B "$out/objects" -DBUILD_ADDITIONAL_TOOLKITS=TKDESTEP -DCMAKE_OPTIMIZE_DEPENDENCIES=ON >> "$out.log" 2>&1
+ninja -C "$out/objects" "${step[@]}" >> "$out.log" 2>&1 || { grep -A5 -E "error|FAILED" "$out.log" | head -60; exit 1; }
+for name in "${step[@]}"; do
+  find "$out/objects" -name "lib$name.a" -exec cp {} "$out/lib/" \;
+  find "$work/source/src/DataExchange/$name" -name '*.hxx' -exec cp {} "$(dirname "$(find "$out/include" -name TopoDS_Shape.hxx)")/" \;
+done
 rm -rf "$out/objects"

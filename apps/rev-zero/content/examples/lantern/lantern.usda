@@ -1,0 +1,86 @@
+#usda 1.0
+(
+    defaultPrim = "Lantern"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+# Four ways of modelling in one object: an exact foot, a circuit board, a lattice sleeve and a plain solid cap.
+# Slide the sleeve and the cap up to see the board.
+
+def Xform "Lantern" (
+    kind = "assembly"
+)
+{
+    def Scope "Looks"
+    {
+        def Material "Aluminium" (
+            prepend references = @./surfaces/materials.usda@</Materials/Aluminium>
+        )
+        {
+        }
+
+        def Material "Walnut" (
+            prepend references = @./surfaces/materials.usda@</Materials/Walnut>
+        )
+        {
+        }
+
+        def Material "Brass" (
+            prepend references = @./surfaces/materials.usda@</Materials/Brass>
+        )
+        {
+        }
+    }
+
+    def Xform "Foot" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+        prepend payload = @./foot.ts@
+    )
+    {
+        double tau:part:params:rounding = 4
+        rel material:binding = </Lantern/Looks/Aluminium>
+    }
+
+    def Xform "Board" (
+        prepend payload = @./board.circuit.json@
+    )
+    {
+        double3 xformOp:translate = (0, 0, 17)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Xform "Top"
+    {
+        def Xform "Sleeve" (
+            prepend payload = @./sleeve.field@
+        )
+        {
+            double tau:part:params:cell = 12
+            double tau:part:params:strut = 2.6
+            color3f[] primvars:displayColor = [(0.93, 0.88, 0.76)]
+            double3 xformOp:translate = (0, 0, 12)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+
+        def Xform "Cap" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+            prepend payload = @./cap.scad@
+        )
+        {
+            rel material:binding = </Lantern/Looks/Walnut>
+            double3 xformOp:translate = (0, 0, 82)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+    }
+
+    def PhysicsPrismaticJoint "Lift"
+    {
+        rel physics:body0 = </Lantern/Foot>
+        rel physics:body1 = </Lantern/Top>
+        uniform token physics:axis = "Z"
+        float physics:lowerLimit = 0
+        float physics:upperLimit = 60
+        double tau:joint:position = 34
+    }
+}

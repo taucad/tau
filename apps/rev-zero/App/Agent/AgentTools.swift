@@ -26,6 +26,7 @@ enum AgentTool: String, CaseIterable {
     case openProject = "open_project"
     case renameProject = "rename_project"
     case writeModel = "write_model"
+    case writeExactModel = "write_exact_model"
     case writeAssembly = "write_assembly"
     case editModel = "edit_model"
     case lookUpLibrary = "look_up_library"
@@ -42,7 +43,7 @@ enum AgentTool: String, CaseIterable {
         case .createProject: "Starting a project"
         case .openProject: "Opening the project"
         case .renameProject: "Renaming"
-        case .writeModel: "Building the model"
+        case .writeModel, .writeExactModel: "Building the model"
         case .writeAssembly: "Putting the parts together"
         case .editModel: "Changing the model"
         case .lookUpLibrary: "Looking up how to make it"
@@ -61,6 +62,7 @@ enum AgentTool: String, CaseIterable {
         case .openProject: "Open a project from the list on the person's screen."
         case .renameProject: "Rename the open project."
         case .writeModel: "Write the open project's whole OpenSCAD model and build it. Use it for a new model or a redesign; use edit_model for anything smaller. The result reports measurements, problems and parameters, with a picture."
+        case .writeExactModel: "Write the open project's whole model as exact shapes, in TypeScript with Replicad, and build it. It replaces whatever single model the project had. Use edit_model for anything smaller. The result is the same as for write_model."
         case .writeAssembly: "Write the open project as an OpenUSD assembly of several models, each in a file of its own, and build it. It turns a single model into an assembly, and later adds, replaces or removes whole files; anything not named stays as it is. Use edit_model for smaller changes. The result is the same as for write_model."
         case .editModel: "Change part of the open model by exact text replacement, then build it. Every `find` must occur exactly once in the current text of its file. Edits apply in order and all together, or not at all. The result is the same as for write_model."
         case .lookUpLibrary: "Read how to use a module or function of the BOSL2 library, or find the ones that fit a word or two, such as “gear” or “threaded rod”. It works at once and changes nothing."
@@ -90,6 +92,8 @@ enum AgentTool: String, CaseIterable {
             return object(["id": ["type": "string", "description": "The id shown beside the project."]], required: ["id"])
         case .writeModel:
             return object(["source": ["type": "string", "description": "The complete OpenSCAD text."], "expect": expect], required: ["source", "expect"])
+        case .writeExactModel:
+            return object(["source": ["type": "string", "description": "The complete TypeScript text."], "expect": expect], required: ["source", "expect"])
         case .editModel:
             let edit = object([
                 "find": ["type": "string"], "replace": ["type": "string"],
@@ -98,7 +102,7 @@ enum AgentTool: String, CaseIterable {
             return object(["edits": ["type": "array", "items": edit], "expect": expect], required: ["edits", "expect"])
         case .writeAssembly:
             let file = object([
-                "path": ["type": "string", "description": "Such as post.scad, core.field or shared/sizes.scad: letters, digits, - and _, ending in .scad, .field or .usda."],
+                "path": ["type": "string", "description": "Such as post.scad, core.field or shared/sizes.scad: letters, digits, - and _, ending in .scad, .field, .ts or .usda."],
                 "text": ["type": "string", "description": "The complete text."],
             ], required: ["path", "text"])
             return object([
@@ -224,7 +228,16 @@ extension AppModel {
             guard !document.project.isAssembly else {
                 return .failure("This project is an assembly of several models. Use write_assembly or edit_model, or create a project for a new model.")
             }
-            document.write(source)
+            guard !document.project.isExact || document.isEmpty else {
+                return .failure("This project is an exact model. Use write_exact_model or edit_model, or create a project for a new model.")
+            }
+            document.write(source, startingIn: Project.defaultEntry)
+        case .writeExactModel:
+            guard let source = input["source"]?.string, !source.isEmpty else { return .failure("The model was empty.") }
+            guard !document.project.isAssembly else {
+                return .failure("This project is an assembly of several models. Use write_assembly or edit_model, or create a project for a new model.")
+            }
+            document.write(source, startingIn: Project.exactEntry)
         case .writeAssembly:
             do { try document.writeAssembly(input) } catch { return .failure("\(message(for: error)) Nothing was changed.") }
         case .editModel:
@@ -341,6 +354,7 @@ extension ModelDocument {
         if project.isAssembly {
             lines.append("It is an OpenUSD assembly. It starts in \(project.start) and its other files are \(files.keys.filter { $0 != project.start }.sorted().joined(separator: ", ")). A parameter such as Core.cell is a value of the part Core.")
         }
+        if project.isExact { lines.append("It is an exact model, written in TypeScript with Replicad. It stays in that language.") }
         if !parameters.isEmpty {
             lines.append("Parameters: " + parameters.map { "\($0.name) = \(literal(of: $0))\(isChanged($0) ? " (model text says \($0.literal))" : "")" }
                 .joined(separator: "; "))
@@ -413,7 +427,7 @@ nonisolated enum AssemblyError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .noAssembly: "The project is not an assembly yet, so `assembly` is needed: the USDA text that places the parts."
-        case .badPath(let path): "“\(path)” cannot be a file here. Use letters, digits, - and _, with the ending .scad, .field or .usda, and give its text."
+        case .badPath(let path): "“\(path)” cannot be a file here. Use letters, digits, - and _, with the ending .scad, .field, .ts or .usda, and give its text."
         case .cannotRemove(let path): "“\(path)” cannot be removed: it is not there, or the model starts in it."
         }
     }

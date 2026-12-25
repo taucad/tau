@@ -1,0 +1,24 @@
+// A tube woven from two sets of crossing strands, with a solid ring at both ends.
+// Outside diameter
+diameter = 50; // [30:1:80]
+// How tall it is
+height = 80; // [40:1:120]
+// Width of one opening
+cell = 12; // [8:0.5:20]
+// Thickness of a strand
+strut = 2.4; // [1.6:0.1:4]
+/* [Hidden] */
+radius = diameter / 2;
+rim = 4;
+step = max(diameter / 90, strut * 0.3);
+bounds = [[-radius, -radius, 0], [radius, radius, height]];
+middle = radius - strut / 2;
+// A whole number of openings goes around, so the pattern closes on itself.
+around = max(6, round(2 * PI * middle / cell));
+width = 2 * PI * middle / around;
+
+// How far a point is from the nearest strand of the set that leans one way, or the other.
+function apart(p, lean) = abs((((atan2(p.y, p.x) / 360 * around + lean * p.z / width) % 1) + 1.5) % 1 - 0.5) * width * 0.707;
+function strand(p, lean) = norm([apart(p, lean), norm([p.x, p.y]) - middle]) - strut / 2;
+function ring(p) = max(abs(norm([p.x, p.y]) - middle) - strut / 2, min(p.z, height - p.z) - rim);
+function field(p) = min(strand(p, 1), strand(p, -1), ring(p));

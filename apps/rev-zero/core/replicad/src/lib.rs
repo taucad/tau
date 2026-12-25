@@ -137,6 +137,11 @@ impl Engine {
         self.0.mesh(shapes, tolerance, angle, stop)
     }
 
+    /// The parts as a STEP file: exact surfaces, in millimetres, each under its title.
+    pub fn step(&self, parts: &[Part], stop: Asked<'_>) -> Result<String, Error> {
+        self.0.step(parts, stop)
+    }
+
     /// Lets go of the oldest work until about `bytes` are left. Returns what is.
     pub fn trim(&self, bytes: usize) -> usize {
         self.0.trim(bytes)

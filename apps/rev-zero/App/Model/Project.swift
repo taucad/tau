@@ -22,12 +22,17 @@ nonisolated struct Project: Codable, Identifiable, Hashable, Sendable {
     }
 
     static let defaultEntry = "main.scad"
+    static let exactEntry = "main.ts"
     var start: String {
         get { entry ?? Self.defaultEntry }
         set { entry = newValue == Self.defaultEntry ? nil : newValue }
     }
     /// Whether the model is put together from other models.
     var isAssembly: Bool { start.hasSuffix(".usda") }
+    /// Whether the model is written as exact shapes, which a STEP file can hold.
+    var isExact: Bool { start.hasSuffix(".ts") }
+    /// Whether the model's text is in the language `modelOutline` reads.
+    var hasOutline: Bool { start.hasSuffix(".scad") }
 }
 
 nonisolated struct ChatEntry: Codable, Identifiable, Hashable, Sendable {

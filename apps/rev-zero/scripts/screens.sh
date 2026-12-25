@@ -65,7 +65,7 @@ shoot() {
 }
 
 failed=0
-for view in welcome projects model selection sliders parts conversation settings licences; do
+for view in welcome projects examples model selection sliders parts conversation settings licences; do
   shoot "$view" light || failed=1
 done
 for view in assembly assembly-sliders assembly-parts assembly-shared arm arm-moved arm-sliders arm-hand box box-shared; do shoot "$view" light || failed=1; done
@@ -91,6 +91,11 @@ shoot check light || failed=1
 cp "$(xcrun simctl get_app_container "$device" "$bundle" data)"/Documents/check-*.jpg "$out/" || failed=1
 cat "$out/check-light.log"
 grep -q '^check: 0 replies left, problem: none' "$out/check-light.log" || failed=1
+# Every example opens, builds without a complaint and has its picture taken; an exact one is written as STEP too.
+shoot samples light 1200 || failed=1
+mkdir -p "$out/samples"
+cp "$(xcrun simctl get_app_container "$device" "$bundle" data)"/Documents/sample-*.jpg "$out/samples/" || failed=1
+cat "$out/samples-light.log"
 # Hard use, for memory that only grows (App/App/Stress.swift). Then the system's own search for lost memory, for the eye.
 running() { xcrun simctl spawn "$device" launchctl list | awk -v app="$bundle" 'index($3, app) { print $1; exit }'; }
 # Where the time goes while a slider is dragged.
@@ -114,8 +119,10 @@ cp "$(xcrun simctl get_app_container "$device" "$bundle" data)"/Documents/build-
 cat "$out/build-light.log"
 grep -q '^check: 0 replies left, problem: none' "$out/build-light.log" || failed=1
 grep -q '^build: undo works, files kept' "$out/build-light.log" || failed=1
-# Last, because its camera question stays on top of whatever comes next.
 shoot room light || failed=1
+# Stopped first: a simulator that shuts down takes the graphics away while RealityKit draws, then kills the app for
+# not answering and writes that down as a crash.
+xcrun simctl terminate "$device" "$bundle" || true
 xcrun simctl shutdown "$device"
 start iPad Pro
 prefix=ipad-

@@ -297,7 +297,8 @@ pub fn turn_tool_result(state: TurnState, failed: bool, changed: bool) -> TurnSt
 pub fn names_model_file(path: &[u8]) -> bool {
     let Some(at) = path.iter().position(|byte| *byte == b'.') else { return false };
     let (stem, ending) = path.split_at(at);
-    if path.len() > MAXIMUM_PATH || !(ending == b".scad" || ending == b".field" || ending == b".usda") {
+    let known = ending == b".scad" || ending == b".field" || ending == b".usda" || ending == b".ts";
+    if path.len() > MAXIMUM_PATH || !known {
         return false;
     }
     let mut last = b'/';

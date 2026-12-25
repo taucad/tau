@@ -50,7 +50,10 @@ jobs:
   app:
     name: App
     runs-on: xcode-27
-    timeout-minutes: 45
+    timeout-minutes: 90
+    env:
+      # What core/replicad needs. The Macs have an older one.
+      RUSTUP_TOOLCHAIN: '1.98'
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
@@ -67,9 +70,20 @@ jobs:
             apps/rev-zero/core/bindgen/target
           key: rev-zero-core-${{ runner.os }}-${{ steps.core-key.outputs.key }}
           restore-keys: rev-zero-core-${{ runner.os }}-
+      # Takes most of an hour to build, and changes only with its version. Shared with rev-zero-replicad.yml.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: opencascade
+        with:
+          path: |
+            apps/rev-zero/core/replicad/native/simulator/lib
+            apps/rev-zero/core/replicad/native/simulator/include
+          key: rev-zero-opencascade-simulator-${{ hashFiles('apps/rev-zero/scripts/build-replicad.sh', 'apps/rev-zero/core/replicad/occt/**') }}
       - name: Toolchain
         run: |
           xcodebuild -version
+          rustup toolchain install 1.98 --profile minimal
+          command -v ninja || brew install ninja
+          command -v cmake || brew install cmake
           rustc --version
           command -v xcodegen || brew install xcodegen
       # The simulator has no camera, so its build leaves this file's code out.
@@ -78,6 +92,15 @@ jobs:
           xcrun --sdk iphoneos swiftc -typecheck -swift-version 6 -default-isolation MainActor \
             -enable-upcoming-feature InferIsolatedConformances -enable-upcoming-feature NonisolatedNonsendingByDefault \
             -target arm64-apple-ios26.0 App/AR/RoomCamera.swift
+      - name: Prepare OpenCascade and Replicad
+        run: scripts/build-replicad.sh simulator
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: steps.opencascade.outputs.cache-hit != 'true'
+        with:
+          path: |
+            apps/rev-zero/core/replicad/native/simulator/lib
+            apps/rev-zero/core/replicad/native/simulator/include
+          key: ${{ steps.opencascade.outputs.cache-primary-key }}
       - name: Build the core
         run: scripts/build-core.sh simulator
       # Kept even when the app itself does not build yet.
@@ -114,9 +137,11 @@ jobs:
     if: github.event_name == 'push'
     needs: [proofs, app]
     runs-on: xcode-27
-    timeout-minutes: 45
+    timeout-minutes: 90
     # Holds the App Store Connect key and admits only the `rev-zero` branch.
     environment: rev-zero
+    env:
+      RUSTUP_TOOLCHAIN: '1.98'
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
@@ -130,9 +155,31 @@ jobs:
             apps/rev-zero/core/bindgen/target
           key: rev-zero-core-${{ runner.os }}-${{ hashFiles('apps/rev-zero/core/**') }}
           restore-keys: rev-zero-core-${{ runner.os }}-
+      # Takes most of an hour to build, and changes only with its version. Shared with rev-zero-replicad.yml.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: opencascade
+        with:
+          path: |
+            apps/rev-zero/core/replicad/native/device/lib
+            apps/rev-zero/core/replicad/native/device/include
+          key: rev-zero-opencascade-device-${{ hashFiles('apps/rev-zero/scripts/build-replicad.sh', 'apps/rev-zero/core/replicad/occt/**') }}
+      - name: Toolchain
+        run: |
+          rustup toolchain install 1.98 --profile minimal
+          command -v ninja || brew install ninja
+          command -v cmake || brew install cmake
+          command -v xcodegen || brew install xcodegen
+      - name: Prepare OpenCascade and Replicad
+        run: scripts/build-replicad.sh device
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: steps.opencascade.outputs.cache-hit != 'true'
+        with:
+          path: |
+            apps/rev-zero/core/replicad/native/device/lib
+            apps/rev-zero/core/replicad/native/device/include
+          key: ${{ steps.opencascade.outputs.cache-primary-key }}
       - name: Build the core and the project
         run: |
-          command -v xcodegen || brew install xcodegen
           scripts/build-core.sh device
           xcodegen generate
       - name: Archive, sign and upload

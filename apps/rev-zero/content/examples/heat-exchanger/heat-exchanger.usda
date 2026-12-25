@@ -39,9 +39,10 @@ def Xform "HeatExchanger" (
     def Xform "Housing" (
         kind = "component"
         prepend apiSchemas = ["MaterialBindingAPI"]
-        prepend payload = @./housing.scad@
+        prepend payload = @./housing.ts@
     )
     {
+        double tau:part:params:blend = 3
         rel material:binding = </HeatExchanger/Materials/Aluminium>
     }
 

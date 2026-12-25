@@ -9,6 +9,10 @@ let package = Package(
     products: [.library(name: "RevZeroCore", targets: ["RevZeroCore"])],
     targets: [
         .binaryTarget(name: "RevZeroCoreFFI", path: "RevZeroCoreFFI.xcframework"),
-        .target(name: "RevZeroCore", dependencies: ["RevZeroCoreFFI"]),
+        .target(
+            name: "RevZeroCore", dependencies: ["RevZeroCoreFFI"],
+            // OpenCascade is C++, and Replicad's scripts run in the system's own JavaScript engine.
+            linkerSettings: [.linkedLibrary("c++"), .linkedFramework("JavaScriptCore")]
+        ),
     ]
 )

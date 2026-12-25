@@ -37,6 +37,7 @@ final class AppModel {
     var panel: Panel?
     var isInRoom = false
     var showsSettings = false
+    var showsExamples = false
     var problem: String?
     var appearance = Appearance(rawValue: UserDefaults.standard.string(forKey: "appearance") ?? "") ?? .system {
         didSet { UserDefaults.standard.set(appearance.rawValue, forKey: "appearance") }
@@ -136,6 +137,7 @@ final class AppModel {
     /// Returns false when the view needs an open project and there is none.
     func go(to destination: Destination) async -> Bool {
         showsSettings = false
+        showsExamples = false
         if destination == .projects {
             await close()
             return true
@@ -174,6 +176,7 @@ final class AppModel {
             }
         }
         if showsSettings { lines.append("The settings are open on top: account, appearance and licences.") }
+        if showsExamples { lines.append("The list of examples is open on top: finished models they can open a copy of.") }
         return "<screen>\n\(lines.joined(separator: "\n"))\n</screen>"
     }
 }

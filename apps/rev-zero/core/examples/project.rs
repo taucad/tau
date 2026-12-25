@@ -66,6 +66,7 @@ fn main() -> Result<(), Error> {
                     Some("usdz") => ExportFormat::Usdz,
                     Some("3mf") => ExportFormat::ThreeMf,
                     Some("obj") => ExportFormat::Obj,
+                    Some("step" | "stp") => ExportFormat::Step,
                     _ => ExportFormat::Stl,
                 };
                 std::fs::write(file, engine.export(text.clone(), set.clone(), format)?)?;

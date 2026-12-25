@@ -52,7 +52,7 @@ enum Stress {
 
     /// The same project opened and left again and again.
     private static func reopening(in app: AppModel) async throws -> Bool {
-        guard let example = Example.all.first else { return true }
+        guard let example = Example.with(id: "heat-exchanger") else { return true }
         try await app.open(example)
         await app.document?.settled()
         guard let project = app.document?.project else { return false }
@@ -75,7 +75,7 @@ enum Stress {
 
     /// The room opened again and again, without its camera, which the simulator does not have.
     private static func rooms(in app: AppModel) async throws -> Bool {
-        guard let example = Example.all.first else { return true }
+        guard let example = Example.with(id: "heat-exchanger") else { return true }
         try await app.open(example)
         await app.document?.settled()
         let root = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first?.keyWindow?.rootViewController
@@ -188,7 +188,7 @@ enum Stress {
     }
 
     /// What the system counts against the app's limit.
-    private static func megabytes() -> Double {
+    static func megabytes() -> Double {
         var info = task_vm_info_data_t()
         var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<integer_t>.size)
         let result = withUnsafeMutablePointer(to: &info) { pointer in

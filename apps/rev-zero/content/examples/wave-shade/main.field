@@ -1,0 +1,25 @@
+// A lampshade with a wall that breathes in and out and thins to a lattice.
+// Width at the bottom
+width = 90; // [60:1:120]
+// How tall it is
+height = 90; // [50:1:130]
+// Number of waves around it
+waves = 9; // [3:1:16]
+// Depth of the waves
+swell = 3; // [0:0.25:6]
+// Twist from bottom to top
+twist = 60; // [-180:5:180]
+// Size of the openings
+cell = 14; // [10:0.5:24]
+// Wall thickness
+wall = 3; // [2:0.1:5]
+/* [Hidden] */
+step = 1.1;
+reach = width / 2 + swell + 1;
+bounds = [[-reach, -reach, 0], [reach, reach, height]];
+
+function round_at(p) = width / 2 * (1 - 0.3 * p.z / height) + swell * sin(waves * atan2(p.y, p.x) + waves * twist * p.z / height);
+function wave(q) = sin(q.x) * cos(q.y) + sin(q.y) * cos(q.z) + sin(q.z) * cos(q.x);
+function shell(p) = abs(norm([p.x, p.y]) - round_at(p) + wall / 2) - wall / 2;
+function openings(p) = (abs(wave(360 * p / cell)) - 0.62) * cell / (2 * PI * 1.4);
+function field(p) = max(shell(p), min(openings(p), p.z - 5, height - 5 - p.z));

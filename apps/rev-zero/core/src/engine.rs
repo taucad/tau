@@ -155,6 +155,8 @@ pub enum ExportFormat {
     Stl,
     ThreeMf,
     Obj,
+    /// Exact surfaces for other CAD programs. Only for a model whose kernel has them.
+    Step,
     /// Apple's viewers, AR and any OpenUSD program. Keeps parts, names, materials and physics.
     Usdz,
 }

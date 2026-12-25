@@ -4,7 +4,7 @@
 #include <cstdint>
 
 extern "C" {
-struct RzEngine; struct RzPlan; struct RzShape; struct RzMesh;
+struct RzEngine; struct RzPlan; struct RzShape; struct RzMesh; struct RzFile;
 struct RzStop { bool (*asked)(const void*); const void* who; };
 struct RzText { const char* at; size_t length; };
 struct RzModule { RzText path, code; };
@@ -37,4 +37,10 @@ RzError rz_mesh_error(const RzMesh*, RzText* message);
 const double* rz_mesh_points(const RzMesh*, size_t* count);
 const uint32_t* rz_mesh_triangles(const RzMesh*, size_t* count);
 void rz_mesh_free(RzMesh*);
+
+// The shapes as a STEP file, each a product with the title beside it. Exact, in millimetres.
+RzFile* rz_step(RzEngine*, const RzShape* const* shapes, const RzText* titles, size_t count, RzStop);
+RzError rz_file_error(const RzFile*, RzText* message);
+RzText rz_file_text(const RzFile*);
+void rz_file_free(RzFile*);
 }

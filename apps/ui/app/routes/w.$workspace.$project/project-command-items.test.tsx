@@ -12,6 +12,8 @@ import { zipDownloadCeiling } from '@taucad/ui-core/utils/zip-download.utils';
 import { revisionId } from '@taucad/revisions/algorithms';
 import { testCheckoutId } from '#services/revision-ids.fixture.js';
 import { revisionBranchName } from '@taucad/revisions';
+import { exampleId } from '@taucad/ids/testing';
+import { workingCopyIdSchema } from '@taucad/project-core/project-id';
 
 let registeredItems: CommandPaletteItem[] = [];
 let isTauDebugEnabled = false;
@@ -377,10 +379,10 @@ describe('ProjectCommandPaletteItems', () => {
     expect(item('connect-tau-cloud')?.label).toBe('Back up to the cloud');
     item('switch-branch')?.action?.();
     expect(openPanel).toHaveBeenLastCalledWith('revisions');
-    expect(getBranchControlRequest('project-1')).toBe('switch-branch');
+    expect(getBranchControlRequest(exampleId(workingCopyIdSchema, 'project-1'))).toBe('switch-branch');
     item('new-branch')?.action?.();
-    expect(getBranchControlRequest('project-1')).toBe('new-branch');
-    consumeBranchControl('project-1');
+    expect(getBranchControlRequest(exampleId(workingCopyIdSchema, 'project-1'))).toBe('new-branch');
+    consumeBranchControl(exampleId(workingCopyIdSchema, 'project-1'));
   });
 
   /* D3: a conflict line is a decision in flight, never a branch, so it does not make Switch branch appear. */

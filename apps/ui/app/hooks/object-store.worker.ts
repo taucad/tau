@@ -141,7 +141,7 @@ const objectStoreWorker = {
     deferInitialView?: boolean;
     files: Record<string, { content: Uint8Array<ArrayBuffer>; mode?: '100644' | '100755' }>;
     /** A staged import's locator, journaled in place of its bytes (W7). */
-    staging?: { readonly operationId: string };
+    staging?: { readonly operationId: OperationId };
     /** `false` when the staged import carries its own workbench layout. */
     seedWorkbench?: boolean;
     /** The authored `tau.json` bytes the commit writes when they declare `manifest` exactly (W7.3). */

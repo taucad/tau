@@ -32,7 +32,7 @@ import { readBuildIdentity } from '#lib/build-identity.js';
 import type { AgentPageId, ProjectHostId, AgentHostSessionId } from '#workers/agent-host-ids.js';
 import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import type { WorkbenchViewId } from '@taucad/workbench';
-import { workingCopyIdSchema } from '@taucad/project-core/project-id';
+import { projectIdSchema, workingCopyIdSchema } from '@taucad/project-core/project-id';
 import { agentPageIdSchema, projectHostIdSchema, agentHostSessionIdSchema } from '#workers/agent-host-ids.js';
 import { checkoutIdSchema } from '@taucad/project-core/checkout-id';
 import type { CheckoutId } from '@taucad/project-core/checkout-id';

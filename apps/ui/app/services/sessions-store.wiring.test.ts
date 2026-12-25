@@ -32,6 +32,8 @@ import { createSessionRevisionsPorts } from '#runtime/session-revisions.js';
 import type { SessionRevisionsEmitted, SessionRevisionsInput } from '#runtime/session-revisions.js';
 import type { HostConnectorInput } from '#runtime/host-connector.js';
 import { projectSessionParkWindowMilliseconds } from '#machines/project-session.machine.js';
+import { exampleId } from '@taucad/ids/testing';
+import { workingCopyIdSchema } from '@taucad/project-core/project-id';
 
 const faults = vi.hoisted(() => [] as unknown[]);
 vi.mock('#runtime/app-runtime-faults.js', async (importOriginal) => ({
@@ -111,7 +113,7 @@ const harness = (
   const clock = new StepClock();
   const files: SessionFileManagerStandIn[] = [];
   const opener = sessionRuntimeOpenerStandIn(options.facts);
-  const focusedProject = observable<WorkingCopyId | undefined>(options.focused);
+  const focusedProject = observable<WorkingCopyId | undefined>(exampleId(workingCopyIdSchema, options.focused));
   const documentVisible = observable(options.visible ?? true);
   const revisions: Harness['revisions'] = [];
   const connectors: Harness['connectors'] = [];
@@ -449,7 +451,7 @@ describe('the session takes its presence from environment and focus (A7b)', () =
     expect(sessionOf(registry)?.getSnapshot().context).toMatchObject({ visible: false, focused: true });
 
     documentVisible.set(true);
-    focusedProject.set('proj_elsewhere');
+    focusedProject.set(exampleId(workingCopyIdSchema, 'proj_elsewhere'));
     await flush();
     expect(sessionOf(registry)?.getSnapshot().context).toMatchObject({ visible: false, focused: false });
   });

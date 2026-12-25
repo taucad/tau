@@ -32,7 +32,7 @@ import {
   SidebarMenuSubButton,
   SidebarMenuSubItem,
 } from '#components/ui/sidebar.js';
-import type { SettingId } from '@taucad/settings-ui/components/settings/settings-catalogue';
+import type { SettingKey } from '@taucad/settings-ui/components/settings/settings-catalogue';
 import { searchSettings, useSettingsSections } from '#components/settings/settings-registry.js';
 import { DeferredSettingsContent } from '#components/settings/deferred-settings-content.js';
 import {
@@ -125,7 +125,7 @@ export function SettingsSurface({
   lastFocus,
 }: {
   readonly activeSection: SettingsSection;
-  readonly openSection: (section?: SettingsSection, target?: SettingId) => void;
+  readonly openSection: (section?: SettingsSection, target?: SettingKey) => void;
   readonly close: () => void;
   readonly linkedSetting?: string;
   readonly isEmbedded?: boolean;

@@ -837,8 +837,10 @@ const useRunsOn = (
   /* Where the turn is actually placed: on desktop an unpinned Tau execution runs on this computer (D18). */
   const hostId = execution.kind === 'tau' ? daemonPlacementOf(execution) : undefined;
   const placement = placements.find((entry) => entry.hostId === hostId);
+  /* The catalog lists a model by its route id; a chosen id that is none is refused as no model chosen. */
+  const modelRouteId = modelRouteIdSchema.safeParse(model.id).data;
   const notice =
-    tauModelRefusal(model.id, tauModelReadiness(model.id, catalog)) ??
+    tauModelRefusal(modelRouteId, tauModelReadiness(modelRouteId, catalog)) ??
     (hostId === undefined
       ? browserHost.status === 'unavailable'
         ? browserHost.reason

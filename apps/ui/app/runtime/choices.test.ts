@@ -22,6 +22,7 @@ import type {
   ChoicesPorts,
   ProjectChoices,
 } from '#runtime/choices.js';
+import { pairedDeviceIdSchema } from '@taucad/project-core/paired-device-id';
 
 /** A listener set that counts what is still subscribed. */
 const createSignal = (): Readonly<{
@@ -187,7 +188,7 @@ describe('choices', () => {
       [
         'placement',
         () => {
-          selectRemoteComputeDevice('device-a');
+          selectRemoteComputeDevice(pairedDeviceIdSchema.parse('device-a'));
         },
         (c) => c.computePlacement,
         { state: 'connecting', deviceId: 'device-a' },
@@ -246,7 +247,7 @@ describe('choices', () => {
     expect(ports.listeners()).toBe(0);
     // Every change re-reads the catalog port, so a store listener left behind would read it again.
     const reads = vi.spyOn(ports.catalog, 'read');
-    selectRemoteComputeDevice('device-b');
+    selectRemoteComputeDevice(pairedDeviceIdSchema.parse('device-b'));
     setComputeReuseMode('off');
     expect(reads).not.toHaveBeenCalled();
     ports.setCatalog({ status: 'unavailable' });

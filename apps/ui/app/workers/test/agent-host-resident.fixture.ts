@@ -16,9 +16,8 @@ import { rootedProvider } from '@taucad/ui-core/workers/test/rooted-provider.fix
 import { chatScopeIdSchema, legacyStoredIdSchema } from '@taucad/agent-host/wire';
 import { generateAgentHostSessionId } from '#workers/agent-host-ids.js';
 import type { WorkingCopyId } from '@taucad/project-core/project-id';
-import { generateWorkingCopyId } from '@taucad/project-core/project-id';
+import { generateProjectId, generateWorkingCopyId } from '@taucad/project-core/project-id';
 import { checkoutIdSchema } from '@taucad/project-core/checkout-id';
-import { storedProjectIdSchema } from '@taucad/project-core/stored-project-id';
 
 const liveCheckout = checkoutIdSchema.parse('live');
 
@@ -123,6 +122,9 @@ export const livePlacementPort = (
   return port1;
 };
 
+/** The project every fixture directory is a working copy of. */
+const fixtureProjectId = generateProjectId();
+
 /** The client options over one OPFS project directory. */
 const projectOptions = (
   fileSystemProvider: FileSystemProvider,
@@ -138,7 +140,7 @@ const projectOptions = (
         providerBasePath,
         createFileSystemBridgePort,
       ),
-    projectStorage: { projectId: storedProjectIdSchema.parse(providerBasePath), backend: 'opfs', providerBasePath },
+    projectStorage: { projectId: fixtureProjectId, backend: 'opfs', providerBasePath },
     durability: 'exclusive-append',
     authority: { projectId: providerBasePath, workspaceId: liveCheckout },
     gatewayBaseUrl: location.origin,

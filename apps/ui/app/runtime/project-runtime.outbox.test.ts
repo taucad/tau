@@ -25,6 +25,8 @@ import { composerBindingDeadline, outboxWriteFailedStatus, startOutboxLane } fro
 import type { OutboxPorts } from '#runtime/project-runtime.outbox.js';
 import { testRunId } from '#services/agent-ids.fixture.js';
 import { routeKeyFixture } from '#machines/route-key.fixture.js';
+import { chatIdSchema } from '@taucad/project-core/chat-id';
+import { messageIdSchema } from '@taucad/project-core/chat-history-id';
 
 const project = routeKeyFixture('project');
 
@@ -77,7 +79,11 @@ const device = () => {
       return record.items;
     },
     queue: async (chatId: string) => {
-      const record = await createChatMessageQueueStore(client, chatMessageQueuePath(project, chatId), lock).read();
+      const record = await createChatMessageQueueStore(
+        client,
+        chatMessageQueuePath(project, chatIdSchema.parse(chatId)),
+        lock,
+      ).read();
       return record.items;
     },
   };
@@ -133,7 +139,7 @@ const tab = (
             : createChatMessageQueueStore(d.client, chatMessageQueuePath(projectId, chatId), d.lock);
         const id = d.nextId();
         return store.enqueue({
-          id,
+          id: messageIdSchema.parse(id),
           requestId: testRunId(id),
           message: { id, role: 'user', parts: [{ type: 'text', text }] },
         });
@@ -493,7 +499,7 @@ describe('input lane, a failed move (E2d fix 2)', () => {
     t.enter();
     await settle();
 
-    d.failing.add(chatMessageQueuePath(project, 'chat-a'));
+    d.failing.add(chatMessageQueuePath(project, chatIdSchema.parse('chat-a')));
     t.facts({ chats: 'ready', focused: 'known' });
     t.focus('chat-a');
     await settle();

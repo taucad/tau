@@ -17,6 +17,7 @@ import { useProjectKernelOptions } from '#hooks/use-project-kernel-options.js';
 import { selectProjectKernelSelection } from '#runtime/choices-kernel-selection.js';
 import { routeKeyFixture } from '#machines/route-key.fixture.js';
 import { routeIdOf } from '@taucad/project-library/types/project-library.types';
+import { pairedDeviceIdSchema } from '@taucad/project-core/paired-device-id';
 
 const copyP = routeKeyFixture('p');
 
@@ -42,21 +43,21 @@ const rows: ReadonlyArray<readonly [name: string, step: () => void, nativeKernel
   [
     'a device being connected',
     () => {
-      selectRemoteComputeDevice('device-a');
+      selectRemoteComputeDevice(pairedDeviceIdSchema.parse('device-a'));
     },
     undefined,
   ],
   [
     'the device connected',
     () => {
-      setRemoteComputePlacement({ state: 'remote', deviceId: 'device-a' });
+      setRemoteComputePlacement({ state: 'remote', deviceId: pairedDeviceIdSchema.parse('device-a') });
     },
     'replicad',
   ],
   [
     'the device offline',
     () => {
-      setRemoteComputePlacement({ state: 'device-offline', deviceId: 'device-a' });
+      setRemoteComputePlacement({ state: 'device-offline', deviceId: pairedDeviceIdSchema.parse('device-a') });
     },
     undefined,
   ],
@@ -77,7 +78,7 @@ const rows: ReadonlyArray<readonly [name: string, step: () => void, nativeKernel
   [
     'another device',
     () => {
-      selectRemoteComputeDevice('device-b');
+      selectRemoteComputeDevice(pairedDeviceIdSchema.parse('device-b'));
     },
     'openscad',
   ],
@@ -126,7 +127,7 @@ describe('selectProjectKernelSelection', () => {
     setComputeReuseMode('memory');
     const afterReuse = selectProjectKernelSelection(currentChoices(), { projectId: copyP }).key;
     expect(afterReuse).not.toBe(before);
-    selectRemoteComputeDevice('device-a');
+    selectRemoteComputeDevice(pairedDeviceIdSchema.parse('device-a'));
     const remote = selectProjectKernelSelection(currentChoices(), { projectId: copyP });
     expect(remote.key).toBe(`device-a:${String(getRemoteComputeSelectionRevision())}`);
     expect(remote.isLocal).toBe(false);

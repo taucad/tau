@@ -27,6 +27,7 @@ import { useProject } from '#hooks/use-project.js';
 import { useChatSessionStore } from '#hooks/chat-session-store-provider.js';
 import { selectTurnRevision } from '#machines/chat-projection.logic.js';
 import { turnIdSchema } from '@taucad/project-core/chat-history-id';
+import type { RevisionId } from '@taucad/project-core/revision-id';
 
 /** Tucked under the user bubble, like a status strip attached to a composer (R11, R12). */
 export const chatRevisionCardClassName = 'mx-2 -mt-3 rounded-b-lg border border-t-0 bg-muted/40 pt-3';
@@ -164,7 +165,7 @@ export const ChatRevisionMarker = memo(function ({
     state.kind === 'saved' && !state.isInterrupted && fileCount > 0
       ? ` · ${String(fileCount)} file${fileCount === 1 ? '' : 's'}`
       : undefined;
-  const openHistory = (revisionId?: string): void => {
+  const openHistory = (revisionId?: RevisionId): void => {
     if (revisionId !== undefined) {
       requestRevisionReveal(routeKey, revisionId);
     }

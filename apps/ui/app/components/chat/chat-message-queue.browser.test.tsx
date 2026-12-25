@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { ChatMessageQueueView } from '@taucad/chat-ui/components/chat-message-queue-view';
 import { testRunId } from '#services/agent-ids.fixture.js';
+import { messageIdSchema } from '@taucad/project-core/chat-history-id';
 
 /* Send now explains itself with a shared Tooltip, which needs the app's provider. */
 const render = (ui: React.ReactElement): ReturnType<typeof renderBare> => renderBare(ui, { wrapper: TooltipProvider });
@@ -24,7 +25,7 @@ describe('message queue pane reflow', () => {
         <ChatMessageQueueView
           items={[
             {
-              id: 'one',
+              id: messageIdSchema.parse('one'),
               requestId: testRunId('one'),
               message: {
                 id: 'one',
@@ -66,7 +67,7 @@ describe('message queue busy and enlarged text', () => {
         <ChatMessageQueueView
           items={[
             {
-              id: 'one',
+              id: messageIdSchema.parse('one'),
               requestId: testRunId('one'),
               message: {
                 id: 'one',
@@ -75,7 +76,7 @@ describe('message queue busy and enlarged text', () => {
               },
             },
           ]}
-          sendingId={sending ? 'one' : undefined}
+          sendingId={sending ? messageIdSchema.parse('one') : undefined}
           onEdit={async () => undefined}
           onSteer={async () => undefined}
           onMove={async () => undefined}

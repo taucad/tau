@@ -64,6 +64,8 @@ import type { ReportingConsent } from '@taucad/telemetry/client';
 import { workingCopyIdSchema, migratedWorkingCopyId } from '@taucad/project-core/project-id';
 import { IndexedDbStorageProvider } from '#db/indexeddb-storage.js';
 import type { ChatId } from '@taucad/project-core/chat-id';
+import { revisionIdSchema } from '@taucad/project-core/revision-id';
+import { checkoutIdSchema } from '@taucad/project-core/checkout-id';
 
 /* The options each root hands the shared revisions actor, so a test can raise what a fetch reports. */
 const actorOptions = vi.hoisted(
@@ -1147,7 +1149,13 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
       /* W4 review 7: a comparison against the checkout reads through a placeholder too, never its pointer text. */
       const head = second.frames.findLast((frame) => frame.type === 'status')?.status.headRevisionId;
       await project.writeFile('models/copy.step', bytes);
-      second.send({ command: 'compare', id: 73, revisionId: head!, path: 'models/copy.step', against: 'checkout' });
+      second.send({
+        command: 'compare',
+        id: 73,
+        revisionId: revisionIdSchema.parse(head!),
+        path: 'models/copy.step',
+        against: 'checkout',
+      });
       await vi.waitFor(() => {
         expect(second.frames.find((frame) => 'id' in frame && frame.id === 73)).toMatchObject({
           type: 'error',
@@ -1216,7 +1224,7 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
      * detaches, and the dirty bytes are one row back. */
     await project.writeFile('main.scad', 'cube(30);');
     const before = await root.log();
-    alpha.send({ command: 'restore', revisionId: head! });
+    alpha.send({ command: 'restore', revisionId: revisionIdSchema.parse(head!) });
     /* Two cuts and a plan through a real store: the default 1 s bound flaked under load. */
     await vi.waitFor(
       async () => {
@@ -1271,7 +1279,7 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
 
     await project.writeFile('main.scad', 'cube(30);');
     const before = await root.log();
-    alpha.send({ command: 'restore', revisionId: head! });
+    alpha.send({ command: 'restore', revisionId: revisionIdSchema.parse(head!) });
     await vi.waitFor(
       async () => {
         expect(await root.log()).toHaveLength(before.length + 2);
@@ -1378,7 +1386,7 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
       atEntryReady['lib/a.scad'] = await disk.readFile('lib/a.scad', 'utf8');
       heldRead = project.readFile('lib/a.scad', 'utf8');
     };
-    alpha.send({ command: 'restore', revisionId: head! });
+    alpha.send({ command: 'restore', revisionId: revisionIdSchema.parse(head!) });
     await vi.waitFor(
       async () => {
         expect(await root.log()).toHaveLength(before.length + 2);
@@ -1480,7 +1488,7 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
         { timeout: 5000 },
       );
     };
-    alpha.send({ command: 'restore', revisionId: head! });
+    alpha.send({ command: 'restore', revisionId: revisionIdSchema.parse(head!) });
     await vi.waitFor(
       async () => {
         expect(await root.log()).toHaveLength(before.length + 2);
@@ -1555,7 +1563,7 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
     const statusesBefore = alpha.frames.filter((frame) => frame.type === 'status').length;
 
     failNext = true;
-    alpha.send({ command: 'restore', revisionId: head! });
+    alpha.send({ command: 'restore', revisionId: revisionIdSchema.parse(head!) });
     await vi.waitFor(
       () => {
         expect(failNext).toBe(false);
@@ -1592,7 +1600,7 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
     ).toBe(false);
 
     /* The next tree write speaks for itself again. */
-    alpha.send({ command: 'restore', revisionId: head! });
+    alpha.send({ command: 'restore', revisionId: revisionIdSchema.parse(head!) });
     await vi.waitFor(
       async () => {
         expect(await project.readFile('lib/a.scad', 'utf8')).toBe('a();');
@@ -1681,7 +1689,7 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
         { timeout: 5000 },
       );
     };
-    alpha.send({ command: 'restore', revisionId: head! });
+    alpha.send({ command: 'restore', revisionId: revisionIdSchema.parse(head!) });
     await vi.waitFor(
       () => {
         expect(failNext).toBe(false);
@@ -1703,7 +1711,7 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
         { timeout: 5000 },
       );
     };
-    alpha.send({ command: 'restore', revisionId: head! });
+    alpha.send({ command: 'restore', revisionId: revisionIdSchema.parse(head!) });
     await vi.waitFor(
       async () => {
         expect(await project.readFile('lib/a.scad', 'utf8')).toBe('a();');
@@ -1794,7 +1802,7 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
       inWindow = latest();
     };
     failNext = true;
-    alpha.send({ command: 'restore', revisionId: head! });
+    alpha.send({ command: 'restore', revisionId: revisionIdSchema.parse(head!) });
     await vi.waitFor(
       () => {
         expect(window).toBeUndefined();
@@ -1849,7 +1857,7 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
     const statusesBefore = alpha.frames.filter((frame) => frame.type === 'status').length;
 
     failNext = true;
-    alpha.send({ command: 'restore', revisionId: head! });
+    alpha.send({ command: 'restore', revisionId: revisionIdSchema.parse(head!) });
     await vi.waitFor(
       () => {
         expect(failNext).toBe(false);
@@ -1907,7 +1915,7 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
     });
     const before = await root.log();
 
-    alpha.send({ command: 'restore', revisionId: head! });
+    alpha.send({ command: 'restore', revisionId: revisionIdSchema.parse(head!) });
     await vi.waitFor(
       async () => {
         expect(await root.log()).toHaveLength(before.length + 2);
@@ -1941,7 +1949,7 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
     const before = await root.log();
     const info = vi.spyOn(console, 'info').mockImplementation(() => undefined);
     try {
-      alpha.send({ command: 'restore', revisionId: head! });
+      alpha.send({ command: 'restore', revisionId: revisionIdSchema.parse(head!) });
       await vi.waitFor(
         async () => {
           expect(await root.log()).toHaveLength(before.length + 2);
@@ -3061,7 +3069,7 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
       kind: 'git',
       url: 'https://git.example.invalid/owner/repository.git',
       provider: 'github',
-      repositoryId: 'ghe-abc',
+      repositoryId: githubRepositoryIdSchema.parse('ghe-abc'),
     });
 
     await vi.waitFor(() => {
@@ -3159,10 +3167,10 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
 
     try {
-      alpha.send({ command: 'restore', revisionId: '-x' });
-      alpha.send({ command: 'undoMerge', revisionId: 'a b', before: 'c' });
-      alpha.send({ command: 'finishResolution', revisionId: '' });
-      alpha.send({ command: 'publishProject', revisionId: '../head', apiBaseUrl: 'https://api.test' });
+      alpha.port.postMessage({ command: 'restore', revisionId: '-x' });
+      alpha.port.postMessage({ command: 'undoMerge', revisionId: 'a b', before: 'c' });
+      alpha.port.postMessage({ command: 'finishResolution', revisionId: '' });
+      alpha.port.postMessage({ command: 'publishProject', revisionId: '../head', apiBaseUrl: 'https://api.test' });
       await vi.waitFor(() => {
         expect(warn).toHaveBeenCalledTimes(4);
       });
@@ -3197,8 +3205,8 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
       alpha.send({ command: 'switch', branch: 'my branch' });
       alpha.send({ command: 'mergeBranch', branch: 'a..b' });
       alpha.send({ command: 'renameBranch', branch: 'main~1', name: 'other' });
-      alpha.send({ command: 'discardBranch', branch: 'main', checkoutId: '../outside' });
-      alpha.send({ command: 'pinTo', checkoutId: 'a b' });
+      alpha.port.postMessage({ command: 'discardBranch', branch: 'main', checkoutId: '../outside' });
+      alpha.port.postMessage({ command: 'pinTo', checkoutId: 'a b' });
       await vi.waitFor(() => {
         expect(warn).toHaveBeenCalledTimes(5);
       });
@@ -3226,8 +3234,8 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
         ['branch', 'discard', 'main', 'INVALID_REVISION_REQUEST'],
         ['branch', undefined, undefined, 'INVALID_REVISION_REQUEST'],
       ]);
-      alpha.send({ command: 'readContent', id: 81, checkoutId: '../outside', path: 'main.scad' });
-      alpha.send({ command: 'materialize', id: 82, checkoutId: 'a b', paths: ['main.scad'] });
+      alpha.port.postMessage({ command: 'readContent', id: 81, checkoutId: '../outside', path: 'main.scad' });
+      alpha.port.postMessage({ command: 'materialize', id: 82, checkoutId: 'a b', paths: ['main.scad'] });
       alpha.send({ command: 'log', id: 83, branch: 'my branch' });
       await vi.waitFor(() => {
         expect(alpha.frames.filter((frame) => 'id' in frame && [81, 82, 83].includes(frame.id))).toHaveLength(3);
@@ -3260,7 +3268,7 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response('', { status: 503 }));
 
     try {
-      alpha.send({ command: 'publishProject', tag: 'v1', revisionId: '', apiBaseUrl: 'https://api.test' });
+      alpha.port.postMessage({ command: 'publishProject', tag: 'v1', revisionId: '', apiBaseUrl: 'https://api.test' });
       alpha.send({
         command: 'confirmPublish',
         draft: { tag: 'v1', projectName: 'alpha', entryPath: 'main.scad', visibility: 'public' },
@@ -4034,12 +4042,12 @@ describe('readiness liveness over every writer (INV)', () => {
                   frame.toast.message.includes('something else changed this project first'))),
           ).length;
         let asked = lost();
-        alpha.send({ command: 'restore', revisionId: saved ?? '' });
+        alpha.send({ command: 'restore', revisionId: revisionIdSchema.parse(saved ?? '') });
         await vi.waitFor(
           async () => {
             if (lost() > asked) {
               asked = lost();
-              alpha.send({ command: 'restore', revisionId: saved ?? '' });
+              alpha.send({ command: 'restore', revisionId: revisionIdSchema.parse(saved ?? '') });
             }
             expect(await project.readFile('main.ts', 'utf8')).toBe('b');
           },
@@ -4056,7 +4064,7 @@ describe('readiness liveness over every writer (INV)', () => {
           async () => {
             if (lost() > asked) {
               asked = lost();
-              alpha.send({ command: 'restore', revisionId: saved ?? '' });
+              alpha.send({ command: 'restore', revisionId: revisionIdSchema.parse(saved ?? '') });
             }
             expect(root.status().restore.busy).toBe(false);
             const local = ports.at(-1);

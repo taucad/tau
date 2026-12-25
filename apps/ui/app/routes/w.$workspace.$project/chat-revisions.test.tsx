@@ -1119,7 +1119,7 @@ describe('History over a long line (B2)', () => {
     /* The test DOM lays nothing out; the revealed row scrolls itself into view. */
     Element.prototype.scrollIntoView = vi.fn();
     onTestFinished(() => {
-      consumeRevisionReveal(routeKey, 'fillet-2');
+      consumeRevisionReveal(routeKey, revisionIdSchema.parse('fillet-2'));
     });
     onLongLine();
     revisionStatusHarness.rowsByBranch.set('fillet', [
@@ -1132,7 +1132,7 @@ describe('History over a long line (B2)', () => {
       row({ revisionId: revisionId('fillet-1'), revisionNumber: 1, summary: 'Fillet start' }),
     ]);
     act(() => {
-      requestRevisionReveal(routeKey, 'rev-7');
+      requestRevisionReveal(routeKey, revisionIdSchema.parse('rev-7'));
     });
     renderStablePane();
 
@@ -1146,7 +1146,7 @@ describe('History over a long line (B2)', () => {
     expect(names.findIndex((name) => name.startsWith('Change 7 · '))).toBeGreaterThan(names.indexOf('Show older'));
 
     act(() => {
-      requestRevisionReveal(routeKey, 'fillet-2');
+      requestRevisionReveal(routeKey, revisionIdSchema.parse('fillet-2'));
     });
     await waitFor(() => {
       expect(revisionStatusHarness.rowRequests).toContain('fillet-2');

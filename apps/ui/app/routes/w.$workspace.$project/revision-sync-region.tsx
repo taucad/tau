@@ -460,7 +460,7 @@ function MovedRepository({
   onUpdate,
   fallback,
 }: {
-  readonly projectId: string | undefined;
+  readonly projectId: WorkingCopyId | undefined;
   readonly sentence: string | undefined;
   readonly onUpdate: (connectionId: GithubConnectionId, repository: GithubRepository) => void;
   readonly fallback: ReactNode;

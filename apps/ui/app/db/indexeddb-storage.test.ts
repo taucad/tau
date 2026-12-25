@@ -15,6 +15,7 @@ import type { ProjectLibraryState } from '@taucad/project-library/types/project-
 import { migratedWorkingCopyId, projectIdSchema, workingCopyIdSchema } from '@taucad/project-core/project-id';
 import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
 import { editorPaneIdSchema } from '@taucad/ui-core/types/editor-pane-id';
+import { journaledOperationIdSchema } from '@taucad/project-library/types/journal-ids';
 
 const projectOneId = projectIdSchema.parse('proj_one000000000000000000');
 const projectTwoId = projectIdSchema.parse('proj_two000000000000000000');
@@ -347,7 +348,7 @@ describe('IndexedDbStorageProvider', () => {
       const project = await freshProject(provider);
       const manifest = sampleManifest();
       const operation: PendingProjectOperation = {
-        operationId: 'req_pending_create',
+        operationId: journaledOperationIdSchema.parse('req_pending_create'),
         kind: 'duplicate',
         backend: 'opfs',
         providerBasePath: 'test',
@@ -554,9 +555,12 @@ describe('IndexedDbStorageProvider', () => {
 
       expect(await provider.getProjectLibraryState(project.workingCopyId)).not.toHaveProperty('deletedAt');
       expect(await provider.getPendingProjectOperations()).toEqual([operation]);
-      await expect(provider.beginPermanentDeleteProject({ ...operation, operationId: 'req_second' })).rejects.toThrow(
-        'Permanent delete is already pending',
-      );
+      await expect(
+        provider.beginPermanentDeleteProject({
+          ...operation,
+          operationId: journaledOperationIdSchema.parse('req_second'),
+        }),
+      ).rejects.toThrow('Permanent delete is already pending');
     });
 
     it('serializes restore against permanent-delete admission across storage instances', async () => {

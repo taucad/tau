@@ -25,7 +25,7 @@ import { ProjectWorkspaceContext } from '#routes/w.$workspace.$project/project-w
 import type { ProjectWorkspaceContextValue } from '#routes/w.$workspace.$project/project-workspace-context.js';
 import { workbenchLane } from '#routes/w.$workspace.$project/chat-interface-desktop.js';
 import { codeNotOnDeviceCopy, offlineRetryLabel } from '#lib/offline-copy.js';
-import type { ViewerPanelParameters } from '#routes/w.$workspace.$project/chat-viewer-dockview.js';
+import type { ViewerPanelParameters } from '#workbench-records/viewer-adapter.js';
 
 /* The page's admission context over a bare fold, as the project's provider gives it. */
 function FoldProvider({

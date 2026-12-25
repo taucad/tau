@@ -154,6 +154,7 @@ import type { AgentLiveEvent, ChatLedger, RowKey } from '@taucad/agent-host';
 import {
   generateCommandId,
   generateMessageId,
+  messageIdSchema,
   generateRunId,
   refusalOf,
   runIdSchema,
@@ -912,14 +913,14 @@ type InternalSession = ChatSession & {
    */
   takeBackRunId: StoredRunId | undefined;
   /** The stopped or refused send being offered back to the composer: it is no longer queued, so the strip omits it. */
-  offering: string | undefined;
+  offering: MessageId | undefined;
   /** The prepared send the host last refused with an owner wait, sent again by its key once its backoff runs out. */
   hostWait: HostWait | undefined;
   /**
    * R1 (HA-I4): the queued entry whose command was prepared for another placement than the one this page reaches now,
    * so it is never replayed here; it waits for the person's Remove or *Send here instead*.
    */
-  pinnedElsewhere?: Readonly<{ queueId: string; placement: string }>;
+  pinnedElsewhere?: Readonly<{ queueId: MessageId; placement: string }>;
   /** The live run this page saw before it had model text, so its first text can be timed (T10). */
   presentationWatch: string | undefined;
   /** The newest live run whose first model text this page has timed, or found already showing (T10). */
@@ -1077,7 +1078,7 @@ const unprepared = (item: QueuedChatMessage): QueuedChatMessage => {
  * outbox, and it is sent again by the same key once `due`.
  */
 type HostWait = Readonly<{
-  queueId: string;
+  queueId: MessageId;
   commandId: CommandId;
   runId: StoredRunId;
   /** Refusals of this command in a row, which set the next backoff. */
@@ -1120,7 +1121,7 @@ type PendingStop = Readonly<{
    * The departing send being taken back before the host has it: nothing delivers it while its removal waits for the
    * delivery lock.
    */
-  withdrawing: string | undefined;
+  withdrawing: MessageId | undefined;
   /**
    * The run this Stop must end once the log has it: a send taken back, prepared or handed over when Stop was pressed,
    * or the command then in flight. Otherwise the log's current run when the cancel goes out.
@@ -2653,7 +2654,7 @@ export class ChatSessionStore {
     const { afterTerminalRunId, steerRunId } = gesture.queueIntent ?? this.captureMessageQueueIntent(key);
     const execution = gesture.execution ?? (await this.getChatExecution(key));
     const item: QueuedChatMessage = {
-      id: gesture.message.id,
+      id: messageIdSchema.parse(gesture.message.id),
       requestId: gesture.requestId ?? generateRunId(),
       message: gesture.message,
       ...(afterTerminalRunId === undefined ? {} : { afterTerminalRunId }),
@@ -2868,7 +2869,7 @@ export class ChatSessionStore {
   }
 
   /** Edit or remove an unsent entry under the same lock used by delivery. */
-  public async editQueuedMessage(chatId: ChatId | ChatKey, id: string, text: string | undefined): Promise<void> {
+  public async editQueuedMessage(chatId: ChatId | ChatKey, id: MessageId, text: string | undefined): Promise<void> {
     const key = this.#keyOf(chatId);
     const session = this.#sessions.get(key);
     if (session === undefined) {
@@ -2957,7 +2958,7 @@ export class ChatSessionStore {
    */
   public pinnedElsewhereOf(
     chatId: ChatId | ChatKey,
-  ): Readonly<{ queueId: string; hostId: AgentHostId | undefined }> | undefined {
+  ): Readonly<{ queueId: MessageId; hostId: AgentHostId | undefined }> | undefined {
     const key = this.#keyOf(chatId);
     const pinned = this.#sessions.get(key)?.pinnedElsewhere;
     return pinned === undefined
@@ -2986,7 +2987,7 @@ export class ChatSessionStore {
   }
 
   /** Persist an explicit interruption targeted only at the run the person observed. */
-  public async steerQueuedMessage(chatId: ChatId | ChatKey, id: string): Promise<void> {
+  public async steerQueuedMessage(chatId: ChatId | ChatKey, id: MessageId): Promise<void> {
     const key = this.#keyOf(chatId);
     const session = this.#sessions.get(key);
     const projection = this.#projectionContext(key);
@@ -3168,7 +3169,7 @@ export class ChatSessionStore {
    * @returns The departing message's id, or `undefined` when nothing is leaving.
    * @public
    */
-  public departingSendOf(chatId: ChatId | ChatKey): string | undefined {
+  public departingSendOf(chatId: ChatId | ChatKey): MessageId | undefined {
     const key = this.#keyOf(chatId);
     const session = this.#sessions.get(key);
     const handedOff = session?.handedOff;
@@ -3182,7 +3183,7 @@ export class ChatSessionStore {
    * @returns The entry's id, or `undefined`.
    * @public
    */
-  public unqueuedSendOf(chatId: ChatId | ChatKey): string | undefined {
+  public unqueuedSendOf(chatId: ChatId | ChatKey): MessageId | undefined {
     const key = this.#keyOf(chatId);
     const session = this.#sessions.get(key);
     return this.departingSendOf(key) ?? session?.stop?.withdrawing ?? session?.offering;
@@ -3844,7 +3845,7 @@ export class ChatSessionStore {
   async #connectQueuedCommand(
     session: InternalSession,
     connector: ProjectHostConnector,
-    { queueId, signal }: { queueId: string; signal: AbortSignal },
+    { queueId, signal }: { queueId: MessageId; signal: AbortSignal },
   ): ReturnType<ProjectHostConnector['connect']> {
     const client = await this.#connectForCommand(session.key, connector);
     try {
@@ -4227,7 +4228,11 @@ export class ChatSessionStore {
    */
   #holdForHost(
     session: InternalSession,
-    { queueId, command, refusal }: Readonly<{ queueId: string; command: QueuedStartCommand; refusal: CommandRefusal }>,
+    {
+      queueId,
+      command,
+      refusal,
+    }: Readonly<{ queueId: MessageId; command: QueuedStartCommand; refusal: CommandRefusal }>,
   ): void {
     const previous = session.hostWait;
     const same = previous?.commandId === command.commandId ? previous : undefined;
@@ -4353,7 +4358,7 @@ export class ChatSessionStore {
    * Drop the command a refused send was pinned to (H-1). Only that command: an entry that has since been prepared again
    * or delivered is left as it is. A failed write leaves the pin, which the outbox shows as undelivered, as before.
    */
-  async #unpinRefusedSend(session: InternalSession, queueId: string, commandId: string): Promise<void> {
+  async #unpinRefusedSend(session: InternalSession, queueId: MessageId, commandId: string): Promise<void> {
     try {
       await session.messageQueueStore.update((record) =>
         record.items.some((item) => item.id === queueId && item.command?.commandId === commandId)
@@ -4984,7 +4989,7 @@ export class ChatSessionStore {
    */
   #handOff(
     session: InternalSession,
-    { queueId, message, runId }: Readonly<{ queueId: string; message: MyUIMessage; runId: StoredRunId }>,
+    { queueId, message, runId }: Readonly<{ queueId: MessageId; message: MyUIMessage; runId: StoredRunId }>,
   ): void {
     if (session.departing?.id !== queueId) {
       return;
@@ -7845,7 +7850,6 @@ export class ChatSessionStore {
       {
         input: {
           activeChatId: key.chatId,
-          resourceId: undefined,
         },
         ...this.#rootOptions,
       },

@@ -21,7 +21,7 @@ import type { ComputeStoreControl } from '@taucad/runtime/types';
 import type { MachineBindingOutcome, MachineCeremonyId } from '@taucad/runtime/machine';
 import { z } from 'zod';
 import { externalAgentDescriptorSchema } from '@taucad/agent-host/wire';
-import type { ChatId, ExternalAgentDescriptor } from '@taucad/agent-host/wire';
+import type { ChatId, ExternalAgentDescriptor, StoredRunId } from '@taucad/agent-host/wire';
 import type {
   BambuMachineHints,
   BambuStudioCatalog,
@@ -34,8 +34,7 @@ import { isDesktopTarget as isDesktopBuildTarget } from '@taucad/ui-core/lib/bui
 import { loadCode } from '@taucad/ui-core/lib/code-loading';
 import { machineCeremonyIdSchema, machineIdSchema } from '@taucad/runtime/machine';
 import type { QuitAttemptId, AgentHostHoldId, ServicesPortRequestId } from '@taucad/types/desktop-ids';
-import type { ProjectId } from '@taucad/project-core/project-id';
-import type { RunId } from '@taucad/project-core/chat-history-id';
+import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
 import { servicesPortRequestIdSchema } from '@taucad/types/desktop-ids';
 
 /**
@@ -130,9 +129,10 @@ export type DesktopRatingAnswer = 'held' | 'pending';
 export type DesktopRunRating = Readonly<{
   projectId: ProjectId;
   /** The rated copy's route key, which addresses its open host (project identity W8). */
-  routeKey: string;
+  routeKey: WorkingCopyId;
   chatId: ChatId;
-  runId: RunId;
+  /** The run the reply names, which an earlier build may have minted. */
+  runId: StoredRunId;
   value: 'positive' | 'negative';
   at: number;
 }>;

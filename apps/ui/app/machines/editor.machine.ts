@@ -311,7 +311,7 @@ type EditorStateEmitted =
 // Actors to be provided by the consumer
 const loadEditorStateActor = fromSafeAsync<
   { type: 'editorStateRetrieved'; state: EditorState | undefined },
-  { projectId: string }
+  { projectId: WorkingCopyId }
 >(async () => {
   throw new Error('Not implemented. Please supply via provide.');
 });
@@ -322,7 +322,7 @@ const loadEditorStateActor = fromSafeAsync<
  */
 const saveEditorStateActor = fromSafeAsync<
   void,
-  { projectId: string; editorState: Omit<EditorStateInput, 'workingCopyId'> }
+  { projectId: WorkingCopyId; editorState: Omit<EditorStateInput, 'workingCopyId'> }
 >(async () => {
   throw new Error('Not implemented. Please supply via provide.');
 });
@@ -356,7 +356,7 @@ type EnsureFocusedChatOutput =
   | { type: 'focusedChatEnsured'; focusedChatId: ChatId }
   | { type: 'focusedChatDeferred'; focusedChatId?: undefined };
 type EnsureFocusedChatInput = {
-  projectId: string;
+  projectId: WorkingCopyId;
   requestedChatId: ChatId | undefined;
   persistedChatId: ChatId | undefined;
 };

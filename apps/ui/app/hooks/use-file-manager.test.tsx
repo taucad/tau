@@ -33,11 +33,11 @@ import type * as RuntimeFileSystemModule from '@taucad/runtime/filesystem';
 import type { WorkspaceTelemetry } from '@taucad/files-ui/utils/workspace-telemetry.utils';
 import type { WorkspaceEntry } from '@taucad/files-ui/filesystem/handle-store';
 import type { AppRuntimeFiles } from '#runtime/app-runtime.js';
-import { migratedWorkingCopyId, projectIdSchema } from '@taucad/types';
-import { workingCopyIdSchema } from '@taucad/project-core/project-id';
+import { migratedWorkingCopyId, workingCopyIdSchema, projectIdSchema } from '@taucad/project-core/project-id';
 import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import { routeKeyFixture } from '#machines/route-key.fixture.js';
 import { testWorkspaceId } from '@taucad/files-ui/testing/workspace-id.fixture';
+import { exampleId } from '@taucad/ids/testing';
 
 /* Route keys for the providers' working copies, by readable seeds. */
 const keyP = routeKeyFixture('p');
@@ -2126,7 +2126,7 @@ describe('FileManagerProvider — client + workspace facades', () => {
     globalThis.indexedDB = new IDBFactory();
     Object.defineProperty(navigator, 'storage', { configurable: true, value: {} });
     const store = await vi.importActual<typeof HandleStore>('@taucad/files-ui/filesystem/handle-store');
-    const projectId = 'proj_000000000000000000009';
+    const projectId = exampleId(projectIdSchema, 'proj_000000000000000000009');
     await store.setProjectFileSystemConfig({ projectId, backend: 'indexeddb', providerBasePath: 'before' });
     mockGetProjectRootConfigs.mockImplementation(store.getProjectRootConfigs);
     const { result, unmount } = renderProvider();

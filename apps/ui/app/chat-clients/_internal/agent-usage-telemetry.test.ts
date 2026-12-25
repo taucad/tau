@@ -268,25 +268,29 @@ describe('trackAgentTurn', () => {
     };
 
     it('should flag a turn that settles with a binary export and no hand-over', () => {
-      expect(settle('run_undelivered', stlExport('x1'))).toMatchObject({ undeliveredExport: true });
+      expect(settle(storedRunIdSchema.parse('run_undelivered'), stlExport('x1'))).toMatchObject({
+        undeliveredExport: true,
+      });
     });
 
     it('should carry the flag only with usage-metrics consent, as tool_calls carries Tau’s tool names', () => {
-      const unconsented = settle('run_unconsented', stlExport('x1'), {});
+      const unconsented = settle(storedRunIdSchema.parse('run_unconsented'), stlExport('x1'), {});
 
       expect(unconsented).not.toHaveProperty('undeliveredExport');
       expect(unconsented.toolCalls).toEqual([{ kind: 'execute', status: 'completed', count: 1 }]);
-      expect(settle('run_consented', stlExport('x1')).toolCalls).toEqual([
+      expect(settle(storedRunIdSchema.parse('run_consented'), stlExport('x1')).toolCalls).toEqual([
         { kind: 'execute', tool: 'export_model', status: 'completed', count: 1 },
       ]);
     });
 
     it('should not flag a turn that hands its export over', () => {
-      expect(settle('run_delivered', [...stlExport('x1'), ...handOver('s1')])).not.toHaveProperty('undeliveredExport');
+      expect(
+        settle(storedRunIdSchema.parse('run_delivered'), [...stlExport('x1'), ...handOver('s1')]),
+      ).not.toHaveProperty('undeliveredExport');
     });
 
     it('should not flag a turn whose only export the person can read inline', () => {
-      expect(settle('run_json', jsonExport('x1'))).not.toHaveProperty('undeliveredExport');
+      expect(settle(storedRunIdSchema.parse('run_json'), jsonExport('x1'))).not.toHaveProperty('undeliveredExport');
     });
 
     it('should flag a turn whose hand-over failed', () => {
@@ -305,7 +309,7 @@ describe('trackAgentTurn', () => {
             })
           : row,
       );
-      expect(settle('run_failed_handover', [...stlExport('x1'), ...failed])).toMatchObject({
+      expect(settle(storedRunIdSchema.parse('run_failed_handover'), [...stlExport('x1'), ...failed])).toMatchObject({
         undeliveredExport: true,
       });
     });

@@ -457,7 +457,7 @@ const chatSyncOf = (sync: RevisionStatusProjection['sync']): ChatSyncState =>
  */
 const actorFrame = (
   input: Readonly<{
-    projectId: string;
+    projectId: WorkingCopyId;
     workspace: string;
     user: RevisionSessionUser | undefined;
     anonymous: boolean;

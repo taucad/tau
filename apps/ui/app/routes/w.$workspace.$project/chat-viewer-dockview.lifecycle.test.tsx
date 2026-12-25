@@ -9,7 +9,6 @@ import type { CheckedFileWriteResult } from '@taucad/types';
 import { adoptViewerRecordNode } from '#workbench-records/viewer-adapter.js';
 import { viewTabTitle } from '#workbench-records/view-titles.js';
 import { createWorkbenchViewStore } from '#workbench-records/view-store.js';
-import { exampleId } from '@taucad/ids/testing';
 
 describe('live viewer record binding', () => {
   it('keeps a retained named panel bound through a structural layout adoption', async () => {

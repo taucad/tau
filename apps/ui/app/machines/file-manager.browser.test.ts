@@ -15,6 +15,8 @@ import { defineRuntime } from '@taucad/runtime/worker';
 import { defineKernel } from '@taucad/runtime/kernel';
 import { fromMemoryFs } from '@taucad/runtime/filesystem';
 import { inProcessTransport } from '@taucad/runtime/transport/in-process';
+import { exampleId } from '@taucad/ids/testing';
+import { projectIdSchema } from '@taucad/project-core/project-id';
 
 const verifyPublicReuse = async (
   openPort: () => MessagePort,
@@ -356,7 +358,7 @@ it('registers a project persisted after worker boot before opening its rooted br
       unavailable.dispose();
     }
     await setProjectFileSystemConfig({
-      projectId,
+      projectId: exampleId(projectIdSchema, projectId),
       backend: 'indexeddb',
       providerBasePath: projectId,
     });
@@ -389,7 +391,7 @@ it('owns durable compute by admitted project and preserves generation across aut
   const routeKey = routeIdOf(projectId);
   activeProjectId = projectId;
   await setProjectFileSystemConfig({
-    projectId,
+    projectId: exampleId(projectIdSchema, projectId),
     backend: 'indexeddb',
     providerBasePath: projectId,
   });

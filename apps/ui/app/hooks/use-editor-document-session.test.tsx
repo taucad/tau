@@ -9,6 +9,8 @@ import { revisionClients } from '@taucad/revisions-ui/services/revision-client-r
 import type { RevisionClient } from '@taucad/revisions-ui/types/revision-client.types';
 import type * as EditorDocumentSessionModule from '@taucad/editor-ui/lib/editor-document-session';
 import { slowWriteMilliseconds } from '#workbench-records/record-health.js';
+import { exampleId } from '@taucad/ids/testing';
+import { workingCopyIdSchema } from '@taucad/project-core/project-id';
 
 const editorRef = vi.hoisted(() => ({ send: vi.fn() }));
 const contentService = vi.hoisted(() => ({ current: undefined as FileContentService | undefined }));
@@ -254,7 +256,7 @@ describe('EditorDocumentSessionProvider language reads (D9, W4 review 3)', () =>
         disk.set(path, part);
       }
     });
-    revisionClients.set('p', {
+    revisionClients.set(exampleId(workingCopyIdSchema, 'p'), {
       client: mock<RevisionClient>({ materialize }),
       worker: mock<Worker>(),
     });
@@ -265,7 +267,7 @@ describe('EditorDocumentSessionProvider language reads (D9, W4 review 3)', () =>
       expect(await environment.fileManager.readFile('/models/part.step')).toStrictEqual(part);
       expect(materialize).toHaveBeenCalledExactlyOnceWith(['models/part.step']);
     } finally {
-      revisionClients.delete('p');
+      revisionClients.delete(exampleId(workingCopyIdSchema, 'p'));
     }
   });
 });
@@ -274,7 +276,7 @@ describe('EditorDocumentSessionProvider owed text (A7e)', () => {
   it('should record text the page has not confirmed on disk when it goes, under the published scope', async () => {
     const { editorTextDebts, setEditorTextScope } = await import('@taucad/editor-ui/lib/editor-document-session');
     const scope = { workspace: 'w', actorId: 'usr_1' };
-    setEditorTextScope('p', scope);
+    setEditorTextScope(exampleId(workingCopyIdSchema, 'p'), scope);
     const environment = await mountEnvironment();
     const content = vi.mocked(contentService.current!);
     content.resolve.mockResolvedValue({ kind: 'text', content: new TextEncoder().encode('one\n') });
@@ -290,8 +292,10 @@ describe('EditorDocumentSessionProvider owed text (A7e)', () => {
     expect(pending).toBeInstanceOf(Promise);
     globalThis.dispatchEvent(new Event('pagehide'));
     expect(content.saveEditor).toHaveBeenCalledOnce();
-    expect(editorTextDebts.list({ scope, projectId: 'p' })).toMatchObject([{ path: 'main.ts', text: 'mine\n' }]);
-    setEditorTextScope('p', undefined);
+    expect(editorTextDebts.list({ scope, projectId: exampleId(workingCopyIdSchema, 'p') })).toMatchObject([
+      { path: 'main.ts', text: 'mine\n' },
+    ]);
+    setEditorTextScope(exampleId(workingCopyIdSchema, 'p'), undefined);
     localStorage.clear();
   });
 });

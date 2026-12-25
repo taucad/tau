@@ -29,7 +29,7 @@ import { presentMessages } from '#services/chat-session-store.js';
 import type { ChatSessionStore } from '#services/chat-session-store.js';
 import type { CombinedChatState } from '#hooks/use-chat.js';
 import { projectSessionsStandIn } from '#services/project-sessions.fixture.js';
-import { chatIdSchema, startCommandIdOf } from '@taucad/agent-host/wire';
+import { chatIdSchema, startCommandIdOf, storedRunIdSchema } from '@taucad/agent-host/wire';
 import { workingCopyIdSchema } from '@taucad/project-core/project-id';
 
 /** The live project sessions every store in this file follows, as the runtime hands it the registry's (A7c). */
@@ -318,7 +318,7 @@ describe('chat session lifecycle wiring (via ChatSessionStore)', () => {
 
   // Host-command routing is exercised by chat-session-store and turn-host tests.
 
-  it.each([{}, { afterTerminalRunId: 'run-stopped' }])(
+  it.each([{}, { afterTerminalRunId: storedRunIdSchema.parse('run-stopped') }])(
     'preserves captured queue intent %j through send actions',
     async (queueIntent) => {
       const { result } = renderHook(() => ({ actions: useChatActions(), store: useChatSessionStore() }), {

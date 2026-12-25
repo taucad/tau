@@ -111,7 +111,13 @@ const openTab = (
   let idle: (() => void) | undefined;
   const readAvailability = vi.fn(
     async (): Promise<OfflineReading> =>
-      options.reading ?? { whole: false, bytesLeft: undefined, bytesTotal: undefined },
+      options.reading ?? {
+        whole: false,
+        bytesLeft: undefined,
+        bytesTotal: undefined,
+        settled: undefined,
+        cause: undefined,
+      },
   );
   const deps: OfflineTelemetryDeps = {
     buildId: build,
@@ -235,7 +241,13 @@ describe('offline telemetry events (OW9, Observability)', () => {
       ends: false,
     });
     device.setActive(build, true);
-    tab.readAvailability.mockResolvedValue({ whole: true, bytesLeft: 0, bytesTotal: 10 });
+    tab.readAvailability.mockResolvedValue({
+      whole: true,
+      bytesLeft: 0,
+      bytesTotal: 10,
+      settled: undefined,
+      cause: undefined,
+    });
     device.advance(1000);
     tab.telemetry.onFillEvent({
       kind: 'answered',
@@ -255,39 +267,82 @@ describe('offline telemetry events (OW9, Observability)', () => {
     expect(events.findLast(({ event }) => event === 'offline_state')?.properties['state']).toBe('whole');
 
     // A second tab of the same device sends no second `offline_whole` for the build.
-    const second = openTab(device, { reading: { whole: true, bytesLeft: 0, bytesTotal: 10 } });
+    const second = openTab(device, {
+      reading: { whole: true, bytesLeft: 0, bytesTotal: 10, settled: undefined, cause: undefined },
+    });
     await second.idle();
     expect(events.filter(({ event }) => event === 'offline_whole')).toHaveLength(1);
   });
 
-  it('should forward a state, cause and count the reading carries as they stand', async () => {
+  it('should send a settled reading (OW7) as `settled` with its missing count and paths', async () => {
     const events = admit();
     const device = createDevice();
     device.setActive(build, false);
-    const paths = Array.from({ length: 12 }, (_, index) => `/assets/f${String(index)}.js`);
+    const paths = Array.from({ length: 10 }, (_, index) => `/assets/f${String(index)}.js`);
     const tab = openTab(device, {
       reading: {
         whole: false,
         bytesLeft: 5,
         bytesTotal: 10,
-        state: 'settled',
-        cause: 'blocked',
-        missingFiles: 12,
-        missingPaths: paths,
+        settled: { count: 12, paths, shells: true },
+        cause: undefined,
       },
     });
     await tab.idle();
-    expect(events[0]?.properties).toStrictEqual({
-      state: 'settled',
-      cause: 'blocked',
-      controlled: true,
-      worker_build_matches: true,
-      missing_files: 12,
-      missing_paths: paths.slice(0, 10),
-      save_data: false,
-      standalone: false,
+    expect(events[0]).toStrictEqual({
+      event: 'offline_state',
+      properties: {
+        state: 'settled',
+        controlled: true,
+        worker_build_matches: true,
+        missing_files: 12,
+        missing_paths: paths,
+        save_data: false,
+        standalone: false,
+      },
     });
-    expect(events.find(({ event }) => event === 'offline_whole')?.properties['settled']).toBe(true);
+  });
+
+  it('should send `offline_whole` with `settled: true` when the build settles (OW7)', async () => {
+    const events = admit();
+    const device = createDevice();
+    device.setActive(build, false);
+    const tab = openTab(device, {
+      reading: {
+        whole: false,
+        bytesLeft: 1,
+        bytesTotal: 10,
+        settled: { count: 1, paths: ['/assets/f0.js'], shells: true },
+        cause: undefined,
+      },
+    });
+    await tab.idle();
+    expect(events.filter(({ event }) => event === 'offline_whole')).toStrictEqual([
+      { event: 'offline_whole', properties: { ms_since_first_ask: null, batches: 0, settled: true } },
+    ]);
+  });
+
+  it('should send a reading whose cause is `quota` (OW7) as `stopped` with that cause', async () => {
+    const events = admit();
+    const device = createDevice();
+    device.setActive(build, false);
+    const tab = openTab(device, {
+      reading: { whole: false, bytesLeft: 5, bytesTotal: 10, settled: undefined, cause: 'quota' },
+    });
+    await tab.idle();
+    expect(events).toStrictEqual([
+      {
+        event: 'offline_state',
+        properties: {
+          state: 'stopped',
+          cause: 'quota',
+          controlled: true,
+          worker_build_matches: true,
+          save_data: false,
+          standalone: false,
+        },
+      },
+    ]);
   });
 
   it.each([
@@ -308,7 +363,9 @@ describe('offline telemetry events (OW9, Observability)', () => {
     declineOfflineCapture();
     const device = createDevice();
     device.setActive(build, true);
-    const tab = openTab(device, { reading: { whole: true, bytesLeft: 0, bytesTotal: 1 } });
+    const tab = openTab(device, {
+      reading: { whole: true, bytesLeft: 0, bytesTotal: 1, settled: undefined, cause: undefined },
+    });
     await tab.idle();
     tab.telemetry.onInstallOutcome('retired', 1);
     expect(device.raw.get(wholeProgressKey)).toBeUndefined();
@@ -357,7 +414,9 @@ describe('no decision known at idle (OW9, item 4)', () => {
     const device = createDevice();
     device.setActive(build, true);
     await device.report('rebuild');
-    const tab = openTab(device, { reading: { whole: true, bytesLeft: 0, bytesTotal: 1 } });
+    const tab = openTab(device, {
+      reading: { whole: true, bytesLeft: 0, bytesTotal: 1, settled: undefined, cause: undefined },
+    });
     await tab.idle();
     tab.telemetry.onInstallOutcome('installed', 10);
     await settle();

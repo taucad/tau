@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { describe, it, expect, vi, afterAll, afterEach, beforeAll } from 'vitest';
+import { describe, it, expect, vi, afterAll, afterEach, beforeAll, beforeEach } from 'vitest';
 import { loadWasmBinary, compileWasmStreaming } from '#framework/wasm-loader.js';
 import type { RuntimeSpanTracer } from '#types/runtime-tracer.types.js';
 
@@ -267,6 +267,12 @@ describe('asset integrity', () => {
         resolve();
       });
     });
+  });
+
+  beforeEach(() => {
+    // `vitest.setup.ts` stubs `fetch` with an empty mock; these rows fetch from the local server, so each starts from
+    // the platform's own `fetch` rather than relying on an earlier row having unstubbed it.
+    vi.unstubAllGlobals();
   });
 
   afterEach(() => {

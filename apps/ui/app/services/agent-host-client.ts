@@ -48,6 +48,9 @@ import { generateAgentHostSessionId, generateAgentPageId, generateProjectHostId 
 import type { ProjectHostId } from '#workers/agent-host-ids.js';
 import type { CheckoutId } from '@taucad/project-core/checkout-id';
 
+/** The host a provide was sent for; `undefined` when it failed before it was sent. */
+type PostedHost = ProjectHostId | undefined;
+
 /** The page's telemetry context for a provided host, only when the page would record its entries. */
 const telemetryContextOf = (
   context: PageTelemetryContext | undefined,
@@ -624,7 +627,7 @@ const createResidentAgentWorker = (createWorker: () => Worker): ResidentAgentWor
   let lastCodeLoadFailure: unknown;
   const recovering = new Map<string, Promise<void>>();
   /* Each provide's host id once the provide is sent, by the provide's own promise (STO-25 SP6). */
-  const postedHostIds = new WeakMap<Promise<ProjectHostId>, Promise<ProjectHostId | undefined>>();
+  const postedHostIds = new WeakMap<Promise<ProjectHostId>, Promise<PostedHost>>();
   const recoveryWanted = new Set<string>();
   /* Consecutive retirements for missed keepalives; each one doubles the next worker's bound (D-UI-23). */
   let unresponsiveRetirements = 0;
@@ -961,7 +964,7 @@ const createResidentAgentWorker = (createWorker: () => Worker): ResidentAgentWor
       return existing;
     }
     /* The host id once the provide is sent; `undefined` when the provide failed before it was, and its error speaks. */
-    const posted = Promise.withResolvers<ProjectHostId | undefined>();
+    const posted = Promise.withResolvers<PostedHost>();
     const opening = provideTo(live, projectId, posted.resolve);
     postedHostIds.set(opening, posted.promise);
     live.provided.set(projectId, opening);

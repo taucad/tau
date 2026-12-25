@@ -25,6 +25,7 @@ import { generateEditorPaneId } from '@taucad/ui-core/types/editor-pane-id';
 import { mergePanelState } from '@taucad/ui-core/utils/panel-state.utils';
 import { compareChatsByRecency } from '@taucad/chat-ui/utils/chat-recency.utils';
 import { seedInitialWorkbenchFiles } from '#workbench-records/initial-files.js';
+import type { JournaledOperationId } from '@taucad/project-library/types/journal-ids';
 
 // Create a singleton instance of the storage provider
 const storage = new IndexedDbStorageProvider();
@@ -288,7 +289,7 @@ const objectStoreWorker = {
    * @param operationId - The operation to replay.
    * @returns The chats whose records the caller still has to write.
    */
-  async resumePendingProjectOperationResources(operationId: string): Promise<readonly Chat[]> {
+  async resumePendingProjectOperationResources(operationId: JournaledOperationId): Promise<readonly Chat[]> {
     const operation = await storage.getPendingProjectOperation(operationId);
     if (!operation || operation.kind === 'permanent-delete') {
       return [];
@@ -303,7 +304,7 @@ const objectStoreWorker = {
     return operation.chat === undefined ? [] : [operation.chat];
   },
 
-  async completePendingProjectOperation(operationId: string): Promise<void> {
+  async completePendingProjectOperation(operationId: JournaledOperationId): Promise<void> {
     await storage.deletePendingProjectOperation(operationId);
   },
 

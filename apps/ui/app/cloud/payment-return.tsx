@@ -411,9 +411,7 @@ export function DesktopPaymentFollowUp(): React.JSX.Element | undefined {
   if (!isDesktopTarget() || environment === undefined || userId === undefined) {
     return undefined;
   }
-  const actionIds = pendingPaymentActions({ environment, ownerId: userId }, lastFocusAt).flatMap(
-    (stored) => paymentActionIdSchema.safeParse(stored).data ?? [],
-  );
+  const actionIds = pendingPaymentActions({ environment, ownerId: userId }, lastFocusAt);
   return (
     <>
       {actionIds.map((actionId) => (

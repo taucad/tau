@@ -8,6 +8,7 @@ import type { AgentChannelClient, StorageDurabilityClass } from '@taucad/agent-h
 import type { FileSystemBackend } from '@taucad/types';
 import { chatIdSchema, generateCommandId } from '@taucad/agent-host/wire';
 import type { WorkingCopyId } from '@taucad/project-core/project-id';
+import type { AgentHostHoldId } from '@taucad/types/desktop-ids';
 
 export type ProjectAgentHostRegistration = Readonly<{ release: () => Promise<void> }>;
 
@@ -65,7 +66,7 @@ const probeAttach = async (client: AgentChannelClient): Promise<void> => {
  */
 export const registerProjectAgentHost = async (
   projectId: WorkingCopyId,
-  attachmentId: string,
+  attachmentId: AgentHostHoldId,
 ): Promise<ProjectAgentHostRegistration> => {
   const localHost = localAgentHostId();
   if (localHost === originAgentHostId) {
@@ -93,7 +94,10 @@ export const registerProjectAgentHost = async (
   /* `projectId` is the working copy's route key; main files the launcher under the project id its row holds, as the
    * channel names it (project identity W8). */
   const row = await getProjectFileSystemConfig(projectId);
-  const heldProject = row?.projectId ?? projectId;
+  if (row === undefined) {
+    throw new Error('This project is no longer on this device.');
+  }
+  const heldProject = row.projectId;
   await bridge.agentHost.retain(workspaceRoot, heldProject, attachmentId);
   try {
     const client = await openProjectAgentHostChannel(desktopAgentHostId, projectId);

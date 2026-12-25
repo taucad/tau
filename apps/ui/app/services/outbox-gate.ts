@@ -9,6 +9,7 @@
 import type { ChatMessageQueueRecord, QueuedChatMessage } from '@taucad/chat-ui/db/chat-message-queue-store';
 import type { ChatRunPhase as ProjectedRunPhase } from '#machines/chat-projection.logic.js';
 import type { StoredRunId } from '@taucad/agent-host/wire';
+import type { MessageId } from '@taucad/project-core/chat-history-id';
 
 /** The phases that keep a run live: admitted, running, or paused for the person. */
 const retainsLiveRun = (phase: ProjectedRunPhase): boolean =>
@@ -195,7 +196,7 @@ export const isAfterRunUnseen = (
  * @public
  */
 export const selectDepartingSend = (
-  queue: Readonly<{ items: readonly QueuedChatMessage[]; sendingId: string | undefined; error: string | undefined }>,
+  queue: Readonly<{ items: readonly QueuedChatMessage[]; sendingId: MessageId | undefined; error: string | undefined }>,
   gate: OutboxGate,
 ): QueuedChatMessage | undefined => {
   if (queue.error !== undefined) {
@@ -222,9 +223,9 @@ export const selectDepartingSend = (
  * @public
  */
 export const selectQueueStrip = (
-  queue: Readonly<{ items: readonly QueuedChatMessage[]; sendingId?: string | undefined }>,
-  departingId: string | undefined,
-): Readonly<{ items: readonly QueuedChatMessage[]; sendingId: string | undefined }> => ({
+  queue: Readonly<{ items: readonly QueuedChatMessage[]; sendingId?: MessageId | undefined }>,
+  departingId: MessageId | undefined,
+): Readonly<{ items: readonly QueuedChatMessage[]; sendingId: MessageId | undefined }> => ({
   items: departingId === undefined ? queue.items : queue.items.filter((item) => item.id !== departingId),
   sendingId:
     queue.sendingId ??

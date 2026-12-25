@@ -68,6 +68,7 @@ import { openSessionFileManager, trackSessionFileManager } from '#runtime/sessio
 import type { SessionFileManager, SessionFileManagerPorts } from '#runtime/session-file-manager.js';
 import { registerProjectAgentHost } from '#services/project-agent-host-registration.js';
 import type { ProjectAgentHostRegistration } from '#services/project-agent-host-registration.js';
+import { agentHostHoldIdSchema } from '@taucad/types/desktop-ids';
 
 // ---------------------------------------------------------------------------
 // The project runtime (A6d)
@@ -1170,7 +1171,10 @@ const agentHostRegistrations = new Map<string, Promise<ProjectAgentHostRegistrat
 
 /** The real browser probe or desktop launcher attachment owned by one session. */
 const agentHostRegion = createCallbackLogic<EventObject, ProjectSessionChildInput>(({ input, sendBack }) => {
-  const registration = registerProjectAgentHost(input.routeKey, `${sessionEpoch}:${input.routeKey}`);
+  const registration = registerProjectAgentHost(
+    input.routeKey,
+    agentHostHoldIdSchema.parse(`${sessionEpoch}:${input.routeKey}`),
+  );
   agentHostRegistrations.set(input.routeKey, registration);
   // async-iife: bootstrap -- `createCallbackLogic` is synchronous; the registration settles through `sendBack`.
   void (async () => {

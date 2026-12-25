@@ -3,7 +3,7 @@ import { projectIdSchema, workingCopyKeysSchema } from '@taucad/project-core/pro
 import { desktopSandboxChannels } from '@taucad/types/desktop-sandbox';
 import { desktopFieldSamplingPortName } from '@taucad/types/desktop-field-sampling';
 import { desktopWgslValidationPortName } from '@taucad/types/desktop-wgsl-validation';
-import type { QuitAttemptId } from '@taucad/types/desktop-ids';
+import type { QuitAttemptId, AgentHostHoldId } from '@taucad/types/desktop-ids';
 import type { WindowsSandboxSetUpOutcome } from '@taucad/types/desktop-sandbox';
 import { desktopUpdateChannels } from '@taucad/types/desktop-updates';
 import type { DesktopUpdateSnapshot } from '@taucad/types/desktop-updates';
@@ -240,6 +240,9 @@ import {
   selectImportFolderIpcChannel,
 } from '#shared/quick-look.js';
 import type { QuickLookResult } from '#shared/quick-look.js';
+import { storedProjectIdSchema } from '@taucad/project-core/stored-project-id';
+import type { StoredProjectId } from '@taucad/project-core/stored-project-id';
+import { agentHostHoldIdSchema } from '@taucad/types/desktop-ids';
 import quickLookManifest from '#macos/quick-look-formats.json' with { type: 'json' };
 
 /**
@@ -1582,17 +1585,17 @@ const bootstrapElectronApp = async (): Promise<void> => {
   const agentHostSessionInput = (
     event: IpcMainInvokeEvent,
     payload: unknown,
-  ): Readonly<{ workspaceRoot: string; projectId: string; attachmentId: string }> => {
-    const { workspaceRoot, projectId, attachmentId } = (payload ?? {}) as Record<string, unknown>;
+  ): Readonly<{ workspaceRoot: string; projectId: StoredProjectId; attachmentId: AgentHostHoldId }> => {
+    const { workspaceRoot, ...named } = (payload ?? {}) as Record<string, unknown>;
+    /* The project as its row names it, so a row an earlier build wrote keeps its host. */
+    const projectId = storedProjectIdSchema.safeParse(named['projectId']).data;
+    const attachmentId = agentHostHoldIdSchema.safeParse(named['attachmentId']).data;
     if (
       !trusted(event.senderFrame) ||
       typeof workspaceRoot !== 'string' ||
       !roots.isTrusted(workspaceRoot) ||
-      typeof projectId !== 'string' ||
-      projectId === '' ||
-      typeof attachmentId !== 'string' ||
-      attachmentId === '' ||
-      attachmentId.length > 256
+      projectId === undefined ||
+      attachmentId === undefined
     ) {
       throw new Error('Desktop shell refused invalid agent-host session ownership.');
     }

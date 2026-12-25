@@ -2971,7 +2971,11 @@ export class ChatSessionStore {
   }
 
   /** Move one unsent entry before another, or to the end, preserving its identity. */
-  public async moveQueuedMessage(chatId: ChatId | ChatKey, id: string, beforeId: string | undefined): Promise<void> {
+  public async moveQueuedMessage(
+    chatId: ChatId | ChatKey,
+    id: MessageId,
+    beforeId: MessageId | undefined,
+  ): Promise<void> {
     const key = this.#keyOf(chatId);
     const session = this.#sessions.get(key);
     if (session === undefined) {

@@ -36,6 +36,7 @@ import { workingCopyIdSchema } from '@taucad/project-core/project-id';
 import { agentPageIdSchema, projectHostIdSchema, agentHostSessionIdSchema } from '#workers/agent-host-ids.js';
 import { checkoutIdSchema } from '@taucad/project-core/checkout-id';
 import type { CheckoutId } from '@taucad/project-core/checkout-id';
+import { storedProjectIdSchema } from '@taucad/project-core/stored-project-id';
 
 /** The worker's hello and leadership `build` (I32), compared for equality between workers (`#lib/build-identity`). */
 export const agentHostWorkerBuild = readBuildIdentity();
@@ -355,26 +356,30 @@ const clientContextSchema = z.strictObject({
   memory: z.record(z.string(), z.string()).optional(),
 });
 const projectStorageSchema = z.discriminatedUnion('backend', [
-  z.strictObject({ projectId: nonEmptyString, backend: z.literal('indexeddb'), providerBasePath: nonEmptyString }),
-  z.strictObject({ projectId: nonEmptyString, backend: z.literal('opfs'), providerBasePath: nonEmptyString }),
+  z.strictObject({
+    projectId: storedProjectIdSchema,
+    backend: z.literal('indexeddb'),
+    providerBasePath: nonEmptyString,
+  }),
+  z.strictObject({ projectId: storedProjectIdSchema, backend: z.literal('opfs'), providerBasePath: nonEmptyString }),
   // A project on real disk (the desktop shell's node backend): `path` is the
   // picked root and is absent for Home, whose root is ambient — the same shape
   // `ProjectFileSystemConfig` declares. Durability comes from the provider's
   // own report (`transactional-rewrite`), never from OPFS sync handles.
   z.strictObject({
-    projectId: nonEmptyString,
+    projectId: storedProjectIdSchema,
     backend: z.literal('node'),
     path: nonEmptyString.optional(),
     providerBasePath: nonEmptyString,
   }),
   z.strictObject({
-    projectId: nonEmptyString,
+    projectId: storedProjectIdSchema,
     backend: z.literal('memory'),
     storageRootKey: nonEmptyString,
     providerBasePath: nonEmptyString,
   }),
   z.strictObject({
-    projectId: nonEmptyString,
+    projectId: storedProjectIdSchema,
     backend: z.literal('webaccess'),
     workspaceId: workspaceIdSchema,
     providerBasePath: nonEmptyString,

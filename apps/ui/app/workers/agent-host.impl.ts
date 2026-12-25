@@ -83,6 +83,7 @@ import { systemSkillsOverlay } from '@taucad/agent-host-ui/workers/system-skills
 import { loadCode } from '@taucad/ui-core/lib/code-loading';
 import type { AgentPageId, ProjectHostId } from '#workers/agent-host-ids.js';
 import type { WorkbenchViewId } from '@taucad/workbench';
+import type { StoredProjectId } from '@taucad/project-core/stored-project-id';
 
 type ProjectFileSystemBridge = Pick<
   FileSystemBridgeProxy,
@@ -857,7 +858,7 @@ export const hostBuildOf = (release: string | undefined): string | undefined => 
  *   context is passed, so nothing guesses one.
  */
 export const agentProjectOf = (
-  provide: Readonly<{ projectStorage: Readonly<{ projectId: string }> }>,
+  provide: Readonly<{ projectStorage: Readonly<{ projectId: StoredProjectId }> }>,
 ): ProjectId | undefined => projectIdSchema.safeParse(provide.projectStorage.projectId).data;
 
 /**

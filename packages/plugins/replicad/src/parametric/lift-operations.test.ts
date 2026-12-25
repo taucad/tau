@@ -154,7 +154,7 @@ describe('liftStream', () => {
     expect(labelsOf(last.args)).toEqual([0, 1]);
   });
 
-  it('fuses a drawing with its own mirror, and has no rule for a mirror of another', () => {
+  it('writes a drawing that is fused with its own mirror twice', () => {
     const [left, right] = [box('left', a), box('right', b)];
     const mirror = item('mirror');
     const fused = item('fused');
@@ -163,8 +163,9 @@ describe('liftStream', () => {
     const mirrorOf = (receiver: unknown) => record('Drawing.mirror', { receiver, args: [[0, 0]], result: mirror });
     const names = (receiver: unknown) =>
       streamOf([...drawings, mirrorOf(receiver), fuse], [fused]).operations.map(({ op }) => op);
-    expect(names(left.drawing)).toEqual(['drawRectangle', 'Drawing.mirror', 'Drawing.fuse']);
-    expect(names(right.drawing)).toEqual(['Drawing.fuse (no rule)']);
+    const written = ['drawRectangle', 'drawRectangle', 'Drawing.mirror', 'Drawing.fuse'];
+    expect(names(left.drawing)).toEqual(written);
+    expect(names(right.drawing)).toEqual(written);
   });
 
   it('certifies a selection only when the clauses account for every filter', () => {

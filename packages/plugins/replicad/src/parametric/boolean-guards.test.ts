@@ -34,7 +34,23 @@ const turning = `draw([0, 0]).hLine(20).tangentArc(10, 10).lineTo([p.x + 22, 25]
 const slotted = `draw([20, 0]).hLine(40).vLine(20).hLine(-15).vLine(-8 - p.x).hLine(-10).vLineTo(20).hLineTo(20).close()`;
 /** Two of its sides cross. */
 const bowTie = `draw([0, 0]).hLine(p.x + 30).lineTo([4, 20]).hLineTo(26).close()`;
+/** A plate with an outline cut out of it. */
+const holed = (hole: string): string => `drawRectangle(40, 40).cut(${hole}).sketchOnPlane().extrude(7)`;
 const moved: Record<string, string> = {
+  'hole.ts': holed('drawCircle(5).translate(p.x, 3)'),
+  'holes.ts': holed('drawCircle(5).translate(-6, 0)).cut(drawCircle(4).translate(p.x + 6, 3)'),
+  'hole-in-hole.ts': holed('drawCircle(4).translate(p.x, 0)).cut(drawCircle(8)'),
+  'hole-round.ts': `drawRoundedRectangle(40, 40, 8).cut(drawCircle(4).translate(p.x + 6, 12)).sketchOnPlane('YZ').extrude(7)`,
+  'notch-flush.ts': holed('drawRectangle(10, 10).translate(p.x + 5, 15)'),
+  'hole-flush.ts': holed('drawRectangle(10, 10).translate(15 + p.x, 3)'),
+  'hole-tool.ts': holed('drawCircle(9).cut(drawCircle(p.x + 4))'),
+  'moved-twice.ts': `drawRoundedRectangle(20, 14, 3).translate(p.x, 0).translate([0, p.x]).sketchOnPlane('XZ').extrude(6)`,
+  'arc-three.ts': `draw([0, 0]).hLine(20).threePointsArcTo([20, 16], [23 + p.x, 8]).hLineTo(0).close()
+    .sketchOnPlane().extrude(5)`,
+  'arc-to.ts': `draw([0, 0]).hLine(20).tangentArcTo([32, p.x + 8]).vLine(20).hLineTo(0).close().sketchOnPlane().extrude(5)`,
+  // The table of the kernel has a loop that is open by a step of its 32-bit angles, on a radius of 7 m.
+  'arc-flattest.ts': `draw([0, 0]).hLine(13.379).threePointsArcTo([4.683738039366839, 12.644],
+    [11.440620952236728 + 0.2 - p.x, 2.823575899793501]).lineTo([0, 19.806]).closeWithMirror().sketchOnPlane().extrude(11.547)`,
   'leaf-fuse.ts': `drawRectangle(200, 200).sketchOnPlane().extrude(10).fuse(${leaf}.translate([p.x, 0, 10]))`,
   'leaf-cut.ts': `drawRectangle(200, 200).sketchOnPlane().extrude(10).cut(${leaf}.translate([p.x, 0, 6]))`,
   'leaf-drawn.ts': leaf.replace('[0, 0]', '[p.x, 0]'),
@@ -447,6 +463,20 @@ describe('boolean guards', () => {
     ['when-length.ts', 'a callback keeps the length of the edge before', 5],
     ['when-rest.ts', 'a middle comes to where a remainder jumps', 5],
     ['when-angle.ts', 'a middle comes to where an angle jumps', -1],
+    ['hole.ts', 'a hole reaches a side of the plate', 14.9999],
+    ['hole.ts', 'a hole crosses a side of the plate', 18],
+    ['holes.ts', 'two holes touch', -4],
+    ['hole-in-hole.ts', 'a hole comes out of a larger one', 4.0001],
+    ['hole-round.ts', 'a hole reaches the round corner of the plate', 10.001],
+    ['notch-flush.ts', 'a side of a notch comes to a side of the plate', 9.9999],
+    ['notch-flush.ts', 'a notch passes the corner of the plate', 12],
+    ['hole-flush.ts', 'a side of the hole is on a side of the plate at the base', -3],
+    ['hole-tool.ts', 'no guard says what a tool with a hole leaves', 0.5],
+    ['arc-three.ts', 'an arc turns the other way', -4],
+    ['arc-three.ts', 'an arc is nearly flat', -2.999],
+    ['arc-to.ts', 'an arc turns the other way', -9],
+    ['arc-to.ts', 'an arc grows past a quarter', 4.1],
+    ['arc-flattest.ts', 'an arc is too flat for the 32-bit words of the table', 0.2],
   ])('should leave %s to the kernel: %s', async (path, _, x) => {
     expect(planPreview(await artifactOf(path), { '/x': x }).lane).not.toBe('program');
   });
@@ -498,6 +528,20 @@ describe('boolean guards', () => {
     ['ring.ts', 17.9],
     ['ring-fillet.ts', 3],
     ['tangent-height.ts', -1],
+    ['hole.ts', 14.99],
+    ['hole.ts', -14.99],
+    ['holes.ts', 9],
+    ['hole-in-hole.ts', 3.99],
+    ['hole-round.ts', 5.9],
+    ['notch-flush.ts', 9.97],
+    ['notch-flush.ts', -19.97],
+    ['moved-twice.ts', 12],
+    ['moved-twice.ts', -7],
+    ['arc-three.ts', -2.9],
+    ['arc-three.ts', 4],
+    ['arc-to.ts', -7.5],
+    ['arc-to.ts', 3.9],
+    ['arc-flattest.ts', 0.1],
   ] as const)('should still draw %s from its program as a fresh build does at x = %d', async (path, x) => {
     const artifact = await artifactOf(path);
     expect(planPreview(artifact, { '/x': x }).lane).toBe('program');

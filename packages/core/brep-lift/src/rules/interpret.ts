@@ -44,10 +44,14 @@ export const liftRuleFamilies: Readonly<
       'pen.hLineTo',
       'pen.vLineTo',
       'pen.tangentArc',
+      'pen.tangentArcTo',
+      'pen.threePointsArcTo',
       'pen.close',
       'pen.closeWithMirror',
       'drawing.mirror',
+      'drawing.translate',
       'drawing.fuse',
+      'drawing.cut',
       'drawing.roundedRectangle',
       'drawing.rectangle',
       'drawing.circle',
@@ -93,12 +97,15 @@ type P2 = Vec2;
 export type Segment =
   | Readonly<{ kind: 'line'; a: P2; b: P2 }>
   | Readonly<{ kind: 'arc'; c: P2; r: Term; a: P2; b: P2; turn: number }>;
-/** One closed outline; `simple` when its own guards keep it from touching itself (a circle, a rectangle). */
-export type Outline = Readonly<{ segments: readonly Segment[]; simple: boolean }>;
+/**
+ * One closed outline; `simple` when its own guards keep it from touching itself (a circle, a rectangle), `isCut` when it
+ * is cut out of those before it.
+ */
+export type Outline = Readonly<{ segments: readonly Segment[]; simple: boolean; isCut?: boolean }>;
 type Drawing = Readonly<{
   segments: readonly Segment[];
   construction: ReadonlyArray<readonly [P2, P2]>;
-  /** The outlines a 2D fuse joined; one for a drawing as the pen left it. */
+  /** The outlines a 2D fuse or cut joined, in order; one for a drawing as the pen left it. */
   outlines: readonly Outline[];
 }>;
 type SketchPlane = Readonly<{ origin: Vec; x: Vec; y: Vec; n: Vec }>;
@@ -373,6 +380,17 @@ export function* interpret(
     needPen().direction = sub2(target, needPen().current);
     needPen().current = target;
   };
+  /** `sine` is that of half its sweep: an arc gets flat where its radius grows without end. */
+  // oxlint-disable-next-line max-params -- its end, its centre and which way it turns.
+  const arcTo = (end: P2, centre: P2, sine: Term): void => {
+    guard('arc: turning sense held', held(sine));
+    const p = needPen();
+    const turn = Math.sign(sine.v) || 1;
+    const spoke = sub2(end, centre);
+    p.segments.push({ kind: 'arc', c: centre, r: math.hypot(...spoke), a: p.current, b: end, turn });
+    p.direction = [mul(spoke[1], -turn), mul(spoke[0], turn)];
+    p.current = end;
+  };
   const mirrorAcross = (q: P2, a: P2, b: P2): P2 => {
     const d = sub2(b, a);
     const length2 = dot2(d, d);
@@ -477,24 +495,25 @@ export function* interpret(
     let region: Region | undefined;
     for (const outline of sketch.drawing.outlines) {
       const leaf: Leaf = { outline, plane, depth, moves: [], caps };
+      const cut = outline.isCut === true;
       if (region) {
         booleans.push({
-          operation: 'drawing.fuse',
-          cut: false,
+          operation: 'a 2D boolean',
+          cut,
           operands: [
             { surfaces, aux, ...noOutline, region },
             { surfaces, aux, ...noOutline, region: leaf },
           ],
         });
       }
-      region = region ? { cut: false, parts: [region, leaf] } : leaf;
+      region = region ? { cut, parts: [region, leaf] } : leaf;
     }
     return {
       surfaces,
       aux,
       ...outlineOf(sketch),
       region,
-      joined: sketch.drawing.outlines.length > 1 ? 'drawing.fuse' : undefined,
+      joined: sketch.drawing.outlines.length > 1 ? 'a 2D boolean' : undefined,
     };
   };
 
@@ -571,7 +590,7 @@ export function* interpret(
     if (sketch.drawing.outlines.length > 1) {
       // No separation guard is written for outlines about an axis.
       const whole = { surfaces, aux: [], ...noOutline };
-      booleans.push({ operation: 'drawing.fuse', cut: false, operands: [whole, whole] });
+      booleans.push({ operation: 'a 2D boolean', operands: [whole, whole] });
     }
     return { surfaces, aux: [], ...outlineOf(sketch, true) };
   };
@@ -977,28 +996,34 @@ export function* interpret(
           lineTo([needPen().current[0], scalar(args[0])]);
           break;
         }
-        case 'pen.tangentArc': {
+        case 'pen.threePointsArcTo': {
+          const { current } = needPen();
+          const end = point2(args[0]);
+          const [u, v] = [sub2(point2(args[1]), current), sub2(end, current)];
+          const across = cross2(u, v);
+          const [u2, v2] = [dot2(u, u), dot2(v, v)];
+          const twice = mul(across, 2);
+          arcTo(
+            end,
+            [
+              add(current[0], div(sub(mul(v[1], u2), mul(u[1], v2)), twice)),
+              add(current[1], div(sub(mul(u[0], v2), mul(v[0], u2)), twice)),
+            ],
+            // Zero where the three points come to one line, and none where two of them come to one place.
+            div(across, mul(math.hypot(...u), math.hypot(...sub2(v, u)))),
+          );
+          break;
+        }
+        case 'pen.tangentArc':
+        case 'pen.tangentArcTo': {
           const p = needPen();
-          const d = point2(args);
+          const d = rule === 'pen.tangentArc' ? point2(args) : sub2(point2(args[0]), p.current);
           const length = sqrt(dot2(p.direction, p.direction));
           const normal: P2 = [div(neg(p.direction[1]), length), div(p.direction[0], length)];
           const rise = dot2(d, normal);
           const s = div(dot2(d, d), mul(rise, 2));
-          // The sine of half its sweep: an arc gets flat where its radius grows without end.
-          guard('tangent arc: turning sense held', held(div(rise, math.hypot(...d))));
-          const centre = along2(p.current, normal, s);
           const end: P2 = [add(p.current[0], d[0]), add(p.current[1], d[1])];
-          p.segments.push({
-            kind: 'arc',
-            c: centre,
-            r: abs(s),
-            a: p.current,
-            b: end,
-            turn: Math.sign(s.v) || 1,
-          });
-          const radiusVector = sub2(end, centre);
-          p.direction = s.v > 0 ? [neg(radiusVector[1]), radiusVector[0]] : [radiusVector[1], neg(radiusVector[0])];
-          p.current = end;
+          arcTo(end, along2(p.current, normal, s), div(rise, math.hypot(...d)));
           break;
         }
         case 'pen.close': {
@@ -1017,27 +1042,33 @@ export function* interpret(
           finish([...p.segments, ...mirrored], false, [[a, b]]);
           break;
         }
-        case 'drawing.mirror': {
+        case 'drawing.mirror':
+        case 'drawing.translate': {
           const top = take(drawings);
-          const centre = point2(args[0]);
-          const f = (q: P2): P2 => across2(q, centre);
-          drawings.push(top, {
+          const by = point2(args[0]);
+          const f = (q: P2): P2 => (rule === 'drawing.mirror' ? across2(q, by) : [add(q[0], by[0]), add(q[1], by[1])]);
+          drawings.push({
             segments: top.segments.map((segment) => mapSegment(segment, f)),
             construction: top.construction.map(([a, b]) => [f(a), f(b)] as const),
-            outlines: top.outlines.map(({ segments, simple }) => ({
+            outlines: top.outlines.map(({ segments, ...outline }) => ({
+              ...outline,
               segments: segments.map((segment) => mapSegment(segment, f)),
-              simple,
             })),
           });
           break;
         }
-        case 'drawing.fuse': {
+        case 'drawing.fuse':
+        case 'drawing.cut': {
           const b = take(drawings);
           const a = take(drawings);
+          const isCut = rule === 'drawing.cut';
+          if (b.outlines.some((outline) => outline.isCut)) {
+            throw new NoRule('a tool with a hole');
+          }
           drawings.push({
             segments: [...a.segments, ...b.segments],
             construction: [...a.construction, ...b.construction],
-            outlines: [...a.outlines, ...b.outlines],
+            outlines: [...a.outlines, ...b.outlines.map((outline) => ({ ...outline, isCut }))],
           });
           break;
         }
@@ -1080,7 +1111,8 @@ export function* interpret(
           const r = scalar(args[0]);
           const centre: P2 = [term(0), term(0)];
           const start: P2 = [r, term(0)];
-          finish([{ kind: 'arc', c: centre, r, a: start, b: start, turn: 1 }], true);
+          // The library draws two halves, which meet on a line through the centre.
+          finish([{ kind: 'arc', c: centre, r, a: start, b: start, turn: 1 }], true, [[centre, start]]);
           break;
         }
         case 'sketch.onPlane': {

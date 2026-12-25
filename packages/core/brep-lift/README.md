@@ -31,6 +31,9 @@ numbers; it never predicts topology.
   revolution. One that crosses or touches itself at the base has no `exact` parameters, and one side coming to another
   in a drag sends the drag to the kernel. Sides are kept apart by one direction each pair, chosen at the base, so an
   outline with no such direction, or a drag that needs another one, goes to the kernel too. A triangle never turns over.
+- **An outline may be cut out of others.** The outlines that a 2D fuse or cut joined are guarded side by side, as the
+  extrusions of a boolean are: a hole that comes to a side, to another hole or out of a larger one sends the drag to the
+  kernel. A tool that has a hole of its own has no rule, and neither have such outlines in a shell or about an axis.
 - **A turned face keeps its outside and its kind.** The cone of a sloped line stops where the line comes level, for its
   outside points the other way after, and where it comes upright: the kernel takes a line that leans by less than 0.0005
   for another kind of surface. A drag may pass from one side of upright to the other. The torus of an arc stops where it

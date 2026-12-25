@@ -18,6 +18,7 @@ import type { LiftExpression, LiftNode, LiftRuleName, TracedOperation } from '#t
 
 type Values = Readonly<Record<string, number>>;
 type Scalars = Record<string, LiftNode>;
+type Model = (p: Scalars) => readonly TracedOperation[];
 
 const node = (op: string, value: number, operands: readonly LiftExpression[]): LiftNode => ({ op, value, operands });
 const valueOf = (x: LiftExpression): number => (typeof x === 'number' ? x : x.value);
@@ -476,6 +477,100 @@ describe('guardBooleans', () => {
     expect(turns(38)).toHaveLength(1);
   });
 
+  describe('outlines cut out of a drawing', () => {
+    /** A plate, 40 by 40, and what the rest of the model does with it. */
+    const plate = (...rest: readonly TracedOperation[]): readonly TracedOperation[] => [
+      op('drawing.rectangle', 40, 40),
+      ...rest,
+      op('sketch.onPlane'),
+      op('solid.extrude', 10),
+    ];
+    const hole = (r: LiftExpression, at: readonly LiftExpression[]) => [
+      op('drawing.circle', r),
+      op('drawing.translate', at),
+      op('drawing.cut'),
+    ];
+
+    it.each<[string, Values, Model, Values, Values]>([
+      ['a side of the plate', { x: 0 }, (p) => plate(...hole(5, [p['x']!, 3])), { x: 14.99 }, { x: 15 }],
+      ['the side opposite', { x: 0 }, (p) => plate(...hole(5, [p['x']!, 3])), { x: -14.99 }, { x: -15 }],
+      [
+        'another hole',
+        { x: 0 },
+        (p) => plate(...hole(5, [-6, 0]), ...hole(4, [add(p['x']!, 6), 0])),
+        { x: -2.99 },
+        { x: -3 },
+      ],
+      [
+        'the way out of a larger one',
+        { r: 4 },
+        (p) => plate(...hole(p['r']!, [3, 0]), ...hole(8, [0, 0])),
+        { r: 4.99 },
+        { r: 5 },
+      ],
+    ])('should keep a hole from %s', (...[, base, model, inside, outside]) => {
+      const guarded = guard(base, model);
+      expect(guarded.marks).toEqual([]);
+      expect(guarded.failed(inside)).toEqual([]);
+      expect(guarded.failed(outside).join(' ')).toContain('a 2D boolean');
+    });
+
+    it('should have no rule for a tool that has a hole itself', () => {
+      const model = (p: Scalars) =>
+        plate(op('drawing.circle', 9), op('drawing.circle', p['r']!), op('drawing.cut'), op('drawing.cut'));
+      expect(guard({ r: 4 }, model).lowered.join(' ')).toContain('a tool with a hole');
+    });
+
+    it('should cut a drawing that was mirrored, and leave the first one out', () => {
+      const model = (p: Scalars) =>
+        plate(
+          op('drawing.circle', 2),
+          op('drawing.translate', [p['x']!, 0]),
+          op('drawing.mirror', [0, 0]),
+          op('drawing.cut'),
+        );
+      // The hole is at -x, so it reaches the other side of the plate; both sides count.
+      const guarded = guard({ x: 9 }, model);
+      expect(guarded.marks).toEqual([]);
+      expect(guarded.failed({ x: 17.9 })).toEqual([]);
+      expect(guarded.failed({ x: 18 })).not.toEqual([]);
+    });
+
+    it.each(['solid.shell', 'solid.revolve'] as const)('should certify no %s of one', (rule) => {
+      const drawing = plate(...hole(5, [0, 0])).slice(0, -2);
+      const rest =
+        rule === 'solid.shell'
+          ? (p: Scalars) => [op('sketch.onPlane'), op('solid.extrude', 10), op(rule, p['t']!)]
+          : (p: Scalars) => [op('drawing.translate', [add(p['t']!, 40), 0]), op('sketch.onPlane', 'XZ'), op(rule)];
+      const { marks, lowered } = guard({ t: 1 }, (p) => [...drawing, ...rest(p)]);
+      expect([...marks.map(({ detail }) => detail), ...lowered].join(' ')).toContain('2D boolean');
+    });
+  });
+
+  it.each<[string, Model, Values, Values]>([
+    [
+      'through three points',
+      (p) => [op('pen.threePointsArcTo', [20, 16], [add(p['x']!, 20), 8])],
+      { x: 0.01 },
+      { x: 0 },
+    ],
+    ['tangent to the line before it', (p) => [op('pen.tangentArcTo', [32, p['x']!])], { x: 0.01 }, { x: 0 }],
+  ])('should keep an arc %s turning one way', (...[, arc, near, flat]) => {
+    const guarded = guard({ x: 3 }, (p) => [
+      op('draw', [0, 0]),
+      op('pen.hLine', 20),
+      ...arc(p),
+      op('pen.lineTo', [10, 30]),
+      op('pen.close'),
+      op('sketch.onPlane'),
+      op('solid.extrude', 5),
+    ]);
+    const turning = (x: Values) => guarded.failed(x).filter((name) => name === 'arc: turning sense held');
+    expect(turning(near)).toEqual([]);
+    expect(turning(flat)).toHaveLength(1);
+    expect(turning({ x: -3 })).toHaveLength(1);
+  });
+
   describe('outlines that cross themselves', () => {
     /** An outline as it leaves the pen, and the solid that is made of it. */
     const made = (points: ReadonlyArray<readonly LiftExpression[]>, how: readonly TracedOperation[]) => [
@@ -892,7 +987,6 @@ describe('finders of edges on extrusions', () => {
     ...solid(op('drawing.rectangle', 6, 6), p['g']!, [p['x']!, p['y'] ?? 0, 0]),
     fuse,
   ];
-  type Model = (p: Scalars) => readonly TracedOperation[];
   /** A fillet of the edges some clauses select. */
   const rounded = (more: Values, model: Model, clauses: Model): Guarded =>
     guard({ w, l, h, r, ...more }, (p) => [...model(p), op('solid.fillet', p['r']!), ...clauses(p)]);

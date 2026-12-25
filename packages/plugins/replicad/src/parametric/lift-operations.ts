@@ -68,10 +68,14 @@ export const replicadLiftRules: ReadonlyMap<string, LiftRuleName> = new Map<stri
   ['Pen.hLineTo', 'pen.hLineTo'],
   ['Pen.vLineTo', 'pen.vLineTo'],
   ['Pen.tangentArc', 'pen.tangentArc'],
+  ['Pen.tangentArcTo', 'pen.tangentArcTo'],
+  ['Pen.threePointsArcTo', 'pen.threePointsArcTo'],
   ['Pen.close', 'pen.close'],
   ['Pen.closeWithMirror', 'pen.closeWithMirror'],
   ['Drawing.mirror', 'drawing.mirror'],
+  ['Drawing.translate', 'drawing.translate'],
   ['Drawing.fuse', 'drawing.fuse'],
+  ['Drawing.cut', 'drawing.cut'],
   ['drawRectangle', 'drawing.rectangle'],
   ['drawRoundedRectangle', 'drawing.roundedRectangle'],
   ['drawCircle', 'drawing.circle'],
@@ -254,7 +258,13 @@ const mapOperation = (operation: TracedOperation): Step | undefined => {
         ? { inputs: [receiver], writes: [{ op, args: [args[0]] }] }
         : undefined;
     }
-    case 'Drawing.fuse': {
+    case 'Drawing.translate': {
+      const [x, y = 0] = args;
+      const vector = isPoint(x, 2) && trailing(args, 1) ? x : isPoint([x, y], 2) && trailing(args, 2) && [x, y];
+      return vector ? { inputs: [receiver], writes: [{ op, args: [vector] }] } : undefined;
+    }
+    case 'Drawing.fuse':
+    case 'Drawing.cut': {
       return args.length > 0 && trailing(args, 1)
         ? { inputs: [receiver, args[0]], writes: [{ op, args: [] }] }
         : undefined;
@@ -263,8 +273,12 @@ const mapOperation = (operation: TracedOperation): Step | undefined => {
       const plane = args[0] === undefined || planeNames.has(args[0] as string);
       return plane && (args[1] === undefined || isValue(args[1])) && trailing(args, 2) ? keep(receiver) : undefined;
     }
-    case 'Sketch.extrude': {
-      return isValue(args[0]) && trailing(args, 1) ? keep(receiver) : undefined;
+    case 'Sketch.extrude':
+    case 'CompoundSketch.extrude':
+    case 'Sketches.extrude': {
+      return isValue(args[0]) && trailing(args, 1)
+        ? { inputs: [receiver], writes: [{ op: 'Sketch.extrude', args }] }
+        : undefined;
     }
     case 'Sketch.revolve': {
       const axis = args[0] === undefined || args[0] === 'Z' || isConstant(args[0], [0, 0, 1]);
@@ -342,8 +356,12 @@ const mapPen = ({ op, args }: TracedOperation): LiftOperation | undefined => {
       const covered = (args[0] === undefined || isPoint(args[0], 2)) && trailing(args, 1);
       return covered ? { op, args: args[0] === undefined ? [] : [args[0]] } : undefined;
     }
-    case 'Pen.lineTo': {
+    case 'Pen.lineTo':
+    case 'Pen.tangentArcTo': {
       return isPoint(args[0], 2) && trailing(args, 1) ? { op, args } : undefined;
+    }
+    case 'Pen.threePointsArcTo': {
+      return isPoint(args[0], 2) && isPoint(args[1], 2) && trailing(args, 2) ? { op, args } : undefined;
     }
     case 'Pen.line':
     case 'Pen.tangentArc': {
@@ -541,19 +559,8 @@ export const liftStream = (input: LiftStreamInput): ReplicadLiftStream => {
       withoutRule(name, [value]);
       return;
     }
-    const [first, second] = step.inputs;
-    const mirrored = producer.get(second);
-    if (name === 'Drawing.fuse' && mirrored?.op === 'Drawing.mirror') {
-      // The mirror rule keeps its operand beneath its result, so this pair is written as one.
-      if (mirrored.receiver !== first || mapOperation(mirrored) === undefined) {
-        withoutRule(name, [value]);
-        return;
-      }
-      walk(second, posed, depth + 1);
-    } else {
-      for (const item of step.inputs) {
-        walk(item, posed, depth + 1);
-      }
+    for (const item of step.inputs) {
+      walk(item, posed, depth + 1);
     }
     write(
       ...(posed.has(operation)

@@ -31,7 +31,7 @@ struct HomeScreen: View {
                     Button("Settings", systemImage: "person.crop.circle") { app.showsSettings = true }
                 }
             }
-            .safeAreaBar(edge: .bottom) { AgentBar(placeholder: textSize.isAccessibilitySize ? "Describe it" : "What do you want to make?", isAlwaysOpen: true) }
+            .safeAreaBar(edge: .bottom) { AgentBar(placeholder: textSize.isAccessibilitySize ? "Describe it" : "What do you want to make?") }
             .navigationDestination(isPresented: Binding(get: { app.document != nil }, set: { if !$0 { leave() } })) {
                 if let document = app.document {
                     ProjectScreen(document: document)

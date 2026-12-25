@@ -210,7 +210,7 @@ final class Renderer {
     func draw(
         _ drawing: Drawing, camera: Camera, palette: Palette, scale: Float, targets: Targets,
         into texture: any MTLTexture, presenting drawable: (any MTLDrawable)? = nil, isOpaque: Bool = true, cut: SIMD4<Float>? = nil,
-        onFinish: (@MainActor @Sendable () -> Void)? = nil
+        lines: Bool = true, grid: Bool = true, onFinish: (@MainActor @Sendable () -> Void)? = nil
     ) -> (any MTLCommandBuffer)? {
         let pass = MTLRenderPassDescriptor()
         pass.colorAttachments[0].texture = targets.color
@@ -246,8 +246,10 @@ final class Renderer {
         for isClear in [false, true] {
             if isClear {
                 encoder.setDepthStencilState(readsDepth)
-                encoder.setRenderPipelineState(ground)
-                encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
+                if grid {
+                    encoder.setRenderPipelineState(ground)
+                    encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
+                }
             }
             let batches = drawing.batches.filter { $0.isClear == isClear }
             encoder.setDepthStencilState(isClear ? readsDepth : writesDepth)
@@ -260,6 +262,7 @@ final class Renderer {
                     indexBufferOffset: 0, instanceCount: batch.count, baseVertex: 0, baseInstance: batch.first
                 )
             }
+            guard lines else { continue }
             encoder.setDepthStencilState(readsDepth)
             encoder.setRenderPipelineState(edge)
             for batch in batches where batch.mesh.edgeCount > 0 {

@@ -17,8 +17,8 @@ struct ProjectScreen: View {
         HStack(spacing: 0) {
             model
             // CUSTOM: the system's inspector dims the model and lies over it when an iPad is upright.
-            if isWide, let panel = app.panel {
-                Divider()
+            if isWide, !isTalking, let panel = app.panel {
+                Divider().ignoresSafeArea()
                 VStack(spacing: 0) {
                     HStack {
                         Text(panel.title).font(.headline).accessibilityAddTraits(.isHeader)
@@ -56,7 +56,8 @@ struct ProjectScreen: View {
             Button("Cancel", role: .cancel) {}
             Button("Rename") { document.rename(name) }
         }
-        .sheet(item: isWide ? .constant(nil) : $app.panel) { PanelSheet(panel: $0, document: document) }
+        // One sheet for every panel, so its buttons change what is in it and it stays up.
+        .sheet(isPresented: Binding(get: { isCovered }, set: { if !$0, isCovered { app.panel = nil } })) { PanelSheet(document: document) }
         .sheet(item: $exported) { ShareSheet(file: $0.url) }
         .fullScreenCover(isPresented: $app.isInRoom) { RoomScreen(document: document) }
     }
@@ -65,27 +66,60 @@ struct ProjectScreen: View {
         ZStack {
             Theme.canvas.ignoresSafeArea()
             if let renderer = app.renderer {
-                ModelView(document: document, renderer: renderer, bottomInset: isCovered ? height * 0.45 : 60)
-                    .ignoresSafeArea()
+                ModelView(
+                    document: document, renderer: renderer, lines: app.showsLines, grid: app.showsGrid,
+                    bottomInset: isCovered ? height * 0.45 : 60
+                )
+                .ignoresSafeArea()
+                .accessibilityHidden(isTalking)
             }
-            if document.isEmpty, !app.agent.isWorking {
+            if document.isEmpty, !app.agent.isWorking, !isTalking {
                 ContentUnavailableView("Nothing here yet", systemImage: "cube", description: Text("Say what you want to make."))
                     .allowsHitTesting(false)
+            }
+            if isTalking {
+                ConversationPanel(document: document)
+                    .transition(.opacity)
+                    .accessibilityAction(.escape) { app.panel = nil }
             }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
         .overlay(alignment: .topTrailing) {
-            if document.isBuilding || isExporting {
-                ProgressView().padding(Theme.pad).transition(.opacity).accessibilityLabel("Building")
+            HStack(spacing: Theme.gap) {
+                if document.isBuilding || isExporting { ProgressView().transition(.opacity).accessibilityLabel("Building") }
+                if !isTalking { viewerSettings }
             }
+            .padding(.horizontal, Theme.pad).padding(.top, 8)
         }
         // A sheet brings its own bar; a second one would only show through it.
-        .safeAreaInset(edge: .bottom) { if !isCovered { dock } }
+        .safeAreaBar(edge: .bottom) { if !isCovered { dock } } // NATIVE: blurs the messages that scroll beneath
+    }
+
+    /// How the model is drawn.
+    private var viewerSettings: some View {
+        @Bindable var app = app
+        return Menu { // NATIVE
+            Toggle("Lines on edges", systemImage: "cube", isOn: $app.showsLines)
+            Toggle("Grid", systemImage: "grid", isOn: $app.showsGrid)
+        } label: {
+            Image(systemName: "eye")
+                .font(.system(size: 17, weight: .medium))
+                .foregroundStyle(.primary)
+                .frame(width: Theme.target, height: Theme.target)
+                .contentShape(.circle)
+        }
+        .menuActionDismissBehavior(.disabled)
+        .buttonStyle(.plain)
+        .glassEffect(.regular.interactive(), in: .circle) // NATIVE: Liquid Glass
+        .accessibilityLabel("Viewer settings")
+        .accessibilityShowsLargeContentViewer { Label("Viewer settings", systemImage: "eye") }
     }
 
     /// Room for a panel beside the model, as on an iPad. Elsewhere it is a sheet over the lower half.
     private var isWide: Bool { width == .regular }
-    private var isCovered: Bool { app.panel != nil && !isWide }
+    private var isCovered: Bool { app.panel != nil && !isTalking && !isWide }
+    /// The conversation lies over the model on every screen.
+    private var isTalking: Bool { app.panel == .conversation }
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
         ToolbarItemGroup(placement: .topBarTrailing) {
@@ -108,11 +142,7 @@ struct ProjectScreen: View {
                     .padding(.horizontal, Theme.pad)
             }
             // One row while the bar is at rest.
-            AgentBar(actions: [
-                .init(title: "Parameters", symbol: "slider.horizontal.3") { app.panel = .parameters },
-                .init(title: "Parts", symbol: "square.stack.3d.up") { app.panel = .parts },
-                .init(title: "Conversation", symbol: "text.bubble") { app.panel = .conversation },
-            ])
+            AgentBar(actions: AgentBar.panels(of: app))
         }
         .frame(maxWidth: Theme.barWidth)
     }
@@ -159,10 +189,13 @@ private struct ShareSheet: UIViewControllerRepresentable {
 }
 
 /// A panel over the lower half, while the model stays in reach above.
-private struct PanelSheet: View {
-    let panel: Panel
+struct PanelSheet: View {
     let document: ModelDocument
+    @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
+    /// What stays in the sheet while it slides away.
+    @State private var last = Panel.parameters
+    private var panel: Panel { app.panel.flatMap { $0 == .conversation ? nil : $0 } ?? last }
 
     var body: some View {
         NavigationStack {
@@ -170,8 +203,9 @@ private struct PanelSheet: View {
                 .navigationTitle(panel.title)
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done", systemImage: "checkmark") { dismiss() } } }
-                .safeAreaBar(edge: .bottom) { AgentBar() } // NATIVE: blurs what scrolls beneath
+                .safeAreaBar(edge: .bottom) { AgentBar(actions: AgentBar.panels(of: app)) } // NATIVE: blurs what scrolls beneath
         }
+        .onChange(of: app.panel, initial: true) { last = panel }
         .presentationDetents([.medium, .large])
         .presentationBackgroundInteraction(.enabled(upThrough: .medium))
         .presentationContentInteraction(.scrolls)
@@ -179,7 +213,7 @@ private struct PanelSheet: View {
 }
 
 /// Parameters, parts or the conversation.
-private struct PanelContent: View {
+struct PanelContent: View {
     let panel: Panel
     let document: ModelDocument
 

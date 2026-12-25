@@ -11,15 +11,22 @@ struct AgentBar: View {
     struct Action: Identifiable {
         let title: String
         let symbol: String
+        /// What it opens is open. Another tap closes it.
+        var isOn = false
         let run: () -> Void
         var id: String { title }
+    }
+
+    /// What there is to open about a model.
+    static func panels(of app: AppModel) -> [Action] {
+        Panel.allCases.map { panel in
+            Action(title: panel.title, symbol: panel.symbol, isOn: app.panel == panel) { app.toggle(panel) }
+        }
     }
 
     private enum Source { case camera, photos, files }
 
     var placeholder = "Ask for a change"
-    /// Open without a tap, where asking is what the screen is for.
-    var isAlwaysOpen = false
     var actions: [Action] = []
     @Environment(AppModel.self) private var app
     @Environment(\.dynamicTypeSize) private var textSize
@@ -32,25 +39,28 @@ struct AgentBar: View {
 
     var body: some View {
         VStack(spacing: Theme.gap) {
-            if let note { AgentNote(text: note.text, isProblem: note.isProblem).padding(.horizontal, Theme.pad) }
+            if let note { AgentNote(text: note.text, isProblem: note.isProblem, open: openNote).padding(.horizontal, Theme.pad) }
             HStack(alignment: .bottom, spacing: 8) {
                 if !isOpen, app.dictation.phase == .idle {
-                    ForEach(actions) { RoundButton($0.title, symbol: $0.symbol, action: $0.run) }
+                    ForEach(actions) { RoundButton($0.title, symbol: $0.symbol, isOn: $0.isOn, action: $0.run) }
                         .transition(.scale(scale: 0.6).combined(with: .opacity))
                 }
                 card
             }
             .padding(.horizontal, isOpen ? 8 : Theme.pad)
+            if source == .photos { library.padding(.horizontal, 8).transition(.move(edge: .bottom).combined(with: .opacity)) }
         }
+        // Clear of the line above it as well as the edge below.
+        .padding(.top, Theme.gap)
         .padding(.bottom, 8)
         .frame(maxWidth: Theme.barWidth)
         .animation(Theme.quick, value: isOpen)
         .animation(Theme.quick, value: pictures)
+        .animation(Theme.quick, value: source)
         .animation(Theme.quick, value: app.dictation.phase)
         .animation(Theme.quick, value: app.agent.isWorking)
         .sensoryFeedback(.start, trigger: app.dictation.phase) { $1 == .listening }
         .sensoryFeedback(.success, trigger: app.agent.isWorking) { $0 && !$1 && app.agent.problem == nil }
-        .photosPicker(isPresented: isShowing(.photos), selection: $photos, maxSelectionCount: max(1, room), matching: .images) // NATIVE
         .fileImporter(isPresented: isShowing(.files), allowedContentTypes: [.image], allowsMultipleSelection: true, onCompletion: openFiles) // NATIVE
         .fullScreenCover(isPresented: isShowing(.camera)) {
             CameraPicker { photo in
@@ -59,31 +69,44 @@ struct AgentBar: View {
             }
             .ignoresSafeArea()
         }
-        .onChange(of: photos) {
-            let chosen = photos
-            guard !chosen.isEmpty else { return }
-            photos = []
-            Task { for item in chosen { await read(try? await item.loadTransferable(type: Data.self)) } }
+        .onChange(of: isTyping) {
+            // The keyboard and the photos take the same place.
+            if isTyping, source == .photos { closeLibrary() }
+            // Blank lines alone would hide the hint and offer to send nothing.
+            if !isTyping, !isReady { draft = "" }
+        }
+        .onChange(of: draft) { old, new in
+            // A field that grows takes Return as a new line, though the key says Send.
+            guard Self.isReturn(from: old, to: new) else { return }
+            draft = new.trimmingCharacters(in: .whitespacesAndNewlines)
+            send()
         }
         #if DEBUG
         .task {
             // For the photographs: the open card over a model, and the two lists.
-            guard Demo.view == "composer" ? !actions.isEmpty : isAlwaysOpen, let wanted = await Demo.composer() else { return }
+            guard Demo.view == "composer" || Demo.view == "photos" ? !actions.isEmpty : app.document == nil, let wanted = await Demo.composer() else { return }
             chooser = wanted.chooser
             draft = wanted.draft
             if let picture = wanted.picture { keep(await Attachment.make(from: picture)) }
-            isTyping = wanted.chooser == nil
+            isTyping = wanted.chooser == nil && !wanted.showsPhotos
+            if wanted.showsPhotos { source = .photos }
         }
         #endif
     }
 
     private var isBusy: Bool { app.agent.isWorking || app.dictation.phase != .idle }
     /// A list or a picker takes the keyboard away and must not close the card beneath it.
-    private var isOpen: Bool { !isBusy && (isAlwaysOpen || isTyping || source != nil || chooser != nil || !pictures.isEmpty) }
+    private var isOpen: Bool { !isBusy && (isTyping || source != nil || chooser != nil || !pictures.isEmpty) }
 
     private var note: (text: String, isProblem: Bool)? {
         if let problem = app.dictation.problem ?? app.agent.problem { return (problem, true) }
         return app.agent.reply.isEmpty || app.panel == .conversation ? nil : (app.agent.reply, false)
+    }
+
+    /// Only what is in the conversation can be found there. In the room there is no place to show it.
+    private var openNote: (() -> Void)? {
+        guard app.dictation.problem == nil, app.document != nil, !app.isInRoom else { return nil }
+        return { [app] in app.showReply() }
     }
 
     private var card: some View {
@@ -114,7 +137,7 @@ struct AgentBar: View {
                     .padding(.trailing, isOpen ? Theme.pad : 0)
                     .padding(.top, isOpen ? 14 : 12)
                     .padding(.bottom, isOpen ? 6 : 12)
-                if !isOpen { if draft.isEmpty { talk } else { sendButton } }
+                if !isOpen { if isReady { sendButton } else { talk } }
             }
             if isOpen { controls }
         }
@@ -127,9 +150,9 @@ struct AgentBar: View {
     private var controls: some View {
         HStack(spacing: 0) {
             addButton
-            pill(app.models.name(of: app.models.inUse(app.content.pack)), label: "Model", opens: .model) { ModelChooser { chooser = nil } }
+            pill(app.models.name(of: app.models.inUse(app.content.pack)), label: "Model", opens: .model) { ModelChooser(done: closeChooser) }
                 .layoutPriority(2)
-            pill(app.kernel.title, symbol: app.kernel.symbol, label: "Kernel", opens: .kernel) { KernelChooser { chooser = nil } }
+            pill(app.kernel.title, symbol: app.kernel.symbol, label: "Kernel", opens: .kernel) { KernelChooser(done: closeChooser) }
                 .layoutPriority(1)
             Spacer(minLength: 0)
             talk
@@ -141,11 +164,20 @@ struct AgentBar: View {
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
     }
 
+    /// Back to the words, with the card still open.
+    private func closeChooser() {
+        chooser = nil
+        isTyping = true
+    }
+
     private var addButton: some View {
         Menu { // NATIVE
             // In the room the camera is already at work.
             if CameraPicker.isAvailable, !app.isInRoom { Button("Camera", systemImage: "camera") { source = .camera } }
-            Button("Photos", systemImage: "photo") { source = .photos }
+            Button("Photos", systemImage: "photo") {
+                source = .photos
+                isTyping = false
+            }
             Button("Files", systemImage: "doc") { source = .files }
         } label: {
             Chip(symbol: "plus")
@@ -197,12 +229,19 @@ struct AgentBar: View {
 
     private var isReady: Bool { !pictures.isEmpty || !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
+    private static func isReturn(from old: String, to new: String) -> Bool {
+        guard new.last?.isNewline == true, old.last?.isNewline != true else { return false }
+        // The key can correct the last word on its way. Anything more was pasted.
+        let (before, after) = (old.split(whereSeparator: \.isWhitespace), new.split(whereSeparator: \.isWhitespace))
+        return before.count == after.count && before.dropLast() == after.dropLast()
+    }
+
     private func listen() {
         app.agent.dismiss()
         app.dictation.start { [app] words in
             // Words said on top of a written request join it. Alone they are the request.
             guard isReady else { return app.agent.send(words) }
-            draft = draft.isEmpty ? words : "\(draft) \(words)"
+            draft = "\(draft) \(words)"
             isTyping = true
         }
     }
@@ -213,11 +252,51 @@ struct AgentBar: View {
         draft = ""
         pictures = []
         isTyping = false
+        closeLibrary()
     }
 
     // MARK: - Pictures
 
     private var room: Int { max(0, Attachment.limit - pictures.count) }
+
+    /// The person's photos where the keyboard was, with the request still in sight.
+    private var library: some View {
+        PhotosPicker( // NATIVE: runs outside the app, which sees only what is chosen
+            selection: $photos, maxSelectionCount: max(1, room), selectionBehavior: .continuousAndOrdered, matching: .images
+        ) { Text("Photos") }
+            .photosPickerStyle(.inline)
+            .photosPickerDisabledCapabilities([.search, .collectionNavigation, .stagingArea, .selectionActions])
+            .photosPickerAccessoryVisibility(.hidden, edges: .all)
+            .frame(height: 300)
+            .clipShape(.rect(cornerRadius: Theme.cardRadius))
+            .overlay(alignment: .topLeading) {
+                RoundButton("Close the photos", symbol: "xmark", action: closeLibrary).padding(8)
+            }
+            .overlay(alignment: .bottomTrailing) {
+                if !photos.isEmpty {
+                    Button(action: addPhotos) {
+                        Text(photos.count == 1 ? "Add 1 photo" : "Add \(photos.count) photos")
+                            .fontWeight(.semibold).foregroundStyle(Theme.onAccent)
+                            .padding(.horizontal, Theme.pad).frame(minHeight: Theme.target)
+                            .background(Theme.accent, in: .capsule)
+                    }
+                    .buttonStyle(.plain)
+                    .padding(Theme.gap)
+                }
+            }
+    }
+
+    private func closeLibrary() {
+        photos = []
+        if source == .photos { source = nil }
+    }
+
+    private func addPhotos() {
+        let chosen = photos
+        closeLibrary()
+        isTyping = true
+        Task { for item in chosen { await read(try? await item.loadTransferable(type: Data.self)) } }
+    }
 
     private var strip: some View {
         ScrollView(.horizontal) {
@@ -345,6 +424,8 @@ private struct Chip: View {
 private struct AgentNote: View {
     let text: String
     let isProblem: Bool
+    /// Go to it in the conversation.
+    let open: (() -> Void)?
     @Environment(AppModel.self) private var app
 
     var body: some View {
@@ -352,8 +433,12 @@ private struct AgentNote: View {
             VStack(alignment: .leading, spacing: Theme.gap) {
                 Text(LocalizedStringKey(text))
                     .font(.callout)
-                    .lineLimit(6)
+                    // Over a panel it leaves room for what is in the panel. All of it is a tap away.
+                    .lineLimit(app.panel == nil || open == nil ? 6 : 2)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityAddTraits(open == nil ? [] : .isButton)
+                    .accessibilityHint(open == nil ? "" : "Opens the conversation")
+                    .accessibilityAction { open?() }
                 if app.agent.needsSignIn { SignInButton() }
                 if let other = app.agent.alternative {
                     Button("Try with \(app.models.name(of: other))") { app.agent.retry() }
@@ -373,6 +458,8 @@ private struct AgentNote: View {
         }
         .padding(Theme.pad)
         .background(Theme.card, in: .rect(cornerRadius: Theme.cardRadius))
+        .contentShape(.rect(cornerRadius: Theme.cardRadius))
+        .onTapGesture { open?() }
         .overlay(alignment: .leading) {
             if isProblem { Capsule().fill(Theme.warning).frame(width: 3).padding(.vertical, 18).padding(.leading, 6) }
         }

@@ -74,7 +74,7 @@ enum AgentTool: String, CaseIterable {
         case .undo: "Take back the last change to the open model."
         case .show: "Take the person to a view: the model, its parameters, its parts, the conversation, the room (augmented reality) or the project list."
         case .setAppearance: "Make the app light, dark, or follow the phone."
-        case .setChoices: "Change the choices beside the message box, only when the person asks for it: the kernel new models are made with, and the model that answers from their next request on."
+        case .setChoices: "Change how the app works, only when the person asks for it: the kernel new models are made with, the model that answers from their next request on, and whether the viewer draws lines on the model's edges and a grid under it."
         }
     }
 
@@ -139,6 +139,8 @@ enum AgentTool: String, CaseIterable {
             return object([
                 "kernel": ["type": "string", "enum": .array(Kernel.allCases.map { .string($0.rawValue) })],
                 "model": ["type": "string", "description": "The model's name, such as GPT-6.2 Sol."],
+                "lines": ["type": "boolean", "description": "Lines on the edges of the model."],
+                "grid": ["type": "boolean", "description": "The grid under the model."],
             ], required: [])
         case .readModel:
             return object(["file": ["type": "string", "description": "The path of one file of an assembly, for its text alone."]], required: [])
@@ -197,7 +199,9 @@ extension AppModel {
                 models.choose(model.id)
             }
             if let choice = input["kernel"]?.string.flatMap(Kernel.init(rawValue:)) { kernel = choice }
-            return ToolResult(text: "New models: \(kernel.title). The next request goes to \(models.name(of: models.inUse(content.pack))).")
+            if let lines = input["lines"]?.bool { showsLines = lines }
+            if let grid = input["grid"]?.bool { showsGrid = grid }
+            return ToolResult(text: "New models: \(kernel.title). The next request goes to \(models.name(of: models.inUse(content.pack))). Lines are \(showsLines ? "on" : "off") and the grid is \(showsGrid ? "on" : "off").")
         case .lookUpLibrary:
             return ToolResult(text: await reference(for: input["query"]?.string ?? ""))
         default: break

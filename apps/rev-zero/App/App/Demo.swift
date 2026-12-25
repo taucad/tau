@@ -19,11 +19,12 @@ enum Demo {
         var chooser: Chooser?
         var draft = ""
         var picture: Data?
+        var showsPhotos = false
     }
     private static var prepared: Composer?
 
     static func composer() async -> Composer? {
-        guard let view, ["composer", "models", "kernels"].contains(view) else { return nil }
+        guard let view, ["composer", "photos", "models", "kernels"].contains(view) else { return nil }
         while prepared == nil {
             do { try await Task.sleep(for: .milliseconds(200)) } catch { return nil }
         }
@@ -32,6 +33,8 @@ enum Demo {
 
     static func run(in app: AppModel) async {
         guard let view else { return }
+        // Kept between runs, so set for each.
+        (app.showsLines, app.showsGrid) = (view != "plain", view != "plain")
         for project in app.projects where project.name == name || Example.all.contains(where: { $0.name == project.name }) { await app.delete(project) }
         // Written straight away, so CI sees it even if the app then stops.
         setvbuf(stdout, nil, _IONBF, 0)
@@ -85,6 +88,16 @@ enum Demo {
                 try await Task.sleep(for: .seconds(1))
                 prepared = Composer(draft: "Make the cup taller, like the one in this picture", picture: picture)
                 try await Task.sleep(for: .seconds(2))
+            case "photos":
+                try await Task.sleep(for: .seconds(1))
+                prepared = Composer(draft: "Make a stand for this", showsPhotos: true)
+                try await Task.sleep(for: .seconds(4))
+            case "reply", "reply-parameters", "reply-conversation":
+                // Said without touching the model, so there is nothing to check.
+                script = [Reply(content: [["type": "text", "text": .string(answer)]], text: answer, stopReason: "end_turn")]
+                try await play("How do I print it?", in: app)
+                if view == "reply-parameters" { app.panel = .parameters }
+                if view == "reply-conversation" { app.showReply() }
             case "settings":
                 await app.close()
                 app.showsSettings = true
@@ -221,6 +234,14 @@ enum Demo {
 
     /// Replies to play instead of asking the gateway, so the whole loop runs where nobody is signed in.
     private static var script: [Reply] = []
+    /// Long enough to be cut short on its card.
+    private static let answer = """
+    Print it standing up, as it is on the screen, with no supports. Use a 0.2 mm layer and three walls. The cup is the \
+    tallest part, so slow the printer down for its last centimetre. The tray has a flat floor and needs no brim on a \
+    clean plate. If a corner lifts, add a brim of 5 mm.
+
+    PLA is fine for a desk. Take PETG where the sun reaches it, because PLA goes soft in a hot window.
+    """
     private static var pictures = 0
     private static var album = "check"
 

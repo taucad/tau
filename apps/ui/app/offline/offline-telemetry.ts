@@ -10,10 +10,11 @@
  * | `offline_whole` | A build first reaches whole or settled on this device: once per build, across tabs |
  * | `offline_report` | Each worker report record (`offline-report.ts`), drained |
  *
- * **State.** A `state`, `cause` or count that `readOfflineAvailability` reports is forwarded as it stands, so a package
- * that adds one there edits nothing here. What the page can tell without it is derived: `none` (no controller; cause
- * `unsupported` where there is no `serviceWorker`), `whole`, `filling` (this page's driver may ask), and otherwise
- * `stopped` with the cause `offline` or `save-data`, or `boot`.
+ * **State.** From `readOfflineAvailability`'s reading (OW7): `whole`; `settled`, with the settled summary's `count` as
+ * `missing_files` and its paths as `missing_paths`; and, when the reading names a cause (`quota`, `no-headroom`),
+ * `stopped` with that cause. The rest is derived on the page: `none` (no controller; cause `unsupported` where there is
+ * no `serviceWorker`), `filling` (this page's driver may ask), and otherwise `stopped` with the cause `offline` or
+ * `save-data`, or `boot`.
  *
  * **Consent.** Events go through the analytics boundary's capture (`#telemetry/offline-capture.js`), whose decision has
  * three states. While no decision is known nothing is sent and nothing deleted: the report records stay, and the events
@@ -57,14 +58,8 @@ const missingPathLimit = 10;
 /** The states `offline_state` names (Observability). */
 export type OfflineState = 'none' | 'boot' | 'filling' | 'whole' | 'settled' | 'stopped';
 
-/** What a reading may carry beyond what `main` reports: forwarded as it stands. */
-export type OfflineReading = OfflineAvailability &
-  Readonly<{
-    state?: string;
-    cause?: string;
-    missingFiles?: number;
-    missingPaths?: readonly string[];
-  }>;
+/** What the telemetry reads: `readOfflineAvailability`'s answer, with OW7's settled summary and cause. */
+export type OfflineReading = OfflineAvailability;
 
 /** The page's service worker container, as the telemetry reads it. */
 export type TelemetryContainer = Pick<ServiceWorkerContainer, 'addEventListener' | 'removeEventListener'> &
@@ -350,9 +345,8 @@ export const startOfflineTelemetry = (deps: OfflineTelemetryDeps): OfflineTeleme
     try {
       const controlled = container.controller !== null;
       const [reading, activeBuild] = await Promise.all([readAvailability(), readActiveBuild()]);
-      const derived = await deriveState(controlled, reading);
-      const state = typeof reading.state === 'string' ? reading.state : derived.state;
-      const cause = typeof reading.cause === 'string' ? reading.cause : derived.cause;
+      const { state, cause } = await deriveState(controlled, reading);
+      const { settled } = reading;
       if (isStopped()) {
         return;
       }
@@ -361,9 +355,8 @@ export const startOfflineTelemetry = (deps: OfflineTelemetryDeps): OfflineTeleme
         ...(cause === undefined ? {} : { cause }),
         controlled,
         worker_build_matches: activeBuild !== undefined && activeBuild === deps.buildId,
-        ...(typeof reading.missingFiles === 'number' ? { missing_files: reading.missingFiles } : {}),
-        ...(state === 'settled' && Array.isArray(reading.missingPaths)
-          ? { missing_paths: reading.missingPaths.slice(0, missingPathLimit) }
+        ...(state === 'settled' && settled !== undefined
+          ? { missing_files: settled.count, missing_paths: settled.paths.slice(0, missingPathLimit) }
           : {}),
         save_data: saveData(),
         standalone: standalone(),
@@ -398,6 +391,12 @@ export const startOfflineTelemetry = (deps: OfflineTelemetryDeps): OfflineTeleme
     }
     if (reading.whole) {
       return { state: 'whole' };
+    }
+    if (reading.settled !== undefined) {
+      return { state: 'settled' };
+    }
+    if (reading.cause !== undefined) {
+      return { state: 'stopped', cause: reading.cause };
     }
     if (!isOnline()) {
       return { state: 'stopped', cause: 'offline' };

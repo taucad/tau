@@ -210,12 +210,22 @@ export default defineConfig({
     'breadboard-view': 'src/engine/breadboard-view.ts',
     'silkscreen-checks': 'src/engine/silkscreen-checks.ts',
     'mask-optics': 'src/engine/mask-optics.ts',
+    'planar-index': 'src/engine/planar-index.ts',
     arcs: 'src/engine/arcs.ts',
     shading: 'src/engine/shading.ts',
     fabrication: 'src/engine/fabrication.ts',
     'electrical-model': 'src/engine/electrical-model.ts',
     'circuit-issues': 'src/engine/circuit-issues.ts',
     'board-checks': 'src/engine/board-checks.ts',
+    'view-inputs': 'src/engine/view-inputs.ts',
+    'assemble-board': 'src/engine/assemble-board.ts',
+    'board-units': 'src/engine/board-units.ts',
+    'part-source': 'src/engine/part-source.ts',
+    'part-shapes': 'src/engine/part-shapes.ts',
+    'board-geometry': 'src/engine/board-geometry.ts',
+    'presentation-materials': 'src/engine/presentation-materials.ts',
+    'resistor-bands': 'src/engine/resistor-bands.ts',
+    'circuit-phases': 'src/engine/circuit-phases.ts',
   },
   outDir: 'dist/engine',
   format: 'esm',
@@ -230,14 +240,16 @@ export default defineConfig({
   define: { 'process.env.NODE_ENV': '"production"' },
   plugins: [engineRules],
   deps: {
-    alwaysBundle: (id) => !/^(?:@taucad\/|@tscircuit\/manifold-2d(?:\/|$)|zod(?:\/|$))/u.test(id),
-    neverBundle: [/^@tscircuit\/manifold-2d(?:\/|$)/u],
+    alwaysBundle: (id) => !/^(?:@taucad\/|@gltf-transform\/|@tscircuit\/manifold-2d(?:\/|$)|zod(?:\/|$))/u.test(id),
+    // One copy of glTF-Transform serves the toolkit, `@taucad/geometry-core` and the engine: its classes meet there.
+    neverBundle: [/^@tscircuit\/manifold-2d(?:\/|$)/u, /^@gltf-transform\/(?:core|extensions)$/u],
     // The electrical model builds its document with `@taucad/electrical` and writes its glTF extensions with
     // `@taucad/geometry-core` (both dependencies) and the extension names from `@taucad/runtime` (a peer), so all three
     // stay imports shared with the toolkit.
     onlyImport: [
       /^@tscircuit\/manifold-2d(?:\/|$)/u,
       /^zod(?:\/|$)/u,
+      /^@gltf-transform\/(?:core|extensions)$/u,
       /^@taucad\/(?:electrical|geometry-core|runtime)(?:\/|$)/u,
     ],
     onlyBundle: false,

@@ -1,6 +1,7 @@
 import { randomUUID, createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { billingSubjectIdSchema, creditOperationIdSchema, creditTransactionIdSchema } from '#billing-ids.js';
+import { creditOperationIdSchema } from '@taucad/project-core/credit-operation-id';
+import { billingSubjectIdSchema, creditTransactionIdSchema } from '#billing-ids.js';
 import { financialIdentitySchema } from '#financial-wire.js';
 import { stripeEventIdSchema } from '#stripe-ids.js';
 

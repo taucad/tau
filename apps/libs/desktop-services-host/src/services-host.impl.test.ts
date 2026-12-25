@@ -36,6 +36,7 @@ import {
   machineJobIdSchema,
   machineOperationIdSchema,
 } from '@taucad/runtime/machine';
+import { modelRouteIdSchema } from '@taucad/project-core/model-route-id';
 
 const cmdDirectCommandId = generateCommandId();
 const cmdRevisionCommandId = generateCommandId();
@@ -1356,7 +1357,7 @@ describe('createServicesHost — the agentHost concern (launcher 2)', () => {
   const turnCheckouts = (): Map<string, TauHost.TurnCheckout> =>
     toolRegistryCalls.at(-1)!.checkouts as Map<string, TauHost.TurnCheckout>;
 
-  const candidateCheckout = (cwd: string): TauHost.TurnCheckout => ({ cwd, mode: 'candidate', baseRevisionId: '' });
+  const candidateCheckout = (cwd: string): TauHost.TurnCheckout => ({ cwd, mode: 'candidate' });
 
   it.each([undefined, 'off'] as const)(
     "withholds the agent machine facet when the renderer's Machines setting is %s",
@@ -2636,7 +2637,7 @@ describe('createServicesHost — the agentHost concern (launcher 2)', () => {
           systemPrompt: 'You are Tau.',
           toolChoice: 'auto',
           model: {
-            id: 'fixture-model',
+            id: modelRouteIdSchema.parse('fixture-model'),
             providerKind: 'vertexai',
             contextWindow: 200_000,
           },
@@ -2824,7 +2825,7 @@ describe('createServicesHost — the agentHost concern (launcher 2)', () => {
           systemPrompt: 'You are Tau.',
           toolChoice: 'auto',
           model: {
-            id: 'fixture-model',
+            id: modelRouteIdSchema.parse('fixture-model'),
             providerKind: 'vertexai',
             contextWindow: 200_000,
           },

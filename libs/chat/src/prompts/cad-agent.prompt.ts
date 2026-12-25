@@ -75,6 +75,7 @@
 // EVAL(screenshot-angles): pending the file delivery live eval (blueprint WP6) — `screenshot` takes `angles` in place of `mode` (R17, no alias); the inspect step and <visual_inspection> name six `angles` where they named multi_angle, at equal static length (11,998 of 12,000 characters). The case and its target are in `tool-description.constants.ts`.
 
 import type { ChatId } from '@taucad/project-core/chat-id';
+import type { ModelRouteId } from '@taucad/project-core/model-route-id';
 import { toolName } from '#constants/index.js';
 import type { ChatMode } from '#constants/index.js';
 import type { ToolSelection } from '#types/tool.types.js';
@@ -205,8 +206,9 @@ ${sections.join('\n\n')}
  * @example <caption>The note for one chat</caption>
  * ```typescript
  * import { getConversationLogNote } from '@taucad/chat/prompts';
+ * import { chatIdSchema } from '@taucad/project-core/chat-id';
  *
- * getConversationLogNote('chat_1'); // 'Your conversation log: `.tau/chats/chat_1/events.jsonl`'
+ * getConversationLogNote(chatIdSchema.parse('chat_1')); // 'Your conversation log: `.tau/chats/chat_1/events.jsonl`'
  * ```
  */
 export const getConversationLogNote = (chatId: ChatId): string =>
@@ -228,7 +230,7 @@ export function getCadSystemPrompt(
   testingEnabled = true,
   options: {
     chatId?: ChatId;
-    modelId?: string;
+    modelId?: ModelRouteId;
     contextWindow?: number;
     knowledgeCutoff?: string;
     supportsImageInput?: boolean;

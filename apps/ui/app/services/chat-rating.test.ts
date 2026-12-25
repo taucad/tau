@@ -1,3 +1,4 @@
+import { storedRunIdSchema } from '@taucad/agent-host/wire';
 import { describe, expect, it, vi } from 'vitest';
 import type { Mock } from 'vitest';
 import { mock } from 'vitest-mock-extended';
@@ -112,7 +113,8 @@ const device = () => {
   };
 };
 
-const run = { chatId, runId: 'run1' } as const;
+const runId = storedRunIdSchema.parse('run1');
+const run = { chatId, runId };
 
 /** A project's hosts, answering each delivery with `answers` (one per host), and recording what each was given. */
 const hosts = (...answers: RatingAnswer[]) => {
@@ -149,7 +151,7 @@ describe('ChatRatings', () => {
     await vi.waitFor(() => {
       expect(woken).toHaveBeenCalled();
     });
-    expect(selectRunRating(reloaded.snapshot('project_1'), chatId, 'run1')).toBe('negative');
+    expect(selectRunRating(reloaded.snapshot('project_1'), chatId, runId)).toBe('negative');
   });
 
   /* D21 round 1: a read that left before a rating was written never shows the run unrated after it. */
@@ -169,7 +171,7 @@ describe('ChatRatings', () => {
     expect(stale).toHaveBeenCalledOnce();
 
     await page.rateRun('project_1', run, 'negative');
-    expect(selectRunRating(page.snapshot('project_1'), chatId, 'run1')).toBe('negative');
+    expect(selectRunRating(page.snapshot('project_1'), chatId, runId)).toBe('negative');
     late.resolve();
     await vi.waitFor(async () => {
       await expect(stale.mock.results[0]?.value).rejects.toThrow('ENOENT');
@@ -179,7 +181,7 @@ describe('ChatRatings', () => {
       setTimeout(resolve, 0);
     });
 
-    expect(selectRunRating(page.snapshot('project_1'), chatId, 'run1')).toBe('negative');
+    expect(selectRunRating(page.snapshot('project_1'), chatId, runId)).toBe('negative');
   });
 
   it('should keep showing what a later read found when an earlier read of the record answers after it', async () => {
@@ -199,7 +201,7 @@ describe('ChatRatings', () => {
     await disk.open().rateRun('project_1', run, 'positive');
     const { deliver } = hosts('pending');
     await page.publishDelivery('project_1', deliver).redeliver();
-    expect(selectRunRating(page.snapshot('project_1'), chatId, 'run1')).toBe('positive');
+    expect(selectRunRating(page.snapshot('project_1'), chatId, runId)).toBe('positive');
 
     late.resolve();
     await vi.waitFor(async () => {
@@ -209,7 +211,7 @@ describe('ChatRatings', () => {
       setTimeout(resolve, 0);
     });
 
-    expect(selectRunRating(page.snapshot('project_1'), chatId, 'run1')).toBe('positive');
+    expect(selectRunRating(page.snapshot('project_1'), chatId, runId)).toBe('positive');
   });
 
   it('should change nothing on a second rating of the same run', async () => {
@@ -256,7 +258,7 @@ describe('ChatRatings', () => {
 
     await expect(page.rateRun('project_1', run, 'positive')).rejects.toThrow('disk full');
 
-    expect(selectRunRating(page.snapshot('project_1'), chatId, 'run1')).toBeUndefined();
+    expect(selectRunRating(page.snapshot('project_1'), chatId, runId)).toBeUndefined();
     expect(disk.stored()).toBeUndefined();
     expect(deliver).not.toHaveBeenCalled();
   });
@@ -303,7 +305,7 @@ describe('ChatRatings', () => {
       expect(deliver).toHaveBeenCalledOnce();
     });
 
-    expect(selectRunRating(page.snapshot('project_1'), chatId, 'run1')).toBe('positive');
+    expect(selectRunRating(page.snapshot('project_1'), chatId, runId)).toBe('positive');
     expect(disk.stored()).toEqual({ version: 1, chats: { [chatId]: { run1: { value: 'positive', at: 1000 } } } });
   });
 
@@ -361,7 +363,7 @@ describe('ChatRatings', () => {
     const reloaded = new ChatSessionStore({ files });
     reloaded.ratings.subscribe('project_1', () => undefined);
     await vi.waitFor(() => {
-      expect(selectRunRating(reloaded.ratings.snapshot('project_1'), chatId, 'run1')).toBe('positive');
+      expect(selectRunRating(reloaded.ratings.snapshot('project_1'), chatId, runId)).toBe('positive');
     });
   });
 });

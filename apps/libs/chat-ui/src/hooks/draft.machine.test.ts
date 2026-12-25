@@ -15,6 +15,7 @@ import { draftIgnoredEvents, draftMachine, pendingDraftImages } from '#hooks/dra
 import type { DraftAttachmentModel, DraftEmittedEvents } from '#hooks/draft.machine.js';
 import { attachmentCapBytes, attachmentUrl } from '#utils/attachment.utils.js';
 import type { Attachment, StoredAttachment, StoredAttachmentRef } from '#utils/attachment.utils.js';
+import { annotationImageIdSchema } from '@taucad/chat/annotations';
 
 type PersistDraftInput = { draft: MyUIMessage };
 type PersistEditInput = { messageId: string; draft: MyUIMessage };
@@ -306,13 +307,13 @@ describe('draftMachine', () => {
         annotations: {
           version: 1,
           comments: [
-            { number: 1, text: 'On A', image: 'a', at: [0.1, 0.1] },
-            { number: 2, text: 'On B', image: 'b', at: [0.2, 0.2] },
-            { number: 3, text: 'Also on A', image: 'a', at: [0.3, 0.3] },
+            { number: 1, text: 'On A', image: annotationImageIdSchema.parse('a'), at: [0.1, 0.1] },
+            { number: 2, text: 'On B', image: annotationImageIdSchema.parse('b'), at: [0.2, 0.2] },
+            { number: 3, text: 'Also on A', image: annotationImageIdSchema.parse('a'), at: [0.3, 0.3] },
           ],
           images: [
-            { id: 'a', width: 10, height: 10, attachment: urlOf(first), marks: [] },
-            { id: 'b', width: 10, height: 10, attachment: urlOf(second), marks: [] },
+            { id: annotationImageIdSchema.parse('a'), width: 10, height: 10, attachment: urlOf(first), marks: [] },
+            { id: annotationImageIdSchema.parse('b'), width: 10, height: 10, attachment: urlOf(second), marks: [] },
           ],
         },
       });
@@ -332,8 +333,8 @@ describe('draftMachine', () => {
       const url = attachmentUrl(actor.getSnapshot().context.draftAttachments[0]!);
       const annotations: MessageAnnotations = {
         version: 1,
-        comments: [{ number: 1, text: 'On A', image: 'a', at: [0.1, 0.1] }],
-        images: [{ id: 'a', width: 10, height: 10, attachment: url, marks: [] }],
+        comments: [{ number: 1, text: 'On A', image: annotationImageIdSchema.parse('a'), at: [0.1, 0.1] }],
+        images: [{ id: annotationImageIdSchema.parse('a'), width: 10, height: 10, attachment: url, marks: [] }],
       };
       actor.send({ type: 'setDraftAnnotations', annotations });
       actor.send({ type: 'removeDraftAttachment', index: 1 });
@@ -617,10 +618,12 @@ describe('draftMachine', () => {
           status: 'pending',
           annotations: {
             version: 1,
-            comments: [{ number: 1, text: 'Taller', image: 'img-1', model: { point: [0, 0, 0] } }],
+            comments: [
+              { number: 1, text: 'Taller', image: annotationImageIdSchema.parse('img-1'), model: { point: [0, 0, 0] } },
+            ],
             images: [
               {
-                id: 'img-1',
+                id: annotationImageIdSchema.parse('img-1'),
                 attachment: flattened,
                 source: { hash: 'a'.repeat(64), mediaType: 'image/webp' },
                 width: 4,

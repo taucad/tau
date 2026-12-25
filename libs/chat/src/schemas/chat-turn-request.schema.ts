@@ -1,7 +1,11 @@
 import { z } from 'zod';
 import { generatePrefixedId, idPrefix, idSchema, opaqueIdFormat } from '@taucad/ids';
 import type { Id, IdSchema } from '@taucad/ids';
+import { agentHostIdSchema } from '@taucad/project-core/agent-host-id';
+import { chatIdSchema } from '@taucad/project-core/chat-id';
+import { checkoutIdSchema } from '@taucad/project-core/checkout-id';
 import { projectIdSchema } from '@taucad/project-core/project-id';
+import { revisionIdSchema } from '@taucad/project-core/revision-id';
 import { safeValidateUiMessages, uiMessagesSchema } from '#schemas/message.schema.js';
 import { agentConfigSchema } from '#schemas/agent-config.schema.js';
 import type { MyUIMessage } from '#types/message.types.js';
@@ -67,9 +71,9 @@ export const chatRunAdmissionSchema = z
  */
 export const chatExecutionTargetSchema = z
   .object({
-    hostId: z.string().min(1).max(128),
-    workspaceId: z.string().min(1).max(128).optional(),
-    baseRevisionId: z.string().min(1).max(256).optional(),
+    hostId: z.string().min(1).max(128).pipe(agentHostIdSchema),
+    workspaceId: checkoutIdSchema.optional(),
+    baseRevisionId: revisionIdSchema.optional(),
   })
   .strict()
   .meta({ id: 'ChatExecutionTarget' });
@@ -101,7 +105,7 @@ export const chatExecutionTargetSchema = z
  */
 export const chatTurnRequestSchema = z
   .object({
-    id: z.string(),
+    id: chatIdSchema,
     projectId: projectIdSchema,
     messages: uiMessagesSchema,
     agent: agentConfigSchema,

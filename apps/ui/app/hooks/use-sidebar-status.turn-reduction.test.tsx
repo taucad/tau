@@ -50,6 +50,8 @@ import {
   testTurnId,
 } from '#services/agent-ids.fixture.js';
 import { startCommandIdOf } from '@taucad/agent-host/wire';
+import { chatNameSchema } from '@taucad/project-core/stored-chat-id';
+import { storedProjectIdSchema } from '@taucad/project-core/stored-project-id';
 
 const keyWcA = routeKeyFixture('wc_a');
 const keyWcB = routeKeyFixture('wc_b');
@@ -153,7 +155,14 @@ const createDevice = () => {
     rmdir: async (): Promise<void> => undefined,
   };
   const record = (chatId: string): ChatEntity =>
-    records.get(chatId) ?? { id: chatId, resourceId: projectId, name: '', messages: [], createdAt: 0, updatedAt: 0 };
+    records.get(chatId) ?? {
+      id: chatNameSchema.parse(chatId),
+      resourceId: storedProjectIdSchema.parse(projectId),
+      name: '',
+      messages: [],
+      createdAt: 0,
+      updatedAt: 0,
+    };
   /** A write of `chat.json`, by a tab of this device or a sync: every watch of it hears one change. */
   const patch = (chatId: string, key: keyof ChatEntity, value: unknown): void => {
     records.set(chatId, { ...record(chatId), [key]: value });

@@ -50,7 +50,7 @@ import {
   withImageAttachment,
   withoutAnnotatedImage,
 } from '@taucad/chat/annotations';
-import type { AnnotationLimit, MessageAnnotations } from '@taucad/chat/annotations';
+import type { AnnotationImageId, AnnotationLimit, MessageAnnotations } from '@taucad/chat/annotations';
 import type { AttachmentKind, StoredAttachment, StoredAttachmentRef } from '#utils/attachment.utils.js';
 
 /**
@@ -84,7 +84,7 @@ type AttachmentQueueEntry = {
   /** The file's declared type, for the intake counter only. */
   readonly declaredType?: string;
   /** The annotated image this picture belongs to; it lands only if the draft still holds that image. */
-  readonly annotationImageId?: string;
+  readonly annotationImageId?: AnnotationImageId;
   /** Set once the entry is ready for `storing`: at enqueue for a document, after `resizing` for an image. */
   readonly bytes?: Uint8Array<ArrayBuffer>;
 };
@@ -168,7 +168,7 @@ type AddAttachment = AttachmentInput & {
   /** The picked or pasted file's declared `type`, counted at intake; never used to label the bytes (I1). */
   declaredType?: string;
   /** The annotated image this picture belongs to: once stored, that image names the attachment. */
-  annotationImageId?: string;
+  annotationImageId?: AnnotationImageId;
   model: DraftAttachmentModel;
 };
 
@@ -264,7 +264,7 @@ const queueEntryFor = (
     filename?: string;
     preserveOriginal: boolean;
     declaredType?: string;
-    annotationImageId?: string;
+    annotationImageId?: AnnotationImageId;
   },
 ): Enqueued => {
   const mediaType =

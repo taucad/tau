@@ -41,10 +41,14 @@ import type {
   TurnFinalizedLogEvent,
   TurnPlacement,
 } from '#log/event-types.js';
-import type { ModelAttemptId } from '#wire/ids.js';
-import { modelAttemptIdSchema } from '#wire/ids.js';
+import type { ModelAttemptId, CommandId, InterruptId } from '#wire/ids.js';
+import { interruptIdSchema, modelAttemptIdSchema } from '#wire/ids.js';
 import { turnIdSchema } from '@taucad/project-core/chat-history-id';
 import type { TurnId } from '@taucad/project-core/chat-history-id';
+import type { CheckoutId } from '@taucad/project-core/checkout-id';
+import type { CreditOperationId } from '@taucad/project-core/credit-operation-id';
+import { storedRunIdSchema } from '#wire/stored-ids.js';
+import type { Stored, StoredRunId } from '#wire/stored-ids.js';
 
 /** A row before its envelope is stamped. @internal */
 export type LogRowBody = AgentLogEvent extends infer Event
@@ -61,7 +65,7 @@ export type LedgerRunFailure = Readonly<RunFailureDetail & { code: string }>;
 
 /** An interrupt's recorded resolution. @internal */
 export type LedgerInterruptResolution = Readonly<{
-  interruptId: string;
+  interruptId: InterruptId;
   outcome: 'approved' | 'denied' | 'cancelled';
   optionId?: string;
   payload?: JsonValue;
@@ -136,13 +140,13 @@ export type RunEntry = Readonly<{
   /** Attempt 1's placement of record (D9). */
   placement?: TurnPlacement;
   /** First versioned mutation proof by attempt, replayed from `turn.changed`. */
-  changes?: Readonly<Record<number, Readonly<{ checkoutId: string }>>>;
+  changes?: Readonly<Record<number, Readonly<{ checkoutId: Stored<CheckoutId> }>>>;
   /** One settlement per attempt (I9). */
   settlements: ReadonlyArray<Readonly<{ attempt: number; row: RowKey; event: TurnSettlementEvent }>>;
   /** Each unresolved interrupt's id → the row that requested it. */
   pendingInterrupts: Readonly<Record<string, RowKey>>;
   /** Interrupt ids with a recorded resolution, including unrecognized outcomes. */
-  resolvedInterrupts?: readonly string[];
+  resolvedInterrupts?: readonly InterruptId[];
   lastResolution?: LedgerInterruptResolution;
   /** The run's last prepared model attempt id, until a shown reply or a settled row closes it. */
   openInvocation?: string;
@@ -158,14 +162,14 @@ export type RunEntry = Readonly<{
 
 /** @public */
 export type InvocationEntry = Readonly<{
-  runId: string;
+  runId: StoredRunId;
   attempt: number;
   purpose: 'generation' | 'compaction';
   prepared: RowKey;
   /** The account that funded it, when its prepared row names one (RV5-F2). */
   principal?: string;
   /** The bound operation: a snapshot at bind, never read as current status (GI-R6). */
-  operationId?: string;
+  operationId?: Stored<CreditOperationId>;
   /** `'0'` credit atoms for a voided or released attempt. */
   settled?: Readonly<{
     outcome: 'settled' | 'released' | 'absorbed' | 'voided';
@@ -189,14 +193,14 @@ export type ChatLedger = Readonly<{
   /** 0 while every term is legacy. */
   maxEpoch: number;
   /** The chat's current run: the run of its last lifecycle row. `runs[currentRunId]` holds its facts. */
-  currentRunId?: string;
+  currentRunId?: StoredRunId;
   runs: Readonly<Record<string, RunEntry>>;
   /** Each command id → its first row's cursor, run and attempt (D15). */
-  applied: Readonly<Record<string, Readonly<{ cursor: number; runId?: string; attempt?: number }>>>;
+  applied: Readonly<Record<string, Readonly<{ cursor: number; runId?: StoredRunId; attempt?: number }>>>;
   /** Model attemptId → its facts (W11). */
   invocations: Readonly<Record<string, InvocationEntry>>;
   lastTerminal?: Readonly<{
-    runId: string;
+    runId: StoredRunId;
     outcome: 'completed' | 'failed' | 'cancelled';
     failure?: LedgerRunFailure;
     row: RowKey;
@@ -239,7 +243,7 @@ type Mutable<T> = { -readonly [K in keyof T]: T[K] };
 type EntryDraft = Omit<Mutable<RunEntry>, 'settlements' | 'pendingInterrupts' | 'resolvedInterrupts'> & {
   settlements: Array<RunEntry['settlements'][number]>;
   pendingInterrupts: Record<string, RowKey>;
-  resolvedInterrupts: string[];
+  resolvedInterrupts: InterruptId[];
 };
 type Draft = {
   -readonly [K in keyof ChatLedger]: K extends 'terms' | 'runs' | 'applied' | 'invocations'
@@ -275,6 +279,16 @@ const stubEntry = (): RunEntry => ({
   resolvedInterrupts: [],
   opaque: false,
 });
+
+/**
+ * The requests a run still waits on, in the order they were asked.
+ *
+ * @internal
+ * @param entry - The run, when the ledger holds it.
+ * @returns Their ids.
+ */
+export const pendingInterruptIds = (entry: RunEntry | undefined): readonly InterruptId[] =>
+  Object.keys(entry?.pendingInterrupts ?? {}).map((id) => interruptIdSchema.parse(id));
 
 /** The run's current attempt has ended: a terminal row, or a native pause, which ends its attempt (CL-R9). */
 const attemptEnded = (entry: RunEntry): boolean =>
@@ -340,7 +354,10 @@ export const chatRunState = (ledger: ChatLedger): Exclude<ChatRunState, 'reserve
 const settlementBody = (event: AgentLogEvent): string =>
   canonicalJson(Object.fromEntries(Object.entries(event).filter(([key]) => !envelopeKeys.has(key))));
 
-const resolutionOf = (interruptId: string, payload: JsonValue | undefined): LedgerInterruptResolution | undefined => {
+const resolutionOf = (
+  interruptId: InterruptId,
+  payload: JsonValue | undefined,
+): LedgerInterruptResolution | undefined => {
   if (!isObject(payload)) {
     return undefined;
   }
@@ -951,10 +968,16 @@ export const foldReadAnswer = (ledger: ChatLedger, answer: LedgerReadAnswer): Re
  */
 export const unsettledAttempts = (
   ledger: ChatLedger,
-): ReadonlyArray<Readonly<{ runId: string; turnId?: TurnId; attempt: number }>> =>
+): ReadonlyArray<Readonly<{ runId: StoredRunId; turnId?: TurnId; attempt: number }>> =>
   Object.entries(ledger.runs).flatMap(([runId, entry]) =>
     entry.appendState === 'terminal'
-      ? [{ runId, attempt: entry.attempt, ...(entry.turnId === undefined ? {} : { turnId: entry.turnId }) }]
+      ? [
+          {
+            runId: storedRunIdSchema.parse(runId),
+            attempt: entry.attempt,
+            ...(entry.turnId === undefined ? {} : { turnId: entry.turnId }),
+          },
+        ]
       : [],
   );
 
@@ -978,7 +1001,7 @@ export type ReplayedStartOutcome =
  * @returns Whether to admit, resume, answer as settled, or recover an orphaned admission.
  * @public
  */
-export const replayedStartOutcome = (ledger: ChatLedger, runId: string): ReplayedStartOutcome => {
+export const replayedStartOutcome = (ledger: ChatLedger, runId: StoredRunId): ReplayedStartOutcome => {
   const entry = ledger.runs[runId];
   if (entry?.lifecycle === undefined) {
     return 'admit';
@@ -1143,9 +1166,9 @@ export const isRepeatSettlement = (ledger: ChatLedger, row: AgentLogEvent): bool
 export type StampRowsInput = Readonly<{
   ledger: ChatLedger;
   leaderEpoch: string;
-  runId: string;
+  runId: StoredRunId;
   recordedAt: string;
-  commandId?: string;
+  commandId?: Stored<CommandId>;
   bodies: readonly LogRowBody[];
 }>;
 

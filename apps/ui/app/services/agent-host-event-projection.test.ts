@@ -28,13 +28,14 @@ import hexagonalNutFourRunLog from '#services/__fixtures__/daemon-reattach-hexnu
 import { initialChatProjection, reduceChatProjection, selectTranscript } from '#machines/chat-projection.logic.js';
 import type { ChatProjection } from '#machines/chat-projection.logic.js';
 import { testChatId, testMessageId, testToolCallId, testTurnId } from '#services/agent-ids.fixture.js';
+import { storedRunIdSchema, interruptIdSchema } from '@taucad/agent-host/wire';
 
 const base = {
   version: 1,
   leaderEpoch: 'leader-1',
   sequence: 1,
   recordedAt: '2026-09-01T00:00:00.000Z',
-  runId: 'run-1',
+  runId: storedRunIdSchema.parse('run-1'),
 } as const;
 
 it('should preserve unverified provider scope without turning a recorded response into a saved permission', () => {
@@ -49,7 +50,7 @@ it('should preserve unverified provider scope without turning a recorded respons
   const [part] = projectAgentHostEvent({
     ...base,
     type: 'interrupt.recorded',
-    interruptId: 'provider-permission',
+    interruptId: interruptIdSchema.parse('provider-permission'),
     phase: 'requested',
     reason: 'Allow tool?',
     payload: {
@@ -72,7 +73,7 @@ it('should preserve unverified provider scope without turning a recorded respons
     projectAgentHostEvent({
       ...base,
       type: 'interrupt.recorded',
-      interruptId: 'provider-permission',
+      interruptId: interruptIdSchema.parse('provider-permission'),
       phase: 'resolved',
       reason: 'approved',
       payload: { outcome: 'approved', optionId: 'allow_always' },
@@ -91,7 +92,7 @@ it('should retain offered choices when unsupported provider status claims are om
   const [part] = projectAgentHostEvent({
     ...base,
     type: 'interrupt.recorded',
-    interruptId: 'unverified',
+    interruptId: interruptIdSchema.parse('unverified'),
     phase: 'requested',
     reason: 'Allow tool?',
     payload: {
@@ -295,7 +296,7 @@ describe('projectAgentHostEvent', () => {
     const live = {
       type: 'text-delta',
       chatId: testChatId('chat-1'),
-      runId: 'run-1',
+      runId: storedRunIdSchema.parse('run-1'),
       messageId: testMessageId('assistant-live'),
       contentIndex: 0,
       delta: 'Browser host started',
@@ -371,7 +372,7 @@ describe('projectAgentHostEvent', () => {
         {
           type: 'text-delta',
           chatId: testChatId('chat-1'),
-          runId: 'run-1',
+          runId: storedRunIdSchema.parse('run-1'),
           messageId: testMessageId('assistant-acp'),
           contentIndex: 0,
           delta: 'suffix',
@@ -392,7 +393,7 @@ describe('projectAgentHostEvent', () => {
     const streamedBlocks = new Map();
     const event = {
       chatId: testChatId('chat-1'),
-      runId: 'run-1',
+      runId: storedRunIdSchema.parse('run-1'),
       messageId: testMessageId('assistant-live'),
       contentIndex: 0,
     } as const;
@@ -469,7 +470,7 @@ describe('projectAgentHostEvent', () => {
     const streamedBlocks = new Map();
     const identity = {
       chatId: testChatId('chat-1'),
-      runId: 'run-1',
+      runId: storedRunIdSchema.parse('run-1'),
       messageId: testMessageId('assistant-live'),
       contentIndex: 0,
     } as const;
@@ -829,7 +830,7 @@ describe('projectAgentHostEvent', () => {
       projectAgentHostEvent({
         ...base,
         type: 'interrupt.recorded',
-        interruptId: 'approval-1',
+        interruptId: interruptIdSchema.parse('approval-1'),
         phase: 'requested',
         reason: 'write hello.txt',
         payload: {
@@ -870,7 +871,7 @@ describe('projectAgentHostEvent', () => {
     const [part] = projectAgentHostEvent({
       ...base,
       type: 'interrupt.recorded',
-      interruptId: 'app-permission',
+      interruptId: interruptIdSchema.parse('app-permission'),
       phase: 'requested',
       reason: 'Allow elicitation:opaque?',
       payload: {
@@ -893,7 +894,7 @@ describe('projectAgentHostEvent', () => {
     const [part] = projectAgentHostEvent({
       ...base,
       type: 'interrupt.recorded',
-      interruptId: 'approval-print',
+      interruptId: interruptIdSchema.parse('approval-print'),
       phase: 'requested',
       reason: 'Print pyramid.gcode.3mf on Simulated X1C',
       payload: {
@@ -923,7 +924,7 @@ describe('projectAgentHostEvent', () => {
     const [part] = projectAgentHostEvent({
       ...base,
       type: 'interrupt.recorded',
-      interruptId: 'approval-action',
+      interruptId: interruptIdSchema.parse('approval-action'),
       phase: 'requested',
       reason: 'Cancel print on Workshop X1C',
       payload: { kind: 'approval', prompt: 'Cancel print on Workshop X1C', context },
@@ -935,7 +936,7 @@ describe('projectAgentHostEvent', () => {
     const [part] = projectAgentHostEvent({
       ...base,
       type: 'interrupt.recorded',
-      interruptId: 'approval-speed',
+      interruptId: interruptIdSchema.parse('approval-speed'),
       phase: 'requested',
       reason: 'Set speed on Workshop X1C',
       payload: {
@@ -962,7 +963,7 @@ describe('projectAgentHostEvent', () => {
     const [part] = projectAgentHostEvent({
       ...base,
       type: 'interrupt.recorded',
-      interruptId: 'approval-light',
+      interruptId: interruptIdSchema.parse('approval-light'),
       phase: 'requested',
       reason: 'Chamber light on Workshop X1C',
       payload: {
@@ -985,7 +986,7 @@ describe('projectAgentHostEvent', () => {
       projectAgentHostEvent({
         ...base,
         type: 'interrupt.recorded',
-        interruptId: 'login-1',
+        interruptId: interruptIdSchema.parse('login-1'),
         phase: 'requested',
         reason: 'Open the verification page and enter FAKE-CODE.',
         payload: {
@@ -1017,7 +1018,7 @@ describe('projectAgentHostEvent', () => {
       projectAgentHostEvent({
         ...base,
         type: 'interrupt.recorded',
-        interruptId: 'approval-2',
+        interruptId: interruptIdSchema.parse('approval-2'),
         phase: 'requested',
         reason: 'Write main.scad?',
       }),
@@ -1034,7 +1035,7 @@ describe('projectAgentHostEvent', () => {
   });
 
   it('replays a resolved approval as open-then-settle, so a reload leaves nothing pending', () => {
-    const interrupt = { type: 'interrupt.recorded', interruptId: 'approval-3' } as const;
+    const interrupt = { type: 'interrupt.recorded', interruptId: interruptIdSchema.parse('approval-3') } as const;
     const replayed = [
       ...projectAgentHostEvent({ ...base, ...interrupt, phase: 'requested', reason: 'Write main.scad?' }),
       ...projectAgentHostEvent({ ...base, ...interrupt, phase: 'resolved', reason: 'approved' }),
@@ -1052,7 +1053,7 @@ describe('projectAgentHostEvent', () => {
       projectAgentHostEvent({
         ...base,
         type: 'interrupt.recorded',
-        interruptId: 'approval-1',
+        interruptId: interruptIdSchema.parse('approval-1'),
         phase: 'resolved',
         reason: outcome,
         payload: { outcome },
@@ -1356,7 +1357,7 @@ describe('projectAgentHostEvent', () => {
       {
         ...base,
         type: 'interrupt.recorded',
-        interruptId: 'interrupt-1',
+        interruptId: interruptIdSchema.parse('interrupt-1'),
         phase: 'requested',
         reason: 'approval needed',
       },
@@ -1492,7 +1493,7 @@ describe('projectTurnFinalized', () => {
     ...base,
     type: 'turn.finalized',
     turnId: testTurnId('user-turn-1'),
-    runId: 'run-1',
+    runId: storedRunIdSchema.parse('run-1'),
     chatId: testChatId('chat-1'),
     projectId: 'project-1',
     checkoutId: 'live',
@@ -1768,7 +1769,12 @@ describe('external tool-call chunks', () => {
       });
       const { call: _call, ...outputWithoutCall } = output;
       const [otherRun] = projectAgentHostEvent(
-        { ...base, runId: 'another-run', type: 'message.appended', message: outputWithoutCall },
+        {
+          ...base,
+          runId: storedRunIdSchema.parse('another-run'),
+          type: 'message.appended',
+          message: outputWithoutCall,
+        },
         blocks,
       );
       expect(otherRun).toMatchObject({
@@ -1879,7 +1885,7 @@ describe('external attribution', () => {
     leaderEpoch: 'epoch-1',
     sequence: 1,
     recordedAt: '2026-01-01T00:00:00.000Z',
-    runId: 'run-1',
+    runId: storedRunIdSchema.parse('run-1'),
   } as const;
 
   /*
@@ -2017,7 +2023,7 @@ describe('external attribution', () => {
     const [request] = projectAgentHostEvent({
       ...base,
       type: 'interrupt.recorded',
-      interruptId: 'interrupt-1',
+      interruptId: interruptIdSchema.parse('interrupt-1'),
       phase: 'requested',
       reason: 'write hello.txt',
       payload: {
@@ -2185,7 +2191,7 @@ describe('chat activity indicator closeout: projection seams', () => {
     ({
       ...base,
       type: 'interrupt.recorded',
-      interruptId: 'int-1',
+      interruptId: interruptIdSchema.parse('int-1'),
       phase,
       reason: phase === 'requested' ? 'Run npm test?' : 'approved',
       payload:
@@ -2791,7 +2797,7 @@ it('should preserve the selected provider option when replaying a resolved permi
     projectAgentHostEvent({
       ...base,
       type: 'interrupt.recorded',
-      interruptId: 'saved-choice',
+      interruptId: interruptIdSchema.parse('saved-choice'),
       phase: 'resolved',
       reason: 'approved',
       payload: { outcome: 'approved', optionId: 'allow_session' },
@@ -2839,7 +2845,7 @@ it('should replay a host-bound settings readback into the original permission ou
     {
       ...base,
       type: 'interrupt.recorded',
-      interruptId: 'saved-choice',
+      interruptId: interruptIdSchema.parse('saved-choice'),
       phase: 'requested',
       reason: 'Allow?',
       payload: { kind: 'approval' },
@@ -2847,7 +2853,7 @@ it('should replay a host-bound settings readback into the original permission ou
     {
       ...base,
       type: 'interrupt.recorded',
-      interruptId: 'saved-choice',
+      interruptId: interruptIdSchema.parse('saved-choice'),
       phase: 'resolved',
       reason: 'approved',
       payload: { outcome: 'approved', optionId: 'allow_always' },
@@ -2926,7 +2932,7 @@ describe('a tool call whose live start the next run admission cuts off (WP6)', (
       event: {
         type: 'tool-input-start',
         chatId: testChatId('chat-1'),
-        runId: 'run-1',
+        runId: storedRunIdSchema.parse('run-1'),
         messageId: testMessageId('assistant-1'),
         contentIndex: 0,
         toolCallId: testToolCallId('call-1'),

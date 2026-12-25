@@ -46,6 +46,7 @@ import type { ChatProjection, ChatProjectionEvent } from '#machines/chat-project
 import { lifecycleRow, logRow } from '#machines/chat-projection.fixture.js';
 import { createLiveAnchor } from '#chat-clients/_internal/live-anchor.js';
 import type { LiveVerdict } from '#chat-clients/_internal/live-anchor.js';
+import { storedRunIdSchema } from '@taucad/agent-host/wire';
 
 const specs = import.meta.dirname;
 const workspace = path.resolve(specs, '../../../..');
@@ -270,7 +271,7 @@ const page = (kind: 'text' | 'thinking' = 'text') => {
   const verdicts: LiveVerdict[] = [];
   const identity = {
     chatId: 'chat_1',
-    runId: 'run_1',
+    runId: storedRunIdSchema.parse('run_1'),
     messageId: testMessageId('assistant_1'),
     contentIndex: 0,
     sourceGeneration: 'g',

@@ -6,6 +6,7 @@ import type { WorkbenchViewId } from '@taucad/workbench';
 import { arrangeWorkbenchOutputSchema } from '#schemas/tools/arrange-workbench.tool.schema.js';
 import type { RpcFileSystem } from '#rpc/rpc-dependencies.js';
 import { handleArrangeWorkbench } from '#rpc/handlers/handle-arrange-workbench.js';
+import { measurementIdSchema } from '@taucad/project-core/measurement-id';
 
 const bytes = (text: string): Uint8Array<ArrayBuffer> => new TextEncoder().encode(text);
 const digest = (text: string): string => `sha256:${createHash('sha256').update(text).digest('hex')}`;
@@ -437,7 +438,7 @@ describe('handleArrangeWorkbench', () => {
         views: [
           {
             id: workbenchViewIdSchema.parse('front'),
-            measurements: [{ id: 'new', startPoint: [0, 0, 0], endPoint: [0.012, 0, 0] }],
+            measurements: [{ id: measurementIdSchema.parse('new'), startPoint: [0, 0, 0], endPoint: [0.012, 0, 0] }],
             section: { active: true, cuts: [{ kind: 'plane', plane: 'yz', offset: 0.012, isFlipped: false }] },
           },
         ],

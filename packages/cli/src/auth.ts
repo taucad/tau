@@ -1,6 +1,7 @@
 import { setTimeout as delay } from 'node:timers/promises';
 import { z } from 'zod';
 import { cliError, exitCodes } from '#output.js';
+import { userIdSchema } from '@taucad/project-core/user-id';
 
 type Environment = Readonly<Record<string, string | undefined>>;
 
@@ -148,7 +149,7 @@ const authJson = async (response: Response): Promise<unknown> => {
 };
 
 const sessionSchema = z.object({
-  user: z.object({ id: z.string(), email: z.string() }),
+  user: z.object({ id: userIdSchema, email: z.string() }),
   session: z.object({ expiresAt: z.string() }),
 });
 

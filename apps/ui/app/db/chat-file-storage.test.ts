@@ -26,7 +26,7 @@ import { getChatRecencyAt } from '@taucad/chat-ui/utils/chat-recency.utils';
 import { chatRatingPath, createChatRatingStore } from '@taucad/chat-ui/db/chat-rating-store';
 import { composerRecordPaths } from '@taucad/chat-ui/db/composer-record-store';
 import { testChatId, testMessageId, testStartupRequestId } from '#services/agent-ids.fixture.js';
-import { chatIdSchema } from '@taucad/agent-host/wire';
+import { chatIdSchema, storedRunIdSchema } from '@taucad/agent-host/wire';
 
 /**
  * The chat store's behaviour, re-pointed from `indexeddb-storage.test.ts`.
@@ -59,8 +59,9 @@ const purgeProject = fixtureProjectId('purge');
  * test mints with `mintedCopy`: the store addresses a chat by its copy, and a copy's route is `/projects/<its key>`.
  */
 const mintedCopies = new Map<string, ChatWorkingCopy>();
-const copyOf = (projectId: string): WorkingCopyId => migratedWorkingCopyId(projectIdSchema.parse(projectId));
-const projectOf = (projectId: string): ProjectId => projectIdSchema.parse(projectId);
+const copyOf = (projectId: string | undefined): WorkingCopyId =>
+  migratedWorkingCopyId(projectIdSchema.parse(projectId));
+const projectOf = (projectId: string | undefined): ProjectId => projectIdSchema.parse(projectId);
 /** A second working copy of a project, with a freshly minted key, as W7 registers one. */
 const mintedCopy = (projectId: ProjectId): ChatWorkingCopy => {
   const copy = { workingCopyId: workingCopyIdSchema.parse(generatePrefixedId(idPrefix.workingCopy)), projectId };
@@ -409,7 +410,7 @@ describe('chat file store — chats scoped by working copy', () => {
     const store = files.reopen(async () => [copy]);
     const chat = await store.createChat(copy.workingCopyId, projectId, { name: 'Rated', messages: [] });
     const ratings = createChatRatingStore(files.client, chatRatingPath(composerRecordPaths.project(projectId)));
-    await ratings.rate({ chatId: chatIdSchema.parse(chat.id), runId: 'run-1' }, 'positive', 1);
+    await ratings.rate({ chatId: chatIdSchema.parse(chat.id), runId: storedRunIdSchema.parse('run-1') }, 'positive', 1);
     const rated = await ratings.read();
 
     await store.softDeleteChat(copy.workingCopyId, chat.id);
@@ -1453,7 +1454,7 @@ describe('chat file store — log ownership boundary', () => {
 
   it('keeps log-only chats visible and falls back to creation time for legacy metadata', async () => {
     const { store, write } = createStoreWithFiles();
-    const logOnlyId = 'chat_log_only';
+    const logOnlyId = testChatId('chat_log_only');
     await write(`/projects/${projectId}/.tau/chats/${chatId}/chat.json`, record);
     await write(`/projects/${projectId}/.tau/chats/${chatId}/events.jsonl`, 'local host events');
     await write(`/projects/${projectId}/.tau/chats/${logOnlyId}/events.jsonl`, 'remote host events');

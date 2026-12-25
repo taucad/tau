@@ -743,7 +743,7 @@ beforeEach(() => {
   getProjectRouteAccess.mockImplementation(async (id) => ({
     status: 'ready',
     project: createProjectFixture({
-      id,
+      id: routeIdOf(id),
       name: id,
       description: '',
       tags: [],

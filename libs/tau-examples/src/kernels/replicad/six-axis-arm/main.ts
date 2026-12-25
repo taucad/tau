@@ -119,7 +119,7 @@ const checkParams = (p: Params) => {
     );
   }
   for (const [id, [lower, upper]] of Object.entries(limits)) {
-    const value = p[id as JointId];
+    const value = p[id as keyof typeof limits];
     if (!(value >= lower && value <= upper)) {
       throw new Error(
         `${id} must lie within ${lower}…${upper} degrees; received ${value}.`,

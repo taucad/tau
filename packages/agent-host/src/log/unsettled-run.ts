@@ -1,8 +1,9 @@
 import { chatRunState, emptyChatLedger, foldChatLedger } from '#log/chat-ledger.js';
 import { parseEventLogBytes } from '#log/serialization.js';
+import type { StoredRunId } from '#wire/stored-ids.js';
 
 /** A run a chat's own log holds that has not ended. @public */
-export type UnsettledLogRun = Readonly<{ runId: string; state: 'admitted' | 'running' | 'paused' }>;
+export type UnsettledLogRun = Readonly<{ runId: StoredRunId; state: 'admitted' | 'running' | 'paused' }>;
 
 /**
  * The run a chat's log holds that has not ended, read from the log's bytes alone: no host, writer or lock (W30).

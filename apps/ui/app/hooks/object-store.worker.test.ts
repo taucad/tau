@@ -7,10 +7,12 @@ import { createInitialEditorState, pickDuplicatedFocusedChatId } from '#hooks/ob
 import { migratedWorkingCopyId, projectIdSchema } from '@taucad/project-core/project-id';
 import { editorPaneIdSchema } from '@taucad/ui-core/types/editor-pane-id';
 import { mergePanelState } from '@taucad/ui-core/utils/panel-state.utils';
+import { chatNameSchema } from '@taucad/project-core/stored-chat-id';
+import { storedProjectIdSchema } from '@taucad/project-core/stored-project-id';
 
 function makeChat(overrides: Partial<Chat> & { id: string; updatedAt: number }): CreatedChat {
   return {
-    resourceId: 'resource_test',
+    resourceId: storedProjectIdSchema.parse('resource_test'),
     name: 'chat',
     messages: [],
     createdAt: overrides.updatedAt,
@@ -32,8 +34,8 @@ describe('pickDuplicatedFocusedChatId', () => {
 
   it('returns the mapped clone of the source focused chat when present', () => {
     const clonedChats = [
-      makeChat({ id: 'chat_a_clone', updatedAt: 10 }),
-      makeChat({ id: 'chat_b_clone', updatedAt: 100 }),
+      makeChat({ id: chatNameSchema.parse('chat_a_clone'), updatedAt: 10 }),
+      makeChat({ id: chatNameSchema.parse('chat_b_clone'), updatedAt: 100 }),
     ];
     expect(
       pickDuplicatedFocusedChatId({
@@ -46,9 +48,9 @@ describe('pickDuplicatedFocusedChatId', () => {
 
   it('falls back to the most-recently-active cloned chat when source has no focused chat', () => {
     const clonedChats = [
-      makeChat({ id: 'chat_old', updatedAt: 999, recencyAt: 1 }),
-      makeChat({ id: 'chat_recent', updatedAt: 1, recencyAt: 999 }),
-      makeChat({ id: 'chat_mid', updatedAt: 500, recencyAt: 500 }),
+      makeChat({ id: chatNameSchema.parse('chat_old'), updatedAt: 999, recencyAt: 1 }),
+      makeChat({ id: chatNameSchema.parse('chat_recent'), updatedAt: 1, recencyAt: 999 }),
+      makeChat({ id: chatNameSchema.parse('chat_mid'), updatedAt: 500, recencyAt: 500 }),
     ];
     expect(
       pickDuplicatedFocusedChatId({
@@ -65,8 +67,8 @@ describe('pickDuplicatedFocusedChatId', () => {
     // gate would then have to heal at load time — historically the
     // project-chat crash-loop's upstream producer.
     const clonedChats = [
-      makeChat({ id: 'chat_first_clone', updatedAt: 1 }),
-      makeChat({ id: 'chat_last_clone', updatedAt: 200 }),
+      makeChat({ id: chatNameSchema.parse('chat_first_clone'), updatedAt: 1 }),
+      makeChat({ id: chatNameSchema.parse('chat_last_clone'), updatedAt: 200 }),
     ];
     expect(
       pickDuplicatedFocusedChatId({

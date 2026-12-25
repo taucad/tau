@@ -1,4 +1,5 @@
 import { PassThrough } from 'node:stream';
+import { toolCallIdSchema } from '@taucad/project-core/chat-history-id';
 import { describe, expect, it, vi } from 'vitest';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
@@ -71,7 +72,11 @@ describe('@taucad/mcp', () => {
     });
 
     await expect(
-      adapter.call({ name: toolName.evaluateModel, arguments: { targetFile: 'main.ts' }, toolCallId: 'tool-1' }),
+      adapter.call({
+        name: toolName.evaluateModel,
+        arguments: { targetFile: 'main.ts' },
+        toolCallId: toolCallIdSchema.parse('tool-1'),
+      }),
     ).resolves.toMatchObject({
       structuredContent: { status: 'ready' },
     });
@@ -144,7 +149,11 @@ describe('@taucad/mcp', () => {
     for (const name of [toolName.evaluateModel, toolName.screenshot]) {
       // oxlint-disable-next-line no-await-in-loop -- each tool's refusal is asserted in turn.
       await expect(
-        adapter.call({ name, arguments: { targetFile: 'main.ts', options: 'low' }, toolCallId: 'tool-invalid' }),
+        adapter.call({
+          name,
+          arguments: { targetFile: 'main.ts', options: 'low' },
+          toolCallId: toolCallIdSchema.parse('tool-invalid'),
+        }),
       ).rejects.toThrow();
     }
     expect(dispatchMock).not.toHaveBeenCalled();
@@ -153,7 +162,7 @@ describe('@taucad/mcp', () => {
       adapter.call({
         name: toolName.evaluateModel,
         arguments: { targetFile: 'main.ts', options: { tessellation: 'coarse' } },
-        toolCallId: 'tool-refused',
+        toolCallId: toolCallIdSchema.parse('tool-refused'),
       }),
     ).resolves.toEqual({
       isError: true,
@@ -202,7 +211,7 @@ describe('@taucad/mcp', () => {
     const result = await adapter.call({
       name: toolName.evaluateModel,
       arguments: { targetFile: 'main.ts' },
-      toolCallId: 'x',
+      toolCallId: toolCallIdSchema.parse('x'),
     });
     const [block] = result.content;
     if (block?.type !== 'text') {
@@ -237,6 +246,7 @@ describe('@taucad/mcp', () => {
     );
 
     expect(new Set(ids).size).toBe(2);
+    expect(ids.every((id) => toolCallIdSchema.safeParse(id).success)).toBe(true);
   });
 
   it('captures a single isometric image when an MCP client omits screenshot mode', async () => {
@@ -287,7 +297,7 @@ describe('@taucad/mcp', () => {
     await adapter.call({
       name: toolName.exportModel,
       arguments: { targetFile: 'main.ts', to: 'glb' },
-      toolCallId: 'tool-2',
+      toolCallId: toolCallIdSchema.parse('tool-2'),
       signal,
     });
 
@@ -345,7 +355,11 @@ describe('@taucad/mcp', () => {
     };
     const adapter = createTauMcpAdapter({ dispatch: async () => ({ success: true, ...output }) });
 
-    const result = await adapter.call({ name: toolName.testModel, arguments: {}, toolCallId: 'tool-geospec' });
+    const result = await adapter.call({
+      name: toolName.testModel,
+      arguments: {},
+      toolCallId: toolCallIdSchema.parse('tool-geospec'),
+    });
 
     expect(result.structuredContent).toStrictEqual(output);
     expect(result.content).toStrictEqual([
@@ -369,7 +383,11 @@ describe('@taucad/mcp', () => {
     const adapter = createTauMcpAdapter({ dispatch });
 
     await expect(
-      adapter.call({ name: toolName.screenshot, arguments: { angles: ['isometric'] }, toolCallId: 'tool-3' }),
+      adapter.call({
+        name: toolName.screenshot,
+        arguments: { angles: ['isometric'] },
+        toolCallId: toolCallIdSchema.parse('tool-3'),
+      }),
     ).rejects.toThrow();
     expect(dispatchMock).not.toHaveBeenCalled();
 
@@ -377,7 +395,7 @@ describe('@taucad/mcp', () => {
       adapter.call({
         name: toolName.screenshot,
         arguments: { angles: ['isometric'], targetFile: 'main.ts' },
-        toolCallId: 'tool-4',
+        toolCallId: toolCallIdSchema.parse('tool-4'),
       }),
     ).resolves.toEqual({
       isError: true,
@@ -396,7 +414,7 @@ describe('@taucad/mcp', () => {
     const result = await adapter.call({
       name: toolName.screenshot,
       arguments: { angles: ['isometric'], targetFile: 'main.ts' },
-      toolCallId: 'tool-image',
+      toolCallId: toolCallIdSchema.parse('tool-image'),
     });
 
     expect(result.content).toEqual([
@@ -425,7 +443,7 @@ describe('@taucad/mcp', () => {
     const result = await adapter.call({
       name: toolName.screenshot,
       arguments: { angles: ['isometric'], targetFile: 'main.ts' },
-      toolCallId: 'tool-omitted',
+      toolCallId: toolCallIdSchema.parse('tool-omitted'),
     });
 
     expect(result.content[0]).toEqual({

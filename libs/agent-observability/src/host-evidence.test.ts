@@ -3,13 +3,13 @@ import { memoryPendingStore } from '#delivery.js';
 import { createHostEvidence } from '#host-evidence.js';
 import type { ProjectedRun } from '#projection.js';
 import { projectRun } from '#projection.js';
-import { chatIdSchema } from '@taucad/agent-host/wire';
+import { chatIdSchema, storedRunIdSchema } from '@taucad/agent-host/wire';
 
 const endedAt = Date.now() + 60_000;
 
 const run: ProjectedRun = {
   chatId: chatIdSchema.parse('chat-1'),
-  runId: 'run-1',
+  runId: storedRunIdSchema.parse('run-1'),
   termination: 'completed',
   tools: [],
   intervals: [],
@@ -181,9 +181,9 @@ describe('createHostEvidence', () => {
     await evidence.reporter.refresh();
     const shown = Date.now() + 1;
 
-    evidence.onPresented(chatIdSchema.parse('chat-1'), 'run-1', shown + 60_000);
-    evidence.onPresented(chatIdSchema.parse('chat-1'), 'run-1', shown);
-    evidence.onPresented(chatIdSchema.parse('chat-1'), 'run-1', shown + 10);
+    evidence.onPresented(chatIdSchema.parse('chat-1'), storedRunIdSchema.parse('run-1'), shown + 60_000);
+    evidence.onPresented(chatIdSchema.parse('chat-1'), storedRunIdSchema.parse('run-1'), shown);
+    evidence.onPresented(chatIdSchema.parse('chat-1'), storedRunIdSchema.parse('run-1'), shown + 10);
     evidence.onChatQuiescent(chatIdSchema.parse('chat-1'), true);
     await vi.waitFor(() => {
       expect(submitted).toHaveLength(2);
@@ -207,7 +207,12 @@ describe('createHostEvidence', () => {
       const at = Date.now() + 1;
 
       await expect(
-        evidence.rate({ chatId: chatIdSchema.parse('chat-1'), runId: 'run-1', value: 'negative', at }),
+        evidence.rate({
+          chatId: chatIdSchema.parse('chat-1'),
+          runId: storedRunIdSchema.parse('run-1'),
+          value: 'negative',
+          at,
+        }),
       ).resolves.toBe('held');
       /* Sent after the answer, once the outbox holds it: the next step in the reporter's chain. */
       await evidence.feedback!.refresh();
@@ -239,7 +244,7 @@ describe('createHostEvidence', () => {
       });
     const rating = {
       chatId: chatIdSchema.parse('chat-1'),
-      runId: 'run-1',
+      runId: storedRunIdSchema.parse('run-1'),
       value: 'positive',
       at: Date.now() + 1000,
     } as const;
@@ -271,7 +276,12 @@ describe('createHostEvidence', () => {
 
     allowed = ['summary', 'feedback'];
     await expect(
-      evidence.rate({ chatId: chatIdSchema.parse('chat-1'), runId: 'run-1', value: 'positive', at: clock }),
+      evidence.rate({
+        chatId: chatIdSchema.parse('chat-1'),
+        runId: storedRunIdSchema.parse('run-1'),
+        value: 'positive',
+        at: clock,
+      }),
     ).resolves.toBe('held');
 
     await evidence.feedback!.refresh();
@@ -313,7 +323,12 @@ describe('createHostEvidence', () => {
       expect(reads).toBe(2);
     });
     await expect(
-      evidence.rate({ chatId: chatIdSchema.parse('chat-1'), runId: 'run-1', value: 'positive', at: clock }),
+      evidence.rate({
+        chatId: chatIdSchema.parse('chat-1'),
+        runId: storedRunIdSchema.parse('run-1'),
+        value: 'positive',
+        at: clock,
+      }),
     ).resolves.toBe('held');
     slow.resolve(allowing(['summary'])());
     await older;
@@ -361,7 +376,7 @@ describe('createHostEvidence', () => {
     });
     const rating = evidence.rate({
       chatId: chatIdSchema.parse('chat-1'),
-      runId: 'run-1',
+      runId: storedRunIdSchema.parse('run-1'),
       value: 'positive',
       at: clock,
     });
@@ -414,7 +429,7 @@ describe('createHostEvidence', () => {
       });
       const rating = {
         chatId: chatIdSchema.parse('chat-1'),
-        runId: 'run-1',
+        runId: storedRunIdSchema.parse('run-1'),
         value: 'positive',
         at: Date.now() + 1000,
       } as const;
@@ -454,7 +469,12 @@ describe('createHostEvidence', () => {
     await evidence.feedback!.refresh();
 
     await expect(
-      evidence.rate({ chatId: chatIdSchema.parse('chat-1'), runId: 'run-1', value: 'positive', at: Date.now() + 1000 }),
+      evidence.rate({
+        chatId: chatIdSchema.parse('chat-1'),
+        runId: storedRunIdSchema.parse('run-1'),
+        value: 'positive',
+        at: Date.now() + 1000,
+      }),
     ).resolves.toBe('held');
 
     const held = await feedbackStore.size();
@@ -488,14 +508,27 @@ describe('createHostEvidence', () => {
         },
         store: memoryPendingStore(),
         feedbackStore,
-        observe: async () => ({ runs: [run, { ...run, runId: 'run-2' }], ownsEpoch: () => true }),
+        observe: async () => ({
+          runs: [run, { ...run, runId: storedRunIdSchema.parse('run-2') }],
+          ownsEpoch: () => true,
+        }),
       });
       const at = Date.now() + 1000;
       await expect(
-        evidence.rate({ chatId: chatIdSchema.parse('chat-1'), runId: 'run-1', value: 'positive', at }),
+        evidence.rate({
+          chatId: chatIdSchema.parse('chat-1'),
+          runId: storedRunIdSchema.parse('run-1'),
+          value: 'positive',
+          at,
+        }),
       ).resolves.toBe('held');
 
-      const second = evidence.rate({ chatId: chatIdSchema.parse('chat-1'), runId: 'run-2', value: 'negative', at });
+      const second = evidence.rate({
+        chatId: chatIdSchema.parse('chat-1'),
+        runId: storedRunIdSchema.parse('run-2'),
+        value: 'negative',
+        at,
+      });
       await vi.advanceTimersByTimeAsync(60_000);
 
       await expect(second).resolves.toBe('held');
@@ -515,7 +548,7 @@ describe('createHostEvidence', () => {
     );
     const rating = {
       chatId: chatIdSchema.parse('chat-1'),
-      runId: 'run-1',
+      runId: storedRunIdSchema.parse('run-1'),
       value: 'negative',
       at: Date.now() + 1000,
     } as const;
@@ -535,7 +568,7 @@ describe('createHostEvidence', () => {
     const { evidence } = setup(allowing(['feedback']), undefined, feedbackStore);
     const rating = {
       chatId: chatIdSchema.parse('chat-1'),
-      runId: 'run-1',
+      runId: storedRunIdSchema.parse('run-1'),
       value: 'negative',
       at: Date.now() + 1000,
     } as const;
@@ -570,7 +603,12 @@ describe('createHostEvidence', () => {
     });
 
     await expect(
-      evidence.rate({ chatId: chatIdSchema.parse('chat-1'), runId: 'run-1', value: 'positive', at: Date.now() + 1 }),
+      evidence.rate({
+        chatId: chatIdSchema.parse('chat-1'),
+        runId: storedRunIdSchema.parse('run-1'),
+        value: 'positive',
+        at: Date.now() + 1,
+      }),
     ).resolves.toBe('held');
 
     expect(submitted).toEqual([]);
@@ -708,7 +746,12 @@ describe('createHostEvidence', () => {
     await evidence.reporter.refresh();
 
     await expect(
-      evidence.rate({ chatId: chatIdSchema.parse('chat-1'), runId: 'run-1', value: 'positive', at: Date.now() + 1 }),
+      evidence.rate({
+        chatId: chatIdSchema.parse('chat-1'),
+        runId: storedRunIdSchema.parse('run-1'),
+        value: 'positive',
+        at: Date.now() + 1,
+      }),
     ).resolves.toBe('held');
     evidence.onChatQuiescent(chatIdSchema.parse('chat-1'), true);
     await vi.waitFor(() => {

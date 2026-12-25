@@ -12,6 +12,7 @@ import { createMemoryEventLogFile } from '#harness/harness.fixture.js';
 import { createAgentSession } from '#harness/session.js';
 import type { ModelStreamEvent, ModelStreamRequest, ModelTransport } from '#waist/ports.js';
 import { testChatId, testMessageId } from '#test/wire-ids.fixture.js';
+import { storedRunIdSchema } from '#wire/stored-ids.js';
 
 class RecordingTransport implements ModelTransport {
   public readonly funding = { type: 'unfunded' } as const;
@@ -32,7 +33,7 @@ describe('a Stop between the commit and the start of the loop', () => {
     const release = Promise.withResolvers<void>();
     const session = await createAgentSession({
       chatId: testChatId('chat-1'),
-      runId: 'run-1',
+      runId: storedRunIdSchema.parse('run-1'),
       leaderEpoch: 'epoch-1',
       systemPrompt: 'system',
       model: { id: 'stub', contextWindow: 200_000, providerKind: 'anthropic' },

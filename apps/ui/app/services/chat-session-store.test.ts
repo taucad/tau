@@ -85,6 +85,8 @@ import {
 } from '#services/agent-ids.fixture.js';
 import { chatIdSchema, startCommandIdOf } from '@taucad/agent-host/wire';
 import { chatStartupRequestIdSchema } from '@taucad/project-core/chat-id';
+import { chatNameSchema } from '@taucad/project-core/stored-chat-id';
+import { storedProjectIdSchema } from '@taucad/project-core/stored-project-id';
 
 const keyProjA = routeKeyFixture('proj_a');
 const keyProjB = routeKeyFixture('proj_b');
@@ -255,7 +257,15 @@ const chatAttachmentsDirectory = (projectId: string, chatId: string): string =>
 
 /** A chat row owned by `projectId`, as `getChat` returns it. */
 function chatRow(chatId: string, projectId: string, overrides: Partial<ChatEntity> = {}): ChatEntity {
-  return { id: chatId, resourceId: projectId, name: '', messages: [], createdAt: 0, updatedAt: 0, ...overrides };
+  return {
+    id: chatNameSchema.parse(chatId),
+    ...(projectId === '' ? {} : { resourceId: storedProjectIdSchema.parse(projectId) }),
+    name: '',
+    messages: [],
+    createdAt: 0,
+    updatedAt: 0,
+    ...overrides,
+  };
 }
 
 /**
@@ -2857,8 +2867,8 @@ describe('ChatSessionStore — run accounting per project (R2)', () => {
     });
     focus.set(keyProjA);
     resolveLoadedChat({
-      id: 'chat_a',
-      resourceId: keyProjA,
+      id: chatNameSchema.parse('chat_a'),
+      resourceId: storedProjectIdSchema.parse(keyProjA),
       name: 'A chat',
       messages: [],
       createdAt: 0,
@@ -2978,8 +2988,8 @@ describe('ChatSessionStore — run accounting per project (R2)', () => {
       });
       store.release(testChatId('chat_delayed_release'));
       resolveLoadedChat({
-        id: 'chat_delayed_release',
-        resourceId: keyProjB,
+        id: chatNameSchema.parse('chat_delayed_release'),
+        resourceId: storedProjectIdSchema.parse(keyProjB),
         name: 'Released chat',
         messages: [],
         createdAt: 0,
@@ -3033,8 +3043,8 @@ describe('ChatSessionStore — run accounting per project (R2)', () => {
       expect(replacement).not.toBe(released);
 
       resolveFirstLoad({
-        id: 'chat_reacquired',
-        resourceId: keyProjB,
+        id: chatNameSchema.parse('chat_reacquired'),
+        resourceId: storedProjectIdSchema.parse(keyProjB),
         name: 'Reacquired chat',
         messages: [],
         createdAt: 0,
@@ -3052,8 +3062,8 @@ describe('ChatSessionStore — run accounting per project (R2)', () => {
     } finally {
       store.release(testChatId('chat_reacquired'));
       resolveReplacementLoad({
-        id: 'chat_reacquired',
-        resourceId: keyProjB,
+        id: chatNameSchema.parse('chat_reacquired'),
+        resourceId: storedProjectIdSchema.parse(keyProjB),
         name: 'Replacement chat',
         messages: [],
         createdAt: 0,
@@ -3629,8 +3639,8 @@ describe('ChatSessionStore — run accounting per project (R2)', () => {
       });
 
       resolveLoadedChat({
-        id: 'chat_early_settlement',
-        resourceId: keyProjA,
+        id: chatNameSchema.parse('chat_early_settlement'),
+        resourceId: storedProjectIdSchema.parse(keyProjA),
         name: 'Early settlement chat',
         messages: [],
         createdAt: 0,
@@ -8741,8 +8751,8 @@ describe('ChatSessionStore', () => {
       store.setDependencies(deps);
 
       const sampleChat: ChatEntity = {
-        id: 'chat_a',
-        resourceId: 'resource_1',
+        id: chatNameSchema.parse('chat_a'),
+        resourceId: storedProjectIdSchema.parse('resource_1'),
         name: '',
         messages: [],
         createdAt: 0,
@@ -9499,8 +9509,8 @@ describe('ChatSessionStore', () => {
         metadata: { createdAt: 1, status: 'pending' },
       };
       const logDerivedChat: ChatEntity = {
-        id: 'chat_orphan_pending',
-        resourceId: 'resource_orphan',
+        id: chatNameSchema.parse('chat_orphan_pending'),
+        resourceId: storedProjectIdSchema.parse('resource_orphan'),
         name: 'Log-derived pending',
         messages: [pendingUserMessage],
         createdAt: 0,

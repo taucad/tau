@@ -13,6 +13,7 @@ import {
   withoutFailedRetake,
 } from '#components/comments/viewer-comments.js';
 import { ShownCommentsProvider, useShownComments } from '#components/comments/shown-comments.js';
+import { annotationImageIdSchema } from '@taucad/chat/annotations';
 
 const camera: AnnotationCamera = {
   frameId: 'tau:root',
@@ -28,8 +29,24 @@ const scene = { path: 'main.ts', revision: 'r1', scene: 's1' };
 
 const annotations: MessageAnnotations = {
   version: 1,
-  comments: [{ number: 1, text: 'Taller', image: 'img-1', model: { point: [0, 0, 0], normal: [0, 0, 1] } }],
-  images: [{ id: 'img-1', width: 800, height: 533, view: { ...scene, camera }, forPin: true, marks: [] }],
+  comments: [
+    {
+      number: 1,
+      text: 'Taller',
+      image: annotationImageIdSchema.parse('img-1'),
+      model: { point: [0, 0, 0], normal: [0, 0, 1] },
+    },
+  ],
+  images: [
+    {
+      id: annotationImageIdSchema.parse('img-1'),
+      width: 800,
+      height: 533,
+      view: { ...scene, camera },
+      forPin: true,
+      marks: [],
+    },
+  ],
   nextNumber: 2,
 };
 
@@ -175,22 +192,36 @@ describe('withoutFailedRetake', () => {
   const previous: MessageAnnotations = {
     version: 1,
     comments: [
-      { number: 1, text: 'Taller', image: 'old', model: { point: [0, 0, 0] } },
-      { number: 2, text: 'Here', image: 'old', model: { point: [1, 0, 0] } },
+      { number: 1, text: 'Taller', image: annotationImageIdSchema.parse('old'), model: { point: [0, 0, 0] } },
+      { number: 2, text: 'Here', image: annotationImageIdSchema.parse('old'), model: { point: [1, 0, 0] } },
     ],
     images: [
-      { id: 'old', width: 10, height: 10, attachment: 'a-old', forPin: true, view: { ...scene, camera }, marks: [] },
+      {
+        id: annotationImageIdSchema.parse('old'),
+        width: 10,
+        height: 10,
+        attachment: 'a-old',
+        forPin: true,
+        view: { ...scene, camera },
+        marks: [],
+      },
     ],
   };
   const applied: MessageAnnotations = {
     ...previous,
-    comments: [{ ...previous.comments[0]!, image: 'new', model: { point: [5, 5, 5] } }, previous.comments[1]!],
-    images: [...previous.images, { id: 'new', width: 10, height: 10, forPin: true, marks: [] }],
+    comments: [
+      { ...previous.comments[0]!, image: annotationImageIdSchema.parse('new'), model: { point: [5, 5, 5] } },
+      previous.comments[1]!,
+    ],
+    images: [
+      ...previous.images,
+      { id: annotationImageIdSchema.parse('new'), width: 10, height: 10, forPin: true, marks: [] },
+    ],
   };
   const retake = { attachment: 'a-old', number: 1, previous, applied };
 
   it('should restore the earlier record when nothing changed meanwhile', () => {
-    expect(withoutFailedRetake(applied, retake, 'new')).toBe(previous);
+    expect(withoutFailedRetake(applied, retake, annotationImageIdSchema.parse('new'))).toBe(previous);
   });
 
   it('should undo only the moved pin and its new picture, keeping words typed meanwhile', () => {
@@ -198,7 +229,7 @@ describe('withoutFailedRetake', () => {
       ...applied,
       comments: applied.comments.map((comment) => ({ ...comment, text: `${comment.text}!` })),
     };
-    const restored = withoutFailedRetake(typed, retake, 'new');
+    const restored = withoutFailedRetake(typed, retake, annotationImageIdSchema.parse('new'));
     expect(restored?.comments).toEqual([
       { ...previous.comments[0]!, text: 'Taller!' },
       { ...previous.comments[1]!, text: 'Here!' },
@@ -209,15 +240,21 @@ describe('withoutFailedRetake', () => {
   it('should undo the moved pin, not its neighbour, after another removal closed the numbers up', () => {
     const movedSecond: MessageAnnotations = {
       ...previous,
-      comments: [previous.comments[0]!, { ...previous.comments[1]!, image: 'new', model: { point: [5, 5, 5] } }],
-      images: [...previous.images, { id: 'new', width: 10, height: 10, forPin: true, marks: [] }],
+      comments: [
+        previous.comments[0]!,
+        { ...previous.comments[1]!, image: annotationImageIdSchema.parse('new'), model: { point: [5, 5, 5] } },
+      ],
+      images: [
+        ...previous.images,
+        { id: annotationImageIdSchema.parse('new'), width: 10, height: 10, forPin: true, marks: [] },
+      ],
     };
     // Comment 1 was removed meanwhile, so the moved pin is comment 1 now.
     const closedUp: MessageAnnotations = { ...movedSecond, comments: [{ ...movedSecond.comments[1]!, number: 1 }] };
     const restored = withoutFailedRetake(
       closedUp,
       { attachment: 'a-old', number: 2, previous, applied: movedSecond },
-      'new',
+      annotationImageIdSchema.parse('new'),
     );
     expect(restored?.comments).toEqual([{ ...previous.comments[1]!, number: 1 }]);
   });
@@ -227,19 +264,26 @@ describe('withoutFailedPicture', () => {
   const pending: MessageAnnotations = {
     version: 1,
     comments: [
-      { number: 1, text: 'Taller', image: 'new', model: { point: [0, 0, 0] } },
+      { number: 1, text: 'Taller', image: annotationImageIdSchema.parse('new'), model: { point: [0, 0, 0] } },
       // Placed from the same camera while the picture was being taken, so it shares it.
-      { number: 2, text: 'Here', image: 'new', model: { point: [1, 0, 0] } },
-      { number: 3, text: 'Elsewhere', image: 'kept', model: { point: [2, 0, 0] } },
+      { number: 2, text: 'Here', image: annotationImageIdSchema.parse('new'), model: { point: [1, 0, 0] } },
+      { number: 3, text: 'Elsewhere', image: annotationImageIdSchema.parse('kept'), model: { point: [2, 0, 0] } },
     ],
     images: [
-      { id: 'new', width: 10, height: 10, forPin: true, marks: [] },
-      { id: 'kept', width: 10, height: 10, attachment: 'a-kept', forPin: true, marks: [] },
+      { id: annotationImageIdSchema.parse('new'), width: 10, height: 10, forPin: true, marks: [] },
+      {
+        id: annotationImageIdSchema.parse('kept'),
+        width: 10,
+        height: 10,
+        attachment: 'a-kept',
+        forPin: true,
+        marks: [],
+      },
     ],
   };
 
   it('should drop the dead picture and keep its pins and their words without one', () => {
-    const next = withoutFailedPicture(pending, 'new');
+    const next = withoutFailedPicture(pending, annotationImageIdSchema.parse('new'));
     expect(next?.images.map(({ id }) => id)).toEqual(['kept']);
     expect(next?.comments).toEqual([
       { number: 1, text: 'Taller', model: { point: [0, 0, 0] } },
@@ -249,8 +293,8 @@ describe('withoutFailedPicture', () => {
   });
 
   it('should leave a picture that landed, or one already gone, as it is', () => {
-    expect(withoutFailedPicture(pending, 'kept')).toBe(pending);
-    expect(withoutFailedPicture(pending, 'missing')).toBe(pending);
+    expect(withoutFailedPicture(pending, annotationImageIdSchema.parse('kept'))).toBe(pending);
+    expect(withoutFailedPicture(pending, annotationImageIdSchema.parse('missing'))).toBe(pending);
   });
 });
 

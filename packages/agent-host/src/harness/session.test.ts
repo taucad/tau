@@ -12,6 +12,7 @@ import type { AttachmentReader } from '#harness/session-record.js';
 import type * as SessionRecordModule from '#harness/session-record.js';
 import { createAgentSession } from '#harness/session.js';
 import { testChatId, testMessageId, testToolCallId } from '#test/wire-ids.fixture.js';
+import { storedRunIdSchema } from '#wire/stored-ids.js';
 
 vi.mock('#harness/session-record.js', async (importOriginal) => {
   const actual = await importOriginal<typeof SessionRecordModule>();
@@ -60,7 +61,7 @@ const openSession = async (options: {
 }) =>
   createAgentSession({
     chatId: testChatId('chat-1'),
-    runId: options.runId,
+    runId: storedRunIdSchema.parse(options.runId),
     leaderEpoch: 'epoch-1',
     systemPrompt: 'system',
     model: { id: 'stub', contextWindow: 200_000, providerKind: 'anthropic' },
@@ -212,7 +213,7 @@ describe('attachment eviction agrees across devices (I1)', () => {
         leaderEpoch: 'epoch-0',
         sequence: index,
         recordedAt: new Date(1_700_000_000_000 + index).toISOString(),
-        runId: 'run-0',
+        runId: storedRunIdSchema.parse('run-0'),
         type: 'message.appended',
         message: {
           id: testMessageId(`user-${String(index)}`),
@@ -324,7 +325,7 @@ describe('screenshot captures as chat attachments (D-UI-04)', () => {
   }) =>
     createAgentSession({
       chatId: testChatId('chat-1'),
-      runId,
+      runId: storedRunIdSchema.parse(runId),
       leaderEpoch: 'epoch-1',
       systemPrompt: 'system',
       model: { id: 'stub', contextWindow: 200_000, providerKind: 'anthropic' },
@@ -423,7 +424,7 @@ describe('machine camera stills as chat attachments (D-UI-04 WP5)', () => {
     const file = createMemoryEventLogFile();
     const session = await createAgentSession({
       chatId: testChatId('chat-1'),
-      runId: 'run-1',
+      runId: storedRunIdSchema.parse('run-1'),
       leaderEpoch: 'epoch-1',
       systemPrompt: 'system',
       model: { id: 'stub', contextWindow: 200_000, providerKind: 'anthropic' },
@@ -512,7 +513,7 @@ describe('start-of-turn compaction refusal', () => {
       leaderEpoch: 'seed-epoch',
       sequence: 0,
       recordedAt: '2026-09-01T00:00:00.000Z',
-      runId: 'seed-run',
+      runId: storedRunIdSchema.parse('seed-run'),
       type: 'message.appended',
       message: { id: testMessageId('user-oversized'), role: 'user', content: 'p'.repeat(60_000) },
     });
@@ -522,7 +523,7 @@ describe('start-of-turn compaction refusal', () => {
     const refusedSession = async (runId: string, transport: RecordingTransport) =>
       createAgentSession({
         chatId: testChatId('chat-oversized'),
-        runId,
+        runId: storedRunIdSchema.parse(runId),
         leaderEpoch: `${runId}-epoch`,
         systemPrompt: 'system',
         model: { id: 'stub', contextWindow: 8192 },
@@ -588,7 +589,7 @@ describe('the model-stream stall bound (RA-S12, E9)', () => {
     const transport = silentAfterFirst();
     const session = await createAgentSession({
       chatId: testChatId('chat-stall'),
-      runId: 'run-stall',
+      runId: storedRunIdSchema.parse('run-stall'),
       leaderEpoch: 'epoch-stall',
       systemPrompt: 'system',
       model: { id: 'stub', contextWindow: 200_000 },
@@ -638,7 +639,7 @@ describe('the model-stream stall bound (RA-S12, E9)', () => {
     const transport = silentAfterFirst();
     const session = await createAgentSession({
       chatId: testChatId('chat-frozen'),
-      runId: 'run-frozen',
+      runId: storedRunIdSchema.parse('run-frozen'),
       leaderEpoch: 'epoch-frozen',
       systemPrompt: 'system',
       model: { id: 'stub', contextWindow: 200_000 },
@@ -672,7 +673,7 @@ describe('provider bytes', () => {
     const text = String.raw`So \[ \int_0^3 x^2\,dx = 9 \] and \(x\) stays in code as ` + '`\\(x\\)`.';
     const session = await createAgentSession({
       chatId: testChatId('chat-bytes'),
-      runId: 'run-bytes',
+      runId: storedRunIdSchema.parse('run-bytes'),
       leaderEpoch: 'epoch-bytes',
       systemPrompt: 'system',
       model: { id: 'stub', contextWindow: 200_000 },

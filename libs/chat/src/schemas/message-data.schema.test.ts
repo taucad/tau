@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   acpSessionDataSchema,
   contextCompactionDataSchema,
@@ -138,6 +138,16 @@ describe('contextUsageDataSchema', () => {
   });
 });
 
+describe('contextUsageDataSchema model', () => {
+  it('should read a part whose stored model name is empty, without the model', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const part = { type: 'context-usage', id: 'dat_usage', totalInputTokens: 1, contextWindow: 2, percentUsed: 50 };
+
+    expect(contextUsageDataSchema.parse({ ...part, modelId: '' })).toEqual(part);
+    warn.mockRestore();
+  });
+});
+
 describe('usageDataSchema', () => {
   const tokens = {
     type: 'usage',
@@ -167,11 +177,23 @@ describe('usageDataSchema', () => {
 
   /* A persisted transcript is untrusted input that a later authenticated
    * receipt request is built from, so the identity it can carry is bounded
-   * exactly as the gateway transport bounds it. */
-  it('should refuse an oversized, empty, or non-printable operation identity', () => {
-    expect(usageDataSchema.safeParse({ ...tokens, operationId: 'o'.repeat(129) }).success).toBe(false);
-    expect(usageDataSchema.safeParse({ ...tokens, operationId: '' }).success).toBe(false);
-    expect(usageDataSchema.safeParse({ ...tokens, attemptId: 'att 1' }).success).toBe(false);
+   * exactly as the gateway transport bounds it. An earlier build took any
+   * printable text there: the part still reads, without that id. */
+  it('should read an oversized, empty, or earlier-shaped operation identity as absent, and keep the part', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    expect(usageDataSchema.parse({ ...tokens, operationId: 'o'.repeat(129) }).operationId).toBeUndefined();
+    expect(usageDataSchema.parse({ ...tokens, operationId: '' }).operationId).toBeUndefined();
+    expect(usageDataSchema.parse({ ...tokens, operationId: 'op_1', attemptId: 'att 1' })).toEqual({
+      ...tokens,
+      operationId: 'op_1',
+      attemptId: undefined,
+    });
+    expect(warn).toHaveBeenCalledTimes(3);
+    warn.mockRestore();
+  });
+
+  it('should refuse a billing status it does not know', () => {
     expect(usageDataSchema.safeParse({ ...tokens, billingStatus: 'settled' }).success).toBe(false);
   });
 

@@ -7,6 +7,8 @@ import {
   projectShareIdSchema,
   publicationIdSchema,
 } from '@taucad/project-core/publication-id';
+import { userIdSchema } from '@taucad/project-core/user-id';
+import { revisionIdSchema } from '@taucad/project-core/revision-id';
 
 export const normalizedPublicationAccessEmailSchema = z.string().trim().toLowerCase().pipe(z.email());
 
@@ -74,7 +76,7 @@ export type StoredPublicationManifest = z.infer<typeof storedPublicationManifest
 
 export const publicationOwnerSnapshotSchema = z
   .object({
-    id: z.string(),
+    id: userIdSchema,
     name: z.string(),
     image: z.preprocess((value) => (value === null ? undefined : value), z.string().optional()),
   })
@@ -191,12 +193,15 @@ export const projectShareSchema = z
     status: z.enum(['active', 'stopped']),
     stoppedAt: z.iso.datetime().nullable(),
     publishedAt: z.iso.datetime().nullable(),
-    /** The version the link shows; `revisionId` lets the client tell whether there are unpublished changes. */
+    /**
+     * The version the link shows; `revisionId` lets the client tell whether there are unpublished changes. It is empty
+     * when the stored version names no commit.
+     */
     currentVersion: z
       .object({
         publicationId: publicationIdSchema,
         tag: z.string(),
-        revisionId: z.string(),
+        revisionId: z.union([revisionIdSchema, z.literal('')]),
       })
       .nullable(),
     access: z.object({

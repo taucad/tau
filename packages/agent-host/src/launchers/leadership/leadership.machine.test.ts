@@ -26,7 +26,7 @@ import {
   launch,
   logPath,
   memoryFileSystem,
-  projectId,
+  scopeId,
   rowsOf,
   seedRunningChat,
   start,
@@ -44,12 +44,12 @@ import { agentWireVersion } from '#wire/frames.schema.js';
 import type { ReadRequest } from '#wire/frames.schema.js';
 import { testChatId, testCommandId, testRunId } from '#test/wire-ids.fixture.js';
 import type { CommandId } from '#wire/ids.js';
-import { commandIdSchema } from '#wire/ids.js';
+import { agentWorkerIdSchema, commandIdSchema } from '#wire/ids.js';
 
 const chatId = testChatId('chat-1');
 const input: LeadershipInput = {
   chatId,
-  sender: 'tab-a',
+  sender: agentWorkerIdSchema.parse('tab-a'),
   build: 'build-1',
   wire: agentWireVersion,
   canSteal: true,
@@ -92,7 +92,7 @@ const hb = (
   foreign = false,
 ): LeadershipMessage => ({
   kind: 'hb',
-  sender,
+  sender: agentWorkerIdSchema.parse(sender),
   epoch,
   state,
   foreign,
@@ -178,7 +178,7 @@ describe('leadership (M2)', () => {
     leader.lead(2);
     leader.frame({
       kind: 'cmd',
-      sender: 'tab-old',
+      sender: agentWorkerIdSchema.parse('tab-old'),
       epoch: 2,
       corr: 'c1',
       key: testCommandId('cmd-1'),
@@ -198,7 +198,7 @@ describe('leadership (M2)', () => {
     ]);
 
     /* And a follower never forwards to a holder of another build. */
-    const follower = harness({ sender: 'tab-b' });
+    const follower = harness({ sender: agentWorkerIdSchema.parse('tab-b') });
     follower.frame(hb('tab-old', 2, 'leading', true));
     follower.actor.send({ type: 'command', corr: 'w1', command: command(testCommandId('cmd-2')) });
     expect(follower.of('broadcast')).toEqual([]);
@@ -332,7 +332,7 @@ describe('leadership (M2)', () => {
 
   /* RH-A11 (RH-R10, I15, W0.14): every wait is bounded by the heartbeat of the epoch it addressed. */
   it('should re-send a pending command when its addressed epoch goes silent', async () => {
-    const follower = harness({ sender: 'tab-b', canSteal: false });
+    const follower = harness({ sender: agentWorkerIdSchema.parse('tab-b'), canSteal: false });
     follower.frame(hb('tab-a', 3));
     follower.actor.send({ type: 'command', corr: 'w1', command: command(testCommandId('cmd-1')) });
     expect(follower.take('broadcast').map((sent) => [sent.kind, sent.epoch])).toEqual([['cmd', 3]]);
@@ -351,16 +351,16 @@ describe('leadership (M2)', () => {
   });
 
   it('should never address an epoch that answered LEADER_GENERATION_STALE', () => {
-    const follower = harness({ sender: 'tab-b' });
+    const follower = harness({ sender: agentWorkerIdSchema.parse('tab-b') });
     follower.frame(hb('tab-a', 3));
     follower.actor.send({ type: 'command', corr: 'w1', command: command(testCommandId('cmd-1')) });
     follower.take('broadcast');
 
     follower.frame({
       kind: 'ans',
-      sender: 'tab-a',
+      sender: agentWorkerIdSchema.parse('tab-a'),
       epoch: 3,
-      to: 'tab-b',
+      to: agentWorkerIdSchema.parse('tab-b'),
       corr: 'w1',
       answer: refusal(testCommandId('cmd-1'), 'LEADER_GENERATION_STALE', 3),
     });
@@ -372,9 +372,9 @@ describe('leadership (M2)', () => {
     expect(follower.take('broadcast').map((sent) => [sent.kind, sent.epoch])).toEqual([['cmd', 4]]);
     follower.frame({
       kind: 'ans',
-      sender: 'tab-c',
+      sender: agentWorkerIdSchema.parse('tab-c'),
       epoch: 4,
-      to: 'tab-b',
+      to: agentWorkerIdSchema.parse('tab-b'),
       corr: 'w1',
       answer: applied(testCommandId('cmd-1'), 4),
     });
@@ -387,13 +387,19 @@ describe('leadership (M2)', () => {
     leader.lead(2);
     leader.frame({
       kind: 'cmd',
-      sender: 'tab-b',
+      sender: agentWorkerIdSchema.parse('tab-b'),
       epoch: 1,
       corr: 'c1',
       command: command(testCommandId('cmd-1')),
       foreign: false,
     });
-    leader.frame({ kind: 'unreadable', sender: 'tab-b', epoch: 2, corr: 'c2', commandId: testCommandId('cmd-2') });
+    leader.frame({
+      kind: 'unreadable',
+      sender: agentWorkerIdSchema.parse('tab-b'),
+      epoch: 2,
+      corr: 'c2',
+      commandId: testCommandId('cmd-2'),
+    });
     expect(leader.of('runLocal')).toEqual([]);
     expect(leader.take('broadcast').map((sent) => sent.body)).toEqual([
       { to: 'tab-b', corr: 'c1', answer: expect.objectContaining({ code: 'LEADER_GENERATION_STALE' }) as unknown },
@@ -408,12 +414,19 @@ describe('leadership (M2)', () => {
   /* SC-R12 (replacing W0.13): a follower forwards each read from the reader's own cursor, and hands the leader's
    * refusal back as it was given, never clamped into a short batch. */
   it("should forward a read from its reader's cursor and hand the leader's refusal back unclamped", () => {
-    const follower = harness({ sender: 'tab-b' });
+    const follower = harness({ sender: agentWorkerIdSchema.parse('tab-b') });
     follower.frame(hb('tab-a', 3));
     follower.actor.send({ type: 'read', corr: 'r1', request: request(7) });
     expect(follower.take('broadcast')).toEqual([{ kind: 'es', epoch: 3, body: { corr: 'r1', request: request(7) } }]);
     const answer = { status: 'refused', chatId, reason: 'cursor-ahead', expected: { endCursor: 4 } } as const;
-    follower.frame({ kind: 'en', sender: 'tab-a', epoch: 3, to: 'tab-b', corr: 'r1', answer });
+    follower.frame({
+      kind: 'en',
+      sender: agentWorkerIdSchema.parse('tab-a'),
+      epoch: 3,
+      to: agentWorkerIdSchema.parse('tab-b'),
+      corr: 'r1',
+      answer,
+    });
     expect(follower.take('answerRead')).toEqual([{ corr: 'r1', answer }]);
   });
 
@@ -421,10 +434,31 @@ describe('leadership (M2)', () => {
   it('should not move the replication cursor when serving a forwarded window', () => {
     const leader = harness();
     leader.lead(2);
-    leader.frame({ kind: 'es', sender: 'tab-b', epoch: 2, corr: 'r1', request: request(7), foreign: false });
-    leader.frame({ kind: 'es', sender: 'tab-c', epoch: 2, corr: 'r2', request: request(2), foreign: false });
+    leader.frame({
+      kind: 'es',
+      sender: agentWorkerIdSchema.parse('tab-b'),
+      epoch: 2,
+      corr: 'r1',
+      request: request(7),
+      foreign: false,
+    });
+    leader.frame({
+      kind: 'es',
+      sender: agentWorkerIdSchema.parse('tab-c'),
+      epoch: 2,
+      corr: 'r2',
+      request: request(2),
+      foreign: false,
+    });
     /* A window addressed to another epoch is not this term's to serve. */
-    leader.frame({ kind: 'es', sender: 'tab-c', epoch: 1, corr: 'r3', request: request(0), foreign: false });
+    leader.frame({
+      kind: 'es',
+      sender: agentWorkerIdSchema.parse('tab-c'),
+      epoch: 1,
+      corr: 'r3',
+      request: request(0),
+      foreign: false,
+    });
     expect(leader.take('serveRead').map((served) => [served.to, served.request.cursor])).toEqual([
       ['tab-b', 7],
       ['tab-c', 2],
@@ -450,7 +484,7 @@ describe('leadership (M2)', () => {
     /* RH-A10 (EQ4): once the reconciled chat is quiescent, its lock is let go. */
     await until(async () => {
       const held = await heldLocks();
-      return !held.includes(chatLeadershipNames(projectId, testChatId('chat-2')).lock);
+      return !held.includes(chatLeadershipNames(scopeId, testChatId('chat-2')).lock);
     });
 
     const leader = harness();
@@ -779,7 +813,7 @@ describe('leadership under the page lifecycle', () => {
 
   /* Finding 11 (P3): hiding drops the queued request; showing the page again queues it for the pending write. */
   it('should queue again for a pending write when the page is shown behind a silent OPFS holder', async () => {
-    const follower = harness({ sender: 'tab-b', canSteal: false });
+    const follower = harness({ sender: agentWorkerIdSchema.parse('tab-b'), canSteal: false });
     follower.frame(hb('tab-a', 3));
     follower.actor.send({ type: 'command', corr: 'w1', command: command(testCommandId('cmd-1')) });
     await follower.clock.advanceAsync(heartbeatTimeout);
@@ -795,7 +829,7 @@ describe('leadership under the page lifecycle', () => {
 
   /* Finding 11 (I30): a write queued behind a silent or frozen OPFS holder is answered within a bound. */
   it('should answer a write queued behind a silent OPFS holder within the bound', async () => {
-    const follower = harness({ sender: 'tab-b', canSteal: false });
+    const follower = harness({ sender: agentWorkerIdSchema.parse('tab-b'), canSteal: false });
     follower.frame(hb('tab-a', 3));
     follower.actor.send({ type: 'command', corr: 'w1', command: command(testCommandId('cmd-1')) });
     await follower.clock.advanceAsync(heartbeatTimeout);
@@ -812,7 +846,7 @@ describe('leadership under the page lifecycle', () => {
 
   /* Finding 2 (W4 T9's frozen-time rule, rpc `channel.ts` late fire): a bound that fired late is re-armed once. */
   it('should re-arm once, not steal, when its heartbeat bound fired late after a freeze', () => {
-    const follower = harness({ sender: 'tab-b' });
+    const follower = harness({ sender: agentWorkerIdSchema.parse('tab-b') });
     follower.frame(hb('tab-a', 3));
     follower.actor.send({ type: 'command', corr: 'w1', command: command(testCommandId('cmd-1')) });
     expect(follower.of('watchHolder')).toHaveLength(1);
@@ -828,9 +862,9 @@ describe('leadership under the page lifecycle', () => {
     follower.frame(hb('tab-a', 3));
     follower.frame({
       kind: 'ans',
-      sender: 'tab-a',
+      sender: agentWorkerIdSchema.parse('tab-a'),
       epoch: 3,
-      to: 'tab-b',
+      to: agentWorkerIdSchema.parse('tab-b'),
       corr: 'w1',
       answer: applied(testCommandId('cmd-1'), 3),
     });
@@ -839,7 +873,7 @@ describe('leadership under the page lifecycle', () => {
   });
 
   it('should steal when the re-armed bound fires late again', () => {
-    const follower = harness({ sender: 'tab-b' });
+    const follower = harness({ sender: agentWorkerIdSchema.parse('tab-b') });
     follower.frame(hb('tab-a', 3));
     follower.actor.send({ type: 'command', corr: 'w1', command: command(testCommandId('cmd-1')) });
     follower.clock.set(follower.clock.now() + 10_000);
@@ -852,7 +886,7 @@ describe('leadership under the page lifecycle', () => {
 
   /* Finding 2: `resume` and `pageshow` re-arm the addressed epoch's bound. */
   it('should re-arm the heartbeat bound when the page resumes', async () => {
-    const follower = harness({ sender: 'tab-b' });
+    const follower = harness({ sender: agentWorkerIdSchema.parse('tab-b') });
     follower.frame(hb('tab-a', 3));
     follower.actor.send({ type: 'command', corr: 'w1', command: command(testCommandId('cmd-1')) });
     await follower.clock.advanceAsync(heartbeatTimeout - 500);

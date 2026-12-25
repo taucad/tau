@@ -42,6 +42,7 @@ import { startHostDaemon } from '#host-daemon.js';
 import * as projectHosts from '#project-host.js';
 import type * as runtimeChildSupervisor from '#runtime-child-supervisor.js';
 import type { RuntimeChildHandle } from '#runtime-child-supervisor.js';
+import { pairedDeviceIdSchema } from '@taucad/project-core/paired-device-id';
 
 /* Observe every runtime child the daemon starts, without changing it. */
 const runtimeChildren = vi.hoisted(() => [] as RuntimeChildHandle[]);
@@ -206,7 +207,7 @@ const startSourceDaemon = async (workspaceSource: string) => {
   process.execArgv = [...originalExecArgv, '--import', 'tsx'];
   await writeHostCredential({
     v: 1,
-    deviceId: 'device-1',
+    deviceId: pairedDeviceIdSchema.parse('device-1'),
     credential: 'secret-credential-value-that-never-enters-a-url',
   });
   projectHostSpy.mockClear();

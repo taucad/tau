@@ -34,8 +34,8 @@ import { attachmentExtensions } from '@taucad/utils/attachment-media';
 import { chatProjectionConcurrency, settleBounded } from '#chat-projection-pool.js';
 import { ImmutableRevisionTree, revisionId } from '#algorithms/index.js';
 import type { FileSystemProvider } from '@taucad/filesystem';
-import { parseChatName } from '#chat-name.js';
-import type { ChatName } from '#chat-name.js';
+import { parseChatName } from '@taucad/project-core/stored-chat-id';
+import type { ChatName } from '@taucad/project-core/stored-chat-id';
 import type { RevisionId, RevisionTreeInput } from '#algorithms/index.js';
 import { equalBytes } from '#object-hash.js';
 

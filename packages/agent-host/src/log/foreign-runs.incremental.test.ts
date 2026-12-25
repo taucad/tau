@@ -9,6 +9,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type * as ChatLedgerModule from '#log/chat-ledger.js';
 import type { AgentLogEvent } from '#log/event-types.js';
+import { segmentDeviceIdSchema } from '#wire/ids.js';
 
 const folded = vi.hoisted(() => ({ rows: 0 }));
 
@@ -42,12 +43,12 @@ describe('a growing segment’s runs', () => {
       row(0, { type: 'run.lifecycle', state: 'admitted' }),
       row(1, { type: 'run.lifecycle', state: 'running' }),
     ];
-    unsettledParsedRuns([{ deviceId: 'device-phone', events: prior }]);
+    unsettledParsedRuns([{ deviceId: segmentDeviceIdSchema.parse('device-phone'), events: prior }]);
     folded.rows = 0;
     const grown = [...prior, row(2, { type: 'run.heartbeat' })];
     noteGrownRows(grown, prior);
 
-    const runs = unsettledParsedRuns([{ deviceId: 'device-phone', events: grown }]);
+    const runs = unsettledParsedRuns([{ deviceId: segmentDeviceIdSchema.parse('device-phone'), events: grown }]);
 
     expect(folded.rows).toBe(1);
     expect(runs).toEqual([
@@ -76,14 +77,14 @@ describe('a growing segment’s runs', () => {
       row(1, { type: 'run.lifecycle', state: 'running' }),
     ];
     for (let beat = 2; beat < 8; beat++) {
-      unsettledParsedRuns([{ deviceId: 'device-phone', events: rows }]);
+      unsettledParsedRuns([{ deviceId: segmentDeviceIdSchema.parse('device-phone'), events: rows }]);
       earlier.push(new WeakRef(rows));
       const grown = [...rows, row(beat, { type: 'run.heartbeat' })];
       noteGrownRows(grown, rows);
       rows = grown;
     }
     folded.rows = 0;
-    const runs = unsettledParsedRuns([{ deviceId: 'device-phone', events: rows }]);
+    const runs = unsettledParsedRuns([{ deviceId: segmentDeviceIdSchema.parse('device-phone'), events: rows }]);
     for (let round = 0; round < 5; round++) {
       // oxlint-disable-next-line no-await-in-loop -- each round lets the last one's releases run before collecting.
       await new Promise<void>((resolve) => {

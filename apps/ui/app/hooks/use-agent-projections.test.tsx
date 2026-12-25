@@ -19,6 +19,9 @@ import { useChatSessionStore } from '#hooks/chat-session-store-provider.js';
 import { useModels } from '#hooks/use-models.js';
 import { useProject } from '#hooks/use-project.js';
 import type { ChatSession, ChatSessionStore } from '#services/chat-session-store.js';
+import { storedProjectIdSchema } from '@taucad/project-core/stored-project-id';
+import { creditOperationIdSchema } from '@taucad/project-core/credit-operation-id';
+import { chatNameSchema } from '@taucad/project-core/stored-chat-id';
 
 vi.mock('@xstate/react', () => ({
   useSelector: <Snapshot, Selection>(
@@ -114,7 +117,7 @@ const usageMessage = (id: string, createdAt: number, operationId: string): MyUIM
       data: {
         type: 'usage',
         id: `usage-${id}`,
-        operationId,
+        operationId: creditOperationIdSchema.parse(operationId),
         model: 'gpt-default',
         inputTokens: 1,
         outputTokens: 1,
@@ -128,8 +131,8 @@ const usageMessage = (id: string, createdAt: number, operationId: string): MyUIM
 });
 
 const chat = (id: string, updatedAt: number, messages: MyUIMessage[] = []): Chat => ({
-  id,
-  resourceId: 'project-1',
+  id: chatNameSchema.parse(id),
+  resourceId: storedProjectIdSchema.parse('project-1'),
   name: `Agent ${id}`,
   messages,
   createdAt: updatedAt - 100,
@@ -409,7 +412,9 @@ describe('useAgentProjections', () => {
   it('subscribes to background sessions and projects concurrent runs without acquiring them', () => {
     const chats = [chat('chat-focused', 100, [message('turn-focused', 120)]), chat('chat-background', 90)];
     const listeners = new Set<() => void>();
-    const sessions = new Map(chats.map((chatEntity) => [chatEntity.id, buildSession({ chatEntity })] as const));
+    const sessions = new Map<string, ReturnType<typeof buildSession>>(
+      chats.map((chatEntity) => [chatEntity.id, buildSession({ chatEntity })] as const),
+    );
     for (const chatId of sessions.keys()) {
       logs.set(chatId, { lifecycle: 'running' });
     }
@@ -468,7 +473,7 @@ describe('useAgentProjections', () => {
    * but no agent can run it, so the pane leaves it out and asks no store nor usage read about it. */
   it('should leave out a chat stored under a refused id, asking the store and the usage read nothing of it', () => {
     const kept = chat('chat-kept', 100);
-    const legacy = chat('chat/legacy', 200);
+    const legacy = chat('chat+legacy', 200);
     const asked: string[] = [];
     const store = {
       get: (key: Readonly<{ chatId: string }>) => {
@@ -507,7 +512,7 @@ describe('useAgentProjections', () => {
     const { result } = renderHook(() => useAgentProjections());
 
     expect(result.current.agents.map((agent) => agent.chatId)).toEqual(['chat-kept']);
-    expect(asked).not.toContain('chat/legacy');
+    expect(asked).not.toContain('chat+legacy');
     expect(vi.mocked(useProjectChatUsage).mock.lastCall?.[1]).toEqual(['chat-kept']);
   });
 

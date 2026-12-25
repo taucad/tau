@@ -6,6 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { userIdSchema } from '@taucad/project-core/user-id';
 import { reporterBounds, toRuntimeEntry } from '#client.js';
 import type { RuntimeObservationInput, TauIdentity } from '#client.js';
 import { createNodeHostTelemetry, createTauIdentityReader, nodeHoldBounds, nodeShutdownWait } from '#node-host.js';
@@ -75,7 +76,11 @@ const harness = (overrides: Partial<NodeHostTelemetryInput> = {}, identity?: Tau
   };
 };
 
-const signedIn: TauIdentity = { kind: 'signed-in', authorization: 'Bearer secret-token', principalId: 'account-1' };
+const signedIn: TauIdentity = {
+  kind: 'signed-in',
+  authorization: 'Bearer secret-token',
+  principalId: userIdSchema.parse('account-1'),
+};
 
 describe('createNodeHostTelemetry', () => {
   beforeEach(() => {

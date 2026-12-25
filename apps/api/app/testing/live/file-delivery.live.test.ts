@@ -29,7 +29,7 @@ import type { LiveGateway } from '#testing/live/live-gateway.harness.js';
 import { expectCompleted, refusal, runUsage, toolCalls } from '#testing/live/live-assertions.js';
 import { deliveryProject, deliveryTasks } from '#testing/live/file-delivery.tasks.js';
 import type { DeliveryTask } from '#testing/live/file-delivery.tasks.js';
-import { chatIdSchema, messageIdSchema } from '@taucad/agent-host/wire';
+import { chatIdSchema, messageIdSchema, storedRunIdSchema } from '@taucad/agent-host/wire';
 
 /**
  * File delivery on live models (chat file delivery blueprint, G1 to G4; the `EVAL(send-files)` entries of
@@ -386,7 +386,7 @@ for (const modelId of modelIds) {
             createLiveSession({
               gateway,
               chatId: chatIdSchema.parse(id),
-              runId,
+              runId: storedRunIdSchema.parse(runId),
               leaderEpoch: `${runId}-epoch`,
               systemPrompt: liveCadSystemPrompt({ chatId: id, modelId }),
               model: liveSessionModel(modelId),

@@ -1,6 +1,6 @@
 import { projectIdSchema } from '@taucad/project-core/project-id';
 import type { ProjectId } from '@taucad/project-core/project-id';
-import type { StreamingMachine } from '@taucad/types/desktop';
+import type { StreamingMachine } from '#streaming-machines.js';
 import { createHash } from 'node:crypto';
 import { existsSync, realpathSync } from 'node:fs';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
@@ -29,6 +29,7 @@ import { machineAgentGrants } from '@taucad/host';
 import { createServicesHost } from '#services-host.impl.js';
 import type { ServicesHostOptions, UtilityMessage, UtilityPort } from '#services-host.impl.js';
 import { recordingTelemetryApi } from '#runtime-telemetry.fixture.js';
+import { quitAttemptIdSchema } from '@taucad/types/desktop-ids';
 
 /* The runtime the utility builds, kept so a case can call its artifact reader
  * directly: through a print, every read failure is the simulator's one
@@ -551,7 +552,7 @@ describe('createServicesHost — machines', () => {
       await vi.waitFor(() => {
         expect(machines.log).toHaveBeenCalledWith('machines.streaming-unread', expect.any(String), 'warn');
       });
-      await machines.host.quiesce({ attemptId: 'force', forceMachines: true });
+      await machines.host.quiesce({ attemptId: quitAttemptIdSchema.parse('force'), forceMachines: true });
       expect(gate).toEqual(['quiesce', 'read', 'read']);
       await expect(client.list({})).rejects.toThrow();
     } finally {
@@ -580,11 +581,13 @@ describe('createServicesHost — machines', () => {
       await expect(machines.streaming('quit')).resolves.toEqual([]);
       /* Holding admission never proves that an existing stream is empty. */
       streaming.names = ['Router'];
-      await expect(machines.host.quiesce({ attemptId: 'quit', forceMachines: false })).rejects.toMatchObject({
+      await expect(
+        machines.host.quiesce({ attemptId: quitAttemptIdSchema.parse('quit'), forceMachines: false }),
+      ).rejects.toMatchObject({
         refusal: { reason: 'streaming' },
       });
       expect(gate).toEqual(['quiesce', 'read', 'read']);
-      await machines.host.quiesce({ attemptId: 'quit', forceMachines: true });
+      await machines.host.quiesce({ attemptId: quitAttemptIdSchema.parse('quit'), forceMachines: true });
       expect(gate).toEqual(['quiesce', 'read', 'read', 'read']);
       await expect(client.list({})).rejects.toThrow();
     } finally {
@@ -613,7 +616,7 @@ describe('createServicesHost — machines', () => {
       await vi.waitFor(() => {
         expect(machines.log).toHaveBeenCalledWith('machines.streaming-unread', expect.any(String), 'warn');
       });
-      await machines.host.quiesce({ attemptId: 'force', forceMachines: true });
+      await machines.host.quiesce({ attemptId: quitAttemptIdSchema.parse('force'), forceMachines: true });
       expect(gate).toEqual(['quiesce']);
       await expect(client.list({})).rejects.toThrow();
     } finally {

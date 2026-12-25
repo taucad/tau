@@ -14,6 +14,7 @@ import { createAcpExternalAgentPort, handoffBlocks } from '#acp/run.js';
 import type { AcpConnectionCommand, AcpConnectionInput } from '#acp/acp-session.machine.js';
 import type { AcpAdapter } from '#acp/registry.js';
 import { testChatId, testMessageId } from '#wire-ids.fixture.js';
+import { acpSessionIdSchema, storedRunIdSchema } from '@taucad/agent-host/wire';
 
 const prompts: Array<readonly ContentBlock[]> = [];
 
@@ -80,7 +81,7 @@ const turnWith = (message: UserProviderMessage): ExternalAgentTurn => ({
   agentId: 'codex',
   agent: { kind: 'acp', id: 'codex' },
   chatId: testChatId('chat-1'),
-  runId: 'run-1',
+  runId: storedRunIdSchema.parse('run-1'),
   attempt: 1,
   message,
   history: [],
@@ -238,7 +239,7 @@ describe('the chat handoff an ACP prompt carries', () => {
       current,
     ];
 
-    const text = textOf(handoffBlocks(turnOf(transcript, current), 'session-1'));
+    const text = textOf(handoffBlocks(turnOf(transcript, current), acpSessionIdSchema.parse('session-1')));
 
     expect(text).toContain('from the phone');
     expect(text).toContain('phone answer');
@@ -259,7 +260,7 @@ describe('the chat handoff an ACP prompt carries', () => {
       current,
     ];
 
-    const text = textOf(handoffBlocks(turnOf(transcript, current), 'session-a'));
+    const text = textOf(handoffBlocks(turnOf(transcript, current), acpSessionIdSchema.parse('session-a')));
 
     expect(text).toContain('b continues');
     expect(text).toContain('b two');
@@ -291,7 +292,7 @@ describe('the chat handoff an ACP prompt carries', () => {
       current,
     ];
 
-    const text = textOf(handoffBlocks(turnOf(transcript, current), expected.session));
+    const text = textOf(handoffBlocks(turnOf(transcript, current), acpSessionIdSchema.parse(expected.session)));
 
     for (const words of expected.carried) {
       expect(text).toContain(words);
@@ -320,7 +321,7 @@ describe('the chat handoff an ACP prompt carries', () => {
       current,
     ];
 
-    const text = textOf(handoffBlocks(turnOf(transcript, current), 'session-1'));
+    const text = textOf(handoffBlocks(turnOf(transcript, current), acpSessionIdSchema.parse('session-1')));
 
     expect(text).not.toContain('**user**: first');
     expect(text).toContain('second');
@@ -379,7 +380,7 @@ describe('the chat handoff an ACP prompt carries', () => {
       current,
     ];
 
-    expect(handoffBlocks(turnOf(transcript, current), 'session-gone')).toEqual([]);
+    expect(handoffBlocks(turnOf(transcript, current), acpSessionIdSchema.parse('session-gone'))).toEqual([]);
   });
 
   /* The block is bounded whatever the newest message's size: its tail is kept, and says it was cut. */

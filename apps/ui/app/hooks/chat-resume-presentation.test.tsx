@@ -7,6 +7,8 @@ import { mock } from 'vitest-mock-extended';
 import { ChatSessionStore } from '#services/chat-session-store.js';
 import type { ChatSession, ChatSessionDeps } from '#services/chat-session-store.js';
 import { lifecycleRow, logRow, publishLogRows } from '#machines/chat-projection.fixture.js';
+import { chatNameSchema } from '@taucad/project-core/stored-chat-id';
+import { storedProjectIdSchema } from '@taucad/project-core/stored-project-id';
 
 const binding = vi.hoisted(() => ({
   store: undefined as ChatSessionStore | undefined,
@@ -36,8 +38,8 @@ it.each(['text', 'interrupted-tool', 'approval'] as const)(
     store.setDependencies(
       mock<ChatSessionDeps>({
         getChat: vi.fn(async () => ({
-          id: 'chat_1',
-          resourceId: 'project_1',
+          id: chatNameSchema.parse('chat_1'),
+          resourceId: storedProjectIdSchema.parse('project_1'),
           name: '',
           messages: [],
           createdAt: 0,

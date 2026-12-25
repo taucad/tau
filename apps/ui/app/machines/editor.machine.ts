@@ -309,21 +309,22 @@ type EditorStateEmitted =
   | { type: 'motionRevealRequested'; entryPath: string; unitId: string; componentId: string };
 
 // Actors to be provided by the consumer
+type LoadEditorStateInput = { projectId: WorkingCopyId };
+
 const loadEditorStateActor = fromSafeAsync<
   { type: 'editorStateRetrieved'; state: EditorState | undefined },
-  { projectId: WorkingCopyId }
+  LoadEditorStateInput
 >(async () => {
   throw new Error('Not implemented. Please supply via provide.');
 });
+
+type SaveEditorStateInput = { projectId: WorkingCopyId; editorState: Omit<EditorStateInput, 'workingCopyId'> };
 
 /*
  * The layout is saved for the route's project key; the consumer stores it under the working copy that key names
  * (project identity blueprint, audit row 13).
  */
-const saveEditorStateActor = fromSafeAsync<
-  void,
-  { projectId: WorkingCopyId; editorState: Omit<EditorStateInput, 'workingCopyId'> }
->(async () => {
+const saveEditorStateActor = fromSafeAsync<void, SaveEditorStateInput>(async () => {
   throw new Error('Not implemented. Please supply via provide.');
 });
 

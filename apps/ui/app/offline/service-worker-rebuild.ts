@@ -26,6 +26,12 @@ import {
 } from '#offline/version-records.js';
 import type { FillRecord } from '#offline/version-records.js';
 
+/** Cache Storage as the check uses it: `has`, and `open`, which creates a cache that does not exist. */
+export type CheckStorage = Readonly<{
+  has: (cacheName: string) => Promise<boolean>;
+  open: (cacheName: string) => Promise<StoreCache>;
+}>;
+
 /** What the once-per-start check needs from its worker. */
 export type StoreCheckDeps = Readonly<{
   origin: string;
@@ -37,7 +43,7 @@ export type StoreCheckDeps = Readonly<{
   /** The cache key of every entry of this build's list. */
   cacheKeys: readonly string[];
   /** Cache Storage: `open` is called only inside the gate, after the checks, to recreate an absent cache. */
-  caches: Pick<CacheStorage, 'has' | 'open'>;
+  caches: CheckStorage;
   /** Whether this worker is `activated` now. */
   isActivated: () => boolean;
   /** Whether this worker may write now (no stop, no deleted cache, still `activated`); read before each write. */
@@ -252,7 +258,5 @@ export const createStoreCheck = (deps: StoreCheckDeps): (() => Promise<StoreChec
 };
 
 /** A cache that exists, opened; never creates one. */
-const openExistingIn = async (
-  caches: Pick<CacheStorage, 'has' | 'open'>,
-  cacheName: string,
-): Promise<Cache | undefined> => ((await caches.has(cacheName)) ? caches.open(cacheName) : undefined);
+const openExistingIn = async (caches: CheckStorage, cacheName: string): Promise<StoreCache | undefined> =>
+  (await caches.has(cacheName)) ? caches.open(cacheName) : undefined;

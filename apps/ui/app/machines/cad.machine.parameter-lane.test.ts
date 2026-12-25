@@ -1168,7 +1168,13 @@ describe('the program lane of a table view', () => {
     const unit = await tableUnit();
     await unit.settle();
     const big = { ...base, w: 60, h: 60 };
-    comparison.found.mockReturnValueOnce({ outcome: 'agrees', demoted: [] });
+    comparison.found.mockReturnValueOnce({
+      outcome: 'agrees',
+      relisted: false,
+      structure: 'bracket',
+      demoted: [],
+      maxError: 0,
+    });
     unit.actor.send({ type: 'commitParameters', stage });
     await waitFor(unit.actor, (snapshot) => snapshot.value === 'idle');
     unit.evaluate('big');

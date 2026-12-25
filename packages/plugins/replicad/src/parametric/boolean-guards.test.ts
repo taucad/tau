@@ -54,6 +54,9 @@ const moved: Record<string, string> = {
   // The table of the kernel has a loop that is open by a step of its 32-bit angles, on a radius of 7 m.
   'arc-flattest.ts': `draw([0, 0]).hLine(13.379).threePointsArcTo([4.683738039366839, 12.644],
     [11.440620952236728 + 0.2 - p.x, 2.823575899793501]).lineTo([0, 19.806]).closeWithMirror().sketchOnPlane().extrude(11.547)`,
+  // The same on 0.6 m, in a face that is 0.23 mm wide.
+  'arc-sliver.ts': `draw([-2.238, 1.909]).lineTo([11.628, 2.049]).tangentArcTo([17.662, 3 - p.x]).close().sketchOnPlane()
+    .extrude(14)`,
   'box.ts': `makeBox([-10, 20, 12], [10, -10, 0]).cut(makeBox([-3, -3, 4 + p.x], [3, 3, 20]))`,
   'lying.ts': `makeBaseBox(20, 20, 20).cut(makeCylinder(4, 30, [15, p.x, 10], [-1, 0, 0]))`,
   'lying-blind.ts': `makeBaseBox(20, 20, 20).cut(makeCylinder(4, 30, [0, p.x - 25, 10], 'Y'))`,
@@ -100,7 +103,7 @@ const moved: Record<string, string> = {
     .shell(1, (f) => f.inPlane('XY', 30))`,
   'flat-arc.ts': `draw([0, 0]).hLine(20).vLine(5).hLine(-3).tangentArc(-10, 3 - p.x).lineTo([0, 9]).close().sketchOnPlane()
     .extrude(8)`,
-  // Its hollow is `x` + 1 shorter at one end: an arc of 0.01 radians is left of it at 2.
+  // Its hollow is `x` + 1 shorter at one end: there is hardly an arc left of it at 2.95.
   'flat-hollow.ts': `draw([0, 0]).hLine(20).tangentArc(4, 0.08).vLineTo(15).hLineTo(0).close().sketchOnPlane().extrude(8)
     .shell(p.x + 1, (f) => f.inPlane('XY', 8))`,
   'flat-ring.ts': `draw([0, 0]).hLine(20).vLine(5).tangentArc(3 - p.x, 10).hLineTo(0).close().sketchOnPlane('XZ').revolve()`,
@@ -485,6 +488,7 @@ describe('boolean guards', () => {
     ['arc-to.ts', 'an arc turns the other way', -9],
     ['arc-to.ts', 'an arc grows past a quarter', 4.1],
     ['arc-flattest.ts', 'an arc is too flat for the 32-bit words of the table', 0.2],
+    ['arc-sliver.ts', 'an arc is too flat for a narrow face', 0.8596],
     ['box.ts', 'a pocket reaches through a box', -4.0001],
     ['box.ts', 'a pocket leaves a box', 8],
     ['lying.ts', 'a lying hole reaches a side', 6],
@@ -503,10 +507,10 @@ describe('boolean guards', () => {
     ['closed-ring.ts', 2.99],
     ['square-rim.ts', 4.96],
     ['short-side.ts', 4.535],
-    ['flat-arc.ts', 2.94],
-    ['flat-hollow.ts', 1.9],
-    ['flat-turned.ts', 0.3],
-    ['flat-turned-hollow.ts', 1.9],
+    ['flat-arc.ts', 2.96],
+    ['flat-hollow.ts', 2.78],
+    ['flat-turned.ts', 0.345],
+    ['flat-turned-hollow.ts', 2.7],
     ['flat-ring.ts', 2.998],
     ['thin-cup.ts', 0.998],
     ['slight-turned.ts', 2.45],
@@ -555,6 +559,7 @@ describe('boolean guards', () => {
     ['arc-to.ts', -7.5],
     ['arc-to.ts', 3.9],
     ['arc-flattest.ts', 0.1],
+    ['arc-sliver.ts', 0.4],
     ['box.ts', 7.9],
     ['box.ts', -3.99],
     ['lying.ts', -5.9],

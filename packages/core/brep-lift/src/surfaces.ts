@@ -20,10 +20,9 @@ export type RuleShape =
 
 /**
  * The least sweep of an arc, in radians. The kernel fails up to 0.0014, and loses the hollow of a shell with an arc
- * under 0.001 in it, whatever the radius (measured on chords of 1.5 to 100 mm and walls of 0.1 to 6). Its table has
- * 32-bit angles: a step of one, times a radius that grows as the sweep gets less, may leave a loop open at 0.002.
+ * under 0.001 in it, whatever the radius (measured on chords of 1.5 to 100 mm and walls of 0.1 to 6).
  */
-export const leastSweep = 1e-2;
+export const leastSweep = 2e-3;
 
 /** A surface a rule family proposes. */
 export type RuleSurface = Readonly<{

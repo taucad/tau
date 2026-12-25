@@ -673,6 +673,12 @@ function* stepsWith(input: LiftInput, controls: LiftControls): Generator<undefin
         };
         const words = [extreme(0, min), extreme(0, max), extreme(1, min), extreme(1, max)];
         put('faces', face.index * 16 + 7, words, (k) => (k < 2 ? periodicU : periodicV));
+        // The table closes a loop within 1e-4 of the face's box, and its 32-bit angles leave the ends of an arc off by up
+        // to 6e-7 of the radius, which grows without end as an arc gets flat.
+        const room = min(sub(words[1]!, words[0]!), sub(words[3]!, words[2]!));
+        for (const { radius } of arcs) {
+          guard(`${nameOf(face)}: flat arc`, sub(mul(room, 150), radius), 'topology');
+        }
       }
     }
   }
@@ -683,7 +689,7 @@ function* stepsWith(input: LiftInput, controls: LiftControls): Generator<undefin
       values: interpretation.reached,
       pointers: [],
       reason: 'no-guard',
-      detail: 'a part with no face at the base',
+      detail: 'an empty part',
     });
   }
 
@@ -695,7 +701,7 @@ function* stepsWith(input: LiftInput, controls: LiftControls): Generator<undefin
         values: offer,
         pointers: [],
         reason: 'no-guard',
-        detail: 'a shell or fillet with no face, or one twice',
+        detail: 'no face, or one twice',
       });
     }
   }

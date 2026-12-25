@@ -18,11 +18,9 @@ import type {
   ReadRequest,
   StoredRunId,
 } from '@taucad/agent-host/wire';
-import { randomUuid } from '@taucad/utils/id';
 import { Topic } from '@taucad/events';
 import { readBuildRelease } from '#lib/build-identity.js';
 import { reportForwardedClaimRefusal } from '#lib/chat-read-reporting.js';
-import type { ProjectFileSystemConfig } from '@taucad/files-ui/filesystem/handle-store';
 import type { UiRuntimeConfigInput } from '#runtime/ui-runtime.config.js';
 import type {
   AgentHostAdmissionConfig,
@@ -31,11 +29,11 @@ import type {
   AgentHostExternalContext,
   AgentHostModel,
   AgentHostWorkerProtocol,
+  AgentHostProjectStorage,
 } from '#workers/agent-host.contract.js';
 import {
   agentHostWorkerProtocolSchemas,
   createAgentHostCapabilityReport,
-  generateAgentHostSessionId,
   parseAgentHostWorkerConnect,
 } from '#workers/agent-host.contract.js';
 import type { AgentHostTransport } from '@taucad/chat-ui/services/agent-host-transport';
@@ -45,6 +43,13 @@ import { markDeviceViewFieldsSet } from '#workbench-records/view-fields-set.js';
 import { loadCode } from '@taucad/ui-core/lib/code-loading';
 import { isWorkerCodeLoadFailure } from '@taucad/ui-core/lib/worker-factory';
 import { workerReplacement, workerReplacementBound } from '#lib/worker-realm-recovery.js';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
+import { generateAgentHostSessionId, generateAgentPageId, generateProjectHostId } from '#workers/agent-host-ids.js';
+import type { ProjectHostId } from '#workers/agent-host-ids.js';
+import type { CheckoutId } from '@taucad/project-core/checkout-id';
+
+/** The host a provide was sent for; `undefined` when it failed before it was sent. */
+type PostedHost = ProjectHostId | undefined;
 
 /** The page's telemetry context for a provided host, only when the page would record its entries. */
 const telemetryContextOf = (
@@ -161,9 +166,9 @@ export type AgentHostClientOptions = {
    * refused `REVISIONS_UNAVAILABLE`: no turn runs unplaced (D13).
    */
   readonly openPlacementPort: () => MessagePort | undefined;
-  readonly projectStorage: ProjectFileSystemConfig;
+  readonly projectStorage: AgentHostProjectStorage;
   readonly durability: StorageDurabilityClass;
-  readonly authority: { readonly projectId: string; readonly workspaceId: string };
+  readonly authority: { readonly projectId: WorkingCopyId; readonly workspaceId: CheckoutId };
   readonly gatewayBaseUrl: string;
   readonly systemPrompt: string;
   readonly systemPromptBlocks: AgentHostAdmissionConfig['systemPromptBlocks'];
@@ -530,14 +535,14 @@ type Incarnation = {
   readonly channel: Channel<AgentHostWorkerProtocol>;
   readonly ready: Promise<void>;
   /** The host incarnation each project has in this worker; one provide at a time, which concurrent connects share. */
-  readonly provided: Map<string, Promise<string>>;
+  readonly provided: Map<WorkingCopyId, Promise<ProjectHostId>>;
   /** Each host incarnation's current bridges, disposed when that host is replaced, released or rebridged, or the worker dies. */
   readonly bridges: Map<string, () => void>;
   /**
    * Host incarnations released or replaced and still draining their runs (T3), by `hostId`: they keep their bridges,
    * and take fresh ones on a rebridge, until their release answers.
    */
-  readonly retiring: Map<string, Readonly<{ projectId: string; options: AgentHostClientOptions }>>;
+  readonly retiring: Map<ProjectHostId, Readonly<{ projectId: WorkingCopyId; options: AgentHostClientOptions }>>;
   /** This worker's session read, shared by its provides until the session changes (R21). */
   session?: Readonly<{ changes: number; read: Promise<SessionRead> }> | undefined;
   dead: boolean;
@@ -549,11 +554,16 @@ type Incarnation = {
 type ProjectRegistration = { options: AgentHostClientOptions; clients: number };
 
 /** When the page showed a live run's model text, on the page's clock (T10). @public */
-export type BrowserRunPresentation = Readonly<{ projectId: string; chatId: ChatId; runId: StoredRunId; at: number }>;
+export type BrowserRunPresentation = Readonly<{
+  projectId: WorkingCopyId;
+  chatId: ChatId;
+  runId: StoredRunId;
+  at: number;
+}>;
 
 /** The account's rating of one run, on the page's clock (T12). @public */
 export type BrowserRunRating = Readonly<{
-  projectId: string;
+  projectId: WorkingCopyId;
   chatId: ChatId;
   runId: StoredRunId;
   value: 'positive' | 'negative';
@@ -569,10 +579,13 @@ export type ResidentAgentWorker = Readonly<{
    * Open one stream on the project's host, providing the host first when this worker has none. `closed` reports that
    * the client asking has closed, which ends its attempts (W6.r1 round 3).
    */
-  connect: (projectId: string, closed?: () => boolean) => Promise<MessagePort>;
+  connect: (projectId: WorkingCopyId, closed?: () => boolean) => Promise<MessagePort>;
   capabilities: (durability: StorageDurabilityClass) => Promise<BrowserAgentHostCapability>;
   /** Inspect an already-open project's leadership actor, without booting a worker or taking a lock. */
-  stoppability: (projectId: string, chatId: ChatId) => Promise<'stoppable' | 'other-build' | 'background-window'>;
+  stoppability: (
+    projectId: WorkingCopyId,
+    chatId: ChatId,
+  ) => Promise<'stoppable' | 'other-build' | 'background-window'>;
   /** Tell an already-open project's host that the page showed a live run's model text at `at`; never boots a worker. */
   presented: (presentation: BrowserRunPresentation) => Promise<void>;
   /**
@@ -593,7 +606,7 @@ export type ResidentAgentWorker = Readonly<{
   acquire: (options: AgentHostClientOptions) => () => void;
   /** Swap fresh bridges into every open project host, as after a file-manager restart; no host closes (RV1-F1). */
   reprovide: () => Promise<void>;
-  recover: (projectId: string) => Promise<void>;
+  recover: (projectId: WorkingCopyId) => Promise<void>;
 }>;
 
 /**
@@ -606,7 +619,7 @@ export type ResidentAgentWorker = Readonly<{
  * @returns The page-side handle.
  */
 const createResidentAgentWorker = (createWorker: () => Worker): ResidentAgentWorker => {
-  const tabId = randomUuid();
+  const tabId = generateAgentPageId();
   /* By route key (`authority.projectId`): one registration and one provided host per working copy (audit row 22). */
   const projects = new Map<string, ProjectRegistration>();
   let current: Incarnation | undefined;
@@ -614,7 +627,7 @@ const createResidentAgentWorker = (createWorker: () => Worker): ResidentAgentWor
   let lastCodeLoadFailure: unknown;
   const recovering = new Map<string, Promise<void>>();
   /* Each provide's host id once the provide is sent, by the provide's own promise (STO-25 SP6). */
-  const postedHostIds = new WeakMap<Promise<string>, Promise<string | undefined>>();
+  const postedHostIds = new WeakMap<Promise<ProjectHostId>, Promise<PostedHost>>();
   const recoveryWanted = new Set<string>();
   /* Consecutive retirements for missed keepalives; each one doubles the next worker's bound (D-UI-23). */
   let unresponsiveRetirements = 0;
@@ -780,7 +793,7 @@ const createResidentAgentWorker = (createWorker: () => Worker): ResidentAgentWor
     return live;
   };
 
-  const registrationOf = (projectId: string): AgentHostClientOptions => {
+  const registrationOf = (projectId: WorkingCopyId): AgentHostClientOptions => {
     const registration = projects.get(projectId);
     if (registration === undefined) {
       throw new AgentHostWorkerError('PROJECT_HOST_UNAVAILABLE', `No client registered project ${projectId}.`);
@@ -868,10 +881,10 @@ const createResidentAgentWorker = (createWorker: () => Worker): ResidentAgentWor
   /** Give the live worker a new host incarnation for the project, with fresh bridges (RH-R4). */
   const provideTo = async (
     live: Incarnation,
-    projectId: string,
+    projectId: WorkingCopyId,
     /** Told the host id once the provide is on the wire, ahead of its answer. */
-    onPosted: (hostId: string) => void,
-  ): Promise<string> => {
+    onPosted: (hostId: ProjectHostId) => void,
+  ): Promise<ProjectHostId> => {
     const options = registrationOf(projectId);
     const { principal, answered } =
       options.principal === undefined
@@ -890,7 +903,7 @@ const createResidentAgentWorker = (createWorker: () => Worker): ResidentAgentWor
     if (placementPort === undefined) {
       throw new Error('Placement bridge was not opened.');
     }
-    const hostId = randomUuid();
+    const hostId = generateProjectHostId();
     live.bridges.set(hostId, dispose);
     try {
       const answering = live.channel.call('provide', {
@@ -945,13 +958,13 @@ const createResidentAgentWorker = (createWorker: () => Worker): ResidentAgentWor
    * Not `async`: the promise returned is the provide's own, which keys its posted host id.
    */
   // oxlint-disable-next-line typescript/promise-function-async -- the returned promise is the provide's own, its key.
-  const openingIn = (live: Incarnation, projectId: string): Promise<string> => {
+  const openingIn = (live: Incarnation, projectId: WorkingCopyId): Promise<ProjectHostId> => {
     const existing = live.provided.get(projectId);
     if (existing !== undefined) {
       return existing;
     }
     /* The host id once the provide is sent; `undefined` when the provide failed before it was, and its error speaks. */
-    const posted = Promise.withResolvers<string | undefined>();
+    const posted = Promise.withResolvers<PostedHost>();
     const opening = provideTo(live, projectId, posted.resolve);
     postedHostIds.set(opening, posted.promise);
     live.provided.set(projectId, opening);
@@ -976,7 +989,7 @@ const createResidentAgentWorker = (createWorker: () => Worker): ResidentAgentWor
    */
   const retireIn = async (
     live: Incarnation,
-    { projectId, hostId }: Readonly<{ projectId: string; hostId: string }>,
+    { projectId, hostId }: Readonly<{ projectId: WorkingCopyId; hostId: ProjectHostId }>,
     options: AgentHostClientOptions,
   ): Promise<void> => {
     live.retiring.set(hostId, { projectId, options });
@@ -996,7 +1009,7 @@ const createResidentAgentWorker = (createWorker: () => Worker): ResidentAgentWor
    */
   const rebridgeIn = async (
     live: Incarnation,
-    target: Readonly<{ projectId: string; hostId: string; onlyIfNeeded?: boolean }>,
+    target: Readonly<{ projectId: WorkingCopyId; hostId: ProjectHostId; onlyIfNeeded?: boolean }>,
     options: AgentHostClientOptions,
   ): Promise<void> => {
     const { projectId, hostId } = target;
@@ -1064,7 +1077,7 @@ const createResidentAgentWorker = (createWorker: () => Worker): ResidentAgentWor
 
   const recoverProject = async (
     live: Incarnation,
-    { projectId, hostId }: Readonly<{ projectId: string; hostId: string }>,
+    { projectId, hostId }: Readonly<{ projectId: WorkingCopyId; hostId: ProjectHostId }>,
   ): Promise<void> => {
     const opening = live.provided.get(projectId);
     if (live.dead) {
@@ -1084,7 +1097,7 @@ const createResidentAgentWorker = (createWorker: () => Worker): ResidentAgentWor
   };
 
   /** Release the project's host in the live worker, by incarnation, then dispose that host's bridges (T3, I31). */
-  const releaseHost = async (projectId: string, options: AgentHostClientOptions): Promise<void> => {
+  const releaseHost = async (projectId: WorkingCopyId, options: AgentHostClientOptions): Promise<void> => {
     const live = current;
     const opening = live?.provided.get(projectId);
     if (live === undefined || opening === undefined) {
@@ -1092,7 +1105,7 @@ const createResidentAgentWorker = (createWorker: () => Worker): ResidentAgentWor
     }
     /* Forgotten first: a client that comes next provides a new incarnation instead of connecting to this one. */
     live.provided.delete(projectId);
-    let hostId: string;
+    let hostId: ProjectHostId;
     try {
       hostId = await opening;
     } catch {
@@ -1106,7 +1119,7 @@ const createResidentAgentWorker = (createWorker: () => Worker): ResidentAgentWor
    * One attempt to open a stream on the project's host in this worker: the port, or `undefined` when the worker
    * answered `needs` (the host it named is gone) and the caller should provide again.
    */
-  const connectIn = async (live: Incarnation, projectId: string): Promise<MessagePort | undefined> => {
+  const connectIn = async (live: Incarnation, projectId: WorkingCopyId): Promise<MessagePort | undefined> => {
     const opening = openingIn(live, projectId);
     /* Connect as soon as the provide is sent, not once it answered: the worker answers the connect only after that
      * provide settled, from the host it opened, so the page waits one round trip instead of two (STO-25 SP6). */
@@ -1312,7 +1325,7 @@ export const reprovideAgentHostProjects = async (): Promise<void> => residentAge
 
 /** Inspect an existing browser host's chat leadership for a truthful pre-close prompt. @public */
 export const readBrowserRunStoppability = async (
-  projectId: string,
+  projectId: WorkingCopyId,
   chatId: ChatId,
 ): Promise<'stoppable' | 'other-build' | 'background-window'> => residentAgentWorker().stoppability(projectId, chatId);
 

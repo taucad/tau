@@ -1,9 +1,4 @@
 {
-  "apps/api/app/api/git/git.controller.ts": 1,
-  "apps/api/app/api/git/lfs-orphans.ts": 1,
-  "apps/api/app/api/git/provenance-audit.ts": 3,
-  "apps/libs/api-projects/src/publications/publication-deletion.ts": 1,
-  "apps/libs/ui-kit/src/icons/svg-sprite-loader.tsx": 1,
   "apps/ui/app/lib/chat-part-reporting.ts": 3,
   "apps/ui/app/machines/focus.machine.conformance.test.ts": 1,
   "apps/ui/app/routes/w.$workspace.$project/file-pane-alternate-view.ts": 2,
@@ -29,14 +24,10 @@
   "libs/grammars/src/usd/usd.parser.ts": 2,
   "libs/grammars/src/wgsl/wgsl.parser.terms.ts": 2,
   "libs/grammars/src/wgsl/wgsl.parser.ts": 2,
-  "packages/core/brep-table/src/header.ts": 1,
-  "packages/core/brep-table/src/input.ts": 1,
-  "packages/core/field/src/field-program.ts": 1,
   "packages/core/project/src/project-id.ts": 2,
   "packages/filesystem/src/mount-table.ts": 3,
   "packages/filesystem/src/project-directories.ts": 1,
-  "packages/revisions/src/provenance/types.ts": 10,
+  "packages/revisions/src/provenance/types.ts": 9,
   "packages/runtime/src/preparation/plugin-deployment.ts": 1,
-  "packages/runtime/src/types/runtime-capabilities.schemas.ts": 2,
-  "packages/ui/src/components/combobox-responsive.tsx": 2
+  "packages/runtime/src/types/runtime-capabilities.schemas.ts": 2
 }

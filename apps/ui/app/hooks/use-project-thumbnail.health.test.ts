@@ -2,6 +2,9 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { useProjectThumbnail } from '#hooks/use-project-thumbnail.js';
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
+
+const healthProject = routeKeyFixture('health-project');
 
 const source = vi.hoisted(() => ({
   readFile: vi.fn(async () => new Uint8Array([1, 2, 3])),
@@ -25,7 +28,7 @@ it('should expose failed thumbnail health while retaining the image and retry a 
     });
   vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:thumbnail');
   vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
-  const view = renderHook(() => useProjectThumbnail('health-project'));
+  const view = renderHook(() => useProjectThumbnail(healthProject));
   await waitFor(() => {
     expect(source.readFile).toHaveBeenCalledTimes(1);
   });

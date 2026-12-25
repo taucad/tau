@@ -42,6 +42,7 @@ import type { PendingProjectRecovery } from '#types/pending-project-operation.ty
 import { routeIdOf } from '#types/project-library.types.js';
 import { projectIdSchema, workingCopyIdSchema } from '@taucad/project-core/project-id';
 import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
+import { journaledOperationIdSchema } from '#types/journal-ids.js';
 
 /* Most rows here are migrated: each copy's key is its project id's (OQ3). */
 const key = (seed: string): WorkingCopyId => routeIdOf(examplePrefixedId(idPrefix.project, seed));
@@ -89,7 +90,7 @@ const recoveryOf = (
   operationId = `o-${keys.routeId}`,
 ): PendingProjectRecovery => {
   const base = {
-    operationId,
+    operationId: journaledOperationIdSchema.parse(operationId),
     ...keys,
     kind: 'create',
     storage: { backend: 'indexeddb', providerBasePath: keys.routeId },

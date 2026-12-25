@@ -12,6 +12,7 @@ import type { RevisionRowWho, RevisionUserActor } from '@taucad/revisions';
 import type { RevisionSessionUser } from '#types/revision-client.types.js';
 import type { PushRecordSnapshot } from '#types/revision-push.types.js';
 import type { UserId } from '@taucad/types/user-id';
+import type { RevisionId } from '@taucad/project-core/revision-id';
 
 /**
  * Who pushed one entry to Tau Cloud, as the server's push record names them (A3).
@@ -52,9 +53,9 @@ export type RevisionPusher = Readonly<
  */
 export type RevisionPushRecord = Readonly<{
   /** The push that first reached the entry, or `undefined` for one not backed up. */
-  pushedBy: (revisionId: string) => RevisionPusher | undefined;
-  /** The member directory's name for an account; `undefined` for an account it does not name. */
-  memberName: (accountId: string) => string | undefined;
+  pushedBy: (revisionId: RevisionId) => RevisionPusher | undefined;
+  /** The member directory's name for who a commit records: an account id, or other text; `undefined` for one it does not name. */
+  memberName: (recorded: string) => string | undefined;
   /** How many accounts are members of the project: more than one is a shared project (Q2). */
   memberCount: number;
 }>;
@@ -96,7 +97,7 @@ export type RevisionWho = Readonly<{
  *
  * @public
  */
-export type RevisionWhoEntry = Readonly<{ revisionId: string; who: RevisionRowWho; source: string }>;
+export type RevisionWhoEntry = Readonly<{ revisionId: RevisionId; who: RevisionRowWho; source: string }>;
 
 /** The person a recorded identity names: the user, or the user an agent ran for. */
 const personOf = (who: RevisionRowWho): RevisionUserActor | undefined => {

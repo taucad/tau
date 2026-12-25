@@ -28,6 +28,7 @@ import { startCommandIdOf } from '@taucad/agent-host/wire';
 import { testChatId, testCommandId, testMessageId, testRunId, testTurnId } from '#services/agent-ids.fixture.js';
 import { chatNameSchema } from '@taucad/project-core/stored-chat-id';
 import { storedProjectIdSchema } from '@taucad/project-core/stored-project-id';
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
 
 /** The run a `continue` resumes. */
 const continuedRunId = testRunId('continued');
@@ -36,7 +37,7 @@ export type Store = ChatSessionStore;
 export type Answer = Awaited<ReturnType<AgentHostClient['hostCommand']>>;
 export type Session = ReturnType<Store['acquire']>;
 
-export const projectId = 'project_turn_release';
+export const projectId = routeKeyFixture('project_turn_release');
 
 const notFound = (path: string): Error => Object.assign(new Error(`ENOENT: ${path}`), { code: 'ENOENT' });
 

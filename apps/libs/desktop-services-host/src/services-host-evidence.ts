@@ -17,6 +17,7 @@ import { createHostEvidence } from '@taucad/agent-observability/host-evidence';
 import type { HostEvidence } from '@taucad/agent-observability/host-evidence';
 import { ownerOnlyFiles } from '@taucad/agent-observability/node-pending-files';
 import { filePendingStore } from '@taucad/agent-observability/pending-stores';
+import type { ProjectId } from '@taucad/project-core/project-id';
 
 /**
  * The commit this app was packaged from, which main reads from the record beside its bundles and passes as
@@ -37,7 +38,7 @@ export type DesktopEvidenceOptions = Readonly<{
   directory: string;
   apiBaseUrl: string;
   /** The project the evidence reports name: the id the API lists, never a working copy's route key (W8). */
-  projectId: string;
+  projectId: ProjectId;
   /**
    * The route key of the working copy this host serves (project identity W7): two copies of one project are two hosts,
    * each with its own queue, and a copy keeps its queue when its folder is renamed or moved. A migrated copy's key is

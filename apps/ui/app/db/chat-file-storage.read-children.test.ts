@@ -330,13 +330,17 @@ describe('chat file store — one bridge call per project', () => {
     const store = files.reopen(listedCopies());
 
     files.calls.length = 0;
-    await expect(store.patchChat(copyOf(projectId), 'chat_record', 'name', 'Renamed')).resolves.toMatchObject({
+    await expect(
+      store.patchChat(copyOf(projectId), chatIdSchema.parse('chat_record'), 'name', 'Renamed'),
+    ).resolves.toMatchObject({
       name: 'Renamed',
     });
-    await expect(store.getChat(copyOf(projectId), 'chat_log_only')).resolves.toMatchObject({ id: 'chat_log_only' });
+    await expect(store.getChat(copyOf(projectId), chatIdSchema.parse('chat_log_only'))).resolves.toMatchObject({
+      id: 'chat_log_only',
+    });
     expect(files.calls.every((entry) => entry.includes(`/projects/${copyOf(projectId)}/`))).toBe(true);
     /* The same chat id in another copy is another document, which holds nothing. */
-    await expect(store.getChat(copyOf(otherProjectId), 'chat_record')).resolves.toBeUndefined();
+    await expect(store.getChat(copyOf(otherProjectId), chatIdSchema.parse('chat_record'))).resolves.toBeUndefined();
   });
 
   it('should answer a legacy host from the listing, with no read of its own', async () => {

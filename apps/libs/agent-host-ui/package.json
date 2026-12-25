@@ -37,6 +37,7 @@
     "#*": "./src/*"
   },
   "devDependencies": {
+    "@taucad/ids": "workspace:*",
     "vitest-mock-extended": "catalog:"
   },
   "dependencies": {

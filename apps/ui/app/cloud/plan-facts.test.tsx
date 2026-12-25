@@ -17,6 +17,10 @@ import { useCommercialFeatures } from '#cloud/commercial-features.js';
 import { isKernelRoutable } from '#cloud/kernel-commerce.js';
 import { preflightCredit } from '#hooks/use-credit-preflight.js';
 import { testUserId } from '@taucad/types/testing/user-id.fixture';
+import { exampleId } from '@taucad/ids/testing';
+import { modelRouteIdSchema } from '@taucad/project-core/model-route-id';
+
+const routeId = exampleId(modelRouteIdSchema, 'route');
 
 const harness = vi.hoisted(() => ({
   mode: undefined as unknown,
@@ -149,19 +153,19 @@ describe('credit preflight, checked when called (C7, T-BA24)', () => {
   it('should refuse only against the facts bound when it is called, even after an await spanning a demotion', async () => {
     const preflight = preflightCredit;
     expect(() => {
-      preflight('route', 'Model');
+      preflight(routeId, 'Model');
     }).not.toThrow();
     cloudPort.publish(cloudIdentityKey(alice), proFacts);
     cloudPort.bind(cloudIdentityKey(alice));
     expect(() => {
-      preflight('route', 'Model');
+      preflight(routeId, 'Model');
     }).toThrow(/INSUFFICIENT_CREDIT/u);
     /* Captured before an await, called after the mode left funded: the server's admission decides. */
     const captured = preflight;
     await Promise.resolve();
     cloudPort.bind(undefined);
     expect(() => {
-      captured('route', 'Model');
+      captured(routeId, 'Model');
     }).not.toThrow();
   });
 
@@ -171,7 +175,7 @@ describe('credit preflight, checked when called (C7, T-BA24)', () => {
     });
     cloudPort.bind(cloudIdentityKey(alice));
     expect(() => {
-      preflightCredit('route', 'Model');
+      preflightCredit(routeId, 'Model');
     }).not.toThrow();
   });
 });

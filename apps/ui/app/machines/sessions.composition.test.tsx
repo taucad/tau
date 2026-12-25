@@ -39,7 +39,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 import type { ProjectRouteAccess } from '@taucad/project-library/runtime/project-library';
-import { workbenchRecords } from '@taucad/workbench';
+import { workbenchRecords, workbenchViewIdSchema } from '@taucad/workbench';
 import { createWorkbenchViewStore } from '#workbench-records/view-store.js';
 
 import { SessionsProvider } from '#hooks/use-sessions.js';
@@ -60,6 +60,10 @@ import type { graphicsMachine } from '@taucad/viewer/machines/graphics.machine';
 import { chatSessionMachine } from '#machines/chat-session.machine.js';
 import { chatProjectionLogic } from '#machines/chat-projection.logic.js';
 import { lifecycleRow } from '#machines/chat-projection.fixture.js';
+import { exampleId } from '@taucad/ids/testing';
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
+
+const finishingProject = routeKeyFixture('finishing-project');
 
 /*
  * The rows name their working copies by readable seeds (`pin-f`); the registry and the route take parsed keys. `key`
@@ -625,12 +629,12 @@ const ready = (projectId: string): ProjectRouteAccess => ({
  * @param chatId - The chat.
  * @returns The chat's machine.
  */
-const openChatRoot = (projectId: string, chatId: ChatId) => {
+const openChatRoot = (projectId: WorkingCopyId, chatId: ChatId) => {
   const root = createActor(chatSessionMachine, { input: { chatId, projectId } }).start();
   chatStore.logs.set(chatId, createActor(chatProjectionLogic).start());
-  const roots = chatStore.roots.get(projectId) ?? new Map<string, unknown>();
+  const roots = chatStore.roots.get(seedOf(projectId)) ?? new Map<string, unknown>();
   roots.set(chatId, root);
-  chatStore.roots.set(projectId, roots);
+  chatStore.roots.set(seedOf(projectId), roots);
   for (const listener of chatStore.membership) {
     listener();
   }
@@ -691,7 +695,7 @@ const startSessionsActor = () =>
           ...standIn,
           /* A7c: the session's flushes and close run the real work over this project's stand-in stores and producers. */
           ...sessionRuntimeWork({
-            projectId: seedOf(input.routeKey),
+            projectId: input.routeKey,
             producers: { flushAll: async () => parts.flushWorkbenchRecordProducers() },
             parameterService: () => parts.parameterService,
             projectRef: parts.projectRef,
@@ -1105,7 +1109,7 @@ describe('sessions composition — sidebar rows across eight live projects (S48(
     /* One chat per project, a root the way the store creates them. */
     for (const projectId of projectIds) {
       await act(async () => {
-        openChatRoot(projectId, testChatId(`chat-${projectId}`));
+        openChatRoot(key(projectId), testChatId(`chat-${projectId}`));
         await Promise.resolve();
       });
     }
@@ -1155,15 +1159,15 @@ describe('sessions composition — sidebar rows across eight live projects (S48(
 
 describe('sessions composition — a finished run reads Done at its terminal row (P71, PV-S9)', () => {
   it('reads Done at the terminal row without a page finishing state', async () => {
-    const view = await renderRoute('finishing-project');
+    const view = await renderRoute(finishingProject);
     let chat: ReturnType<typeof openChatRoot> | undefined;
     await act(async () => {
-      chat = openChatRoot('finishing-project', testChatId('finishing-chat'));
+      chat = openChatRoot(finishingProject, testChatId('finishing-chat'));
       await Promise.resolve();
     });
 
     function ChatRow(): React.JSX.Element {
-      const status = useChatSidebarStatus(key('finishing-project'), testChatId('finishing-chat'));
+      const status = useChatSidebarStatus(key(finishingProject), testChatId('finishing-chat'));
       return <span>{status?.state ?? 'none'}</span>;
     }
 
@@ -2171,7 +2175,7 @@ describe('sessions composition — the desktop quit hold (S48(17))', () => {
     const release = Promise.withResolvers<void>();
     const record = createWorkbenchViewStore({
       root: '/projects/quit-record',
-      viewId: 'accepted-view',
+      viewId: exampleId(workbenchViewIdSchema, 'accepted-view'),
       files: {
         exists: async () => true,
         readFile: async () => bytes,

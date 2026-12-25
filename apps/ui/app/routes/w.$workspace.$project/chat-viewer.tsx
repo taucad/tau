@@ -91,6 +91,7 @@ import type { TableRequest } from '#machines/parameter-lane.js';
 import { useFeature } from '#flags/use-feature.js';
 import { defaultWorkbenchView } from '#lib/workbench-view.js';
 import { useFieldViewDrawable } from '#lib/field-view-support.js';
+import type { WorkbenchViewId } from '@taucad/workbench';
 
 type GraphicsSnapshot = SnapshotFrom<typeof graphicsMachine>;
 
@@ -371,7 +372,7 @@ function usePaneRuntimeView({
 
 type ChatViewerProps = {
   /** Unique Dockview panel ID for this viewer instance */
-  readonly viewId: string;
+  readonly viewId: WorkbenchViewId;
   /** File path being rendered in this viewer (undefined = empty state) */
   readonly entryPath: string | undefined;
   /** Dockview panel API for updating title, etc. */
@@ -804,10 +805,10 @@ const viewFieldTarget = ({
   isProjectOpening,
 }: Readonly<{
   profile: 'editor' | 'shared';
-  viewId: string;
+  viewId: WorkbenchViewId;
   entryPath: string;
   isProjectOpening: boolean;
-}>): Readonly<{ viewId: string; entryPath: string }> | undefined =>
+}>): Readonly<{ viewId: WorkbenchViewId; entryPath: string }> | undefined =>
   profile === 'editor' && entryPath !== '' && !isProjectOpening ? { viewId, entryPath } : undefined;
 
 /**
@@ -972,7 +973,7 @@ const ViewerContent = memo(function ({
   profile,
   wait,
 }: {
-  readonly viewId: string;
+  readonly viewId: WorkbenchViewId;
   readonly entryPath: string;
   readonly profile: 'editor' | 'shared';
   readonly wait: ViewerWait | undefined;

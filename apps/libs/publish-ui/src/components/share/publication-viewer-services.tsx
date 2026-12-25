@@ -2,11 +2,13 @@ import { createContext, useContext } from 'react';
 import type { ComponentType, ReactNode } from 'react';
 import type { ParsedPublication } from '#components/share/parsed-publication.js';
 import type { PublicationLockAuthLinks } from '#components/share/publication-lock-screen.js';
+import type { ProjectId } from '@taucad/project-core/project-id';
 
 /** What the publication viewer hands the app's workbench: the published project, its files and its surroundings. */
 export type SharedPublicationWorkbenchProps = {
   readonly shouldTrackView?: boolean;
-  readonly projectId: string;
+  /** The published project, or `undefined` when the manifest names none this build reads as one. */
+  readonly projectId: ProjectId | undefined;
   readonly kernel?: string;
   readonly publication: ParsedPublication;
   readonly hydratedFiles: Record<string, { content: Uint8Array<ArrayBuffer> }>;

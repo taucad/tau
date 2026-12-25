@@ -58,8 +58,8 @@ import {
 import { createElectricalComponentManifest, electricalDocument } from '#graphics/metadata/electrical-manifest.js';
 import type { ElectricalFeatureId } from '#graphics/metadata/electrical-manifest.js';
 import { electricalFeatureNet, electricalLookup } from '#graphics/metadata/electrical-inspect.js';
-import { issueMarkerIdSchema } from '#graphics/metadata/issue-marker.js';
-import type { IssueMarkerId } from '#graphics/metadata/issue-marker.js';
+import { issueMarkerIdSchema } from '#graphics/metadata/issue-marker-id.js';
+import type { IssueMarkerId } from '#graphics/metadata/issue-marker-id.js';
 import { electricalMarkerRect, electricalSelectionRect } from '#graphics/metadata/electrical-selection-bounds.js';
 import type { ElectricalBoardRect } from '#graphics/metadata/electrical-selection-bounds.js';
 import { electricalLayerIdSchema } from '@taucad/electrical';

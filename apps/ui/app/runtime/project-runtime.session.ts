@@ -225,7 +225,7 @@ const flushForReplacement = async (
 
 /** What {@link sessionRuntimeWork} works over: the parts of a built project runtime a flush and a close reach. @public */
 export type SessionRuntimeWorkInput = Readonly<{
-  projectId: string;
+  projectId: WorkingCopyId;
   producers: Pick<ProjectRuntime['producers'], 'flushAll'>;
   /** The runtime's current parameter service, read when the close reaches it. */
   parameterService: () => Pick<ReturnType<ProjectRuntime['parameterService']['get']>, 'close'>;

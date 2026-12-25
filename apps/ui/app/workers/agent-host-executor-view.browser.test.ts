@@ -10,6 +10,13 @@ import type * as GeoSpecClientModule from '#workers/geospec-runner.client.js';
 import type * as RegistryModule from '@taucad/agent-tools/registry';
 import type { ComposedView } from '@taucad/filesystem/composed-view';
 import { systemSkillBundles } from '@taucad/skills/resources';
+import { projectHostIdSchema, generateAgentPageId } from '#workers/agent-host-ids.js';
+import { exampleId } from '@taucad/ids/testing';
+import { generateWorkingCopyId } from '@taucad/project-core/project-id';
+import { checkoutIdSchema } from '@taucad/project-core/checkout-id';
+import { storedProjectIdSchema } from '@taucad/project-core/stored-project-id';
+
+const liveCheckout = checkoutIdSchema.parse('live');
 
 /**
  * What the agent-host worker hands the executors of project code (G0-2, W14).
@@ -74,18 +81,23 @@ vi.mock('#workers/geospec-runner.client.js', async (importOriginal) => {
 /** Open a project host over `workspace` the way the page does, both bridges served from the one provider. */
 const openHost = async (workspace: MemoryProvider): Promise<BrowserProjectHost> => {
   const { createFileSystemBridgePort } = await import('@taucad/fs-bridge');
-  const projectId = `agent-host-executor-${crypto.randomUUID()}`;
+  const projectId = generateWorkingCopyId();
   return openBrowserProjectHost(
     {
       projectId,
       // A machines-enabled host keeps the kernel runtime resident; other hosts construct it on first tool use.
       machinesEnabled: true,
-      hostId: `host-${crypto.randomUUID()}`,
+      hostId: exampleId(projectHostIdSchema, `host-${crypto.randomUUID()}`),
       fileSystemPort: createFileSystemBridgePort(workspace).port,
       projectRootPort: createFileSystemBridgePort(workspace).port,
       placementPort: livePlacementPort(workspace, projectId, createFileSystemBridgePort),
-      projectStorage: { projectId, backend: 'memory', storageRootKey: `memory:${projectId}`, providerBasePath: '' },
-      authority: { projectId, workspaceId: projectId },
+      projectStorage: {
+        projectId: storedProjectIdSchema.parse(projectId),
+        backend: 'memory',
+        storageRootKey: `memory:${projectId}`,
+        providerBasePath: '',
+      },
+      authority: { projectId, workspaceId: liveCheckout },
       gatewayBaseUrl: location.origin,
       systemPrompt: 'Browser executor-view fixture.',
       systemPromptBlocks: [
@@ -95,7 +107,7 @@ const openHost = async (workspace: MemoryProvider): Promise<BrowserProjectHost> 
       model: { id: 'fixture-model', providerKind: 'vertexai', contextWindow: 200_000 },
       runtimeConfig: { tauApiUrl: 'https://api.tau.test', tauWebSocketUrl: 'wss://api.tau.test' },
     },
-    { tabId: `tab-${crypto.randomUUID()}`, visibility: { visible: () => true, subscribe: () => () => undefined } },
+    { tabId: generateAgentPageId(), visibility: { visible: () => true, subscribe: () => () => undefined } },
   );
 };
 

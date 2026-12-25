@@ -34,6 +34,7 @@ import type { ProjectLibrary } from '#runtime/project-library.js';
 import type { CreatedProject, CreateProjectOptions, ProjectNaming } from '#runtime/project-library-commands.js';
 import { projectManagerContext } from '#hooks/use-project-manager.js';
 import type { ProjectManagerContextType } from '#hooks/use-project-manager.js';
+import type { ChatName } from '@taucad/project-core/stored-chat-id';
 
 /**
  * What only the app supplies to the project manager.
@@ -49,7 +50,7 @@ export type ProjectManagerServices = Readonly<{
    */
   seedChatPermission: (routeKey: WorkingCopyId, chatId: ChatId) => Promise<unknown>;
   /** Drop a deleted chat's permission mode; it takes the chat's id as its record names it, as deletion does. */
-  removeChatPermission: (routeKey: WorkingCopyId, chatId: string) => Promise<void>;
+  removeChatPermission: (routeKey: WorkingCopyId, chatId: ChatName) => Promise<void>;
   /**
    * Decide, before a project is created, whether it is a newcomer's first; resolves to the call that asks for the
    * product tour once the project exists.
@@ -94,7 +95,7 @@ export function ProjectManagerProvider<
   const metadataObservationErrors = selectMetadataObservationErrors(librarySnapshot);
   const workspaceConnection = selectLibraryWorkspaceConnection(librarySnapshot);
   const getMetadataObservationError = useCallback(
-    (resourceId: string): string | undefined => metadataObservationErrors.get(resourceId),
+    (resourceId: WorkingCopyId): string | undefined => metadataObservationErrors.get(resourceId),
     [metadataObservationErrors],
   );
 
@@ -238,7 +239,7 @@ export function ProjectManagerProvider<
   );
 
   const updateChat = useCallback(
-    async (workingCopyId: WorkingCopyId, chatId: string, update: PartialDeep<Chat>): Promise<Chat | undefined> =>
+    async (workingCopyId: WorkingCopyId, chatId: ChatName, update: PartialDeep<Chat>): Promise<Chat | undefined> =>
       chatStoreOf().updateChat(workingCopyId, chatId, update),
     [chatStoreOf],
   );
@@ -250,7 +251,7 @@ export function ProjectManagerProvider<
   );
 
   const softDeleteChat = useCallback(
-    async (workingCopyId: WorkingCopyId, chatId: string): Promise<Chat | undefined> => {
+    async (workingCopyId: WorkingCopyId, chatId: ChatName): Promise<Chat | undefined> => {
       const result = await chatStoreOf().softDeleteChat(workingCopyId, chatId);
       if (result) {
         await touchProject(workingCopyId);
@@ -290,13 +291,13 @@ export function ProjectManagerProvider<
   );
 
   const getChat = useCallback(
-    async (workingCopyId: WorkingCopyId, chatId: string): Promise<Chat | undefined> =>
+    async (workingCopyId: WorkingCopyId, chatId: ChatName): Promise<Chat | undefined> =>
       readChats(async (source) => source.getChat(workingCopyId, chatId), workingCopyId, once),
     [readChats],
   );
 
   const deleteChat = useCallback(
-    async (workingCopyId: WorkingCopyId, chatId: string): Promise<void> => {
+    async (workingCopyId: WorkingCopyId, chatId: ChatName): Promise<void> => {
       const chatStore = chatStoreOf();
       const chat = await chatStore.getChat(workingCopyId, chatId);
       await chatStore.deleteChat(workingCopyId, chatId);
@@ -310,7 +311,7 @@ export function ProjectManagerProvider<
   );
 
   const purgeChat = useCallback(
-    async (workingCopyId: WorkingCopyId, chatId: string): Promise<void> => {
+    async (workingCopyId: WorkingCopyId, chatId: ChatName): Promise<void> => {
       const chatStore = chatStoreOf();
       const chat = await chatStore.getChat(workingCopyId, chatId);
       await chatStore.purgeChat(workingCopyId, chatId);

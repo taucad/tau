@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { KeyedMutex } from '@taucad/utils/keyed-mutex';
+import { chatNameSchema } from '@taucad/project-core/stored-chat-id';
 import { chatRatingPath, createChatRatingStore, undeliveredRatings } from '#db/chat-rating-store.js';
 import { composerRecordPaths } from '#db/composer-record-store.js';
 import { chatIdSchema, storedRunIdSchema } from '@taucad/agent-host/wire';
@@ -168,7 +169,7 @@ describe('chat rating store', () => {
       { chatId: chatIdSchema.parse('chat'), runId: storedRunIdSchema.parse('run2') },
     ]);
     expect(record.chats['my chat']).toEqual({ run1: { value: 'positive', at: 10 } });
-    await expect(store.forgetChat('my chat')).resolves.toEqual({
+    await expect(store.forgetChat(chatNameSchema.parse('my chat'))).resolves.toEqual({
       version: 1,
       chats: { chat: { run2: { value: 'negative', at: 11 } } },
     });
@@ -218,7 +219,7 @@ describe('chat rating store', () => {
       store.rate({ chatId: chatIdSchema.parse('chat'), runId: storedRunIdSchema.parse('run2') }, 'negative', 20),
     ).rejects.toThrow(/newer/u);
     await expect(store.markDelivered(run)).rejects.toThrow(/newer/u);
-    await expect(store.forgetChat('chat')).rejects.toThrow(/newer/u);
+    await expect(store.forgetChat(chatIdSchema.parse('chat'))).rejects.toThrow(/newer/u);
     const standing = await store.rate(run, 'negative', 30);
 
     expect(standing.chats['chat']?.['run1']).toEqual({ value: 'positive', at: 10 });
@@ -233,9 +234,9 @@ describe('chat rating store', () => {
     await store.rate(run, 'negative', 10);
     await store.rate({ chatId: chatIdSchema.parse('other'), runId: storedRunIdSchema.parse('run2') }, 'positive', 20);
 
-    await store.forgetChat('chat');
+    await store.forgetChat(chatIdSchema.parse('chat'));
     f.client.writeFile.mockClear();
-    await store.forgetChat('chat');
+    await store.forgetChat(chatIdSchema.parse('chat'));
 
     expect(f.client.writeFile).not.toHaveBeenCalled();
     const after = await f.open().read();

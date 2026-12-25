@@ -8,6 +8,10 @@ import {
   HeadlessImageService,
 } from '#services/headless-image.service.js';
 import type { HeadlessImageJob, HeadlessImageServiceDependencies } from '#services/headless-image.service.js';
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
+
+const project1 = routeKeyFixture('project-1');
+const otherProject = routeKeyFixture('other-project');
 
 const activeServices = new Set<HeadlessImageService>();
 const glb = new Uint8Array([0x67, 0x6c, 0x54, 0x46]);
@@ -17,7 +21,7 @@ const files = (bytes = new Uint8Array([1, 2, 3])): ExportFile[] => [
 const thumbnailJob = (identity: string): WebpGlbJob => ({
   kind: 'automatic-thumbnail',
   identity,
-  projectId: 'project-1',
+  projectId: project1,
   sourceFormat: 'glb',
   sourcePath: 'main.ts',
   geometryHash: 'geometry-hash',
@@ -239,7 +243,7 @@ describe('HeadlessImageService', () => {
     });
     const overflow = service.export({
       ...thumbnailJob('overflow'),
-      projectId: 'other-project',
+      projectId: otherProject,
       content: new Uint8Array(33 * 1024 * 1024),
     });
     await expect(overflow).resolves.toBeUndefined();
@@ -661,7 +665,7 @@ describe('HeadlessImageService', () => {
       ],
     });
     await expect(
-      service.export({ ...fieldJob('costly-thumbnail'), kind: 'automatic-thumbnail', projectId: 'project-1' }),
+      service.export({ ...fieldJob('costly-thumbnail'), kind: 'automatic-thumbnail', projectId: project1 }),
     ).rejects.toMatchObject({ code: 'cost' });
     await expect(service.export(thumbnailJob('costly-thumbnail'))).resolves.toEqual(files());
     expect(imageClient.transcode).toHaveBeenCalledTimes(2);
@@ -725,7 +729,7 @@ describe('HeadlessImageService', () => {
       service.export({
         kind: 'automatic-thumbnail',
         identity: 'svg-webp',
-        projectId: 'project-1',
+        projectId: project1,
         sourceFormat: 'svg',
         sourcePath: 'drawing.svg',
         content: svg,

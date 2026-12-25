@@ -25,6 +25,7 @@ import { reconciledManifest } from '#lib/manifest-reconciliation.js';
 import { createManifestObservationLogic, projectRuntimeMachine } from '#runtime/project-runtime.js';
 import type { LoadedProjectManifest, ProjectRuntimeFileManager } from '#runtime/project-runtime.js';
 import { routeIdOf } from '@taucad/project-library/types/project-library.types';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 
 const settle = async (rounds = 10): Promise<void> => {
   for (let round = 0; round < rounds; round += 1) {
@@ -97,7 +98,7 @@ const runtimeFor = ({
   loaded,
   content,
 }: Readonly<{
-  projectId: string;
+  projectId: WorkingCopyId;
   placeholder: Project;
   loaded: () => LoadedProjectManifest | undefined;
   content: FileContentService;
@@ -119,7 +120,7 @@ const runtimeFor = ({
         projectId,
         profile: 'shared',
         project: {
-          routeKey: routeIdOf(projectId),
+          routeKey: projectId,
           fileManagerRef: fileManagerOver(projectId, content),
           fileSystemRoot: '/',
           kernelOptionsFactory: vi.fn(),
@@ -153,7 +154,7 @@ const projectNamed = (id: string, name: string): Project =>
 
 describe('the manifest a project load read (STO-25)', () => {
   it('is recorded as reconciled once the project is ready with it, before the observation reads', async () => {
-    const projectId = 'proj_seededReconciled00000';
+    const projectId = routeIdOf('proj_seededReconciled00000');
     const landed = projectNamed(projectId, 'Landed');
     const bytes = serializeProjectManifest(projectToManifest(landed));
     const { content } = heldContentService();
@@ -179,7 +180,7 @@ describe('the manifest a project load read (STO-25)', () => {
   });
 
   it('records nothing for a project the load did not read, leaving it to the observation (I7)', async () => {
-    const projectId = 'proj_unseededReconciled000';
+    const projectId = routeIdOf('proj_unseededReconciled000');
     const landed = projectNamed(projectId, 'Landed');
     const bytes = serializeProjectManifest(projectToManifest(landed));
     const { content } = heldContentService();

@@ -10,6 +10,7 @@ import {
   withoutUnprovenMode,
 } from '#utils/new-chat-execution.js';
 import type { AgentModelLists, ModelCatalog } from '#utils/new-chat-execution.js';
+import { modelRouteIdSchema } from '@taucad/project-core/model-route-id';
 
 const codex: AcpAgentExecution = {
   kind: 'acp',
@@ -170,10 +171,10 @@ describe('stored execution', () => {
 
 describe('tauModelReadiness', () => {
   it('should report each catalog state the picker and admission explain', () => {
-    expect(tauModelReadiness('m', { status: 'loading' })).toBe('checking');
-    expect(tauModelReadiness('m', { status: 'unavailable' })).toBe('catalog-unavailable');
-    expect(tauModelReadiness('m', loaded())).toBe('catalog-unavailable');
-    expect(tauModelReadiness('m', loaded({ id: 'other' }))).toBe('not-offered');
-    expect(tauModelReadiness('m', loaded({ id: 'm' }))).toBe('ready');
+    expect(tauModelReadiness(modelRouteIdSchema.parse('m'), { status: 'loading' })).toBe('checking');
+    expect(tauModelReadiness(modelRouteIdSchema.parse('m'), { status: 'unavailable' })).toBe('catalog-unavailable');
+    expect(tauModelReadiness(modelRouteIdSchema.parse('m'), loaded())).toBe('catalog-unavailable');
+    expect(tauModelReadiness(modelRouteIdSchema.parse('m'), loaded({ id: 'other' }))).toBe('not-offered');
+    expect(tauModelReadiness(modelRouteIdSchema.parse('m'), loaded({ id: 'm' }))).toBe('ready');
   });
 });

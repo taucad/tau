@@ -10,26 +10,20 @@ import ts from 'typescript';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 /*
- * The branded-id ratchet (TypeScript policy § 14; branded-ids blueprint, OQ-B6). `tau-lint/branded-id-field`,
- * `tau-lint/branded-id-signature` and `tau-lint/id-declaration` are errors; each project whose ids are not yet kinds
- * is held at "warn" by one `.oxlintrc.json` override, and the files whose casts and hand-written kinds predate the
- * rules by one entry per owning work package. `branded-id-baseline.json` records, per project, how many warnings each
- * rule raises for each name (`branded-id-signature:projectId: 3`), so moving code within a project needs no update while
- * a new or renamed id, or one id swapped for another, fails; and it names the work package (GI1 to GI7, generic id
- * warnings charter) that owns each project, which a `// Debt: branded-ids <owner>` comment on every override repeats. A count may only go
- * down, and one that falls fails until its line is lowered, so the baseline always states the debt.
- * `UPDATE_BRANDED_ID_BASELINE=1` rewrites the counts and keeps the owners; it refuses to raise a count unless
- * `ALLOW_RAISE=1` is set too. `branded-id-disables.json` lists, per file, every one-off disable (`oxlint-disable` or
- * `eslint-disable`) of these rules and of `project-id-signature` and `project-id-parse-owner`, and every bare disable in
- * `apps`, `libs` and `packages`; the same switches rewrite it.
+ * Every id that crosses a boundary is a kind (TypeScript policy § 14; lint policy, Branded-id rules).
+ * `tau-lint/branded-id-field`, `tau-lint/branded-id-signature` and `tau-lint/id-declaration` are errors everywhere: no
+ * override of `.oxlintrc.json` names one, and the workspace holds no finding.
  *
  * Names that are not ids where they stand are listed in `libs/oxlint/src/utils/branded-id-exemptions.js`, each with its
  * class and reason. The lint runs once with `TAU_ID_EXEMPTIONS=report`, in which an exempt site is reported under its
  * entry instead of skipped, so an entry that covers no site fails here.
+ *
+ * `branded-id-disables.json` lists, per file, every one-off disable (`oxlint-disable` or `eslint-disable`) of these rules
+ * and of `project-id-signature` and `project-id-parse-owner`, and every bare disable in `apps`, `libs` and `packages`. It
+ * is edited by hand, so a new disable is a line in review.
  */
 
 const root = resolve(import.meta.dirname, '../..');
-const baselinePath = resolve(import.meta.dirname, 'branded-id-baseline.json');
 const rules = ['branded-id-field', 'branded-id-signature', 'id-declaration'] as const;
 type Rule = (typeof rules)[number];
 type Severity = 'off' | 'warn' | 'error';
@@ -42,19 +36,14 @@ type OxlintConfig = {
 };
 type Diagnostic = {
   readonly code?: string;
-  readonly severity: string;
   readonly filename: string;
   readonly message: string;
 };
 
 const ruleKey = (rule: Rule): string => `tau-lint/${rule}`;
-const severityOf = (setting: RuleSetting | undefined): Severity | undefined =>
-  typeof setting === 'string' ? setting : setting?.[0];
-
-const configText = readFileSync(join(root, '.oxlintrc.json'), 'utf8');
 
 const readConfig = (): OxlintConfig => {
-  const parsed = ts.parseConfigFileTextToJson('.oxlintrc.json', configText);
+  const parsed = ts.parseConfigFileTextToJson('.oxlintrc.json', readFileSync(join(root, '.oxlintrc.json'), 'utf8'));
   if (parsed.error !== undefined) {
     throw new Error(ts.flattenDiagnosticMessageText(parsed.error.messageText, '\n'));
   }
@@ -62,20 +51,6 @@ const readConfig = (): OxlintConfig => {
 };
 
 const config = readConfig();
-const idOverrides = config.overrides.filter((override) =>
-  rules.some((rule) => override.rules?.[ruleKey(rule)] !== undefined),
-);
-/** A per-project entry: one `<root>/**` glob. Any other entry is the grandfathered-file list. */
-const projectRoot = (override: Override): string | undefined =>
-  override.files.length === 1 && override.files[0]?.endsWith('/**') === true
-    ? override.files[0].slice(0, -'/**'.length)
-    : undefined;
-const projectOverrides = idOverrides.flatMap((override) => {
-  const rootPath = projectRoot(override);
-  return rootPath === undefined ? [] : [{ root: rootPath, override }];
-});
-const fileOverrides = idOverrides.filter((override) => projectRoot(override) === undefined);
-const grandfatheredFiles = fileOverrides.flatMap((override) => override.files);
 
 /** A glob of `.oxlintrc.json`, anchored at the workspace root: the generated config lives outside it. */
 const anchor = (glob: string): string => {
@@ -91,12 +66,12 @@ const reportSwitch = 'TAU_ID_EXEMPTIONS';
 const exemptReport = /^`[^`]*` is exempt as (.+)\.$/u;
 
 /**
- * Lint `apps`, `libs` and `packages` with only the three rules, as `.oxlintrc.json` configures them.
+ * Lint `apps`, `libs` and `packages` with only the three rules, at error.
  *
  * @returns The findings, and the part of the exemption table each exempt site names.
  */
 const lintIds = (): { readonly findings: readonly Diagnostic[]; readonly exemptions: readonly string[] } => {
-  const directory = mkdtempSync(join(tmpdir(), 'branded-id-baseline-'));
+  const directory = mkdtempSync(join(tmpdir(), 'branded-ids-'));
   try {
     const configPath = join(directory, '.oxlintrc.json');
     writeFileSync(
@@ -106,16 +81,7 @@ const lintIds = (): { readonly findings: readonly Diagnostic[]; readonly exempti
         jsPlugins: [join(root, 'libs/oxlint/src/tau-lint.js')],
         categories: { correctness: 'off' },
         plugins: [],
-        rules: Object.fromEntries(rules.map((rule) => [ruleKey(rule), config.rules[ruleKey(rule)]])),
-        overrides: idOverrides.map((override) => ({
-          files: override.files.map(anchor),
-          rules: Object.fromEntries(
-            rules.flatMap((rule) => {
-              const setting = override.rules?.[ruleKey(rule)];
-              return setting === undefined ? [] : [[ruleKey(rule), setting]];
-            }),
-          ),
-        })),
+        rules: Object.fromEntries(rules.map((rule) => [ruleKey(rule), 'error'])),
       }),
     );
     const result = spawnSync(
@@ -142,77 +108,6 @@ const lintIds = (): { readonly findings: readonly Diagnostic[]; readonly exempti
   }
 };
 
-/** The baseline: each project's owning work package, and its warnings as `rule:name` counts. */
-type Baseline = { readonly owners: Record<string, string>; readonly projects: Record<string, Record<string, number>> };
-
-/** The work packages that own branded-id debt (generic id warnings charter, Work packages). */
-const workPackages = new Set(['GI1', 'GI2', 'GI3', 'GI4', 'GI5', 'GI6', 'GI7']);
-
-/** The root of every Nx project, longest first so a nested project wins. */
-const projectRoots = async (): Promise<string[]> => {
-  const { projects } = await workspace({ fresh: true });
-  return projects.map((project) => project.root).sort((a, b) => b.length - a.length);
-};
-
-/** The project that holds a file: the longest Nx project root it sits under. */
-const projectOf = (roots: readonly string[], file: string): string | undefined =>
-  roots.find((rootPath) => file.startsWith(`${rootPath}/`));
-
-/** The finding's key: its rule and the first name its message quotes (`branded-id-signature:projectId`). */
-const findingKey = ({ code, message }: Diagnostic): string =>
-  `${(code ?? '').slice('tau-lint('.length, -1)}:${/`([^`]*)`/u.exec(message)?.[1] ?? ''}`;
-
-/** Each project's warnings as `rule:name` counts. */
-const countByProject = (
-  diagnostics: readonly Diagnostic[],
-  roots: readonly string[],
-): Record<string, Record<string, number>> => {
-  const counts: Record<string, Record<string, number>> = {};
-  for (const diagnostic of diagnostics) {
-    const project = projectOf(roots, diagnostic.filename) ?? diagnostic.filename;
-    const entry = counts[project] ?? {};
-    const key = findingKey(diagnostic);
-    entry[key] = (entry[key] ?? 0) + 1;
-    counts[project] = entry;
-  }
-  return Object.fromEntries(
-    Object.keys(counts)
-      .sort()
-      .map((project) => [
-        project,
-        Object.fromEntries(Object.entries(counts[project] ?? {}).sort(([a], [b]) => a.localeCompare(b))),
-      ]),
-  );
-};
-
-/** The counts in `next` above `previous`, one line each. */
-const raisesOf = (previous: Baseline['projects'], next: Baseline['projects']): string[] =>
-  Object.entries(next).flatMap(([project, entry]) =>
-    Object.entries(entry).flatMap(([key, count]) => {
-      const before = previous[project]?.[key] ?? 0;
-      return count > before ? [`${project} ${key}: ${String(before)} -> ${String(count)}`] : [];
-    }),
-  );
-
-/**
- * The owner each `// Debt: branded-ids <owner>` comment names, keyed by the files of the override that follows it.
- *
- * @returns One entry per commented override, in file order.
- */
-const commentedOwners = (): Array<{ readonly owner: string; readonly files: readonly string[] }> => {
-  const entries: Array<{ owner: string; files: string[] }> = [];
-  const comment = /\/\/ Debt: branded-ids (\w+)\n\s*\{\s*"files": \[([^\]]*)\]/gu;
-  for (const match of configText.matchAll(comment)) {
-    entries.push({
-      owner: match[1] ?? '',
-      files: [...(match[2] ?? '').matchAll(/"([^"]+)"/gu)].map((file) => file[1] ?? ''),
-    });
-  }
-  return entries;
-};
-
-const readBaseline = (): Baseline => JSON.parse(readFileSync(baselinePath, 'utf8')) as Baseline;
-
 const selfPath = relative(root, import.meta.filename);
 const disablesPath = resolve(import.meta.dirname, 'branded-id-disables.json');
 /** The rules whose one-off disables the inventory lists: the three branded-id rules and the two project-id rules. */
@@ -226,7 +121,7 @@ const disabledRules =
 const disableDirective = /^\s*(?:es|ox)lint-disable(?:-next-line|-line)?(?=\s|$)([\s\S]*)$/u;
 /** Text that may open a bare directive, the rest of whose line names no rule. */
 const bareCandidate = /(?:es|ox)lint-disable(?:-next-line|-line)?[^\S\n]*(?:\*\/[^\S\n]*)?(?:$|--)/mu;
-/** The projects whose bare disables count: the ones the ratchet lints. */
+/** The projects whose bare disables count: the ones the rules hold. */
 const lintedRoots = /^(?:apps|libs|packages)\//u;
 
 /** The rule list of a directive: what follows it, short of its `-- reason`. */
@@ -295,16 +190,9 @@ const disablesIn = (file: string, text: string): number =>
       }).length
     : 0;
 
-/** The files whose count in `next` is above `previous`, one line each. */
-const disableRaisesOf = (previous: Record<string, number>, next: Record<string, number>): string[] =>
-  Object.entries(next).flatMap(([file, count]) => {
-    const before = previous[file] ?? 0;
-    return count > before ? [`${file}: ${String(before)} -> ${String(count)}`] : [];
-  });
-
 /**
- * Every disable of a branded-id or project-id rule, and every bare disable where the ratchet lints, counted per file. The inventory is
- * `branded-id-disables.json`, so a new disable is a visible line in review rather than a comment lost in a diff.
+ * Every disable of a branded-id or project-id rule, and every bare disable where the rules hold,
+ * counted per file.
  */
 const countDisables = (): Record<string, number> => {
   const listed = spawnSync('git', ['ls-files', '-z', '--', 'apps', 'libs', 'packages', 'scripts', 'tools'], {
@@ -412,14 +300,6 @@ describe('branded-id disables inventory', () => {
     ].join('\n');
     expect(disablesIn('packages/a/src/a.ts', text)).toBe(0);
   });
-
-  it('should name each file whose count rises, so an update cannot raise one without ALLOW_RAISE', () => {
-    expect(disableRaisesOf({ 'a.ts': 2, 'b.ts': 1 }, { 'a.ts': 3, 'b.ts': 1, 'c.ts': 1 })).toEqual([
-      'a.ts: 2 -> 3',
-      'c.ts: 0 -> 1',
-    ]);
-    expect(disableRaisesOf({ 'a.ts': 2 }, { 'a.ts': 1 })).toEqual([]);
-  });
 });
 
 /** The ts blocks of TypeScript policy § 14, each with whether the policy labels it INCORRECT. */
@@ -484,12 +364,13 @@ describe('the examples of TypeScript policy § 14', () => {
   });
 });
 
-describe('branded-id ratchet (TypeScript policy § 14)', () => {
+describe('branded ids (TypeScript policy § 14)', () => {
   /** Nx project roots and one lint of the workspace, read once: both outlast a test's default timeout. */
-  let roots: string[] = [];
+  let roots: readonly string[] = [];
   let lint: ReturnType<typeof lintIds> = { findings: [], exemptions: [] };
   beforeAll(async () => {
-    roots = await projectRoots();
+    const { projects } = await workspace({ fresh: true });
+    roots = projects.map((project) => project.root);
     lint = lintIds();
   }, 300_000);
 
@@ -509,103 +390,26 @@ describe('branded-id ratchet (TypeScript policy § 14)', () => {
     expect(staleExemptions(idExemptions, lint.exemptions)).toEqual([]);
   });
 
-  it('should hold each project entry to an Nx project root', () => {
-    const known = new Set(roots);
-    expect(projectOverrides.map(({ root: rootPath }) => rootPath).filter((rootPath) => !known.has(rootPath))).toEqual(
-      [],
-    );
+  it('should hold the three rules at error everywhere, with no option and no override', () => {
+    for (const rule of rules) {
+      // An option could exempt a name out of sight of the table.
+      expect(config.rules[ruleKey(rule)], rule).toBe('error');
+    }
+    const overriding = config.overrides
+      .filter((override) => rules.some((rule) => override.rules?.[ruleKey(rule)] !== undefined))
+      .map(({ files }) => files.join(', '));
+    expect(overriding, 'type the id with its kind, or list the name in branded-id-exemptions.js').toEqual([]);
   });
 
-  it('should name a known owner for every entry, in the baseline and in a comment on each override', () => {
-    const baseline = readBaseline();
-    expect(Object.entries(baseline.owners).filter(([, owner]) => !workPackages.has(owner))).toEqual([]);
-    const needed = new Set([
-      ...projectOverrides.map(({ root: rootPath }) => rootPath),
-      ...grandfatheredFiles.map((file) => projectOf(roots, file) ?? file),
-      ...Object.keys(baseline.projects),
-    ]);
-    expect(Object.keys(baseline.owners).sort()).toEqual([...needed].sort());
-
-    const commented = commentedOwners();
-    expect(commented).toHaveLength(idOverrides.length);
-    for (const { owner, files } of commented) {
-      for (const file of files) {
-        const project = file.endsWith('/**') ? file.slice(0, -'/**'.length) : projectOf(roots, file);
-        expect(baseline.owners[project ?? file], `${file} is commented ${owner}`).toBe(owner);
-      }
-    }
+  it('should hold no id that is not a kind', () => {
+    expect(lint.findings.map(({ code, filename, message }) => `${filename}: ${code ?? ''}: ${message}`)).toEqual([]);
   });
 
   it('should list every disable of a branded-id or project-id rule, so a new one shows in review', () => {
-    const counts = countDisables();
-    if (process.env['UPDATE_BRANDED_ID_BASELINE'] === '1') {
-      const raises = disableRaisesOf(JSON.parse(readFileSync(disablesPath, 'utf8')) as Record<string, number>, counts);
-      // A new disable is new debt, as a raised count is: only with the explicit second switch.
-      expect(process.env['ALLOW_RAISE'] === '1' ? [] : raises, 'set ALLOW_RAISE=1 to list these disables').toEqual([]);
-      writeFileSync(disablesPath, `${JSON.stringify(counts, null, 2)}\n`);
-    }
-    // A failure names the file whose disables changed: list it in `branded-id-disables.json` with
-    // `UPDATE_BRANDED_ID_BASELINE=1`, and say in review why the id cannot be parsed instead.
-    expect(counts).toEqual(JSON.parse(readFileSync(disablesPath, 'utf8')) as Record<string, number>);
-  });
-
-  it('should hold every new project at error', () => {
-    for (const rule of rules) {
-      expect(severityOf(config.rules[ruleKey(rule)]), rule).toBe('error');
-    }
-  });
-
-  it('should only lower the three rules to warn, per project or per grandfathered file', () => {
-    for (const override of idOverrides) {
-      for (const rule of rules) {
-        const setting = override.rules?.[ruleKey(rule)];
-        if (setting !== undefined) {
-          expect(severityOf(setting), `${override.files.join(', ')}: ${rule}`).toBe('warn');
-        }
-      }
-    }
-    for (const override of fileOverrides) {
-      expect(Object.keys(override.rules ?? {})).toEqual([ruleKey('id-declaration')]);
-      expect(override.files).toEqual([...override.files].sort());
-    }
-    expect(grandfatheredFiles).toEqual([...new Set(grandfatheredFiles)]);
-    const overrideRoots = projectOverrides.map(({ root: rootPath }) => rootPath);
-    expect(overrideRoots).toEqual([...new Set(overrideRoots)].sort());
-  });
-
-  it('should report warnings only where an override holds them, never more than the baseline and never fewer', () => {
-    const diagnostics = lint.findings;
+    const listed = JSON.parse(readFileSync(disablesPath, 'utf8')) as Record<string, number>;
     expect(
-      diagnostics
-        .filter(({ severity }) => severity !== 'warning')
-        .map(({ code, filename }) => `${filename}: ${code ?? ''}`),
-    ).toEqual([]);
-
-    const counts = countByProject(diagnostics, roots);
-    const baseline = readBaseline();
-    if (process.env['UPDATE_BRANDED_ID_BASELINE'] === '1') {
-      const raises = raisesOf(baseline.projects, counts);
-      // Raising a count adds debt: only with the explicit second switch.
-      expect(process.env['ALLOW_RAISE'] === '1' ? [] : raises, 'set ALLOW_RAISE=1 to raise these counts').toEqual([]);
-      writeFileSync(baselinePath, `${JSON.stringify({ owners: baseline.owners, projects: counts }, null, 2)}\n`);
-    }
-    // A failure names the project and the `rule:name` whose count moved: brand the new id, or lower the line.
-    expect(counts).toEqual(readBaseline().projects);
-
-    // An override that holds no warning is stale: delete it, so the project or file is held at "error".
-    for (const file of grandfatheredFiles) {
-      const held = diagnostics.filter(({ code, filename }) => filename === file && code === 'tau-lint(id-declaration)');
-      expect(held.length, `${file} holds no id-declaration warning; delete it`).toBeGreaterThan(0);
-    }
-    const located = diagnostics.map(({ code, filename }) => ({ code, project: projectOf(roots, filename) }));
-    for (const { root: rootPath, override } of projectOverrides) {
-      for (const rule of rules) {
-        if (override.rules?.[ruleKey(rule)] !== undefined) {
-          const code = `tau-lint(${rule})`;
-          const held = located.filter((entry) => entry.code === code && entry.project === rootPath);
-          expect(held.length, `${rootPath}: ${rule} holds no warning; delete it`).toBeGreaterThan(0);
-        }
-      }
-    }
+      countDisables(),
+      'parse the id instead of disabling the rule, or list the disable in branded-id-disables.json',
+    ).toEqual(listed);
   });
 });

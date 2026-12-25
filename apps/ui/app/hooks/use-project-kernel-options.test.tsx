@@ -1,6 +1,11 @@
 import { renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LazyKernelOptionsFactory } from '#types/runtime-client.alias.js';
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
+
+const projectPython = routeKeyFixture('project-python');
+const projectRemote = routeKeyFixture('project-remote');
+const projectLocal = routeKeyFixture('project-local');
 
 type MockPlacement = { state: 'local' } | { state: 'connecting' | 'remote'; deviceId: string };
 
@@ -55,10 +60,10 @@ describe('useProjectKernelOptions', () => {
 
   it('selects the rooted local factory and native trust requirement', () => {
     const { result } = renderHook(() =>
-      useProjectKernelOptions({ projectId: 'project-python', nativeKernelId: 'build123d' }),
+      useProjectKernelOptions({ projectId: projectPython, nativeKernelId: 'build123d' }),
     );
 
-    expect(mocks.localKernelOptions).toHaveBeenCalledWith('project-python', 'build123d', 'durable');
+    expect(mocks.localKernelOptions).toHaveBeenCalledWith(projectPython, 'build123d', 'durable');
     expect(result.current).toEqual({
       kernelOptionsFactory: mocks.localFactory,
       key: 'local:0:0',
@@ -69,7 +74,7 @@ describe('useProjectKernelOptions', () => {
   it('selects the remote factory and keeps identity stable across connection phases', () => {
     mocks.placement = { state: 'connecting', deviceId: 'device-7' };
     mocks.revision = 4;
-    const { result, rerender } = renderHook(() => useProjectKernelOptions({ projectId: 'project-remote' }));
+    const { result, rerender } = renderHook(() => useProjectKernelOptions({ projectId: projectRemote }));
     const connectingSelection = result.current;
 
     expect(connectingSelection).toEqual({
@@ -85,7 +90,7 @@ describe('useProjectKernelOptions', () => {
   });
 
   it('changes the selection key when the explicit selection revision changes', () => {
-    const { result, rerender } = renderHook(() => useProjectKernelOptions({ projectId: 'project-local' }));
+    const { result, rerender } = renderHook(() => useProjectKernelOptions({ projectId: projectLocal }));
     expect(result.current.key).toBe('local:0:0');
 
     mocks.revision = 1;

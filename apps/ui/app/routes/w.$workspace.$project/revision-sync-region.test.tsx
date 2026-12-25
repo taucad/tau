@@ -21,6 +21,10 @@ import type * as GithubConnectionsModule from '#lib/github-connections.js';
 import { githubProjectBinding } from '@taucad/ui-core/lib/github-project-binding';
 import { projectIdSchema } from '@taucad/project-core/project-id';
 import { mintWorkingCopyFixture } from '@taucad/files-ui/testing/working-copy.fixture';
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
+
+const copyP1 = routeKeyFixture('p1');
+const proj1 = routeKeyFixture('proj_1');
 
 const githubConnection1 = githubConnectionIdSchema.parse('00000000-0000-4000-8000-000000000001');
 const githubRepository99 = githubRepositoryIdSchema.parse('99');
@@ -456,9 +460,9 @@ describe('RevisionSyncRegion', () => {
       repositoryUrl: 'https://github.com/o/design.git',
       generation: 2,
     } as const;
-    githubProjectBinding.set('p1', kept);
+    githubProjectBinding.set(copyP1, kept);
     onTestFinished(() => {
-      githubProjectBinding.remove('p1');
+      githubProjectBinding.remove(copyP1);
     });
     const remote = facet({
       kind: 'git',
@@ -467,7 +471,7 @@ describe('RevisionSyncRegion', () => {
       provider: 'github',
       repositoryId: githubRepositoryIdSchema.parse('12'),
     });
-    const { connect, show } = renderRegion(remote, syncFacet({ state: 'backedUp' }), { projectId: 'p1' });
+    const { connect, show } = renderRegion(remote, syncFacet({ state: 'backedUp' }), { projectId: copyP1 });
 
     await chooseChangeBackup(user);
     await user.click(screen.getByRole('button', { name: 'Pick GitHub repository' }));
@@ -497,7 +501,7 @@ describe('RevisionSyncRegion', () => {
     );
     expect(connect).toHaveBeenCalledTimes(1);
     expect(githubToken).not.toHaveBeenCalledWith(kept.connectionId);
-    expect(githubProjectBinding.get('p1')).toStrictEqual(kept);
+    expect(githubProjectBinding.get(copyP1)).toStrictEqual(kept);
   });
 
   /* R3: the confirmation names the repository on both sides, never the bare host. */
@@ -1162,21 +1166,21 @@ describe('RevisionSyncRegion with a moved GitHub repository (D11)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     githubToken.mockResolvedValue({ accessToken: 'secret', expiresAt: '2026-09-14T00:00:00Z', generation: 3 });
-    githubProjectBinding.set('p1', {
+    githubProjectBinding.set(copyP1, {
       connectionId,
       repositoryId: 99,
       repositoryUrl: 'https://github.com/o/r.git',
       generation: 3,
     });
     onTestFinished(() => {
-      githubProjectBinding.remove('p1');
+      githubProjectBinding.remove(copyP1);
     });
   });
 
   it('should look the repository up by its id and re-point the remote only once the person confirms', async () => {
     const user = userEvent.setup();
     githubRepository.mockResolvedValue(renamed);
-    const region = renderRegion(bound, refused, { projectId: 'p1' });
+    const region = renderRegion(bound, refused, { projectId: copyP1 });
 
     const row = screen.getByRole('status', { name: 'Backup status' });
     expect(await within(row).findByText('This repository moved to octo/renamed.')).toBeInTheDocument();
@@ -1206,7 +1210,7 @@ describe('RevisionSyncRegion with a moved GitHub repository (D11)', () => {
   it('should keep the remote when the person declines, and return focus to the offer', async () => {
     const user = userEvent.setup();
     githubRepository.mockResolvedValue(renamed);
-    const region = renderRegion(bound, refused, { projectId: 'p1' });
+    const region = renderRegion(bound, refused, { projectId: copyP1 });
 
     await user.click(await screen.findByRole('button', { name: 'Use new address' }));
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
@@ -1217,7 +1221,7 @@ describe('RevisionSyncRegion with a moved GitHub repository (D11)', () => {
 
   it('should say why when the repository cannot be looked up, and offer picking it again', async () => {
     githubRepository.mockRejectedValue(new GithubRequestError(404, 'GITHUB_NOT_FOUND_OR_DENIED'));
-    renderRegion(bound, refused, { projectId: 'p1' });
+    renderRegion(bound, refused, { projectId: copyP1 });
 
     const row = screen.getByRole('status', { name: 'Backup status' });
     expect(
@@ -1231,7 +1235,7 @@ describe('RevisionSyncRegion with a moved GitHub repository (D11)', () => {
 
   it('should offer no move when GitHub still reports the bound address', async () => {
     githubRepository.mockResolvedValue({ ...renamed, cloneUrl: 'https://github.com/o/r.git' });
-    renderRegion(bound, refused, { projectId: 'p1' });
+    renderRegion(bound, refused, { projectId: copyP1 });
 
     await waitFor(() => {
       expect(githubRepository).toHaveBeenCalledOnce();
@@ -1244,7 +1248,7 @@ describe('RevisionSyncRegion with a moved GitHub repository (D11)', () => {
   /* D99: GitHub serves a renamed repository's old address without redirecting, so no sync ever fails. */
   it('should offer the new address on a backed-up row when GitHub reports the repository renamed (D99)', async () => {
     githubRepository.mockResolvedValue(renamed);
-    renderRegion(bound, syncFacet({ state: 'backedUp' }), { projectId: 'p1' });
+    renderRegion(bound, syncFacet({ state: 'backedUp' }), { projectId: copyP1 });
 
     const row = screen.getByRole('status', { name: 'Backup status' });
     expect(await within(row).findByText('This repository moved to octo/renamed.')).toBeInTheDocument();
@@ -1253,7 +1257,7 @@ describe('RevisionSyncRegion with a moved GitHub repository (D11)', () => {
 
   it('should add nothing to a backed-up row whose address still holds (D99)', async () => {
     githubRepository.mockResolvedValue({ ...renamed, cloneUrl: 'https://github.com/o/r.git' });
-    renderRegion(bound, syncFacet({ state: 'backedUp' }), { projectId: 'p1' });
+    renderRegion(bound, syncFacet({ state: 'backedUp' }), { projectId: copyP1 });
 
     await waitFor(() => {
       expect(githubRepository).toHaveBeenCalledOnce();
@@ -1672,7 +1676,7 @@ describe('RevisionSyncRegion collaborators', () => {
   /* N1: the listing answered and did not name this project, which is what an
      owner's revoke looks like to a tab that is still open. */
   it('says so when access was revoked while the project was open', () => {
-    renderRegion(connected, syncFacet({ state: 'backedUp' }), { role: 'revoked', projectId: 'proj_1' });
+    renderRegion(connected, syncFacet({ state: 'backedUp' }), { role: 'revoked', projectId: proj1 });
 
     /* A missing listing proves neither deletion nor an owner revocation. */
     const backup = screen.getByRole('status', { name: 'Backup status' });
@@ -1694,7 +1698,7 @@ describe('RevisionSyncRegion collaborators', () => {
         error: 'This project has been deleted from the cloud.',
         pendingCount: 1,
       }),
-      { role: 'revoked', projectId: 'proj_1' },
+      { role: 'revoked', projectId: proj1 },
     );
 
     const backup = screen.getByRole('status', { name: 'Backup status' });
@@ -1708,7 +1712,7 @@ describe('RevisionSyncRegion collaborators', () => {
   });
 
   it('never offers a view-only collaborator a push', () => {
-    renderRegion(connected, syncFacet({ state: 'backedUp' }), { role: 'read', projectId: 'proj_1' });
+    renderRegion(connected, syncFacet({ state: 'backedUp' }), { role: 'read', projectId: proj1 });
 
     expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Manage' })).toBeNull();

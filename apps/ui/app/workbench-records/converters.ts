@@ -17,12 +17,13 @@ import {
 } from '@taucad/workbench';
 import { generateEditorPaneId } from '@taucad/ui-core/types/editor-pane-id';
 import { paneTitle } from '#workbench-records/pane-titles.js';
+import type { EditorPaneId } from '@taucad/ui-core/types/editor-pane-id';
 
 type Lane = 'viewer' | 'workbench';
 type LaneNode<L extends Lane> = L extends 'viewer' ? ViewerNode : WorkbenchLaneNode;
 type GridNode = SerializedDockview['grid']['root'];
 type Dimensions = Readonly<{ width: number; height: number }>;
-type FileDeviceState = Readonly<{ paneId: string; filesWidth?: number }>;
+type FileDeviceState = Readonly<{ paneId: EditorPaneId; filesWidth?: number }>;
 type BuildPosition = Readonly<{ orientation: Orientation; size: number; bounds: Dimensions; path: string }>;
 type GroupView = { id: string; views: string[]; activeView: string | undefined };
 

@@ -11,6 +11,7 @@ import {
   questionsPath,
   parseAnswersFile,
   parseQuestionsFile,
+  askIdSchema,
 } from '@taucad/chat';
 import { FileManagerContext } from '@taucad/ui-core/contexts/file-manager-context';
 import type { FileManagerContextValue } from '@taucad/ui-core/contexts/file-manager-context';
@@ -34,7 +35,7 @@ function withFileManager({ children }: { readonly children: ReactNode }): ReactN
 
 const renderHook = <Result>(hook: () => Result) => renderHookBare(hook, { wrapper: withFileManager });
 const chatId = chatIdSchema.parse('chat_answers');
-const legacyAskId = 'ask_legacy';
+const legacyAskId = askIdSchema.parse('ask_legacy');
 const newLegacyAskId = 'ask_new_legacy';
 const at = '2026-10-03T00:00:00.000Z';
 const legacy = JSON.stringify({
@@ -93,7 +94,7 @@ describe('question answer persistence', () => {
     const { result } = renderHook(() => useChatQuestions(chatId, async () => undefined));
     expect(result.current.asks[0]?.id).toBe('ask_legacy');
     await act(async () => {
-      await result.current.answer('ask_legacy', 'name', { text: 'Widget' });
+      await result.current.answer(askIdSchema.parse('ask_legacy'), 'name', { text: 'Widget' });
     });
     expect(files.get(legacyQuestionsPath(chatId))).toBe(legacy);
     expect(files.get(legacyAnswersPath(chatId))).toBe(originalAnswers);
@@ -108,7 +109,9 @@ describe('question answer persistence', () => {
     files.set(answersPath(chatId), JSON.stringify({ version: 2, answers: {} }));
     manager.readFile.mockRejectedValue(new Error('disk unavailable'));
     const { result } = renderHook(() => useChatQuestions(chatId, async () => undefined));
-    await expect(result.current.answer('ask_legacy', 'name', { text: 'Widget' })).rejects.toThrow('disk unavailable');
+    await expect(result.current.answer(askIdSchema.parse('ask_legacy'), 'name', { text: 'Widget' })).rejects.toThrow(
+      'disk unavailable',
+    );
     expect(manager.writeFile).not.toHaveBeenCalled();
   });
 });
@@ -168,7 +171,9 @@ it('should refuse a pending legacy ask rather than saving an answer its old host
     JSON.stringify({ ...document, asks: document.asks.map((ask) => ({ ...ask, resolution: undefined })) }),
   );
   const { result } = renderHook(() => useChatQuestions(chatId, async () => undefined));
-  await expect(result.current.answer('ask_legacy', 'name', { text: 'Widget' })).rejects.toThrow('updated host');
+  await expect(result.current.answer(askIdSchema.parse('ask_legacy'), 'name', { text: 'Widget' })).rejects.toThrow(
+    'updated host',
+  );
   expect(manager.writeFile).not.toHaveBeenCalled();
 });
 
@@ -204,7 +209,7 @@ it('should wait for another window writer and preserve its answer when the lock 
     );
   });
   const { result } = renderHook(() => useChatQuestions(chatId, async () => undefined));
-  const answer = result.current.answer('ask_legacy', 'name', { text: 'Widget' });
+  const answer = result.current.answer(askIdSchema.parse('ask_legacy'), 'name', { text: 'Widget' });
   await answerQueued.promise;
   expect(manager.readFile).not.toHaveBeenCalled();
   releaseOtherWindow.resolve();
@@ -255,8 +260,8 @@ it.each(['hold', 'decline'] as const)('should refuse %s for pending legacy and u
     JSON.stringify({ ...document, asks: document.asks.map((ask) => ({ ...ask, resolution: undefined })) }),
   );
   const { result } = renderHook(() => useChatQuestions(chatId, async () => undefined));
-  await expect(result.current[action]('ask_legacy')).rejects.toThrow('updated host');
-  await expect(result.current[action]('ask_unknown')).rejects.toThrow();
+  await expect(result.current[action](askIdSchema.parse('ask_legacy'))).rejects.toThrow('updated host');
+  await expect(result.current[action](askIdSchema.parse('ask_unknown'))).rejects.toThrow();
   expect(manager.writeFile).not.toHaveBeenCalled();
 });
 
@@ -365,12 +370,12 @@ it('should deliver late answers as one message once the last question is answere
   const deliver = vi.fn(async () => undefined);
   const { result, rerender } = renderHook(() => useChatQuestions(chatId, deliver));
   await act(async () => {
-    await result.current.answer('ask_late', 'form', { choice: 'Gem' });
+    await result.current.answer(askIdSchema.parse('ask_late'), 'form', { choice: 'Gem' });
   });
   expect(deliver).not.toHaveBeenCalled();
   rerender();
   await act(async () => {
-    await result.current.answer('ask_late', 'size', { choice: '80 mm' });
+    await result.current.answer(askIdSchema.parse('ask_late'), 'size', { choice: '80 mm' });
   });
   expect(deliver).toHaveBeenCalledExactlyOnceWith(
     'Answer to your earlier question "Form?": Gem. You went ahead with "Ribbon"; adjust if this changes the work.',

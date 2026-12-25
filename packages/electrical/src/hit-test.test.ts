@@ -3,7 +3,7 @@ import { admitElectrical } from '#admission.js';
 import { createElectricalHitIndex, createGrid, maxCellsPerEntry } from '#hit-test.js';
 import type { ElectricalHit } from '#hit-test.js';
 import { boardFixture } from '#testing/payload.fixture.js';
-import { electricalLayerIdSchema } from '#types.js';
+import { electricalLayerIdSchema } from '#electrical-ids.js';
 import type { TauElectricalPayload } from '#types.js';
 
 /** A two-layer board, admitted from JSON text so the ids are the contract's own kinds. */

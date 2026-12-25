@@ -11,7 +11,6 @@ import { createGeoSpecRunProgress, markGeoSpecRunTimeout } from '@taucad/agent-t
 import type { GeoSpecRunProgress } from '@taucad/agent-tools/geospec';
 import type { RpcGeoSpecClient } from '@taucad/chat/rpc';
 import type { FileSystemBridgeConnection } from '@taucad/fs-bridge';
-import { randomUuid } from '@taucad/utils/id';
 import type { UiRuntimeConfigInput } from '#runtime/ui-runtime.config.js';
 import { createBrowserGeoSpecWorker } from '#services/browser-geospec-worker.js';
 import type {
@@ -21,6 +20,8 @@ import type {
 } from '#workers/geospec-runner.types.js';
 import type { RuntimeIngestEntry } from '@taucad/telemetry/client';
 import type { WorkerTelemetry } from '#telemetry/worker-forwarding.js';
+import type { GeoSpecRequestId, GeoSpecSessionId } from '#workers/geospec-runner-ids.js';
+import { generateGeoSpecRequestId, generateGeoSpecSessionId } from '#workers/geospec-runner-ids.js';
 
 type CreateGeoSpecWorker = () => Worker;
 
@@ -135,8 +136,6 @@ const geoSpecStartAttempts = 2;
 export const geoSpecClientWorstCaseTimeout = (maxRunBudget: number = geoSpecDefaultMaxRunBudget): number =>
   geoSpecStartAttempts * defaultInitTimeout + maxRunBudget + defaultAbortGrace;
 
-const createRequestId = (): string => randomUuid();
-
 const errorResult = (message: string): RunGeoSpecTestsRpcResult => ({
   success: false,
   errorCode: rpcClientErrorCode.unknown,
@@ -189,9 +188,9 @@ const startFailureResult = (error: unknown): RunGeoSpecTestsRpcResult => {
 
 export const createGeoSpecWorkerRpcClient = (options: GeoSpecWorkerRpcClientOptions): GeoSpecWorkerRpcClient => {
   let worker: Worker | undefined;
-  let sessionId: string | undefined;
+  let sessionId: GeoSpecSessionId | undefined;
   let initializePromise: Promise<void> | undefined;
-  let initializeRequestId: string | undefined;
+  let initializeRequestId: GeoSpecRequestId | undefined;
   let resolveInitialize: (() => void) | undefined;
   let rejectInitialize: ((error: Error) => void) | undefined;
   let closeRequestId: string | undefined;
@@ -207,7 +206,7 @@ export const createGeoSpecWorkerRpcClient = (options: GeoSpecWorkerRpcClientOpti
   let candidateFetchLimitReached = false;
   let candidateFetchInFlight: Promise<void> | undefined;
   let availableCandidates: ReadonlyArray<Uint8Array<ArrayBuffer>> = [];
-  const pendingRuns = new Map<string, PendingRun>();
+  const pendingRuns = new Map<GeoSpecRequestId, PendingRun>();
 
   const hostLimits = resolveGeoSpecHostLimits({
     ...(options.maxRunBudget === undefined ? {} : { maxRunBudget: options.maxRunBudget }),
@@ -218,14 +217,14 @@ export const createGeoSpecWorkerRpcClient = (options: GeoSpecWorkerRpcClientOpti
   const abortGrace = options.abortGrace ?? defaultAbortGrace;
   const idleTimeout = options.idleTimeout ?? defaultIdleTimeout;
 
-  const requireSessionId = (): string => {
+  const requireSessionId = (): GeoSpecSessionId => {
     if (sessionId === undefined) {
       throw new Error('GeoSpec worker failed to initialize.');
     }
     return sessionId;
   };
 
-  const clearPendingRun = (requestId: string): void => {
+  const clearPendingRun = (requestId: GeoSpecRequestId): void => {
     const pending = pendingRuns.get(requestId);
     if (!pending) {
       return;
@@ -241,7 +240,7 @@ export const createGeoSpecWorkerRpcClient = (options: GeoSpecWorkerRpcClientOpti
     armIdleTimeout();
   };
 
-  const resolveRun = (requestId: string, result: RunGeoSpecTestsRpcResult): void => {
+  const resolveRun = (requestId: GeoSpecRequestId, result: RunGeoSpecTestsRpcResult): void => {
     const pending = pendingRuns.get(requestId);
     if (!pending) {
       return;
@@ -256,7 +255,7 @@ export const createGeoSpecWorkerRpcClient = (options: GeoSpecWorkerRpcClientOpti
    * authoritative and is only marked; without one, the frozen progress answer
    * reports what completed.
    */
-  const resolveExpiredRun = (requestId: string, late?: RunGeoSpecTestsRpcResult): void => {
+  const resolveExpiredRun = (requestId: GeoSpecRequestId, late?: RunGeoSpecTestsRpcResult): void => {
     const pending = pendingRuns.get(requestId);
     if (pending?.expired === undefined) {
       return;
@@ -457,7 +456,7 @@ export const createGeoSpecWorkerRpcClient = (options: GeoSpecWorkerRpcClientOpti
     terminateWorker(message);
   }
 
-  const ensureInitialized = async (): Promise<string> => {
+  const ensureInitialized = async (): Promise<GeoSpecSessionId> => {
     if (closed) {
       throw new Error('GeoSpec worker client is closed.');
     }
@@ -481,8 +480,8 @@ export const createGeoSpecWorkerRpcClient = (options: GeoSpecWorkerRpcClientOpti
 
     fileSystemBridge = options.openFileSystemBridge();
     const { port: fileSystemPort } = fileSystemBridge;
-    const nextSessionId = createRequestId();
-    const requestId = createRequestId();
+    const nextSessionId = generateGeoSpecSessionId();
+    const requestId = generateGeoSpecRequestId();
     initializeRequestId = requestId;
 
     initializePromise = new Promise<void>((resolve, reject) => {
@@ -518,7 +517,7 @@ export const createGeoSpecWorkerRpcClient = (options: GeoSpecWorkerRpcClientOpti
     return requireSessionId();
   };
 
-  const hardResetRun = (requestId: string, message: string): void => {
+  const hardResetRun = (requestId: GeoSpecRequestId, message: string): void => {
     if (pendingRuns.get(requestId)?.expired === undefined) {
       resolveRun(requestId, errorResult(message));
     } else {
@@ -535,7 +534,12 @@ export const createGeoSpecWorkerRpcClient = (options: GeoSpecWorkerRpcClientOpti
     activeWorker,
     activeSessionId,
     reason,
-  }: Readonly<{ requestId: string; activeWorker: Worker; activeSessionId: string; reason: string }>): void => {
+  }: Readonly<{
+    requestId: GeoSpecRequestId;
+    activeWorker: Worker;
+    activeSessionId: GeoSpecSessionId;
+    reason: string;
+  }>): void => {
     const pending = pendingRuns.get(requestId);
     if (!pending || pending.abortTimeoutId !== undefined) {
       return;
@@ -544,7 +548,7 @@ export const createGeoSpecWorkerRpcClient = (options: GeoSpecWorkerRpcClientOpti
     try {
       activeWorker.postMessage({
         type: 'abort',
-        requestId: createRequestId(),
+        requestId: generateGeoSpecRequestId(),
         sessionId: activeSessionId,
         targetRequestId: requestId,
         reason,
@@ -559,7 +563,7 @@ export const createGeoSpecWorkerRpcClient = (options: GeoSpecWorkerRpcClientOpti
   };
 
   /** (Re)start a run's budget from now; on expiry freeze its progress answer and abort it. */
-  function armRunBudget(requestId: string, pending: PendingRun): void {
+  function armRunBudget(requestId: GeoSpecRequestId, pending: PendingRun): void {
     globalThis.clearTimeout(pending.timeoutId);
     pending.budgetStartedAt = performance.now();
     pending.timeoutId = globalThis.setTimeout(() => {
@@ -594,7 +598,7 @@ export const createGeoSpecWorkerRpcClient = (options: GeoSpecWorkerRpcClientOpti
    * One start attempt, given up on as soon as `signal` aborts. The start itself is shared with other calls and is
    * left to finish.
    */
-  const startOrAbort = async (signal: AbortSignal | undefined): Promise<string | undefined> => {
+  const startOrAbort = async (signal: AbortSignal | undefined): Promise<GeoSpecSessionId | undefined> => {
     const start = ensureInitialized();
     if (signal === undefined) {
       return start;
@@ -623,7 +627,7 @@ export const createGeoSpecWorkerRpcClient = (options: GeoSpecWorkerRpcClientOpti
    */
   const startForRun = async (
     signal: AbortSignal | undefined,
-  ): Promise<Readonly<{ sessionId: string }> | Readonly<{ failure: RunGeoSpecTestsRpcResult }>> => {
+  ): Promise<Readonly<{ sessionId: GeoSpecSessionId }> | Readonly<{ failure: RunGeoSpecTestsRpcResult }>> => {
     let lastError: unknown;
     for (let attempt = 0; attempt < geoSpecStartAttempts; attempt++) {
       if (closed) {
@@ -700,7 +704,7 @@ export const createGeoSpecWorkerRpcClient = (options: GeoSpecWorkerRpcClientOpti
     }
 
     const activeWorker = worker;
-    const requestId = createRequestId();
+    const requestId = generateGeoSpecRequestId();
     return new Promise<RunGeoSpecTestsRpcResult>((resolve) => {
       const abortListener = (): void => {
         abortRunRequest({ requestId, activeWorker, activeSessionId, reason: cancelledMessage });
@@ -747,7 +751,7 @@ export const createGeoSpecWorkerRpcClient = (options: GeoSpecWorkerRpcClientOpti
       return;
     }
 
-    const requestId = createRequestId();
+    const requestId = generateGeoSpecRequestId();
     closeRequestId = requestId;
     await new Promise<void>((resolve) => {
       resolveClose = resolve;

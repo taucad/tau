@@ -7,12 +7,16 @@ import { KeyedMutex } from '@taucad/utils/keyed-mutex';
 import { chatMessageQueueMachine } from '@taucad/chat-ui/machines/chat-message-queue.machine';
 import { chatSessionMachine } from '#machines/chat-session.machine.js';
 import { testChatId, testCommandId, testMessageId, testRunId } from '#services/agent-ids.fixture.js';
-import { startCommandIdOf } from '@taucad/agent-host/wire';
+import { startCommandIdOf, storedRunIdSchema } from '@taucad/agent-host/wire';
+import { exampleId } from '@taucad/ids/testing';
+import { workingCopyIdSchema } from '@taucad/project-core/project-id';
+import { messageIdSchema } from '@taucad/project-core/chat-history-id';
+import { chatIdSchema } from '@taucad/project-core/chat-id';
 
 const specs = import.meta.dirname;
 const workspace = path.resolve(specs, '../../../..');
 const item = (id: string): QueuedChatMessage => ({
-  id,
+  id: messageIdSchema.parse(id),
   requestId: testRunId(id),
   message: { id, role: 'user', parts: [{ type: 'text', text: id }] },
 });
@@ -36,7 +40,11 @@ const queueFixture = () => {
   };
   const mutex = new KeyedMutex<string>();
   const open = () =>
-    createChatMessageQueueStore(client, chatMessageQueuePath('project', 'chat'), mutex.run.bind(mutex));
+    createChatMessageQueueStore(
+      client,
+      chatMessageQueuePath(exampleId(workingCopyIdSchema, 'project'), chatIdSchema.parse('chat')),
+      mutex.run.bind(mutex),
+    );
   return { open };
 };
 
@@ -105,7 +113,7 @@ describe('MessageQueue.tla implementation correspondence', () => {
   it('should preserve gesture-time terminal permission without granting it to an older queued head on reopen', async () => {
     const { open } = queueFixture();
     const beforeStop = item('before-stop');
-    const afterStop = { ...item('after-stop'), afterTerminalRunId: 'stopped-run' };
+    const afterStop = { ...item('after-stop'), afterTerminalRunId: storedRunIdSchema.parse('stopped-run') };
     const first = open();
     await first.enqueue(beforeStop);
     await first.enqueue(afterStop);
@@ -172,7 +180,7 @@ describe('MessageQueue.tla implementation correspondence', () => {
   it('should persist a destination-specific legacy grant without deleting its predecessor and clear it on acknowledgement', async () => {
     const { open } = queueFixture();
     const queued = item('successor');
-    await open().update(() => ({ version: 1, items: [queued], afterRunId: 'legacy-run' }));
+    await open().update(() => ({ version: 1, items: [queued], afterRunId: storedRunIdSchema.parse('legacy-run') }));
     // Switch(B), CancelBack, CommitGrant: a late B write cannot authorize A.
     await open().update((record) => ({ ...record, rebasedPlacement: 'host:b' }));
     expect(await open().read()).toEqual({

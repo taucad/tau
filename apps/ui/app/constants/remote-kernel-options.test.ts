@@ -15,6 +15,7 @@ import {
   selectLocalCompute,
   selectRemoteComputeDevice,
 } from '@taucad/ui-core/lib/remote-compute-placement';
+import { pairedDeviceIdSchema } from '@taucad/project-core/paired-device-id';
 
 const mocks = vi.hoisted(() => ({
   createSession: vi.fn(),
@@ -37,9 +38,9 @@ afterEach(() => {
 
 describe('remoteKernelOptions', () => {
   it('starts a fresh runtime selection when reconnecting the same device', () => {
-    selectRemoteComputeDevice('device-1');
+    selectRemoteComputeDevice(pairedDeviceIdSchema.parse('device-1'));
     const first = getRemoteComputeSelectionRevision();
-    selectRemoteComputeDevice('device-1');
+    selectRemoteComputeDevice(pairedDeviceIdSchema.parse('device-1'));
 
     expect(getRemoteComputeSelectionRevision()).toBe(first + 1);
   });
@@ -51,7 +52,7 @@ describe('remoteKernelOptions', () => {
       expiresAt: new Date(Date.now() + 60_000).toISOString(),
       url: 'wss://api.example/v1/agents/sessions/session-1/browser',
     });
-    selectRemoteComputeDevice('device-1');
+    selectRemoteComputeDevice(pairedDeviceIdSchema.parse('device-1'));
     const fileSystem = fromMemoryFs({ 'main.ts': 'export default 1' });
 
     const optionsFactory = await remoteKernelOptions();
@@ -81,7 +82,7 @@ describe('remoteKernelOptions', () => {
         expiresAt: new Date(Date.now() + 60_000).toISOString(),
         url: `ws://127.0.0.1:${host.address().port}`,
       });
-      selectRemoteComputeDevice('device-local');
+      selectRemoteComputeDevice(pairedDeviceIdSchema.parse('device-local'));
       const factory = await remoteKernelOptions();
       const incompatible = createRuntimeClient({
         transport: webSocketTransport({
@@ -126,7 +127,7 @@ describe('remoteKernelOptions', () => {
         expiresAt: new Date(Date.now() + 60_000).toISOString(),
         url: 'wss://api.example/v1/agents/sessions/session-3/browser',
       });
-      selectRemoteComputeDevice('device-3');
+      selectRemoteComputeDevice(pairedDeviceIdSchema.parse('device-3'));
       const revision = getRemoteComputeSelectionRevision();
       (await remoteKernelOptions())({ fileSystem: fromMemoryFs() });
       const [{ createSocket }] = vi.mocked(webSocketTransport).mock.calls[0]!;
@@ -165,7 +166,7 @@ describe('remoteKernelOptions', () => {
         expiresAt: new Date(Date.now() + 60_000).toISOString(),
         url: 'wss://api.example/v1/agents/sessions/session-4/browser',
       });
-      selectRemoteComputeDevice('device-4');
+      selectRemoteComputeDevice(pairedDeviceIdSchema.parse('device-4'));
       const revision = getRemoteComputeSelectionRevision();
       (await remoteKernelOptions())({ fileSystem: fromMemoryFs() });
       const [{ createSocket }] = vi.mocked(webSocketTransport).mock.calls[0]!;
@@ -182,7 +183,7 @@ describe('remoteKernelOptions', () => {
 
   it('surfaces an offline device without choosing local execution', async () => {
     mocks.createSession.mockRejectedValue(new RemoteHostApiError('DEVICE_OFFLINE', 'Device is offline'));
-    selectRemoteComputeDevice('device-2');
+    selectRemoteComputeDevice(pairedDeviceIdSchema.parse('device-2'));
 
     await expect(remoteKernelOptions()).rejects.toThrow('Device is offline');
     expect(getRemoteComputePlacement()).toEqual({

@@ -7,13 +7,16 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
 import { publishRecordIssue, recordIssueState } from '#workbench-records/record-issues.js';
 import type { RecordIssue } from '#workbench-records/record-issues.js';
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
+
+const radial = routeKeyFixture('radial');
 
 const state = vi.hoisted(() => ({ debug: false }));
 const editorSend = vi.hoisted(() => vi.fn());
 
 vi.mock('#hooks/use-project.js', () => ({
   useProject: () => ({
-    routeKey: 'radial',
+    routeKey: radial,
     projectRef: { getSnapshot: () => ({ context: { project: { name: 'Radial Engine' } } }) },
     editorRef: { send: editorSend },
   }),
@@ -47,7 +50,7 @@ const issue = (overrides: Partial<RecordIssue>): RecordIssue => ({
 });
 const publish = (id: string, value: RecordIssue | undefined): void => {
   act(() => {
-    publishRecordIssue('radial', id, value);
+    publishRecordIssue(radial, id, value);
   });
 };
 const renderAction = () =>
@@ -60,7 +63,7 @@ const renderAction = () =>
 afterEach(() => {
   act(() => {
     for (const id of ['entries', 'view', 'layout']) {
-      publishRecordIssue('radial', id, undefined);
+      publishRecordIssue(radial, id, undefined);
     }
   });
   state.debug = false;
@@ -209,7 +212,7 @@ it.each([false, true])(
       },
       onChange: (snapshot) => {
         const status = recordIssueState(snapshot.refusal, undefined);
-        publishRecordIssue('radial', 'entries', status ? issue({ state: status, bytes: snapshot.bytes }) : undefined);
+        publishRecordIssue(radial, 'entries', status ? issue({ state: status, bytes: snapshot.bytes }) : undefined);
       },
       onError: () => undefined,
     });
@@ -252,7 +255,7 @@ it.each(['immediate', 'delayed', 'moved', 'surviving', 'cancel', 'escape'] as co
       if (mode === 'delayed' || mode === 'moved') {
         await gate.promise;
       }
-      publishRecordIssue('radial', 'entries', undefined);
+      publishRecordIssue(radial, 'entries', undefined);
       return true;
     });
     publish('entries', issue({ bytes: encoder.encode('{broken'), reset }));
@@ -353,7 +356,7 @@ it.each(['cancel', 'escape', 'settled'] as const)(
       </TooltipProvider>,
     );
     const reset = vi.fn(async () => {
-      publishRecordIssue('radial', 'entries', undefined);
+      publishRecordIssue(radial, 'entries', undefined);
       return true;
     });
     publish('entries', issue({ bytes: encoder.encode('{broken'), reset }));

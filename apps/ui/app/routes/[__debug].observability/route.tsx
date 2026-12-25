@@ -2,7 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { JSX } from 'react';
 import { useLoaderData } from 'react-router';
 import type { LoaderFunctionArgs, MetaFunction } from 'react-router';
-import { generateProjectId } from '@taucad/project-core/project-id';
+import { generateProjectId, migratedWorkingCopyId } from '@taucad/project-core/project-id';
+import { revisionIdSchema } from '@taucad/project-core/revision-id';
 import { Button } from '@taucad/ui/components/button';
 import { ENV } from '#environment.config.js';
 import { PageHeader } from '#components/layout/page-header.js';
@@ -92,7 +93,7 @@ const triggerObservabilityRevisionFailure = async (status: (message: string) => 
     { name: 'observability-harness-revision' },
   );
   /* A disposable project, only in the harness worker's memory. */
-  const projectId = generateProjectId();
+  const projectId = migratedWorkingCopyId(generateProjectId());
   const client = getRevisionClient({ projectId, worker });
   const failed = Promise.withResolvers<void>();
   const unsubscribe = client.subscribeToasts((toast) => {
@@ -112,7 +113,10 @@ const triggerObservabilityRevisionFailure = async (status: (message: string) => 
     // The root exists before the restore command; this read never fetches a remote.
     const restore = async (): Promise<void> => {
       await client.log();
-      client.send({ command: 'restore', revisionId: '0000000000000000000000000000000000000000' });
+      client.send({
+        command: 'restore',
+        revisionId: revisionIdSchema.parse('0000000000000000000000000000000000000000'),
+      });
     };
     await Promise.all([restore(), failed.promise]);
   } finally {

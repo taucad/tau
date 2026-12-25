@@ -1,9 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { browserIdentityOf } from '#components/runtime-telemetry-identity.js';
+import { exampleId } from '@taucad/ids/testing';
+import { userIdSchema } from '@taucad/project-core/user-id';
 
 describe('browserIdentityOf', () => {
   it('should pin a session on the account id', () => {
-    expect(browserIdentityOf({ accountId: 'account-1', isPending: false, isError: false })).toEqual({
+    expect(
+      browserIdentityOf({ accountId: exampleId(userIdSchema, 'account-1'), isPending: false, isError: false }),
+    ).toEqual({
       kind: 'signed-in',
       accountId: 'account-1',
     });

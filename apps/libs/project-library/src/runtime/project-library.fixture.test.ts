@@ -62,9 +62,9 @@ describe('createLibraryProfile chat store', () => {
       messages: [],
     });
     await chatStore.createChat(second, projectId, { id: chatIdSchema.parse('chat_shared'), name: 'Two', messages: [] });
-    await chatStore.deleteChat(second, 'chat_shared');
+    await chatStore.deleteChat(second, chatIdSchema.parse('chat_shared'));
 
     expect(created.resourceId).toBe(projectId);
-    await expect(chatStore.getChat(first, 'chat_shared')).resolves.toBe(created);
+    await expect(chatStore.getChat(first, chatIdSchema.parse('chat_shared'))).resolves.toBe(created);
   });
 });

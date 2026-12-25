@@ -8,6 +8,7 @@
  */
 
 import type { UserId } from '@taucad/types/user-id';
+import type { RevisionId } from '@taucad/project-core/revision-id';
 
 /**
  * Who pushed, as this viewer may see it: an account, `recorded` text that is not
@@ -39,11 +40,11 @@ export type PushEntry = Readonly<{
 /** What the resolver reads for one project. @public */
 export type PushRecordSnapshot = Readonly<{
   /** The push an entry belongs to, or `undefined` for an entry no held push reaches. */
-  pushOf: (revisionId: string) => PushEntry | undefined;
-  /** Directory names by account id: any text, such as an author account a commit's trailer claims. */
-  nameOf: (accountId: string) => string | undefined;
-  /** Whether the account is in the directory at all. */
-  isNamed: (accountId: string) => boolean;
+  pushOf: (revisionId: RevisionId) => PushEntry | undefined;
+  /** The directory's name for who a record names: an account id, or any text a commit's trailer or a push claims. */
+  nameOf: (recorded: string) => string | undefined;
+  /** Whether who a record names is in the directory at all. */
+  isNamed: (recorded: string) => boolean;
   /** Current members of the project. */
   memberCount: number;
 }>;

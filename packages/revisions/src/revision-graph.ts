@@ -26,7 +26,7 @@ import { isReservedBranchName } from '#revision-conflict.js';
 import type { RevisionLogEntry, RevisionPort } from '#revision-port.js';
 import { rowsOf } from '#revision-verbs.js';
 import type { RevisionRow } from '#revision-verbs.js';
-import type { RevisionBranchName } from '#revision-authority.js';
+import type { RevisionBranchName } from '#revision-branch-id.js';
 
 /** The branch drawn on lane 0, and first to own an entry. */
 const trunk = 'main';

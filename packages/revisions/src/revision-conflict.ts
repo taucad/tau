@@ -28,8 +28,8 @@ import type {
   RevisionTreeConflict,
 } from '#algorithms/index.js';
 import { mergeBaseHeads, mergeBaseOf } from '#revision-log-order.js';
-import { revisionBranchNameSchema } from '#revision-authority.js';
-import type { RevisionBranchName } from '#revision-authority.js';
+import { revisionBranchNameSchema } from '#revision-branch-id.js';
+import type { RevisionBranchName } from '#revision-branch-id.js';
 import { RevisionPortError } from '#revision-port.js';
 import type { RevisionPort } from '#revision-port.js';
 

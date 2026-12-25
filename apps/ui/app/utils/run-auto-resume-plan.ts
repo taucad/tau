@@ -15,6 +15,9 @@ import {
   providerUnavailableRetryDelayMilliseconds,
   rateLimitRetryDelayMilliseconds,
 } from '@taucad/chat-ui/utils/run-auto-resume';
+import type { CommandId, StoredRunId } from '@taucad/agent-host/wire';
+import type { ModelAttemptId } from '@taucad/project-core/model-attempt-id';
+import { modelAttemptIdSchema } from '@taucad/project-core/model-attempt-id';
 
 /**
  * Which failure the chat shows, and whether it resumes on its own (audit R5).
@@ -42,7 +45,7 @@ type VisibleChatError = Readonly<{
   id: string;
 }>;
 
-const projectedFailureErrors = new WeakMap<Readonly<{ runId: string; text: string }>, NormalizedChatError>();
+const projectedFailureErrors = new WeakMap<Readonly<{ runId: StoredRunId; text: string }>, NormalizedChatError>();
 const liveErrorIds = new WeakMap<Error | NormalizedChatError, string>();
 let lastLiveErrorId = 0;
 
@@ -61,7 +64,7 @@ const refusalId = (refusal: NormalizedChatError): string | undefined =>
   refusal.requestId === undefined ? undefined : `refusal:${refusal.requestId}`;
 
 /** Where a chat's log stands: its current run's attempt, or that it holds no run. */
-const logPositionOf = (run: (Readonly<{ runId: string }> & { readonly attempt: number }) | undefined): string =>
+const logPositionOf = (run: (Readonly<{ runId: StoredRunId }> & { readonly attempt: number }) | undefined): string =>
   run === undefined ? 'none' : `${run.runId}:${String(run.attempt)}`;
 
 /** The detail a refusal of a gesture records its log position under. */
@@ -123,8 +126,8 @@ export const refusalOfGesture = (
 export const commandRefusalOf = (
   error: NormalizedChatError,
   command: Readonly<{
-    requestId: string;
-    runId: string;
+    requestId: CommandId;
+    runId: StoredRunId;
     commandType: string;
     kind: RefusedGesture;
     projection: ChatProjection | undefined;
@@ -312,7 +315,7 @@ export const selectVisibleFailureResumable = (state: VisibleFailureSource): bool
 };
 
 /** The failed run attempt a failure resumes on its own. @public */
-export type AutoResumeTarget = Readonly<{ runId: string; attempt: number }>;
+export type AutoResumeTarget = Readonly<{ runId: StoredRunId; attempt: number }>;
 
 /**
  * The current run's failed attempt, when the projection knows it.
@@ -333,13 +336,10 @@ export const selectAutoResumeTarget = (projection: ChatProjection | undefined): 
  * @returns The attempt key, or `undefined` for any other failure.
  * @public
  */
-export function pendingAttemptOf(error: NormalizedChatError): string | undefined {
+export function pendingAttemptOf(error: NormalizedChatError): ModelAttemptId | undefined {
   const abandonedCode = error.code === 'RUN_ABANDONED' ? error.details?.['code'] : undefined;
-  const attemptId = error.details?.['attemptId'];
-  return typeof abandonedCode === 'string' &&
-    cardOf(abandonedCode, error.category).category === 'modelPending' &&
-    typeof attemptId === 'string'
-    ? attemptId
+  return typeof abandonedCode === 'string' && cardOf(abandonedCode, error.category).category === 'modelPending'
+    ? modelAttemptIdSchema.safeParse(error.details?.['attemptId']).data
     : undefined;
 }
 
@@ -364,7 +364,7 @@ export type AutoResumePlan = AutoResumeTarget &
       }>
     | Readonly<{
         kind: 'modelPending';
-        attemptId: string;
+        attemptId: ModelAttemptId;
         /** What is left of the run's bound (`modelPendingResumeBy`). Milliseconds. */
         boundMilliseconds: number;
         /** The pause between two lookups. Milliseconds. */

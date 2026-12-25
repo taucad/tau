@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { boardFixture } from '#testing/payload.fixture.js';
-import { electricalBoardIdSchema, electricalComponentIdSchema } from '#types.js';
+import { electricalBoardIdSchema, electricalComponentIdSchema } from '#electrical-ids.js';
 import type { TauElectricalCarrier } from '#types.js';
 import { validateTauElectrical } from '#validation.js';
 

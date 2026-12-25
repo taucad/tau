@@ -16,7 +16,7 @@ import { SliderInput } from '@taucad/ui/components/slider-input';
 import { useIsMobile } from '@taucad/ui/hooks/use-mobile';
 import { ParametersNumberField } from '@taucad/viewer/parameters/parameters-number-field';
 import { Switch } from '@taucad/ui/components/switch';
-import type { SettingId } from '#components/settings/settings-catalogue.js';
+import type { SettingKey } from '#components/settings/settings-catalogue.js';
 import { SettingsGroup, SettingsRow } from '#components/settings/settings-item.js';
 import { SettingsChoice } from '#components/settings/settings-choice.js';
 import {
@@ -36,7 +36,7 @@ const rows = [
   ['display.axes', 'viewer-axes'],
   ['display.matcap', 'viewer-matcap'],
   ['grid.unit', 'viewer-grid-unit'],
-] as const satisfies ReadonlyArray<readonly [ViewDefaultLeaf, SettingId]>;
+] as const satisfies ReadonlyArray<readonly [ViewDefaultLeaf, SettingKey]>;
 
 type SwitchLeaf = Extract<ViewDefaultLeaf, `display.${string}`>;
 

@@ -11,10 +11,11 @@
  * @module
  */
 import { Topic } from '@taucad/events';
-import type { WorkbenchView } from '@taucad/workbench';
+import type { WorkbenchView, WorkbenchViewId } from '@taucad/workbench';
 import { createViewRecordPorts } from '#workbench-records/view-record-session.js';
 import type { ViewRecordHost, ViewRecordPortsHandle } from '#workbench-records/view-record-session.js';
 import { deviceViewLevels } from '#workbench-records/view-levels.js';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 
 /** The three maps the view record sessions report. Each keeps its identity until it changes. */
 export type ProjectViewRecordsSnapshot = Readonly<{
@@ -27,8 +28,8 @@ export type ProjectViewRecordsSnapshot = Readonly<{
 export type ProjectViewRecords = Readonly<{
   getSnapshot: () => ProjectViewRecordsSnapshot;
   subscribe: (listener: () => void) => () => void;
-  setViewRecord: (viewId: string, record: WorkbenchView | undefined) => void;
-  setViewEntryPath: (viewId: string, path: string | null | undefined) => void;
+  setViewRecord: (viewId: WorkbenchViewId, record: WorkbenchView | undefined) => void;
+  setViewEntryPath: (viewId: WorkbenchViewId, path: string | null | undefined) => void;
   setAppliedWorkbenchRevision: (path: string, digest: `sha256:${string}` | undefined) => void;
   /** The ports every view's record session shares (G6b); the host flushes them on close. */
   ports: ViewRecordPortsHandle;
@@ -62,7 +63,7 @@ const withEntry = <V>(current: ReadonlyMap<string, V>, key: string, value: V | u
  * @returns The store.
  */
 export function createProjectViewRecords(
-  input: Readonly<{ projectId: string; host: ViewRecordHost }>,
+  input: Readonly<{ projectId: WorkingCopyId; host: ViewRecordHost }>,
 ): ProjectViewRecords {
   let snapshot: ProjectViewRecordsSnapshot = {
     viewRecords: new Map(),
@@ -81,11 +82,11 @@ export function createProjectViewRecords(
     snapshot = next;
     changes.emit();
   };
-  const setViewRecord = (viewId: string, record: WorkbenchView | undefined): void => {
+  const setViewRecord = (viewId: WorkbenchViewId, record: WorkbenchView | undefined): void => {
     update({ ...snapshot, viewRecords: withEntry(snapshot.viewRecords, viewId, record) });
   };
   /* `null` is a value here (the view shows no entry); only `undefined` removes the view's entry. */
-  const setViewEntryPath = (viewId: string, path: string | null | undefined): void => {
+  const setViewEntryPath = (viewId: WorkbenchViewId, path: string | null | undefined): void => {
     update({ ...snapshot, viewEntryPaths: withEntry(snapshot.viewEntryPaths, viewId, path) });
   };
   const setAppliedWorkbenchRevision = (path: string, digest: `sha256:${string}` | undefined): void => {

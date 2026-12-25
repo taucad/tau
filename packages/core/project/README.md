@@ -72,6 +72,7 @@ which parses what it generates.
 | `ProjectId`, `projectIdSchema`         | A project's id and its schema, which refuses a working-copy key.                                            |
 | `WorkingCopyId`, `workingCopyIdSchema` | A device's own key for one project directory (`wc_` keys) and its schema, which refuses a project id.       |
 | `migratedWorkingCopyId`                | The one named conversion: a row carried over from before working copies keeps its project id as its key.    |
+| `routeIdSchema`                        | Reads a copy's key where it travels alone: a minted key, or a migrated row's project id.                    |
 | `workingCopyKeysSchema`                | Re-validates a stored row's two keys together: a minted key, or the row's own project id on a migrated row. |
 
 `@taucad/project-core/publication-id` declares the cloud's publication and share kinds, each under its own prefix:

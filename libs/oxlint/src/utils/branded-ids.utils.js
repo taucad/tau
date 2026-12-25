@@ -22,9 +22,9 @@ const SNAKE_ID_NAME = /^[a-z][\da-z]*(?:_[\da-z]+)*_id$/u;
 /**
  * Names that look like ids but are not. Each is chosen by an author or a catalog as content, not minted by one
  * authority to name one entity (branded-ids census, "Names that are not ids"); add a name here only with that reason
- * shown for it. They live here rather than in the rules' options
- * in `.oxlintrc.json` because an oxlint override that sets only a severity drops a rule's options, and every
- * not-yet-migrated project has such an override. The `notIds` option adds to this list for one configuration.
+ * shown for it. They live here, not in the
+ * rules' options, so every rule reads one list. The `notIds` option adds to it for one configuration; `.oxlintrc.json`
+ * sets none.
  */
 export const NOT_IDS = new Set([
   'componentId',

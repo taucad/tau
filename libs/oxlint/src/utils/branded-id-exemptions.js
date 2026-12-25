@@ -19,7 +19,7 @@
  * - `reason`: who mints the value, and why no other party reads it. When a kind of that name exists, say why this value
  *   is not one.
  *
- * Every name and every path must cover a site: `scripts/src/branded-id-baseline.test.ts` fails on one that does not, so
+ * Every name and every path must cover a site: `scripts/src/branded-ids.test.ts` fails on one that does not, so
  * an entry goes when its sites do. Entries are sorted by their first path, so entries for two projects merge cleanly.
  *
  * @typedef {'module-local' | 'opaque-handle' | 'author-chosen' | 'third-party-payload'} IdExemptionClass

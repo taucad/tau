@@ -11,7 +11,13 @@ import { editorPaneIdSchema } from '@taucad/ui-core/types/editor-pane-id';
 import { workingCopyIdSchema } from '@taucad/project-core/project-id';
 
 const projectId = exampleId(workingCopyIdSchema, 'navigation-test');
-const jump = { projectId, path: 'std/sketch.kcl', paneId: 'pane-a', line: 153, column: 11 } as const;
+const jump = {
+  projectId,
+  path: 'std/sketch.kcl',
+  paneId: exampleId(editorPaneIdSchema, 'pane-a'),
+  line: 153,
+  column: 11,
+} as const;
 
 describe('editor navigation', () => {
   let frames: Array<() => void> = [];
@@ -93,7 +99,7 @@ describe('editor navigation', () => {
   });
 
   it('should open Find in file in the pane showing the file, and only where a view can find', () => {
-    const target = { projectId, path: jump.path, paneId: 'pane-b' };
+    const target = { projectId, path: jump.path, paneId: exampleId(editorPaneIdSchema, 'pane-b') };
     expect(canOpenEditorFind(target)).toBe(false);
 
     const findInA = vi.fn();

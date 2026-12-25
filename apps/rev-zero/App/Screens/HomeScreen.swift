@@ -1,37 +1,94 @@
 import SwiftUI
 
-/// Every project as a picture, and one place to ask for the next.
+/// The projects, and one place to ask for the next. A phone shows one or the other. On a wide screen the projects stand
+/// beside whatever is open.
 struct HomeScreen: View {
     @Environment(AppModel.self) private var app
-    @State private var doomed: Project?
     /// The project whose screen last came up.
     @State private var shown: UUID?
-    @Environment(\.dynamicTypeSize) private var textSize
-
-    private let columns = [GridItem(.adaptive(minimum: 156, maximum: 280), spacing: Theme.gap)]
+    @State private var room: CGFloat = 0
+    @Environment(\.horizontalSizeClass) private var width
 
     var body: some View {
         @Bindable var app = app
+        Group {
+            if width == .regular { wide } else { narrow }
+        }
+        .onChange(of: width == .regular && showsList, initial: true) { app.isListBeside = $1 }
+        .sheet(isPresented: $app.showsSettings) { SettingsScreen() }
+        .sheet(isPresented: $app.showsExamples) { ExamplesScreen() }
+        .alert("Something went wrong", isPresented: Binding(get: { app.problem != nil }, set: { if !$0 { app.problem = nil } })) {
+        } message: {
+            Text(app.problem ?? "")
+        }
+    }
+
+    // MARK: - Wide
+
+    // CUSTOM: the system's split view lies glass over the model, and its swipes would take the drags that turn it.
+    private var wide: some View {
+        HStack(spacing: 0) {
+            if showsList {
+                ProjectList(isBeside: true)
+                    .frame(width: Theme.sideWidth)
+                    .background(Theme.side)
+                    .transition(.move(edge: .leading))
+                Divider().ignoresSafeArea()
+            }
+            NavigationStack {
+                Group {
+                    if let document = app.document {
+                        ProjectScreen(document: document).id(document.id)
+                    } else if app.opening != nil {
+                        Theme.canvas.ignoresSafeArea()
+                    } else {
+                        NewProject()
+                    }
+                }
+                .toolbar {
+                    if !showsList {
+                        ToolbarItem(placement: .topBarLeading) { Button("Show projects", systemImage: "sidebar.left", action: showList) }
+                    }
+                }
+            }
+        }
+        .background(Theme.canvas)
+        .animation(Theme.quick, value: showsList)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { room = $0 }
+    }
+
+    /// A panel, the model and the projects need the width of an iPad on its side.
+    private var isCrowded: Bool {
+        room < 1060 && app.document != nil && (app.panel == .parameters || app.panel == .parts)
+    }
+    private var showsList: Bool { app.showsProjects && !isCrowded }
+
+    private func showList() {
+        if isCrowded { app.panel = nil }
+        app.showsProjects = true
+    }
+
+    // MARK: - Narrow
+
+    private var narrow: some View {
         // Read here, so that `leave` can make the stack look again.
         let _ = shown
-        NavigationStack {
-            ScrollView {
-                if isWelcome { welcome } else { grid }
+        return NavigationStack {
+            Group {
+                if app.isLoaded, app.projects.isEmpty {
+                    NewProject(actions: [settings])
+                } else {
+                    ProjectList(isBeside: false)
+                        .navigationTitle("Rev0")
+                        .safeAreaBar(edge: .bottom) { NewProjectBar(actions: [settings]) }
+                }
             }
-            .background(Theme.canvas)
-            // On the welcome the mark is the name, so the bar does not say it a second time. The title is small on
-            // both, because a bar that goes from small to large after the first project stays small until pulled.
-            .navigationTitle(isWelcome ? "" : "Rev0")
             .toolbarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button("Examples", systemImage: "books.vertical") { app.showsExamples = true }
                 }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Settings", systemImage: "person.crop.circle") { app.showsSettings = true }
-                }
             }
-            .safeAreaBar(edge: .bottom) { AgentBar(placeholder: textSize.isAccessibilitySize ? "Describe it" : "What do you want to make?") }
             .navigationDestination(isPresented: Binding(get: { app.document != nil }, set: { if !$0 { leave() } })) {
                 if let document = app.document {
                     ProjectScreen(document: document)
@@ -41,20 +98,10 @@ struct HomeScreen: View {
                 }
             }
         }
-        .sheet(isPresented: $app.showsSettings) { SettingsScreen() }
-        .sheet(isPresented: $app.showsExamples) { ExamplesScreen() }
-        .alert("Something went wrong", isPresented: Binding(get: { app.problem != nil }, set: { if !$0 { app.problem = nil } })) {
-        } message: {
-            Text(app.problem ?? "")
-        }
-        .confirmationDialog(
-            "Delete “\(doomed?.name ?? "")”?", isPresented: Binding(get: { doomed != nil }, set: { if !$0 { doomed = nil } }),
-            titleVisibility: .visible, presenting: doomed
-        ) { project in
-            Button("Delete project", role: .destructive) { Task { await app.delete(project) } }
-        } message: { _ in
-            Text("It exists only on this device, so this cannot be undone.")
-        }
+    }
+
+    private var settings: AgentBar.Action {
+        AgentBar.Action(title: "Account and settings", symbol: "person") { app.showsSettings = true }
     }
 
     /// The person went back. The stack also says so when a screen has finished sliding away, and on a slow device the
@@ -64,28 +111,37 @@ struct HomeScreen: View {
             shown = nil
             return
         }
-        Task { await app.close() }
+        Task { await app.leave() }
     }
+}
 
-    /// Nothing made yet: the mark and a few things to ask for.
-    private var isWelcome: Bool { app.isLoaded && app.projects.isEmpty }
+/// Nothing open yet: the mark, a few things to ask for and the bar to ask in.
+struct NewProject: View {
+    var actions: [AgentBar.Action] = []
+    @Environment(AppModel.self) private var app
 
-    private var welcome: some View {
-        VStack(alignment: .leading, spacing: Theme.gap) {
-            // At its own size, where every pixel of the mark is two points. It is this screen's title.
-            Image("Mark")
-                .accessibilityLabel("Rev0")
-                .accessibilityAddTraits(.isHeader)
-                .padding(.bottom, Theme.gap)
-            Text("Describe a thing. Get a model you can turn, resize and print.")
-                .font(.title2.weight(.semibold))
-                .padding(.bottom, Theme.gap)
-            starters
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: Theme.gap) {
+                // At its own size, where every pixel of the mark is two points. It is this screen's title.
+                Image("Mark")
+                    .accessibilityLabel("Rev0")
+                    .accessibilityAddTraits(.isHeader)
+                    .padding(.bottom, Theme.gap)
+                Text("Describe a thing. Get a model you can turn, resize and print.")
+                    .font(.title2.weight(.semibold))
+                    .padding(.bottom, Theme.gap)
+                starters
+            }
+            .padding(Theme.pad)
+            .frame(maxWidth: 560)
+            // One column in the middle of a wide screen.
+            .frame(maxWidth: .infinity)
         }
-        .padding(Theme.pad)
-        .frame(maxWidth: 560)
-        // One column in the middle of a wide screen.
-        .frame(maxWidth: .infinity)
+        .background(Theme.canvas)
+        .navigationTitle("")
+        .toolbarTitleDisplayMode(.inline)
+        .safeAreaBar(edge: .bottom) { NewProjectBar(actions: actions) }
     }
 
     private var starters: some View {
@@ -100,57 +156,14 @@ struct HomeScreen: View {
             .disabled(app.agent.isWorking)
         }
     }
-
-    private var grid: some View {
-        LazyVGrid(columns: columns, spacing: Theme.gap) {
-            ForEach(app.projects) { project in
-                Button {
-                    Task { do { try await app.open(project) } catch { app.problem = message(for: error) } }
-                } label: {
-                    ProjectTile(project: project, picture: app.store.thumbnail(of: project.id), version: app.pictures[project.id, default: 0])
-                }
-                .buttonStyle(.plain)
-                .contextMenu {
-                    Button("Delete", systemImage: "trash", role: .destructive) { doomed = project }
-                }
-            }
-        }
-        .padding(Theme.pad)
-    }
 }
 
-private struct ProjectTile: View {
-    let project: Project
-    let picture: URL
-    /// Rises when the picture is written, which is after the list is already back on screen.
-    let version: Int
-    @State private var image: UIImage?
+struct NewProjectBar: View {
+    let actions: [AgentBar.Action]
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            RoundedRectangle(cornerRadius: Theme.cardRadius)
-                .fill(Theme.card)
-                .aspectRatio(1, contentMode: .fit)
-                .overlay {
-                    if let image {
-                        Image(uiImage: image).resizable().scaledToFill()
-                    } else {
-                        Image(systemName: "cube").font(.largeTitle).foregroundStyle(.tertiary)
-                    }
-                }
-                .clipShape(.rect(cornerRadius: Theme.cardRadius))
-            VStack(alignment: .leading, spacing: 2) {
-                Text(project.name).font(.subheadline.weight(.medium)).lineLimit(1)
-                Text(project.updatedAt, format: .relative(presentation: .named)).font(.caption).foregroundStyle(.secondary)
-            }
-            .padding(.horizontal, 6)
-        }
-        .contentShape(.rect)
-        .accessibilityElement(children: .combine)
-        // Decoded at tile size: a grid of full pictures is how a project list runs out of memory.
-        .task(id: version) {
-            image = await UIImage(contentsOfFile: picture.path(percentEncoded: false))?.byPreparingThumbnail(ofSize: CGSize(width: 512, height: 512))
-        }
+        AgentBar(placeholder: textSize.isAccessibilitySize ? "Describe it" : "What do you want to make?", actions: actions)
     }
 }
 

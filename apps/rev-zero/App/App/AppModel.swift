@@ -40,10 +40,12 @@ enum Appearance: String, CaseIterable, Identifiable {
 @Observable
 final class AppModel {
     private(set) var projects: [Project] = []
-    /// How often each project's picture was written since the app started, so that its tile reads it again.
+    /// How often each project's pictures were written since the app started, so that its row reads them again.
     private(set) var pictures: [UUID: Int] = [:]
     private(set) var isLoaded = false
     private(set) var document: ModelDocument?
+    /// The project on its way to the screen. Its row is marked at once, and nothing else is shown in between.
+    private(set) var opening: UUID?
     var panel: Panel?
     /// The message the conversation goes to next.
     var messageToShow: ChatEntry.ID?
@@ -54,6 +56,15 @@ final class AppModel {
     var appearance = Appearance(rawValue: UserDefaults.standard.string(forKey: "appearance") ?? "") ?? .system {
         didSet { UserDefaults.standard.set(appearance.rawValue, forKey: "appearance") }
     }
+
+    /// On a wide screen the projects stand beside the model, until they are put away.
+    var showsProjects = UserDefaults.standard.object(forKey: "projects") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(showsProjects, forKey: "projects") }
+    }
+    /// Whether they do now.
+    var isListBeside = false
+    /// The bar for a new project takes the keyboard as soon as it is there.
+    var wantsRequest = false
 
     /// How new models are made.
     var kernel = Kernel(rawValue: UserDefaults.standard.string(forKey: "kernel") ?? "") ?? .auto {
@@ -80,6 +91,11 @@ final class AppModel {
     /// `nil` only where Metal is missing, which no supported device is.
     @ObservationIgnored let renderer = MTLCreateSystemDefaultDevice().flatMap { Renderer(device: $0) }
     @ObservationIgnored private(set) lazy var agent = AgentSession(app: self)
+    /// Draws the turning picture of a project that was closed too soon for it.
+    @ObservationIgnored private var picturing: Task<Void, Never>?
+    /// Draws those of older projects, while none is open.
+    @ObservationIgnored private var filling: Task<Void, Never>?
+    @ObservationIgnored private var fillingEngine: EngineHost?
 
     // MARK: - Life cycle
 
@@ -90,6 +106,7 @@ final class AppModel {
         #endif
         await content.refresh()
         await models.refresh()
+        fillIn()
     }
 
     func enterBackground() async {
@@ -119,9 +136,37 @@ final class AppModel {
         try await open(project, files: store.files(of: project))
     }
 
+    /// The person picked a project from the list.
+    func visit(_ project: Project) async {
+        guard opening == nil, document?.id != project.id else { return }
+        opening = project.id
+        defer { opening = nil }
+        await settle()
+        do { try await open(project) } catch { problem = message(for: error) }
+    }
+
+    /// The person goes back to the list, or to the start of a new project.
+    func leave() async {
+        await settle()
+        await close()
+    }
+
+    func startNew() async {
+        if document != nil { await leave() }
+        wantsRequest = true
+    }
+
+    /// The assistant works on the project it was asked in, never on the one that comes after it.
+    private func settle() async {
+        // A long build would keep it waiting.
+        if agent.isWorking { document?.stop() }
+        await agent.leave()
+    }
+
     /// Open a copy of an example, so that anything can be changed in it.
     func open(_ example: Example) async throws {
         guard let folder = example.folder else { throw AppError.noExample }
+        await settle()
         let project = Project(name: example.name, entry: example.entry)
         try await store.add(project, from: folder)
         try await open(project)
@@ -129,9 +174,16 @@ final class AppModel {
 
     private func open(_ project: Project, files: [ProjectFile]) async throws {
         guard let renderer else { throw AppError.noGraphics }
-        await close()
+        opening = project.id
+        defer { opening = nil }
+        stopFilling()
+        await putAway()
         let document = ModelDocument(project: project, files: files, store: store, device: renderer.device)
         await document.saveNow()
+        document.onRest = { [weak self] document in
+            guard let scene = document.scene, await self?.picture(scene, of: document.id) == true else { return }
+            document.isPictured = true
+        }
         self.document = document
         document.open()
         await reload()
@@ -140,12 +192,25 @@ final class AppModel {
     /// Leave the open project and give back all of its memory.
     func close() async {
         guard document != nil else { return }
+        await putAway()
+        await reload()
+        fillIn()
+    }
+
+    private func putAway() async {
+        guard let document else { return }
         panel = nil
         isInRoom = false
-        document?.stop()
+        document.stop()
         await keep()
-        document = nil
-        await reload()
+        let (id, scene) = (document.id, document.isPictured ? nil : document.scene)
+        self.document = nil
+        guard let scene else { return }
+        let before = picturing
+        picturing = Task { [weak self] in
+            await before?.value
+            _ = await self?.picture(scene, of: id)
+        }
     }
 
     private func keep() async {
@@ -155,13 +220,96 @@ final class AppModel {
         if picture != nil { pictures[document.id, default: 0] += 1 }
     }
 
+    func rename(_ document: ModelDocument, to name: String) {
+        document.rename(name)
+        list(document.project)
+    }
+
+    func pin(_ project: Project, _ isPinned: Bool) async {
+        var changed = project
+        if let document, document.id == project.id {
+            document.pin(isPinned)
+            changed = document.project
+        } else {
+            changed.pinned = isPinned ? true : nil
+            do { try await store.save(changed, writing: [:], removing: []) } catch { return problem = message(for: error) }
+        }
+        list(changed)
+    }
+
+    /// Show a new name or pin without reading every project again.
+    private func list(_ project: Project) {
+        guard let index = projects.firstIndex(where: { $0.id == project.id }) else { return }
+        projects[index].name = project.name
+        projects[index].pinned = project.pinned
+    }
+
     func delete(_ project: Project) async {
         if document?.id == project.id {
+            await settle()
             document?.stop()
             document = nil
         }
         do { try await store.delete(project.id) } catch { problem = message(for: error) }
         await reload()
+    }
+
+    // MARK: - Turning pictures
+
+    /// Draw a model from every side for the project list. Returns false when that was not possible now.
+    private func picture(_ scene: ModelScene, of id: UUID) async -> Bool {
+        // The system takes the GPU away from an app that has left the screen.
+        guard let renderer, UIApplication.shared.applicationState != .background, let pictures = await renderer.turntable(of: scene)
+        else { return false }
+        do { try await store.saveTurntable(pictures, of: id) } catch { return false }
+        self.pictures[id, default: 0] += 1
+        return true
+    }
+
+    /// Wait for the picture of the project that was closed last.
+    func pictured() async { await picturing?.value }
+
+    private static let triedKey = "picturesTried"
+
+    /// Projects from before there were turning pictures get theirs, one at a time, while none is open.
+    private func fillIn() {
+        guard filling == nil, document == nil, opening == nil, let renderer else { return }
+        filling = Task { [weak self] in
+            await self?.picturing?.value
+            await self?.fill(on: renderer.device)
+        }
+    }
+
+    private func fill(on device: any MTLDevice) async {
+        for project in projects where !store.isPictured(project) {
+            // Noted before it is built, so a model that is too much for the phone cannot close the app at every start.
+            let tried = UserDefaults.standard.stringArray(forKey: Self.triedKey) ?? []
+            guard !Task.isCancelled else { return }
+            guard !tried.contains(project.id.uuidString), let files = try? await store.files(of: project),
+                  let text = files.first(where: { $0.path == project.start })?.bytes.flatMap({ String(data: $0, encoding: .utf8) }),
+                  !text.allSatisfy(\.isWhitespace), !Task.isCancelled
+            else { continue }
+            UserDefaults.standard.set(tried + [project.id.uuidString], forKey: Self.triedKey)
+            let engine = EngineHost(device: device, project: project, files: files)
+            fillingEngine = engine
+            let scene = try? await engine.build(source: text, overrides: project.overrideList)
+            var isDone = scene == nil
+            if let scene, !Task.isCancelled { isDone = await picture(scene, of: project.id) }
+            guard !Task.isCancelled else {
+                // Interrupted, not too much.
+                if !isDone || scene == nil { UserDefaults.standard.set(tried, forKey: Self.triedKey) }
+                return
+            }
+            fillingEngine = nil
+        }
+        filling = nil
+    }
+
+    private func stopFilling() {
+        filling?.cancel()
+        filling = nil
+        fillingEngine?.stop()
+        fillingEngine = nil
     }
 
     // MARK: - Getting around
@@ -171,6 +319,7 @@ final class AppModel {
         showsSettings = false
         showsExamples = false
         if destination == .projects {
+            showsProjects = true
             await close()
             return true
         }
@@ -216,9 +365,10 @@ final class AppModel {
             }
         } else {
             lines.append("The person is on their project list; no project is open. To make something new, create a project first.")
-            if !projects.isEmpty {
-                lines.append("Their projects, newest first:\n" + projects.prefix(30).map { "\($0.id.uuidString) \($0.name)" }.joined(separator: "\n"))
-            }
+        }
+        if document == nil || isListBeside, !projects.isEmpty {
+            let list = projects.prefix(30).map { "\($0.id.uuidString) \($0.name)\($0.isPinned ? " (pinned)" : "")" }
+            lines.append("Their projects\(document == nil ? "" : ", in a list beside it"), newest first:\n" + list.joined(separator: "\n"))
         }
         if let brief = kernel.brief { lines.append(brief) }
         lines.append("The assistant's model is \(models.name(of: models.inUse(content.pack))).")

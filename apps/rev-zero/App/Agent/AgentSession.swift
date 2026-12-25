@@ -94,6 +94,15 @@ final class AgentSession {
 
     func stop() { task?.cancel() }
 
+    /// Stop and say goodbye to the open project, before another takes its place. What was said stays in its conversation.
+    func leave() async {
+        if isWorking {
+            task?.cancel()
+            await task?.value
+        }
+        dismiss()
+    }
+
     // MARK: - Writing the reply
 
     /// The network brings words in lumps. They go on the screen at an even pace, faster while more of them wait, so the

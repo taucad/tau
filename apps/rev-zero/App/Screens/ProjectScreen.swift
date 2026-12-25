@@ -54,7 +54,7 @@ struct ProjectScreen: View {
         .alert("Rename project", isPresented: $isRenaming) {
             TextField("Name", text: $name)
             Button("Cancel", role: .cancel) {}
-            Button("Rename") { document.rename(name) }
+            Button("Rename") { app.rename(document, to: name) }
         }
         // One sheet for every panel, so its buttons change what is in it and it stays up.
         .sheet(isPresented: Binding(get: { isCovered }, set: { if !$0, isCovered { app.panel = nil } })) { PanelSheet(document: document) }

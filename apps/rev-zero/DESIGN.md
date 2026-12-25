@@ -117,7 +117,7 @@ Rev0 has no warm palette, so its warmth comes from other places: plain words, pa
 ### Motion
 
 - Motion answers a touch and shows where something came from or went. Use `Theme.quick`.
-- Nothing moves on its own except signs of real work: the voice bars, the progress line, the model changing.
+- Nothing moves on its own except signs of real work, such as the voice bars, the progress line and the model changing, and the models in the project list, which turn slowly so that every side can be seen. They stand still with Reduce Motion and in Low Power Mode.
 - A value under a finger follows it with no animation at all.
 - With Reduce Motion, things fade instead of travelling.
 - A light tap in the hand marks listening and finishing, not every button.
@@ -152,6 +152,13 @@ In Rev0:
 - On a phone a panel covers the lower half and the model stays usable above it. On an iPad it stands beside the model.
 - What changes in a panel changes in the model at the same moment, and in the room.
 - Touching a part in the model and touching it in the list select the same thing.
+
+### Projects
+
+- One list, by name, each with its model turning beside it: pinned ones first, then the latest, with "View all" for the rest.
+- On an iPad it stands beside the open project and can be put away. The account is at its lower left and a new project at its lower right.
+- On an iPhone it is the first screen, with the account and the bar for a new project along the bottom.
+- The open project is marked with a grey field. Changing to another is one tap, with nothing in between.
 
 ### Conversation
 

@@ -170,7 +170,7 @@ final class AgentSession {
     private func turn(_ request: Request, with pick: ModelPick) async throws {
         let pack = app.content.pack
         var messages = history()
-        let words: JSONValue = ["type": "text", "text": .string(app.screenDescription(for: pick.model) + "\n\n" + request.words)]
+        let words: JSONValue = ["type": "text", "text": .string(app.screenDescription(for: pick) + "\n\n" + request.words)]
         messages.append(["role": "user", "content": .array([words] + request.pictures.map(\.block))])
         var work = TurnWork(base: app.document?.revision ?? 0)
         var state = turnInitial()
@@ -237,7 +237,7 @@ final class AgentSession {
             "max_tokens": .number(Double(pack.maximumTokens)),
             "stream": true,
             "thinking": ["type": "adaptive", "display": "omitted"],
-            "output_config": ["effort": .string(pick.effort)],
+            "output_config": ["effort": .string(pick.effort.rawValue)],
             "system": [["type": "text", "text": .string(Self.instructions(pack)), "cache_control": ["type": "ephemeral"]]],
             "tools": AgentTool.definitions,
             "messages": .array(Self.marked(messages)),

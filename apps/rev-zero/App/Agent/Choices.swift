@@ -5,18 +5,49 @@ import RevZeroCore
 /// A model that can answer, as Tau's own list describes it.
 nonisolated struct AssistantModel: Codable, Hashable, Identifiable, Sendable {
     struct Maker: Codable, Hashable, Sendable { var name: String }
+    struct Support: Codable, Hashable, Sendable {
+        struct Reasoning: Codable, Hashable, Sendable { var levels: [String]? }
+        var reasoning: Reasoning?
+    }
 
     var id: String
     var name: String
     var description: String?
     var recommended: Bool?
     var provider: Maker
+    var support: Support?
+
+    /// How hard it can be asked to think, least first. Only what this app has a name for.
+    var levels: [Effort] { (support?.reasoning?.levels ?? []).compactMap(Effort.init(rawValue:)).sorted() }
+
+    /// One short line, as in a list of a few. A family that is new here has Tau's own words.
+    var line: String? {
+        for (family, line) in Self.lines where name.localizedCaseInsensitiveContains(family) { return line }
+        return description
+    }
+    private static let lines = [
+        ("Opus", "For complex work and everyday tasks"), ("Fable", "For your toughest challenges"),
+        ("Sonnet", "Most efficient for simpler tasks"), ("Haiku", "Fastest for quick changes"),
+        ("Astra", "For whole assemblies and the hardest work"), ("Sol", "For complex work at a lower cost"),
+        ("Terra", "Fast, and good at reading drawings"), ("Luna", "Fastest for quick changes"),
+    ]
+}
+
+/// How hard a model thinks before it answers, as the services name it.
+nonisolated enum Effort: String, CaseIterable, Comparable, Identifiable, Sendable {
+    case low, medium, high, xhigh, max
+
+    var id: String { rawValue }
+    var title: String { self == .xhigh ? "Extra" : rawValue.capitalized }
+    static func < (one: Effort, other: Effort) -> Bool {
+        (allCases.firstIndex(of: one) ?? 0) < (allCases.firstIndex(of: other) ?? 0)
+    }
 }
 
 /// The model for one request.
 struct ModelPick {
     var model: String
-    var effort: String
+    var effort: Effort
     /// Why it is not the model that was wanted.
     var reason: String?
 }
@@ -35,6 +66,10 @@ final class ModelCatalog {
     private(set) var last: String?
     /// Models that failed, and when Auto may try them again.
     @ObservationIgnored private var resting: [String: Date] = [:]
+    /// `nil` follows the content pack.
+    private var chosenEffort = UserDefaults.standard.string(forKey: "effort").flatMap(Effort.init(rawValue:)) {
+        didSet { UserDefaults.standard.set(chosenEffort?.rawValue, forKey: "effort") }
+    }
     @ObservationIgnored private var checkedAt: Date?
 
     private static let key = TauService.current.key("assistant-model")
@@ -67,12 +102,15 @@ final class ModelCatalog {
         chosen.flatMap { absence(of: $0, pack) == nil ? $0 : nil }
     }
 
+    /// The choice, or what Auto takes for ordinary work.
+    func inUse(_ pack: ContentPack) -> String { pick(for: .standard, pack).model }
+
     /// Pass `nil` for Auto.
     func choose(_ id: String?) { chosen = id }
 
     /// The model for a request. The person's choice comes first, then `wanted`, then the routes of the pack.
     func pick(for demand: Demand, _ pack: ContentPack, preferring wanted: String? = nil) -> ModelPick {
-        if let choice = choice(pack) { return ModelPick(model: choice, effort: pack.effort) }
+        if let choice = choice(pack) { return ModelPick(model: choice, effort: effort(in: pack, for: choice)) }
         return substitute(for: demand, pack, preferring: wanted)
     }
 
@@ -81,15 +119,15 @@ final class ModelCatalog {
         var reason: String?
         if let wanted {
             reason = trouble(with: wanted, pack)
-            if reason == nil { return ModelPick(model: wanted, effort: pack.effort) }
+            if reason == nil { return ModelPick(model: wanted, effort: effort(in: pack, for: wanted)) }
         }
         let routes = (pack.routes ?? []).compactMap { route in Demand(route.suits).map { (route, $0) } }
         let offers = routes.map { ModelOffer(suits: $1, canAnswer: trouble(with: $0.model, pack) == nil) }
         guard let place = pickModel(offers: offers, demand: demand) else {
-            return ModelPick(model: pack.currentModel, effort: pack.effort, reason: reason)
+            return ModelPick(model: pack.currentModel, effort: effort(in: pack, for: pack.currentModel), reason: reason)
         }
         let route = routes[Int(place)].0
-        return ModelPick(model: route.model, effort: route.effort ?? pack.effort, reason: reason)
+        return ModelPick(model: route.model, effort: effort(in: pack, for: route.model, route: route.effort), reason: reason)
     }
 
     /// Why a model cannot answer now, or `nil` when nothing speaks against it.
@@ -110,6 +148,23 @@ final class ModelCatalog {
         if !models.isEmpty, !models.contains(where: { $0.id == id }) { return "Tau does not offer it now." }
         return pack.pause(of: id)?.reason
     }
+
+    func levels(of id: String) -> [Effort] { models.first { $0.id == id }?.levels ?? [] }
+
+    /// What the content pack asks for.
+    func usualEffort(_ pack: ContentPack) -> Effort { Effort(rawValue: pack.effort) ?? .medium }
+
+    /// How hard this model is asked to think: the person's choice, then the route's, then the pack's. A model that does
+    /// not accept it gets the most below it.
+    func effort(in pack: ContentPack, for id: String, route: String? = nil) -> Effort {
+        let wanted = chosenEffort ?? route.flatMap(Effort.init(rawValue:)) ?? usualEffort(pack)
+        let levels = levels(of: id)
+        // Before the first list arrives, every model takes the usual one.
+        guard !levels.isEmpty else { return min(wanted, usualEffort(pack)) }
+        return levels.last { $0 <= wanted } ?? levels.first ?? wanted
+    }
+
+    func choose(_ effort: Effort, usual: ContentPack) { chosenEffort = effort == usualEffort(usual) ? nil : effort }
 
     func name(of id: String) -> String {
         if let model = models.first(where: { $0.id == id }) { return model.name }

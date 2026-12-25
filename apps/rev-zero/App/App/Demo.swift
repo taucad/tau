@@ -24,7 +24,7 @@ enum Demo {
     private static var prepared: Composer?
 
     static func composer() async -> Composer? {
-        guard let view, ["composer", "photos", "models", "kernels"].contains(view) else { return nil }
+        guard let view, ["composer", "photos", "models", "effort", "kernels", "context"].contains(view) else { return nil }
         while prepared == nil {
             do { try await Task.sleep(for: .milliseconds(200)) } catch { return nil }
         }
@@ -83,11 +83,11 @@ enum Demo {
             await app.document?.settled()
             switch view {
             case "projects": await app.close()
-            case "models", "kernels":
+            case "models", "effort", "kernels", "context":
                 await app.close()
                 await app.models.refresh()
                 try await Task.sleep(for: .seconds(1))
-                prepared = Composer(chooser: view == "models" ? .model : .kernel)
+                prepared = Composer(chooser: view == "kernels" ? .kernel : view == "context" ? .context : .model)
                 try await Task.sleep(for: .seconds(1))
             case "composer":
                 let picture = app.document?.scene.flatMap { app.renderer?.closeUp(of: $0, from: .front, part: nil, size: 512)?.data }

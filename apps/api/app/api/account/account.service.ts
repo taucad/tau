@@ -1,12 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import { and, desc, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
 import { isNativeClientId, nativeClientIds, nativeClientNames } from '@taucad/api-auth';
-import type { NativeClientId } from '@taucad/api-auth';
+import type { AuthSessionId, NativeClientId } from '@taucad/api-auth';
 import { DatabaseService } from '@taucad/api-database';
 import { oauthAccessToken, oauthRefreshToken } from '@taucad/api-database/schema';
 import { Span } from '@taucad/api-observability';
 import type { UserId } from '@taucad/types/user-id';
-import type { AuthSessionId } from '@taucad/api-auth';
 
 /** Days after the first sign-in at which a desktop sign-in ends however often it refreshes (ruling D3=B, P1). */
 const desktopSignInDays = 90;

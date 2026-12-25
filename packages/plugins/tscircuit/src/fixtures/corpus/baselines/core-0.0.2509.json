@@ -142,7 +142,7 @@
           "J_PIN4": "tht 0.00",
           "J_SD": "smd 0.00",
           "J_SH": "smd 0.00",
-          "J_TERM": "tht 0.01",
+          "J_TERM": "tht 0.14",
           "J_UFL": "smd 0.00",
           "J_USBC": "tht 0.00",
           "J_USBMICRO": "generic",

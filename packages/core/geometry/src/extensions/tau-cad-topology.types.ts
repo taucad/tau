@@ -10,7 +10,7 @@ import type { JSONObject } from '@taucad/runtime/types';
 
 /** A producer-defined face range. Replicad v1 counts triangle index accessor entries; verify its span-unit marker before interpreting. @public */
 export type TauCadTopologyFaceGroup = { readonly start: number; readonly count: number; readonly faceId: number };
-/** A producer-defined edge range. Replicad v1 counts flat XYZ scalars in a non-indexed LINES primitive; verify its span-unit marker before interpreting. @public */
+/** A producer-defined edge range. `xyz-scalars-v1` counts flat XYZ scalars in a non-indexed LINES primitive, three to a vertex; verify the span-unit marker before interpreting. Replicad kernels before 1.10.0 wrote vertices under that marker. @public */
 export type TauCadTopologyEdgeGroup = { readonly start: number; readonly count: number; readonly edgeId: number };
 
 /** One glTF primitive referenced by a topology component. @public */

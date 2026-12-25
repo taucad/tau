@@ -37,10 +37,10 @@ describe('saved catalog preview producer', () => {
     expect(fetcher).toHaveBeenLastCalledWith(
       `https://api.test/v1/projects/${project}/preview`,
       expect.objectContaining({
-        headers: { 'Content-Type': 'application/json', 'If-None-Match': '*' },
+        headers: { 'Content-Type': 'image/webp', 'If-None-Match': '*' },
         method: 'PUT',
         credentials: 'include',
-        body: JSON.stringify({ image: 'AQID' }),
+        body: new Uint8Array([1, 2, 3]),
       }),
     );
   });
@@ -74,7 +74,7 @@ describe('saved catalog preview producer', () => {
     });
     expect(fetcher.mock.calls[0]?.[1]).toMatchObject({
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'image/webp' },
     });
     expect(fetcher.mock.calls[0]?.[1]?.headers).not.toHaveProperty('If-None-Match');
     unmount();

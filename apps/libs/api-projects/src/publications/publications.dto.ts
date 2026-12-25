@@ -1,6 +1,5 @@
 import { createZodDto } from 'nestjs-zod';
 import { z } from 'zod';
-import { projectPreviewMaximumBytes } from '@taucad/api-git-core/project-preview-key';
 import { inviteEmailSkipReasons } from '@taucad/types/constants';
 import { projectIdSchema } from '@taucad/project-core/project-id';
 import {
@@ -48,12 +47,15 @@ export const publishRequestSchema = z
      * client last looked keeps its own setting.
      */
     defaultVisibility: publicationVisibilitySchema.optional(),
-    /** The project's generated `thumbnail.webp`, base64: the picture the link's preview card shows. */
+    /**
+     * The project's generated `thumbnail.webp`, the picture the link's preview card shows: the raw bytes of a multipart
+     * publish's `thumbnail` part. JSON has no bytes, so whatever a JSON publish puts here is left out, not refused.
+     */
     thumbnail: z
-      .string()
-      .min(1)
-      .max(Math.ceil(projectPreviewMaximumBytes / 3) * 4)
-      .regex(/^[A-Za-z0-9+/]+={0,2}$/u)
+      .preprocess(
+        (value) => (value instanceof Uint8Array ? value : undefined),
+        z.instanceof(Uint8Array<ArrayBuffer>).optional(),
+      )
       .optional(),
   })
   .meta({ id: 'PublishRequest' });

@@ -1,4 +1,3 @@
-import { uint8ArrayToBase64 } from 'uint8array-extras';
 import { useCallback, useEffect, useRef } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { recordApiRequestId } from '@taucad/ui-core/lib/api-request-id';
@@ -48,8 +47,8 @@ export const publishCloudProjectPreview = async (input: {
     method: 'PUT',
     credentials: 'include',
     signal,
-    headers: { 'Content-Type': 'application/json', ...(input.createOnly ? { 'If-None-Match': '*' } : {}) },
-    body: JSON.stringify({ image: uint8ArrayToBase64(bytes) }),
+    headers: { 'Content-Type': 'image/webp', ...(input.createOnly ? { 'If-None-Match': '*' } : {}) },
+    body: bytes,
   });
   if (input.createOnly && response.status === 412) {
     return;

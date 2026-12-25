@@ -573,7 +573,14 @@ export const mcpCommand = defineCommand({
         await machines?.close().catch((error: unknown) => {
           process.stderr.write(`tau mcp: the printer store did not close: ${String(error)}\n`);
         });
-        await clients.closeAll();
+        /* Settled, so a kernel that fails to close does not keep the store below open. */
+        const kernelsClosed = Promise.allSettled([clients.closeAll()]);
+        /* A client reports what it was running as it starts to close, before it waits for its thread. So the last
+         * telemetry goes out beside that wait: one after the other, a stuck model and a slow telemetry server
+         * together would use up the grace. */
+        await sleep(0);
+        const telemetrySent = telemetry?.shutdown();
+        await kernelsClosed;
         try {
           const store = await computeStore;
           await store?.close();
@@ -584,7 +591,7 @@ export const mcpCommand = defineCommand({
           const opened = await preparation;
           await opened.dispose();
         }
-        await telemetry?.shutdown();
+        await telemetrySent;
       };
       await Promise.race([close().catch(() => undefined), sleep(shutdownGrace)]);
       /* Not `process.exit`: a kernel's WebAssembly tier-up still compiling on V8's threads would hold it for seconds,

@@ -9,11 +9,13 @@ import type { Material, Node } from '@gltf-transform/core';
 import { createNodeIo, linearToSrgb } from '@taucad/geometry-core';
 import { resolveRuntimePluginDefinition } from '@taucad/runtime/plugin';
 import { createMockKernelRuntime } from '@taucad/runtime-testing';
+import { getManifoldModule } from '@tscircuit/manifold-2d';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 import { boardMeshOfNode } from '#engine/alignment.js';
 import {
   hasGlyphs,
+  inkThickness,
   minCapHeight,
   partNumberPrefixes,
   resistorCode,
@@ -26,7 +28,10 @@ type Element = { readonly type: string } & Record<string, unknown>;
 type Part = { readonly element: string; readonly name: string } & Record<string, unknown>;
 type Vec2 = readonly [number, number];
 
-const renderCircuit = async (parts: readonly Part[]): Promise<Element[]> => {
+const renderCircuit = async (
+  parts: readonly Part[],
+  prints: ReadonlyArray<{ readonly element: string } & Record<string, unknown>> = [],
+): Promise<Element[]> => {
   const [{ RootCircuit }, { React }] = await Promise.all([import('#engine/core.js'), import('#engine/react.js')]);
   const circuit = new RootCircuit();
   circuit.add(
@@ -40,6 +45,9 @@ const renderCircuit = async (parts: readonly Part[]): Promise<Element[]> => {
           pcbY: -12 + Math.floor(index / 5) * 12,
           ...props,
         }),
+      ),
+      ...prints.map(({ element, ...props }, index) =>
+        React.createElement(element, { key: `print-${index}`, ...props }),
       ),
     ),
   );
@@ -96,10 +104,10 @@ const definitionOf = async () => resolveRuntimePluginDefinition('kernel', tscirc
 let circuitJson: Element[];
 let definition: Awaited<ReturnType<typeof definitionOf>>;
 
-const renderBoard = async (options: { markings?: boolean }) => {
+const renderBoard = async (options: { markings?: boolean }, circuit = circuitJson) => {
   const runtime = createMockKernelRuntime();
   const context = await definition.initialize({ parts: 'local' }, runtime);
-  const handle = { circuitJson, sheets: new Map() };
+  const handle = { circuitJson: circuit, sheets: new Map() };
   const rendered = await definition.render!({ view: 'board', handle, options }, runtime, context);
   const io = await createNodeIo();
   return io.readBinary(rendered.content as Uint8Array<ArrayBuffer>);
@@ -237,6 +245,127 @@ describe('part markings', () => {
         expect(insideDistance(face, [x, y]), part).toBeGreaterThanOrEqual(0.1);
       }
     }
+  }, 120_000);
+
+  it('draws each marking as one slab of ink, with no surface or wall inside it to fight for depth', async () => {
+    const document = await renderBoard({});
+    const m = await getManifoldModule();
+    const markings = document
+      .getRoot()
+      .listNodes()
+      .filter((node) => node.getName().endsWith(' marking'));
+    expect(markings.length).toBeGreaterThan(0);
+    for (const node of markings) {
+      const { part } = markingOf(node);
+      const points = boardPoints(node);
+      const [ink] = node.getMesh()!.listPrimitives();
+      const indices = [...ink!.getIndices()!.getArray()!];
+      const up = part === 'U3' || part === 'U7' || part === 'R3' ? -1 : 1;
+      const surface = Math.max(...points.map((point) => point[2] * up));
+      const isSurface = (index: number) => points[index]![2] * up > surface - inkThickness / 2;
+      // Corners at one place are one corner, to a tenth of a micron.
+      const place = (index: number) => points[index]!.map((value) => Math.round(value * 1e4)).join(',');
+      const edges = new Map<string, number>();
+      const faces: Array<Array<[number, number]>> = [];
+      for (let start = 0; start < indices.length; start += 3) {
+        const corners = indices.slice(start, start + 3);
+        if (corners.every((index) => isSurface(index))) {
+          const face = corners.map((index): [number, number] => [points[index]![0], points[index]![1]]);
+          faces.push(up > 0 ? face : face.toReversed());
+        }
+        for (const [step, a] of corners.entries()) {
+          const b = corners[(step + 1) % 3]!;
+          if (isSurface(a) && isSurface(b)) {
+            const key = [place(a), place(b)].toSorted().join(' ');
+            edges.set(key, (edges.get(key) ?? 0) + 1);
+          }
+        }
+      }
+      // The surface covers nothing twice: its triangles' areas add up to the area they cover.
+      const areaOf = ([a, b, c]: Array<[number, number]>) =>
+        ((b![0] - a![0]) * (c![1] - a![1]) - (b![1] - a![1]) * (c![0] - a![0])) / 2;
+      const covered = new m.CrossSection(faces, 'Positive');
+      const area = faces.reduce((sum, face) => sum + areaOf(face), 0);
+      expect(area / covered.area(), part).toBeCloseTo(1, 3);
+      covered.delete();
+      // Each edge in the surface joins two triangles, so a wall stands only where the surface ends.
+      expect(
+        [...edges.values()].filter((count) => count !== 2),
+        part,
+      ).toEqual([]);
+    }
+  }, 120_000);
+
+  it('lays no flat face of a board over another at the same height, whatever is printed on it or its parts', async () => {
+    const bottom = { layer: 'bottom' };
+    const circuit = await renderCircuit(
+      [
+        { element: 'chip', name: 'U1', footprint: 'soic8', manufacturerPartNumber: 'NE555DR', ...bottom },
+        { element: 'chip', name: 'U2', footprint: 'tssop16', manufacturerPartNumber: 'SN74LVC8G' },
+        { element: 'chip', name: 'U3', footprint: 'sot23_5', manufacturerPartNumber: 'AP2112K-3.3TRG1' },
+        { element: 'diode', name: 'D1', footprint: 'sod123', manufacturerPartNumber: 'B5819W' },
+        { element: 'resistor', name: 'R1', footprint: '1206', resistance: '4.7' },
+        { element: 'resistor', name: 'R2', footprint: 'axial_p7.62mm', resistance: '10k' },
+        { element: 'led', name: 'LED1', footprint: '0805', color: 'green' },
+        { element: 'capacitor', name: 'C1', footprint: '0805', capacitance: '1uF' },
+      ],
+      [
+        { element: 'silkscreentext', text: 'TAU 8693 @SG', fontSize: '2mm', pcbY: 16 },
+        { element: 'silkscreentext', text: 'TAU 8693 @SG', fontSize: '2mm', pcbY: 16, ...bottom },
+        { element: 'silkscreencircle', radius: '2mm', strokeWidth: '0.2mm', pcbX: -15, pcbY: 9 },
+        { element: 'silkscreenrect', width: '4mm', height: '3mm', pcbX: 15, pcbY: 9 },
+        {
+          element: 'silkscreenpath',
+          strokeWidth: '0.3mm',
+          route: [
+            { x: 5, y: 8 },
+            { x: 9, y: 10 },
+            { x: 7, y: 11 },
+            { x: 7, y: 7 },
+          ],
+        },
+      ],
+    );
+    const document = await renderBoard({}, circuit);
+    const m = await getManifoldModule();
+    // Level faces by height (to half a micron) and side, whichever node or material they belong to.
+    const levels = new Map<string, { area: number; names: Set<string>; faces: Array<Array<[number, number]>> }>();
+    for (const node of document.getRoot().listNodes()) {
+      if (!node.getMesh()) {
+        continue;
+      }
+      const { positions, triangles } = boardMeshOfNode(node, 1000);
+      for (let start = 0; start < triangles.length; start += 3) {
+        const [a, b, c] = [0, 1, 2].map((corner) => {
+          const at = triangles[start + corner]! * 3;
+          return [positions[at]!, positions[at + 1]!, positions[at + 2]!] as const;
+        });
+        const twice = (b![0] - a![0]) * (c![1] - a![1]) - (b![1] - a![1]) * (c![0] - a![0]);
+        if (Math.abs(twice) < 1e-7 || Math.max(a![2], b![2], c![2]) - Math.min(a![2], b![2], c![2]) > 1e-4) {
+          continue;
+        }
+        const key = `${twice > 0 ? 'up' : 'down'} at ${(Math.round(a![2] * 2000) / 2000).toFixed(4)}`;
+        const level = levels.get(key) ?? { area: 0, names: new Set<string>(), faces: [] };
+        level.area += Math.abs(twice) / 2;
+        level.names.add(node.getName());
+        const face = [a!, b!, c!].map(([x, y]): [number, number] => [x, y]);
+        level.faces.push(twice > 0 ? face : face.toReversed());
+        levels.set(key, level);
+      }
+    }
+    const names = new Set([...levels.values()].flatMap((level) => [...level.names]));
+    for (const printed of ['U1 marking', 'U2 marking', 'U3 marking', 'D1 marking', 'R1 marking', 'pcb']) {
+      expect([...names]).toContain(printed);
+    }
+    const doubled: string[] = [];
+    for (const [key, { area, names, faces }] of levels) {
+      const covered = new m.CrossSection(faces, 'Positive');
+      if (area - covered.area() > 1e-3) {
+        doubled.push(`${(area - covered.area()).toFixed(4)} mm² ${key}: ${[...names].join(', ')}`);
+      }
+      covered.delete();
+    }
+    expect(doubled).toEqual([]);
   }, 120_000);
 
   it('shrinks small packages to fit, inside the top face less its margin, at the least cap height or more', async () => {

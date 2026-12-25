@@ -430,3 +430,53 @@ describe.each(['webgl', 'webgpu'] as const)('surface batching actual %s', (backe
     }
   });
 });
+
+it('should draw every batch of one material with one shader program', async () => {
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const renderer = await createRenderer('viewport', 'webgpu', canvas);
+  if (renderer instanceof WebGLRenderer) {
+    throw new TypeError('Expected the node renderer');
+  }
+  const device = nativeDevice(renderer);
+  const shaders = vi.spyOn(device, 'createShaderModule');
+  const scene = new Scene();
+  scene.add(new AmbientLight(0xff_ff_ff, 1));
+  const camera = new OrthographicCamera(-4, 4, 4, -4, 0.1, 100);
+  camera.position.set(0, 0, 20);
+  const material = new MeshStandardMaterial({ color: 0xcc_cc_cc });
+  qualifyGltfSurfaceMaterial(material);
+  applyGltfSurfaceDepthBias(material, 'webgpu');
+  sealGltfSurfaceMaterial(material);
+  const sources = [0.5, 0.75, 1].flatMap((width, row) => {
+    const geometry = new BoxGeometry(width, 0.5, 0.5);
+    return [-1, 1].map((x) => {
+      const mesh = new Mesh(geometry, material);
+      mesh.position.set(x, row - 1, 0);
+      return mesh;
+    });
+  });
+  const root = new Group();
+  root.add(...sources);
+  scene.add(root);
+  const batches = createGltfSurfaceBatches(root, sources);
+  const target = new RenderTarget(size, size);
+  try {
+    batches.sync();
+    expect(batches.group.children).toHaveLength(3);
+    renderer.setRenderTarget(target);
+    renderer.render(scene, camera);
+    const instanced = shaders.mock.calls.filter(([{ code }]) => code.includes('@vertex'));
+    expect(instanced).toHaveLength(1);
+  } finally {
+    shaders.mockRestore();
+    batches.dispose();
+    target.dispose();
+    for (const { geometry } of sources) {
+      geometry.dispose();
+    }
+    material.dispose();
+    renderer.dispose();
+  }
+});

@@ -21,7 +21,7 @@ import { noteWorkerCodeLoadFailure, resetWorkerRealmRecovery } from '#lib/worker
 import {
   cadMachine,
   disposeCadRuntime,
-  isUniformFieldSample,
+  isKernelFreeSample,
   selectCadBuildStep,
   selectCadEvaluateOptions,
   selectCadFailureIssues,
@@ -723,6 +723,8 @@ describe('cadMachine watched document', () => {
 
   it('should await the privately connecting client and fence binding and restore intents', async () => {
     const runtime = await import('@taucad/runtime/client');
+    // The connection loads these before it connects. Loaded here, a slow first load is not part of the wait below.
+    await Promise.all([import('@taucad/runtime/filesystem'), import('#telemetry/runtime-telemetry.js')]);
     const client = createMockRuntimeClient();
     const ready = Promise.withResolvers<void>();
     const closed = Promise.withResolvers<void>();
@@ -1175,6 +1177,23 @@ describe('cadMachine uniform preview of a field (parameter-record policy rule 6)
     f.actor.stop();
   });
 
+  it('should keep a field’s preview over a failed build and a change of entry, until a rendering ends it', async () => {
+    const f = await onField();
+    f.actor.send({ type: 'scrubParameters', parameters: { radius: 12 } });
+    const preview = selectCadFieldPreview(f.actor.getSnapshot());
+    expect(preview).toBeDefined();
+    f.runtime.emitEvaluated({
+      success: false,
+      id: runtimeEvaluationIdSchema.parse('broken'),
+      transient: false,
+      issues: [],
+    });
+    expect(selectCadFieldPreview(f.actor.getSnapshot())).toBe(preview);
+    f.actor.send({ type: 'setEntryPath', entryPath: 'other.ts' });
+    expect(selectCadFieldPreview(f.actor.getSnapshot())).toBe(preview);
+    f.actor.stop();
+  });
+
   it('should keep the GPU’s issues for the field on screen until another kind of rendering', async () => {
     const f = await onField();
     const issue = { message: 'too slow', code: 'RESOURCE_LIMIT', severity: 'warning' } as const;
@@ -1205,7 +1224,7 @@ describe('cadMachine uniform preview of a field (parameter-record policy rule 6)
     });
     expect(f.actor.getSnapshot().context.gpuIssues).toEqual([]);
     // A table never takes the field's uniform lane.
-    expect(isUniformFieldSample(f.actor.getSnapshot().context.rendering, { radius: 12 })).toBe(false);
+    expect(isKernelFreeSample(f.actor.getSnapshot(), { parameters: { radius: 12 } })).toBe(false);
     f.actor.stop();
   });
 

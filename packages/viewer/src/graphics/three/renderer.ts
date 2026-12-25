@@ -5,6 +5,7 @@ import { reversedDepthTransparentSort } from '#graphics/three/reversed-depth-tra
 import { installLogarithmicGeometryDepth } from '#graphics/three/logarithmic-depth.js';
 import { syncGltfSurfaceDepthBias } from '#graphics/three/materials/gltf-surface-depth-bias.js';
 import { installWebGpuDepthSampling } from '#graphics/three/webgpu-depth-sampling.js';
+import { installInstanceAttributes } from '#graphics/three/instance-attribute-state.js';
 import { installWebGlClearState } from '#graphics/three/webgl-clear-state.js';
 import { installWebGpuStencilState } from '#graphics/three/webgpu-stencil-state.js';
 import { WebGpuInitializationError } from '#graphics/three/webgpu-initialization-error.js';
@@ -115,6 +116,7 @@ async function initWebGpuIfNeeded(renderer: WebGpuRenderer): Promise<void> {
   installWebGpuDepthSampling(renderer);
   installWebGpuStencilState(renderer);
   installWebGlClearState(renderer);
+  installInstanceAttributes(renderer);
 }
 
 /**

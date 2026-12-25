@@ -99,7 +99,7 @@ function DesktopSecuritySettings({ className }: SecuritySettingsProps): React.JS
         <WebHandOffRow
           settingId='linked-accounts'
           title='Sign-in methods'
-          description='Link or unlink GitHub and Google on Tau’s website.'
+          description='Link or unlink GitHub, Google and other accounts on Tau’s website.'
           href={webSettingsUrl('security', 'linked-accounts')}
         />
         <WebHandOffRow
@@ -110,8 +110,8 @@ function DesktopSecuritySettings({ className }: SecuritySettingsProps): React.JS
         />
         <WebHandOffRow
           settingId='desktop-sign-ins'
-          title='Tau Desktop'
-          description='See and sign out the computers signed in to Tau Desktop on Tau’s website.'
+          title='Signed-in apps'
+          description='See and sign out the computers, phones and tablets signed in to a Tau app on Tau’s website.'
           href={webSettingsUrl('security', 'desktop-sign-ins')}
         />
         <WebHandOffRow

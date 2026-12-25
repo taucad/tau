@@ -161,6 +161,15 @@ describe('DesktopConsent', () => {
     expect(mocks.authFetch).not.toHaveBeenCalled();
   });
 
+  it('should name Rev0 when Rev0 asks', async () => {
+    render(<DesktopConsent authorization={authorizationOf(signedQuery({ client_id: 'rev0' }))} />);
+
+    expect(await screen.findByRole('heading', { name: 'Sign in to Rev0?' })).toBeInTheDocument();
+    expect(screen.getByText('App: Rev0')).toBeInTheDocument();
+    expect(screen.getByText(/started signing in from Rev0 on this device/u)).toBeInTheDocument();
+    expect(screen.queryByText(/Tau Desktop/u)).not.toBeInTheDocument();
+  });
+
   it('should keep Continue disabled for half a second, then answer the provider and follow its redirect', async () => {
     mocks.authFetch.mockResolvedValue({
       data: { url: 'http://127.0.0.1:49152/cb/A?code=c&state=state-1' },

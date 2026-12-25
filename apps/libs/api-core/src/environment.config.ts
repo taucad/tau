@@ -296,6 +296,18 @@ export const environmentSchemaBase = z.object({
   GITHUB_REPOSITORY_CONNECTION_KEY_VERSION: z.coerce.number().int().positive().default(1),
   GOOGLE_CLIENT_ID: z.string().optional(),
   GOOGLE_CLIENT_SECRET: z.string().optional(),
+  // Sign in with Apple (all or none; an empty value counts as unset): the Services ID, the team and key ids, and the
+  // key's `.p8` PEM text. A one-line value may spell its line breaks `\n`.
+  APPLE_CLIENT_ID: unsetWhenEmpty(z.string().optional()),
+  APPLE_TEAM_ID: unsetWhenEmpty(z.string().optional()),
+  APPLE_KEY_ID: unsetWhenEmpty(z.string().optional()),
+  APPLE_PRIVATE_KEY: unsetWhenEmpty(
+    z
+      .string()
+      .transform((value) => value.replaceAll(String.raw`\n`, '\n'))
+      .refine((value) => value.includes('-----BEGIN PRIVATE KEY-----'), 'must be the PEM text of an Apple .p8 key')
+      .optional(),
+  ),
 
   // Email delivery
   RESEND_API_KEY: z.string().default(''),
@@ -651,6 +663,17 @@ export const environmentSchema = environmentSchemaBase.superRefine((data, contex
           path: [key],
         });
       }
+    }
+  }
+
+  const appleKeys = ['APPLE_CLIENT_ID', 'APPLE_TEAM_ID', 'APPLE_KEY_ID', 'APPLE_PRIVATE_KEY'] as const;
+  if (appleKeys.some((key) => data[key] !== undefined)) {
+    for (const key of appleKeys.filter((name) => data[name] === undefined)) {
+      context.addIssue({
+        code: 'custom',
+        message: `${key} is required when Sign in with Apple is configured`,
+        path: [key],
+      });
     }
   }
 

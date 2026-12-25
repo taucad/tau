@@ -30,25 +30,27 @@ nonisolated enum GatewayError: LocalizedError {
     }
 }
 
-/// Tau's model gateway: the Anthropic Messages wire, streamed, billed to the signed-in account.
+/// Tau's model gateway, streamed and billed to the signed-in account. `body` is composed for Anthropic's Messages wire;
+/// a model that speaks OpenAI's gets the same request through `OpenAIWire`.
 nonisolated enum Gateway {
     static func reply(
         to body: JSONValue, token: String, project: UUID?, onText: @MainActor @Sendable (String) -> Void
     ) async throws -> Reply {
-        var request = URLRequest(url: Configuration.api.appending(path: "v1/llm/anthropic/v1/messages"))
+        let isOpenAI = OpenAIWire.speaks(body["model"]?.string ?? "")
+        var request = URLRequest(url: Configuration.api.appending(path: isOpenAI ? "v1/llm/openai/v1/responses" : "v1/llm/anthropic/v1/messages"))
         request.httpMethod = "POST"
         request.timeoutInterval = 300
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
-        request.setValue("2023-06-01", forHTTPHeaderField: "anthropic-version")
+        if !isOpenAI { request.setValue("2023-06-01", forHTTPHeaderField: "anthropic-version") }
         request.setValue(UUID().uuidString, forHTTPHeaderField: "x-tau-attempt-id")
         request.setValue("openscad", forHTTPHeaderField: "x-tau-kernel")
         if let project { request.setValue("rz_\(project.uuidString.lowercased())", forHTTPHeaderField: "x-tau-project-id") }
         // Sorted, so that what was sent before is sent the same way again and the provider's cache holds.
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
-        request.httpBody = try encoder.encode(body)
+        request.httpBody = try encoder.encode(isOpenAI ? OpenAIWire.request(body) : body)
 
         let (bytes, response) = try await URLSession.shared.bytes(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
@@ -59,7 +61,7 @@ nonisolated enum Gateway {
             throw GatewayError.status(status, answer?["error"]?["message"]?.string ?? answer?["message"]?.string)
         }
 
-        var assembler = ReplyAssembler()
+        var assembler: any Assembler = isOpenAI ? ResponsesAssembler() : ReplyAssembler()
         for try await line in bytes.lines where line.hasPrefix("data:") {
             let event = try JSONDecoder().decode(JSONValue.self, from: Data(line.dropFirst(5).utf8))
             if let text = try assembler.take(event) { await onText(text) }
@@ -69,8 +71,15 @@ nonisolated enum Gateway {
     }
 }
 
-/// Puts a streamed reply back together. Pure, so the order of events is its only input.
-nonisolated struct ReplyAssembler {
+/// Puts a streamed reply back together, one event at a time.
+nonisolated protocol Assembler {
+    var reply: Reply { get }
+    var isFinished: Bool { get }
+    mutating func take(_ event: JSONValue) throws -> String?
+}
+
+/// The assembler for Anthropic's wire. Pure, so the order of events is its only input.
+nonisolated struct ReplyAssembler: Assembler {
     private(set) var reply = Reply()
     private(set) var isFinished = false
     private var block: [String: JSONValue] = [:]

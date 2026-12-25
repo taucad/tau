@@ -118,7 +118,7 @@ final class AgentSession {
         }
         #endif
         let body: JSONValue = [
-            "model": .string(pack.model),
+            "model": .string(pack.currentModel),
             "max_tokens": .number(Double(pack.maximumTokens)),
             "stream": true,
             "thinking": ["type": "adaptive", "display": "omitted"],

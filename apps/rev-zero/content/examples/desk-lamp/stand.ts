@@ -27,7 +27,7 @@ export default function main(p = defaultParams) {
     .hLineTo(103)
     .done()
     .sketchOnPlane('XZ')
-    .sweepSketch((plane, origin) => drawCircle(p.tube / 2).sketchOnPlane(plane, origin) as never);
+    .sweepSketch((plane, origin) => drawCircle(p.tube / 2).sketchOnPlane(plane, origin));
   const knuckle = makeCylinder(9, 20, [110, 10, height], [0, -1, 0]).fillet(2);
   return [
     { shape: base.fuse(arm), name: 'Foot and arm' },

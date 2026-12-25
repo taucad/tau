@@ -34,10 +34,11 @@ prefix=
 
 # Fails with 2 when the simulator gave up, and with 1 when the app did.
 take() {
-  local view="$1" look="$2" log="$out/$prefix$1-$2.log" patience="${3:-60}"
+  local view="$1" look="$2" log="$out/$prefix$1-$2.log" patience="${3:-240}"
   xcrun simctl ui "$device" appearance "$look" || return 2
   xcrun simctl launch --terminate-running-process --stdout="$PWD/$log" --stderr="$PWD/$log" "$device" "$bundle" --demo "$view" > /dev/null || return 2
-  # The app says when the view is ready; the wait after it is for the transition.
+  # The app says when the view is ready, which takes a stalled machine over half a minute. The wait after it is for
+  # the transition.
   for _ in $(seq "$patience"); do grep -q '^demo ' "$log" 2> /dev/null && break; sleep 0.5; done
   sleep 2
   xcrun simctl io "$device" screenshot "$out/$prefix$view-$look.png" > /dev/null || return 2
@@ -118,8 +119,10 @@ cp "$(xcrun simctl get_app_container "$device" "$bundle" data)"/Documents/build-
 cat "$out/build-light.log"
 grep -q '^check: 0 replies left, problem: none' "$out/build-light.log" || failed=1
 grep -q '^build: undo works, files kept' "$out/build-light.log" || failed=1
-# Last, because its camera question stays on top of whatever comes next.
 shoot room light || failed=1
+# Stopped first: a simulator that shuts down takes the graphics away while RealityKit draws, then kills the app for
+# not answering and writes that down as a crash.
+xcrun simctl terminate "$device" "$bundle" || true
 xcrun simctl shutdown "$device"
 start iPad Pro
 prefix=ipad-

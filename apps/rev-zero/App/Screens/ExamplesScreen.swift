@@ -24,7 +24,7 @@ struct ExamplesScreen: View {
             .navigationTitle("Examples")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
-            .safeAreaBar(edge: .bottom) { AgentBar() }
+            .safeAreaBar(edge: .bottom) { AgentBar(placeholder: "What do you want to make?") }
         }
     }
 

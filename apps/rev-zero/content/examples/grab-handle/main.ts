@@ -30,7 +30,7 @@ export default function main(p = defaultParams) {
     .vLineTo(thick - 1)
     .done()
     .sketchOnPlane('XZ');
-  const bar = path.sweepSketch((plane, origin) => drawCircle(p.bar / 2).sketchOnPlane(plane, origin) as never);
+  const bar = path.sweepSketch((plane, origin) => drawCircle(p.bar / 2).sketchOnPlane(plane, origin));
   let handle = bar;
   for (const x of [-half, half]) {
     handle = handle.fuse(makeCylinder(p.foot / 2, thick, [x, 0, 0], [0, 0, 1]));

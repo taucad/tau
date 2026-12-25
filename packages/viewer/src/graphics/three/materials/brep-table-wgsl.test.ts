@@ -57,7 +57,7 @@ ${brepTableOpacityEntry}
 ${brepTableReversedEntry}
 ${brepTableShownEntry}
 @vertex fn vs(@builtin(instance_index) draw: u32) -> @builtin(position) vec4f {
-  return vec4f(tau_brep_corner_entry(draw, vec3f(0.5)) * tau_brep_shown_entry(draw, 0u), 1.0);
+  return vec4f(tau_brep_corner_entry(draw, vec3f(0.5), 0.0) * tau_brep_shown_entry(draw, 0u), 1.0);
 }
 @fragment fn fs(@builtin(position) p: vec4f) -> @location(0) vec4f {
   let hit = tau_brep_hit_entry(0u, p.xyz, vec3f(0.0, 0.0, 1.0), 0.1, p.xyz, vec3f(0.0, 0.0, 1.0), vec2f(8.0, 0.0));

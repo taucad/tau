@@ -571,6 +571,20 @@ describe('createBrepTableEdges', () => {
       expect(bottom!.edge).not.toBe(top!.edge);
       cutBy([{ id: 'side', kind: 'plane', plane: 'yz', offset: (x0 + x1) / 2, isFlipped: false }]);
       expect(pickBehind(z0)).toBeUndefined();
+      // A plane across the edge, a pixel or five before the pointer: the kept part ends within reach of it, or does not.
+      const across = (pixels: number, isFlipped = false): SectionCut => ({
+        id: 'across',
+        kind: 'plane',
+        plane: 'xz',
+        offset: (y0 + y1) / 2 - (pixels * half) / 256,
+        isFlipped,
+      });
+      cutBy([across(1)]);
+      expect(pickBehind(z0)).toMatchObject({ edge: top!.edge, distance: expect.closeTo(Math.SQRT2, 3) as number });
+      cutBy([across(-1, true)]);
+      expect(pickBehind(z0)).toMatchObject({ edge: top!.edge, distance: expect.closeTo(Math.SQRT2, 3) as number });
+      cutBy([across(5)]);
+      expect(pickBehind(z0)).toBeUndefined();
       cutBy([]);
       expect(pickBehind(z0)).toEqual(top);
       edges.dispose();

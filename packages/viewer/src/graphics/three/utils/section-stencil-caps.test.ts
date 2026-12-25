@@ -1,14 +1,21 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from 'vitest';
+import { mock } from 'vitest-mock-extended';
 import * as THREE from 'three';
 import type { WebGLProgramParametersWithUniforms, WebGLRenderer } from 'three';
 import { resolveSectionPieces } from '#graphics/section-cuts.js';
 import type { SectionCut, SectionHalfSpace, SectionPiece } from '#graphics/section-cuts.js';
 import { getSectionCapDepthBias } from '#graphics/three/materials/section-cap-depth-state.js';
+import { setModelOwnMaterials } from '#graphics/three/materials/model-own-materials.js';
+import type {
+  ModelOwnMaterials,
+  SectionCountPass,
+  SectionOwnMaterials,
+} from '#graphics/three/materials/model-own-materials.js';
 import { sectionStencilBits } from '#graphics/three/materials/section-stencil.material.js';
 import { sectionCapOpenChainWidthScale } from '#graphics/three/overlay-colors.constants.js';
+import { boxCrossesSectionRegion } from '#graphics/three/utils/section-regions.js';
 import {
-  boxCrossesSectionRegion,
   createSectionStencilCaps,
   resolveSectionExitHalfSpaces,
   writeSectionPlanePolygon,
@@ -208,6 +215,61 @@ describe('createSectionStencilCaps', () => {
     ]);
     caps.dispose();
   });
+
+  it.each([
+    ['holds the eye', true],
+    ['does not', false],
+  ])(
+    'should count a traced solid twice, from the parity it has at the eye, where the solid %s',
+    (_case, isEyeInside) => {
+      const caps = createSectionStencilCaps('webgl');
+      const renderer = createRecordingRenderer();
+      const asked: THREE.Vector3[] = [];
+      const holds = (point: THREE.Vector3): boolean => {
+        asked.push(point.clone());
+        return isEyeInside;
+      };
+      const source = createSource('a', 'owner-a', new THREE.BoxGeometry(20, 20, 20));
+      const counted = new Map<SectionCountPass, THREE.Material>();
+      const count = (pass: SectionCountPass): THREE.Material => {
+        const material = counted.get(pass) ?? new THREE.MeshBasicMaterial({ name: pass });
+        counted.set(pass, material);
+        return material;
+      };
+      setModelOwnMaterials(
+        source.meshes[0]!,
+        mock<ModelOwnMaterials>({ section: mock<SectionOwnMaterials>({ count }) }),
+      );
+      const frame = { ...frameFor([{ ...source, traced: { holds } }]), outlineWidthPixels: 0 };
+      caps.render(renderer, frame);
+      const passes = renderer.frames[0]!.objects.toSorted((left, right) => left.renderOrder - right.renderOrder).map(
+        ({ material }) => (material as THREE.Material).name.replace('TauSectionStencil:', ''),
+      );
+      expect(asked[0]).toEqual(frame.camera.getWorldPosition(new THREE.Vector3()));
+      const at = (name: string): number => passes.indexOf(name);
+      expect(at('count-past')).toBeGreaterThan(-1);
+      expect(at('count-before')).toBeGreaterThan(-1);
+      expect(at('recount-past')).toBeGreaterThan(at('agree-lower'));
+      expect(at('second-odd')).toBeGreaterThan(Math.max(at('recount-past'), at('recount-before')));
+      expect(at('second-clear')).toBeGreaterThan(Math.max(at('second-odd'), at('second-even')));
+      expect(Math.min(at('third-past'), at('third-before'))).toBeGreaterThan(at('second-clear'));
+      expect(at('settle-tie')).toBeGreaterThan(Math.max(at('third-past'), at('third-before')));
+      const begun = passes.flatMap((name, place) => (name === 'eye-inside-again' ? [place] : []));
+      expect(begun).toHaveLength(isEyeInside ? 2 : 0);
+      if (isEyeInside) {
+        expect(begun[1]).toBeGreaterThan(at('second-clear'));
+        expect(begun[1]).toBeLessThan(Math.min(at('third-past'), at('third-before')));
+        expect(at('eye-inside')).toBeGreaterThan(-1);
+        expect(at('eye-inside')).toBeLessThan(Math.min(at('count-past'), at('count-before')));
+        expect(at('eye-inside-again')).toBeGreaterThan(at('agree-lower'));
+        expect(at('eye-inside-again')).toBeLessThan(Math.min(at('recount-past'), at('recount-before')));
+      } else {
+        expect(at('eye-inside')).toBe(-1);
+        expect(at('eye-inside-again')).toBe(-1);
+      }
+      caps.dispose();
+    },
+  );
 
   it('should share each pass draw between owners whose bounds do not meet, and order owners whose bounds do', () => {
     const caps = createSectionStencilCaps('webgl');

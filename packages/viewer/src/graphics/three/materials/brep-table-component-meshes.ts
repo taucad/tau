@@ -20,6 +20,11 @@ export type BrepTableComponentMeshes = Readonly<{
    */
   of: (instance: number) => readonly Mesh[];
   /**
+   * {@link BrepTableComponentMeshes.of}, for a pass that makes its materials when it first draws: with a mesh of no
+   * instance for a set that the table has and this instance does not. What it compiles for one instance does for all (I2).
+   */
+  withEachSet: (instance: number) => readonly Mesh[];
+  /**
    * Meshes with no instance, one of each set. A pass that draws them compiles what any component of any table needs, and
    * draws nothing.
    */
@@ -61,24 +66,48 @@ export const createBrepTableComponentMeshes = (presenter: BrepTablePresenter): B
   };
 
   const nothing: BrepInstanceRun = { first: 0, count: 0 };
+  const hasGrids = pack.counts.gridLevels.some((count) => count > 0);
+  const paired = new Map<number, readonly Mesh[]>();
+  const of = (instance: number): readonly Mesh[] => {
+    const known = made.get(instance);
+    if (known !== undefined) {
+      return known;
+    }
+    runs ??= brepInstanceRunsOf(pack);
+    const run = runs.get(instance);
+    if (run === undefined) {
+      return [];
+    }
+    const bounds = brepInstanceBounds(pack, instance);
+    const meshes = [
+      ...(run.analytic.count > 0 ? [meshOf(presenter.mesh, run.analytic, bounds)] : []),
+      ...run.grids.map(({ level, ...grids }) => meshOf(presenter.freeformMeshes[level]!, grids, bounds)),
+    ];
+    made.set(instance, meshes);
+    return meshes;
+  };
   return {
-    of: (instance) => {
-      const known = made.get(instance);
+    of,
+    withEachSet: (instance) => {
+      const known = paired.get(instance);
       if (known !== undefined) {
         return known;
       }
-      runs ??= brepInstanceRunsOf(pack);
-      const run = runs.get(instance);
-      if (run === undefined) {
-        return [];
+      const meshes = of(instance);
+      const [first] = meshes;
+      if (first === undefined) {
+        return meshes;
       }
-      const bounds = brepInstanceBounds(pack, instance);
-      const meshes = [
-        ...(run.analytic.count > 0 ? [meshOf(presenter.mesh, run.analytic, bounds)] : []),
-        ...run.grids.map(({ level, ...grids }) => meshOf(presenter.freeformMeshes[level]!, grids, bounds)),
+      const run = runs!.get(instance)!;
+      // The bounds are the instance's own object, which `follow` moves.
+      const bounds = first.geometry.boundingBox!;
+      const pair = [
+        ...meshes,
+        ...(run.analytic.count === 0 && pack.counts.analyticDraws > 0 ? [meshOf(presenter.mesh, nothing, bounds)] : []),
+        ...(run.grids.length === 0 && hasGrids ? [meshOf(presenter.freeformMeshes[0]!, nothing, bounds)] : []),
       ];
-      made.set(instance, meshes);
-      return meshes;
+      paired.set(instance, pair);
+      return pair;
     },
     empty: [presenter.mesh, presenter.freeformMeshes[0]!].map((source) =>
       meshOf(source, nothing, new Box3().setFromArray([0, 0, 0, 1, 1, 1])),

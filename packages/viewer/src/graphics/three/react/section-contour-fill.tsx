@@ -507,7 +507,7 @@ export function SectionContourFills({
     gl.getDrawingBufferSize(drawingBufferSize);
     const isTableCapped = tables.length > 0 && isTableCappedNow(camera, committed.identity);
     hasDrawnTableCapsRef.current = isTableCapped;
-    for (const { key, ownerKey, unitId, componentId, meshes, tintHex, isClosed } of tables) {
+    for (const { key, ownerKey, unitId, componentId, meshes, tintHex, isClosed, holds } of tables) {
       const emphasis = resolveModelComponentEmphasis(
         getModelInteractionUnitState(modelInteractionContext, unitId),
         componentId,
@@ -519,7 +519,7 @@ export function SectionContourFills({
         tintHex: mixModelEmphasisTint(tintHex, emphasis),
         hatch: hatchesRef.current.byOwnerKey.get(ownerKey),
         edgeHex: resolveSectionCapOutlineColor(emphasis, edgeColor),
-        ...(isClosed && isTableCapped ? { isTraced: true } : { loops: uncappedLoops }),
+        ...(isClosed && isTableCapped ? { traced: { holds } } : { loops: uncappedLoops }),
       });
     }
     const outlineControl = isTauDebugEnabled

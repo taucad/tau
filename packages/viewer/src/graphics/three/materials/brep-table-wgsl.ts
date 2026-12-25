@@ -752,10 +752,10 @@ fn tau_brep_grid_vertex(instance: u32, xy: vec2f) -> mat3x3f {
 
 // ---------------------------------------------------------------------------------------------------- entry points
 // The corner of a draw's proxy box, in table space: the face box (outward-rounded by the writer, grown by a hair here
-// for f32 arithmetic) through the instance transform. 'fraction' is the box geometry's corner in [0, 1]³.
-fn tau_brep_corner(draw: u32, fraction: vec3f) -> vec3f {
+// for f32 arithmetic, and by 'grown') through the instance transform. 'fraction' is the box geometry's corner in [0, 1]³.
+fn tau_brep_corner(draw: u32, fraction: vec3f, grown: f32) -> vec3f {
   let f = tb_face(draw);
-  let pad = 1.0e-4 * length(f.boxMax - f.boxMin) + 1.0e-3;
+  let pad = 1.0e-4 * length(f.boxMax - f.boxMin) + 1.0e-3 + grown;
   let p = mix(f.boxMin - vec3f(pad), f.boxMax + vec3f(pad), fraction);
   return tb_xf_point(tb_transform(f.instance), p);
 }
@@ -920,9 +920,9 @@ fn tau_brep_shown(draw: u32, stage: u32) -> f32 {
 }
 `;
 
-/** The vertex entry: `tau_brep_corner(draw, fraction)`. */
+/** The vertex entry: `tau_brep_corner(draw, fraction, grown)`. */
 export const brepTableCornerEntry =
-  'fn tau_brep_corner_entry(draw: u32, fraction: vec3f) -> vec3f { return tau_brep_corner(draw, fraction); }';
+  'fn tau_brep_corner_entry(draw: u32, fraction: vec3f, grown: f32) -> vec3f { return tau_brep_corner(draw, fraction, grown); }';
 
 /** The fragment entry: `tau_brep_hit(draw, ro, rd, near, wo, wd, cut)`. */
 export const brepTableHitEntry =

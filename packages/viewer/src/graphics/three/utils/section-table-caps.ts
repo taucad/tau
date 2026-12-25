@@ -1,4 +1,4 @@
-import type { Mesh, Object3D } from 'three';
+import type { Mesh, Object3D, Vector3 } from 'three';
 
 /**
  * A part of a BRep table as the section caps draw it: its meshes are the proxies its surface is traced on, and it is capped
@@ -15,6 +15,8 @@ export type SectionTablePart = Readonly<{
   tintHex: number;
   /** A part whose surface is not closed has no inside, so it is cut but not capped, and the viewer says so by name. */
   isClosed: boolean;
+  /** Whether the part's solid holds a point of the world: its caps ask where the eye is. */
+  holds: (point: Vector3) => boolean;
 }>;
 
 /**

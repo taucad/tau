@@ -30,7 +30,7 @@ type Harness = Readonly<{
   lines: readonly ActualThree.Material[];
   points: readonly ActualThree.Material[];
   helper: ActualThree.Material;
-  render: (pieces: readonly SectionPiece[]) => Promise<void>;
+  render: (pieces: readonly SectionPiece[], reach?: number) => Promise<void>;
   frame: () => void;
   unmount: () => void;
 }>;
@@ -77,11 +77,11 @@ const mountClippingGroup = async (backend: 'webgl' | 'webgpu'): Promise<Harness>
   const model = <primitive object={inner} />;
   let store: RootStore | undefined;
 
-  const render = async (pieces: readonly SectionPiece[]): Promise<void> => {
+  const render = async (pieces: readonly SectionPiece[], reach?: number): Promise<void> => {
     await act(async () => {
       store = root.render(
         <ThreeGraphicsBackendProvider value={backend}>
-          <SectionClippingGroup innerRef={innerRef} pieces={pieces}>
+          <SectionClippingGroup innerRef={innerRef} pieces={pieces} reach={reach}>
             {model}
           </SectionClippingGroup>
         </ThreeGraphicsBackendProvider>,
@@ -194,6 +194,14 @@ describe('SectionClippingGroup', () => {
     harness.frame();
     harness.frame();
     expect(write).toHaveBeenCalledOnce();
+  });
+
+  it('should reach past the planes by what it is given', async () => {
+    const harness = await mountClippingGroup('webgpu');
+    await harness.render(onePlane);
+    expect(harness.clip().settings.toArray()).toEqual([1, -0]);
+    await harness.render(onePlane, 0.001);
+    expect(harness.clip().settings.toArray()).toEqual([1, -0.001]);
   });
 
   it('should request a frame when the pieces change', async () => {

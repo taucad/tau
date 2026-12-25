@@ -12,7 +12,7 @@ import {
   MeshStandardMaterial,
   ShaderLib,
 } from 'three';
-import type { WebGLProgramParametersWithUniforms, WebGLRenderer } from 'three';
+import type { Vector4, WebGLProgramParametersWithUniforms, WebGLRenderer } from 'three';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import {
   applyModelMaterialAppearance,
@@ -35,7 +35,7 @@ import {
   createSectionClip,
   getSectionClip,
   installSectionClip,
-  isSectionClipped,
+  removedSectionSpans,
   transferSectionClip,
   writeSectionClip,
 } from '#graphics/three/materials/section-clip.js';
@@ -81,7 +81,12 @@ const webGpuMaterialCacheKey = (material: Material): number =>
     getGeometryCacheKey: () => '',
   });
 
-const isRemovedByClip = (clip: SectionClip, [x, y, z]: SectionVector): boolean => isSectionClipped(clip, { x, y, z });
+/** Whether the clip removes a point of the render frame, as its shaders decide it. */
+const isRemovedByClip = ({ settings, first, second }: SectionClip, [x, y, z]: SectionVector): boolean => {
+  const isBeyond = (halfSpace: Vector4): boolean =>
+    x * halfSpace.x + y * halfSpace.y + z * halfSpace.z - halfSpace.w > settings.y;
+  return first.slice(0, settings.x).some((halfSpace, piece) => isBeyond(halfSpace) && isBeyond(second[piece]!));
+};
 
 const narrowCutawaysAndPlane: readonly SectionCut[] = [
   { id: 'a', kind: 'revolution', axis: 'z', origin: [0, 0, 0], start: 20, sweep: 70 },
@@ -144,6 +149,32 @@ describe('section clip regions', () => {
     expect(clip.second[0]!.toArray()).toEqual(clip.first[0]!.toArray());
     expect(isRemovedByClip(clip, [0.1, 0, 0])).toBe(true);
     expect(isRemovedByClip(clip, [0.1995, 0, 0])).toBe(false);
+  });
+
+  it('should tell the spans of a segment it removes, in order and joined, as it removes the points on it', () => {
+    const clip = createSectionClip('webgl');
+    writeSectionClip(clip, resolveSectionPieces(narrowCutawaysAndPlane));
+    const at = (point: SectionVector): Readonly<{ x: number; y: number; z: number }> => ({
+      x: point[0],
+      y: point[1],
+      z: point[2],
+    });
+    let [inSpans, segments] = [0, 0];
+    for (let index = 0; index + 37 < samplePoints.length; index += 37) {
+      const [from, to] = [samplePoints[index]!, samplePoints[samplePoints.length - 1 - index]!];
+      const spans = removedSectionSpans(clip, at(from), at(to));
+      expect(spans.every(([low, high], span) => low < high && (span === 0 || spans[span - 1]![1] < low))).toBe(true);
+      segments += 1;
+      for (let step = 0; step <= 20; step++) {
+        const share = step / 20;
+        const point = from.map((value, axis) => value + (to[axis]! - value) * share) as unknown as SectionVector;
+        const isInSpan = spans.some(([low, high]) => share > low && share < high);
+        expect(isInSpan, `${from.join(', ')} to ${to.join(', ')} at ${share}`).toBe(isRemovedByClip(clip, point));
+        inSpans += isInSpan ? 1 : 0;
+      }
+    }
+    expect(inSpans).toBeGreaterThan(20);
+    expect(segments * 21 - inSpans).toBeGreaterThan(20);
   });
 
   it('should refuse more pieces than the arrays hold rather than drop one', () => {

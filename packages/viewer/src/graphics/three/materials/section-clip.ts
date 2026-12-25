@@ -160,6 +160,13 @@ export const getSectionClip = (scene: Object3D, backend: ResolvedGraphicsBackend
 };
 
 /**
+ * How far past its plane a cut reaches, as a share of the diameter of what it cuts: some units of the `f32` a fragment's
+ * place is known to, and far under a pixel. A plane that lies on a face would otherwise remove it in one fragment and keep
+ * it in the next. With this the face is the removed side's, and the cap closes the solid the cut keeps.
+ */
+export const sectionPlaneReach = 4e-6;
+
+/**
  * Writes the pieces, in the render frame, into the clip's arrays in place: no uniform, array or program is created.
  *
  * @throws RangeError past {@link maxSectionPieces}: a piece is never dropped silently.
@@ -237,11 +244,49 @@ export const installSectionClip = (material: Material, clip: SectionClip): void 
 /** Whether `material` carries a section clip: a surface that draws a variant of it is cut as it is. */
 export const hasSectionClip = (material: Material): boolean => installedClips.has(material);
 
-/** Whether the clip removes a point of the render frame, as its shaders decide it. */
-export const isSectionClipped = ({ settings, first, second }: SectionClip, { x, y, z }: Vector3Like): boolean => {
-  const isBeyond = (halfSpace: Vector4): boolean =>
-    x * halfSpace.x + y * halfSpace.y + z * halfSpace.z - halfSpace.w > settings.y;
-  return first.slice(0, settings.x).some((halfSpace, piece) => isBeyond(halfSpace) && isBeyond(second[piece]!));
+/**
+ * What the clip removes of a segment, as shares of its length: spans in order, none over another.
+ *
+ * @param clip - The clip.
+ * @param from - The segment's start, in the render frame.
+ * @param to - Its end.
+ * @returns The spans, each with its two ends; they run past 0 and 1 where the clip goes on past the segment.
+ */
+export const removedSectionSpans = (
+  { settings, first, second }: SectionClip,
+  from: Vector3Like,
+  to: Vector3Like,
+): ReadonlyArray<readonly [number, number]> => {
+  const beyond = (halfSpace: Vector4, { x, y, z }: Vector3Like): number =>
+    x * halfSpace.x + y * halfSpace.y + z * halfSpace.z - halfSpace.w - settings.y;
+  const spans: Array<[number, number]> = [];
+  for (let piece = 0; piece < settings.x; piece++) {
+    let [low, high] = [-Infinity, Infinity];
+    for (const halfSpace of [first[piece]!, second[piece]!]) {
+      const [start, end] = [beyond(halfSpace, from), beyond(halfSpace, to)];
+      const cross = start / (start - end);
+      if (start === end) {
+        [low, high] = start > 0 ? [low, high] : [0, 0];
+      } else if (end > start) {
+        low = Math.max(low, cross);
+      } else {
+        high = Math.min(high, cross);
+      }
+    }
+    if (low < high && low < 1 && high > 0) {
+      spans.push([low, high]);
+    }
+  }
+  const merged: Array<[number, number]> = [];
+  for (const [low, high] of spans.sort(([a], [b]) => a - b)) {
+    const last = merged.at(-1);
+    if (last !== undefined && low <= last[1]) {
+      last[1] = Math.max(last[1], high);
+    } else {
+      merged.push([low, high]);
+    }
+  }
+  return merged;
 };
 
 /** Gives a replacement material the clip its predecessor carried, if any. */

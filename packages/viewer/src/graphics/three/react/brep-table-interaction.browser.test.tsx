@@ -1722,7 +1722,7 @@ const cutBy = (viewer: Viewer, cuts: readonly SectionCutValues[]): void => {
 };
 
 type SectionCase = Look & Readonly<{ name: string; model: string; cuts: readonly SectionCutValues[]; wall?: 'thin' }>;
-/** Thin: the thinnest wall cut is under 8 pixels, where A6 sets no share. */
+/** Thin: the thinnest wall cut is under 8 pixels, where the two views' edges are most of what differs. */
 const sectionCases: readonly SectionCase[] = [
   { name: 'box', model: 'gridfinity-box', cuts: [plane('yz', 0)], fov: 40, wall: 'thin' },
   { name: 'box near', model: 'gridfinity-box', cuts: [plane('yz', 0)], fov: 10, zoom: 5, target: [0, 18, 6] },
@@ -1748,6 +1748,19 @@ const sectionCases: readonly SectionCase[] = [
     ],
     fov: 40,
   },
+  // The eye is within the bounds of a part that is cut.
+  { name: 'arm from within', model: 'six-axis-arm', cuts: [plane('yz', 0)], fov: 40, zoom: 8 },
+  { name: 'arm low from within', model: 'six-axis-arm', cuts: [plane('yz', 0)], fov: 40, zoom: 5, target: [0, 0, 60] },
+  {
+    name: 'arm high from within',
+    model: 'six-axis-arm',
+    cuts: [plane('yz', 0)],
+    fov: 40,
+    zoom: 5,
+    target: [0, 0, 300],
+  },
+  { name: 'gear from within', model: 'helical-gear', cuts: [plane('xy', 0.013)], fov: 40, zoom: 4 },
+  { name: 'glass from within', model: 'drinking-glass', cuts: [plane('yz', 0)], fov: 40, zoom: 4, target: [0, 20, 10] },
 ];
 
 describe('a section of the table view', () => {
@@ -1764,8 +1777,9 @@ describe('a section of the table view', () => {
       for (const kind of ['mesh', 'table'] as const) {
         // oxlint-disable no-await-in-loop -- One view after the other.
         cutBy(viewer, []);
-        await viewer.show({ kind });
-        for (const { name, cuts, wall, ...look } of cases) {
+        // Without the edge lines, which cross the caps and tint them.
+        await viewer.show({ kind, enableLines: false });
+        for (const { name, cuts, wall = 'thick', ...look } of cases) {
           await viewer.look(look);
           cutBy(viewer, cuts);
           const caps = await drawCaps(`${name.replaceAll(/[ ,]+/g, '-')}-${kind}`);
@@ -1775,14 +1789,15 @@ describe('a section of the table view', () => {
           }
           const mesh = meshCaps.get(name)!;
           const result = {
+            wall,
             ...compareCaps(mesh, caps),
             ...judge({ mesh, table: caps }, tableOf(build.table), piecesOf(cuts)),
           };
           evidence[`section caps ${name}`] = result;
           console.info(`W42-3 ${name} ${JSON.stringify(result)}`);
-          // `share` counts the pixels the mesh view has wrong, too: its caps end on facets and on snapped vertices.
-          const isOff = wall !== 'thin' && result.tableWrong / result.mesh >= 0.005;
-          if (result.mesh < 500 || result.holes > 0 || isOff) {
+          // The reference says which view is wrong: the table's in at most one pixel of a thousand, at any wall. `share`
+          // counts what the mesh's facets have wrong, too, so over a hundredth of it needs a cause and is no failure.
+          if (result.mesh < 500 || result.holes > 0 || result.tableWrong / result.mesh > 0.001) {
             failed.push(name);
           }
         }
@@ -1792,7 +1807,8 @@ describe('a section of the table view', () => {
       viewer.stop();
       expect(failed).toEqual([]);
     },
-    1_800_000,
+    // The glass near takes the software adapter most of an hour.
+    5_400_000,
   );
 
   it('should cut, cap and pick as the section moves, and compile nothing for it (A3, A6)', async () => {
@@ -1875,6 +1891,133 @@ describe('a section of the table view', () => {
     expect(errors).toEqual([]);
   }, 300_000);
 
+  it('should cap every part when the eye is within the bounds of one, in what the section opened (A6)', async () => {
+    [width, height] = [256, 192];
+    // A millimetre apart, so they share a round of the caps; the wedge's planes run on through both.
+    const apart = [
+      { name: 'over', min: [-100, 21, -30], max: [120, 100, 30], colour: [0.7, 0.4, 0.2], opacity: 1 },
+      { name: 'under', min: [-60, -60, -30], max: [60, 20, 30], colour: [0.2, 0.4, 0.7], opacity: 1 },
+    ] satisfies readonly ModelBox[];
+    const corner = { fov: 70, target: [0, 30, 0], direction: [0.8, 0.55, 0.25], zoom: 2.4 } satisfies Look;
+    const wedge = [cutaway(0, 90)];
+    const model = boxesModel(apart);
+    const viewer = await mountViewer(model, corner);
+    const caps: Partial<Record<ViewKind, Uint8Array<ArrayBuffer>>> = {};
+    for (const kind of ['mesh', 'table'] as const) {
+      // oxlint-disable no-await-in-loop -- One view after the other.
+      cutBy(viewer, []);
+      await viewer.show({ kind, enableLines: false });
+      await viewer.look(corner);
+      cutBy(viewer, wedge);
+      caps[kind] = await drawCaps(`wedge-from-within-${kind}`);
+      // oxlint-enable no-await-in-loop
+    }
+    const [mesh, table] = [caps.mesh!, caps.table!];
+    const boxCaps = { ...compareCaps(mesh, table), ...judge({ mesh, table }, tableOf(model.table), piecesOf(wedge)) };
+
+    // The gear's flanks meet along many joints, which one ray in some hundreds slips through. Without its lines, which
+    // cross the caps.
+    const gear = await closedBuild('helical-gear');
+    const across = [plane('xy', 0.013)];
+    cutBy(viewer, []);
+    await viewer.load(gear, { kind: 'table', enableLines: false });
+    await viewer.look({ fov: 60, zoom: 5, target: [10, -8, 0] });
+    cutBy(viewer, across);
+    const gearCaps = judgeAll(await drawCaps('gear-from-within'), tableOf(gear.table), piecesOf(across));
+    const results = { boxCaps, gearCaps };
+    evidence['section from within'] = results;
+    console.info(`W42-3 from within ${JSON.stringify(results)}`);
+    viewer.stop();
+    [width, height] = [512, 384];
+
+    expect(boxCaps.mesh).toBeGreaterThan(10_000);
+    expect(boxCaps.holes).toBe(0);
+    expect(boxCaps.tableWrong / boxCaps.mesh).toBeLessThan(0.001);
+    expect(gearCaps.table).toBeGreaterThan(10_000);
+    expect(gearCaps.tableWrong / gearCaps.table).toBeLessThan(0.0003);
+  }, 300_000);
+
+  it('should compile nothing and name no part as the plane leaves the model and comes back', async () => {
+    [width, height] = [128, 128];
+    const viewer = await mountViewer(await closedBuild('gridfinity-box'), { fov: 40 });
+    await viewer.show({ kind: 'table' });
+    cutBy(viewer, [plane('yz', 5)]);
+    await drawCaps();
+    const compiled = countDevice();
+    const [cut] = viewer.actor.getSnapshot().context.sectionCuts;
+    const move = async (offset: number): Promise<void> => {
+      viewer.actor.send({ type: 'updateSectionCut', payload: { id: cut!.id, patch: { offset: offset / 1000 } } });
+      await drawCaps();
+    };
+    await move(5000);
+    await move(5);
+    const compiledMoving = { ...compiled };
+
+    cutBy(viewer, []);
+    await viewer.load(await benchModel('gridfinity-box'), { kind: 'table' });
+    const noticeAt = async (offset: number): Promise<string | undefined> => {
+      cutBy(viewer, [plane('yz', offset)]);
+      await drawCaps();
+      return document.querySelector('[role="status"]')?.textContent ?? undefined;
+    };
+    const [through, past] = [await noticeAt(5), await noticeAt(5000)];
+    console.info(`W42-3 leaves ${JSON.stringify({ compiledMoving, through, past })}`);
+    viewer.stop();
+    [width, height] = [512, 384];
+
+    expect(compiledMoving).toEqual({ shaderModules: 0, pipelines: 0 });
+    expect(through).toContain('TABLE_PART_NOT_CLOSED');
+    expect(past ?? '').not.toContain('TABLE_PART_NOT_CLOSED');
+  }, 300_000);
+
+  it('should give a plane that lies on a face to the solid it keeps, in both views', async () => {
+    [width, height] = [256, 192];
+    const model = boxesModel([
+      { name: 'low', min: [0, 0, 0], max: [60, 50, 20], colour: [0.7, 0.4, 0.2], opacity: 1 },
+      { name: 'high', min: [0, 0, 20], max: [60, 50, 40], colour: [0.2, 0.4, 0.7], opacity: 1 },
+    ]);
+    const below = { fov: 40, direction: [0.5, -0.6, -0.6] } satisfies Look;
+    const cases = [
+      { name: 'between', cuts: [plane('xy', 20)], look: { fov: 40 } satisfies Look },
+      { name: 'between, from below', cuts: [plane('xy', 20, true)], look: below },
+      { name: 'on the top', cuts: [plane('xy', 40)], look: { fov: 40 } satisfies Look },
+      { name: 'on a side', cuts: [plane('yz', 60)], look: { fov: 40 } satisfies Look },
+    ];
+    const viewer = await mountViewer(model, { fov: 40 });
+    const caps = new Map<string, Uint8Array<ArrayBuffer>>();
+    for (const kind of ['mesh', 'table'] as const) {
+      // oxlint-disable no-await-in-loop -- One view after the other.
+      cutBy(viewer, []);
+      await viewer.show({ kind, enableLines: false });
+      for (const { name, cuts, look } of cases) {
+        await viewer.look(look);
+        cutBy(viewer, cuts);
+        caps.set(`${kind} ${name}`, await drawCaps(`${name.replaceAll(/[ ,]+/g, '-')}-${kind}`));
+      }
+      // oxlint-enable no-await-in-loop
+    }
+    viewer.stop();
+    const results = Object.fromEntries(
+      cases.map(({ name }) => {
+        const [mesh, table] = [caps.get(`mesh ${name}`)!, caps.get(`table ${name}`)!];
+        const parts = [...new Set([...mesh, ...table])].filter((part) => part > 0).sort((a, b) => a - b);
+        return [name, { parts, ...compareCaps(mesh, table) }];
+      }),
+    );
+    evidence['section on a face'] = results;
+    console.info(`W42-3 on a face ${JSON.stringify(results)}`);
+    [width, height] = [512, 384];
+
+    // A section keeps what is behind its plane: a solid that only touches the plane from the open side has no cap.
+    expect(cases.map(({ name }) => results[name]!.parts)).toEqual([[1], [2], [2], [1, 2]]);
+    for (const { name } of cases) {
+      const { mesh, share, holes } = results[name]!;
+      expect(mesh).toBeGreaterThan(1000);
+      expect(share).toBeLessThan(0.01);
+      expect(holes).toBe(0);
+    }
+  }, 300_000);
+
   it.runIf(isEvidenceKept)(
     'should cut and cap instances, an open part and a parameter preview, in both themes',
     async () => {
@@ -1922,13 +2065,14 @@ describe('a section of the table view', () => {
       cleanup();
 
       const arm = await closedBuild('six-axis-arm');
+      const quarter = [cutaway(-90, 90, [0.4, 0.3, 0])];
       for (const colorScheme of ['light', 'dark'] as const) {
         // oxlint-disable no-await-in-loop -- One theme after the other.
         const themed = await mountViewer(arm, { fov: 40, colorScheme });
         const { componentIds } = createBrepTableComponents(tableOf(arm.table), { sourceFile });
         const caps: Partial<Record<ViewKind, Uint8Array<ArrayBuffer>>> = {};
         for (const kind of ['mesh', 'table'] as const) {
-          await themed.show({ kind });
+          await themed.show({ kind, enableLines: false });
           for (const instance of [1, 3]) {
             const componentId = componentIds.get(instance)!;
             themed.actor.send({
@@ -1939,11 +2083,14 @@ describe('a section of the table view', () => {
               source: 'viewer',
             });
           }
-          const cuts = [cutaway(-90, 90, [0.4, 0.3, 0])];
-          cutBy(themed, cuts);
+          cutBy(themed, quarter);
           caps[kind] = await drawCaps(`faded-${colorScheme}-${kind}`);
         }
-        results[`faded ${colorScheme}`] = compareCaps(caps.mesh!, caps.table!);
+        const views = { mesh: caps.mesh!, table: caps.table! };
+        results[`faded ${colorScheme}`] = {
+          ...compareCaps(views.mesh, views.table),
+          ...judge(views, tableOf(arm.table), piecesOf(quarter)),
+        };
         themed.stop();
         cleanup();
         // oxlint-enable no-await-in-loop

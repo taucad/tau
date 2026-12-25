@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Vector2 } from 'three';
+import { Box3, Vector2 } from 'three';
 import type { Camera, Group, Intersection, Mesh, Object3D, Raycaster } from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
 import type { ThreeEvent } from '@react-three/fiber';
@@ -13,6 +13,7 @@ import type { BrepTableEdges } from '#graphics/three/materials/brep-table-edges.
 import type { BrepTablePack } from '#graphics/three/materials/brep-table-pack.js';
 import type { BrepTablePresenter } from '#graphics/three/materials/brep-table-presenter.node.js';
 import type { BrepTableMoved } from '#graphics/three/materials/brep-table-preview.js';
+import { createBrepInstanceHolds } from '#graphics/three/materials/brep-table-holds.js';
 import { brepInstanceTint } from '#graphics/three/materials/brep-table-instance-runs.js';
 import { brepHostDrawWords } from '#graphics/three/materials/brep-table-wgsl.js';
 import type { ModelComponentEmphasis } from '#graphics/three/materials/model-component-appearance.js';
@@ -21,6 +22,8 @@ import type { ModelEmphasisSet } from '#graphics/three/materials/model-emphasis-
 import { subscribeToMatcapLoad } from '#graphics/three/materials/matcap-material.js';
 import { gltfEdgeColorDarkMode, gltfEdgeColorLightMode } from '#graphics/three/overlay-colors.constants.js';
 import { darkModeIntensityScale } from '#graphics/three/utils/lights.utils.js';
+import { boxCrossesSectionRegion } from '#graphics/three/utils/section-regions.js';
+import { getModelOwnMaterials } from '#graphics/three/materials/model-own-materials.js';
 import { setSectionTableCaps } from '#graphics/three/utils/section-table-caps.js';
 import type { SectionTablePart } from '#graphics/three/utils/section-table-caps.js';
 import { setRaycasterFromCamera } from '#graphics/three/utils/raycaster-from-camera.js';
@@ -40,6 +43,7 @@ import {
   selectPointerContext,
 } from '#graphics/three/react/gltf-mesh.jsx';
 import type { ModelComponentSecondaryPointerTarget } from '#graphics/three/react/gltf-mesh.jsx';
+import { useSectionPieces } from '#graphics/three/use-section-view.js';
 import { useGraphics, useGraphicsSelector, useModelInteractionSelector } from '#hooks/use-graphics.jsx';
 import { getModelInteractionUnitState } from '#machines/model-interaction.machine.js';
 
@@ -147,6 +151,7 @@ const warmUpPriority = 1.6;
 
 const noComponents: ReadonlySet<string> = new Set();
 const noNames: readonly string[] = [];
+const noParts: readonly SectionTablePart[] = [];
 
 /**
  * A table's components in the viewer's model interaction (blueprint work package W42), as a glTF scene's are: the GPU pick
@@ -326,12 +331,12 @@ export function useBrepTableInteraction({
     unitState;
   const hoveredComponentId = isHoverSuppressed ? undefined : unitState.hoveredComponentId;
 
-  /** The names of the parts in view that are not closed. */
-  const [openParts, setOpenParts] = useState<readonly string[]>(noNames);
+  /** The parts in view that are not closed. */
+  const [openParts, setOpenParts] = useState<readonly SectionTablePart[]>(noParts);
   /** The instances out of view; a new table starts with none hidden. */
   useLayoutEffect(() => {
     if (presenter === undefined || components === undefined || pack === undefined) {
-      setOpenParts(noNames);
+      setOpenParts(noParts);
       return undefined;
     }
     const [hidden, isolated] = [new Set(hiddenComponentIds), new Set(isolatedComponentIds)];
@@ -353,7 +358,7 @@ export function useBrepTableInteraction({
     presenter.setHiddenInstances(hiddenInstances);
     // What a section cuts: the caps pass counts and outlines each part on its own meshes.
     const parts = [...shownInstances].flatMap(([instance, componentId]): SectionTablePart[] => {
-      const meshes = componentMeshesRef.current?.of(instance) ?? [];
+      const meshes = componentMeshesRef.current?.withEachSet(instance) ?? [];
       const { part } = pack.table.header.instances[instance]!;
       return meshes.length === 0
         ? []
@@ -364,14 +369,18 @@ export function useBrepTableInteraction({
               meshes,
               tintHex: brepInstanceTint(pack, instance),
               isClosed: pack.table.header.parts[part]!.closed,
+              holds: createBrepInstanceHolds(pack, instance, {
+                object: presenter.mesh,
+                revision: () => getModelOwnMaterials(presenter.mesh)?.revision() ?? 0,
+              }),
             },
           ];
     });
     setSectionTableCaps(presenter.mesh, { unitId, parts });
-    const open = parts.flatMap(({ name, isClosed }) => (isClosed ? [] : [name]));
-    // The same names are the same state, or every hidden part and new theme would render the table once more.
-    setOpenParts((names) =>
-      names.length === open.length && names.every((name, index) => name === open[index]) ? names : open,
+    const open = parts.filter(({ isClosed }) => !isClosed);
+    // The same meshes are the same state, or every hidden part and new theme would render the table once more.
+    setOpenParts((known) =>
+      known.length === open.length && known.every(({ meshes }, index) => meshes === open[index]!.meshes) ? known : open,
     );
     invalidate();
     return () => {
@@ -379,15 +388,34 @@ export function useBrepTableInteraction({
     };
   }, [components, hiddenComponentIds, invalidate, isolatedComponentIds, pack, presenter, unitId]);
 
-  // A part whose surface is not closed has no inside to cap: the host names it.
-  const isSectionViewActive = useGraphicsSelector((state) => state.context.isSectionViewActive);
+  // A part whose surface is not closed has no inside to cap: the host names those the section goes through.
+  const sectionPieces = useSectionPieces();
   const uncappedRef = useRef(onUncappedParts);
   uncappedRef.current = onUncappedParts;
+  /** The names the host has. */
+  const namedRef = useRef<readonly string[]>(noNames);
   useEffect(() => {
-    uncappedRef.current?.(isSectionViewActive ? openParts : noNames);
-  }, [isSectionViewActive, openParts]);
+    if (sectionPieces.length > 0) {
+      presenter?.mesh.updateWorldMatrix(true, false);
+    }
+    const names = openParts
+      .filter(({ meshes }) => {
+        const box = new Box3();
+        for (const { geometry, matrixWorld } of meshes) {
+          box.union(new Box3().copy(geometry.boundingBox!).applyMatrix4(matrixWorld));
+        }
+        return sectionPieces.some(({ halfSpaces }) => boxCrossesSectionRegion(box, halfSpaces));
+      })
+      .map(({ name }) => name);
+    const named = namedRef.current;
+    if (named.length !== names.length || named.some((name, index) => name !== names[index])) {
+      namedRef.current = names;
+      uncappedRef.current?.(names);
+    }
+  }, [openParts, presenter, sectionPieces]);
   useEffect(
     () => () => {
+      namedRef.current = noNames;
       uncappedRef.current?.(noNames);
     },
     [],

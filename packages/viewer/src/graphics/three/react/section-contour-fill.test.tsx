@@ -493,15 +493,15 @@ describe('SectionContourFills', () => {
     setSectionTableCaps(presenter, {
       unitId,
       parts: [
-        { componentId, name: 'block', meshes: [closed], tintHex, isClosed: true },
-        { componentId: 'component:shell', name: 'shell', meshes: [open], tintHex, isClosed: false },
+        { componentId, name: 'block', meshes: [closed], tintHex, isClosed: true, holds: () => false },
+        { componentId: 'component:shell', name: 'shell', meshes: [open], tintHex, isClosed: false, holds: () => false },
       ],
     });
     harness = await mountFills(cutSetOf(planeCut(0.1)), [presenter]);
     harness.frame();
     const drawn = harness.drawn();
-    // The pixel's ray and the one beside it, each past the cut and before it.
-    for (const pass of ['count-past', 'count-before', 'recount-past', 'recount-before']) {
+    // The pixel's ray and the two beside it, each past the cut and before it.
+    for (const pass of ['count-past', 'count-before', 'recount-past', 'recount-before', 'third-past', 'third-before']) {
       expect(drawn.get(`Table:${pass}`)).toHaveLength(1);
     }
     expect(drawn.get('TauSectionStencil:count-back')).toBeUndefined();

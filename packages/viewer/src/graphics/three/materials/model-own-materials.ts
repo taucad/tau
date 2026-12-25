@@ -23,8 +23,8 @@ export type SectionOutlineSurface = Readonly<{
   depth?: Node<'float'>;
 }>;
 
-/** A count of a surface's crossings: of the pixel's ray or the one beside it, on one side of a cap. */
-export type SectionCountPass = `${'count' | 'recount'}-${'past' | 'before'}`;
+/** A count of a surface's crossings: of the pixel's ray or one of the two beside it, on one side of a cap. */
+export type SectionCountPass = `${'count' | 'recount' | 'third'}-${'past' | 'before'}`;
 
 /**
  * How a mesh whose geometry is not the surface it shows takes part in the section caps.
@@ -35,8 +35,8 @@ export type SectionOwnMaterials = Readonly<{
   /**
    * A material that draws a fragment for an odd number of the surface's crossings of the pixel's ray, of those past the
    * face of a cap or of those between it and the eye. What it does with the fragment is the caps pass's. It reads the
-   * region between the two from the `userData` of the object it draws, under {@link sectionRegionKey}. A `recount` asks
-   * a ray beside the pixel's, for where the first slipped through a joint.
+   * region between the two from the `userData` of the object it draws, under {@link sectionRegionKey}. A `recount` and
+   * a `third` ask rays beside the pixel's, for where the first, or both, slipped through a joint.
    */
   count: (pass: SectionCountPass) => Material;
   outline: SectionOutlineSurface;

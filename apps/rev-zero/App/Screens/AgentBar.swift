@@ -103,9 +103,9 @@ struct AgentBar: View {
         return app.agent.reply.isEmpty || app.panel == .conversation ? nil : (app.agent.reply, false)
     }
 
-    /// Only what is in the conversation can be found there. In the room there is no place to show it.
+    /// Only what is in the conversation can be found there.
     private var openNote: (() -> Void)? {
-        guard app.dictation.problem == nil, app.document != nil, !app.isInRoom else { return nil }
+        guard app.dictation.problem == nil, app.document != nil else { return nil }
         return { [app] in app.showReply() }
     }
 
@@ -172,8 +172,17 @@ struct AgentBar: View {
 
     private var addButton: some View {
         Menu { // NATIVE
-            // In the room the camera is already at work.
-            if CameraPicker.isAvailable, !app.isInRoom { Button("Camera", systemImage: "camera") { source = .camera } }
+            // In the room the camera is already at work, and what it sees is the picture.
+            if let picture = app.roomPicture {
+                Button("What you see now", systemImage: "camera.viewfinder") {
+                    Task {
+                        guard let photo = await picture() else { return keep(nil) }
+                        keep(await Attachment.make(from: photo))
+                    }
+                }
+            } else if CameraPicker.isAvailable, !app.isInRoom {
+                Button("Camera", systemImage: "camera") { source = .camera }
+            }
             Button("Photos", systemImage: "photo") {
                 source = .photos
                 isTyping = false

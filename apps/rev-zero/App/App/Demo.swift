@@ -27,6 +27,12 @@ enum Demo {
                 app.showsExamples = true
                 return print("demo ready: examples") // lint: allow read by CI
             }
+            if view == "vase-shared", let example = Example.with(id: "twisted-vase") {
+                try await app.open(example)
+                await app.document?.settled()
+                try await showShared(in: app)
+                return print("demo ready: vase-shared") // lint: allow read by CI
+            }
             if view == "samples" { return try await openEach(in: app) }
             if view == "library" { return try await showLibrary(in: app) }
             if view.hasPrefix("arm") || view.hasPrefix("box"),

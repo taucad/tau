@@ -68,7 +68,7 @@ failed=0
 for view in welcome projects examples model selection sliders parts conversation settings licences; do
   shoot "$view" light || failed=1
 done
-for view in assembly assembly-sliders assembly-parts assembly-shared arm arm-moved arm-sliders arm-hand box box-shared; do shoot "$view" light || failed=1; done
+for view in assembly assembly-sliders assembly-parts assembly-shared arm arm-moved arm-sliders arm-hand box box-shared vase-shared; do shoot "$view" light || failed=1; done
 # RealityKit has to find the body, its weight and the box it rests on.
 grep -Eq '^shared: 1 bodies of 0\.[1-9][0-9]* kg, 1 colliders' "$out/assembly-shared-light.log" || failed=1
 # A hand moves the forearm in one step that undo takes back.

@@ -491,7 +491,7 @@ export const idExemptions = [
       'apps/ui/app/routes/w.$workspace.$project/chat-kernel-utils.ts',
     ],
     reason:
-      "One span of the kernel traces on screen, named by its tracer's count and the client it came from. It is valid while the page holds the trace.",
+      "One span of the kernel traces on screen, named by its tracer's count and the client it came from. It is valid while the page holds the trace. It is not a `SpanId`, which is 16 hex digits.",
   },
   {
     class: 'module-local',

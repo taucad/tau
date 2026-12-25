@@ -1092,38 +1092,6 @@
     // at "warn" so the debt stays visible in editors. `scripts/src/branded-id-baseline.json` holds each file's count,
     // which may only go down, and each entry's owner. The owner deletes its entries as it migrates; the last deletes
     // the list. A project not listed here is held at "error".
-    // Debt: branded-ids GI7
-    {
-      "files": [
-        "apps/ui-e2e/src/support/chat-attachments.ts",
-        "apps/ui/app/components/geometry/converter/converter.tsx",
-        "apps/ui/app/components/onboarding/setup-kernel-languages.ts",
-        "apps/ui/app/components/onboarding/setup-model.ts",
-        "apps/ui/app/components/onboarding/setup-question-steps.tsx",
-        "apps/ui/app/components/onboarding/setup-viewer-step.tsx",
-        "apps/ui/app/components/printer/printer-plates.ts",
-        "apps/ui/app/constants/kernel-worker.constants.ts",
-        "apps/ui/app/routes/w.$workspace.$project/chat-interface-mobile.test.tsx",
-        "apps/ui/app/routes/w.$workspace.$project/use-chat-interface-state.ts",
-        "apps/ui/app/routes/w.$workspace.$project/workbench-layout-controller.shim.ts",
-        "apps/ui/app/routes/welcome/route.tsx",
-        "apps/ui/app/runtime/project-runtime.layout.ts",
-        "apps/ui/app/workbench-records/pane-titles.ts",
-        "apps/ui/app/workbench-records/workbench-layout.machine.conformance.test.ts",
-        "apps/ui/app/workbench-records/workbench-layout.machine.ts"
-      ],
-      "rules": { "tau-lint/id-declaration": "warn" }
-    },
-    // Debt: branded-ids GI7
-    {
-      "files": ["apps/desktop/**"],
-      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
-    },
-    // Debt: branded-ids GI7
-    {
-      "files": ["apps/ui/**"],
-      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
-    },
     {
       // Route-key cloud identity D4 (b): the Tau Cloud clients name the project in a path, a header, a query or a
       // body, so a project id in their signatures is a `ProjectId`, never a string a route key fits. The rule is

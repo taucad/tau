@@ -26,15 +26,8 @@ import {
   versionRecordKeys,
   whenActivated,
 } from '#offline/service-worker-store.js';
-import type {
-  FillClock,
-  FillDeps,
-  FillEntry,
-  FillWant,
-  FillWants,
-  GatedWrite,
-  LifecycleWorker,
-} from '#offline/service-worker-store.js';
+import type { FillClock, FillDeps, FillEntry, GatedWrite, LifecycleWorker } from '#offline/service-worker-store.js';
+import type { FillWant, FillWants } from '#offline/service-worker-wants.js';
 import { createStoreCheck } from '#offline/service-worker-rebuild.js';
 import type { StoreCheckDeps } from '#offline/service-worker-rebuild.js';
 import {
@@ -1194,7 +1187,8 @@ describe('wants: pack files a page loaded that the HTTP cache did not keep (KA5a
   const witness = async (): Promise<boolean> => true;
 
   /** The pack store's wants as the fill reads them: pending ones, each URL's listed size, and their ends. */
-  const createWants = (pending: readonly FillWant[], listed: Readonly<Record<string, number>> = { [wanted]: 10 }) => {
+  const listedWanted: Readonly<Record<string, number>> = { [wanted]: 10 };
+  const createWants = (pending: readonly FillWant[], listed = listedWanted) => {
     const wants = new Map(pending.map((want) => [want.url, want]));
     const dropped = new Map<string, string>();
     const stored: string[] = [];
@@ -1220,12 +1214,12 @@ describe('wants: pack files a page loaded that the HTTP cache did not keep (KA5a
 
   it.each([
     // A strike is a fetch and its retry, in each of two batches.
-    ['refused', 'not-found', 2, 2],
-    ['blocked', 'network', 2, 4],
-    ['slow', 'body', 5, 5],
+    { reason: 'refused', behaviour: 'not-found', tries: 2, fetches: 2 },
+    { reason: 'blocked', behaviour: 'network', tries: 2, fetches: 4 },
+    { reason: 'slow', behaviour: 'body', tries: 5, fetches: 5 },
   ] as const)(
-    'should drop a want classed %s, then answer as the catalogue stands',
-    async (reason, behaviour, tries, fetches) => {
+    'should drop a want classed $reason, then answer as the catalogue stands',
+    async ({ reason, behaviour, tries, fetches }) => {
       const wants = createWants([{ url: wanted, at: start - 5 * minutes }]);
       const report = vi.fn(async () => undefined);
       const harness = createFillHarness([], {
@@ -1312,7 +1306,7 @@ describe('wants: pack files a page loaded that the HTTP cache did not keep (KA5a
 
   it('should hold a want younger than two minutes, fetch it once of age, and take it from the HTTP cache', async () => {
     const wants = createWants([{ url: wanted, at: start - 30_000 }]);
-    const requests: Array<RequestCache> = [];
+    const requests: RequestCache[] = [];
     const harness = createFillHarness([], {
       at: start,
       wants: wants.deps,

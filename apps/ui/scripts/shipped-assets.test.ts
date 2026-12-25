@@ -261,12 +261,14 @@ describe("the worker's pack list against what ships (offline PWA blueprint KA5a)
     }
     await writeFile(receiptPath, JSON.stringify(receipt));
     await writeList(client, packTuples);
-    expect((await verifyPackFiles(client, { killSwitch: false })).problems).toEqual([
+    const marked = await verifyPackFiles(client, { killSwitch: false });
+    expect(marked.problems).toEqual([
       expect.stringMatching(/^\/csharp-language\/4567\/_framework\/dotnet\.runtime\.def\.js: .*source map/u),
     ]);
 
     await writeList(client, []);
-    expect((await verifyPackFiles(client, { killSwitch: false })).problems).toHaveLength(4);
+    const empty = await verifyPackFiles(client, { killSwitch: false });
+    expect(empty.problems).toHaveLength(4);
   });
 
   it('should hold a kill-switch build that ships packs to an empty list', async () => {
@@ -275,8 +277,7 @@ describe("the worker's pack list against what ships (offline PWA blueprint KA5a)
     await expect(verifyPackFiles(client, { killSwitch: true })).resolves.toEqual({ checked: 0, problems: [] });
 
     await writeList(client, packTuples.slice(0, 1));
-    expect((await verifyPackFiles(client, { killSwitch: true })).problems).toEqual([
-      expect.stringMatching(/kill switch/u),
-    ]);
+    const listed = await verifyPackFiles(client, { killSwitch: true });
+    expect(listed.problems).toEqual([expect.stringMatching(/kill switch/u)]);
   });
 });

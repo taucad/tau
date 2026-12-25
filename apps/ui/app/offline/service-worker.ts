@@ -28,8 +28,8 @@
  * | The same, while the notice is not wholly stored | The browser's own navigation: the navigation preload response |
  * | A safe-mode navigation (`?safe=1`) | None: the browser handles it (FP5), so, once the notice is wholly held, it is the one offline navigation that shows the browser's error page |
  * | A file the worker holds (the precache, the file service's workers included, or cached on first use) | The cache |
- * | With `kernelPacksOnWeb`: a URL a kernel asset index copy or first-use entry lists, its blob stored (KA5) | The pack store, by digest (`kernel-pack-route.ts`) |
- * | The same, its blob not stored | None: the browser handles it, and the file is then copied from the HTTP cache into the pack store, verified |
+ * | With `kernelPacksOnWeb`: a URL the worker's pack list (`self.__TAU_PACK_FILES`, KA5a), a kernel asset index copy or a first-use entry lists, its blob stored (KA5) | The pack store, by digest (`kernel-pack-route.ts`) |
+ * | The same, its blob not stored | None: the browser handles it, and the file is then copied from the HTTP cache into the pack store, verified; when the HTTP cache kept none, a want, which the fill fetches (KA5a) |
  * | Any other request | None: the browser handles it. An `/assets/*` or `/csharp-language/*` file is then copied from the HTTP cache for offline use |
  *
  * Lifecycle: no `skipWaiting` on install, so an open page keeps the worker and precache it loaded with; a page activates
@@ -116,6 +116,7 @@ import {
   fillHoldLease,
   fillHoldMessageType,
   fillMessageType,
+  fillWantedMessageType,
   kernelPacksOnWeb,
   precacheNamePart,
   stateCacheName,
@@ -127,6 +128,7 @@ import { createStoreCheck } from '#offline/service-worker-rebuild.js';
 import { createCachingStop } from '#offline/service-worker-stop.js';
 import {
   collectKernelPacks,
+  createFillWants,
   firstUseRouteFor,
   keepKernelBlobOnFirstUse,
   kernelRouteFor,
@@ -135,11 +137,11 @@ import {
   readKernelBlob,
   touchFirstUse,
 } from '#offline/kernel-pack-route.js';
-import type { KernelRoute, KernelRoutes } from '#offline/kernel-pack-route.js';
+import type { FirstUseOutcome, KernelPackFileTuple, KernelRoute, KernelRoutes } from '#offline/kernel-pack-route.js';
 import { kernelPackChannelName } from '#offline/kernel-pack-store.js';
 import type { KernelPackEvent, KernelPackIndex } from '#offline/kernel-pack-store.js';
 import { isPreFixWorkerCache, isRetiredWorkerCache } from '#offline/pwa-caches.js';
-import type { FillAnswer, ServiceWorkerMessage } from '#offline/pwa-messages.js';
+import type { FillAnswer, FillWantedMessage, ServiceWorkerMessage } from '#offline/pwa-messages.js';
 
 /** A `FetchEvent`, which the DOM library does not declare. */
 type FetchEventLike = LifecycleEvent & {
@@ -193,6 +195,9 @@ type InjectedGlobal = {
   /** The catalogue in fill order: each entry's URL, group and size in bytes on the device (OW3). */
   // oxlint-disable-next-line @typescript-eslint/naming-convention -- An injection point, beside Workbox's.
   readonly __TAU_CATALOGUE: ReadonlyArray<readonly [url: string, group: CatalogueGroup, bytes: number]>;
+  /** The pack list (KA5a): each asset receipt entry `isPackUrl` names, with its integrity, size and content type. */
+  // oxlint-disable-next-line @typescript-eslint/naming-convention -- An injection point, beside Workbox's.
+  readonly __TAU_PACK_FILES: readonly KernelPackFileTuple[];
 };
 /** A window client: the worker posts it its messages (`ServiceWorkerMessage`, `FillAnswer`, the report message). */
 type ClientLike = { postMessage(message: unknown): void };
@@ -212,6 +217,8 @@ const precacheName = precache.strategy.cacheName;
 const classes = (globalThis as unknown as InjectedGlobal).__TAU_PRECACHE_CLASSES;
 const workerBuildId = (globalThis as unknown as InjectedGlobal).__TAU_BUILD_ID;
 const catalogueMeta = (globalThis as unknown as InjectedGlobal).__TAU_CATALOGUE;
+/** The pack list (KA5a): the kernel route and first use know every pack file with no page, pin or index copy. */
+const packFiles = (globalThis as unknown as InjectedGlobal).__TAU_PACK_FILES;
 const assetExpiration = new CacheExpiration(assetCacheName, {
   maxAgeSeconds: 30 * 24 * 60 * 60,
   maxEntries: 2000,
@@ -301,6 +308,7 @@ const loadKernelPackRoutes = async (): Promise<void> => {
       caches: scope.caches,
       origin: scope.location.origin,
       memo: kernelIndexMemo,
+      packFiles,
     });
   } catch {
     kernelRoutes = noKernelRoutes;
@@ -340,7 +348,7 @@ if (kernelPacksOnWeb && typeof BroadcastChannel !== 'undefined') {
   });
 }
 
-const postToPages = async (message: ServiceWorkerMessage | FillAnswer): Promise<void> => {
+const postToPages = async (message: ServiceWorkerMessage | FillAnswer | FillWantedMessage): Promise<void> => {
   for (const client of await scope.clients.matchAll({ includeUncontrolled: true })) {
     client.postMessage(message);
   }
@@ -685,6 +693,20 @@ const reportOffline = async (event: OfflineReportEvent, props: OfflineReportProp
   );
 };
 
+/**
+ * The store's collection after a first-use or want store took the first-use total over the budget (KA5a), so the budget
+ * is applied before the next activation. Run inside the caching gate its store holds.
+ */
+const collectAfterFirstUse = async (): Promise<void> => {
+  await collectKernelPacks({
+    caches: scope.caches,
+    locks: scope.navigator.locks,
+    origin: scope.location.origin,
+    threads: scope.crossOriginIsolated,
+  });
+  await loadKernelPackRoutes();
+};
+
 /** This build's fill record, or the empty one when the version records are gone (OW8, Skips that last). */
 const readOwnFillRecord = async (): Promise<FillRecord> => {
   const versions = await openExisting(versionStateCacheName);
@@ -816,6 +838,20 @@ const requestFill = createFill({
   updateFillRecord,
   report: reportOffline,
   witness,
+  // KA5a: the pack files a page loaded that the HTTP cache did not keep, fetched at the head of a batch.
+  ...(kernelPacksOnWeb
+    ? {
+        wants: createFillWants({
+          caches: scope.caches,
+          locks: scope.navigator.locks,
+          origin: scope.location.origin,
+          packFiles,
+          gate: async (write) => caching.write(write),
+          collect: collectAfterFirstUse,
+          onStored: loadKernelPackRoutes,
+        }),
+      }
+    : {}),
   readSettled: async () => {
     const versions = await openExisting(versionStateCacheName);
     return versions === undefined
@@ -1259,11 +1295,14 @@ const answerFromKernelStore = async (event: FetchEventLike, route: KernelRoute):
 /** After the page's own request for a listed file, copy it from the HTTP cache into the pack store, verified. */
 const keepKernelOnFirstUse = (event: FetchEventLike, route: KernelRoute): void => {
   const { url } = event.request;
+  // KA5a: a want is recorded only for a request made online.
+  const requestedOnline = scope.navigator.onLine;
   filling.add(url);
   const copy = async (): Promise<void> => {
     try {
+      let outcome: FirstUseOutcome | undefined;
       await caching.write(async () => {
-        const stored = await keepKernelBlobOnFirstUse({
+        outcome = await keepKernelBlobOnFirstUse({
           caches: scope.caches,
           locks: scope.navigator.locks,
           url,
@@ -1274,11 +1313,23 @@ const keepKernelOnFirstUse = (event: FetchEventLike, route: KernelRoute): void =
             new Promise<void>((resolve) => {
               setTimeout(resolve, milliseconds);
             }),
+          requestedOnline,
+          collect: collectAfterFirstUse,
         });
-        if (stored) {
+        if (outcome === 'stored') {
           await loadKernelPackRoutes();
         }
       });
+      if (outcome === 'wanted' || outcome === 'pending') {
+        // The page's fill driver clears its halt and asks at idle: the fill takes the want once it is of age.
+        await settle(postToPages({ type: fillWantedMessageType }));
+      }
+      const { pathname } = new URL(url);
+      if (outcome === 'stored' || outcome === 'wanted') {
+        await reportOffline('first-use', { outcome, path: pathname });
+      } else if (outcome === 'mismatch' || outcome === 'refused') {
+        await reportOffline('first-use', { outcome: 'dropped', path: pathname, reason: outcome });
+      }
     } catch {
       // The copy is only for offline use: the next miss tries again.
     } finally {

@@ -1,8 +1,9 @@
 import type { EditorDocument, DocumentChange, DocumentTransaction } from '@taucad/editor-ui/lib/editor-document';
+import type { EditorPaneId } from '@taucad/ui-core/types/editor-pane-id';
 
 export type ChatEditorViewerProps = {
   /** Stable pane identity; split panes own distinct selections and scroll. */
-  readonly paneId: string;
+  readonly paneId: EditorPaneId;
   readonly filePath: string;
   readonly content: string;
   readonly language: string;

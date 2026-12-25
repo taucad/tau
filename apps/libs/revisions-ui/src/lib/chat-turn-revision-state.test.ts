@@ -7,8 +7,9 @@ import { describe, expect, it } from 'vitest';
 import { deriveTurnRevisionState, turnRevisionDetail, turnRevisionLabel } from '#lib/chat-turn-revision-state.js';
 import type { TurnRevisionFacts, TurnRevisionLog } from '#lib/chat-turn-revision-state.js';
 import type { RevisionCard } from '#hooks/use-revisions.js';
-import { revisionId } from '@taucad/revisions/algorithms';
+import { revisionId, revisionIdSchema } from '@taucad/revisions/algorithms';
 import { turnIdSchema } from '@taucad/project-core/chat-history-id';
+import { legacyStoredIdSchema } from '@taucad/agent-host/wire';
 
 const revision: RevisionCard = {
   revisionId: revisionId('rev-5'),
@@ -21,7 +22,11 @@ const revision: RevisionCard = {
   capture: 'turn',
 };
 
-const placement = { checkoutId: 'live', baseRevisionId: 'rev-4', mode: 'direct' } as const;
+const placement = {
+  checkoutId: legacyStoredIdSchema.parse('live'),
+  baseRevisionId: revisionId('rev-4'),
+  mode: 'direct',
+} as const;
 
 const log = (over: Partial<TurnRevisionLog> = {}): TurnRevisionLog => ({
   attempt: 1,
@@ -42,7 +47,7 @@ const facts = (over: Partial<TurnRevisionFacts> = {}): TurnRevisionFacts => ({
   ...over,
 });
 
-const finalized = { type: 'turn.finalized', revisionId: 'rev-5' } as const;
+const finalized = { type: 'turn.finalized', revisionId: revisionIdSchema.parse('rev-5') } as const;
 
 describe('deriveTurnRevisionState', () => {
   it('should reject stale progress, unverified graph cards and pre-turn saves', () => {
@@ -58,7 +63,7 @@ describe('deriveTurnRevisionState', () => {
     expect(
       deriveTurnRevisionState(
         facts({
-          log: log({ settlement: { type: 'turn.failed', revisionId: 'rev-5' } }),
+          log: log({ settlement: { type: 'turn.failed', revisionId: revisionIdSchema.parse('rev-5') } }),
           settled: revision,
           hasChanges: false,
         }),
@@ -106,7 +111,7 @@ describe('deriveTurnRevisionState', () => {
     for (const settlement of [
       finalized,
       { type: 'turn.conflicted' } as const,
-      { type: 'turn.failed', revisionId: 'rev-5' } as const,
+      { type: 'turn.failed', revisionId: revisionIdSchema.parse('rev-5') } as const,
     ]) {
       expect(
         deriveTurnRevisionState(facts({ log: log({ settlement }), settled: revision, hasChanges: false })),
@@ -190,7 +195,10 @@ describe('deriveTurnRevisionState', () => {
     expect(
       deriveTurnRevisionState(
         facts({
-          log: log({ terminal: 'failed', settlement: { type: 'turn.failed', revisionId: 'rev-5' } }),
+          log: log({
+            terminal: 'failed',
+            settlement: { type: 'turn.failed', revisionId: revisionIdSchema.parse('rev-5') },
+          }),
           settled: revision,
         }),
       ),
@@ -232,7 +240,11 @@ describe('deriveTurnRevisionState', () => {
   it('should retain an earlier verified save without suggesting retry progress', () => {
     expect(
       deriveTurnRevisionState(
-        facts({ log: log({ attempt: 2, previousRevisionId: 'rev-5' }), recorded: revision, hasChanges: false }),
+        facts({
+          log: log({ attempt: 2, previousRevisionId: revisionIdSchema.parse('rev-5') }),
+          recorded: revision,
+          hasChanges: false,
+        }),
       ),
     ).toEqual({ kind: 'saved', revision, isInterrupted: false });
   });

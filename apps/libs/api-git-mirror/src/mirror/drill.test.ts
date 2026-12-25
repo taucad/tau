@@ -17,6 +17,8 @@ import type { CopyCandidate, PendingLfsObject } from '#mirror/watermark.js';
 import { projectRepositoryIdSchema } from '@taucad/api-git-core/project-repository-id';
 import { testRepositoryId } from '@taucad/api-git-core/testing/project-repository-id.fixture';
 import { testUserId } from '@taucad/types/testing/user-id.fixture';
+import { exampleId } from '@taucad/ids/testing';
+import { objectVersionIdSchema } from '@taucad/api-object-storage/storage-ids';
 
 /**
  * DR2-lite, the verify drill `tau-mirror` runs daily: a random sample of copied
@@ -167,7 +169,7 @@ describe('runVerifyDrill', () => {
     const [snapshot] = h.destination.keys(`${repositoryPrefix(alice)}manifests/`);
     const forged = new TextEncoder().encode(JSON.stringify({ ...manifest, refs: {} }));
     h.destination.objects.get(snapshot!)!.push({
-      versionId: 'forged',
+      versionId: exampleId(objectVersionIdSchema, 'forged'),
       bytes: new Uint8Array(forged),
       retainUntil: new Date(h.time.now().getTime() + 40 * 24 * 60 * 60 * 1000),
       hide: false,
@@ -188,7 +190,9 @@ describe('runVerifyDrill', () => {
     const manifest = await copied(h, alice);
     const key = repositoryKey(alice, manifest.packs[0]!.key);
     const [good] = h.destination.objects.get(key)!;
-    h.destination.objects.get(key)!.push({ ...good!, versionId: 'truncated', bytes: good!.bytes.slice(0, 10) });
+    h.destination.objects
+      .get(key)!
+      .push({ ...good!, versionId: exampleId(objectVersionIdSchema, 'truncated'), bytes: good!.bytes.slice(0, 10) });
 
     const passing = await runVerifyDrill(drill(h).context);
     expect(passing.outcome).toBe('pass');

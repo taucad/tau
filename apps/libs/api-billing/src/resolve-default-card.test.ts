@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { mockDeep } from 'vitest-mock-extended';
 import type Stripe from 'stripe';
+import { exampleId } from '@taucad/ids/testing';
+import { stripeCustomerIdSchema } from '@taucad/billing/stripe-ids';
 import { resolveDefaultCard } from '#resolve-default-card.js';
 
 const createStripe = (): ReturnType<typeof mockDeep<Stripe>> => mockDeep<Stripe>();
@@ -15,7 +17,7 @@ describe('resolveDefaultCard', () => {
       invoice_settings: { default_payment_method: { id: 'pm_default', card: { brand: 'visa', last4: '4242' } } },
     } as unknown as CustomerResponse);
 
-    await expect(resolveDefaultCard(stripe, 'cus_1')).resolves.toStrictEqual({
+    await expect(resolveDefaultCard(stripe, exampleId(stripeCustomerIdSchema, 'cus_1'))).resolves.toStrictEqual({
       id: 'pm_default',
       brand: 'visa',
       last4: '4242',
@@ -32,7 +34,7 @@ describe('resolveDefaultCard', () => {
       data: [{ id: 'pm_recent', card: { brand: 'mastercard', last4: '5555' } }],
     } as unknown as PaymentMethodListResponse);
 
-    await expect(resolveDefaultCard(stripe, 'cus_1')).resolves.toStrictEqual({
+    await expect(resolveDefaultCard(stripe, exampleId(stripeCustomerIdSchema, 'cus_1'))).resolves.toStrictEqual({
       id: 'pm_recent',
       brand: 'mastercard',
       last4: '5555',
@@ -45,14 +47,14 @@ describe('resolveDefaultCard', () => {
     stripe.customers.retrieve.mockResolvedValue({ invoice_settings: {} } as unknown as CustomerResponse);
     stripe.paymentMethods.list.mockResolvedValue({ data: [] } as unknown as PaymentMethodListResponse);
 
-    await expect(resolveDefaultCard(stripe, 'cus_1')).resolves.toBeUndefined();
+    await expect(resolveDefaultCard(stripe, exampleId(stripeCustomerIdSchema, 'cus_1'))).resolves.toBeUndefined();
   });
 
   it('should return undefined for a deleted customer', async () => {
     const stripe = createStripe();
     stripe.customers.retrieve.mockResolvedValue({ deleted: true } as unknown as CustomerResponse);
 
-    await expect(resolveDefaultCard(stripe, 'cus_1')).resolves.toBeUndefined();
+    await expect(resolveDefaultCard(stripe, exampleId(stripeCustomerIdSchema, 'cus_1'))).resolves.toBeUndefined();
     expect(stripe.paymentMethods.list).not.toHaveBeenCalled();
   });
 
@@ -60,6 +62,6 @@ describe('resolveDefaultCard', () => {
     const stripe = createStripe();
     stripe.customers.retrieve.mockRejectedValue(new Error('network down'));
 
-    await expect(resolveDefaultCard(stripe, 'cus_1')).resolves.toBeUndefined();
+    await expect(resolveDefaultCard(stripe, exampleId(stripeCustomerIdSchema, 'cus_1'))).resolves.toBeUndefined();
   });
 });

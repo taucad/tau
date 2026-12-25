@@ -49,6 +49,7 @@ import type { Actor } from 'xstate';
 import { graphicsMachine } from '@taucad/viewer/machines/graphics.machine';
 import { viewerAdapterLogic } from '#workbench-records/viewer-adapter.js';
 import type { ViewerDockReady } from '#workbench-records/viewer-adapter.js';
+import { exampleId } from '@taucad/ids/testing';
 
 const projectA = routeKeyFixture('proj_aaaaaaaaaaaaaaaaaaaaa');
 const mainEntryPath = 'main.ts';
@@ -519,7 +520,12 @@ vi.mock('#routes/w.$workspace.$project/chat-viewer-dockview.js', async (importOr
         <actual.ViewerDockview {...props} />
       ) : (
         <div data-testid='viewer-dock'>
-          <ChatViewer viewId='view-main' entryPath={mainEntryPath} panelApi={panelApi} profile='editor' />
+          <ChatViewer
+            viewId={exampleId(workbenchViewIdSchema, 'view-main')}
+            entryPath={mainEntryPath}
+            panelApi={panelApi}
+            profile='editor'
+          />
         </div>
       ),
   };
@@ -743,7 +749,7 @@ beforeEach(() => {
   getProjectRouteAccess.mockImplementation(async (id) => ({
     status: 'ready',
     project: createProjectFixture({
-      id,
+      id: routeIdOf(id),
       name: id,
       description: '',
       tags: [],

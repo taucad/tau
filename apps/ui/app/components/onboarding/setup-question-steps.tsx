@@ -1,4 +1,5 @@
 import type { GoalId, LanguageId, PersonProfile, ToolId } from '@taucad/preferences';
+import { isOneOf } from '@taucad/utils/one-of';
 import { goalIds, languageIds, toolIds } from '@taucad/preferences';
 import { Checkbox } from '@taucad/ui/components/checkbox';
 import { Label } from '@taucad/ui/components/label';
@@ -10,9 +11,6 @@ import { toggleGoal, toggleLanguage } from '#components/onboarding/setup-model.j
 /* A Label, so its own type (`text-sm leading-none font-medium`) is reset to the rows' inherited type. */
 const optionClassName =
   'min-h-11 items-start gap-3 rounded-lg border bg-card px-3 py-2.5 leading-[inherit] font-normal has-[[data-state=checked]]:border-primary has-[[data-state=checked]]:bg-accent/40';
-
-const isToolId = (value: string): value is ToolId => (toolIds as readonly string[]).includes(value);
-const isLanguageId = (value: string): value is LanguageId => (languageIds as readonly string[]).includes(value);
 
 /**
  * Step 1: six goals, "Just exploring" exclusive. Each change is written at once.
@@ -68,7 +66,7 @@ export function SetupBackgroundStep({
       <RadioGroup
         value={profile.tool ?? ''}
         onValueChange={(value) => {
-          if (isToolId(value)) {
+          if (isOneOf(toolIds, value)) {
             onToolChange(value);
           }
         }}
@@ -91,7 +89,7 @@ export function SetupBackgroundStep({
           variant='outline'
           value={[...profile.languages]}
           onValueChange={(value) => {
-            const chosen = value.filter((id) => isLanguageId(id));
+            const chosen = value.filter((id) => isOneOf(languageIds, id));
             const added = chosen.find((id) => !profile.languages.includes(id));
             const removed = profile.languages.find((id) => !chosen.includes(id));
             if (added !== undefined) {

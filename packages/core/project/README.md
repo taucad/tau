@@ -72,6 +72,7 @@ which parses what it generates.
 | `ProjectId`, `projectIdSchema`         | A project's id and its schema, which refuses a working-copy key.                                            |
 | `WorkingCopyId`, `workingCopyIdSchema` | A device's own key for one project directory (`wc_` keys) and its schema, which refuses a project id.       |
 | `migratedWorkingCopyId`                | The one named conversion: a row carried over from before working copies keeps its project id as its key.    |
+| `routeIdSchema`                        | Reads a copy's key where it travels alone: a minted key, or a migrated row's project id.                    |
 | `workingCopyKeysSchema`                | Re-validates a stored row's two keys together: a minted key, or the row's own project id on a migrated row. |
 
 `@taucad/project-core/publication-id` declares the cloud's publication and share kinds, each under its own prefix:
@@ -115,6 +116,14 @@ which parses what it generates.
 `@taucad/project-core/parameter-request-id` declares `ParameterRequestId`, `parameterRequestIdSchema` and `generateParameterRequestId`: one parameter operation, named by whoever proposes it and named again to confirm or cancel it. It is opaque: any characters, 1 to 256 of them.
 
 `@taucad/project-core/record-device-id` declares `RecordDeviceId` and `recordDeviceIdSchema`: one writer of a working copy's synced records, a lower-case UUID the revisions engine mints and keeps in `.git/ops-devices.json`, which names the operation and chat segments it wrote. It names a copy's writer, never a browser or a paired device.
+
+`@taucad/project-core/stored-chat-id`, `@taucad/project-core/stored-project-id` and `storedCheckoutIdSchema` of `@taucad/project-core/checkout-id` read the ids a stored record names. A record is written back whole, so an id its kind refuses is kept as its legacy kind (`LegacyChatName`, `LegacyProjectId`, `LegacyCheckoutId`), never dropped or rewritten.
+
+`@taucad/project-core/model-attempt-id` declares `ModelAttemptId` and `modelAttemptIdSchema`: one attempt at a model call, as the gateway keys it, 1 to 128 letters, digits and `. _ : -`.
+
+`@taucad/project-core/credit-operation-id` declares `CreditOperationId` and `creditOperationIdSchema`: one billed operation, a model call's hold and its resolution, as the model's answer and a chat's log name it, 1 to 128 letters, digits and `. _ : -`.
+
+`@taucad/project-core/host-session-id` declares `HostSessionId` and `hostSessionIdSchema`: one session Tau's API relays between a browser and a paired device. It is opaque: any characters, 1 to 256 of them.
 
 `@taucad/project-core/host-device-id` declares `HostDeviceId` and `hostDeviceIdSchema`: the device an agent host says it runs on, a UUID per browser profile or `<hostname>:<user name>` for a desktop or command-line host. It is opaque: any characters, 1 to 512 of them. Chat segments written before record devices existed are named by it.
 

@@ -203,7 +203,7 @@ export type ProjectRuntimeOptions = Readonly<{
   Pick<ActorOptions<AnyActorLogic>, 'clock' | 'inspect' | 'onRejectedEvent'>;
 
 type ProjectRuntimeInput = Readonly<{
-  projectId: string;
+  projectId: WorkingCopyId;
   profile: ProjectRuntimeProfile;
   project: ProjectMachineInput;
   editor: NonNullable<InputFrom<typeof editorMachine>>;
@@ -217,7 +217,7 @@ type ProjectRuntimeInput = Readonly<{
 }>;
 
 export type ProjectRuntimeContext = {
-  projectId: string;
+  projectId: WorkingCopyId;
   profile: ProjectRuntimeProfile;
   projectRef: ProjectRef;
   editorRef: ActorRefFrom<typeof editorMachine>;
@@ -797,7 +797,7 @@ export type LoadedProjectManifest = Readonly<{ project: Project; bytes: Uint8Arr
  */
 export const createManifestObservationLogic = (
   options: Readonly<{
-    projectId: string;
+    projectId: WorkingCopyId;
     fileManagerRef: ProjectRuntimeFileManager['fileManagerRef'];
     loadedManifest?: () => LoadedProjectManifest | undefined;
   }>,
@@ -809,7 +809,6 @@ export const createManifestObservationLogic = (
         contentService: FileContentService,
       ): Readonly<{ observation: ObservationService<void>; release: () => void }> => {
         const observer = createProjectManifestChangeObserver({
-          projectId,
           onSettled: () => {
             const routeKey = routeIdOf(projectId);
             if (
@@ -916,7 +915,7 @@ export const createManifestObservationLogic = (
  * @returns The library events' callback logic.
  */
 export const createLibraryEventsLogic = (
-  options: Readonly<{ projectId: string; libraryRow: boolean; library: ProjectRuntimeLibrary }>,
+  options: Readonly<{ projectId: WorkingCopyId; libraryRow: boolean; library: ProjectRuntimeLibrary }>,
 ): ProjectChildLogic => {
   const { projectId, libraryRow, library } = options;
   return createCallbackLogic<{ type: 'never' }, ProjectChildInput>(({ input: { project } }) => {
@@ -1126,7 +1125,7 @@ export function createProjectRuntime(options: ProjectRuntimeOptions): ProjectRun
       }
       const { project, issue, bytes } = await resolveScopedProjectManifest({
         contentService,
-        projectId: input.routeKey,
+        routeKey: input.routeKey,
       });
       loadedManifest = issue === undefined ? { project, bytes } : undefined;
       return { type: 'projectRetrieved', project, ...(issue === undefined ? {} : { issue }) };

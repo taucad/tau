@@ -159,8 +159,8 @@ export const candidateColumns = {
 };
 
 export type CandidateRow = {
-  projectId: string;
-  ownerId: string;
+  projectId: (typeof projectGit.$inferSelect)['projectId'];
+  ownerId: (typeof project.$inferSelect)['ownerId'];
   generation: number;
   copiedGeneration: number;
   // oxlint-disable-next-line typescript/no-restricted-types -- Drizzle returns SQL null for an absent column

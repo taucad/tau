@@ -1,4 +1,5 @@
 import type { Model, ModelModalities, ModelReasoningSupport, ProviderId } from '@taucad/chat/model-catalog';
+import { modelRouteIdSchema } from '@taucad/project-core/model-route-id';
 
 // 'ollama' is runtime-discovered and never part of the static cloud catalog.
 type CloudCatalogProviderId = Exclude<ProviderId, 'ollama'>;
@@ -19,8 +20,9 @@ const pdfInputModalities = { input: ['text', 'image', 'pdf'], output: ['text'] }
  * declares levels only when its codec forwards an effort — Anthropic adaptive
  * thinking, the Responses wire (OpenAI, xAI) and Vertex's thinking level; the
  * OpenAI-compatible completions providers carry none, so they get no menu.
- * `xhigh` is Anthropic Sonnet 5.5 / Opus 4.7+ / Fable 5 and GPT-6 Astra;
- * Sonnet 5.5 also accepts `max`. Vertex refuses anything past `high`.
+ * `xhigh` is Anthropic Sonnet 5.5+ / Opus 4.7+ / Fable 5 and GPT-6 Astra;
+ * Sonnet 5.5+ also offers `max`. On Vertex only Gemini 4 Neon
+ * and Hydrogen accept `xhigh`.
  */
 const lowToHighReasoning = { levels: ['low', 'medium', 'high'] } satisfies ModelReasoningSupport;
 const lowToExtraHighReasoning = { levels: ['low', 'medium', 'high', 'xhigh'] } satisfies ModelReasoningSupport;
@@ -39,12 +41,15 @@ const lowToExtraHighReasoning = { levels: ['low', 'medium', 'high', 'xhigh'] } s
 const anthropicReplayBinding = { replayBinding: true } satisfies Partial<ModelReasoningSupport>;
 const effortInTranscript = { effortInTranscript: true } satisfies Partial<ModelReasoningSupport>;
 
-/** Catalog row; omit {@link ModelListEntry.enabled} or set `true` to expose via GET `/v1/models`. */
-export type ModelListEntry = Model & { readonly enabled?: boolean };
+/**
+ * Catalog row, whose author writes its route id as text; {@link modelListEntryToModel} parses it. Omit
+ * {@link ModelListEntry.enabled} or set `true` to expose via GET `/v1/models`.
+ */
+export type ModelListEntry = Omit<Model, 'id'> & { readonly id: string; readonly enabled?: boolean };
 
 export function modelListEntryToModel(entry: ModelListEntry): Model {
-  const { enabled: _enabled, ...model } = entry;
-  return model;
+  const { enabled: _enabled, id, ...model } = entry;
+  return { id: modelRouteIdSchema.parse(id), ...model };
 }
 
 export function isModelListEntryEnabled(entry: ModelListEntry): boolean {
@@ -58,7 +63,7 @@ export function isModelListEntryEnabled(entry: ModelListEntry): boolean {
  * @param models - The catalog rows.
  * @throws {Error} When more than one row sets `default: true`.
  */
-export function assertSingleDefaultModel(models: ReadonlyArray<Pick<Model, 'id' | 'default'>>): void {
+export function assertSingleDefaultModel(models: ReadonlyArray<Pick<ModelListEntry, 'id' | 'default'>>): void {
   const defaults = models.filter((model) => model.default === true).map((model) => model.id);
   if (defaults.length > 1) {
     throw new Error(`Only one model may be the default, but ${defaults.length} are: ${defaults.join(', ')}`);
@@ -206,15 +211,61 @@ export const modelList: Record<CloudCatalogProviderId, Record<string, ModelListE
         },
       },
     },
+    'claude-opus-5.6': {
+      id: 'anthropic-claude-opus-5.6',
+      providerKind: 'tau-hosted',
+      name: 'Opus 5.6',
+      slug: 'claude-opus-5.6',
+      recommended: true,
+      default: true,
+      description:
+        'Most capable Opus model for long-horizon agentic CAD design, complex multi-part assemblies, and multi-file work.',
+      provider: {
+        id: 'anthropic',
+        name: 'Anthropic',
+      },
+      model: 'claude-opus-5-6',
+      support: {
+        reasoning: { ...lowToExtraHighReasoning, ...anthropicReplayBinding, ...effortInTranscript },
+        toolChoice: false,
+        modalities: pdfInputModalities,
+      },
+      details: {
+        family: 'claude',
+        families: ['claude'],
+        contextWindow: 200_000, // Provider supports 1M tokens; Tau caps effective chat budget for cost and compaction reliability.
+        maxTokens: 128_000,
+        knowledgeCutoff: '2026-10',
+        cost: {
+          inputTokens: 4,
+          outputTokens: 20,
+          cacheReadTokens: 0.2,
+          cacheWriteTokens: 5,
+        },
+      },
+      configuration: {
+        streaming: true,
+        maxTokens: 120_000,
+        // @ts-expect-error: FIXME - some models use camelCase
+        // eslint-disable-next-line @typescript-eslint/naming-convention -- some models use snake_case
+        max_tokens: 120_000,
+        thinking: {
+          type: 'adaptive',
+          display: 'summarized',
+        },
+        outputConfig: {
+          effort: 'medium',
+        },
+      },
+    },
     'claude-opus-5.5': {
       id: 'anthropic-claude-opus-5.5',
       providerKind: 'tau-hosted',
       name: 'Opus 5.5',
       slug: 'claude-opus-5.5',
-      recommended: true,
-      default: true,
+      recommended: false,
       description:
-        'Most capable Opus model for long-horizon agentic CAD design, complex multi-part assemblies, and multi-file work.',
+        'Previous Opus release for long-horizon agentic CAD design, complex multi-part assemblies, and multi-file work.',
       provider: {
         id: 'anthropic',
         name: 'Anthropic',
@@ -345,13 +396,62 @@ export const modelList: Record<CloudCatalogProviderId, Record<string, ModelListE
         },
       },
     },
+    'claude-sonnet-5.6': {
+      id: 'anthropic-claude-sonnet-5.6',
+      providerKind: 'tau-hosted',
+      name: 'Sonnet 5.6',
+      slug: 'claude-sonnet-5.6',
+      recommended: true,
+      description: 'Fast Claude model for everyday CAD design iterations and focused multi-file edits.',
+      provider: {
+        id: 'anthropic',
+        name: 'Anthropic',
+      },
+      model: 'claude-sonnet-5-6',
+      support: {
+        reasoning: {
+          levels: ['low', 'medium', 'high', 'xhigh', 'max'],
+          ...anthropicReplayBinding,
+          ...effortInTranscript,
+        },
+        toolChoice: false,
+        modalities: pdfInputModalities,
+      },
+      details: {
+        family: 'claude',
+        families: ['claude'],
+        contextWindow: 200_000, // Provider supports 1M tokens; Tau caps effective chat budget for cost and compaction reliability.
+        maxTokens: 128_000,
+        knowledgeCutoff: '2026-10',
+        cost: {
+          inputTokens: 2,
+          outputTokens: 10,
+          cacheReadTokens: 0.1,
+          cacheWriteTokens: 2.5,
+        },
+      },
+      configuration: {
+        streaming: true,
+        maxTokens: 120_000,
+        // @ts-expect-error: FIXME - some models use camelCase
+        // eslint-disable-next-line @typescript-eslint/naming-convention -- some models use snake_case
+        max_tokens: 120_000,
+        thinking: {
+          type: 'adaptive',
+          display: 'summarized',
+        },
+        outputConfig: {
+          effort: 'medium',
+        },
+      },
+    },
     'claude-sonnet-5.5': {
       id: 'anthropic-claude-sonnet-5.5',
       providerKind: 'tau-hosted',
       name: 'Sonnet 5.5',
       slug: 'claude-sonnet-5.5',
-      recommended: true,
-      description: 'Fast Claude model for everyday CAD design iterations and focused multi-file edits.',
+      recommended: false,
+      description: 'Previous Sonnet release for everyday CAD design iterations and focused multi-file edits.',
       provider: {
         id: 'anthropic',
         name: 'Anthropic',
@@ -375,7 +475,7 @@ export const modelList: Record<CloudCatalogProviderId, Record<string, ModelListE
         cost: {
           inputTokens: 2,
           outputTokens: 10,
-          cacheReadTokens: 0.2,
+          cacheReadTokens: 0.1,
           cacheWriteTokens: 2.5,
         },
       },

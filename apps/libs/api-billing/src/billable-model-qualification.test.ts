@@ -17,6 +17,9 @@ import type {
 import { createGatewayModelTransport } from '@taucad/agent-host';
 import { messageIdSchema, modelAttemptIdSchema } from '@taucad/agent-host/wire';
 import { isModelListEntryEnabled, LlmGatewayError, modelList } from '@taucad/api-llm-gateway';
+import { modelRouteIdSchema } from '@taucad/project-core/model-route-id';
+import { exampleId } from '@taucad/ids/testing';
+import { supplierModelIdSchema } from '@taucad/billing/billing-ids';
 
 const adapter = mock<BillableModelProviderAdapter>();
 const resolver = new CodeOwnedBillableModelQualificationResolver({
@@ -45,9 +48,11 @@ const intent = (body: unknown): Omit<BillableInvocationIntent, 'authUserId' | 's
 
 describe('CodeOwnedBillableModelQualificationResolver', () => {
   it('should preserve every intended static funded route identity', () => {
-    expect(billableModelRouteIds).toHaveLength(27);
-    expect(new Set(billableModelRouteIds).size).toBe(27);
+    expect(billableModelRouteIds).toHaveLength(29);
+    expect(new Set(billableModelRouteIds).size).toBe(29);
     expect(billableModelRouteIds).toContain('anthropic-claude-fable-5.2');
+    expect(billableModelRouteIds).toContain('anthropic-claude-opus-5.6');
+    expect(billableModelRouteIds).toContain('anthropic-claude-sonnet-5.6');
     expect(billableModelRouteIds).toContain('anthropic-claude-sonnet-5.5');
     expect(billableModelRouteIds).toContain('openai-gpt-6.3-astra');
     expect(billableModelRouteIds).toContain('google-gemini-4-hydrogen');
@@ -685,6 +690,16 @@ describe('catalog route vocabulary', () => {
     }
   });
 
+  it('should price cache reads at 0.05x base input on the Opus and Sonnet 5.5 and 5.6 routes', () => {
+    for (const name of ['opus-5.6', 'opus-5.5', 'sonnet-5.6', 'sonnet-5.5']) {
+      const meter = billableModelRouteMeters.find(({ routeId }) => routeId === `anthropic-claude-${name}`);
+      const rate = (dimension: string): bigint | undefined =>
+        meter?.rates.find((entry) => entry.dimension === dimension)?.numeratorPicoUsd;
+      expect(rate('uncached_input'), name).toBeDefined();
+      expect(rate('cache_read'), name).toBe((rate('uncached_input') ?? 0n) / 20n);
+    }
+  });
+
   it('should stamp the one-hour tariff reading on the Anthropic valuation', () => {
     const result = qualifyRoute('anthropic-claude-opus-5.5');
 
@@ -723,10 +738,10 @@ describe('catalog route vocabulary', () => {
 
   it('should fund every enabled catalog row except the named unfunded rows', () => {
     const funded = new Set(billableModelRouteIds);
-    expect(catalogRows.filter((row) => !funded.has(row.id)).map((row) => row.id)).toEqual(
-      Object.keys(unfundedCatalogRows),
-    );
-    for (const row of catalogRows.filter((row) => funded.has(row.id))) {
+    expect(
+      catalogRows.filter((row) => !funded.has(exampleId(modelRouteIdSchema, row.id))).map((row) => row.id),
+    ).toEqual(Object.keys(unfundedCatalogRows));
+    for (const row of catalogRows.filter((row) => funded.has(exampleId(modelRouteIdSchema, row.id)))) {
       expect(qualifyRoute(row.id).normalizedRequest.body).toMatchObject({
         model: row.provider.id === 'vertexai' ? `google/${row.model}` : row.model,
       });
@@ -765,7 +780,7 @@ describe('catalog route vocabulary', () => {
   });
 
   it('should refuse to fund a route no catalog row names', () => {
-    expect(() => supplierIdentityForRoute('openai-not-a-catalog-row')).toThrow(
+    expect(() => supplierIdentityForRoute(exampleId(modelRouteIdSchema, 'openai-not-a-catalog-row'))).toThrow(
       'Funded route openai-not-a-catalog-row has no catalog row',
     );
   });
@@ -829,7 +844,7 @@ describe('funded route admission of the request the host sends', () => {
         transport.stream({
           attemptId: modelAttemptIdSchema.parse(`attempt-${routeId}`),
           invocationPurpose: 'generation',
-          modelId: routeId,
+          modelId: modelRouteIdSchema.parse(routeId),
           providerKind: row.provider.id,
           maxTokens: row.details.maxTokens,
           contextWindow: row.details.contextWindow,
@@ -899,9 +914,10 @@ describe('CodeOwnedBillableModelQualificationResolver prefix hold', () => {
   it('should ignore a previous step on another model and a step that does not prefix this conversation', () => {
     const previous = previousOf(7, 30_000n);
 
-    expect(resolver.resolve(intent(body(8)), { ...previous, modelId: 'gpt-6-luna' }).invocation.holdBasis).toBe(
-      'bytes',
-    );
+    expect(
+      resolver.resolve(intent(body(8)), { ...previous, modelId: exampleId(supplierModelIdSchema, 'gpt-6-luna') })
+        .invocation.holdBasis,
+    ).toBe('bytes');
     expect(resolver.resolve(intent({ ...body(8), instructions: 'Be thorough.' }), previous).invocation.holdBasis).toBe(
       'bytes',
     );

@@ -36,6 +36,7 @@ import type { RecordHealth } from '#workbench-records/record-health.js';
 import { publishRecordIssue, readRecordIssues, recordIssueState } from '#workbench-records/record-issues.js';
 import type { RecordIssue } from '#workbench-records/record-issues.js';
 import type { ViewRecordHost } from '#workbench-records/view-record-session.js';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 
 type Entry = WorkbenchEntries['entries'][string];
 type CadRef = ActorRefFrom<typeof cadMachine>;
@@ -260,7 +261,7 @@ type OpenedObservation = Readonly<{
  * @returns The session.
  */
 export function createEntriesRecordSession(
-  input: Readonly<{ projectId: string; host: EntriesRecordHost }> &
+  input: Readonly<{ projectId: WorkingCopyId; host: EntriesRecordHost }> &
     Pick<ActorOptions<AnyActorLogic>, 'clock' | 'inspect' | 'onRejectedEvent'>,
 ): EntriesRecordSession {
   const { projectId, clock, inspect, onRejectedEvent } = input;

@@ -3,7 +3,7 @@ title: 'Lint Policy'
 description: 'Hybrid oxlint + ESLint architecture, performance principles, rule-specific decisions, and caching for the Tau monorepo.'
 status: active
 created: '2026-03-04'
-updated: '2026-12-22'
+updated: '2026-12-25'
 related:
   - docs/policy/typescript-policy.md
   - docs/research/branded-ids-blueprint.md
@@ -118,16 +118,9 @@ This project uses Vitest, not Ava. Do not load Ava rule sets.
 
 The `.js` extension rule lives in `.oxlintrc.json`. Reassess redundant checks only after verifying the behavior of the workspace's actual TypeScript module-resolution configuration.
 
-### Branded-id rules — OXLINT, ratcheted
+### Branded-id rules — OXLINT
 
-`tau-lint/branded-id-field`, `tau-lint/branded-id-signature` and `tau-lint/id-declaration` enforce [TypeScript policy § 14](typescript-policy.md) and are `error` in the top-level `rules` block, so a new project is held to them with no step. Their debt is owned by the generic-id work packages (GI1 to GI7):
-
-| Debt                                                                   | Where                                                                                               | Removed by                                                               |
-| ---------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| A project whose ids are not yet kinds                                  | One `overrides` entry per Nx project root setting the field and signature rules it breaks to `warn` | The owning work package deletes its entry; the last one deletes the list |
-| A cast, type guard or hand-written kind that predates `id-declaration` | One `overrides` entry per owning work package listing its files, at `warn`                          | The owning work package deletes the file from its list                   |
-
-Every entry carries a `// Debt: branded-ids <owner>` comment. `scripts/src/branded-id-baseline.json` records, per project, each rule's warnings by the name they quote (`branded-id-signature:projectId`) and the project's owner, so moving code within a project needs no update while a new, renamed or swapped id fails. `branded-id-baseline.test.ts` (Validate workspace) fails when a count rises, when it falls without the baseline being lowered (`UPDATE_BRANDED_ID_BASELINE=1`, which refuses to raise a count unless `ALLOW_RAISE=1` is set too), on an entry that holds no warning or is not an Nx project root, and on a missing, unknown or mismatched owner. Never raise a count, add a project to the list or widen an entry: brand the id.
+`tau-lint/branded-id-field`, `tau-lint/branded-id-signature` and `tau-lint/id-declaration` enforce [TypeScript policy § 14](typescript-policy.md#14-branded-ids), which says what is an id and how to type one. They are `error` everywhere: `scripts/src/branded-ids.test.ts` (Validate workspace) fails on any finding, and on an override or an option that touches one of them.
 
 A report names the kind to use and where to import it from, read from the generated index `libs/oxlint/src/id-kinds.gen.js`. `scripts:check-id-kinds` fails on a stale index; `node scripts/src/check-id-kinds.ts --write` rewrites it after a kind is added, moved or removed.
 
@@ -138,9 +131,9 @@ A name that is text by [TypeScript policy § 14](typescript-policy.md) is listed
 | In these files       | `libs/oxlint/src/utils/branded-id-exemptions.js`: class, names, paths in one project and reason |
 | Anywhere in the repo | `NOT_IDS` in `libs/oxlint/src/utils/branded-ids.utils.js`, with the reason                      |
 
-An exemption covers types and signatures, and Zod fields only with `fields: true`. `branded-id-baseline.test.ts` fails on an entry whose name, path or `fields` covers no site, on a whole-project path and on a reason that does not name the kind of the same name when one exists, and prints how many sites each part covers. Do not set the rules' `notIds` option: an oxlint override that sets only a severity drops it.
+An exemption covers types and signatures, and Zod fields only with `fields: true`. The same test fails on an entry whose name, path or `fields` covers no site, on a whole-project path and on a reason that does not name the kind of the same name when one exists, and prints how many sites each part covers.
 
-A one-off uses `oxlint-disable-next-line tau-lint/<rule> -- <reason>`; `scripts/src/branded-id-disables.json` lists every such disable per file, in either spelling oxlint honours (`oxlint-disable` or `eslint-disable`), and every bare disable in `apps`, `libs` and `packages`, which names no rule and so turns these off too (rewritten with `UPDATE_BRANDED_ID_BASELINE=1`, which refuses a new or raised entry unless `ALLOW_RAISE=1` is set too), so a new one is a visible line in review.
+A one-off uses `oxlint-disable-next-line tau-lint/<rule> -- <reason>` and a line in `scripts/src/branded-id-disables.json`, edited by hand so that it shows in review. The list counts, per file, every disable of these rules in either spelling oxlint honours (`oxlint-disable` or `eslint-disable`), and every bare disable in `apps`, `libs` and `packages`, which names no rule and so turns these off too.
 
 ## Typed linting
 

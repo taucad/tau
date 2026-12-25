@@ -5,6 +5,7 @@
 import { kernelConfigurations } from '@taucad/types/constants';
 import type { CodeLanguage } from '@taucad/types';
 import type { LanguageId } from '@taucad/preferences';
+import { languageIds } from '@taucad/preferences';
 import { availableKernelConfigurations } from '#constants/available-kernel-configurations.js';
 import { isDesktopTarget } from '#lib/build-target.js';
 import type { KernelLanguages } from '#components/onboarding/setup-model.js';
@@ -20,9 +21,9 @@ const catalogLanguages: Readonly<Record<Exclude<LanguageId, 'none'>, readonly Co
 const languagesOf = (kernels: ReadonlyArray<Readonly<{ language: CodeLanguage }>>): ReadonlySet<LanguageId> => {
   const present = new Set(kernels.map(({ language }) => language));
   return new Set(
-    (Object.entries(catalogLanguages) as Array<[Exclude<LanguageId, 'none'>, readonly CodeLanguage[]]>)
-      .filter(([, covered]) => covered.some((language) => present.has(language)))
-      .map(([id]) => id),
+    languageIds
+      .filter((id) => id !== 'none')
+      .filter((id) => catalogLanguages[id].some((language) => present.has(language))),
   );
 };
 

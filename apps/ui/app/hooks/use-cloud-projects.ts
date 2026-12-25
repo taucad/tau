@@ -39,6 +39,7 @@ import { holdCloudOpen } from '@taucad/ui-core/lib/cloud-open-lock';
 import { firstTurnBackupHold, subscribeFirstTurnBackupHolds } from '#lib/first-turn-backup-gate.js';
 import { peekRevisionClient } from '@taucad/revisions-ui/services/revision-client-registry';
 import type { RevisionClient } from '@taucad/revisions-ui/types/revision-client.types';
+import type { UserId } from '@taucad/project-core/user-id';
 
 /* A deletion fence over a route key: the project its copy holds, and none known is no deletion known (D2). */
 const isCloudDeletionKnown = (routeKey: WorkingCopyId): boolean => {
@@ -359,7 +360,7 @@ export const cloudProjectsQueryKey = ['cloud-projects'] as const;
  * @returns The listing's key.
  * @public
  */
-export const cloudProjectsQueryKeyFor = (userId: string | undefined): readonly unknown[] => [
+export const cloudProjectsQueryKeyFor = (userId: UserId | undefined): readonly unknown[] => [
   ...cloudProjectsQueryKey,
   userId ?? null,
 ];

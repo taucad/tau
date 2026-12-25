@@ -35,6 +35,7 @@ import { selectAdmissionOutputs } from '#machines/admission.logic.js';
 import type { admissionLogic } from '#machines/admission.logic.js';
 import type { editorMachine } from '#machines/editor.machine.js';
 import type { ChatSessionStore } from '#services/chat-session-store.js';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 
 /*
  * ponytail: `hand-off.ts`'s box attributes, copied: importing them at runtime splits the critical `hand-off` chunk (one
@@ -113,7 +114,7 @@ const servedInput = (): HandOffElement | undefined =>
 export type OutboxInput = Readonly<{
   admission: ActorRefFrom<typeof admissionLogic>;
   editor: ActorRefFrom<typeof editorMachine>;
-  projectId: string;
+  projectId: WorkingCopyId;
 }>;
 
 const emptyView: OutboxView = { items: [], writeFailed: false, moveFailed: false };

@@ -1318,6 +1318,24 @@ describe('ProjectSharePanel', () => {
     ).toEqual(['Copy link']);
   });
 
+  it('offers only Copy link when the version a link shows names no commit', async () => {
+    headOfMainAt('rev_v2');
+    globalThis.fetch = vi.fn().mockResolvedValue(
+      mockJsonResponse({
+        ...publishedEnvelope,
+        share: { ...sharedLink, currentVersion: { ...sharedLink.currentVersion, revisionId: '' } },
+      }),
+    );
+    renderPanel(<ProjectSharePanel routeKey='proj_ui' projectName='Demo' entryPath='main.ts' />);
+
+    const section = await screen.findByRole('region', { name: 'Link' });
+    expect(
+      within(section)
+        .getAllByRole('button')
+        .map((button) => button.textContent),
+    ).toEqual(['Copy link']);
+  });
+
   it('offers Publish changes without the sentence when the link shows no version yet', async () => {
     globalThis.fetch = vi
       .fn()

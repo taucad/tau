@@ -12,6 +12,8 @@
  */
 
 import type { ExternalPollTelemetry } from '@taucad/fs-client/file-tree-service';
+import type { WorkspaceId } from '@taucad/project-core/workspace-id';
+import type { OperationId } from '@taucad/project-core/operation-id';
 
 export const workspaceEventName = {
   created: 'workspace.created',
@@ -44,19 +46,19 @@ export type WorkspaceFailureDetails = {
 export type WorkspaceFailureReporter = (error: unknown, details: WorkspaceFailureDetails) => void;
 
 export type WorkspaceTelemetry = {
-  readonly workspaceCreated: (input: { readonly workspaceId: string }) => void;
-  readonly workspaceConnected: (input: { readonly workspaceId: string }) => void;
-  readonly workspacePermissionRevoked: (input: { readonly workspaceId: string }) => void;
+  readonly workspaceCreated: (input: { readonly workspaceId: WorkspaceId }) => void;
+  readonly workspaceConnected: (input: { readonly workspaceId: WorkspaceId }) => void;
+  readonly workspacePermissionRevoked: (input: { readonly workspaceId: WorkspaceId }) => void;
   readonly workspaceSwap: (input: {
-    readonly previousWorkspaceId: string | undefined;
-    readonly nextWorkspaceId: string;
+    readonly previousWorkspaceId: WorkspaceId | undefined;
+    readonly nextWorkspaceId: WorkspaceId;
   }) => void;
   /**
    * A workspace could not be opened. `error`, when the failure threw one, also goes to error reporting (SB4); the
    * product event keeps the outcome fields only.
    */
   readonly workspaceOpenFailed: (input: {
-    readonly workspaceId: string | undefined;
+    readonly workspaceId: WorkspaceId | undefined;
     readonly reason: WorkspaceFailureReason;
     readonly error?: unknown;
   }) => void;
@@ -67,7 +69,7 @@ export type WorkspaceTelemetry = {
    * because indexeddb / opfs mounts have no per-workspace identity.
    */
   readonly workspaceUnmountFailed: (input: {
-    readonly workspaceId: string | undefined;
+    readonly workspaceId: WorkspaceId | undefined;
     readonly prefix: string;
     readonly reason: 'dispose-failed' | 'unknown';
     readonly error?: unknown;
@@ -80,12 +82,12 @@ export type WorkspaceTelemetry = {
    * (R13). Previously a bare `continue` with no signal at all.
    */
   readonly workspaceRootSkipped: (input: {
-    readonly workspaceId: string;
+    readonly workspaceId: WorkspaceId;
     readonly reason: Extract<WorkspaceFailureReason, 'disconnected' | 'permission'>;
   }) => void;
   readonly workspaceConnection: (input: {
-    readonly operationId: string;
-    readonly workspaceId: string | undefined;
+    readonly operationId: OperationId;
+    readonly workspaceId: WorkspaceId | undefined;
     readonly outcome: 'ready' | 'failed';
     readonly totalMs: number;
     readonly registeringDuration: number;

@@ -13,6 +13,7 @@ import { CreditLedgerService } from '#credit-ledger.service.js';
 import { fulfillPaidFixture, seedPaidPurchase } from '#testing/billing-payment.fixture.js';
 import { ensureWorktreeDatabase } from '@taucad/utils/worktree-database';
 import { userIdSchema } from '@taucad/types/user-id';
+import { paymentRequestIdSchema } from '@taucad/billing/billing-ids';
 
 /**
  * Fund or close one developer billing account on the local development ledger.
@@ -104,7 +105,7 @@ const main = async (): Promise<void> => {
         { database },
         closureCancellation,
         developmentEnvironment,
-      ).prepare({ authUserId, requestId: `development-teardown:${authUserId}` });
+      ).prepare({ authUserId, requestId: paymentRequestIdSchema.parse(`development-teardown:${authUserId}`) });
       console.log(JSON.stringify({ authUserId, closed: true, closureId: closure.closureId, state: closure.state }));
       return;
     }

@@ -3,10 +3,11 @@ import type { TauViewerShowResult, TauViewerSyncResult, TauViewerViewState } fro
 import type { GeometryComponentReference } from '@taucad/types';
 import { startLiveLink, viewStateOf, whenDrawn } from '#app/live-link.js';
 import type { LiveLink, LiveLinkPage } from '#app/live-link.js';
+import { viewerCaptureIdSchema, viewerModelIdSchema } from '@taucad/mcp';
 
 const shown: TauViewerShowResult = {
   model: {
-    id: 'm2',
+    id: viewerModelIdSchema.parse('m2'),
     title: 'Gear',
     path: '.tau/artifacts/gear.glb',
     sourceFile: 'gear.ts',
@@ -130,7 +131,7 @@ describe('startLiveLink', () => {
   it('should apply each pose command once, however often the server repeats it', async () => {
     const command = {
       sequence: 3,
-      modelId: 'm2',
+      modelId: viewerModelIdSchema.parse('m2'),
       animation: { id: 'four-sun-turns', action: 'seek', time: 2 },
     } as const;
     const { calls, callTool } = scriptedServer([
@@ -207,7 +208,9 @@ describe('startLiveLink', () => {
 
   it('should answer a capture that throws with its error, without backing off the poll', async () => {
     vi.useFakeTimers();
-    const { calls, callTool } = scriptedServer([{ version: 0, capture: { requestId: 'capture-1' } }]);
+    const { calls, callTool } = scriptedServer([
+      { version: 0, capture: { requestId: viewerCaptureIdSchema.parse('capture-1') } },
+    ]);
     links.push(
       startLiveLink(
         callTool,
@@ -233,7 +236,9 @@ describe('startLiveLink', () => {
     vi.useFakeTimers();
     vi.stubGlobal('requestAnimationFrame', () => 0);
     const image = { mimeType: 'image/png', data: 'cG5n' } as const;
-    const { calls, callTool } = scriptedServer([{ version: 0, capture: { requestId: 'capture-1' } }]);
+    const { calls, callTool } = scriptedServer([
+      { version: 0, capture: { requestId: viewerCaptureIdSchema.parse('capture-1') } },
+    ]);
     links.push(
       startLiveLink(
         callTool,

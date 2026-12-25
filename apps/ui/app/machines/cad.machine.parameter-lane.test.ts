@@ -38,6 +38,7 @@ import type { CadContext } from '#machines/cad.machine.js';
 import { parametricTableLimit } from '#machines/parameter-lane.js';
 import type { ParameterLane, ShownTable } from '#machines/parameter-lane.js';
 import type { AppRuntimeClient, KernelOptionsFactory, LazyKernelOptionsFactory } from '#types/runtime-client.alias.js';
+import { workbenchViewIdSchema } from '@taucad/workbench';
 
 /** An L-bracket of 40 × 20 × 30 mm, 5 mm thick, with every parameter `exact`, and the kernel's own tables of it. */
 const fixtures = new URL('../../../../packages/core/brep-lift/src/fixtures/check/', import.meta.url);
@@ -189,7 +190,7 @@ async function tableUnit({
   );
   actor.start();
   for (const viewerId of viewers) {
-    actor.send({ type: 'setViewerEdges', viewerId, shown: true, isTable: true });
+    actor.send({ type: 'setViewerEdges', viewerId: workbenchViewIdSchema.parse(viewerId), shown: true, isTable: true });
   }
   await waitFor(actor, (snapshot) => snapshot.value === 'idle');
   actor.send({ type: 'initializeModel', entryPath: 'main.ts' });
@@ -540,7 +541,7 @@ describe('the program lane of a table view', () => {
     await unit.settle();
     expect(selectCadParameterLevels(unit.actor.getSnapshot(), undefined)).not.toEqual({});
     unit.actor.send({ type: 'scrubParameters', parameters: { w: 41 } });
-    unit.actor.send({ type: 'setViewerEdges', viewerId: 'pane', shown: true });
+    unit.actor.send({ type: 'setViewerEdges', viewerId: workbenchViewIdSchema.parse('pane'), shown: true });
     expect(unit.view.clear).toHaveBeenCalledOnce();
     expect(selectCadTablePreview(unit.actor.getSnapshot())).toBeUndefined();
     expect(selectCadParameterLevels(unit.actor.getSnapshot(), undefined)).toEqual({});
@@ -562,9 +563,9 @@ describe('the program lane of a table view', () => {
     const [before] = says({ h: 33 });
     expect(says({ h: 33 })).toEqual([instant, true]);
 
-    unit.actor.send({ type: 'setViewerEdges', viewerId: 'mesh', shown: true });
+    unit.actor.send({ type: 'setViewerEdges', viewerId: workbenchViewIdSchema.parse('mesh'), shown: true });
     expect(says({ h: 33 })).toEqual([{ ...instant, blocked: 'other-view' }, false]);
-    unit.actor.send({ type: 'setViewerEdges', viewerId: 'mesh', shown: undefined });
+    unit.actor.send({ type: 'setViewerEdges', viewerId: workbenchViewIdSchema.parse('mesh'), shown: undefined });
     expect(says({ h: 33 })).toEqual([instant, true]);
     expect(says({ h: 33 })[0]).toBe(before);
 
@@ -577,9 +578,14 @@ describe('the program lane of a table view', () => {
     expect(says({ h: 33 })).toEqual([instant, true]);
 
     // A second pane on the table view, whose table is still on its way.
-    unit.actor.send({ type: 'setViewerEdges', viewerId: 'second', shown: true, isTable: true });
+    unit.actor.send({
+      type: 'setViewerEdges',
+      viewerId: workbenchViewIdSchema.parse('second'),
+      shown: true,
+      isTable: true,
+    });
     expect(says({ h: 33 })).toEqual([{ ...instant, blocked: 'no-program' }, false]);
-    unit.actor.send({ type: 'setViewerEdges', viewerId: 'second', shown: undefined });
+    unit.actor.send({ type: 'setViewerEdges', viewerId: workbenchViewIdSchema.parse('second'), shown: undefined });
 
     unit.actor.send({ type: 'commitParameters', stage });
     unit.evaluate('wide');
@@ -626,7 +632,7 @@ describe('the program lane of a table view', () => {
     const unit = await tableUnit({ viewers: ['pane', 'mesh'] });
     await unit.settle();
     expect(isKernelFreeSample(unit.actor.getSnapshot(), { parameters: { w: 47 } })).toBe(false);
-    unit.actor.send({ type: 'setViewerEdges', viewerId: 'mesh', shown: undefined });
+    unit.actor.send({ type: 'setViewerEdges', viewerId: workbenchViewIdSchema.parse('mesh'), shown: undefined });
     expect(isKernelFreeSample(unit.actor.getSnapshot(), { parameters: { w: 47 } })).toBe(true);
     unit.actor.stop();
   });
@@ -674,7 +680,7 @@ describe('the program lane of a table view', () => {
 
   it('should go on with a drag in the other pane when one closes, with no kernel run', async () => {
     const unit = await draggedPanes();
-    unit.actor.send({ type: 'setViewerEdges', viewerId: 'pane', shown: undefined });
+    unit.actor.send({ type: 'setViewerEdges', viewerId: workbenchViewIdSchema.parse('pane'), shown: undefined });
     expect(unit.previewed()).toEqual(['second']);
     expect(unit.view.clear).toHaveBeenCalledOnce();
     unit.actor.send({ type: 'scrubParameters', parameters: { w: 46 } });
@@ -1257,7 +1263,7 @@ describe('the program lane over a real runtime', () => {
   const openPane = async (unit: ReturnType<typeof bracketRuntime>) => {
     const { actor } = unit;
     await waitFor(actor, (snapshot) => snapshot.value === 'idle');
-    actor.send({ type: 'setViewerEdges', viewerId: 'pane', shown: false, isTable: true });
+    actor.send({ type: 'setViewerEdges', viewerId: workbenchViewIdSchema.parse('pane'), shown: false, isTable: true });
     actor.send({ type: 'initializeModel', entryPath: 'main.bracket' });
     const opened = await waitFor(
       actor,

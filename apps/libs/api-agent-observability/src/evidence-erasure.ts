@@ -10,6 +10,7 @@ import {
   agentEvidenceReceipt,
   project,
 } from '@taucad/api-database/schema';
+import type { UserId } from '@taucad/types/user-id';
 
 /*
  * Erasure of delivered agent evidence (blueprint T13).
@@ -36,8 +37,14 @@ import {
  * debugged.
  */
 
+/** The account evidence names, as its receipt holds it: compared and locked on, never parsed. */
+type EvidencePrincipal = (typeof agentEvidenceReceipt.$inferSelect)['principalId'];
+
 /** Whose evidence an erasure covers. */
-export type ErasureSubject = Readonly<{ scope: 'account' | 'project'; subjectId: string }>;
+export type ErasureSubject =
+  | Readonly<{ scope: 'account'; subjectId: UserId }>
+  /** Named by its stored row, so a project under an older id format is erased too. */
+  | Readonly<{ scope: 'project'; subjectId: (typeof project.$inferSelect)['id'] }>;
 
 /**
  * How long after admission a named trace is first deleted: at least
@@ -48,7 +55,11 @@ export type ErasureSubject = Readonly<{ scope: 'account' | 'project'; subjectId:
 export const erasureDeleteAfterMilliseconds = 15 * 60_000;
 
 /** What admitting an erasure did. */
-export type ErasureAdmission = Readonly<{ erasureId: string; fenced: number; traces: number }>;
+export type ErasureAdmission = Readonly<{
+  erasureId: (typeof agentEvidenceErasure.$inferSelect)['id'];
+  fenced: number;
+  traces: number;
+}>;
 
 /**
  * Serialize evidence admission and an account's erasure. A separate key space
@@ -58,7 +69,10 @@ export type ErasureAdmission = Readonly<{ erasureId: string; fenced: number; tra
  * @param transaction - The transaction to hold it in.
  * @param principalId - The account.
  */
-export const lockEvidencePrincipal = async (transaction: OwnerLockTransaction, principalId: string): Promise<void> => {
+export const lockEvidencePrincipal = async (
+  transaction: OwnerLockTransaction,
+  principalId: EvidencePrincipal,
+): Promise<void> => {
   await transaction.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`agent-evidence:${principalId}`}, 2))`);
 };
 
@@ -152,7 +166,7 @@ export const admitEvidenceErasure = async (
  */
 export const eraseAccountEvidence = async (
   database: Database,
-  accountId: string,
+  accountId: UserId,
 ): Promise<Readonly<{ fenced: number; traces: number }>> => {
   const owned = await database.select({ id: project.id }).from(project).where(eq(project.ownerId, accountId));
   const subjects: ErasureSubject[] = [
@@ -180,7 +194,7 @@ export const eraseAccountEvidence = async (
  */
 export const readEvidenceErasure = async (
   database: Pick<Database, 'select'>,
-  scope: Readonly<{ principalId: string; projectId: string }>,
+  scope: Readonly<Pick<typeof agentEvidenceReceipt.$inferSelect, 'principalId' | 'projectId'>>,
 ): Promise<boolean> => {
   const [row] = await database
     .select({ id: agentEvidenceErasure.id })

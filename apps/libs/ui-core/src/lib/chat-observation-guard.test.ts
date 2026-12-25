@@ -70,7 +70,7 @@ describe('chat-observation-guard', () => {
   it('should name the chat of a cross-project observation error only when it is a chat id', () => {
     expect(
       chatObservationConflict(new Error('Chat chat_kept is already observed in project proj_one000000000000000000.')),
-    ).toEqual({ chatId: 'chat_kept', projectId: 'proj_one000000000000000000' });
+    ).toEqual({ chatId: 'chat_kept' });
     expect(chatObservationConflict(new Error('Chat chat/legacy is already acquired in project proj_one.'))).toBe(
       undefined,
     );

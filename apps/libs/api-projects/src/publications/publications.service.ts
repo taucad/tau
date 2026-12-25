@@ -40,7 +40,7 @@ import type {
   ProjectShareEnvelope,
   StoredPublicationManifest,
 } from '#publications/publications.dto.js';
-import { storedPublicationManifestSchema } from '#publications/publications.dto.js';
+import { publicationRowSchema, storedPublicationManifestSchema } from '#publications/publications.dto.js';
 import {
   materializePublication,
   materializePublishedTags,
@@ -76,6 +76,9 @@ import type { ProjectId } from '@taucad/project-core/project-id';
 import type { ProjectShareAccessId, ProjectShareId, PublicationId } from '@taucad/project-core/publication-id';
 import { repositoryIdOfProject } from '@taucad/api-git-core/project-repository-id';
 import type { UserId } from '@taucad/types/user-id';
+import type { GitCallerId } from '@taucad/api-git-core/git-ids';
+import { gitCallerIdSchema } from '@taucad/api-git-core/git-ids';
+import { userIdSchema } from '@taucad/types/user-id';
 
 /** The shared placeholder card image every publication starts with. */
 const defaultOgImageKey = 'defaults/og.png';
@@ -138,12 +141,14 @@ const publishedThumbnailKeyOf = ({ thumbnailKey }: Pick<PublicationRow, 'thumbna
   thumbnailKey?.startsWith('blobs/') === true ? thumbnailKey.slice('blobs/'.length) : undefined;
 
 /** The hydrate-budget caller a publication viewer's derived-state repair is charged as. */
-const publicationRepairCaller = 'publication-repair';
+const publicationRepairCaller = gitCallerIdSchema.parse('publication-repair');
 
 /** A stored publication row with its ids as kinds. */
-type StoredPublication = Omit<PublicationRow, 'id' | 'projectId' | 'parentPublicationId'> & {
+type StoredPublication = Omit<PublicationRow, 'id' | 'projectId' | 'ownerId' | 'revisionId' | 'parentPublicationId'> & {
   readonly id: PublicationId;
   readonly projectId: ProjectId;
+  readonly ownerId: UserId;
+  readonly revisionId: PublicationWireRow['revisionId'];
   readonly parentPublicationId: PublicationWireRow['parentPublicationId'];
 };
 
@@ -156,11 +161,21 @@ type StoredPublication = Omit<PublicationRow, 'id' | 'projectId' | 'parentPublic
 const parseStoredPublication = (row: PublicationRow): StoredPublication | undefined => {
   const id = publicationIdSchema.safeParse(row.id);
   const projectId = projectIdSchema.safeParse(row.projectId);
+  /* `owner_id` references `user.id`, and a build writes the commit id git printed. A row that names no commit is kept. */
+  const ownerId = userIdSchema.safeParse(row.ownerId);
+  const revisionId = publicationRowSchema.shape.revisionId.safeParse(row.revisionId);
   const parent = row.parentPublicationId === null ? undefined : publicationIdSchema.safeParse(row.parentPublicationId);
-  if (!id.success || !projectId.success || parent?.success === false) {
+  if (!id.success || !projectId.success || !ownerId.success || !revisionId.success || parent?.success === false) {
     return undefined;
   }
-  return { ...row, id: id.data, projectId: projectId.data, parentPublicationId: parent?.data ?? null };
+  return {
+    ...row,
+    id: id.data,
+    projectId: projectId.data,
+    ownerId: ownerId.data,
+    revisionId: revisionId.data,
+    parentPublicationId: parent?.data ?? null,
+  };
 };
 
 @Injectable()
@@ -238,7 +253,7 @@ export class PublicationsService {
    * reconstructed lazily later).
    */
   // oxlint-disable-next-line typescript-eslint/no-restricted-types -- DB columns and wire DTO use null
-  public async loadOwnerSnapshot(ownerId: string): Promise<PublicationOwnerSnapshot | null> {
+  public async loadOwnerSnapshot(ownerId: UserId): Promise<PublicationOwnerSnapshot | null> {
     const rows = await this.databaseService.database
       .select({ id: schema.user.id, name: schema.user.name, image: schema.user.image })
       .from(schema.user)
@@ -249,7 +264,7 @@ export class PublicationsService {
       return null;
     }
 
-    const snapshot: PublicationOwnerSnapshot = { id: row.id, name: row.name };
+    const snapshot: PublicationOwnerSnapshot = { id: ownerId, name: row.name };
     if (typeof row.image === 'string') {
       snapshot.image = row.image;
     }
@@ -321,7 +336,7 @@ export class PublicationsService {
        that is where the tagged tree is read and the blobs are written — the
        reference counts must be taken before any of it (D10). */
     const published = await this.withLease(
-      { projectId: request.projectId, ownerId, callerId: ownerId },
+      { projectId: request.projectId, ownerId, callerId: gitCallerIdSchema.parse(ownerId) },
       async (lease) =>
         db.transaction(async (tx) => {
           /* One writer of this project's publications at a time, the same lock a
@@ -547,7 +562,7 @@ export class PublicationsService {
    */
   public async resolvePublicationFile(args: {
     publicationId: PublicationId;
-    viewerUserId?: string;
+    viewerUserId?: UserId;
     path: string;
   }): Promise<{ sha256Hex: string; etag: string; path: string; key: string }> {
     if (!args.path) {
@@ -620,7 +635,7 @@ export class PublicationsService {
    * @param args - The project and the signed-in owner.
    * @returns The project summary and its link.
    */
-  public async getProjectShareEnvelope(args: { projectId: ProjectId; ownerId: string }): Promise<ProjectShareEnvelope> {
+  public async getProjectShareEnvelope(args: { projectId: ProjectId; ownerId: UserId }): Promise<ProjectShareEnvelope> {
     const db = this.databaseService.database;
     await this.assertActiveProject(args.projectId, args.ownerId);
 
@@ -657,7 +672,7 @@ export class PublicationsService {
    */
   public async updateProjectShare(args: {
     projectId: ProjectId;
-    ownerId: string;
+    ownerId: UserId;
     visibility: PublicationVisibility;
   }): Promise<ProjectShare> {
     await this.assertProjectOwner(args);
@@ -705,7 +720,7 @@ export class PublicationsService {
    *
    * @param args - The project and the owner.
    */
-  public async stopProjectShare(args: { projectId: ProjectId; ownerId: string }): Promise<void> {
+  public async stopProjectShare(args: { projectId: ProjectId; ownerId: UserId }): Promise<void> {
     await this.assertProjectOwner(args);
     await this.databaseService.database.transaction(async (transaction) => {
       await assertActiveProjectLocked(transaction, args.projectId);
@@ -729,7 +744,7 @@ export class PublicationsService {
    */
   public async inviteProjectShareAccess(args: {
     projectId: ProjectId;
-    ownerId: string;
+    ownerId: UserId;
     recipientEmail: string;
     notifyRecipient?: boolean;
   }): Promise<ProjectShareAccessInviteResponse> {
@@ -819,7 +834,7 @@ export class PublicationsService {
    */
   public async revokeProjectShareAccess(args: {
     projectId: ProjectId;
-    ownerId: string;
+    ownerId: UserId;
     accessId: ProjectShareAccessId;
   }): Promise<ProjectShareAccessGrant> {
     await this.assertProjectOwner(args);
@@ -953,7 +968,7 @@ export class PublicationsService {
    * it; only making a link private needs the entitlement.
    */
   private async assertVisibilityAllowed(args: {
-    ownerId: string;
+    ownerId: UserId;
     visibility: PublicationVisibility;
     current: Pick<ProjectShareRow, 'visibility'> | undefined;
   }): Promise<void> {
@@ -1013,7 +1028,7 @@ export class PublicationsService {
    * @returns Whatever the body returned.
    */
   private async withLease<T>(
-    args: { readonly projectId: ProjectId; readonly ownerId: string; readonly callerId: string },
+    args: { readonly projectId: ProjectId; readonly ownerId: UserId; readonly callerId: GitCallerId },
     body: (lease: ReadLease) => Promise<T>,
   ): Promise<T> {
     return this.repositories.withLease({ ...args, role: 'owner', remainingBytes: 0, storageLimitBytes: 0 }, body);
@@ -1041,7 +1056,12 @@ export class PublicationsService {
    *   repair ran, including when another request's repair moved it while this one waited for the project's lock.
    */
   private async rederivePublications(
-    publication: Readonly<{ projectId: ProjectId; ownerId: string; tag: string; revisionId: string }>,
+    publication: Readonly<{
+      projectId: ProjectId;
+      ownerId: UserId;
+      tag: string;
+      revisionId: PublicationWireRow['revisionId'];
+    }>,
   ): Promise<boolean> {
     /* W4a hand-off: `generation` and `derived_generation` are W3's columns on
        `project_git`, landed in lane a's 0043 migration. */
@@ -1113,7 +1133,7 @@ export class PublicationsService {
    */
   private async writePublicationRows(args: {
     tx: PublicationTransaction;
-    ownerId: string;
+    ownerId: UserId;
     request: PublishRequest;
     publicationId: PublicationId;
     visibility: PublicationVisibility;
@@ -1424,7 +1444,7 @@ export class PublicationsService {
   /* oxlint-disable typescript-eslint/no-restricted-types -- DB columns and wire DTO use null */
   private async resolveOwnerSnapshot(publication: {
     readonly id: string;
-    readonly ownerId: string;
+    readonly ownerId: UserId;
     readonly projectId: ProjectId;
     readonly ownerSnapshot: PublicationOwnerSnapshot | null;
   }): Promise<PublicationOwnerSnapshot | null> {
@@ -1448,7 +1468,7 @@ export class PublicationsService {
   /** The project, refused unless it is active and the caller owns it. */
   private async assertProjectOwner(args: {
     readonly projectId: ProjectId;
-    readonly ownerId: string;
+    readonly ownerId: UserId;
   }): Promise<typeof schema.project.$inferSelect> {
     await this.assertActiveProject(args.projectId, args.ownerId);
     const [project] = await this.databaseService.database
@@ -1555,7 +1575,7 @@ export class PublicationsService {
   private async repairCurrentOrThrow(args: {
     share: ProjectShareRow;
     current: PublicationRow | undefined;
-    viewerUserId: string | undefined;
+    viewerUserId: UserId | undefined;
     viewerRole: PublicationViewResponse['viewerRole'];
   }): Promise<{
     share: ProjectShareRow;
@@ -1622,7 +1642,12 @@ export class PublicationsService {
       currentVersion:
         current === undefined
           ? null
-          : { publicationId: publicationIdSchema.parse(current.id), tag: current.tag, revisionId: current.revisionId },
+          : {
+              publicationId: publicationIdSchema.parse(current.id),
+              tag: current.tag,
+              /* A row that names no commit is still the version the link shows, so it is answered with none. */
+              revisionId: publicationRowSchema.shape.revisionId.safeParse(current.revisionId).data ?? '',
+            },
       access: { grants: await this.toAccessGrantDtos(grants) },
     };
   }
@@ -1703,7 +1728,7 @@ export class PublicationsService {
    * limiter fails closed: sender reputation is not best-effort.
    */
   private async sendLinkInviteEmail(args: {
-    readonly ownerId: string;
+    readonly ownerId: UserId;
     readonly recipientEmail: string;
     readonly undeliverable: boolean;
     readonly ownerName: string;

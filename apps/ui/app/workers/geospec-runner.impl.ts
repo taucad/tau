@@ -46,6 +46,7 @@ import type {
   GeoSpecRunnerWorkerRunRequest,
 } from '#workers/geospec-runner.types.js';
 import { loadCode } from '@taucad/ui-core/lib/code-loading';
+import type { GeoSpecRequestId, GeoSpecSessionId } from '#workers/geospec-runner-ids.js';
 
 type WorkerScope = {
   postMessage(message: GeoSpecRunnerWorkerResponse): void;
@@ -325,7 +326,7 @@ const formatRuntimeConfigError = (error: unknown): string => {
 };
 
 type WorkerSession = {
-  sessionId: string;
+  sessionId: GeoSpecSessionId;
   fileSystem: ProjectFileSystemBridge;
   runtimeClient: AppRuntimeClient;
   runner: GeoSpecRunner;
@@ -348,7 +349,7 @@ const runQueue: QueuedRun[] = [];
 let processingQueue = false;
 let closing = false;
 
-const postError = (requestId: string, message: string): void => {
+const postError = (requestId: GeoSpecRequestId, message: string): void => {
   workerScope.postMessage({
     type: 'error',
     requestId,

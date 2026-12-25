@@ -7,6 +7,7 @@
 import { tauViewerAcceptedViewFields, tauViewerToolName } from '@taucad/mcp/viewer-protocol';
 import type {
   TauViewerCamera,
+  TauViewerCaptureReplyInput,
   TauViewerComponent,
   TauViewerImage,
   TauViewerMechanism,
@@ -279,7 +280,7 @@ export const startLiveLink = (
 
   /* A capture that throws is answered with its error, and its reply failing leaves the server to time it out: neither
    * is a failed sync, so neither puts the poll into back-off. */
-  const answerCapture = async (requestId: string): Promise<void> => {
+  const answerCapture = async (requestId: TauViewerCaptureReplyInput['requestId']): Promise<void> => {
     let captured: TauViewerImage | Readonly<{ error: string }>;
     try {
       captured = await page.capture();

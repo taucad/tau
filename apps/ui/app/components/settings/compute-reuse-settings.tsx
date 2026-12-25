@@ -9,6 +9,7 @@ import { useFocusedProjectSession } from '#routes/w.$workspace.$project/focused-
 import { desktopBridge } from '@taucad/files-ui/filesystem/desktop-bridge';
 import { desktopProjectRoot } from '#constants/desktop-kernel-options.js';
 import { Button } from '@taucad/ui/components/button';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 
 const modes: ReadonlyArray<{
   value: ComputeReuseMode;
@@ -38,9 +39,9 @@ export function ComputeReuseSettings(): React.JSX.Element {
   /* Settings is in the shell, outside the focused project's view: it reads the focused session (A11). */
   const project = useFocusedProjectSession();
   const fileManagerRef = project?.fileManagerRef;
-  const [status, setStatus] = useState<{ projectId: string; value: string }>();
+  const [status, setStatus] = useState<{ projectId: WorkingCopyId; value: string }>();
   const [collection, setCollection] = useState<{
-    projectId: string;
+    projectId: WorkingCopyId;
     cursor: string;
   }>();
   const [confirmClearProjectId, setConfirmClearProjectId] = useState<string>();

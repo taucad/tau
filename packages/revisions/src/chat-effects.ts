@@ -23,9 +23,9 @@ import type {
   RevisionPushSession,
 } from '#revision-port.js';
 import type { SyncRefOutcome } from '#sync.types.js';
-import { chatIdsOfNames, parseChatName } from '#chat-name.js';
-import type { ChatName } from '#chat-name.js';
-import { revisionBranchNameSchema } from '#revision-authority.js';
+import { chatIdsOfNames, parseChatName } from '@taucad/project-core/stored-chat-id';
+import type { ChatName } from '@taucad/project-core/stored-chat-id';
+import { revisionBranchNameSchema } from '#revision-branch-id.js';
 import type { RevisionActorsOptions, RevisionFileSystem } from '#revision-effects.types.js';
 
 /**

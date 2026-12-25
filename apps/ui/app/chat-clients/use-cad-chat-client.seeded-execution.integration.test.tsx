@@ -31,6 +31,7 @@ import { writerOwnedCatchUp } from '#machines/chat-projection.fixture.js';
 import { projectSessionsStandIn } from '#services/project-sessions.fixture.js';
 import { startCommandIdOf } from '@taucad/agent-host/wire';
 import { testChatId, testMessageId, testRunId, testStartupRequestId } from '#services/agent-ids.fixture.js';
+import { storedProjectIdSchema } from '@taucad/project-core/stored-project-id';
 
 /** The live project sessions every store in this file follows, as the runtime hands it the registry's (A7c). */
 const liveSessions = projectSessionsStandIn();
@@ -122,7 +123,7 @@ vi.mock('#hooks/use-context-payload.js', () => ({
   awaitContextPayload: async () => undefined,
 }));
 vi.mock('#hooks/use-project.js', () => ({
-  useProject: () => ({ routeKey: 'proj_seeded', mainEntryPath: 'main.ts', geometryUnits: new Map() }),
+  useProject: () => ({ routeKey: seededRouteKey, mainEntryPath: 'main.ts', geometryUnits: new Map() }),
 }));
 // Absent file manager: this scope publishes an explicit host-command stub.
 vi.mock('#hooks/use-file-manager.js', () => ({
@@ -166,9 +167,11 @@ const pendingUserMessage: MyUIMessage = {
   metadata: { status: 'pending', createdAt: 1_700_000_000_000 },
 };
 
+const seededRouteKey = routeKeyFixture('proj_seeded');
+
 const buildSeededRow = (activeExecution: CadAgentExecution | undefined): ChatEntity => ({
   id: chatId,
-  resourceId: 'proj_seeded',
+  resourceId: storedProjectIdSchema.parse(seededRouteKey),
   name: 'Seeded chat',
   messages: [pendingUserMessage],
   ...(activeExecution === undefined ? {} : { activeExecution }),
@@ -205,7 +208,7 @@ const dispatchSeededTurn = async (activeExecution: CadAgentExecution | undefined
     queueLock: mutex.run.bind(mutex),
   });
   store.publishProjectHostConnector(
-    row.resourceId,
+    seededRouteKey,
     async () =>
       ({
         placement: { hostId: activeExecution?.hostId },
@@ -235,10 +238,10 @@ const dispatchSeededTurn = async (activeExecution: CadAgentExecution | undefined
   /* The seeded turn is a turn like any other: its owner is the chat's session
    * actor under its project's, and the admission it invokes is the one
    * `ChatTurnHost` publishes below (C3). */
-  const projectSession = createActor(projectSessionMachine, { input: { routeKey: routeKeyFixture(row.resourceId) } });
+  const projectSession = createActor(projectSessionMachine, { input: { routeKey: seededRouteKey } });
   projectSession.start();
   harness.projectSession = projectSession;
-  liveSessions.set(routeKeyFixture(row.resourceId), projectSession);
+  liveSessions.set(seededRouteKey, projectSession);
 
   function Client(): React.JSX.Element {
     useCadChatClient();
@@ -246,7 +249,7 @@ const dispatchSeededTurn = async (activeExecution: CadAgentExecution | undefined
   }
 
   render(
-    <ActiveChatProvider chatId={chatId} projectId={row.resourceId}>
+    <ActiveChatProvider chatId={chatId} projectId={seededRouteKey}>
       {/* The chat's one turn host composes the durable command; the view beside it only reads. */}
       <ChatTurnHost />
       <Client />
@@ -317,7 +320,7 @@ describe('seeded first turn execution', () => {
 
     await waitFor(() => {
       expect(harness.patchChat).toHaveBeenCalledWith(chatId, 'activeExecution', { kind: 'tau', model: cookieModelId });
-      expect(harness.recordsOf).toHaveBeenCalledWith('proj_seeded');
+      expect(harness.recordsOf).toHaveBeenCalledWith(seededRouteKey);
     });
   });
 

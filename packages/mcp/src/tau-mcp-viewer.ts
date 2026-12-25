@@ -33,6 +33,8 @@ import type {
   TauViewerViewStateInput,
   TauViewerWorkbenchState,
 } from '#viewer-protocol.js';
+import { viewerCaptureIdSchema, viewerModelIdSchema } from '#viewer-ids.js';
+import type { ViewerModelId } from '#viewer-ids.js';
 
 /** A failure a viewer port returns instead of throwing. @public */
 export type TauMcpViewerFailure = Readonly<{ errorCode: string; message: string }>;
@@ -137,7 +139,7 @@ export type TauMcpViewer = Readonly<{
   ): Promise<TauViewerPoseResult | TauMcpViewerFailure>;
   /** A shown model's project packed for the page's direct link; a host without one leaves the tool out. */
   shareLink?(
-    input: Readonly<{ modelId: string }>,
+    input: Readonly<{ modelId: ViewerModelId }>,
     options: TauMcpViewerCallOptions,
   ): Promise<TauViewerDirectShare | TauMcpViewerFailure>;
   /**
@@ -145,7 +147,7 @@ export type TauMcpViewer = Readonly<{
    * one leaves the tool out.
    */
   workbenchState?(
-    input: Readonly<{ modelId: string }>,
+    input: Readonly<{ modelId: ViewerModelId }>,
     options: TauMcpViewerCallOptions,
   ): Promise<TauViewerWorkbenchState | TauMcpViewerFailure>;
   /**
@@ -218,7 +220,7 @@ const viewSchema = z
   .object({
     model: z
       .object({
-        id: z.string().min(1).max(64),
+        id: viewerModelIdSchema,
         title: z.string().max(256),
         path: z.string().max(1024),
         sourceFile: z.string().max(1024).optional(),
@@ -317,14 +319,14 @@ const appSyncInputSchema = z
   })
   .strict();
 
-const appShareLinkInputSchema = z.object({ modelId: z.string().min(1) }).strict();
+const appShareLinkInputSchema = z.object({ modelId: viewerModelIdSchema }).strict();
 
 /** Parameters one preview carries at most: a drag moves one field, a reset a group. */
 const previewParameterLimit = 256;
 
 const appPreviewParametersInputSchema = z
   .object({
-    modelId: z.string().min(1).max(64),
+    modelId: viewerModelIdSchema,
     parameters: z
       .record(z.string().min(1).max(256), z.json())
       .refine((parameters) => Object.keys(parameters).length <= previewParameterLimit, {
@@ -334,10 +336,10 @@ const appPreviewParametersInputSchema = z
   })
   .strict();
 
-const appWorkbenchStateInputSchema = z.object({ modelId: z.string().min(1).max(64) }).strict();
+const appWorkbenchStateInputSchema = z.object({ modelId: viewerModelIdSchema }).strict();
 const appListFilesInputSchema = z
   .object({
-    modelId: z.string().min(1).max(64).optional(),
+    modelId: viewerModelIdSchema.optional(),
     path: z.string().max(1024).optional(),
     query: z.string().min(1).max(256).optional(),
   })
@@ -347,7 +349,7 @@ const appListFilesInputSchema = z
 const appOpenFileInputSchema = z
   .object({
     pageId: z.string().min(8).max(64),
-    modelId: z.string().min(1).max(64).optional(),
+    modelId: viewerModelIdSchema.optional(),
     path: z.string().min(1).max(1024),
   })
   .strict();
@@ -357,7 +359,7 @@ const captureDataLimit = 8 * 1024 * 1024;
 
 const appCaptureReplyInputSchema = z
   .object({
-    requestId: z.string().min(1).max(64),
+    requestId: viewerCaptureIdSchema,
     pageId: z.string().min(8).max(64),
     image: z
       .object({ mimeType: z.enum(['image/png', 'image/jpeg']), data: z.string().min(1).max(captureDataLimit) })
@@ -385,7 +387,7 @@ const openModelFileInputSchema = z
 
 const appReadInputSchema = z
   .object({
-    modelId: z.string().min(1),
+    modelId: viewerModelIdSchema,
     offset: z.number().int().nonnegative(),
     length: z.number().int().positive().max(tauViewerReadLimit),
     encodings: z.array(z.enum(tauViewerReadEncodings)).max(4).optional(),

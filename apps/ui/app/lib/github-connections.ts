@@ -2,29 +2,28 @@ import { z } from 'zod';
 import { ENV } from '#environment.config.js';
 import { isDesktopTarget } from '@taucad/files-ui/filesystem/desktop-bridge';
 import { recordApiRequestId } from '@taucad/ui-core/lib/api-request-id';
-import { githubConnectionIdSchema } from '@taucad/types/github-connection-id';
-import type { GithubConnectionId } from '@taucad/types/github-connection-id';
+import { githubConnectionIdSchema, githubAttemptIdSchema } from '@taucad/types/github-connection-id';
+import type { GithubConnectionId, GithubAttemptId } from '@taucad/types/github-connection-id';
 
-const githubId = z.number().int().positive();
 const connectionSchema = z.object({
   id: githubConnectionIdSchema,
-  subject: githubId,
+  subject: z.int().positive(),
   login: z.string().min(1),
   avatarUrl: z.url().optional(),
   generation: z.number().int().positive(),
 });
 const installationSchema = z.object({
-  id: githubId,
-  owner: z.object({ id: githubId, login: z.string(), avatarUrl: z.url().nullable(), type: z.string() }),
+  id: z.int().positive(),
+  owner: z.object({ id: z.int().positive(), login: z.string(), avatarUrl: z.url().nullable(), type: z.string() }),
   repositorySelection: z.enum(['all', 'selected']),
   suspended: z.boolean(),
   permissions: z.record(z.string(), z.string()),
 });
 const repositorySchema = z.object({
-  id: githubId,
+  id: z.int().positive(),
   name: z.string(),
   fullName: z.string(),
-  owner: z.object({ id: githubId, login: z.string(), avatarUrl: z.url().nullable(), type: z.string() }),
+  owner: z.object({ id: z.int().positive(), login: z.string(), avatarUrl: z.url().nullable(), type: z.string() }),
   visibility: z.enum(['public', 'private', 'internal']),
   access: z.enum(['unknown', 'read', 'write']),
   archived: z.boolean(),
@@ -234,20 +233,24 @@ export const githubConnections = Object.freeze({
   start: async (
     returnTo: string,
     completionMode: 'browser' | 'desktop-poll' = 'browser',
-  ): Promise<{ attemptId: string; authorizationUrl: string }> => {
-    const started = await request('/connections/start', z.object({ attemptId: z.uuid(), authorizationUrl: z.url() }), {
-      method: 'POST',
-      body: JSON.stringify({ returnTo, completionMode }),
-    });
+  ): Promise<{ attemptId: GithubAttemptId; authorizationUrl: string }> => {
+    const started = await request(
+      '/connections/start',
+      z.object({ attemptId: githubAttemptIdSchema, authorizationUrl: z.url() }),
+      {
+        method: 'POST',
+        body: JSON.stringify({ returnTo, completionMode }),
+      },
+    );
     if (completionMode === 'browser') {
       /* R24: an expired attempt's callback cannot say where this one was going. */
       githubConnectReturn.remember(returnTo);
     }
     return started;
   },
-  complete: async (attemptId: string): Promise<GithubConnection> =>
+  complete: async (attemptId: GithubAttemptId): Promise<GithubConnection> =>
     request('/connections/complete', connectionSchema, { method: 'POST', body: JSON.stringify({ attemptId }) }),
-  cancel: async (attemptId: string): Promise<void> => {
+  cancel: async (attemptId: GithubAttemptId): Promise<void> => {
     await request(`/connection-attempts/${encodeURIComponent(attemptId)}`, z.void(), { method: 'DELETE' });
   },
   remove: async (connectionId: GithubConnectionId): Promise<void> => {
@@ -299,8 +302,8 @@ export const githubConnections = Object.freeze({
     request(
       `/connections/${encodeURIComponent(connectionId)}/repositories/${String(repositoryId)}/access`,
       z.object({
-        repositoryId: githubId,
-        ownerId: githubId,
+        repositoryId: z.int().positive(),
+        ownerId: z.int().positive(),
         fullName: z.string(),
         cloneUrl: z.url(),
         canRead: z.boolean(),

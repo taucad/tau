@@ -27,6 +27,8 @@
  *
  * @module
  */
+import { storedRunIdSchema } from '@taucad/agent-host/wire';
+import { readStored } from '@taucad/ids';
 import type { ChatId } from '@taucad/project-core/chat-id';
 import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import { createActor, createCallbackLogic, setup } from 'xstate';
@@ -59,6 +61,10 @@ import { resolveCatalogModel } from '#hooks/use-models.js';
 import type { fileManagerMachine } from '#machines/file-manager.machine.js';
 import type { ProjectChoices } from '#runtime/choices.js';
 import { hostChatIdOf } from '#services/agent-chat-id.js';
+import { checkoutIdSchema } from '@taucad/project-core/checkout-id';
+
+/** The checkout a page's own agent host works in: the live one. */
+const liveCheckout = checkoutIdSchema.parse('live');
 
 /**
  * The chat-store calls the connector makes. A2 makes the store a runtime child; tests pass a fake. A store without
@@ -231,7 +237,7 @@ export const hostConnectorCallback =
           },
           projectStorage,
           durability: capabilities.durability,
-          authority: { projectId: routeKey, workspaceId: 'live' },
+          authority: { projectId: routeKey, workspaceId: liveCheckout },
           gatewayBaseUrl: ENV.TAU_API_URL,
           ...agentHostClientConfig({
             agent: {
@@ -282,11 +288,13 @@ export const hostConnectorCallback =
           try {
             const stored = await chatSessions.getChatHostSettings({ routeKey, chatId });
             const hostChatId = hostChatIdOf(chatId);
+            const storedRunId = readStored(storedRunIdSchema, runId);
             if (
               hostChatId !== undefined &&
+              storedRunId !== undefined &&
               daemonPlacementOf(stored?.activeExecution ?? ports.choices().defaultExecution) === undefined
             ) {
-              await noteBrowserRunPresented({ projectId: routeKey, chatId: hostChatId, runId, at });
+              await noteBrowserRunPresented({ projectId: routeKey, chatId: hostChatId, runId: storedRunId, at });
             }
           } catch {
             /* A lost time is only a missing presentation fact. */

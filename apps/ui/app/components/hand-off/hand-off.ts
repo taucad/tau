@@ -1,5 +1,7 @@
 import { pageProjectOpenPerformance } from '@taucad/ui-core/lib/project-open-performance';
 import { draftHintReaderSource } from '#lib/frame-hint-draft.js';
+import type { ChatName } from '@taucad/project-core/stored-chat-id';
+import { chatNameSchema } from '@taucad/project-core/stored-chat-id';
 
 /**
  * The hand-off contract (progressive loading architecture P4), as DOM: a native input in the document accepts text
@@ -75,7 +77,7 @@ export type HandOffSnapshot = {
   /** The text is the stored draft the served page painted (A15d), unedited: not an edit, so the record still wins. */
   readonly prefilled?: boolean;
   /** The chat a painted draft belongs to, where the hint names one. */
-  readonly prefilledChatId?: string;
+  readonly prefilledChatId?: ChatName;
   /** E2d: the text is unbound ({@link HandOffState.unbound}). */
   readonly unbound?: true;
 };
@@ -380,7 +382,13 @@ export const captureHandOff = (element: HandOffElement, focusedHint?: boolean): 
   const prefill = element.tauHandOff?.prefill;
   const isPrefilled =
     prefill !== undefined && prefill !== '' && element.value === prefill && element.tauHandOff?.edited !== true;
+  /* The stored hint's chat, as its record names it. A name no record could carry says nothing about whose draft this
+   * is, so the draft is not taken for a painted one: the chat's own record keeps it. */
   const prefillChat = element.tauHandOff?.prefillChat;
+  const prefilledChat =
+    prefillChat === undefined || prefillChat === ''
+      ? { success: true, data: undefined }
+      : chatNameSchema.safeParse(prefillChat);
   return {
     text: element.value,
     edited: element.tauHandOff?.edited === true || (element.value !== element.defaultValue && !isPrefilled),
@@ -392,10 +400,10 @@ export const captureHandOff = (element: HandOffElement, focusedHint?: boolean): 
     scrollTop: element.scrollTop,
     submitQueued: element.tauHandOff?.submitQueued === true && element.value.trim() !== '',
     ...(element.tauHandOff?.unbound === true ? { unbound: true } : {}),
-    ...(isPrefilled
+    ...(isPrefilled && prefilledChat.success
       ? {
           prefilled: true,
-          ...(prefillChat === undefined || prefillChat === '' ? {} : { prefilledChatId: prefillChat }),
+          ...(prefilledChat.data === undefined ? {} : { prefilledChatId: prefilledChat.data }),
         }
       : {}),
   };

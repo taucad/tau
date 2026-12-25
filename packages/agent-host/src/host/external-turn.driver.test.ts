@@ -13,6 +13,7 @@ import type { DriverReport } from '#host/chat-run-effects.js';
 import type { ExternalAgentPort, ExternalAgentTurn } from '#host/external-agent.js';
 import { startExternalTurn } from '#host/external-turn.driver.js';
 import type { InterruptResolution } from '#waist/ports.js';
+import { interruptIdSchema } from '#wire/ids.js';
 
 const aborted = async (signal: AbortSignal): Promise<void> =>
   new Promise((resolve) => {
@@ -37,7 +38,7 @@ const start = (
     turn: { agentId: 'agent' } as Omit<ExternalAgentTurn, 'signal' | 'approve'>,
     createInterruptId: () => {
       minted += 1;
-      return `interrupt-${String(minted)}`;
+      return interruptIdSchema.parse(`interrupt-${String(minted)}`);
     },
     append: async () => undefined,
     report: (report) => {

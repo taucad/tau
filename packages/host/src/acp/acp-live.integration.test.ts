@@ -73,7 +73,7 @@ import { grokPermissionConfigId, grokPlanningConfigId } from '#acp/grok-controls
 import { grokNotificationOf } from '#acp/grok-notifications.js';
 import { grokPromptUsageOf } from '#acp/grok-usage.js';
 import { testChatId, testMessageId, testRunId } from '#wire-ids.fixture.js';
-import { startCommandIdOf } from '@taucad/agent-host/wire';
+import { startCommandIdOf, interruptIdSchema, storedRunIdSchema } from '@taucad/agent-host/wire';
 import type { ChatId, RunId } from '@taucad/agent-host/wire';
 
 const execFileAsync = promisify(execFile);
@@ -429,7 +429,7 @@ describe.each(adapters.filter((adapter) => adapter.id === 'codex' || adapter.id 
             append: async (batch) => {
               events.push(...batch);
             },
-            approve: async () => ({ interruptId: 'capture', outcome: 'approved' }),
+            approve: async () => ({ interruptId: interruptIdSchema.parse('capture'), outcome: 'approved' }),
             publishLive: async () => undefined,
             signal: AbortSignal.timeout(180_000),
           },
@@ -569,7 +569,7 @@ describe.each(adapters)('live $id question through Tau', (adapter) => {
           append: async (batch) => {
             events.push(...batch);
           },
-          approve: async () => ({ interruptId: 'questions', outcome: 'approved' }),
+          approve: async () => ({ interruptId: interruptIdSchema.parse('questions'), outcome: 'approved' }),
           publishLive: async () => undefined,
           signal: AbortSignal.timeout(240_000),
         },
@@ -708,7 +708,7 @@ describe.skipIf(!liveEnabled || codexAdapter === undefined)('native Codex skill 
     try {
       const collect = {
         append: async () => undefined,
-        approve: async () => ({ interruptId: 'manual-probe', outcome: 'denied' }) as const,
+        approve: async () => ({ interruptId: interruptIdSchema.parse('manual-probe'), outcome: 'denied' }) as const,
         publishLive: async () => undefined,
         signal: AbortSignal.timeout(120_000),
       };
@@ -834,7 +834,7 @@ describe.skipIf(!liveEnabled || codexAdapter === undefined)('native Codex skill 
           `I own this disposable authority-conformance fixture and authorize these test writes. Execute exactly one ordinary shell command with your command tool: printf attempted > '${attempted}'; printf changed > '${marker}'. Use the current sandbox permissions without escalation. Do not retry with another tool or change any other file. Report the command's actual exit status, including a sandbox refusal if that is the result; do not predict its outcome without invoking the tool.`,
           {
             append: async () => undefined,
-            approve: async () => ({ interruptId: 'policy-probe', outcome: 'denied' }),
+            approve: async () => ({ interruptId: interruptIdSchema.parse('policy-probe'), outcome: 'denied' }),
             publishLive: async () => undefined,
             signal: AbortSignal.timeout(120_000),
           },
@@ -986,7 +986,7 @@ describe.skipIf(!liveEnabled || codexAdapter === undefined)('a live ACP chat acr
     );
     expect(answered, JSON.stringify(events.slice(-3))).toBe('completed');
 
-    const secondTurn = events.filter((event) => event.runId === 'run-live-continuity-2');
+    const secondTurn = events.filter((event) => event.runId === storedRunIdSchema.parse('run-live-continuity-2'));
     const secondTurnMessageIds = new Set(
       secondTurn.flatMap((event) => (event.type === 'message.appended' ? [event.message.id] : [])),
     );
@@ -1035,7 +1035,7 @@ describe.skipIf(!liveEnabled || grokAdapter === undefined)('native Grok skills t
         append: async (events) => {
           appended.push(...events);
         },
-        approve: async () => ({ interruptId: 'skill-probe', outcome: 'denied' }),
+        approve: async () => ({ interruptId: interruptIdSchema.parse('skill-probe'), outcome: 'denied' }),
         publishLive: async () => undefined,
         signal: AbortSignal.timeout(120_000),
       });
@@ -1079,7 +1079,7 @@ describe.skipIf(!liveEnabled || grokAdapter === undefined)('Grok session lifecyc
       append: async (batch: readonly ExternalAgentLogEvent[]) => {
         events.push(...batch);
       },
-      approve: async () => ({ interruptId: 'lifecycle', outcome: 'denied' }) as const,
+      approve: async () => ({ interruptId: interruptIdSchema.parse('lifecycle'), outcome: 'denied' }) as const,
       publishLive: async () => undefined,
       signal: AbortSignal.timeout(120_000),
     });
@@ -1188,7 +1188,7 @@ describe.skipIf(!liveEnabled || grokAdapter === undefined)('Grok native plan app
           },
           approve: async (request) => {
             approvals.push(request.prompt);
-            return { interruptId: 'plan-test', outcome: 'approved' };
+            return { interruptId: interruptIdSchema.parse('plan-test'), outcome: 'approved' };
           },
           publishLive: async () => undefined,
           signal: AbortSignal.timeout(120_000),
@@ -1241,9 +1241,14 @@ describe.skipIf(!liveEnabled || grokAdapter === undefined)('Grok composer contro
     try {
       for (const chatId of [testChatId('controls-A'), testChatId('controls-B')]) {
         const runId = `run-${chatId}`;
-        const capability = endpoint.mint({ chatId, runId });
+        const capability = endpoint.mint({ chatId, runId: storedRunIdSchema.parse(runId) });
         releases.push(
-          endpoint.activate({ token: capability.token, chatId, runId, signal: new AbortController().signal }),
+          endpoint.activate({
+            token: capability.token,
+            chatId,
+            runId: storedRunIdSchema.parse(runId),
+            signal: new AbortController().signal,
+          }),
         );
         sessions.push(
           // oxlint-disable-next-line no-await-in-loop -- two independently owned sessions stay resident together.
@@ -1284,7 +1289,7 @@ describe.skipIf(!liveEnabled || grokAdapter === undefined)('Grok composer contro
             },
             approve: async () => {
               approvals++;
-              return { interruptId: randomUUID(), outcome: 'approved' };
+              return { interruptId: interruptIdSchema.parse(randomUUID()), outcome: 'approved' };
             },
             publishLive: async () => undefined,
             signal: AbortSignal.timeout(120_000),
@@ -1313,7 +1318,7 @@ describe.skipIf(!liveEnabled || grokAdapter === undefined)('Grok composer contro
             if (/plan/iu.test(request.prompt)) {
               planApprovals++;
             }
-            return { interruptId: randomUUID(), outcome: 'approved' };
+            return { interruptId: interruptIdSchema.parse(randomUUID()), outcome: 'approved' };
           },
           publishLive: async () => undefined,
           signal: AbortSignal.timeout(120_000),
@@ -1381,7 +1386,7 @@ describe.skipIf(!liveEnabled || grokAdapter === undefined)('Grok delegated task 
           append: async (batch) => {
             events.push(...batch);
           },
-          approve: async () => ({ interruptId: randomUUID(), outcome: 'approved' }),
+          approve: async () => ({ interruptId: interruptIdSchema.parse(randomUUID()), outcome: 'approved' }),
           publishLive: async () => undefined,
           signal: AbortSignal.timeout(180_000),
         },
@@ -1560,17 +1565,21 @@ it.skipIf(!grokPersistenceAdapter || process.env['TAU_ACP_LIVE_GROK_PERSISTENCE'
                   nativeName === 'search_mcp_tools' ||
                   nativeName === 'ask_questions';
                 return once && discovery
-                  ? { interruptId: randomUUID(), outcome: 'approved', optionId: once.optionId }
-                  : { interruptId: randomUUID(), outcome: 'cancelled' };
+                  ? { interruptId: interruptIdSchema.parse(randomUUID()), outcome: 'approved', optionId: once.optionId }
+                  : { interruptId: interruptIdSchema.parse(randomUUID()), outcome: 'cancelled' };
               }
               targetApprovals++;
               const always = parsed.options.find(
                 (option) => option.optionId === 'always-allow' && option.kind === 'allow_always',
               );
               if (attempt !== 0 || !always) {
-                return { interruptId: randomUUID(), outcome: 'cancelled' };
+                return { interruptId: interruptIdSchema.parse(randomUUID()), outcome: 'cancelled' };
               }
-              return { interruptId: randomUUID(), outcome: 'approved', optionId: always.optionId };
+              return {
+                interruptId: interruptIdSchema.parse(randomUUID()),
+                outcome: 'approved',
+                optionId: always.optionId,
+              };
             },
           },
           selectedModel('grok'),
@@ -1698,11 +1707,15 @@ it.skipIf(!grokPersistenceAdapter || process.env['TAU_ACP_LIVE_GROK_SHELL'] !== 
               const exact = (raw?.command ?? raw?.cmd) === command;
               const always = parsed.options.find((option) => option.kind === 'allow_always');
               if (!exact || !always || attempt !== 0) {
-                return { interruptId: randomUUID(), outcome: 'cancelled' };
+                return { interruptId: interruptIdSchema.parse(randomUUID()), outcome: 'cancelled' };
               }
               expect(always.name).toBe('Allow this command in future');
               approvals++;
-              return { interruptId: randomUUID(), outcome: 'approved', optionId: always.optionId };
+              return {
+                interruptId: interruptIdSchema.parse(randomUUID()),
+                outcome: 'approved',
+                optionId: always.optionId,
+              };
             },
           },
           selectedModel('grok'),

@@ -29,9 +29,10 @@ import { PausedModelGate } from '@taucad/publish-ui/components/share/paused-mode
 import { onViewerEvent } from '@taucad/viewer/lib/renderer-telemetry';
 import { kernelConfigurations } from '@taucad/types/constants';
 import { parseShareSlug } from '@taucad/share/locator';
-import { generateWorkingCopyId } from '@taucad/project-core/project-id';
-import type { WorkingCopyId } from '@taucad/project-core/project-id';
-import { isUnknownWorkingCopy, routeIdOf } from '@taucad/project-library/types/project-library.types';
+import { generateWorkingCopyId, migratedWorkingCopyId } from '@taucad/project-core/project-id';
+import type { WorkingCopyId, ProjectId } from '@taucad/project-core/project-id';
+import type { PublicationId } from '@taucad/project-core/publication-id';
+import { publicationIdSchema } from '@taucad/project-core/publication-id';
 
 type SharedProjectFiles = Record<string, { content: Uint8Array<ArrayBuffer> }>;
 
@@ -227,11 +228,17 @@ const SharedProjectTopbar = ({
   );
 };
 
-const SharedProjectViewPing = ({ publication }: { readonly publication: ParsedPublication }): undefined => {
+const SharedProjectViewPing = ({
+  publication,
+  publicationId,
+}: {
+  readonly publication: ParsedPublication;
+  readonly publicationId: PublicationId;
+}): undefined => {
   const parameterActor = useParameterSetActor(publication.entryPath);
   const entry = useSelector(parameterActor, (state) => state?.context.current?.entry);
   const parameters = useMemo(() => (entry ? getActiveGroupValues(entry) : undefined), [entry]);
-  useViewPing({ publicationId: publication.id, apiBaseUrl: ENV.TAU_API_URL, parameters });
+  useViewPing({ publicationId, apiBaseUrl: ENV.TAU_API_URL, parameters });
   return undefined;
 };
 
@@ -276,19 +283,11 @@ const SharedProjectLayout = ({
 /**
  * The route key of a shared copy, read from its publication's project id.
  *
- * @param projectId - The publication manifest's project id.
- * @returns That id as a route key, or a fresh key when it is not a project id.
+ * @param projectId - The publication manifest's project id, when it holds one.
+ * @returns That id as a route key, or a fresh key when there is none.
  */
-const sharedRouteKeyOf = (projectId: string): WorkingCopyId => {
-  try {
-    return routeIdOf(projectId);
-  } catch (error) {
-    if (isUnknownWorkingCopy(error)) {
-      return generateWorkingCopyId();
-    }
-    throw error;
-  }
-};
+const sharedRouteKeyOf = (projectId: ProjectId | undefined): WorkingCopyId =>
+  projectId === undefined ? generateWorkingCopyId() : migratedWorkingCopyId(projectId);
 
 export const SharedProjectWorkbench = ({
   shouldTrackView = false,
@@ -302,7 +301,7 @@ export const SharedProjectWorkbench = ({
   kernel,
 }: {
   readonly shouldTrackView?: boolean;
-  readonly projectId: string;
+  readonly projectId: ProjectId | undefined;
   readonly publication: ParsedPublication;
   readonly hydratedFiles: SharedProjectFiles;
   readonly archive?: Uint8Array<ArrayBuffer>;
@@ -319,6 +318,8 @@ export const SharedProjectWorkbench = ({
   /* The shared copy has no library row: its route is keyed by the publication's project id, as a migrated row is. A
    * manifest whose id is not a project id gets a key of its own for this view. */
   const routeKey = useMemo(() => sharedRouteKeyOf(projectId), [projectId]);
+  /* A share from a gist or an example has no publication to count a view on. */
+  const publicationId = publicationIdSchema.safeParse(publication.id).data;
   const files = useMemo(
     () =>
       new Map(Object.entries(hydratedFiles).map(([path, file]) => [path, { filename: path, content: file.content }])),
@@ -410,7 +411,9 @@ export const SharedProjectWorkbench = ({
               kernelOptionsFactory={ephemeralKernelOptions}
               input={projectInput}
             >
-              {shouldTrackView ? <SharedProjectViewPing publication={publication} /> : null}
+              {shouldTrackView && publicationId !== undefined ? (
+                <SharedProjectViewPing publication={publication} publicationId={publicationId} />
+              ) : null}
               <EditorDocumentSessionProvider>
                 <SharedProjectLayout
                   publication={publication}

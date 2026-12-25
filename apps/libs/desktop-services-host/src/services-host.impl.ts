@@ -1,5 +1,6 @@
 import { machinesDisabledMessage } from '@taucad/types/constants';
-import type { MachineQuitDecision, PermissionAnswerFrame, StreamingMachine } from '@taucad/types/desktop';
+import type { MachineQuitDecision, PermissionAnswerFrame } from '@taucad/types/desktop';
+import type { StreamingMachine } from '#streaming-machines.js';
 /**
  * Services-utility behaviour (work item E7), separated from its entry so it is
  * testable in a plain Node vitest run.
@@ -47,6 +48,10 @@ import { composeView } from '@taucad/filesystem/composed-view';
 import { tauPathPolicy } from '@taucad/filesystem/path-registry';
 import type { EmitterPort, ImportSourceGrant } from '@taucad/filesystem/backend/node';
 import { serveAgentChannel } from '@taucad/agent-host/launcher';
+import { readStored } from '@taucad/ids';
+import { permissionRequestIdSchema, quitAttemptIdSchema, servicesQuestionIdSchema } from '@taucad/types/desktop-ids';
+import { userIdSchema } from '@taucad/project-core/user-id';
+import type { UserId } from '@taucad/project-core/user-id';
 import { workingCopyKeysSchema } from '@taucad/project-core/project-id';
 import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
 import type { DesktopShell } from '#services-host-shell.js';
@@ -54,7 +59,7 @@ import type { HostEvidence } from '@taucad/agent-observability/host-evidence';
 import { desktopChatObserver, desktopHostBuild } from '#services-host-evidence.js';
 import { createGatewayModelTransport } from '@taucad/agent-host';
 import { createDeploymentModeResolver } from '@taucad/utils/deployment-mode';
-import { chatIdSchema } from '@taucad/agent-host/wire';
+import { chatIdSchema, storedRunIdSchema } from '@taucad/agent-host/wire';
 import type { GatewayHostLabels } from '@taucad/agent-host/wire';
 import {
   acpModelProbeTimeout,
@@ -63,6 +68,7 @@ import {
   createNodeMachineRuntime,
   createProjectHostActor,
   defaultMachineProviders,
+  hostReleaseIdSchema,
   keyedResource,
   localMachineFacet,
   machineAgentGrants,
@@ -75,14 +81,15 @@ import {
 import type {
   AcpAdapter,
   HostMcpEndpoint,
-  RevisionEngineFailure,
-  MachineHostIdentity,
   HostPreparableKernel,
   HostPrepareKernel,
+  HostReleaseId,
+  MachineHostIdentity,
   MachineSecretStore,
   ProjectHost,
   ProjectHostActor,
   ProjectHostOptions,
+  RevisionEngineFailure,
 } from '@taucad/host';
 import {
   admissionRefusalReporter,
@@ -117,6 +124,7 @@ import type { createDesktopRuntime } from '#desktop-runtime.factory.js';
 import { createPermissionHost } from '#permission-host.js';
 import { createPermissionStore, permissionModeOfRun, recordShellCall } from '#permission-store.js';
 import type { PermissionStore } from '#permission-store.js';
+import type { ServicesQuestionId } from '@taucad/types/desktop-ids';
 
 /**
  * Context label every dispatch on the channel carries.
@@ -373,7 +381,7 @@ export type ServicesHostOptions = {
     fetch?: typeof globalThis.fetch;
   }>;
   /** Reply to main once one project launcher has fully stopped. */
-  readonly agentHostReleased?: (requestId: string, error?: string) => void;
+  readonly agentHostReleased?: (requestId: HostReleaseId, error?: string) => void;
   /**
    * Reply to main with the open host's answer to one rating it relayed (chat reconnect D11): `held` once that host's
    * feedback reporter settled it, else `pending`. `request` is the broker's correlation token for that one question: a
@@ -382,13 +390,13 @@ export type ServicesHostOptions = {
   readonly agentHostRatingAnswered?: (request: string, answer: 'held' | 'pending') => void;
   /** Reply to main with one binding ceremony's outcome, or why it failed. */
   readonly machineBindingCompleted?: (
-    requestId: string,
+    requestId: ServicesQuestionId,
     result: Readonly<{ outcome: MachineBindingOutcome }> | Readonly<{ error: string; code?: string }>,
   ) => void;
   /** Reply to main with the machines a streamed run is feeding now, by name, so quit can refuse (Q-streamed-host). */
-  readonly machinesStreaming?: (requestId: string, machines: readonly StreamingMachine[]) => void;
+  readonly machinesStreaming?: (requestId: ServicesQuestionId, machines: readonly StreamingMachine[]) => void;
   /** Reply to main with how many human Terminal sessions this utility serves, so quit can ask first (T15). */
-  readonly terminalSessionsAnswered?: (requestId: string, sessions: number) => void;
+  readonly terminalSessionsAnswered?: (requestId: ServicesQuestionId, sessions: number) => void;
   /** The contained shell the agent's `shell` tool runs on (`services-host-shell.ts`); absent, no project offers it. */
   readonly shell?: DesktopShell | undefined;
   /** The desktop shell probe the `terminal` concern opens human sessions through; absent, each is refused. */
@@ -690,7 +698,7 @@ export const createServicesHost = (options: ServicesHostOptions = {}): ServicesH
   const deployment = createDeploymentModeResolver();
   let authToken: string | undefined;
   /** The signed-in account's user id, which main reads from `get-session` and sends with the bearer. */
-  let sessionPrincipal: string | undefined;
+  let sessionPrincipal: UserId | undefined;
   /** The signed-in account's display name, sent with its id; the Terminal's git commits under both. */
   let sessionPrincipalName: string | undefined;
   /**
@@ -1455,8 +1463,8 @@ export const createServicesHost = (options: ServicesHostOptions = {}): ServicesH
       ...(shell === undefined
         ? {}
         : {
-            shell: (checkouts, chatOfRun) =>
-              shell.forProject(
+            shell: (checkouts, chatOfRun) => {
+              return shell.forProject(
                 workspaceRoot,
                 checkouts,
                 permissions === undefined
@@ -1473,7 +1481,8 @@ export const createServicesHost = (options: ServicesHostOptions = {}): ServicesH
                           output,
                         }),
                     },
-              ),
+              );
+            },
           }),
       /* The adapters main resolved, with the `tau` MCP server on this utility's
        * own loopback listener (V7); the port is known once the socket binds. */
@@ -1692,7 +1701,7 @@ export const createServicesHost = (options: ServicesHostOptions = {}): ServicesH
       await actor.settled();
       return;
     }
-    const requestId = `shutdown-${randomUUID()}`;
+    const requestId = hostReleaseIdSchema.parse(`shutdown-${randomUUID()}`);
     const failure = await new Promise<string | undefined>((resolve) => {
       shutdowns.set(requestId, resolve);
       actor.send({ type: 'shutdown', requestId });
@@ -1733,9 +1742,9 @@ export const createServicesHost = (options: ServicesHostOptions = {}): ServicesH
         return;
       }
       case 'permissions-request': {
-        const { requestId } = frame;
         if (permissionHost === undefined) {
-          if (typeof requestId === 'string') {
+          const requestId = readStored(permissionRequestIdSchema, frame['requestId']);
+          if (requestId !== undefined) {
             options.permissionsAnswered?.({
               type: 'permissions-failed',
               requestId,
@@ -1752,8 +1761,7 @@ export const createServicesHost = (options: ServicesHostOptions = {}): ServicesH
         /* Held, not captured: main refreshes it on better-auth's 24 h
          * `updateAge`, and launcher 2's model transport reads it per request. */
         authToken = frame['token'] as string | undefined;
-        sessionPrincipal =
-          authToken !== undefined && typeof frame['principal'] === 'string' ? frame['principal'] : undefined;
+        sessionPrincipal = authToken === undefined ? undefined : readStored(userIdSchema, frame['principal']);
         sessionPrincipalName =
           sessionPrincipal !== undefined && typeof frame['principalName'] === 'string'
             ? frame['principalName']
@@ -1775,10 +1783,9 @@ export const createServicesHost = (options: ServicesHostOptions = {}): ServicesH
         // async-iife: bootstrap -- a control frame has no caller to return to.
         void (async (): Promise<void> => {
           try {
+            const attemptId = readStored(quitAttemptIdSchema, frame['attemptId']);
             await quiesce(
-              typeof frame['attemptId'] === 'string'
-                ? { attemptId: frame['attemptId'], forceMachines: frame['forceMachines'] === true }
-                : undefined,
+              attemptId === undefined ? undefined : { attemptId, forceMachines: frame['forceMachines'] === true },
             );
             quiesced?.({ type: 'quiesced' });
           } catch (error) {
@@ -1817,8 +1824,9 @@ export const createServicesHost = (options: ServicesHostOptions = {}): ServicesH
         /* Quit's Terminal question (T15): the sessions this utility serves now. Asked for a quit attempt, it also
          * holds new shell starts until the quit is called off or quiesce stops every Terminal, so the count main
          * asks about cannot grow before then. */
-        const { requestId, attemptId } = frame;
-        if (typeof requestId !== 'string') {
+        const { attemptId } = frame;
+        const requestId = readStored(servicesQuestionIdSchema, frame['requestId']);
+        if (requestId === undefined) {
           return;
         }
         if (typeof attemptId === 'string') {
@@ -1829,8 +1837,8 @@ export const createServicesHost = (options: ServicesHostOptions = {}): ServicesH
         return;
       }
       case 'machines-streaming': {
-        const { requestId } = frame;
-        if (typeof requestId !== 'string') {
+        const requestId = readStored(servicesQuestionIdSchema, frame['requestId']);
+        if (requestId === undefined) {
           return;
         }
         // async-iife: bootstrap -- a control frame has no caller to await the directory read.
@@ -1882,8 +1890,8 @@ export const createServicesHost = (options: ServicesHostOptions = {}): ServicesH
       case 'machines-streaming-peek': {
         /* Whether a program streams now, so main keeps the computer awake while one does. Unlike the quit
          * question, it holds no start: it only reads. */
-        const { requestId } = frame;
-        if (typeof requestId !== 'string') {
+        const requestId = readStored(servicesQuestionIdSchema, frame['requestId']);
+        if (requestId === undefined) {
           return;
         }
         // async-iife: bootstrap -- a control frame has no caller to await the directory read.
@@ -1915,8 +1923,9 @@ export const createServicesHost = (options: ServicesHostOptions = {}): ServicesH
         /* The secret half of the ceremony, and the only frame that carries a
          * code: pinned from the endpoint the provider connects to, never the
          * `address` an older renderer still sends. */
-        const { requestId, ceremonyId, accessCode } = frame;
-        if (typeof requestId !== 'string' || typeof ceremonyId !== 'string') {
+        const { ceremonyId, accessCode } = frame;
+        const requestId = readStored(servicesQuestionIdSchema, frame['requestId']);
+        if (requestId === undefined || typeof ceremonyId !== 'string') {
           return;
         }
         // async-iife: bootstrap -- a control frame has no caller to await the ceremony.
@@ -1968,11 +1977,12 @@ export const createServicesHost = (options: ServicesHostOptions = {}): ServicesH
         };
         /* The page's chat id is parsed here, where it enters the host: one that is no chat id is never rated. */
         const ratedChat = chatIdSchema.safeParse(chatId);
+        const ratedRun = storedRunIdSchema.safeParse(runId);
         if (
           typeof ratedProject !== 'string' ||
           (ratedCopy !== undefined && typeof ratedCopy !== 'string') ||
           !ratedChat.success ||
-          typeof runId !== 'string' ||
+          !ratedRun.success ||
           (value !== 'positive' && value !== 'negative') ||
           typeof at !== 'number'
         ) {
@@ -1988,7 +1998,10 @@ export const createServicesHost = (options: ServicesHostOptions = {}): ServicesH
         const rateAndAnswer = async (): Promise<void> => {
           let rated: 'held' | 'pending' = 'pending';
           try {
-            rated = (await evidence.rate({ chatId: ratedChat.data, runId, value, at })) === 'held' ? 'held' : 'pending';
+            rated =
+              (await evidence.rate({ chatId: ratedChat.data, runId: ratedRun.data, value, at })) === 'held'
+                ? 'held'
+                : 'pending';
           } catch {
             /* Unsettled: the page delivers it again. */
           }
@@ -1999,10 +2012,12 @@ export const createServicesHost = (options: ServicesHostOptions = {}): ServicesH
         return;
       }
       case 'agent-host-release': {
-        const { attachmentGeneration, requestId, workspaceRoot: root } = frame;
-        if (typeof requestId !== 'string' || typeof root !== 'string') {
+        const { attachmentGeneration, workspaceRoot: root } = frame;
+        const release = hostReleaseIdSchema.safeParse(frame['requestId']);
+        if (!release.success || typeof root !== 'string') {
           return;
         }
+        const requestId = release.data;
         /* The root's actor answers through `released`: it drains the host, or
          * answers a release of an older generation as stale (I31). */
         const actor = projectHosts.get(canonicalPath(root));

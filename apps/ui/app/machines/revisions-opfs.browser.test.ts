@@ -7,6 +7,8 @@
 
 import { afterEach, expect, it } from 'vitest';
 import type { OpfsRequest, PointerTreeApplied, PointerTreeSurface } from '#machines/revisions-opfs.fixture.worker.js';
+import { exampleId } from '@taucad/ids/testing';
+import { storedRunIdSchema } from '@taucad/agent-host/wire';
 
 type OpfsWorker = Readonly<{ ask: (request: OpfsRequest) => Promise<unknown>; terminate: () => void }>;
 
@@ -59,7 +61,7 @@ it('should show a lease record written in one worker to a later read in another 
   const [first, second] = twoWorkers();
 
   await expect(second.ask({ op: 'readLeases', directory })).resolves.toEqual([]);
-  await first.ask({ op: 'writeLease', directory, runId: 'run-1' });
+  await first.ask({ op: 'writeLease', directory, runId: exampleId(storedRunIdSchema, 'run-1') });
 
   await expect(second.ask({ op: 'readLeases', directory })).resolves.toEqual(['run-1']);
 });

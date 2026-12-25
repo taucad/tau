@@ -6,6 +6,7 @@ import { createGatewayModelTransport } from '#transport/gateway-model-transport.
 import { authoritativeGatewayWireFixtures } from '#transport/gateway-wire.fixture.js';
 import type { ModelStreamEvent, ModelTransport } from '#waist/ports.js';
 import { testChatId, testCommandId, testMessageId, testRunId, testToolCallId } from '#test/wire-ids.fixture.js';
+import { modelRouteIdSchema } from '@taucad/project-core/model-route-id';
 
 const wireSchema = z.object({
   messages: z.array(
@@ -74,7 +75,7 @@ it.each(['follow-up', 'Resume'] as const)(
         const events: ModelStreamEvent[] = [];
         for await (const event of gateway.stream({
           ...request,
-          modelId: 'claude-fixture-4',
+          modelId: modelRouteIdSchema.parse('claude-fixture-4'),
           providerKind: 'anthropic',
         })) {
           events.push(event);

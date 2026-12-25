@@ -45,6 +45,11 @@ import type { AdmissionRef } from '#runtime/project-runtime.admission.js';
 import { useEmptyDockCommitRef } from '#routes/w.$workspace.$project/chat-viewer-dockview.js';
 import { ProjectWorkspaceContext } from '#routes/w.$workspace.$project/project-workspace-context.js';
 import type { ProjectWorkspaceContextValue } from '#routes/w.$workspace.$project/project-workspace-context.js';
+import { exampleId } from '@taucad/ids/testing';
+import { contentDigestSchema } from '@taucad/cache-core';
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
+
+const copyP = routeKeyFixture('p');
 
 /* The page's admission context over a bare fold, as the project's provider gives it. */
 function FoldProvider({
@@ -69,7 +74,10 @@ const layoutOf = (viewer: ViewerNode): WorkbenchLayout => ({
   workbench: { kind: 'group', tabs: [{ kind: 'pane', pane: 'parameters' }] },
 });
 const digestOf = (layout: WorkbenchLayout): LayoutDigest =>
-  `sha256:${workbenchRecords.layout.serialize(layout).length.toString(16)}-${JSON.stringify(layout.viewer).length.toString(16)}`;
+  exampleId(
+    contentDigestSchema,
+    `${workbenchRecords.layout.serialize(layout).length.toString(16)}-${JSON.stringify(layout.viewer).length.toString(16)}`,
+  );
 
 const stops: Array<() => void> = [];
 afterEach(() => {
@@ -229,7 +237,7 @@ describe('viewer adapter (A8d)', () => {
     await act(async () => {
       startAdapter({
         api,
-        ports: { profile: 'editor', projectId: 'p', project: project.project, layout: harness.controller, facts },
+        ports: { profile: 'editor', projectId: copyP, project: project.project, layout: harness.controller, facts },
       });
     });
     expect(harness.layout.getSnapshot().value).toMatchObject({ viewer: 'attached', workbench: 'detached' });
@@ -261,7 +269,7 @@ describe('viewer adapter (A8d)', () => {
       await act(async () => {
         startAdapter({
           api,
-          ports: { profile: 'editor', projectId: 'p', project: project.project, layout: harness.controller, facts },
+          ports: { profile: 'editor', projectId: copyP, project: project.project, layout: harness.controller, facts },
         });
       });
       /* Attached, but the record has not arranged this dock: its emptiness is the attach's, not the record's. */
@@ -297,7 +305,7 @@ describe('viewer adapter (A8d)', () => {
       {
         type: 'recordPublished',
         layout: undefined,
-        digest: 'sha256:bad',
+        digest: exampleId(contentDigestSchema, 'bad'),
         origin: 'foreign',
         refusal: { code: 'INVALID_RECORD', message: 'Not a layout' },
         owed: false,
@@ -320,7 +328,7 @@ describe('viewer adapter (A8d)', () => {
       await act(async () => {
         startAdapter({
           api,
-          ports: { profile: 'editor', projectId: 'p', project: project.project, layout: harness.controller, facts },
+          ports: { profile: 'editor', projectId: copyP, project: project.project, layout: harness.controller, facts },
         });
       });
       const admission = createActor(admissionLogic).start();
@@ -365,7 +373,7 @@ describe('viewer adapter (A8d)', () => {
     await act(async () => {
       startAdapter({
         api,
-        ports: { profile: 'editor', projectId: 'p', project: project.project, layout: harness.controller, facts },
+        ports: { profile: 'editor', projectId: copyP, project: project.project, layout: harness.controller, facts },
       });
       harness.publish(group('front'));
     });
@@ -395,7 +403,7 @@ describe('viewer adapter (A8d)', () => {
     await act(async () => {
       startAdapter({
         api,
-        ports: { profile: 'editor', projectId: 'p', project: project.project, layout: harness.controller, facts },
+        ports: { profile: 'editor', projectId: copyP, project: project.project, layout: harness.controller, facts },
       });
       harness.publish(group('front'));
     });
@@ -438,7 +446,7 @@ describe('viewer adapter (A8d)', () => {
     await act(async () => {
       startAdapter({
         api,
-        ports: { profile: 'editor', projectId: 'p', project: project.project, layout: harness.controller, facts },
+        ports: { profile: 'editor', projectId: copyP, project: project.project, layout: harness.controller, facts },
       });
       harness.publish(group('front'), { code: 'NEWER_RECORD', message: 'newer' });
     });
@@ -467,7 +475,7 @@ describe('viewer adapter (A8d)', () => {
     await act(async () => {
       startAdapter({
         api,
-        ports: { profile: 'shared', projectId: 'p', project: project.project, layout: undefined, facts },
+        ports: { profile: 'shared', projectId: copyP, project: project.project, layout: undefined, facts },
       });
       api.addPanel({
         id: 'front',
@@ -516,7 +524,7 @@ describe('viewer adapter (A8d)', () => {
         adapter: 'viewer',
         dockId,
         api,
-        ports: { profile: 'editor', projectId: 'p', project: project.project, layout: harness.controller, facts },
+        ports: { profile: 'editor', projectId: copyP, project: project.project, layout: harness.controller, facts },
       });
       selectViewerDockAdapter(harness.layout, dockId)?.send({ type: 'attach' });
     });
@@ -543,7 +551,7 @@ describe('viewer adapter (A8d)', () => {
     await act(async () => {
       startAdapter({
         api,
-        ports: { profile: 'shared', projectId: 'p', project: project.project, layout: undefined, facts },
+        ports: { profile: 'shared', projectId: copyP, project: project.project, layout: undefined, facts },
       });
       api.addPanel({
         id: 'front',
@@ -590,7 +598,7 @@ describe('viewer adapter (A8d)', () => {
         adapter: 'viewer',
         dockId: 'dock-1',
         api,
-        ports: { profile: 'editor', projectId: 'p', project: project.project, layout: harness.controller, facts },
+        ports: { profile: 'editor', projectId: copyP, project: project.project, layout: harness.controller, facts },
       });
       selectViewerDockAdapter(harness.layout, 'dock-1')?.send({ type: 'attach' });
       harness.publish(group('front'));
@@ -613,7 +621,7 @@ describe('viewer adapter (A8d)', () => {
     await act(async () => {
       startAdapter({
         api,
-        ports: { profile: 'shared', projectId: 'p', project: project.project, layout: undefined, facts },
+        ports: { profile: 'shared', projectId: copyP, project: project.project, layout: undefined, facts },
       });
     });
     await act(async () => {
@@ -636,7 +644,7 @@ describe('viewer adapter (A8d)', () => {
       });
       return startAdapter({
         api,
-        ports: { profile: 'editor', projectId: 'p', project: project.project, layout: undefined, facts },
+        ports: { profile: 'editor', projectId: copyP, project: project.project, layout: undefined, facts },
       });
     });
     expect(project.sent).toEqual([]);
@@ -693,7 +701,7 @@ describe('viewer adapter (A8d)', () => {
         api,
         ports: {
           profile: 'editor',
-          projectId: 'p',
+          projectId: copyP,
           project: project.project,
           layout: undefined,
           facts,
@@ -747,7 +755,7 @@ describe('viewer adapter (A8d)', () => {
       });
       startAdapter({
         api,
-        ports: { profile: 'editor', projectId: 'p', project: project.project, layout: undefined, facts },
+        ports: { profile: 'editor', projectId: copyP, project: project.project, layout: undefined, facts },
       });
     });
 
@@ -785,7 +793,7 @@ describe('viewer adapter (A8d)', () => {
       });
       startAdapter({
         api,
-        ports: { profile: 'editor', projectId: 'p', project: project.project, layout: undefined, facts },
+        ports: { profile: 'editor', projectId: copyP, project: project.project, layout: undefined, facts },
       });
     });
     await act(async () => {
@@ -802,7 +810,7 @@ describe('viewer adapter (A8d)', () => {
     await act(async () => {
       startAdapter({
         api,
-        ports: { profile: 'editor', projectId: 'p', project: project.project, layout: harness.controller, facts },
+        ports: { profile: 'editor', projectId: copyP, project: project.project, layout: harness.controller, facts },
       });
       harness.publish(group('front', 'iso'));
     });
@@ -865,7 +873,7 @@ describe('viewer adapter (A8d)', () => {
         adapter: 'viewer',
         dockId: 'dock-1',
         api,
-        ports: { profile: 'editor', projectId: 'p', project: project.project, layout: harness.controller, facts },
+        ports: { profile: 'editor', projectId: copyP, project: project.project, layout: harness.controller, facts },
       });
       selectViewerDockAdapter(harness.layout, 'dock-1')?.send({ type: 'attach' });
       harness.publish(group('front', 'iso'));
@@ -920,7 +928,7 @@ describe('viewer adapter (A8d)', () => {
         adapter: 'viewer',
         dockId: 'dock-1',
         api,
-        ports: { profile: 'editor', projectId: 'p', project: project.project, layout: harness.controller, facts },
+        ports: { profile: 'editor', projectId: copyP, project: project.project, layout: harness.controller, facts },
       });
       selectViewerDockAdapter(harness.layout, 'dock-1')?.send({ type: 'attach' });
       harness.publish({

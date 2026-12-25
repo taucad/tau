@@ -17,6 +17,7 @@ import type { ObservedChat } from '#host-evidence.js';
 import { ownerOnlyFiles } from '#node-pending-files.js';
 import { filePendingStore } from '#pending-stores.js';
 import type { ChatId } from '@taucad/agent-host/wire';
+import type { ProjectId } from '@taucad/project-core/project-id';
 
 /** The launcher's quiescence hook and the close the project host calls. @public */
 export type CloudHostChatObserver = Readonly<{
@@ -62,7 +63,7 @@ export const cloudHostObserver =
     fetcher: typeof fetch = fetch,
     observeTurns: (read: OwnRowsRead, chatId: ChatId) => Promise<ObservedChat> = async (read, chatId) =>
       observeOwnTurns(read, chatId, { content: true }),
-  ): ((projectId: string, read: OwnRowsRead) => CloudHostChatObserver) =>
+  ): ((projectId: ProjectId, read: OwnRowsRead) => CloudHostChatObserver) =>
   (projectId, read) => {
     const apiUrl = environment['TAU_API_URL'];
     const deviceId = environment['TAU_HOST_DEVICE_ID'];

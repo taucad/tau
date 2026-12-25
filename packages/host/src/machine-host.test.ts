@@ -30,6 +30,8 @@ import { createKeychainSecretVaultWith, createMemorySecretVault } from '#secret-
 import type { SecurityCommand } from '#secret-vault.js';
 import { hostActorIdSchema, machineOperationIdSchema, machineRunIdSchema } from '@taucad/runtime/machine';
 import type { HostActorId } from '@taucad/runtime/host';
+import { interruptIdSchema } from '@taucad/agent-host/wire';
+import type { InterruptId } from '@taucad/agent-host/wire';
 
 const sandboxes: string[] = [];
 const sandbox = async (): Promise<string> => {
@@ -570,7 +572,7 @@ describe('an agent action a person approved, through a real machine host', () =>
         async ({
           payload,
         }: Readonly<{ payload?: Readonly<Record<string, unknown>> }>): Promise<
-          Readonly<{ interruptId: string; outcome: 'approved' }>
+          Readonly<{ interruptId: InterruptId; outcome: 'approved' }>
         > => {
           const { operationId, ...intent } = intentSchema.parse(payload?.['intent']);
           await person.approveAction({
@@ -580,7 +582,7 @@ describe('an agent action a person approved, through a real machine host', () =>
             decision: 'approve',
             approvedBy: { kind: 'user', id: hostActorIdSchema.parse('person'), label: 'You' },
           });
-          return { interruptId: 'interrupt-1', outcome: 'approved' };
+          return { interruptId: interruptIdSchema.parse('interrupt-1'), outcome: 'approved' };
         };
       const unload = async (toolCallId: string, approve: ReturnType<typeof answeredBy>) =>
         registry.invoke({
@@ -602,7 +604,7 @@ describe('an agent action a person approved, through a real machine host', () =>
       expect(otherValues.content).toMatchObject(refused);
       /* Answered approved, but nothing recorded on the person's session. */
       const unrecorded = await unload('op-unrecorded', async () => ({
-        interruptId: 'interrupt-1',
+        interruptId: interruptIdSchema.parse('interrupt-1'),
         outcome: 'approved',
       }));
       expect(unrecorded.content).toMatchObject(refused);

@@ -15,7 +15,7 @@ import { join } from 'node:path';
 import type { PermissionMode, ShellOutput } from '@taucad/host';
 
 import { canonicalPath } from '#project-roots.js';
-import type { ChatId, ToolCallId } from '@taucad/agent-host/wire';
+import type { ChatId, StoredRunId, ToolCallId } from '@taucad/agent-host/wire';
 
 /**
  * The file's schema version. Fields are additive across versions: a later version keeps `defaultMode` and `chats` with
@@ -60,14 +60,14 @@ export type PermissionLogEntry =
       event: 'mode-consulted';
       projectRoot: string;
       chatId: ChatId | undefined;
-      runId: string;
+      runId: StoredRunId;
       mode: PermissionMode;
     }>
   | Readonly<{
       event: 'shell-call';
       projectRoot: string;
       chatId: ChatId | undefined;
-      runId: string;
+      runId: StoredRunId;
       toolCallId: ToolCallId;
       /** The mode in force when the call ran: the one the decision recorded, else the chat's. */
       mode: PermissionMode;
@@ -337,8 +337,8 @@ export const permissionModeOfRun =
   (
     store: PermissionStore,
     projectRoot: string,
-    chatOfRun: (runId: string) => ChatId | undefined,
-  ): ((runId: string) => Promise<PermissionMode>) =>
+    chatOfRun: (runId: StoredRunId) => ChatId | undefined,
+  ): ((runId: StoredRunId) => Promise<PermissionMode>) =>
   async (runId) => {
     const chatId = chatOfRun(runId);
     const mode = chatId === undefined ? 'ask' : await store.modeOf(projectRoot, chatId);
@@ -360,7 +360,7 @@ export const recordShellCall = async (
   call: Readonly<{
     projectRoot: string;
     chatId: ChatId | undefined;
-    runId: string;
+    runId: StoredRunId;
     toolCallId: ToolCallId;
     widened: boolean;
     output: ShellOutput;

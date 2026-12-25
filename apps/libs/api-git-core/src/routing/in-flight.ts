@@ -6,6 +6,7 @@ import process from 'node:process';
 import { setTimeout as delay } from 'node:timers/promises';
 import { Logger } from '@nestjs/common';
 import type { Redis } from 'ioredis';
+import type { GitInstanceId } from '#git-ids.js';
 
 /**
  * In-flight registration and the drain (DW1, W10 cut-over step 2).
@@ -136,7 +137,7 @@ export class RedisInFlightRegistry implements InFlightRegistry {
   public constructor(
     client: Redis,
     options: {
-      instanceId?: string;
+      instanceId?: GitInstanceId;
       keyPrefix?: string;
       heartbeatMilliseconds?: number;
       expiryMilliseconds?: number;

@@ -7,10 +7,11 @@ import { HostsController, pairingsPerIpPerWindow } from '#hosts.controller.js';
 import type { HostsService } from '#hosts.service.js';
 import { PublicationRateLimiterService } from '@taucad/api-redis';
 import type { RedisService } from '@taucad/api-redis';
-import { examplePrefixedId } from '@taucad/ids/testing';
+import { examplePrefixedId, exampleId } from '@taucad/ids/testing';
 import { idPrefix } from '@taucad/ids';
 import { projectIdSchema } from '@taucad/project-core/project-id';
 import { testUserId } from '@taucad/types/testing/user-id.fixture';
+import { pairedDeviceIdSchema } from '@taucad/project-core/paired-device-id';
 
 const projectIdOf = (seed: string) => projectIdSchema.parse(examplePrefixedId(idPrefix.project, seed));
 
@@ -100,9 +101,9 @@ describe('HostsController cloud placement', () => {
     ]);
     const controller = new HostsController({ listRuns } as unknown as HostsService, createRateLimiter());
 
-    await expect(controller.listRuns('agent_cloud', testUserId('owner-1'))).resolves.toMatchObject([
-      { runId: 'run-1' },
-    ]);
+    await expect(
+      controller.listRuns(exampleId(pairedDeviceIdSchema, 'agent_cloud'), testUserId('owner-1')),
+    ).resolves.toMatchObject([{ runId: 'run-1' }]);
     expect(listRuns).toHaveBeenCalledWith('agent_cloud', 'owner-1');
   });
 });

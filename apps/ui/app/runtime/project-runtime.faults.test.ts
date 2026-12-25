@@ -33,7 +33,7 @@ type RootErrorHandler = (
   enq: unknown,
 ) => unknown;
 
-const projectId = 'proj_aaaaaaaaaaaaaaaaaaaaa';
+const projectId = routeIdOf('proj_aaaaaaaaaaaaaaaaaaaaa');
 
 const createFileManager = (): ProjectRuntimeFileManager['fileManagerRef'] => {
   const actor = createActor(setup({}).createMachine({ id: 'fake-file-manager', context: { rootDirectory: '/' } }));

@@ -4,6 +4,9 @@ import { testChatId } from '#services/agent-ids.fixture.js';
 import { expect, it, vi } from 'vitest';
 import { errorCategory } from '@taucad/types/constants';
 import type { ChatSessionDeps } from '#services/chat-session-store.js';
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
+
+const projectTest = routeKeyFixture('project_test');
 
 vi.mock('ai', () => ({
   // oxlint-disable-next-line typescript-eslint/no-extraneous-class -- no SDK transport is opened in this test.
@@ -42,13 +45,13 @@ it('keeps a newly focused chat’s error write on its own chatId', async () => {
     }),
     client: emptyClient(),
   });
-  const oldSession = store.acquire(testChatId('chat_old'), 'project_test');
-  const newSession = store.acquire(testChatId('chat_new'), 'project_test');
+  const oldSession = store.acquire(testChatId('chat_old'), projectTest);
+  const newSession = store.acquire(testChatId('chat_new'), projectTest);
   expect(newSession).not.toBe(oldSession);
   expect(newSession.chatId).toBe('chat_new');
   await vi.waitFor(() => {
-    expect(getChat).toHaveBeenCalledWith('chat_old', 'project_test');
-    expect(getChat).toHaveBeenCalledWith('chat_new', 'project_test');
+    expect(getChat).toHaveBeenCalledWith('chat_old', projectTest);
+    expect(getChat).toHaveBeenCalledWith('chat_new', projectTest);
     expect(newSession.persistenceActorRef.getSnapshot().context.isLoadingChat).toBe(false);
   });
 

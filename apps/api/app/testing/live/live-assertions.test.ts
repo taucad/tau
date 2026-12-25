@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { HostRunSnapshot, ProviderMessage } from '@taucad/agent-host';
 import { expectPairedToolMessages, refusal, runUsage, usageBeforeFirstCall } from '#testing/live/live-assertions.js';
-import { chatIdSchema, messageIdSchema, toolCallIdSchema, turnIdSchema } from '@taucad/agent-host/wire';
+import {
+  chatIdSchema,
+  messageIdSchema,
+  toolCallIdSchema,
+  turnIdSchema,
+  storedRunIdSchema,
+} from '@taucad/agent-host/wire';
 
 /**
  * Hermetic guard on what a failing live row reports.
@@ -18,7 +24,7 @@ const thinkingSignature = `{"type":"reasoning","encrypted_content":"${'gAAAA'.re
 
 const refused: HostRunSnapshot = {
   chatId: chatIdSchema.parse('live-refusal'),
-  runId: 'live-refusal-run-1',
+  runId: storedRunIdSchema.parse('live-refusal-run-1'),
   turnId: turnIdSchema.parse('live-refusal-user-1'),
   state: 'completed',
   messages: [

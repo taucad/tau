@@ -138,8 +138,8 @@ import type {
 } from '#checkouts.machine.js';
 import { chatProjectionConcurrency, settleBounded } from '#chat-projection-pool.js';
 import { chatIdOfRef, chatRefName, chatRefPrefix, projectChats } from '#chat-ref.js';
-import { chatIdsOfNames, parseChatName } from '#chat-name.js';
-import type { ChatName } from '#chat-name.js';
+import { chatIdsOfNames, parseChatName } from '@taucad/project-core/stored-chat-id';
+import type { ChatName } from '@taucad/project-core/stored-chat-id';
 import { parseLeasedRunName, turnIdSchema } from '@taucad/project-core/chat-history-id';
 import type {
   ChatId,
@@ -248,8 +248,10 @@ import type {
   RestoreFailureCode,
   RestoreReadUndoableActorInput,
 } from '#restore.machine.js';
-import { isProposableBranchName, revisionBranchNameSchema } from '#revision-authority.js';
-import type { RevisionBranchName, RevisionIdentity, RevisionProvenance } from '#revision-authority.js';
+import { isProposableBranchName } from '#revision-authority.js';
+import { revisionBranchNameSchema } from '#revision-branch-id.js';
+import type { RevisionIdentity, RevisionProvenance } from '#revision-authority.js';
+import type { RevisionBranchName } from '#revision-branch-id.js';
 import { RevisionPortError, versionTagRef } from '#revision-port.js';
 import { parseStartRecord, startRecordPath, startSummary, startTrigger } from '#start-version.js';
 import type {

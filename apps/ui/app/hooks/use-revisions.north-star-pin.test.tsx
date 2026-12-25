@@ -26,8 +26,13 @@ import { useRevisions } from '#hooks/use-revisions.js';
 import { revisionStatusHarness } from '#hooks/use-revision-status.test-harness.js';
 import { revisionId } from '@taucad/revisions/algorithms';
 import { revisionBranchName } from '@taucad/revisions';
+import { storedProjectIdSchema } from '@taucad/project-core/stored-project-id';
+import { chatNameSchema } from '@taucad/project-core/stored-chat-id';
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
 
-vi.mock('#hooks/use-project.js', () => ({ useProject: () => ({ routeKey: 'p' }) }));
+const copyP = routeKeyFixture('p');
+
+vi.mock('#hooks/use-project.js', () => ({ useProject: () => ({ routeKey: copyP }) }));
 vi.mock('#hooks/use-revision-status.js', async () => {
   const harness = await import('#hooks/use-revision-status.test-harness.js');
   return harness.revisionStatusMock();
@@ -43,7 +48,14 @@ vi.mock('#hooks/use-file-manager.js', () => ({
 }));
 
 const chat = (id: string): Chat =>
-  ({ id, resourceId: 'p', name: id, messages: [], createdAt: 0, updatedAt: 0 }) satisfies Partial<Chat> as Chat;
+  ({
+    id: chatNameSchema.parse(id),
+    resourceId: storedProjectIdSchema.parse(copyP),
+    name: id,
+    messages: [],
+    createdAt: 0,
+    updatedAt: 0,
+  }) satisfies Partial<Chat> as Chat;
 
 /**
  * Two turns on one branch, one per chat: `u1` is the branch's first revision
@@ -103,11 +115,11 @@ describe('revision numbering across chat deletion (north star W0)', () => {
     });
     await act(async () => {
       for (const entry of chatsRef.current) {
-        releases.push(result.current.store.observe(testChatId(entry.id), 'p'));
+        releases.push(result.current.store.observe(testChatId(entry.id), copyP));
       }
     });
     await waitFor(() => {
-      expect(result.current.store.observedChatIdsOf('p')).toStrictEqual(['chat_first', 'chat_second']);
+      expect(result.current.store.observedChatIdsOf(copyP)).toStrictEqual(['chat_first', 'chat_second']);
       expect(result.current.byTurnId.get('u2')?.n).toBe(2);
     });
     const before = result.current.byTurnId.get('u2')?.n;
@@ -118,7 +130,7 @@ describe('revision numbering across chat deletion (north star W0)', () => {
     });
     rerender();
 
-    expect(result.current.store.observedChatIdsOf('p')).toStrictEqual(chatsRef.current.map((entry) => entry.id));
+    expect(result.current.store.observedChatIdsOf(copyP)).toStrictEqual(chatsRef.current.map((entry) => entry.id));
     expect(result.current.byTurnId.get('u2')?.n).toBe(before);
   });
 });

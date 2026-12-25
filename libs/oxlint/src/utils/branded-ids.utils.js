@@ -8,7 +8,7 @@
  * @typedef {{ notIds?: string[]; snakeCase?: boolean }} IdNameOptions
  */
 
-import { kindOf } from './id-kinds.utils.js';
+import { isIndexedSchema, kindOf } from './id-kinds.utils.js';
 
 /**
  * A camel-case id name: `id`, `ids`, `ID`, `IDs`, `_id`, or a name ending in `Id`, `Ids`, `ID` or `IDs` after a
@@ -22,9 +22,9 @@ const SNAKE_ID_NAME = /^[a-z][\da-z]*(?:_[\da-z]+)*_id$/u;
 /**
  * Names that look like ids but are not. Each is chosen by an author or a catalog as content, not minted by one
  * authority to name one entity (branded-ids census, "Names that are not ids"); add a name here only with that reason
- * shown for it. They live here rather than in the rules' options
- * in `.oxlintrc.json` because an oxlint override that sets only a severity drops a rule's options, and every
- * not-yet-migrated project has such an override. The `notIds` option adds to this list for one configuration.
+ * shown for it. They live here, not in the
+ * rules' options, so every rule reads one list. The `notIds` option adds to it for one configuration; `.oxlintrc.json`
+ * sets none.
  */
 export const NOT_IDS = new Set([
   'componentId',
@@ -423,8 +423,10 @@ export const referenceName = (node) => {
 
 /**
  * Whether `node`, unwrapped, is a reference to a kind's schema: an identifier or member named `…IdSchema`,
- * `…IdsSchema` or `…DigestSchema`, or a `z.union` of such references (a value that is one of several kinds, such as a
- * stored name that is a current id or the legacy id an earlier build wrote).
+ * `…IdsSchema` or `…DigestSchema`, one the kind index lists under another name (`chatNameSchema`), a `z.union` of such
+ * references (a value that is one of several kinds, such as a stored name that is a current id or the legacy id an
+ * earlier build wrote), or any schema piped into one. A union's member may be a closed set instead: an id, or a fixed
+ * word that stands for none.
  *
  * @param {any} node - A schema expression.
  * @param {ZodBindings} bindings
@@ -439,13 +441,31 @@ export const isKindSchemaReference = (node, bindings) => {
       members.elements.length > 0 &&
       members.elements.every(
         (/** @type {any} */ member) =>
-          member !== null && member.type !== 'SpreadElement' && isKindSchemaReference(member, bindings),
+          member !== null &&
+          member.type !== 'SpreadElement' &&
+          (isKindSchemaReference(member, bindings) || isClosedSetSchema(member, bindings)),
       ) &&
       !boundsOtherThanAnArray(node, bindings)
     );
   }
+  /* `z.string().describe('…').pipe(kindSchema)`: a tool's field says to a model what it must send, and parses to the kind. */
+  if (
+    inner.type === 'CallExpression' &&
+    inner.callee.type === 'MemberExpression' &&
+    !inner.callee.computed &&
+    inner.callee.property.type === 'Identifier' &&
+    inner.callee.property.name === 'pipe' &&
+    inner.arguments.length === 1 &&
+    inner.arguments[0].type !== 'SpreadElement'
+  ) {
+    return isKindSchemaReference(inner.arguments[0], bindings) && !boundsOtherThanAnArray(node, bindings);
+  }
   const name = referenceName(inner);
-  return name !== undefined && KIND_SCHEMA_NAME.test(name) && !boundsOtherThanAnArray(node, bindings);
+  return (
+    name !== undefined &&
+    (KIND_SCHEMA_NAME.test(name) || isIndexedSchema(name)) &&
+    !boundsOtherThanAnArray(node, bindings)
+  );
 };
 
 /**

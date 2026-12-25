@@ -19,7 +19,8 @@ export { createSupervisedComputeWorker } from '#compute-worker/supervisor.js';
 export type { ComputeCrashReport } from '#compute-worker/supervisor.js';
 export { bootstrapRemoteRevisionStore } from '#remote-bootstrap.js';
 export { coveredByIgnoreListing } from '#git-ignore.js';
-export { revisionBranchName, revisionBranchNameSchema, trunkBranchName } from '#revision-authority.js';
+export { revisionBranchName, trunkBranchName } from '#revision-authority.js';
+export { revisionBranchNameSchema } from '#revision-branch-id.js';
 export { changeIdSchema } from '#change-id.js';
 export type { ChangeId } from '#change-id.js';
 export { githubRepositoryIdSchema, readGithubRepositoryId } from '#github-repository-id.js';
@@ -33,7 +34,6 @@ export type {
   RecordedProvenance,
   Revision,
   RevisionActor,
-  RevisionBranchName,
   RevisionCaptureIdentity,
   RevisionIdentity,
   RevisionProvenance,
@@ -41,6 +41,7 @@ export type {
   RevisionUserActor,
   RevisionVia,
 } from '#revision-authority.js';
+export type { RevisionBranchName } from '#revision-branch-id.js';
 export { decodeCommit, decodeTag, encodeCommit, encodeTag, GitObjectError } from '#git-objects.js';
 export type { DecodedCommit, GitSignature } from '#git-objects.js';
 export { bytesToHex, concatBytes, digest, digestHex, hexToBytes, objectIdByteLength } from '#object-hash.js';
@@ -236,5 +237,3 @@ export type { BranchOperation } from '#branch.types.js';
 export type { ResolutionSide } from '#resolution.types.js';
 /* W5 RM-S9: the attempt key every turn verb and answer carries (D14); plain data, so the barrel stays free of `xstate`. */
 export type { LeasedAttemptKey, TurnAttemptKey } from '#turn.types.js';
-export { parseChatName } from '#chat-name.js';
-export type { ChatName } from '#chat-name.js';

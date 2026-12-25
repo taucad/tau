@@ -20,6 +20,7 @@
  * visibility from `environment` and focus.
  */
 
+import { agentHostHoldIdSchema } from '@taucad/types/desktop-ids';
 import type { ChatId } from '@taucad/project-core/chat-id';
 import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import { randomUuid } from '@taucad/utils/id';
@@ -693,7 +694,7 @@ export type SessionWiring = Readonly<{
    */
   registerProducer: (flush: (phase: FlushPhase) => Promise<void>) => () => void;
   /** The project focus has the person on: the route's focused session (`selectFocusTarget`). */
-  focusedProject: SessionsObservable<string | undefined>;
+  focusedProject: SessionsObservable<WorkingCopyId | undefined>;
   /** The page is on screen, as `environment` reports it; its listener runs on every report. */
   documentVisible: SessionsObservable<boolean>;
   /** The chat store: the connector's calls, the chats' revision facts, and the runs a close stops (A7c). */
@@ -979,7 +980,7 @@ export const createSessionsOpenAhead = (
   }>,
 ): SessionsOpenAhead => {
   const load = loadOnce(input.loadRevisions);
-  let current: Readonly<{ projectId: string; release: () => void }> | undefined;
+  let current: Readonly<{ projectId: WorkingCopyId; release: () => void }> | undefined;
   return (gesture) => {
     const worker = input.worker();
     if ((input.hostServesRevisions ?? (isDesktopTarget || isServedPage())) || worker === undefined) {
@@ -1170,7 +1171,10 @@ const agentHostRegistrations = new Map<string, Promise<ProjectAgentHostRegistrat
 
 /** The real browser probe or desktop launcher attachment owned by one session. */
 const agentHostRegion = createCallbackLogic<EventObject, ProjectSessionChildInput>(({ input, sendBack }) => {
-  const registration = registerProjectAgentHost(input.routeKey, `${sessionEpoch}:${input.routeKey}`);
+  const registration = registerProjectAgentHost(
+    input.routeKey,
+    agentHostHoldIdSchema.parse(`${sessionEpoch}:${input.routeKey}`),
+  );
   agentHostRegistrations.set(input.routeKey, registration);
   // async-iife: bootstrap -- `createCallbackLogic` is synchronous; the registration settles through `sendBack`.
   void (async () => {

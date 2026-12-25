@@ -1,6 +1,6 @@
 import { useId } from 'react';
 import { SettingsGroup, SettingsItem, SettingsRow } from '@taucad/settings-ui/components/settings/settings-item';
-import type { SettingId } from '@taucad/settings-ui/components/settings/settings-catalogue';
+import type { SettingKey } from '@taucad/settings-ui/components/settings/settings-catalogue';
 import { Switch } from '@taucad/ui/components/switch';
 import { formatKeyCombination } from '@taucad/ui/utils/keys';
 import { usePlatform } from '@taucad/ui/hooks/use-platform';
@@ -29,7 +29,7 @@ function SwitchSetting({
   isChecked,
   onIsCheckedChange,
 }: {
-  readonly settingId: SettingId;
+  readonly settingId: SettingKey;
   readonly title: string;
   readonly description: string;
   readonly info?: React.ReactNode;

@@ -15,13 +15,8 @@
 import type { ChangeId } from '#change-id.js';
 import type { GithubRepositoryId } from '#github-repository-id.js';
 import type { ImmutableRevisionTree, RevisionId } from '#algorithms/index.js';
-import type {
-  RecordedProvenance,
-  RevisionActor,
-  RevisionBranchName,
-  RevisionProvenance,
-  RevisionSummary,
-} from '#revision-authority.js';
+import type { RecordedProvenance, RevisionActor, RevisionProvenance, RevisionSummary } from '#revision-authority.js';
+import type { RevisionBranchName } from '#revision-branch-id.js';
 import type {
   RevisionDiffKind as ComparisonDiffKind,
   RevisionDiffEntry as ComparisonDiffEntry,
@@ -30,7 +25,7 @@ import type { ObjectFormat } from '#object-hash.js';
 import type { RevisionVersionId } from '#revision-version-id.js';
 import type { RevisionCommitAuthor } from '#revision-headers.js';
 import type { LeasedRunName, ProjectId } from '#revision-ids.types.js';
-import type { ChatName } from '#chat-name.js';
+import type { ChatName } from '@taucad/project-core/stored-chat-id';
 import type { CheckoutId, TreeId } from '@taucad/project-core/checkout-id';
 import type { UserId } from '@taucad/project-core/user-id';
 /** Which of the two remote kinds a project's remote is. @public */

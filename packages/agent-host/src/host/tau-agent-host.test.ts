@@ -51,6 +51,12 @@ import {
 } from '#test/wire-ids.fixture.js';
 import type { ChatId } from '@taucad/project-core/chat-id';
 import type { RunId } from '@taucad/project-core/chat-history-id';
+import { storedCreditOperationIdSchema, storedProjectIdSchema, storedCheckoutIdSchema } from '#wire/stored-ids.js';
+import { modelRouteIdSchema } from '@taucad/project-core/model-route-id';
+import { hostDeviceIdSchema } from '@taucad/project-core/host-device-id';
+import { interruptIdSchema, segmentDeviceIdSchema } from '#wire/ids.js';
+import type { SegmentDeviceId } from '#wire/ids.js';
+import { revisionIdSchema } from '@taucad/project-core/revision-id';
 
 /**
  * M1's append of one settlement row (`appendChatRows`, the host's only writer of `turn.*` rows; W8 M2) under a new
@@ -106,7 +112,7 @@ describe('createTauAgentHost', () => {
                   turnId: testTurnId('turn-1'),
                   chatId: turn.chatId,
                   attempt: turn.attempt,
-                  checkoutId: 'checkout-live',
+                  checkoutId: storedCheckoutIdSchema.parse('checkout-live'),
                 },
               ]);
               outcome = 'accepted';
@@ -1246,7 +1252,7 @@ the cancelled tools left the system unchanged.
     });
     await modelStarted.promise;
     const interruption = host.interrupt({
-      interruptId: 'interrupt-1',
+      interruptId: interruptIdSchema.parse('interrupt-1'),
       runId: testRunId('run-interrupt'),
       kind: 'operator',
       prompt: 'Continue this run?',
@@ -1256,9 +1262,17 @@ the cancelled tools left the system unchanged.
       await expect(host.pendingInterrupts(testRunId('run-interrupt'))).resolves.toHaveLength(1);
     });
     await expect(
-      host.resolveInterrupt({ runId: testRunId('wrong-run'), interruptId: 'interrupt-1', outcome: 'approved' }),
+      host.resolveInterrupt({
+        runId: testRunId('wrong-run'),
+        interruptId: interruptIdSchema.parse('interrupt-1'),
+        outcome: 'approved',
+      }),
     ).rejects.toThrow(`is not pending on run ${testRunId('wrong-run')}`);
-    await host.resolveInterrupt({ runId: testRunId('run-interrupt'), interruptId: 'interrupt-1', outcome: 'approved' });
+    await host.resolveInterrupt({
+      runId: testRunId('run-interrupt'),
+      interruptId: interruptIdSchema.parse('interrupt-1'),
+      outcome: 'approved',
+    });
     await expect(interruption).resolves.toEqual({ interruptId: 'interrupt-1', outcome: 'approved' });
 
     const final = await host.resume(testChatId('chat-interrupt'));
@@ -1323,7 +1337,7 @@ the cancelled tools left the system unchanged.
     });
     await toolStarted.promise;
     const interruption = host.interrupt({
-      interruptId: 'interrupt-tool',
+      interruptId: interruptIdSchema.parse('interrupt-tool'),
       runId: testRunId('run-interrupted-tool'),
       kind: 'operator',
       prompt: 'Continue?',
@@ -1333,7 +1347,7 @@ the cancelled tools left the system unchanged.
     await admission;
     await host.resolveInterrupt({
       runId: testRunId('run-interrupted-tool'),
-      interruptId: 'interrupt-tool',
+      interruptId: interruptIdSchema.parse('interrupt-tool'),
       outcome: 'approved',
     });
     await interruption;
@@ -1583,7 +1597,7 @@ the cancelled tools left the system unchanged.
     const approval = host.command({
       type: 'resolve-interrupt',
       commandId: testCommandId('approve-unknown'),
-      payload: { chatId, runId, interruptId: 'interrupt-unknown', outcome: 'approved' },
+      payload: { chatId, runId, interruptId: interruptIdSchema.parse('interrupt-unknown'), outcome: 'approved' },
     });
     await expect(approval).resolves.toMatchObject({ status: 'refused' });
     expect(epochs.length).toBe(opened + 1);
@@ -1648,7 +1662,7 @@ the cancelled tools left the system unchanged.
 
   /** Another device's run, never settled, whose pulls found its segment quiet past the bound. */
   const abandonedDesktopRun: ForeignRun = {
-    deviceId: 'device-desktop',
+    deviceId: segmentDeviceIdSchema.parse('device-desktop'),
     runId: testRunId('run-desktop'),
     state: 'paused',
     lastRecordedAt: Date.UTC(2026, 8, 1),
@@ -1691,7 +1705,7 @@ the cancelled tools left the system unchanged.
       {
         type: 'interrupt.recorded',
         runId: testRunId('run-1'),
-        interruptId: 'int-1',
+        interruptId: interruptIdSchema.parse('int-1'),
         phase: 'requested',
         reason: 'Read?',
       },
@@ -1742,7 +1756,12 @@ the cancelled tools left the system unchanged.
     const approve = {
       type: 'resolve-interrupt',
       commandId: testCommandId('approve-once'),
-      payload: { chatId, runId: testRunId('run-1'), interruptId: 'int-1', outcome: 'approved' },
+      payload: {
+        chatId,
+        runId: testRunId('run-1'),
+        interruptId: interruptIdSchema.parse('int-1'),
+        outcome: 'approved',
+      },
     } as const;
 
     await expect(host.command(approve)).resolves.toMatchObject({ status: 'applied' });
@@ -1770,7 +1789,12 @@ the cancelled tools left the system unchanged.
     const approve = {
       type: 'resolve-interrupt',
       commandId: testCommandId('approve-evicted'),
-      payload: { chatId, runId: testRunId('run-1'), interruptId: 'int-1', outcome: 'approved' },
+      payload: {
+        chatId,
+        runId: testRunId('run-1'),
+        interruptId: interruptIdSchema.parse('int-1'),
+        outcome: 'approved',
+      },
     } as const;
 
     await expect(host.command(approve)).resolves.toMatchObject({ status: 'applied' });
@@ -3154,7 +3178,7 @@ the cancelled tools left the system unchanged.
           toolRegistry: tools(async () => ({ content: null, isError: false })),
           idPrefix: `external-${opened}`,
         }),
-        deviceId: async () => device,
+        deviceId: async () => hostDeviceIdSchema.parse(device),
         placement: placement.port,
         externalRunners: { acp: externalPort },
       });
@@ -3202,10 +3226,10 @@ the cancelled tools left the system unchanged.
    * be restored by every device: so an external start is refused `REVISIONS_UNAVAILABLE` (`wait`) before any row.
    */
   it.each([
-    ['answers no device', async (): Promise<string | undefined> => undefined],
+    ['answers no device', async (): Promise<SegmentDeviceId | undefined> => undefined],
     [
       'fails',
-      async (): Promise<string | undefined> => {
+      async (): Promise<SegmentDeviceId | undefined> => {
         throw new Error('The record devices could not be read.');
       },
     ],
@@ -3269,7 +3293,7 @@ the cancelled tools left the system unchanged.
     const placement = fakePlacement({ registry: tools(async () => ({ content: null, isError: false })) });
     let opened = 0;
     const hostOf = (
-      deviceId: (() => Promise<string | undefined>) | undefined,
+      deviceId: (() => Promise<SegmentDeviceId | undefined>) | undefined,
       run: ExternalAgentPort['run'],
     ): ReturnType<typeof createTauAgentHost> => {
       opened += 1;
@@ -3314,7 +3338,7 @@ the cancelled tools left the system unchanged.
 
     /* This device's run: it opens its own session, then stops on a limit a Resume continues. */
     const own = hostOf(
-      async () => 'device-1',
+      async () => segmentDeviceIdSchema.parse('device-1'),
       async (turn) => {
         await turn.remember({ acpSessionId: 'session-own', hostId: 'desktop' });
         throw Object.assign(new Error('The agent is rate limited.'), {
@@ -3818,7 +3842,7 @@ describe('the host run ledger', () => {
         runId: testRunId('run-1'),
         turnId: testTurnId('turn-1'),
         chatId: testChatId('chat-ledger'),
-        projectId: 'project-1',
+        projectId: storedProjectIdSchema.parse('project-1'),
         changedPaths: [],
         trigger: 'turn',
         runIds: [testRunId('run-1')],
@@ -4149,7 +4173,7 @@ describe('the host run ledger', () => {
         type: 'turn.finalized',
         turnId: testTurnId('turn-1'),
         chatId: testChatId('chat-ledger'),
-        projectId: 'project-1',
+        projectId: storedProjectIdSchema.parse('project-1'),
         changedPaths: [],
         trigger: 'turn',
         runIds: [testRunId('run-1')],
@@ -4229,11 +4253,11 @@ describe('the attempt ledger and its refusal taxonomy', () => {
       type: 'turn.finalized',
       turnId: testTurnId(`turn-${input.runId}`),
       chatId: input.chatId,
-      projectId: 'project-1',
+      projectId: storedProjectIdSchema.parse('project-1'),
       changedPaths: ['main.ts'],
       trigger: 'turn',
       runIds: [input.runId],
-      ...(input.revisionId === undefined ? {} : { revisionId: input.revisionId }),
+      ...(input.revisionId === undefined ? {} : { revisionId: revisionIdSchema.parse(input.revisionId) }),
     }) as const;
 
   const silentHost = (file: ReturnType<typeof createMemoryLogFile>, idPrefix: string, stream?: ModelTransport) =>
@@ -5402,7 +5426,12 @@ describe('model attempts: charge and proceed (RA-S11, EQ1)', () => {
         }
         return state === 'admitted'
           ? { status: 'pending' }
-          : { status: 'terminal', operationId: `operation-${attemptId}`, outcome: 'settled', chargedCreditAtoms: '10' };
+          : {
+              status: 'terminal',
+              operationId: storedCreditOperationIdSchema.parse(`operation-${attemptId}`),
+              outcome: 'settled',
+              chargedCreditAtoms: '10',
+            };
       },
     };
     const transport: ModelTransport = {
@@ -5414,7 +5443,9 @@ describe('model attempts: charge and proceed (RA-S11, EQ1)', () => {
           throw new GatewayModelTransportError({ code: 'INVALID_REQUEST', message: 'This attempt was voided.' });
         }
         keys.set(request.attemptId, 'admitted');
-        await request.onInvocationBound?.({ operationId: `operation-${request.attemptId}` });
+        await request.onInvocationBound?.({
+          operationId: storedCreditOperationIdSchema.parse(`operation-${request.attemptId}`),
+        });
         if (step === 'hang') {
           await new Promise<never>(() => {
             /* The host dies mid-call: this call never returns. */
@@ -6243,13 +6274,13 @@ describe('model attempts: charge and proceed (RA-S11, EQ1)', () => {
         runId: testRunId('run-1'),
         attemptId: testModelAttemptId('attempt-summary'),
         purpose: 'compaction',
-        modelId: 'scripted-g2-model',
+        modelId: modelRouteIdSchema.parse('scripted-g2-model'),
       },
       {
         type: 'model.invocation-bound',
         runId: testRunId('run-1'),
         attemptId: testModelAttemptId('attempt-summary'),
-        operationId: 'operation-summary',
+        operationId: storedCreditOperationIdSchema.parse('operation-summary'),
         status: 'pending',
       },
     ]);

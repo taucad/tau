@@ -12,6 +12,11 @@ import {
   creditAccount,
   creditTransaction,
 } from '@taucad/api-database/schema';
+import type { StripeAccountId } from '@taucad/billing/stripe-ids';
+import type { Recorded } from '@taucad/billing/recorded-billing-id';
+import { recordedBillingIdOf } from '@taucad/billing/recorded-billing-id';
+import type { BillingSubjectId } from '@taucad/billing/billing-ids';
+import { billingSubjectIdSchema } from '@taucad/billing/billing-ids';
 
 type Checkpoint = typeof billingJournalCheckpoint.$inferSelect;
 type Transaction = Parameters<Parameters<DatabaseService['database']['transaction']>[0]>[0];
@@ -52,7 +57,7 @@ export type JournalReconciliationReport = {
 const atoms = z.string().regex(/^-?(0|[1-9][0-9]*)$/u);
 const count = z.coerce.number().int().min(0);
 const differenceSchema = z.object({
-  accountId: z.string(),
+  accountId: recordedBillingIdOf(billingSubjectIdSchema),
   accountRevision: atoms,
   promoDrift: atoms,
   planDrift: atoms,
@@ -95,7 +100,7 @@ export class BillingJournalReconciliationService {
     private readonly metrics: DriftGauges,
     private readonly config: {
       readonly environment: FinancialEnvironment;
-      readonly stripeAccountId: string;
+      readonly stripeAccountId: Recorded<StripeAccountId>;
       readonly livemode: boolean;
     },
   ) {}
@@ -369,7 +374,7 @@ export class BillingJournalReconciliationService {
 
 type BatchOutcome = {
   readonly checkedAccounts: number;
-  readonly driftedAccountIds: readonly string[];
+  readonly driftedAccountIds: ReadonlyArray<Recorded<BillingSubjectId>>;
   readonly openedCases: number;
   readonly resolvedCases: number;
   readonly maximumDriftAtoms: bigint;

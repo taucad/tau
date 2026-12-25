@@ -1,6 +1,15 @@
 import { z } from 'zod';
 import { userIdSchema } from '@taucad/types/user-id';
-import { billingSubjectIdSchema } from '#billing-ids.js';
+import {
+  accountClosureIdSchema,
+  billingOfferIdSchema,
+  billingSubjectIdSchema,
+  financialCaseIdSchema,
+  paymentRequestIdSchema,
+  reloadConsentIdSchema,
+  setupActionIdOf,
+} from '#billing-ids.js';
+import { stripeInvoiceIdSchema } from '#stripe-ids.js';
 import { financialEnvironmentSchema, financialIdentitySchema, unsignedIntegerStringSchema } from '#financial-wire.js';
 import { paymentActionRequestSchema, wirePaymentActionSchema } from '#payment-action-wire.js';
 
@@ -16,14 +25,14 @@ export const wireAutoReloadConsentSchema = z
   .object({
     version: z.literal('auto-reload-consent-v1'),
     ...ownership,
-    consentId: financialIdentitySchema,
+    consentId: reloadConsentIdSchema,
     consentVersion: z.number().int().positive(),
     state: z.enum(['pending_setup', 'enabled', 'paused_terms', 'disabled_failures', 'revoked']),
     setupAction: wirePaymentActionSchema.nullable(),
     paymentMethod: card.nullable(),
     terms: z
       .object({
-        offerId: financialIdentitySchema,
+        offerId: billingOfferIdSchema,
         currency: z.literal('usd'),
         thresholdAtoms: unsignedIntegerStringSchema,
         principalMinor: unsignedIntegerStringSchema,
@@ -54,7 +63,7 @@ export const wireAutoReloadConsentSchema = z
       (action.ownerId !== value.ownerId ||
         action.subjectId !== value.subjectId ||
         action.environment !== value.environment ||
-        action.actionId !== value.consentId ||
+        action.actionId !== setupActionIdOf(value.consentId) ||
         action.purpose !== 'reload_setup')
     ) {
       context.addIssue({ code: 'custom', message: 'Setup action does not belong to consent' });
@@ -86,7 +95,7 @@ export const wireAccountClosureSchema = z
   .object({
     version: z.literal('account-closure-v1'),
     ...ownership,
-    closureId: financialIdentitySchema,
+    closureId: accountClosureIdSchema,
     state: z.enum(['closing', 'cancellation_pending', 'ready_for_auth_deletion', 'closed', 'attention']),
     attention: z
       .object({
@@ -99,13 +108,13 @@ export const wireAccountClosureSchema = z
   })
   .strict();
 export type WireAccountClosure = z.infer<typeof wireAccountClosureSchema>;
-export const accountClosureRequestSchema = z.object({ requestId: financialIdentitySchema }).strict();
+export const accountClosureRequestSchema = z.object({ requestId: paymentRequestIdSchema }).strict();
 
 /** Identifies an owned invoice; financial scope and request time come from the authenticated server. */
 export const enterpriseInvoiceRequestSchema = z
   .object({
-    requestId: financialIdentitySchema,
-    invoiceId: financialIdentitySchema,
+    requestId: paymentRequestIdSchema,
+    invoiceId: financialIdentitySchema.pipe(stripeInvoiceIdSchema),
   })
   .strict();
 
@@ -114,7 +123,7 @@ export const wireFinancialCaseSchema = z
   .object({
     version: z.literal('financial-case-v1'),
     ...ownership,
-    caseId: financialIdentitySchema,
+    caseId: financialCaseIdSchema,
     state: z.enum(['open', 'attention', 'resolved']),
     nextStep: z.enum(['wait', 'contact_support']),
     updatedAt: z.iso.datetime({ offset: true }),

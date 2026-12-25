@@ -1,5 +1,8 @@
-import { isStreamingMachines } from '@taucad/types/desktop';
-import type { StreamingMachine, MachineQuitDecision } from '@taucad/types/desktop';
+import { isStreamingMachines } from '@taucad/desktop-services-host/streaming-machines';
+import type { StreamingMachine } from '@taucad/desktop-services-host/streaming-machines';
+import type { MachineQuitDecision } from '@taucad/types/desktop';
+import { servicesQuestionIdSchema } from '@taucad/types/desktop-ids';
+import type { QuitAttemptId, AgentHostHoldId } from '@taucad/types/desktop-ids';
 /**
  * The singleton services-utility broker (work item E2, second half).
  *
@@ -16,6 +19,7 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import type { MessageChannelMain, MessagePortMain, UtilityProcess } from 'electron';
 import type { MachineBindingOutcome, MachineCeremonyId } from '@taucad/runtime/machine';
 import type { DesktopKernelPreparation, DesktopKernelProgress } from '@taucad/types/desktop-native-kernels';
+import type { StoredProjectId } from '@taucad/project-core/stored-project-id';
 
 /** Concerns the services utility serves, one dedicated port each. */
 export const servicesConcerns = ['nodeFs', 'agentHost', 'runtimeFileSystem', 'machines', 'terminal'] as const;
@@ -134,10 +138,12 @@ export type ServicesBroker = {
    */
   connect(concern: ServicesConcern, context?: Readonly<Record<string, string>>): MessagePortMain;
   /** Retain launcher 2 for one renderer project session. */
-  retainAgentHost(input: Readonly<{ workspaceRoot: string; projectId: string; attachmentId: string }>): void;
+  retainAgentHost(
+    input: Readonly<{ workspaceRoot: string; projectId: StoredProjectId; attachmentId: AgentHostHoldId }>,
+  ): void;
   /** Release one hold and await shutdown when it was the last. */
   releaseAgentHost(
-    input: Readonly<{ workspaceRoot: string; projectId: string; attachmentId: string }>,
+    input: Readonly<{ workspaceRoot: string; projectId: StoredProjectId; attachmentId: AgentHostHoldId }>,
     boundMilliseconds: number,
   ): Promise<void>;
   /**
@@ -155,7 +161,7 @@ export type ServicesBroker = {
    * @param boundMilliseconds - How long to wait for the utility's answer before rejecting.
    * @returns The machines' names.
    */
-  streamingMachines(boundMilliseconds: number, attemptId: string): Promise<readonly StreamingMachine[]>;
+  streamingMachines(boundMilliseconds: number, attemptId: QuitAttemptId): Promise<readonly StreamingMachine[]>;
   /**
    * How many human Terminal sessions the utility holds now (T15), so quit can ask before it stops them. No utility, no
    * session. Asked for a quit attempt, the utility also holds new shell starts until
@@ -166,11 +172,11 @@ export type ServicesBroker = {
    * @param attemptId - The quit attempt asking, which holds starts; absent, the question only reads.
    * @returns The utility's own session count.
    */
-  terminalSessions(boundMilliseconds: number, attemptId?: string): Promise<number>;
+  terminalSessions(boundMilliseconds: number, attemptId?: QuitAttemptId): Promise<number>;
   /** Quit was called off after {@link ServicesBroker.streamingMachines}: the utility starts machine jobs again. */
-  resumeMachineStarts(attemptId: string): void;
+  resumeMachineStarts(attemptId: QuitAttemptId): void;
   /** Recover only after utility teardown has actually settled; never kill a pending save. */
-  recover(attemptId: string, boundMilliseconds: number): Promise<void>;
+  recover(attemptId: QuitAttemptId, boundMilliseconds: number): Promise<void>;
   /**
    * The same answer as {@link ServicesBroker.streamingMachines}, holding nothing: what keeps the computer awake
    * while a program streams. No utility, no stream; it never forks one.
@@ -284,7 +290,7 @@ export const createServicesBroker = (options: ServicesBrokerOptions): ServicesBr
   let utilityTeardown = false;
   let utilityInFlight = false;
   let utilitySettled: ReturnType<typeof Promise.withResolvers<void>> | undefined;
-  let quitOwner: { attemptId: string; utility: UtilityProcess | undefined } | undefined;
+  let quitOwner: { attemptId: QuitAttemptId; utility: UtilityProcess | undefined } | undefined;
   let settleQuiescence: ((outcome: ServicesQuiesceOutcome) => void) | undefined;
   let disposal: Promise<void> | undefined;
 
@@ -295,7 +301,7 @@ export const createServicesBroker = (options: ServicesBrokerOptions): ServicesBr
   const askStreaming = async (
     type: 'machines-streaming' | 'machines-streaming-peek',
     boundMilliseconds: number,
-    attemptId?: string,
+    attemptId?: QuitAttemptId,
   ): Promise<readonly StreamingMachine[]> => {
     const spawned = utility;
     if (type === 'machines-streaming' && attemptId !== undefined) {
@@ -305,7 +311,8 @@ export const createServicesBroker = (options: ServicesBrokerOptions): ServicesBr
       return [];
     }
     streamingRequest += 1;
-    const requestId = attemptId ?? `machines-streaming-${String(streamingRequest)}`;
+    /* Quit's question is asked under its attempt's id, which the services host then holds machine starts for. */
+    const requestId = servicesQuestionIdSchema.parse(attemptId ?? `machines-streaming-${String(streamingRequest)}`);
     const pending = Promise.withResolvers<readonly StreamingMachine[]>();
     streamingWaiters.set(requestId, pending);
     const bound = setTimeout(() => {
@@ -322,13 +329,13 @@ export const createServicesBroker = (options: ServicesBrokerOptions): ServicesBr
   };
 
   /** Ask the utility how many Terminal sessions it holds; it answers from the sessions it serves, nothing else. */
-  const askTerminalSessions = async (boundMilliseconds: number, attemptId?: string): Promise<number> => {
+  const askTerminalSessions = async (boundMilliseconds: number, attemptId?: QuitAttemptId): Promise<number> => {
     const spawned = utility;
     if (spawned === undefined) {
       return 0;
     }
     terminalRequest += 1;
-    const requestId = `terminal-sessions-${String(terminalRequest)}`;
+    const requestId = servicesQuestionIdSchema.parse(`terminal-sessions-${String(terminalRequest)}`);
     const pending = Promise.withResolvers<number>();
     terminalWaiters.set(requestId, pending);
     const bound = setTimeout(() => {

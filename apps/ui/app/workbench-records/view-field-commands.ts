@@ -22,7 +22,7 @@ import {
   viewRecordV1Defaults,
   withViewField,
 } from '@taucad/workbench';
-import type { LengthUnit, ViewFieldPath, ViewFieldValues, WorkbenchView } from '@taucad/workbench';
+import type { LengthUnit, ViewFieldPath, ViewFieldValues, WorkbenchView, WorkbenchViewId } from '@taucad/workbench';
 import type { ViewerViewFields } from '@taucad/viewer/cad/viewer-view-fields';
 import type { PersonalViewDefaults } from '@taucad/preferences';
 import { newViewRecord } from '@taucad/workbench-panes/records/view-record';
@@ -34,22 +34,23 @@ import type { SectionWriteResult } from '#preferences/section-store.js';
 import { useOnboardingTelemetry } from '#telemetry/onboarding-telemetry.js';
 import { useViewLevels } from '#workbench-records/view-levels.js';
 import { isViewFieldException } from '#workbench-records/view-fields-set.js';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 
 /** The view a command writes: its id, and the entry a new record names when the file is missing. */
 // oxlint-disable-next-line typescript/no-restricted-types -- A view record names no entry with `null` (the file picker).
-export type ViewFieldTarget = Readonly<{ viewId: string; entryPath: string | null }>;
+export type ViewFieldTarget = Readonly<{ viewId: WorkbenchViewId; entryPath: string | null }>;
 
 /** What a view command does to the device's exceptions and the record. */
 export type ViewFieldCommandPorts = Readonly<{
-  projectId: string;
+  projectId: WorkingCopyId;
   /** The record store's checked edit (`useWorkbenchViewCommands().edit`). */
-  edit: (viewId: string, change: (current: WorkbenchView | undefined) => WorkbenchView) => Promise<boolean>;
+  edit: (viewId: WorkbenchViewId, change: (current: WorkbenchView | undefined) => WorkbenchView) => Promise<boolean>;
   /** The person's own view defaults on this device, read at the moment of the command. */
   personDefaults: () => PersonalViewDefaults;
   /** The leaves this device lists for the view right now. */
-  exceptionsOf: (projectId: string, viewId: string) => readonly ViewFieldPath[];
-  addException: (projectId: string, viewId: string, leaf: ViewFieldPath) => SectionWriteResult;
-  removeException: (projectId: string, viewId: string, leaf: ViewFieldPath) => SectionWriteResult;
+  exceptionsOf: (projectId: WorkingCopyId, viewId: WorkbenchViewId) => readonly ViewFieldPath[];
+  addException: (projectId: WorkingCopyId, viewId: WorkbenchViewId, leaf: ViewFieldPath) => SectionWriteResult;
+  removeException: (projectId: WorkingCopyId, viewId: WorkbenchViewId, leaf: ViewFieldPath) => SectionWriteResult;
 }>;
 
 /* One change to a view's exceptions: the write that makes it, and the writes that put the earlier list back. */
@@ -93,7 +94,7 @@ export const createViewFieldCommands = (ports: ViewFieldCommandPorts): ViewField
    * writes the value it settles on, not every step. */
   const chains = new Map<string, Promise<unknown>>();
   const tickets = new Map<string, number>();
-  const queued = async (viewId: string, key: string, run: () => Promise<boolean>): Promise<boolean> => {
+  const queued = async (viewId: WorkbenchViewId, key: string, run: () => Promise<boolean>): Promise<boolean> => {
     const slot = `${viewId}/${key}`;
     const ticket = (tickets.get(slot) ?? 0) + 1;
     tickets.set(slot, ticket);
@@ -109,7 +110,7 @@ export const createViewFieldCommands = (ports: ViewFieldCommandPorts): ViewField
   };
 
   /* The change that lists `leaf` for the view or stops listing it; none when the list already says so. */
-  const listing = (viewId: string, leaf: ViewFieldPath, listed: boolean): ExceptionChange | undefined => {
+  const listing = (viewId: WorkbenchViewId, leaf: ViewFieldPath, listed: boolean): ExceptionChange | undefined => {
     if (ports.exceptionsOf(ports.projectId, viewId).includes(leaf) === listed) {
       return undefined;
     }
@@ -197,7 +198,7 @@ export const useViewerViewFieldCommands = (view: ViewFieldTarget | undefined): V
   const telemetry = useOnboardingTelemetry();
   const viewId = view?.viewId;
   const entryPath = view?.entryPath;
-  const levels = useViewLevels(routeKey, viewId ?? '');
+  const levels = useViewLevels(routeKey, viewId);
   const record = viewId === undefined ? undefined : viewRecords.get(viewId);
   const sources = useMemo(() => {
     if (entryPath === undefined) {

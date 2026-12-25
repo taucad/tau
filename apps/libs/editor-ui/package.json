@@ -105,6 +105,7 @@
     "#*": "./src/*"
   },
   "devDependencies": {
+    "@taucad/ids": "workspace:*",
     "@lezer/highlight": "catalog:",
     "@taucad/kcl-wasm-lib": "catalog:",
     "@testing-library/dom": "catalog:",
@@ -137,6 +138,7 @@
     "@taucad/lsp": "workspace:*",
     "@taucad/openscad-language": "workspace:*",
     "@taucad/parameters": "workspace:*",
+    "@taucad/project-core": "workspace:*",
     "@taucad/revisions": "workspace:*",
     "@taucad/types": "workspace:*",
     "@taucad/ui": "workspace:*",

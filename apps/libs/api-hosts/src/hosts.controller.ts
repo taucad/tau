@@ -28,9 +28,11 @@ import {
   ExchangeHostPairingDto,
   UpdateHostDeviceDto,
 } from '#hosts.dto.js';
+import { pairedDevicePipe } from '#paired-device.pipe.js';
 import { HostsService } from '#hosts.service.js';
 import { PublicationRateLimiterService } from '@taucad/api-redis';
 import type { UserId } from '@taucad/types/user-id';
+import type { PairedDeviceId } from '@taucad/project-core/paired-device-id';
 
 /**
  * Pairings one address may start per window. `POST /v1/agents/pairings` is
@@ -84,7 +86,7 @@ export class HostsController {
   public async exchangePairing(
     @Body() body: ExchangeHostPairingDto,
     @Res({ passthrough: true }) reply: FastifyReply,
-  ): Promise<{ readonly status: 'pending' } | { readonly deviceId: string; readonly credential: string }> {
+  ): Promise<{ readonly status: 'pending' } | { readonly deviceId: PairedDeviceId; readonly credential: string }> {
     const token = await this.hostsService.exchangePairing(body.deviceCode);
     if (!token) {
       void reply.status(HttpStatus.ACCEPTED);
@@ -143,7 +145,7 @@ export class HostsController {
   @UseAuth()
   @HttpCode(HttpStatus.NO_CONTENT)
   public async renameDevice(
-    @Param('id') deviceId: string,
+    @Param('id', pairedDevicePipe) deviceId: PairedDeviceId,
     @Body() body: UpdateHostDeviceDto,
     @User('id') userId: UserId,
   ): Promise<void> {
@@ -153,7 +155,10 @@ export class HostsController {
   @Delete(':id')
   @UseAuth()
   @HttpCode(HttpStatus.NO_CONTENT)
-  public async revokeDevice(@Param('id') deviceId: string, @User('id') userId: UserId): Promise<void> {
+  public async revokeDevice(
+    @Param('id', pairedDevicePipe) deviceId: PairedDeviceId,
+    @User('id') userId: UserId,
+  ): Promise<void> {
     await this.hostsService.revokeDevice(deviceId, userId);
   }
 
@@ -167,7 +172,7 @@ export class HostsController {
   @Get(':id/runs')
   @UseAuth()
   public async listRuns(
-    @Param('id') deviceId: string,
+    @Param('id', pairedDevicePipe) deviceId: PairedDeviceId,
     @User('id') userId: UserId,
   ): Promise<Awaited<ReturnType<HostsService['listRuns']>>> {
     return this.hostsService.listRuns(deviceId, userId);
@@ -177,7 +182,7 @@ export class HostsController {
   @UseAuth()
   @HttpCode(HttpStatus.CREATED)
   public async createSession(
-    @Param('id') deviceId: string,
+    @Param('id', pairedDevicePipe) deviceId: PairedDeviceId,
     @Body() body: CreateHostSessionDto,
     @User('id') userId: UserId,
   ): Promise<Awaited<ReturnType<HostsService['createSession']>>> {

@@ -8,6 +8,7 @@ import type { ModelInvocationIntent, ModelInvocationService } from '@taucad/api-
 import { CodeOwnedBillableModelQualificationResolver } from '@taucad/api-billing';
 import type { BillableModelProviderAdapter } from '@taucad/api-billing';
 import { testUserId } from '@taucad/types/testing/user-id.fixture';
+import { creditOperationIdSchema } from '@taucad/project-core/credit-operation-id';
 
 /* eslint-disable @typescript-eslint/naming-convention -- synthetic supplier fixture uses exact Responses fields */
 const nativeStream = (terminal: 'completed' | 'incomplete' = 'completed') =>
@@ -70,10 +71,10 @@ it('uses the installed SDK for native text/image input and the actual UI stream 
   owner.invoke.mockImplementation(async (intent) => {
     captured = intent;
     resolver.resolve({ ...intent, environment: 'development' });
-    intent.onAdmitted?.('operation-fixture');
+    intent.onAdmitted?.(creditOperationIdSchema.parse('operation-fixture'));
     return {
       state: 'streaming',
-      operationId: 'operation-fixture',
+      operationId: creditOperationIdSchema.parse('operation-fixture'),
       response: new Response(nativeStream(), { headers: { 'content-type': 'text/event-stream' } }),
       completion: Promise.resolve(),
     };
@@ -145,7 +146,7 @@ it.each([
     captured = intent;
     return {
       state: 'streaming',
-      operationId: 'operation-fixture',
+      operationId: creditOperationIdSchema.parse('operation-fixture'),
       response: new Response(nativeStream(), { headers: { 'content-type': 'text/event-stream' } }),
       completion: Promise.resolve(),
     };
@@ -169,7 +170,7 @@ it('leaves an absent hint off the intent instead of sending an empty one', async
     captured = intent;
     return {
       state: 'streaming',
-      operationId: 'operation-fixture',
+      operationId: creditOperationIdSchema.parse('operation-fixture'),
       response: new Response(nativeStream(), { headers: { 'content-type': 'text/event-stream' } }),
       completion: Promise.resolve(),
     };
@@ -194,7 +195,7 @@ it('returns bounded commit text from a max-output response without retrying', as
     captured = intent;
     return {
       state: 'streaming',
-      operationId: 'operation-fixture',
+      operationId: creditOperationIdSchema.parse('operation-fixture'),
       response: new Response(nativeStream('incomplete'), { headers: { 'content-type': 'text/event-stream' } }),
       completion: Promise.resolve(),
     };
@@ -336,7 +337,10 @@ describe('secondary generator admission outcomes', () => {
   it('settles replay and owner failure without hanging or retrying', async () => {
     const owner = mock<ModelInvocationService>();
     const service = new ChatService(owner);
-    owner.invoke.mockResolvedValue({ state: 'terminal', operationId: 'old-operation' });
+    owner.invoke.mockResolvedValue({
+      state: 'terminal',
+      operationId: creditOperationIdSchema.parse('old-operation'),
+    });
     await expect(
       service.getCommitMessageGenerator(
         [{ role: 'user', content: 'name it' }],
@@ -365,7 +369,7 @@ describe('secondary generator admission outcomes', () => {
     const completed = Promise.withResolvers<void>();
     owner.invoke.mockResolvedValue({
       state: 'streaming',
-      operationId: 'operation-fixture',
+      operationId: creditOperationIdSchema.parse('operation-fixture'),
       response: new Response(nativeStream(), { headers: { 'content-type': 'text/event-stream' } }),
       completion: completed.promise,
     });

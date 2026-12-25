@@ -23,6 +23,8 @@ import { eventSchemas } from '@taucad/ui-core/lib/xstate.lib';
 import type * as ProjectAvailability from '#hooks/use-project-availability.js';
 import type { cadMachine } from '#machines/cad.machine.js';
 import type * as SyncPlaceholder from '#routes/w.$workspace.$project/project-sync-placeholder.js';
+import { exampleId } from '@taucad/ids/testing';
+import { workbenchViewIdSchema } from '@taucad/workbench';
 
 const entryPath = 'main.scad';
 
@@ -243,7 +245,7 @@ function renderViewer(): { readonly cad: ActorRefFrom<typeof cadLikeMachine> } {
   actors.graphics = createActor(graphicsLikeMachine).start();
   render(
     <KeyboardProvider>
-      <ChatViewer viewId='view-1' entryPath={entryPath} panelApi={panelApi} />
+      <ChatViewer viewId={exampleId(workbenchViewIdSchema, 'view-1')} entryPath={entryPath} panelApi={panelApi} />
     </KeyboardProvider>,
   );
   expect(screen.getByTestId('cad-viewer-canvas')).toBeInTheDocument();

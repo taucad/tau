@@ -6,6 +6,7 @@ import { chatToReport, startRunReporter } from '#run-reporter.js';
 import type { RunReporter } from '#run-reporter.js';
 import type { HostControlOutbound } from '#host.schemas.js';
 import { testChatId, testCommandId, testMessageId, testRunId } from '#wire-ids.fixture.js';
+import { storedRunIdSchema } from '@taucad/agent-host/wire';
 
 type Row = Readonly<{ chatId: ChatId; event: AgentLogEvent }>;
 
@@ -21,7 +22,7 @@ const lifecycle = (input: {
     leaderEpoch: 'epoch-1',
     sequence: input.sequence,
     recordedAt: new Date(input.sequence * 1000).toISOString(),
-    runId: input.runId,
+    runId: storedRunIdSchema.parse(input.runId),
     type: 'run.lifecycle',
     state: input.state,
   },
@@ -34,7 +35,7 @@ const message = (chatId: ChatId, runId: string, sequence: number): Row => ({
     leaderEpoch: 'epoch-1',
     sequence,
     recordedAt: new Date(sequence * 1000).toISOString(),
-    runId,
+    runId: storedRunIdSchema.parse(runId),
     type: 'message.appended',
     message: { id: testMessageId('msg-1'), role: 'assistant', content: 'the whole transcript' },
   },

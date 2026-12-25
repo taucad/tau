@@ -255,7 +255,9 @@ them into `out/artifacts/brep-gh-fixtures/` from the released fork that the Repl
 face-table extractor writes `TFT0`); `brep-gh-tft0-reencode.browser.test.ts` maps those records to version 1 and
 `@taucad/brep-table-core` normalises the frames, derives the boxes and writes and validates (strict) every table.
 `BREP_GH_GENERATE_ONLY=hollow-box,bottle` narrows it. Two runs give the same SHA-256 for every file; copying a new set
-over `fixtures/` is a reviewed change. X4's three artifacts are copied from X4, not generated. L10 (`bench-vise`)
+over `fixtures/` is a reviewed change. Four tables differ from what that script wrote, in the `reversed` flag of planes
+alone: `generator.planesReversed` in the manifest says how they were made, and that a current core and kernel do not
+reproduce the set. X4's three artifacts are copied from X4, not generated. L10 (`bench-vise`)
 stays out of the committed set for its size. Once the fork's extractor writes version 1 itself, the re-encode step is
 dropped.
 

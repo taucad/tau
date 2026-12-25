@@ -48,9 +48,17 @@ numbers; it never predicts topology.
   drag that keeps the topology to the kernel, and `src/rules/booleans.ts` says why they pass none that changes it.
   A separation that other guards imply has none of its own (a row of holes is kept apart by neighbours), and past a
   fixed count of face pairs both operands are `program-too-large`.
+- **A finder on extrusions finds the same edges.** Each clause of a finder of edges is decided for every wall and every
+  end of the extrusions, along one axis, that a solid or a boolean is made of, and each keeps its side of what the
+  clause names. A fillet there also keeps room for its blends. A box that takes part of a wall, a plane across a circle,
+  `ofLength`, a direction that turns, a sharp corner or extrusions along two axes leave the fillet to the kernel, and so
+  does the point where the blends of two level edges meet at a sharp outer corner.
+- **A callback that picks edges by their middles is held too.** Where the script tests the middle of each edge (Replicad's
+  `edge.pointAt(0.5)`), the middle of a circle is written with the circle's own centre, radius and height, and every
+  test of every edge it was asked about keeps its outcome. A middle that may be of two edges, a solid with a side that is no
+  whole circle, or a test that reads the middle of another edge too leaves the fillet to the kernel.
 - **An identity stays one.** A zero that holds through `max`, `abs`, a root or another function of several pieces is
-  guarded too, for it may hold on one piece only. The plane of a finder is not: a finder whose plane goes through `max`,
-  `min` or `abs` is taken to select the same face on every piece, and a drag to another piece can draw a wrong picture.
+  guarded too, for it may hold on one piece only.
 - **Kernel-neutral.** No kernel import: a kernel plugin maps its operation names to the rule vocabulary
   (`liftRuleNames` of `/rules`) and hands over its trace, its table and its shadows.
 

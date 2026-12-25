@@ -16,6 +16,7 @@ import { isRecord } from '@taucad/utils/schema';
 import { messageIdSchema, turnIdOf } from '@taucad/project-core/chat-history-id';
 import type { MessageId, TurnId } from '@taucad/project-core/chat-history-id';
 import { isAttachmentUrl } from '#utils/attachment.utils.js';
+import type { CheckoutId } from '@taucad/project-core/checkout-id';
 
 /**
  * The gesture a turn is admitted for, as the page's verbs express it.
@@ -277,7 +278,7 @@ export type CommandContext = Readonly<{
   /** The run: the existing one for Resume, the one the sender minted for a Start. */
   runId: RunId;
   config?: AgentChannelAdmissionConfig;
-  checkoutId?: string;
+  checkoutId?: CheckoutId;
   selection?: AgentChannelModel;
 }>;
 

@@ -8,6 +8,8 @@ import { ChatPermissionRequest } from '#components/chat/chat-permission-request.
 import { QuestionCard } from '#components/chat/question-card.js';
 import type { Ask } from '@taucad/chat';
 import type { AgentHostApproval } from '@taucad/chat-ui/services/agent-host-event-projection';
+import { askIdSchema } from '@taucad/chat';
+import { interruptIdSchema } from '@taucad/agent-host/wire';
 
 vi.mock('#flags/use-feature.js', () => ({ useFeature: () => false }));
 const microphone = vi.hoisted(() => ({
@@ -33,7 +35,7 @@ afterEach(() => {
   document.documentElement.style.fontSize = '';
 });
 const ask: Ask = {
-  id: 'ask-1',
+  id: askIdSchema.parse('ask_1'),
   callId: testToolCallId('call-1'),
   source: 'tau',
   askedAt: new Date(0).toISOString(),
@@ -61,7 +63,7 @@ it.each(['', 'dark', 'dark black', 'dark high-contrast'])(
       <div style={{ width: 320 }}>
         <ChatPermissionRequest
           approval={{
-            interruptId: 'request-1',
+            interruptId: interruptIdSchema.parse('request-1'),
             kind: 'approval',
             prompt: 'Inspect the Tau model view',
             options: [
@@ -171,7 +173,7 @@ it('should wrap provider readback status at 320px with enlarged text', async () 
     <div style={{ width: 320 }}>
       <ChatPermissionRequest
         approval={{
-          interruptId: 'readback-1',
+          interruptId: interruptIdSchema.parse('readback-1'),
           kind: 'approval',
           prompt: 'Inspect the Tau model view',
           options: [],
@@ -215,7 +217,7 @@ it.each(['', 'dark', 'dark black', 'dark high-contrast'])(
     document.documentElement.className = theme;
     const command = `python3 << 'PY'\n${'print("inspect model metadata")\n'.repeat(80)}PY`;
     const approval: AgentHostApproval = {
-      interruptId: 'long-request',
+      interruptId: interruptIdSchema.parse('long-request'),
       kind: 'approval',
       prompt: `Execute ${command}`,
       options: [{ optionId: 'once', kind: 'allow_once', name: 'Allow once' }],

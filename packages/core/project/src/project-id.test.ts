@@ -8,6 +8,7 @@ import {
   generateWorkingCopyId,
   migratedWorkingCopyId,
   projectIdSchema,
+  routeIdSchema,
   workingCopyIdSchema,
   workingCopyKeysSchema,
 } from '#project-id.js';
@@ -44,6 +45,23 @@ describe('workingCopyIdSchema', () => {
   });
 });
 
+describe('routeIdSchema', () => {
+  it.each([mintedKey, projectId])(
+    'should read %j, a key of a minted or of a migrated copy, unchanged (OQ3)',
+    (value) => {
+      expect(routeIdSchema.parse(value)).toBe(value);
+    },
+  );
+
+  it.each(['', 'p1', 'wc_short', 'proj_short', `${mintedKey}x`, 'wsp_bbbbbbbbbbbbbbbbbbbbb'])(
+    'should refuse %j and say what a key looks like',
+    (value) => {
+      const parsed = routeIdSchema.safeParse(value);
+      expect(parsed.error?.issues[0]?.message).toMatch(/^Expected a working copy's key: wc_/u);
+    },
+  );
+});
+
 describe('the module', () => {
   it('should export both mints beside the schemas (W7 mints a key for every new row, OQ3)', () => {
     expect(Object.keys(projectIdModule).toSorted()).toEqual([
@@ -51,6 +69,7 @@ describe('the module', () => {
       'generateWorkingCopyId',
       'migratedWorkingCopyId',
       'projectIdSchema',
+      'routeIdSchema',
       'workingCopyIdSchema',
       'workingCopyKeysSchema',
     ]);

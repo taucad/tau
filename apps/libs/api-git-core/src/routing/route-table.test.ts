@@ -10,6 +10,7 @@ import { project, projectGitRoute, user } from '@taucad/api-database/schema';
 import { databaseReachable } from '@taucad/api-database/testing/database-reachable';
 import { createScratchDatabase } from '@taucad/api-database/testing/scratch-database';
 import type { ScratchDatabase } from '@taucad/api-database/testing/scratch-database';
+import { exampleId } from '@taucad/ids/testing';
 import { defaultRoute, isFrozen } from '#routing/route.js';
 import {
   freezeAll,
@@ -21,6 +22,7 @@ import {
   unfreezeRoute,
 } from '#routing/route-table.js';
 import { testProjectId } from '#testing/project-id.fixture.js';
+import { storageMigrationIdSchema } from '#git-ids.js';
 
 /**
  * The route table in Postgres (DW1, W10 R1). Its own database, because the
@@ -88,7 +90,7 @@ describe.skipIf(!(await databaseReachable(process.env.DATABASE_URL)))('the repos
 
       const frozen = await freezeRoute(database, {
         projectId,
-        migrationId: 'mig_a',
+        migrationId: exampleId(storageMigrationIdSchema, 'mig_a'),
         forMilliseconds: 20_000,
         now,
       });
@@ -103,7 +105,7 @@ describe.skipIf(!(await databaseReachable(process.env.DATABASE_URL)))('the repos
       expect(
         await freezeRoute(database, {
           projectId,
-          migrationId: 'mig_b',
+          migrationId: exampleId(storageMigrationIdSchema, 'mig_b'),
           forMilliseconds: 20_000,
         }),
       ).toStrictEqual({
@@ -111,16 +113,31 @@ describe.skipIf(!(await databaseReachable(process.env.DATABASE_URL)))('the repos
         heldBy: 'mig_a',
       });
       /* Nor thaw or switch it. */
-      expect(await unfreezeRoute(database, { projectId, migrationId: 'mig_b' })).toBe(false);
+      expect(
+        await unfreezeRoute(database, { projectId, migrationId: exampleId(storageMigrationIdSchema, 'mig_b') }),
+      ).toBe(false);
       expect(
         await switchRoute(database, {
           projectId,
-          migrationId: 'mig_b',
+          migrationId: exampleId(storageMigrationIdSchema, 'mig_b'),
           store: 'r2',
         }),
       ).toBe(false);
-      expect(await unfreezeRoute(database, { projectId, migrationId: 'mig_a' })).toBe(true);
+      expect(
+        await unfreezeRoute(database, { projectId, migrationId: exampleId(storageMigrationIdSchema, 'mig_a') }),
+      ).toBe(true);
       expect(isFrozen(await readRoute(database, projectId), Date.now())).toBe(false);
+    });
+
+    it('still holds when the stored holder is no migration id, and names nobody', async () => {
+      const projectId = await seedProject();
+      const frozenUntil = new Date(Date.now() + 60_000);
+      await database.insert(projectGitRoute).values({ projectId, frozenAt: new Date(), frozenUntil, migrationId: '' });
+
+      const route = await readRoute(database, projectId);
+
+      expect(isFrozen(route, Date.now())).toBe(true);
+      expect(route.migrationId).toBeUndefined();
     });
 
     it('can be taken by another migration once the first one’s lease has lapsed', async () => {
@@ -128,7 +145,7 @@ describe.skipIf(!(await databaseReachable(process.env.DATABASE_URL)))('the repos
       const past = new Date(Date.now() - 60_000);
       await freezeRoute(database, {
         projectId,
-        migrationId: 'mig_dead',
+        migrationId: exampleId(storageMigrationIdSchema, 'mig_dead'),
         forMilliseconds: 20_000,
         now: past,
       });
@@ -136,7 +153,7 @@ describe.skipIf(!(await databaseReachable(process.env.DATABASE_URL)))('the repos
       expect(
         await freezeRoute(database, {
           projectId,
-          migrationId: 'mig_next',
+          migrationId: exampleId(storageMigrationIdSchema, 'mig_next'),
           forMilliseconds: 20_000,
         }),
       ).toMatchObject({ frozen: true });
@@ -147,13 +164,13 @@ describe.skipIf(!(await databaseReachable(process.env.DATABASE_URL)))('the repos
       const start = new Date(Date.now() - 5000);
       await freezeRoute(database, {
         projectId,
-        migrationId: 'mig_a',
+        migrationId: exampleId(storageMigrationIdSchema, 'mig_a'),
         forMilliseconds: 20_000,
         now: start,
       });
       await freezeRoute(database, {
         projectId,
-        migrationId: 'mig_a',
+        migrationId: exampleId(storageMigrationIdSchema, 'mig_a'),
         forMilliseconds: 20_000,
       });
 
@@ -166,14 +183,14 @@ describe.skipIf(!(await databaseReachable(process.env.DATABASE_URL)))('the repos
       const now = new Date();
       await freezeRoute(database, {
         projectId,
-        migrationId: 'mig_a',
+        migrationId: exampleId(storageMigrationIdSchema, 'mig_a'),
         forMilliseconds: 1500,
         now,
       });
       expect(
         await switchRoute(database, {
           projectId,
-          migrationId: 'mig_a',
+          migrationId: exampleId(storageMigrationIdSchema, 'mig_a'),
           store: 'r2',
           now,
         }),
@@ -181,14 +198,14 @@ describe.skipIf(!(await databaseReachable(process.env.DATABASE_URL)))('the repos
 
       await freezeRoute(database, {
         projectId,
-        migrationId: 'mig_a',
+        migrationId: exampleId(storageMigrationIdSchema, 'mig_a'),
         forMilliseconds: 20_000,
         now,
       });
       expect(
         await switchRoute(database, {
           projectId,
-          migrationId: 'mig_a',
+          migrationId: exampleId(storageMigrationIdSchema, 'mig_a'),
           store: 'r2',
           now,
         }),
@@ -205,7 +222,7 @@ describe.skipIf(!(await databaseReachable(process.env.DATABASE_URL)))('the repos
       await database.insert(projectGitRoute).values({ projectId: routed });
 
       const { frozenUntil } = await freezeAll(database, {
-        migrationId: 'inc_42',
+        migrationId: exampleId(storageMigrationIdSchema, 'inc_42'),
         forMilliseconds: 60_000,
       });
       try {
@@ -231,12 +248,12 @@ describe.skipIf(!(await databaseReachable(process.env.DATABASE_URL)))('the repos
       const now = new Date();
       await freezeRoute(database, {
         projectId,
-        migrationId: 'mig_long',
+        migrationId: exampleId(storageMigrationIdSchema, 'mig_long'),
         forMilliseconds: 120_000,
         now,
       });
       await freezeAll(database, {
-        migrationId: 'inc_short',
+        migrationId: exampleId(storageMigrationIdSchema, 'inc_short'),
         forMilliseconds: 10_000,
         now,
       });
@@ -246,7 +263,7 @@ describe.skipIf(!(await databaseReachable(process.env.DATABASE_URL)))('the repos
         expect(route.global).toBeUndefined();
       } finally {
         await unfreezeAll(database);
-        await unfreezeRoute(database, { projectId, migrationId: 'mig_long' });
+        await unfreezeRoute(database, { projectId, migrationId: exampleId(storageMigrationIdSchema, 'mig_long') });
       }
     });
   });
@@ -258,19 +275,19 @@ describe.skipIf(!(await databaseReachable(process.env.DATABASE_URL)))('the repos
       const [first, second, lapsed] = [await seedProject(), await seedProject(), await seedProject()];
       await freezeRoute(database, {
         projectId: first,
-        migrationId: 'mig_a',
+        migrationId: exampleId(storageMigrationIdSchema, 'mig_a'),
         forMilliseconds: 120_000,
         now: new Date(now.getTime() - 90_000),
       });
       await freezeRoute(database, {
         projectId: second,
-        migrationId: 'mig_a',
+        migrationId: exampleId(storageMigrationIdSchema, 'mig_a'),
         forMilliseconds: 20_000,
         now,
       });
       await freezeRoute(database, {
         projectId: lapsed,
-        migrationId: 'mig_a',
+        migrationId: exampleId(storageMigrationIdSchema, 'mig_a'),
         forMilliseconds: 20_000,
         now: new Date(now.getTime() - 60_000),
       });

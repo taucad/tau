@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.21.0 (2026-12-25)
+
+### Features
+
+- feat(api): Give the API and billing ids their own types (#4031) (cfac909a1)
+- feat(root): Give agent host, chat and shared library ids their own types (#4023) (78d23d16d)
+- feat(root): Give runtime, revision and workbench ids their own types (#3951) (22c38cac6)
+
+### Performance
+
+- perf(tscircuit): Rebuild only what an edit touches, and draw pad clearances from their optics (#3945) (7f62404f7)
+
+### Other changes
+
+- test(revisions): Quarantine 1 flaky test (#4029) (93d68bf58)
+
 ## 0.20.0 (2026-12-24)
 
 ### Features

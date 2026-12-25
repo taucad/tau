@@ -32,6 +32,7 @@ import { isMemoryConstrainedDevice } from '@taucad/ui-core/lib/device-memory-cla
 import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import type { FocusRequest } from '#machines/focus.machine.js';
 import type { SessionsMachineEvent } from '#machines/sessions.machine.js';
+import type { QuitAttemptId } from '@taucad/types/desktop-ids';
 
 /** What `environment` reports. @public */
 export type EnvironmentEvent =
@@ -168,8 +169,8 @@ export const createUnloadSequencer = (): UnloadSequencer => {
 
 /** The desktop quit seam `environment` listens to; the web build's never asks. @public */
 export type EnvironmentDesktopQuit = Readonly<{
-  onQuitRequested: (handler: (attemptId: string) => void) => () => void;
-  reportQuiesced: (attemptId: string, forced: boolean) => void;
+  onQuitRequested: (handler: (attemptId: QuitAttemptId) => void) => () => void;
+  reportQuiesced: (attemptId: QuitAttemptId, forced: boolean) => void;
 }>;
 
 /**
@@ -239,7 +240,7 @@ const holdQuit = ({
   sequencer: UnloadSequencer | undefined;
   desktopQuit: EnvironmentDesktopQuit | undefined;
 }>): (() => void) => {
-  let attempt: string | undefined;
+  let attempt: QuitAttemptId | undefined;
   const requestQuit = async (): Promise<void> => {
     const requestId = attempt;
     if (requestId === undefined) {

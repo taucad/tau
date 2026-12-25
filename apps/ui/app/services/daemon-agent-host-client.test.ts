@@ -5,6 +5,8 @@ import type { CatchUpFrame, ChatId, CommandAnswer, HostCommand, ReadRequest } fr
 import { createAgentHostClient } from '#services/agent-host-client.js';
 import { createDaemonAgentHostTransport } from '@taucad/chat-ui/services/daemon-agent-host-client';
 import { testChatId, testCommandId, testMessageId, testRunId, testTurnId } from '#services/agent-ids.fixture.js';
+import { interruptIdSchema, storedRunIdSchema } from '@taucad/agent-host/wire';
+import { modelRouteIdSchema } from '@taucad/project-core/model-route-id';
 
 type FakeChannel = AgentChannelClient & {
   readonly commands: HostCommand[];
@@ -16,7 +18,7 @@ type FakeChannel = AgentChannelClient & {
 
 const snapshotFor = (chatId: ChatId, runId: string, state: HostRunSnapshot['state']): HostRunSnapshot => ({
   chatId,
-  runId,
+  runId: storedRunIdSchema.parse(runId),
   turnId: testTurnId(`turn-${runId}`),
   state,
   messages: [],
@@ -182,7 +184,7 @@ describe('createDaemonAgentHostTransport', () => {
               { type: 'text', text: 'static' },
               { type: 'text', text: 'dynamic' },
             ],
-            model: { id: 'fixture-model', providerKind: 'anthropic', contextWindow: 200_000 },
+            model: { id: modelRouteIdSchema.parse('fixture-model'), providerKind: 'anthropic', contextWindow: 200_000 },
             toolChoice: 'auto',
             allowedTools: ['create_file'],
           },
@@ -275,7 +277,7 @@ describe('createDaemonAgentHostTransport', () => {
       payload: {
         chatId: testChatId('chat-1'),
         runId: testRunId('run-1'),
-        interruptId: 'approval-1',
+        interruptId: interruptIdSchema.parse('approval-1'),
         outcome: 'approved',
       },
     });
@@ -285,7 +287,7 @@ describe('createDaemonAgentHostTransport', () => {
       payload: {
         chatId: testChatId('chat-1'),
         runId: testRunId('run-1'),
-        interruptId: 'approval-2',
+        interruptId: interruptIdSchema.parse('approval-2'),
         outcome: 'denied',
       },
     });

@@ -17,6 +17,7 @@ import {
 } from '#machines/cad.machine.js';
 import type { ParameterLane, ShownTable } from '#machines/parameter-lane.js';
 import type { AppRuntimeClient, KernelOptionsFactory } from '#types/runtime-client.alias.js';
+import { workbenchViewIdSchema } from '@taucad/workbench';
 
 type Bytes = Uint8Array<ArrayBuffer>;
 type Parameters = Readonly<Record<string, number>>;
@@ -151,7 +152,7 @@ async function tableUnit() {
   stopUnit = () => {
     actor.stop();
   };
-  actor.send({ type: 'setViewerEdges', viewerId: 'pane', shown: true, isTable: true });
+  actor.send({ type: 'setViewerEdges', viewerId: workbenchViewIdSchema.parse('pane'), shown: true, isTable: true });
   await waitFor(actor, (snapshot) => snapshot.value === 'idle');
   actor.send({ type: 'initializeModel', entryPath: 'main.ts' });
   await waitFor(actor, (snapshot) => snapshot.context.document === runtime.document && snapshot.value === 'idle');

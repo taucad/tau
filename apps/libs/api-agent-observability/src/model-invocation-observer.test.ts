@@ -14,6 +14,8 @@ import type {
 } from '#model-invocation-recorder.service.js';
 import { ObservedModelInvocationService } from '#model-invocation-observer.js';
 import { testUserId } from '@taucad/types/testing/user-id.fixture';
+import { creditOperationIdSchema } from '@taucad/project-core/credit-operation-id';
+import { exampleId } from '@taucad/ids/testing';
 
 const secret = 'PRIVATE_PROMPT_AND_OUTPUT_4be1';
 const body = new TextEncoder().encode(
@@ -42,7 +44,7 @@ const intent = (change: Partial<ModelInvocationIntent> = {}): ModelInvocationInt
 
 const streaming = (completion: Promise<void> = Promise.resolve()): ModelInvocationResult => ({
   state: 'streaming',
-  operationId: 'op-1',
+  operationId: exampleId(creditOperationIdSchema, 'op-1'),
   response: new Response(new Blob([body]).stream(), { status: 200, headers: { 'content-type': 'text/event-stream' } }),
   completion,
 });
@@ -121,7 +123,7 @@ describe('ObservedModelInvocationService', () => {
     );
     const { observed, recorded } = setup(async () => ({
       state: 'streaming',
-      operationId: 'op-1',
+      operationId: exampleId(creditOperationIdSchema, 'op-1'),
       response: new Response(new Blob([completions]).stream(), { status: 200 }),
       completion: Promise.resolve(),
     }));
@@ -195,7 +197,7 @@ describe('ObservedModelInvocationService', () => {
   });
 
   it('should not record a replay of a held operation, and record a supplier refusal once', async () => {
-    const replay = setup(async () => ({ state: 'pending', operationId: 'op-1' }));
+    const replay = setup(async () => ({ state: 'pending', operationId: exampleId(creditOperationIdSchema, 'op-1') }));
     const refused = setup(async () => {
       throw new LlmGatewayError(503, 'PROVIDER_UNAVAILABLE', 'down');
     });
@@ -222,7 +224,7 @@ describe('ObservedModelInvocationService', () => {
     );
     const afterAdmission = setup(
       async (received) => {
-        received.onAdmitted?.('op-2');
+        received.onAdmitted?.(exampleId(creditOperationIdSchema, 'op-2'));
         throw new LlmGatewayError(503, 'PROVIDER_UNAVAILABLE', 'The model provider is unavailable.');
       },
       true,
@@ -240,7 +242,7 @@ describe('ObservedModelInvocationService', () => {
     const onAdmitted = vi.fn();
     const { observed, inner } = setup(async () => streaming());
     inner.invoke.mockImplementation(async (received) => {
-      received.onAdmitted?.('op-9');
+      received.onAdmitted?.(exampleId(creditOperationIdSchema, 'op-9'));
       return streaming();
     });
 
@@ -263,7 +265,7 @@ describe('ObservedModelInvocationService content capture', () => {
   );
   const relay = (bytes: Uint8Array<ArrayBuffer>): ModelInvocationResult => ({
     state: 'streaming',
-    operationId: 'op-1',
+    operationId: exampleId(creditOperationIdSchema, 'op-1'),
     response: new Response(new Blob([bytes]).stream(), { status: 200 }),
     completion: Promise.resolve(),
   });
@@ -277,7 +279,7 @@ describe('ObservedModelInvocationService content capture', () => {
     inner.invoke.mockImplementation(async (call) => {
       order.push('invoke');
       if (options.admits === true) {
-        call.onAdmitted?.('operation-1');
+        call.onAdmitted?.(exampleId(creditOperationIdSchema, 'operation-1'));
         order.push('admitted');
       }
       return relay(options.bytes ?? contentBody);

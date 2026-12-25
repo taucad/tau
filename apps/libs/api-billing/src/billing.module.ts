@@ -36,6 +36,13 @@ import {
 import { createBillableModelInputCounters, createBillableModelProviderAdapters } from '#billable-model-provider.js';
 import { stripeClientKey, stripeReadClientKey } from '#billing.constants.js';
 import type { Environment } from '@taucad/api-core';
+import {
+  stripeAccountIdSchema,
+  stripePortalConfigurationIdSchema,
+  stripePriceIdSchema,
+  stripeProductIdSchema,
+} from '@taucad/billing/stripe-ids';
+import { optionalRecordedBillingId, recordedBillingId } from '@taucad/billing/recorded-billing-id';
 
 /**
  * Send every funded provider call to a local upstream instead, path preserved.
@@ -107,7 +114,10 @@ const providerUpstreamFetch =
               sourceStripe,
               protectedStripe,
               environment,
-              stripeAccountId: config.get('STRIPE_ACCOUNT_ID', { infer: true }),
+              stripeAccountId: recordedBillingId(
+                stripeAccountIdSchema,
+                config.get('STRIPE_ACCOUNT_ID', { infer: true }),
+              ),
               livemode: config.get('STRIPE_LIVEMODE', { infer: true }),
             },
             payments,
@@ -130,7 +140,7 @@ const providerUpstreamFetch =
         // Ordinary app composition has no protected refund credential.
         return new BillingCashService(database, sourceStripe, ledger, {
           environment: environment.success ? environment.data : 'development',
-          stripeAccountId: config.get('STRIPE_ACCOUNT_ID', { infer: true }),
+          stripeAccountId: recordedBillingId(stripeAccountIdSchema, config.get('STRIPE_ACCOUNT_ID', { infer: true })),
           livemode: config.get('STRIPE_LIVEMODE', { infer: true }),
         });
       },
@@ -145,7 +155,7 @@ const providerUpstreamFetch =
         const environment = financialEnvironmentSchema.safeParse(config.get('BILLING_ENVIRONMENT', { infer: true }));
         return new BillingSupplierReconciliationService(database, {
           environment: environment.success ? environment.data : 'development',
-          stripeAccountId: config.get('STRIPE_ACCOUNT_ID', { infer: true }),
+          stripeAccountId: recordedBillingId(stripeAccountIdSchema, config.get('STRIPE_ACCOUNT_ID', { infer: true })),
           livemode: config.get('STRIPE_LIVEMODE', { infer: true }),
         });
       },
@@ -190,7 +200,7 @@ const providerUpstreamFetch =
         const environment = financialEnvironmentSchema.safeParse(config.get('BILLING_ENVIRONMENT', { infer: true }));
         return new BillingJournalReconciliationService(database, metrics, {
           environment: environment.success ? environment.data : 'development',
-          stripeAccountId: config.get('STRIPE_ACCOUNT_ID', { infer: true }),
+          stripeAccountId: recordedBillingId(stripeAccountIdSchema, config.get('STRIPE_ACCOUNT_ID', { infer: true })),
           livemode: config.get('STRIPE_LIVEMODE', { infer: true }),
         });
       },
@@ -227,21 +237,30 @@ const providerUpstreamFetch =
           sourceStripe,
           {
             environment: environment.success ? environment.data : 'development',
-            stripeAccountId: accountId,
+            stripeAccountId: recordedBillingId(stripeAccountIdSchema, accountId),
             livemode: livemode ?? false,
             uiOrigin: config.get('TAU_FRONTEND_URL', { infer: true }),
-            portalConfigurationId: config.get('STRIPE_PORTAL_CONFIGURATION_ID', { infer: true }),
+            portalConfigurationId: optionalRecordedBillingId(
+              stripePortalConfigurationIdSchema,
+              config.get('STRIPE_PORTAL_CONFIGURATION_ID', { infer: true }),
+            ),
             webhookSecret:
               environment.success && accountId && livemode !== undefined
                 ? config.get('STRIPE_WEBHOOK_SECRET', { infer: true })
                 : '',
             collection: resolveBillingCollection({
               environment: environment.success ? environment.data : undefined,
-              stripeAccountId: accountId,
+              stripeAccountId: recordedBillingId(stripeAccountIdSchema, accountId),
               livemode,
               liveCollectionEnabled: config.get('BILLING_LIVE_COLLECTION_ENABLED', { infer: true }),
-              monthlyPriceId: config.get('STRIPE_PRICE_ID_PRO_MONTHLY', { infer: true }),
-              topupProductId: config.get('STRIPE_PRODUCT_ID_CREDIT_PACK', { infer: true }),
+              monthlyPriceId: optionalRecordedBillingId(
+                stripePriceIdSchema,
+                config.get('STRIPE_PRICE_ID_PRO_MONTHLY', { infer: true }),
+              ),
+              topupProductId: optionalRecordedBillingId(
+                stripeProductIdSchema,
+                config.get('STRIPE_PRODUCT_ID_CREDIT_PACK', { infer: true }),
+              ),
             }),
           },
           policy,

@@ -28,9 +28,10 @@ import { openAcpSession } from '#acp/acp-session.js';
 import { chooseOption, createTurnProjection, promptUsageOf } from '#acp/session.js';
 import type { AcpPromptTurn } from '#acp/session.js';
 import type { AcpAdapter } from '#acp/registry.js';
-import { acpSessionIdSchema } from '@taucad/agent-host/wire';
+import { acpSessionIdSchema, interruptIdSchema, storedRunIdSchema } from '@taucad/agent-host/wire';
 import { admitToolPart } from '@taucad/chat/schemas/tool-part-admission';
 import type { MyMessagePart } from '@taucad/chat';
+import { acpRequestIdSchema } from '#host-ids.js';
 
 type MessageOf<Role extends ProviderMessage['role']> = Extract<ProviderMessage, { role: Role }>;
 
@@ -38,7 +39,7 @@ const stubTurn = (appended: ExternalAgentLogEvent[] = []): AcpPromptTurn => ({
   append: async (events) => {
     appended.push(...events);
   },
-  approve: async () => ({ interruptId: 'unused', outcome: 'cancelled' }),
+  approve: async () => ({ interruptId: interruptIdSchema.parse('unused'), outcome: 'cancelled' }),
   publishLive: async () => undefined,
   signal: new AbortController().signal,
 });
@@ -698,7 +699,7 @@ it.each([0, 1, 2, 3, 4, 5, 6])(
             leaderEpoch: 'test',
             sequence,
             recordedAt: new Date(0).toISOString(),
-            runId: 'run',
+            runId: storedRunIdSchema.parse('run'),
           }) satisfies AgentLogEvent,
       ),
     );
@@ -724,7 +725,7 @@ const projectEvents = async (
     append: async (events) => {
       appended.push(...events);
     },
-    approve: async () => ({ interruptId: 'unused', outcome: 'cancelled' }),
+    approve: async () => ({ interruptId: interruptIdSchema.parse('unused'), outcome: 'cancelled' }),
     publishLive: async (event) => {
       live.push(event);
     },
@@ -768,7 +769,7 @@ const project = async (
             leaderEpoch: 'test',
             sequence,
             recordedAt: new Date(0).toISOString(),
-            runId: 'run-1',
+            runId: storedRunIdSchema.parse('run-1'),
           }) satisfies AgentLogEvent,
       ),
     ),
@@ -802,7 +803,7 @@ describe('the ACP turn projection', () => {
       append: async (events) => {
         appended.push(...events);
       },
-      approve: async () => ({ interruptId: 'unused', outcome: 'cancelled' }),
+      approve: async () => ({ interruptId: interruptIdSchema.parse('unused'), outcome: 'cancelled' }),
       publishLive: async (event) => {
         live.push(event);
       },
@@ -845,7 +846,7 @@ describe('the ACP turn projection', () => {
       append: async () => undefined,
       approve: async (request) => {
         approvals.push(request);
-        return { interruptId: 'approval-1', outcome: 'cancelled' };
+        return { interruptId: interruptIdSchema.parse('approval-1'), outcome: 'cancelled' };
       },
       publishLive: async () => undefined,
       signal: new AbortController().signal,
@@ -940,7 +941,7 @@ describe('the ACP turn projection', () => {
     const projection = createTurnProjection({
       turn: {
         append: async () => undefined,
-        approve: async () => ({ interruptId: 'unused', outcome: 'cancelled' }),
+        approve: async () => ({ interruptId: interruptIdSchema.parse('unused'), outcome: 'cancelled' }),
         publishLive: async (event) => {
           live.push(event);
         },
@@ -1502,7 +1503,7 @@ describe('the ACP turn projection', () => {
         append: async (events) => {
           appended.push(...events);
         },
-        approve: async () => ({ interruptId: 'unused', outcome: 'cancelled' }),
+        approve: async () => ({ interruptId: interruptIdSchema.parse('unused'), outcome: 'cancelled' }),
         publishLive: async () => undefined,
         signal: new AbortController().signal,
       },
@@ -1545,7 +1546,7 @@ describe('the ACP turn projection', () => {
     const projection = createTurnProjection({
       turn: {
         append: async () => undefined,
-        approve: async () => ({ interruptId: 'unused', outcome: 'cancelled' }),
+        approve: async () => ({ interruptId: interruptIdSchema.parse('unused'), outcome: 'cancelled' }),
         publishLive: async (event) => {
           live.push(event);
         },
@@ -1995,7 +1996,7 @@ describe('the ACP turn projection', () => {
       append: async (events) => {
         appended.push(...events);
       },
-      approve: async () => ({ interruptId: 'unused', outcome: 'cancelled' }),
+      approve: async () => ({ interruptId: interruptIdSchema.parse('unused'), outcome: 'cancelled' }),
       publishLive: async () => undefined,
       signal: new AbortController().signal,
     };
@@ -2263,7 +2264,7 @@ it('should durably retain Grok activity, child outcomes and served model without
   const projection = createTurnProjection({
     turn: stubTurn(events),
     agentId: 'grok',
-    requestId: 'turn-1',
+    requestId: acpRequestIdSchema.parse('turn-1'),
     createId: randomUUID,
   });
   projection.sessionState({
@@ -2402,7 +2403,11 @@ it('should bind a provider settings observation to the exact resolved permission
   const projection = createTurnProjection({
     turn: {
       ...stubTurn(rows),
-      approve: async () => ({ interruptId: 'permission-interrupt', outcome: 'approved', optionId: 'allow_always' }),
+      approve: async () => ({
+        interruptId: interruptIdSchema.parse('permission-interrupt'),
+        outcome: 'approved',
+        optionId: 'allow_always',
+      }),
     },
     createId: () => `readback-${String(id++)}`,
     agentId: 'codex',
@@ -2458,7 +2463,7 @@ it.each(['wrong-call', 'wrong-option', 'denied', 'unnegotiated', 'before-decisio
         ...stubTurn(rows),
         signal: controller.signal,
         approve: async () => ({
-          interruptId: 'permission-interrupt',
+          interruptId: interruptIdSchema.parse('permission-interrupt'),
           outcome: scenario === 'denied' ? 'denied' : 'approved',
           optionId: scenario === 'wrong-option' ? 'allow_once' : 'allow_always',
         }),
@@ -2513,7 +2518,7 @@ it('should stop correlating readback when a provider reuses a permission call id
     turn: {
       ...stubTurn(rows),
       approve: async () => ({
-        interruptId: `decision-${String(decisions++)}`,
+        interruptId: interruptIdSchema.parse(`decision-${String(decisions++)}`),
         outcome: 'approved',
         optionId: 'allow_always',
       }),
@@ -2572,7 +2577,11 @@ it.each(['approve-then-reuse', 'reuse-then-approve', 'reuse-during-approval'])(
             asked();
             await answered;
           }
-          return { interruptId: 'permission-interrupt', outcome: 'approved', optionId: 'allow_always' };
+          return {
+            interruptId: interruptIdSchema.parse('permission-interrupt'),
+            outcome: 'approved',
+            optionId: 'allow_always',
+          };
         },
       },
       createId: randomUUID,
@@ -2642,7 +2651,11 @@ it('should preserve the actual tool result when settings readback arrives before
   const projection = createTurnProjection({
     turn: {
       ...stubTurn(rows),
-      approve: async () => ({ interruptId: 'decision', outcome: 'approved', optionId: 'allow_always' }),
+      approve: async () => ({
+        interruptId: interruptIdSchema.parse('decision'),
+        outcome: 'approved',
+        optionId: 'allow_always',
+      }),
     },
     createId: randomUUID,
     agentId: 'codex',
@@ -2692,7 +2705,11 @@ it('should observe Grok settings only after the selected matching request comple
   const projection = createTurnProjection({
     turn: {
       ...stubTurn(rows),
-      approve: async () => ({ interruptId: 'grok-decision', outcome: 'approved', optionId: 'always-allow' }),
+      approve: async () => ({
+        interruptId: interruptIdSchema.parse('grok-decision'),
+        outcome: 'approved',
+        optionId: 'always-allow',
+      }),
     },
     createId: randomUUID,
     agentId: 'grok',
@@ -2797,7 +2814,7 @@ it.each(['denied', 'once', 'aborted', 'cancel-during-read', 'wrong-call', 'throw
         ...stubTurn(rows),
         signal: controller.signal,
         approve: async () => ({
-          interruptId: 'grok-decision',
+          interruptId: interruptIdSchema.parse('grok-decision'),
           outcome: scenario === 'denied' ? 'denied' : 'approved',
           optionId: scenario === 'once' ? 'allow-once' : 'always-allow',
         }),
@@ -3006,7 +3023,7 @@ it('should describe a permission request under a shared id by the request alone 
       ...stubTurn(appended),
       approve: async (approval) => {
         approvals.push(approval);
-        return { interruptId: 'interrupt', outcome: 'approved', optionId: 'allow_once' };
+        return { interruptId: interruptIdSchema.parse('interrupt'), outcome: 'approved', optionId: 'allow_once' };
       },
     },
   });

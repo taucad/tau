@@ -5,6 +5,15 @@ import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Logger } from '@nestjs/common';
 import * as schema from '@taucad/api-database/schema';
+import { exampleId } from '@taucad/ids/testing';
+import {
+  billingOfferIdSchema,
+  meterContractIdSchema,
+  policyActivationIdSchema,
+  billingRateIdSchema,
+} from '@taucad/billing/billing-ids';
+import { modelRouteIdSchema } from '@taucad/project-core/model-route-id';
+import { billingBudgetIdSchema } from '@taucad/billing/ledger-ids';
 import { BillingPolicyService, PolicyRouteUnavailableError } from '#billing-policy.service.js';
 import { qualifiedMeterContracts } from '#billing-policy.js';
 import type { CommercialPolicy } from '#billing-policy.js';
@@ -21,7 +30,7 @@ const policy = (policyVersion: string): CommercialPolicy => ({
   routes: [],
   offers: [
     {
-      offerId: 'pro-monthly-v1',
+      offerId: exampleId(billingOfferIdSchema, 'pro-monthly-v1'),
       kind: 'pro_monthly',
       currency: 'usd',
       principalMinor: '2000',
@@ -29,7 +38,7 @@ const policy = (policyVersion: string): CommercialPolicy => ({
       ceilingCreditAtoms: '40000000',
     },
     {
-      offerId: 'top-up-v1',
+      offerId: exampleId(billingOfferIdSchema, 'top-up-v1'),
       kind: 'top_up',
       currency: 'usd',
       minimumPrincipalMinor: '500',
@@ -67,7 +76,7 @@ describe.runIf(databaseUrl !== undefined)('billing policy PostgreSQL foundation'
       const published = await services[0]!.publishPolicy({
         policyJson: JSON.stringify(policy('P1')),
         environment: 'staging',
-        activationId: 'activation-p1',
+        activationId: exampleId(policyActivationIdSchema, 'activation-p1'),
         jobKey: 'job-p1',
         expectedHeadRevision: 0n,
         replica,
@@ -87,7 +96,7 @@ describe.runIf(databaseUrl !== undefined)('billing policy PostgreSQL foundation'
     await expect(
       services[1]!.cancelPendingActivation({
         environment: 'staging',
-        activationId: 'activation-p1',
+        activationId: exampleId(policyActivationIdSchema, 'activation-p1'),
         jobKey: 'cancel-effective-p1',
         expectedHeadRevision: 1n,
       }),
@@ -96,7 +105,7 @@ describe.runIf(databaseUrl !== undefined)('billing policy PostgreSQL foundation'
       services[1]!.publishPolicy({
         policyJson: JSON.stringify(policy('conflict')),
         environment: 'staging',
-        activationId: 'activation-conflict',
+        activationId: exampleId(policyActivationIdSchema, 'activation-conflict'),
         jobKey: 'job-conflict',
         expectedHeadRevision: 0n,
         replica,
@@ -108,10 +117,10 @@ describe.runIf(databaseUrl !== undefined)('billing policy PostgreSQL foundation'
       const published = await services[0]!.publishPolicy({
         policyJson: JSON.stringify(policy('P2')),
         environment: 'staging',
-        activationId: 'activation-p2',
+        activationId: exampleId(policyActivationIdSchema, 'activation-p2'),
         jobKey: 'job-p2',
         expectedHeadRevision: 1n,
-        expectedPredecessorActivationId: 'activation-p1',
+        expectedPredecessorActivationId: exampleId(policyActivationIdSchema, 'activation-p1'),
         replica,
       });
       const [visible] = await oldTransaction.execute(sql`select count(*)::int as count
@@ -136,7 +145,7 @@ describe.runIf(databaseUrl !== undefined)('billing policy PostgreSQL foundation'
       await services[1]!.publishPolicy({
         policyJson: JSON.stringify(policy('P1')),
         environment: 'staging',
-        activationId: 'activation-p1',
+        activationId: exampleId(policyActivationIdSchema, 'activation-p1'),
         jobKey: 'job-p1',
         expectedHeadRevision: 0n,
         replica,
@@ -146,10 +155,10 @@ describe.runIf(databaseUrl !== undefined)('billing policy PostgreSQL foundation'
     const p1Return = await services[1]!.publishPolicy({
       policyJson: JSON.stringify(policy('P1')),
       environment: 'staging',
-      activationId: 'activation-p1-return',
+      activationId: exampleId(policyActivationIdSchema, 'activation-p1-return'),
       jobKey: 'job-p1-return',
       expectedHeadRevision: 2n,
-      expectedPredecessorActivationId: 'activation-p2',
+      expectedPredecessorActivationId: exampleId(policyActivationIdSchema, 'activation-p2'),
       replica,
     });
     expect(p1Return).toEqual({ activationId: 'activation-p1-return', headRevision: 3n, replay: false });
@@ -157,10 +166,10 @@ describe.runIf(databaseUrl !== undefined)('billing policy PostgreSQL foundation'
       await services[0]!.publishPolicy({
         policyJson: JSON.stringify(policy('P1')),
         environment: 'staging',
-        activationId: 'activation-p1-return',
+        activationId: exampleId(policyActivationIdSchema, 'activation-p1-return'),
         jobKey: 'job-p1-return',
         expectedHeadRevision: 2n,
-        expectedPredecessorActivationId: 'activation-p2',
+        expectedPredecessorActivationId: exampleId(policyActivationIdSchema, 'activation-p2'),
         replica,
       }),
     ).toEqual({ activationId: 'activation-p1-return', headRevision: 3n, replay: true });
@@ -168,10 +177,10 @@ describe.runIf(databaseUrl !== undefined)('billing policy PostgreSQL foundation'
       services[0]!.publishPolicy({
         policyJson: JSON.stringify(policy('changed-replay')),
         environment: 'staging',
-        activationId: 'activation-p1-return',
+        activationId: exampleId(policyActivationIdSchema, 'activation-p1-return'),
         jobKey: 'job-p1-return',
         expectedHeadRevision: 2n,
-        expectedPredecessorActivationId: 'activation-p2',
+        expectedPredecessorActivationId: exampleId(policyActivationIdSchema, 'activation-p2'),
         replica,
       }),
     ).rejects.toThrow('job key conflicts');
@@ -182,10 +191,10 @@ describe.runIf(databaseUrl !== undefined)('billing policy PostgreSQL foundation'
     await services[0]!.publishPolicy({
       policyJson: JSON.stringify({ ...policy('staging-p2'), environment: 'staging' }),
       environment: 'staging',
-      activationId: 'staging-p2',
+      activationId: exampleId(policyActivationIdSchema, 'staging-p2'),
       jobKey: 'staging-job-p2',
       expectedHeadRevision: 3n,
-      expectedPredecessorActivationId: 'activation-p1-return',
+      expectedPredecessorActivationId: exampleId(policyActivationIdSchema, 'activation-p1-return'),
       effectiveAt: new Date(Date.now() + 31 * 24 * 60 * 60 * 1000),
       replica,
     });
@@ -196,10 +205,10 @@ describe.runIf(databaseUrl !== undefined)('billing policy PostgreSQL foundation'
       services[1]!.publishPolicy({
         policyJson: JSON.stringify({ ...policy('staging-p3'), environment: 'staging' }),
         environment: 'staging',
-        activationId: 'staging-p3',
+        activationId: exampleId(policyActivationIdSchema, 'staging-p3'),
         jobKey: 'staging-job-p3',
         expectedHeadRevision: 4n,
-        expectedPredecessorActivationId: 'staging-p2',
+        expectedPredecessorActivationId: exampleId(policyActivationIdSchema, 'staging-p2'),
         effectiveAt: new Date(Date.now() + 32 * 24 * 60 * 60 * 1000),
         replica,
       }),
@@ -207,7 +216,7 @@ describe.runIf(databaseUrl !== undefined)('billing policy PostgreSQL foundation'
 
     const cancellation = await services[1]!.cancelPendingActivation({
       environment: 'staging',
-      activationId: 'staging-p2',
+      activationId: exampleId(policyActivationIdSchema, 'staging-p2'),
       jobKey: 'staging-cancel-p2',
       expectedHeadRevision: 4n,
     });
@@ -220,16 +229,16 @@ describe.runIf(databaseUrl !== undefined)('billing policy PostgreSQL foundation'
     await services[0]!.publishPolicy({
       policyJson: JSON.stringify(policy('post-cancellation')),
       environment: 'staging',
-      activationId: 'post-cancellation',
+      activationId: exampleId(policyActivationIdSchema, 'post-cancellation'),
       jobKey: 'post-cancellation-job',
       expectedHeadRevision: 5n,
-      expectedPredecessorActivationId: 'activation-p1-return',
+      expectedPredecessorActivationId: exampleId(policyActivationIdSchema, 'activation-p1-return'),
       replica,
     });
     expect(
       await services[0]!.cancelPendingActivation({
         environment: 'staging',
-        activationId: 'staging-p2',
+        activationId: exampleId(policyActivationIdSchema, 'staging-p2'),
         jobKey: 'staging-cancel-p2',
         expectedHeadRevision: 4n,
       }),
@@ -248,10 +257,10 @@ describe.runIf(databaseUrl !== undefined)('billing policy PostgreSQL foundation'
     await services[0]!.publishPolicy({
       policyJson: JSON.stringify(policy('queued-activation')),
       environment: 'staging',
-      activationId: 'queued-activation',
+      activationId: exampleId(policyActivationIdSchema, 'queued-activation'),
       jobKey: 'queued-activation',
       expectedHeadRevision: 6n,
-      expectedPredecessorActivationId: 'post-cancellation',
+      expectedPredecessorActivationId: exampleId(policyActivationIdSchema, 'post-cancellation'),
       effectiveAt,
       replica,
     });
@@ -265,7 +274,7 @@ describe.runIf(databaseUrl !== undefined)('billing policy PostgreSQL foundation'
       cancellation = services[1]!
         .cancelPendingActivation({
           environment: 'staging',
-          activationId: 'queued-activation',
+          activationId: exampleId(policyActivationIdSchema, 'queued-activation'),
           jobKey: 'queued-cancellation',
           expectedHeadRevision: 7n,
         })
@@ -302,7 +311,7 @@ describe.runIf(databaseUrl !== undefined)('billing policy PostgreSQL foundation'
     await expect(
       services[0]!.cancelPendingActivation({
         environment: 'staging',
-        activationId: 'queued-activation',
+        activationId: exampleId(policyActivationIdSchema, 'queued-activation'),
         jobKey: 'cancel-observed-activation',
         expectedHeadRevision: 7n,
       }),
@@ -338,10 +347,10 @@ describe.runIf(databaseUrl !== undefined)('billing policy PostgreSQL foundation'
     await services[0]!.publishPolicy({
       policyJson: JSON.stringify(policy('cancel-wins')),
       environment: 'staging',
-      activationId: 'cancel-wins',
+      activationId: exampleId(policyActivationIdSchema, 'cancel-wins'),
       jobKey: 'cancel-wins-publication',
       expectedHeadRevision: 7n,
-      expectedPredecessorActivationId: 'queued-activation',
+      expectedPredecessorActivationId: exampleId(policyActivationIdSchema, 'queued-activation'),
       effectiveAt: cancelEffectiveAt,
       replica,
     });
@@ -386,10 +395,10 @@ describe.runIf(databaseUrl !== undefined)('billing policy PostgreSQL foundation'
     await services[0]!.publishPolicy({
       policyJson: JSON.stringify(policy('selection-wins')),
       environment: 'staging',
-      activationId: 'selection-wins',
+      activationId: exampleId(policyActivationIdSchema, 'selection-wins'),
       jobKey: 'selection-wins-publication',
       expectedHeadRevision: 9n,
-      expectedPredecessorActivationId: 'queued-activation',
+      expectedPredecessorActivationId: exampleId(policyActivationIdSchema, 'queued-activation'),
       effectiveAt: selectionEffectiveAt,
       replica,
     });
@@ -415,7 +424,7 @@ describe.runIf(databaseUrl !== undefined)('billing policy PostgreSQL foundation'
       blockedCancellation = services[2]!
         .cancelPendingActivation({
           environment: 'staging',
-          activationId: 'selection-wins',
+          activationId: exampleId(policyActivationIdSchema, 'selection-wins'),
           jobKey: 'selection-loses-cancellation',
           expectedHeadRevision: 10n,
         })
@@ -445,10 +454,10 @@ describe.runIf(databaseUrl !== undefined)('billing policy PostgreSQL foundation'
     await services[0]!.publishPolicy({
       policyJson: JSON.stringify(policy('two-selectors')),
       environment: 'staging',
-      activationId: 'two-selectors',
+      activationId: exampleId(policyActivationIdSchema, 'two-selectors'),
       jobKey: 'two-selectors-publication',
       expectedHeadRevision: 10n,
-      expectedPredecessorActivationId: 'selection-wins',
+      expectedPredecessorActivationId: exampleId(policyActivationIdSchema, 'selection-wins'),
       effectiveAt,
       replica,
     });
@@ -583,14 +592,17 @@ describe.runIf(databaseUrl !== undefined)('billing policy PostgreSQL foundation'
     const known = 'policy-degrade-known-v1';
     const retired = 'policy-degrade-retired-v1';
     const dimensions = new Set(['output:']);
-    qualifiedMeterContracts.set(known, dimensions);
-    qualifiedMeterContracts.set(retired, dimensions);
+    qualifiedMeterContracts.set(exampleId(meterContractIdSchema, known), dimensions);
+    qualifiedMeterContracts.set(exampleId(meterContractIdSchema, retired), dimensions);
     const withRoutes = (policyVersion: string, contracts: readonly string[]): CommercialPolicy => ({
       ...policy(policyVersion),
-      fleet: { minimumSchemaVersion: 1, meterContractIds: [...contracts] },
+      fleet: {
+        minimumSchemaVersion: 1,
+        meterContractIds: contracts.map((id) => exampleId(meterContractIdSchema, id)),
+      },
       rates: contracts.map((contract) => ({
-        rateId: `rate-${contract}`,
-        meterContractId: contract,
+        rateId: exampleId(billingRateIdSchema, `rate-${contract}`),
+        meterContractId: exampleId(meterContractIdSchema, contract),
         dimension: 'output',
         tier: null,
         unit: 'token',
@@ -599,13 +611,13 @@ describe.runIf(databaseUrl !== undefined)('billing policy PostgreSQL foundation'
         retailOverride: null,
       })),
       routes: contracts.map((contract) => ({
-        routeId: `route-${contract}`,
+        routeId: exampleId(modelRouteIdSchema, `route-${contract}`),
         sku: `sku-${contract}`,
-        meterContractId: contract,
-        rateIds: [`rate-${contract}`],
+        meterContractId: exampleId(meterContractIdSchema, contract),
+        rateIds: [exampleId(billingRateIdSchema, `rate-${contract}`)],
         enabled: true,
-        spendBudgetId: 'spend-budget',
-        riskBudgetId: 'risk-budget',
+        spendBudgetId: exampleId(billingBudgetIdSchema, 'spend-budget'),
+        riskBudgetId: exampleId(billingBudgetIdSchema, 'risk-budget'),
       })),
     });
     const [start] = await clients[2]!`select revision, current_activation_id as "currentActivationId"
@@ -613,16 +625,19 @@ describe.runIf(databaseUrl !== undefined)('billing policy PostgreSQL foundation'
     await services[0]!.publishPolicy({
       policyJson: JSON.stringify(withRoutes('degrade-a', [known, retired])),
       environment: 'staging',
-      activationId: 'degrade-a',
+      activationId: exampleId(policyActivationIdSchema, 'degrade-a'),
       jobKey: 'degrade-a',
       expectedHeadRevision: BigInt(String(start!['revision'])),
-      expectedPredecessorActivationId: String(start!['currentActivationId']),
-      replica: { schemaVersion: 1, meterContractIds: [known, retired] },
+      expectedPredecessorActivationId: exampleId(policyActivationIdSchema, String(start!['currentActivationId'])),
+      replica: {
+        schemaVersion: 1,
+        meterContractIds: [exampleId(meterContractIdSchema, known), exampleId(meterContractIdSchema, retired)],
+      },
     });
 
     // The catalogue retires the route; this replica keeps only the contract it can still dispatch.
-    qualifiedMeterContracts.delete(retired);
-    const replica = { schemaVersion: 1, meterContractIds: [known] };
+    qualifiedMeterContracts.delete(exampleId(meterContractIdSchema, retired));
+    const replica = { schemaVersion: 1, meterContractIds: [exampleId(meterContractIdSchema, known)] };
     const warn = vi.spyOn(Logger.prototype, 'warn');
     try {
       // A whole-policy read (the payments path) succeeds, and warns once for the activation.
@@ -654,10 +669,10 @@ describe.runIf(databaseUrl !== undefined)('billing policy PostgreSQL foundation'
     const published = await services[0]!.publishPolicy({
       policyJson: JSON.stringify(withRoutes('degrade-b', [known])),
       environment: 'staging',
-      activationId: 'degrade-b',
+      activationId: exampleId(policyActivationIdSchema, 'degrade-b'),
       jobKey: 'degrade-b',
       expectedHeadRevision: BigInt(String(head!['revision'])),
-      expectedPredecessorActivationId: 'degrade-a',
+      expectedPredecessorActivationId: exampleId(policyActivationIdSchema, 'degrade-a'),
       replica,
     });
     expect(published).toEqual({
@@ -668,6 +683,6 @@ describe.runIf(databaseUrl !== undefined)('billing policy PostgreSQL foundation'
     await expect(
       services[0]!.selectEffectivePolicyRoute({ environment: 'staging', replica, sku: `sku-${retired}` }),
     ).rejects.toThrow('billing policy route is unavailable');
-    qualifiedMeterContracts.delete(known);
+    qualifiedMeterContracts.delete(exampleId(meterContractIdSchema, known));
   });
 });

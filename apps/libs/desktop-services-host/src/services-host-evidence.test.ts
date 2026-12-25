@@ -4,7 +4,11 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AgentLogEvent, OwnRowsRead } from '@taucad/agent-host';
 import { desktopChatObserver, desktopQueueFile } from '#services-host-evidence.js';
-import { chatIdSchema } from '@taucad/agent-host/wire';
+import { chatIdSchema, storedRunIdSchema } from '@taucad/agent-host/wire';
+import { exampleId } from '@taucad/ids/testing';
+import { projectIdSchema } from '@taucad/project-core/project-id';
+
+const project1 = exampleId(projectIdSchema, 'project-1');
 
 let directory: string;
 
@@ -43,7 +47,7 @@ const runRows = [
     turnId: 'turn-1',
     runId: 'run-1',
     chatId: chatIdSchema.parse('chat-1'),
-    projectId: 'project-1',
+    projectId: project1,
     revisionId: 'rev-1',
     changedPaths: ['main.ts'],
     trigger: 'turn',
@@ -73,7 +77,7 @@ describe('desktopChatObserver', () => {
         return new Response(
           JSON.stringify({
             epoch: 'policy-1',
-            projectId: 'project-1',
+            projectId: project1,
             purposes: [
               { purpose: 'summary', allowed: true },
               { purpose: 'content', allowed: true },
@@ -91,7 +95,7 @@ describe('desktopChatObserver', () => {
     const observer = desktopChatObserver({
       directory,
       apiBaseUrl: 'https://api.test',
-      projectId: 'project-1',
+      projectId: project1,
       principal: () => 'user-1',
       token: () => 'session-token',
       fetch: fetchMock,
@@ -117,7 +121,7 @@ describe('desktopChatObserver', () => {
     const observer = desktopChatObserver({
       directory,
       apiBaseUrl: 'https://api.test/',
-      projectId: 'project-1',
+      projectId: project1,
       principal: () => 'user-1',
       token: () => 'session-token',
       fetch: fetchMock,
@@ -132,7 +136,7 @@ describe('desktopChatObserver', () => {
     observer.close();
 
     for (const [url, init] of fetchMock.mock.calls) {
-      expect(url).toBe('https://api.test/v1/telemetry-purposes?projectId=project-1');
+      expect(url).toBe(`https://api.test/v1/telemetry-purposes?projectId=${project1}`);
       expect(new Headers(init?.headers).get('authorization')).toBe('Bearer session-token');
     }
   });
@@ -142,7 +146,7 @@ describe('desktopChatObserver', () => {
     const observer = desktopChatObserver({
       directory,
       apiBaseUrl: 'https://api.test',
-      projectId: 'project-1',
+      projectId: project1,
       principal: () => undefined,
       token: () => undefined,
       fetch: fetchMock,
@@ -202,7 +206,7 @@ const api = (up: boolean) => {
     if (url.includes('/v1/telemetry-purposes')) {
       return Response.json({
         epoch: 'policy-1',
-        projectId: 'project-1',
+        projectId: project1,
         purposes: [
           { purpose: 'summary', allowed: true },
           { purpose: 'feedback', allowed: true },
@@ -233,7 +237,7 @@ describe('desktopChatObserver — desktop parity (LW8)', () => {
     const observer = desktopChatObserver({
       directory,
       apiBaseUrl: 'https://api.test',
-      projectId: 'project-1',
+      projectId: project1,
       principal: () => 'user-1',
       token: () => 'session-token',
       fetch: fetchMock,
@@ -256,7 +260,7 @@ describe('desktopChatObserver — desktop parity (LW8)', () => {
     const observer = desktopChatObserver({
       directory,
       apiBaseUrl: 'https://api.test',
-      projectId: 'project-1',
+      projectId: project1,
       principal: () => 'user-1',
       token: () => 'session-token',
       fetch: fetchMock,
@@ -278,7 +282,7 @@ describe('desktopChatObserver — desktop parity (LW8)', () => {
     const options = {
       directory,
       apiBaseUrl: 'https://api.test',
-      projectId: 'project-1',
+      projectId: project1,
       principal: () => 'user-1',
       token: () => 'session-token',
     } as const;
@@ -286,8 +290,13 @@ describe('desktopChatObserver — desktop parity (LW8)', () => {
     const before = desktopChatObserver({ ...options, fetch: down.fetchMock })(rows);
     await Promise.all([before.reporter.refresh(), before.feedback!.refresh()]);
 
-    await before.rate({ chatId: chatIdSchema.parse('chat-1'), runId: 'run-1', value: 'positive', at: Date.now() });
-    const feedbackFile = join(directory, 'feedback', 'project-1.json');
+    await before.rate({
+      chatId: chatIdSchema.parse('chat-1'),
+      runId: storedRunIdSchema.parse('run-1'),
+      value: 'positive',
+      at: Date.now(),
+    });
+    const feedbackFile = join(directory, 'feedback', `${project1}.json`);
     await vi.waitFor(async () => {
       expect(down.sent.some(({ plane }) => plane === 'feedback')).toBe(true);
       expect(await readFile(feedbackFile, 'utf8')).toContain('"rating"');
@@ -310,7 +319,7 @@ describe('desktopChatObserver — desktop parity (LW8)', () => {
   describe('queue files per working copy', () => {
     const options = {
       apiBaseUrl: 'https://api.test',
-      projectId: 'project-1',
+      projectId: project1,
       principal: () => undefined,
       token: () => undefined,
     } as const;
@@ -334,7 +343,12 @@ describe('desktopChatObserver — desktop parity (LW8)', () => {
       })(rows);
       await Promise.all([copy.reporter.refresh(), copy.feedback!.refresh()]);
 
-      await copy.rate({ chatId: chatIdSchema.parse('chat-1'), runId: 'run-1', value: 'positive', at: Date.now() });
+      await copy.rate({
+        chatId: chatIdSchema.parse('chat-1'),
+        runId: storedRunIdSchema.parse('run-1'),
+        value: 'positive',
+        at: Date.now(),
+      });
       await vi.waitFor(async () => {
         expect(await readFile(join(directory, 'feedback', 'wc_copy.json'), 'utf8')).toContain('"rating"');
       });

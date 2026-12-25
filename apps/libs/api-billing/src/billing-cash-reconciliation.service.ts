@@ -30,6 +30,18 @@ import {
   retrieveStripePaymentIntent,
 } from '#billing-cash-stripe.js';
 import { paidPaymentEvidenceSchema } from '@taucad/api-database/schema/billing-payment.types';
+import type { StripeAccountId, StripeCustomerId } from '@taucad/billing/stripe-ids';
+import type { Recorded } from '@taucad/billing/recorded-billing-id';
+import type { CashScanId } from '@taucad/billing/ledger-ids';
+import type { BillingSubjectId, FinancialCaseId } from '@taucad/billing/billing-ids';
+import {
+  stripeChargeIdSchema,
+  stripeCustomerIdSchema,
+  stripeDisputeIdSchema,
+  stripePaymentIntentIdSchema,
+} from '@taucad/billing/stripe-ids';
+import { recordedBillingId } from '@taucad/billing/recorded-billing-id';
+import { billingSubjectIdSchema, financialCaseIdSchema } from '@taucad/billing/billing-ids';
 import { journalBlockingFinancialCaseKinds } from '#billing-journal-reconciliation.service.js';
 import { purchaseBlockingFinancialCaseKinds } from '#billing-purchase-reconciliation.service.js';
 
@@ -87,7 +99,7 @@ export const cashBlockingFinancialCaseKinds: readonly string[] = [
 export async function assertCollectionNotSpendBlocked(
   database: DatabaseService['database'] | Transaction,
   environment: FinancialEnvironment,
-  accountId: string,
+  accountId: Recorded<BillingSubjectId>,
 ): Promise<void> {
   const [blocking] = await database
     .select({ id: billingFinancialCase.id })
@@ -128,7 +140,7 @@ export type CustomerEnvironmentStamp =
  */
 export async function customerEnvironmentStamp(
   stripe: { readonly customers: Pick<Stripe['customers'], 'retrieve'> },
-  customerId: string,
+  customerId: Recorded<StripeCustomerId>,
 ): Promise<CustomerEnvironmentStamp> {
   let customer: Stripe.Customer | Stripe.DeletedCustomer;
   try {
@@ -157,7 +169,7 @@ export class BillingCashReconciliationService {
     private readonly sourceStripe: Stripe,
     private readonly config: {
       readonly environment: FinancialEnvironment;
-      readonly stripeAccountId: string;
+      readonly stripeAccountId: Recorded<StripeAccountId>;
       readonly livemode: boolean;
     },
   ) {}
@@ -211,7 +223,7 @@ export class BillingCashReconciliationService {
   }
 
   /** True once the window's scan finished; the hourly job then has no cash work left for that window. */
-  public async isComplete(scanId: string): Promise<boolean> {
+  public async isComplete(scanId: Recorded<CashScanId>): Promise<boolean> {
     const [scan] = await this.databaseService.database
       .select({ state: billingCashScan.state })
       .from(billingCashScan)
@@ -225,11 +237,11 @@ export class BillingCashReconciliationService {
    */
   public async resolveCaseByOperator(input: {
     readonly environment: FinancialEnvironment;
-    readonly caseId: string;
+    readonly caseId: Recorded<FinancialCaseId>;
     readonly disposition: 'resolved' | 'rescoped';
     readonly reviewActorId: string;
     readonly reason: string;
-  }): Promise<{ readonly caseId: string; readonly before: string; readonly after: 'resolved' }> {
+  }): Promise<{ readonly caseId: Recorded<FinancialCaseId>; readonly before: string; readonly after: 'resolved' }> {
     if (input.environment !== this.config.environment) throw new ConflictException('case_scope');
     return this.databaseService.database.transaction(async (tx) => {
       const [found] = await tx
@@ -244,7 +256,8 @@ export class BillingCashReconciliationService {
           ),
         );
       if (found === undefined) throw new ConflictException('case_not_found');
-      if (found.state === 'resolved') return { caseId: found.id, before: 'resolved', after: 'resolved' };
+      if (found.state === 'resolved')
+        return { caseId: recordedBillingId(financialCaseIdSchema, found.id), before: 'resolved', after: 'resolved' };
       if (found.accountId !== null) {
         await tx
           .select({ id: creditAccount.id })
@@ -284,11 +297,14 @@ export class BillingCashReconciliationService {
         .where(and(eq(billingFinancialCase.id, found.id), eq(billingFinancialCase.state, found.state)))
         .returning({ id: billingFinancialCase.id });
       if (updated === undefined) throw new ServiceUnavailableException('case_changed');
-      return { caseId: found.id, before: found.state, after: 'resolved' };
+      return { caseId: recordedBillingId(financialCaseIdSchema, found.id), before: found.state, after: 'resolved' };
     });
   }
 
-  public async runScan(input: { readonly scanId: string; readonly maximumPagesPerStream: number }): Promise<{
+  public async runScan(input: {
+    readonly scanId: Recorded<CashScanId>;
+    readonly maximumPagesPerStream: number;
+  }): Promise<{
     readonly status: 'complete' | 'incomplete';
   }> {
     if (
@@ -601,7 +617,8 @@ export class BillingCashReconciliationService {
     claim: Scan,
     paymentIntentId: string,
   ): Promise<
-    { readonly status: 'fulfilled' | 'missing' } | { readonly status: 'paid_unfulfilled'; readonly accountId: string }
+    | { readonly status: 'fulfilled' | 'missing' }
+    | { readonly status: 'paid_unfulfilled'; readonly accountId: Recorded<BillingSubjectId> }
   > {
     const [receipt] = await this.databaseService.database
       .select({ id: creditTransaction.id })
@@ -633,7 +650,7 @@ export class BillingCashReconciliationService {
       .limit(1);
     return purchase === undefined
       ? { status: 'missing' }
-      : { status: 'paid_unfulfilled', accountId: purchase.accountId };
+      : { status: 'paid_unfulfilled', accountId: recordedBillingId(billingSubjectIdSchema, purchase.accountId) };
   }
 
   private async hasOwnedRefund(fact: typeof billingCashFact.$inferSelect): Promise<boolean> {
@@ -715,13 +732,19 @@ export class BillingCashReconciliationService {
   private async belongsToAnotherEnvironment(scan: Scan, evidence: Record<string, unknown>): Promise<boolean> {
     const customerId = evidence['customer'];
     if (scan.livemode || typeof customerId !== 'string' || customerId.length === 0) return false;
-    return isForeignEnvironmentStamp(await customerEnvironmentStamp(this.sourceStripe, customerId), scan.environment);
+    return isForeignEnvironmentStamp(
+      await customerEnvironmentStamp(this.sourceStripe, recordedBillingId(stripeCustomerIdSchema, customerId)),
+      scan.environment,
+    );
   }
 
   /** The charge a dispute withdrew from; a failed read leaves the case unattributed rather than failing the scan. */
   private async disputedCharge(disputeId: string): Promise<string | undefined> {
     try {
-      const dispute = await retrieveStripeDispute(this.sourceStripe, disputeId);
+      const dispute = await retrieveStripeDispute(
+        this.sourceStripe,
+        recordedBillingId(stripeDisputeIdSchema, disputeId),
+      );
       return typeof dispute.charge === 'string' ? dispute.charge : dispute.charge.id;
     } catch {
       return undefined;
@@ -781,8 +804,8 @@ export class BillingCashReconciliationService {
       return false;
     try {
       const [paymentIntent, charge] = await Promise.all([
-        retrieveStripePaymentIntent(this.sourceStripe, paymentIntentId),
-        retrieveStripeCharge(this.sourceStripe, chargeId),
+        retrieveStripePaymentIntent(this.sourceStripe, recordedBillingId(stripePaymentIntentIdSchema, paymentIntentId)),
+        retrieveStripeCharge(this.sourceStripe, recordedBillingId(stripeChargeIdSchema, chargeId)),
       ]);
       if (
         paymentIntent.status !== 'succeeded' ||

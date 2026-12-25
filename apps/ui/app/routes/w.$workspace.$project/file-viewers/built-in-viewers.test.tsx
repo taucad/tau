@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fileViewerRouter } from '#routes/w.$workspace.$project/file-viewers/built-in-viewers.js';
 import type { FileViewerProbe } from '#routes/w.$workspace.$project/file-viewers/file-viewer.types.js';
+import { exampleId } from '@taucad/ids/testing';
+import { editorPaneIdSchema } from '@taucad/ui-core/types/editor-pane-id';
 
 vi.mock('#routes/w.$workspace.$project/chat-editor-code-viewer.js', () => ({ ChatEditorCodeViewer: () => null }));
 vi.mock('#routes/w.$workspace.$project/chat-editor-markdown-viewer.js', () => ({
@@ -23,7 +25,7 @@ const probe = (options: {
         readonly revision: number;
       };
 }): FileViewerProbe => ({
-  paneId: 'pane-1',
+  paneId: exampleId(editorPaneIdSchema, 'pane-1'),
   path: options.path,
   name: options.path.split('/').pop() ?? options.path,
   content: options.content,

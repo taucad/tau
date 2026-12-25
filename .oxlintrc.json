@@ -138,7 +138,7 @@
     "tau-lint/no-impl-in-index": "error",
     "tau-lint/no-test-bridge-redeclaration": "error",
     // TypeScript policy § 14: an id that crosses a boundary is a branded kind declared once with `@taucad/ids`.
-    // The projects not yet migrated are held at "warn" by the first overrides below, with a count baseline.
+    // No override may name these three: `scripts/src/branded-ids.test.ts` holds the workspace to zero findings.
     "tau-lint/branded-id-field": "error",
     "tau-lint/branded-id-signature": "error",
     "tau-lint/id-declaration": "error",
@@ -1087,245 +1087,10 @@
     "@typescript-eslint/no-unnecessary-condition": "error"
   },
   "overrides": [
-    // Debt: branded-ids (TypeScript policy § 14). Files whose casts, type guards and hand-written kinds predate
-    // `tau-lint/id-declaration`, one entry per owning work package; projects whose ids are not yet kinds, one entry each
-    // at "warn" so the debt stays visible in editors. `scripts/src/branded-id-baseline.json` holds each file's count,
-    // which may only go down, and each entry's owner. The owner deletes its entries as it migrates; the last deletes
-    // the list. A project not listed here is held at "error".
-    // Debt: branded-ids GI3
-    {
-      "files": [
-        "packages/agent-plugin/app/lane-store.ts",
-        "packages/host/src/mcp-viewer-export.ts",
-        "packages/host/src/rtsps-still.test.ts"
-      ],
-      "rules": { "tau-lint/id-declaration": "warn" }
-    },
-    // Debt: branded-ids GI4
-    {
-      "files": [
-        "libs/chat/src/schemas/tools/pose-model.tool.schema.ts",
-        "libs/fs-bridge/src/filesystem-bridge-protocol.ts",
-        "libs/tau-examples/src/kernel-binding.test.ts",
-        "libs/tau-examples/src/kernels/replicad/six-axis-arm/main.ts",
-        "libs/telemetry/src/ingest.ts",
-        "libs/types/src/constants/kernel.constants.ts",
-        "libs/types/src/desktop-agent-sign-in.ts",
-        "libs/types/src/types/machine-settings.types.ts",
-        "libs/types/src/types/publication.types.ts"
-      ],
-      "rules": { "tau-lint/id-declaration": "warn" }
-    },
-    // Debt: branded-ids GI5
-    {
-      "files": [
-        "apps/api/app/api/repositories/repositories.service.ts",
-        "apps/api/app/api/telemetry/runtime-ingest.service.ts",
-        "apps/libs/api-billing/src/billing-payment-contract.ts",
-        "apps/libs/api-llm-gateway/src/providers/provider-gateway.ts",
-        "apps/libs/billing/src/financial-wire.ts"
-      ],
-      "rules": { "tau-lint/id-declaration": "warn" }
-    },
-    // Debt: branded-ids GI6
-    {
-      "files": [
-        "apps/libs/editor-ui/src/lib/kcl-language/lsp/codec/stream-demuxer.ts",
-        "apps/libs/preferences/src/person-field.ts",
-        "apps/libs/settings-ui/src/components/settings/settings-catalogue.ts"
-      ],
-      "rules": { "tau-lint/id-declaration": "warn" }
-    },
-    // Debt: branded-ids GI7
-    {
-      "files": [
-        "apps/ui-e2e/src/support/chat-attachments.ts",
-        "apps/ui/app/components/geometry/converter/converter.tsx",
-        "apps/ui/app/components/onboarding/setup-kernel-languages.ts",
-        "apps/ui/app/components/onboarding/setup-model.ts",
-        "apps/ui/app/components/onboarding/setup-question-steps.tsx",
-        "apps/ui/app/components/onboarding/setup-viewer-step.tsx",
-        "apps/ui/app/components/printer/printer-plates.ts",
-        "apps/ui/app/constants/kernel-worker.constants.ts",
-        "apps/ui/app/routes/w.$workspace.$project/chat-interface-mobile.test.tsx",
-        "apps/ui/app/routes/w.$workspace.$project/use-chat-interface-state.ts",
-        "apps/ui/app/routes/w.$workspace.$project/workbench-layout-controller.shim.ts",
-        "apps/ui/app/routes/welcome/route.tsx",
-        "apps/ui/app/runtime/project-runtime.layout.ts",
-        "apps/ui/app/workbench-records/pane-titles.ts",
-        "apps/ui/app/workbench-records/workbench-layout.machine.conformance.test.ts",
-        "apps/ui/app/workbench-records/workbench-layout.machine.ts"
-      ],
-      "rules": { "tau-lint/id-declaration": "warn" }
-    },
-    // Debt: branded-ids GI5
-    {
-      "files": ["apps/api/**"],
-      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
-    },
-    // Debt: branded-ids GI7
-    {
-      "files": ["apps/desktop/**"],
-      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
-    },
-    // Debt: branded-ids GI6
-    { "files": ["apps/libs/agent-host-ui/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
-    // Debt: branded-ids GI5
-    { "files": ["apps/libs/api-agent-observability/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
-    // Debt: branded-ids GI5
-    { "files": ["apps/libs/api-auth/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
-    // Debt: branded-ids GI5
-    {
-      "files": ["apps/libs/api-billing/**"],
-      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
-    },
-    // Debt: branded-ids GI5
-    {
-      "files": ["apps/libs/api-chat/**"],
-      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
-    },
-    // Debt: branded-ids GI5
-    {
-      "files": ["apps/libs/api-database/**"],
-      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
-    },
-    // Debt: branded-ids GI5
-    { "files": ["apps/libs/api-email/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
-    // Debt: branded-ids GI5
-    {
-      "files": ["apps/libs/api-git-core/**"],
-      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
-    },
-    // Debt: branded-ids GI5
-    { "files": ["apps/libs/api-git-mirror/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
-    // Debt: branded-ids GI5
-    {
-      "files": ["apps/libs/api-hosts/**"],
-      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
-    },
-    // Debt: branded-ids GI5
-    {
-      "files": ["apps/libs/api-llm-gateway/**"],
-      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
-    },
-    // Debt: branded-ids GI5
-    { "files": ["apps/libs/api-object-storage/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
-    // Debt: branded-ids GI5
-    {
-      "files": ["apps/libs/api-projects/**"],
-      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
-    },
-    // Debt: branded-ids GI5
-    { "files": ["apps/libs/api-redis/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
-    // Debt: branded-ids GI5
-    { "files": ["apps/libs/billing/**"], "rules": { "tau-lint/branded-id-field": "warn" } },
-    // Debt: branded-ids GI6
-    {
-      "files": ["apps/libs/billing-ui/**"],
-      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
-    },
-    // Debt: branded-ids GI6
-    { "files": ["apps/libs/chat-surfaces/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
-    // Debt: branded-ids GI6
-    {
-      "files": ["apps/libs/chat-ui/**"],
-      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
-    },
-    // Debt: branded-ids GI6
-    { "files": ["apps/libs/desktop-services-host/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
-    // Debt: branded-ids GI6
-    { "files": ["apps/libs/editor-ui/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
-    // Debt: branded-ids GI6
-    {
-      "files": ["apps/libs/files-ui/**"],
-      "rules": { "tau-lint/branded-id-signature": "warn" }
-    },
-    // Debt: branded-ids GI6
-    { "files": ["apps/libs/project-library/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
-    // Debt: branded-ids GI6
-    { "files": ["apps/libs/project-workspace/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
-    // Debt: branded-ids GI6
-    { "files": ["apps/libs/publish-ui/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
-    // Debt: branded-ids GI6
-    { "files": ["apps/libs/revisions-ui/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
-    // Debt: branded-ids GI6
-    { "files": ["apps/libs/share/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
-    // Debt: branded-ids GI6
-    { "files": ["apps/libs/ui-core/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
-    // Debt: branded-ids GI5
-    { "files": ["apps/r2-audit/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
-    // Debt: branded-ids GI7
-    {
-      "files": ["apps/ui/**"],
-      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
-    },
-    // Debt: branded-ids GI4
-    {
-      "files": ["libs/agent-observability/**"],
-      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
-    },
-    // Debt: branded-ids GI4
-    {
-      "files": ["libs/agent-tools/**"],
-      "rules": { "tau-lint/branded-id-signature": "warn" }
-    },
-    // Debt: branded-ids GI4
-    { "files": ["libs/api-extractor/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
-    // Debt: branded-ids GI4
-    {
-      "files": ["libs/chat/**"],
-      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
-    },
-    // Debt: branded-ids GI4
-    { "files": ["libs/file-links/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
-    // Debt: branded-ids GI4
-    { "files": ["libs/fs-bridge/**"], "rules": { "tau-lint/branded-id-field": "warn" } },
-    // Debt: branded-ids GI4
-    { "files": ["libs/sandbox/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
-    // Debt: branded-ids GI4
-    { "files": ["libs/shell-service/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
-    // Debt: branded-ids GI4
-    {
-      "files": ["libs/telemetry/**"],
-      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
-    },
-    // Debt: branded-ids GI4
-    {
-      "files": ["libs/types/**"],
-      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
-    },
-    // Debt: branded-ids GI4
-    { "files": ["libs/vite/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
-    // Debt: branded-ids GI4
-    { "files": ["libs/xstate-testing/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
-    // Debt: branded-ids GI3
-    {
-      "files": ["packages/agent-host/**"],
-      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
-    },
-    // Debt: branded-ids GI3
-    { "files": ["packages/agent-plugin/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
-    // Debt: branded-ids GI3
-    {
-      "files": ["packages/cli/**"],
-      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
-    },
-    // Debt: branded-ids GI3
-    {
-      "files": ["packages/host/**"],
-      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
-    },
-    // Debt: branded-ids GI3
-    { "files": ["packages/jobs/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
-    // Debt: branded-ids GI3
-    {
-      "files": ["packages/mcp/**"],
-      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
-    },
     {
       // Route-key cloud identity D4 (b): the Tau Cloud clients name the project in a path, a header, a query or a
       // body, so a project id in their signatures is a `ProjectId`, never a string a route key fits. The rule is
-      // `branded-id-signature` for project ids alone; ids whose kinds are not declared yet stay at its project's level.
+      // `branded-id-signature` for project ids alone, and the exemption table never loosens it.
       "files": [
         "apps/libs/publish-ui/src/components/publish/project-share-panel.tsx",
         "apps/libs/publish-ui/src/components/publish/project-share-services.tsx",
@@ -1358,8 +1123,10 @@
       // project a separation's hold names, as the revision client answers it (`held-copy-commands.ts`,
       // `use-revision-status.ts`). Branded ids ID1: the project a cloud link's answer names (`project-share-panel.tsx`).
       // Branded ids ID3: the project a host's status frame names (`revision-status-frame.ts`), and the disposable
-      // project the observability harness names to its own revision worker.
+      // project the observability harness names to its own revision worker. Branded ids GI6: a receipt's project hint
+      // (`use-chat-name.ts`) and a published version's manifest (`tau-publication.tsx`), each text the API stored.
       "files": [
+        "apps/libs/billing-ui/src/components/usage/use-chat-name.ts",
         "apps/libs/files-ui/src/filesystem/handle-store.ts",
         "apps/libs/files-ui/src/filesystem/working-copy-row.ts",
         "apps/libs/project-library/src/runtime/held-copy-commands.ts",
@@ -1367,6 +1134,7 @@
         "apps/libs/project-library/src/runtime/project-library-storage.ts",
         "apps/libs/project-library/src/types/project-library.types.ts",
         "apps/libs/publish-ui/src/components/publish/project-share-panel.tsx",
+        "apps/libs/publish-ui/src/components/share/tau-publication.tsx",
         "apps/libs/revisions-ui/src/hooks/use-revision-status.ts",
         "apps/libs/revisions-ui/src/lib/revision-status-frame.ts",
         "apps/ui/app/db/indexeddb-storage.ts",

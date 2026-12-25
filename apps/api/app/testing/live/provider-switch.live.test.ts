@@ -39,7 +39,7 @@ import {
   textOf,
   toolCalls,
 } from '#testing/live/live-assertions.js';
-import { chatIdSchema, messageIdSchema } from '@taucad/agent-host/wire';
+import { chatIdSchema, messageIdSchema, storedRunIdSchema } from '@taucad/agent-host/wire';
 
 /**
  * Live provider-switch suite.
@@ -259,7 +259,7 @@ type LegOptions = {
  */
 const runLeg = async (options: LegOptions): Promise<HostRunSnapshot> => {
   const { thread } = options;
-  const runId = `${thread.chatId}-run-${String(options.index)}`;
+  const runId = storedRunIdSchema.parse(`${thread.chatId}-run-${String(options.index)}`);
   const liveMessageIds = new Set<string>();
   // The abort hook is installed with the session it aborts, so the session
   // itself can only be reached through a holder.
@@ -411,18 +411,18 @@ const recallTurn = `Without calling any tool, reply with the exact marker the ea
 
 /** The ordered pairs a user can switch between, both directions each. */
 const switchPairs: ReadonlyArray<{ readonly from: string; readonly to: string }> = [
-  { from: 'anthropic-claude-sonnet-5.5', to: 'anthropic-claude-fable-5.2' },
-  { from: 'anthropic-claude-fable-5.2', to: 'anthropic-claude-sonnet-5.5' },
+  { from: 'anthropic-claude-sonnet-5.6', to: 'anthropic-claude-fable-5.2' },
+  { from: 'anthropic-claude-fable-5.2', to: 'anthropic-claude-sonnet-5.6' },
   { from: 'openai-gpt-6.1-terra', to: 'google-gemini-4-hydrogen' },
   { from: 'google-gemini-4-hydrogen', to: 'openai-gpt-6.1-terra' },
-  { from: 'openai-gpt-6.1-terra', to: 'anthropic-claude-sonnet-5.5' },
-  { from: 'anthropic-claude-sonnet-5.5', to: 'openai-gpt-6.1-terra' },
-  { from: 'anthropic-claude-sonnet-5.5', to: 'google-gemini-4-hydrogen' },
-  { from: 'google-gemini-4-hydrogen', to: 'anthropic-claude-sonnet-5.5' },
+  { from: 'openai-gpt-6.1-terra', to: 'anthropic-claude-sonnet-5.6' },
+  { from: 'anthropic-claude-sonnet-5.6', to: 'openai-gpt-6.1-terra' },
+  { from: 'anthropic-claude-sonnet-5.6', to: 'google-gemini-4-hydrogen' },
+  { from: 'google-gemini-4-hydrogen', to: 'anthropic-claude-sonnet-5.6' },
   { from: 'xai-grok-4.7', to: 'google-gemini-4-hydrogen' },
   { from: 'google-gemini-4-hydrogen', to: 'xai-grok-4.7' },
-  { from: 'xai-grok-4.7', to: 'anthropic-claude-sonnet-5.5' },
-  { from: 'anthropic-claude-sonnet-5.5', to: 'xai-grok-4.7' },
+  { from: 'xai-grok-4.7', to: 'anthropic-claude-sonnet-5.6' },
+  { from: 'anthropic-claude-sonnet-5.6', to: 'xai-grok-4.7' },
   { from: 'google-gemini-4-hydrogen', to: 'google-gemini-4-argon' },
   { from: 'google-gemini-4-argon', to: 'google-gemini-4-hydrogen' },
 ];
@@ -537,9 +537,9 @@ for (const pair of switchPairs) {
  */
 const orphanRows: ReadonlyArray<{ readonly from: string; readonly to: string }> = [
   { from: 'anthropic-claude-fable-5.2', to: 'anthropic-claude-fable-5.2' },
-  { from: 'google-gemini-4-hydrogen', to: 'anthropic-claude-sonnet-5.5' },
-  { from: 'anthropic-claude-sonnet-5.5', to: 'google-gemini-4-hydrogen' },
-  { from: 'anthropic-claude-sonnet-5.5', to: 'openai-gpt-6.1-terra' },
+  { from: 'google-gemini-4-hydrogen', to: 'anthropic-claude-sonnet-5.6' },
+  { from: 'anthropic-claude-sonnet-5.6', to: 'google-gemini-4-hydrogen' },
+  { from: 'anthropic-claude-sonnet-5.6', to: 'openai-gpt-6.1-terra' },
 ];
 
 for (const { from, to } of orphanRows) {
@@ -577,8 +577,8 @@ for (const { from, to } of orphanRows) {
 
 /** Compaction then switch, once per target wire, so the summary is proven to replay everywhere. */
 const compactionRows: ReadonlyArray<{ readonly from: string; readonly to: string }> = [
-  { from: 'anthropic-claude-sonnet-5.5', to: 'google-gemini-4-hydrogen' },
-  { from: 'openai-gpt-6.1-terra', to: 'anthropic-claude-sonnet-5.5' },
+  { from: 'anthropic-claude-sonnet-5.6', to: 'google-gemini-4-hydrogen' },
+  { from: 'openai-gpt-6.1-terra', to: 'anthropic-claude-sonnet-5.6' },
   { from: 'google-gemini-4-hydrogen', to: 'openai-gpt-6.1-terra' },
 ];
 
@@ -655,8 +655,8 @@ for (const { from, to } of compactionRows) {
 
 /** A parallel tool batch then a switch, on the two wires whose signature and id rules differ most. */
 const parallelRows: ReadonlyArray<{ readonly from: string; readonly to: string }> = [
-  { from: 'anthropic-claude-sonnet-5.5', to: 'google-gemini-4-hydrogen' },
-  { from: 'google-gemini-4-hydrogen', to: 'anthropic-claude-sonnet-5.5' },
+  { from: 'anthropic-claude-sonnet-5.6', to: 'google-gemini-4-hydrogen' },
+  { from: 'google-gemini-4-hydrogen', to: 'anthropic-claude-sonnet-5.6' },
 ];
 
 for (const { from, to } of parallelRows) {
@@ -701,16 +701,18 @@ for (const { from, to } of parallelRows) {
 /*
  * Reasoning replay under an edited prefix (provider reasoning replay contract, WP3).
  *
- * Fable 5.2 answers 400 when a replayed thinking block follows content that changed since the block was minted, on
- * every account. Opus 5.5, Sonnet 5.5 and Haiku 5.5 do so because every live leg asks them to: the harness sends
- * the binding control as `refuse` where production sends `drop` (WP5). Each row edits the prefix the way Tau really
- * does (clearing tool results, summarising, changing mode, changing the tool list) and continues the chat. A row
+ * Fable 5.2, Opus 5.6 and Sonnet 5.6 answer 400 when a replayed thinking block follows content that changed since the
+ * block was minted, on every account. Opus 5.5, Sonnet 5.5 and Haiku 5.5 do so because every live leg asks them to: the
+ * harness sends the binding control as `refuse` where production sends `drop` (WP5). Each row edits the prefix the way Tau
+ * really does (clearing tool results, summarising, changing mode, changing the tool list) and continues the chat. A row
  * proves nothing unless reasoning existed to be refused, so each asserts signed reasoning in the durable log behind
  * the edit, and that the first reply after the edit records the typed break with reasoning left out.
  */
 
 const replayModelIds = [
   'anthropic-claude-fable-5.2',
+  'anthropic-claude-opus-5.6',
+  'anthropic-claude-sonnet-5.6',
   'anthropic-claude-opus-5.5',
   'anthropic-claude-sonnet-5.5',
   'anthropic-claude-haiku-5.5',
@@ -1249,7 +1251,13 @@ const effortThread = async (
     ),
   );
 
-for (const modelId of ['anthropic-claude-fable-5.2', 'anthropic-claude-haiku-5.5', 'openai-gpt-6.1-terra']) {
+for (const modelId of [
+  'anthropic-claude-fable-5.2',
+  'anthropic-claude-opus-5.6',
+  'anthropic-claude-sonnet-5.6',
+  'anthropic-claude-haiku-5.5',
+  'openai-gpt-6.1-terra',
+]) {
   describe.skipIf(!hasLiveCredential(modelId))(
     `live effort change in the transcript: ${modelId} (set ${liveCredentialName(modelId)} in apps/api/.env to run)`,
     { repeats: liveRepeats },

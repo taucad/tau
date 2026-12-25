@@ -28,10 +28,12 @@ import { codedFailureDetail } from '#harness/coded-failure.js';
 import type { TurnAttemptKey, TurnPlacementGrant, TurnPlacementPort } from '#waist/ports.js';
 import type { CommandAnswer } from '#wire/commands.schema.js';
 import { generatePlacementRequestId } from '@taucad/project-core/placement-request-id';
-import type { CommandId } from '#wire/ids.js';
+import type { CommandId, InterruptId } from '#wire/ids.js';
 import type { ChatId } from '@taucad/project-core/chat-id';
 import { parseLeasedRunName, turnIdSchema } from '@taucad/project-core/chat-history-id';
 import type { MessageId, TurnId } from '@taucad/project-core/chat-history-id';
+import { storedRevisionIdSchema } from '#wire/stored-ids.js';
+import type { StoredRunId } from '#wire/stored-ids.js';
 
 /** A turn id the placement answers as text, read from a lease record; `undefined` for one no turn id parses. */
 const placedTurnIdOf = (turnId: string): TurnId | undefined => {
@@ -54,7 +56,7 @@ export type DriverReport =
       failure?: RunFailureDetail;
       stopReason?: string;
     }>
-  | Readonly<{ type: 'approvalRequested'; interruptId: string; request: ApprovalRequest }>;
+  | Readonly<{ type: 'approvalRequested'; interruptId: InterruptId; request: ApprovalRequest }>;
 
 /** A coded refusal from a host service. */
 export type ServiceRefusal = Readonly<{
@@ -81,7 +83,7 @@ export type ChatRunServices = Readonly<{
     input: Readonly<{ chatId: ChatId; commandId: CommandId; payload: JsonValue }>,
   ) => Promise<PreparedAdmission>;
   prepareResume: (
-    input: Readonly<{ chatId: ChatId; commandId: CommandId; runId: string; payload: JsonValue }>,
+    input: Readonly<{ chatId: ChatId; commandId: CommandId; runId: StoredRunId; payload: JsonValue }>,
   ) => Promise<PreparedResume>;
   startDriver: (
     input: StartDriverArgs &
@@ -437,7 +439,7 @@ export const createChatRunEffects = (
           }),
         (answer) => {
           if (answer.status === 'refused') {
-            const base = answer.details?.['revisionId'];
+            const base = storedRevisionIdSchema.safeParse(answer.details?.['revisionId']);
             deliver({
               type: 'placementRefused',
               key: args.key,
@@ -445,7 +447,7 @@ export const createChatRunEffects = (
               message: answer.message,
               ...(answer.details === undefined ? {} : { details: answer.details }),
               effect: 'not-applied',
-              ...(typeof base === 'string' ? { revisionId: base } : {}),
+              ...(base.success ? { revisionId: base.data } : {}),
             });
             return;
           }

@@ -4,6 +4,8 @@ import { mock } from 'vitest-mock-extended';
 import type { FileContentService } from '@taucad/fs-client/file-content-service';
 import { EditorDocumentSession } from '@taucad/editor-ui/lib/editor-document-session';
 import { useVirtualDeclarationContent } from '#hooks/use-virtual-declaration-content.js';
+import { exampleId } from '@taucad/ids/testing';
+import { workingCopyIdSchema } from '@taucad/project-core/project-id';
 
 function createSession(): EditorDocumentSession {
   const content = mock<FileContentService>();
@@ -11,7 +13,10 @@ function createSession(): EditorDocumentSession {
   content.retain.mockReturnValue(() => undefined);
   content.onDidContentChange.mockReturnValue(() => undefined);
   content.onDidChangeOutcome.mockReturnValue(() => undefined);
-  return new EditorDocumentSession({ contentService: content, projectId: 'declarations' });
+  return new EditorDocumentSession({
+    contentService: content,
+    projectId: exampleId(workingCopyIdSchema, 'declarations'),
+  });
 }
 
 describe('useVirtualDeclarationContent', () => {

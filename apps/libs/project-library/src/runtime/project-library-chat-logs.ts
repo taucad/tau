@@ -5,12 +5,13 @@
  */
 import { unsettledLogRun } from '@taucad/agent-host';
 import { leaseChatLogs } from '@taucad/agent-host/browser';
-import { chatIdSchema } from '@taucad/agent-host/wire';
+import { chatIdSchema, chatScopeIdSchema } from '@taucad/agent-host/wire';
 import type { Chat } from '@taucad/chat';
 import type { WorkingCopyId } from '@taucad/project-core/project-id';
+import type { ChatName } from '@taucad/project-core/stored-chat-id';
 
 /** A chat as a refusal names it: its name, else its id. */
-const chatLabelOf = (chats: readonly Chat[], chatId: string): string => {
+const chatLabelOf = (chats: readonly Chat[], chatId: ChatName): string => {
   const name = chats.find((chat) => chat.id === chatId)?.name;
   return name === undefined || name.length === 0 ? `Chat ${chatId}` : `The chat "${name}"`;
 };
@@ -30,17 +31,17 @@ export const leaseSettledChatLogs = async (
   input: Readonly<{
     routeKey: WorkingCopyId;
     chats: readonly Chat[];
-    readLog: (chatId: string) => Promise<Uint8Array<ArrayBuffer>>;
+    readLog: (chatId: ChatName) => Promise<Uint8Array<ArrayBuffer>>;
   }>,
 ): Promise<SettledChatLogsLease> => {
   const { routeKey, chats, readLog } = input;
-  /* `@taucad/agent-host` names the lock's scope `projectId`; the page's writers fill it with the copy's route key. */
+  /* The lock's scope is the copy's route key, which is what the page's writers open their stores with. */
   /* A chat whose id does not parse as a chat id names no log a writer could hold, so it needs no lease; it is still read. */
   const chatIds = chats.flatMap((chat) => {
     const parsed = chatIdSchema.safeParse(chat.id);
     return parsed.success ? [parsed.data] : [];
   });
-  const lease = await leaseChatLogs({ projectId: routeKey, chatIds });
+  const lease = await leaseChatLogs({ scopeId: chatScopeIdSchema.parse(routeKey), chatIds });
   if (lease.status === 'led-elsewhere') {
     throw new Error(
       `${chatLabelOf(chats, lease.chatId)} is open in another tab or window. Close the project there before deleting it.`,

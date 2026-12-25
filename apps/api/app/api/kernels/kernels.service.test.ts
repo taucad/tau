@@ -5,6 +5,8 @@ import type { RawData } from 'ws';
 import type { ConfigService } from '@nestjs/config';
 import { KernelsService } from '#api/kernels/kernels.service.js';
 import type { Environment } from '@taucad/api-core';
+import { userIdSchema } from '@taucad/types/user-id';
+import { exampleId } from '@taucad/ids/testing';
 
 const config = (values: Partial<Environment> = {}): ConfigService<Environment, true> => {
   const configured = { get: (key: keyof Environment) => values[key] } satisfies Pick<
@@ -26,7 +28,11 @@ describe('KernelsService hosted billing gate', () => {
     const close = vi.fn();
     const clientSocket = { close } as unknown as WebSocket;
 
-    new KernelsService(config(), 'cloud').createZooProxy(clientSocket, new URLSearchParams(), 'user-1');
+    new KernelsService(config(), 'cloud').createZooProxy(
+      clientSocket,
+      new URLSearchParams(),
+      exampleId(userIdSchema, 'user-1'),
+    );
 
     expect(close).toHaveBeenCalledWith(1013, 'ZOO_SUPPLIER_LIMIT_UNQUALIFIED');
   });
@@ -41,7 +47,7 @@ describe('KernelsService hosted billing gate', () => {
         ZOO_WEBSOCKET_URL: 'wss://api.zoo.dev',
       }),
       'self-host',
-    ).createZooProxy(clientSocket, new URLSearchParams(), 'user-1');
+    ).createZooProxy(clientSocket, new URLSearchParams(), exampleId(userIdSchema, 'user-1'));
 
     expect(close).toHaveBeenCalledWith(1013, 'ZOO_API_KEY_NOT_CONFIGURED');
   });
@@ -94,7 +100,7 @@ describe('KernelsService hosted billing gate', () => {
         'self-host',
       );
       proxyServer.once('connection', (socket) => {
-        service.createZooProxy(socket, new URLSearchParams('video_res_width=256'), 'user-1');
+        service.createZooProxy(socket, new URLSearchParams('video_res_width=256'), exampleId(userIdSchema, 'user-1'));
       });
 
       const client = new WebSocket(`ws://127.0.0.1:${String(proxyAddress.port)}`);

@@ -21,6 +21,8 @@ import { seedBillingFixturePolicy } from '#testing/billing-policy.fixture.js';
 import type { QualifiedAdmissionInput, TerminalEvidence } from '#credit-ledger.types.js';
 import type { MetricsService } from '@taucad/api-observability/metrics';
 import { testUserId } from '@taucad/types/testing/user-id.fixture';
+import { exampleId } from '@taucad/ids/testing';
+import { billingSubjectIdSchema, meterContractIdSchema, supplierModelIdSchema } from '@taucad/billing/billing-ids';
 
 const databaseUrl = process.env['BILLING_TEST_DATABASE_URL'];
 if (!databaseUrl) {
@@ -38,7 +40,7 @@ const createFixture = async () => {
   const authUserId = testUserId(`recovery-${suffix}`);
   const sku = `sku-${suffix}`;
   const meterContractId = `meter-${suffix}`;
-  qualifiedMeterContracts.set(meterContractId, new Set(['uncached_input:']));
+  qualifiedMeterContracts.set(exampleId(meterContractIdSchema, meterContractId), new Set(['uncached_input:']));
   const validated = validateCommercialPolicy({
     schemaVersion: 1,
     environment,
@@ -106,11 +108,11 @@ const admit = async (
     requestDigest: `sha256:${attemptKey}`,
     requestKeyVersion: 1,
     category: 'llm',
-    modelId: 'test-model',
+    modelId: exampleId(supplierModelIdSchema, 'test-model'),
     activity: options.activity ?? 'agent',
     sku: fixture.sku,
     maximumQuantities: [{ dimension: 'uncached_input', tier: null, quantity: options.quantity }],
-    replica: { schemaVersion: 1, meterContractIds: [fixture.meterContractId] },
+    replica: { schemaVersion: 1, meterContractIds: [exampleId(meterContractIdSchema, fixture.meterContractId)] },
     executionDeadline: new Date(Date.now() + 300_000),
   };
   const admission = await ledger.admitOperation(request);
@@ -152,7 +154,11 @@ const makeDue = async (operationId: string, dueMinutesAgo = 0): Promise<void> =>
 
 /** Scoped to the fixture's own account so a peer suite's pending work cannot join the batch. */
 const pass = async (fixture: Fixture) =>
-  ledger.recoverDueLlmOperations({ environment, limit: 100, accountId: fixture.accountId });
+  ledger.recoverDueLlmOperations({
+    environment,
+    limit: 100,
+    accountId: exampleId(billingSubjectIdSchema, fixture.accountId),
+  });
 
 describe('LLM recovery that cannot deadlock', () => {
   it('should absorb an operation whose retained evidence can never be priced, unpriced and without a case', async () => {
@@ -166,7 +172,7 @@ describe('LLM recovery that cannot deadlock', () => {
     };
     await ledger.recordInvocationEvidence({
       operationId: admitted.operationId,
-      accountId: fixture.accountId,
+      accountId: exampleId(billingSubjectIdSchema, fixture.accountId),
       requestDigest: admitted.requestDigest,
       evidence,
     });
@@ -194,7 +200,7 @@ describe('LLM recovery that cannot deadlock', () => {
     const admitted = await admit(fixture, `transient-${randomUUID()}`, { quantity: 40n });
     await ledger.recordInvocationEvidence({
       operationId: admitted.operationId,
-      accountId: fixture.accountId,
+      accountId: exampleId(billingSubjectIdSchema, fixture.accountId),
       requestDigest: admitted.requestDigest,
       evidence: {
         kind: 'final_usage',
@@ -305,7 +311,7 @@ describe('the in-API recovery scheduler', () => {
     const rejected = await admit(fixture, `rejected-${randomUUID()}`, { quantity: 30n, activity });
     await ledger.recordInvocationEvidence({
       operationId: rejected.operationId,
-      accountId: fixture.accountId,
+      accountId: exampleId(billingSubjectIdSchema, fixture.accountId),
       requestDigest: rejected.requestDigest,
       evidence: {
         kind: 'provider_rejected',
@@ -331,7 +337,7 @@ describe('the in-API recovery scheduler', () => {
     const scheduler = new BillingRecoveryScheduler(
       {
         recoverDueLlmOperations: async (input) =>
-          ledger.recoverDueLlmOperations({ ...input, accountId: fixture.accountId }),
+          ledger.recoverDueLlmOperations({ ...input, accountId: exampleId(billingSubjectIdSchema, fixture.accountId) }),
       },
       metrics,
       { environment, intervalMilliseconds: 1000, limit: 100 },
@@ -404,7 +410,7 @@ describe('the in-API recovery scheduler', () => {
     await new BillingRecoveryScheduler(
       {
         recoverDueLlmOperations: async (input) =>
-          ledger.recoverDueLlmOperations({ ...input, accountId: fixture.accountId }),
+          ledger.recoverDueLlmOperations({ ...input, accountId: exampleId(billingSubjectIdSchema, fixture.accountId) }),
       },
       mockDeep<BillingRecoveryMetrics>(),
       { environment, intervalMilliseconds: 1000, limit: 100 },
@@ -513,7 +519,7 @@ describe('LLM recovery telemetry', () => {
     const admitted = await admit(fixture, `telemetry-${randomUUID()}`, { quantity: 40n });
     await recovering.recordInvocationEvidence({
       operationId: admitted.operationId,
-      accountId: fixture.accountId,
+      accountId: exampleId(billingSubjectIdSchema, fixture.accountId),
       requestDigest: admitted.requestDigest,
       evidence: {
         kind: 'final_usage',
@@ -523,7 +529,11 @@ describe('LLM recovery telemetry', () => {
     });
     await makeDue(admitted.operationId);
 
-    const result = await recovering.recoverDueLlmOperations({ environment, limit: 100, accountId: fixture.accountId });
+    const result = await recovering.recoverDueLlmOperations({
+      environment,
+      limit: 100,
+      accountId: exampleId(billingSubjectIdSchema, fixture.accountId),
+    });
 
     expect(result.resolved).toBe(1);
     const row = await readOperation(admitted.operationId);

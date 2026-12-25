@@ -21,8 +21,14 @@ import type { ResolvedModel } from '#hooks/use-models.js';
 import { AgentHostPlacementError, daemonPlacementOf } from '#lib/agent-host-placement.js';
 import { createAgentHostClient, externalAdmissionConfig } from '#services/agent-host-client.js';
 import { agentHostExternalContextSchema } from '#workers/agent-host.contract.js';
-import { agentChannelAdmissionConfigSchema } from '@taucad/agent-host/wire';
+import { agentChannelAdmissionConfigSchema, storedRunIdSchema } from '@taucad/agent-host/wire';
 import { createDaemonAgentHostTransport } from '@taucad/chat-ui/services/daemon-agent-host-client';
+import { modelRouteIdSchema } from '@taucad/project-core/model-route-id';
+import { exampleId } from '@taucad/ids/testing';
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
+
+const projectWidget = routeKeyFixture('project-widget');
+const run1 = exampleId(storedRunIdSchema, 'run-1');
 
 const storage = vi.hoisted(() => ({
   getProjectFileSystemConfig: vi.fn(async (): Promise<{ backend: 'memory' }> => ({ backend: 'memory' })),
@@ -49,7 +55,7 @@ describe('placing a chat started in Tau Desktop, on the web', () => {
   });
 
   it('should refuse an external agent pinned to Tau Desktop with a typed reason, without resolving or dialling it', async () => {
-    const dial = dialExecutionHost(desktopCodexExecution, 'project-widget');
+    const dial = dialExecutionHost(desktopCodexExecution, projectWidget);
 
     await expect(dial).rejects.toBeInstanceOf(AgentHostPlacementError);
     await expect(dial).rejects.toHaveProperty('code', 'HOST_NOT_ON_THIS_DEVICE');
@@ -63,7 +69,7 @@ describe('placing a chat started in Tau Desktop, on the web', () => {
     try {
       // The project route's read connector, for a chat whose stored execution names the desktop launcher.
       const client = createAgentHostClient(
-        createDaemonAgentHostTransport(async () => dialExecutionHost(desktopCodexExecution, 'project-widget')),
+        createDaemonAgentHostTransport(async () => dialExecutionHost(desktopCodexExecution, projectWidget)),
       );
       // The observer detaches before it ever reads, as a project switch or a republished connector does.
       await client.close();
@@ -87,7 +93,7 @@ describe('chat settings in a Tau admission (U10)', () => {
     isResolved: true,
     isNamePending: false,
     model: {
-      id: 'openai-gpt-5.5',
+      id: modelRouteIdSchema.parse('openai-gpt-5.5'),
       providerKind: 'tau-hosted',
       name: 'GPT 5.5',
       slug: 'openai-gpt-5.5',
@@ -116,7 +122,7 @@ describe('chat settings in a Tau admission (U10)', () => {
     agentHostConfig({
       agent: { ...defaults, ...settings },
       chatId: testChatId('chat-1'),
-      runId: 'run-1',
+      runId: run1,
       resolvedModel,
     });
   const stateNote = (
@@ -141,7 +147,7 @@ describe('chat settings in a Tau admission (U10)', () => {
 
   it('should send every chat the same system prompt and name the chat log in the turn context', () => {
     // OpenAI renders the tools after the system text, so a per-chat line there leaves new chats nothing to share (WP-15).
-    const other = agentHostConfig({ agent: defaults, chatId: testChatId('chat-2'), runId: 'run-1', resolvedModel });
+    const other = agentHostConfig({ agent: defaults, chatId: testChatId('chat-2'), runId: run1, resolvedModel });
     expect(other.systemPrompt).toBe(base.systemPrompt);
     expect(other.systemPromptBlocks).toEqual(base.systemPromptBlocks);
     expect(base.systemPrompt).not.toContain('chat-1');
@@ -271,7 +277,7 @@ describe('the person block in an admission', () => {
       resolveModel: () => resolvedModel,
       trigger: { trigger: 'submit' },
     });
-    const admission = admit?.('run-1');
+    const admission = admit?.(run1);
 
     expect(admission !== undefined && 'context' in admission).toBe(true);
     expect(JSON.stringify(admission)).not.toContain('<person>');
@@ -329,7 +335,7 @@ describe('the user-facing prose in an admission', () => {
       chatId: testChatId('chat-prose'),
       resolveModel: () => resolvedModel,
       trigger: { trigger: 'submit' },
-    })?.('run-1');
+    })?.(run1);
     if (admission === undefined || !('context' in admission)) {
       throw new Error('an external agent is admitted with a context');
     }

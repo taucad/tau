@@ -10,7 +10,7 @@
 import {
   IngestEntryName,
   agentErrorCodeSchema,
-  agentIdSchema,
+  agentLabelSchema,
   agentToolKinds,
   builtInSkillSlugs,
   geospecRunStatuses,
@@ -38,6 +38,9 @@ import { requireClientEnvironmentUrl } from '#environment.config.js';
 import { parseErrorForPersistence } from '@taucad/chat-ui/utils/error.utils';
 import { reportAutoKernelTurn } from '#chat-clients/_internal/kernel-selection-telemetry.js';
 import type { AutoKernelTurn, SettledTurnFacts } from '#chat-clients/_internal/kernel-selection-telemetry.js';
+import type { StoredRunId } from '@taucad/agent-host/wire';
+import type { ToolCallId } from '@taucad/project-core/chat-history-id';
+import type { KernelPreference } from '@taucad/types/constants';
 
 type AgentTurnDetail = Extract<ClientMetricEntry, { name: 'agent.turn' }>['detail'];
 type AgentSessionDetail = Extract<ClientMetricEntry, { name: 'agent.session' }>['detail'];
@@ -85,7 +88,7 @@ const defaultReport: AgentTelemetryReport = (entry) => {
 export const agentIdentityOf = (execution: CadAgentExecution): AgentIdentity => {
   const agentId = execution.kind === 'tau' ? 'tau' : execution.agentId;
   return {
-    agentId: agentIdSchema.safeParse(agentId).success ? agentId : 'other',
+    agentId: agentLabelSchema.safeParse(agentId).success ? agentId : 'other',
     placement: agentPlacementOf(execution),
   };
 };
@@ -489,7 +492,7 @@ const deliveryOf = (runId: string): TurnDelivery => {
  * @param facts - The facts measured so far.
  * @public
  */
-export const recordTurnAdmission = (runId: string, facts: TurnAdmissionFacts): void => {
+export const recordTurnAdmission = (runId: StoredRunId, facts: TurnAdmissionFacts): void => {
   quietly(() => {
     const delivery = deliveryOf(runId);
     delivery.admission = {
@@ -510,7 +513,7 @@ export const recordTurnAdmission = (runId: string, facts: TurnAdmissionFacts): v
  * @param timed - Whether the result's delay can be measured.
  * @public
  */
-export const recordToolResultFolded = (runId: string, callId: string, timed: boolean): void => {
+export const recordToolResultFolded = (runId: StoredRunId, callId: ToolCallId, timed: boolean): void => {
   quietly(() => {
     deliveryOf(runId).folded.set(callId, timed);
   });
@@ -524,7 +527,7 @@ export const recordToolResultFolded = (runId: string, callId: string, timed: boo
  * @param shownDelay - Seconds from the output row's host `recordedAt` to that frame.
  * @public
  */
-export const recordToolResultShown = (runId: string, callId: string, shownDelay: number): void => {
+export const recordToolResultShown = (runId: StoredRunId, callId: ToolCallId, shownDelay: number): void => {
   quietly(() => {
     const delivery = deliveryOf(runId);
     if (delivery.folded.get(callId) === true && !delivery.shown.has(callId) && Number.isFinite(shownDelay)) {
@@ -876,7 +879,7 @@ const outcomeOf = (lifecycle: unknown, code: string | undefined): Pick<AgentTurn
  */
 export const trackAgentTurn = (
   options: Readonly<{
-    runId: string;
+    runId: StoredRunId;
     identity: AgentIdentity;
     source: AgentTurnSource;
     admittedAt?: number;
@@ -1070,14 +1073,14 @@ export const createAgentSessionTracker = (report: AgentTelemetryReport = default
  * @public
  */
 export type AgentTurnConsent = Readonly<{
-  kernelId: string;
+  kernelId: KernelPreference;
   consent: ReportingConsent;
   autoKernel?: Omit<AutoKernelTurn, 'execution'>;
 }>;
 
 /** One admission's telemetry: report it admitted under its run, or refused. @public */
 export type AgentTurnTelemetry = Readonly<{
-  admitted: (runId: string) => void;
+  admitted: (runId: StoredRunId) => void;
   refused: (error: unknown) => void;
 }>;
 

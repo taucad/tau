@@ -11,7 +11,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { StepClock } from '@taucad/xstate-testing/clock';
 
-import { delays, heldLocks, memoryFileSystem, projectId, seedRunningChat, until } from '#browser/leadership.fixture.js';
+import { delays, heldLocks, memoryFileSystem, scopeId, seedRunningChat, until } from '#browser/leadership.fixture.js';
 import {
   closeRelayFixture,
   hasWaiting,
@@ -29,6 +29,8 @@ import { chatLeadershipNames } from '#launchers/leadership/names.js';
 import type { AgentLiveEventPayload, SourceLiveEvent } from '#waist/ports.js';
 import { agentWireVersion } from '#wire/frames.schema.js';
 import { testChatId, testMessageId, testToolCallId } from '#test/wire-ids.fixture.js';
+import { storedRunIdSchema } from '#wire/stored-ids.js';
+import { agentWorkerIdSchema } from '#wire/ids.js';
 
 afterEach(closeRelayFixture);
 
@@ -111,9 +113,9 @@ const hearHolder = async (
 describe('the relay asks the holder for its tail (D7)', () => {
   it('should send a subscriber that joins the second worker mid-step the whole open block, then later deltas, once', async () => {
     const fileSystem = memoryFileSystem();
-    const holder = relayTab(fileSystem, 'tab-a');
-    const relaying = relayTab(fileSystem, 'tab-b');
-    const { turn } = await startTurn(holder, testChatId('relay-mid-step'), 'run-1');
+    const holder = relayTab(fileSystem, agentWorkerIdSchema.parse('tab-a'));
+    const relaying = relayTab(fileSystem, agentWorkerIdSchema.parse('tab-b'));
+    const { turn } = await startTurn(holder, testChatId('relay-mid-step'), storedRunIdSchema.parse('run-1'));
     await turn.publishLive!(start('msg-1'));
     await turn.publishLive!(delta('msg-1', 'Hello '));
     await turn.publishLive!(delta('msg-1', 'world'));
@@ -138,9 +140,9 @@ describe('the relay asks the holder for its tail (D7)', () => {
   it('should register a subscriber that joins before the worker opened the chat, then serve the tail on the first heartbeat', async () => {
     const fileSystem = memoryFileSystem();
     const clock = new StepClock();
-    const holder = relayTab(fileSystem, 'tab-a', { clock });
-    const relaying = relayTab(fileSystem, 'tab-b');
-    const { turn } = await startTurn(holder, testChatId('relay-first-heartbeat'), 'run-1');
+    const holder = relayTab(fileSystem, agentWorkerIdSchema.parse('tab-a'), { clock });
+    const relaying = relayTab(fileSystem, agentWorkerIdSchema.parse('tab-b'));
+    const { turn } = await startTurn(holder, testChatId('relay-first-heartbeat'), storedRunIdSchema.parse('run-1'));
     await turn.publishLive!(start('msg-1'));
     await turn.publishLive!(delta('msg-1', 'Hello'));
 
@@ -162,9 +164,9 @@ describe('the relay asks the holder for its tail (D7)', () => {
 
   it("should send a subscriber that joins while a call's input streams its start and end, none of its input deltas", async () => {
     const fileSystem = memoryFileSystem();
-    const holder = relayTab(fileSystem, 'tab-a');
-    const relaying = relayTab(fileSystem, 'tab-b');
-    const { turn } = await startTurn(holder, testChatId('relay-tool-input'), 'run-1');
+    const holder = relayTab(fileSystem, agentWorkerIdSchema.parse('tab-a'));
+    const relaying = relayTab(fileSystem, agentWorkerIdSchema.parse('tab-b'));
+    const { turn } = await startTurn(holder, testChatId('relay-tool-input'), storedRunIdSchema.parse('run-1'));
     const call = {
       messageId: testMessageId('msg-call'),
       contentIndex: 0,
@@ -196,7 +198,7 @@ describe('the relay asks the holder for its tail (D7)', () => {
 
   it('should register a subscriber at once when no holder is heard, and show a later run from its start', async () => {
     const fileSystem = memoryFileSystem();
-    const relaying = relayTab(fileSystem, 'tab-b');
+    const relaying = relayTab(fileSystem, agentWorkerIdSchema.parse('tab-b'));
     const subscription = subscribe(relaying.launcher, testChatId('relay-no-holder'));
     const later = playHolder(testChatId('relay-no-holder'), { sender: 'tab-a', epoch: 1 });
 
@@ -215,7 +217,7 @@ describe('the relay asks the holder for its tail (D7)', () => {
 describe('the relay across holders (D7)', () => {
   it("should keep the stream open when the holder changes and send the new holder's tail", async () => {
     const fileSystem = memoryFileSystem();
-    const relaying = relayTab(fileSystem, 'tab-b');
+    const relaying = relayTab(fileSystem, agentWorkerIdSchema.parse('tab-b'));
     const first = playHolder(testChatId('relay-change'), { sender: 'tab-a', epoch: 1 });
     const subscription = subscribe(relaying.launcher, testChatId('relay-change'));
     first.heartbeat();
@@ -250,7 +252,7 @@ describe('the relay across holders (D7)', () => {
 
   it('should discard an answer to the current ask from a worker other than the holder asked', async () => {
     const fileSystem = memoryFileSystem();
-    const relaying = relayTab(fileSystem, 'tab-b');
+    const relaying = relayTab(fileSystem, agentWorkerIdSchema.parse('tab-b'));
     const old = playHolder(testChatId('relay-other-answer'), { sender: 'tab-a', epoch: 1 });
     const subscription = subscribe(relaying.launcher, testChatId('relay-other-answer'));
     old.heartbeat();
@@ -273,7 +275,7 @@ describe('the relay across holders (D7)', () => {
 
   it("should discard the old holder's answer that arrives after the new holder was asked", async () => {
     const fileSystem = memoryFileSystem();
-    const relaying = relayTab(fileSystem, 'tab-b');
+    const relaying = relayTab(fileSystem, agentWorkerIdSchema.parse('tab-b'));
     const old = playHolder(testChatId('relay-stale'), { sender: 'tab-a', epoch: 1 });
     const subscription = subscribe(relaying.launcher, testChatId('relay-stale'));
     old.heartbeat();
@@ -307,7 +309,7 @@ describe('the relay across holders (D7)', () => {
         replayed.push({ who, messages: events.map((event) => ('messageId' in event ? event.messageId : '')) });
       },
     });
-    relay.heard({ kind: 'other', sender: 'tab-a', epoch: 1, foreign: false });
+    relay.heard({ kind: 'other', sender: agentWorkerIdSchema.parse('tab-a'), epoch: 1, foreign: false });
     relay.attach(sinkOf('first'));
     relay.attach(sinkOf('second'));
     const tail = (messageId: string): SourceLiveEvent =>
@@ -322,14 +324,14 @@ describe('the relay across holders (D7)', () => {
     /* The second subscriber's answer comes first, from the very holder both asked. */
     relay.answered({
       corr: asks[1]!,
-      sender: 'tab-a',
+      sender: agentWorkerIdSchema.parse('tab-a'),
       epoch: 1,
       events: [tail('msg-second')],
       withheldInputs: new Set(),
     });
     relay.answered({
       corr: asks[0]!,
-      sender: 'tab-a',
+      sender: agentWorkerIdSchema.parse('tab-a'),
       epoch: 1,
       events: [tail('msg-first')],
       withheldInputs: new Set(),
@@ -344,14 +346,14 @@ describe('the relay across holders (D7)', () => {
 
   it('should register a waiting subscriber at once when this worker claims the writer, and show its run from its start', async () => {
     const fileSystem = memoryFileSystem();
-    const relaying = relayTab(fileSystem, 'tab-b');
+    const relaying = relayTab(fileSystem, agentWorkerIdSchema.parse('tab-b'));
     const silent = playHolder(testChatId('relay-claim'), { sender: 'tab-a', epoch: 1 });
     const subscription = subscribe(relaying.launcher, testChatId('relay-claim'));
     silent.heartbeat();
     await until(() => silent.asks.length === 1);
 
     /* The person sends a message here; the holder never answers, so this worker takes the chat. */
-    const { turn } = await startTurn(relaying, testChatId('relay-claim'), 'run-b');
+    const { turn } = await startTurn(relaying, testChatId('relay-claim'), storedRunIdSchema.parse('run-b'));
     await turn.publishLive!(start('msg-b'));
     await turn.publishLive!(delta('msg-b', 'Mine'));
     await turn.publishLive!(end('msg-b', 'Mine'));
@@ -366,7 +368,7 @@ describe('the relay across holders (D7)', () => {
 
   it('should register a waiting subscriber at once when the holder releases and no other is heard', async () => {
     const fileSystem = memoryFileSystem();
-    const relaying = relayTab(fileSystem, 'tab-b');
+    const relaying = relayTab(fileSystem, agentWorkerIdSchema.parse('tab-b'));
     const released = playHolder(testChatId('relay-release'), { sender: 'tab-a', epoch: 1 });
     const subscription = subscribe(relaying.launcher, testChatId('relay-release'));
     released.heartbeat();
@@ -394,7 +396,7 @@ describe('the relay un-anchors on lt what the tail does not hold (D7, C15)', () 
     rest: readonly AgentLiveEventPayload[],
   ): Promise<Subscription> => {
     const fileSystem = memoryFileSystem();
-    const relaying = relayTab(fileSystem, 'tab-b');
+    const relaying = relayTab(fileSystem, agentWorkerIdSchema.parse('tab-b'));
     const holder = playHolder(chatId, { sender: 'tab-a', epoch: 1 });
     const subscription = subscribe(relaying.launcher, chatId);
     holder.live(start('msg-1'));
@@ -426,7 +428,7 @@ describe('the relay un-anchors on lt what the tail does not hold (D7, C15)', () 
 
 describe('the relay withholds what an lt leaves a gap in (D7, C15)', () => {
   it("should keep a relayed call's input deltas an in-order prefix after an lt that does not list the call", async () => {
-    const relaying = relayTab(memoryFileSystem(), 'tab-b');
+    const relaying = relayTab(memoryFileSystem(), agentWorkerIdSchema.parse('tab-b'));
     const holder = playHolder(testChatId('relay-input-gap'), { sender: 'tab-a', epoch: 1 });
     const subscription = subscribe(relaying.launcher, testChatId('relay-input-gap'));
     holder.live(inputStart());
@@ -478,8 +480,14 @@ describe('the relay withholds what an lt leaves a gap in (D7, C15)', () => {
       }) as SourceLiveEvent;
     /* The subscriber joined while this worker wrote: its own tail sent the block's start and its delta at 0. */
     const gate = relay.attach({ replay: () => undefined }, [own(start('msg-1')), own(atZero('msg-1', 'Mine'))]);
-    relay.heard({ kind: 'other', sender: 'tab-a', epoch: 2, foreign: false });
-    relay.answered({ corr: asks[0]!, sender: 'tab-a', epoch: 2, events: [], withheldInputs: new Set() });
+    relay.heard({ kind: 'other', sender: agentWorkerIdSchema.parse('tab-a'), epoch: 2, foreign: false });
+    relay.answered({
+      corr: asks[0]!,
+      sender: agentWorkerIdSchema.parse('tab-a'),
+      epoch: 2,
+      events: [],
+      withheldInputs: new Set(),
+    });
 
     expect(gate.admit(own(delta('msg-1', ' past a gap')))).toBe(false);
     expect(gate.admit(own(end('msg-1', 'Mine, all of it')))).toBe(true);
@@ -506,9 +514,15 @@ describe('what the relay keeps and claims', () => {
     relay.heard({ kind: 'self' });
     const gate = relay.attach({ replay: () => undefined }, [own(start('msg-1'))]);
     gate.admit(own(inputStart()));
-    relay.heard({ kind: 'other', sender: 'tab-a', epoch: 2, foreign: false });
+    relay.heard({ kind: 'other', sender: agentWorkerIdSchema.parse('tab-a'), epoch: 2, foreign: false });
     /* The tail holds neither: the block is muted and the call's input withheld. */
-    relay.answered({ corr: asks[0]!, sender: 'tab-a', epoch: 2, events: [], withheldInputs: new Set() });
+    relay.answered({
+      corr: asks[0]!,
+      sender: agentWorkerIdSchema.parse('tab-a'),
+      epoch: 2,
+      events: [],
+      withheldInputs: new Set(),
+    });
     const kept = relay.retained;
 
     expect(gate.admit(own(end('msg-1', 'All of it')))).toBe(true);
@@ -543,12 +557,24 @@ describe('what the relay keeps and claims', () => {
       },
     };
     const gate = relay.attach(sink, [own(start('msg-1')), own(inputStart())]);
-    relay.heard({ kind: 'other', sender: 'tab-a', epoch: 2, foreign: false });
+    relay.heard({ kind: 'other', sender: agentWorkerIdSchema.parse('tab-a'), epoch: 2, foreign: false });
     /* Discarded while the subscriber waits: both end. */
     const discarded = [gate.admit(own(end('msg-1', 'All of it'))), gate.admit(own(inputEnd({ a: 1 })))];
-    relay.answered({ corr: asks[0]!, sender: 'tab-a', epoch: 2, events: [], withheldInputs: new Set() });
-    relay.heard({ kind: 'other', sender: 'tab-c', epoch: 3, foreign: false });
-    relay.answered({ corr: asks[1]!, sender: 'tab-c', epoch: 3, events: [], withheldInputs: new Set() });
+    relay.answered({
+      corr: asks[0]!,
+      sender: agentWorkerIdSchema.parse('tab-a'),
+      epoch: 2,
+      events: [],
+      withheldInputs: new Set(),
+    });
+    relay.heard({ kind: 'other', sender: agentWorkerIdSchema.parse('tab-c'), epoch: 3, foreign: false });
+    relay.answered({
+      corr: asks[1]!,
+      sender: agentWorkerIdSchema.parse('tab-c'),
+      epoch: 3,
+      events: [],
+      withheldInputs: new Set(),
+    });
 
     expect(discarded).toEqual([false, false]);
     expect(withheld).toEqual([[], []]);
@@ -556,7 +582,7 @@ describe('what the relay keeps and claims', () => {
   });
 
   it("should drop a subscriber that the holder's tail puts past the queue limit", async () => {
-    const relaying = relayTab(memoryFileSystem(), 'tab-b');
+    const relaying = relayTab(memoryFileSystem(), agentWorkerIdSchema.parse('tab-b'));
     const holder = playHolder(testChatId('relay-tail-overflow'), { sender: 'tab-a', epoch: 1 });
     const subscription = subscribe(relaying.launcher, testChatId('relay-tail-overflow'));
     holder.heartbeat();
@@ -572,7 +598,7 @@ describe('what the relay keeps and claims', () => {
 
   it('should yield no live event and ask nothing of a holder of another build; its rows are read when durable', async () => {
     const fileSystem = memoryFileSystem();
-    const relaying = relayTab(fileSystem, 'tab-b');
+    const relaying = relayTab(fileSystem, agentWorkerIdSchema.parse('tab-b'));
     const foreign = playHolder(testChatId('relay-foreign'), { sender: 'tab-a', epoch: 1, build: 'build-2' });
     const subscription = subscribe(relaying.launcher, testChatId('relay-foreign'));
 
@@ -593,7 +619,12 @@ describe('what the relay keeps and claims', () => {
   });
 
   it('should read no further than the address of an lt sent to another worker', () => {
-    const self = { chatId: testChatId('relay-addressed'), sender: 'tab-b', wire: agentWireVersion, build: 'build-1' };
+    const self = {
+      chatId: testChatId('relay-addressed'),
+      sender: agentWorkerIdSchema.parse('tab-b'),
+      wire: agentWireVersion,
+      build: 'build-1',
+    };
     const read: PropertyKey[] = [];
     const events = new Proxy([], {
       get: (target, key, receiver) => {
@@ -619,9 +650,9 @@ describe('what the relay keeps and claims', () => {
 
   it('should keep no tail on the relaying worker and claim nothing by listening', async () => {
     const fileSystem = memoryFileSystem();
-    const holder = relayTab(fileSystem, 'tab-a');
-    const relaying = relayTab(fileSystem, 'tab-b');
-    const { turn } = await startTurn(holder, testChatId('relay-keeps-nothing'), 'run-1');
+    const holder = relayTab(fileSystem, agentWorkerIdSchema.parse('tab-a'));
+    const relaying = relayTab(fileSystem, agentWorkerIdSchema.parse('tab-b'));
+    const { turn } = await startTurn(holder, testChatId('relay-keeps-nothing'), storedRunIdSchema.parse('run-1'));
     await turn.publishLive!(start('msg-1'));
     await turn.publishLive!(delta('msg-1', 'Relayed'));
     await hearHolder(relaying.launcher, testChatId('relay-keeps-nothing'));
@@ -635,7 +666,7 @@ describe('what the relay keeps and claims', () => {
     const after = subscribe(relaying.launcher, testChatId('relay-keeps-nothing'));
 
     expect(
-      locks.filter((name) => name === chatLeadershipNames(projectId, testChatId('relay-keeps-nothing')).lock),
+      locks.filter((name) => name === chatLeadershipNames(scopeId, testChatId('relay-keeps-nothing')).lock),
     ).toHaveLength(1);
     expect(relaying.launcher.stoppability(testChatId('relay-keeps-nothing'))).toBe('background-window');
     expect(await hasWaiting(after)).toBe(false);

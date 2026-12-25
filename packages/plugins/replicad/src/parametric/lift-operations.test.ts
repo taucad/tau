@@ -190,6 +190,32 @@ describe('liftStream', () => {
     expect(labelsOf(clause(3).args.slice(1))).toEqual([0]);
   });
 
+  it('should hand a callback over with what it was asked, or not at all', () => {
+    const { solid, records } = box('body', 5);
+    const result = item('result');
+    const ask = (asked?: TracedOperation['asked']) =>
+      streamOf(
+        [
+          ...records,
+          record('Shape.fillet', {
+            receiver: solid,
+            args: [1, () => undefined],
+            clauses: [{ op: 'Finder.when', args: [() => undefined] }],
+            filters: 1,
+            asked,
+            result,
+          }),
+        ],
+        [result],
+      );
+    const asked = [{ point: [1, 0, 0], kept: true, tests: [nodeA!] }];
+    expect(ask(asked).operations.at(-1)).toEqual({ op: 'EdgeFinder.when', args: asked });
+    // Only the lift can hold that test.
+    expect([...ask(asked).held]).toEqual(['/a']);
+    expect(ask().operations.at(-1)!.args[0]).toBe('no rule for this selection');
+    expect([...ask().held]).toEqual([]);
+  });
+
   it('has no rule for a shape changed after it was made', () => {
     const { solid, records } = box('body', a);
     const operations = [...records, record('set:Shape.wrapped', { receiver: solid, args: [b] })];

@@ -30,6 +30,9 @@ import { slowWriteMilliseconds } from '#workbench-records/record-health.js';
 import { readRecordIssues, subscribeRecordIssues } from '#workbench-records/record-issues.js';
 import { createEntriesRecordSession, createEntryApplier } from '#workbench-records/entries-record-session.js';
 import type { EntriesRecordProject, EntriesRecordSession } from '#workbench-records/entries-record-session.js';
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
+
+const copyP = routeKeyFixture('p');
 
 type Entry = WorkbenchEntries['entries'][string];
 type CadRef = ActorRefFrom<typeof cadMachine>;
@@ -90,9 +93,9 @@ const hostFiles = (() => {
     failOnce: () => {
       fail = true;
     },
-    exists: async (path: string) => (!liveRootOnly || path.startsWith('/projects/p/')) && bytes !== undefined,
+    exists: async (path: string) => (!liveRootOnly || path.startsWith(`/projects/${copyP}/`)) && bytes !== undefined,
     readFile: async (path: string) => {
-      if (liveRootOnly && !path.startsWith('/projects/p/')) {
+      if (liveRootOnly && !path.startsWith(`/projects/${copyP}/`)) {
         throw new Error('candidate entries read');
       }
       if (fail) {
@@ -220,7 +223,7 @@ const startSession = (
   records: Array<WorkbenchEntries | undefined>;
   stop: () => void;
 }> => {
-  const session = createEntriesRecordSession({ projectId: 'p', host: { files: hostFiles, watch: watchRecordFile } });
+  const session = createEntriesRecordSession({ projectId: copyP, host: { files: hostFiles, watch: watchRecordFile } });
   const records: Array<WorkbenchEntries | undefined> = [];
   let last = session.getSnapshot().entriesRecord;
   session.subscribe(() => {
@@ -300,7 +303,7 @@ describe('the entries record session', () => {
         status: 'current',
         record: { entries: { 'b.ts': { renderTimeout: 30_000 } } },
       });
-      expect(readRecordIssues('p')).toEqual([]);
+      expect(readRecordIssues(copyP)).toEqual([]);
     } finally {
       authority.resolve();
       await rename;
@@ -315,28 +318,28 @@ describe('the entries record session', () => {
     });
     watchClosures[0]!.resolve();
     await vi.waitFor(() => {
-      expect(readRecordIssues('p')[0]?.state).toBe('unavailable');
+      expect(readRecordIssues(copyP)[0]?.state).toBe('unavailable');
     });
     const ready = Promise.withResolvers<void>();
     nextWatchReady = ready.promise;
     hostFiles.set(recordBytes({ 'a.ts': { renderTimeout: 45_000 } }));
     records.length = 0;
-    await readRecordIssues('p')[0]!.retryRead();
+    await readRecordIssues(copyP)[0]!.retryRead();
     expect(watchClosures).toHaveLength(2);
     expect(records).toEqual([]);
     // Re-registering is not a problem: the issue clears instead of flashing a reading state.
     await vi.waitFor(() => {
-      expect(readRecordIssues('p')).toEqual([]);
+      expect(readRecordIssues(copyP)).toEqual([]);
     });
     ready.resolve();
     await vi.waitFor(() => {
       expect(records.at(-1)).toMatchObject({ entries: { 'a.ts': { renderTimeout: 45_000 } } });
     });
-    expect(readRecordIssues('p')).toEqual([]);
+    expect(readRecordIssues(copyP)).toEqual([]);
     hostFiles.set(recordBytes({ 'a.ts': { renderTimeout: 60_000 } }));
     // A routine re-read of a fine record never publishes an issue (the header trigger would flash).
     const published = vi.fn();
-    const stop = subscribeRecordIssues('p', published);
+    const stop = subscribeRecordIssues(copyP, published);
     liveWatchEntries?.();
     await vi.waitFor(() => {
       expect(records.at(-1)).toMatchObject({ entries: { 'a.ts': { renderTimeout: 60_000 } } });
@@ -354,12 +357,12 @@ describe('the entries record session', () => {
     });
     watchClosures[0]!.resolve();
     await vi.waitFor(() => {
-      expect(readRecordIssues('p')[0]?.state).toBe('unavailable');
+      expect(readRecordIssues(copyP)[0]?.state).toBe('unavailable');
     });
     // The new watch registers slowly: the closed watch's failure is not the new one's.
     nextWatchReady = Promise.withResolvers<void>().promise;
     session.replaceHost({ files: hostFiles, watch: (path, listener) => watchRecordFile(path, listener) });
-    expect(readRecordIssues('p')).toEqual([]);
+    expect(readRecordIssues(copyP)).toEqual([]);
   });
 
   it("reads and writes the project's own record whatever the code checkout", async () => {
@@ -380,7 +383,7 @@ describe('the entries record session', () => {
     await vi.waitFor(
       () => {
         expect(hostFiles.writeFileChecked).toHaveBeenCalledWith(
-          expect.objectContaining({ path: '/projects/p/.tau/workbench/entries.json' }),
+          expect.objectContaining({ path: `/projects/${copyP}/.tau/workbench/entries.json` }),
         );
       },
       { timeout: 1600 },
@@ -436,7 +439,7 @@ describe('the entries record session', () => {
       expect(acknowledged().has('a.ts')).toBe(false);
     });
     // A bounded retry is not a problem yet: nothing reaches the trigger.
-    expect(readRecordIssues('p')).toEqual([]);
+    expect(readRecordIssues(copyP)).toEqual([]);
     project.change({
       geometryUnits: asActor<ReadonlyMap<string, CadRef>>(
         new Map([
@@ -451,7 +454,7 @@ describe('the entries record session', () => {
     await vi.waitFor(() => {
       expect(acknowledged().has('a.ts')).toBe(true);
     });
-    expect(readRecordIssues('p')).toEqual([]);
+    expect(readRecordIssues(copyP)).toEqual([]);
   });
 
   it('keeps a newer live visibility when an own write of two entries lands with an older one', async () => {
@@ -564,7 +567,7 @@ describe('the entries record session', () => {
     hostFiles.set(new TextEncoder().encode('{ not json'));
     const first = startSession();
     await vi.waitFor(() => {
-      expect(readRecordIssues('p')[0]?.state).toBe('invalid');
+      expect(readRecordIssues(copyP)[0]?.state).toBe('invalid');
     });
     const second = startSession();
     await vi.waitFor(() => {
@@ -572,12 +575,12 @@ describe('the entries record session', () => {
     });
     expect(first.producers.producers.size).toBe(0);
     await vi.waitFor(() => {
-      expect(readRecordIssues('p')[0]?.state).toBe('invalid');
+      expect(readRecordIssues(copyP)[0]?.state).toBe('invalid');
     });
     first.stop();
-    expect(readRecordIssues('p')[0]?.state).toBe('invalid');
+    expect(readRecordIssues(copyP)[0]?.state).toBe('invalid');
     second.stop();
-    expect(readRecordIssues('p')).toEqual([]);
+    expect(readRecordIssues(copyP)).toEqual([]);
   });
 
   describe('one producer (A0.3 row 5, S25)', () => {
@@ -637,7 +640,7 @@ describe('the entries record session', () => {
       expect(entriesStores.filter((store) => !store.disposed)).toHaveLength(1);
       stop();
       expect(entriesStores.filter((store) => !store.disposed)).toHaveLength(0);
-      expect(readRecordIssues('p')).toEqual([]);
+      expect(readRecordIssues(copyP)).toEqual([]);
     });
   });
 });

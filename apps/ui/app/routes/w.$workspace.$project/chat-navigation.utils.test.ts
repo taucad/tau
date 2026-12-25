@@ -2,11 +2,13 @@ import { testChatId } from '#services/agent-ids.fixture.js';
 import { describe, expect, it } from 'vitest';
 import type { Chat } from '@taucad/chat';
 import { pickNextFocusedChatId } from '#routes/w.$workspace.$project/chat-navigation.utils.js';
+import { storedProjectIdSchema } from '@taucad/project-core/stored-project-id';
+import { chatNameSchema } from '@taucad/project-core/stored-chat-id';
 
 function makeChat(id: string, recencyAt: number, updatedAt = recencyAt): Chat {
   return {
-    id,
-    resourceId: 'project_test',
+    id: chatNameSchema.parse(id),
+    resourceId: storedProjectIdSchema.parse('project_test'),
     name: id,
     messages: [],
     createdAt: updatedAt,
@@ -84,7 +86,7 @@ describe('pickNextFocusedChatId', () => {
 
   /* Branded ids ID2 (OQ-B5): a chat stored under an id the chat id kind refuses is listed but never focused. */
   it('passes over a more recent chat stored under a refused id', () => {
-    const chats = [makeChat('chat_focused', 5000), makeChat('chat/legacy', 4000), makeChat('chat_older', 1000)];
+    const chats = [makeChat('chat_focused', 5000), makeChat('chat+legacy', 4000), makeChat('chat_older', 1000)];
 
     const next = pickNextFocusedChatId(chats, testChatId('chat_focused'), testChatId('chat_focused'));
 

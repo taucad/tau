@@ -32,21 +32,6 @@ import type { SourceReader } from '#id-kind-index.js';
 export const prefixTablePath = 'libs/ids/src/id-prefix.ts';
 
 /**
- * Files that declare a kind among other code, from before kinds had modules of their own. The list only shrinks: move
- * the kind to a kind module and delete its line. Never add one.
- */
-export const kindModuleStrays: readonly string[] = [
-  'apps/ui/app/workers/agent-host.contract.ts',
-  'libs/chat/src/schemas/chat-turn-request.schema.ts',
-  'packages/electrical/src/types.ts',
-  'packages/filesystem/src/backend/node/entry-identity.ts',
-  'packages/revisions/src/chat-name.ts',
-  'packages/revisions/src/native-git-adapter.ts',
-  'packages/revisions/src/revision-authority.ts',
-  'packages/viewer/src/graphics/metadata/issue-marker.ts',
-];
-
-/**
  * Files that mint with a prefix only known when they run. Better Auth asks one function for the id of any of its
  * tables' rows, by the table's name.
  */
@@ -339,28 +324,18 @@ const mintProblems = (table: ReadonlyMap<string, string>, files: readonly FileKi
 };
 
 /**
- * Every kind declared outside a kind module, and every listed stray that no longer is one.
+ * Every kind declared outside a kind module.
  *
  * @param files - The kinds each scanned file declares.
- * @param strays - The files allowed to, from before the rule.
  * @returns One line per problem.
  */
-export const kindModuleProblems = (files: readonly FileKinds[], strays: readonly string[]): string[] => {
-  const declaring = new Set(
-    files.flatMap(({ brands }) => brands.map(({ file }) => file)).filter((file) => !isKindModuleName(file)),
-  );
-  return [
-    ...[...declaring]
-      .filter((file) => !strays.includes(file))
-      .map(
-        (file) =>
-          `${file} declares an id kind; move it to a kind module of its own (\`<name>-id.ts\`, \`<name>-ids.ts\`) that holds only kinds, their schemas and mints`,
-      ),
-    ...strays
-      .filter((file) => !declaring.has(file))
-      .map((file) => `${file} declares no kind any more; delete it from \`kindModuleStrays\``),
-  ];
-};
+export const kindModuleProblems = (files: readonly FileKinds[]): string[] =>
+  [...new Set(files.flatMap(({ brands }) => brands.map(({ file }) => file)))]
+    .filter((file) => !isKindModuleName(file))
+    .map(
+      (file) =>
+        `${file} declares an id kind; move it to a kind module of its own (\`<name>-id.ts\`, \`<name>-ids.ts\`) that holds only kinds, their schemas and mints`,
+    );
 
 /**
  * Every way the workspace's kinds fail to be unique.
@@ -437,12 +412,10 @@ const workspaceFiles = (workspaceRoot: string): string[] =>
  * Check the workspace at `workspaceRoot`.
  *
  * @param workspaceRoot - The absolute workspace root.
- * @param strays - Files that may declare a kind outside a kind module.
  * @returns The problems, how many brands and prefixed kinds were read, and the index as it should be.
  */
 export const checkIdKinds = (
   workspaceRoot: string,
-  strays: readonly string[] = kindModuleStrays,
 ): {
   readonly problems: string[];
   readonly brands: number;
@@ -469,7 +442,7 @@ export const checkIdKinds = (
     return /Id<|idSchema\(|generatePrefixedId\(/u.test(text) ? [kindsOf(path, text)] : [];
   });
   return {
-    problems: [...findProblems(table, files), ...kindModuleProblems(files, strays)],
+    problems: [...findProblems(table, files), ...kindModuleProblems(files)],
     brands: files.reduce((count, { brands }) => count + brands.length, 0),
     prefixedKinds: files.reduce((count, { prefixedKinds }) => count + prefixedKinds.length, 0),
     index: renderIndex(indexKinds(paths, read)),

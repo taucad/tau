@@ -19,6 +19,14 @@ import { useChatSessionStore } from '#hooks/chat-session-store-provider.js';
 import { useModels } from '#hooks/use-models.js';
 import { useProject } from '#hooks/use-project.js';
 import type { ChatSession, ChatSessionStore } from '#services/chat-session-store.js';
+import { storedProjectIdSchema } from '@taucad/project-core/stored-project-id';
+import { creditOperationIdSchema } from '@taucad/project-core/credit-operation-id';
+import { chatNameSchema } from '@taucad/project-core/stored-chat-id';
+import { exampleId } from '@taucad/ids/testing';
+import type { StoredRunId } from '@taucad/agent-host/wire';
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
+
+const project1 = routeKeyFixture('project-1');
 
 vi.mock('@xstate/react', () => ({
   useSelector: <Snapshot, Selection>(
@@ -65,7 +73,7 @@ vi.mock('#machines/chat-projection.logic.js', async (importOriginal) => {
             Array.from({ length: facts.approvals ?? 0 }, (_, index) => [`interrupt_${String(index)}`, {}]),
           );
     },
-    selectRunFailure: (projection: ProjectionLogic.ChatProjection, runId: string) => {
+    selectRunFailure: (projection: ProjectionLogic.ChatProjection, runId: StoredRunId) => {
       const facts = standIn(projection);
       return facts === undefined ? actual.selectRunFailure(projection, runId) : facts.failure;
     },
@@ -114,7 +122,7 @@ const usageMessage = (id: string, createdAt: number, operationId: string): MyUIM
       data: {
         type: 'usage',
         id: `usage-${id}`,
-        operationId,
+        operationId: creditOperationIdSchema.parse(operationId),
         model: 'gpt-default',
         inputTokens: 1,
         outputTokens: 1,
@@ -128,8 +136,8 @@ const usageMessage = (id: string, createdAt: number, operationId: string): MyUIM
 });
 
 const chat = (id: string, updatedAt: number, messages: MyUIMessage[] = []): Chat => ({
-  id,
-  resourceId: 'project-1',
+  id: chatNameSchema.parse(id),
+  resourceId: storedProjectIdSchema.parse(project1),
   name: `Agent ${id}`,
   messages,
   createdAt: updatedAt - 100,
@@ -138,7 +146,7 @@ const chat = (id: string, updatedAt: number, messages: MyUIMessage[] = []): Chat
 
 /** The chat's own machine: its root, whose `revision` region still carries the branch facets. */
 const driven = (chatId: ChatId): ChatSessionActorRef => {
-  const actor = createActor(chatSessionMachine, { input: { chatId, projectId: 'project-1' } });
+  const actor = createActor(chatSessionMachine, { input: { chatId, projectId: project1 } });
   actor.start();
   return actor;
 };
@@ -165,7 +173,7 @@ const buildSession = ({
 
 const project = {
   editorRef: { getSnapshot: () => ({ context: { focusedChatId: 'chat-focused' } }) },
-  routeKey: 'project-1',
+  routeKey: project1,
 };
 
 beforeEach(() => {
@@ -282,7 +290,7 @@ describe('buildAgentProjection', () => {
         chat: record,
         chatId: testChatId(record.id),
         history: {
-          operationIds: ['operation-old'],
+          operationIds: [exampleId(creditOperationIdSchema, 'operation-old')],
           lastActivityAt: 250,
           inputTokens: 4,
           outputTokens: 5,
@@ -314,7 +322,7 @@ describe('buildAgentProjection', () => {
   it('should include live funded work while a prior history summary is catching up, then trust settled history', () => {
     const source = chat('chat-running', 200, [usageMessage('live-usage', 400, 'operation-new')]);
     const history = {
-      operationIds: ['operation-old'],
+      operationIds: [exampleId(creditOperationIdSchema, 'operation-old')],
       lastActivityAt: 250,
       inputTokens: 1,
       outputTokens: 1,
@@ -409,16 +417,18 @@ describe('useAgentProjections', () => {
   it('subscribes to background sessions and projects concurrent runs without acquiring them', () => {
     const chats = [chat('chat-focused', 100, [message('turn-focused', 120)]), chat('chat-background', 90)];
     const listeners = new Set<() => void>();
-    const sessions = new Map(chats.map((chatEntity) => [chatEntity.id, buildSession({ chatEntity })] as const));
+    const sessions = new Map<string, ReturnType<typeof buildSession>>(
+      chats.map((chatEntity) => [chatEntity.id, buildSession({ chatEntity })] as const),
+    );
     for (const chatId of sessions.keys()) {
       logs.set(chatId, { lifecycle: 'running' });
     }
     const store = {
       /* Only the route's own working copy answers (project identity W8): a chat id alone names no copy here. */
       get: (chat: string | Readonly<{ routeKey: string; chatId: string }>) =>
-        typeof chat === 'string' || chat.routeKey !== 'project-1' ? undefined : sessions.get(chat.chatId),
+        typeof chat === 'string' || chat.routeKey !== project1 ? undefined : sessions.get(chat.chatId),
       getChatPageFacts: (chat: string | Readonly<{ routeKey: string; chatId: string }>) =>
-        typeof chat !== 'string' && chat.routeKey === 'project-1' && sessions.has(chat.chatId)
+        typeof chat !== 'string' && chat.routeKey === project1 && sessions.has(chat.chatId)
           ? { projection: projectionOf(chat.chatId), stopped: false, queued: false, awaiting: false, error: undefined }
           : undefined,
       subscribeChat: (_chatId: string, listener: () => void) => {
@@ -468,7 +478,7 @@ describe('useAgentProjections', () => {
    * but no agent can run it, so the pane leaves it out and asks no store nor usage read about it. */
   it('should leave out a chat stored under a refused id, asking the store and the usage read nothing of it', () => {
     const kept = chat('chat-kept', 100);
-    const legacy = chat('chat/legacy', 200);
+    const legacy = chat('chat+legacy', 200);
     const asked: string[] = [];
     const store = {
       get: (key: Readonly<{ chatId: string }>) => {
@@ -507,7 +517,7 @@ describe('useAgentProjections', () => {
     const { result } = renderHook(() => useAgentProjections());
 
     expect(result.current.agents.map((agent) => agent.chatId)).toEqual(['chat-kept']);
-    expect(asked).not.toContain('chat/legacy');
+    expect(asked).not.toContain('chat+legacy');
     expect(vi.mocked(useProjectChatUsage).mock.lastCall?.[1]).toEqual(['chat-kept']);
   });
 

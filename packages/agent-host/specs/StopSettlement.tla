@@ -50,6 +50,8 @@
 \* Branded ids ID2 (2026-12-14): `settledInvocation` and `prepareInvocation` type the attempt as a `ModelAttemptId`,
 \* and `prepareInvocation` parses the one it mints (`${runId}:${attempt}:${position}`, as before). Types and one parse
 \* only; no action or correspondence changes.
+\* Branded ids GI3 (2026-12-22): `prepareInvocation` types the model it is asked for as a `ModelRouteId`, the model list's
+\* own id. A type only; no action or correspondence changes.
 EXTENDS Integers
 
 CONSTANTS Notice, Budget, Due, ImmediateCut, StartWaits, ResumeWaits, SettlesBy

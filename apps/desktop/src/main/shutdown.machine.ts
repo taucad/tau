@@ -1,6 +1,8 @@
 import { createActor, createCallbackLogic, setup, types } from 'xstate';
 import type { Actor, ActorOptions, AnyActorLogic, EventObject } from 'xstate';
-import type { StreamingMachine } from '@taucad/types/desktop';
+import type { StreamingMachine } from '@taucad/desktop-services-host/streaming-machines';
+import { quitAttemptIdSchema } from '@taucad/types/desktop-ids';
+import type { QuitAttemptId } from '@taucad/types/desktop-ids';
 
 /** One process-lifetime identity; monotonically numbered attempts are never reused. */
 export type ShutdownMachineInput = { readonly identity: string };
@@ -9,7 +11,7 @@ export type ShutdownMachineContext = {
   readonly identity: string;
   readonly sequence: number;
   readonly purpose: 'quit' | 'restart';
-  readonly attemptId: string;
+  readonly attemptId: QuitAttemptId;
   readonly machines: readonly StreamingMachine[] | undefined;
   /** Human Terminal sessions the utility serves (T15); `undefined` when it could not say. */
   readonly terminals: number | undefined;
@@ -34,7 +36,7 @@ export type ShutdownMachineEvent =
   | { readonly type: 'quit'; readonly purpose?: 'quit' | 'restart' }
   | {
       readonly type: 'done';
-      readonly attemptId: string;
+      readonly attemptId: QuitAttemptId;
       readonly result: ShutdownResult;
       readonly machines?: readonly StreamingMachine[];
       readonly terminals?: number;
@@ -107,7 +109,8 @@ export const shutdownMachine = setup({
     identity: input.identity,
     sequence: 0,
     purpose: 'quit',
-    attemptId: '',
+    /* No attempt yet: the first one is numbered 1. */
+    attemptId: quitAttemptIdSchema.parse(`${input.identity}:0`),
     machines: undefined,
     terminals: undefined,
     forceMachines: false,
@@ -124,7 +127,7 @@ export const shutdownMachine = setup({
           context: {
             sequence: context.sequence + 1,
             purpose: event.purpose ?? 'quit',
-            attemptId: `${context.identity}:${String(context.sequence + 1)}`,
+            attemptId: quitAttemptIdSchema.parse(`${context.identity}:${String(context.sequence + 1)}`),
             machines: undefined,
             terminals: undefined,
             forceMachines: false,

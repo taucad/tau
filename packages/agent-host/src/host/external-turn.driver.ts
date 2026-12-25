@@ -9,6 +9,7 @@ import type { DriverHandle, DriverReport } from '#host/chat-run-effects.js';
 import { externalRefusalOf, externalStopDetail, externalStopStates } from '#host/run-history.js';
 import type { ExternalAgentLogEvent, ExternalAgentPort, ExternalAgentTurn } from '#host/external-agent.js';
 import type { InterruptResolution } from '#waist/ports.js';
+import type { InterruptId } from '#wire/ids.js';
 
 /** What starting one external attempt takes. */
 export type ExternalTurnInput = Readonly<{
@@ -16,7 +17,7 @@ export type ExternalTurnInput = Readonly<{
   /** The turn as the port receives it, less the capabilities the driver supplies. */
   turn: Omit<ExternalAgentTurn, 'signal' | 'approve'>;
   /** Mints the id of one request the agent asks a person to decide. */
-  createInterruptId: () => string;
+  createInterruptId: () => InterruptId;
   /** Appends the driver's own rows: a login affordance before a refused turn ends. */
   append: (events: readonly ExternalAgentLogEvent[]) => Promise<void>;
   report: (report: DriverReport) => void;
@@ -30,7 +31,7 @@ export type ExternalTurnInput = Readonly<{
  */
 export const startExternalTurn = (input: ExternalTurnInput): DriverHandle => {
   const controller = new AbortController();
-  const waiting = new Map<string, (resolution: InterruptResolution) => void>();
+  const waiting = new Map<InterruptId, (resolution: InterruptResolution) => void>();
   const approve: ExternalAgentTurn['approve'] = async (request) =>
     new Promise<InterruptResolution>((resolve) => {
       const interruptId = input.createInterruptId();

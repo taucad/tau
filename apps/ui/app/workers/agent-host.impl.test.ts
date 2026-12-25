@@ -15,6 +15,7 @@ import {
   swappable,
 } from '#workers/agent-host.impl.js';
 import { buildCaptureExportOptions, buildCardPictureExportOptions } from '@taucad/agent-tools/capture';
+import { storedProjectIdSchema } from '@taucad/project-core/stored-project-id';
 
 /* W6.r2 M1 (D15): a parameter actor's close is bounded; one past the bound or left uncertain is stopped, and a
  * retried close passes a stopped actor instead of waiting the bound again. */
@@ -75,11 +76,15 @@ describe('agentProjectOf', () => {
   it('should name the project a working copy holds, never its route key', () => {
     const copy = mintWorkingCopyFixture({ remember: false });
     expect(agentProjectOf({ projectStorage: { projectId: copy.projectId } })).toBe(copy.projectId);
-    expect(agentProjectOf({ projectStorage: { projectId: copy.routeKey } })).toBeUndefined();
+    expect(
+      agentProjectOf({ projectStorage: { projectId: storedProjectIdSchema.parse(copy.routeKey) } }),
+    ).toBeUndefined();
   });
 
   it('should name no project for storage that names none', () => {
-    expect(agentProjectOf({ projectStorage: { projectId: 'local-only' } })).toBeUndefined();
+    expect(
+      agentProjectOf({ projectStorage: { projectId: storedProjectIdSchema.parse('local-only') } }),
+    ).toBeUndefined();
   });
 });
 

@@ -21,7 +21,6 @@ import type {
 import { Topic } from '@taucad/events';
 import { readBuildRelease } from '#lib/build-identity.js';
 import { reportForwardedClaimRefusal } from '#lib/chat-read-reporting.js';
-import type { ProjectFileSystemConfig } from '@taucad/files-ui/filesystem/handle-store';
 import type { UiRuntimeConfigInput } from '#runtime/ui-runtime.config.js';
 import type {
   AgentHostAdmissionConfig,
@@ -30,6 +29,7 @@ import type {
   AgentHostExternalContext,
   AgentHostModel,
   AgentHostWorkerProtocol,
+  AgentHostProjectStorage,
 } from '#workers/agent-host.contract.js';
 import {
   agentHostWorkerProtocolSchemas,
@@ -166,7 +166,7 @@ export type AgentHostClientOptions = {
    * refused `REVISIONS_UNAVAILABLE`: no turn runs unplaced (D13).
    */
   readonly openPlacementPort: () => MessagePort | undefined;
-  readonly projectStorage: ProjectFileSystemConfig;
+  readonly projectStorage: AgentHostProjectStorage;
   readonly durability: StorageDurabilityClass;
   readonly authority: { readonly projectId: WorkingCopyId; readonly workspaceId: CheckoutId };
   readonly gatewayBaseUrl: string;

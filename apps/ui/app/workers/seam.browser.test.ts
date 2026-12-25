@@ -36,6 +36,7 @@ import { exampleId } from '@taucad/ids/testing';
 import { generateWorkingCopyId } from '@taucad/project-core/project-id';
 import { checkoutIdSchema } from '@taucad/project-core/checkout-id';
 import type { WorkingCopyId } from '@taucad/project-core/project-id';
+import { storedProjectIdSchema } from '@taucad/project-core/stored-project-id';
 
 const liveCheckout = checkoutIdSchema.parse('live');
 
@@ -276,7 +277,7 @@ const harness = async (): Promise<Harness> => {
     openFileSystemBridge: () => createFileSystemBridgePort(fileSystemProvider),
     openProjectRootBridge: () => createFileSystemBridgePort(project),
     openPlacementPort: () => livePlacementPort(project, providerBasePath, createFileSystemBridgePort),
-    projectStorage: { projectId: providerBasePath, backend: 'opfs', providerBasePath },
+    projectStorage: { projectId: storedProjectIdSchema.parse(providerBasePath), backend: 'opfs', providerBasePath },
     durability: 'exclusive-append',
     authority: { projectId: providerBasePath, workspaceId: liveCheckout },
     gatewayBaseUrl: location.origin,

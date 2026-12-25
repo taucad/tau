@@ -37,6 +37,7 @@ import { agentPageIdSchema, projectHostIdSchema, agentHostSessionIdSchema } from
 import { checkoutIdSchema } from '@taucad/project-core/checkout-id';
 import type { CheckoutId } from '@taucad/project-core/checkout-id';
 import { storedProjectIdSchema } from '@taucad/project-core/stored-project-id';
+import type { StoredProjectId } from '@taucad/project-core/stored-project-id';
 
 /** The worker's hello and leadership `build` (I32), compared for equality between workers (`#lib/build-identity`). */
 export const agentHostWorkerBuild = readBuildIdentity();
@@ -101,6 +102,18 @@ export type AgentHostAdmissionConfig = Omit<
   readonly contextPayload?: ClientContext | undefined;
 };
 
+type NamedAsStored<Config> = Config extends unknown
+  ? Omit<Config, 'projectId'> & { readonly projectId: StoredProjectId }
+  : never;
+
+/**
+ * Where a project's files are, as its device row says. The row's project is read as stored text: a row an earlier build
+ * wrote may hold text that is no `ProjectId`, and its host still opens.
+ *
+ * @public
+ */
+export type AgentHostProjectStorage = NamedAsStored<ProjectFileSystemConfig>;
+
 /**
  * One project host's ports and defaults, which the page provides to the resident worker (RH-S8). `hostId` names this
  * incarnation: a later `provide` for the project replaces it, and the page disposes only the replaced host's bridges
@@ -119,7 +132,7 @@ export type AgentHostProjectProvide = {
   readonly revisionsPort?: MessagePort | undefined;
   /** The project's placement session in the file-manager worker (W8 TS-S5); required, so no turn runs unplaced (D13). */
   readonly placementPort: MessagePort;
-  readonly projectStorage: ProjectFileSystemConfig;
+  readonly projectStorage: AgentHostProjectStorage;
   readonly authority: { readonly projectId: WorkingCopyId; readonly workspaceId: CheckoutId };
   readonly gatewayBaseUrl: string;
   readonly systemPrompt: string;

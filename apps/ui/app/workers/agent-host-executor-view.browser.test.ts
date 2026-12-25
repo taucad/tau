@@ -14,6 +14,7 @@ import { projectHostIdSchema, generateAgentPageId } from '#workers/agent-host-id
 import { exampleId } from '@taucad/ids/testing';
 import { generateWorkingCopyId } from '@taucad/project-core/project-id';
 import { checkoutIdSchema } from '@taucad/project-core/checkout-id';
+import { storedProjectIdSchema } from '@taucad/project-core/stored-project-id';
 
 const liveCheckout = checkoutIdSchema.parse('live');
 
@@ -90,7 +91,12 @@ const openHost = async (workspace: MemoryProvider): Promise<BrowserProjectHost> 
       fileSystemPort: createFileSystemBridgePort(workspace).port,
       projectRootPort: createFileSystemBridgePort(workspace).port,
       placementPort: livePlacementPort(workspace, projectId, createFileSystemBridgePort),
-      projectStorage: { projectId, backend: 'memory', storageRootKey: `memory:${projectId}`, providerBasePath: '' },
+      projectStorage: {
+        projectId: storedProjectIdSchema.parse(projectId),
+        backend: 'memory',
+        storageRootKey: `memory:${projectId}`,
+        providerBasePath: '',
+      },
       authority: { projectId, workspaceId: liveCheckout },
       gatewayBaseUrl: location.origin,
       systemPrompt: 'Browser executor-view fixture.',

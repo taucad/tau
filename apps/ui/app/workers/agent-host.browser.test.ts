@@ -32,6 +32,7 @@ import { generateWorkingCopyId } from '@taucad/project-core/project-id';
 import { checkoutIdSchema } from '@taucad/project-core/checkout-id';
 import type { CheckoutId } from '@taucad/project-core/checkout-id';
 import type { WorkingCopyId } from '@taucad/project-core/project-id';
+import { storedProjectIdSchema } from '@taucad/project-core/stored-project-id';
 
 const liveCheckout = checkoutIdSchema.parse('live');
 
@@ -239,7 +240,7 @@ it('runs a gateway turn in the dedicated launcher and commits its OPFS event log
         providerBasePath,
         createFileSystemBridgePort,
       ),
-    projectStorage: { projectId: providerBasePath, backend: 'opfs', providerBasePath },
+    projectStorage: { projectId: storedProjectIdSchema.parse(providerBasePath), backend: 'opfs', providerBasePath },
     durability: 'exclusive-append',
     authority: { projectId: providerBasePath, workspaceId: liveCheckout },
     gatewayBaseUrl: location.origin,
@@ -362,7 +363,7 @@ it('refuses initialization when the persisted project root is missing', async ()
         providerBasePath,
         createFileSystemBridgePort,
       ),
-    projectStorage: { projectId: providerBasePath, backend: 'opfs', providerBasePath },
+    projectStorage: { projectId: storedProjectIdSchema.parse(providerBasePath), backend: 'opfs', providerBasePath },
     durability: 'exclusive-append',
     authority: { projectId: providerBasePath, workspaceId: liveCheckout },
     gatewayBaseUrl: location.origin,
@@ -437,7 +438,11 @@ it('reclaims an abandoned transactional writer lock after winning attach takeove
         providerBasePath,
         createFileSystemBridgePort,
       ),
-    projectStorage: { projectId: providerBasePath, backend: 'indexeddb', providerBasePath },
+    projectStorage: {
+      projectId: storedProjectIdSchema.parse(providerBasePath),
+      backend: 'indexeddb',
+      providerBasePath,
+    },
     durability: 'transactional-rewrite',
     authority: { projectId: providerBasePath, workspaceId: liveCheckout },
     gatewayBaseUrl: location.origin,
@@ -478,7 +483,11 @@ it('records the run a dead leader left as abandoned, observed on the stream', as
         providerBasePath,
         createFileSystemBridgePort,
       ),
-    projectStorage: { projectId: providerBasePath, backend: 'indexeddb', providerBasePath },
+    projectStorage: {
+      projectId: storedProjectIdSchema.parse(providerBasePath),
+      backend: 'indexeddb',
+      providerBasePath,
+    },
     durability: 'transactional-rewrite',
     authority: { projectId: providerBasePath, workspaceId: liveCheckout },
     gatewayBaseUrl: location.origin,
@@ -607,7 +616,7 @@ it('runs the file tools over the one relayed workspace provider and refuses a no
       fileSystemPort: createFileSystemBridgePort(workspace).port,
       projectRootPort: createFileSystemBridgePort(workspace).port,
       placementPort: livePlacementPort(workspace, providerBasePath, createFileSystemBridgePort),
-      projectStorage: { projectId: providerBasePath, backend: 'opfs', providerBasePath },
+      projectStorage: { projectId: storedProjectIdSchema.parse(providerBasePath), backend: 'opfs', providerBasePath },
       authority: { projectId: providerBasePath, workspaceId: liveCheckout },
       gatewayBaseUrl: location.origin,
       systemPrompt: 'Browser file-tool fixture.',
@@ -682,7 +691,7 @@ it('refuses a start that names an external agent instead of running it on Tau', 
       fileSystemPort: createFileSystemBridgePort(workspace).port,
       projectRootPort: createFileSystemBridgePort(workspace).port,
       placementPort: livePlacementPort(workspace, providerBasePath, createFileSystemBridgePort),
-      projectStorage: { projectId: providerBasePath, backend: 'opfs', providerBasePath },
+      projectStorage: { projectId: storedProjectIdSchema.parse(providerBasePath), backend: 'opfs', providerBasePath },
       authority: { projectId: providerBasePath, workspaceId: liveCheckout },
       gatewayBaseUrl: location.origin,
       systemPrompt: 'Browser external-agent fixture.',
@@ -774,7 +783,7 @@ const initializeSeededSession = async (
       projectRootPort: createFileSystemBridgePort(workspace).port,
       placementPort: livePlacementPort(workspace, input.providerBasePath, createFileSystemBridgePort),
       projectStorage: {
-        projectId: input.providerBasePath,
+        projectId: storedProjectIdSchema.parse(input.providerBasePath),
         backend: 'indexeddb',
         providerBasePath: input.providerBasePath,
       },
@@ -1415,7 +1424,11 @@ it('should drop a queued reconcile request when the page is hidden and queue it 
       fileSystemPort: createFileSystemBridgePort(workspace).port,
       projectRootPort: createFileSystemBridgePort(workspace).port,
       placementPort: livePlacementPort(workspace, providerBasePath, createFileSystemBridgePort),
-      projectStorage: { projectId: providerBasePath, backend: 'indexeddb', providerBasePath },
+      projectStorage: {
+        projectId: storedProjectIdSchema.parse(providerBasePath),
+        backend: 'indexeddb',
+        providerBasePath,
+      },
       authority: { projectId: providerBasePath, workspaceId: liveCheckout },
       gatewayBaseUrl: location.origin,
       systemPrompt: 'Browser takeover fixture.',
@@ -1572,7 +1585,11 @@ it('should offer the history tool on the browser host', async () => {
       projectRootPort: createFileSystemBridgePort(workspace).port,
       placementPort: livePlacementPort(workspace, providerBasePath, createFileSystemBridgePort),
       revisionsPort: revisions.port1,
-      projectStorage: { projectId: providerBasePath, backend: 'indexeddb', providerBasePath },
+      projectStorage: {
+        projectId: storedProjectIdSchema.parse(providerBasePath),
+        backend: 'indexeddb',
+        providerBasePath,
+      },
       authority: { projectId: providerBasePath, workspaceId: liveCheckout },
       gatewayBaseUrl: location.origin,
       systemPrompt: 'Browser revisions fixture.',

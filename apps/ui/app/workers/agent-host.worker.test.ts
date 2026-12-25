@@ -6,6 +6,7 @@ import type { ProjectHostId } from '#workers/agent-host-ids.js';
 import { agentPageIdSchema, projectHostIdSchema } from '#workers/agent-host-ids.js';
 import { routeKeyFixture } from '#machines/route-key.fixture.js';
 import { checkoutIdSchema } from '@taucad/project-core/checkout-id';
+import { storedProjectIdSchema } from '@taucad/project-core/stored-project-id';
 
 const project1 = routeKeyFixture('project-1');
 const pageTab1 = exampleId(agentPageIdSchema, 'tab-1');
@@ -30,7 +31,11 @@ const provideArgs = (
       fileSystemPort: fileSystem.port1,
       projectRootPort: projectRoot.port1,
       placementPort: placement.port1,
-      projectStorage: { projectId: project1, backend: 'opfs', providerBasePath: '/projects' },
+      projectStorage: {
+        projectId: storedProjectIdSchema.parse(project1),
+        backend: 'opfs',
+        providerBasePath: '/projects',
+      },
       authority: { projectId: project1, workspaceId: checkoutIdSchema.parse('live') },
       gatewayBaseUrl: 'http://localhost:4000',
       systemPrompt: '',

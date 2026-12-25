@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import type { CheckoutId } from '@taucad/project-core/checkout-id';
 import { toast } from '@taucad/ui/components/sonner';
 import { generateChatStartupRequestId } from '@taucad/project-core/chat-id';
 import { useChats } from '#hooks/use-chats.js';
@@ -6,6 +7,7 @@ import { useProject } from '#hooks/use-project.js';
 import { useRevisionClient } from '#hooks/use-revision-status.js';
 import { useChatWorkspaceAuthority } from '#providers/chat-workspace-authority-provider.js';
 import { buildUserMessage } from '#utils/chat.utils.js';
+import type { RevisionId } from '@taucad/project-core/revision-id';
 
 /**
  * What the seeded chat is asked to do (AC14, A18/I12 — document words only).
@@ -19,7 +21,7 @@ import { buildUserMessage } from '#utils/chat.utils.js';
  * @param paths - The files still without a side.
  * @returns The first message of the resolution chat.
  */
-const resolutionPrompt = (revisionId: string, paths: readonly string[]): string =>
+const resolutionPrompt = (revisionId: RevisionId, paths: readonly string[]): string =>
   [
     `Two lines changed the same ${paths.length === 1 ? 'file' : 'files'}. Please compose them:`,
     ...paths.map((path) => `- ${path}`),
@@ -59,7 +61,7 @@ export function RevisionConflictChat(): undefined {
       return undefined;
     }
     const seed = async (
-      request: Readonly<{ revisionId: string; checkoutId: string | undefined; paths: readonly string[] }>,
+      request: Readonly<{ revisionId: RevisionId; checkoutId: CheckoutId | undefined; paths: readonly string[] }>,
     ): Promise<void> => {
       const message = buildUserMessage({ text: resolutionPrompt(request.revisionId, request.paths) });
       /* The same one-shot startup request *Fix in chat* uses, so the seeded

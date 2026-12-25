@@ -53,9 +53,11 @@ function useWorkbenchPanelShown(panelApi: MotionHostPanelApi | undefined): boole
 
 function MotionPanelBodyContent({ panelApi }: { readonly panelApi?: MotionHostPanelApi }): React.JSX.Element {
   const { editorRef } = useProject();
-  const sources = useMemo((): { motion: MotionSource } => {
+  const sources = useMemo((): { motion: MotionSource; usePaneSetting: undefined } => {
     const useIsShown = (): boolean => useWorkbenchPanelShown(panelApi);
     return {
+      // The motion pane declares no person-level setting.
+      usePaneSetting: undefined,
       motion: {
         useIsShown,
         // "Show motion" from the part menu.

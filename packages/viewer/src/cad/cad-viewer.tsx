@@ -299,6 +299,7 @@ export const CadViewer = memo(
             artifact={known}
             artifactKey={artifactHash}
             sourceFile={sourceFile}
+            enableMatcap={enableMatcap}
             enableSurfaces={enableSurfaces}
             enableLines={enableLines}
             onModelComponentSecondaryPointerCandidate={onModelComponentSecondaryPointerCandidate}

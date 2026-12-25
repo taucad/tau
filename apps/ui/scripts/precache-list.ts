@@ -506,6 +506,79 @@ export const isPackUrl = (url: string, packs: PackSet = new Set()): boolean => {
   return packs.has(url.replace(precompressedTwin, ''));
 };
 
+/**
+ * One pack file as the worker carries it (offline PWA blueprint KA5a): its root-relative URL, its integrity (sha384) and
+ * size as the asset receipt records them, and the content type a stored copy is replayed with.
+ */
+export type PackFileTuple = readonly [url: string, integrity: string, bytes: number, contentType: string];
+
+/** Where the build writes the worker's pack list beside the client output, relative to the build directory. */
+export const packFileListFile = 'service-worker-packs.json';
+
+/** Where the asset receipt (`asset-integrity.vite-plugin.ts`) sits in the client output, relative to its root. */
+export const assetReceiptPath = 'tau-asset-receipt.json';
+
+/** The fields of the asset receipt the pack list reads: each emitted file's path, size and integrity. */
+export type AssetReceiptView = Readonly<{
+  assets: ReadonlyArray<Readonly<{ path: string; bytes: number; integrity: string; sourceMap?: true }>>;
+}>;
+
+/**
+ * Content types by extension, as the kernel asset index gives them (`kernel-asset-index.ts` `contentTypeOf`), copied so
+ * that a URL both the pack list and an index copy name carries one type whichever the worker reads first.
+ */
+const packContentTypes: Readonly<Record<string, string>> = {
+  js: 'text/javascript',
+  mjs: 'text/javascript',
+  wasm: 'application/wasm',
+  json: 'application/json',
+  css: 'text/css',
+  ttf: 'font/ttf',
+  otf: 'font/otf',
+  woff: 'font/woff',
+  woff2: 'font/woff2',
+  svg: 'image/svg+xml',
+  png: 'image/png',
+  glb: 'model/gltf-binary',
+};
+
+/**
+ * The content type a pack file is replayed with, by its extension; `application/octet-stream` for any other.
+ *
+ * @param url - The file's URL or path.
+ * @returns The content type.
+ */
+export const packContentTypeOf = (url: string): string =>
+  packContentTypes[url.split('.').at(-1)?.toLowerCase() ?? ''] ?? 'application/octet-stream';
+
+/**
+ * The asset receipt a client build wrote, or `undefined` when it wrote none.
+ *
+ * @param build - The text of a file of the client build.
+ * @returns The receipt's assets.
+ */
+export const readAssetReceipt = (build: Pick<ClientBuildView, 'readText'>): AssetReceiptView | undefined => {
+  const text = build.readText(assetReceiptPath);
+  return text === undefined ? undefined : (JSON.parse(text) as AssetReceiptView);
+};
+
+/**
+ * The worker's pack list (offline PWA blueprint KA5a): every asset receipt entry that {@link isPackUrl} names, with the
+ * receipt's integrity and size and its content type by extension, sorted by URL. Read from the receipt, never from a
+ * walk of the output, so a file the receipt never lists (the C# runtime's source map) has no tuple, and nothing is
+ * filtered by the precompressed-twin pattern (the C# bundle's `references.bin.gz` is a pack file).
+ *
+ * @param receipt - The build's asset receipt, or `undefined` (no list).
+ * @param packs - The build's packs ({@link readPackSet}).
+ * @returns The tuples.
+ */
+export const collectPackFiles = (receipt: AssetReceiptView | undefined, packs: PackSet): PackFileTuple[] =>
+  (receipt?.assets ?? [])
+    .map((asset) => ({ ...asset, url: `/${asset.path}` }))
+    .filter((asset) => isPackUrl(asset.url, packs))
+    .map((asset): PackFileTuple => [asset.url, asset.integrity, asset.bytes, packContentTypeOf(asset.url)])
+    .toSorted((left, right) => left[0].localeCompare(right[0]));
+
 /** The worker scripts themselves: the worker, and the retiring worker at the retired `/usage` worker's URL. */
 const workerScripts = new Set(['/service-worker.js', '/offline-shell-worker.js']);
 

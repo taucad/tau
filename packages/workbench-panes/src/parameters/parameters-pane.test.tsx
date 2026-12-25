@@ -11,6 +11,7 @@ import type { GraphicsRef, WorkbenchPanesHost, WorkbenchUnit } from '#host/workb
 import { ParametersPane } from '#parameters/parameters-pane.jsx';
 import { PaneHeaderSlot, PaneHeaderSlots } from '#paneview/pane-header-slots.jsx';
 import type { ParametersEntryState, ParametersSource } from '#parameters/parameters-source.js';
+import { parameterRequestIdSchema } from '@taucad/project-core/parameter-request-id';
 
 /** A row's edit lineage mints every base a pane receives; a test stands in for it. */
 // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- a test stands in for the lineage
@@ -246,7 +247,7 @@ const entryOf = (activeGroup: string, groups: Record<string, Record<string, unkn
 
 const committed: ParameterSetOutcome = {
   status: 'committed',
-  requestId: 'request',
+  requestId: parameterRequestIdSchema.parse('request'),
   revision: { manifestRevision: 'manifest' },
   write: 'applied',
 };
@@ -540,7 +541,7 @@ describe('ParametersPane', () => {
     const commitValue = vi.fn(
       async (): Promise<ParameterSetOutcome> => ({
         status: 'rejected',
-        requestId: 'request',
+        requestId: parameterRequestIdSchema.parse('request'),
         code: 'STALE',
         message: 'Stale.',
       }),
@@ -558,7 +559,10 @@ describe('ParametersPane', () => {
 
   it('settles setValue quietly when a newer edit of the field displaced it before it was written', async () => {
     const commitValue = vi.fn(
-      async (): Promise<ParameterSetOutcome> => ({ status: 'cancelled-before-apply', requestId: 'request' }),
+      async (): Promise<ParameterSetOutcome> => ({
+        status: 'cancelled-before-apply',
+        requestId: parameterRequestIdSchema.parse('request'),
+      }),
     );
     renderPane({ commitValue });
     const edit = captured.edit as Extract<ParameterEdit, { kind: 'authoritative' }>;

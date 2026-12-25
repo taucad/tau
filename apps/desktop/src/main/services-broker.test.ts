@@ -12,6 +12,9 @@ import {
 } from '#main/services-broker.js';
 import type { ServicesBrokerOptions } from '#main/services-broker.js';
 import type { DesktopKernelPreparation, DesktopKernelProgress } from '@taucad/types/desktop-native-kernels';
+import { machineCeremonyIdSchema } from '@taucad/runtime/machine';
+import { quitAttemptIdSchema, agentHostHoldIdSchema } from '@taucad/types/desktop-ids';
+import { storedProjectIdSchema } from '@taucad/project-core/stored-project-id';
 
 type Spawned = {
   postMessage: ReturnType<typeof vi.fn>;
@@ -125,10 +128,17 @@ const brokerHarness = (extra: Partial<ServicesBrokerOptions> = {}) => {
   };
 };
 
+/** One page session's hold on the agent host of the project in a folder. */
+const held = (workspaceRoot: string, project: string, hold: string) => ({
+  workspaceRoot,
+  projectId: storedProjectIdSchema.parse(project),
+  attachmentId: agentHostHoldIdSchema.parse(hold),
+});
+
 describe('createServicesBroker', () => {
   it('should prevent disconnect while a project is retained and allow it after release', async () => {
     const { broker } = brokerHarness();
-    const input = { workspaceRoot: '/picked/part', projectId: 'project', attachmentId: 'window' };
+    const input = held('/picked/part', 'project', 'window');
     try {
       expect(broker.hasActiveDirectory('/picked')).toBe(false);
       broker.retainAgentHost(input);
@@ -211,7 +221,7 @@ describe('createServicesBroker', () => {
     expect(grant?.stillAuthorized()).toBe(true);
     revokeGeometry.mockClear();
 
-    broker.retainAgentHost({ workspaceRoot: '/home/widget', projectId: 'widget', attachmentId: 'second-window' });
+    broker.retainAgentHost(held('/home/widget', 'widget', 'second-window'));
     broker.connect('agentHost', { workspaceRoot: '/home/widget/.', projectId: 'widget', computeMode: 'durable' });
     expect(grant?.stillAuthorized()).toBe(true);
     expect(revokeGeometry).not.toHaveBeenCalled();
@@ -232,7 +242,7 @@ describe('createServicesBroker', () => {
     const grant = connectGeometry.mock.calls[0]?.[0];
     revokeGeometry.mockClear();
 
-    broker.retainAgentHost({ workspaceRoot: '/home/widget', projectId: 'widget-b', attachmentId: 'new-project' });
+    broker.retainAgentHost(held('/home/widget', 'widget-b', 'new-project'));
     broker.connect('agentHost', { workspaceRoot: '/home/widget', projectId: 'widget-b', computeMode: 'durable' });
     expect(grant?.stillAuthorized()).toBe(false);
     expect(revokeGeometry).toHaveBeenCalledOnce();
@@ -359,7 +369,7 @@ describe('createServicesBroker', () => {
       );
 
     const bound = broker.completeMachineBinding(
-      { ceremonyId: 'ceremony-1', address: '10.0.0.5', accessCode: '1234' },
+      { ceremonyId: machineCeremonyIdSchema.parse('ceremony-1'), address: '10.0.0.5', accessCode: '1234' },
       1000,
     );
     /* The secret rides the utility frame and nothing else: no renderer relay,
@@ -372,7 +382,7 @@ describe('createServicesBroker', () => {
     });
     await expect(bound).resolves.toEqual({ status: 'bound', machineId: 'bambu:sim' });
 
-    const failed = broker.completeMachineBinding({ ceremonyId: 'ceremony-2' }, 1000);
+    const failed = broker.completeMachineBinding({ ceremonyId: machineCeremonyIdSchema.parse('ceremony-2') }, 1000);
     spawns[0]?.message({
       type: 'machine-binding-complete-failed',
       requestId: bindingFrames()[1]?.['requestId'],
@@ -381,7 +391,7 @@ describe('createServicesBroker', () => {
     await expect(failed).rejects.toThrow('MACHINE_BINDING_UNKNOWN');
 
     /* The host's typed code survives the relay beside its message. */
-    const refused = broker.completeMachineBinding({ ceremonyId: 'ceremony-3' }, 1000);
+    const refused = broker.completeMachineBinding({ ceremonyId: machineCeremonyIdSchema.parse('ceremony-3') }, 1000);
     spawns[0]?.message({
       type: 'machine-binding-complete-failed',
       requestId: bindingFrames()[2]?.['requestId'],
@@ -415,12 +425,12 @@ describe('createServicesBroker', () => {
   it('should ask a running utility which machines a program streams to, and answer none without one', async () => {
     const { broker, spawns } = brokerHarness();
     /* Asking never spawns a utility: one that is not running feeds nothing. */
-    await expect(broker.streamingMachines(1000, 'quit-1')).resolves.toEqual([]);
+    await expect(broker.streamingMachines(1000, quitAttemptIdSchema.parse('quit-1'))).resolves.toEqual([]);
     expect(spawns).toHaveLength(0);
-    broker.resumeMachineStarts('quit-1');
+    broker.resumeMachineStarts(quitAttemptIdSchema.parse('quit-1'));
 
     broker.connect('nodeFs');
-    const asked = broker.streamingMachines(1000, 'quit-1');
+    const asked = broker.streamingMachines(1000, quitAttemptIdSchema.parse('quit-1'));
     const question = (spawns[0]?.posted ?? []).find(
       (message): message is Record<string, unknown> =>
         typeof message === 'object' &&
@@ -436,7 +446,7 @@ describe('createServicesBroker', () => {
     await expect(asked).resolves.toEqual([{ hostId: 'host', machineId: 'mill', name: 'LongMill' }]);
 
     /* Main calls the quit off: the running utility hears it once. */
-    broker.resumeMachineStarts('quit-1');
+    broker.resumeMachineStarts(quitAttemptIdSchema.parse('quit-1'));
     const resumes = (spawns[0]?.posted ?? []).filter(
       (message) =>
         typeof message === 'object' && message !== null && 'type' in message && message.type === 'machines-resume',
@@ -465,7 +475,7 @@ describe('createServicesBroker', () => {
       await expect(asked).resolves.toBe(2);
       /* A peek carries no attempt; quit's question carries its attempt, which holds the utility's new starts. */
       expect(question()).not.toHaveProperty('attemptId');
-      const quitAsked = broker.terminalSessions(1000, 'quit-9');
+      const quitAsked = broker.terminalSessions(1000, quitAttemptIdSchema.parse('quit-9'));
       expect(question()?.['attemptId']).toBe('quit-9');
       spawns[0]?.message({ type: 'terminal-sessions-answered', requestId: question()?.['requestId'], sessions: 1 });
       await expect(quitAsked).resolves.toBe(1);
@@ -563,7 +573,10 @@ describe('createServicesBroker', () => {
       );
     broker.post({ type: 'allowRoots', roots: ['/home'] });
 
-    const typed = broker.completeMachineBinding({ ceremonyId: 'ceremony-1', accessCode: '12345678' }, 1000);
+    const typed = broker.completeMachineBinding(
+      { ceremonyId: machineCeremonyIdSchema.parse('ceremony-1'), accessCode: '12345678' },
+      1000,
+    );
     spawns[0]?.message({
       type: 'machine-binding-completed',
       requestId: bindingFrames(spawns[0])[0]?.['requestId'],
@@ -578,7 +591,7 @@ describe('createServicesBroker', () => {
     expect(JSON.stringify(spawns[1]?.posted)).not.toContain('12345678');
 
     /* A saved code is the utility's to reuse: main sends no code at all. */
-    const reused = broker.completeMachineBinding({ ceremonyId: 'ceremony-2' }, 1000);
+    const reused = broker.completeMachineBinding({ ceremonyId: machineCeremonyIdSchema.parse('ceremony-2') }, 1000);
     const [reuseFrame] = bindingFrames(spawns[1]);
     expect(reuseFrame).toMatchObject({ ceremonyId: 'ceremony-2' });
     expect(reuseFrame).not.toHaveProperty('accessCode');
@@ -593,19 +606,16 @@ describe('createServicesBroker', () => {
 
   it('releases only the last project attachment and leaves another project served', async () => {
     const { broker, spawns } = brokerHarness();
-    broker.retainAgentHost({ workspaceRoot: '/home/a', projectId: 'a', attachmentId: 'window-1' });
-    broker.retainAgentHost({ workspaceRoot: '/home/a', projectId: 'a', attachmentId: 'window-2' });
-    broker.retainAgentHost({ workspaceRoot: '/home/b', projectId: 'b', attachmentId: 'window-1' });
+    broker.retainAgentHost(held('/home/a', 'a', 'window-1'));
+    broker.retainAgentHost(held('/home/a', 'a', 'window-2'));
+    broker.retainAgentHost(held('/home/b', 'b', 'window-1'));
     broker.connect('agentHost', { workspaceRoot: '/home/a', projectId: 'a' });
     broker.connect('agentHost', { workspaceRoot: '/home/b', projectId: 'b' });
 
-    await broker.releaseAgentHost({ workspaceRoot: '/home/a', projectId: 'a', attachmentId: 'window-1' }, 1000);
+    await broker.releaseAgentHost(held('/home/a', 'a', 'window-1'), 1000);
     expect(spawns[0]?.postMessage).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'agent-host-release' }));
 
-    const released = broker.releaseAgentHost(
-      { workspaceRoot: '/home/a', projectId: 'a', attachmentId: 'window-2' },
-      1000,
-    );
+    const released = broker.releaseAgentHost(held('/home/a', 'a', 'window-2'), 1000);
     const releaseFrame = spawns[0]?.posted.find(
       (message): message is Record<string, unknown> =>
         typeof message === 'object' &&
@@ -627,9 +637,9 @@ describe('createServicesBroker', () => {
     /* `${sessionEpoch}:${projectId}` repeats across a remount, so the id alone
      * cannot tell a re-adoption from the attachment that is releasing. */
     const attachmentId = 'window-1';
-    broker.retainAgentHost({ workspaceRoot: '/home/a', projectId: 'a', attachmentId });
+    broker.retainAgentHost(held('/home/a', 'a', attachmentId));
     broker.connect('agentHost', { workspaceRoot: '/home/a', projectId: 'a' });
-    const releasing = broker.releaseAgentHost({ workspaceRoot: '/home/a', projectId: 'a', attachmentId }, 1000);
+    const releasing = broker.releaseAgentHost(held('/home/a', 'a', attachmentId), 1000);
     const releaseFrame = spawns[0]?.posted.find(
       (message): message is Record<string, unknown> =>
         typeof message === 'object' &&
@@ -638,7 +648,7 @@ describe('createServicesBroker', () => {
         message['type'] === 'agent-host-release',
     );
 
-    broker.retainAgentHost({ workspaceRoot: '/home/a', projectId: 'a', attachmentId });
+    broker.retainAgentHost(held('/home/a', 'a', attachmentId));
     broker.connect('agentHost', { workspaceRoot: '/home/a', projectId: 'a' });
 
     const reconnectFrame = spawns[0]?.posted.at(-1) as { context?: Record<string, string> } | undefined;
@@ -664,23 +674,17 @@ describe('createServicesBroker', () => {
           'type' in message &&
           message['type'] === 'agent-host-release',
       );
-    broker.retainAgentHost({ workspaceRoot: '/home/a', projectId: 'a', attachmentId: 'window-1' });
+    broker.retainAgentHost(held('/home/a', 'a', 'window-1'));
     broker.connect('agentHost', { workspaceRoot: '/home/a', projectId: 'a' });
-    const releasing = broker.releaseAgentHost(
-      { workspaceRoot: '/home/a', projectId: 'a', attachmentId: 'window-1' },
-      1000,
-    );
+    const releasing = broker.releaseAgentHost(held('/home/a', 'a', 'window-1'), 1000);
 
     /* A second window adopts the project while window 1's release is in flight,
        so the utility refuses that release — but window 1 is still gone. */
-    broker.retainAgentHost({ workspaceRoot: '/home/a', projectId: 'a', attachmentId: 'window-2' });
+    broker.retainAgentHost(held('/home/a', 'a', 'window-2'));
     spawns[0]?.message({ type: 'agent-host-released', requestId: releaseFrames()[0]?.['requestId'] });
     await releasing;
 
-    const remaining = broker.releaseAgentHost(
-      { workspaceRoot: '/home/a', projectId: 'a', attachmentId: 'window-2' },
-      1000,
-    );
+    const remaining = broker.releaseAgentHost(held('/home/a', 'a', 'window-2'), 1000);
     /* Window 2 is the last holder: its release must reach the utility rather
        than be absorbed by an attachment nobody holds any more. */
     expect(releaseFrames()).toHaveLength(2);
@@ -704,14 +708,12 @@ describe('createServicesBroker', () => {
    */
   it('should leave no stale project state when a release times out', async () => {
     const { broker, spawns } = brokerHarness();
-    broker.retainAgentHost({ workspaceRoot: '/home/a', projectId: 'a', attachmentId: 'window-1' });
+    broker.retainAgentHost(held('/home/a', 'a', 'window-1'));
     broker.connect('agentHost', { workspaceRoot: '/home/a', projectId: 'a', computeMode: 'durable' });
     expect(broker.computeProjectRoot('/home/a')).toBe(resolve('/home/a'));
 
     // The utility never answers this release.
-    await expect(
-      broker.releaseAgentHost({ workspaceRoot: '/home/a', projectId: 'a', attachmentId: 'window-1' }, 0),
-    ).rejects.toThrow('timed out');
+    await expect(broker.releaseAgentHost(held('/home/a', 'a', 'window-1'), 0)).rejects.toThrow('timed out');
 
     expect(broker.computeProjectRoot('/home/a')).toBeUndefined();
     spawns[0]?.message({ type: 'runtime-port-request', requestId: 'runtime-a', workspaceRoot: '/home/a' });
@@ -732,16 +734,14 @@ describe('createServicesBroker', () => {
       (spawns[0]?.posted ?? []).filter(
         (message): message is Record<string, unknown> => typeof message === 'object' && message !== null,
       );
-    broker.retainAgentHost({ workspaceRoot: '/home/a', projectId: 'a', attachmentId: 'window-1' });
+    broker.retainAgentHost(held('/home/a', 'a', 'window-1'));
     broker.connect('agentHost', { workspaceRoot: '/home/a', projectId: 'a' });
-    await expect(
-      broker.releaseAgentHost({ workspaceRoot: '/home/a', projectId: 'a', attachmentId: 'window-1' }, 0),
-    ).rejects.toThrow('timed out');
+    await expect(broker.releaseAgentHost(held('/home/a', 'a', 'window-1'), 0)).rejects.toThrow('timed out');
     const staleGeneration = posted().find((message) => message['type'] === 'agent-host-release')?.[
       'attachmentGeneration'
     ];
 
-    broker.retainAgentHost({ workspaceRoot: '/home/a', projectId: 'a', attachmentId: 'window-1' });
+    broker.retainAgentHost(held('/home/a', 'a', 'window-1'));
     broker.connect('agentHost', { workspaceRoot: '/home/a', projectId: 'a' });
 
     const remount = posted().at(-1) as { context?: Record<string, string> };
@@ -1121,10 +1121,10 @@ describe('createServicesBroker — the quit hold (W19, D31)', () => {
     utility.message({ type: 'quiesce-refused', reason: 'streaming-unknown', message: 'The store is busy.' });
     await expect(unknown).resolves.toEqual({ status: 'streaming-unknown', message: 'The store is busy.' });
 
-    const assessment = broker.streamingMachines(1000, 'quit-1');
+    const assessment = broker.streamingMachines(1000, quitAttemptIdSchema.parse('quit-1'));
     utility.message({ type: 'machines-streaming-answered', requestId: 'quit-1', machines: [] });
     await assessment;
-    const anyway = broker.quiesce(5000, { attemptId: 'quit-1', forceMachines: true });
+    const anyway = broker.quiesce(5000, { attemptId: quitAttemptIdSchema.parse('quit-1'), forceMachines: true });
     expect(utility.postMessage).toHaveBeenLastCalledWith({ type: 'quiesce', attemptId: 'quit-1', forceMachines: true });
     utility.message({ type: 'quiesced' });
     await expect(anyway).resolves.toEqual({ status: 'quiesced' });
@@ -1205,17 +1205,17 @@ describe('attempt-bound machine quit recovery', () => {
     const { broker, spawns } = brokerHarness();
     broker.connect('nodeFs');
     const utility = spawns[0]!;
-    const assessment = broker.streamingMachines(1000, 'review');
+    const assessment = broker.streamingMachines(1000, quitAttemptIdSchema.parse('review'));
     utility.message({ type: 'machines-streaming-answered', requestId: 'review', machines: [] });
     await assessment;
-    const settling = broker.quiesce(1000, { attemptId: 'review', forceMachines: false });
+    const settling = broker.quiesce(1000, { attemptId: quitAttemptIdSchema.parse('review'), forceMachines: false });
     utility.message({
       type: 'quiesce-refused',
       reason: 'streaming',
       machines: [{ hostId: 'host', machineId: 'mill', name: 'Mill' }],
     });
     await expect(settling).resolves.toMatchObject({ status: 'streaming' });
-    await broker.recover('review', 1000);
+    await broker.recover(quitAttemptIdSchema.parse('review'), 1000);
     expect(utility.kill).not.toHaveBeenCalled();
     expect(utility.postMessage).toHaveBeenCalledWith({ type: 'machines-resume', attemptId: 'review' });
     expect(() => broker.connect('nodeFs')).not.toThrow();
@@ -1226,25 +1226,27 @@ describe('attempt-bound machine quit recovery', () => {
       const { broker, spawns } = brokerHarness();
       broker.connect('nodeFs');
       const utility = spawns[0]!;
-      const assessment = broker.streamingMachines(1000, 'review');
+      const assessment = broker.streamingMachines(1000, quitAttemptIdSchema.parse('review'));
       utility.message({ type: 'machines-streaming-answered', requestId: 'review', machines: [] });
       await assessment;
-      const first = broker.quiesce(1000, { attemptId: 'review', forceMachines: false });
+      const first = broker.quiesce(1000, { attemptId: quitAttemptIdSchema.parse('review'), forceMachines: false });
       utility.message({
         type: 'quiesce-refused',
         reason: 'streaming',
         machines: [{ hostId: 'host', machineId: 'mill', name: 'Mill' }],
       });
       await first;
-      const retry = broker.quiesce(10, { attemptId: 'review', forceMachines: false });
+      const retry = broker.quiesce(10, { attemptId: quitAttemptIdSchema.parse('review'), forceMachines: false });
       await vi.advanceTimersByTimeAsync(10);
       await expect(retry).resolves.toMatchObject({ status: 'timeout' });
-      const recovery = expect(broker.recover('review', 20)).rejects.toThrow('still settling');
+      const recovery = expect(broker.recover(quitAttemptIdSchema.parse('review'), 20)).rejects.toThrow(
+        'still settling',
+      );
       await vi.advanceTimersByTimeAsync(20);
       await recovery;
       expect(utility.kill).not.toHaveBeenCalled();
       utility.message({ type: 'quiesced' });
-      await broker.recover('review', 20);
+      await broker.recover(quitAttemptIdSchema.parse('review'), 20);
       expect(utility.kill).toHaveBeenCalledOnce();
     } finally {
       vi.useRealTimers();
@@ -1256,28 +1258,30 @@ describe('attempt-bound machine quit recovery', () => {
       const { broker, spawns } = brokerHarness();
       broker.connect('nodeFs');
       const old = spawns[0]!;
-      const first = broker.streamingMachines(1000, 'first');
+      const first = broker.streamingMachines(1000, quitAttemptIdSchema.parse('first'));
       old.message({ type: 'machines-streaming-answered', requestId: 'first', machines: [] });
       await first;
-      const closed = broker.quiesce(1000, { attemptId: 'first', forceMachines: false });
+      const closed = broker.quiesce(1000, { attemptId: quitAttemptIdSchema.parse('first'), forceMachines: false });
       old.message({ type: 'quiesced' });
       await closed;
-      await broker.recover('first', 1000);
+      await broker.recover(quitAttemptIdSchema.parse('first'), 1000);
       broker.connect('nodeFs');
       const current = spawns[1]!;
-      const second = broker.streamingMachines(1000, 'second');
+      const second = broker.streamingMachines(1000, quitAttemptIdSchema.parse('second'));
       current.message({ type: 'machines-streaming-answered', requestId: 'second', machines: [] });
       await second;
-      const saving = broker.quiesce(10, { attemptId: 'second', forceMachines: false });
+      const saving = broker.quiesce(10, { attemptId: quitAttemptIdSchema.parse('second'), forceMachines: false });
       old.exit();
       await vi.advanceTimersByTimeAsync(10);
       await expect(saving).resolves.toMatchObject({ status: 'timeout' });
-      const recovery = expect(broker.recover('second', 20)).rejects.toThrow('still settling');
+      const recovery = expect(broker.recover(quitAttemptIdSchema.parse('second'), 20)).rejects.toThrow(
+        'still settling',
+      );
       await vi.advanceTimersByTimeAsync(20);
       await recovery;
       expect(current.kill).not.toHaveBeenCalled();
       current.message({ type: 'quiesced' });
-      await broker.recover('second', 20);
+      await broker.recover(quitAttemptIdSchema.parse('second'), 20);
     } finally {
       vi.useRealTimers();
     }
@@ -1288,14 +1292,14 @@ describe('attempt-bound machine quit recovery', () => {
     const { broker, spawns } = brokerHarness();
     broker.connect('nodeFs');
     const old = spawns[0]!;
-    const first = broker.streamingMachines(1000, 'first');
+    const first = broker.streamingMachines(1000, quitAttemptIdSchema.parse('first'));
     old.message({ type: 'machines-streaming-answered', requestId: 'first', machines: [] });
     await first;
     const rating = broker.rateRun({ projectId: 'proj_a', chatId: 'c', runId: 'r', value: 'positive', at: 1 });
-    const closed = broker.quiesce(1000, { attemptId: 'first', forceMachines: false });
+    const closed = broker.quiesce(1000, { attemptId: quitAttemptIdSchema.parse('first'), forceMachines: false });
     old.message({ type: 'quiesced' });
     await closed;
-    await broker.recover('first', 1000);
+    await broker.recover(quitAttemptIdSchema.parse('first'), 1000);
     expect(old.kill).toHaveBeenCalledOnce();
     old.exit();
     const hung = new Promise<'hung'>((resolve) => {
@@ -1309,14 +1313,14 @@ describe('attempt-bound machine quit recovery', () => {
     const { broker, spawns } = brokerHarness();
     broker.connect('nodeFs');
     const old = spawns[0]!;
-    const first = broker.streamingMachines(1000, 'first');
+    const first = broker.streamingMachines(1000, quitAttemptIdSchema.parse('first'));
     old.message({ type: 'machines-streaming-answered', requestId: 'first', machines: [] });
     await first;
     const rating = broker.rateRun({ projectId: 'proj_a', chatId: 'c', runId: 'r', value: 'positive', at: 1 });
-    const closed = broker.quiesce(1000, { attemptId: 'first', forceMachines: false });
+    const closed = broker.quiesce(1000, { attemptId: quitAttemptIdSchema.parse('first'), forceMachines: false });
     old.message({ type: 'quiesced' });
     await closed;
-    await broker.recover('first', 1000);
+    await broker.recover(quitAttemptIdSchema.parse('first'), 1000);
     const hung = new Promise<'hung'>((resolve) => {
       setTimeout(() => {
         resolve('hung');
@@ -1339,15 +1343,17 @@ describe('attempt-bound machine quit recovery', () => {
     const { broker, spawns } = brokerHarness();
     broker.connect('nodeFs');
     const utility = spawns[0]!;
-    const assessment = broker.streamingMachines(1000, 'review');
+    const assessment = broker.streamingMachines(1000, quitAttemptIdSchema.parse('review'));
     utility.message({ type: 'machines-streaming-answered', requestId: 'review', machines: ['not an identity'] });
     await expect(assessment).rejects.toThrow('invalid streaming assessment');
     utility.exit();
-    await expect(broker.quiesce(1000, { attemptId: 'review', forceMachines: true })).resolves.toMatchObject({
+    await expect(
+      broker.quiesce(1000, { attemptId: quitAttemptIdSchema.parse('review'), forceMachines: true }),
+    ).resolves.toMatchObject({
       status: 'streaming-unknown',
     });
     expect(() => broker.connect('nodeFs')).toThrow();
-    broker.resumeMachineStarts('review');
+    broker.resumeMachineStarts(quitAttemptIdSchema.parse('review'));
     expect(() => broker.connect('nodeFs')).not.toThrow();
   });
   it('never kills a still-settling save on recovery timeout, then restores service after the actual reply', async () => {
@@ -1356,19 +1362,19 @@ describe('attempt-bound machine quit recovery', () => {
       const { broker, spawns } = brokerHarness();
       broker.connect('nodeFs');
       const utility = spawns[0]!;
-      const assessment = broker.streamingMachines(1000, 'review');
+      const assessment = broker.streamingMachines(1000, quitAttemptIdSchema.parse('review'));
       utility.message({ type: 'machines-streaming-answered', requestId: 'review', machines: [] });
       await assessment;
-      const settling = broker.quiesce(10, { attemptId: 'review', forceMachines: false });
+      const settling = broker.quiesce(10, { attemptId: quitAttemptIdSchema.parse('review'), forceMachines: false });
       await vi.advanceTimersByTimeAsync(10);
       await expect(settling).resolves.toMatchObject({ status: 'timeout' });
-      const recovery = broker.recover('review', 20);
+      const recovery = broker.recover(quitAttemptIdSchema.parse('review'), 20);
       const rejected = expect(recovery).rejects.toThrow('still settling');
       await vi.advanceTimersByTimeAsync(20);
       await rejected;
       expect(utility.kill).not.toHaveBeenCalled();
       utility.message({ type: 'quiesced' });
-      await broker.recover('review', 20);
+      await broker.recover(quitAttemptIdSchema.parse('review'), 20);
       expect(utility.kill).toHaveBeenCalledOnce();
       expect(() => broker.connect('nodeFs')).not.toThrow();
     } finally {

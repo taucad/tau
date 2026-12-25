@@ -16,6 +16,7 @@ import {
   initializeWorkerForTesting,
   seedTestFileSystem,
 } from '../../test/support/kernel-worker.fixture.js';
+import { runtimeDocumentIdSchema, runtimeRequestIdSchema, runtimeSubscriptionIdSchema } from '#types/runtime-ids.js';
 /* oxlint-enable no-restricted-imports, import/extensions */
 
 const admissionSpy = vi.hoisted(() => vi.fn());
@@ -118,7 +119,7 @@ const createCommitWorker = async () => {
     const encoded = Object.fromEntries(Object.entries(stage).map(([path, text]) => [path, encoder.encode(text)]));
     if (intent === 0) {
       worker.handleOpenDocument({
-        documentId: 'doc',
+        documentId: runtimeDocumentIdSchema.parse('doc'),
         intent: intent++,
         stage: encoded,
         file: createGeometryFile(entry),
@@ -126,7 +127,11 @@ const createCommitWorker = async () => {
         watch: true,
       });
     } else {
-      worker.handleUpdateDocument({ documentId: 'doc', intent: intent++, stage: encoded });
+      worker.handleUpdateDocument({
+        documentId: runtimeDocumentIdSchema.parse('doc'),
+        intent: intent++,
+        stage: encoded,
+      });
     }
     await vi.waitFor(() => {
       expect(evaluated).toHaveLength(mark + 1);
@@ -198,12 +203,22 @@ describe('KernelWorker committed parameter edits', () => {
       worker.onRendered = (event) => {
         rendered.push(event);
       };
-      worker.handleOpenView({ documentId: 'doc', subscriptionId: 'view', requestId: 'initial', view: 'display' });
+      worker.handleOpenView({
+        documentId: runtimeDocumentIdSchema.parse('doc'),
+        subscriptionId: runtimeSubscriptionIdSchema.parse('view'),
+        requestId: runtimeRequestIdSchema.parse('initial'),
+        view: 'display',
+      });
       await vi.waitFor(() => {
         expect(rendered).toHaveLength(1);
       });
 
-      worker.handleUpdateDocument({ documentId: 'doc', intent: 1, parameters: { width: 9 }, transient: true });
+      worker.handleUpdateDocument({
+        documentId: runtimeDocumentIdSchema.parse('doc'),
+        intent: 1,
+        parameters: { width: 9 },
+        transient: true,
+      });
       await vi.waitFor(() => {
         expect(rendered).toHaveLength(2);
       });

@@ -1,18 +1,26 @@
-import type { MachineClient } from '@taucad/runtime/machine';
+import type { MachineClient, MachineId, MachineOperationId, MachineRunId } from '@taucad/runtime/machine';
 import { describePrintError } from '#components/print/machine-facts.js';
 import { operator } from '#components/print/machine-operator.js';
 import type { AgentHostApproval } from '@taucad/chat-ui/services/agent-host-event-projection';
+import {
+  machineIdSchema,
+  machineJobIdSchema,
+  machineOperationIdSchema,
+  machineRunIdSchema,
+} from '@taucad/runtime/machine';
+import { z } from 'zod';
+import type { InterruptId } from '@taucad/agent-host/wire';
 
 /** A pending interrupt as the chat answers it: the approval and the id the answer names. @public */
-export type ActionInterrupt = AgentHostApproval & { readonly approvalId: string };
+export type ActionInterrupt = AgentHostApproval & { readonly approvalId: InterruptId };
 
 /** One declared action an agent asked to apply, waiting for the person's approval. @public */
 export type PendingMachineAction = Readonly<{
   approval: ActionInterrupt;
-  machineId: string;
+  machineId: MachineId;
   componentId: string;
   action: string;
-  operationId: string;
+  operationId: MachineOperationId;
   label: string;
   /** The parameters of the exact intent, as the agent asked for them. */
   parameters: Readonly<Record<string, unknown>>;
@@ -20,10 +28,18 @@ export type PendingMachineAction = Readonly<{
   version: number;
   /** The run the agent saw when it asked, `null` for none: the approval admits the action for this run only (R16). */
   // oxlint-disable-next-line typescript/no-restricted-types -- null is the agent's statement that it saw no run.
-  expectedRunId: string | null;
+  expectedRunId: MachineRunId | null;
   /** The agent's own words for the request, as the chat shows them. */
   prompt: string;
 }>;
+
+/** The ids a machine's approval may carry. One that is absent is not this request's to name. */
+const machineApprovalContextSchema = z.object({
+  machineId: machineIdSchema.optional(),
+  jobId: machineJobIdSchema.optional(),
+  operationId: machineOperationIdSchema.optional(),
+  expectedRunId: machineRunIdSchema.nullable().optional(),
+});
 
 /**
  * The machine action one interrupt pauses on, when it pauses on one. The agent tool pauses with
@@ -36,26 +52,39 @@ export type PendingMachineAction = Readonly<{
  */
 export const pendingMachineActionOf = (approval: ActionInterrupt): PendingMachineAction | undefined => {
   const { context } = approval;
-  return context?.machineId === undefined ||
-    context.componentId === undefined ||
-    context.action === undefined ||
-    context.operationId === undefined ||
-    context.version === undefined ||
-    context.expectedRunId === undefined
-    ? undefined
-    : {
-        approval,
-        machineId: context.machineId,
-        componentId: context.componentId,
-        action: context.action,
-        operationId: context.operationId,
-        label: context.label ?? approval.prompt,
-        parameters: context.parameters ?? {},
-        version: context.version,
-        expectedRunId: context.expectedRunId,
-        prompt: approval.prompt,
-      };
+  if (context?.componentId === undefined || context.action === undefined || context.version === undefined) {
+    return undefined;
+  }
+  const machineId = machineIdSchema.safeParse(context.machineId);
+  const operationId = machineOperationIdSchema.safeParse(context.operationId);
+  const expectedRunId = machineRunIdSchema.nullable().safeParse(context.expectedRunId);
+  if (!machineId.success || !operationId.success || !expectedRunId.success) {
+    return undefined;
+  }
+  return {
+    approval,
+    machineId: machineId.data,
+    componentId: context.componentId,
+    action: context.action,
+    operationId: operationId.data,
+    label: context.label ?? approval.prompt,
+    parameters: context.parameters ?? {},
+    version: context.version,
+    expectedRunId: expectedRunId.data,
+    prompt: approval.prompt,
+  };
 };
+
+/**
+ * Whether a machine approval names its machine, job, operation or run by an id that cannot be read. Such a request is
+ * still a machine's: an approval of it has nothing to be recorded against, so it is never answered as an ordinary one.
+ *
+ * @param approval - One pending interrupt.
+ * @returns Whether an id it carries is not an id of its kind.
+ * @public
+ */
+export const hasUnreadableMachineId = ({ context }: ActionInterrupt): boolean =>
+  context?.machineId !== undefined && !machineApprovalContextSchema.safeParse(context).success;
 
 /**
  * Answer a deny whatever the host says. A deny needs no host record to be safe: the paused tool reports a denied
@@ -131,7 +160,7 @@ export const answerMachineAction = async ({
   client: MachineClient;
   pending: PendingMachineAction;
   approved: boolean;
-  respond: (approvalId: string, approved: boolean) => Promise<void>;
+  respond: (approvalId: InterruptId, approved: boolean) => Promise<void>;
 }>): Promise<void> => {
   const record = async (): Promise<void> => recordMachineAction(client, pending, approved);
   const answer = async (): Promise<void> => respond(pending.approval.approvalId, approved);

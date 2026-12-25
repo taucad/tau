@@ -12,6 +12,7 @@ import {
   useRemoteComputePlacement,
 } from '@taucad/ui-core/lib/remote-compute-placement';
 import { isDesktopTarget } from '#lib/build-target.js';
+import type { PairedDeviceId } from '@taucad/project-core/paired-device-id';
 
 const placementCopy = {
   local: isDesktopTarget() ? 'Rendering on this computer' : 'Rendering in this browser',
@@ -61,7 +62,7 @@ export function RemoteComputeSettings(): React.JSX.Element {
     }
   };
 
-  const revoke = async (deviceId: string): Promise<void> => {
+  const revoke = async (deviceId: PairedDeviceId): Promise<void> => {
     setBusy(true);
     try {
       await revokeRemoteHost(deviceId);

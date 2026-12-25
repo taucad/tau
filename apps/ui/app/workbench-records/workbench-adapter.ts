@@ -30,12 +30,14 @@ import { changeQuietly } from '#components/panes/dockview-announcements.js';
 import type { WorkbenchLayoutController } from '#routes/w.$workspace.$project/workbench-layout-controller.js';
 import type { WorkbenchIntentTarget } from '#routes/w.$workspace.$project/workbench-layout-controller.shim.js';
 import type { WorkbenchPanelId } from '#routes/w.$workspace.$project/project-workspace-context.panels.js';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
+import type { EditorPaneId } from '@taucad/ui-core/types/editor-pane-id';
 
 /** What the adapter reads of the editor's snapshot. */
 type EditorSnapshot = Readonly<{
   context: Readonly<{
     openFiles: OpenFile[];
-    activePaneId: string | undefined;
+    activePaneId: EditorPaneId | undefined;
     fileSidebars: Readonly<Record<string, number>>;
     pendingOpenFile?: Readonly<{ path: string }>;
   }>;
@@ -73,7 +75,7 @@ export type PendingFilePlacement = {
 };
 
 /** A file the record names, with its pane and the width of its Files sidecar. */
-export type RecordFiles = Readonly<Record<string, Readonly<{ paneId: string; filesWidth: number | undefined }>>>;
+export type RecordFiles = Readonly<Record<string, Readonly<{ paneId: EditorPaneId; filesWidth: number | undefined }>>>;
 
 /**
  * The workbench's Dockview operations, as the route module defines them. They take the `DockviewApi` the adapter holds
@@ -85,7 +87,7 @@ export type WorkbenchDockOperations = Readonly<{
     input: Readonly<{
       api: DockviewApi;
       openFiles: OpenFile[];
-      activePaneId: string | undefined;
+      activePaneId: EditorPaneId | undefined;
       isMobile: boolean;
       pendingUserFilePath: string | undefined;
       pendingFilePlacements: Map<string, PendingFilePlacement>;
@@ -124,7 +126,7 @@ export type WorkbenchDockOperations = Readonly<{
 /** What a workbench adapter is given beside its `DockviewApi`. */
 export type WorkbenchAdapterPorts = Readonly<{
   editor: WorkbenchAdapterEditor;
-  projectId: string;
+  projectId: WorkingCopyId;
   /** `shared` views (share and preview) write no layout and report no edit. */
   profile: 'editor' | 'shared';
   isMobile: boolean;
@@ -138,7 +140,13 @@ export type WorkbenchAdapterPorts = Readonly<{
   setWorkbenchOpen: (open: boolean) => void;
   /** Reveal a line in an editor pane. */
   navigate: (
-    navigation: Readonly<{ projectId: string; path: string; paneId: string | undefined; line: number; column: number }>,
+    navigation: Readonly<{
+      projectId: WorkingCopyId;
+      path: string;
+      paneId: EditorPaneId | undefined;
+      line: number;
+      column: number;
+    }>,
   ) => void;
   dock: WorkbenchDockOperations;
   /** Connect the desktop Browser's tabs, which must not follow a record's apply; absent where there is no Browser. */

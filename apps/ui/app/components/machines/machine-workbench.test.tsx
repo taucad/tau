@@ -17,6 +17,11 @@ import { useMachinesJobs } from '#hooks/use-machines-jobs.js';
 import { useMachinesSelection } from '#hooks/use-machines-selection.js';
 import { MachineWorkbench, ObservedPrintHeader } from '#components/machines/machine-workbench.js';
 import { HistoryStage } from '#components/machines/machine-monitor.js';
+import { machineIdSchema, machineJobIdSchema } from '@taucad/runtime/machine';
+import { exampleId } from '@taucad/ids/testing';
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
+
+const project = routeKeyFixture('project');
 
 const { bridge } = createBridge();
 afterEach(cleanup);
@@ -33,7 +38,7 @@ function ObservedWorkbench({
   readonly renderControls: () => void;
 }): React.JSX.Element | undefined {
   const directory = useMachineDirectory(client);
-  const machine = directory.snapshot?.entries.find((entry) => entry.machineId === 'machine-0');
+  const machine = directory.snapshot?.entries.find((entry) => entry.machineId === machineIdSchema.parse('machine-0'));
   const ledger = useMachinesJobs(client, machine?.machineId, directory.snapshot?.cursor.hostId);
   const select = useCallback(() => undefined, []);
   const header = useCallback(
@@ -97,7 +102,7 @@ describe('global shared workbench acceptance', () => {
     'does not rerender selected controls for 50 unrelated updates in a %i-entry projection',
     async (count) => {
       const entries = Array.from({ length: count }, (_, index) =>
-        entry({ machineId: `machine-${index}`, name: `Machine ${index}` }),
+        entry({ machineId: machineIdSchema.parse(`machine-${index}`), name: `Machine ${index}` }),
       );
       const fixture = createFixture({ entries });
       const renderControls = vi.fn();
@@ -116,12 +121,15 @@ describe('global shared workbench acceptance', () => {
     },
   );
   it('qualifies persisted selection by host and does not carry the previous host selection', () => {
-    const entries = [entry({ machineId: 'first' }), entry({ machineId: 'second' })];
-    const view = renderHook(({ hostId }) => useMachinesSelection('project', entries, hostId), {
+    const entries = [
+      entry({ machineId: machineIdSchema.parse('first') }),
+      entry({ machineId: machineIdSchema.parse('second') }),
+    ];
+    const view = renderHook(({ hostId }) => useMachinesSelection(project, entries, hostId), {
       initialProps: { hostId: 'host-a' },
     });
     act(() => {
-      view.result.current.select('second');
+      view.result.current.select(exampleId(machineIdSchema, 'second'));
     });
     expect(view.result.current.selected?.machineId).toBe('second');
     view.rerender({ hostId: 'host-b' });
@@ -130,11 +138,21 @@ describe('global shared workbench acceptance', () => {
     expect(view.result.current.selected?.machineId).toBe('second');
   });
   it('reveals and focuses a linked terminal job with at most 20 provenance rows mounted', async () => {
-    const jobs = Array.from({ length: 61 }, (_, index) => agentJob({ jobId: `job-${index}`, state: 'withdrawn' }));
+    const jobs = Array.from({ length: 61 }, (_, index) =>
+      agentJob({ jobId: machineJobIdSchema.parse(`job-${index}`), state: 'withdrawn' }),
+    );
     const provenance = vi.fn((job) => <a href={`/project?job=${job.jobId}`}>Source {job.jobId}</a>);
-    render(<HistoryStage entry={entry()} jobs={jobs} sourceLink={provenance} selectedJobId='job-45' />, {
-      wrapper: wrap,
-    });
+    render(
+      <HistoryStage
+        entry={entry()}
+        jobs={jobs}
+        sourceLink={provenance}
+        selectedJobId={exampleId(machineJobIdSchema, 'job-45')}
+      />,
+      {
+        wrapper: wrap,
+      },
+    );
     await waitFor(() => {
       expect(screen.getByLabelText('Linked job history')).toHaveFocus();
     });

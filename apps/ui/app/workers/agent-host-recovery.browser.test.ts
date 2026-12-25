@@ -19,14 +19,16 @@ import { disposeOpfsProject, opfsProject, opfsProvider } from '#workers/test/age
 import { rootedProvider } from '@taucad/ui-core/workers/test/rooted-provider.fixture';
 import { testChatId, testCommandId, testMessageId, testRunId } from '#services/agent-ids.fixture.js';
 import { testProjectId } from '#services/revision-ids.fixture.js';
-import { generateCommandId } from '@taucad/agent-host/wire';
+import { chatScopeIdSchema, generateCommandId } from '@taucad/agent-host/wire';
+import { exampleId } from '@taucad/ids/testing';
+import { projectHostIdSchema, generateAgentPageId } from '#workers/agent-host-ids.js';
 
 afterEach(disposeOpfsProject);
 
 it.each(['admit', 'complete', 'acknowledge', 'bridges', 'active', 'restart', 'reader', 'reopen'] as const)(
   'should recover %s interruption with the same attempt and no repeated model invocation',
   async (lost) => {
-    const options = await opfsProject(`lost-${lost}`);
+    const options = await opfsProject();
     /* The revision root's project: one per case, as each case has its own storage. */
     const revisionsProject = testProjectId(`lost${lost}`);
     const mounts = new MountTable();
@@ -92,7 +94,7 @@ it.each(['admit', 'complete', 'acknowledge', 'bridges', 'active', 'restart', 're
       const first = servers.length === 1;
       serveTurnPlacementChannel({
         port: port2,
-        projectId: options.authority.projectId,
+        scopeId: chatScopeIdSchema.parse(options.authority.projectId),
         session: {
           ...active,
           admit: async (input) => {
@@ -230,7 +232,7 @@ it.each(['admit', 'complete', 'acknowledge', 'bridges', 'active', 'restart', 're
       return url.includes('/v1/llm/') ? modelCalls() : fetchOriginal(input, init);
     };
     const recoveries: Array<Promise<void>> = [];
-    let hostId = 'recovery-host';
+    let hostId = exampleId(projectHostIdSchema, 'recovery-host');
     const openHost = async () =>
       openBrowserProjectHost(
         {
@@ -249,7 +251,7 @@ it.each(['admit', 'complete', 'acknowledge', 'bridges', 'active', 'restart', 're
           runtimeConfig: options.runtimeConfig,
         },
         {
-          tabId: crypto.randomUUID(),
+          tabId: generateAgentPageId(),
           visibility: { visible: () => true, subscribe: () => () => undefined },
           requestRebridge: () => {
             const recovery = (async () => {
@@ -343,7 +345,7 @@ it.each(['admit', 'complete', 'acknowledge', 'bridges', 'active', 'restart', 're
         client.close();
         await host.drain(AbortSignal.timeout(5000));
         await host.close();
-        hostId = 'reopened-host';
+        hostId = exampleId(projectHostIdSchema, 'reopened-host');
         host = await openHost();
         const reopened = new MessageChannel();
         host.connect(reopened.port1);

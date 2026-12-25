@@ -59,7 +59,7 @@
     "./graphics/graphics-settings": "./src/graphics/graphics-settings.ts",
     "./graphics/metadata/electrical-inspect": "./src/graphics/metadata/electrical-inspect.ts",
     "./graphics/metadata/electrical-manifest": "./src/graphics/metadata/electrical-manifest.ts",
-    "./graphics/metadata/issue-marker": "./src/graphics/metadata/issue-marker.ts",
+    "./graphics/metadata/issue-marker": "./src/graphics/metadata/issue-marker-id.ts",
     "./graphics/metadata/geometry-component-reference": "./src/graphics/metadata/geometry-component-reference.ts",
     "./graphics/metadata/gltf-component-manifest": "./src/graphics/metadata/gltf-component-manifest.ts",
     "./graphics/metadata/gltf-component-visibility": "./src/graphics/metadata/gltf-component-visibility.ts",
@@ -261,9 +261,9 @@
         "default": "./dist/graphics/metadata/electrical-inspect.mjs"
       },
       "./graphics/metadata/issue-marker": {
-        "types": "./dist/graphics/metadata/issue-marker.d.mts",
-        "import": "./dist/graphics/metadata/issue-marker.mjs",
-        "default": "./dist/graphics/metadata/issue-marker.mjs"
+        "types": "./dist/graphics/metadata/issue-marker-id.d.mts",
+        "import": "./dist/graphics/metadata/issue-marker-id.mjs",
+        "default": "./dist/graphics/metadata/issue-marker-id.mjs"
       },
       "./graphics/metadata/electrical-manifest": {
         "types": "./dist/graphics/metadata/electrical-manifest.d.mts",
@@ -695,6 +695,7 @@
     "@taucad/geometry-core": "workspace:*",
     "@taucad/kinematics": "workspace:*",
     "@taucad/parameters": "workspace:*",
+    "@taucad/project-core": "workspace:*",
     "@taucad/spatial": "workspace:*",
     "@taucad/three": "workspace:*",
     "@taucad/units": "workspace:*",

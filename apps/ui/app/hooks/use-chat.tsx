@@ -47,7 +47,7 @@ import type { CadAgentExecution, MyUIMessage } from '@taucad/chat';
 import type { TaskList } from '@taucad/chat-ui/utils/task-list-source';
 import type { CadReference } from '@taucad/chat/references';
 import type { ChatTurnGesture } from '#machines/chat-session.machine.js';
-import type { MessageAnnotations } from '@taucad/chat/annotations';
+import type { AnnotationImageId, MessageAnnotations } from '@taucad/chat/annotations';
 import type { ChatError } from '@taucad/types';
 import type { ChatProjection } from '#machines/chat-projection.logic.js';
 import type { KernelId } from '@taucad/types/constants';
@@ -177,7 +177,7 @@ export type CombinedChatState = {
    * The newest request in `messages` while it is still on its way to the host: shown as sent, but not yet a turn of
    * the transcript, so it cannot be edited or rated yet.
    */
-  departingMessageId: string | undefined;
+  departingMessageId: MessageId | undefined;
   /** What the chat says while a send waits for its host to take it (PERF-5). */
   hostWait: string | undefined;
   /** The run phase, else the command in flight (T3). */
@@ -586,7 +586,7 @@ export type DraftAttachmentOptions = {
   /** The picked, dropped or pasted file's declared `type`, for the intake counter; the bytes decide the label (I1). */
   readonly declaredType?: string;
   /** The annotated image this attachment is the picture of: once stored, that image names it. */
-  readonly annotationImageId?: string;
+  readonly annotationImageId?: AnnotationImageId;
 };
 
 const sourceFields = (

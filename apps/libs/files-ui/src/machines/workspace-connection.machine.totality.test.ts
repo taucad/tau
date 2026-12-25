@@ -39,6 +39,10 @@ import type {
   WorkspaceConnectionServices,
 } from '#machines/workspace-connection.machine.js';
 import { testWorkspaceId } from '#testing/workspace-id.fixture.js';
+import { exampleId } from '@taucad/ids/testing';
+import { operationIdSchema } from '@taucad/project-core/operation-id';
+
+const operation1 = exampleId(operationIdSchema, 'op_1');
 
 const workspace: RegisteredWorkspace = {
   workspace: {
@@ -63,10 +67,10 @@ type Samples = {
 };
 
 const samples: Samples = {
-  beginSelection: [{ type: 'beginSelection', operationId: 'op_1' }],
+  beginSelection: [{ type: 'beginSelection', operationId: operation1 }],
   selectionCancelled: [{ type: 'selectionCancelled' }],
   workspaceSelected: [
-    { type: 'workspaceSelected', operationId: 'op_1', selection: { backend: 'node', path: '/home/person/parts' } },
+    { type: 'workspaceSelected', operationId: operation1, selection: { backend: 'node', path: '/home/person/parts' } },
   ],
   retry: [{ type: 'retry' }],
   workspaceRegistered: [{ type: 'workspaceRegistered', workspace }],

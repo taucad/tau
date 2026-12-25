@@ -1,9 +1,9 @@
-import { uint8ArrayToBase64 } from 'uint8array-extras';
 import { useCallback, useEffect, useRef } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { recordApiRequestId } from '@taucad/ui-core/lib/api-request-id';
 import { cloudProjectUrl } from '@taucad/project-core/cloud-path';
 import type { ProjectId } from '@taucad/project-core/project-id';
+import type { UserId } from '@taucad/project-core/user-id';
 
 /** The project's local thumbnail as the app's thumbnail hook reports it; only a `ready` URL is backfilled. */
 export type CloudProjectPreviewThumbnail = Readonly<{ status: string; url: string | undefined }>;
@@ -47,8 +47,8 @@ export const publishCloudProjectPreview = async (input: {
     method: 'PUT',
     credentials: 'include',
     signal,
-    headers: { 'Content-Type': 'application/json', ...(input.createOnly ? { 'If-None-Match': '*' } : {}) },
-    body: JSON.stringify({ image: uint8ArrayToBase64(bytes) }),
+    headers: { 'Content-Type': 'image/webp', ...(input.createOnly ? { 'If-None-Match': '*' } : {}) },
+    body: bytes,
   });
   if (input.createOnly && response.status === 412) {
     return;
@@ -83,7 +83,7 @@ export const usePublishCloudProjectPreview = ({
   /** The resident session backfills; a focused capture-only consumer disables duplicate backfill. */
   backfill?: boolean;
   /** The signed-in user; saved previews and pending captures belong to them. */
-  userId: string | undefined;
+  userId: UserId | undefined;
   /** The project's local thumbnail, the source of the create-only backfill. */
   thumbnail: CloudProjectPreviewThumbnail;
   /** The Tau API base, read when an upload is sent. */

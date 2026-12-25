@@ -23,8 +23,8 @@ import type { Environment } from '@taucad/api-core';
 import { DatabaseService } from '@taucad/api-database';
 import { githubConnection, githubRepositoryWrite } from '@taucad/api-database/schema';
 import { RedisService } from '@taucad/api-redis';
-import { generateGithubConnectionId } from '@taucad/types/github-connection-id';
-import type { GithubConnectionId } from '@taucad/types/github-connection-id';
+import { generateGithubConnectionId, githubAttemptIdSchema } from '@taucad/types/github-connection-id';
+import type { GithubConnectionId, GithubAttemptId } from '@taucad/types/github-connection-id';
 import { authSessionIdSchema } from '@taucad/api-auth';
 import type { AuthSessionId } from '@taucad/api-auth';
 import { userIdSchema } from '@taucad/types/user-id';
@@ -39,7 +39,6 @@ const refreshSkewMilliseconds = 60_000;
 const refreshLockMilliseconds = 10_000;
 const refreshWaitMilliseconds = 100;
 const refreshWaitAttempts = 50;
-const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu;
 const oauthValuePattern = /^[A-Za-z0-9._~-]{20,1024}$/u;
 const releaseLockLua = `
 if redis.call('GET', KEYS[1]) == ARGV[1] then
@@ -74,7 +73,7 @@ const tokenErrorSchema = z.object({ error: z.string().min(1) });
 const attemptSchema = z.object({
   userId: userIdSchema,
   sessionId: authSessionIdSchema,
-  attemptId: z.string(),
+  attemptId: githubAttemptIdSchema,
   state: z.string(),
 });
 const callbackFailureCodes = [
@@ -143,10 +142,10 @@ const blobSchema = z.object({
 });
 
 type StartRecord = Readonly<{
-  userId: string;
-  sessionId: string;
+  userId: UserId;
+  sessionId: AuthSessionId;
   verifier: string;
-  attemptId: string;
+  attemptId: GithubAttemptId;
   returnTo: string;
   completionMode: 'browser' | 'desktop-poll';
 }>;
@@ -164,11 +163,11 @@ type PendingRecord = StartRecord &
 type ConnectionRow = typeof githubConnection.$inferSelect;
 
 const startKey = (state: string): string => `github:connection:start:${state}`;
-const pendingKey = (attemptId: string): string => `github:connection:pending:${attemptId}`;
-const attemptKey = (attemptId: string): string => `github:connection:attempt:${attemptId}`;
-const cancelledKey = (attemptId: string): string => `github:connection:cancelled:${attemptId}`;
-const failedKey = (attemptId: string): string => `github:connection:failed:${attemptId}`;
-const completionLockKey = (attemptId: string): string => `github:connection:complete:${attemptId}`;
+const pendingKey = (attemptId: GithubAttemptId): string => `github:connection:pending:${attemptId}`;
+const attemptKey = (attemptId: GithubAttemptId): string => `github:connection:attempt:${attemptId}`;
+const cancelledKey = (attemptId: GithubAttemptId): string => `github:connection:cancelled:${attemptId}`;
+const failedKey = (attemptId: GithubAttemptId): string => `github:connection:failed:${attemptId}`;
+const completionLockKey = (attemptId: GithubAttemptId): string => `github:connection:complete:${attemptId}`;
 const refreshKey = (connectionId: GithubConnectionId): string => `github:connection:refresh:${connectionId}`;
 const base64url = (value: Uint8Array<ArrayBuffer>): string => Buffer.from(value).toString('base64url');
 const oauthChallenge = (verifier: string): string =>
@@ -444,7 +443,7 @@ export class GithubService {
    * connection to renew (D81). A record sealed under a retired key still asks
    * for reconnect.
    */
-  private openPending(raw: string, userId: string, attemptId: string): PendingRecord {
+  private openPending(raw: string, userId: UserId, attemptId: GithubAttemptId): PendingRecord {
     try {
       return this.open<PendingRecord>(raw, userId, `pending:${attemptId}`);
     } catch (error) {
@@ -461,7 +460,7 @@ export class GithubService {
     sessionId: AuthSessionId,
     returnTo: unknown = '/import',
     completionMode: unknown = 'browser',
-  ): Promise<{ attemptId: string; authorizationUrl: string }> {
+  ): Promise<{ attemptId: GithubAttemptId; authorizationUrl: string }> {
     const configuration = this.requireConfiguration();
     if (completionMode !== 'browser' && completionMode !== 'desktop-poll') {
       throw new BadRequestException({ code: 'GITHUB_COMPLETION_MODE_INVALID' });
@@ -479,7 +478,7 @@ export class GithubService {
     }
     const state = base64url(Uint8Array.from(randomBytes(32)));
     const verifier = base64url(Uint8Array.from(randomBytes(48)));
-    const attemptId = randomUUID();
+    const attemptId = githubAttemptIdSchema.parse(randomUUID());
     const record: StartRecord = { userId, sessionId, verifier, attemptId, returnTo, completionMode };
     const stored = await this.redisService.client.set(
       startKey(state),
@@ -604,12 +603,9 @@ export class GithubService {
   public async complete(
     userId: UserId,
     sessionId: AuthSessionId,
-    attemptId: string,
+    attemptId: GithubAttemptId,
   ): Promise<{ id: string; subject: number; login: string; avatarUrl?: string; generation: number }> {
     this.requireConfiguration();
-    if (!uuidPattern.test(attemptId)) {
-      throw new BadRequestException({ code: 'GITHUB_COMPLETION_INVALID' });
-    }
     const key = pendingKey(attemptId);
     const raw = await this.redisService.client.get(key);
     if (raw === null) {
@@ -687,7 +683,7 @@ export class GithubService {
    * `GITHUB_COMPLETION_PENDING` while the owned attempt is unresolved (GitHub has not redirected back, or the
    * callback is still exchanging the code), otherwise expiry.
    */
-  private async unfinished(userId: string, sessionId: string, attemptId: string): Promise<never> {
+  private async unfinished(userId: UserId, sessionId: AuthSessionId, attemptId: GithubAttemptId): Promise<never> {
     const owns = (record: Readonly<{ userId: string; sessionId: string }>): boolean =>
       record.userId === userId && record.sessionId === sessionId;
     const failedRaw = await this.redisService.client.get(failedKey(attemptId));
@@ -711,10 +707,7 @@ export class GithubService {
     throw new BadRequestException({ code: 'GITHUB_COMPLETION_EXPIRED' });
   }
 
-  public async cancel(userId: UserId, sessionId: AuthSessionId, attemptId: string): Promise<void> {
-    if (!uuidPattern.test(attemptId)) {
-      throw new BadRequestException({ code: 'GITHUB_COMPLETION_INVALID' });
-    }
+  public async cancel(userId: UserId, sessionId: AuthSessionId, attemptId: GithubAttemptId): Promise<void> {
     const raw = await this.redisService.client.get(attemptKey(attemptId));
     if (raw === null) {
       return;
@@ -733,7 +726,7 @@ export class GithubService {
   }
 
   public async list(
-    userId: string,
+    userId: UserId,
   ): Promise<ReadonlyArray<{ id: string; subject: number; login: string; avatarUrl?: string; generation: number }>> {
     const rows = await this.databaseService.database
       .select({
@@ -749,7 +742,7 @@ export class GithubService {
   }
 
   /** Revokes the grant at GitHub (best effort, never blocking removal), then deletes the connection row. */
-  public async remove(userId: string, connectionId: GithubConnectionId): Promise<void> {
+  public async remove(userId: UserId, connectionId: GithubConnectionId): Promise<void> {
     try {
       const { accessToken } = await this.token(userId, connectionId);
       await this.revokeGrant(accessToken);
@@ -800,7 +793,7 @@ export class GithubService {
   }
 
   public async token(
-    userId: string,
+    userId: UserId,
     connectionId: GithubConnectionId,
   ): Promise<{ accessToken: string; expiresAt: string; generation: number }> {
     for (let attempt = 0; attempt < refreshWaitAttempts; attempt += 1) {
@@ -839,7 +832,7 @@ export class GithubService {
 
   /** Fresh provider evidence and the separate Tau write-use decision. */
   public async repositoryAccess(
-    userId: string,
+    userId: UserId,
     connectionId: GithubConnectionId,
     repositoryId: number,
   ): Promise<RepositoryAccess> {
@@ -910,7 +903,7 @@ export class GithubService {
 
   /** A setting change never obtains a write credential or pushes project bytes. */
   public async setRepositoryWrite(
-    userId: string,
+    userId: UserId,
     connectionId: GithubConnectionId,
     input: { repositoryId: number; enabled: boolean },
   ): Promise<{ writeEnabled: boolean }> {
@@ -953,7 +946,7 @@ export class GithubService {
 
   /** The root credential is never returned over HTTP; each client lease names one repository and operation. */
   public async repositoryToken(
-    userId: string,
+    userId: UserId,
     connectionId: GithubConnectionId,
     input: { repositoryId: number; operation: 'read' | 'write' },
   ): Promise<{ accessToken: string; expiresAt: string; generation: number }> {
@@ -1138,7 +1131,7 @@ export class GithubService {
     return { installUrl: `https://github.com/apps/${encodeURIComponent(appSlug)}/installations/new` };
   }
 
-  public async installations(userId: string, connectionId: GithubConnectionId, page: number): Promise<unknown> {
+  public async installations(userId: UserId, connectionId: GithubConnectionId, page: number): Promise<unknown> {
     const { accessToken, generation } = await this.token(userId, connectionId);
     const path = `/user/installations?per_page=100&page=${String(page)}`;
     const body = z
@@ -1163,7 +1156,7 @@ export class GithubService {
   }
 
   public async repositories(
-    userId: string,
+    userId: UserId,
     connectionId: GithubConnectionId,
     installationId: number,
     page: number,
@@ -1185,7 +1178,7 @@ export class GithubService {
    * for any repository the user can see (a public one included) with the *user's* permissions, so the access is
    * reported only for a repository one of the connection's App installations holds, and is `unknown` otherwise.
    */
-  public async repository(userId: string, connectionId: GithubConnectionId, repositoryId: number): Promise<unknown> {
+  public async repository(userId: UserId, connectionId: GithubConnectionId, repositoryId: number): Promise<unknown> {
     const { accessToken, generation } = await this.token(userId, connectionId);
     const cacheScope = `${userId}:${connectionId}:${String(generation)}`;
     const path = `/repositories/${String(repositoryId)}`;
@@ -1253,7 +1246,7 @@ export class GithubService {
 
   /** One branch by exact name; names may contain `/`. */
   public async branch(
-    userId: string,
+    userId: UserId,
     connectionId: GithubConnectionId,
     repositoryId: number,
     name: unknown,
@@ -1271,7 +1264,7 @@ export class GithubService {
   }
 
   public async branches(
-    userId: string,
+    userId: UserId,
     connectionId: GithubConnectionId,
     repositoryId: number,
     page: number,
@@ -1285,7 +1278,7 @@ export class GithubService {
   }
 
   public async tree(
-    userId: string,
+    userId: UserId,
     connectionId: GithubConnectionId,
     repositoryId: number,
     head: string,

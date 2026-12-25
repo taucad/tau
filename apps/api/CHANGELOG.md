@@ -1,5 +1,68 @@
 # Changelog
 
+## 0.21.0 (2026-12-25)
+
+### Features
+
+- feat(api): Give the API and billing ids their own types (#4031) (cfac909a1)
+- feat(root): Give agent host, chat and shared library ids their own types (#4023) (78d23d16d)
+- feat(root): Give runtime, revision and workbench ids their own types (#3951) (22c38cac6)
+
+### Performance
+
+- perf(tscircuit): Rebuild only what an edit touches, and draw pad clearances from their optics (#3945) (7f62404f7)
+
+### Other changes
+
+- test(revisions): Quarantine 1 flaky test (#4029) (93d68bf58)
+
+## 0.20.0 (2026-12-24)
+
+### Features
+
+- feat(openrscad): Rebuild only the parts a change reaches (#4007) (c136c0bc8)
+- feat(api-projects): Take a project's thumbnail as raw bytes (#4003) (c28d83e1b)
+- feat(api): Give Rev0 its own sign-in client and offer Sign in with Apple (#3996) (095e72753)
+- feat(replicad): Answer the brep view with a parametric artifact (#3952) (82c868761)
+- feat(ids): Say what an id is, and read stored ids through one helper (#3947) (3359cd7b2)
+- feat(api-projects): Publish the generated thumbnail so a cloud link shows its model (#3939) (a2228e7f9)
+- feat(viewer): Cast soft shadows between parts with a world-fixed key light (#3862) (59d747693)
+- feat(share-card): Give every share link a preview card made from its project thumbnail (#3926) (680b826ae)
+- feat(viewer): Draw a board's check markers and show them from the issues list (charter W6) (#3898) (65b0fe8db)
+- feat(viewer): Choose PCB layers in a panel (charter W9) (#3888) (346f82f0a)
+- feat(replicad): offer the brep view, the build's face table (#3882) (ae640c0d3)
+- feat(replicad): Trace parameters by replaying the rewritten bundle against the operation tier (#3875) (4c53d3b03)
+- feat(viewer): Read the TAU_electrical document, hold feature selection and hit test the board (#3868) (985d1d945)
+- feat(runtime): List each kernel's views and exports, with file shapes and routes, in the capabilities manifest (#3878) (75c453564)
+- feat(runtime): Admit the brep-table kind and a GPU-presented predicate (#3853) (882f5b1ca)
+- feat(electrical): publish the package (#3873) (cde28ebe4)
+- feat(tscircuit): add the assembly view (#3866) (3107795b6)
+- feat(electrical): Apply the second review of the TAU_electrical contract (#3865) (a2f372b90)
+- feat(www): Rebuild the homepage around the drone project (#3830) (3495af7a5)
+- feat(electrical): Add the TAU_electrical version 1 contract (#3863) (630c75e1a)
+- feat(tau-examples): Add the Wren 85 micro drone, buildable at home (#3829) (5e9210b1c)
+
+### Fixes
+
+- fix(replicad): Measure volumes and areas accurately (#4002) (0097a57f1)
+- fix(replicad): Count GLB edge groups in XYZ scalars so the mesh view keeps its edges (#3969) (1a4e7d959)
+- fix(revisions): Publish from a browser worker without overflowing its stack (#3943) (6bccc02f9)
+- fix(publish-ui): Upload the NanoRaster thumbnail as the cloud preview, unchanged (#3899) (a8958a8ca)
+- fix(host): Keep Claude's Always Allow, the chosen mode and the 1M model across sessions (#3914) (7c95dbe22)
+- fix(viewer,electrical): Address the W4 reader review (#3886) (3a8a13029)
+- fix(host): Serve each export on an available route with its own content and options (#3871) (bd57f3631)
+- fix(field-core): Refuse a field program whose hashes do not match its content (#3854) (ebd086b74)
+
+### Other changes
+
+- test(revisions): Expire 1 quarantined test (#3972) (41fdf5dd0)
+- test(root): Quarantine 7 flaky tests in 5 projects (#3957) (8c7e7e0d7)
+- test(root): Expire 8 quarantined tests in 5 projects (#3956) (0905d7118)
+- chore(root): Release the npm packages as v0.1.0-beta.12 (#3894) (47d1deece)
+- test(field-core): Share the thin-shell ear fixture and hold the viewer's march to it (#3855) (daf3525a1)
+- test(revisions): Quarantine 1 flaky test (#3837) (4bf675419)
+- chore(root): Release the npm packages as v0.1.0-beta.11 (#3818) (bff7be873)
+
 ## 0.19.0 (2026-12-17)
 
 ### Features

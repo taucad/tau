@@ -20,7 +20,7 @@ import type { ParameterCommit, ParameterLevel } from '@taucad/viewer/parameters/
 import type { cadMachine } from '#machines/cad.machine.js';
 import {
   isKernelFreeSample,
-  isSampleAwaitingCheck,
+  isSampleAwaitingProgram,
   isUncommittedPreview,
   selectCadHasKernelFreeLane,
   selectCadHasTable,
@@ -223,9 +223,9 @@ const selectIsPreviewUncommitted = (unit: GeometryUnit): boolean =>
  * one before it. The held value is then sent again, so the picture does not wait for the pointer; nor does it
  * when the drag began before the table had its program.
  *
- * A drag that began while the table is being checked against the last program waits for the check, for at most
- * {@link liveDragRenderBudget}: one the kernel has answered stays with it, because its own table is then on screen and
- * the program draws only over the committed one.
+ * A drag that began while the table is being checked against the last program, or before its own program is there, waits
+ * for at most {@link liveDragRenderBudget}. The kernel then answers one sample, and the next waits as long for the program
+ * of that sample's build, which takes the drag over. The unit ends these waits after a few that bring no program.
  */
 function useScrubDispatch(
   cadRef: ActorRefFrom<typeof cadMachine> | undefined,
@@ -250,8 +250,8 @@ function useScrubDispatch(
   /** The held gesture's last sample while a table draws it or has yet to, and what stops watching for that. */
   const held = useRef<Readonly<{ sample: HeldSample; unwatch: () => void }> | undefined>(undefined);
   const frame = useRef<number | undefined>(undefined);
-  /** The frame time at which the sample in hand began to wait for a table's check. Milliseconds. */
-  const checkAwaitedSince = useRef<number | undefined>(undefined);
+  /** The frame time at which the sample in hand began to wait for a table's program or check. Milliseconds. */
+  const programAwaitedSince = useRef<number | undefined>(undefined);
   /** The held gesture's number, which it has from the first sample it sent on. */
   const activeGeneration = useRef<number | undefined>(undefined);
 
@@ -262,7 +262,7 @@ function useScrubDispatch(
     const latestGeneration = unit === undefined ? { current: 0 } : scrubGenerationOf(unit);
     const clearPending = (): void => {
       pending.current = undefined;
-      checkAwaitedSince.current = undefined;
+      programAwaitedSince.current = undefined;
       if (frame.current !== undefined) {
         cancelAnimationFrame(frame.current);
         frame.current = undefined;
@@ -304,21 +304,21 @@ function useScrubDispatch(
       }
       const snapshot = unit.getSnapshot();
       if (snapshot.hasTag('cad-loading')) {
-        // A load is no part of the wait: the table it ends with has a check of its own.
-        checkAwaitedSince.current = undefined;
+        // A load is no part of the wait: the table it ends with has a program and a check of its own.
+        programAwaitedSince.current = undefined;
         frame.current = requestAnimationFrame(pump);
         return;
       }
       const next = pending.current;
       const sample = selectSampleToSend(unit, next, readRecord);
-      if (sample !== undefined && isSampleAwaitingCheck(snapshot, sample)) {
-        checkAwaitedSince.current ??= now;
-        if (now - checkAwaitedSince.current < liveDragRenderBudget) {
+      if (sample !== undefined && isSampleAwaitingProgram(snapshot, sample)) {
+        programAwaitedSince.current ??= now;
+        if (now - programAwaitedSince.current < liveDragRenderBudget) {
           frame.current = requestAnimationFrame(pump);
           return;
         }
       }
-      checkAwaitedSince.current = undefined;
+      programAwaitedSince.current = undefined;
       pending.current = undefined;
       // A sample granted only without a kernel is checked again against what it reaches: a rebuild while it waited may
       // have changed the slots or the program, and a sample they no longer hold would run the kernel.
@@ -612,7 +612,8 @@ function ParametersManifestWait(): React.JSX.Element {
 
 function ProjectParametersPane(): React.JSX.Element {
   const parameters = useProjectParametersSource();
-  const sources = useMemo(() => ({ parameters }), [parameters]);
+  // The parameters pane declares no person-level setting.
+  const sources = useMemo(() => ({ parameters, usePaneSetting: undefined }), [parameters]);
   return (
     <ProjectWorkbenchPanesHost sources={sources}>
       <ParametersPane />

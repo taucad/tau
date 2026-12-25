@@ -4,6 +4,8 @@ import { eq, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/postgres-js';
 import postgres from 'postgres';
 import * as schema from '@taucad/api-database/schema';
+import { exampleId } from '@taucad/ids/testing';
+import { stripeAccountIdSchema } from '@taucad/billing/stripe-ids';
 import { listFinancialCases } from '#billing-case-list.js';
 import { createOperationsGaugeSource } from '#cli/billing-command.operations.js';
 import { runBillingLifecycleCommand } from '#billing-lifecycle.command.js';
@@ -46,7 +48,11 @@ const caseRow = (input: {
 
 describe('financial case listing foundation', () => {
   describe('list-cases scope and filters', () => {
-    const scope = { environment: 'staging', stripeAccountId: `acct_list_${randomUUID()}`, livemode: false } as const;
+    const scope = {
+      environment: 'staging',
+      stripeAccountId: exampleId(stripeAccountIdSchema, `acct_list_${randomUUID()}`),
+      livemode: false,
+    } as const;
     const accountId = randomUUID();
     const unattributedId = randomUUID();
     const attributedId = randomUUID();
@@ -193,7 +199,11 @@ describe('financial case listing foundation', () => {
   });
 
   it('should close an unattributed case with resolve-case resolved through the lifecycle command alone', async () => {
-    const scope = { environment: 'staging', stripeAccountId: `acct_resolve_${randomUUID()}`, livemode: false } as const;
+    const scope = {
+      environment: 'staging',
+      stripeAccountId: exampleId(stripeAccountIdSchema, `acct_resolve_${randomUUID()}`),
+      livemode: false,
+    } as const;
     const caseId = randomUUID();
     await database.insert(schema.billingFinancialCase).values(
       caseRow({

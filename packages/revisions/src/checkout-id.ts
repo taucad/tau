@@ -10,7 +10,7 @@ import { checkoutIdSchema } from '@taucad/project-core/checkout-id';
 import type { CheckoutId } from '@taucad/project-core/checkout-id';
 import { digestHex } from '#object-hash.js';
 import type { ObjectFormat } from '#object-hash.js';
-import type { RevisionBranchName } from '#revision-authority.js';
+import type { RevisionBranchName } from '#revision-branch-id.js';
 
 const textEncoder = new TextEncoder();
 

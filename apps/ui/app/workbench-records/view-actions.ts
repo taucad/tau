@@ -1,7 +1,7 @@
 /* oxlint-disable typescript/no-restricted-types -- Checked filesystem absence uses null. */
 /* oxlint-disable eslint/no-await-in-loop -- Conflict retries must be sequential. */
 import { workbenchPaths, workbenchRecords } from '@taucad/workbench';
-import type { WorkbenchView } from '@taucad/workbench';
+import type { WorkbenchView, WorkbenchViewId } from '@taucad/workbench';
 import { useCallback, useMemo } from 'react';
 import { toast } from 'sonner';
 import { useFileManager } from '#hooks/use-file-manager.js';
@@ -9,6 +9,7 @@ import { useProject } from '#hooks/use-project.js';
 import type { CheckedFileWriteResult } from '@taucad/types';
 import { createWorkbenchViewStore, fenceClosedView, finishClosedView } from '#workbench-records/view-store.js';
 import { viewExceptions } from '#workbench-records/view-exceptions.js';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 
 type ViewFiles = Readonly<{
   exists: (path: string) => Promise<boolean>;
@@ -28,7 +29,7 @@ type ViewFiles = Readonly<{
 export async function editViewFile(
   input: Readonly<{
     root: string;
-    viewId: string;
+    viewId: WorkbenchViewId;
     files: ViewFiles;
     change: (current: WorkbenchView | undefined) => WorkbenchView;
     onError: (error: unknown) => void;
@@ -49,7 +50,7 @@ export async function editViewFile(
 export async function ensureViewFile(
   input: Readonly<{
     root: string;
-    viewId: string;
+    viewId: WorkbenchViewId;
     files: ViewFiles;
     seed: WorkbenchView;
     eligible: () => boolean;
@@ -74,10 +75,10 @@ export async function ensureViewFile(
 export async function deleteViewFile(
   input: Readonly<{
     root: string;
-    viewId: string;
+    viewId: WorkbenchViewId;
     files: ViewFiles;
     onError: (error: unknown) => void;
-    projectId?: string;
+    projectId?: WorkingCopyId;
   }>,
 ): Promise<boolean> {
   const deleted = await deleteViewBytes(input);
@@ -88,7 +89,7 @@ export async function deleteViewFile(
 }
 
 async function deleteViewBytes(
-  input: Readonly<{ root: string; viewId: string; files: ViewFiles; onError: (error: unknown) => void }>,
+  input: Readonly<{ root: string; viewId: WorkbenchViewId; files: ViewFiles; onError: (error: unknown) => void }>,
 ): Promise<boolean> {
   const path = `${input.root}/${workbenchPaths.view(input.viewId)}`;
   await fenceClosedView(path);
@@ -120,8 +121,8 @@ async function deleteViewBytes(
 
 /** Page-level view commands share the live-root checked file client with the agent tool. */
 export function useWorkbenchViewCommands(): Readonly<{
-  edit: (viewId: string, change: (current: WorkbenchView | undefined) => WorkbenchView) => Promise<boolean>;
-  remove: (viewId: string) => Promise<boolean>;
+  edit: (viewId: WorkbenchViewId, change: (current: WorkbenchView | undefined) => WorkbenchView) => Promise<boolean>;
+  remove: (viewId: WorkbenchViewId) => Promise<boolean>;
 }> {
   const { parameterFiles, workbenchFiles } = useFileManager();
   const { routeKey, profile } = useProject();
@@ -131,12 +132,12 @@ export function useWorkbenchViewCommands(): Readonly<{
     toast.error(error instanceof Error ? error.message : 'Workbench view could not be saved.');
   };
   const edit = useCallback(
-    async (viewId: string, change: (current: WorkbenchView | undefined) => WorkbenchView) =>
+    async (viewId: WorkbenchViewId, change: (current: WorkbenchView | undefined) => WorkbenchView) =>
       profile === 'shared' ? false : editViewFile({ root, viewId, files, change, onError }),
     [files, root, profile],
   );
   const remove = useCallback(
-    async (viewId: string) =>
+    async (viewId: WorkbenchViewId) =>
       profile === 'shared' ? false : deleteViewFile({ root, viewId, files, onError, projectId: routeKey }),
     [files, routeKey, root, profile],
   );

@@ -12,6 +12,7 @@ import type {
   BrepTablePreviewStep,
 } from '@taucad/viewer/graphics/three/materials/brep-table-preview-source';
 import { applyDemotions, checkArrivedTable } from '@taucad/brep-lift-core/check';
+import type { TableCheck } from '@taucad/brep-lift-core/check';
 import { scalarOpArity, scalarOps } from '@taucad/scalar-core';
 import { createRuntimeClient, defineRuntime } from '@taucad/runtime';
 import { createKernelSuccess, defineKernel } from '@taucad/runtime/kernel';
@@ -19,6 +20,7 @@ import { sha256BytesSync } from '@taucad/utils/hash';
 import type { WatchEvent } from '@taucad/filesystem';
 import { fromMemoryFs } from '@taucad/runtime/filesystem';
 import { inProcessTransport } from '@taucad/runtime/transport/in-process';
+import { runtimeDocumentIdSchema, runtimeEvaluationIdSchema, runtimeRequestIdSchema } from '@taucad/runtime/types';
 import { z } from 'zod';
 import { createMockRuntimeClient, createMockRuntimeDocument } from '@taucad/runtime-testing';
 import { fromSafeAsync } from '@taucad/ui-core/lib/xstate.lib';
@@ -26,7 +28,7 @@ import {
   cadMachine,
   disposeCadRuntime,
   isKernelFreeSample,
-  isSampleAwaitingCheck,
+  isSampleAwaitingProgram,
   selectCadHasKernelFreeLane,
   selectCadPanePreview,
   selectCadParameterLaneStep,
@@ -37,6 +39,7 @@ import type { CadContext } from '#machines/cad.machine.js';
 import { parametricTableLimit } from '#machines/parameter-lane.js';
 import type { ParameterLane, ShownTable } from '#machines/parameter-lane.js';
 import type { AppRuntimeClient, KernelOptionsFactory, LazyKernelOptionsFactory } from '#types/runtime-client.alias.js';
+import { workbenchViewIdSchema } from '@taucad/workbench';
 
 /** An L-bracket of 40 × 20 × 30 mm, 5 mm thick, with every parameter `exact`, and the kernel's own tables of it. */
 const fixtures = new URL('../../../../packages/core/brep-lift/src/fixtures/check/', import.meta.url);
@@ -96,6 +99,8 @@ const frozenWidth = (): TracedArtifact => {
  */
 const comparison = vi.hoisted(() => ({
   before: vi.fn(async (): Promise<void> => undefined),
+  /** What the next comparison finds, for a table that stands in for another build's. */
+  found: vi.fn((): TableCheck | undefined => undefined),
   /** The artifacts made here, by the content they are shown with. */
   made: new WeakMap<Uint8Array<ArrayBuffer>, unknown>(),
 }));
@@ -104,6 +109,10 @@ vi.mock(import('@taucad/viewer/graphics/three/materials/brep-table-check'), asyn
   return {
     async checkArrivedBrepTable(input) {
       await comparison.before();
+      const found = comparison.found();
+      if (found !== undefined) {
+        return found;
+      }
       const [previous, arrived] = [input.previous, input.arrived].map(
         (content) => comparison.made.get(content) as TracedArtifact | undefined,
       );
@@ -188,17 +197,17 @@ async function tableUnit({
   );
   actor.start();
   for (const viewerId of viewers) {
-    actor.send({ type: 'setViewerEdges', viewerId, shown: true, isTable: true });
+    actor.send({ type: 'setViewerEdges', viewerId: workbenchViewIdSchema.parse(viewerId), shown: true, isTable: true });
   }
   await waitFor(actor, (snapshot) => snapshot.value === 'idle');
   actor.send({ type: 'initializeModel', entryPath: 'main.ts' });
   await waitFor(actor, (snapshot) => snapshot.context.document === runtime.document);
   await waitFor(actor, (snapshot) => snapshot.value === 'idle');
 
-  const evaluate = (id: string, transient = false): void => {
+  const evaluate = (id: string, transient = false, sources?: SourceFiles): void => {
     const evaluation: Evaluation = {
       success: true,
-      id,
+      id: runtimeEvaluationIdSchema.parse(id),
       transient,
       views: [
         { id: 'model', title: 'Model', mimeType: 'model/gltf-binary' },
@@ -214,6 +223,7 @@ async function tableUnit({
       ],
       exports: [],
       issues: [],
+      ...(sources === undefined ? {} : { sourceRevision: { entry: 'main.ts', files: sources } }),
     };
     runtime.emitEvaluated(evaluation);
   };
@@ -231,8 +241,8 @@ async function tableUnit({
     }> = {},
   ): Successful => ({
     success: true,
-    requestId: `request-${evaluationId}`,
-    evaluationId,
+    requestId: runtimeRequestIdSchema.parse(`request-${evaluationId}`),
+    evaluationId: runtimeEvaluationIdSchema.parse(evaluationId),
     transient,
     view: 'brep',
     hash: `table-${evaluationId}`,
@@ -288,7 +298,7 @@ async function tableUnit({
       type: 'tableShown',
       viewer,
       shown: {
-        documentId,
+        documentId: runtimeDocumentIdSchema.parse(documentId),
         rendering: renderingOf(evaluationId, content, {
           ...(transient === undefined ? {} : { transient }),
           ...(sources === undefined ? {} : { sources }),
@@ -374,18 +384,54 @@ describe('the program lane of a table view', () => {
     unit.actor.stop();
   });
 
-  it('should not ask for a drag’s table, a table over the limit or one an edit has superseded', async () => {
+  it('should ask for the program of a release while its table is still on the way to the pane', async () => {
+    const unit = await tableUnit();
+    await unit.settle();
+    unit.actor.send({ type: 'commitParameters', stage });
+    await waitFor(unit.actor, (snapshot) => snapshot.value === 'idle');
+    unit.evaluate('wide');
+    await vi.waitFor(() => {
+      expect(unit.asked).toHaveLength(2);
+    });
+    unit.asked[1]!.answer({ superseded: false, rendering: unit.renderingOf('wide', wideTable().bytes) });
+    await vi.waitFor(() => {
+      expect(Object.values(unit.actor.getSnapshot().context.parameterLane.answers)).toMatchObject([
+        { evaluationId: 'wide' },
+      ]);
+    });
+    // The table comes on screen with its program, and nothing is asked for it again.
+    const artifact = wideArtifact();
+    unit.show('wide', { table: artifact.table, artifact, record: wide });
+    await unit.compared();
+    expect(isKernelFreeSample(unit.actor.getSnapshot(), { parameters: { h: 33 }, record: wide })).toBe(true);
+    expect(unit.asked).toHaveLength(2);
+    unit.actor.stop();
+  });
+
+  it('should not ask for a table over the limit, one an edit has superseded or a drag’s past a guard', async () => {
     const unit = await tableUnit();
     const { table } = tracedArtifact();
-    unit.evaluate('drag', true);
-    unit.show('drag', { table, record: base, transient: true });
+    const settled = async () =>
+      new Promise((resolve) => {
+        setTimeout(resolve, 0);
+      });
     unit.evaluate('large');
     unit.show('large', { table, record: base, content: new Uint8Array(parametricTableLimit + 1) });
-    unit.show('older', { table, record: base });
-    await new Promise((resolve) => {
-      setTimeout(resolve, 0);
-    });
+    await settled();
     expect(unit.asked).toHaveLength(0);
+
+    await unit.settle();
+    unit.actor.send({ type: 'commitParameters', stage });
+    await waitFor(unit.actor, (snapshot) => snapshot.value === 'idle');
+    unit.show('older', { table, record: base });
+    await settled();
+    unit.show('base', { table, artifact: tracedArtifact(), record: base });
+    unit.actor.send({ type: 'scrubParameters', parameters: { t: 45 } });
+    await waitFor(unit.actor, (snapshot) => snapshot.value === 'idle');
+    unit.evaluate('drag', true);
+    unit.show('drag', { table, record: base, transient: true });
+    await settled();
+    expect(unit.asked).toHaveLength(1);
     unit.actor.stop();
   });
 
@@ -539,7 +585,7 @@ describe('the program lane of a table view', () => {
     await unit.settle();
     expect(selectCadParameterLevels(unit.actor.getSnapshot(), undefined)).not.toEqual({});
     unit.actor.send({ type: 'scrubParameters', parameters: { w: 41 } });
-    unit.actor.send({ type: 'setViewerEdges', viewerId: 'pane', shown: true });
+    unit.actor.send({ type: 'setViewerEdges', viewerId: workbenchViewIdSchema.parse('pane'), shown: true });
     expect(unit.view.clear).toHaveBeenCalledOnce();
     expect(selectCadTablePreview(unit.actor.getSnapshot())).toBeUndefined();
     expect(selectCadParameterLevels(unit.actor.getSnapshot(), undefined)).toEqual({});
@@ -561,9 +607,9 @@ describe('the program lane of a table view', () => {
     const [before] = says({ h: 33 });
     expect(says({ h: 33 })).toEqual([instant, true]);
 
-    unit.actor.send({ type: 'setViewerEdges', viewerId: 'mesh', shown: true });
+    unit.actor.send({ type: 'setViewerEdges', viewerId: workbenchViewIdSchema.parse('mesh'), shown: true });
     expect(says({ h: 33 })).toEqual([{ ...instant, blocked: 'other-view' }, false]);
-    unit.actor.send({ type: 'setViewerEdges', viewerId: 'mesh', shown: undefined });
+    unit.actor.send({ type: 'setViewerEdges', viewerId: workbenchViewIdSchema.parse('mesh'), shown: undefined });
     expect(says({ h: 33 })).toEqual([instant, true]);
     expect(says({ h: 33 })[0]).toBe(before);
 
@@ -576,9 +622,14 @@ describe('the program lane of a table view', () => {
     expect(says({ h: 33 })).toEqual([instant, true]);
 
     // A second pane on the table view, whose table is still on its way.
-    unit.actor.send({ type: 'setViewerEdges', viewerId: 'second', shown: true, isTable: true });
+    unit.actor.send({
+      type: 'setViewerEdges',
+      viewerId: workbenchViewIdSchema.parse('second'),
+      shown: true,
+      isTable: true,
+    });
     expect(says({ h: 33 })).toEqual([{ ...instant, blocked: 'no-program' }, false]);
-    unit.actor.send({ type: 'setViewerEdges', viewerId: 'second', shown: undefined });
+    unit.actor.send({ type: 'setViewerEdges', viewerId: workbenchViewIdSchema.parse('second'), shown: undefined });
 
     unit.actor.send({ type: 'commitParameters', stage });
     unit.evaluate('wide');
@@ -625,7 +676,7 @@ describe('the program lane of a table view', () => {
     const unit = await tableUnit({ viewers: ['pane', 'mesh'] });
     await unit.settle();
     expect(isKernelFreeSample(unit.actor.getSnapshot(), { parameters: { w: 47 } })).toBe(false);
-    unit.actor.send({ type: 'setViewerEdges', viewerId: 'mesh', shown: undefined });
+    unit.actor.send({ type: 'setViewerEdges', viewerId: workbenchViewIdSchema.parse('mesh'), shown: undefined });
     expect(isKernelFreeSample(unit.actor.getSnapshot(), { parameters: { w: 47 } })).toBe(true);
     unit.actor.stop();
   });
@@ -673,7 +724,7 @@ describe('the program lane of a table view', () => {
 
   it('should go on with a drag in the other pane when one closes, with no kernel run', async () => {
     const unit = await draggedPanes();
-    unit.actor.send({ type: 'setViewerEdges', viewerId: 'pane', shown: undefined });
+    unit.actor.send({ type: 'setViewerEdges', viewerId: workbenchViewIdSchema.parse('pane'), shown: undefined });
     expect(unit.previewed()).toEqual(['second']);
     expect(unit.view.clear).toHaveBeenCalledOnce();
     unit.actor.send({ type: 'scrubParameters', parameters: { w: 46 } });
@@ -710,7 +761,7 @@ describe('the program lane of a table view', () => {
     const unit = await tableUnit({
       fileManagerRef: fileManagerOf(contentService),
     });
-    unit.evaluate('base');
+    unit.evaluate('base', false, { 'main.ts': digest });
     unit.show('base', { table: tracedArtifact().table, record: base, sources: { 'main.ts': digest } });
     await vi.waitFor(() => {
       expect(unit.asked).toHaveLength(1);
@@ -754,12 +805,9 @@ describe('the program lane of a table view', () => {
         rereadOutcome: async (path: string) => outcomes[path],
       }),
     });
-    unit.evaluate('base');
-    unit.show('base', {
-      table: tracedArtifact().table,
-      record: base,
-      sources: { 'main.ts': digestOf(text), 'optional.ts': 'missing', 'part.step': digestOf(text) },
-    });
+    const sources = { 'main.ts': digestOf(text), 'optional.ts': 'missing', 'part.step': digestOf(text) } as const;
+    unit.evaluate('base', false, sources);
+    unit.show('base', { table: tracedArtifact().table, record: base, sources });
     await vi.waitFor(() => {
       expect(unit.asked).toHaveLength(1);
     });
@@ -783,7 +831,7 @@ describe('the program lane of a table view', () => {
         },
       }),
     });
-    unit.evaluate('base');
+    unit.evaluate('base', false, { 'main.ts': 'missing' });
     unit.show('base', { table: tracedArtifact().table, record: base });
     await vi.waitFor(() => {
       expect(unit.asked[0]?.close).toHaveBeenCalledOnce();
@@ -844,7 +892,12 @@ describe('the program lane of a table view', () => {
     const artifact = await unit.settle();
     const level = () => selectCadParameterLevels(unit.actor.getSnapshot(), undefined)['/h'];
     unit.actor.send({ type: 'commitParameters', stage });
-    unit.runtime.emitEvaluated({ success: false, id: 'broken', transient: false, issues: [] });
+    unit.runtime.emitEvaluated({
+      success: false,
+      id: runtimeEvaluationIdSchema.parse('broken'),
+      transient: false,
+      issues: [],
+    });
     unit.runtime.emitDocumentStatus('error');
     expect(unit.actor.getSnapshot().value).toBe('error');
     expect(level()).toEqual({ level: 'exact', reason: 'lifted', blocked: 'failed-build' });
@@ -885,7 +938,12 @@ describe('the program lane of a table view', () => {
     await unit.settle();
     unit.actor.send({ type: 'scrubParameters', parameters: { w: 45 } });
     unit.actor.send({ type: 'commitParameters', stage });
-    unit.runtime.emitEvaluated({ success: false, id: 'broken', transient: false, issues: [] });
+    unit.runtime.emitEvaluated({
+      success: false,
+      id: runtimeEvaluationIdSchema.parse('broken'),
+      transient: false,
+      issues: [],
+    });
     expect(selectCadTablePreview(unit.actor.getSnapshot())).toBeUndefined();
     unit.actor.stop();
   });
@@ -944,7 +1002,7 @@ describe('the program lane of a table view', () => {
     });
     // The comparison is all that `h` waits for; a value past a guard is the kernel's whatever it finds.
     const awaits = (parameters: Record<string, unknown>) =>
-      isSampleAwaitingCheck(unit.actor.getSnapshot(), { parameters });
+      isSampleAwaitingProgram(unit.actor.getSnapshot(), { parameters });
     expect(awaits({ h: 33 })).toBe(true);
     expect(awaits({ t: 45 })).toBe(false);
     held.resolve();
@@ -957,6 +1015,253 @@ describe('the program lane of a table view', () => {
     // The mask is the source's and the structure's, so it applies to the program that has just arrived too.
     await waitFor(unit.actor, (snapshot) => snapshot.value === 'idle');
     expect(isKernelFreeSample(unit.actor.getSnapshot(), { parameters: { w: 47 } })).toBe(false);
+    unit.actor.stop();
+  });
+
+  /** A release whose plain table is on screen, compared, and whose program has not come. */
+  const releasedWide = async (options?: Parameters<typeof tableUnit>[0]) => {
+    const unit = await tableUnit(options);
+    await unit.settle();
+    unit.actor.send({ type: 'commitParameters', stage });
+    await waitFor(unit.actor, (snapshot) => snapshot.value === 'idle');
+    unit.evaluate('wide');
+    unit.show('wide', { table: wideTable(), record: wide });
+    unit.update.mockClear();
+    const awaits = (parameters: Record<string, unknown>) =>
+      isSampleAwaitingProgram(unit.actor.getSnapshot(), { parameters, record: wide });
+    /** The wait ran out: the sample goes to the kernel, whose build and plain table come back. */
+    const answerByKernel = async (id: string, parameters: Record<string, unknown>): Promise<void> => {
+      unit.actor.send({ type: 'scrubParameters', parameters, record: wide });
+      await waitFor(unit.actor, (snapshot) => snapshot.value === 'idle');
+      unit.evaluate(id, true);
+      unit.show(id, { table: wideTable(), record: wide, transient: true });
+    };
+    /** That build's own program comes on its table. */
+    const showProgram = (id: string): void => {
+      const artifact = wideArtifact();
+      unit.show(id, { table: artifact.table, artifact, record: wide, transient: true });
+    };
+    return { ...unit, awaits, answerByKernel, showProgram };
+  };
+
+  it('should hold a drag begun before the program has come, and no value the program could not draw', async () => {
+    const unit = await releasedWide();
+    await unit.compared();
+    expect(unit.awaits({ h: 33 })).toBe(true);
+    expect(unit.awaits({ t: 45 })).toBe(false);
+    const artifact = wideArtifact();
+    unit.show('wide', { table: artifact.table, artifact, record: wide });
+    expect(unit.awaits({ h: 33 })).toBe(false);
+    unit.actor.send({ type: 'scrubParameters', parameters: { h: 33 }, record: wide });
+    expect(selectCadTablePreview(unit.actor.getSnapshot())).toBeDefined();
+    expect(unit.update).not.toHaveBeenCalled();
+    unit.actor.stop();
+  });
+
+  it('should hold no drag for a build that has no program, or beside a pane that shows another view', async () => {
+    const unit = await releasedWide();
+    await unit.compared();
+    await vi.waitFor(() => {
+      expect(unit.asked).toHaveLength(2);
+    });
+    unit.asked[1]!.answer({ superseded: true });
+    await vi.waitFor(() => {
+      expect(unit.awaits({ h: 33 })).toBe(false);
+    });
+    unit.actor.stop();
+
+    const beside = await releasedWide();
+    await beside.compared();
+    beside.actor.send({ type: 'setViewerEdges', viewerId: workbenchViewIdSchema.parse('mesh'), shown: true });
+    expect(beside.awaits({ h: 33 })).toBe(false);
+    beside.actor.stop();
+  });
+
+  it('should take a drag over from the kernel once the program of the drag’s own build is there', async () => {
+    const unit = await releasedWide();
+    await unit.compared();
+    await unit.answerByKernel('first', { h: 30 });
+    // The next sample waits for the program of the build on screen, which is asked for without another run.
+    expect(unit.awaits({ h: 31 })).toBe(true);
+    await vi.waitFor(() => {
+      expect(unit.asked).toHaveLength(3);
+    });
+    unit.asked[2]!.answer({ superseded: false, rendering: unit.renderingOf('first', wideTable().bytes) });
+    unit.showProgram('first');
+    expect(selectCadParameterLevels(unit.actor.getSnapshot(), wide)['/h']).toEqual({
+      level: 'exact',
+      reason: 'lifted',
+    });
+    unit.view.show.mockClear();
+    for (const h of [31, 32, 33]) {
+      unit.actor.send({ type: 'scrubParameters', parameters: { h }, record: wide });
+      expect(selectCadTablePreview(unit.actor.getSnapshot())).toBeDefined();
+    }
+    expect(unit.view.show).toHaveBeenCalledTimes(3);
+    expect(selectCadParameterLaneStep(unit.actor.getSnapshot())).toEqual({ lane: 'program' });
+    expect(unit.update).toHaveBeenCalledExactlyOnceWith({ parameters: { h: 30 }, transient: true });
+
+    // The release commits and is compared with the program that drew the drag.
+    unit.actor.send({ type: 'commitParameters', stage });
+    await waitFor(unit.actor, (snapshot) => snapshot.value === 'idle');
+    expect(selectCadTablePreview(unit.actor.getSnapshot())).toMatchObject({ isReleased: true });
+    unit.evaluate('base-again');
+    unit.show('base-again', { table: tracedArtifact().table, record: base });
+    expect(await unit.compared()).toMatchObject({ check: { outcome: 'agrees' }, mismatches: 0 });
+    unit.actor.stop();
+  });
+
+  it('should send a drag it took over back to the kernel past a guard or on a refusal, and restore on a cancel', async () => {
+    for (const isRefused of [false, true]) {
+      // oxlint-disable-next-line no-await-in-loop -- one unit after the other.
+      const unit = await releasedWide();
+      // oxlint-disable-next-line no-await-in-loop -- as above.
+      await unit.compared();
+      // oxlint-disable-next-line no-await-in-loop -- as above.
+      await unit.answerByKernel('first', { h: 30 });
+      unit.showProgram('first');
+      unit.view.show.mockReturnValue(isRefused ? 'refused' : 'drawn');
+      const parameters = isRefused ? { h: 33 } : { t: 45 };
+      unit.actor.send({ type: 'scrubParameters', parameters, record: wide });
+      // oxlint-disable-next-line no-await-in-loop -- as above.
+      await vi.waitFor(() => {
+        expect(unit.update).toHaveBeenLastCalledWith({ parameters, transient: true });
+      });
+      // It stays there, with no wait and no program asked for.
+      const { length } = unit.asked;
+      // oxlint-disable-next-line no-await-in-loop -- as above.
+      await waitFor(unit.actor, (snapshot) => snapshot.value === 'idle');
+      unit.evaluate('second', true);
+      unit.show('second', { table: wideTable(), record: wide, transient: true });
+      expect(unit.awaits({ h: 33 })).toBe(false);
+      expect(isKernelFreeSample(unit.actor.getSnapshot(), { parameters: { h: 33 }, record: wide })).toBe(false);
+      expect(unit.asked).toHaveLength(length);
+      unit.actor.send({ type: 'restoreParameters' });
+      // oxlint-disable-next-line no-await-in-loop -- as above.
+      await vi.waitFor(() => {
+        expect(unit.update).toHaveBeenLastCalledWith({});
+      });
+      unit.actor.stop();
+    }
+  });
+
+  it('should leave a drag with the kernel when the programs of its own builds do not come in their waits either', async () => {
+    const unit = await releasedWide();
+    await unit.compared();
+    await unit.answerByKernel('sample 0', { h: 30 });
+    // Each build of the drag is one more chance, up to the third.
+    for (const wait of [1, 2, 3]) {
+      expect(unit.awaits({ h: 30 + wait })).toBe(true);
+      // oxlint-disable-next-line no-await-in-loop -- the samples of one drag.
+      await unit.answerByKernel(`sample ${wait}`, { h: 30 + wait });
+    }
+    expect(unit.awaits({ h: 34 })).toBe(false);
+    // One that comes after all changes nothing.
+    unit.showProgram('sample 3');
+    expect(isKernelFreeSample(unit.actor.getSnapshot(), { parameters: { h: 34 }, record: wide })).toBe(false);
+    // The next drag starts afresh.
+    unit.actor.send({ type: 'commitParameters', stage });
+    await waitFor(unit.actor, (snapshot) => snapshot.value === 'idle');
+    unit.evaluate('next');
+    unit.show('next', { table: wideTable(), record: wide });
+    await unit.compared();
+    await unit.answerByKernel('next sample', { h: 31 });
+    expect(unit.awaits({ h: 32 })).toBe(true);
+    unit.actor.stop();
+  });
+
+  it('should ask for the program of a drag whose value only the committed record makes possible', async () => {
+    const unit = await tableUnit();
+    await unit.settle();
+    const big = { ...base, w: 60, h: 60 };
+    comparison.found.mockReturnValueOnce({
+      outcome: 'agrees',
+      relisted: false,
+      structure: 'bracket',
+      demoted: [],
+      maxError: 0,
+    });
+    unit.actor.send({ type: 'commitParameters', stage });
+    await waitFor(unit.actor, (snapshot) => snapshot.value === 'idle');
+    unit.evaluate('big');
+    unit.show('big', { table: wideTable(), record: big });
+    await unit.compared();
+    await vi.waitFor(() => {
+      expect(unit.asked).toHaveLength(2);
+    });
+    // Thicker than the bracket the program on screen was built at, and not than the one just committed.
+    unit.actor.send({ type: 'scrubParameters', parameters: { t: 35 }, record: big });
+    await waitFor(unit.actor, (snapshot) => snapshot.value === 'idle');
+    unit.evaluate('first', true);
+    unit.show('first', { table: wideTable(), record: big, transient: true });
+    expect(isSampleAwaitingProgram(unit.actor.getSnapshot(), { parameters: { t: 36 }, record: big })).toBe(true);
+    await vi.waitFor(() => {
+      expect(unit.asked).toHaveLength(3);
+    });
+    unit.actor.stop();
+  });
+
+  it('should draw the committed values at a cancel, not the kernel’s sample, until their own table is there', async () => {
+    for (const outcome of ['drawn', 'refused'] as const) {
+      // oxlint-disable-next-line no-await-in-loop -- one unit after the other.
+      const unit = await releasedWide();
+      // oxlint-disable-next-line no-await-in-loop -- as above.
+      await unit.compared();
+      // oxlint-disable-next-line no-await-in-loop -- as above.
+      await unit.answerByKernel('first', { h: 33 });
+      const own = wideArtifact();
+      const height = own.slots.findIndex(({ pointer }) => pointer === '/h');
+      const slots = own.slots.map((slot, index) => (index === height ? { ...slot, base: 33 } : slot));
+      unit.show('first', { table: own.table, artifact: { ...own, slots }, record: wide, transient: true });
+      unit.actor.send({ type: 'scrubParameters', parameters: { h: 36 }, record: wide });
+      expect(unit.view.show.mock.lastCall?.[0].plan.slots[height]).toBe(36);
+      unit.update.mockClear();
+      unit.view.show.mockClear();
+      unit.view.show.mockReturnValue(outcome);
+      unit.actor.send({ type: 'restoreParameters' });
+      expect(unit.view.show).toHaveBeenCalledOnce();
+      expect(unit.view.show.mock.lastCall?.[0].plan.slots[height]).toBe(30);
+      expect(selectCadTablePreview(unit.actor.getSnapshot())?.isReleased).toBe(outcome === 'drawn' ? true : undefined);
+      // oxlint-disable-next-line no-await-in-loop -- as above.
+      await waitFor(unit.actor, (snapshot) => snapshot.value === 'idle');
+      // A step the pane refuses asks for nothing more: the kernel's answer is on its way.
+      expect(unit.update).toHaveBeenCalledExactlyOnceWith({});
+      unit.evaluate('restored');
+      unit.show('restored', { table: wideTable(), record: wide });
+      expect(selectCadTablePreview(unit.actor.getSnapshot())).toBeUndefined();
+      unit.actor.stop();
+    }
+  });
+
+  it('should not pause a kernel drag for a slow check, and take it over once the check has answered', async () => {
+    const held = Promise.withResolvers<void>();
+    comparison.before.mockReturnValueOnce(held.promise);
+    const unit = await releasedWide();
+    expect(unit.awaits({ h: 33 })).toBe(true);
+    await unit.answerByKernel('first', { h: 30 });
+    expect(unit.awaits({ h: 31 })).toBe(false);
+    const { length } = unit.asked;
+    await unit.answerByKernel('second', { h: 31 });
+    expect(unit.asked).toHaveLength(length);
+    held.resolve();
+    await unit.compared();
+    expect(unit.awaits({ h: 32 })).toBe(true);
+    await vi.waitFor(() => {
+      expect(unit.asked).toHaveLength(length + 1);
+    });
+    unit.actor.stop();
+  });
+
+  it('should leave a drag with the kernel when the check of its build cannot be made', async () => {
+    comparison.before.mockRejectedValueOnce(new Error('No code.'));
+    const unit = await releasedWide();
+    await unit.compared();
+    expect(unit.awaits({ h: 33 })).toBe(false);
+    const { length } = unit.asked;
+    await unit.answerByKernel('first', { h: 33 });
+    unit.showProgram('first');
+    expect(isKernelFreeSample(unit.actor.getSnapshot(), { parameters: { h: 34 }, record: wide })).toBe(false);
+    expect(unit.asked).toHaveLength(length);
     unit.actor.stop();
   });
 
@@ -1072,7 +1377,12 @@ describe('the program lane of a table view', () => {
     await vi.waitFor(() => {
       expect(unit.update).toHaveBeenCalledOnce();
     });
-    unit.runtime.emitEvaluated({ success: false, id: 'broken', transient: true, issues: [] });
+    unit.runtime.emitEvaluated({
+      success: false,
+      id: runtimeEvaluationIdSchema.parse('broken'),
+      transient: true,
+      issues: [],
+    });
     unit.runtime.emitDocumentStatus('error');
     expect(unit.actor.getSnapshot().value).toBe('error');
     unit.actor.send({ type: 'commitParameters', stage });
@@ -1241,7 +1551,7 @@ describe('the program lane over a real runtime', () => {
   const openPane = async (unit: ReturnType<typeof bracketRuntime>) => {
     const { actor } = unit;
     await waitFor(actor, (snapshot) => snapshot.value === 'idle');
-    actor.send({ type: 'setViewerEdges', viewerId: 'pane', shown: false, isTable: true });
+    actor.send({ type: 'setViewerEdges', viewerId: workbenchViewIdSchema.parse('pane'), shown: false, isTable: true });
     actor.send({ type: 'initializeModel', entryPath: 'main.bracket' });
     const opened = await waitFor(
       actor,

@@ -4,6 +4,8 @@ import { describe, it, expect, afterAll, beforeAll } from 'vitest';
 import { concatUint8Arrays } from '@taucad/api-object-storage/concat-uint8-arrays';
 import { assertDestructiveTestBucketAllowed } from '@taucad/api-object-storage/testing/destructive-test-bucket-guard';
 import type { ObjectStorageService, StorageAccount } from '@taucad/api-object-storage';
+import { exampleId } from '@taucad/ids/testing';
+import { storageAccountIdSchema } from '@taucad/api-object-storage/storage-ids';
 import { S3RepositoryStore } from '#store/s3-repository-store.js';
 import type { ObjectSource, RepositoryLocator } from '#store/port.js';
 import { testRepositoryId } from '#testing/project-repository-id.fixture.js';
@@ -36,7 +38,7 @@ export const conformanceAccountFromEnvironment = (
   assertDestructiveTestBucketAllowed(bucket, 'the repository-store conformance suite');
 
   return {
-    id: 'conformance',
+    id: exampleId(storageAccountIdSchema, 'conformance'),
     endpoint,
     region: environment['TAU_S3_CONFORMANCE_REGION'] ?? 'auto',
     bucket,
@@ -142,7 +144,7 @@ export const describeRepositoryStoreConformance = (name: string, getDriver: () =
 
     it('should refuse a locator naming an account that does not exist (D26)', async () => {
       const store = newStore();
-      const locator = { ...newLocator(), accountId: 'not-a-real-account' };
+      const locator = { ...newLocator(), accountId: storageAccountIdSchema.parse('not-a-real-account') };
 
       await expect(store.readManifest(locator)).rejects.toThrow(/Unknown storage account/u);
     });

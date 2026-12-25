@@ -1,3 +1,5 @@
+import { projectIdSchema } from '@taucad/project-core/project-id';
+import { exampleId } from '@taucad/ids/testing';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { offlineAvailabilityTitle } from '#lib/offline-copy.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -275,7 +277,7 @@ describe('FileSystemSettings workspace disconnect', () => {
   beforeEach(() => {
     mockListWorkspaces.mockResolvedValue([workspace]);
     const projects: ProjectFileSystemConfig[] = Array.from({ length: 102 }, (_, index) => ({
-      projectId: `proj_${index}`,
+      projectId: exampleId(projectIdSchema, `${index}`),
       backend: 'webaccess',
       workspaceId: workspace.workspaceId,
       providerBasePath: `project-${index}`,

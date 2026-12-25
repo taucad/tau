@@ -4,6 +4,8 @@ import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { z } from 'zod';
 import type { Environment } from '@taucad/api-core';
+import type { UserId } from '@taucad/types/user-id';
+import { userIdSchema } from '@taucad/types/user-id';
 
 /** Format version; a verifier refuses every other prefix. */
 const tokenPrefix = 'zt1';
@@ -13,7 +15,7 @@ const keyLabel = 'tau-zoo-token/v1';
 const tokenLifetime = 30 * 60;
 
 const claimsSchema = z.strictObject({
-  sub: z.string().min(1),
+  sub: userIdSchema,
   iat: z.number().int(),
   exp: z.number().int(),
 });
@@ -54,7 +56,7 @@ export class ZooTokenService {
    * @param now - Milliseconds since the epoch; injected for tests.
    * @returns The token and its expiry.
    */
-  public mint(userId: string, now = Date.now()): ZooToken {
+  public mint(userId: UserId, now = Date.now()): ZooToken {
     const iat = Math.floor(now / 1000);
     const exp = iat + tokenLifetime;
     const claims = Buffer.from(JSON.stringify({ sub: userId, iat, exp })).toString('base64url');
@@ -71,7 +73,7 @@ export class ZooTokenService {
    * @param now - Milliseconds since the epoch; injected for tests.
    * @returns The user id, or `undefined` for any token this service did not mint or that has expired.
    */
-  public verify(token: string, now = Date.now()): string | undefined {
+  public verify(token: string, now = Date.now()): UserId | undefined {
     const [prefix, claims, signature, ...rest] = token.split('.');
     if (prefix !== tokenPrefix || claims === undefined || signature === undefined || rest.length > 0) {
       return undefined;

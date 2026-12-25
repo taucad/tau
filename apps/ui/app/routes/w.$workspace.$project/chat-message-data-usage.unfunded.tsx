@@ -3,6 +3,7 @@ import type { UsageData } from '@taucad/chat';
 import { useModels } from '#hooks/use-models.js';
 import { externalAgentDisplayName } from '#lib/agent-host-placement.js';
 import { ChatMessageUsage, sumUsageTokens } from '@taucad/billing-ui/components/usage/chat-message-usage';
+import type { CreditOperationId } from '@taucad/project-core/credit-operation-id';
 
 /**
  * Self-host has no receipts: the same button and card, without a credits line. An adaptive build's facade passes the
@@ -42,7 +43,7 @@ export function ChatMessageDataUsage({
 export function ReceiptCreditsSummary({
   fallback,
 }: {
-  readonly operationIds: readonly string[];
+  readonly operationIds: readonly CreditOperationId[];
   readonly className?: string;
   readonly fallback?: ReactNode;
 }): ReactNode {

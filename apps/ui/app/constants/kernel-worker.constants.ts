@@ -1,8 +1,6 @@
 import type { ComputeBinding } from '@taucad/runtime';
 import { webWorkerTransport } from '@taucad/runtime/transport/web';
-import type { RuntimeKernels } from '@taucad/runtime/worker';
 import type { KernelOptionsFactory } from '#types/runtime-client.alias.js';
-import type { runtime } from '#runtime/ui-runtime.definition.js';
 import { reportWorkerFailures } from '#lib/worker-error-reporting.js';
 import { pageProjectOpenPerformance } from '@taucad/ui-core/lib/project-open-performance';
 import { createModuleWorker } from '@taucad/ui-core/lib/worker-factory';
@@ -15,8 +13,6 @@ const markKernelWorkerStart = (): void => {
   const now = performance.now();
   pageProjectOpenPerformance().record('kernel.worker', { start: now, end: now, outcome: 'ok' });
 };
-
-export type DefaultKernelId = RuntimeKernels<typeof runtime>[number]['id'];
 
 type OnWorkerCodeLoadFailure = Parameters<KernelOptionsFactory>[0]['onWorkerCodeLoadFailure'];
 

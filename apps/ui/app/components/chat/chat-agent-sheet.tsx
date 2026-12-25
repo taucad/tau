@@ -105,6 +105,7 @@ import { isDefaultChoice, lineupOf, recommendedChoice, withoutRecommended } from
 import type { ModelLineup } from '@taucad/chat-ui/utils/model-lineup';
 import { tauModelReadiness, tauModelRefusal } from '@taucad/chat-ui/utils/new-chat-execution';
 import { modelReasoning, offeredReasoningLevels } from '#utils/model-reasoning.js';
+import { modelRouteIdSchema } from '@taucad/project-core/model-route-id';
 
 /** How a level reads, everywhere a person sees one. @public */
 export const reasoningLevelNames: Readonly<Record<ReasoningLevel, string>> = {
@@ -836,8 +837,10 @@ const useRunsOn = (
   /* Where the turn is actually placed: on desktop an unpinned Tau execution runs on this computer (D18). */
   const hostId = execution.kind === 'tau' ? daemonPlacementOf(execution) : undefined;
   const placement = placements.find((entry) => entry.hostId === hostId);
+  /* The catalog lists a model by its route id; a chosen id that is none is refused as no model chosen. */
+  const modelRouteId = modelRouteIdSchema.safeParse(model.id).data;
   const notice =
-    tauModelRefusal(model.id, tauModelReadiness(model.id, catalog)) ??
+    tauModelRefusal(modelRouteId, tauModelReadiness(modelRouteId, catalog)) ??
     (hostId === undefined
       ? browserHost.status === 'unavailable'
         ? browserHost.reason
@@ -1413,8 +1416,9 @@ function Sheet({
       } as const)
     : ({ highlight: 'focus', className: 'gap-2' } as const);
 
-  const choose = (agent: SheetAgent, modelId: string | undefined): void => {
+  const choose = (agent: SheetAgent, choice: string | undefined): void => {
     if (agent.kind === 'tau') {
+      const modelId = modelRouteIdSchema.safeParse(choice).data;
       if (modelId === undefined) {
         return;
       }
@@ -1436,11 +1440,11 @@ function Sheet({
         ? execution
         : { kind: 'acp', hostId: agent.hostId, agentId: agent.agentId };
       const thoughtId = configOptionOf(agentConfig, 'thought_level')?.id;
-      if (isSameAgent && execution.model !== modelId && thoughtId && base.config) {
+      if (isSameAgent && execution.model !== choice && thoughtId && base.config) {
         const config = Object.fromEntries(Object.entries(base.config).filter(([id]) => id !== thoughtId));
         base.config = Object.keys(config).length === 0 ? undefined : config;
       }
-      setActiveExecution(modelId === undefined ? base : { ...base, model: modelId });
+      setActiveExecution(choice === undefined ? base : { ...base, model: choice });
     }
     returnTo.current = 'model';
     setIsFromAgents(false);

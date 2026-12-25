@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import type { Model, ResolvedModel } from '#hooks/use-models.js';
 import { resolveKernel } from '@taucad/types/constants';
+import { modelRouteIdSchema } from '@taucad/project-core/model-route-id';
 import type { ChatComposerContextValue } from '#hooks/active-chat-provider.js';
 
 // The chat model selector reads AND writes through the unified composer
@@ -247,7 +248,7 @@ describe('ChatModelSelector — chat-scoped read + dual-write', () => {
     renderSelector();
     const grok = capturedComboBox.groupedItems
       ?.flatMap((group) => group.items)
-      .find((model) => model.id === 'xai-grok-4.6');
+      .find((model) => model.id === modelRouteIdSchema.parse('xai-grok-4.6'));
 
     if (!grok) {
       throw new Error('Expected Grok model in selector items');
@@ -265,7 +266,7 @@ describe('ChatModelSelector — chat-scoped read + dual-write', () => {
     renderSelector();
     const kimi = capturedComboBox.groupedItems
       ?.flatMap((group) => group.items)
-      .find((model) => model.id === 'together-kimi-k3');
+      .find((model) => model.id === modelRouteIdSchema.parse('together-kimi-k3'));
 
     if (!kimi) {
       throw new Error('Expected Kimi model in selector items');

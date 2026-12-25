@@ -11,6 +11,7 @@ import {
   timestamp,
 } from '#routes/w.$workspace.$project/chat-print.fixture.js';
 import { isOpenJob, reduceJobs, useMachinesJobs } from '#hooks/use-machines-jobs.js';
+import { machineIdSchema, machineJobIdSchema } from '@taucad/runtime/machine';
 
 /** A watch that ends at once, as a host restart or a transport resync ends it. */
 const endedWatch = async function* (): AsyncGenerator<MachineJob> {
@@ -33,7 +34,7 @@ describe('reduceJobs', () => {
   it('should keep one record per job and never let an older record replace a newer one', () => {
     const approved = agentJob({ state: 'approved', updatedAt: later });
     const stale = agentJob({ state: 'awaiting-approval', updatedAt: timestamp });
-    const other = agentJob({ jobId: 'job-2' });
+    const other = agentJob({ jobId: machineJobIdSchema.parse('job-2') });
     let projection: ReadonlyMap<string, MachineJob> = new Map();
     for (const job of [approved, stale, other]) {
       projection = reduceJobs(projection, job);
@@ -48,7 +49,7 @@ describe('reduceJobs', () => {
 describe('useMachinesJobs', () => {
   it('should follow a job from approval to its start through the journal', async () => {
     const fixture = createFixture({ jobs: [agentJob()] });
-    const { result } = renderHook(() => useMachinesJobs(fixture.client, 'machine-1'));
+    const { result } = renderHook(() => useMachinesJobs(fixture.client, machineIdSchema.parse('machine-1')));
     await waitFor(() => {
       expect(result.current.jobs.map((job) => job.state)).toEqual(['awaiting-approval']);
     });
@@ -65,16 +66,16 @@ describe('useMachinesJobs', () => {
   it('should list every job on the machine, whichever project asked, newest first', async () => {
     const fixture = createFixture({
       jobs: [
-        agentJob({ jobId: 'mine', createdAt: timestamp }),
+        agentJob({ jobId: machineJobIdSchema.parse('mine'), createdAt: timestamp }),
         agentJob({
-          jobId: 'theirs',
+          jobId: machineJobIdSchema.parse('theirs'),
           createdAt: later,
           artifact: { ...artifact, projectId: projectIdSchema.parse('proj_other0000000000000000') },
         }),
-        agentJob({ jobId: 'elsewhere', machineId: 'machine-2' }),
+        agentJob({ jobId: machineJobIdSchema.parse('elsewhere'), machineId: machineIdSchema.parse('machine-2') }),
       ],
     });
-    const { result } = renderHook(() => useMachinesJobs(fixture.client, 'machine-1'));
+    const { result } = renderHook(() => useMachinesJobs(fixture.client, machineIdSchema.parse('machine-1')));
     await waitFor(() => {
       expect(result.current.jobs.map((job) => job.jobId)).toEqual(['theirs', 'mine']);
     });
@@ -82,7 +83,7 @@ describe('useMachinesJobs', () => {
 
   it('should list again and watch again when the watch ends, and abort the watch on unmount', async () => {
     const first = agentJob();
-    const second = agentJob({ jobId: 'job-2', createdAt: later });
+    const second = agentJob({ jobId: machineJobIdSchema.parse('job-2'), createdAt: later });
     const signals: Array<AbortSignal | undefined> = [];
     const listJobs = vi
       .fn<MachineClient['listJobs']>()
@@ -93,7 +94,7 @@ describe('useMachinesJobs', () => {
       return signals.length === 1 ? endedWatch() : openWatch(input.signal);
     });
     const client = { ...createFixture().client, listJobs, watchJobs };
-    const { result, unmount } = renderHook(() => useMachinesJobs(client, 'machine-1'));
+    const { result, unmount } = renderHook(() => useMachinesJobs(client, machineIdSchema.parse('machine-1')));
 
     await waitFor(() => {
       expect(result.current.jobs.map((job) => job.jobId)).toEqual(['job-2', 'job-agent-1']);
@@ -122,7 +123,7 @@ describe('useMachinesJobs', () => {
         return news();
       });
       const client = { ...createFixture({ jobs: [agentJob()] }).client, watchJobs };
-      const { result, unmount } = renderHook(() => useMachinesJobs(client, 'machine-1'));
+      const { result, unmount } = renderHook(() => useMachinesJobs(client, machineIdSchema.parse('machine-1')));
       await act(async () => {
         await vi.advanceTimersByTimeAsync(1000);
       });

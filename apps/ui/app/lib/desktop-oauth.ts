@@ -1,22 +1,32 @@
 import { requireClientEnvironmentUrl } from '#environment.config.js';
 
 /*
- * Tau Desktop signs in as a public OAuth client of the API's provider (desktop sign-in execution plan DSI-3). The
+ * Tau's native apps sign in as public OAuth clients of the API's provider (desktop sign-in execution plan DSI-3). The
  * provider sends the browser to `/auth/sign-in` or `/auth/desktop` with a signed query (`sig`, `exp`, `ba_*`) that names
  * the authorization request; these helpers read it and rebuild the request when the page must send the browser back.
  */
 
-/** The one client this web app shows a consent page for. */
-export const desktopOauthClientId = 'tau-desktop';
+/** A native app this web app shows a consent page for, as the page names it. */
+export type NativeOauthClient = {
+  /** The app's name. */
+  readonly name: string;
+  /** What the app runs on, after "this". */
+  readonly device: string;
+};
 
-/** The client's name as the page shows it. */
-export const desktopOauthClientName = 'Tau Desktop';
+/** The native apps, by client id. A request from any other client is not one of these pages' business. */
+const nativeOauthClients: ReadonlyMap<string, NativeOauthClient> = new Map([
+  ['tau-desktop', { name: 'Tau Desktop', device: 'computer' }],
+  ['rev0', { name: 'Rev0', device: 'device' }],
+]);
 
 /** Parameters the provider adds when it signs a query; never part of the authorization request itself. */
 const signatureParameters = new Set(['sig', 'exp', 'ba_iat', 'ba_param', 'ba_pl', 'redirectTo', 'continue']);
 
-/** A signed authorization request for Tau Desktop, as a login or consent page receives it. */
+/** A signed authorization request for a native app, as a login or consent page receives it. */
 export type DesktopAuthorization = {
+  /** The app that asks to sign in. */
+  readonly client: NativeOauthClient;
   /** The signed query, exactly as `/oauth2/consent` and the sign-in calls expect it as `oauth_query`. */
   readonly oauthQuery: string;
   /** When the signed query, and with it this page, stops being accepted. Milliseconds since the epoch. */
@@ -35,16 +45,17 @@ export type DesktopAuthorization = {
 };
 
 /**
- * Reads a signed Tau Desktop authorization request from a page's query.
+ * Reads a native app's signed authorization request from a page's query.
  *
  * @param search - The page's query string, with or without `?`.
- * @returns The request, or `undefined` when the query is not a signed request for Tau Desktop.
+ * @returns The request, or `undefined` when the query is not a signed request for a native app.
  */
 export const readDesktopAuthorization = (search: string): DesktopAuthorization | undefined => {
   const parameters = new URLSearchParams(search);
   const expiresAtSeconds = Number(parameters.get('exp'));
+  const client = nativeOauthClients.get(parameters.get('client_id') ?? '');
   if (
-    parameters.get('client_id') !== desktopOauthClientId ||
+    client === undefined ||
     parameters.getAll('sig').length !== 1 ||
     !Number.isFinite(expiresAtSeconds) ||
     expiresAtSeconds <= 0
@@ -68,6 +79,7 @@ export const readDesktopAuthorization = (search: string): DesktopAuthorization |
   }
   const issued = Number(parameters.get('ba_iat'));
   return {
+    client,
     oauthQuery: signed.toString(),
     expiresAt: expiresAtSeconds * 1000,
     issuedAt: Number.isFinite(issued) && issued > 0 ? issued : undefined,

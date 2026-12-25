@@ -20,6 +20,8 @@ import type { FakeSessionLookup } from '@taucad/api-auth/testing';
 import { HttpExceptionFilter } from '#filters/http-exception.filter.js';
 import { testUserId } from '@taucad/types/testing/user-id.fixture';
 import { testBillingSubjectId } from '@taucad/billing/testing/billing-ids.fixture';
+import { exampleId } from '@taucad/ids/testing';
+import { billingOfferIdSchema, paymentActionIdSchema, paymentRequestIdSchema } from '@taucad/billing/billing-ids';
 
 const instant = new Date('2026-09-05T12:00:00.000Z');
 const owner = testAuthUser({
@@ -317,7 +319,7 @@ describe('billing authenticated reporting endpoints', () => {
       controller.prepareTopup(
         owner,
         {
-          requestId: 'request-a',
+          requestId: exampleId(paymentRequestIdSchema, 'request-a'),
           returnPath: '/',
           amountMinor: '500',
           method: 'checkout',
@@ -335,14 +337,14 @@ describe('billing authenticated reporting endpoints', () => {
 describe('billing routes for Tau Desktop', () => {
   const reloadSetupAction = {
     version: 'payment-action-v1',
-    actionId: 'consent-a',
+    actionId: exampleId(paymentActionIdSchema, 'consent-a'),
     environment: 'development',
     ownerId: owner.id,
     subjectId: testBillingSubjectId('account-a'),
     purpose: 'reload_setup',
     state: 'redirect_required',
     frozen: {
-      offerId: 'offer-a',
+      offerId: exampleId(billingOfferIdSchema, 'offer-a'),
       currency: 'usd',
       principalMinor: '500',
       taxMinor: '0',
@@ -413,7 +415,9 @@ describe('billing routes for Tau Desktop', () => {
     'should refuse to %s a reload consent and allow it for a purchase',
     async (verb) => {
       await withApp('desktop', async ({ app, payments }) => {
-        payments.isReloadConsentAction.mockImplementation(async (_userId, actionId) => actionId === 'consent-a');
+        payments.isReloadConsentAction.mockImplementation(
+          async (_userId, actionId) => actionId === exampleId(paymentActionIdSchema, 'consent-a'),
+        );
 
         const consent = await app.inject({
           method: 'POST',

@@ -13,6 +13,39 @@ import { oauthProvider } from '@better-auth/oauth-provider';
 /** The public client seeded by migration `0072_desktop_oauth_provider`, one row per environment database. */
 export const desktopClientId = 'tau-desktop';
 
+/** The public client seeded by migration `0074_rev0_oauth_client`: the native iPhone and iPad app. */
+export const rev0ClientId = 'rev0';
+
+/**
+ * Tau's own native apps. Each signs in the same way, with the same token rules, and is refused the same account
+ * governance (`RequireWebSession`); only the name a person sees and the redirect differ.
+ */
+export const nativeClientNames = {
+  [desktopClientId]: 'Tau Desktop',
+  [rev0ClientId]: 'Rev0',
+} as const;
+
+/** The id of one of Tau's own native apps. */
+export type NativeClientId = keyof typeof nativeClientNames;
+
+/** Every native app's client id, for queries over all of their sign-ins. */
+export const nativeClientIds: readonly NativeClientId[] = [desktopClientId, rev0ClientId];
+
+/**
+ * Whether a client id is one of Tau's own native apps.
+ *
+ * @param value - The client a token was issued to.
+ * @returns `true` for a client in {@link nativeClientNames}.
+ */
+export const isNativeClientId = (value: string): value is NativeClientId => Object.hasOwn(nativeClientNames, value);
+
+/**
+ * The redirect URI registered for {@link rev0ClientId}, matched exactly. iOS gives a private-use scheme (RFC 8252
+ * §7.1) opened inside `ASWebAuthenticationSession` to the app that started the session and to no other, so the phone
+ * needs no loopback listener.
+ */
+export const rev0RedirectUri = 'com.taucad.revzero:/signed-in';
+
 /** The redirect URI registered for {@link desktopClientId}: the loopback base the desktop's listener lives under. */
 export const desktopRegisteredRedirectUri = 'http://127.0.0.1/cb';
 
@@ -89,7 +122,7 @@ export const isDesktopLoopbackRedirect = (uri: string): boolean => {
 };
 
 /**
- * The provider, configured for the one public desktop client.
+ * The provider, configured for Tau's own native apps.
  *
  * @param frontendUrl - `TAU_FRONTEND_URL`: the login and consent pages live there.
  * @returns The plugin.

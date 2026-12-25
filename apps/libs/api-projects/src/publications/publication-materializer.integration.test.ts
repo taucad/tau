@@ -43,7 +43,7 @@ import {
 import type { MaterializerDependencies } from '#publications/publication-materializer.js';
 import type { ObjectStorageServiceContract, PutBlobResult, PutBlobStreamArgs } from '@taucad/api-object-storage';
 import { blobKeyFromSha256Hex, servedBlobKey, sha256HexFromBytes } from '@taucad/api-object-storage/sha256';
-import { examplePrefixedId } from '@taucad/ids/testing';
+import { examplePrefixedId, exampleId } from '@taucad/ids/testing';
 import { idPrefix } from '@taucad/ids';
 import { projectIdSchema } from '@taucad/project-core/project-id';
 import type { ProjectId } from '@taucad/project-core/project-id';
@@ -52,6 +52,8 @@ import { repositoryIdOfProject } from '@taucad/api-git-core/project-repository-i
 import { testRepositoryId } from '@taucad/api-git-core/testing/project-repository-id.fixture';
 import { testUserId } from '@taucad/types/testing/user-id.fixture';
 import { storableOwnerId } from '@taucad/api-git-core/store/locator';
+import { userIdSchema } from '@taucad/types/user-id';
+import { multipartUploadIdSchema } from '@taucad/api-object-storage/storage-ids';
 
 const projectIdOf = (seed: string) => projectIdSchema.parse(examplePrefixedId(idPrefix.project, seed));
 const publicationIdOf = (seed: string) => publicationIdSchema.parse(examplePrefixedId(idPrefix.publication, seed));
@@ -337,7 +339,7 @@ const createRecordingStorage = (
     deleteBlob: vi.fn(async () => undefined),
     presignGet: vi.fn(async () => 'https://example.invalid/get'),
     presignPut: vi.fn(async () => 'https://example.invalid/put'),
-    createMultipartUpload: vi.fn(async () => 'upload-id'),
+    createMultipartUpload: vi.fn(async () => exampleId(multipartUploadIdSchema, 'upload-id')),
     presignUploadPart: vi.fn(async () => 'https://example.invalid/part'),
     completeMultipartUpload: vi.fn(async () => undefined),
     abortMultipartUpload: vi.fn(async () => undefined),
@@ -520,7 +522,7 @@ describe('publication materializer against real git', () => {
       {
         publicationId: publicationIdOf('clone'),
         projectId: projectIdOf('clone'),
-        ownerId: 'user_w4c',
+        ownerId: exampleId(userIdSchema, 'user_w4c'),
         directory: lease.directory,
         tag: 'v1',
         visibility: 'public',
@@ -576,7 +578,7 @@ describe('publication materializer against real git', () => {
       {
         publicationId: publicationIdOf('parameterbytes'),
         projectId: projectIdOf('parameterbytes'),
-        ownerId: 'user_w4c',
+        ownerId: exampleId(userIdSchema, 'user_w4c'),
         directory: lease.directory,
         tag: 'v1',
         visibility: 'public',
@@ -621,7 +623,7 @@ describe('publication materializer against real git', () => {
       {
         publicationId: publicationIdOf('lfs'),
         projectId: projectIdOf('lfs'),
-        ownerId: 'user_w4c',
+        ownerId: exampleId(userIdSchema, 'user_w4c'),
         directory: lease.directory,
         tag: 'v1',
         visibility: 'public',
@@ -663,7 +665,7 @@ describe('publication materializer against real git', () => {
       {
         publicationId: publicationIdOf('lfslegacy'),
         projectId: projectIdOf('lfslegacy'),
-        ownerId: 'user_w4c',
+        ownerId: exampleId(userIdSchema, 'user_w4c'),
         directory: lease.directory,
         tag: 'v1',
         visibility: 'public',
@@ -700,7 +702,7 @@ describe('publication materializer against real git', () => {
 
     await expect(
       readPublishedTree(dependencies, {
-        ownerId: 'user_w4c',
+        ownerId: exampleId(userIdSchema, 'user_w4c'),
         directory: lease.directory,
         projectId: projectIdOf('missing'),
         tag: 'v1',
@@ -737,7 +739,7 @@ describe('publication materializer against real git', () => {
     );
 
     const failure = await readPublishedTree(dependencies, {
-      ownerId: 'user_w4c',
+      ownerId: exampleId(userIdSchema, 'user_w4c'),
       directory: lease.directory,
       projectId: projectIdOf('lfsoutage'),
       tag: 'v1',
@@ -765,7 +767,7 @@ describe('publication materializer against real git', () => {
         {
           publicationId: generatePublicationId(),
           projectId,
-          ownerId: 'user_w4c',
+          ownerId: exampleId(userIdSchema, 'user_w4c'),
           directory,
           tag: 'v1',
           visibility: 'public',
@@ -1070,7 +1072,7 @@ describe('publication materializer against real git', () => {
         {
           publicationId: publicationIdOf('entry'),
           projectId: projectIdOf('entry'),
-          ownerId: 'user_w4c',
+          ownerId: exampleId(userIdSchema, 'user_w4c'),
           directory: lease.directory,
           tag: 'v1',
           visibility: 'public',
@@ -1100,7 +1102,7 @@ describe('publication materializer against real git', () => {
         {
           publicationId: publicationIdOf('thumb'),
           projectId: projectIdOf('thumb'),
-          ownerId: 'user_w4c',
+          ownerId: exampleId(userIdSchema, 'user_w4c'),
           directory: lease.directory,
           tag: 'v1',
           visibility: 'public',
@@ -1123,7 +1125,7 @@ describe('publication materializer against real git', () => {
         {
           publicationId: publicationIdOf('missing'),
           projectId: projectIdOf('absent'),
-          ownerId: 'user_w4c',
+          ownerId: exampleId(userIdSchema, 'user_w4c'),
           directory: lease.directory,
           tag: 'v9',
           visibility: 'public',
@@ -1163,7 +1165,7 @@ describe('publication materializer against real git', () => {
 
     await expect(
       readPublishedTree(oversized, {
-        ownerId: 'user_w4c',
+        ownerId: exampleId(userIdSchema, 'user_w4c'),
         directory: lease.directory,
         projectId: projectIdOf('big'),
         tag: 'v1',
@@ -1201,7 +1203,7 @@ describe('publication materializer against real git', () => {
 
     await expect(
       readPublishedTree(truncating, {
-        ownerId: 'user_w4c',
+        ownerId: exampleId(userIdSchema, 'user_w4c'),
         directory: lease.directory,
         projectId: projectIdOf('missingobject'),
         tag: 'v1',
@@ -1220,7 +1222,7 @@ describe('publication materializer against real git', () => {
       {
         publicationId: publicationIdOf('same'),
         projectId: projectIdOf('same'),
-        ownerId: 'user_w4c',
+        ownerId: exampleId(userIdSchema, 'user_w4c'),
         directory: lease.directory,
         tag: 'v1',
         visibility: 'public',
@@ -1233,7 +1235,7 @@ describe('publication materializer against real git', () => {
       {
         publicationId: publicationIdOf('same'),
         projectId: projectIdOf('same'),
-        ownerId: 'user_w4c',
+        ownerId: exampleId(userIdSchema, 'user_w4c'),
         directory: lease.directory,
         tag: 'v1',
         visibility: 'public',
@@ -1273,7 +1275,7 @@ describe('publication materializer against real git', () => {
       {
         publicationId: publicationIdOf('collector'),
         projectId: projectIdOf('collector'),
-        ownerId: 'user_w4c',
+        ownerId: exampleId(userIdSchema, 'user_w4c'),
         directory: lease.directory,
         tag: 'v1',
         visibility: 'public',
@@ -1312,7 +1314,7 @@ describe('served metadata in the blob key', () => {
       {
         publicationId: generatePublicationId(),
         projectId,
-        ownerId: `user_${projectId}`,
+        ownerId: exampleId(userIdSchema, `user_${projectId}`),
         directory: lease.directory,
         tag: 'v1',
         visibility: 'public',
@@ -1402,7 +1404,12 @@ describe('materializing the tags a push moved', () => {
 
     const materialized = await materializePublishedTags(
       { ...dependencies, databaseService: database.databaseService },
-      { projectId: projectIdOf('push'), ownerId: 'user_w4c', directory: lease.directory, tags: movedTag(lease) },
+      {
+        projectId: projectIdOf('push'),
+        ownerId: exampleId(userIdSchema, 'user_w4c'),
+        directory: lease.directory,
+        tags: movedTag(lease),
+      },
     );
 
     const revision = git(lease.directory, 'rev-parse', 'refs/tags/v1^{commit}').trim();
@@ -1441,7 +1448,12 @@ describe('materializing the tags a push moved', () => {
 
     const materialized = await materializePublishedTags(
       { ...dependencies, databaseService: database.databaseService },
-      { projectId: projectIdOf('retired'), ownerId: 'user_w4c', directory: lease.directory, tags: movedTag(lease) },
+      {
+        projectId: projectIdOf('retired'),
+        ownerId: exampleId(userIdSchema, 'user_w4c'),
+        directory: lease.directory,
+        tags: movedTag(lease),
+      },
     );
 
     expect(materialized).toStrictEqual([]);
@@ -1466,7 +1478,12 @@ describe('materializing the tags a push moved', () => {
     const firstDatabase = createPublicationDatabase(rows);
     await materializePublishedTags(
       { ...first.dependencies, databaseService: firstDatabase.databaseService },
-      { projectId: projectIdOf('noop'), ownerId: 'user_w4c', directory: lease.directory, tags: movedTag(lease) },
+      {
+        projectId: projectIdOf('noop'),
+        ownerId: exampleId(userIdSchema, 'user_w4c'),
+        directory: lease.directory,
+        tags: movedTag(lease),
+      },
     );
 
     /* The same push observed a second time — which is exactly what a
@@ -1475,7 +1492,12 @@ describe('materializing the tags a push moved', () => {
     const secondDatabase = createPublicationDatabase(rows);
     const again = await materializePublishedTags(
       { ...second.dependencies, databaseService: secondDatabase.databaseService },
-      { projectId: projectIdOf('noop'), ownerId: 'user_w4c', directory: lease.directory, tags: movedTag(lease) },
+      {
+        projectId: projectIdOf('noop'),
+        ownerId: exampleId(userIdSchema, 'user_w4c'),
+        directory: lease.directory,
+        tags: movedTag(lease),
+      },
     );
 
     expect(again).toStrictEqual([]);
@@ -1503,7 +1525,12 @@ describe('materializing the tags a push moved', () => {
     await expect(
       materializePublishedTags(
         { ...failing.dependencies, databaseService: failedDatabase.databaseService },
-        { projectId: projectIdOf('retry'), ownerId: 'user_w4c', directory: lease.directory, tags: movedTag(lease) },
+        {
+          projectId: projectIdOf('retry'),
+          ownerId: exampleId(userIdSchema, 'user_w4c'),
+          directory: lease.directory,
+          tags: movedTag(lease),
+        },
       ),
     ).rejects.toThrow(AggregateError);
     expect(failedDatabase.increments).toStrictEqual([]);
@@ -1514,7 +1541,12 @@ describe('materializing the tags a push moved', () => {
     const retryDatabase = createPublicationDatabase(rows);
     const materialized = await materializePublishedTags(
       { ...working.dependencies, databaseService: retryDatabase.databaseService },
-      { projectId: projectIdOf('retry'), ownerId: 'user_w4c', directory: lease.directory, tags: movedTag(lease) },
+      {
+        projectId: projectIdOf('retry'),
+        ownerId: exampleId(userIdSchema, 'user_w4c'),
+        directory: lease.directory,
+        tags: movedTag(lease),
+      },
     );
 
     const revision = git(lease.directory, 'rev-parse', 'refs/tags/v1^{commit}').trim();
@@ -1547,7 +1579,12 @@ describe('materializing the tags a push moved', () => {
 
     await materializePublishedTags(
       { ...dependencies, databaseService: database.databaseService },
-      { projectId: projectIdOf('tier'), ownerId: 'user_w4c', directory: lease.directory, tags: movedTag(lease) },
+      {
+        projectId: projectIdOf('tier'),
+        ownerId: exampleId(userIdSchema, 'user_w4c'),
+        directory: lease.directory,
+        tags: movedTag(lease),
+      },
     );
 
     expect(database.updates.map((update) => update['visibility'])).toStrictEqual([expected]);
@@ -1580,7 +1617,12 @@ describe('materializing the tags a push moved', () => {
     const firstDatabase = createPublicationDatabase(rows);
     await materializePublishedTags(
       { ...first.dependencies, databaseService: firstDatabase.databaseService },
-      { projectId: projectIdOf('move'), ownerId: 'user_w4c', directory: lease.directory, tags: movedTag(lease) },
+      {
+        projectId: projectIdOf('move'),
+        ownerId: exampleId(userIdSchema, 'user_w4c'),
+        directory: lease.directory,
+        tags: movedTag(lease),
+      },
     );
     const firstKey = rows[0]?.manifestKey;
 
@@ -1607,7 +1649,12 @@ describe('materializing the tags a push moved', () => {
     const secondDatabase = createPublicationDatabase(rows);
     const materialized = await materializePublishedTags(
       { ...second.dependencies, databaseService: secondDatabase.databaseService },
-      { projectId: projectIdOf('move'), ownerId: 'user_w4c', directory: moved.directory, tags: movedTag(moved) },
+      {
+        projectId: projectIdOf('move'),
+        ownerId: exampleId(userIdSchema, 'user_w4c'),
+        directory: moved.directory,
+        tags: movedTag(moved),
+      },
     );
 
     expect(materialized).toHaveLength(1);

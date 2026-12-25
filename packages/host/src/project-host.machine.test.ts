@@ -25,6 +25,7 @@ import type { PathOptions } from '@taucad/xstate-testing/paths';
 
 import { projectHostIgnoredEvents, projectHostMachine } from '#project-host.machine.js';
 import type { ProjectHostEffectArgs } from '#project-host.machine.js';
+import { hostReleaseIdSchema } from '#host-ids.js';
 
 const start = (
   overrides: Partial<{ [K in keyof ProjectHostEffectArgs]: (args: ProjectHostEffectArgs[K]) => void }> = {},
@@ -84,7 +85,7 @@ describe('projectHost', () => {
     serving(harness, 1);
     harness.actor.send({ type: 'connect', gen: 2, connectionId: 'remount' });
 
-    harness.actor.send({ type: 'release', gen: 1, requestId: 'release-1' });
+    harness.actor.send({ type: 'release', gen: 1, requestId: hostReleaseIdSchema.parse('release-1') });
 
     expect(harness.emitted).toEqual([{ type: 'released', requestId: 'release-1', outcome: 'stale', message: null }]);
     expect(harness.actor.getSnapshot().matches('serving')).toBe(true);
@@ -99,7 +100,7 @@ describe('projectHost', () => {
     const harness = start();
     serving(harness, 1);
 
-    harness.actor.send({ type: 'release', gen: 1, requestId: 'release-1' });
+    harness.actor.send({ type: 'release', gen: 1, requestId: hostReleaseIdSchema.parse('release-1') });
     expect(harness.actor.getSnapshot().matches('draining')).toBe(true);
     expect(harness.of('drain')).toEqual([{ drain: 1 }]);
     expect(harness.of('close')).toEqual([]);
@@ -110,7 +111,7 @@ describe('projectHost', () => {
     expect(harness.of('open')).toEqual([{ incarnation: 1 }]);
     expect(harness.emitted).toEqual([{ type: 'released', requestId: 'release-1', outcome: 'stale', message: null }]);
 
-    harness.actor.send({ type: 'release', gen: 2, requestId: 'release-2' });
+    harness.actor.send({ type: 'release', gen: 2, requestId: hostReleaseIdSchema.parse('release-2') });
     /* The first drain's late answer is stale: the host keeps draining for the second release. */
     harness.actor.send({ type: 'quiescent', drain: 1 });
     expect(harness.actor.getSnapshot().matches('draining')).toBe(true);
@@ -134,11 +135,11 @@ describe('projectHost', () => {
   it('should serve a connect that arrives while the host closes on a fresh host', () => {
     const harness = start();
     serving(harness, 1);
-    harness.actor.send({ type: 'release', gen: 1, requestId: 'release-1' });
+    harness.actor.send({ type: 'release', gen: 1, requestId: hostReleaseIdSchema.parse('release-1') });
     harness.actor.send({ type: 'quiescent', drain: 1 });
 
     harness.actor.send({ type: 'connect', gen: 2, connectionId: 'remount' });
-    harness.actor.send({ type: 'release', gen: 1, requestId: 'late-release' });
+    harness.actor.send({ type: 'release', gen: 1, requestId: hostReleaseIdSchema.parse('late-release') });
     expect(harness.of('serve')).toEqual([{ connectionId: 'connection-1' }]);
 
     harness.actor.send({ type: 'closed', incarnation: 1, message: null });
@@ -159,9 +160,9 @@ describe('projectHost', () => {
   it('should close at once on shutdown, answering the release it cut short and refusing what it held', () => {
     const harness = start();
     serving(harness, 1);
-    harness.actor.send({ type: 'release', gen: 1, requestId: 'release-1' });
+    harness.actor.send({ type: 'release', gen: 1, requestId: hostReleaseIdSchema.parse('release-1') });
 
-    harness.actor.send({ type: 'shutdown', requestId: 'quit' });
+    harness.actor.send({ type: 'shutdown', requestId: hostReleaseIdSchema.parse('quit') });
     harness.actor.send({ type: 'connect', gen: 2, connectionId: 'late' });
     harness.actor.send({ type: 'closed', incarnation: 1, message: 'close cut refused' });
 
@@ -185,7 +186,7 @@ describe('projectHost', () => {
       },
     });
     serving(harness, 1);
-    harness.actor.send({ type: 'release', gen: 1, requestId: 'release-1' });
+    harness.actor.send({ type: 'release', gen: 1, requestId: hostReleaseIdSchema.parse('release-1') });
     harness.actor.send({ type: 'connect', gen: 2, connectionId: 'remount' });
 
     harness.actor.send({ type: 'connect', gen: 2, connectionId: 'second-window' });
@@ -207,7 +208,7 @@ describe('projectHost', () => {
       },
     });
     serving(harness, 1);
-    harness.actor.send({ type: 'release', gen: 1, requestId: 'release-1' });
+    harness.actor.send({ type: 'release', gen: 1, requestId: hostReleaseIdSchema.parse('release-1') });
 
     harness.actor.send({ type: 'connect', gen: 2, connectionId: 'remount' });
 
@@ -219,9 +220,9 @@ describe('projectHost', () => {
   it('should answer a newer release held while closing as stale and open no host', () => {
     const harness = start();
     serving(harness, 1);
-    harness.actor.send({ type: 'release', gen: 1, requestId: 'release-1' });
+    harness.actor.send({ type: 'release', gen: 1, requestId: hostReleaseIdSchema.parse('release-1') });
     harness.actor.send({ type: 'quiescent', drain: 1 });
-    harness.actor.send({ type: 'release', gen: 2, requestId: 'release-2' });
+    harness.actor.send({ type: 'release', gen: 2, requestId: hostReleaseIdSchema.parse('release-2') });
 
     harness.actor.send({ type: 'closed', incarnation: 1, message: null });
 
@@ -239,7 +240,7 @@ describe('projectHost', () => {
     const harness = start();
     serving(harness, 1);
 
-    harness.actor.send({ type: 'release', gen: 2, requestId: 'release-2' });
+    harness.actor.send({ type: 'release', gen: 2, requestId: hostReleaseIdSchema.parse('release-2') });
 
     expect(harness.actor.getSnapshot().matches('draining')).toBe(true);
     expect(harness.of('drain')).toEqual([{ drain: 1 }]);
@@ -257,7 +258,7 @@ describe('projectHost', () => {
   it('should refuse held connects and fail held releases when the host cannot open', () => {
     const harness = start();
     harness.actor.send({ type: 'connect', gen: 1, connectionId: 'first' });
-    harness.actor.send({ type: 'release', gen: 1, requestId: 'release-1' });
+    harness.actor.send({ type: 'release', gen: 1, requestId: hostReleaseIdSchema.parse('release-1') });
 
     harness.actor.send({ type: 'openFailed', incarnation: 1, message: 'no git' });
 

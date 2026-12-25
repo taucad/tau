@@ -6,6 +6,10 @@ import {
   provisionCloudHost,
   RemoteHostApiError,
 } from '#lib/remote-host-client.js';
+import { exampleId } from '@taucad/ids/testing';
+import { pairedDeviceIdSchema } from '@taucad/project-core/paired-device-id';
+
+const deviceAgent1 = exampleId(pairedDeviceIdSchema, 'agent_1');
 
 /* eslint-disable @typescript-eslint/naming-convention -- mock mirrors the runtime environment contract. */
 const environment = vi.hoisted(() => ({ TAU_API_URL: 'https://initial-api.tau.test/' }));
@@ -31,6 +35,52 @@ describe('remote host runtime environment', () => {
     );
   });
 
+  /* The API took any text for a cloud host's project until project ids had a format, and lists it as it is stored. */
+  it('should list a cloud host whose project was named before project ids had a format, beside the others', async () => {
+    const device = {
+      id: deviceAgent1,
+      label: 'Studio',
+      createdAt: '2026-10-01T00:00:00.000Z',
+      lastSeenAt: null,
+      revokedAt: null,
+      online: true,
+    };
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      Response.json([
+        { ...device, cloudProjectId: null },
+        { ...device, id: 'agent_2', cloudProjectId: 'my-old-project' },
+      ]),
+    );
+
+    await expect(listRemoteHosts()).resolves.toMatchObject([
+      { id: 'agent_1', cloudProjectId: null },
+      { id: 'agent_2', cloudProjectId: 'my-old-project' },
+    ]);
+  });
+
+  it('should set aside alone, with a warning, a computer it cannot read', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const device = {
+      label: 'Studio',
+      createdAt: '2026-10-01',
+      lastSeenAt: '2026-10-01',
+      revokedAt: null,
+      online: true,
+    };
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
+      Response.json([
+        { ...device, id: '' },
+        { ...device, id: 'agent_1' },
+      ]),
+    );
+
+    await expect(listRemoteHosts()).resolves.toMatchObject([{ id: 'agent_1' }]);
+    // The list is read again and again, and the computer's last-seen time moves between reads.
+    device.lastSeenAt = '2026-10-02';
+    await expect(listRemoteHosts()).resolves.toMatchObject([{ id: 'agent_1' }]);
+    expect(warn).toHaveBeenCalledOnce();
+  });
+
   /*
    * The API refuses a session with a `code` and no `message` (`ConflictException
    * ({ code: 'BUSY' })` when the daemon is at capacity). Falling back to "Remote
@@ -40,7 +90,7 @@ describe('remote host runtime environment', () => {
   it('phrases the API refusal code instead of a generic failure', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({ code: 'BUSY' }, { status: 409 }));
 
-    const refusal = await createRemoteHostSession('agent_1', '1.0.0').catch((error: unknown) => error);
+    const refusal = await createRemoteHostSession(deviceAgent1, '1.0.0').catch((error: unknown) => error);
 
     expect(refusal).toBeInstanceOf(RemoteHostApiError);
     expect(refusal).toMatchObject({ code: 'BUSY' });
@@ -81,7 +131,7 @@ describe('remote host runtime environment', () => {
       Response.json({ error: 'Conflict Exception', code: 'BUSY', statusCode: 409 }, { status: 409 }),
     );
 
-    const refusal = await createRemoteHostSession('agent_1', '1.0.0').catch((error: unknown) => error);
+    const refusal = await createRemoteHostSession(deviceAgent1, '1.0.0').catch((error: unknown) => error);
 
     expect((refusal as Error).message).not.toContain('Conflict Exception');
   });
@@ -89,7 +139,7 @@ describe('remote host runtime environment', () => {
   it('names an unknown code rather than hiding it', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({ code: 'TEAPOT' }, { status: 418 }));
 
-    const refusal = await createRemoteHostSession('agent_1', '1.0.0').catch((error: unknown) => error);
+    const refusal = await createRemoteHostSession(deviceAgent1, '1.0.0').catch((error: unknown) => error);
 
     expect((refusal as Error).message).toContain('TEAPOT');
   });

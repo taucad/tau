@@ -3,6 +3,7 @@ import { createRef } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import type { Ask, AskAnswers } from '@taucad/chat';
+import { askIdSchema } from '@taucad/chat';
 
 const askedAt = Date.parse('2026-10-03T10:00:00.000Z');
 let asks: Ask[] = [];
@@ -29,7 +30,7 @@ vi.mock('#lib/agent-host-placement.js', () => ({ externalAgentDisplayName: (id: 
 const { ChatQuestionQueue, waitingByUrgency } = await import('#components/chat/chat-question-queue.js');
 
 const askOf = (id: string, header: string, deadlineSeconds: number | undefined): Ask => ({
-  id,
+  id: askIdSchema.parse(id),
   askedAt: new Date(askedAt).toISOString(),
   answerVersion: 2,
   deadline: deadlineSeconds === undefined ? null : new Date(askedAt + deadlineSeconds * 1000).toISOString(),
@@ -166,7 +167,7 @@ describe('ChatQuestionQueue', () => {
 
   it('should count individual unanswered questions across asks', () => {
     const form = askOf('ask_form', 'Scope', 120);
-    const kinematics = askOf('unused', 'Kinematics', 120).questions.map((question) => ({
+    const kinematics = askOf('ask_unused', 'Kinematics', 120).questions.map((question) => ({
       ...question,
       id: 'kinematics',
     }));

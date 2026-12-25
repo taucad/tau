@@ -49,11 +49,7 @@ import { directorySlug, homeWorkspaceSlug } from '@taucad/files-ui/utils/project
 import type { ProjectSlugs } from '@taucad/files-ui/utils/project-url.utils';
 import { withNamedLock } from '@taucad/ui-core/lib/named-lock';
 import type { PendingProjectOperation, PendingProjectStorage } from '#types/pending-project-operation.types.js';
-import {
-  generateProjectId,
-  generateWorkingCopyId,
-  projectIdSchema as projectKeySchema,
-} from '@taucad/project-core/project-id';
+import { generateProjectId, generateWorkingCopyId } from '@taucad/project-core/project-id';
 import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
 import {
   allocateProjectBasePath,
@@ -82,6 +78,8 @@ import type {
 } from '#types/project-library-io.types.js';
 import type { ChatStorage } from '#types/chat-storage.types.js';
 import { loadCode } from '@taucad/ui-core/lib/code-loading';
+import type { OperationId } from '@taucad/project-core/operation-id';
+import type { JournaledOperationId } from '#types/journal-ids.js';
 
 /** What a duplicate's name ends with. */
 const copySuffix = ' (Copy)';
@@ -213,7 +211,7 @@ type CreateProjectFromData = CreateProjectChatOptions & {
    * the create adds. Pass the `location` the staging was prepared for.
    */
   staging?: Readonly<{
-    operationId: string;
+    operationId: OperationId;
     /** The import carries its own workbench layout, so none is seeded beside it. */
     carriesWorkbenchLayout?: boolean;
     /**
@@ -404,7 +402,7 @@ export type ProjectCommandsHost<
   /** A project is gone for good: its own queries are dropped. */
   forgetProject: (routeKey: WorkingCopyId) => void;
   /** The journal rows this tab saw fail, which a delete does not leave out of its proof (review N2). */
-  failedDeletes: () => ReadonlySet<string>;
+  failedDeletes: () => ReadonlySet<JournaledOperationId>;
   /**
    * Release everything a working-copy key names on this device, as a permanent delete releases its copy's key
    * (`releaseWorkingCopyState`): **Make a separate project** releases the key a migrated row leaves (W9, OQ22).
@@ -555,7 +553,11 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
           throw new Error('This project is still being set up on this device. Try again in a moment.');
         }
       } else if (!operations.some((operation) => operation.kind === 'permanent-delete' && operation.projectId === id)) {
-        await this.#releaseOrphanedProjectRoute(id, worker);
+        /* Text that is no project id holds no route; the create below refuses it. */
+        const projectId = projectIdSchema.safeParse(id).data;
+        if (projectId !== undefined) {
+          await this.#releaseOrphanedProjectRoute(projectId, worker);
+        }
       }
       return this.#createProjectOnce(options, naming);
     });
@@ -593,7 +595,7 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
    * @param operationId - The staging's operation.
    * @returns Whether the journal owns it.
    */
-  public readonly ownsImportStaging = async (operationId: string): Promise<boolean> => {
+  public readonly ownsImportStaging = async (operationId: JournaledOperationId): Promise<boolean> => {
     const owners = await this.#importStagingOwners();
     return owners.includes(operationId);
   };
@@ -985,9 +987,9 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
    * from storage (`verifyAbsent`), never from a listing (fast-path FW2, index-contract review A1).
    *
    * @param locator - The directory.
-   * @returns The adopted project.
+   * @returns The manifest now on disk. The project's row, and so its key, come from the next discovery pass.
    */
-  public readonly adoptProject = async (locator: ProjectLocator): Promise<Project> => {
+  public readonly adoptProject = async (locator: ProjectLocator): Promise<ProjectManifest> => {
     await this.#host.whenDiscoveryReady();
     // The route that last bound this directory keys its chats, library row and
     // editor state: the authority restores that id unless another directory now carries it (R6).
@@ -1003,12 +1005,7 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
     // The next discovery pass reconciles the rows from the manifest now on disk: the row naming this directory is
     // kept when it holds the adopted id, otherwise dropped and a row registered, so nothing else is written here.
     this.#host.invalidateListing();
-    /* A listed project's id is its row's key; a fresh id has no row until that pass, so its project id stands in
-     * (no caller reads it today; open by id resolves a project by its project id, never this key). */
-    return {
-      ...manifest.manifest,
-      id: rememberedRow?.projectId === manifest.projectId ? rememberedRow.workingCopyId : manifest.projectId,
-    };
+    return manifest.manifest;
   };
 
   /**
@@ -1161,7 +1158,7 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
     };
   }
 
-  async #importStagingOwners(): Promise<string[]> {
+  async #importStagingOwners(): Promise<JournaledOperationId[]> {
     const worker = await this.#host.readiedWorker();
     const operations = await worker.getPendingProjectOperations();
     return operations.flatMap((operation) =>
@@ -1303,7 +1300,7 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
    * Folders on disk, unreadable folders and folders with any file left keep
    * the refusal.
    */
-  async #releaseOrphanedProjectRoute(projectId: string, worker: ObjectStore): Promise<void> {
+  async #releaseOrphanedProjectRoute(projectId: ProjectId, worker: ObjectStore): Promise<void> {
     /* Every working copy of the id must be such a husk: one copy with files left is the project on this device. */
     const rows = await getWorkingCopiesOfProject(projectId);
     const fileManager = await this.#host.facade();
@@ -1408,14 +1405,15 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
     /* The id is a directory here and a repository name on the Tau Hosted
        Remote, so a supplied one is checked against the same rule a minted one
        satisfies — before anything is readied, allocated or written (W18 DEF-2). */
-    if (options.id !== undefined && !projectIdSchema.safeParse(options.id).success) {
+    const suppliedId = projectIdSchema.safeParse(options.id).data;
+    if (options.id !== undefined && suppliedId === undefined) {
       throw new Error(`Not a project id: ${options.id}`);
     }
     /* A supplied id this device already holds a working copy of is refused (review R4). The *From Tau Cloud* row is
        offered from a cached listing against an asynchronous discovery pass, so the same row can be clicked twice; two
        working copies of one project are legal since W7, but a second made by a double click is not what the person
        asked for. A second copy on purpose is asked for by name: *Download another copy* (OQ5). */
-    const heldCopies = options.id === undefined ? [] : await getWorkingCopiesOfProject(options.id);
+    const heldCopies = suppliedId === undefined ? [] : await getWorkingCopiesOfProject(suppliedId);
     const besides = new Set(options.anotherCopy?.besides ?? []);
     if (heldCopies.length !== besides.size || heldCopies.some((copy) => !besides.has(copy.workingCopyId))) {
       throw new Error(
@@ -1424,7 +1422,7 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
           : 'This project’s copies on this device changed while it was opening. Open it again.',
       );
     }
-    const projectId = options.id === undefined ? generateProjectId() : projectKeySchema.parse(options.id);
+    const projectId = suppliedId ?? generateProjectId();
     /* Every new row's key is minted (OQ3): the row, its library state, layout and chats are stored under it. */
     const workingCopyId = generateWorkingCopyId();
     /* C1: the name request starts first and is awaited only where the name is needed, so it overlaps the worker's

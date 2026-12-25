@@ -51,8 +51,8 @@ export type {
   PartShadows,
   Transform,
 } from '#input.js';
-export { intersectRay } from '#intersect.js';
-export type { IntersectOptions, RayHit } from '#intersect.js';
+export { crossSurface, intersectRay } from '#intersect.js';
+export type { IntersectOptions, RayHit, SurfaceCrossing } from '#intersect.js';
 export { hostTableIssueCodes, sortIssues, tableIssueCodes, toRead } from '#issues.js';
 export type { ContractIssue, Read, TableIssue, TableIssueCode } from '#issues.js';
 export { normalizeFrames } from '#normalize.js';

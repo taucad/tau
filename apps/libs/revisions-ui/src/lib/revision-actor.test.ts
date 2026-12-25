@@ -18,6 +18,10 @@ import { githubNoreplyAuthor } from '@taucad/ui-core/lib/github-project-binding'
 import { createRevisionActorHooks, revisionUserActor, setRevisionSessionUser } from '#lib/revision-actor.js';
 import { createRevisionPushStore } from '#lib/revision-pushes.js';
 import { testUserId } from '@taucad/types/testing/user-id.fixture';
+import { exampleId } from '@taucad/ids/testing';
+import { workingCopyIdSchema } from '@taucad/project-core/project-id';
+
+const copy1 = exampleId(workingCopyIdSchema, 'project-1');
 
 const debugFlag = { on: false };
 const pushStore = createRevisionPushStore({ apiBaseUrl: () => 'https://api.test.local/' });
@@ -180,7 +184,7 @@ describe('useRevisionWhoContext', () => {
     setRevisionSessionUser({ id: testUserId('user-1'), name: 'Lane Person' });
     debugFlag.on = true;
 
-    const { result } = renderHook(() => useRevisionWhoContext('project-1'));
+    const { result } = renderHook(() => useRevisionWhoContext(copy1));
 
     expect(result.current).toStrictEqual({
       session: { id: testUserId('user-1'), name: 'Lane Person' },

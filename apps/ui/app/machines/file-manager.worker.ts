@@ -25,6 +25,7 @@ import {
 } from '@taucad/revisions';
 import type { PushRecorder } from '@taucad/revisions';
 import { serveTurnPlacementChannel } from '@taucad/agent-host/channel-client';
+import { chatScopeIdSchema } from '@taucad/agent-host/wire';
 import { createIndexedDbComputeEngine, exposeComputeStoreChannel, MachineSettingsOwner } from '@taucad/runtime/host';
 import { slicingPreferences } from '@taucad/slicer/preferences';
 import { providerSettingsDefinitions } from '#machines/machine-settings-definitions.js';
@@ -80,6 +81,8 @@ import {
 import { loadCode } from '@taucad/ui-core/lib/code-loading';
 import { workingCopyOpenedMessageType } from '@taucad/files-ui/filesystem/working-copy-row';
 import type { WorkingCopyOpenedMessage } from '@taucad/files-ui/filesystem/working-copy-row';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
+import { routeIdOrUndefined } from '@taucad/project-library/types/project-library.types';
 
 /*
  * Tau #2014: this worker's timeline is its own, so the page cannot read the spans it records. Post each one to the
@@ -632,7 +635,8 @@ const revisionRegistry = createWorkerRevisionRegistry({
       }
     }),
   /* W8 TS-S5: the agent channel's own transport, injected so the registry holds no rpc (R3). */
-  servePlacement: ({ port, projectId, session }) => serveTurnPlacementChannel({ port, projectId, session }),
+  servePlacement: ({ port, projectId, session }) =>
+    serveTurnPlacementChannel({ port, scopeId: chatScopeIdSchema.parse(projectId), session }),
 });
 /* Slice (a): the authority's reads of a pending entry go through to its object, by oid. */
 fileService.setPendingObjectSource(createPendingObjectSource(revisionRegistry.roots));
@@ -647,12 +651,12 @@ let computeStore: ReturnType<typeof createIndexedDbComputeEngine> | undefined;
  * admits its project on `open` and releases it on `close`, and a project's
  * channels are disposed only by its own release.
  */
-const admittedComputeProjectIds = new Set<string>();
+const admittedComputeProjectIds = new Set<WorkingCopyId>();
 const computeChannels = new Map<string, Set<ReturnType<typeof exposeComputeStoreChannel>>>();
 /** Projects whose filesystem is served by a host that owns their revisions (P31). */
 const hostServedProjects = new Set<string>();
 
-const disposeComputeChannels = (projectId: string, reason: string): void => {
+const disposeComputeChannels = (projectId: WorkingCopyId, reason: string): void => {
   for (const channel of computeChannels.get(projectId) ?? []) {
     channel.dispose(reason);
   }
@@ -664,9 +668,14 @@ const rejectComputePort = (port: MessagePort, message: string): void => {
   port.close();
 };
 
-const openComputeChannel = async (port: MessagePort, projectId: unknown): Promise<void> => {
+/** The route key a page message names as `projectId`, or `undefined` when it names no working copy. */
+const routeKeyOfMessage = (value: unknown): WorkingCopyId | undefined =>
+  typeof value === 'string' ? routeIdOrUndefined(value) : undefined;
+
+const openComputeChannel = async (port: MessagePort, named: unknown): Promise<void> => {
   try {
-    if (typeof projectId !== 'string' || projectId.length === 0) {
+    const projectId = routeKeyOfMessage(named);
+    if (projectId === undefined) {
       throw new Error('Compute project identity is required.');
     }
     if (!admittedComputeProjectIds.has(projectId)) {
@@ -703,10 +712,11 @@ const runComputeControl = async (data: {
   cursor?: unknown;
 }): Promise<void> => {
   try {
-    if (typeof data.projectId !== 'string' || data.projectId.length === 0) {
+    const projectId = routeKeyOfMessage(data.projectId);
+    if (projectId === undefined) {
       throw new Error('Compute project identity is required.');
     }
-    if (!admittedComputeProjectIds.has(data.projectId)) {
+    if (!admittedComputeProjectIds.has(projectId)) {
       throw new Error('Compute control project authority does not match a live project.');
     }
     if (data.action !== 'inspect' && data.action !== 'clear' && data.action !== 'collect') {
@@ -722,8 +732,8 @@ const runComputeControl = async (data: {
       throw new Error('Compute collection cursor is invalid.');
     }
     computeStore ??= createIndexedDbComputeEngine({ factory: globalThis.indexedDB });
-    const control = await computeStore.control({ workspace: data.projectId });
-    if (!admittedComputeProjectIds.has(data.projectId)) {
+    const control = await computeStore.control({ workspace: projectId });
+    if (!admittedComputeProjectIds.has(projectId)) {
       throw new Error('Compute control project authority changed while opening the store.');
     }
     let result;
@@ -780,17 +790,19 @@ self.addEventListener(
   ) => {
     const { data } = event;
     if (data.type === 'computeStoreAdmission') {
-      if (typeof data.projectId === 'string' && data.projectId.length > 0) {
-        admittedComputeProjectIds.add(data.projectId);
+      const routeKey = routeKeyOfMessage(data.projectId);
+      if (routeKey !== undefined) {
+        admittedComputeProjectIds.add(routeKey);
       }
       return;
     }
     if (data.type === 'computeStoreRelease') {
-      if (typeof data.projectId === 'string' && data.projectId.length > 0) {
-        admittedComputeProjectIds.delete(data.projectId);
-        disposeComputeChannels(data.projectId, 'project closed');
+      const routeKey = routeKeyOfMessage(data.projectId);
+      if (routeKey !== undefined) {
+        admittedComputeProjectIds.delete(routeKey);
+        disposeComputeChannels(routeKey, 'project closed');
         for (const [generation, roots] of settingsOwners) {
-          if (generation.routeId === data.projectId) {
+          if (generation.routeId === routeKey) {
             for (const owner of roots.values()) {
               owner.dispose();
             }
@@ -824,12 +836,13 @@ self.addEventListener(
       (data.type === 'placementConnect' || data.type === 'revisionsReaderConnect') &&
       data.port instanceof MessagePort
     ) {
-      if (typeof data.projectId !== 'string' || data.projectId.length === 0) {
+      const routeKey = routeKeyOfMessage(data.projectId);
+      if (routeKey === undefined) {
         data.port.close();
       } else if (data.type === 'placementConnect') {
-        revisionRegistry.connectPlacement(data.port, data.projectId);
+        revisionRegistry.connectPlacement(data.port, routeKey);
       } else {
-        revisionRegistry.connectReader(data.port, data.projectId);
+        revisionRegistry.connectReader(data.port, routeKey);
       }
       return;
     }

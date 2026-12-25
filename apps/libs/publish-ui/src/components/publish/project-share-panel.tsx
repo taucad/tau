@@ -69,6 +69,7 @@ import {
   projectShareIdSchema,
   publicationIdSchema,
 } from '@taucad/project-core/publication-id';
+import { revisionIdSchema } from '@taucad/project-core/revision-id';
 
 /**
  * What wraps the shared Share pane with the host it reads: the project's workbench host in the workbench, or a
@@ -264,8 +265,11 @@ const parseProjectShare = (value: unknown): ProjectShare | undefined => {
       return undefined;
     }
     const publicationId = publicationIdSchema.safeParse(currentVersion['publicationId']);
-    const { tag, revisionId } = currentVersion;
-    if (!publicationId.success || typeof tag !== 'string' || typeof revisionId !== 'string') {
+    /* Empty when the stored version names no commit: the link still shows it, and it equals no head. */
+    const revisionId =
+      currentVersion['revisionId'] === '' ? '' : revisionIdSchema.safeParse(currentVersion['revisionId']).data;
+    const { tag } = currentVersion;
+    if (!publicationId.success || typeof tag !== 'string' || revisionId === undefined) {
       return undefined;
     }
     version = { publicationId: publicationId.data, tag, revisionId };

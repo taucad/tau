@@ -6,6 +6,7 @@ import type { MessageAnnotations } from '@taucad/chat/annotations';
 import { DraftCommentList, MessageCommentList } from '#components/comments/comment-list.js';
 import { useDraftActions, useDraftSelector } from '#hooks/use-chat.js';
 import { ShownCommentsProvider, useShownComments } from '#components/comments/shown-comments.js';
+import { annotationImageIdSchema } from '@taucad/chat/annotations';
 
 vi.mock('#hooks/use-chat.js', () => ({ useDraftActions: vi.fn(), useDraftSelector: vi.fn() }));
 
@@ -15,7 +16,7 @@ const pinned: MessageAnnotations = {
     {
       number: 1,
       text: 'Taller',
-      image: 'img-1',
+      image: annotationImageIdSchema.parse('img-1'),
       model: { point: [0, 0, 0], part: { componentId: 'hub', label: 'Hub' } },
     },
   ],
@@ -24,7 +25,7 @@ const pinned: MessageAnnotations = {
 
 const onPicture: MessageAnnotations = {
   version: 1,
-  comments: [{ number: 1, text: 'This corner', image: 'img-1', at: [0.5, 0.5] }],
+  comments: [{ number: 1, text: 'This corner', image: annotationImageIdSchema.parse('img-1'), at: [0.5, 0.5] }],
   images: [],
 };
 

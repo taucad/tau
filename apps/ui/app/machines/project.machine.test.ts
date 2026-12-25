@@ -15,6 +15,17 @@ import { fromSafeAsync } from '@taucad/ui-core/lib/xstate.lib';
 import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import { routeKeyFixture } from '#machines/route-key.fixture.js';
 import type { KernelOptionsFactory, LazyKernelOptionsFactory } from '#types/runtime-client.alias.js';
+import { routeIdOf } from '@taucad/project-library/types/project-library.types';
+import { exampleId } from '@taucad/ids/testing';
+import { workbenchViewIdSchema } from '@taucad/workbench';
+
+const viewV1 = exampleId(workbenchViewIdSchema, 'v1');
+const viewSecondary = exampleId(workbenchViewIdSchema, 'secondary');
+const viewLeft = exampleId(workbenchViewIdSchema, 'left');
+const viewRight = exampleId(workbenchViewIdSchema, 'right');
+const partsView = exampleId(workbenchViewIdSchema, 'parts-view');
+const viewSibling = exampleId(workbenchViewIdSchema, 'sibling');
+const viewPanel1 = exampleId(workbenchViewIdSchema, 'panel-1');
 
 vi.mock('@taucad/files-ui/constants/browser.constants', () => ({
   isBrowser: true,
@@ -33,7 +44,7 @@ const createKernelOptionsFactory = (): LazyKernelOptionsFactory => async () => (
 // ---------------------------------------------------------------------------
 
 const stubProject: Project = createProjectFixture({
-  id: 'proj_aaaaaaaaaaaaaaaaaaaaa',
+  id: routeIdOf('proj_aaaaaaaaaaaaaaaaaaaaa'),
   name: 'Test Project',
   description: 'A test project',
   tags: ['a', 'b'],
@@ -391,7 +402,7 @@ describe('projectMachine', () => {
     it('should accept createViewGraphics in idle', () => {
       const actor = createTestActor();
       actor.start();
-      actor.send({ type: 'createViewGraphics', viewId: 'v1' });
+      actor.send({ type: 'createViewGraphics', viewId: viewV1 });
       expect(actor.getSnapshot().context.viewGraphics.has('v1')).toBe(true);
       actor.stop();
     });
@@ -403,7 +414,7 @@ describe('projectMachine', () => {
       actor.start();
       actor.send({
         type: 'createViewGraphics',
-        viewId: 'v1',
+        viewId: viewV1,
         settings: {
           ...defaultGraphicsSettings,
           enableGrid: false,
@@ -427,8 +438,8 @@ describe('projectMachine', () => {
     it('should accept destroyViewGraphics in idle', () => {
       const actor = createTestActor();
       actor.start();
-      actor.send({ type: 'createViewGraphics', viewId: 'v1' });
-      actor.send({ type: 'destroyViewGraphics', viewId: 'v1' });
+      actor.send({ type: 'createViewGraphics', viewId: viewV1 });
+      actor.send({ type: 'destroyViewGraphics', viewId: viewV1 });
       expect(actor.getSnapshot().context.viewGraphics.has('v1')).toBe(false);
       actor.stop();
     });
@@ -499,7 +510,7 @@ describe('projectMachine', () => {
       actor.send({ type: 'reloadProject' });
       expect(actor.getSnapshot().value).toBe('loading');
 
-      actor.send({ type: 'createViewGraphics', viewId: 'v1' });
+      actor.send({ type: 'createViewGraphics', viewId: viewV1 });
       expect(actor.getSnapshot().context.viewGraphics.has('v1')).toBe(true);
 
       resolveLoad(stubProject);
@@ -774,19 +785,19 @@ describe('projectMachine', () => {
     it('parks a revealed secondary after its last visible view hides and wakes it on reveal', async () => {
       const actor = await startAndLoad();
       actor.send({ type: 'createGeometryUnit', entryPath: 'main.ts' });
-      actor.send({ type: 'setViewerGeometryDemand', viewId: 'secondary', entryPath: 'lib/cube.ts' });
+      actor.send({ type: 'setViewerGeometryDemand', viewId: viewSecondary, entryPath: 'lib/cube.ts' });
       const main = actor.getSnapshot().context.geometryUnits.get('main.ts')!;
       const secondary = actor.getSnapshot().context.geometryUnits.get('lib/cube.ts')!;
       await vi.waitFor(() => {
         expect(secondary.getSnapshot().value).toBe('error');
       });
 
-      actor.send({ type: 'setViewerGeometryDemand', viewId: 'secondary' });
+      actor.send({ type: 'setViewerGeometryDemand', viewId: viewSecondary });
       expect(secondary.getSnapshot().value).toBe('parked');
       expect(main.getSnapshot().value).not.toBe('parked');
       expect(actor.getSnapshot().context.geometryUnits.get('lib/cube.ts')).toBe(secondary);
 
-      actor.send({ type: 'setViewerGeometryDemand', viewId: 'secondary', entryPath: 'lib/cube.ts' });
+      actor.send({ type: 'setViewerGeometryDemand', viewId: viewSecondary, entryPath: 'lib/cube.ts' });
       expect(secondary.getSnapshot().value).toBe('connecting');
       actor.stop();
     });
@@ -794,14 +805,14 @@ describe('projectMachine', () => {
     it('holds a hidden secondary runtime for an explicit claim until release', async () => {
       const actor = await startAndLoad();
       actor.send({ type: 'createGeometryUnit', entryPath: 'main.ts' });
-      actor.send({ type: 'setViewerGeometryDemand', viewId: 'secondary', entryPath: 'lib/cube.ts' });
+      actor.send({ type: 'setViewerGeometryDemand', viewId: viewSecondary, entryPath: 'lib/cube.ts' });
       const secondary = actor.getSnapshot().context.geometryUnits.get('lib/cube.ts')!;
       await vi.waitFor(() => {
         expect(secondary.getSnapshot().value).toBe('error');
       });
 
       actor.send({ type: 'claimGeometryUnit', claimId: 'capture', entryPath: 'lib/cube.ts' });
-      actor.send({ type: 'setViewerGeometryDemand', viewId: 'secondary' });
+      actor.send({ type: 'setViewerGeometryDemand', viewId: viewSecondary });
       expect(secondary.getSnapshot().value).not.toBe('parked');
 
       actor.send({ type: 'releaseGeometryUnit', claimId: 'capture' });
@@ -814,16 +825,16 @@ describe('projectMachine', () => {
     it('keeps a shared secondary unit live until both viewer demands leave', async () => {
       const actor = await startAndLoad();
       actor.send({ type: 'createGeometryUnit', entryPath: 'main.ts' });
-      actor.send({ type: 'setViewerGeometryDemand', viewId: 'left', entryPath: 'lib/cube.ts' });
-      actor.send({ type: 'setViewerGeometryDemand', viewId: 'right', entryPath: 'lib/cube.ts' });
+      actor.send({ type: 'setViewerGeometryDemand', viewId: viewLeft, entryPath: 'lib/cube.ts' });
+      actor.send({ type: 'setViewerGeometryDemand', viewId: viewRight, entryPath: 'lib/cube.ts' });
       const secondary = actor.getSnapshot().context.geometryUnits.get('lib/cube.ts')!;
       await vi.waitFor(() => {
         expect(secondary.getSnapshot().value).toBe('error');
       });
 
-      actor.send({ type: 'setViewerGeometryDemand', viewId: 'left' });
+      actor.send({ type: 'setViewerGeometryDemand', viewId: viewLeft });
       expect(secondary.getSnapshot().value).not.toBe('parked');
-      actor.send({ type: 'setViewerGeometryDemand', viewId: 'right' });
+      actor.send({ type: 'setViewerGeometryDemand', viewId: viewRight });
       expect(secondary.getSnapshot().value).toBe('parked');
       actor.stop();
     });
@@ -868,7 +879,11 @@ describe('projectMachine', () => {
     it('shares one actor when viewer admission and explicit creation arrive in either order', async () => {
       const actor = await startAndLoad();
       actor.send({ type: 'createGeometryUnit', entryPath: 'main.ts' });
-      actor.send({ type: 'setViewerGeometryDemand', viewId: 'first', entryPath: 'other.ts' });
+      actor.send({
+        type: 'setViewerGeometryDemand',
+        viewId: exampleId(workbenchViewIdSchema, 'first'),
+        entryPath: 'other.ts',
+      });
       const secondary = actor.getSnapshot().context.geometryUnits.get('other.ts');
       actor.send({ type: 'createGeometryUnit', entryPath: 'other.ts' });
       actor.send({ type: 'claimGeometryUnit', claimId: 'capture', entryPath: 'other.ts' });
@@ -909,7 +924,7 @@ describe('projectMachine', () => {
     it('keeps visible viewer demand across an explicit close so Reopen renderer can recreate the unit', async () => {
       const actor = await startAndLoad();
       actor.send({ type: 'createGeometryUnit', entryPath: 'main.ts' });
-      actor.send({ type: 'setViewerGeometryDemand', viewId: 'secondary', entryPath: 'other.ts' });
+      actor.send({ type: 'setViewerGeometryDemand', viewId: viewSecondary, entryPath: 'other.ts' });
       const previous = actor.getSnapshot().context.geometryUnits.get('other.ts');
 
       actor.send({ type: 'destroyGeometryUnit', entryPath: 'other.ts' });
@@ -943,7 +958,7 @@ describe('projectMachine', () => {
     it('should point a moved geometry unit at its new file', async () => {
       const actor = await startAndLoad();
       actor.send({ type: 'createGeometryUnit', entryPath: 'parts/main.ts' });
-      actor.send({ type: 'setViewerGeometryDemand', viewId: 'parts-view', entryPath: 'parts/main.ts' });
+      actor.send({ type: 'setViewerGeometryDemand', viewId: partsView, entryPath: 'parts/main.ts' });
       actor.send({ type: 'claimGeometryUnit', claimId: 'export', entryPath: 'parts/main.ts' });
       const unit = actor.getSnapshot().context.geometryUnits.get('parts/main.ts');
 
@@ -960,7 +975,7 @@ describe('projectMachine', () => {
       const actor = await startAndLoad();
       actor.send({ type: 'createGeometryUnit', entryPath: 'main.ts' });
       actor.send({ type: 'createGeometryUnit', entryPath: 'parts/helper.ts' });
-      actor.send({ type: 'setViewerGeometryDemand', viewId: 'parts-view', entryPath: 'parts/helper.ts' });
+      actor.send({ type: 'setViewerGeometryDemand', viewId: partsView, entryPath: 'parts/helper.ts' });
       actor.send({ type: 'claimGeometryUnit', claimId: 'export', entryPath: 'parts/helper.ts' });
 
       actor.send({ type: 'fileDeleted', path: 'main.ts' });
@@ -979,8 +994,8 @@ describe('projectMachine', () => {
   describe('ready – view graphics', () => {
     it('keeps a shared manifest while a sibling GLB pane is live and clears it after the last pane switches or closes', async () => {
       const actor = await startAndLoad();
-      actor.send({ type: 'createViewGraphics', viewId: 'glb' });
-      actor.send({ type: 'createViewGraphics', viewId: 'sibling' });
+      actor.send({ type: 'createViewGraphics', viewId: exampleId(workbenchViewIdSchema, 'glb') });
+      actor.send({ type: 'createViewGraphics', viewId: viewSibling });
       const { viewGraphics, modelInteractionRef } = actor.getSnapshot().context;
       const first = viewGraphics.get('glb')!;
       const sibling = viewGraphics.get('sibling')!;
@@ -1056,23 +1071,23 @@ describe('projectMachine', () => {
 
       showGlb(sibling, 'third');
       expect(getModelInteractionUnitState(modelInteractionRef.getSnapshot().context, unitId).manifest).toBe(manifest);
-      actor.send({ type: 'destroyViewGraphics', viewId: 'sibling' });
+      actor.send({ type: 'destroyViewGraphics', viewId: viewSibling });
       expect(getModelInteractionUnitState(modelInteractionRef.getSnapshot().context, unitId).manifest).toBeUndefined();
       actor.stop();
     });
 
     it('should create a graphics actor for a view', async () => {
       const actor = await startAndLoad();
-      actor.send({ type: 'createViewGraphics', viewId: 'panel-1' });
+      actor.send({ type: 'createViewGraphics', viewId: viewPanel1 });
       expect(actor.getSnapshot().context.viewGraphics.has('panel-1')).toBe(true);
       actor.stop();
     });
 
     it('should no-op when creating graphics for an existing view', async () => {
       const actor = await startAndLoad();
-      actor.send({ type: 'createViewGraphics', viewId: 'panel-1' });
+      actor.send({ type: 'createViewGraphics', viewId: viewPanel1 });
       const gfxBefore = actor.getSnapshot().context.viewGraphics.get('panel-1');
-      actor.send({ type: 'createViewGraphics', viewId: 'panel-1' });
+      actor.send({ type: 'createViewGraphics', viewId: viewPanel1 });
       const gfxAfter = actor.getSnapshot().context.viewGraphics.get('panel-1');
       expect(gfxAfter).toBe(gfxBefore);
       actor.stop();
@@ -1080,27 +1095,27 @@ describe('projectMachine', () => {
 
     it('should destroy a graphics actor', async () => {
       const actor = await startAndLoad();
-      actor.send({ type: 'createViewGraphics', viewId: 'panel-1' });
-      actor.send({ type: 'destroyViewGraphics', viewId: 'panel-1' });
+      actor.send({ type: 'createViewGraphics', viewId: viewPanel1 });
+      actor.send({ type: 'destroyViewGraphics', viewId: viewPanel1 });
       expect(actor.getSnapshot().context.viewGraphics.has('panel-1')).toBe(false);
       actor.stop();
     });
 
     it('should no-op when destroying a non-existent graphics view', async () => {
       const actor = await startAndLoad();
-      actor.send({ type: 'destroyViewGraphics', viewId: 'nonexistent' });
+      actor.send({ type: 'destroyViewGraphics', viewId: exampleId(workbenchViewIdSchema, 'nonexistent') });
       expect(actor.getSnapshot().context.viewGraphics.size).toBe(0);
       actor.stop();
     });
 
     it('should share one project model interaction actor across multiple view graphics', async () => {
       const actor = await startAndLoad();
-      actor.send({ type: 'createViewGraphics', viewId: 'v1' });
-      actor.send({ type: 'createViewGraphics', viewId: 'v2' });
+      actor.send({ type: 'createViewGraphics', viewId: viewV1 });
+      actor.send({ type: 'createViewGraphics', viewId: exampleId(workbenchViewIdSchema, 'v2') });
       const { modelInteractionRef, viewGraphics } = actor.getSnapshot().context;
       expect(viewGraphics.get('v1')?.getSnapshot().context.modelInteractionRef).toBe(modelInteractionRef);
       expect(viewGraphics.get('v2')?.getSnapshot().context.modelInteractionRef).toBe(modelInteractionRef);
-      actor.send({ type: 'destroyViewGraphics', viewId: 'v1' });
+      actor.send({ type: 'destroyViewGraphics', viewId: viewV1 });
       expect(modelInteractionRef.getSnapshot().status).toBe('active');
       expect(actor.getSnapshot().context.viewGraphics.has('v2')).toBe(true);
       actor.stop();
@@ -1297,7 +1312,7 @@ describe('projectMachine', () => {
       });
 
       actor.send({ type: 'createGeometryUnit', entryPath: 'old.ts' });
-      actor.send({ type: 'createViewGraphics', viewId: 'old-view' });
+      actor.send({ type: 'createViewGraphics', viewId: exampleId(workbenchViewIdSchema, 'old-view') });
       const geometryUnit = actor.getSnapshot().context.geometryUnits.get('old.ts');
       const viewGraphics = actor.getSnapshot().context.viewGraphics.get('old-view');
 

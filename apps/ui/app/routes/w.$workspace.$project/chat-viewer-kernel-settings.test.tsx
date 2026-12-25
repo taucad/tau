@@ -1,13 +1,17 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, renderHook, screen } from '@testing-library/react';
-import { workbenchRecords } from '@taucad/workbench';
+import { workbenchRecords, workbenchViewIdSchema } from '@taucad/workbench';
 import type { Evaluation } from '@taucad/runtime';
 import type { ActorRefFrom } from 'xstate';
 import { mock } from 'vitest-mock-extended';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@taucad/ui/components/dropdown-menu';
 import type { cadMachine } from '#machines/cad.machine.js';
 import { getLiveViewOptions, setLiveViewOptions } from '#workbench-records/live-view-options.js';
+import { runtimeEvaluationIdSchema } from '@taucad/runtime/types';
+import { exampleId } from '@taucad/ids/testing';
+
+const viewPane1 = exampleId(workbenchViewIdSchema, 'pane-1');
 
 type ViewRecord = ReturnType<typeof workbenchRecords.view.schema.parse>;
 
@@ -64,7 +68,14 @@ const model: ViewOffer = { id: 'model', title: 'Model', mimeType: 'model/gltf-bi
 const cadActor = mock<ActorRefFrom<typeof cadMachine>>();
 
 const offer = (views: readonly ViewOffer[]): void => {
-  mockState.evaluation = { id: 'e1', success: true, transient: false, views, exports: [], issues: [] };
+  mockState.evaluation = {
+    id: runtimeEvaluationIdSchema.parse('e1'),
+    success: true,
+    transient: false,
+    views,
+    exports: [],
+    issues: [],
+  };
 };
 
 /** The settings inside an open viewer settings menu; `isOpen` false unmounts them as closing the menu does. */
@@ -72,7 +83,7 @@ const SettingsMenu = ({ isOpen = true }: { readonly isOpen?: boolean }): React.J
   <DropdownMenu open={isOpen}>
     <DropdownMenuTrigger>Viewer settings</DropdownMenuTrigger>
     <DropdownMenuContent>
-      <ViewerKernelSettings viewId='pane-1' entryPath='main.ts' cadActor={cadActor} />
+      <ViewerKernelSettings viewId={viewPane1} entryPath='main.ts' cadActor={cadActor} />
     </DropdownMenuContent>
   </DropdownMenu>
 );
@@ -93,7 +104,7 @@ describe('viewer kernel settings', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     cadActor.send.mockClear();
     mockState.evaluation = {
-      id: 'e1',
+      id: runtimeEvaluationIdSchema.parse('e1'),
       success: true,
       transient: false,
       views: [{ id: 'model', title: 'Model', mimeType: 'model/gltf-binary' }],
@@ -129,7 +140,7 @@ describe('viewer kernel settings', () => {
 
   afterEach(() => {
     vi.useRealTimers();
-    setLiveViewOptions('pane-1', undefined);
+    setLiveViewOptions(viewPane1, undefined);
     mockState.record = undefined;
   });
 
@@ -166,7 +177,7 @@ describe('viewer kernel settings', () => {
     fireEvent.keyDown(screen.getByRole('menuitem', { name: /^Angular tolerance/ }), { key: 'ArrowRight' });
 
     // The viewer has every step at once; the record waits for the edits to rest.
-    expect(getLiveViewOptions('pane-1')).toEqual({
+    expect(getLiveViewOptions(viewPane1)).toEqual({
       viewId: 'model',
       options: { tessellation: { linearTolerance: 0.02, angularTolerance: 22 } },
     });
@@ -188,7 +199,7 @@ describe('viewer kernel settings', () => {
     await act(async () => {
       await mockState.edit.mock.results[0]?.value;
     });
-    expect(getLiveViewOptions('pane-1')).toEqual({
+    expect(getLiveViewOptions(viewPane1)).toEqual({
       viewId: 'model',
       options: { tessellation: { linearTolerance: 0.02, angularTolerance: 22 } },
     });
@@ -200,12 +211,12 @@ describe('viewer kernel settings', () => {
     const menu = render(<SettingsMenu />);
     fireEvent.click(screen.getByRole('menuitem', { name: /Kernel settings/ }));
     fireEvent.keyDown(screen.getByRole('menuitem', { name: /^Linear tolerance/ }), { key: 'ArrowLeft' });
-    expect(getLiveViewOptions('pane-1')).toBeDefined();
+    expect(getLiveViewOptions(viewPane1)).toBeDefined();
 
     menu.rerender(<SettingsMenu isOpen={false} />);
 
     await vi.waitFor(() => {
-      expect(getLiveViewOptions('pane-1')).toBeUndefined();
+      expect(getLiveViewOptions(viewPane1)).toBeUndefined();
     });
   });
 
@@ -239,12 +250,12 @@ describe('viewer kernel settings', () => {
 
     // Changing the other setting keeps a value past the drag window as it is.
     fireEvent.keyDown(screen.getByRole('menuitem', { name: /^Angular tolerance/ }), { key: 'ArrowRight' });
-    expect(getLiveViewOptions('pane-1')?.options).toEqual({
+    expect(getLiveViewOptions(viewPane1)?.options).toEqual({
       tessellation: { linearTolerance: 5, angularTolerance: 21 },
     });
     // A step from there moves one step, not to the drag window's end (0.04 mm).
     fireEvent.keyDown(screen.getByRole('menuitem', { name: /^Linear tolerance/ }), { key: 'ArrowLeft' });
-    expect(getLiveViewOptions('pane-1')?.options).toEqual({
+    expect(getLiveViewOptions(viewPane1)?.options).toEqual({
       tessellation: { linearTolerance: 4.999, angularTolerance: 21 },
     });
 
@@ -272,25 +283,25 @@ describe('viewer kernel settings', () => {
 
     it('offers no flip for a view without a board-side option', () => {
       offer([model]);
-      const { result } = renderHook(() => useBoardFlip({ viewId: 'pane-1', entryPath: 'main.ts', cadActor }));
+      const { result } = renderHook(() => useBoardFlip({ viewId: viewPane1, entryPath: 'main.ts', cadActor }));
       expect(result.current).toBeUndefined();
     });
 
     it('sets the other side on the view at once and writes it to the record', () => {
       offer([pcb]);
       const { result, rerender, unmount } = renderHook(() =>
-        useBoardFlip({ viewId: 'pane-1', entryPath: 'main.ts', cadActor }),
+        useBoardFlip({ viewId: viewPane1, entryPath: 'main.ts', cadActor }),
       );
       act(() => {
         result.current?.();
       });
-      expect(getLiveViewOptions('pane-1')).toEqual({ viewId: 'pcb', options: { side: 'bottom' } });
+      expect(getLiveViewOptions(viewPane1)).toEqual({ viewId: 'pcb', options: { side: 'bottom' } });
       expect(savedRecord().kernelViews).toEqual([{ id: 'pcb', options: { side: 'bottom' } }]);
       rerender();
       act(() => {
         result.current?.();
       });
-      expect(getLiveViewOptions('pane-1')).toEqual({ viewId: 'pcb', options: { side: 'top' } });
+      expect(getLiveViewOptions(viewPane1)).toEqual({ viewId: 'pcb', options: { side: 'top' } });
       unmount();
     });
   });

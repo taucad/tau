@@ -50,7 +50,6 @@ export type SectionEntry = Readonly<{
 export type FaceTableHeader = Readonly<{
   format: 'tau.face-table/1';
   frame: Readonly<{ length: 'mm'; up: '+z'; handedness: 'right' }>;
-  // oxlint-disable-next-line tau-lint/branded-id-signature -- A build id is the producer's wire string, not a Tau entity id.
   build: Readonly<{ kernel: string; kernelVersion: string; extractor: string; extractorVersion: string; id?: string }>;
   structure: string;
   tolerance: Readonly<{

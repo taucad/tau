@@ -2,6 +2,7 @@ import { Box3, BufferAttribute, BufferGeometry, Sphere, Vector3 } from 'three';
 import type { InterleavedBuffer, InterleavedBufferAttribute, Material, Object3D, Texture } from 'three';
 import { parseGltfBytes } from '#graphics/metadata/gltf-component-manifest.js';
 import type { GltfJson, GltfPrimitive, ParsedGltf } from '#graphics/metadata/gltf-component-manifest.js';
+import { decodeAccessorBounds } from '#graphics/metadata/gltf-normalized.js';
 import { deindexPositions, getFatLineSourceIndices } from '#graphics/three/materials/gltf-edges.js';
 
 /** GlTF primitive mode for `LINES`. */
@@ -203,9 +204,11 @@ function sameElements(left: ArrayLike<number> | undefined, right: ArrayLike<numb
 
 function setBoundsFromAccessor(json: GltfJson, geometry: BufferGeometry, positionAccessorIndex?: number): void {
   const accessor = positionAccessorIndex === undefined ? undefined : json.accessors?.[positionAccessorIndex];
-  const { min, max } = accessor ?? {};
-  if (min?.length === 3 && max?.length === 3) {
-    geometry.boundingBox = new Box3(new Vector3(min[0], min[1], min[2]), new Vector3(max[0], max[1], max[2]));
+  if (accessor?.min?.length === 3 && accessor.max?.length === 3) {
+    geometry.boundingBox = new Box3(
+      new Vector3(...decodeAccessorBounds(accessor, accessor.min)),
+      new Vector3(...decodeAccessorBounds(accessor, accessor.max)),
+    );
     geometry.boundingSphere = geometry.boundingBox.getBoundingSphere(new Sphere());
     return;
   }

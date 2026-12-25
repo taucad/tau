@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { resolveRuntimeDefinition } from '@taucad/runtime/worker';
-import { catalogKernelOfRuntimeKernel, kernelConfigurations } from '@taucad/types/constants';
+import { catalogKernelOfRuntimeKernel, isKernelId, kernelConfigurations } from '@taucad/types/constants';
 import type { KernelId } from '@taucad/types/constants';
 import { bindEntryFirstPass } from '@taucad/chat/prompts';
 import type { BindingKernelRow } from '@taucad/chat/prompts';
@@ -47,7 +47,7 @@ describe('bindEntryFirstPass', () => {
     const undecided: string[] = [];
     let decided = 0;
     for (const [directory, examples] of Object.entries(loadAllFixtures())) {
-      const expected = Object.hasOwn(exampleKernel, directory) ? exampleKernel[directory] : (directory as KernelId);
+      const expected = isKernelId(directory) ? directory : exampleKernel[directory];
       if (expected === undefined) {
         continue;
       }

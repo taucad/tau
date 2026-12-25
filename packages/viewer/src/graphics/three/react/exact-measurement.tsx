@@ -15,6 +15,16 @@ export type ExactOccurrenceDistanceResult =
       pointBMeters: [number, number, number];
       source: 'ap242';
     }
+  | {
+      status: 'cad-geometry';
+      distanceMeters: number;
+      pointAMeters: [number, number, number];
+      pointBMeters: [number, number, number];
+      /** Measured from the records of the BRep table on screen. */
+      source: 'brep-table';
+      /** What the distance may be off by. */
+      evidenceDetails: string;
+    }
   | { status: 'unavailable'; reason: string };
 
 /**

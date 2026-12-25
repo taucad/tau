@@ -38,7 +38,7 @@ const accountedClasses = ['repository', 'lfs', 'retained'] as const;
 
 /** One owner's account-wide storage and the plan it counts under. */
 export type OwnerUsage = {
-  readonly ownerId: string;
+  readonly ownerId: (typeof project.$inferSelect)['ownerId'];
   readonly plan: StoragePlan;
   /** The plan allowance in bytes, as `GitRepositoryService.authorize` enforces it (D16). */
   readonly limitBytes: number;

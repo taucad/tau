@@ -12,6 +12,8 @@ import type * as ReducerModule from '@taucad/chat-ui/services/ui-message-reducer
 import { initialChatProjection, reduceChatProjection, selectTranscript } from '#machines/chat-projection.logic.js';
 import type { ChatProjection, ChatProjectionEvent } from '#machines/chat-projection.logic.js';
 import { lifecycleRow, logRow } from '#machines/chat-projection.fixture.js';
+import { exampleId } from '@taucad/ids/testing';
+import { storedRunIdSchema } from '@taucad/agent-host/wire';
 
 /** Chunks the reducer has consumed, to count what one notification reduces. */
 const reduced = vi.hoisted(() => ({ chunks: 0 }));
@@ -198,7 +200,7 @@ describe('selectTranscript (T2)', () => {
     const streamed = selectTranscript(state);
     state = fold(state, [lifecycleRow(5, 'completed')], 5);
     const terminal = selectTranscript(state, streamed);
-    state = reduceChatProjection(state, { type: 'clear-live', runId: 'run_1' }).state;
+    state = reduceChatProjection(state, { type: 'clear-live', runId: exampleId(storedRunIdSchema, 'run_1') }).state;
     expect(state.live).toBeUndefined();
     const retired = selectTranscript(state, terminal);
 

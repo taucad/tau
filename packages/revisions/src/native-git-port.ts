@@ -16,6 +16,7 @@
  * save streams the paths it changed, never the whole project.
  */
 
+import type { ChangeId } from '#change-id.js';
 import { readGithubRepositoryId } from '#github-repository-id.js';
 import { randomUUID } from 'node:crypto';
 import {
@@ -40,8 +41,10 @@ import { ResourceQueue } from '@taucad/filesystem';
 import { ImmutableRevisionTree, revisionId } from '#algorithms/index.js';
 import type { FileMode } from '@taucad/filesystem';
 import type { RevisionId, RevisionTreeInput } from '#algorithms/index.js';
-import { isProposableBranchName, revisionBranchNameSchema } from '#revision-authority.js';
-import type { RecordedProvenance, RevisionBranchName } from '#revision-authority.js';
+import { isProposableBranchName } from '#revision-authority.js';
+import { revisionBranchNameSchema } from '#revision-branch-id.js';
+import type { RecordedProvenance } from '#revision-authority.js';
+import type { RevisionBranchName } from '#revision-branch-id.js';
 import { decodeCommit, decodeTag, encodeCommit, encodeTag } from '#git-objects.js';
 import type { DecodedCommit } from '#git-objects.js';
 import { CommandAbortedError, gitCommandActivity, runGitCommand } from '#git-command.js';
@@ -745,7 +748,7 @@ export const createNativeGitRevisionPort = (options: NativeGitRevisionPortOption
     };
     return Object.freeze({
       id,
-      changeId: commit.changeId ?? '',
+      ...(commit.changeId === undefined ? {} : { changeId: commit.changeId }),
       parents: Object.freeze(commit.parents.map((parent) => revisionId(parent))),
       treeId: commit.tree,
       summary: trailer?.summary ?? { generated: commit.message.split('\n')[0] ?? '' },
@@ -760,7 +763,7 @@ export const createNativeGitRevisionPort = (options: NativeGitRevisionPortOption
     Object.freeze({
       engine: 'native-git',
       commitId: id,
-      changeId: commit.changeId ?? '',
+      ...(commit.changeId === undefined ? {} : { changeId: commit.changeId }),
       objectFormat: await format(),
       conflicted: commit.conflictedTrees !== undefined,
     });
@@ -3982,7 +3985,7 @@ export const createNativeGitRevisionPort = (options: NativeGitRevisionPortOption
       await run(['remote', 'remove', name]);
     },
 
-    changeId: async (id: RevisionId): Promise<string | undefined> => {
+    changeId: async (id: RevisionId): Promise<ChangeId | undefined> => {
       const commit = await readCommitObject(id);
       return commit?.changeId;
     },

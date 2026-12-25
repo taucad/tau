@@ -14,7 +14,7 @@ import { Document } from '@gltf-transform/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { MockInstance } from 'vitest';
 import { getManifoldModule } from '@tscircuit/manifold-2d';
-import { buildPresentationBoard } from '#board-geometry.js';
+import { buildPresentationBoard } from '#engine/board-geometry.js';
 
 type Counts = Record<string, number>;
 

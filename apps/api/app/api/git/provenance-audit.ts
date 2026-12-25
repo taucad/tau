@@ -5,6 +5,11 @@ import { auditHistory } from '@taucad/api-git-core/store/history-audit';
 import type { HistoryAudit } from '@taucad/api-git-core/store/history-audit';
 import { pushRecordsAfter } from '@taucad/api-git-core/store/manifest';
 import type { Manifest, PushRecord } from '@taucad/api-git-core/store/manifest';
+import type { StorageAccountId } from '@taucad/api-object-storage/storage-ids';
+import type { StoredProjectId } from '@taucad/project-core/stored-project-id';
+
+/** A project as its row names it, by this build or an earlier one: the audit reads both and prints either. */
+type StoredProject = (typeof project.$inferSelect)['id'];
 
 /**
  * WP11, the read-only audit an operator runs before WP3's attestation backfill (cloud backup admission blueprint,
@@ -19,8 +24,7 @@ import type { Manifest, PushRecord } from '@taucad/api-git-core/store/manifest';
  * Which projects one run reads (M4 review M3): those of this storage account (none recorded is the default account), the
  * same scope `lfs-integrity` uses, and optionally one project.
  */
-// oxlint-disable-next-line tau-lint/branded-id-signature -- a storage account id and a project id from the operator command; no kinds are declared in the API yet (branded-ids ID9)
-export type AuditScope = Readonly<{ accountId: string; projectId?: string }>;
+export type AuditScope = Readonly<{ accountId: StorageAccountId; projectId?: StoredProjectId }>;
 
 /** A target outside the run's storage account reached a lease anyway: a backstop the scoped query should never hit. */
 export class ProjectInAnotherStorageAccountError extends Error {
@@ -34,12 +38,12 @@ export class ProjectInAnotherStorageAccountError extends Error {
 }
 
 /* The projects of this storage account. */
-const inAccount = (accountId: string) => or(isNull(project.storageAccountId), eq(project.storageAccountId, accountId));
+const inAccount = (accountId: StorageAccountId) =>
+  or(isNull(project.storageAccountId), eq(project.storageAccountId, accountId));
 
 /** The project a lease is for, with its storage account as Postgres holds it (none: the default account). */
 export type AuditTarget = Readonly<
-  // oxlint-disable-next-line tau-lint/branded-id-signature -- a project id read from Postgres; the API does not brand it yet (branded-ids ID9)
-  Pick<typeof project.$inferSelect, 'ownerId' | 'storageAccountId'> & { projectId: string }
+  Pick<typeof project.$inferSelect, 'ownerId' | 'storageAccountId'> & { projectId: StoredProject }
 >;
 
 /** One hydrated, read-only view of a repository. */
@@ -56,8 +60,7 @@ export type ProvenanceAuditDependencies = Readonly<{
 
 /** One repository's line. */
 export type RepositoryAuditLine = Readonly<
-  // oxlint-disable-next-line tau-lint/branded-id-signature -- a project id read from Postgres; the API does not brand it yet (branded-ids ID9)
-  { kind: 'repository'; projectId: string; generation: number } & (
+  { kind: 'repository'; projectId: StoredProject; generation: number } & (
     | (HistoryAudit & { lfs: Readonly<{ live: number; marked: number }> })
     | { error: string }
   )
@@ -130,7 +133,7 @@ const orphanSummary = async (database: Database, scope: AuditScope): Promise<Aud
   };
 };
 
-const lfsCounts = async (database: Database, projectId: string): Promise<{ live: number; marked: number }> => {
+const lfsCounts = async (database: Database, projectId: StoredProject): Promise<{ live: number; marked: number }> => {
   const [row] = await database
     .select({
       live: sql<number>`count(*) filter (where ${projectGitLfsObject.unreachableAt} is null)::int`,

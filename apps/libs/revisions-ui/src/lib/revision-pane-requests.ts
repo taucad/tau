@@ -11,6 +11,7 @@
 
 import { useEffect, useSyncExternalStore } from 'react';
 import { Topic } from '@taucad/events';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 
 const topic = new Topic<void>({ name: 'revision-pane-requests' });
 
@@ -23,7 +24,7 @@ const shown = new Map<string, number>();
  * @param projectId - The project the pane shows.
  * @param isShown - The pane is visible: its dockview panel and lane are shown, or the phone panel is open.
  */
-export const useReportHistoryPaneShown = (projectId: string, isShown: boolean): void => {
+export const useReportHistoryPaneShown = (projectId: WorkingCopyId, isShown: boolean): void => {
   useEffect(() => {
     if (!isShown) {
       return undefined;
@@ -48,7 +49,7 @@ export const useReportHistoryPaneShown = (projectId: string, isShown: boolean): 
  * @param projectId - The project.
  * @returns True while one is shown.
  */
-export const useIsHistoryPaneShown = (projectId: string): boolean =>
+export const useIsHistoryPaneShown = (projectId: WorkingCopyId): boolean =>
   useSyncExternalStore(
     (listener) => topic.subscribe(listener),
     () => (shown.get(projectId) ?? 0) > 0,
@@ -66,7 +67,7 @@ const requested = new Map<string, BranchRequest>();
  * @param projectId - The project.
  * @param request - What to open.
  */
-export const requestBranchControl = (projectId: string, request: BranchRequest): void => {
+export const requestBranchControl = (projectId: WorkingCopyId, request: BranchRequest): void => {
   requested.set(projectId, request);
   topic.emit();
 };
@@ -76,7 +77,7 @@ export const requestBranchControl = (projectId: string, request: BranchRequest):
  *
  * @param projectId - The project.
  */
-export const consumeBranchControl = (projectId: string): void => {
+export const consumeBranchControl = (projectId: WorkingCopyId): void => {
   if (requested.delete(projectId)) {
     topic.emit();
   }
@@ -88,7 +89,8 @@ export const consumeBranchControl = (projectId: string): void => {
  * @param projectId - The project.
  * @returns The request, or `undefined`.
  */
-export const getBranchControlRequest = (projectId: string): BranchRequest | undefined => requested.get(projectId);
+export const getBranchControlRequest = (projectId: WorkingCopyId): BranchRequest | undefined =>
+  requested.get(projectId);
 
 /**
  * The branch control the palette asked for, until the header takes it.
@@ -96,7 +98,7 @@ export const getBranchControlRequest = (projectId: string): BranchRequest | unde
  * @param projectId - The project.
  * @returns The request, or `undefined`.
  */
-export const useBranchControlRequest = (projectId: string): BranchRequest | undefined =>
+export const useBranchControlRequest = (projectId: WorkingCopyId): BranchRequest | undefined =>
   useSyncExternalStore(
     (listener) => topic.subscribe(listener),
     () => requested.get(projectId),

@@ -3,6 +3,7 @@ import type { FileContentService } from '@taucad/fs-client/file-content-service'
 import type { WorkerChangeChannel } from '@taucad/fs-client/worker-change-channel';
 import { classify } from '@taucad/filesystem/path-registry';
 import { requestHomeStoragePersistence } from '#filesystem/handle-store.js';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 
 /**
  * Observe committed authored files in a mounted Home project, including editor
@@ -12,7 +13,7 @@ import { requestHomeStoragePersistence } from '#filesystem/handle-store.js';
  * @returns Remove both subscriptions when that project or backend changes.
  */
 export function observeHomeProjectSaves(input: {
-  projectId: string | undefined;
+  projectId: WorkingCopyId | undefined;
   backend: FileSystemBackend;
   contentService: Pick<FileContentService, 'onDidContentChange'>;
   channel: Pick<WorkerChangeChannel, 'onFileWritten'>;

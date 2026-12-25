@@ -34,31 +34,34 @@ export const dontRememberCookie = 'tau.dont_remember';
 
 type AuthStore = Record<string, Array<Record<string, unknown>>>;
 
+/** A public native client as migrations `0072_desktop_oauth_provider` and `0074_rev0_oauth_client` seed one. */
+const nativeClientRow = (clientId: string, name: string, redirectUri: string): AuthStore[string][number] => ({
+  id: `oac_${clientId.replaceAll('-', '_')}`,
+  clientId,
+  name,
+  redirectUris: [redirectUri],
+  scopes: ['openid', 'profile', 'email', 'offline_access'],
+  grantTypes: ['authorization_code', 'refresh_token'],
+  responseTypes: ['code'],
+  tokenEndpointAuthMethod: 'none',
+  applicationType: 'native',
+  // eslint-disable-next-line @typescript-eslint/naming-convention -- the provider's field name
+  requirePKCE: true,
+  skipConsent: false,
+  disabled: false,
+  createdAt: new Date(),
+  updatedAt: new Date(),
+});
+
 /**
- * The `@better-auth/oauth-provider` tables, empty, with the `tau-desktop` client seeded as migration
- * `0072_desktop_oauth_provider` seeds it.
+ * The `@better-auth/oauth-provider` tables, empty, with the native clients the migrations seed.
  *
  * @returns Fresh arrays for a memory adapter store.
  */
 export const emptyOauthStore = (): AuthStore => ({
   oauthClient: [
-    {
-      id: 'oac_tau_desktop',
-      clientId: 'tau-desktop',
-      name: 'Tau Desktop',
-      redirectUris: ['http://127.0.0.1/cb'],
-      scopes: ['openid', 'profile', 'email', 'offline_access'],
-      grantTypes: ['authorization_code', 'refresh_token'],
-      responseTypes: ['code'],
-      tokenEndpointAuthMethod: 'none',
-      applicationType: 'native',
-      // eslint-disable-next-line @typescript-eslint/naming-convention -- the provider's field name
-      requirePKCE: true,
-      skipConsent: false,
-      disabled: false,
-      createdAt: new Date(),
-      updatedAt: new Date(),
-    },
+    nativeClientRow('tau-desktop', 'Tau Desktop', 'http://127.0.0.1/cb'),
+    nativeClientRow('rev0', 'Rev0', 'com.taucad.revzero:/signed-in'),
   ],
   oauthRefreshToken: [],
   oauthAccessToken: [],

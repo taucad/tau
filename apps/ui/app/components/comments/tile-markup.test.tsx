@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { TileMarkup } from '#components/comments/tile-markup.js';
 import { markupInk } from '#components/comments/annotation-painter.js';
+import { annotationImageIdSchema } from '@taucad/chat/annotations';
 
 const calls: Array<[string, unknown[]]> = [];
 const recordingContext = new Proxy(
@@ -34,8 +35,8 @@ describe('TileMarkup', () => {
     ).mockReturnValue(recordingContext as unknown as CanvasRenderingContext2D);
     render(
       <TileMarkup
-        image={{ id: 'img-1', width: 1600, height: 800, marks: [] }}
-        comments={[{ number: 2, text: 'Here', image: 'img-1', at: [0.5, 0.5] }]}
+        image={{ id: annotationImageIdSchema.parse('img-1'), width: 1600, height: 800, marks: [] }}
+        comments={[{ number: 2, text: 'Here', image: annotationImageIdSchema.parse('img-1'), at: [0.5, 0.5] }]}
       />,
     );
     const canvas = screen.getByTestId('tile-markup');

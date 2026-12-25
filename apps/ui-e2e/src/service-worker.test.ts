@@ -20,6 +20,7 @@
  * pinned revision.
  */
 // @vitest-environment node
+import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
@@ -49,6 +50,7 @@ import {
   offlineAvailabilityTitle,
   offlineAvailableCopy,
   offlineNotYetCopy,
+  offlineSettledCopy,
   pageNeedsConnectionCopy,
   settingsNeedConnectionCopy,
 } from '../../ui/app/lib/offline-copy.ts';
@@ -100,6 +102,13 @@ const kernelRequest = /^\/assets\/(?:runtime\.worker|replicad|esbuild)[\w.-]*\.(
 const kernelWasm = /^\/assets\/(?:replicad|esbuild)[\w.-]*\.wasm$/u;
 const replicadWasm = /^\/assets\/replicad[\w.-]*\.wasm$/u;
 const esbuildWasm = /^\/assets\/esbuild[\w.-]*\.wasm$/u;
+/**
+ * KA-ON row 6's fixture: the builtin picovoxel.base-box. PicoVoxel's wasm (`pico-*.wasm`, `pico-multi-*.wasm` in this
+ * cross-origin-isolated profile) loads through the runtime's wasm loader (`compileWasmStreaming`) with the integrity its
+ * chunk registers, so a refused stored copy is retried past the worker; replicad's Emscripten glue fetches its own.
+ */
+const picovoxelFixture = '/s/builtin~picovoxel.base-box';
+const picovoxelWasm = /^\/assets\/pico(?:-multi)?-[\w-]+\.wasm$/u;
 /** The file service's two worker bundles, which the install holds from OW1 (`route-classes.ts` `bootWorkers`). */
 const fileServiceWorker = /^\/assets\/(?:file-manager|object-store)\.worker-[\w-]+\.js$/u;
 
@@ -214,6 +223,54 @@ const readUnheldFiles = async (page: Page, urls: readonly string[]): Promise<rea
     const held = await Promise.all(files.map(async (url) => (await caches.match(url)) !== undefined));
     return files.filter((_url, index) => !held[index]);
   }, urls);
+
+/** The build's pack list (`build/service-worker-packs.json`, KA5a): `[url, integrity, bytes, contentType]` tuples. */
+const readPackFiles = (): ReadonlyArray<readonly [string, string, number, string]> =>
+  JSON.parse(readFileSync(join(buildRoot, 'service-worker-packs.json'), 'utf8')) as Array<
+    readonly [string, string, number, string]
+  >;
+
+/** A pack file's key in the pack store (`blobKey` in `kernel-pack-store.ts`): its digest, as a path. */
+const blobPathOf = (integrity: string): string => {
+  const at = integrity.indexOf('-');
+  return `/__tau/blobs/${integrity.slice(0, at)}/${Buffer.from(integrity.slice(at + 1), 'base64').toString('hex')}`;
+};
+
+/**
+ * The pack files of `urls` the pack store does not hold (by the build's pack list and their digests). `caches.match`
+ * with a cache name opens no cache and reaches no worker. A URL the list does not name counts as not stored.
+ */
+const readUnstoredPackFiles = async (page: Page, urls: readonly string[]): Promise<readonly string[]> => {
+  const byPath = new Map(readPackFiles().map(([url, integrity]) => [url, blobPathOf(integrity)]));
+  const keys = urls.map((url) => {
+    const path = byPath.get(new URL(url).pathname);
+    return path === undefined ? undefined : new URL(path, url).href;
+  });
+  const held = await page.evaluate(
+    async (blobKeys) =>
+      Promise.all(
+        blobKeys.map(async (key) =>
+          key === null ? false : (await caches.match(key, { cacheName: 'tau-kernel-blobs-v1' })) !== undefined,
+        ),
+      ),
+    keys.map((key) => key ?? null),
+  );
+  return urls.filter((_url, index) => !held[index]);
+};
+
+/** The paths `tau-assets-v3` holds that the build's pack list names: none once the pack store keeps packs (KA-ON). */
+const readAssetCachePackFiles = async (page: Page): Promise<readonly string[]> => {
+  const listed = new Set(readPackFiles().map(([url]) => url));
+  const stored = await page.evaluate(async () => {
+    if (!(await caches.has('tau-assets-v3'))) {
+      return [];
+    }
+    const cache = await caches.open('tau-assets-v3');
+    const keys = await cache.keys();
+    return keys.map((request) => new URL(request.url).pathname);
+  });
+  return stored.filter((path) => listed.has(path) || path.startsWith('/csharp-language/'));
+};
 
 /**
  * The U24 probe's verdict from what it read. Conclusive only when the worker answered the navigation; a route that could
@@ -1226,11 +1283,11 @@ describe('the web app’s service worker on a built app (PL7)', () => {
   }, 600_000);
 
   /*
-   * F3 (OW3; Retry): a hashed file the server answers 404 is tried once more in the same worker start, then skipped, so
-   * the version stays not whole and the page's requests end (`nothing-storable`). The next worker start tries it again:
-   * served then, it makes the version whole.
+   * F3 (OW3; Retry), restated by OW7: a hashed file the server answers 404 is tried once more in the same worker start,
+   * then classed `refused`; every other entry stored, the version settles (`settled`), stays not whole, and the page's
+   * requests end. The next worker start tries it again: served then, it makes the version whole.
    */
-  it('F3: should try a file answered 404 once more per worker start, keeping the version not whole until it is served', async () => {
+  it('F3: should settle after a file’s second 404 and reach whole at the next worker start once it is served', async () => {
     const { live } = await startFaultServer('service-worker-f3-404');
     const missing = catalogue.find(
       (entry) =>
@@ -1248,7 +1305,7 @@ describe('the web app’s service worker on a built app (PL7)', () => {
       await page.goto(`${live.origin}/projects`);
       await waitForControllingWorker(page);
       await expect
-        .poll(async () => readFillTraffic(page).then((traffic) => traffic.answers.includes('nothing-storable')), {
+        .poll(async () => readFillTraffic(page).then((traffic) => traffic.answers.includes('settled')), {
           timeout: 240_000,
           interval: 500,
         })
@@ -1328,7 +1385,13 @@ describe('the web app’s service worker on a built app (PL7)', () => {
    * offline render must load replicad's wasm from the device, so a render drawn from the geometry cache with no kernel
    * file held fails it.
    */
-  it('R4: should render a model offline whose kernel ran online, with no failed kernel request, in a persistent profile', async () => {
+  /*
+   * R4, restated by KA-ON (offline PWA blueprint): with `kernelPacksOnWeb` on, the worker keeps the kernel's wasm in the
+   * pack store on first use (`tau-kernel-blobs-v1`, by digest), never in `tau-assets-v3`. The HTTP cache is cleared
+   * before the offline reload, so the worker's answer (the HTTP cache first, KM7, then the pack store) can only be the
+   * stored blob.
+   */
+  it('R4: should render a model offline whose kernel ran online, with no failed kernel request, in a persistent profile, its wasm from the pack store (KA-ON row 1)', async () => {
     const profile = await mkdtemp(join(tmpdir(), 'tau-ui-e2e-r4-profile-'));
     try {
       let persistent: BrowserContext | undefined;
@@ -1409,8 +1472,8 @@ describe('the web app’s service worker on a built app (PL7)', () => {
         await page.locator(workspace).waitFor({ timeout: 60_000 });
         await waitForRenderedModel(page);
 
-        /* The worker copies a kernel file from the HTTP cache into its first-use cache after the page's own request:
-           wait until that copy holds replicad's and esbuild's wasm, so the row does not race it. */
+        /* The worker copies a kernel file from the HTTP cache into the pack store after the page's own request: wait
+           until it holds replicad's and esbuild's wasm, so the row does not race it. */
         const wasmUrls = [...onlineWasm];
         expect(
           wasmUrls.map((url) => new URL(url).pathname),
@@ -1418,13 +1481,37 @@ describe('the web app’s service worker on a built app (PL7)', () => {
         ).toStrictEqual(
           expect.arrayContaining([expect.stringMatching(replicadWasm), expect.stringMatching(esbuildWasm)]),
         );
+        // Every kernel wasm is a pack file (KA5a's list); one that were not would still be held as code.
+        const listedPaths = new Set(readPackFiles().map(([url]) => url));
+        const packWasm = wasmUrls.filter((url) => listedPaths.has(new URL(url).pathname));
+        expect(packWasm.map((url) => new URL(url).pathname)).toStrictEqual(
+          expect.arrayContaining([expect.stringMatching(replicadWasm)]),
+        );
         await expect
-          .poll(async () => readUnheldFiles(page, wasmUrls), {
+          .poll(
+            async () =>
+              readUnheldFiles(
+                page,
+                wasmUrls.filter((url) => !packWasm.includes(url)),
+              ),
+            {
+              timeout: 60_000,
+              interval: 500,
+              message: 'a kernel wasm outside the pack list was not held on the device',
+            },
+          )
+          .toStrictEqual([]);
+        await expect
+          .poll(async () => readUnstoredPackFiles(page, packWasm), {
             timeout: 60_000,
             interval: 500,
-            message: 'the kernel wasm was not held on the device',
+            message: 'the kernel wasm was not stored in the pack store',
           })
           .toStrictEqual([]);
+        expect(await readAssetCachePackFiles(page), 'tau-assets-v3 holds a pack file').toStrictEqual([]);
+        const session = await persistent.newCDPSession(page);
+        await session.send('Network.clearBrowserCache');
+        await session.detach();
 
         await persistent.setOffline(true);
         reloading = true;
@@ -1448,6 +1535,7 @@ describe('the web app’s service worker on a built app (PL7)', () => {
           throw renderError;
         }
         expect(offlineKernelWasm, 'no replicad wasm arrived offline from the device').not.toStrictEqual([]);
+        expect(offlineKernelWasm.every((arrival) => arrival.fromServiceWorker && arrival.status === 200)).toBe(true);
       } finally {
         await persistent?.close();
       }
@@ -1582,4 +1670,671 @@ describe('the web app’s service worker on a built app (PL7)', () => {
     );
     await annotate(`U24 probe: ${verdict} (${JSON.stringify(reading)})`, 'notice');
   }, 120_000);
+
+  /*
+   * FL4 (offline PWA blueprint OW7, Failure classes, Settled versions): one lazy S1 chunk, the chat viewer's, is refused
+   * to the worker's own fetch only (its connection reset, as a content blocker's refusal reaches the worker), while the
+   * page's own request and the worker's witness are answered. The worker classes it `blocked` after two strikes, stores
+   * everything else and writes the settled record: Settings → Filesystem's row reads the settled words with a count of
+   * 1, the page sends no fill request for 60 s, and offline a never-visited route opens while the project's viewer pane
+   * shows WP4's words. Before OW7 the refusal was `network`, the version never reached whole or any end, and the page
+   * asked again on a backoff for the tab's life. The project is made under `Save-Data` with no request, so no batch runs
+   * while the page itself loads the chunk into the HTTP cache; the HTTP cache and the first-use cache are cleared before
+   * the switch starts the fill, and the worker is restarted, since a worker that finds a cache it counted gone writes
+   * no more in that start.
+   */
+  it('FL4: should settle a chunk refused to the worker alone, say so in Settings, stop asking and open offline without it', async () => {
+    const { live } = await startFaultServer('service-worker-fl4');
+    const viewer = catalogue.find((entry) => /^\/assets\/chat-viewer-[\w-]{8}\.js$/u.test(entry.url));
+    if (viewer?.group !== 'S1') {
+      expect.fail('the catalogue holds no S1 viewer chunk');
+    }
+    live.inject({ path: viewer.url, answer: 'reset', destination: ['empty'] });
+    const fresh = await freshContext([saveDataPageScript, fillLogPageScript], live.origin);
+    try {
+      const page = await fresh.newPage();
+      await page.goto(`${live.origin}/projects/new`);
+      await waitForControllingWorker(page);
+      await page.locator('input#project-name').fill('Blocked gearbox');
+      await page.getByRole('button', { name: /Create Project/u }).click();
+      await page.waitForURL(/\/w\/[^/]+\/[^/?]+$/u, { timeout: 60_000 });
+      await page.locator(workspace).waitFor({ timeout: 60_000 });
+      const projectUrl = page.url();
+      await page.goto(`${live.origin}/projects`);
+      await keepOnlyPrecache(fresh, page);
+      // A new worker start: the worker that counted the first-use cache stops its writes once it finds that cache gone.
+      const session = await fresh.newCDPSession(page);
+      await session.send('ServiceWorker.enable');
+      await session.send('ServiceWorker.stopAllWorkers');
+      await session.detach();
+
+      await page.goto(`${live.origin}/projects?settings=filesystem`);
+      const row = page.getByRole('group', { name: offlineAvailabilityTitle, exact: true });
+      const toggle = row.getByRole('switch', { name: offlineAvailabilityTitle, exact: true });
+      await row.getByRole('status').waitFor({ timeout: 60_000 });
+      await toggle.click();
+      await expect.poll(async () => toggle.getAttribute('aria-checked')).toBe('true');
+      const lastAnswer = async (): Promise<string | undefined> => {
+        const { answers } = await readFillTraffic(page);
+        return answers.at(-1);
+      };
+      await expect.poll(lastAnswer, { timeout: 300_000, interval: 500 }).toBe('settled');
+      await expect
+        .poll(async () => row.getByRole('status').textContent(), { timeout: 30_000 })
+        .toContain(offlineSettledCopy(1));
+      const atSettle = await readFillTraffic(page);
+      await page.waitForTimeout(60_000);
+      const afterMinute = await readFillTraffic(page);
+      const precached = await readPrecachedPaths(page);
+      const settled = {
+        askedSince: afterMinute.asked - atSettle.asked,
+        whole: await readVersionWhole(page),
+        storedViewer: precached.includes(viewer.url),
+        refusedToWorker: live.requests.some((request) => request.path === viewer.url && request.fault === 'reset'),
+      };
+      expect(settled).toStrictEqual({ askedSince: 0, whole: false, storedViewer: false, refusedToWorker: true });
+      await keepOnlyPrecache(fresh, page);
+      await page.close();
+
+      await fresh.setOffline(true);
+      const offline = await fresh.newPage();
+      const neverVisited = offlineDocumentPaths.find((path) => !['/projects', '/projects/new', '/'].includes(path));
+      if (neverVisited === undefined) {
+        expect.fail('the registry names no other offline page');
+      }
+      const route = await readOpen(offline, await offline.goto(`${live.origin}${neverVisited}`));
+      await offline.getByRole('main').waitFor({ timeout: 30_000 });
+      const routeError = await offline.getByRole('heading', { name: 'Something went wrong' }).count();
+      await offline.goto(projectUrl);
+      const failedPane = offline
+        .locator('[data-slot="workspace-frame"]')
+        .getByRole('alert')
+        .filter({ hasText: codeNotOnDeviceCopy[1] })
+        .first();
+      await failedPane.waitFor({ timeout: 60_000 });
+      expect({
+        route: { status: route.status, fromServiceWorker: route.fromServiceWorker, error: routeError },
+        project: {
+          frame: await offline.locator('[data-slot="workspace-frame"]').count(),
+          error: await offline.getByRole('heading', { name: 'Something went wrong' }).count(),
+        },
+      }).toStrictEqual({
+        route: { status: 200, fromServiceWorker: true, error: 0 },
+        project: { frame: 1, error: 0 },
+      });
+      await offline.close();
+    } finally {
+      await fresh.setOffline(false).catch(() => undefined);
+      await fresh.close();
+    }
+  }, 900_000);
+  /*
+   * FL7 (offline PWA blueprint revision 7, OW8): the precache and the version records vanish under a live registration
+   * (Tau's own sweeps reach this state in Chromium with a second tab open). The worker is stopped, so the next app page
+   * starts it again; at that page's navigation the worker rebuilds both caches (the list, the `active` pointer and the
+   * boot tier), and the page's fill makes the version whole again. Offline, the project then opens. Before OW8 the fill
+   * answered `stopped`, since the fill never recreates a cache, and offline the project did not open.
+   */
+  it('FL7: should rebuild the caches deleted under a live registration, reach whole again and open a project offline', async () => {
+    const fresh = await freshContext();
+    try {
+      const online = await fresh.newPage();
+      const projectUrl = await createProject(online, 'Rebuilt gearbox');
+      await online.goto(`${origin()}/projects`);
+      await waitForWhole(online);
+      await online.evaluate(async () => {
+        for (const name of await caches.keys()) {
+          if (name.startsWith('tau-precache-') || name === 'tau-versions-v3') {
+            // oxlint-disable-next-line no-await-in-loop -- two caches, deleted in turn.
+            await caches.delete(name);
+          }
+        }
+      });
+      const session = await fresh.newCDPSession(online);
+      await session.send('ServiceWorker.enable');
+      await session.send('ServiceWorker.stopAllWorkers');
+      await session.detach();
+      expect(await readVersionWhole(online)).toBe(false);
+
+      await online.goto(`${origin()}/projects`);
+      await waitForControllingWorker(online);
+      await waitForWhole(online, 240_000);
+      await keepOnlyPrecache(fresh, online);
+      await online.close();
+
+      await fresh.setOffline(true);
+      const page = await fresh.newPage();
+      const project = await readOpen(page, await page.goto(projectUrl));
+      await page.locator(workspace).waitFor({ timeout: 60_000 });
+      expect({
+        project,
+        frame: await page.locator('[data-slot="workspace-frame"]').count(),
+        error: await page.getByRole('heading', { name: 'Something went wrong' }).count(),
+        offlineOpen: await page.getByText(/Couldn.t open this project/u).count(),
+      }).toStrictEqual({ project: isolatedFromCache, frame: 1, error: 0, offlineOpen: 0 });
+      await page.close();
+    } finally {
+      await fresh.setOffline(false).catch(() => undefined);
+      await fresh.close();
+    }
+  }, 600_000);
+
+  /*
+   * PK6 (offline PWA blueprint revision 7, OW11, I5): a stored wasm that fails its integrity heals on the same page load.
+   * Draco's decoder (an S4 catalogue file, which `draco-backend.ts` reads with the wasm loader's `loadWasmBinary`) is
+   * overwritten in the precache with wrong bytes. Online, Convert opens a Draco-compressed GLB: the worker answers the
+   * first request with the wrong bytes, the browser refuses them against the registered integrity, the loader asks once
+   * more with `cache: 'reload'`, the worker steps aside so the network's copy loads, and the worker replaces its copy
+   * after checking it. Offline the model then opens from the repaired copy. The context has no Playwright `route`: one
+   * sends every request to the worker as `reload`, so the row would pass with a loader that never retries. Before OW11
+   * the stored bytes failed every load.
+   */
+  it('PK6: should load a wasm whose stored copy fails its integrity on the same page load, and repair the stored copy', async () => {
+    const decoder = catalogue.find((entry) => /^\/assets\/draco_decoder_gltf-[\w-]+\.wasm$/u.test(entry.url))?.url;
+    if (decoder === undefined) {
+      expect.fail('the catalogue holds no Draco decoder');
+    }
+    const decoderUrl = `${origin()}${decoder}`;
+    const expected = createHash('sha384')
+      .update(await readFile(join(clientRoot, decoder)))
+      .digest('hex');
+    const glb = resolve(import.meta.dirname, '../../../packages/plugins/gltf/src/fixtures/cube-draco.glb');
+    /** The stored decoder's sha384, in hex, or `undefined` when the precache does not hold it. */
+    const readStoredDigest = async (page: Page): Promise<string | undefined> =>
+      page.evaluate(async (url) => {
+        const stored = await caches.match(url);
+        if (stored === undefined) {
+          return undefined;
+        }
+        const digest = new Uint8Array(await crypto.subtle.digest('SHA-384', await stored.arrayBuffer()));
+        return [...digest].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+      }, decoderUrl);
+    /** Open the GLB in Convert; resolves with whether the model opened (its Start over action) or the page said why not. */
+    const openGlb = async (page: Page): Promise<'opened' | string> => {
+      await page.goto(`${origin()}/convert`);
+      const open = page.getByRole('button', { name: /^Open model/u });
+      await expect.poll(async () => open.isDisabled(), { timeout: 60_000 }).toBe(false);
+      await page.locator('input[type="file"]').first().setInputFiles(glb);
+      const opened = page.getByRole('button', { name: 'Start over', exact: true });
+      const failed = page.getByText(/could not be read|could not start/u);
+      await opened.or(failed).first().waitFor({ timeout: 120_000 });
+      return (await opened.count()) > 0 ? 'opened' : ((await failed.first().textContent()) ?? 'failed');
+    };
+    const fresh = await freshContext();
+    /** The page's answers for the decoder, and the worker's own downloads of it (the fill's, then the repair's). */
+    const answers: Array<{ fromServiceWorker: boolean; status: number }> = [];
+    const workerDownloads: number[] = [];
+    fresh.on('response', (response) => {
+      if (response.url() !== decoderUrl) {
+        return;
+      }
+      if (response.request().serviceWorker() === null) {
+        answers.push({ fromServiceWorker: response.fromServiceWorker(), status: response.status() });
+      } else {
+        workerDownloads.push(response.status());
+      }
+    });
+    try {
+      const online = await fresh.newPage();
+      await online.goto(`${origin()}/projects`);
+      await waitForControllingWorker(online);
+      await waitForWhole(online);
+      expect(await readStoredDigest(online)).toBe(expected);
+      const overwritten = await online.evaluate(async (url) => {
+        const names = await caches.keys();
+        const name = names.find((candidate) => candidate.startsWith('tau-precache-'));
+        const cache = name === undefined ? undefined : await caches.open(name);
+        if (cache === undefined || (await cache.match(url)) === undefined) {
+          return false;
+        }
+        const wrong = new Uint8Array(1024).fill(7);
+        await cache.put(url, new Response(wrong, { headers: { 'content-type': 'application/wasm' } }));
+        return true;
+      }, decoderUrl);
+      expect(overwritten).toBe(true);
+      expect(await readStoredDigest(online)).not.toBe(expected);
+      // The HTTP cache holds no copy of its own, so the retry's answer can only be the network's.
+      const session = await fresh.newCDPSession(online);
+      await session.send('Network.clearBrowserCache');
+      await session.detach();
+      answers.length = 0;
+      workerDownloads.length = 0;
+
+      expect(await openGlb(online)).toBe('opened');
+      expect(answers[0], 'the worker answered the first request, with the wrong bytes').toStrictEqual({
+        fromServiceWorker: true,
+        status: 200,
+      });
+      expect(answers.at(-1), 'the retry was the network’s').toStrictEqual({ fromServiceWorker: false, status: 200 });
+      await expect.poll(async () => readStoredDigest(online), { timeout: 60_000 }).toBe(expected);
+      expect(workerDownloads, 'the worker downloaded the decoder once, to replace its copy').toStrictEqual([200]);
+      await online.close();
+
+      answers.length = 0;
+      workerDownloads.length = 0;
+      await fresh.setOffline(true);
+      const page = await fresh.newPage();
+      expect(await openGlb(page)).toBe('opened');
+      expect(answers).toStrictEqual([{ fromServiceWorker: true, status: 200 }]);
+      expect(workerDownloads).toStrictEqual([]);
+      await page.close();
+    } finally {
+      await fresh.setOffline(false).catch(() => undefined);
+      await fresh.close();
+    }
+  }, 600_000);
+
+  /*
+   * KA-ON (offline PWA blueprint): `kernelPacksOnWeb` is on, so first use keeps a kernel's files and the C# language
+   * service's in the pack store (`tau-kernel-blobs-v1`, by digest), and the kernel route answers them, a wasm from the
+   * HTTP cache first (KM7) and the pack store second. Each row clears the HTTP cache before it goes offline, so the
+   * worker's answer can only come from the pack store. Row 1 is R4 above; row 4 is in `service-worker-deploy.test.ts`.
+   */
+  describe('KA-ON: the kernel pack store on first use', () => {
+    /** Remix the kernel fixture into a project and wait for its model; returns the project's URL. */
+    const remixKernelFixture = async (page: Page, fixture = kernelFixture): Promise<string> => {
+      await page.goto(`${origin()}${fixture}`);
+      await page.getByRole('button', { name: 'Remix', exact: true }).click({ timeout: 60_000 });
+      await page.waitForURL(/\/w\/[^/]+\/[^/?]+$/u, { timeout: 60_000 });
+      await page.locator(workspace).waitFor({ timeout: 60_000 });
+      await waitForRenderedModel(page);
+      return page.url();
+    };
+
+    /**
+     * A context on a new persistent profile, with the script and cookie `freshContext` adds. A context of
+     * `browser.newContext()` keeps its HTTP cache in memory, which did not keep replicad's wasm (22 MB), PicoVoxel's
+     * (6 MB) or the C# service's largest file: every first-use read of them missed and became a want (PK2), which the
+     * fill takes only two minutes later. A row whose kernel must be kept by the page's own load runs, as R4 does, in a
+     * persistent profile, whose HTTP cache is on disk. The profile is removed when the context closes.
+     */
+    const persistentContext = async (): Promise<BrowserContext> => {
+      const profile = await mkdtemp(join(tmpdir(), 'tau-ui-e2e-ka-on-profile-'));
+      const context = await chromium.launchPersistentContext(profile, {
+        executablePath: process.env['TAU_E2E_CHROMIUM_EXECUTABLE'],
+      });
+      context.on('close', () => {
+        void rm(profile, { recursive: true, force: true });
+      });
+      await context.addInitScript(() => {
+        Object.defineProperty(Navigator.prototype, 'doNotTrack', { configurable: true, get: () => '1' });
+      });
+      await context.addCookies([{ name: 'tau-entry', value: 'app', url: origin() }]);
+      return context;
+    };
+
+    /** The kernel's pack wasm URLs the page loaded, by the build's pack list. */
+    const listedKernelWasm = (loaded: Iterable<string>): readonly string[] => {
+      const listed = new Set(readPackFiles().map(([url]) => url));
+      return [...new Set(loaded)].filter((url) => listed.has(new URL(url).pathname));
+    };
+
+    /**
+     * Delete the geometry cache (the `tau-compute-*` IndexedDB databases, `createIndexedDbComputeEngine`) from Projects,
+     * which opens none: with a stored build the model is drawn without running its kernel, and PicoVoxel loads its wasm
+     * only when it runs, so the next open would ask for no wasm at all.
+     */
+    const clearGeometryCache = async (page: Page): Promise<void> => {
+      await page.goto(`${origin()}/projects`);
+      const left = await page.evaluate(async () => {
+        const computeNames = async (): Promise<string[]> => {
+          const databases = await indexedDB.databases();
+          return databases.flatMap(({ name }) => (name?.startsWith('tau-compute-') === true ? [name] : []));
+        };
+        const names = await computeNames();
+        await Promise.all(
+          names.map(
+            async (name) =>
+              new Promise<void>((resolve, reject) => {
+                const request = indexedDB.deleteDatabase(name);
+                request.addEventListener('success', () => {
+                  resolve();
+                });
+                request.addEventListener('error', () => {
+                  reject(request.error ?? new Error(`could not delete ${name}`));
+                });
+              }),
+          ),
+        );
+        return computeNames();
+      });
+      expect(left, 'the geometry cache was not deleted').toStrictEqual([]);
+    };
+
+    const clearHttpCache = async (fresh: BrowserContext, page: Page): Promise<void> => {
+      const session = await fresh.newCDPSession(page);
+      await session.send('Network.clearBrowserCache');
+      await session.detach();
+    };
+
+    /**
+     * Reload `url` offline in a new page and wait for its model; returns the page's answers for the kernel's wasm
+     * (`wasmPath`) and the kernel requests (`kernelRequest` or `wasmPath`) that failed.
+     */
+    const renderOffline = async (
+      fresh: BrowserContext,
+      url: string,
+      wasmPath = kernelWasm,
+    ): Promise<{ wasm: Array<{ path: string; status: number; fromServiceWorker: boolean }>; failed: string[] }> => {
+      const wasm: Array<{ path: string; status: number; fromServiceWorker: boolean }> = [];
+      const failed: string[] = [];
+      await fresh.setOffline(true);
+      const page = await fresh.newPage();
+      page.on('response', (response) => {
+        const { pathname } = new URL(response.url());
+        if (response.request().serviceWorker() === null && wasmPath.test(pathname)) {
+          wasm.push({ path: pathname, status: response.status(), fromServiceWorker: response.fromServiceWorker() });
+        }
+      });
+      page.on('requestfailed', (request) => {
+        const { pathname } = new URL(request.url());
+        if (request.serviceWorker() === null && (kernelRequest.test(pathname) || wasmPath.test(pathname))) {
+          failed.push(`${pathname} ${request.failure()?.errorText ?? 'failed'}`);
+        }
+      });
+      try {
+        await page.goto(url);
+        await page.locator(workspace).waitFor({ timeout: 60_000 });
+        await waitForRenderedModel(page);
+      } finally {
+        await page.close();
+        await fresh.setOffline(false);
+      }
+      return { wasm, failed };
+    };
+
+    /** Every pack file the page loaded online, by the build's pack list, stored in the pack store. */
+    const waitForPackStore = async (page: Page, urls: readonly string[], timeout = 60_000): Promise<void> => {
+      await expect
+        .poll(async () => readUnstoredPackFiles(page, urls), {
+          timeout,
+          interval: 1000,
+          message: 'the pack store did not keep every pack file the page loaded',
+        })
+        .toStrictEqual([]);
+    };
+
+    it('KA-ON row 2: should start a C# file’s language service offline after one online use, its files from the pack store', async () => {
+      const isCsharpFile = (path: string): boolean => path.startsWith('/csharp-language/');
+      /*
+       * The service has started once it reports a diagnostic, here for a string assigned to an `int`. A quiet spell in
+       * its downloads is no such sign: under load it paused for more than 10 s between its boot files and its other
+       * assemblies, and the files after the pause were never loaded online, so never kept.
+       */
+      const typed = 'class Offline { int Value = "text"; }';
+      const waitForDiagnostic = async (page: Page): Promise<void> => {
+        await expect
+          .poll(async () => page.locator('.cm-editor .cm-lintRange-error, .cm-editor .cm-lint-marker-error').count(), {
+            timeout: 120_000,
+            interval: 500,
+          })
+          .toBeGreaterThan(0);
+      };
+      const fresh = await persistentContext();
+      try {
+        const online = await fresh.newPage();
+        const loaded = new Set<string>();
+        online.on('response', (response) => {
+          if (response.ok() && isCsharpFile(new URL(response.url()).pathname)) {
+            loaded.add(response.url());
+          }
+        });
+        const projectUrl = await createProject(online, 'Pack store C#', 'Zoo (KCL)');
+        await online.getByRole('button', { name: 'Search', exact: true }).click();
+        await online.getByPlaceholder('Search projects, chats, and actions…').fill('Open files');
+        await online.getByText('Open files', { exact: true }).click();
+        await online
+          .getByRole('group', { name: /^File actions for /u })
+          .first()
+          .getByRole('button', { name: 'Create new file' })
+          .click({ timeout: 60_000 });
+        await online.getByRole('menuitem', { name: 'Blank' }).click();
+        const fileName = online.getByPlaceholder('New File');
+        await fileName.fill('Helper.cs');
+        await fileName.press('Enter');
+        await online.getByRole('treeitem', { name: 'Helper.cs', exact: true }).first().click({ timeout: 60_000 });
+        const editor = online.locator('.cm-editor .cm-content').first();
+        await editor.waitFor({ timeout: 60_000 });
+        await editor.click();
+        // One input event: key by key, under load the editor's own reload of the new file interleaved with the keys.
+        await online.keyboard.insertText(typed);
+        await expect.poll(async () => editor.textContent(), { timeout: 30_000 }).toContain(typed);
+        await waitForDiagnostic(online);
+        const listed = new Set(readPackFiles().map(([url]) => url));
+        const files = [...loaded].filter((url) => listed.has(new URL(url).pathname));
+        expect(files.length, 'the C# service loaded listed pack files').toBeGreaterThan(0);
+        await waitForPackStore(online, files);
+        expect(await readAssetCachePackFiles(online), 'tau-assets-v3 holds a csharp-language/ file').toStrictEqual([]);
+        await clearHttpCache(fresh, online);
+        await online.close();
+
+        await fresh.setOffline(true);
+        const page = await fresh.newPage();
+        const answers: Array<{ path: string; status: number; fromServiceWorker: boolean }> = [];
+        const failed: string[] = [];
+        page.on('response', (response) => {
+          const { pathname } = new URL(response.url());
+          if (response.request().serviceWorker() === null && isCsharpFile(pathname)) {
+            answers.push({
+              path: pathname,
+              status: response.status(),
+              fromServiceWorker: response.fromServiceWorker(),
+            });
+          }
+        });
+        page.on('requestfailed', (request) => {
+          const { pathname } = new URL(request.url());
+          if (isCsharpFile(pathname)) {
+            failed.push(`${pathname} ${request.failure()?.errorText ?? 'failed'}`);
+          }
+        });
+        try {
+          await page.goto(projectUrl);
+          await page.locator(workspace).waitFor({ timeout: 60_000 });
+          await page.getByRole('button', { name: 'Search', exact: true }).click();
+          await page.getByPlaceholder('Search projects, chats, and actions…').fill('Open files');
+          await page.getByText('Open files', { exact: true }).click();
+          await page.getByRole('treeitem', { name: 'Helper.cs', exact: true }).first().click({ timeout: 60_000 });
+          const offlineEditor = page.locator('.cm-editor .cm-content').first();
+          await offlineEditor.waitFor({ timeout: 60_000 });
+          await expect.poll(async () => offlineEditor.textContent(), { timeout: 30_000 }).toContain(typed);
+          await waitForDiagnostic(page);
+          const expected = new Set(files.map((url) => new URL(url).pathname));
+          await expect
+            .poll(() => answers.filter((answer) => expected.has(answer.path)).length, {
+              timeout: 120_000,
+              interval: 1000,
+            })
+            .toBeGreaterThanOrEqual(expected.size);
+        } finally {
+          await page.close();
+          await fresh.setOffline(false);
+        }
+        expect(failed).toStrictEqual([]);
+        expect(answers.filter((answer) => !answer.fromServiceWorker || answer.status !== 200)).toStrictEqual([]);
+      } finally {
+        await fresh.close();
+      }
+    }, 600_000);
+
+    it('KA-ON row 3: should store a kernel through the fill’s want in the routed tier and render it offline from the worker', async () => {
+      const fresh = await freshContext();
+      // A context route: the HTTP cache keeps nothing and every request reaches the worker as `reload` (OW11's Risk).
+      await fresh.route('**/*', async (route) => route.continue());
+      try {
+        const online = await fresh.newPage();
+        const loaded: string[] = [];
+        online.on('response', (response) => {
+          if (
+            response.request().serviceWorker() === null &&
+            response.ok() &&
+            kernelWasm.test(new URL(response.url()).pathname)
+          ) {
+            loaded.push(response.url());
+          }
+        });
+        await online.goto(`${origin()}/projects`);
+        await waitForControllingWorker(online);
+        const projectUrl = await remixKernelFixture(online);
+        const wasm = listedKernelWasm(loaded);
+        expect(wasm.map((url) => new URL(url).pathname)).toStrictEqual(
+          expect.arrayContaining([expect.stringMatching(replicadWasm)]),
+        );
+        // The first-use reads all miss, so each is a want, fetched by a fill batch once two minutes old.
+        await online.goto(`${origin()}/projects`);
+        await waitForPackStore(online, wasm, 360_000);
+        expect(await readAssetCachePackFiles(online)).toStrictEqual([]);
+        await online.close();
+
+        const offline = await renderOffline(fresh, projectUrl);
+        expect(offline.failed).toStrictEqual([]);
+        const replicad = offline.wasm.filter((answer) => replicadWasm.test(answer.path));
+        expect(replicad.length, 'no replicad wasm arrived offline').toBeGreaterThan(0);
+        expect(replicad.every((answer) => answer.fromServiceWorker && answer.status === 200)).toBe(true);
+      } finally {
+        await fresh.close();
+      }
+    }, 900_000);
+
+    it('KA-ON row 5: should write nothing to the pack store in safe mode, and render offline after its sweep, a new install and fill', async () => {
+      const fresh = await persistentContext();
+      try {
+        const online = await fresh.newPage();
+        const loaded: string[] = [];
+        online.on('response', (response) => {
+          if (
+            response.request().serviceWorker() === null &&
+            response.ok() &&
+            kernelWasm.test(new URL(response.url()).pathname)
+          ) {
+            loaded.push(response.url());
+          }
+        });
+        await online.goto(`${origin()}/projects`);
+        await waitForControllingWorker(online);
+        const projectUrl = await remixKernelFixture(online);
+        const wasm = listedKernelWasm(loaded);
+        await waitForPackStore(online, wasm);
+        const readBlobKeys = async (page: Page): Promise<readonly string[]> =>
+          page.evaluate(async () => {
+            if (!(await caches.has('tau-kernel-blobs-v1'))) {
+              return [];
+            }
+            const cache = await caches.open('tau-kernel-blobs-v1');
+            const keys = await cache.keys();
+            return keys.map((request) => request.url).toSorted();
+          });
+        const before = await readBlobKeys(online);
+
+        // Safe mode: the worker goes and its caches are swept; the pack store is not a worker cache.
+        const safeUrl = new URL(projectUrl);
+        safeUrl.searchParams.set('safe', '1');
+        await online.goto(safeUrl.href);
+        await expect
+          .poll(
+            async () =>
+              online.evaluate(async () => {
+                const registrations = await navigator.serviceWorker.getRegistrations();
+                return registrations.length;
+              }),
+            {
+              timeout: 60_000,
+              interval: 500,
+            },
+          )
+          .toBe(0);
+        await online.waitForTimeout(5000);
+        expect(await readBlobKeys(online), 'safe mode wrote to or swept the pack store').toStrictEqual(before);
+
+        // A new install and fill, and no online run of the kernel.
+        await online.goto(`${origin()}/projects`);
+        await waitForControllingWorker(online);
+        await waitForWhole(online);
+        await clearHttpCache(fresh, online);
+        await online.close();
+
+        const offline = await renderOffline(fresh, projectUrl);
+        expect(offline.failed).toStrictEqual([]);
+        const replicad = offline.wasm.filter((answer) => replicadWasm.test(answer.path));
+        expect(replicad.length, 'no replicad wasm arrived offline').toBeGreaterThan(0);
+        expect(replicad.every((answer) => answer.fromServiceWorker && answer.status === 200)).toBe(true);
+      } finally {
+        await fresh.close();
+      }
+    }, 900_000);
+
+    it('KA-ON row 6, PK6: should render a model whose stored kernel blob fails its integrity on the same page load, and repair the blob', async () => {
+      // No Playwright route here: one sends every request as `reload`, so the row would pass with a loader that never retries.
+      // PicoVoxel, not replicad: the row needs a kernel whose wasm loads through the wasm loader with its integrity.
+      const fresh = await persistentContext();
+      try {
+        const online = await fresh.newPage();
+        const loaded: string[] = [];
+        online.on('response', (response) => {
+          if (
+            response.request().serviceWorker() === null &&
+            response.ok() &&
+            picovoxelWasm.test(new URL(response.url()).pathname)
+          ) {
+            loaded.push(response.url());
+          }
+        });
+        await online.goto(`${origin()}/projects`);
+        await waitForControllingWorker(online);
+        const projectUrl = await remixKernelFixture(online, picovoxelFixture);
+        const kernelUrl = listedKernelWasm(loaded).find((url) => picovoxelWasm.test(new URL(url).pathname));
+        if (kernelUrl === undefined) {
+          expect.fail('the kernel loaded no listed picovoxel wasm');
+        }
+        await waitForPackStore(online, [kernelUrl]);
+        const tuple = readPackFiles().find(([url]) => url === new URL(kernelUrl).pathname);
+        const blobUrl = new URL(blobPathOf(tuple?.[1] ?? expect.fail('no tuple')), origin()).href;
+        const expected = Buffer.from((tuple?.[1] ?? '').slice('sha384-'.length), 'base64').toString('hex');
+        const readBlobDigest = async (page: Page): Promise<string | undefined> =>
+          page.evaluate(async (key) => {
+            const stored = await caches.match(key, { cacheName: 'tau-kernel-blobs-v1' });
+            if (stored === undefined) {
+              return undefined;
+            }
+            const digest = new Uint8Array(await crypto.subtle.digest('SHA-384', await stored.arrayBuffer()));
+            return [...digest].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+          }, blobUrl);
+        expect(await readBlobDigest(online)).toBe(expected);
+        await clearGeometryCache(online);
+        await online.evaluate(async (key) => {
+          const cache = await caches.open('tau-kernel-blobs-v1');
+          await cache.put(key, new Response(new Uint8Array(4096).fill(7)));
+        }, blobUrl);
+        expect(await readBlobDigest(online)).not.toBe(expected);
+        // The HTTP cache holds no copy, so the worker's first answer is the damaged blob and the retry is the network's.
+        await clearHttpCache(fresh, online);
+
+        const answers: Array<{ fromServiceWorker: boolean; status: number }> = [];
+        fresh.on('response', (response) => {
+          if (response.url() === kernelUrl && response.request().serviceWorker() === null) {
+            answers.push({ fromServiceWorker: response.fromServiceWorker(), status: response.status() });
+          }
+        });
+        await online.goto(projectUrl);
+        await online.locator(workspace).waitFor({ timeout: 60_000 });
+        await waitForRenderedModel(online);
+        expect(answers[0], 'the worker answered the first request, with the damaged blob').toStrictEqual({
+          fromServiceWorker: true,
+          status: 200,
+        });
+        expect(answers.at(-1), 'the retry was the network’s').toStrictEqual({ fromServiceWorker: false, status: 200 });
+        await expect.poll(async () => readBlobDigest(online), { timeout: 60_000 }).toBe(expected);
+        await clearGeometryCache(online);
+        await clearHttpCache(fresh, online);
+        await online.close();
+
+        const offline = await renderOffline(fresh, projectUrl, picovoxelWasm);
+        expect(offline.failed).toStrictEqual([]);
+        expect(offline.wasm.length, 'no picovoxel wasm arrived offline').toBeGreaterThan(0);
+        expect(offline.wasm.every((answer) => answer.fromServiceWorker && answer.status === 200)).toBe(true);
+      } finally {
+        await fresh.close();
+      }
+    }, 600_000);
+  });
 });

@@ -29,6 +29,7 @@ import {
 import { loopbackHostIdPrefix } from '@taucad/chat-ui/utils/chat-execution';
 import type { AgentHostPlacementTarget } from '#lib/agent-host-placement.js';
 import { unknownIconId } from '@taucad/ui-kit/icons/svg-icon';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 
 /**
  * Whether this project can host the agent log, as three distinct states.
@@ -77,7 +78,7 @@ const availabilityWaiters = new Map<string, Set<AvailabilityWaiter>>();
  * daemon it could also run on answer different questions and settle at
  * different times, so they cannot share a slot.
  */
-const availabilityKey = (projectId: string | undefined, hostId?: AgentHostId): string =>
+const availabilityKey = (projectId: WorkingCopyId | undefined, hostId?: AgentHostId): string =>
   `${projectId ?? ''}:${hostId ?? 'browser'}`;
 
 /**
@@ -117,7 +118,7 @@ const publishAvailability = (key: string, availability: BrowserAgentHostProjectA
  * @public
  */
 export const awaitAgentHostAvailability = async (
-  input: { readonly projectId: string | undefined; readonly hostId?: AgentHostId | undefined },
+  input: { readonly projectId: WorkingCopyId | undefined; readonly hostId?: AgentHostId | undefined },
   timeout = availabilityWaitTimeout,
 ): Promise<BrowserAgentHostProjectAvailability> => {
   const key = availabilityKey(input.projectId, input.hostId);
@@ -162,7 +163,7 @@ export const awaitAgentHostAvailability = async (
  * @public
  */
 export const awaitBrowserAgentHostAvailability = async (
-  projectId: string | undefined,
+  projectId: WorkingCopyId | undefined,
   timeout = availabilityWaitTimeout,
 ): Promise<BrowserAgentHostProjectAvailability> => awaitAgentHostAvailability({ projectId }, timeout);
 

@@ -10,6 +10,16 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { chatIdSchema } from '@taucad/project-core/chat-id';
 import type * as DesktopBridgeModule from '#filesystem/desktop-bridge.js';
+import { machineCeremonyIdSchema } from '@taucad/runtime/machine';
+import { exampleId } from '@taucad/ids/testing';
+import { runIdSchema } from '@taucad/project-core/chat-history-id';
+import { projectIdSchema, workingCopyIdSchema } from '@taucad/project-core/project-id';
+import { agentHostHoldIdSchema } from '@taucad/types/desktop-ids';
+
+const projectWidget = exampleId(projectIdSchema, 'proj_widget');
+const projectWidgetId = exampleId(projectIdSchema, 'project-widget');
+const projectExample = exampleId(projectIdSchema, 'p');
+const runExample = exampleId(runIdSchema, 'r');
 
 /** The build target the modules under test resolve; each case sets it before loading them. */
 const buildTarget = vi.hoisted(() => ({ desktop: false }));
@@ -201,15 +211,15 @@ describe('desktopBridge', () => {
     await expect(
       desktopBridge()?.agentHost.connect({
         workspaceRoot: '/Users/tester/Projects/widget',
-        projectId: 'proj_widget',
-        routeKey: 'wc_widget',
+        projectId: projectWidget,
+        routeKey: exampleId(workingCopyIdSchema, 'wc_widget'),
         computeMode: 'durable',
       }),
     ).resolves.toBe(port);
     expect(requestServicesPort).toHaveBeenCalledExactlyOnceWith(expect.any(String), 'agentHost', {
       workspaceRoot: '/Users/tester/Projects/widget',
-      projectId: 'proj_widget',
-      routeKey: 'wc_widget',
+      projectId: projectWidget,
+      routeKey: exampleId(workingCopyIdSchema, 'wc_widget'),
       computeMode: 'durable',
     });
   });
@@ -221,15 +231,15 @@ describe('desktopBridge', () => {
     await expect(
       desktopBridge()?.agentHost.connect({
         workspaceRoot: '/Users/tester/Projects/widget',
-        projectId: 'proj_widget',
-        routeKey: 'wc_widget',
+        projectId: projectWidget,
+        routeKey: exampleId(workingCopyIdSchema, 'wc_widget'),
         computeMode: 'durable',
       }),
     ).resolves.toBe(port);
     expect(requestServicesPort).toHaveBeenCalledExactlyOnceWith(expect.any(String), 'agentHost', {
       workspaceRoot: '/Users/tester/Projects/widget',
-      projectId: 'proj_widget',
-      routeKey: 'wc_widget',
+      projectId: projectWidget,
+      routeKey: exampleId(workingCopyIdSchema, 'wc_widget'),
       computeMode: 'durable',
     });
   });
@@ -242,16 +252,16 @@ describe('desktopBridge', () => {
     await expect(
       desktopBridge()?.agentHost.connect({
         workspaceRoot: '/Users/tester/Projects/widget',
-        projectId: 'proj_widget',
-        routeKey: 'wc_widget',
+        projectId: projectWidget,
+        routeKey: exampleId(workingCopyIdSchema, 'wc_widget'),
         computeMode: 'memory',
         machines: 'on',
       }),
     ).resolves.toBe(port);
     expect(requestServicesPort).toHaveBeenCalledExactlyOnceWith(expect.any(String), 'agentHost', {
       workspaceRoot: '/Users/tester/Projects/widget',
-      projectId: 'proj_widget',
-      routeKey: 'wc_widget',
+      projectId: projectWidget,
+      routeKey: exampleId(workingCopyIdSchema, 'wc_widget'),
       computeMode: 'memory',
       machines: 'on',
       machinesAsOf: requestServicesPort.mock.calls[0]![2]?.['machinesAsOf'],
@@ -291,7 +301,11 @@ describe('desktopBridge', () => {
     const { desktopBridge } = await loadBridge();
 
     await expect(
-      desktopBridge()?.machines.completeBinding({ ceremonyId: 'ceremony-1', address: '10.0.0.5', accessCode: '1234' }),
+      desktopBridge()?.machines.completeBinding({
+        ceremonyId: machineCeremonyIdSchema.parse('ceremony-1'),
+        address: '10.0.0.5',
+        accessCode: '1234',
+      }),
     ).resolves.toEqual({ status: 'bound', machineId: 'bambu:sim' });
     expect(completeMachineBinding).toHaveBeenCalledExactlyOnceWith({
       ceremonyId: 'ceremony-1',
@@ -300,7 +314,9 @@ describe('desktopBridge', () => {
     });
 
     completeMachineBinding.mockResolvedValueOnce({ status: 'bound' });
-    await expect(desktopBridge()?.machines.completeBinding({ ceremonyId: 'ceremony-2' })).rejects.toThrow();
+    await expect(
+      desktopBridge()?.machines.completeBinding({ ceremonyId: machineCeremonyIdSchema.parse('ceremony-2') }),
+    ).rejects.toThrow();
   });
 
   it("should reject a failed ceremony with the host's message and typed code", async () => {
@@ -310,7 +326,7 @@ describe('desktopBridge', () => {
 
     completeMachineBinding.mockResolvedValueOnce({ status: 'failed', code: 'MACHINE_CREDENTIAL_REQUIRED', message });
     const coded = await desktopBridge()
-      ?.machines.completeBinding({ ceremonyId: 'ceremony-3' })
+      ?.machines.completeBinding({ ceremonyId: machineCeremonyIdSchema.parse('ceremony-3') })
       .catch((error: unknown) => error);
     expect(coded).toBeInstanceOf(Error);
     expect(coded).toMatchObject({ message, code: 'MACHINE_CREDENTIAL_REQUIRED' });
@@ -318,7 +334,7 @@ describe('desktopBridge', () => {
     // With no code, the message alone.
     completeMachineBinding.mockResolvedValueOnce({ status: 'failed', message });
     const plain = await desktopBridge()
-      ?.machines.completeBinding({ ceremonyId: 'ceremony-4' })
+      ?.machines.completeBinding({ ceremonyId: machineCeremonyIdSchema.parse('ceremony-4') })
       .catch((error: unknown) => error);
     expect(plain).toMatchObject({ message });
     expect(plain).not.toHaveProperty('code');
@@ -329,11 +345,11 @@ describe('desktopBridge', () => {
     const { desktopBridge } = await loadBridge();
     const agentHost = desktopBridge()?.agentHost;
 
-    await agentHost?.retain('/projects/widget', 'project-widget', 'window-1');
-    await agentHost?.release('/projects/widget', 'project-widget', 'window-1');
+    await agentHost?.retain('/projects/widget', projectWidgetId, agentHostHoldIdSchema.parse('window-1'));
+    await agentHost?.release('/projects/widget', projectWidgetId, agentHostHoldIdSchema.parse('window-1'));
 
-    expect(retainAgentHost).toHaveBeenCalledExactlyOnceWith('/projects/widget', 'project-widget', 'window-1');
-    expect(releaseAgentHost).toHaveBeenCalledExactlyOnceWith('/projects/widget', 'project-widget', 'window-1');
+    expect(retainAgentHost).toHaveBeenCalledExactlyOnceWith('/projects/widget', projectWidgetId, 'window-1');
+    expect(releaseAgentHost).toHaveBeenCalledExactlyOnceWith('/projects/widget', projectWidgetId, 'window-1');
   });
 
   /* LW8: the desktop host that ran a turn reports its rating, so a rating made here reaches it through main. */
@@ -341,10 +357,10 @@ describe('desktopBridge', () => {
     const { rateAgentRun } = installShellGlobal();
     const { desktopBridge } = await loadBridge();
     const rating = {
-      projectId: 'project-widget',
-      routeKey: 'wc_widget',
+      projectId: projectWidgetId,
+      routeKey: exampleId(workingCopyIdSchema, 'wc_widget'),
       chatId: chatIdSchema.parse('chat-1'),
-      runId: 'run-1',
+      runId: exampleId(runIdSchema, 'run-1'),
       value: 'positive',
       at: 1,
     } as const;
@@ -363,10 +379,10 @@ describe('desktopBridge', () => {
 
     await expect(
       desktopBridge()?.agentHost.rated({
-        projectId: 'p',
-        routeKey: 'w',
+        projectId: projectExample,
+        routeKey: exampleId(workingCopyIdSchema, 'w'),
         chatId: chatIdSchema.parse('c'),
-        runId: 'r',
+        runId: runExample,
         value: 'negative',
         at: 1,
       }),
@@ -383,10 +399,10 @@ describe('desktopBridge', () => {
 
     await expect(
       desktopBridge()?.agentHost.rated({
-        projectId: 'p',
-        routeKey: 'w',
+        projectId: projectExample,
+        routeKey: exampleId(workingCopyIdSchema, 'w'),
         chatId: chatIdSchema.parse('c'),
-        runId: 'r',
+        runId: runExample,
         value: 'negative',
         at: 1,
       }),
@@ -402,8 +418,8 @@ describe('desktopBridge', () => {
       bridge?.nodeFs.connect(),
       bridge?.agentHost.connect({
         workspaceRoot: '/Users/tester/Projects/widget',
-        projectId: 'proj_widget',
-        routeKey: 'wc_widget',
+        projectId: projectWidget,
+        routeKey: exampleId(workingCopyIdSchema, 'wc_widget'),
         computeMode: 'off',
       }),
     ]);

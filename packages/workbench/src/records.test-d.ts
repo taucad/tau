@@ -1,7 +1,16 @@
 // Mistakes the workbench-package option makes unrepresentable.
-import { test } from 'vitest';
+import { expectTypeOf, test } from 'vitest';
+import type { MeasurementId } from '@taucad/project-core/measurement-id';
 import { viewRecordV1Defaults, workbenchRecords } from '@taucad/workbench';
-import type { ViewFieldPath, ViewFieldValues, ViewerTab, WorkbenchTab, WorkbenchView } from '@taucad/workbench';
+import type {
+  NamedLayout,
+  ViewFieldPath,
+  ViewFieldValues,
+  ViewerTab,
+  WorkbenchTab,
+  WorkbenchView,
+  WorkbenchViewId,
+} from '@taucad/workbench';
 
 declare const bytes: Uint8Array<ArrayBuffer>;
 
@@ -75,4 +84,10 @@ test('records types', () => {
     personalUp,
     wholeDisplay,
   ];
+});
+
+test('record ids', () => {
+  // The other names these records call `id` are the model's own text; these two are kinds.
+  expectTypeOf<WorkbenchView['measurements'][number]['id']>().toEqualTypeOf<MeasurementId>();
+  expectTypeOf<NamedLayout['views'][number]['id']>().toEqualTypeOf<WorkbenchViewId>();
 });

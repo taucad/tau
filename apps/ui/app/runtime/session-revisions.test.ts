@@ -24,6 +24,7 @@ import type { fileManagerMachine } from '#machines/file-manager.machine.js';
 import type { RevisionClient, RevisionSessionUser } from '@taucad/revisions-ui/types/revision-client.types';
 import type { RevisionStatusProjection } from '@taucad/revisions';
 import type { CheckoutCutsOutcome } from '@taucad/revisions/revision-effects';
+import { anonymousActorIdSchema } from '@taucad/ui-core/lib/revision-actor-id';
 import type { EditorTextScope } from '@taucad/editor-ui/lib/editor-document-session';
 import {
   closeDebtLimit,
@@ -47,6 +48,9 @@ import { revisionId } from '@taucad/revisions/algorithms';
 import { testCheckoutId } from '#services/revision-ids.fixture.js';
 import { revisionBranchName } from '@taucad/revisions';
 import { testUserId } from '@taucad/types/testing/user-id.fixture';
+
+const copyP0 = routeKeyFixture('p0x');
+const copyP1 = routeKeyFixture('p1x');
 
 /* The session's route key as the root table files it, spelled out because the mock is hoisted: `routeKeyFixture('prj_revisions')`. */
 const { tableKey } = vi.hoisted(() => ({ tableKey: 'wc_prjrevisions000000000' }));
@@ -1370,7 +1374,7 @@ describe('session revisions take a close cut owed by an earlier document (A7d)',
   });
 
   const ada = { id: testUserId('usr_1'), name: 'Ada' } as const;
-  const adaKey = { workspace, projectId, actorId: 'usr_1' } as const;
+  const adaKey = { workspace, projectId, actorId: testUserId('usr_1') } as const;
 
   /** One document: a session whose `revisions` child has a client on `worker`, with its open answered. */
   const openDocument = async (
@@ -1718,7 +1722,7 @@ describe('session revisions take a close cut owed by an earlier document (A7d)',
     ).toEqual(['token', 'at']);
     expect(sessionRevisionsCloseDebt.read(adaKey)).toEqual({ token: 't1' });
     expect(sessionRevisionsCloseDebt.read({ ...adaKey, workspace: 'other' })).toBeUndefined();
-    expect(sessionRevisionsCloseDebt.read({ ...adaKey, actorId: 'usr_2' })).toBeUndefined();
+    expect(sessionRevisionsCloseDebt.read({ ...adaKey, actorId: testUserId('usr_2') })).toBeUndefined();
     sessionRevisionsCloseDebt.clear(adaKey, 't0');
     expect(sessionRevisionsCloseDebt.read(adaKey)).toEqual({ token: 't1' });
     sessionRevisionsCloseDebt.clear(adaKey, 't1');
@@ -1727,21 +1731,34 @@ describe('session revisions take a close cut owed by an earlier document (A7d)',
     expect(sessionRevisionsCloseDebt.read(adaKey)).toBeUndefined();
   });
 
+  it('should find the close cut an earlier build left owed, under the account or the pseudonym it recorded as', () => {
+    for (const actorId of [testUserId('usr_1'), anonymousActorIdSchema.parse('anon:0ac5a17e')]) {
+      const key = `tau-revision-close-owed:["${adaKey.workspace}","${adaKey.projectId}","${actorId}"]`;
+      globalThis.localStorage.setItem(key, '{"token":"t1"}');
+      expect(sessionRevisionsCloseDebt.read({ ...adaKey, actorId })).toEqual({ token: 't1' });
+      sessionRevisionsCloseDebt.clear({ ...adaKey, actorId }, 't1');
+      expect(globalThis.localStorage.getItem(key)).toBeNull();
+    }
+  });
+
   it('A7e: should keep at most the close debt limit, dropping the oldest, and drop an expired debt on read', () => {
     vi.useFakeTimers();
     try {
       vi.setSystemTime(1_000_000_000_000);
       for (let index = 0; index <= closeDebtLimit; index += 1) {
         vi.setSystemTime(1_000_000_000_000 + index);
-        sessionRevisionsCloseDebt.write({ ...adaKey, projectId: `p${String(index)}` }, { token: `t${String(index)}` });
+        sessionRevisionsCloseDebt.write(
+          { ...adaKey, projectId: routeKeyFixture(`p${String(index)}x`) },
+          { token: `t${String(index)}` },
+        );
       }
       const stored = Object.keys(globalThis.localStorage).filter((key) => key.startsWith(closeDebtStorageKeyPrefix));
       expect(stored).toHaveLength(closeDebtLimit);
-      expect(sessionRevisionsCloseDebt.read({ ...adaKey, projectId: 'p0' })).toBeUndefined();
-      expect(sessionRevisionsCloseDebt.read({ ...adaKey, projectId: 'p1' })).toEqual({ token: 't1' });
+      expect(sessionRevisionsCloseDebt.read({ ...adaKey, projectId: copyP0 })).toBeUndefined();
+      expect(sessionRevisionsCloseDebt.read({ ...adaKey, projectId: copyP1 })).toEqual({ token: 't1' });
       vi.setSystemTime(1_000_000_000_000 + closeDebtLimit + closeDebtMaxAgeMilliseconds + 1);
-      expect(sessionRevisionsCloseDebt.read({ ...adaKey, projectId: 'p1' })).toBeUndefined();
-      expect(Object.keys(globalThis.localStorage)).not.toContain(stored.find((key) => key.includes('"p1"')));
+      expect(sessionRevisionsCloseDebt.read({ ...adaKey, projectId: copyP1 })).toBeUndefined();
+      expect(Object.keys(globalThis.localStorage)).not.toContain(stored.find((key) => key.includes(`"${copyP1}"`)));
     } finally {
       vi.useRealTimers();
     }

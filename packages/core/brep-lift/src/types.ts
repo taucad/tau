@@ -1,4 +1,7 @@
 import type { FaceTable, PartShadows } from '@taucad/brep-table-core';
+import type { guardBooleans } from '#rules/booleans.js';
+import type { guardFinders } from '#rules/finder.js';
+import type { interpret } from '#rules/interpret.js';
 import type { ScalarGuard, ScalarProgram, ScalarReason, ScalarSlot, ScalarStructural } from '@taucad/scalar-core';
 
 /**
@@ -83,7 +86,33 @@ export type LiftRuleName =
   | 'edges.inDirection'
   | 'edges.parallelTo'
   | 'edges.inBox'
-  | 'edges.ofLength';
+  | 'edges.ofLength'
+  /** A callback of the script: each edge it was asked about, as an {@link AskedEdge}. */
+  | 'edges.when';
+
+/**
+ * What a script's callback did with one edge at the base. A `read` node in a test whose label ends in `.x`, `.y` or
+ * `.z` is that coordinate of `point`: a caller hands over no test of a number of another edge.
+ * @public
+ */
+export type AskedEdge = Readonly<{
+  /** The middle of the edge. */
+  point: readonly [number, number, number];
+  /** Whether the callback kept the edge. */
+  kept: boolean;
+  /** Values that stay above zero while the tests that led there have their outcome. */
+  tests: readonly LiftExpression[];
+}>;
+
+/**
+ * The rule families of `@taucad/brep-lift-core/rules`, opaque to a caller.
+ * @public
+ */
+export type LiftInterpreter = Readonly<{
+  interpret: typeof interpret;
+  guardFinders: typeof guardFinders;
+  guardBooleans: typeof guardBooleans;
+}>;
 
 /**
  * Everything `lift` reads. Nothing here is a kernel type (I5).
@@ -105,6 +134,8 @@ export type LiftInput = Readonly<{
   parameters?: readonly string[];
   /** The operation stream, in call order. Finder clauses follow the operation whose selection they make. */
   operations: readonly TracedOperation[];
+  /** The rule families: `liftInterpreter` of `@taucad/brep-lift-core/rules`. */
+  interpreter: LiftInterpreter;
   /** The kernel plugin's mapping from its operations to the rule vocabulary. Unmapped operations have no rule. */
   rules: ReadonlyMap<string, LiftRuleName>;
   /** The script's inequality guards. */

@@ -12,6 +12,7 @@
 import type { ObservedOperation } from '#framework/worker-operation-observer.js';
 import type { KernelIssue } from '#types/runtime.types.js';
 import { abortReason } from '#types/runtime-wire.types.js';
+import type { RuntimeOperationId } from '#types/runtime-ids.js';
 
 /** Span attributes, as the tracer accepts them. */
 type SpanAttributes = Record<string, string | number | boolean>;
@@ -26,7 +27,7 @@ export type WorkerOperationOutcome = 'succeeded' | 'issue' | 'cancelled' | 'time
 export type OperationRootRequest = Readonly<{
   operation: WorkerOperation;
   /** The id the client uses for this attempt; the root carries it as `operation.id`. */
-  operationId: string;
+  operationId: RuntimeOperationId;
   /** Scalar attributes known when the operation starts. */
   attributes?: SpanAttributes;
 }>;
@@ -34,7 +35,7 @@ export type OperationRootRequest = Readonly<{
 /** One operation from dequeue to settlement, as its root span describes it. @internal */
 export type OperationRecord = {
   readonly operation: WorkerOperation;
-  readonly operationId: string;
+  readonly operationId: RuntimeOperationId;
   /** Set by the operation when its result is published rather than returned. */
   result?: Readonly<{ success: boolean; issues: readonly KernelIssue[] }>;
   /** Scalar attributes the root ends with, set by the operation once it knows them. */
@@ -46,7 +47,7 @@ export type OperationRecord = {
 /** A settled operation, handed to the dispatcher so it can flush after the terminal reply. @internal */
 export type SettledOperation = Readonly<{
   operation: WorkerOperation;
-  operationId: string;
+  operationId: RuntimeOperationId;
   outcome: WorkerOperationOutcome;
   /** The first error issue's code for `issue`, or the thrown error's code or name for `failed`. */
   errorType?: string;

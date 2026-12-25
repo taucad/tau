@@ -9,7 +9,8 @@ import { recordBillingRevisionMinimum } from '#db/billing-snapshot-store.js';
 import { recordApiRequestId } from '@taucad/ui-core/lib/api-request-id';
 import { isDesktopTarget } from '@taucad/ui-core/lib/build-target';
 import { pageReadsOffline } from '@taucad/ui-core/lib/page-offline';
-import type { BillingSubjectId } from '@taucad/billing/billing-ids';
+import { paymentRequestIdSchema } from '@taucad/billing/billing-ids';
+import type { BillingSubjectId, PaymentActionId, PaymentRequestId } from '@taucad/billing/billing-ids';
 
 export type PaymentActionBinding = {
   readonly apiBaseUrl: string;
@@ -143,12 +144,12 @@ const actionRequest = async (
 };
 
 /** Creates a fresh browser correlation ID; server ownership remains authoritative. */
-export const createPaymentRequestId = (): string => randomUuid();
+export const createPaymentRequestId = (): PaymentRequestId => paymentRequestIdSchema.parse(randomUuid());
 
 export const prepareTopup = async (
   binding: PaymentActionBinding,
   input: {
-    readonly requestId: string;
+    readonly requestId: PaymentRequestId;
     readonly amountMinor: string;
     readonly method: 'saved_card' | 'checkout';
     readonly returnPath: string;
@@ -161,7 +162,7 @@ export const prepareTopup = async (
 
 export const confirmPaymentAction = async (
   binding: PaymentActionBinding,
-  actionId: string,
+  actionId: PaymentActionId,
 ): Promise<WirePaymentAction> =>
   actionRequest(`/payment-actions/${encodeURIComponent(actionId)}/confirm`, binding, {
     method: 'POST',
@@ -169,7 +170,7 @@ export const confirmPaymentAction = async (
 
 export const cancelPaymentAction = async (
   binding: PaymentActionBinding,
-  actionId: string,
+  actionId: PaymentActionId,
 ): Promise<WirePaymentAction> =>
   actionRequest(`/payment-actions/${encodeURIComponent(actionId)}/cancel`, binding, {
     method: 'POST',
@@ -177,7 +178,7 @@ export const cancelPaymentAction = async (
 
 export const recoverPaymentAction = async (
   binding: PaymentActionBinding,
-  actionId: string,
+  actionId: PaymentActionId,
 ): Promise<WirePaymentAction> =>
   actionRequest(`/payment-actions/${encodeURIComponent(actionId)}/recover`, binding, {
     method: 'POST',
@@ -186,7 +187,7 @@ export const recoverPaymentAction = async (
 export const createSubscriptionAction = async (
   binding: PaymentActionBinding,
   input: {
-    readonly requestId: string;
+    readonly requestId: PaymentRequestId;
     readonly returnPath: string;
   },
 ): Promise<WirePaymentAction> =>
@@ -198,7 +199,7 @@ export const createSubscriptionAction = async (
 export const createPortalAction = async (
   binding: PaymentActionBinding,
   input: {
-    readonly requestId: string;
+    readonly requestId: PaymentRequestId;
     readonly returnPath: string;
     /** Opens the portal on its cancellation confirmation instead of its home page. */
     readonly flow?: 'subscription_cancel';
@@ -209,8 +210,10 @@ export const createPortalAction = async (
     body: JSON.stringify(input),
   });
 
-export const getPaymentAction = async (binding: PaymentActionBinding, actionId: string): Promise<WirePaymentAction> =>
-  actionRequest(`/payment-actions/${encodeURIComponent(actionId)}`, binding);
+export const getPaymentAction = async (
+  binding: PaymentActionBinding,
+  actionId: PaymentActionId,
+): Promise<WirePaymentAction> => actionRequest(`/payment-actions/${encodeURIComponent(actionId)}`, binding);
 
 export const getUnresolvedPaymentActions = async (
   binding: PaymentActionBinding,

@@ -25,7 +25,12 @@
  * left is what the mesh view has too: beside an outline, another surface that starts within the depth given up is drawn
  * while the pick answers the one in front of it.
  *
- * Not here yet (W42): authored opacity (`color.w`) is not applied by the scene material, and there is no section clip.
+ * A face light passes through (its material's opacity, or the one the host gives its instance) is left out of the opaque
+ * draws and drawn after them, blended, by meshes of its instance alone (`brep-table-blend.ts`): the sides and layers the
+ * glTF view's mesh would show, back to front. Their materials are made with the first such face, so a table without one
+ * draws and compiles nothing more. Every scene material has a matcap twin, made when the host first asks for it.
+ *
+ * Not here yet (W42): there is no section clip.
  * Normals use the forward instance transform, which is right for the rigid and similarity transforms the contract
  * allows (face-table-v1.md § 7.1); the validator checks only a positive determinant (V7).
  */
@@ -45,7 +50,12 @@ import {
   Vector4,
 } from 'three';
 import type { Material, MeshBasicMaterial } from 'three';
-import { MeshBasicNodeMaterial, MeshStandardNodeMaterial, StorageBufferAttribute } from 'three/webgpu';
+import {
+  MeshBasicNodeMaterial,
+  MeshMatcapNodeMaterial,
+  MeshStandardNodeMaterial,
+  StorageBufferAttribute,
+} from 'three/webgpu';
 import type { Node, Renderer } from 'three/webgpu';
 import {
   Fn,
@@ -55,6 +65,7 @@ import {
   cameraViewMatrix,
   cameraWorldMatrix,
   depth as fragmentDepth,
+  frontFacing,
   instanceIndex,
   int,
   modelWorldMatrix,
@@ -65,9 +76,11 @@ import {
   positionView,
   positionViewDirection,
   positionWorld,
+  renderGroup,
   screenCoordinate,
   select,
   storage,
+  uint,
   uniform,
   varying,
   vec3,
@@ -78,7 +91,11 @@ import {
 import type { FaceTable } from '@taucad/brep-table-core';
 import { applyGltfSurfaceDepthBias } from '#graphics/three/materials/gltf-surface-depth-bias.js';
 import { gltfEdgeLineWidth } from '#graphics/three/materials/gltf-edges.js';
+import { matcapMaterial } from '#graphics/three/materials/matcap-material.js';
+import { brepLayerKey, createBrepTableBlend } from '#graphics/three/materials/brep-table-blend.js';
+import type { BrepTableBlendLayer } from '#graphics/three/materials/brep-table-blend.js';
 import { hitSurfaceContext } from '#graphics/three/materials/hit-surface.node.js';
+import { brepInstanceOffsetKey } from '#graphics/three/materials/brep-table-instance-runs.js';
 import { brepHostCapacity, drawnInstancesOf } from '#graphics/three/materials/brep-table-pack.js';
 import type { BrepTablePack } from '#graphics/three/materials/brep-table-pack.js';
 import { brepPixelRay, brepRenderViewport } from '#graphics/three/materials/brep-table-ray.js';
@@ -95,7 +112,11 @@ import {
   brepTableGridInsideEntry,
   brepTableGridVertexEntry,
   brepTableHitEntry,
+  brepTableLayerHitEntry,
   brepTableLibrary,
+  brepTableOpacityEntry,
+  brepTableReversedEntry,
+  brepTableShownEntry,
   brepTableSurfaceEntry,
 } from '#graphics/three/materials/brep-table-wgsl.js';
 import { getModelPickId } from '#graphics/three/materials/model-pick.material.js';
@@ -210,6 +231,19 @@ export type BrepTablePresenter = Readonly<{
    */
   setHiddenInstances: (instances: ReadonlySet<number>) => void;
   /**
+   * Give instances an opacity in place of their materials' own, as the viewer fades a component. {@link
+   * BrepTablePresenter.replace} gives every instance its own again.
+   *
+   * @param opacities - The opacity of each such instance, from 0; 1 and above leave the materials' own.
+   */
+  setOpacities: (opacities: ReadonlyMap<number, number>) => void;
+  /**
+   * Shade the faces by the viewer's matcap instead of the scene's lights.
+   *
+   * @param tint - What multiplies the matcap's colour, or `undefined` for the lights.
+   */
+  setMatcap: (tint: number | undefined) => void;
+  /**
    * Move the bounds the stage frames and the picker culls by, in table millimetres: they are the packed table's until a
    * step moves its geometry. The meshes themselves are never culled.
    *
@@ -276,12 +310,31 @@ export const gridAttributes = ([u, v]: readonly [number, number]): {
   };
 };
 
-/**
- * The `userData` key of the first draw (analytic proxies) or the first grid (evaluated grids) a geometry's instances show.
- * It is on the geometry, not the mesh: the pick and emphasis passes draw a proxy mesh of their own that shares only the
- * geometry.
- */
-export const brepInstanceOffsetKey = 'tauBrepInstanceOffset';
+/** A scene material of the presenter: lit, or shaded by the matcap. */
+type SceneMaterial = MeshStandardNodeMaterial | MeshMatcapNodeMaterial;
+
+/** The two sets of instances a table is drawn as. */
+type SceneSet = 'analytic' | 'grids';
+
+/** What a scene material draws: where, and what its lighting reads there. */
+type SceneSurface = Readonly<{
+  name: string;
+  side: typeof BackSide | typeof DoubleSide;
+  position: Node<'vec3'>;
+  mask: Node<'bool'>;
+  /** The hit, for the lights, when it is not on the drawn geometry. */
+  hit?: Readonly<{ world: Node<'vec3'>; view: Node<'vec3'>; normalView: Node<'vec3'> }>;
+  /** The unit direction from the eye to the surface in view space, where Three's own is not that of the surface. */
+  ray?: Node<'vec3'>;
+  normalView: Node<'vec3'>;
+  color: Node<'vec4'>;
+  /** Roughness and metallic. */
+  surface: Node<'vec2'>;
+  /** The depth, when it is not the geometry's. */
+  depth?: Node<'float'>;
+  /** The opacity, for the faces light passes through. */
+  opacity?: Node<'float'>;
+}>;
 
 /** The least a surface counts as facing the eye when it gives up depth to its edge lines: beside its outline it would give up all. */
 const leastFacing = 0.02;
@@ -327,14 +380,30 @@ export function createBrepTablePresenter(initial: BrepTablePack, upload?: BrepTa
       (renderer as unknown as Partial<Record<'_attributes', AttributeStore>>)._attributes?.delete(attribute);
     }
   };
-  const wordsNode = storage(wordsAttribute, 'uint', wordsAttribute.count).toReadOnly().setName('tau_brep_words');
-  const hostNode = storage(hostAttribute, 'uint', hostAttribute.count).toReadOnly().setName('tau_brep_host');
+  // In the group of the camera, which holds no texture: Three keeps the bind groups of a group with textures by those
+  // textures alone, so after `replace` it would bind the buffers just freed again, and the whole pass would be dropped.
+  const wordsNode = storage(wordsAttribute, 'uint', wordsAttribute.count)
+    .toReadOnly()
+    .setGroup(renderGroup)
+    .setName('tau_brep_words');
+  const hostNode = storage(hostAttribute, 'uint', hostAttribute.count)
+    .toReadOnly()
+    .setGroup(renderGroup)
+    .setName('tau_brep_host');
   const library = wgsl(brepTableLibrary, [wordsNode, hostNode]);
   const corner = wgslFn(brepTableCornerEntry, [library]);
   const trace = wgslFn(brepTableHitEntry, [library]);
   const faceOf = wgslFn(brepTableFaceEntry, [library]);
   const colorOf = wgslFn(brepTableColorEntry, [library]);
   const surfaceOf = wgslFn(brepTableSurfaceEntry, [library]);
+  const traceLayer = wgslFn(brepTableLayerHitEntry, [library]);
+  const opacityOf = wgslFn(brepTableOpacityEntry, [library]);
+  const reversedOf = wgslFn(brepTableReversedEntry, [library]);
+  const shownIn = wgslFn(brepTableShownEntry, [library]);
+  /** Nothing of a face the pass does not draw: every vertex of its box or grids at one point. */
+  const whereShown = (at: Node<'vec3'>, face: Node<'uint'>, stage: Node<'uint'>): Node<'vec3'> =>
+    at.mul(shownIn({ draw: face, stage }) as unknown as Node<'float'>) as unknown as Node<'vec3'>;
+  const opaqueStage = uint(0) as unknown as Node<'uint'>;
 
   // One box a draw: the geometry's corners at ±0.5 become fractions of the face box in the vertex stage.
   const box = new BoxGeometry(1, 1, 1);
@@ -390,29 +459,39 @@ export function createBrepTablePresenter(initial: BrepTablePack, upload?: BrepTa
   // otherwise be drawn at the nearest depth (WebGPU clamps fragment depth). Along the unit world ray, the near plane is
   // at near / cos(angle to the view direction); an orthographic ray starts on the eye's plane along the view direction.
   const near = (cameraNear as unknown as Node<'float'>).div(rayDirection.dot(forward)) as unknown as Node<'float'>;
-  const traced = (
-    trace({
-      draw,
-      ro: localOrigin,
-      rd: localDirection,
-      near,
-    }) as unknown as Node<'vec4'>
-  ).toVar('tauBrepHit');
-  const mask = traced.x.greaterThanEqual(0) as unknown as Node<'bool'>;
-  // The hit from the eye, which the depth and the lighting read: a world position far from the origin has lost its digits.
-  const fromEye = rayStart.add(rayDirection.mul(traced.x)).toVar('tauBrepFromEye');
-  const world = cameraPosition.add(fromEye).toVar('tauBrepWorld');
-  const view = cameraViewMatrix.mul(vec4(fromEye, 0)).xyz.toVar('tauBrepView') as unknown as Node<'vec3'>;
-  const normalView = cameraViewMatrix
-    .mul(vec4(modelWorldMatrix.mul(vec4(traced.yzw, 0)).xyz, 0))
-    .xyz.normalize()
-    .toVar('tauBrepNormalView');
-  /** From the eye to the hit, in view space. */
-  const hitRay = mix(view.normalize(), vec3(0, 0, -1), orthographic).toVar('tauBrepViewRay') as unknown as Node<'vec3'>;
-  const depth = Fn(() => {
-    const clip = cameraProjectionMatrix.mul(vec4(view, 1));
-    return clip.z.div(clip.w);
-  })() as unknown as Node<'float'>;
+  /** The point of a hit that the lighting, the depth and the passes read, from the hit of the ray with the draw's face. */
+  const surfaceAt = (hitOfRay: Node<'vec4'>) => {
+    const traced = hitOfRay.toVar('tauBrepHit') as unknown as Node<'vec4'>;
+    const mask = traced.x.greaterThanEqual(0) as unknown as Node<'bool'>;
+    // The hit from the eye, which the depth and the lighting read: a world position far from the origin has lost its digits.
+    const fromEye = rayStart.add(rayDirection.mul(traced.x)).toVar('tauBrepFromEye');
+    const world = cameraPosition.add(fromEye).toVar('tauBrepWorld');
+    const view = cameraViewMatrix.mul(vec4(fromEye, 0)).xyz.toVar('tauBrepView') as unknown as Node<'vec3'>;
+    const normalView = cameraViewMatrix
+      .mul(vec4(modelWorldMatrix.mul(vec4(traced.yzw, 0)).xyz, 0))
+      .xyz.normalize()
+      .toVar('tauBrepNormalView');
+    /** From the eye to the hit, in view space. */
+    const hitRay = mix(view.normalize(), vec3(0, 0, -1), orthographic).toVar(
+      'tauBrepViewRay',
+    ) as unknown as Node<'vec3'>;
+    const depth = Fn(() => {
+      const clip = cameraProjectionMatrix.mul(vec4(view, 1));
+      return clip.z.div(clip.w);
+    })() as unknown as Node<'float'>;
+    return {
+      traced,
+      mask,
+      world: world as unknown as Node<'vec3'>,
+      view,
+      normalView: normalView as unknown as Node<'vec3'>,
+      hitRay,
+      depth,
+    };
+  };
+  const { traced, mask, world, view, normalView, hitRay, depth } = surfaceAt(
+    trace({ draw, ro: localOrigin, rd: localDirection, near }) as unknown as Node<'vec4'>,
+  );
   // What the scene materials leave for the edge lines (`gltf-surface-depth-bias.ts` does it for glTF surfaces).
   const sag = uniform(edgeSagOf(current.table));
   const strokeMargin = uniform(1).onRenderUpdate(
@@ -429,35 +508,62 @@ export function createBrepTablePresenter(initial: BrepTablePack, upload?: BrepTa
     mask,
     face: faceOf({ draw }) as unknown as Node<'float'>,
     draw,
-    world: world as unknown as Node<'vec3'>,
-    view: view as unknown as Node<'vec3'>,
-    normalView: normalView as unknown as Node<'vec3'>,
+    world,
+    view,
+    normalView,
     depth,
     distance: traced.x as unknown as Node<'float'>,
   };
 
-  const material = new MeshStandardNodeMaterial({ side: BackSide });
-  material.name = 'TauBrepTablePresenter';
-  material.positionNode = position;
-  material.maskNode = mask;
-  const color = (colorOf({ draw }) as unknown as Node<'vec4'>).toVar('tauBrepColor');
-  const surface = (surfaceOf({ draw }) as unknown as Node<'vec2'>).toVar('tauBrepSurface');
-  // Lights read the hit, never the proxy box fragment behind it.
-  material.contextNode = hitSurfaceContext(hit);
-  material.colorNode = Fn(() => {
-    // Lighting reads the view direction of the hit, not of the proxy box's fragment.
-    // Mixed, not selected: a variable first read inside one branch of a `select` is set in that branch alone, and the
-    // depth below, which reads the same hit, would find it empty under the other camera.
-    positionViewDirection.assign(hitRay.negate());
-    // Three derives extra specular roughness from screen-space derivatives of the geometry normal; the box's is
-    // constant, so the hit's normal takes its place (the field presenter's trap, S-02).
-    normalViewGeometry.assign(normalView);
-    return color.xyz;
-  })();
-  material.roughnessNode = Fn(() => surface.x)();
-  material.metalnessNode = Fn(() => surface.y)();
-  material.normalNode = Fn(() => normalView)();
-  material.depthNode = Fn(() => {
+  /** What multiplies the matcap's colour. */
+  const matcapTint = uniform(1);
+  const createSceneMaterial = (look: 'lit' | 'matcap', surface: SceneSurface): SceneMaterial => {
+    const { side, normalView: normal, ray, color, opacity } = surface;
+    const created =
+      look === 'lit'
+        ? new MeshStandardNodeMaterial({ side })
+        : new MeshMatcapNodeMaterial({ side, matcap: matcapMaterial() });
+    created.name = surface.name;
+    created.positionNode = surface.position;
+    created.maskNode = surface.mask;
+    if (surface.hit !== undefined) {
+      // Lights read the hit, never the proxy box fragment behind it.
+      created.contextNode = hitSurfaceContext(surface.hit);
+    }
+    created.colorNode = Fn(() => {
+      if (ray !== undefined) {
+        // Lighting reads the view direction of the hit, not of the proxy box's fragment.
+        // Mixed, not selected: a variable first read inside one branch of a `select` is set in that branch alone, and the
+        // depth below, which reads the same hit, would find it empty under the other camera.
+        positionViewDirection.assign(ray.negate());
+      }
+      // Three derives extra specular roughness from screen-space derivatives of the geometry normal; the box's is
+      // constant, so the hit's normal takes its place (the field presenter's trap, S-02).
+      normalViewGeometry.assign(normal);
+      return look === 'lit' ? color.xyz : color.xyz.mul(matcapTint);
+    })();
+    if (created instanceof MeshStandardNodeMaterial) {
+      created.roughnessNode = Fn(() => surface.surface.x)();
+      created.metalnessNode = Fn(() => surface.surface.y)();
+    }
+    created.normalNode = Fn(() => normal)();
+    if (surface.depth !== undefined) {
+      created.depthNode = surface.depth;
+    }
+    if (opacity !== undefined) {
+      // Blended over the opaque scene, whose depth it leaves in place, as Tau's glTF surfaces do.
+      created.opacityNode = opacity;
+      created.transparent = true;
+      created.depthWrite = false;
+      // The two sides are draws of their own.
+      created.forceSinglePass = true;
+    }
+    return created;
+  };
+
+  const color = (colorOf({ draw }) as unknown as Node<'vec4'>).toVar('tauBrepColor') as unknown as Node<'vec4'>;
+  const surface = (surfaceOf({ draw }) as unknown as Node<'vec2'>).toVar('tauBrepSurface') as unknown as Node<'vec2'>;
+  const opaqueDepth = Fn(() => {
     // The view distance the surface gives up to a line on it: the line's chord depth, and the depth the surface runs
     // through under half a stroke, both along the ray. Where the ray leaves a closed part it gives up the most any
     // surface does, or beside a rim it would be drawn over the surface in front of it, which the pick answers.
@@ -472,7 +578,49 @@ export function createBrepTablePresenter(initial: BrepTablePack, upload?: BrepTa
     const clip = cameraProjectionMatrix.mul(vec4(pushed, 1));
     return clip.z.div(clip.w);
   })() as unknown as Node<'float'>;
-  mesh.material = material;
+  const opaqueAnalytic: SceneSurface = {
+    name: 'TauBrepTablePresenter',
+    side: BackSide,
+    position: whereShown(position, draw, opaqueStage),
+    mask,
+    hit,
+    ray: hitRay,
+    normalView,
+    color,
+    surface,
+    depth: opaqueDepth,
+  };
+
+  // The faces light passes through: a mesh a side and a layer (`brep-table-blend.ts`), at the surface's own depth, as a
+  // glTF surface that writes none.
+  const layerOf = (object: unknown): BrepTableBlendLayer | undefined =>
+    (object as Mesh | undefined)?.geometry.userData[brepLayerKey] as BrepTableBlendLayer | undefined;
+  const blendSide = uniform(0).onObjectUpdate(({ object }) => layerOf(object)?.side ?? 0);
+  const blendLayer = uniform(0).onObjectUpdate(({ object }) => layerOf(object)?.layer ?? 0);
+  const blendStage = blendLayer.toUint().add(1) as unknown as Node<'uint'>;
+  const layerHit = surfaceAt(
+    traceLayer({
+      draw,
+      ro: localOrigin,
+      rd: localDirection,
+      near,
+      side: blendSide.toUint(),
+      layer: blendLayer.toUint(),
+    }) as unknown as Node<'vec4'>,
+  );
+  const blendedAnalytic: SceneSurface = {
+    name: 'TauBrepTablePresenterBlended',
+    side: BackSide,
+    position: whereShown(position, draw, blendStage),
+    mask: layerHit.mask,
+    hit: layerHit,
+    ray: layerHit.hitRay,
+    normalView: layerHit.normalView,
+    color,
+    surface,
+    depth: layerHit.depth,
+    opacity: opacityOf({ draw }) as unknown as Node<'float'>,
+  };
 
   const createHitMaterial = (output: Node<'vec4'>, name: string): MeshBasicNodeMaterial => {
     const variant = new MeshBasicNodeMaterial({
@@ -667,8 +815,6 @@ export function createBrepTablePresenter(initial: BrepTablePack, upload?: BrepTa
     ) as unknown as Node<'float'>,
   };
 
-  const freeformMaterial = new MeshStandardNodeMaterial({ side: DoubleSide });
-  freeformMaterial.name = 'TauBrepTableGrids';
   // Along the eye's ray, so every vertex stays on its pixel; the stroke's share is the rasteriser's offset.
   const eyeInTable = modelWorldMatrixInverse.mul(vec4(cameraPosition, 1)).xyz;
   const forwardInTable = modelWorldMatrixInverse.mul(vec4(forward, 0)).xyz.normalize();
@@ -686,21 +832,62 @@ export function createBrepTablePresenter(initial: BrepTablePack, upload?: BrepTa
   const gridDistance = gridPosition.sub(eyeInTable).dot(forwardInTable);
   const gridStroke = pixelSize.mul(mix(gridDistance, modelScale.reciprocal(), orthographic)).mul(strokeMargin);
   const gridGiven = select(isGridExit, sag.add(gridStroke).div(leastFacing), sag.div(gridFacing));
-  freeformMaterial.positionNode = gridPosition.add(gridRay.mul(gridGiven));
-  applyGltfSurfaceDepthBias(freeformMaterial, 'webgpu');
-  freeformMaterial.maskNode = freeformMask;
-  const freeformColor = (colorOf({ draw: freeformDraw }) as unknown as Node<'vec4'>).toVar('tauBrepGridColor');
-  const freeformSurface = (surfaceOf({ draw: freeformDraw }) as unknown as Node<'vec2'>).toVar('tauBrepGridSurface');
-  freeformMaterial.colorNode = Fn(() => {
-    normalViewGeometry.assign(freeformNormalView);
-    return freeformColor.xyz;
-  })();
-  freeformMaterial.roughnessNode = Fn(() => freeformSurface.x)();
-  freeformMaterial.metalnessNode = Fn(() => freeformSurface.y)();
-  freeformMaterial.normalNode = Fn(() => freeformNormalView)();
-  for (const levelMesh of freeformMeshes) {
-    levelMesh.material = freeformMaterial;
-  }
+  /** The draw of a grid, for the vertex stage. */
+  const gridFace = gridDraw({ instance: gridInstance }) as unknown as Node<'uint'>;
+  const opaqueGrids: SceneSurface = {
+    name: 'TauBrepTableGrids',
+    side: DoubleSide,
+    position: whereShown(gridPosition.add(gridRay.mul(gridGiven)) as unknown as Node<'vec3'>, gridFace, opaqueStage),
+    mask: freeformMask,
+    normalView: freeformNormalView,
+    color: (colorOf({ draw: freeformDraw }) as unknown as Node<'vec4'>).toVar(
+      'tauBrepGridColor',
+    ) as unknown as Node<'vec4'>,
+    surface: (surfaceOf({ draw: freeformDraw }) as unknown as Node<'vec2'>).toVar(
+      'tauBrepGridSurface',
+    ) as unknown as Node<'vec2'>,
+  };
+  // The side a triangle shows is the rasteriser's: its winding is that of the patch's parameters, which the face's
+  // orientation turns round.
+  const isOutside = select(frontFacing, 1, 0)
+    .sub(reversedOf({ draw: freeformDraw }) as unknown as Node<'float'>)
+    .abs() as unknown as Node<'float'>;
+  const blendedGrids: SceneSurface = {
+    ...opaqueGrids,
+    name: 'TauBrepTableGridsBlended',
+    position: whereShown(gridPosition, gridFace, blendStage),
+    mask: freeformMask.and(isOutside.add(blendSide).sub(1).abs().lessThan(0.5)) as unknown as Node<'bool'>,
+    opacity: opacityOf({ draw: freeformDraw }) as unknown as Node<'float'>,
+  };
+
+  const sceneMaterials = new Map<SceneSurface, Partial<Record<'lit' | 'matcap', SceneMaterial>>>();
+  let look: 'lit' | 'matcap' = 'lit';
+  /** The material of a set's faces in the look on screen, made when it is first drawn. */
+  const sceneMaterialOf = (set: SceneSet, isBlended: boolean): SceneMaterial => {
+    const drawn = set === 'analytic' ? [opaqueAnalytic, blendedAnalytic] : [opaqueGrids, blendedGrids];
+    const sceneSurface = drawn[isBlended ? 1 : 0]!;
+    const looks = sceneMaterials.get(sceneSurface) ?? {};
+    sceneMaterials.set(sceneSurface, looks);
+    const known = looks[look];
+    if (known !== undefined) {
+      return known;
+    }
+    const created = createSceneMaterial(look, sceneSurface);
+    if (sceneSurface === opaqueGrids) {
+      applyGltfSurfaceDepthBias(created, 'webgpu');
+    }
+    looks[look] = created;
+    return created;
+  };
+  const wearSceneMaterials = (): void => {
+    mesh.material = sceneMaterialOf('analytic', false);
+    for (const levelMesh of freeformMeshes) {
+      levelMesh.material = sceneMaterialOf('grids', false);
+    }
+  };
+  wearSceneMaterials();
+  const material = mesh.material as MeshStandardNodeMaterial;
+  const freeformMaterial = freeformMeshes[0]!.material as MeshStandardNodeMaterial;
 
   const createFreeformHitMaterial = (output: Node<'vec4'>, name: string): MeshBasicNodeMaterial => {
     const variant = new MeshBasicNodeMaterial({
@@ -738,16 +925,29 @@ export function createBrepTablePresenter(initial: BrepTablePack, upload?: BrepTa
     setModelOwnMaterials(levelMesh, freeformOwnMaterials);
   }
 
-  const writeRange = (attribute: StorageBufferAttribute, start: number, values: Uint32Array): void => {
+  /** Upload words no pass but the scene's reads: what is picked and emphasised stays as it was. */
+  const writeUnseen = (attribute: StorageBufferAttribute, start: number, values: Uint32Array): void => {
     (attribute.array as Uint32Array).set(values, start);
     if (uploaded?.write(attribute, start, values) !== true) {
       attribute.addUpdateRange(start, values.length);
       attribute.needsUpdate = true;
     }
+  };
+  const writeRange = (attribute: StorageBufferAttribute, start: number, values: Uint32Array): void => {
+    writeUnseen(attribute, start, values);
     revision += 1;
   };
 
   const hidden = new Set<number>();
+  /** The opacity the host gives instances in place of their own, each below 1. */
+  let opacities: ReadonlyMap<number, number> = new Map();
+  const blend = createBrepTableBlend({ analytic: mesh, grids: freeformMeshes }, (source) =>
+    sceneMaterialOf(source === mesh ? 'analytic' : 'grids', true),
+  );
+  const updateBlend = (): void => {
+    blend.update({ pack: current, opacities, hidden, isTwoSided: look === 'matcap' });
+  };
+  updateBlend();
   const transformAt = (instance: number): number => current.host[3]! + instance * brepHostTransformWords;
   const writeHost = (start: number, values: Uint32Array): void => {
     current.host.set(values, start);
@@ -826,8 +1026,31 @@ export function createBrepTablePresenter(initial: BrepTablePack, upload?: BrepTa
           writeRange(hostAttribute, transformAt(instance), new Uint32Array(brepHostTransformWords));
         }
       }
+      updateBlend();
     },
-    setBounds,
+    setOpacities: (next) => {
+      const given = new Map([...next].filter(([, opacity]) => opacity < 1));
+      for (const instance of new Set([...opacities.keys(), ...given.keys()])) {
+        const opacity = given.get(instance) ?? 1;
+        if (opacity !== (opacities.get(instance) ?? 1)) {
+          // What light the instance lets through, so that 0 is its materials' own.
+          const transparency = new Uint32Array(Float32Array.of(1 - opacity).buffer);
+          writeUnseen(hostAttribute, current.host[8]! + instance, transparency);
+        }
+      }
+      opacities = given;
+      updateBlend();
+    },
+    setMatcap: (tint) => {
+      look = tint === undefined ? 'lit' : 'matcap';
+      matcapTint.value = tint ?? 1;
+      wearSceneMaterials();
+      updateBlend();
+    },
+    setBounds: (bounds) => {
+      setBounds(bounds);
+      blend.follow();
+    },
     replace: (next, nextUpload) => {
       current = next;
       hidden.clear();
@@ -857,6 +1080,8 @@ export function createBrepTablePresenter(initial: BrepTablePack, upload?: BrepTa
       geometry.instanceCount = next.counts.analyticDraws;
       setGridRanges(next.counts.gridLevels);
       setBounds(next.table.header.bounds);
+      opacities = new Map();
+      updateBlend();
       revision += 1;
     },
     dispose: () => {
@@ -871,11 +1096,13 @@ export function createBrepTablePresenter(initial: BrepTablePack, upload?: BrepTa
       for (const variant of overlayVariants) {
         variant.dispose();
       }
-      material.dispose();
+      for (const { lit, matcap } of sceneMaterials.values()) {
+        lit?.dispose();
+        matcap?.dispose();
+      }
       pickMaterial.dispose();
       geometry.dispose();
       box.dispose();
-      freeformMaterial.dispose();
       freeformPickMaterial.dispose();
       for (const levelGeometry of freeformGeometries) {
         levelGeometry.dispose();

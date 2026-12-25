@@ -43,6 +43,7 @@ import { describeRevisionFailure } from '@taucad/ui-core/lib/revision-failure-co
 import { RevisionConflictEditor } from '@taucad/revisions-ui/components/revisions/revision-conflict-editor';
 import { requestRefRemoval } from '#routes/w.$workspace.$project/revision-ref-removal.js';
 import type { RevisionId } from '@taucad/project-core/revision-id';
+import type { CheckoutId } from '@taucad/project-core/checkout-id';
 
 /**
  * One conflicted file as the worker materialized it (S33, W10).
@@ -428,7 +429,7 @@ function ConflictDismissal({ conflict }: { readonly conflict: RevisionConflictFa
  */
 export const renameRefusalOf = (
   branch: RevisionBranchFacet,
-  liveCheckoutId: string | undefined,
+  liveCheckoutId: CheckoutId | undefined,
 ): string | undefined => {
   const isLinked =
     branch.checkoutId !== undefined && liveCheckoutId !== undefined && branch.checkoutId !== liveCheckoutId;

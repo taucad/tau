@@ -8,10 +8,11 @@ import type { ComputeReuseMode } from '@taucad/ui-core/lib/compute-reuse-prefere
 import { desktopBridge, nodeHomeRoot } from '#filesystem/desktop-bridge.js';
 import { getProjectFileSystemConfig } from '#filesystem/handle-store.js';
 import { loadCode } from '@taucad/ui-core/lib/code-loading';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 
 type PreviewProjectFileOptions = {
   readonly path: string;
-  readonly projectId: string;
+  readonly projectId: WorkingCopyId;
   readonly runtimeFileSystem: RuntimeFileSystem;
 };
 
@@ -19,7 +20,7 @@ type PreviewProjectFileOptions = {
 export type QuickLookServices = {
   /** The project's desktop kernel options, resolved when a file needs converting to USDZ. */
   readonly resolveKernelOptions: (
-    projectId: string,
+    projectId: WorkingCopyId,
     computeMode: ComputeReuseMode,
   ) => Promise<(deps: { readonly fileSystem: RuntimeFileSystem }) => RuntimeClientOptionsWithTransport>;
   /** Load the observer that reports the conversion's runtime attempts; it returns the observation's stop. */

@@ -1,12 +1,13 @@
 import { createHash } from 'node:crypto';
 import type { Auth } from 'better-auth';
-import { desktopClientId } from '#config/desktop-oauth.js';
+import { isNativeClientId } from '#config/desktop-oauth.js';
+import type { NativeClientId } from '#config/desktop-oauth.js';
 import { signedInOf } from '#auth-identity.js';
 import type { AuthSession, AuthUser, BetterAuthSession, BetterAuthUser } from '#auth.type.js';
 
 /**
- * Which kind of client a request authenticated as: a browser (or CLI) Better Auth session, or Tau Desktop's OAuth
- * access token. Account governance stays with `web` (operator ruling D1=A); see `RequireWebSession`.
+ * Which kind of client a request authenticated as: a browser (or CLI) Better Auth session, or a native app's OAuth
+ * access token (Tau Desktop's or Rev0's, both `desktop`). Account governance stays with `web` (operator ruling D1=A); see `RequireWebSession`.
  */
 export type AuthClientKind = 'web' | 'desktop';
 
@@ -42,15 +43,15 @@ const storedAccessToken = (token: string): string => createHash('sha256').update
 const clientStatusTrust = 30_000;
 
 /**
- * Verifies Tau Desktop's OAuth access tokens for Tau's own API, gateways and git transport (execution plan E7, E8).
+ * Verifies the native apps' OAuth access tokens (Tau Desktop, Rev0) for Tau's own API, gateways and git transport (execution plan E7, E8).
  *
- * The token is checked on its own record: the `tau-desktop` client, not revoked, not expired, an account that still
+ * The token is checked on its own record: a client of Tau's own, not revoked, not expired, an account that still
  * exists, and a client that is not disabled. The browser session that approved the sign-in is deliberately **not**
  * consulted: once issued, a desktop grant is independent of that session, which may expire or sign out (spike
  * finding 3; the provider's own validation would mark the token inactive then, and keep doing so after refresh).
  */
 export class DesktopGrantVerifier {
-  private clientStatus: { readonly disabled: boolean; readonly readAt: number } | undefined;
+  private readonly clientStatus = new Map<NativeClientId, { readonly disabled: boolean; readonly readAt: number }>();
 
   public constructor(private readonly auth: Auth) {}
 
@@ -71,14 +72,14 @@ export class DesktopGrantVerifier {
     });
     if (
       row === null ||
-      row.clientId !== desktopClientId ||
+      !isNativeClientId(row.clientId) ||
       (row.revoked !== null && row.revoked !== undefined) ||
       new Date(row.expiresAt).getTime() <= Date.now() ||
       typeof row.userId !== 'string'
     ) {
       return undefined;
     }
-    if (await this.isClientDisabled()) {
+    if (await this.isClientDisabled(row.clientId)) {
       return undefined;
     }
     const user = await context.internalAdapter.findUserById(row.userId);
@@ -102,18 +103,19 @@ export class DesktopGrantVerifier {
     return signedInOf(session, user as BetterAuthUser);
   }
 
-  private async isClientDisabled(): Promise<boolean> {
+  private async isClientDisabled(clientId: NativeClientId): Promise<boolean> {
     const now = Date.now();
-    if (this.clientStatus !== undefined && now - this.clientStatus.readAt < clientStatusTrust) {
-      return this.clientStatus.disabled;
+    const known = this.clientStatus.get(clientId);
+    if (known !== undefined && now - known.readAt < clientStatusTrust) {
+      return known.disabled;
     }
     const context = await this.auth.$context;
     const client = await context.adapter.findOne<{ disabled?: unknown }>({
       model: 'oauthClient',
-      where: [{ field: 'clientId', value: desktopClientId }],
+      where: [{ field: 'clientId', value: clientId }],
     });
     const disabled = client === null || client.disabled === true;
-    this.clientStatus = { disabled, readAt: now };
+    this.clientStatus.set(clientId, { disabled, readAt: now });
     return disabled;
   }
 }

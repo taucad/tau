@@ -25,7 +25,8 @@
  */
 // @vitest-environment node
 import { mkdirSync, statSync, writeFileSync } from 'node:fs';
-import { readFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import process from 'node:process';
 import { chromium } from 'playwright';
@@ -641,12 +642,18 @@ describe('the web app’s service worker across a deploy (PL7)', () => {
       scripts = [],
       saveDataWorker = false,
       beforeFill,
+      persistent = false,
     }: Readonly<{
       scripts?: readonly string[];
       /** Both deploys' workers read `Save-Data` on, as the pages' `saveDataPageScript` makes them (OW4). */
       saveDataWorker?: boolean;
       /** Runs on the controlled page before the wait for whole (OW4: the switch turned on under `Save-Data`). */
       beforeFill?: (page: Page, origin: string) => Promise<void>;
+      /**
+       * A new persistent profile, whose HTTP cache is on disk (KA-ON row 4): a `browser.newContext()` keeps it in memory,
+       * which did not keep replicad's wasm (22 MB), so its first use became a want the fill takes two minutes later.
+       */
+      persistent?: boolean;
     }> = {},
   ): Promise<{ readonly page: Page; readonly live: DeployServer; readonly renamed: Deploys }> => {
     if (browser === undefined) {
@@ -672,7 +679,15 @@ describe('the web app’s service worker across a deploy (PL7)', () => {
       { hold: false, retain: true },
     );
     server = live;
-    context = await browser.newContext();
+    if (persistent) {
+      const profile = await mkdtemp(join(tmpdir(), 'tau-ui-e2e-deploy-profile-'));
+      cleanups.push(async () => rm(profile, { recursive: true, force: true }));
+      context = await chromium.launchPersistentContext(profile, {
+        executablePath: process.env['TAU_E2E_CHROMIUM_EXECUTABLE'],
+      });
+    } else {
+      context = await browser.newContext();
+    }
     // Do Not Track keeps the analytics notice away, so it covers no button the rows press.
     await context.addInitScript(() => {
       Object.defineProperty(Navigator.prototype, 'doNotTrack', { configurable: true, get: () => '1' });
@@ -1625,4 +1640,154 @@ describe('the web app’s service worker across a deploy (PL7)', () => {
     expect(state).toStrictEqual({ script: undefined, caches: [] });
     expect(await page.evaluate(async () => (await navigator.serviceWorker.getRegistration()) === undefined)).toBe(true);
   }, 240_000);
+
+  /* OW7, FL4 across an update (offline PWA blueprint OW7; Settled versions, Update's diff batch): an S3 example model
+   * that both deploys share is refused to the worker's own fetch only, so deploy 1 settles without it. Deploy 2 renames
+   * the chat viewer's chunk: its install runs the diff batch because the active version is settled, storing the renamed
+   * chunk before it activates while the page waits on the publication viewer (off the fill's allowlist, so no batch
+   * runs). Back on an app page, deploy 2's fill settles again within two batches: one strike, then `blocked`. Before
+   * OW7 deploy 1 never ended, and no update on that device ran a diff batch. */
+  it('FL4: should run the next update’s diff batch on a settled device and settle it again within two batches', async () => {
+    if (browser === undefined) {
+      expect.fail('the browser did not start');
+    }
+    const renamed = await prepareDeploys('service-worker-fl4-deploy', { rename: viewerChunk });
+    cleanups.push(async () => renamed.remove());
+    const live = await startDeployServer(
+      renamed.builds,
+      { shells: renamed.shells, workers: renamed.workers.scripts, clientRoots: renamed.clientRoots },
+      { hold: false, retain: true },
+    );
+    server = live;
+    const blocked = readCatalogue().find((entry) => entry.group === 'S3' && !renamed.renamed.has(entry.url))?.url;
+    if (blocked === undefined) {
+      expect.fail('the catalogue holds no S3 file both deploys share');
+    }
+    live.inject({ path: blocked, answer: 'reset', destination: workerOnly });
+    context = await browser.newContext();
+    await context.addInitScript(() => {
+      Object.defineProperty(Navigator.prototype, 'doNotTrack', { configurable: true, get: () => '1' });
+    });
+    await context.addInitScript(fillLogPageScript);
+    await context.addCookies([{ name: 'tau-entry', value: 'app', url: live.origin }]);
+    const page = await context.newPage();
+    const lastAnswer = async (): Promise<string | undefined> => {
+      const { answers } = await readFillTraffic(page);
+      return answers.at(-1);
+    };
+    await page.goto(`${live.origin}/projects`, { waitUntil: 'load' });
+    await waitForControllingWorker(page);
+    await expect.poll(lastAnswer, { timeout: 300_000, interval: 500 }).toBe('settled');
+
+    await page.goto(`${live.origin}${publicationPage}`, { waitUntil: 'load' });
+    live.deploy();
+    await activateNextWorker(page);
+    const { to: chunk } = renamedOne(renamed, viewerChunk);
+    const installTraffic = await readFillTraffic(page);
+    const installStored = await readPrecachedUrls(page);
+    const afterInstall = { asked: installTraffic.asked, diffStored: installStored.includes(chunk) };
+    expect(afterInstall).toStrictEqual({ asked: 0, diffStored: true });
+
+    await page.goto(`${live.origin}/projects`, { waitUntil: 'load' });
+    await expect.poll(lastAnswer, { timeout: 120_000, interval: 500 }).toBe('settled');
+    const { answers } = await readFillTraffic(page);
+    const settledStored = await readPrecachedUrls(page);
+    expect({
+      build: await readBuildIdOf(page),
+      withinTwoBatches: answers.length <= 2,
+      blockedStored: settledStored.includes(blocked),
+    }).toStrictEqual({ build: String(renamed.nextBuildId), withinTwoBatches: true, blockedStored: false });
+  }, 900_000);
+
+  /** Replicad's wasm, either build (`replicad_single`, `replicad_multi`). */
+  const replicadWasm = /^\/assets\/replicad_(?:single|multi)-[\w-]{8}\.wasm$/u;
+
+  /**
+   * KA-ON row 4 (offline PWA blueprint; PK8's control), for a deploy 2 that renames the files `rename` names: a kernel
+   * used once online on deploy 1 is stored by first use in the pack store (`tau-kernel-blobs-v1`, keyed by digest); deploy
+   * 2 activates and the project opens offline, with no online run on deploy 2 in between. `goOfflineOnPrecache` drops
+   * `tau-assets-v3` and the HTTP cache, and no cache holds the wasm by its URL, so every offline answer for it, a 200 from
+   * the worker under deploy 2's URL, came from the blob deploy 1's first use stored.
+   *
+   * @returns Deploy 1's wasm path and deploy 2's path for it.
+   */
+  const renderKernelOfflineAfterDeploy = async (
+    name: string,
+    rename: RegExp,
+  ): Promise<Record<'path' | 'next', string>> => {
+    const { page, live, renamed } = await openFilled(name, rename, { persistent: true });
+    const answers: Array<{ path: string; fromServiceWorker: boolean; status: number }> = [];
+    page.on('response', (response) => {
+      const path = new URL(response.url()).pathname;
+      if (replicadWasm.test(path) && response.request().serviceWorker() === null) {
+        answers.push({ path, fromServiceWorker: response.fromServiceWorker(), status: response.status() });
+      }
+    });
+    const waitForModel = async (): Promise<void> => {
+      await page.locator('[data-project-workspace]').waitFor({ timeout: 60_000 });
+      const sectionView = page
+        .getByRole('group', { name: 'Viewer controls' })
+        .first()
+        .getByRole('button', { name: 'Section view', exact: true });
+      await expect.poll(async () => sectionView.getAttribute('aria-disabled'), { timeout: 120_000 }).toBe('false');
+    };
+    await page.goto(`${live.origin}/s/builtin~replicad.hollow-box`, { waitUntil: 'load' });
+    await page.getByRole('button', { name: 'Remix', exact: true }).click({ timeout: 60_000 });
+    await page.waitForURL(/\/w\/[^/]+\/[^/?]+$/u, { timeout: 60_000 });
+    await waitForModel();
+    const projectUrl = page.url();
+    const packs = JSON.parse(await readFile(join(buildRoot, 'service-worker-packs.json'), 'utf8')) as Array<
+      readonly [string, string, number, string]
+    >;
+    const tuple = packs.find(([url]) => answers.some((answer) => answer.path === url && answer.status === 200));
+    if (tuple === undefined) {
+      expect.fail('the kernel loaded no listed replicad wasm');
+    }
+    const [path, integrity] = tuple;
+    const next = renamed.renamed.get(path) ?? path;
+    const blob = `/__tau/blobs/sha384/${Buffer.from(integrity.slice('sha384-'.length), 'base64').toString('hex')}`;
+    const held = async (): Promise<Record<'blob' | 'byUrl', boolean>> =>
+      page.evaluate(
+        async ([key, url]) => ({
+          blob:
+            (await caches.match(new URL(key, location.origin).href, { cacheName: 'tau-kernel-blobs-v1' })) !==
+            undefined,
+          byUrl: (await caches.match(new URL(url, location.origin).href)) !== undefined,
+        }),
+        [blob, next] as const,
+      );
+    await expect
+      .poll(async () => held().then(({ blob: stored }) => stored), { timeout: 60_000, interval: 1000 })
+      .toBe(true);
+
+    live.deploy();
+    await activateNextWorker(page);
+    answers.length = 0;
+    await goOfflineOnPrecache(page);
+    try {
+      await page.goto(projectUrl, { waitUntil: 'load' });
+      await waitForModel();
+    } finally {
+      await context?.setOffline(false);
+    }
+    expect(answers.length, 'the kernel wasm was not asked for offline').toBeGreaterThan(0);
+    expect(answers).toStrictEqual(answers.map(() => ({ path: next, fromServiceWorker: true, status: 200 })));
+    expect(await held()).toStrictEqual({ blob: true, byUrl: false });
+    return { path, next };
+  };
+
+  it('KA-ON row 4: should render a kernel offline from the pack store after a deploy that leaves its wasm unchanged', async () => {
+    const { path, next } = await renderKernelOfflineAfterDeploy('service-worker-ka-on-4', viewerChunk);
+    expect(next).toBe(path);
+  }, 900_000);
+
+  /*
+   * KA-ON row 4, the rename: the harness renames the wasm, and every file that names it, without changing its bytes, so
+   * deploy 2's worker lists the new URL with the same digest and answers it from the same blob. A rename that changes
+   * the bytes is a staging check (PK8), not a row.
+   */
+  it('KA-ON row 4: should render a kernel offline from the same blob after a deploy that renames its wasm with the same bytes', async () => {
+    const { path, next } = await renderKernelOfflineAfterDeploy('service-worker-ka-on-4-renamed', replicadWasm);
+    expect(next, 'deploy 2 did not rename the wasm the kernel loaded').not.toBe(path);
+  }, 900_000);
 });

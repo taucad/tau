@@ -9,6 +9,8 @@ import type { PermissionMode } from '@taucad/host';
 import { permissionOperationOf } from '@taucad/types/desktop';
 import type { PermissionAnswerFrame, PermissionOperation } from '@taucad/types/desktop';
 import type { PermissionStore } from '#permission-store.js';
+import { permissionRequestIdSchema } from '@taucad/types/desktop-ids';
+import { readStored } from '@taucad/ids';
 
 /** @public */
 export type PermissionHostOptions = Readonly<{
@@ -71,8 +73,8 @@ const apply = async (store: PermissionStore, operation: PermissionOperation): Pr
  */
 export const createPermissionHost = (options: PermissionHostOptions): PermissionHost => ({
   handle: async (frame) => {
-    const { requestId } = frame;
-    if (typeof requestId !== 'string' || requestId === '') {
+    const requestId = readStored(permissionRequestIdSchema, frame['requestId']);
+    if (requestId === undefined) {
       return;
     }
     /* The chat id enters the process that writes the store here, parsed to its kind. */

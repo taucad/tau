@@ -12,6 +12,7 @@ import {
   isVersionWhole,
   navigationCandidate,
   readBuildFloorMessage,
+  wasmStepAside,
   workerClasses,
 } from '#offline/service-worker-routing.js';
 import {
@@ -410,6 +411,88 @@ describe('the version-state question (R7)', () => {
       type: versionStateMessageType,
       whole: false,
       buildId: 1_792_730_113_029,
+    });
+  });
+});
+
+/*
+ * OW11 (offline PWA blueprint revision 7, I5, PK6): online, the wasm loader's retry (`cache: 'reload'`) is never the
+ * worker's answer, so a stored copy that failed its integrity cannot fail the same load twice. Offline the rule does not
+ * apply: the network has no copy to give.
+ */
+describe('a wasm request asked for past every cache (OW11)', () => {
+  const wasm = (overrides: Partial<RequestFacts> = {}): RequestFacts => ({
+    url: `${origin}/assets/draco_decoder_gltf-Dy0AidmB.wasm`,
+    method: 'GET',
+    mode: 'cors',
+    cache: 'reload',
+    ...overrides,
+  });
+  const nothingHeld = { stored: undefined, kernelRoute: false, firstUseRoute: false } as const;
+
+  it('should not answer a reload online, and should check the stored copy the precache holds', () => {
+    expect(wasmStepAside({ request: wasm(), origin, online: true, ...nothingHeld, stored: 'precache' })).toStrictEqual({
+      check: 'precache',
+      firstUse: false,
+    });
+    expect(
+      wasmStepAside({ request: wasm({ cache: 'no-store' }), origin, online: true, ...nothingHeld, stored: 'precache' }),
+    ).toStrictEqual({ check: 'precache', firstUse: false });
+  });
+
+  it('should check a stored pack blob the kernel route holds', () => {
+    expect(wasmStepAside({ request: wasm(), origin, online: true, ...nothingHeld, kernelRoute: true })).toStrictEqual({
+      check: 'blob',
+      firstUse: false,
+    });
+  });
+
+  it('should not answer a reload whose only copy is in the old first-use cache, and should schedule nothing', () => {
+    expect(wasmStepAside({ request: wasm(), origin, online: true, ...nothingHeld, stored: 'assets' })).toStrictEqual({
+      check: undefined,
+      firstUse: false,
+    });
+  });
+
+  it('should still copy a listed pack file it does not hold on first use, whatever the mode', () => {
+    expect(wasmStepAside({ request: wasm(), origin, online: true, ...nothingHeld, firstUseRoute: true })).toStrictEqual(
+      {
+        check: undefined,
+        firstUse: true,
+      },
+    );
+  });
+
+  it('should not step aside for a reload of a wasm it does not hold and lists nowhere, so the first-use copy still runs', () => {
+    expect(wasmStepAside({ request: wasm(), origin, online: true, ...nothingHeld })).toBeUndefined();
+  });
+
+  it('should answer a wasm asked for with the default mode as any other request', () => {
+    for (const cache of ['default', 'no-cache', 'force-cache', 'only-if-cached']) {
+      expect(
+        wasmStepAside({ request: wasm({ cache }), origin, online: true, ...nothingHeld, stored: 'precache' }),
+        cache,
+      ).toBeUndefined();
+    }
+  });
+
+  it('should answer a reload offline from the stored copy', () => {
+    expect(
+      wasmStepAside({ request: wasm(), origin, online: false, ...nothingHeld, stored: 'precache' }),
+    ).toBeUndefined();
+    expect(
+      wasmStepAside({ request: wasm(), origin, online: false, ...nothingHeld, kernelRoute: true }),
+    ).toBeUndefined();
+  });
+
+  it('should touch only a same-origin GET of a .wasm file', () => {
+    const held = { origin, online: true, ...nothingHeld, stored: 'precache' } as const;
+    expect(wasmStepAside({ request: wasm({ url: `${origin}/assets/entry-1.js` }), ...held })).toBeUndefined();
+    expect(wasmStepAside({ request: wasm({ url: 'https://cdn.example/assets/a.wasm' }), ...held })).toBeUndefined();
+    expect(wasmStepAside({ request: wasm({ method: 'POST' }), ...held })).toBeUndefined();
+    expect(wasmStepAside({ request: wasm({ url: `${origin}/assets/a.wasm?v=1` }), ...held })).toStrictEqual({
+      check: 'precache',
+      firstUse: false,
     });
   });
 });

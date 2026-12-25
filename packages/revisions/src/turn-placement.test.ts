@@ -13,6 +13,7 @@ import { join } from 'node:path';
 import { NodeFsAuthorityHost, serveNodeFsProvider, NodeFsProvider } from '@taucad/filesystem/backend/node';
 import { WorkspaceFileService, ProviderRegistry, MountTable, ResourceQueue, ChangeEventBus } from '@taucad/filesystem';
 import { tauPathPolicy } from '@taucad/filesystem/path-registry';
+import type { HostDeviceId } from '@taucad/project-core/host-device-id';
 import type { CheckedFileWrite } from '@taucad/filesystem';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { waitFor } from 'xstate';
@@ -35,6 +36,8 @@ import {
   exampleProjectId,
   exampleRunId,
   exampleTurnId,
+  exampleHostDeviceId,
+  examplePlacementRequestId,
 } from '#test/example-ids.js';
 import { revisionBranchName } from '#revision-authority.js';
 
@@ -60,7 +63,7 @@ type Project = Readonly<{
   filesystem: RevisionFileSystem;
   port: RevisionPort;
   /** Start a root over the same store, as a host (re)start does, and one placement session over it. */
-  open: (options?: Readonly<{ deviceId?: () => string | undefined; revisionPort?: RevisionPort }>) => Readonly<{
+  open: (options?: Readonly<{ deviceId?: () => HostDeviceId | undefined; revisionPort?: RevisionPort }>) => Readonly<{
     revisions: ProjectRevisions;
     placement: TurnPlacementAdapter<RevisionFileSystem>;
   }>;
@@ -122,7 +125,7 @@ const createProject = async (withAuthority = false): Promise<Project> => {
      * `deviceId`: the host's id, which gives it a record identity to sync chats under; none by default. `revisionPort`:
      * the port the root reads through, this project's own by default.
      */
-    open: (options: Readonly<{ deviceId?: () => string | undefined; revisionPort?: RevisionPort }> = {}) => {
+    open: (options: Readonly<{ deviceId?: () => HostDeviceId | undefined; revisionPort?: RevisionPort }> = {}) => {
       const { deviceId } = options;
       const revisions = createProjectRevisionsActor({
         identity: testIdentity,
@@ -317,7 +320,7 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
     };
     const collected = collect();
     try {
-      const answer = await placement.admit({ requestId: 'admit', key });
+      const answer = await placement.admit({ requestId: examplePlacementRequestId('admit'), key });
       if (answer.status === 'refused') {
         throw new Error(answer.message);
       }
@@ -353,7 +356,7 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
     const project = await createProject(scenario !== 'unsupported');
     await project.filesystem.writeFile('main.ts', 'before');
     const { placement } = project.open();
-    const answer = await placement.admit({ requestId: 'admit', key });
+    const answer = await placement.admit({ requestId: examplePlacementRequestId('admit'), key });
     if (answer.status === 'refused') {
       throw new Error(answer.message);
     }
@@ -411,7 +414,7 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
             return original(input);
           });
           await view.writeFile('main.ts', 'after');
-          await placement.complete({ requestId: 'complete', key, cut: false });
+          await placement.complete({ requestId: examplePlacementRequestId('complete'), key, cut: false });
           await vi.waitFor(() => {
             expect(facts.at(-1)?.kind).toBe('settled');
           });
@@ -421,7 +424,7 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
         }
         case 'unsupported': {
           await view.writeFile('main.ts', 'after');
-          await placement.complete({ requestId: 'complete', key, cut: false });
+          await placement.complete({ requestId: examplePlacementRequestId('complete'), key, cut: false });
           await vi.waitFor(() => {
             expect(facts.at(-1)?.kind).toBe('settled');
           });
@@ -445,7 +448,7 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
         }
       }
       if (scenario === 'rename' || scenario === 'checkedConflict' || scenario === 'unknownFailure') {
-        await placement.complete({ requestId: 'complete', key, cut: false });
+        await placement.complete({ requestId: examplePlacementRequestId('complete'), key, cut: false });
         await vi.waitFor(() => {
           expect(facts.at(-1)?.kind).toBe('settled');
         });
@@ -468,7 +471,7 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
       const project = await createProject(true);
       await project.filesystem.writeFile('.tau/cache/probe.json', '{}');
       const { placement } = project.open();
-      const answer = await placement.admit({ requestId: 'admit', key });
+      const answer = await placement.admit({ requestId: examplePlacementRequestId('admit'), key });
       if (answer.status === 'refused') {
         throw new Error(answer.message);
       }
@@ -492,7 +495,7 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
       })();
       try {
         await answer.placement.tools[operation](input);
-        await placement.complete({ requestId: 'complete', key, cut: false });
+        await placement.complete({ requestId: examplePlacementRequestId('complete'), key, cut: false });
         await vi.waitFor(() => {
           expect(facts.at(-1)?.kind).toBe('settled');
         });
@@ -548,8 +551,8 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
     });
     git.record(500);
 
-    const answer = await placement.admit({ requestId: 'admit:run-1:1', key });
-    await placement.admit({ requestId: 'admit:run-1:1:again', key });
+    const answer = await placement.admit({ requestId: examplePlacementRequestId('admit:run-1:1'), key });
+    await placement.admit({ requestId: examplePlacementRequestId('admit:run-1:1:again'), key });
     await placement.fence();
 
     expect(answer.status).toBe('applied');
@@ -557,7 +560,7 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
     expect(timings).toHaveLength(2);
     const [first] = timings;
     expect(first).toMatchObject({
-      requestId: 'admit:run-1:1',
+      requestId: examplePlacementRequestId('admit:run-1:1'),
       chatId: key.chatId,
       turnId: key.turnId,
       runId: key.runId,
@@ -590,7 +593,7 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
     expect(phases.reduce((total, phase) => total + phase, 0)).toBeLessThanOrEqual(timings[0]!.totalMilliseconds);
     /* A replay does no placement work, and nothing ran while it was answered. */
     expect(timings[1]).toMatchObject({
-      requestId: 'admit:run-1:1:again',
+      requestId: examplePlacementRequestId('admit:run-1:1:again'),
       status: 'replayed',
       activity: { git: { count: 0, totalMilliseconds: 0, longestMilliseconds: 0 } },
     });
@@ -614,7 +617,7 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
       },
     });
 
-    const answer = await placement.admit({ requestId: 'admit:run-1:1', key });
+    const answer = await placement.admit({ requestId: examplePlacementRequestId('admit:run-1:1'), key });
 
     expect(answer).toMatchObject({ status: 'refused', code: 'CHECKOUT_UNKNOWN' });
     expect(timings).toStrictEqual([
@@ -628,7 +631,7 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
     await writeChatRecord(project.filesystem, 'missing-checkout');
     const { placement } = project.open();
 
-    const answer = await placement.admit({ requestId: 'admit:run-1:1', key });
+    const answer = await placement.admit({ requestId: examplePlacementRequestId('admit:run-1:1'), key });
 
     expect(answer).toMatchObject({ status: 'refused', code: 'CHECKOUT_UNKNOWN' });
     await expect(project.filesystem.readdir('.tau/runs').catch(() => [])).resolves.toEqual([]);
@@ -638,14 +641,14 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
     const project = await createProject();
     const { placement } = project.open();
 
-    await expect(placement.admit({ requestId: 'admit:run-1:1', key, checkoutId: '../outside' })).resolves.toMatchObject(
-      {
-        status: 'refused',
-        code: 'CHECKOUT_UNKNOWN',
-      },
-    );
+    await expect(
+      placement.admit({ requestId: examplePlacementRequestId('admit:run-1:1'), key, checkoutId: '../outside' }),
+    ).resolves.toMatchObject({
+      status: 'refused',
+      code: 'CHECKOUT_UNKNOWN',
+    });
     await writeChatRecord(project.filesystem, '../outside');
-    const recorded = await placement.admit({ requestId: 'admit:run-1:2', key });
+    const recorded = await placement.admit({ requestId: examplePlacementRequestId('admit:run-1:2'), key });
     expect(recorded).not.toMatchObject({ code: 'CHECKOUT_UNKNOWN' });
     expect(recorded).toMatchObject({ placement: { checkoutId: 'live' } });
   });
@@ -656,7 +659,7 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
     const revisions = withRemote(project.open().revisions);
     const placement = createTurnPlacementPort({ revisions, openTools: ({ filesystem: view }) => view });
 
-    const answer = await placement.admit({ requestId: 'admit:run-1:1', key });
+    const answer = await placement.admit({ requestId: examplePlacementRequestId('admit:run-1:1'), key });
 
     expect(answer).toMatchObject({ status: 'refused', code: 'BRANCH_UNAVAILABLE' });
   });
@@ -677,7 +680,7 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
     };
     const placement = createTurnPlacementPort({ revisions, openTools: ({ filesystem: view }) => view });
 
-    const answer = await placement.admit({ requestId: 'admit:run-1:1', key });
+    const answer = await placement.admit({ requestId: examplePlacementRequestId('admit:run-1:1'), key });
 
     expect(answer).toMatchObject({ status: 'refused', code: 'REVISIONS_UNAVAILABLE' });
   });
@@ -695,7 +698,7 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
     await writeChatRecord(project.filesystem, recorded);
     const { revisions, placement } = project.open();
 
-    const answer = await placement.admit({ requestId: 'admit:run-1:1', key });
+    const answer = await placement.admit({ requestId: examplePlacementRequestId('admit:run-1:1'), key });
     if (answer.status === 'refused') {
       throw new Error(`${answer.code}: ${answer.message}`);
     }
@@ -708,7 +711,7 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
     );
 
     await answer.placement.tools.writeFile('main.ts', 'export const size = 3;\n');
-    await placement.complete({ requestId: 'complete:run-1:1', key, cut: true });
+    await placement.complete({ requestId: examplePlacementRequestId('complete:run-1:1'), key, cut: true });
     expect(await firstSettlement(placement)).toMatchObject({ row: { type: 'turn.finalized', branch: 'feature' } });
     const featureHead = await project.port.readRef('feature');
     const [result] = await project.port.log({ heads: [revisionId(featureHead ?? '')] });
@@ -725,7 +728,7 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
     await writeChatRecord(project.filesystem, await checkoutIdOnAnotherDevice(project.port, 'main'));
     const { revisions, placement } = project.open();
 
-    const answer = await placement.admit({ requestId: 'admit:run-1:1', key });
+    const answer = await placement.admit({ requestId: examplePlacementRequestId('admit:run-1:1'), key });
 
     expect(answer).toMatchObject({
       status: 'applied',
@@ -741,7 +744,7 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
     await writeChatRecord(project.filesystem, await checkoutIdOnAnotherDevice(project.port, 'main'));
     const { placement } = project.open();
 
-    const answer = await placement.admit({ requestId: 'admit:run-1:1', key });
+    const answer = await placement.admit({ requestId: examplePlacementRequestId('admit:run-1:1'), key });
 
     expect(answer).toMatchObject({
       status: 'applied',
@@ -767,7 +770,7 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
     await waitFor(revisions.actor, () => !checkoutsOf().some((checkout) => checkout.id === opened));
     await writeChatRecord(project.filesystem, opened);
 
-    const answer = await placement.admit({ requestId: 'admit:run-1:1', key });
+    const answer = await placement.admit({ requestId: examplePlacementRequestId('admit:run-1:1'), key });
 
     expect(answer).toMatchObject({ status: 'refused', code: 'CHECKOUT_UNKNOWN' });
     expect(checkoutsOf().map((checkout) => checkout.id)).not.toContain(opened);
@@ -788,7 +791,7 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const { placement } = project.open();
 
-    const answer = await placement.admit({ requestId: 'admit:run-1:1', key });
+    const answer = await placement.admit({ requestId: examplePlacementRequestId('admit:run-1:1'), key });
 
     if (answer.status === 'refused') {
       throw new Error(`${answer.code}: ${answer.message}`);
@@ -826,8 +829,8 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
     };
 
     const answers = await Promise.all([
-      placement.admit({ requestId: 'admit:run-1:1', key }),
-      placement.admit({ requestId: 'admit:run-2:1', key: second }),
+      placement.admit({ requestId: examplePlacementRequestId('admit:run-1:1'), key }),
+      placement.admit({ requestId: examplePlacementRequestId('admit:run-2:1'), key: second }),
     ]);
 
     expect(answers.map((answer) => (answer.status === 'refused' ? answer.code : answer.placement.checkoutId))).toEqual([
@@ -873,7 +876,7 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
       return timer;
     }) as typeof setTimeout);
 
-    const answer = await placement.admit({ requestId: 'admit:run-1:1', key });
+    const answer = await placement.admit({ requestId: examplePlacementRequestId('admit:run-1:1'), key });
     spy.mockRestore();
 
     expect(answer).toMatchObject({ status: 'refused', code: 'REVISIONS_UNAVAILABLE' });
@@ -897,9 +900,14 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
       openTools: ({ filesystem: view }) => view,
     });
 
-    expect(await local.admit({ requestId: 'admit:run-1:1', key })).toMatchObject({ code: 'CHECKOUT_UNKNOWN' });
+    expect(await local.admit({ requestId: examplePlacementRequestId('admit:run-1:1'), key })).toMatchObject({
+      code: 'CHECKOUT_UNKNOWN',
+    });
     expect(
-      await synced.admit({ requestId: 'admit:run-2:1', key: { ...key, runId: exampleRunId('run-2') } }),
+      await synced.admit({
+        requestId: examplePlacementRequestId('admit:run-2:1'),
+        key: { ...key, runId: exampleRunId('run-2') },
+      }),
     ).toMatchObject({
       code: 'BRANCH_UNAVAILABLE',
     });
@@ -911,11 +919,11 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
     await project.filesystem.writeFile('main.ts', 'export const size = 1;\n');
     const { placement } = project.open();
 
-    const first = await placement.admit({ requestId: 'admit:run-1:1', key });
-    const second = await placement.admit({ requestId: 'admit:run-1:1', key });
+    const first = await placement.admit({ requestId: examplePlacementRequestId('admit:run-1:1'), key });
+    const second = await placement.admit({ requestId: examplePlacementRequestId('admit:run-1:1'), key });
 
-    expect(first).toMatchObject({ requestId: 'admit:run-1:1', status: 'applied' });
-    expect(second).toMatchObject({ requestId: 'admit:run-1:1', status: 'replayed' });
+    expect(first).toMatchObject({ requestId: examplePlacementRequestId('admit:run-1:1'), status: 'applied' });
+    expect(second).toMatchObject({ requestId: examplePlacementRequestId('admit:run-1:1'), status: 'replayed' });
     if (first.status === 'refused' || second.status === 'refused') {
       throw new Error('admit was refused');
     }
@@ -931,13 +939,13 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
     const project = await createProject();
     await project.filesystem.writeFile('main.ts', 'export const size = 1;\n');
     const { placement } = project.open();
-    const first = await placement.admit({ requestId: 'admit:run-1:1', key });
+    const first = await placement.admit({ requestId: examplePlacementRequestId('admit:run-1:1'), key });
     await writeChatRecord(project.filesystem, 'missing-checkout');
 
-    const again = await placement.admit({ requestId: 'admit:run-1:1', key });
+    const again = await placement.admit({ requestId: examplePlacementRequestId('admit:run-1:1'), key });
 
     expect(first).toMatchObject({ status: 'applied' });
-    expect(again).toMatchObject({ requestId: 'admit:run-1:1', status: 'replayed' });
+    expect(again).toMatchObject({ requestId: examplePlacementRequestId('admit:run-1:1'), status: 'replayed' });
   });
 
   /* Q9: the request the host admitted is the result's title, recorded with the entry. */
@@ -945,7 +953,7 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
     const project = await createProject();
     const { placement } = project.open();
     const admitted = await placement.admit({
-      requestId: 'admit:run-1:1',
+      requestId: examplePlacementRequestId('admit:run-1:1'),
       key,
       request: 'Make the lid walls 2.4 mm\n\nKeep the fillets.',
     });
@@ -953,7 +961,7 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
       throw new Error(admitted.message);
     }
     await admitted.placement.tools.writeFile('main.ts', 'export const size = 2;\n');
-    await placement.complete({ requestId: 'complete:run-1:1', key, cut: true });
+    await placement.complete({ requestId: examplePlacementRequestId('complete:run-1:1'), key, cut: true });
     await firstSettlement(placement);
 
     const [result] = await project.port.log({ heads: [revisionId((await project.port.readRef('main')) ?? '')] });
@@ -966,12 +974,16 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
   it('should derive the settlement from the existing result when complete follows a crash after the cut', async () => {
     const project = await createProject();
     const before = project.open();
-    const admitted = await before.placement.admit({ requestId: 'admit:run-1:1', key });
+    const admitted = await before.placement.admit({ requestId: examplePlacementRequestId('admit:run-1:1'), key });
     if (admitted.status === 'refused') {
       throw new Error(admitted.message);
     }
     await admitted.placement.tools.writeFile('main.ts', 'export const size = 2;\n');
-    const cut = await before.placement.complete({ requestId: 'complete:run-1:1', key, cut: true });
+    const cut = await before.placement.complete({
+      requestId: examplePlacementRequestId('complete:run-1:1'),
+      key,
+      cut: true,
+    });
     const settled = await firstSettlement(before.placement);
     expect(cut.status).toBe('applied');
     /* The host dies between the cut and the settlement row: the lease stays, unacknowledged. */
@@ -979,9 +991,13 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
     await before.revisions.settled();
 
     const after = project.open();
-    const again = await after.placement.complete({ requestId: 'complete:run-1:1', key, cut: true });
+    const again = await after.placement.complete({
+      requestId: examplePlacementRequestId('complete:run-1:1'),
+      key,
+      cut: true,
+    });
 
-    expect(again).toEqual({ requestId: 'complete:run-1:1', status: 'applied' });
+    expect(again).toEqual({ requestId: examplePlacementRequestId('complete:run-1:1'), status: 'applied' });
     const resettled = await firstSettlement(after.placement);
     expect(resettled.row).toMatchObject({ type: 'turn.finalized', attempt: 1 });
     expect(resettled.row).toHaveProperty(
@@ -995,7 +1011,7 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
   it('should answer a replayed admission after a root restart from the adopted lease', async () => {
     const project = await createProject();
     const before = project.open();
-    const first = await before.placement.admit({ requestId: 'admit:run-1:1', key });
+    const first = await before.placement.admit({ requestId: examplePlacementRequestId('admit:run-1:1'), key });
     before.revisions.actor.stop();
     await before.revisions.settled();
     const after = project.open();
@@ -1008,7 +1024,7 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
     after.revisions.actor.send({ type: 'admitTurn', key });
 
     expect(placed).toEqual([key]);
-    const again = await after.placement.admit({ requestId: 'admit:run-1:1', key });
+    const again = await after.placement.admit({ requestId: examplePlacementRequestId('admit:run-1:1'), key });
     expect(again).toMatchObject({
       status: 'replayed',
       placement: { checkoutId: first.status === 'refused' ? '' : first.placement.checkoutId },
@@ -1020,7 +1036,7 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
     const project = await createProject();
     await project.filesystem.writeFile('intent.json', '{"plate":"high-temperature"}');
     const { placement } = project.open();
-    const admitted = await placement.admit({ requestId: 'admit:run-1:1', key });
+    const admitted = await placement.admit({ requestId: examplePlacementRequestId('admit:run-1:1'), key });
     if (admitted.status === 'refused') {
       throw new Error(admitted.message);
     }
@@ -1031,29 +1047,29 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
     expect(stream).toBeInstanceOf(ReadableStream);
     expect(await new Response(stream).text()).toBe('{"plate":"high-temperature"}');
 
-    await placement.abandon({ requestId: 'abandon:run-1:1', key });
+    await placement.abandon({ requestId: examplePlacementRequestId('abandon:run-1:1'), key });
     expect(() => tools.readFileStream?.('intent.json')).toThrow(expect.objectContaining({ code: 'TOOL_PORT_REVOKED' }));
   });
 
   it('should refuse a tool write after abandon is answered', async () => {
     const project = await createProject();
     const { placement } = project.open();
-    const admitted = await placement.admit({ requestId: 'admit:run-1:1', key });
+    const admitted = await placement.admit({ requestId: examplePlacementRequestId('admit:run-1:1'), key });
     if (admitted.status === 'refused') {
       throw new Error(admitted.message);
     }
     const { tools } = admitted.placement;
     await tools.writeFile('before.ts', 'export const before = true;\n');
 
-    const abandoned = await placement.abandon({ requestId: 'abandon:run-1:1', key });
+    const abandoned = await placement.abandon({ requestId: examplePlacementRequestId('abandon:run-1:1'), key });
 
-    expect(abandoned).toEqual({ requestId: 'abandon:run-1:1', status: 'applied' });
+    expect(abandoned).toEqual({ requestId: examplePlacementRequestId('abandon:run-1:1'), status: 'applied' });
     await expect(tools.writeFile('after.ts', 'export const after = true;\n')).rejects.toMatchObject({
       code: 'TOOL_PORT_REVOKED',
     });
     expect(await project.filesystem.exists('after.ts')).toBe(false);
-    expect(await placement.abandon({ requestId: 'abandon:run-1:1', key })).toEqual({
-      requestId: 'abandon:run-1:1',
+    expect(await placement.abandon({ requestId: examplePlacementRequestId('abandon:run-1:1'), key })).toEqual({
+      requestId: examplePlacementRequestId('abandon:run-1:1'),
       status: 'replayed',
     });
   });
@@ -1082,12 +1098,16 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
     });
 
     const answer = await placement.admit({
-      requestId: 'admit:run-1:1',
+      requestId: examplePlacementRequestId('admit:run-1:1'),
       key,
       checkoutId: exampleCheckoutId('checkout-gone'),
     });
 
-    expect(answer).toMatchObject({ requestId: 'admit:run-1:1', status: 'refused', code: 'CHECKOUT_UNKNOWN' });
+    expect(answer).toMatchObject({
+      requestId: examplePlacementRequestId('admit:run-1:1'),
+      status: 'refused',
+      code: 'CHECKOUT_UNKNOWN',
+    });
     expect(await revisions.turns.leases()).toEqual([]);
     expect(await turnCuts(project.port, key)).toEqual([]);
     expect(opened).toEqual([]);
@@ -1097,23 +1117,29 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
     const project = await createProject();
     const { revisions, syncs } = observeSyncs(project.open().revisions);
     const placement = createTurnPlacementPort({ revisions, openTools: ({ filesystem: view }) => view });
-    const admitted = await placement.admit({ requestId: 'admit:run-1:1', key });
+    const admitted = await placement.admit({ requestId: examplePlacementRequestId('admit:run-1:1'), key });
     if (admitted.status === 'refused') {
       throw new Error(admitted.message);
     }
     await admitted.placement.tools.writeFile('main.ts', 'export const size = 3;\n');
-    await placement.complete({ requestId: 'complete:run-1:1', key, cut: true });
+    await placement.complete({ requestId: examplePlacementRequestId('complete:run-1:1'), key, cut: true });
     const settled = await firstSettlement(placement);
-    const held = await placement.reconcile({ requestId: 'reconcile:chat-1:1', chatId: exampleChatId('chat-1') });
+    const held = await placement.reconcile({
+      requestId: examplePlacementRequestId('reconcile:chat-1:1'),
+      chatId: exampleChatId('chat-1'),
+    });
 
-    const acknowledged = await placement.acknowledge({ requestId: 'acknowledge:run-1:1', key });
+    const acknowledged = await placement.acknowledge({
+      requestId: examplePlacementRequestId('acknowledge:run-1:1'),
+      key,
+    });
 
     expect(settled).toMatchObject({ kind: 'settled', key, row: { type: 'turn.finalized', attempt: 1 } });
     expect(held).toMatchObject({ status: 'applied', held: [{ key, checkoutId: admitted.placement.checkoutId }] });
-    expect(acknowledged).toEqual({ requestId: 'acknowledge:run-1:1', status: 'applied' });
+    expect(acknowledged).toEqual({ requestId: examplePlacementRequestId('acknowledge:run-1:1'), status: 'applied' });
     expect(await revisions.turns.leases()).toEqual([]);
-    expect(await placement.acknowledge({ requestId: 'acknowledge:run-1:1', key })).toEqual({
-      requestId: 'acknowledge:run-1:1',
+    expect(await placement.acknowledge({ requestId: examplePlacementRequestId('acknowledge:run-1:1'), key })).toEqual({
+      requestId: examplePlacementRequestId('acknowledge:run-1:1'),
       status: 'replayed',
     });
     /* The admission and the settlement are durable in the chat's log, so sync records the chats at each (W8.a2: the
@@ -1126,11 +1152,11 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
     const project = await createProject();
     const { revisions } = observeSyncs(project.open().revisions);
     const placement = createTurnPlacementPort({ revisions, openTools: ({ filesystem: view }) => view });
-    const admitted = await placement.admit({ requestId: 'admit:run-1:1', key });
+    const admitted = await placement.admit({ requestId: examplePlacementRequestId('admit:run-1:1'), key });
     if (admitted.status === 'refused') {
       throw new Error(admitted.message);
     }
-    await placement.complete({ requestId: 'complete:run-1:1', key, cut: false });
+    await placement.complete({ requestId: examplePlacementRequestId('complete:run-1:1'), key, cut: false });
     await firstSettlement(placement);
     const other = `.tau/runs/${exampleRunId('run-other')}.json`;
     await project.filesystem.writeFile(other, '{}\n');
@@ -1143,9 +1169,12 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
       return (read as (...parameters: unknown[]) => Promise<unknown>)(path, ...rest);
     }) as typeof project.filesystem.readFile);
 
-    const acknowledged = await placement.acknowledge({ requestId: 'acknowledge:run-1:1', key });
+    const acknowledged = await placement.acknowledge({
+      requestId: examplePlacementRequestId('acknowledge:run-1:1'),
+      key,
+    });
 
-    expect(acknowledged).toEqual({ requestId: 'acknowledge:run-1:1', status: 'applied' });
+    expect(acknowledged).toEqual({ requestId: examplePlacementRequestId('acknowledge:run-1:1'), status: 'applied' });
     expect(await revisions.turns.leases()).toEqual([]);
     await placement.fence();
   });
@@ -1153,26 +1182,30 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
   /* XD3: another device sees a run before it settles; the host's heartbeats keep it current through `publish`. */
   it('should record the chats when an attempt is admitted and each time the host publishes, never on its own', async () => {
     const project = await createProject();
-    const { revisions, syncs } = observeSyncs(withRemote(project.open({ deviceId: () => 'device-1' }).revisions));
+    const { revisions, syncs } = observeSyncs(
+      withRemote(project.open({ deviceId: () => exampleHostDeviceId('device-1') }).revisions),
+    );
     const placement = createTurnPlacementPort({ revisions, openTools: ({ filesystem: view }) => view });
 
-    const admitted = await placement.admit({ requestId: 'admit:run-1:1', key });
+    const admitted = await placement.admit({ requestId: examplePlacementRequestId('admit:run-1:1'), key });
     expect(admitted).toMatchObject({ status: 'applied' });
     expect(syncs).toEqual([recordsChanged]);
     await sleep(30);
     /* No timer of its own: liveness is the host's heartbeat, which also reaches a paused run with no tools. */
     expect(syncs).toEqual([recordsChanged]);
 
-    await placement.abandon({ requestId: 'abandon:run-1:1', key });
+    await placement.abandon({ requestId: examplePlacementRequestId('abandon:run-1:1'), key });
     const before = syncs.length;
-    expect(await placement.publish({ requestId: 'publish:1', chatId: key.chatId })).toEqual({
-      requestId: 'publish:1',
+    expect(await placement.publish({ requestId: examplePlacementRequestId('publish:1'), chatId: key.chatId })).toEqual({
+      requestId: examplePlacementRequestId('publish:1'),
       status: 'applied',
     });
     expect(syncs).toHaveLength(before + 1);
 
     await placement.fence();
-    expect(await placement.publish({ requestId: 'publish:2', chatId: key.chatId })).toMatchObject({
+    expect(
+      await placement.publish({ requestId: examplePlacementRequestId('publish:2'), chatId: key.chatId }),
+    ).toMatchObject({
       status: 'refused',
       code: 'SESSION_FENCED',
     });
@@ -1186,7 +1219,9 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
     const { revisions, syncs } = observeSyncs(await remoteSettled(project.open().revisions));
     const placement = createTurnPlacementPort({ revisions, openTools: ({ filesystem: view }) => view });
 
-    expect(await placement.publish({ requestId: 'publish:1', chatId: key.chatId })).toMatchObject({
+    expect(
+      await placement.publish({ requestId: examplePlacementRequestId('publish:1'), chatId: key.chatId }),
+    ).toMatchObject({
       status: 'refused',
       code: 'CHAT_NOT_SHARED',
     });
@@ -1200,10 +1235,14 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
   it('should refuse a publish CHAT_NOT_SHARED, and record nothing, where the project does not sync its chats', async () => {
     const project = await createProject();
     await project.filesystem.writeFile('tau.json', JSON.stringify({ syncChats: false }));
-    const { revisions, syncs } = observeSyncs(withRemote(project.open({ deviceId: () => 'device-1' }).revisions));
+    const { revisions, syncs } = observeSyncs(
+      withRemote(project.open({ deviceId: () => exampleHostDeviceId('device-1') }).revisions),
+    );
     const placement = createTurnPlacementPort({ revisions, openTools: ({ filesystem: view }) => view });
 
-    expect(await placement.publish({ requestId: 'publish:1', chatId: key.chatId })).toMatchObject({
+    expect(
+      await placement.publish({ requestId: examplePlacementRequestId('publish:1'), chatId: key.chatId }),
+    ).toMatchObject({
       status: 'refused',
       code: 'CHAT_NOT_SHARED',
     });
@@ -1213,17 +1252,21 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
   /* XD3: a foreign run's quiet is evidenced only by a pull, so a host that holds a chat for one asks for it. */
   it('should ask the root to pull the remote when the host asks, and nothing once fenced', async () => {
     const project = await createProject();
-    const { revisions, syncs } = observeSyncs(withRemote(project.open({ deviceId: () => 'device-1' }).revisions));
+    const { revisions, syncs } = observeSyncs(
+      withRemote(project.open({ deviceId: () => exampleHostDeviceId('device-1') }).revisions),
+    );
     const placement = createTurnPlacementPort({ revisions, openTools: ({ filesystem: view }) => view });
 
-    expect(await placement.pull({ requestId: 'pull:1', chatId: key.chatId })).toEqual({
-      requestId: 'pull:1',
+    expect(await placement.pull({ requestId: examplePlacementRequestId('pull:1'), chatId: key.chatId })).toEqual({
+      requestId: examplePlacementRequestId('pull:1'),
       status: 'applied',
     });
     expect(syncs).toEqual([{ type: 'sync', event: { type: 'remoteMoved', generation: 0, refs: [] } }]);
 
     await placement.fence();
-    expect(await placement.pull({ requestId: 'pull:2', chatId: key.chatId })).toMatchObject({ status: 'refused' });
+    expect(await placement.pull({ requestId: examplePlacementRequestId('pull:2'), chatId: key.chatId })).toMatchObject({
+      status: 'refused',
+    });
     expect(syncs).toHaveLength(1);
   });
 
@@ -1233,26 +1276,36 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
    * remote, one whose chats do not sync, and a device with no record identity to read chats under.
    */
   describe('where this device cannot pull the chat', () => {
-    const notShared = { requestId: 'pull:1', status: 'refused', code: 'CHAT_NOT_SHARED' } as const;
+    const notShared = {
+      requestId: examplePlacementRequestId('pull:1'),
+      status: 'refused',
+      code: 'CHAT_NOT_SHARED',
+    } as const;
 
     it('should refuse a pull CHAT_NOT_SHARED, and pull nothing, where the project syncs with no remote', async () => {
       const project = await createProject();
       const { revisions, syncs } = observeSyncs(
-        await remoteSettled(project.open({ deviceId: () => 'device-1' }).revisions),
+        await remoteSettled(project.open({ deviceId: () => exampleHostDeviceId('device-1') }).revisions),
       );
       const placement = createTurnPlacementPort({ revisions, openTools: ({ filesystem: view }) => view });
 
-      expect(await placement.pull({ requestId: 'pull:1', chatId: key.chatId })).toMatchObject(notShared);
+      expect(
+        await placement.pull({ requestId: examplePlacementRequestId('pull:1'), chatId: key.chatId }),
+      ).toMatchObject(notShared);
       expect(syncs).toEqual([]);
     });
 
     it('should refuse a pull CHAT_NOT_SHARED, and pull nothing, where the project does not sync its chats', async () => {
       const project = await createProject();
       await project.filesystem.writeFile('tau.json', JSON.stringify({ syncChats: false }));
-      const { revisions, syncs } = observeSyncs(withRemote(project.open({ deviceId: () => 'device-1' }).revisions));
+      const { revisions, syncs } = observeSyncs(
+        withRemote(project.open({ deviceId: () => exampleHostDeviceId('device-1') }).revisions),
+      );
       const placement = createTurnPlacementPort({ revisions, openTools: ({ filesystem: view }) => view });
 
-      expect(await placement.pull({ requestId: 'pull:1', chatId: key.chatId })).toMatchObject(notShared);
+      expect(
+        await placement.pull({ requestId: examplePlacementRequestId('pull:1'), chatId: key.chatId }),
+      ).toMatchObject(notShared);
       expect(syncs).toEqual([]);
     });
 
@@ -1261,7 +1314,9 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
       const { revisions, syncs } = observeSyncs(withRemote(project.open().revisions));
       const placement = createTurnPlacementPort({ revisions, openTools: ({ filesystem: view }) => view });
 
-      expect(await placement.pull({ requestId: 'pull:1', chatId: key.chatId })).toMatchObject(notShared);
+      expect(
+        await placement.pull({ requestId: examplePlacementRequestId('pull:1'), chatId: key.chatId }),
+      ).toMatchObject(notShared);
       expect(syncs).toEqual([]);
     });
 
@@ -1276,13 +1331,17 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
         ...project.port,
         setRemote: vi.fn(project.port.setRemote).mockRejectedValue(new Error('The config is read-only.')),
       };
-      const opened = await remoteSettled(project.open({ deviceId: () => 'device-1', revisionPort }).revisions);
+      const opened = await remoteSettled(
+        project.open({ deviceId: () => exampleHostDeviceId('device-1'), revisionPort }).revisions,
+      );
       opened.actor.send({ type: 'remote', event: { type: 'connect', kind: 'git', url: 'https://example.com/p.git' } });
       const { revisions, syncs } = observeSyncs(await remoteSettled(opened, 'failed'));
       expect(revisions.actor.getSnapshot().children.remote?.getSnapshot().context.remote).toBeUndefined();
       const placement = createTurnPlacementPort({ revisions, openTools: ({ filesystem: view }) => view });
 
-      expect(await placement.pull({ requestId: 'pull:1', chatId: key.chatId })).toMatchObject(notShared);
+      expect(
+        await placement.pull({ requestId: examplePlacementRequestId('pull:1'), chatId: key.chatId }),
+      ).toMatchObject(notShared);
       expect(syncs).toEqual([]);
     });
   });
@@ -1293,7 +1352,7 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
    * asked and the host keeps waiting on it.
    */
   describe('where this device cannot tell yet whether it pulls the chat', () => {
-    const pulled = { requestId: 'pull:1', status: 'applied' } as const;
+    const pulled = { requestId: examplePlacementRequestId('pull:1'), status: 'applied' } as const;
 
     it('should pull, never refuse CHAT_NOT_SHARED, where reading the remotes failed', async () => {
       const project = await createProject();
@@ -1306,11 +1365,16 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
           .mockRejectedValueOnce(new Error('The config is locked.')),
       };
       const { revisions, syncs } = observeSyncs(
-        await remoteSettled(project.open({ deviceId: () => 'device-1', revisionPort }).revisions, 'retrying'),
+        await remoteSettled(
+          project.open({ deviceId: () => exampleHostDeviceId('device-1'), revisionPort }).revisions,
+          'retrying',
+        ),
       );
       const placement = createTurnPlacementPort({ revisions, openTools: ({ filesystem: view }) => view });
 
-      expect(await placement.pull({ requestId: 'pull:1', chatId: key.chatId })).toEqual(pulled);
+      expect(await placement.pull({ requestId: examplePlacementRequestId('pull:1'), chatId: key.chatId })).toEqual(
+        pulled,
+      );
       expect(syncs).toEqual([{ type: 'sync', event: { type: 'remoteMoved', generation: 0, refs: [] } }]);
     });
 
@@ -1326,13 +1390,15 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
           .mockRejectedValueOnce(new Error('The config is locked.')),
       };
       const opened = await remoteSettled(
-        project.open({ deviceId: () => 'device-1', revisionPort }).revisions,
+        project.open({ deviceId: () => exampleHostDeviceId('device-1'), revisionPort }).revisions,
         'retrying',
       );
       const { revisions, syncs } = observeSyncs(await remoteSettled(opened, 'none'));
       const placement = createTurnPlacementPort({ revisions, openTools: ({ filesystem: view }) => view });
 
-      expect(await placement.pull({ requestId: 'pull:1', chatId: key.chatId })).toMatchObject({
+      expect(
+        await placement.pull({ requestId: examplePlacementRequestId('pull:1'), chatId: key.chatId }),
+      ).toMatchObject({
         status: 'refused',
         code: 'CHAT_NOT_SHARED',
       });
@@ -1342,10 +1408,14 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
     it('should pull, never refuse CHAT_NOT_SHARED, where the record devices could not be read', async () => {
       const project = await createProject();
       await project.filesystem.writeFile('.git/ops-devices.json', '{ not json');
-      const { revisions, syncs } = observeSyncs(withRemote(project.open({ deviceId: () => 'device-1' }).revisions));
+      const { revisions, syncs } = observeSyncs(
+        withRemote(project.open({ deviceId: () => exampleHostDeviceId('device-1') }).revisions),
+      );
       const placement = createTurnPlacementPort({ revisions, openTools: ({ filesystem: view }) => view });
 
-      expect(await placement.pull({ requestId: 'pull:1', chatId: key.chatId })).toEqual(pulled);
+      expect(await placement.pull({ requestId: examplePlacementRequestId('pull:1'), chatId: key.chatId })).toEqual(
+        pulled,
+      );
       expect(syncs).toEqual([{ type: 'sync', event: { type: 'remoteMoved', generation: 0, refs: [] } }]);
     });
 
@@ -1354,7 +1424,9 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
       const { revisions, syncs } = observeSyncs(withRemote(project.open({ deviceId: () => undefined }).revisions));
       const placement = createTurnPlacementPort({ revisions, openTools: ({ filesystem: view }) => view });
 
-      expect(await placement.pull({ requestId: 'pull:1', chatId: key.chatId })).toEqual(pulled);
+      expect(await placement.pull({ requestId: examplePlacementRequestId('pull:1'), chatId: key.chatId })).toEqual(
+        pulled,
+      );
       expect(syncs).toEqual([{ type: 'sync', event: { type: 'remoteMoved', generation: 0, refs: [] } }]);
     });
   });
@@ -1369,7 +1441,7 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
     });
 
     const answer = await placement.admit({
-      requestId: 'admit:run-1:1',
+      requestId: examplePlacementRequestId('admit:run-1:1'),
       key,
       checkoutId: exampleCheckoutId('checkout-gone'),
     });
@@ -1382,7 +1454,7 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
   it("should not settle or retire another root's attempt while that root lives", async () => {
     const project = await createProject();
     const a = project.open();
-    const admitted = await a.placement.admit({ requestId: 'admit:run-1:1', key });
+    const admitted = await a.placement.admit({ requestId: examplePlacementRequestId('admit:run-1:1'), key });
     if (admitted.status === 'refused') {
       throw new Error(admitted.message);
     }
@@ -1390,9 +1462,16 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
     const b = project.open();
     await waitFor(b.revisions.actor, (snapshot) => snapshot.context.registrySettled);
 
-    const completed = await b.placement.complete({ requestId: 'complete:run-1:1', key, cut: true });
-    const acknowledged = await b.placement.acknowledge({ requestId: 'acknowledge:run-1:1', key });
-    const readmitted = await b.placement.admit({ requestId: 'admit:run-1:1', key });
+    const completed = await b.placement.complete({
+      requestId: examplePlacementRequestId('complete:run-1:1'),
+      key,
+      cut: true,
+    });
+    const acknowledged = await b.placement.acknowledge({
+      requestId: examplePlacementRequestId('acknowledge:run-1:1'),
+      key,
+    });
+    const readmitted = await b.placement.admit({ requestId: examplePlacementRequestId('admit:run-1:1'), key });
 
     expect(completed).toMatchObject({ status: 'refused', code: 'LEASE_HELD_ELSEWHERE' });
     expect(acknowledged).toMatchObject({ status: 'refused', code: 'LEASE_HELD_ELSEWHERE' });
@@ -1402,13 +1481,17 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
     expect(await turnCuts(project.port, key)).toEqual(['base']);
     /* A's attempt is untouched: its tools write, and A settles and retires it. */
     await admitted.placement.tools.writeFile('late.ts', 'export const late = true;\n');
-    expect(await a.placement.complete({ requestId: 'complete:run-1:1', key, cut: true })).toMatchObject({
+    expect(
+      await a.placement.complete({ requestId: examplePlacementRequestId('complete:run-1:1'), key, cut: true }),
+    ).toMatchObject({
       status: 'applied',
     });
     const settled = await firstSettlement(a.placement);
     expect(settled.row).toMatchObject({ type: 'turn.finalized' });
     expect(settled.row).toHaveProperty('changedPaths', expect.arrayContaining(['late.ts']));
-    expect(await a.placement.acknowledge({ requestId: 'acknowledge:run-1:1', key })).toMatchObject({
+    expect(
+      await a.placement.acknowledge({ requestId: examplePlacementRequestId('acknowledge:run-1:1'), key }),
+    ).toMatchObject({
       status: 'applied',
     });
     expect(await a.revisions.turns.leases()).toEqual([]);
@@ -1418,14 +1501,16 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
   it('should report leaseHeld once the holder root stops, and then adopt and settle its attempt', async () => {
     const project = await createProject();
     const a = project.open();
-    const admitted = await a.placement.admit({ requestId: 'admit:run-1:1', key });
+    const admitted = await a.placement.admit({ requestId: examplePlacementRequestId('admit:run-1:1'), key });
     if (admitted.status === 'refused') {
       throw new Error(admitted.message);
     }
     await admitted.placement.tools.writeFile('main.ts', 'export const size = 2;\n');
     const b = project.open();
     const held = firstLeaseHeld(b.placement);
-    expect(await b.placement.complete({ requestId: 'complete:run-1:1', key, cut: true })).toMatchObject({
+    expect(
+      await b.placement.complete({ requestId: examplePlacementRequestId('complete:run-1:1'), key, cut: true }),
+    ).toMatchObject({
       code: 'LEASE_HELD_ELSEWHERE',
     });
 
@@ -1433,13 +1518,17 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
     await a.revisions.settled();
 
     expect(await held).toMatchObject({ kind: 'leaseHeld', key, checkoutId: admitted.placement.checkoutId });
-    expect(await b.placement.complete({ requestId: 'complete:run-1:1', key, cut: true })).toEqual({
-      requestId: 'complete:run-1:1',
+    expect(
+      await b.placement.complete({ requestId: examplePlacementRequestId('complete:run-1:1'), key, cut: true }),
+    ).toEqual({
+      requestId: examplePlacementRequestId('complete:run-1:1'),
       status: 'applied',
     });
     const { row: adopted } = await firstSettlement(b.placement);
     expect(adopted).toMatchObject({ type: 'turn.finalized', attempt: 1 });
-    expect(await b.placement.acknowledge({ requestId: 'acknowledge:run-1:1', key })).toMatchObject({
+    expect(
+      await b.placement.acknowledge({ requestId: examplePlacementRequestId('acknowledge:run-1:1'), key }),
+    ).toMatchObject({
       status: 'applied',
     });
     expect(await b.revisions.turns.leases()).toEqual([]);
@@ -1449,16 +1538,16 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
   it('should delete the record before an acknowledge with no actor answers', async () => {
     const project = await createProject();
     const a = project.open();
-    await a.placement.admit({ requestId: 'admit:run-1:1', key });
-    await a.placement.complete({ requestId: 'complete:run-1:1', key, cut: true });
+    await a.placement.admit({ requestId: examplePlacementRequestId('admit:run-1:1'), key });
+    await a.placement.complete({ requestId: examplePlacementRequestId('complete:run-1:1'), key, cut: true });
     await firstSettlement(a.placement);
     a.revisions.actor.stop();
     await a.revisions.settled();
     const b = project.open();
 
-    const answer = await b.placement.acknowledge({ requestId: 'acknowledge:run-1:1', key });
+    const answer = await b.placement.acknowledge({ requestId: examplePlacementRequestId('acknowledge:run-1:1'), key });
 
-    expect(answer).toEqual({ requestId: 'acknowledge:run-1:1', status: 'applied' });
+    expect(answer).toEqual({ requestId: examplePlacementRequestId('acknowledge:run-1:1'), status: 'applied' });
     expect(await b.revisions.turns.leases()).toEqual([]);
   });
 
@@ -1487,10 +1576,17 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
       attempt: 0,
     };
 
-    expect(await a.placement.reconcile({ requestId: 'reconcile:1', chatId: exampleChatId('chat-1') })).toMatchObject({
+    expect(
+      await a.placement.reconcile({
+        requestId: examplePlacementRequestId('reconcile:1'),
+        chatId: exampleChatId('chat-1'),
+      }),
+    ).toMatchObject({
       held: [{ key: legacy, checkoutId }],
     });
-    expect(await a.placement.acknowledge({ requestId: 'acknowledge:run-legacy:0', key: legacy })).toMatchObject({
+    expect(
+      await a.placement.acknowledge({ requestId: examplePlacementRequestId('acknowledge:legacy:0'), key: legacy }),
+    ).toMatchObject({
       status: 'applied',
     });
     await project.filesystem.writeFile('main.ts', 'export const edited = true;\n');
@@ -1502,8 +1598,14 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
         resolve(`nothingToSave ${JSON.stringify(event.heldBy)}`);
       });
     });
-    a.revisions.actor.send({ type: 'cut', requestId: 'save:1', trigger: 'save', checkoutId, leaseIds: [] });
-    expect(await minted).toBe('save:1');
+    a.revisions.actor.send({
+      type: 'cut',
+      requestId: examplePlacementRequestId('save:1'),
+      trigger: 'save',
+      checkoutId,
+      leaseIds: [],
+    });
+    expect(await minted).toBe(examplePlacementRequestId('save:1'));
   });
 
   /* Before R6 a run was admitted under the `req_` prefix: a lease such a crashed run left is reconciled, settled and
@@ -1528,10 +1630,17 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
     );
     const legacy = { chatId: exampleChatId('chat-1'), turnId: exampleTurnId('turn-legacy'), runId, attempt: 1 };
 
-    expect(await a.placement.reconcile({ requestId: 'reconcile:1', chatId: exampleChatId('chat-1') })).toMatchObject({
+    expect(
+      await a.placement.reconcile({
+        requestId: examplePlacementRequestId('reconcile:1'),
+        chatId: exampleChatId('chat-1'),
+      }),
+    ).toMatchObject({
       held: [{ key: legacy, checkoutId }],
     });
-    expect(await a.placement.acknowledge({ requestId: 'acknowledge:legacy:1', key: legacy })).toMatchObject({
+    expect(
+      await a.placement.acknowledge({ requestId: examplePlacementRequestId('acknowledge:legacy:1'), key: legacy }),
+    ).toMatchObject({
       status: 'applied',
     });
     expect(await a.revisions.turns.leases()).toEqual([]);
@@ -1562,13 +1671,13 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
       attempt: 0,
     };
 
-    expect(await a.placement.reconcile({ requestId: 'reconcile:1' })).toMatchObject({
+    expect(await a.placement.reconcile({ requestId: examplePlacementRequestId('reconcile:1') })).toMatchObject({
       status: 'applied',
       held: [{ key: legacy, checkoutId }],
     });
     expect(
       await a.placement.reconcile({
-        requestId: 'reconcile:2',
+        requestId: examplePlacementRequestId('reconcile:2'),
         chatId: exampleChatId('chat-1'),
       }),
     ).toMatchObject({
@@ -1586,13 +1695,15 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
     });
     a.revisions.actor.send({
       type: 'cut',
-      requestId: 'save:1',
+      requestId: examplePlacementRequestId('save:1'),
       trigger: 'save',
       checkoutId,
       leaseIds: [],
     });
     expect(await answered).toBe(`nothingToSave ${JSON.stringify(legacy)}`);
-    expect(await a.placement.admit({ requestId: 'admit:run-1:1', key })).toMatchObject({ status: 'applied' });
+    expect(await a.placement.admit({ requestId: examplePlacementRequestId('admit:run-1:1'), key })).toMatchObject({
+      status: 'applied',
+    });
   });
 
   /* TS-Q5: a record written before W5 whose run has no row settles as the run's current attempt. */
@@ -1619,12 +1730,16 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
     await a.revisions.settled();
     const b = project.open();
 
-    expect(await b.placement.complete({ requestId: 'complete:run-1:1', key, cut: true })).toMatchObject({
+    expect(
+      await b.placement.complete({ requestId: examplePlacementRequestId('complete:run-1:1'), key, cut: true }),
+    ).toMatchObject({
       status: 'applied',
     });
     const { row: adopted } = await firstSettlement(b.placement);
     expect(adopted).toMatchObject({ type: 'turn.finalized', attempt: 1 });
-    expect(await b.placement.acknowledge({ requestId: 'acknowledge:run-1:1', key })).toMatchObject({
+    expect(
+      await b.placement.acknowledge({ requestId: examplePlacementRequestId('acknowledge:run-1:1'), key }),
+    ).toMatchObject({
       status: 'applied',
     });
     expect(await b.revisions.turns.leases()).toEqual([]);
@@ -1650,7 +1765,7 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
       openTools: ({ filesystem: view }) => view,
     });
 
-    const answer = await placement.admit({ requestId: 'admit:run-1:1', key });
+    const answer = await placement.admit({ requestId: examplePlacementRequestId('admit:run-1:1'), key });
 
     expect(await revisions.turns.leases()).toEqual([]);
     const head = await project.port.readHead();
@@ -1695,7 +1810,7 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
       });
     };
 
-    const admitting = placement.admit({ requestId: 'admit:run-1:1', key });
+    const admitting = placement.admit({ requestId: examplePlacementRequestId('admit:run-1:1'), key });
     await vi.waitFor(() => {
       expect(gates).toHaveLength(1);
     });
@@ -1706,7 +1821,11 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
 
     let answered = false;
     const complete = async () => {
-      const answer = await placement.complete({ requestId: 'complete:run-1:1', key, cut: true });
+      const answer = await placement.complete({
+        requestId: examplePlacementRequestId('complete:run-1:1'),
+        key,
+        cut: true,
+      });
       answered = true;
       return answer;
     };
@@ -1750,7 +1869,7 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
       await revisions.settled();
     });
     const placement = createTurnPlacementPort({ revisions, openTools: ({ filesystem: view }) => view });
-    const admitted = await placement.admit({ requestId: 'admit:run-1:1', key });
+    const admitted = await placement.admit({ requestId: examplePlacementRequestId('admit:run-1:1'), key });
     if (admitted.status === 'refused') {
       throw new Error(admitted.message);
     }
@@ -1761,7 +1880,11 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
       order.push('write settled');
     };
     const complete = async () => {
-      const answer = await placement.complete({ requestId: 'complete:run-1:1', key, cut: true });
+      const answer = await placement.complete({
+        requestId: examplePlacementRequestId('complete:run-1:1'),
+        key,
+        cut: true,
+      });
       order.push('complete answered');
       return answer;
     };
@@ -1826,7 +1949,7 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
         .filter((name) => name.startsWith(`tau:revisions-root:${exampleProjectId('project-1')}:`));
     };
 
-    const admitting = placement.admit({ requestId: 'admit:run-1:1', key });
+    const admitting = placement.admit({ requestId: examplePlacementRequestId('admit:run-1:1'), key });
     await writing.promise;
     revisions.actor.stop();
     await admitting;
@@ -1871,14 +1994,18 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
         await revisions.settled();
       });
       const placement = createTurnPlacementPort({ revisions, openTools: ({ filesystem: view }) => view });
-      const admitted = await placement.admit({ requestId: 'admit:run-1:1', key });
+      const admitted = await placement.admit({ requestId: examplePlacementRequestId('admit:run-1:1'), key });
       if (admitted.status === 'refused') {
         throw new Error(admitted.message);
       }
       await admitted.placement.tools.writeFile('cut.ts', 'export const cut = true;\n');
 
       gating = true;
-      const completing = placement.complete({ requestId: 'complete:run-1:1', key, cut: true });
+      const completing = placement.complete({
+        requestId: examplePlacementRequestId('complete:run-1:1'),
+        key,
+        cut: true,
+      });
       await waitFor(revisions.actor, (snapshot) => {
         const turn = snapshot.context.turnRefs[`${exampleRunId('run-1')}/1`];
         return turn?.getSnapshot().matches('capturing') === true;
@@ -1897,7 +2024,7 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
   it('should refuse a fenced session and revoke its tools while the root keeps the attempt', async () => {
     const project = await createProject();
     const { revisions, placement } = project.open();
-    const admitted = await placement.admit({ requestId: 'admit:run-1:1', key });
+    const admitted = await placement.admit({ requestId: examplePlacementRequestId('admit:run-1:1'), key });
     if (admitted.status === 'refused') {
       throw new Error(admitted.message);
     }
@@ -1905,15 +2032,17 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
     await placement.fence();
     const next = createTurnPlacementPort({ revisions, openTools: ({ filesystem: view }) => view });
 
-    expect(await placement.complete({ requestId: 'complete:run-1:1', key, cut: true })).toMatchObject({
+    expect(
+      await placement.complete({ requestId: examplePlacementRequestId('complete:run-1:1'), key, cut: true }),
+    ).toMatchObject({
       status: 'refused',
       code: 'SESSION_FENCED',
     });
     await expect(admitted.placement.tools.writeFile('late.ts', '')).rejects.toMatchObject({
       code: 'TOOL_PORT_REVOKED',
     });
-    expect(await next.complete({ requestId: 'complete:run-1:1', key, cut: true })).toEqual({
-      requestId: 'complete:run-1:1',
+    expect(await next.complete({ requestId: examplePlacementRequestId('complete:run-1:1'), key, cut: true })).toEqual({
+      requestId: examplePlacementRequestId('complete:run-1:1'),
       status: 'applied',
     });
   });

@@ -32,14 +32,25 @@ const integrityRequest = (url: string): RequestInit | undefined => {
 };
 
 /**
- * Fetch an asset with its registered integrity, if any.
+ * Fetch an asset with its registered integrity, if any. A fetch that carries an integrity and rejects is tried once
+ * more with `cache: 'reload'` and the same integrity: a stored copy that fails the check (a service worker's, or the
+ * HTTP cache's) is refused as a network error, and the retry asks past every cache, so Tau's service worker steps aside
+ * online and the network's copy loads on the same page load (offline PWA blueprint OW11, PK6). A URL with no
+ * registered integrity is fetched once, as before.
  *
  * @param url - Absolute or document-relative location of the asset to fetch.
  * @returns The response promise.
  */
 const fetchAsset = async (url: string): Promise<Response> => {
   const request = integrityRequest(url);
-  return request === undefined ? fetch(url) : fetch(url, request);
+  if (request === undefined) {
+    return fetch(url);
+  }
+  try {
+    return await fetch(url, request);
+  } catch {
+    return fetch(url, { ...request, cache: 'reload' });
+  }
 };
 
 const canonicalizeUrl = (url: string): string => {
@@ -56,7 +67,8 @@ const canonicalizeUrl = (url: string): string => {
  * Tries `WebAssembly.compileStreaming` first (enables V8 code caching), falls back
  * to `fetch()` + `WebAssembly.compile(bytes)` for compatibility. Both fetches carry
  * the URL's registered integrity (the `Map` at `globalThis[Symbol.for('taucad.assetIntegrity')]`), so a tampered
- * module is refused by either path.
+ * module is refused by either path. A refused fetch of a URL with a registered integrity is tried once more with
+ * `cache: 'reload'`, so a damaged stored copy is passed over for the network's.
  *
  * This is useful for libraries that accept a compiled `WebAssembly.Module` instance,
  * such as Emscripten's `instantiateWasm` or wasm-bindgen's `default()`.
@@ -116,7 +128,8 @@ const compileWasm = async (url: string, tracer?: RuntimeSpanTracer): Promise<Web
 /**
  * Load WASM binary using feature detection (try/catch) rather than environment checks.
  * Tries fetch first (works in browsers), falls back to fs.readFile for file:// URLs (Node.js).
- * The fetch carries the URL's registered integrity, as {@link compileWasmStreaming} describes.
+ * The fetch carries the URL's registered integrity, and is retried once past every cache when refused, as
+ * {@link compileWasmStreaming} describes.
  *
  * This is useful for libraries that require a raw `wasmBinary` ArrayBuffer,
  * such as Emscripten modules that accept `wasmBinary` in their module options.

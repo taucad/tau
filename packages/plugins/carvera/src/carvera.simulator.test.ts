@@ -2,11 +2,18 @@ import { projectIdSchema } from '@taucad/project-core/project-id';
 import { getEventListeners } from 'node:events';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { componentValue, parseMachineProvider } from '@taucad/runtime/machine';
+import {
+  componentValue,
+  parseMachineProvider,
+  machineOperationIdSchema,
+  machinePhysicalIdSchema,
+  machineCandidateIdSchema,
+} from '@taucad/runtime/machine';
 import type {
   MachineArtifactReference,
   MachineCommandReceipt,
   MachineConnectionRuntime,
+  MachineOperationId,
   MachineReport,
   MachineSession,
 } from '@taucad/runtime/machine';
@@ -74,7 +81,7 @@ const connect = async (simulator = createCarveraSimulator({ speed: 25, tickInter
   const session = await definition.connect(
     {
       candidate: {
-        id: 'carvera-simulator',
+        id: machineCandidateIdSchema.parse('carvera-simulator'),
         name: 'Simulated Carvera',
         endpoint: { transport: 'network', address: 'simulator.invalid', interface: 'simulator' },
         claimedIdentity: { model: 'Carvera' },
@@ -116,7 +123,7 @@ const connect = async (simulator = createCarveraSimulator({ speed: 25, tickInter
   // oxlint-disable-next-line eslint/max-params -- a test step reads best positionally.
   const act = async (componentId: string, action: string, parameters: unknown = {}, by: 'user' | 'agent' = 'user') => {
     operations += 1;
-    const operationId = `op-${String(operations)}`;
+    const operationId = machineOperationIdSchema.parse(`op-${String(operations)}`);
     const report = await session.getSnapshot({ signal: new AbortController().signal });
     const input = {
       operationId,
@@ -146,16 +153,16 @@ const connect = async (simulator = createCarveraSimulator({ speed: 25, tickInter
     return { operationId, receipt, settled };
   };
 
-  const job = (operationId: string, configuration: CarveraSubmission) => ({
+  const job = (operationId: MachineOperationId, configuration: CarveraSubmission) => ({
     operationId,
-    expectedMachineId: 'carvera-simulator',
+    expectedMachineId: machinePhysicalIdSchema.parse('carvera-simulator'),
     artifact,
     configuration,
     signal: new AbortController().signal,
   });
 
   /** Prepare a job; this machine always names the file it will store. */
-  const prepareStored = async (operationId: string, configuration: CarveraSubmission) => {
+  const prepareStored = async (operationId: MachineOperationId, configuration: CarveraSubmission) => {
     const prepared = await jobs.prepare(job(operationId, configuration));
     if (prepared.status === 'refused' || prepared.remoteName === undefined) {
       throw new Error(`Not prepared: ${JSON.stringify(prepared)}`);
@@ -165,14 +172,14 @@ const connect = async (simulator = createCarveraSimulator({ speed: 25, tickInter
 
   /** Prepare, upload and start one job. */
   const runJob = async (configuration: CarveraSubmission) => {
-    const prepared = await prepareStored('prepare-1', configuration);
+    const prepared = await prepareStored(machineOperationIdSchema.parse('prepare-1'), configuration);
     const transfer = await jobs.transfer({
-      ...job('transfer-1', configuration),
+      ...job(machineOperationIdSchema.parse('transfer-1'), configuration),
       remoteName: prepared.remoteName,
       providerData: prepared.providerData,
     });
     const start = await jobs.start({
-      ...job('start-1', configuration),
+      ...job(machineOperationIdSchema.parse('start-1'), configuration),
       remoteName: prepared.remoteName,
       providerData: prepared.providerData,
     });
@@ -244,7 +251,7 @@ describe('carvera simulator through the real session', () => {
       expect(await back.settled()).toEqual({ status: 'confirmed' });
 
       // The job: prepare, upload with MD5, then play behind the before-program automation.
-      const prepared = await machine.prepareStored('prepare-1', options);
+      const prepared = await machine.prepareStored(machineOperationIdSchema.parse('prepare-1'), options);
       expect(prepared.status).toBe('ready');
       expect(prepared.program.facts).toMatchObject({
         process: 'milling',
@@ -263,14 +270,14 @@ describe('carvera simulator through the real session', () => {
         ['probe', 'passed'],
       ]);
       const transfer = await machine.jobs.transfer({
-        ...machine.job('transfer-1', options),
+        ...machine.job(machineOperationIdSchema.parse('transfer-1'), options),
         remoteName: prepared.remoteName,
         providerData: prepared.providerData,
       });
       expect(transfer.status === 'accepted' && transfer.transferId?.startsWith(`${prepared.remoteName}@`)).toBe(true);
       expect(machine.simulator.files()).toEqual([prepared.remoteName]);
       const start = await machine.jobs.start({
-        ...machine.job('start-1', options),
+        ...machine.job(machineOperationIdSchema.parse('start-1'), options),
         remoteName: prepared.remoteName,
         providerData: prepared.providerData,
       });
@@ -329,7 +336,7 @@ describe('carvera simulator through the real session', () => {
     await machine.waitFor((report) => report.run?.state === 'running', 'the run');
 
     const stop: MachineCommandReceipt = await machine.session.stop({
-      operationId: 'stop-1',
+      operationId: machineOperationIdSchema.parse('stop-1'),
       signal: new AbortController().signal,
     });
     expect(stop.status).toBe('accepted');
@@ -370,7 +377,7 @@ describe('carvera simulator through the real session', () => {
       );
       const home = await machine.act('motion', 'motion.home');
       expect(home.receipt).toMatchObject({ status: 'rejected', code: 'MACHINE_ACTION_INTERLOCK' });
-      const prepared = await machine.jobs.prepare(machine.job('prepare-1', options));
+      const prepared = await machine.jobs.prepare(machine.job(machineOperationIdSchema.parse('prepare-1'), options));
       expect(prepared.status).toBe('blocked');
       machine.simulator.setCover(true);
       await machine.waitFor(
@@ -396,7 +403,11 @@ describe('carvera simulator through the real session', () => {
     const ended = await machine.waitFor((report) => report.run?.endedAt !== undefined, 'the end of the run', 30_000);
     expect(ended.run).toMatchObject({ runId: 'tau-start-1', state: 'completed' });
     expect(
-      await machine.session.reconcile({ operationId: 'start-1', kind: 'start', signal: new AbortController().signal }),
+      await machine.session.reconcile({
+        operationId: machineOperationIdSchema.parse('start-1'),
+        kind: 'start',
+        signal: new AbortController().signal,
+      }),
     ).toMatchObject({
       status: 'accepted',
       runId: 'tau-start-1',
@@ -410,7 +421,7 @@ describe('carvera simulator through the real session', () => {
       throw new Error('The simulator holds a jog.');
     }
     const hold = await machine.session.holds.begin({
-      operationId: 'hold-1',
+      operationId: machineOperationIdSchema.parse('hold-1'),
       componentId: 'motion',
       hold: 'motion.jog',
       parameters: { axis: 'x', direction: -1, feed: 3000 },
@@ -453,14 +464,17 @@ describe('carvera simulator through the real session', () => {
     async () => {
       const machine = await connect();
       await machine.waitFor(ready, 'the boot homing');
-      const prepared = await machine.prepareStored('prepare-1', plain);
+      const prepared = await machine.prepareStored(machineOperationIdSchema.parse('prepare-1'), plain);
       const stored = { remoteName: prepared.remoteName, providerData: prepared.providerData };
 
       // The file is not on the machine yet: it answers only in text.
-      const start = await machine.jobs.start({ ...machine.job('start-1', plain), ...stored });
+      const start = await machine.jobs.start({
+        ...machine.job(machineOperationIdSchema.parse('start-1'), plain),
+        ...stored,
+      });
       expect(start).toMatchObject({ status: 'rejected', code: 'MACHINE_JOB_START_REFUSED' });
 
-      await machine.jobs.transfer({ ...machine.job('transfer-1', plain), ...stored });
+      await machine.jobs.transfer({ ...machine.job(machineOperationIdSchema.parse('transfer-1'), plain), ...stored });
       machine.simulator.play(prepared.remoteName);
       const external = await machine.waitFor((report) => report.run?.state === 'running', 'the run from the screen');
       expect(external.run?.origin).toBe('external');
@@ -474,29 +488,38 @@ describe('carvera simulator through the real session', () => {
     async () => {
       const machine = await connect();
       await machine.waitFor(ready, 'the boot homing');
-      const prepared = await machine.prepareStored('prepare-1', plain);
-      const transfer = async (operationId: string, remoteName = prepared.remoteName) =>
+      const prepared = await machine.prepareStored(machineOperationIdSchema.parse('prepare-1'), plain);
+      const transfer = async (operationId: MachineOperationId, remoteName = prepared.remoteName) =>
         machine.jobs.transfer({
           ...machine.job(operationId, plain),
           remoteName,
           providerData: prepared.providerData,
         });
 
-      expect(await transfer('transfer-1', '/sd/gcodes/other.nc')).toMatchObject({
+      expect(await transfer(machineOperationIdSchema.parse('transfer-1'), '/sd/gcodes/other.nc')).toMatchObject({
         status: 'rejected',
         code: 'MACHINE_TRANSFER_NAME_MISMATCH',
       });
       expect(machine.simulator.files()).toEqual([]);
 
       machine.simulator.damageNextUpload();
-      expect(await transfer('transfer-2')).toMatchObject({ status: 'rejected', code: 'MACHINE_TRANSFER_CORRUPT' });
-      expect(await transfer('transfer-3')).toMatchObject({ status: 'accepted' });
+      expect(await transfer(machineOperationIdSchema.parse('transfer-2'))).toMatchObject({
+        status: 'rejected',
+        code: 'MACHINE_TRANSFER_CORRUPT',
+      });
+      expect(await transfer(machineOperationIdSchema.parse('transfer-3'))).toMatchObject({ status: 'accepted' });
 
       // Started at the screen after Tau's last report: the machine refuses the upload itself.
       machine.simulator.play(prepared.remoteName);
-      expect(await transfer('transfer-4')).toMatchObject({ status: 'rejected', code: 'MACHINE_TRANSFER_REFUSED' });
+      expect(await transfer(machineOperationIdSchema.parse('transfer-4'))).toMatchObject({
+        status: 'rejected',
+        code: 'MACHINE_TRANSFER_REFUSED',
+      });
       await machine.waitFor((report) => report.run !== undefined, 'the run');
-      expect(await transfer('transfer-5')).toMatchObject({ status: 'rejected', code: 'MACHINE_ACTION_BUSY' });
+      expect(await transfer(machineOperationIdSchema.parse('transfer-5'))).toMatchObject({
+        status: 'rejected',
+        code: 'MACHINE_ACTION_BUSY',
+      });
     },
   );
 
@@ -506,7 +529,10 @@ describe('carvera simulator through the real session', () => {
     const change = await machine.act('tools', 'tool.change', { tool: 3 });
     expect(change.receipt.status).toBe('accepted');
     await machine.waitFor((report) => report.state.status === 'active', 'the change to start');
-    const stop = await machine.session.stop({ operationId: 'stop-1', signal: new AbortController().signal });
+    const stop = await machine.session.stop({
+      operationId: machineOperationIdSchema.parse('stop-1'),
+      signal: new AbortController().signal,
+    });
     expect(stop.status).toBe('accepted');
     const halted = await machine.waitFor((report) => report.state.status === 'alarm', 'the halt');
     expect(halted.activities.find((activity) => activity.kind === 'tool-change')).toMatchObject({
@@ -521,7 +547,7 @@ describe('carvera simulator through the real session', () => {
   it('should halt on the emergency stop and refuse a start while it is pressed', { timeout: 60_000 }, async () => {
     const machine = await connect();
     await machine.waitFor(ready, 'the boot homing');
-    const prepared = await machine.prepareStored('prepare-1', plain);
+    const prepared = await machine.prepareStored(machineOperationIdSchema.parse('prepare-1'), plain);
     machine.simulator.setEstop(true);
     const halted = await machine.waitFor(
       (report) =>
@@ -538,11 +564,25 @@ describe('carvera simulator through the real session', () => {
       'the unlock with the button still pressed',
     );
     const start = await machine.jobs.start({
-      ...machine.job('start-1', plain),
+      ...machine.job(machineOperationIdSchema.parse('start-1'), plain),
       remoteName: prepared.remoteName,
       providerData: prepared.providerData,
     });
     expect(start).toMatchObject({ status: 'rejected', code: 'MACHINE_ACTION_INTERLOCK' });
+  });
+
+  it('should refuse a start whose id is too long to name a run, before anything is sent', async () => {
+    const machine = await connect();
+    await machine.waitFor(ready, 'the boot homing');
+    const prepared = await machine.prepareStored(machineOperationIdSchema.parse('prepare-1'), plain);
+    const start = await machine.jobs.start({
+      ...machine.job(machineOperationIdSchema.parse('x'.repeat(256)), plain),
+      remoteName: prepared.remoteName,
+      providerData: prepared.providerData,
+    });
+    expect(start).toMatchObject({ status: 'rejected', code: 'MACHINE_ACTION_PARAMETERS_INVALID' });
+    const report = await machine.session.getSnapshot({ signal: new AbortController().signal });
+    expect(report.run).toBeUndefined();
   });
 
   it('should keep a stored run as Tau’s across a dropped link', { timeout: 60_000 }, async () => {
@@ -572,7 +612,7 @@ describe('carvera simulator through the real session', () => {
       const { completeConfiguration } = machine.session.jobs;
       const complete = async (configuration: Readonly<Record<string, string | boolean>>) =>
         completeConfiguration({
-          expectedMachineId: 'carvera-simulator',
+          expectedMachineId: machinePhysicalIdSchema.parse('carvera-simulator'),
           artifact,
           configuration,
           signal: new AbortController().signal,
@@ -588,13 +628,13 @@ describe('carvera simulator through the real session', () => {
       const invalid = await machine.act('motion', 'motion.jog', { axis: 'x', distance: 'far', feed: 100 });
       expect(invalid.receipt).toMatchObject({ status: 'rejected', code: 'MACHINE_ACTION_PARAMETERS_INVALID' });
 
-      const before = await machine.prepareStored('prepare-1', plain);
+      const before = await machine.prepareStored(machineOperationIdSchema.parse('prepare-1'), plain);
       const set = await machine.act('motion', 'work-offset.set', { offset: 'G54', position: { z: 0 } });
       expect(set.receipt.status).toBe('accepted');
       expect(await set.settled()).toEqual({ status: 'confirmed' });
       await vi.waitFor(
         async () => {
-          const after = await machine.prepareStored('prepare-2', plain);
+          const after = await machine.prepareStored(machineOperationIdSchema.parse('prepare-2'), plain);
           expect(after.setup).not.toEqual(before.setup);
         },
         { timeout: 10_000, interval: 50 },
@@ -770,7 +810,10 @@ describe('carvera simulator through the real session', () => {
 
       // Stop is the early end the timed run names: the same halt, from Tau.
       await spinFor(300);
-      const stop = await machine.session.stop({ operationId: 'stop-1', signal: new AbortController().signal });
+      const stop = await machine.session.stop({
+        operationId: machineOperationIdSchema.parse('stop-1'),
+        signal: new AbortController().signal,
+      });
       expect(stop.status).toBe('accepted');
       const stopped = await machine.waitFor((report) => report.state.status === 'alarm', 'the halt');
       expect(spindleOf(stopped).mode).toBe('off');
@@ -820,12 +863,12 @@ describe('carvera simulator through the real session', () => {
   it('should remember only the latest 256 operations', { timeout: 30_000 }, async () => {
     const machine = await connect();
     await machine.waitFor((report) => report.connection === 'connected', 'the link');
-    const reconcile = async (operationId: string) =>
+    const reconcile = async (operationId: MachineOperationId) =>
       machine.session.reconcile({ operationId, kind: 'action', signal: new AbortController().signal });
     for (let index = 0; index < 300; index += 1) {
       // oxlint-disable-next-line eslint/no-await-in-loop -- operations are remembered in the order they were applied.
       await machine.actions.apply({
-        operationId: `undeclared-${String(index)}`,
+        operationId: machineOperationIdSchema.parse(`undeclared-${String(index)}`),
         componentId: 'spindle',
         action: 'makera.undeclared',
         version: 1,
@@ -835,8 +878,12 @@ describe('carvera simulator through the real session', () => {
         signal: new AbortController().signal,
       });
     }
-    await expect(reconcile('undeclared-0')).resolves.toMatchObject({ status: 'unknown' });
-    await expect(reconcile('undeclared-299')).resolves.toMatchObject({ status: 'rejected' });
+    await expect(reconcile(machineOperationIdSchema.parse('undeclared-0'))).resolves.toMatchObject({
+      status: 'unknown',
+    });
+    await expect(reconcile(machineOperationIdSchema.parse('undeclared-299'))).resolves.toMatchObject({
+      status: 'rejected',
+    });
   });
 
   it('should observe a snapshot first, return on abort and leave no listener behind', { timeout: 30_000 }, async () => {
@@ -857,7 +904,7 @@ describe('carvera simulator through the real session', () => {
     // Never sent by this session: pending for a person to reconcile, and no record to reconcile with.
     expect(
       machine.actions.confirm({
-        operationId: 'never-sent',
+        operationId: machineOperationIdSchema.parse('never-sent'),
         componentId: 'light',
         action: 'switch.set',
         version: 1,
@@ -866,7 +913,11 @@ describe('carvera simulator through the real session', () => {
       }),
     ).toEqual({ status: 'pending' });
     expect(
-      await machine.session.reconcile({ operationId: 'never-sent', kind: 'action', signal: abort.signal }),
+      await machine.session.reconcile({
+        operationId: machineOperationIdSchema.parse('never-sent'),
+        kind: 'action',
+        signal: abort.signal,
+      }),
     ).toMatchObject({ status: 'unknown' });
   });
 

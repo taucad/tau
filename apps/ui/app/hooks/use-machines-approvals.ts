@@ -1,12 +1,13 @@
 import { useMemo } from 'react';
 import type { MyUIMessage } from '@taucad/chat';
-import type { MachineJob } from '@taucad/runtime/machine';
+import type { MachineJob, MachineId } from '@taucad/runtime/machine';
 import { useCadChatClient } from '#chat-clients/use-cad-chat-client.js';
 import { pendingAgentHostApprovals } from '#components/chat/chat-approval-banner.js';
 import type { PendingAgentHostApproval } from '#components/chat/chat-approval-banner.js';
 import { pendingMachineActionOf } from '#components/print/machine-action-approval.js';
 import type { PendingMachineAction } from '#components/print/machine-action-approval.js';
 import { useChatSelector } from '#hooks/use-chat.js';
+import type { InterruptId } from '@taucad/agent-host/wire';
 
 /**
  * The chat interrupt a Tau-hosted job request paused on, for one job: the one whose context names the job.
@@ -32,7 +33,7 @@ export const pendingApprovalForJob = (
  */
 export const pendingMachineActions = (
   messages: readonly MyUIMessage[],
-  machineId: string,
+  machineId: MachineId,
 ): readonly PendingMachineAction[] =>
   pendingAgentHostApprovals(messages).flatMap((approval) => {
     const pending = pendingMachineActionOf(approval);
@@ -42,8 +43,8 @@ export const pendingMachineActions = (
 /** How the Print pane answers a chat interrupt for a job or a machine action. @public */
 export type MachineApprovalBridge = Readonly<{
   pendingForJob: (job: Pick<MachineJob, 'jobId'>) => PendingAgentHostApproval | undefined;
-  pendingActions: (machineId: string) => readonly PendingMachineAction[];
-  respond: (approvalId: string, approved: boolean) => Promise<void>;
+  pendingActions: (machineId: MachineId) => readonly PendingMachineAction[];
+  respond: (approvalId: InterruptId, approved: boolean) => Promise<void>;
 }>;
 
 /**

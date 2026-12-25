@@ -23,7 +23,11 @@ import type { ChatRequest, ChatTurnGesture } from '#machines/chat-session.machin
 import { publishChatTurnAdmission } from '#chat-clients/_internal/chat-host-binding.js';
 import type { AgentHostClient } from '#services/agent-host-client.js';
 import { testChatId, testMessageId, testRunId, testToolCallId } from '#services/agent-ids.fixture.js';
-import { startCommandIdOf } from '@taucad/agent-host/wire';
+import { startCommandIdOf, storedRunIdSchema } from '@taucad/agent-host/wire';
+import { storedProjectIdSchema } from '@taucad/project-core/stored-project-id';
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
+
+const project = routeKeyFixture('project');
 
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Mirror the environment module's fixed exported names.
 vi.mock('#environment.config.js', () => ({ ENV: { TAU_API_URL: 'http://test.local' } }));
@@ -59,7 +63,14 @@ const createStore = (
   const under = (directory: string): string[] =>
     [...files.keys()].flatMap((path) => (path.startsWith(`${directory}/`) ? [path.slice(directory.length + 1)] : []));
   store.setDependencies({
-    getChat: async () => ({ id: chatId, resourceId: 'project', name: '', messages: [], createdAt: 0, updatedAt: 0 }),
+    getChat: async () => ({
+      id: chatId,
+      resourceId: storedProjectIdSchema.parse(project),
+      name: '',
+      messages: [],
+      createdAt: 0,
+      updatedAt: 0,
+    }),
     chatRecordsOf: () => ({
       patchChat: async () => undefined,
       touchChatRecency: async () => undefined,
@@ -107,7 +118,7 @@ type Reader = Readonly<{
 
 const openReader = async (frame?: Frame): Promise<Reader> => {
   const store = createStore(new Map(), frame);
-  const session = store.acquire(chatId, 'project');
+  const session = store.acquire(chatId, project);
   await vi.waitFor(() => {
     expect(session.persistenceActorRef.getSnapshot().context.isLoadingChat).toBe(false);
   });
@@ -290,11 +301,18 @@ describe('displayed transcript replay cases (T2)', () => {
       });
 
       await reader.run([
-        { live: { type: 'text-start', runId: 'run_1', messageId: testMessageId('step-2'), contentIndex: 0 } },
+        {
+          live: {
+            type: 'text-start',
+            runId: storedRunIdSchema.parse('run_1'),
+            messageId: testMessageId('step-2'),
+            contentIndex: 0,
+          },
+        },
         {
           live: {
             type: 'text-delta',
-            runId: 'run_1',
+            runId: storedRunIdSchema.parse('run_1'),
             messageId: testMessageId('step-2'),
             contentIndex: 0,
             delta: 'Buil',
@@ -371,7 +389,7 @@ describe('displayed transcript replay cases (T2)', () => {
     const reader = await openReader();
     const rows = singleCallRows();
     const tool = {
-      runId: 'run_1',
+      runId: storedRunIdSchema.parse('run_1'),
       messageId: testMessageId('step-1'),
       contentIndex: 0,
       toolCallId: testToolCallId('skill-a'),
@@ -422,9 +440,9 @@ describe('displayed transcript replay cases (T2)', () => {
     const checkpoint = { tauInternal: { kind: 'stream-checkpoint', streamState: 'checkpoint' } };
     const callA = { type: 'toolCall', id: 'skill-a', name: 'use_skill', arguments: { name: 'cad-replicad' } };
     const callB = { type: 'toolCall', id: 'skill-b', name: 'use_skill', arguments: { name: 'geospec-authoring' } };
-    const text = { runId: 'run_1', messageId: testMessageId('step-1'), contentIndex: 0 };
+    const text = { runId: storedRunIdSchema.parse('run_1'), messageId: testMessageId('step-1'), contentIndex: 0 };
     const toolC = {
-      runId: 'run_1',
+      runId: storedRunIdSchema.parse('run_1'),
       messageId: testMessageId('step-1'),
       contentIndex: 3,
       toolCallId: testToolCallId('skill-c'),
@@ -496,7 +514,7 @@ describe('displayed transcript replay cases (T2)', () => {
 
   it('should keep text shown before a steering input folds with the message it ends', async () => {
     const reader = await openReader();
-    const text = { runId: 'run_1', messageId: testMessageId('step-1'), contentIndex: 0 };
+    const text = { runId: storedRunIdSchema.parse('run_1'), messageId: testMessageId('step-1'), contentIndex: 0 };
     const rows = [
       { type: 'run.lifecycle', state: 'admitted', attempt: 1 },
       { type: 'run.lifecycle', state: 'running', attempt: 1 },
@@ -701,7 +719,7 @@ describe('displayed transcript replay cases (T2)', () => {
         cursor: 1,
       };
     });
-    const unpublishConnector = reader.store.publishProjectHostConnector('project', async () =>
+    const unpublishConnector = reader.store.publishProjectHostConnector(project, async () =>
       mock<AgentHostClient>({
         catchUp: writerOwnedCatchUp,
         hostCommand,
@@ -709,7 +727,7 @@ describe('displayed transcript replay cases (T2)', () => {
         close: vi.fn(async () => undefined),
       }),
     );
-    const unpublishAdmission = publishChatTurnAdmission({ routeKey: 'project', chatId }, async (admitted) => {
+    const unpublishAdmission = publishChatTurnAdmission({ routeKey: project, chatId }, async (admitted) => {
       const runId = testRunId('run_gesture');
       const command: HostCommand = {
         type: 'start',
@@ -791,20 +809,20 @@ describe('displayed transcript replay cases (T2)', () => {
   });
 
   it("should settle the parts of Run D arriving through another device's segment", async () => {
-    const segment = `/projects/project/.tau/chats/${chatId}/events/peer.jsonl`;
+    const segment = `/projects/${project}/.tau/chats/${chatId}/events/peer.jsonl`;
     const files = new Map<string, Uint8Array<ArrayBuffer>>();
     const write = (rows: readonly unknown[]): void => {
       files.set(segment, new TextEncoder().encode(rows.map((row) => `${JSON.stringify(row)}\n`).join('')));
     };
     const store = createStore(files);
-    const session = store.acquire(chatId, 'project');
+    const session = store.acquire(chatId, project);
     try {
       await vi.waitFor(() => {
         expect(session.persistenceActorRef.getSnapshot().context.isLoadingChat).toBe(false);
       });
       publishLogRows(store, chatId, []);
       write(runD.slice(0, 9));
-      await store.refreshRemoteSegments(chatId, 'project');
+      await store.refreshRemoteSegments(chatId, project);
       await vi.waitFor(() => {
         expect(toolsOf(session.messages)).toEqual({
           'skill-a': { state: 'input-available' },
@@ -814,7 +832,7 @@ describe('displayed transcript replay cases (T2)', () => {
       expect(store.getProjection(chatId)?.remote?.views['run_1']).toBeDefined();
 
       write(runD);
-      await store.refreshRemoteSegments(chatId, 'project');
+      await store.refreshRemoteSegments(chatId, project);
 
       await vi.waitFor(() => {
         expect(toolsOf(session.messages)).toEqual({
@@ -852,7 +870,7 @@ describe('frame clock (WP-06, LiveOverlay FrameClock)', () => {
         frames.splice(frames.indexOf(callback), 1);
       };
     });
-    const text = { runId: 'run_1', messageId: testMessageId('step-1'), contentIndex: 0 };
+    const text = { runId: storedRunIdSchema.parse('run_1'), messageId: testMessageId('step-1'), contentIndex: 0 };
     const rows = [
       { type: 'run.lifecycle', state: 'admitted', attempt: 1 },
       { type: 'run.lifecycle', state: 'running', attempt: 1 },

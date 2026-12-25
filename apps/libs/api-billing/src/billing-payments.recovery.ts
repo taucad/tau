@@ -3,13 +3,32 @@ import { createHash } from 'node:crypto';
 import type { Stripe } from 'stripe';
 import { paidPaymentEvidenceSchema } from '@taucad/api-database/schema/billing-payment.types';
 import type { PaidPaymentEvidence, PaymentOfferSnapshot } from '@taucad/api-database/schema/billing-payment.types';
+import type {
+  StripeCustomerId,
+  StripePaymentIntentId,
+  StripePaymentMethodId,
+  StripeProductId,
+  StripeSetupIntentId,
+  StripeSubscriptionId,
+  StripeTaxCalculationId,
+} from '@taucad/billing/stripe-ids';
+import type { Recorded } from '@taucad/billing/recorded-billing-id';
+import type { BillingPurchaseId, CustomerBindingId, ProviderLegId } from '@taucad/billing/ledger-ids';
+import type { BillingSubjectId, ReloadConsentId } from '@taucad/billing/billing-ids';
+import {
+  stripePaymentIntentIdSchema,
+  stripePaymentMethodIdSchema,
+  stripeSetupIntentIdSchema,
+  stripeTaxCalculationIdSchema,
+} from '@taucad/billing/stripe-ids';
+import { recordedBillingId } from '@taucad/billing/recorded-billing-id';
 import type { StripeInvoiceEvidence, StripePaymentEvidence, StripeTaxCalculationEvidence } from '#billing-stripe.js';
 
 export type ReloadSetupQualification =
   | {
       readonly status: 'qualified';
-      readonly setupIntentId: string;
-      readonly paymentMethodId: string;
+      readonly setupIntentId: Recorded<StripeSetupIntentId>;
+      readonly paymentMethodId: Recorded<StripePaymentMethodId>;
       readonly brand: string;
       readonly last4: string;
     }
@@ -43,9 +62,9 @@ type ReloadSetupSource = {
 
 /** Qualifies the owned Customer billing location and returns its content revision without retaining the address. */
 export function qualifyReloadCustomerLocation(input: {
-  readonly accountId: string;
-  readonly customerBindingId: string;
-  readonly customerId: string;
+  readonly accountId: Recorded<BillingSubjectId>;
+  readonly customerBindingId: Recorded<CustomerBindingId>;
+  readonly customerId: Recorded<StripeCustomerId>;
   readonly livemode: boolean;
   readonly customer: ReloadCustomerSource;
 }): ReloadCustomerLocation | undefined {
@@ -89,11 +108,11 @@ export function qualifyReloadCustomerLocation(input: {
 
 /** Qualifies the complete hosted consent→Session→SetupIntent→card lineage. */
 export function qualifyReloadSetup(input: {
-  readonly consentId: string;
+  readonly consentId: Recorded<ReloadConsentId>;
   readonly consentVersion: number;
-  readonly customerId: string;
+  readonly customerId: Recorded<StripeCustomerId>;
   readonly livemode: boolean;
-  readonly providerLegId: string;
+  readonly providerLegId: Recorded<ProviderLegId>;
   readonly source: ReloadSetupSource;
 }): ReloadSetupQualification {
   const { session, setupIntent, paymentMethod } = input.source;
@@ -126,8 +145,8 @@ export function qualifyReloadSetup(input: {
   }
   return {
     status: 'qualified',
-    setupIntentId: setupIntent.id,
-    paymentMethodId: paymentMethod.id,
+    setupIntentId: recordedBillingId(stripeSetupIntentIdSchema, setupIntent.id),
+    paymentMethodId: recordedBillingId(stripePaymentMethodIdSchema, paymentMethod.id),
     brand: paymentMethod.card.brand,
     last4: paymentMethod.card.last4,
   };
@@ -136,7 +155,7 @@ export function qualifyReloadSetup(input: {
 export type ReloadTaxQualification =
   | {
       readonly status: 'qualified';
-      readonly calculationId: string;
+      readonly calculationId: Recorded<StripeTaxCalculationId>;
       readonly taxMinor: number;
       readonly grossMinor: number;
       readonly expiresAt: Date;
@@ -145,10 +164,10 @@ export type ReloadTaxQualification =
 
 /** Qualifies a complete exclusive-tax calculation for one frozen reload principal. */
 export function qualifyReloadTaxCalculation(input: {
-  readonly customerId: string;
+  readonly customerId: Recorded<StripeCustomerId>;
   readonly livemode: boolean;
   readonly principalMinor: number;
-  readonly productId: string;
+  readonly productId: Recorded<StripeProductId>;
   readonly reference: string;
   readonly location: ReloadCustomerLocation;
   readonly observedAt: Date;
@@ -189,7 +208,7 @@ export function qualifyReloadTaxCalculation(input: {
   }
   return {
     status: 'qualified',
-    calculationId: calculation.id,
+    calculationId: recordedBillingId(stripeTaxCalculationIdSchema, calculation.id),
     taxMinor: calculation.tax_amount_exclusive,
     grossMinor: calculation.amount_total,
     expiresAt: new Date(calculation.expires_at * 1000),
@@ -220,10 +239,10 @@ export type StripeCheckoutEvidence = {
 /** Qualifies a manual PaymentIntent against the immutable local offer and owner. */
 export function qualifyManualPayment(input: {
   readonly offer: PaymentOfferSnapshot;
-  readonly customerId: string;
-  readonly customerBindingId: string;
-  readonly providerLegId: string;
-  readonly purchaseId: string;
+  readonly customerId: Recorded<StripeCustomerId>;
+  readonly customerBindingId: Recorded<CustomerBindingId>;
+  readonly providerLegId: Recorded<ProviderLegId>;
+  readonly purchaseId: Recorded<BillingPurchaseId>;
   readonly paymentMethod: PaymentOfferSnapshot['paymentMethod'];
   readonly checkout?: StripeCheckoutEvidence;
   /** When Stripe accepted the payment: its delivered success event, or the settled charge of a hosted Checkout. */
@@ -269,7 +288,7 @@ export function qualifyManualPayment(input: {
     return isConclusiveNoCharge(input.source, {
       customerId: input.customerId,
       livemode: input.offer.livemode,
-      paymentIntentId: paymentIntent.id,
+      paymentIntentId: recordedBillingId(stripePaymentIntentIdSchema, paymentIntent.id),
       grossMinor: Number(grossMinor),
       purchaseId: input.purchaseId,
       customerBindingId: input.customerBindingId,
@@ -404,14 +423,14 @@ function hostedCheckoutAmounts(input: {
 export function isConclusiveNoCharge(
   source: StripePaymentEvidence,
   expected: {
-    readonly customerId: string;
-    readonly customerBindingId: string;
+    readonly customerId: Recorded<StripeCustomerId>;
+    readonly customerBindingId: Recorded<CustomerBindingId>;
     readonly grossMinor: number;
     readonly livemode: boolean;
-    readonly paymentMethodId?: string;
-    readonly paymentIntentId: string;
-    readonly providerLegId: string;
-    readonly purchaseId: string;
+    readonly paymentMethodId?: Recorded<StripePaymentMethodId>;
+    readonly paymentIntentId: Recorded<StripePaymentIntentId>;
+    readonly providerLegId: Recorded<ProviderLegId>;
+    readonly purchaseId: Recorded<BillingPurchaseId>;
   },
 ): boolean {
   const { paymentIntent, latestCharge } = source;
@@ -442,8 +461,8 @@ export function isConclusiveNoCharge(
 /** Qualifies one fully paginated monthly invoice and its actual cash payment. */
 export function qualifySubscriptionInvoice(input: {
   readonly offer: PaymentOfferSnapshot;
-  readonly customerId: string;
-  readonly subscriptionId: string;
+  readonly customerId: Recorded<StripeCustomerId>;
+  readonly subscriptionId: Recorded<StripeSubscriptionId>;
   readonly subscription: Stripe.Subscription;
   readonly invoice: StripeInvoiceEvidence;
   readonly payment: StripePaymentEvidence;

@@ -13,12 +13,15 @@ import {
 import type { Environment } from '@taucad/api-core';
 import { Span } from '@taucad/api-observability';
 import type { ProjectId } from '@taucad/project-core/project-id';
+import type { UserId } from '@taucad/types/user-id';
 import { tierAssuranceKey } from '#telemetry-purposes/tier-assurance.js';
 import type { TierAssuranceSource } from '#telemetry-purposes/tier-assurance.js';
 import type {
   ContentCaptureSetting,
   ProjectAuthority,
   RecordedPurposeDecision,
+  PurposePrincipal,
+  PurposeProject,
 } from '#telemetry-purposes/purpose-authority.js';
 import { contentCapturePermits, purposeEpoch, resolvePurposeAuthority } from '#telemetry-purposes/purpose-authority.js';
 import type {
@@ -63,7 +66,7 @@ export class TelemetryPurposeService {
    * @returns Effective state per purpose, bound to the subject by its epoch.
    */
   @Span()
-  public async getEffectivePurposes(userId: string, projectId?: ProjectId): Promise<EffectiveTelemetryPurposes> {
+  public async getEffectivePurposes(userId: UserId, projectId?: ProjectId): Promise<EffectiveTelemetryPurposes> {
     const { effective, protection } = await this.getAdmissionAuthority(userId, projectId);
     return { ...effective, ...(projectId === undefined ? {} : { projectId }), protection };
   }
@@ -81,8 +84,8 @@ export class TelemetryPurposeService {
    */
   @Span()
   public async getAdmissionAuthority(
-    userId: string,
-    projectId?: string,
+    userId: PurposePrincipal,
+    projectId?: PurposeProject,
   ): Promise<
     Readonly<{ effective: Omit<EffectiveTelemetryPurposes, 'projectId'>; protection: 'pro' | 'free' | 'unknown' }>
   > {
@@ -127,7 +130,7 @@ export class TelemetryPurposeService {
    */
   @Span()
   public async recordDecisions(
-    userId: string,
+    userId: UserId,
     input: UpdateTelemetryPurposesInput,
   ): Promise<EffectiveTelemetryPurposes> {
     const noticeVersion = this.noticeVersion();
@@ -164,7 +167,7 @@ export class TelemetryPurposeService {
    */
   @Span()
   public async withdrawAll(
-    userId: string,
+    userId: UserId,
     purposes?: ReadonlyArray<RecordedPurposeDecision['purpose']>,
   ): Promise<void> {
     const noticeVersion = this.noticeVersion();
@@ -201,7 +204,7 @@ export class TelemetryPurposeService {
    * @returns The grant of an account at a time.
    */
   @Span()
-  public async feedbackGrants(userIds: readonly string[]): Promise<FeedbackGrants> {
+  public async feedbackGrants(userIds: readonly PurposePrincipal[]): Promise<FeedbackGrants> {
     const rows =
       userIds.length === 0
         ? []

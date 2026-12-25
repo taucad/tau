@@ -6,8 +6,7 @@ import { drawnInstancesOf } from '#graphics/three/materials/brep-table-pack.js';
 
 const rootId = 'root';
 
-/** The view draws authored colours only, so a component's opacity has nothing to act on yet. */
-const capabilities = { ...createCapabilities(true), canAdjustOpacity: false };
+const capabilities = createCapabilities(true);
 
 /**
  * The components of a face table: its manifest, and the component each drawn instance is.

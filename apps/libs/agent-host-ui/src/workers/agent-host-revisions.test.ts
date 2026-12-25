@@ -13,7 +13,6 @@ type RevisionRow = Extract<WorkerRevisionResult, { kind: 'log' }>['rows'][number
 const row = (revisionNumber: number, revision: string): RevisionRow => ({
   revisionNumber,
   revisionId: revisionId(revision),
-  changeId: `change-${revision}`,
   who: { kind: 'recorded', identity: { kind: 'user', id: 'person' } },
   source: 'user',
   createdAt: 0,
@@ -154,4 +153,23 @@ it("should answer the newest status's large objects, and none once closed", asyn
   client.close();
   expect(client.largeObjects()).toBeUndefined();
   port2.close();
+});
+
+it('should refuse a diff of text that is no revision id, before it asks the revision root', async () => {
+  const { port1, port2 } = new MessageChannel();
+  const seen: WorkerRevisionRequest[] = [];
+  port2.addEventListener('message', ({ data }: MessageEvent<WorkerRevisionRequest>) => {
+    seen.push(data);
+  });
+  port2.start();
+  const client = createPortRevisionsClient(port1);
+  const before = seen.length;
+  try {
+    await expect(client.diff(undefined, '--output=x')).rejects.toMatchObject({ code: 'INVALID_REVISION_REQUEST' });
+    expect(seen.slice(before).filter((request) => 'command' in request && request.command === 'diff')).toEqual([]);
+  } finally {
+    client.close();
+    port1.close();
+    port2.close();
+  }
 });

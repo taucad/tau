@@ -23,6 +23,16 @@ import {
   attachRuntimePluginFactoryOptions,
 } from '#plugins/plugin-runtime-definition.js';
 import type { RuntimePluginDefinitionCarrier } from '#plugins/plugin-runtime-definition.js';
+import type {
+  MachineActivityId,
+  MachineCandidateId,
+  MachineCeremonyId,
+  MachineId,
+  MachineOperationId,
+  MachinePhysicalId,
+  MachineRunId,
+  MachineTransferId,
+} from '#machines/machine-ids.js';
 
 /** Semantic container contract accepted by a machine provider. @public */
 export type MachineAcceptedContainer = Readonly<{
@@ -286,7 +296,7 @@ export type MachineClaimedIdentity = Readonly<{
 
 /** Candidate reported by bounded provider discovery. @public */
 export type MachineCandidate = Readonly<{
-  id: string;
+  id: MachineCandidateId;
   name: string;
   endpoint: MachineCandidateEndpoint;
   claimedIdentity: MachineClaimedIdentity;
@@ -299,12 +309,12 @@ export type MachineCandidate = Readonly<{
 /** One discovery stream event. @public */
 export type MachineDiscoveryEvent =
   | Readonly<{ type: 'found' | 'updated'; candidate: MachineCandidate }>
-  | Readonly<{ type: 'lost'; candidateId: string; observedAt: string }>;
+  | Readonly<{ type: 'lost'; candidateId: MachineCandidateId; observedAt: string }>;
 
 /** Non-secret outcome of starting a host-local binding ceremony. @public */
 export type MachineBindingOutcome =
-  | Readonly<{ status: 'bound'; machineId: string }>
-  | Readonly<{ status: 'operator-action-required'; ceremonyId: string }>;
+  | Readonly<{ status: 'bound'; machineId: MachineId }>
+  | Readonly<{ status: 'operator-action-required'; ceremonyId: MachineCeremonyId }>;
 
 /** Named discovery operation input. @public */
 export type MachineDiscoveryInput<Configuration> = Readonly<{
@@ -355,7 +365,8 @@ export type MachineCapabilities = MachineInstalledCapabilities &
 
 /** A connected machine's identity and what it can do. @public */
 export type MachineDescriptor = Readonly<{
-  id: string;
+  /** What the machine calls itself, such as its serial: the provider reads it from the machine. */
+  id: MachinePhysicalId;
   name: string;
   vendor: string;
   model: string;
@@ -386,24 +397,24 @@ export type MachineCommandReceipt =
       status: 'accepted';
       observedAt: string;
       /** The run a start created. */
-      runId?: string;
+      runId?: MachineRunId;
       /** The activity an action started, when the machine reports one. */
-      activityId?: string;
+      activityId?: MachineActivityId;
       /** The transfer a stored delivery made. */
-      transferId?: string;
+      transferId?: MachineTransferId;
     }>
   | Readonly<{ status: 'rejected'; code: string; message: string; observedAt: string }>
-  | Readonly<{ status: 'unknown'; reason: string; runId?: string; observedAt: string }>;
+  | Readonly<{ status: 'unknown'; reason: string; runId?: MachineRunId; observedAt: string }>;
 
 /** One admitted intent as the provider receives it: parameters already validated by the host. @public */
 export type MachineProviderActionInput = Readonly<{
-  operationId: string;
+  operationId: MachineOperationId;
   componentId: string;
   action: string;
   version: number;
   /** The run the caller saw, or null for an idle action. */
   // oxlint-disable-next-line typescript/no-restricted-types -- null is the caller's statement that it saw no run; absent would be no statement.
-  expectedRunId: string | null;
+  expectedRunId: MachineRunId | null;
   parameters: unknown;
   /**
    * Who asked, as the host admitted the session: never taken from the request. An agent's pause reports
@@ -445,7 +456,7 @@ export type MachineProviderHold = Readonly<{
 
 /** One admitted hold as the provider receives it. @public */
 export type MachineProviderHoldInput = Readonly<{
-  operationId: string;
+  operationId: MachineOperationId;
   componentId: string;
   hold: string;
   parameters: unknown;
@@ -480,8 +491,8 @@ export type MachinePreparation =
 
 /** One job step as the provider receives it. @public */
 export type MachineProviderJobInput<Configuration> = Readonly<{
-  operationId: string;
-  expectedMachineId: string;
+  operationId: MachineOperationId;
+  expectedMachineId: MachinePhysicalId;
   artifact: MachineArtifactReference;
   configuration: Configuration;
   signal: AbortSignal;
@@ -489,11 +500,11 @@ export type MachineProviderJobInput<Configuration> = Readonly<{
 
 /** A start as the provider receives it: the job step, its prepared data and the transfer it follows. @public */
 export type MachineProviderStartInput<Configuration> = MachineProviderJobInput<Configuration> &
-  Readonly<{ providerData: CacheValue; transferId?: string }>;
+  Readonly<{ providerData: CacheValue; transferId?: MachineTransferId }>;
 
 /** What a start form's partial values are completed against: the program and what the person chose so far. @public */
 export type MachineCompleteConfigurationInput = Readonly<{
-  expectedMachineId: string;
+  expectedMachineId: MachinePhysicalId;
   artifact: MachineArtifactReference;
   /** Partial start-form values; what is absent the provider fills from the machine's current setup. */
   configuration: CacheValue;
@@ -544,10 +555,10 @@ export type MachineJobCapability<Configuration> =
 
 /** Provider-local lookup for a late reply to a stop, a transfer or a start; never sends. @public */
 export type MachineReconcileInput = Readonly<{
-  operationId: string;
+  operationId: MachineOperationId;
   kind: 'stop' | 'transfer' | 'start' | 'action';
   /** For a start, the transfer it sent, which a provider may name the run after. */
-  transferId?: string;
+  transferId?: MachineTransferId;
   signal: AbortSignal;
 }>;
 
@@ -584,7 +595,7 @@ export type MachineSession<SubmissionConfiguration = unknown> = Readonly<{
    */
   observe(input: MachineObserveInput): AsyncIterable<MachineObservation>;
   /** Stop now, ahead of anything queued. */
-  stop(input: Readonly<{ operationId: string; signal: AbortSignal }>): Promise<MachineCommandReceipt>;
+  stop(input: Readonly<{ operationId: MachineOperationId; signal: AbortSignal }>): Promise<MachineCommandReceipt>;
   /** Read proof of a stop, a transfer or a start; never sends. */
   reconcile(input: MachineReconcileInput): Promise<MachineCommandReceipt>;
   close(): Promise<void>;

@@ -13,6 +13,8 @@ import type { Environment } from '@taucad/api-core';
 import type { DatabaseService, DatabaseType } from '@taucad/api-database';
 import type { MetricsService } from '@taucad/api-observability/metrics';
 import { testUserId } from '@taucad/types/testing/user-id.fixture';
+import { creditOperationIdSchema } from '@taucad/project-core/credit-operation-id';
+import { exampleId } from '@taucad/ids/testing';
 
 type Tx = Parameters<Parameters<DatabaseType['transaction']>[0]>[0];
 
@@ -314,7 +316,7 @@ describe('BillingUsageService attempt receipts (W2)', () => {
 
     const receipt = await service.getOperationReceipt({
       authUserId: testUserId('user_1'),
-      operationId: 'operation_1',
+      operationId: exampleId(creditOperationIdSchema, 'operation_1'),
       rawQuery: {},
     });
 

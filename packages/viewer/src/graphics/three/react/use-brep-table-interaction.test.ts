@@ -39,7 +39,13 @@ describe('useBrepTableInteraction', () => {
       abandon: () => calls.push('abandon'),
     });
     const shown = {
-      presenter: { mesh: {}, freeformMeshes: [], setHiddenInstances: () => undefined },
+      presenter: {
+        mesh: {},
+        freeformMeshes: [],
+        setHiddenInstances: () => undefined,
+        setOpacities: () => undefined,
+        setMatcap: () => undefined,
+      },
       pack: {},
       components: { componentIds: new Map(), manifest: {} },
       hasProgram: true,
@@ -54,6 +60,7 @@ describe('useBrepTableInteraction', () => {
           unitId: 'unit',
           enableSurfaces: true,
           enableLines: true,
+          enableMatcap: false,
         }),
       { initialProps: { isReplaced: false } },
     );

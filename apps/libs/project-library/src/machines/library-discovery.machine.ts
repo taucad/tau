@@ -44,6 +44,7 @@ import { createActor, createAsyncLogic, createCallbackLogic, setup, types } from
 import type { Actor, ActorOptions, AnyActorLogic, SnapshotFrom, StateValue } from 'xstate';
 
 import { eventSchemas } from '@taucad/ui-core/lib/xstate.lib';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 
 /** The `LibraryCatalog.tla` action a transition refines (MC-R27); `Unmodelled` is outside the spec. */
 export type LibraryDiscoveryAction =
@@ -118,7 +119,7 @@ export type LibraryDiscoveryEvent =
   /** An observation's health changed; `error` is absent when it is healthy. */
   | { type: 'observationChanged'; observation: DiscoveryObservation; error?: string }
   /** Ask the observations to read again: one project's chat metadata, or every watch. */
-  | { type: 'refreshObservations'; resourceId?: string };
+  | { type: 'refreshObservations'; resourceId?: WorkingCopyId };
 
 /** Events a `libraryDiscovery` actor emits. */
 export type LibraryDiscoveryEmitted =

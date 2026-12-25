@@ -23,6 +23,10 @@ import { useChatSnapshot } from '#hooks/use-chat-snapshot.js';
 import { useContextPayload } from '#hooks/use-context-payload.js';
 import { probeBrowserAgentHostCapability } from '#services/agent-host-client.js';
 import { metaConfig } from '#constants/meta.constants.js';
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
+
+const projectTest = routeKeyFixture('project-test');
+const projectNeverProbed = routeKeyFixture('project-never-probed');
 
 const capabilityHarness = vi.hoisted(() => ({ readError: undefined as Error | undefined, supported: true }));
 const durabilityHarness = vi.hoisted(() => ({ value: 'transactional-rewrite' }) as const);
@@ -33,7 +37,7 @@ const bridgeHarness = vi.hoisted(() => {
     open,
     syncProjectRoots,
     fileManagerRef: {
-      getSnapshot: () => ({ context: { rootDirectory: '/projects/project-test', openFileSystemBridge: open } }),
+      getSnapshot: () => ({ context: { rootDirectory: `/projects/${projectTest}`, openFileSystemBridge: open } }),
     },
   };
 });
@@ -66,7 +70,7 @@ vi.mock('#flags/use-feature.js', () => ({
 vi.mock('#preferences/use-person-record.js', () => ({
   usePersonRecord: () => ({ profile: personHarness.profile }),
 }));
-vi.mock('#hooks/use-project.js', () => ({ useProject: () => ({ routeKey: 'project-test' }) }));
+vi.mock('#hooks/use-project.js', () => ({ useProject: () => ({ routeKey: projectTest }) }));
 vi.mock('#hooks/use-file-manager.js', () => ({
   useFileManager: () => ({
     fileManagerRef: bridgeHarness.fileManagerRef,
@@ -79,9 +83,9 @@ vi.mock('#hooks/use-file-manager.js', () => ({
 }));
 vi.mock('@taucad/files-ui/filesystem/handle-store', () => ({
   getProjectFileSystemConfig: async () => ({
-    projectId: 'project-test',
+    projectId: projectTest,
     backend: 'indexeddb',
-    providerBasePath: 'project-test',
+    providerBasePath: projectTest,
   }),
 }));
 vi.mock('#providers/chat-workspace-authority-provider.js', () => ({
@@ -352,7 +356,7 @@ describe('useCadAgentConfig', () => {
   it('makes a dispatch wait out an in-flight probe instead of refusing it', async () => {
     // The seeded first turn dispatches at chat load, before the probe answers.
     // Awaiting availability is what keeps it on the host.
-    const settled = awaitBrowserAgentHostAvailability('project-test');
+    const settled = awaitBrowserAgentHostAvailability(projectTest);
     renderHook(() => useBrowserAgentHostProjectAvailability('openai'));
 
     await expect(settled).resolves.toMatchObject({ status: 'available', durability: 'transactional-rewrite' });
@@ -360,7 +364,7 @@ describe('useCadAgentConfig', () => {
 
   it('answers a dispatch with the recorded reason once the probe refuses', async () => {
     capabilityHarness.supported = false;
-    const settled = awaitBrowserAgentHostAvailability('project-test');
+    const settled = awaitBrowserAgentHostAvailability(projectTest);
     renderHook(() => useBrowserAgentHostProjectAvailability('openai'));
 
     await expect(settled).resolves.toEqual({
@@ -376,7 +380,7 @@ describe('useCadAgentConfig', () => {
     // The dispatch arrives after discovery has already given up, so nothing
     // will ever publish that host's key: it must refuse now, not in 20 seconds.
     await expect(
-      awaitAgentHostAvailability({ projectId: 'project-test', hostId: agentHostIdSchema.parse('device-1') }, 50),
+      awaitAgentHostAvailability({ projectId: projectTest, hostId: agentHostIdSchema.parse('device-1') }, 50),
     ).resolves.toEqual({
       status: 'unavailable',
       reason: 'That computer is offline. Start `tau serve` on it.',
@@ -387,7 +391,7 @@ describe('useCadAgentConfig', () => {
     /* XD2: a Tau chat's stored `desktop` placement is local placement on every device, so admission never asks for
      * it off-desktop; an external agent's refusal is decided from its execution before this wait. */
     await expect(
-      awaitAgentHostAvailability({ projectId: 'project-test', hostId: desktopAgentHostId }, 10),
+      awaitAgentHostAvailability({ projectId: projectTest, hostId: desktopAgentHostId }, 10),
     ).resolves.toEqual({
       status: 'unavailable',
       reason: 'That computer didn’t answer in time.',
@@ -399,7 +403,7 @@ describe('useCadAgentConfig', () => {
      * left its message behind, then the person signed in and sent a turn on a
      * project whose key nothing has published yet. */
     directoryHarness.outage = 'Tau Host refused the request (UNAUTHORIZED).';
-    const settled = awaitAgentHostAvailability({ projectId: 'project-test', hostId: desktopAgentHostId }, 1000);
+    const settled = awaitAgentHostAvailability({ projectId: projectTest, hostId: desktopAgentHostId }, 1000);
     directoryHarness.listings = [
       [{ hostId: desktopAgentHostId, rung: 'in-process', label: 'This computer', workspaceRoot: '', online: true }],
     ];
@@ -412,7 +416,7 @@ describe('useCadAgentConfig', () => {
   it('should not refuse a loopback daemon handed over by URL over a pairing directory outage', async () => {
     directoryHarness.outage = 'Tau Host refused the request (UNAUTHORIZED).';
     const hostId = agentHostIdSchema.parse('loopback:http://127.0.0.1:7180');
-    const settled = awaitAgentHostAvailability({ projectId: 'project-test', hostId }, 1000);
+    const settled = awaitAgentHostAvailability({ projectId: projectTest, hostId }, 1000);
     directoryHarness.listings = [[{ hostId, rung: 5, label: 'studio-mini', workspaceRoot: '/w', online: true }]];
 
     renderHook(() => useAgentHostPlacements());
@@ -423,7 +427,7 @@ describe('useCadAgentConfig', () => {
   it('settles a dispatch already waiting when the directory fails under it', async () => {
     // The seeded first turn waits on its host before discovery answers.
     const settled = awaitAgentHostAvailability(
-      { projectId: 'project-test', hostId: agentHostIdSchema.parse('device-1') },
+      { projectId: projectTest, hostId: agentHostIdSchema.parse('device-1') },
       50,
     );
 
@@ -531,7 +535,7 @@ describe('useCadAgentConfig', () => {
   });
 
   it('bounds the dispatch wait rather than hanging a turn forever', async () => {
-    const settled = await awaitBrowserAgentHostAvailability('project-never-probed', 1);
+    const settled = await awaitBrowserAgentHostAvailability(projectNeverProbed, 1);
 
     expect(settled).toEqual({
       status: 'unavailable',

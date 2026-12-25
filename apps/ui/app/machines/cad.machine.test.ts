@@ -30,6 +30,11 @@ import {
 import type { CadContext } from '#machines/cad.machine.js';
 import type { AppRuntimeClient, KernelOptionsFactory, LazyKernelOptionsFactory } from '#types/runtime-client.alias.js';
 import type { StaleBuildOutcome } from '#lib/stale-build-recovery.js';
+import { runtimeEvaluationIdSchema, runtimeRequestIdSchema } from '@taucad/runtime/types';
+import { exampleId } from '@taucad/ids/testing';
+import { workbenchViewIdSchema } from '@taucad/workbench';
+
+const viewPane2 = exampleId(workbenchViewIdSchema, 'pane-2');
 
 const recoverFromStaleBuild = vi.hoisted(() => vi.fn(async (): Promise<StaleBuildOutcome> => 'transient'));
 vi.mock(import('#lib/stale-build-recovery.js'), async (importOriginal) => ({
@@ -83,8 +88,8 @@ async function opened(f: ReturnType<typeof fixture>, entryPath = 'main.ts') {
 
 const failure: Rendering = {
   success: false,
-  requestId: 'failed-view',
-  evaluationId: 'eval-2',
+  requestId: runtimeRequestIdSchema.parse('failed-view'),
+  evaluationId: runtimeEvaluationIdSchema.parse('eval-2'),
   transient: false,
   view: 'model',
   issues: [{ code: 'RUNTIME', type: 'runtime', severity: 'error', message: 'projection failed' }],
@@ -92,7 +97,7 @@ const failure: Rendering = {
 
 const noViews: Evaluation = {
   success: true,
-  id: 'empty-evaluation',
+  id: runtimeEvaluationIdSchema.parse('empty-evaluation'),
   transient: false,
   views: [],
   exports: [],
@@ -241,7 +246,7 @@ describe('cadMachine watched document', () => {
     const initialCalls = f.runtime.viewSpy.mock.calls.length;
     f.runtime.emitEvaluated({
       ...f.runtime.evaluation,
-      id: 'same-offer-next-evaluation',
+      id: runtimeEvaluationIdSchema.parse('same-offer-next-evaluation'),
     });
     expect(f.runtime.viewSpy).toHaveBeenCalledTimes(initialCalls);
     f.runtime.emitEvaluated({
@@ -284,7 +289,7 @@ describe('cadMachine watched document', () => {
       const { actor, renders } = edgeRuntimeActor(provider);
       try {
         await waitFor(actor, (snapshot) => snapshot.value === 'idle');
-        actor.send({ type: 'setViewerEdges', viewerId: 'pane-1', shown: false });
+        actor.send({ type: 'setViewerEdges', viewerId: exampleId(workbenchViewIdSchema, 'pane-1'), shown: false });
         actor.send({ type: 'initializeModel', entryPath: 'main.edges' });
         const hidden = await waitFor(actor, (state) => state.context.rendering?.success === true);
         expect(hidden.context.defaultView?.request.content).toEqual({ includeEdges: false });
@@ -292,13 +297,13 @@ describe('cadMachine watched document', () => {
         expect(renders.map((content) => content?.includeEdges === true)).toEqual([false]);
 
         // A second viewer that shows lines asks for them for the shared default view.
-        actor.send({ type: 'setViewerEdges', viewerId: 'pane-2', shown: true });
+        actor.send({ type: 'setViewerEdges', viewerId: viewPane2, shown: true });
         const shown = await waitFor(actor, (state) => hasLinePrimitives(state.context.rendering));
         expect(shown.context.defaultView?.request.content).toEqual({ includeEdges: true });
         expect(renders).toHaveLength(2);
 
         // Once no viewer shows lines the view stops asking for them.
-        actor.send({ type: 'setViewerEdges', viewerId: 'pane-2', shown: undefined });
+        actor.send({ type: 'setViewerEdges', viewerId: viewPane2, shown: undefined });
         const dropped = await waitFor(
           actor,
           (state) => state.context.rendering?.success === true && !hasLinePrimitives(state.context.rendering),
@@ -718,6 +723,8 @@ describe('cadMachine watched document', () => {
 
   it('should await the privately connecting client and fence binding and restore intents', async () => {
     const runtime = await import('@taucad/runtime/client');
+    // The connection loads these before it connects. Loaded here, a slow first load is not part of the wait below.
+    await Promise.all([import('@taucad/runtime/filesystem'), import('#telemetry/runtime-telemetry.js')]);
     const client = createMockRuntimeClient();
     const ready = Promise.withResolvers<void>();
     const closed = Promise.withResolvers<void>();
@@ -830,7 +837,7 @@ describe('cadMachine heap recycle', () => {
     if (!base.success) {
       throw new Error('The mock document renders successfully.');
     }
-    const rendering: Rendering = { ...base, requestId, heapBytes };
+    const rendering: Rendering = { ...base, requestId: runtimeRequestIdSchema.parse(requestId), heapBytes };
     f.runtime.emitRendered(rendering);
     return rendering;
   };
@@ -1175,7 +1182,12 @@ describe('cadMachine uniform preview of a field (parameter-record policy rule 6)
     f.actor.send({ type: 'scrubParameters', parameters: { radius: 12 } });
     const preview = selectCadFieldPreview(f.actor.getSnapshot());
     expect(preview).toBeDefined();
-    f.runtime.emitEvaluated({ success: false, id: 'broken', transient: false, issues: [] });
+    f.runtime.emitEvaluated({
+      success: false,
+      id: runtimeEvaluationIdSchema.parse('broken'),
+      transient: false,
+      issues: [],
+    });
     expect(selectCadFieldPreview(f.actor.getSnapshot())).toBe(preview);
     f.actor.send({ type: 'setEntryPath', entryPath: 'other.ts' });
     expect(selectCadFieldPreview(f.actor.getSnapshot())).toBe(preview);
@@ -1254,8 +1266,8 @@ describe('one build, from its request to its default view', () => {
       view: 'model',
       artifact: { mimeType: 'model/gltf-binary', content: new Uint8Array() },
       hash: evaluationId,
-      requestId: evaluationId,
-      evaluationId,
+      requestId: runtimeRequestIdSchema.parse(evaluationId),
+      evaluationId: runtimeEvaluationIdSchema.parse(evaluationId),
       transient: false,
       issues: [],
     }) satisfies Rendering;

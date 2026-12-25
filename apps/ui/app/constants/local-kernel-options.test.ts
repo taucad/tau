@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fromMemoryFs } from '@taucad/runtime/filesystem';
 import type { ComputeReuseMode } from '@taucad/ui-core/lib/compute-reuse-preference';
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
+
+const project1 = routeKeyFixture('project-1');
 
 const mocks = vi.hoisted(() => ({
   defaultBuild: vi.fn((_dependencies: unknown) => ({ preset: 'default' })),
@@ -21,7 +24,7 @@ const dependencies = {
 
 const resolveOptions = async (computeMode: ComputeReuseMode): Promise<unknown> => {
   const { localKernelOptions } = await import('#constants/local-kernel-options.js');
-  const build = await localKernelOptions('project-1', undefined, computeMode)();
+  const build = await localKernelOptions(project1, undefined, computeMode)();
   return build(dependencies as unknown as Parameters<typeof build>[0]);
 };
 

@@ -202,6 +202,8 @@ function createTableCadRef({ isCooperative = false }: Readonly<{ isCooperative?:
   let context = {
     ...base.context,
     edgeViewers: { pane: false },
+    document: { id: 'document' },
+    evaluation: { id: 'build', success: true, transient: false },
     ...(isCooperative ? { capabilities: cooperative } : {}),
   };
   const listeners = new Set<(snapshot: unknown) => void>();
@@ -216,7 +218,12 @@ function createTableCadRef({ isCooperative = false }: Readonly<{ isCooperative?:
     isChecking = false,
   }: Readonly<{ hasProgram: boolean; isChecking?: boolean }>): void => {
     const content = new Uint8Array([1]);
-    const shown = { content, rendering: { hash: 'table' } } as unknown as ShownTable;
+    const shown = {
+      documentId: 'document',
+      content,
+      request: { view: 'brep' },
+      rendering: { hash: 'table', evaluationId: 'build' },
+    } as unknown as ShownTable;
     const comparison = { previous: content, arrived: content, changed: {}, source: 'main.ts', build: 'build' };
     const program = { content, artifact: {}, values: {}, source: 'main.ts' } as unknown as ParameterLane['program'];
     set({
@@ -224,6 +231,7 @@ function createTableCadRef({ isCooperative = false }: Readonly<{ isCooperative?:
       parameterLane: {
         ...emptyParameterLane,
         engine,
+        tablePanes: ['pane'],
         shown: { pane: shown },
         program: hasProgram ? program : undefined,
         comparisons: isChecking ? [comparison] : [],
@@ -1413,6 +1421,40 @@ describe('ChatParameters', () => {
 
       // Past the budget the kernel's picture is no later than the check's, so the drag waits no longer.
       showTable(true);
+      fireEvent.click(screen.getByTestId('scrub-param-number'));
+      runFrame(2000);
+      runFrame(2249);
+      expect(unit.scrubs()).toHaveLength(1);
+      runFrame(2250);
+      expect(unit.scrubs()).toEqual([[sample], [sample]]);
+    } finally {
+      requestFrame.mockRestore();
+    }
+  });
+
+  it('should wait for the program of the table on screen before a drag goes to a live kernel, for the budget at most', () => {
+    const { requestFrame, runFrame } = holdFrames();
+    try {
+      const unit = createTableCadRef({ isCooperative: true });
+      const showTable = (hasProgram: boolean): void => {
+        act(() => {
+          unit.showTable({ hasProgram });
+        });
+      };
+      showTable(false);
+      mockGeometryUnits.set('main.ts', unit.ref);
+      render(<ChatParameters isExpanded setIsExpanded={vi.fn()} />);
+      fireEvent.click(screen.getByTestId('scrub-param-number'));
+      runFrame(1000);
+      runFrame(1249);
+      expect(unit.scrubs()).toEqual([]);
+      showTable(true);
+      runFrame(1249);
+      const sample = { type: 'scrubParameters', parameters: { width: 21 }, record: { width: 15 }, isKernelFree: false };
+      expect(unit.scrubs()).toEqual([[sample]]);
+      fireEvent.click(screen.getByTestId('cancel-scrub'));
+
+      showTable(false);
       fireEvent.click(screen.getByTestId('scrub-param-number'));
       runFrame(2000);
       runFrame(2249);

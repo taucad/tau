@@ -27,6 +27,8 @@ import {
 } from '@taucad/chat/schemas/tools/screenshot';
 import { tauLaunchSchema, testModelInputSchema, testModelOutputSchema } from '@taucad/chat/schemas/tools/test-model';
 import { summarizeTestModelOutput } from '@taucad/chat/schemas/tools/test-model-summary';
+import { toolCallIdSchema } from '@taucad/project-core/chat-history-id';
+import type { ToolCallId } from '@taucad/project-core/chat-history-id';
 // oxlint-disable-next-line no-restricted-imports -- relative import is the only portable way to load this package's own package.json (matches `packages/runtime/src/utils/package-info.ts`).
 import packageJson from '../package.json' with { type: 'json' };
 import { registerTauMcpViewer } from '#tau-mcp-viewer.js';
@@ -229,7 +231,7 @@ export type TauMcpToolName = (typeof exposedToolNames)[number];
 /** Execution metadata forwarded from MCP to the selected Tau authority. @public */
 export type TauMcpDispatchOptions = {
   /** Stable identifier used to deduplicate one tool request within a run. */
-  toolCallId: string;
+  toolCallId: ToolCallId;
   /** Cancels the underlying browser or headless operation. */
   signal?: AbortSignal;
   /**
@@ -436,7 +438,7 @@ export const tauMcpToolNames = Object.freeze(Object.keys(canonicalToolDefinition
 export type TauMcpCall = {
   name: TauMcpToolName;
   arguments: unknown;
-  toolCallId: string;
+  toolCallId: ToolCallId;
   signal?: AbortSignal;
   meta?: Readonly<Record<string, unknown>> | undefined;
   /** Reports the call's progress, when its client sent a `progressToken`. */
@@ -800,7 +802,7 @@ const registerTools = (
         adapter.call({
           name,
           arguments: args,
-          toolCallId: randomUUID(),
+          toolCallId: toolCallIdSchema.parse(randomUUID()),
           signal: extra.signal,
           meta: extra._meta,
           progress: progressFor(extra),
@@ -822,7 +824,7 @@ const registerTools = (
           /* The SDK validated `args` against the tool's own schema; this only recovers the object type (CL11). */
           { toolName: tool.name, args: hostToolArgumentsSchema.parse(args) },
           {
-            toolCallId: randomUUID(),
+            toolCallId: toolCallIdSchema.parse(randomUUID()),
             signal: extra.signal,
             meta: extra._meta,
             confirm: confirmFor(server, extra),

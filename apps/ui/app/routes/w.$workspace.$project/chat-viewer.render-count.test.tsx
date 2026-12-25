@@ -17,11 +17,14 @@ import type { ActorRefFrom, AnyActorRef, SnapshotFrom } from 'xstate';
 import type { DockviewPanelApi } from 'dockview-react';
 import type { Geometry } from '@taucad/types';
 import type { Artifact, Rendering } from '@taucad/runtime';
+import { runtimeEvaluationIdSchema, runtimeRequestIdSchema } from '@taucad/runtime/types';
 import type { GraphicsContext } from '@taucad/viewer/machines/graphics.machine';
 import { eventSchemas } from '@taucad/ui-core/lib/xstate.lib';
 import type * as ProjectAvailability from '#hooks/use-project-availability.js';
 import type { cadMachine } from '#machines/cad.machine.js';
 import type * as SyncPlaceholder from '#routes/w.$workspace.$project/project-sync-placeholder.js';
+import { exampleId } from '@taucad/ids/testing';
+import { workbenchViewIdSchema } from '@taucad/workbench';
 
 const entryPath = 'main.scad';
 
@@ -30,8 +33,8 @@ type GltfGeometry = Extract<Geometry, { format: 'gltf' }>;
 const gltf = (hash: string): GltfGeometry => ({ format: 'gltf', content: new Uint8Array([1, 2, 3, 4]), hash });
 const renderingFrom = (geometry: GltfGeometry): Rendering => ({
   success: true,
-  requestId: geometry.hash,
-  evaluationId: 'evaluation',
+  requestId: runtimeRequestIdSchema.parse(geometry.hash),
+  evaluationId: runtimeEvaluationIdSchema.parse('evaluation'),
   transient: false,
   view: 'model',
   issues: [],
@@ -243,7 +246,7 @@ function renderViewer(): { readonly cad: ActorRefFrom<typeof cadLikeMachine> } {
   actors.graphics = createActor(graphicsLikeMachine).start();
   render(
     <KeyboardProvider>
-      <ChatViewer viewId='view-1' entryPath={entryPath} panelApi={panelApi} />
+      <ChatViewer viewId={exampleId(workbenchViewIdSchema, 'view-1')} entryPath={entryPath} panelApi={panelApi} />
     </KeyboardProvider>,
   );
   expect(screen.getByTestId('cad-viewer-canvas')).toBeInTheDocument();

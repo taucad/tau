@@ -37,6 +37,8 @@ import type {
 } from '#mirror/watermark.js';
 import { userIdSchema } from '@taucad/types/user-id';
 import type { UserId } from '@taucad/types/user-id';
+import type { ObjectVersionId } from '@taucad/api-object-storage/storage-ids';
+import { objectVersionIdSchema } from '@taucad/api-object-storage/storage-ids';
 
 /**
  * In-memory doubles for the copier's three ports, faithful where the copier's
@@ -82,7 +84,7 @@ export const indexOf = (pack: Uint8Array<ArrayBuffer>): Uint8Array<ArrayBuffer> 
 };
 
 type StoredVersion = {
-  versionId: string;
+  versionId: ObjectVersionId;
   bytes: Uint8Array<ArrayBuffer>;
   retainUntil: Date;
   hide: boolean;
@@ -137,7 +139,7 @@ export class FakeDestination implements MirrorDestination {
     }
   }
 
-  public async head(key: string, versionId: string): Promise<DestinationHead | undefined> {
+  public async head(key: string, versionId: ObjectVersionId): Promise<DestinationHead | undefined> {
     this.calls.push('head');
     const version = this.objects.get(key)?.find((candidate) => candidate.versionId === versionId && !candidate.hide);
     return version === undefined
@@ -150,7 +152,7 @@ export class FakeDestination implements MirrorDestination {
         };
   }
 
-  public async get(key: string, versionId: string): Promise<Readable> {
+  public async get(key: string, versionId: ObjectVersionId): Promise<Readable> {
     this.calls.push('get');
     const version = this.objects.get(key)?.find((candidate) => candidate.versionId === versionId);
     if (version === undefined) {
@@ -165,7 +167,7 @@ export class FakeDestination implements MirrorDestination {
     key: string,
     body: Uint8Array<ArrayBuffer> | ObjectSource,
     options: DestinationPutOptions,
-  ): Promise<{ versionId: string }> {
+  ): Promise<{ versionId: ObjectVersionId }> {
     this.calls.push('put');
     this.puts += 1;
     if (this.failPutAt === this.puts) {
@@ -181,7 +183,7 @@ export class FakeDestination implements MirrorDestination {
       });
     }
     this.sequence += 1;
-    const versionId = `v${String(this.sequence)}`;
+    const versionId = objectVersionIdSchema.parse(`v${String(this.sequence)}`);
     const list = this.objects.get(key) ?? [];
     list.push({
       versionId,
@@ -195,7 +197,7 @@ export class FakeDestination implements MirrorDestination {
     return { versionId };
   }
 
-  public async extendRetention(key: string, versionId: string, retainUntil: Date): Promise<void> {
+  public async extendRetention(key: string, versionId: ObjectVersionId, retainUntil: Date): Promise<void> {
     this.calls.push('extendRetention');
     const version = this.objects.get(key)?.find((candidate) => candidate.versionId === versionId);
     if (version === undefined) {
@@ -216,7 +218,7 @@ export class FakeDestination implements MirrorDestination {
     this.sequence += 1;
     const list = this.objects.get(key) ?? [];
     list.push({
-      versionId: `h${String(this.sequence)}`,
+      versionId: objectVersionIdSchema.parse(`h${String(this.sequence)}`),
       bytes: new Uint8Array(new ArrayBuffer(0)),
       retainUntil: this.now(),
       hide: true,

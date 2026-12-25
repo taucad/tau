@@ -21,6 +21,8 @@ import { testChatId, testCommandId, testMessageId, testRunId } from '#test/wire-
 import type { CommandId } from '#wire/ids.js';
 import type { ChatId } from '@taucad/project-core/chat-id';
 import type { RunId } from '@taucad/project-core/chat-history-id';
+import { modelRouteIdSchema } from '@taucad/project-core/model-route-id';
+import { interruptIdSchema } from '#wire/ids.js';
 
 const model = { id: 'fixture-model', providerKind: 'vertexai', contextWindow: 200_000, maxTokens: 4096 } as const;
 
@@ -227,7 +229,7 @@ describe('the run actor on the daemon (W7)', () => {
       payload: {
         chatId: testChatId('chat-pause'),
         runId: testRunId('run-pause'),
-        interruptId: 'int-1',
+        interruptId: interruptIdSchema.parse('int-1'),
         kind: 'approval',
         prompt: 'Write?',
       },
@@ -289,7 +291,7 @@ describe('the run actor on the daemon (W7)', () => {
       payload: {
         chatId: testChatId('chat-restart'),
         runId: testRunId('run-restart'),
-        interruptId: 'int-1',
+        interruptId: interruptIdSchema.parse('int-1'),
         kind: 'approval',
         prompt: 'Write?',
       },
@@ -303,7 +305,7 @@ describe('the run actor on the daemon (W7)', () => {
       payload: {
         chatId: testChatId('chat-restart'),
         runId: testRunId('run-restart'),
-        interruptId: 'int-1',
+        interruptId: interruptIdSchema.parse('int-1'),
         outcome: 'approved',
       },
     });
@@ -328,7 +330,7 @@ describe('the run actor on the daemon (W7)', () => {
       payload: {
         chatId: testChatId('chat-fenced'),
         runId: testRunId('run-fenced'),
-        interruptId: 'int-1',
+        interruptId: interruptIdSchema.parse('int-1'),
         kind: 'approval',
         prompt: 'Write?',
       },
@@ -339,7 +341,7 @@ describe('the run actor on the daemon (W7)', () => {
       payload: {
         chatId: testChatId('chat-fenced'),
         runId: testRunId('run-fenced'),
-        interruptId: 'int-1',
+        interruptId: interruptIdSchema.parse('int-1'),
         outcome: 'approved',
       },
     });
@@ -384,7 +386,7 @@ describe('the run actor on the daemon (W7)', () => {
       payload: {
         chatId: testChatId('chat-held'),
         runId: testRunId('run-held'),
-        interruptId: 'int-1',
+        interruptId: interruptIdSchema.parse('int-1'),
         kind: 'approval',
         prompt: 'Write?',
       },
@@ -440,7 +442,7 @@ describe('the run actor on the daemon (W7)', () => {
         payload: {
           chatId: testChatId('chat-twice'),
           runId: testRunId('run-twice'),
-          interruptId,
+          interruptId: interruptIdSchema.parse(interruptId),
           kind: 'approval',
           prompt,
         },
@@ -501,7 +503,7 @@ describe('the run actor on the daemon (W7)', () => {
       payload: {
         chatId: testChatId('chat-switch'),
         runId: testRunId('run-1'),
-        selection: { id: 'switched-model', providerKind: 'vertexai', contextWindow: 100_000 },
+        selection: { id: modelRouteIdSchema.parse('switched-model'), providerKind: 'vertexai', contextWindow: 100_000 },
       },
     });
 

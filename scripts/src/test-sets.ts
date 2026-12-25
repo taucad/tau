@@ -23,7 +23,7 @@ export const workspaceTests = [
   'src/affected-selection.test.ts',
   'src/api-shard-union.test.ts',
   'src/billing-stripe-lanes.test.ts',
-  'src/branded-id-baseline.test.ts',
+  'src/branded-ids.test.ts',
   'src/bundled-library-builds.test.ts',
   'src/check-cadmpeg-engine-mirror.test.ts',
   'src/check-standalone-project.test.ts',

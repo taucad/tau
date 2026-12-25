@@ -13,6 +13,8 @@ import type {
 import { TelemetryPurposeService, grantAt } from '#telemetry-purposes/telemetry-purpose.service.js';
 import type { TelemetryPurpose } from '@taucad/api-database/schema/telemetry-purpose.types';
 import { generateProjectId } from '@taucad/project-core/project-id';
+import { userIdSchema } from '@taucad/types/user-id';
+import { exampleId } from '@taucad/ids/testing';
 
 const notice = 'observability-notice-2026-10-29';
 const projectA = generateProjectId();
@@ -84,7 +86,7 @@ describe('TelemetryPurposeService', () => {
     it('refuses every purpose for an account that has decided nothing', async () => {
       const { service } = createService({ noticeVersion: notice });
 
-      const effective = await service.getEffectivePurposes('user-a');
+      const effective = await service.getEffectivePurposes(exampleId(userIdSchema, 'user-a'));
 
       expect(effective.noticeVersion).toBe(notice);
       expect(allowedPurposes(effective.purposes)).toEqual([]);
@@ -101,9 +103,9 @@ describe('TelemetryPurposeService', () => {
       paid.database.database.query.user.findFirst.mockResolvedValue({ allowsAiTraining: true } as UserRow);
 
       const [onFree, offFree, onPaid] = await Promise.all([
-        free.service.getEffectivePurposes('user-a'),
-        off.service.getEffectivePurposes('user-a'),
-        paid.service.getEffectivePurposes('user-a'),
+        free.service.getEffectivePurposes(exampleId(userIdSchema, 'user-a')),
+        off.service.getEffectivePurposes(exampleId(userIdSchema, 'user-a')),
+        paid.service.getEffectivePurposes(exampleId(userIdSchema, 'user-a')),
       ]);
       expect(allowedPurposes(onFree.purposes)).toEqual(['summary', 'content', 'reuse', 'training']);
       expect(allowedPurposes(offFree.purposes)).toEqual([]);
@@ -124,7 +126,7 @@ describe('TelemetryPurposeService', () => {
         database.database.query.user.findFirst.mockResolvedValue({ allowsAiTraining: true } as UserRow);
 
         // oxlint-disable-next-line no-await-in-loop -- two modes, one service each
-        const effective = await service.getEffectivePurposes('user-a');
+        const effective = await service.getEffectivePurposes(exampleId(userIdSchema, 'user-a'));
 
         /* The Free default still allows the other improvement purposes; only content waits for the mode. */
         expect(allowedPurposes(effective.purposes)).toEqual(['summary', 'reuse', 'training']);
@@ -139,8 +141,8 @@ describe('TelemetryPurposeService', () => {
       const unlisted = createService({ noticeVersion: notice, decisions, capture });
 
       const [staff, customer] = await Promise.all([
-        listed.service.getEffectivePurposes('staff-a'),
-        unlisted.service.getEffectivePurposes('customer-a'),
+        listed.service.getEffectivePurposes(exampleId(userIdSchema, 'staff-a')),
+        unlisted.service.getEffectivePurposes(exampleId(userIdSchema, 'customer-a')),
       ]);
 
       expect(allowedPurposes(staff.purposes)).toEqual(['content']);
@@ -150,7 +152,7 @@ describe('TelemetryPurposeService', () => {
     it('keeps every purpose unavailable while no notice is approved', async () => {
       const { service } = createService({ decisions: [row(1, 'summary', true)] });
 
-      const effective = await service.getEffectivePurposes('user-a');
+      const effective = await service.getEffectivePurposes(exampleId(userIdSchema, 'user-a'));
 
       expect(effective.noticeVersion).toBeUndefined();
       expect(effective.purposes.every((state) => state.refusal === 'notice-unapproved')).toBe(true);
@@ -162,7 +164,7 @@ describe('TelemetryPurposeService', () => {
         decisions: [row(1, 'summary', true), row(2, 'summary', false)],
       });
 
-      const effective = await service.getEffectivePurposes('user-a');
+      const effective = await service.getEffectivePurposes(exampleId(userIdSchema, 'user-a'));
 
       expect(effective.purposes.find((state) => state.purpose === 'summary')?.refusal).toBe('withdrawn');
     });
@@ -170,7 +172,7 @@ describe('TelemetryPurposeService', () => {
     it('answers when the allowing decision was taken', async () => {
       const { service } = createService({ noticeVersion: notice, decisions: [row(1, 'summary', true)] });
 
-      const effective = await service.getEffectivePurposes('user-a');
+      const effective = await service.getEffectivePurposes(exampleId(userIdSchema, 'user-a'));
 
       expect(effective.purposes.find((state) => state.purpose === 'summary')?.allowedSince).toBe(
         Date.UTC(2026, 9, 29) + 1000,
@@ -187,8 +189,8 @@ describe('TelemetryPurposeService', () => {
       database.database.query.projectDeletion.findFirst.mockResolvedValue(undefined);
       database.database.query.projectInvitation.findFirst.mockResolvedValue(undefined);
 
-      const account = await service.getEffectivePurposes('user-a');
-      const scoped = await service.getEffectivePurposes('user-a', projectA);
+      const account = await service.getEffectivePurposes(exampleId(userIdSchema, 'user-a'));
+      const scoped = await service.getEffectivePurposes(exampleId(userIdSchema, 'user-a'), projectA);
 
       expect(scoped.projectId).toBe(projectA);
       expect(scoped.epoch).not.toBe(account.epoch);
@@ -205,7 +207,7 @@ describe('TelemetryPurposeService', () => {
       database.database.query.projectDeletion.findFirst.mockResolvedValue(undefined);
       database.database.query.projectInvitation.findFirst.mockResolvedValue(undefined);
 
-      const effective = await service.getEffectivePurposes('user-a', projectA);
+      const effective = await service.getEffectivePurposes(exampleId(userIdSchema, 'user-a'), projectA);
 
       expect(effective.purposes.every((state) => state.refusal === 'project-not-owned')).toBe(true);
     });
@@ -223,7 +225,7 @@ describe('TelemetryPurposeService', () => {
       );
       database.database.query.projectInvitation.findFirst.mockResolvedValue(undefined);
 
-      const effective = await service.getEffectivePurposes('user-a', projectA);
+      const effective = await service.getEffectivePurposes(exampleId(userIdSchema, 'user-a'), projectA);
 
       expect(effective.purposes.every((state) => state.refusal === 'project-fenced')).toBe(true);
     });
@@ -239,7 +241,7 @@ describe('TelemetryPurposeService', () => {
       database.database.query.projectDeletion.findFirst.mockResolvedValue(undefined);
       database.database.query.projectInvitation.findFirst.mockResolvedValue(undefined);
 
-      const effective = await service.getEffectivePurposes('user-a', projectA);
+      const effective = await service.getEffectivePurposes(exampleId(userIdSchema, 'user-a'), projectA);
 
       expect(allowedPurposes(effective.purposes)).toEqual(['summary']);
       expect(effective.purposes.find((state) => state.purpose === 'content')?.refusal).toBe('project-mixed-source');
@@ -258,7 +260,7 @@ describe('TelemetryPurposeService', () => {
         mock<typeof projectInvitation.$inferSelect>({ email: 'other@example.com' }),
       );
 
-      const effective = await service.getEffectivePurposes('user-a', projectA);
+      const effective = await service.getEffectivePurposes(exampleId(userIdSchema, 'user-a'), projectA);
 
       expect(allowedPurposes(effective.purposes)).toEqual(['summary']);
       expect(effective.purposes.find((state) => state.purpose === 'content')?.refusal).toBe('project-mixed-source');
@@ -273,7 +275,7 @@ describe('TelemetryPurposeService', () => {
       database.database.query.projectDeletion.findFirst.mockResolvedValue(undefined);
       database.database.query.projectInvitation.findFirst.mockResolvedValue(undefined);
 
-      const effective = await service.getEffectivePurposes('user-a', missingProject);
+      const effective = await service.getEffectivePurposes(exampleId(userIdSchema, 'user-a'), missingProject);
 
       expect(allowedPurposes(effective.purposes)).toEqual([]);
     });
@@ -285,7 +287,7 @@ describe('TelemetryPurposeService', () => {
         decisions: [row(1, 'content', true), row(2, 'reuse', true)],
       });
 
-      const effective = await service.getEffectivePurposes('user-a');
+      const effective = await service.getEffectivePurposes(exampleId(userIdSchema, 'user-a'));
 
       expect(allowedPurposes(effective.purposes)).toEqual(['content', 'reuse']);
       expect(effective.purposes.find((state) => state.purpose === 'training')?.refusal).toBe('no-decision');
@@ -298,7 +300,7 @@ describe('TelemetryPurposeService', () => {
         decisions: [row(1, 'content', true), row(2, 'reuse', true)],
       });
 
-      const effective = await service.getEffectivePurposes('user-a');
+      const effective = await service.getEffectivePurposes(exampleId(userIdSchema, 'user-a'));
 
       expect(allowedPurposes(effective.purposes)).toEqual(['content']);
       expect(effective.purposes.find((state) => state.purpose === 'reuse')?.refusal).toBe('tier-unverified');
@@ -309,16 +311,16 @@ describe('TelemetryPurposeService', () => {
     it('refuses a submission while no notice is approved', async () => {
       const { service } = createService();
 
-      await expect(service.recordDecisions('user-a', { noticeVersion: notice, decisions: [] })).rejects.toBeInstanceOf(
-        BadRequestException,
-      );
+      await expect(
+        service.recordDecisions(exampleId(userIdSchema, 'user-a'), { noticeVersion: notice, decisions: [] }),
+      ).rejects.toBeInstanceOf(BadRequestException);
     });
 
     it('refuses a submission naming a notice that is no longer in force', async () => {
       const { service, values } = createService({ noticeVersion: notice });
 
       await expect(
-        service.recordDecisions('user-a', {
+        service.recordDecisions(exampleId(userIdSchema, 'user-a'), {
           noticeVersion: 'observability-notice-2026-09-01',
           decisions: [{ purpose: 'summary', granted: true }],
         }),
@@ -330,7 +332,7 @@ describe('TelemetryPurposeService', () => {
       const { service, values } = createService({ noticeVersion: notice });
 
       await expect(
-        service.recordDecisions('user-a', {
+        service.recordDecisions(exampleId(userIdSchema, 'user-a'), {
           noticeVersion: notice,
           decisions: [
             { purpose: 'summary', granted: true },
@@ -344,7 +346,7 @@ describe('TelemetryPurposeService', () => {
     it('appends a row per decided purpose against the notice in force', async () => {
       const { service, values } = createService({ noticeVersion: notice });
 
-      await service.recordDecisions('user-a', {
+      await service.recordDecisions(exampleId(userIdSchema, 'user-a'), {
         noticeVersion: notice,
         decisions: [
           { purpose: 'summary', granted: true },
@@ -366,7 +368,7 @@ describe('TelemetryPurposeService', () => {
         resolvesTo([row(1, 'summary', true), row(2, 'content', true)]),
       );
 
-      await service.withdrawAll('user-a');
+      await service.withdrawAll(exampleId(userIdSchema, 'user-a'));
 
       expect(values).toHaveBeenCalledExactlyOnceWith([
         { userId: 'user-a', purpose: 'summary', granted: false, noticeVersion: notice },
@@ -377,7 +379,7 @@ describe('TelemetryPurposeService', () => {
     it('writes nothing when the account has decided nothing', async () => {
       const { service, values } = createService({ noticeVersion: notice });
 
-      await service.withdrawAll('user-a');
+      await service.withdrawAll(exampleId(userIdSchema, 'user-a'));
 
       expect(values).not.toHaveBeenCalled();
     });

@@ -25,6 +25,7 @@ import {
   workspaceDirectoryRowLabel,
 } from '@taucad/ui-core/constants/workspace-directory-copy.constants';
 import type { WorkspaceDirectoryStatus } from '@taucad/ui-core/constants/workspace-directory-copy.constants';
+import type { WorkspaceId } from '@taucad/project-core/workspace-id';
 
 export type WorkspaceDirectoryPanelVariant = 'inline' | 'banner' | 'row';
 
@@ -35,7 +36,7 @@ export type WorkspaceDirectoryPanelProps = {
    * Identity of the workspace this panel represents. Optional — `none`
    * and `unsupported` panels render before a workspace exists.
    */
-  readonly workspaceId?: string;
+  readonly workspaceId?: WorkspaceId;
   /** Display label (typically the folder name). */
   readonly workspaceName?: string;
   /** Optional folder path or supporting detail. */

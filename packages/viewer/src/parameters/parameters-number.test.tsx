@@ -9,6 +9,7 @@ import { TooltipProvider } from '@taucad/ui/components/tooltip';
 import type { ParameterCommit } from '#parameters/rjsf-context.js';
 import type { ParameterFieldProjection } from '@taucad/parameters';
 import type { ParameterDraft } from '#parameters/parameter-edit.js';
+import { parameterRequestIdSchema } from '@taucad/project-core/parameter-request-id';
 
 type TestUnits = Readonly<{ sourceSymbol: LengthSymbol; displaySymbol: LengthSymbol }>;
 
@@ -130,7 +131,7 @@ const createParameterCommit = (
     },
     commit: async (field) => {
       calls.push(field);
-      const requestId = `test:${calls.length}`;
+      const requestId = parameterRequestIdSchema.parse(`test:${calls.length}`);
       const pending =
         field.draft === undefined
           ? undefined
@@ -714,7 +715,7 @@ describe('ParametersNumber', () => {
             outcomes.push('rejected');
             return {
               status: 'rejected',
-              requestId: 'burst',
+              requestId: parameterRequestIdSchema.parse('burst'),
               code: 'STALE_MANIFEST',
               message: 'The field changed since this edit began.',
             };
@@ -723,7 +724,7 @@ describe('ParametersNumber', () => {
           outcomes.push('committed');
           const committed: Awaited<ReturnType<ParameterCommit['commit']>> = {
             status: 'committed',
-            requestId: 'burst',
+            requestId: parameterRequestIdSchema.parse('burst'),
             revision: { manifestRevision: 'burst' },
             write: 'applied',
           };
@@ -793,7 +794,7 @@ describe('ParametersNumber', () => {
             outcomes.push('rejected');
             return {
               status: 'rejected',
-              requestId: 'lagging',
+              requestId: parameterRequestIdSchema.parse('lagging'),
               code: 'STALE_MANIFEST',
               message: 'The field changed since this edit began.',
             };
@@ -802,7 +803,7 @@ describe('ParametersNumber', () => {
           outcomes.push('committed');
           const committed: Awaited<ReturnType<ParameterCommit['commit']>> = {
             status: 'committed',
-            requestId: 'lagging',
+            requestId: parameterRequestIdSchema.parse('lagging'),
             revision: { manifestRevision: 'lagging' },
             write: 'applied',
           };
@@ -867,7 +868,7 @@ describe('ParametersNumber', () => {
           });
           const committed: Awaited<ReturnType<ParameterCommit['commit']>> = {
             status: 'committed',
-            requestId: 'echo',
+            requestId: parameterRequestIdSchema.parse('echo'),
             revision: { manifestRevision: 'echo' },
             write: 'applied',
           };
@@ -1000,7 +1001,7 @@ describe('ParametersNumber', () => {
       const user = userEvent.setup();
       const parameterCommit = createParameterCommit(() => ({
         status: 'rejected',
-        requestId: 'refused',
+        requestId: parameterRequestIdSchema.parse('refused'),
         code: 'STALE_MANIFEST',
         message: 'The field changed since this edit began.',
       }));
@@ -1035,7 +1036,7 @@ describe('ParametersNumber', () => {
       const user = userEvent.setup();
       const parameterCommit = createParameterCommit(() => ({
         status: 'cancelled-before-apply',
-        requestId: 'displaced',
+        requestId: parameterRequestIdSchema.parse('displaced'),
       }));
       render(
         <TestWrapper>

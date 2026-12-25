@@ -9,6 +9,7 @@ import { examplePrefixedId } from '@taucad/ids/testing';
 import { migratedWorkingCopyId, projectIdSchema, workingCopyIdSchema } from '@taucad/project-core/project-id';
 import { quarantinedLocatorsOf, recoveryRowOf } from '#runtime/project-library-storage.js';
 import type { PendingProjectOperation } from '#types/pending-project-operation.types.js';
+import { journaledProjectIdSchema, journaledOperationIdSchema } from '#types/journal-ids.js';
 
 const projectId = projectIdSchema.parse(examplePrefixedId(idPrefix.project, 'a'));
 const minted = workingCopyIdSchema.parse(examplePrefixedId(idPrefix.workingCopy, 'a'));
@@ -26,7 +27,7 @@ const create = (workingCopyId: typeof minted): PendingProjectOperation =>
   }) as unknown as PendingProjectOperation;
 
 const remove = (routeId?: typeof minted): PendingProjectOperation => ({
-  operationId: 'o2',
+  operationId: journaledOperationIdSchema.parse('o2'),
   kind: 'permanent-delete',
   projectId,
   ...(routeId === undefined ? {} : { routeId }),
@@ -54,9 +55,9 @@ describe('recoveryRowOf', () => {
 
   it('should keep a delete whose project id does not parse listable, naming no project and holding no route', () => {
     const legacy: PendingProjectOperation = {
-      operationId: 'o3',
+      operationId: journaledOperationIdSchema.parse('o3'),
       kind: 'permanent-delete',
-      projectId: 'legacy-id',
+      projectId: journaledProjectIdSchema.parse('legacy-id'),
       storage: { backend: 'indexeddb', providerBasePath: '/projects/legacy' },
     };
 
@@ -71,7 +72,7 @@ describe('recoveryRowOf', () => {
 
   it('should hold no route for a delete whose route id is corrupt, beside its project id', () => {
     const row = recoveryRowOf({
-      operationId: 'o4',
+      operationId: journaledOperationIdSchema.parse('o4'),
       kind: 'permanent-delete',
       projectId,
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- stored data: a route id the journal holds corrupt.
@@ -93,9 +94,9 @@ describe('recoveryRowOf', () => {
 
   it('should still claim the directory of a row that names no project', () => {
     const legacy = recoveryRowOf({
-      operationId: 'o5',
+      operationId: journaledOperationIdSchema.parse('o5'),
       kind: 'permanent-delete',
-      projectId: 'legacy-id',
+      projectId: journaledProjectIdSchema.parse('legacy-id'),
       storage: { backend: 'indexeddb', providerBasePath: '/projects/legacy' },
     });
 

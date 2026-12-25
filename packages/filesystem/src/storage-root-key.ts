@@ -1,3 +1,5 @@
+import type { WorkspaceId } from '@taucad/project-core/workspace-id';
+
 /**
  * Identity-bearing fields a storage-root key derives from. A subset of
  * {@link import('#mount-table.js').WorkspaceScope} so main-thread callers —
@@ -7,9 +9,8 @@
  */
 export type StorageRootIdentity =
   | { readonly backend: 'indexeddb' | 'opfs' }
-  /* Text, not the workspace id kind: a key is also derived for a journaled operation read back unparsed, and an id that
-   * is not a workspace id still derives the key it always did, which names no root. */
-  | { readonly backend: 'webaccess'; readonly workspaceId: string }
+  /* `''` is a picked folder no workspace names, as a mount carries it. */
+  | { readonly backend: 'webaccess'; readonly workspaceId: WorkspaceId | '' }
   | { readonly backend: 'memory'; readonly storageRootKey: string }
   | { readonly backend: 'node'; readonly path: string };
 

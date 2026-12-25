@@ -26,6 +26,10 @@ import { ChatErrorTooLong } from '#routes/w.$workspace.$project/chat-error-too-l
 import { recordProviderUnavailableAutoResume, resetAutoResumes } from '@taucad/chat-ui/utils/run-auto-resume';
 import { autoResumePlanOf, commandRefusalOf, refusalOfGesture } from '#utils/run-auto-resume-plan.js';
 import type { AutoResumePlan } from '#utils/run-auto-resume-plan.js';
+import { exampleId } from '@taucad/ids/testing';
+import { commandIdSchema, storedRunIdSchema } from '@taucad/agent-host/wire';
+
+const commandCmdNew = exampleId(commandIdSchema, 'cmd_new');
 
 /* A funded deployment with the Cloud chunk loaded (adaptive app deployment mode W12). */
 vi.mock('#cloud/use-deployment-mode.js', async () => {
@@ -585,7 +589,13 @@ describe('ChatError', () => {
         message: 'Old wire.',
         code: 'WIRE_VERSION_UNSUPPORTED',
       },
-      { requestId: 'cmd_new', runId: 'run_2', commandType: 'start', kind: 'send', projection: context },
+      {
+        requestId: commandCmdNew,
+        runId: exampleId(storedRunIdSchema, 'run_2'),
+        commandType: 'start',
+        kind: 'send',
+        projection: context,
+      },
     );
 
     expect(
@@ -594,7 +604,7 @@ describe('ChatError', () => {
         projection: context,
         attachmentStatus: 'attached',
       } as unknown as CombinedChatState),
-    ).toBe('refusal:cmd_new');
+    ).toBe(`refusal:${commandCmdNew}`);
   });
 
   it('should identify a refused command by its request (I5)', () => {
@@ -703,7 +713,7 @@ describe('ChatError', () => {
 
   it('should return a provider outage to the paused card once its automatic resume is spent', () => {
     resetAutoResumes();
-    recordProviderUnavailableAutoResume('run_1', 1);
+    recordProviderUnavailableAutoResume(storedRunIdSchema.parse('run_1'), 1);
     projected({
       category: errorCategory.overloaded,
       title: 'Service Temporarily Unavailable',

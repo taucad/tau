@@ -948,12 +948,12 @@
     "reason": "lists the composite actions whose apt installs it checks; .github is not an Nx project"
   },
   {
-    "file": "scripts/src/branded-id-baseline.test.ts",
+    "file": "scripts/src/branded-ids.test.ts",
     "target": ".oxlintrc.json",
-    "reason": "holds the branded-id rules' warn overrides to branded-id-baseline.json (TypeScript policy § 14); it also lints apps, libs and packages, so it runs uncached in validate-workspace-tests"
+    "reason": "holds the branded-id rules at error with no override (TypeScript policy § 14); it also lints apps, libs and packages, so it runs uncached in validate-workspace-tests"
   },
   {
-    "file": "scripts/src/branded-id-baseline.test.ts",
+    "file": "scripts/src/branded-ids.test.ts",
     "target": "docs/policy/typescript-policy.md",
     "reason": "lints the examples of the policy the rules enforce; runs uncached in scripts:validate-workspace-tests"
   },

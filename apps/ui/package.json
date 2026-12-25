@@ -1,6 +1,6 @@
 {
   "name": "@taucad/app",
-  "version": "0.17.0",
+  "version": "0.18.0",
   "type": "module",
   "private": true,
   "license": "Apache-2.0",
@@ -59,6 +59,7 @@
     "@taucad/chat-ui": "workspace:*",
     "@taucad/chat-surfaces": "workspace:*",
     "@taucad/consent": "workspace:*",
+    "@taucad/cache-core": "workspace:*",
     "@taucad/converter": "workspace:*",
     "@taucad/csharp-language": "workspace:*",
     "@taucad/editor-ui": "workspace:*",

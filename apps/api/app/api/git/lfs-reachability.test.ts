@@ -28,9 +28,10 @@ import { S3RepositoryStore } from '@taucad/api-git-core/store/s3-repository-stor
 import { markLfsReachability } from '#api/git/lfs-reachability.js';
 import { referencedLfsOids } from '@taucad/api-git-core/lfs-references';
 import { databaseReachable } from '@taucad/api-database/testing/database-reachable';
-import { generateProjectId } from '@taucad/project-core/project-id';
+import { generateProjectId, projectIdSchema } from '@taucad/project-core/project-id';
 import { repositoryIdOfProject } from '@taucad/api-git-core/project-repository-id';
 import { testUserId } from '@taucad/types/testing/user-id.fixture';
+import { exampleId } from '@taucad/ids/testing';
 
 /**
  * D6/D18 at push time: the objects a repository still reaches lose their
@@ -157,7 +158,12 @@ describe.skipIf(!(await databaseReachable(databaseUrl)))('LFS reachability over 
     try {
       return await markLfsReachability(
         { database },
-        { projectId: locator.projectId, ownerId: locator.ownerId, directory: lease.directory, at },
+        {
+          projectId: exampleId(projectIdSchema, locator.projectId),
+          ownerId: locator.ownerId,
+          directory: lease.directory,
+          at,
+        },
       );
     } finally {
       await lease.dispose();
@@ -234,7 +240,10 @@ describe.skipIf(!(await databaseReachable(databaseUrl)))('LFS reachability over 
       await resume.promise;
       return database.transaction(run);
     });
-    const scan = markLfsReachability({ database: paused }, { ...locator, directory: lease.directory, at: new Date() });
+    const scan = markLfsReachability(
+      { database: paused },
+      { ...locator, projectId: projectIdSchema.parse(locator.projectId), directory: lease.directory, at: new Date() },
+    );
     const rejected = expect(scan).rejects.toBeInstanceOf(GoneException);
     try {
       await entered.promise;

@@ -6,7 +6,11 @@
 import { appMetaConfig } from '@taucad/ui-core/constants/meta.constants';
 import { KeyedMutex } from '@taucad/utils/keyed-mutex';
 import type { UserId } from '@taucad/types/user-id';
+import { userIdSchema } from '@taucad/types/user-id';
+import { billingSubjectIdSchema } from '@taucad/billing/billing-ids';
 import type { BillingSubjectId } from '@taucad/billing/billing-ids';
+import { recordedBillingId } from '@taucad/billing/recorded-billing-id';
+import type { Recorded } from '@taucad/billing/recorded-billing-id';
 
 /** Bumped only when a stored shape changes; older records are then unreadable and dropped. */
 export const schemaVersion = 1;
@@ -41,14 +45,14 @@ let purgeGeneration = 0;
 let allowedScope: SavedUsageKeep | undefined;
 
 /**
- * The device's selected local billing profile (B4 R5). Never a credential. As stored: `ownerId` is the text an earlier
- * build wrote, compared with the session's user id and parsed where it is read out as one.
+ * The device's selected local billing profile (B4 R5). Never a credential. Its ids are what a
+ * build stored, so either may be text no kind has; such a profile is kept, and matches no session.
  */
 export type BillingProfile = {
   readonly schemaVersion: typeof schemaVersion;
   readonly environment: string;
-  readonly ownerId?: string;
-  readonly subjectId: string;
+  readonly ownerId?: Recorded<UserId>;
+  readonly subjectId: Recorded<BillingSubjectId>;
   readonly minimumRevision?: string;
   readonly displayLabel?: string;
   readonly selectedAt: string;
@@ -62,12 +66,12 @@ export type BillingRevisionMinimum = {
   readonly revision: string;
 };
 
-/** One saved snapshot, as stored: `ownerId` is the stored text, compared with the session's user id. */
+/** One saved snapshot. Its ids are what a build stored, so either may be text no kind has. */
 export type SnapshotRecord = {
   readonly key: string;
   readonly environment: string;
-  readonly ownerId: string;
-  readonly subjectId: string;
+  readonly ownerId: Recorded<UserId>;
+  readonly subjectId: Recorded<BillingSubjectId>;
   readonly queryKey: string;
   readonly savedAt: number;
   readonly rowCount: number;
@@ -156,15 +160,39 @@ export const openDatabase = async (): Promise<IDBDatabase | undefined> => {
   });
 };
 
+/** A record as the database holds it: whatever a build wrote. */
+type Stored<T extends { readonly subjectId: string }> = Omit<T, 'ownerId' | 'subjectId'> &
+  Readonly<{ ownerId?: unknown; subjectId?: unknown }>;
+
+/* Total, because a purge reads every record first: one whose id is damaged must still be deleted. */
+const storedOwnerId = (value: unknown): Recorded<UserId> =>
+  recordedBillingId(userIdSchema, typeof value === 'string' ? value : '');
+const storedSubjectId = (value: unknown): Recorded<BillingSubjectId> =>
+  recordedBillingId(billingSubjectIdSchema, typeof value === 'string' ? value : '');
+
 export const readAll = async (
   db: IDBDatabase,
 ): Promise<{ records: SnapshotRecord[]; profile: ProfileRecord | undefined }> => {
   const transaction = db.transaction([snapshotStoreName, profileStoreName], 'readonly');
-  const records = awaitRequest(transaction.objectStore(snapshotStoreName).getAll() as IDBRequest<SnapshotRecord[]>);
-  const profile = awaitRequest(
-    transaction.objectStore(profileStoreName).get(profileId) as IDBRequest<ProfileRecord | undefined>,
+  const records = awaitRequest(
+    transaction.objectStore(snapshotStoreName).getAll() as IDBRequest<Array<Stored<SnapshotRecord>>>,
   );
-  return { records: await records, profile: await profile };
+  const profile = awaitRequest(
+    transaction.objectStore(profileStoreName).get(profileId) as IDBRequest<Stored<ProfileRecord> | undefined>,
+  );
+  const [storedRecords, storedProfile] = await Promise.all([records, profile]);
+  return {
+    records: storedRecords.map((record) => ({
+      ...record,
+      ownerId: storedOwnerId(record.ownerId),
+      subjectId: storedSubjectId(record.subjectId),
+    })),
+    profile: storedProfile && {
+      ...storedProfile,
+      ownerId: storedProfile.ownerId === undefined ? undefined : storedOwnerId(storedProfile.ownerId),
+      subjectId: storedSubjectId(storedProfile.subjectId),
+    },
+  };
 };
 
 /**

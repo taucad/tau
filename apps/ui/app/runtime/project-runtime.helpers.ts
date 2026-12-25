@@ -6,6 +6,7 @@
  * @module
  */
 import type { ChatId } from '@taucad/project-core/chat-id';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import {
   describeProjectManifestIssue,
   parameterEntryPath,
@@ -13,7 +14,7 @@ import {
   readProjectManifestBytes,
   serializeProjectManifest,
 } from '@taucad/types';
-import type { Project, ProjectManifestParseIssue } from '@taucad/types';
+import type { Project, ProjectManifest, ProjectManifestParseIssue } from '@taucad/types';
 import type { ParameterSetOutcome } from '@taucad/parameters';
 import type { FileContentService } from '@taucad/fs-client/file-content-service';
 import { FileNotFoundError } from '@taucad/fs-client/file-content-errors';
@@ -45,7 +46,7 @@ export function isKnownChatId({
 }: {
   readonly chatId: ChatId;
   readonly createdChatId: ChatId | undefined;
-  readonly projectId: string;
+  readonly projectId: WorkingCopyId;
   readonly queryClient: QueryClient;
 }): boolean {
   if (chatId === createdChatId) {
@@ -156,7 +157,7 @@ export async function ensureFocusedChatForProject({
 
 /** What the workspace holds: the manifest it renders and why the bytes on disk are not that manifest. */
 type ObservedManifestState = {
-  readonly project: Project | undefined;
+  readonly project: ProjectManifest | undefined;
   readonly issue: ProjectManifestParseIssue | undefined;
 };
 
@@ -177,14 +178,12 @@ const manifestStateKey = ({ project, issue }: ObservedManifestState): string =>
  * workspace keeps its last good manifest open so the person can fix the file.
  */
 export const createProjectManifestChangeObserver = ({
-  projectId,
   getCurrent,
   reload,
   report,
   onSettled,
   onReconciled,
 }: {
-  readonly projectId: string;
   readonly getCurrent: () => ObservedManifestState;
   readonly reload: () => void;
   readonly report: (issue: ProjectManifestParseIssue) => void;
@@ -243,7 +242,7 @@ export const createProjectManifestChangeObserver = ({
         reportIssue(read.issue);
         return;
       }
-      const observed = manifestStateKey({ project: { ...read.data, id: projectId }, issue: read.issue });
+      const observed = manifestStateKey({ project: read.data, issue: read.issue });
       if (current.project !== undefined && manifestStateKey(current) === observed) {
         onReconciled?.(bytes);
         onSettled?.();
@@ -272,10 +271,10 @@ export const createProjectManifestChangeObserver = ({
  */
 export async function resolveScopedProjectManifest({
   contentService,
-  projectId,
+  routeKey,
 }: {
   readonly contentService: FileContentService;
-  readonly projectId: string;
+  readonly routeKey: WorkingCopyId;
 }): Promise<{
   readonly project: Project;
   readonly issue?: ProjectManifestParseIssue;
@@ -283,15 +282,15 @@ export async function resolveScopedProjectManifest({
 }> {
   const outcome = await contentService.resolve('tau.json', { forceText: true });
   if (outcome.kind !== 'text') {
-    throw new Error(`Cannot read tau.json for ${projectId}: ${outcome.kind}`);
+    throw new Error(`Cannot read tau.json for ${routeKey}: ${outcome.kind}`);
   }
 
   const read = readProjectManifestBytes(outcome.content);
   if (!read.success) {
-    throw new Error(`Invalid tau.json for ${projectId}: ${describeProjectManifestIssue(read.issue).join(' ')}`);
+    throw new Error(`Invalid tau.json for ${routeKey}: ${describeProjectManifestIssue(read.issue).join(' ')}`);
   }
   return {
-    project: { ...read.data, id: projectId },
+    project: { ...read.data, id: routeKey },
     ...(read.issue === undefined ? {} : { issue: read.issue }),
     bytes: outcome.content,
   };

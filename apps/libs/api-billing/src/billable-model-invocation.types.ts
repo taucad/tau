@@ -13,6 +13,11 @@ import type {
   ModelInvocationSurface,
   ModelProviderWire,
 } from '@taucad/api-llm-gateway';
+import type { ModelRouteId } from '@taucad/project-core/model-route-id';
+import type { Recorded } from '@taucad/billing/recorded-billing-id';
+import type { SupplierRequestId } from '@taucad/billing/ledger-ids';
+import type { MeterContractId, SupplierModelId } from '@taucad/billing/billing-ids';
+import type { CreditOperationId } from '@taucad/project-core/credit-operation-id';
 
 export const billableModelQualificationResolverKey = Symbol('billableModelQualificationResolver');
 
@@ -47,7 +52,7 @@ export type InvocationMetadata = {
 
 /** The conversation's previous settled step on the same model, read before qualification (WP-15 step 6). */
 export type PreviousSettledInput = {
-  readonly modelId: string;
+  readonly modelId: Recorded<SupplierModelId>;
   readonly providerId: string;
   readonly prefix: InputPrefix;
   /** Every input token the supplier reported for it: uncached, cache reads and cache writes. */
@@ -59,15 +64,15 @@ export type InputHoldBasis = 'prefix' | 'bytes' | 'context' | 'count';
 
 export type QualifiedBillableInvocation = {
   surface: BillableInvocationSurface;
-  routeId: string;
+  routeId: ModelRouteId;
   providerWire: BillableProviderWire;
-  modelId: string;
+  modelId: Recorded<SupplierModelId>;
   modelDisplayName: string;
   providerId: string;
   sku: string;
-  meterContractId: string;
+  meterContractId: MeterContractId;
   maximumQuantities: readonly MeterQuantity[];
-  replica: { schemaVersion: number; meterContractIds: readonly string[] };
+  replica: { schemaVersion: number; meterContractIds: readonly MeterContractId[] };
   invocation: InvocationMetadata;
   normalizedRequest: {
     body: unknown;
@@ -108,7 +113,7 @@ export type BillableModelProviderAdapter = {
   };
   lookup?(input: {
     qualification: QualifiedBillableInvocation;
-    providerRequestId: string;
+    providerRequestId: Recorded<SupplierRequestId>;
     signal: AbortSignal;
   }): Promise<TerminalEvidence | undefined>;
 };
@@ -116,7 +121,7 @@ export type BillableModelProviderAdapter = {
 export type BillableInvocationResult =
   | {
       state: 'streaming';
-      operationId: string;
+      operationId: Recorded<CreditOperationId>;
       response: Response;
       completion: Promise<void>;
     }

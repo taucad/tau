@@ -9,9 +9,15 @@ import { useChatSessionStore } from '#hooks/chat-session-store-provider.js';
 import { useChats, useProjectChatUsage } from '#hooks/use-chats.js';
 import { useProjectManager } from '#hooks/use-project-manager.js';
 import type { ChatSessionStore } from '#services/chat-session-store.js';
-import { projectIdSchema, workingCopyIdSchema } from '@taucad/project-core/project-id';
+import { migratedWorkingCopyId, projectIdSchema, workingCopyIdSchema } from '@taucad/project-core/project-id';
 import { generatePrefixedId } from '@taucad/utils/id';
 import { idPrefix } from '@taucad/types/constants';
+import { creditOperationIdSchema } from '@taucad/project-core/credit-operation-id';
+import { exampleId } from '@taucad/ids/testing';
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
+import { chatNameSchema } from '@taucad/project-core/stored-chat-id';
+
+const project = routeKeyFixture('project');
 
 /* A listed row's working copy, with a minted key distinct from its project id (project identity W3). */
 const healthyCopy = {
@@ -19,7 +25,7 @@ const healthyCopy = {
   projectId: projectIdSchema.parse('proj_healthy00000000000000'),
 };
 /* A project route's key: still its project id's migrated key until W5 keys routes by working copy. */
-const routeKey = 'proj_project00000000000000';
+const routeKey = migratedWorkingCopyId(projectIdSchema.parse('proj_project00000000000000'));
 
 vi.mock('#hooks/chat-session-store-provider.js', () => ({ useChatSessionStore: vi.fn() }));
 vi.mock('#hooks/use-project-manager.js', () => ({ useProjectManager: vi.fn() }));
@@ -67,7 +73,7 @@ it('stops a live writer before purging and invalidates collection and row caches
     <QueryClientProvider client={client}>{children}</QueryClientProvider>
   );
   const { result } = renderHook(() => useChats(routeKey, { enabled: false }), { wrapper });
-  const purge = result.current.purgeChat('chat');
+  const purge = result.current.purgeChat(chatNameSchema.parse('chat'));
   expect(store.removeChat).toHaveBeenCalledWith(routeKey, 'chat');
   expect(manager.purgeChat).not.toHaveBeenCalled();
   stopped.resolve();
@@ -99,7 +105,7 @@ it.each(['stop', 'purge'])('propagates %s failure without invalidating caches', 
     <QueryClientProvider client={client}>{children}</QueryClientProvider>
   );
   const { result } = renderHook(() => useChats(routeKey, { enabled: false }), { wrapper });
-  await expect(result.current.purgeChat('chat')).rejects.toThrow(`${failure} failed`);
+  await expect(result.current.purgeChat(chatNameSchema.parse('chat'))).rejects.toThrow(`${failure} failed`);
   if (failure === 'stop') {
     expect(manager.purgeChat).not.toHaveBeenCalled();
   }
@@ -123,8 +129,8 @@ it.each(['deleteChat', 'softDeleteChat', 'purgeChat'] as const)(
       <QueryClientProvider client={client}>{children}</QueryClientProvider>
     );
     const { result } = renderHook(() => useChats(routeKey, { enabled: false }), { wrapper });
-    await result.current[verb]('chat/legacy');
-    expect(manager[verb]).toHaveBeenCalledExactlyOnceWith(routeKey, 'chat/legacy');
+    await result.current[verb](chatNameSchema.parse('chat+legacy'));
+    expect(manager[verb]).toHaveBeenCalledExactlyOnceWith(routeKey, 'chat+legacy');
     expect(store.removeChat).not.toHaveBeenCalled();
   },
 );
@@ -170,7 +176,7 @@ it('starts at most four history observations and releases each slot after its co
     testChatId('five'),
     testChatId('six'),
   ];
-  const { result, unmount } = renderHook(() => useProjectChatUsage('project', chatIds));
+  const { result, unmount } = renderHook(() => useProjectChatUsage(project, chatIds));
   expect(store.observe).toHaveBeenCalledTimes(4);
   expect(peak).toBe(4);
 
@@ -199,7 +205,7 @@ it('starts at most four history observations and releases each slot after its co
   expect(store.getHistoricalUsage.mock.calls.filter(([chat]) => typeof chat === 'string')).toEqual([]);
   expect(
     store.getHistoricalUsage.mock.calls.filter(
-      ([chat]) => typeof chat !== 'string' && chat.routeKey === 'project' && chat.chatId === testChatId('one'),
+      ([chat]) => typeof chat !== 'string' && chat.routeKey === project && chat.chatId === testChatId('one'),
     ),
   ).toHaveLength(1);
   unmount();
@@ -223,7 +229,7 @@ it('retries a slow history read after its observation slot times out', async () 
   store.getAttachmentStatus.mockReturnValue('attached');
   store.historicalUsageReady.mockImplementation(() => ready);
   store.getHistoricalUsage.mockResolvedValue({
-    operationIds: ['late'],
+    operationIds: [exampleId(creditOperationIdSchema, 'late')],
     lastActivityAt: 1,
     inputTokens: 2,
     outputTokens: 3,
@@ -233,7 +239,7 @@ it('retries a slow history read after its observation slot times out', async () 
   });
   vi.mocked(useChatSessionStore).mockReturnValue(store);
   const chatIds = [testChatId('slow')];
-  const { result, unmount } = renderHook(() => useProjectChatUsage('project', chatIds));
+  const { result, unmount } = renderHook(() => useProjectChatUsage(project, chatIds));
   expect(active).toBe(1);
   await act(async () => {
     await vi.advanceTimersByTimeAsync(15_000);
@@ -257,7 +263,7 @@ it('should reread usage when a projection changes during the active materializat
   const first = Promise.withResolvers<Awaited<ReturnType<ChatSessionStore['getHistoricalUsage']>>>();
   const second = Promise.withResolvers<Awaited<ReturnType<ChatSessionStore['getHistoricalUsage']>>>();
   const oldUsage = {
-    operationIds: ['old'],
+    operationIds: [exampleId(creditOperationIdSchema, 'old')],
     lastActivityAt: 1,
     inputTokens: 2,
     outputTokens: 3,
@@ -265,7 +271,11 @@ it('should reread usage when a projection changes during the active materializat
     cacheWriteTokens: 0,
     parts: 1,
   };
-  const newUsage = { ...oldUsage, operationIds: ['old', 'new'], outputTokens: 5 };
+  const newUsage = {
+    ...oldUsage,
+    operationIds: [...oldUsage.operationIds, exampleId(creditOperationIdSchema, 'new')],
+    outputTokens: 5,
+  };
   store.observe.mockReturnValue(() => undefined);
   store.subscribeProjection.mockImplementation((_chatId, listener) => {
     listeners.add(listener);
@@ -281,7 +291,7 @@ it('should reread usage when a projection changes during the active materializat
   vi.mocked(useChatSessionStore).mockReturnValue(store);
 
   const chatIds = [testChatId('chat')];
-  const { result, unmount } = renderHook(() => useProjectChatUsage('project', chatIds));
+  const { result, unmount } = renderHook(() => useProjectChatUsage(project, chatIds));
   await waitFor(() => {
     expect(store.getHistoricalUsage).toHaveBeenCalledTimes(1);
   });

@@ -39,6 +39,7 @@ import { assertSingletonProcessGroup } from '#maintenance/singleton.js';
 import { readStoredRepositoryId } from '@taucad/api-git-core/project-repository-id';
 import type { ProjectRepositoryId } from '@taucad/api-git-core/project-repository-id';
 import type { UserId } from '@taucad/types/user-id';
+import type { ObjectVersionId } from '@taucad/api-object-storage/storage-ids';
 
 /**
  * DR1, restore v2: rebuild one repository in the primary from the B2 second
@@ -104,7 +105,7 @@ export type CopyRestoreArguments = {
 export type CopyRestorePlan = {
   readonly snapshot: {
     readonly key: string;
-    readonly versionId: string;
+    readonly versionId: ObjectVersionId;
     readonly generation: number;
     readonly incarnation: string;
     readonly sha256: string;
@@ -132,7 +133,7 @@ export type CopyRestoreResult = {
 export type ListedSnapshot = {
   readonly generation: number;
   readonly incarnation: string;
-  readonly versionId: string;
+  readonly versionId: ObjectVersionId;
   readonly modifiedAt: string | undefined;
   readonly bytes: number;
   /** Empty when the version could not be read as a manifest of its key. */

@@ -7,6 +7,7 @@
  * The rows keep what the binding's connector effect (`project-live-sessions.tsx`) does today; the A0.2 rows in
  * `project-live-sessions.test.tsx` characterise the same behaviour through the binding.
  */
+import { storedRunIdSchema } from '@taucad/agent-host/wire';
 import { routeKeyFixture } from '#machines/route-key.fixture.js';
 import { agentHostIdSchema } from '@taucad/project-core/agent-host-id';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -21,6 +22,7 @@ import type { ProjectChoices } from '#runtime/choices.js';
 import { createHostConnectorLogic } from '#runtime/host-connector.js';
 import type { HostConnectorChatStore } from '#runtime/host-connector.js';
 import { testChatId } from '#services/agent-ids.fixture.js';
+import { exampleId } from '@taucad/ids/testing';
 
 const agentHost = vi.hoisted(() => ({
   browserOptions: [] as Array<Readonly<Record<string, unknown>>>,
@@ -594,8 +596,8 @@ describe('host connector', () => {
     expect(await extras?.stoppability?.(testChatId('daemon-chat'))).toBe('background-window');
     expect(agentHost.dialed).toEqual(['hst_daemon', 'hst_daemon']);
 
-    await extras?.presented?.(testChatId('browser-chat'), 'run-browser', 1);
-    await extras?.presented?.(testChatId('daemon-chat'), 'run-daemon', 2);
+    await extras?.presented?.(testChatId('browser-chat'), exampleId(storedRunIdSchema, 'run-browser'), 1);
+    await extras?.presented?.(testChatId('daemon-chat'), exampleId(storedRunIdSchema, 'run-daemon'), 2);
     expect(agentHost.presented).toEqual(['run-browser']);
 
     session.stop();
@@ -614,7 +616,12 @@ describe('host connector', () => {
     session.start();
     const [delivery] = chat.deliveries;
     expect(delivery?.projectId).toBe(projectId);
-    const rating = { chatId: testChatId('browser-chat'), runId: 'run-rated', value: 'positive', at: 3 } as const;
+    const rating = {
+      chatId: testChatId('browser-chat'),
+      runId: storedRunIdSchema.parse('run-rated'),
+      value: 'positive',
+      at: 3,
+    } as const;
 
     agentHost.ratedAnswer = 'pending';
     await expect(delivery!.deliver(rating)).resolves.toEqual(['pending']);
@@ -650,7 +657,12 @@ describe('host connector', () => {
     );
     session.start();
     const [delivery] = chat.deliveries;
-    const rating = { chatId: testChatId('browser-chat'), runId: 'run-rated', value: 'positive', at: 3 } as const;
+    const rating = {
+      chatId: testChatId('browser-chat'),
+      runId: storedRunIdSchema.parse('run-rated'),
+      value: 'positive',
+      at: 3,
+    } as const;
 
     await expect(delivery!.deliver(rating)).resolves.toEqual(['held', 'held']);
     expect(rated).toHaveBeenCalledExactlyOnceWith({ projectId: 'prj_held', routeKey: projectId, ...rating });
@@ -676,7 +688,7 @@ describe('host connector', () => {
 
     const answered = delivery!.deliver({
       chatId: testChatId('browser-chat'),
-      runId: 'run-unanswered',
+      runId: storedRunIdSchema.parse('run-unanswered'),
       value: 'negative',
       at: 4,
     });
@@ -706,7 +718,7 @@ describe('host connector', () => {
 
     const answered = delivery!.deliver({
       chatId: testChatId('browser-chat'),
-      runId: 'run-queued',
+      runId: storedRunIdSchema.parse('run-queued'),
       value: 'positive',
       at: 5,
     });

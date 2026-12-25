@@ -1,4 +1,5 @@
 import type { BillingTier, Entitlements } from '@taucad/billing';
+import type { UserId } from '@taucad/types/user-id';
 
 export const commercialEntitlementsKey = Symbol('commercialEntitlements');
 
@@ -11,5 +12,5 @@ export type CommercialEntitlements = Pick<
 };
 
 export type CommercialEntitlementsService = {
-  getEntitlements(userId: string): Promise<CommercialEntitlements>;
+  getEntitlements(userId: UserId): Promise<CommercialEntitlements>;
 };

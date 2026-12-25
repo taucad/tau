@@ -1,5 +1,5 @@
 /* oxlint-disable tau-lint/no-time-unit-suffix -- `timeoutMs` and `durationMs` are the shell tool's wire fields (API guide). */
-import { toolCallIdSchema } from '@taucad/agent-host/wire';
+import { interruptIdSchema, storedRunIdSchema, toolCallIdSchema } from '@taucad/agent-host/wire';
 import { describe, expect, it, vi } from 'vitest';
 
 import type { RpcFileSystem } from '@taucad/chat/rpc';
@@ -34,7 +34,7 @@ const call = (input: unknown, extra: { runId?: string; approve?: HostToolApprova
   // oxlint-disable-next-line @typescript-eslint/consistent-type-assertions -- tests exercise unvalidated JSON shapes.
   input: input as JsonValue,
   signal: extra.signal ?? new AbortController().signal,
-  ...(extra.runId === undefined ? {} : { runId: extra.runId }),
+  ...(extra.runId === undefined ? {} : { runId: storedRunIdSchema.parse(extra.runId) }),
   ...(extra.approve === undefined ? {} : { approve: extra.approve }),
 });
 
@@ -86,7 +86,7 @@ describe('shell invocation', () => {
   it('hands the client the trusted run, call id, signal and approval with the parsed input', async () => {
     const { client, requests } = fakeShell();
     const approve: HostToolApproval = Object.assign(
-      async () => ({ interruptId: 'i-1', outcome: 'approved' }) satisfies InterruptResolution,
+      async () => ({ interruptId: interruptIdSchema.parse('i-1'), outcome: 'approved' }) satisfies InterruptResolution,
       {
         recall: async () => undefined,
       },

@@ -34,6 +34,8 @@ import type * as ProjectWorkspaceWarmupModule from '#lib/project-workspace-warmu
 import type * as FocusedProjectViewModule from '#routes/w.$workspace.$project/focused-project-view.js';
 import type * as ProjectSyncPlaceholderModule from '#routes/w.$workspace.$project/project-sync-placeholder.js';
 import type * as ProjectOpenMarkModule from '#hooks/use-project-open-mark.js';
+import { checkoutIdSchema } from '@taucad/project-core/checkout-id';
+import { journaledOperationIdSchema } from '@taucad/project-library/types/journal-ids';
 
 /*
  * A6d: each session's `project` child builds its runtime; a stand-in records what the session handed it: the chat
@@ -656,7 +658,7 @@ function CommittedRoute({
 
 const project = (id: string) =>
   createProjectFixture({
-    id,
+    id: routeIdOf(id),
     name: id,
     description: '',
     tags: [],
@@ -1000,7 +1002,7 @@ describe('project route session identity', () => {
     expect(browserClientOptions).toHaveLength(2);
     expect(retainBrowserAgentHostProject).toHaveBeenCalledOnce();
     expect(browserClientOptions[0]).toMatchObject({
-      authority: { projectId: projectA, workspaceId: 'live' },
+      authority: { projectId: projectA, workspaceId: checkoutIdSchema.parse('live') },
       projectStorage: { projectId: projectA, backend: 'opfs' },
     });
     expect((browserClientOptions[0] as { systemPrompt: string }).systemPrompt).toContain('model-browser');
@@ -1332,7 +1334,7 @@ describe('project route session identity', () => {
       {
         status: 'recovering',
         recovery: {
-          operationId: 'req_recovery',
+          operationId: journaledOperationIdSchema.parse('req_recovery'),
           routeId: projectB,
           projectId: projectIdOfB,
           kind: 'create',
@@ -1346,7 +1348,7 @@ describe('project route session identity', () => {
       {
         status: 'recovery-failed',
         recovery: {
-          operationId: 'req_recovery',
+          operationId: journaledOperationIdSchema.parse('req_recovery'),
           routeId: projectB,
           projectId: projectIdOfB,
           kind: 'create',
@@ -1541,7 +1543,13 @@ const listed = (id: string, workspaceSlug: string, projectSlug: string): ListedP
 
 const readyAt = (id: string, entryPath: string): ProjectRouteAccess => ({
   status: 'ready',
-  project: createProjectFixture({ id, name: id, description: '', tags: [], assets: { main: { entryPath } } }),
+  project: createProjectFixture({
+    id: routeIdOf(id),
+    name: id,
+    description: '',
+    tags: [],
+    assets: { main: { entryPath } },
+  }),
 });
 
 /** Render the gate and let its first access answer land inside `act`. */
@@ -1681,7 +1689,7 @@ describe('A0.2 route gate rows', () => {
         getProjectRouteAccess.mockResolvedValue({
           status: 'recovering',
           recovery: {
-            operationId: 'req_recovery',
+            operationId: journaledOperationIdSchema.parse('req_recovery'),
             routeId: projectA,
             projectId: projectIdOfA,
             kind: 'create',
@@ -1699,7 +1707,7 @@ describe('A0.2 route gate rows', () => {
         getProjectRouteAccess.mockResolvedValue({
           status: 'recovery-failed',
           recovery: {
-            operationId: 'req_recovery',
+            operationId: journaledOperationIdSchema.parse('req_recovery'),
             routeId: projectA,
             projectId: projectIdOfA,
             kind: 'create',

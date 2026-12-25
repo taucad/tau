@@ -26,6 +26,7 @@ import type {
   MachineProvider,
   MachineRun,
   MaterialSlotSnapshot,
+  MachineJobId,
 } from '@taucad/runtime/machine';
 import type { BambuPresetSummary, BambuStudioSelection, BambuStudioSettings } from '@taucad/slicer/bambu-studio';
 import type { RJSFSchema } from '@rjsf/utils';
@@ -39,7 +40,17 @@ import type { PendingAgentHostApproval } from '#components/chat/chat-approval-ba
 import type { DesktopBambuStudio } from '@taucad/files-ui/filesystem/desktop-bridge';
 import type { PendingMachineAction } from '#components/print/machine-action-approval.js';
 import type { MachineApprovalBridge } from '#hooks/use-machines-approvals.js';
-import { fffProcessOf } from '@taucad/runtime/machine';
+import {
+  fffProcessOf,
+  hostAuthorityIdSchema,
+  hostInstanceIdSchema,
+  machineCeremonyIdSchema,
+  machineIdSchema,
+  machineOperationIdSchema,
+  machineRunIdSchema,
+  machineJobIdSchema,
+  hostActorIdSchema,
+} from '@taucad/runtime/machine';
 import { bambuSettingsConfiguration, bambuSlotOf } from '@taucad/bambu/settings';
 import { observedSlots, toolheadOf } from '#components/print/machine-facts.js';
 import {
@@ -54,6 +65,7 @@ import {
 } from '#components/print/testing/machines.fixture.js';
 import type { SlicedArtifact } from '#routes/w.$workspace.$project/chat-print-prepare.js';
 import type { SliceSummary } from '#components/printer/printer-summary.js';
+import { runtimeEvaluationIdSchema, runtimeRequestIdSchema } from '@taucad/runtime/types';
 
 export const timestamp = '2026-09-24T02:00:00.000Z';
 export const later = '2026-09-24T02:00:05.000Z';
@@ -77,7 +89,7 @@ export const mockExport = vi.fn(
   async (): Promise<ExportResult> => ({
     success: true,
     exportId: 'gcode.3mf',
-    evaluationId: 'mock-evaluation',
+    evaluationId: runtimeEvaluationIdSchema.parse('mock-evaluation'),
     files: [
       {
         name: 'main.gcode.3mf',
@@ -161,7 +173,7 @@ export const renderGeometry = (glb?: Uint8Array<ArrayBuffer>): void => {
   rendering = {
     ...initialRendering,
     ...(glb === undefined ? {} : { artifact: { mimeType: 'model/gltf-binary', content: glb } }),
-    requestId: `${rendering.requestId}-next`,
+    requestId: runtimeRequestIdSchema.parse(`${rendering.requestId}-next`),
   };
   cadState = cadSnapshot();
   cadRenders.emit();
@@ -570,7 +582,7 @@ export const emptySlot = (address: string): MaterialSlotSnapshot => {
 
 /** A Tau run 42 layers into 125, nine minutes left, its heaters at their targets. */
 export const printingRun = {
-  runId: 'provider-run-1',
+  runId: machineRunIdSchema.parse('provider-run-1'),
   origin: 'tau',
   delivery: 'stored',
   state: 'running',
@@ -605,8 +617,8 @@ export const printing = (): MachineDirectoryEntry => {
 };
 
 const cursor = {
-  hostId: 'host-1',
-  authorityId: 'authority-1',
+  hostId: hostInstanceIdSchema.parse('host-1'),
+  authorityId: hostAuthorityIdSchema.parse('authority-1'),
   generation: 'generation-1',
   position: 1,
   revision: 1,
@@ -628,12 +640,12 @@ export const artifact: MachineJob['artifact'] = {
 };
 
 /** The agent's requester. */
-export const agent = { kind: 'agent', id: 'agent-1', label: 'Tau agent' } as const;
+export const agent = { kind: 'agent', id: hostActorIdSchema.parse('agent-1'), label: 'Tau agent' } as const;
 
 export const agentJob = (overrides: Partial<MachineJob> = {}): MachineJob => ({
   version: 1,
-  jobId: 'job-agent-1',
-  machineId: 'machine-1',
+  jobId: machineJobIdSchema.parse('job-agent-1'),
+  machineId: machineIdSchema.parse('machine-1'),
   artifact,
   configuration: {
     expectedBedType: 'textured-pei',
@@ -744,7 +756,7 @@ export const createFixture = ({
     jobFrames.push(job);
     return job;
   };
-  const known = (jobId: string): MachineJob => {
+  const known = (jobId: MachineJobId): MachineJob => {
     const current = records.get(jobId);
     if (!current) {
       throw new Error('MACHINE_JOB_UNKNOWN');
@@ -813,7 +825,7 @@ export const createFixture = ({
       machineId: input.machineId,
       kind: 'start',
       status: 'accepted',
-      runId: 'provider-run-9',
+      runId: machineRunIdSchema.parse('provider-run-9'),
       observedAt: later,
     },
   }));
@@ -825,17 +837,21 @@ export const createFixture = ({
     observedAt: later,
   }));
   const stop = vi.fn<MachineClient['stop']>(async (input) => ({
-    operationId: input.operationId ?? 'stop-1',
+    operationId: input.operationId ?? machineOperationIdSchema.parse('stop-1'),
     machineId: input.machineId,
     kind: 'stop',
     status: 'accepted',
     observedAt: later,
   }));
-  const beginHold = vi.fn<MachineClient['beginHold']>(async () => ({ status: 'held', holdId: 'hold-1', lease: 100 }));
+  const beginHold = vi.fn<MachineClient['beginHold']>(async () => ({
+    status: 'held',
+    holdId: machineOperationIdSchema.parse('hold-1'),
+    lease: 100,
+  }));
   const renewHold = vi.fn<MachineClient['renewHold']>(async () => ({ status: 'held' }));
   const endHold = vi.fn<MachineClient['endHold']>(async (input) => ({
     operationId: input.holdId,
-    machineId: 'machine-1',
+    machineId: machineIdSchema.parse('machine-1'),
     kind: 'hold',
     status: 'accepted',
     observedAt: later,
@@ -846,7 +862,10 @@ export const createFixture = ({
     async *discover() {
       yield* [];
     },
-    beginBinding: async () => ({ status: 'operator-action-required', ceremonyId: 'ceremony-1' }),
+    beginBinding: async () => ({
+      status: 'operator-action-required',
+      ceremonyId: machineCeremonyIdSchema.parse('ceremony-1'),
+    }),
     removeBinding: async () => {
       throw new Error('not used');
     },
@@ -907,8 +926,8 @@ export const createFixture = ({
         cursor: { ...cursor, position: 9, revision: 9 },
         event: {
           type: 'machine-directory-upserted',
-          hostId: 'host-1',
-          authorityId: 'authority-1',
+          hostId: hostInstanceIdSchema.parse('host-1'),
+          authorityId: hostAuthorityIdSchema.parse('authority-1'),
           revision: 9,
           entry: { ...current, freshness: 'stale' },
         },

@@ -18,21 +18,29 @@ import { agentApprovalToolName, parseAgentHostApproval } from '@taucad/chat-ui/s
 import type { AgentHostApproval } from '@taucad/chat-ui/services/agent-host-event-projection';
 import { ChatPermissionRequest } from '#components/chat/chat-permission-request.js';
 import { ChatLoginAffordance } from '#components/chat/chat-login-affordance.js';
-import { answerDeny, pendingMachineActionOf, recordMachineAction } from '#components/print/machine-action-approval.js';
+import {
+  answerDeny,
+  hasUnreadableMachineId,
+  pendingMachineActionOf,
+  recordMachineAction,
+} from '#components/print/machine-action-approval.js';
 import { useMachinesFacet } from '#hooks/use-machines.js';
 import { operator } from '#components/print/machine-operator.js';
-import type { MachineClient } from '@taucad/runtime/machine';
+import type { MachineClient, MachineId, MachineJobId } from '@taucad/runtime/machine';
 import { useProjectWorkspace } from '#routes/w.$workspace.$project/project-workspace-context.js';
 import type { RuntimeTransportFacet } from '@taucad/runtime/transport';
+import { machineIdSchema, machineJobIdSchema } from '@taucad/runtime/machine';
 import { selectOpenApprovals } from '#machines/chat-projection.logic.js';
 import type { OpenApproval } from '#machines/chat-projection.logic.js';
+import type { InterruptId } from '@taucad/agent-host/wire';
+import { interruptIdSchema } from '@taucad/agent-host/wire';
 
 /** One unresolved interrupt, located in the transcript that projected it. @public */
 export type PendingAgentHostApproval = AgentHostApproval & {
   /** Assistant message whose part carries the request. */
   readonly messageId: string;
   /** Id the chat client resolves — the SDK approval id, which is the interrupt id for a host-projected part. */
-  readonly approvalId: string;
+  readonly approvalId: InterruptId;
   /** An ordinary Tau tool approval is not an external-agent interrupt. */
   readonly tauTool?: true;
 };
@@ -82,6 +90,11 @@ export const pendingAgentHostApprovals = (messages: readonly MyUIMessage[]): rea
     if (!isAnyToolPart(part) || part.state !== 'approval-requested') {
       continue;
     }
+    // An empty id names no interrupt, so no answer could reach it.
+    const approvalId = interruptIdSchema.safeParse(part.approval.id).data;
+    if (approvalId === undefined) {
+      continue;
+    }
     const projected =
       part.type === 'dynamic-tool' && part.toolName === agentApprovalToolName
         ? parseAgentHostApproval(part.input)
@@ -92,15 +105,15 @@ export const pendingAgentHostApprovals = (messages: readonly MyUIMessage[]): rea
       projected === undefined
         ? {
             messageId: message.id,
-            approvalId: part.approval.id,
-            interruptId: part.approval.id,
+            approvalId,
+            interruptId: approvalId,
             kind: 'approval',
             prompt: getToolPartName(part),
             options: [],
             tauTool: true,
             request: { input: withheldInput ? undefined : part.input },
           }
-        : { ...projected, messageId: message.id, approvalId: part.approval.id },
+        : { ...projected, messageId: message.id, approvalId },
     );
   }
   return pending;
@@ -131,7 +144,13 @@ export const pendingApprovals = (
     ? transcript
     : [
         ...transcript,
-        ...unshown.map(({ runId, approval }) => ({ ...approval, messageId: runId, approvalId: approval.interruptId })),
+        ...unshown.flatMap(({ runId, approval }) => {
+          /* As for a transcript part above: an interrupt with no id cannot be answered, so it has no card. */
+          const approvalId = interruptIdSchema.safeParse(approval.interruptId).data;
+          return approvalId === undefined
+            ? []
+            : [{ ...approval, interruptId: approvalId, messageId: runId, approvalId }];
+        }),
       ];
 };
 
@@ -193,8 +212,9 @@ const requesterName = (agentId: string | undefined, execution: CadAgentExecution
 };
 
 const unreachable = 'This computer cannot reach its machines, so Tau cannot record your answer.';
+const unreadable = 'This request names its machine in a way Tau cannot read, so Tau cannot record your answer.';
 
-type AgentJob = Readonly<{ jobId: string; machineId: string }>;
+type AgentJob = Readonly<{ jobId: MachineJobId; machineId: MachineId }>;
 
 /** The job, when it still waits on the person; one already settled elsewhere is left alone. */
 const isAwaiting = async (client: MachineClient, { jobId, machineId }: AgentJob): Promise<boolean> => {
@@ -221,12 +241,16 @@ const answerInterrupt = async ({
   approval: PendingAgentHostApproval;
   approved: boolean;
   machines: RuntimeTransportFacet<MachineClient>;
-  answer: (approvalId: string, approved: boolean) => Promise<void>;
+  answer: (approvalId: InterruptId, approved: boolean) => Promise<void>;
 }>): Promise<'answered' | 'print-pane'> => {
   const action = pendingMachineActionOf(approval);
-  const { jobId, machineId } = approval.context ?? {};
-  const job = jobId === undefined || machineId === undefined ? undefined : { jobId, machineId };
+  const jobId = machineJobIdSchema.safeParse(approval.context?.jobId);
+  const machineId = machineIdSchema.safeParse(approval.context?.machineId);
+  const job = jobId.success && machineId.success ? { jobId: jobId.data, machineId: machineId.data } : undefined;
   const respond = async (): Promise<void> => answer(approval.approvalId, approved);
+  if (approved && hasUnreadableMachineId(approval)) {
+    throw new Error(unreadable);
+  }
   if (action === undefined && job === undefined) {
     await respond();
     return 'answered';

@@ -81,7 +81,7 @@ describe('Tau Desktop settings hand-offs', () => {
       ['Password', 'password'],
       ['Sign-in methods', 'linked-accounts'],
       ['Active sessions', 'active-sessions'],
-      ['Tau Desktop', 'desktop-sign-ins'],
+      ['Signed-in apps', 'desktop-sign-ins'],
       ['GitHub Gist access', 'github-permissions'],
     ] as const) {
       const link = linkOf(title);

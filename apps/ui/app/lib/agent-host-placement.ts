@@ -23,6 +23,10 @@ import { getComputeReuseMode } from '@taucad/ui-core/lib/compute-reuse-preferenc
 import { loadCode } from '@taucad/ui-core/lib/code-loading';
 import { loopbackHostIdPrefix } from '@taucad/chat-ui/utils/chat-execution';
 import type { AgentModelLists } from '@taucad/chat-ui/utils/new-chat-execution';
+import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
+import type { StoredProjectId } from '@taucad/project-core/stored-project-id';
+import type { PairedDeviceId } from '@taucad/project-core/paired-device-id';
+import { pairedDeviceIdSchema } from '@taucad/project-core/paired-device-id';
 
 /**
  * The transport ladder for a daemon-placed Tau turn (`agent-host-transports-and-offline.md`, F4).
@@ -253,7 +257,7 @@ export type AgentHostPlacementTarget = {
    * mechanism: it is how the selector knows to call the row "Cloud" instead
    * of naming a machine the user has never seen.
    */
-  readonly cloudProjectId?: string | undefined;
+  readonly cloudProjectId?: StoredProjectId | undefined;
 };
 
 /**
@@ -1086,7 +1090,7 @@ const desktopRootRefusal = (): AgentHostPlacementError =>
  * @throws When the project is not on disk, so no host path can root a launcher.
  * @public
  */
-export const desktopWorkspaceRoot = async (projectId: string): Promise<string> => {
+export const desktopWorkspaceRoot = async (projectId: WorkingCopyId): Promise<string> => {
   const root = projectDiskRoot(await getProjectFileSystemConfig(projectId));
   if (root === undefined) {
     throw desktopRootRefusal();
@@ -1216,7 +1220,7 @@ type OpenAgentHostChannelOptions = {
    */
   readonly workspaceRoot?: string | undefined;
   /** Canonical manifest project id, beside {@link OpenAgentHostChannelOptions.workspaceRoot}. */
-  readonly projectId?: string | undefined;
+  readonly projectId?: ProjectId | undefined;
   /**
    * The working copy's route key, told to the desktop launcher beside the project id (project identity W8): its queue
    * and its ratings are the copy's, while everything the API or the repository reads names the project id.
@@ -1292,7 +1296,7 @@ const desktopAgentPort = async (options: OpenAgentHostChannelOptions): Promise<M
  * advertised the agent capability, and an API that refused the session are
  * three different things the user can act on differently.
  */
-const relayedAgentUrl = async (deviceId: string, options: OpenAgentHostChannelOptions): Promise<string> => {
+const relayedAgentUrl = async (deviceId: PairedDeviceId, options: OpenAgentHostChannelOptions): Promise<string> => {
   const devices = await (options.listHosts ?? listRemoteHosts)().catch(() => undefined);
   const device = devices?.find((candidate) => candidate.id === deviceId);
   if (devices && !device) {
@@ -1428,7 +1432,8 @@ export const openAgentHostChannel = async (
       url = originAgentSocketUrl(admission.origin);
       protocols = ['tau-agent', `tau-session.${admission.session}`];
     } else {
-      url = await relayedAgentUrl(hostId, options);
+      /* Every other host is a paired device, named by the id it was listed under: the two kinds share one format. */
+      url = await relayedAgentUrl(pairedDeviceIdSchema.parse(hostId), options);
     }
     const socket = (
       options.createSocket ??

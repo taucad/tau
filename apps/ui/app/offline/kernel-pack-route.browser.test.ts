@@ -18,13 +18,18 @@ import {
 import type { FirstUseEntry, KernelPackFile, KernelPackIndex } from '#offline/kernel-pack-store.js';
 import {
   collectKernelPacks,
+  createFillWants,
   firstUseRouteFor,
+  firstUseWantKey,
   keepKernelBlobOnFirstUse,
   kernelRouteFor,
   loadKernelRoutes,
   readKernelBlob,
   touchFirstUse,
 } from '#offline/kernel-pack-route.js';
+import type { FirstUseWant, KernelPackFileTuple } from '#offline/kernel-pack-route.js';
+import { createFill, createFillTracker } from '#offline/service-worker-store.js';
+import type { FillDeps, FillEntry } from '#offline/service-worker-store.js';
 import { fixtureBytes, fixtureUrl } from '#offline/kernel-pack-store.fixture.js';
 
 const size = 4096;
@@ -118,6 +123,51 @@ describe('the service worker’s kernel route (KA5)', () => {
     expect(module).toBeInstanceOf(WebAssembly.CompileError);
   });
 
+  it('should answer a stored wasm from the HTTP cache first and from its blob second (KM7), and anything else from its blob', async () => {
+    const run = crypto.randomUUID();
+    const wasm = await fixtureFile(run, 'replicad-wasm');
+    const js = { ...(await fixtureFile(run, 'replicad-js')), contentType: 'text/javascript', kind: 'module' } as const;
+    await keepIndex(indexOf(run, [wasm, js]));
+    await storeBlob(run, 'replicad-wasm', wasm);
+    await storeBlob(run, 'replicad-js', js);
+    const routes = await loadKernelRoutes({ caches, origin: location.origin });
+    const wasmRoute = kernelRouteFor(routes, requestFor(wasm));
+    const jsRoute = kernelRouteFor(routes, requestFor(js));
+    expect(wasmRoute).toBeDefined();
+    expect(jsRoute).toBeDefined();
+    const fromHttpCache = Uint8Array.from([0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00]);
+    const asked: RequestInit[] = [];
+    const cached = async (_request: Request, init: RequestInit): Promise<Response> => {
+      asked.push(init);
+      return new Response(Uint8Array.from(fromHttpCache), { headers: { 'content-type': 'application/wasm' } });
+    };
+
+    const answered = await readKernelBlob(caches, wasmRoute!, { request: requestFor(wasm), fetchFile: cached });
+    expect(new Uint8Array(await answered!.arrayBuffer())).toEqual(fromHttpCache);
+    expect(asked).toStrictEqual([{ cache: 'only-if-cached', mode: 'same-origin' }]);
+
+    // Not in the HTTP cache (the read rejects, or answers anything but a 200): the stored blob answers.
+    const missed = await readKernelBlob(caches, wasmRoute!, {
+      request: requestFor(wasm),
+      fetchFile: async () => {
+        throw new TypeError('Failed to fetch');
+      },
+    });
+    expect(new Uint8Array(await missed!.arrayBuffer())).toEqual(fixtureBytes(run, 'replicad-wasm', size));
+    expect(missed?.headers.get('cross-origin-embedder-policy')).toBe('require-corp');
+    const notOk = await readKernelBlob(caches, wasmRoute!, {
+      request: requestFor(wasm),
+      fetchFile: async () => new Response('', { status: 504 }),
+    });
+    expect(new Uint8Array(await notOk!.arrayBuffer())).toEqual(fixtureBytes(run, 'replicad-wasm', size));
+
+    // The decision is for wasm only: a script is answered from its blob, the HTTP cache never asked.
+    asked.length = 0;
+    const script = await readKernelBlob(caches, jsRoute!, { request: requestFor(js), fetchFile: cached });
+    expect(new Uint8Array(await script!.arrayBuffer())).toEqual(fixtureBytes(run, 'replicad-js', size));
+    expect(asked).toStrictEqual([]);
+  });
+
   it('should leave a listed URL whose blob is not stored, a range request and an unlisted URL to the browser', async () => {
     const run = crypto.randomUUID();
     const wasm = await fixtureFile(run, 'replicad-wasm');
@@ -155,8 +205,9 @@ describe('the service worker’s kernel route (KA5)', () => {
         fetchFile: httpCache(tampered),
         wait: noWait,
         delays: [0],
+        requestedOnline: true,
       }),
-    ).toBe(false);
+    ).toBe('mismatch');
     expect(await blobStored(wasm)).toBe(false);
 
     expect(
@@ -169,8 +220,9 @@ describe('the service worker’s kernel route (KA5)', () => {
         fetchFile: httpCache(fixtureBytes(run, 'replicad-wasm', size)),
         wait: noWait,
         delays: [0],
+        requestedOnline: true,
       }),
-    ).toBe(true);
+    ).toBe('stored');
     expect(await blobStored(wasm)).toBe(true);
 
     // The first-use entry still lists the URL once no index copy does.
@@ -229,6 +281,7 @@ describe('the service worker’s kernel route (KA5)', () => {
       fetchFile: httpCache(fixtureBytes(run, 'replicad-wasm', size)),
       wait: noWait,
       delays: [0],
+      requestedOnline: true,
     });
     await writing.promise;
     expect(await blobStored(wasm)).toBe(true);
@@ -240,7 +293,7 @@ describe('the service worker’s kernel route (KA5)', () => {
     });
     written.resolve();
 
-    expect(await keeping).toBe(true);
+    expect(await keeping).toBe('stored');
     expect(collected).toBe(0);
     expect(await blobStored(wasm)).toBe(true);
   });
@@ -356,5 +409,243 @@ describe('the service worker’s kernel route (KA5)', () => {
       1,
     );
     expect(await blobStored(stray)).toBe(false);
+  });
+
+  it('should list, with no state cache, a kernel wasm and a C# file the embedded list names (KA5a)', async () => {
+    const run = crypto.randomUUID();
+    const wasm = await fixtureFile(run, 'replicad-wasm');
+    const packFiles: readonly KernelPackFileTuple[] = [
+      [`/assets/${run}-kernel.wasm`, wasm.integrity, size, 'application/wasm'],
+      [`/csharp-language/${run}/_framework/dotnet.runtime.def.js`, wasm.integrity, size, 'text/javascript'],
+    ];
+
+    expect(await caches.has(kernelStateCacheName)).toBe(false);
+    const routes = await loadKernelRoutes({ caches, origin: location.origin, packFiles });
+
+    expect(firstUseRouteFor(routes, new Request(new URL(packFiles[0]![0], location.origin).href))).toMatchObject({
+      contentType: 'application/wasm',
+      byteLength: size,
+    });
+    expect(firstUseRouteFor(routes, new Request(new URL(packFiles[1]![0], location.origin).href))).toMatchObject({
+      contentType: 'text/javascript',
+    });
+  });
+});
+
+describe('wants: a first use the HTTP cache did not keep (KA5a)', () => {
+  const minutes = 60 * 1000;
+  const start = Date.parse('2026-12-20T00:00:00.000Z');
+
+  /** One listed pack file of the embedded list, its bytes and its URL. */
+  const listedFile = async (run: string, name: string) => {
+    const bytes = fixtureBytes(run, name, size);
+    const digest = await crypto.subtle.digest('SHA-384', bytes);
+    const path = `/assets/${run}-${name}.wasm`;
+    const tuple: KernelPackFileTuple = [
+      path,
+      `sha384-${uint8ArrayToBase64(new Uint8Array(digest))}`,
+      size,
+      'application/wasm',
+    ];
+    return { bytes, tuple, url: new URL(path, location.origin).href };
+  };
+
+  const readWant = async (url: string): Promise<FirstUseWant | undefined> => {
+    if (!(await caches.has(kernelStateCacheName))) {
+      return undefined;
+    }
+    const state = await caches.open(kernelStateCacheName);
+    const response = await state.match(firstUseWantKey(url, location.origin));
+    return response === undefined ? undefined : ((await response.json()) as FirstUseWant);
+  };
+
+  const missingEverywhere = async (): Promise<Response> => {
+    throw new TypeError('Failed to fetch');
+  };
+
+  /** A first use of a listed file through the worker's path: three `only-if-cached` reads that `fetchFile` answers. */
+  const firstUse = async (
+    file: Awaited<ReturnType<typeof listedFile>>,
+    options: Readonly<{
+      fetchFile?: (url: string, init: RequestInit) => Promise<Response>;
+      requestedOnline?: boolean;
+      at?: number;
+      caches?: CacheStorage;
+    }> = {},
+  ) => {
+    const routes = await loadKernelRoutes({ caches, origin: location.origin, packFiles: [file.tuple] });
+    const route = firstUseRouteFor(routes, new Request(file.url))!;
+    return keepKernelBlobOnFirstUse({
+      caches: options.caches ?? caches,
+      locks: navigator.locks,
+      url: file.url,
+      route,
+      origin: location.origin,
+      fetchFile: options.fetchFile ?? missingEverywhere,
+      wait: noWait,
+      requestedOnline: options.requestedOnline ?? true,
+      now: () => new Date(options.at ?? start),
+    });
+  };
+
+  /** A fill over a whole catalogue, with the wants the pack store holds. */
+  const fillOver = (
+    packFiles: readonly KernelPackFileTuple[],
+    network: (entry: FillEntry) => Promise<Response>,
+    now: () => number,
+  ) => {
+    const fetched: string[] = [];
+    const deps: FillDeps = {
+      entries: [],
+      isStored: () => false,
+      markStored: () => undefined,
+      clock: { now, setTimer: () => () => undefined },
+      tracker: createFillTracker(),
+      isHeld: () => false,
+      heldUntil: () => undefined,
+      estimate: async () => undefined,
+      fetchEntry: async (entry) => {
+        fetched.push(entry.url);
+        return network(entry);
+      },
+      openWriter: async () => async () => 'stored',
+      isStopped: () => false,
+      stopForQuota: () => undefined,
+      purgePreviousOnly: async () => undefined,
+      recordWhole: async () => true,
+      wants: createFillWants({ caches, locks: navigator.locks, origin: location.origin, packFiles, now }),
+    };
+    return { fetched, fill: createFill(deps) };
+  };
+
+  it('should record a want when every read misses, and a fill batch then stores the file and deletes the want', async () => {
+    const run = crypto.randomUUID();
+    const file = await listedFile(run, 'kernel');
+
+    expect(await firstUse(file)).toBe('wanted');
+    expect(await readWant(file.url)).toStrictEqual({ url: file.url, at: start });
+
+    const { fetched, fill } = fillOver(
+      [file.tuple],
+      async () => new Response(file.bytes),
+      () => start + 2 * minutes,
+    );
+    expect(await fill()).toMatchObject({ result: 'stored', stored: 1 });
+    expect(fetched).toStrictEqual([file.url]);
+    expect(await readWant(file.url)).toBeUndefined();
+    const blobs = await caches.open(kernelBlobCacheName);
+    expect(await blobs.match(blobKey(file.tuple[1], location.origin))).toBeDefined();
+    const state = await caches.open(kernelStateCacheName);
+    const entry = await state.match(kernelPackStateKey('first-use', file.url, location.origin));
+    expect(((await entry?.json()) as FirstUseEntry | undefined)?.integrity).toBe(file.tuple[1]);
+  });
+
+  it('should not store a wanted file whose bytes fail the digest, and drop its want', async () => {
+    const run = crypto.randomUUID();
+    const file = await listedFile(run, 'kernel');
+    await firstUse(file);
+    const tampered = new Uint8Array(file.bytes);
+    tampered[0] = (tampered[0]! + 1) % 256;
+
+    const { fill } = fillOver(
+      [file.tuple],
+      async () => new Response(tampered),
+      () => start + 3 * minutes,
+    );
+    await fill();
+
+    const blobs = await caches.open(kernelBlobCacheName);
+    expect(await blobs.match(blobKey(file.tuple[1], location.origin))).toBeUndefined();
+    expect(await readWant(file.url)).toMatchObject({ url: file.url, dropped: 'mismatch' });
+  });
+
+  it('should delete a want its list does not name, record none offline or after a recent drop, and keep the first miss', async () => {
+    const run = crypto.randomUUID();
+    const listed = await listedFile(run, 'listed');
+    const other = await listedFile(run, 'other');
+    // A want another build wrote: this worker's list names only `listed`.
+    await firstUse(other);
+    const { fetched, fill } = fillOver(
+      [listed.tuple],
+      async () => new Response(listed.bytes),
+      () => start + 5 * minutes,
+    );
+    await fill();
+    expect(fetched).toStrictEqual([]);
+    expect(await readWant(other.url)).toBeUndefined();
+
+    expect(await firstUse(listed, { requestedOnline: false })).toBe('missed');
+    expect(await readWant(listed.url)).toBeUndefined();
+
+    const state = await caches.open(kernelStateCacheName);
+    await state.put(
+      firstUseWantKey(listed.url, location.origin),
+      Response.json({ url: listed.url, at: start, dropped: 'blocked' } satisfies FirstUseWant),
+    );
+    expect(await firstUse(listed, { at: start + 23 * 60 * minutes })).toBe('missed');
+    expect(await readWant(listed.url)).toMatchObject({ dropped: 'blocked', at: start });
+
+    await state.delete(firstUseWantKey(listed.url, location.origin));
+    expect(await firstUse(listed, { at: start })).toBe('wanted');
+    expect(await firstUse(listed, { at: start + minutes })).toBe('pending');
+    expect(await readWant(listed.url)).toStrictEqual({ url: listed.url, at: start });
+  });
+
+  it('should record no want for a first-use copy whose write the quota refused', async () => {
+    const run = crypto.randomUUID();
+    const file = await listedFile(run, 'kernel');
+    const full = new Proxy(caches, {
+      get(target, property) {
+        if (property !== 'open') {
+          return bound(Reflect.get(target, property), target);
+        }
+        return async (name: string): Promise<Cache> => {
+          const cache = await target.open(name);
+          return new Proxy(cache, {
+            get(inner, member) {
+              if (member === 'put' && name === kernelBlobCacheName) {
+                return async (): Promise<void> => {
+                  throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
+                };
+              }
+              return bound(Reflect.get(inner, member), inner);
+            },
+          });
+        };
+      },
+    });
+
+    expect(await firstUse(file, { caches: full, fetchFile: async () => new Response(file.bytes) })).toBe('refused');
+    expect(await readWant(file.url)).toBeUndefined();
+  });
+
+  it('should run a collection after a first-use store that takes the total over the budget', async () => {
+    const run = crypto.randomUUID();
+    const first = await listedFile(run, 'first');
+    const second = await listedFile(run, 'second');
+    const collected: number[] = [];
+    const keep = async (file: Awaited<ReturnType<typeof listedFile>>) => {
+      const routes = await loadKernelRoutes({ caches, origin: location.origin, packFiles: [file.tuple] });
+      return keepKernelBlobOnFirstUse({
+        caches,
+        locks: navigator.locks,
+        url: file.url,
+        route: firstUseRouteFor(routes, new Request(file.url))!,
+        origin: location.origin,
+        fetchFile: async () => new Response(file.bytes),
+        wait: noWait,
+        delays: [0],
+        requestedOnline: true,
+        budgetBytes: size * 1.5,
+        collect: async () => {
+          collected.push(Date.now());
+        },
+      });
+    };
+
+    expect(await keep(first)).toBe('stored');
+    expect(collected).toHaveLength(0);
+    expect(await keep(second)).toBe('stored');
+    expect(collected).toHaveLength(1);
   });
 });

@@ -83,6 +83,8 @@ import {
 import { projectIdSchema } from '@taucad/project-core/project-id';
 import { testChatId, testCommandId, testMessageId, testRunId, testToolCallId } from '#wire-ids.fixture.js';
 import type { ChatId } from '@taucad/agent-host/wire';
+import { interruptIdSchema } from '@taucad/agent-host/wire';
+import { checkoutIdSchema } from '@taucad/project-core/checkout-id';
 
 const enabled = process.env['TAU_SHELL_CONFORMANCE'] === '1';
 const row = process.env['TAU_SHELL_CONFORMANCE_ROW'] ?? 'unnamed';
@@ -1322,7 +1324,7 @@ describe.runIf(enabled)('shell qualification', () => {
             trigger: 'submit',
             chatId,
             runId,
-            ...(checkoutId === undefined ? {} : { checkoutId }),
+            ...(checkoutId === undefined ? {} : { checkoutId: checkoutIdSchema.parse(checkoutId) }),
             message: { id: testMessageId('turn-t12c'), role: 'user', content: 'Qualification row t12c.' },
           },
         });
@@ -1622,7 +1624,7 @@ describe.runIf(enabled)('shell qualification', () => {
         approve: async () => {
           renameSync(swapped, `${swapped}-moved`);
           symlinkSync(unrelated, swapped);
-          return { interruptId: 'e02-swap-approval', outcome: 'approved' };
+          return { interruptId: interruptIdSchema.parse('e02-swap-approval'), outcome: 'approved' };
         },
       });
       expect(raced).toMatchObject({ status: 'not-started', code: 'root-changed' });
@@ -2028,7 +2030,7 @@ describe.runIf(enabled)('shell qualification', () => {
         approve: async () =>
           new Promise((resolve) => {
             awaiting.signal.addEventListener('abort', () => {
-              resolve({ interruptId: 'e09-approval', outcome: 'cancelled' });
+              resolve({ interruptId: interruptIdSchema.parse('e09-approval'), outcome: 'cancelled' });
             });
             approvalEntered?.();
           }),
@@ -3220,10 +3222,10 @@ describe.runIf(enabled)('shell qualification', () => {
               approve: async () =>
                 new Promise((resolve) => {
                   answerApproval = (outcome) => {
-                    resolve({ interruptId: `s03-${String(iteration)}`, outcome });
+                    resolve({ interruptId: interruptIdSchema.parse(`s03-${String(iteration)}`), outcome });
                   };
                   controller.signal.addEventListener('abort', () => {
-                    resolve({ interruptId: `s03-${String(iteration)}`, outcome: 'cancelled' });
+                    resolve({ interruptId: interruptIdSchema.parse(`s03-${String(iteration)}`), outcome: 'cancelled' });
                   });
                 }),
             });

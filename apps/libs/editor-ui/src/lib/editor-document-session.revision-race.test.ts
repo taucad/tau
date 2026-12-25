@@ -10,6 +10,11 @@ import { WorkerChangeChannel } from '@taucad/fs-client/worker-change-channel';
 import { WorkspacePathResolver } from '@taucad/fs-client/workspace-path-resolver';
 import { sha256BytesSync } from '@taucad/utils/hash';
 import { revisionId } from '@taucad/revisions/algorithms';
+import { exampleId } from '@taucad/ids/testing';
+import { workingCopyIdSchema } from '@taucad/project-core/project-id';
+
+/** The same working copy for the same seed. */
+const copyNamed = (seed: string) => exampleId(workingCopyIdSchema, seed);
 
 /*
  * RV-W5b F4 / RV-W5b2 N1–N3: an auto-applied revision (D12) writes a file the
@@ -124,7 +129,11 @@ describe('an editor save racing an applied revision (RV-W5b F4, RV-W5b2 N1–N3)
       channel,
       refreshGuard: new RefreshGenerationGuard(),
     });
-    const session = new EditorDocumentSession({ contentService, projectId, recordEditorConflict });
+    const session = new EditorDocumentSession({
+      contentService,
+      projectId: copyNamed(projectId),
+      recordEditorConflict,
+    });
     const rename = (oldPath: string, newPath: string): void => {
       emitWorkerChange?.({ type: 'fileRenamed', oldPath, newPath, backend: 'indexeddb' });
     };
@@ -348,15 +357,15 @@ describe('an editor save racing an applied revision (RV-W5b F4, RV-W5b2 N1–N3)
       await vi.waitFor(() => {
         expect(alpha.records).toHaveLength(1);
       });
-      expect(isRecordingEditorConflict('alpha')).toBe(true);
-      expect(isRecordingEditorConflict('beta')).toBe(false);
+      expect(isRecordingEditorConflict(copyNamed('alpha'))).toBe(true);
+      expect(isRecordingEditorConflict(copyNamed('beta'))).toBe(false);
 
       /* Switching project disposes the focused project's model service; the record still lands. */
       alpha.session.dispose();
-      expect(isRecordingEditorConflict('alpha')).toBe(true);
+      expect(isRecordingEditorConflict(copyNamed('alpha'))).toBe(true);
       recording.resolve();
       await save;
-      expect(isRecordingEditorConflict('alpha')).toBe(false);
+      expect(isRecordingEditorConflict(copyNamed('alpha'))).toBe(false);
     } finally {
       alpha.dispose();
       beta.dispose();
@@ -404,7 +413,7 @@ describe('an editor save racing an applied revision (RV-W5b F4, RV-W5b2 N1–N3)
       await expect(save).rejects.toThrow('record refused');
       expect(race.document()?.text).toBe(mine);
       expect(decode(race.disk.get(race.file))).toBe(arrived);
-      expect(isRecordingEditorConflict('project')).toBe(false);
+      expect(isRecordingEditorConflict(copyNamed('project'))).toBe(false);
     } finally {
       race.dispose();
     }

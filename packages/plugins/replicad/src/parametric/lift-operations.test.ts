@@ -203,6 +203,22 @@ describe('liftStream', () => {
     expect(operations.find(({ op }) => op === 'Drawing.sketchOnPlane')?.args).toEqual(plane && [plane]);
   });
 
+  it('should draw a polygon of a constant number of straight sides, and no other', () => {
+    const result = item('polygon');
+    const made = (...args: readonly unknown[]) =>
+      streamOf([record('drawPolysides', { args, result })], [result]).operations;
+    const operations = made(a, 4);
+    expect(operations.map(({ op }) => op)).toEqual(['draw', 'Pen.lineTo', 'Pen.lineTo', 'Pen.lineTo', 'Pen.close']);
+    // It ends on the axis the library starts from.
+    expect(operations[1]!.args).toEqual([
+      expect.arrayContaining([{ value: nodeA!.value, op: 'mul', operands: [nodeA, 1] }]),
+    ]);
+    expect(made(a, 4, 0)).toHaveLength(5);
+    expect(made(a, 4, b)).toMatchObject([{ op: 'drawPolysides (no rule)' }]);
+    expect(made(a, b)).toMatchObject([{ op: 'drawPolysides (no rule)' }]);
+    expect(made(a, 2)).toMatchObject([{ op: 'drawPolysides (no rule)' }]);
+  });
+
   it('certifies a selection only when the clauses account for every filter', () => {
     const { solid, records } = box('body', 5);
     const result = item('result');

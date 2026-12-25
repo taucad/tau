@@ -63,8 +63,8 @@ export const liftRuleFamilies: Readonly<
   shell: { guards: 'complete', rules: ['solid.shell'] },
   'fillet-revolved': { guards: 'complete', rules: ['solid.fillet'] },
   translate: { guards: 'complete', rules: ['solid.translate'] },
-  // Every pair of extrusions across a fuse or a cut is guarded; for a pair no guard describes (a cylinder through a
-  // wall, a turning side, a solid of revolution) every number of both operands is `no-guard`.
+  // Every pair of extrusions and solids of revolution across a fuse or a cut is guarded; for a pair no guard describes
+  // (a cylinder that crosses another, a ring, what no rule for regions made) every number of both operands is `no-guard`.
   boolean: { guards: 'complete', rules: ['solid.fuse', 'solid.cut'] },
   // Guarded on faces, on the circle edges of solids of revolution (`edges.inBox` on circles about a coordinate axis),
   // and on the edges of extrusions along one axis and of their booleans (all but `edges.ofLength`); elsewhere a clause is not certified and its finder's parameters are `no-guard`.
@@ -123,7 +123,7 @@ export type Leaf = Readonly<{
   /** The leaf before any translation. */
   source?: Leaf;
   /** Whether its sides may turn: it stands for the outline alone, which no boolean uses. */
-  loose?: boolean;
+  loose?: true;
   /** Whether it turns about the line `x` = 0 of its plane, and has no depth. */
   isTurned?: boolean;
   /** The fillets of its solid: a point of the plane across the depth that their edges are in, and the radius. */
@@ -636,6 +636,7 @@ export function* interpret(
       if (segment.kind === 'arc') {
         const [u, w] = [sub2(a, segment.c), sub2(b, segment.c)];
         const whole = 2 * Math.PI;
+        // A circle ends where it starts.
         const sweep = (Math.atan2(cross2(u, w).v * segment.turn, dot2(u, w).v) + whole) % whole || whole;
         area += segment.turn * segment.r.v ** 2 * (sweep - Math.sin(sweep));
       }
@@ -768,7 +769,7 @@ export function* interpret(
     thickness: Term,
     isIn: false | ((...points: Vec[]) => boolean),
   ): Region | undefined => {
-    if (!region || 'parts' in region || region.isTurned || !isIn || thickness.v <= 0) {
+    if (!region || 'parts' in region || region.isTurned === true || !isIn || thickness.v <= 0) {
       return undefined;
     }
     const { plane, moves, rounds = [] } = region;
@@ -778,6 +779,7 @@ export function* interpret(
     if (!closed || others.length > 0 || !rounds.every(({ at }) => isAt(at, closed))) {
       return undefined;
     }
+    const isFirst = closed === ends[0];
     const wall = mul(thickness, Math.sign(region.depth.v));
     const depth = sub(region.depth, wall);
     const needs = [{ name: 'shell: hollow keeps its depth', value: held(depth) }];
@@ -787,17 +789,16 @@ export function* interpret(
       () => false,
       (name, value) => needs.push({ name, value }),
     );
-    const step = vmul(plane.n, closed === ends[0] ? wall : term(0));
     const hollow: Leaf = {
       outline,
-      plane: { ...plane, origin: vadd(plane.origin, step) },
+      plane: { ...plane, origin: isFirst ? vadd(plane.origin, vmul(plane.n, wall)) : plane.origin },
       depth,
       moves,
       needs,
       rounds: rounds
         .filter(({ radius }) => radius.v > thickness.v)
         .map(({ at, radius }) => ({
-          at: vadd(at, vmul(plane.n, closed === ends[0] ? wall : neg(wall))),
+          at: vadd(at, vmul(plane.n, isFirst ? wall : neg(wall))),
           radius: sub(radius, thickness),
         })),
     };

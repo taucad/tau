@@ -362,30 +362,151 @@ describe('guardBooleans', () => {
     expect(model.buried.size).toBe(0);
   });
 
-  it.each([
-    ['a cylinder through a wall', op('drawing.circle', 4), [10, 0, 0]],
-    [
-      'a wall at an angle through a wall',
-      [op('draw', [0, 0]), op('pen.lineTo', [20, 0]), op('pen.lineTo', [20, 20]), op('pen.close')],
-      [0, 0, 0],
-    ],
-  ] as const)('certifies nothing for %s', (_name, drawing, at) => {
-    const model = guard({ size: 20, z: 1 }, (p) => [
-      ...solid(op('drawing.rectangle', p['size'], 20), 10),
-      ...solid(drawing, 20, [at[0], at[1], p['z']!]),
+  /** What fails, by the boolean rules alone, in a model that no boolean refuses at the base. */
+  const failing = (base: Values, model: Model): ((changed?: Values) => string[]) => {
+    const found = guard(base, model);
+    expect(found.marks).toEqual([]);
+    expect(found.failed()).toEqual([]);
+    return (changed) => found.failed(changed).filter((name) => name.startsWith('solid.') || name.startsWith('boolean'));
+  };
+  const outline = (first: readonly LiftExpression[], ...points: ReadonlyArray<readonly LiftExpression[]>) => [
+    op('draw', first),
+    ...points.map((point) => op('pen.lineTo', point)),
+    op('pen.close'),
+  ];
+  const turned = (first: readonly LiftExpression[], ...points: ReadonlyArray<readonly LiftExpression[]>) => [
+    ...outline(first, ...points),
+    op('sketch.onPlane', 'XZ'),
+    op('solid.revolve'),
+  ];
+
+  it('should let a cylinder cross a wall between the ends of its side', () => {
+    const failed = failing({ y: 0.5, x: 0.5 }, (p) => [
+      ...solid(op('drawing.rectangle', 20, 20), 10),
+      ...solid(op('drawing.circle', 4), 20, [add(10, p['x']!), p['y']!, 1]),
       cut,
     ]);
-    expect(model.marks).toEqual([expect.objectContaining({ reason: 'no-guard' })]);
-    expect(model.marks[0]!.values.length).toBeGreaterThan(0);
+    expect(failed({ y: 5.99 })).toEqual([]);
+    expect(failed({ y: 6.01 })).not.toEqual([]);
+    expect(failed({ x: 3.9 })).toEqual([]);
+    expect(failed({ x: -4 })).not.toEqual([]);
+    expect(failed({ x: 4 })).not.toEqual([]);
   });
 
-  it('certifies nothing for a side whose direction depends on a parameter', () => {
-    const model = guard({ x: 12 }, (p) => [
-      ...solid([op('draw', [0, 0]), op('pen.lineTo', [20, 0]), op('pen.lineTo', [p['x'], 9]), op('pen.close')], 10),
+  it('should keep two walls on a circle over a tenth of what is left between them', () => {
+    // The kernel leaves a wall in two at the seam of its circle where the gap there is narrower.
+    const failed = failing({ w: 6 }, (p) => [
+      ...solid(op('drawing.circle', 10), 10),
+      ...solid(op('drawing.rectangle', p['w'], 8), 20, [0, 10, 1]),
+      cut,
+    ]);
+    expect(failed({ w: 3.3 })).toEqual([]);
+    expect(failed({ w: 3.1 })).toContainEqual(expect.stringContaining('walls keep crossing'));
+  });
+
+  it('should let a side turn between the walls it crosses', () => {
+    // Its slope ends at the height `y` on the plane of a side of the plate; the hole is under it.
+    const failed = failing({ x: 12, y: 9 }, (p) => [
+      ...solid(outline([0, 0], [20, 0], [p['x']!, p['y']!]), 10),
       ...solid(op('drawing.circle', 1), 20, [12, 3, 0]),
       cut,
     ]);
-    expect(model.marks).toEqual([expect.objectContaining({ reason: 'no-guard' })]);
+    expect(failed({ x: 18 })).toEqual([]);
+    expect(failed({ y: 4 })).toContainEqual(expect.stringContaining('faces stay apart'));
+    const slope = failing({ x: 1 }, (p) => [
+      ...solid(op('drawing.rectangle', 40, 30), 10),
+      ...solid(outline([-5, -20], [5, -20], [add(p['x']!, 5), 20], [-5, 20]), 20, [0, 0, -1]),
+      cut,
+    ]);
+    expect(slope({ x: 14 })).toEqual([]);
+    expect(slope({ x: 19 })).toContainEqual(expect.stringContaining('walls keep crossing'));
+  });
+
+  it('should keep a third face from where two walls cross', () => {
+    // The slope leaves through the side at `y` = 15, and the hole's edge comes to that place.
+    const failed = failing({ x: 9 }, (p) => [
+      ...solid(op('drawing.rectangle', 40, 30), 10),
+      ...solid(op('drawing.circle', 3), 10, [sub(0, p['x']!), 15, 0]),
+      cut,
+      ...solid(outline([-5, -20], [5, -20], [5, 20], [-4, 20]), 20, [0, 0, -1]),
+      cut,
+    ]);
+    expect(failed({ x: 7.2 })).toEqual([]);
+    expect(failed({ x: 6 })).not.toEqual([]);
+  });
+
+  it('should keep the corner of a side that turns', () => {
+    const failed = failing({ y: 14 }, (p) => [
+      ...solid(outline([-15, 0], [15, 0], [14, 10], [0, p['y']!], [-14, 10]), 8),
+      ...solid(op('drawing.circle', 3), 8, [0, 5, 0]),
+      cut,
+    ]);
+    expect(failed({ y: 10.2 })).toEqual([]);
+    expect(failed({ y: 10.05 })).toEqual(['boolean: a corner keeps its turn']);
+  });
+
+  it('should hold a hole in every face of a turned solid', () => {
+    // A cone from 20 at a height of 4 to 10 at 12, round a bore of 3.
+    const failed = failing({ x: 6.5, r: 2, q: 10 }, (p) => [
+      ...turned([3, 0], [20, 0], [20, 4], [p['q']!, 12], [3, 12]),
+      ...solid(op('drawing.circle', p['r']), 30, [p['x']!, 0, -5]),
+      cut,
+    ]);
+    expect(failed({ x: 7.99 })).toEqual([]);
+    expect(failed({ x: 8.01 })).toContainEqual(expect.stringContaining('faces stay apart'));
+    expect(failed({ x: 4.9 })).not.toEqual([]);
+    expect(failed({ q: 8.4 })).not.toEqual([]);
+    expect(failed({ q: 18, r: 3 })).toEqual([]);
+  });
+
+  it('should certify no solid with a whole ring', () => {
+    const { marks } = guard({ x: 20 }, (p) => [
+      ...solid(op('drawing.circle', 25), 10),
+      op('drawing.circle', 3),
+      op('drawing.translate', [p['x']!, 5]),
+      op('sketch.onPlane', 'XZ'),
+      op('solid.revolve'),
+      cut,
+    ]);
+    expect(marks.map(({ detail }) => detail)).toEqual(['boolean:solid.cut: a ring']);
+  });
+
+  it('should know that an end on a plane is under a turned solid', () => {
+    const { coincidences, buried } = guard({ h: 10 }, (p) => [
+      ...solid(op('drawing.rectangle', 40, 40), 10),
+      ...turned([0, 10], [10, 10], [8, 20], [0, 20]),
+      fuse,
+      ...solid(op('drawing.circle', 3), p['h']!),
+      cut,
+    ]);
+    expect(buried.size).toBe(0);
+    expect(coincidences.map(({ detail }) => detail)).toContain('solid.cut 1: two faces on one surface at the base');
+  });
+
+  it('should keep what comes near a shell off by more than its corners are', () => {
+    const post = (...shell: readonly TracedOperation[]) =>
+      failing({ x: 1 }, (p) => [
+        ...solid(op('drawing.rectangle', 40, 30), 10),
+        ...shell,
+        ...solid(op('drawing.circle', 3), 8, [p['x']!, 0, 1]),
+        fuse,
+      ]);
+    const shelled = post(op('solid.shell', 2), op('faces.inPlane', 'XY', 10));
+    expect(shelled({ x: 14.996 })).toEqual([]);
+    expect(shelled({ x: 14.998 })).toContainEqual(expect.stringContaining('faces stay apart'));
+    expect(shelled({ x: 16 })).not.toEqual([]);
+  });
+
+  it('should keep a tab off the blend of a rounded lid', () => {
+    const failed = failing({ z: 2 }, (p) => [
+      ...solid(op('drawing.circle', 20), 15),
+      op('solid.fillet', 3),
+      op('edges.inPlane', 'XY', 15),
+      ...solid(op('drawing.rectangle', 8, 8), 2, [22, 0, p['z']!]),
+      fuse,
+    ]);
+    expect(failed({ z: 9.99 })).toEqual([]);
+    expect(failed({ z: 10.01 })).not.toEqual([]);
   });
 
   it('keeps a hand-drawn profile from meeting itself', () => {

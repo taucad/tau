@@ -58,6 +58,34 @@ const moved: Record<string, string> = {
   'arc-sliver.ts': `draw([-2.238, 1.909]).lineTo([11.628, 2.049]).tangentArcTo([17.662, 3 - p.x]).close().sketchOnPlane()
     .extrude(14)`,
   'box.ts': `makeBox([-10, 20, 12], [10, -10, 0]).cut(makeBox([-3, -3, 4 + p.x], [3, 3, 20]))`,
+  // A rib whose slope turns, in a foot and a wall 30 high: its corner is over the wall past `x` = 10.
+  'rib.ts': `makeBaseBox(40, 30, 5).fuse(makeBaseBox(40, 5, 30).translate([0, -12.5, 0]))
+    .fuse(draw([-12, 3]).lineTo([10, 3]).lineTo([-12, p.x + 20]).close().sketchOnPlane('YZ', -2).extrude(4))`,
+  // Its slanted side leaves through the end of the plate, and through its side past `x` = 17.
+  'slant.ts': `makeBaseBox(40, 30, 5)
+    .cut(draw([-5, -20]).hLine(10).lineTo([p.x + 5, 20]).hLineTo(-5).close().sketchOnPlane('XY', -1).extrude(9))`,
+  // Two of its sides are one at `x` = -4.
+  'nearly-one.ts': `draw([-15, 0]).hLine(30).lineTo([14, 10]).lineTo([0, p.x + 14]).lineTo([-14, 10]).close()
+    .sketchOnPlane().extrude(8).cut(drawCircle(3).translate(0, 5).sketchOnPlane().extrude(8))`,
+  'half-circle.ts': `draw([-20, 0]).hLineTo(20).lineTo([p.x + 12, 30]).threePointsArcTo([-12 - p.x, 30], [0, 42 + p.x])
+    .close().sketchOnPlane('XZ', -5).extrude(10).cut(drawCircle(6).translate(0, 30).sketchOnPlane('XZ', -20).extrude(40))`,
+  // The hole comes to where the slope of the solid starts at `x` = 2.
+  'turned-bolt.ts': `draw([0, 0]).hLine(20).vLine(4).lineTo([10, 12]).hLineTo(0).close().sketchOnPlane('XZ').revolve()
+    .cut(makeCylinder(2, 30, [p.x + 6, 0, -5]))`,
+  // The slot in a bore: under a tenth of what is left the kernel does not make one wall of that across its seam.
+  'keyway.ts': `makeCylinder(20, 10).cut(makeCylinder(6, 10).fuse(makeBaseBox(9, p.x + 4, 10).translate([-4.5, 0, 0])))`,
+  // The end of the tool is on the plate's top under a turned boss: past it the tool is in the boss.
+  'sunk.ts': `makeBaseBox(40, 40, 10)
+    .fuse(draw([0, 10]).hLine(10).lineTo([8, 20]).hLineTo(0).close().sketchOnPlane('XZ').revolve())
+    .cut(makeCylinder(3, p.x + 10))`,
+  'full-ring.ts': `makeCylinder(20, 10).cut(drawCircle(3).translate(p.x + 20, 5).sketchOnPlane('XZ').revolve())`,
+  'shell-post.ts': `drawRectangle(40, 30).sketchOnPlane().extrude(10).shell(2, (f) => f.inPlane('XY', 10))
+    .fuse(drawCircle(3).sketchOnPlane('XY', 1).extrude(8).translate([p.x, 0, 0]))`,
+  // A tab in the wall of a rounded lid: it comes to the blend at `x` = 8.
+  'fillet-tab.ts': `drawCircle(20).sketchOnPlane().extrude(15).fillet(3, (e) => e.inPlane('XY', 15))
+    .shell(1.5, (f) => f.inPlane('XY')).fuse(makeBaseBox(8, 8, 2).translate([23.2, 0, p.x + 2]))`,
+  // The cylinder is inside the hexagon down to `x` = -4.2.
+  'hexagon.ts': `drawPolysides(p.x + 10, 6).sketchOnPlane().extrude(5).fuse(makeCylinder(5, 12))`,
   'lying.ts': `makeBaseBox(20, 20, 20).cut(makeCylinder(4, 30, [15, p.x, 10], [-1, 0, 0]))`,
   'lying-blind.ts': `makeBaseBox(20, 20, 20).cut(makeCylinder(4, 30, [0, p.x - 25, 10], 'Y'))`,
   'leaf-fuse.ts': `drawRectangle(200, 200).sketchOnPlane().extrude(10).fuse(${leaf}.translate([p.x, 0, 10]))`,
@@ -248,7 +276,7 @@ const sources: Record<string, string> = {
   ...Object.fromEntries(
     Object.entries(moved).map(([name, model]) => [
       name,
-      `import { draw, drawCircle, drawRectangle, drawRoundedRectangle, makeBaseBox, makeBox, makeCylinder }
+      `import { draw, drawCircle, drawPolysides, drawRectangle, drawRoundedRectangle, makeBaseBox, makeBox, makeCylinder }
          from 'replicad';
        export const defaultParams = { x: 0, y: 0 };
        export default (p: typeof defaultParams) => ${model};`,
@@ -491,6 +519,18 @@ describe('boolean guards', () => {
     ['arc-sliver.ts', 'an arc is too flat for a narrow face', 0.8596],
     ['box.ts', 'a pocket reaches through a box', -4.0001],
     ['box.ts', 'a pocket leaves a box', 8],
+    ['rib.ts', 'a rib gets higher than the wall it leans on', 10.01],
+    ['slant.ts', 'a slanted side leaves through another side of the plate', 19],
+    ['nearly-one.ts', 'the kernel makes one side of two', -4],
+    ['half-circle.ts', 'a hole reaches a round end', -6],
+    ['turned-bolt.ts', 'a hole comes to the slope of a turned solid', 2.0001],
+    ['keyway.ts', 'the kernel does not join a bore across its seam', -2.2],
+    ['sunk.ts', 'a hole comes into a turned boss', 2],
+    ['full-ring.ts', 'the kernel may lose a ring', 1],
+    ['shell-post.ts', 'a post is nearer to a wall of a shell than its corners are exact', 14.9985],
+    ['shell-post.ts', 'a post sinks into a wall of a shell', 16],
+    ['fillet-tab.ts', 'a tab comes to the blend of a lid', 8.01],
+    ['hexagon.ts', 'a cylinder reaches the sides of a hexagon', -4.3],
     ['lying.ts', 'a lying hole reaches a side', 6],
     ['lying-blind.ts', 'a blind hole breaks through', 5],
   ])('should leave %s to the kernel: %s', async (path, _, x) => {
@@ -562,6 +602,22 @@ describe('boolean guards', () => {
     ['arc-sliver.ts', 0.4],
     ['box.ts', 7.9],
     ['box.ts', -3.99],
+    ['rib.ts', 9.9],
+    ['rib.ts', -10],
+    ['slant.ts', 14.9],
+    ['slant.ts', -9],
+    ['nearly-one.ts', -3.7],
+    ['nearly-one.ts', 9],
+    ['half-circle.ts', -5.9],
+    ['half-circle.ts', 5],
+    ['turned-bolt.ts', 1.99],
+    ['turned-bolt.ts', -2],
+    ['keyway.ts', -1.9],
+    ['keyway.ts', 5],
+    ['shell-post.ts', 14.99],
+    ['fillet-tab.ts', 7.9],
+    ['hexagon.ts', -4.2],
+    ['hexagon.ts', 20],
     ['lying.ts', -5.9],
     ['lying-blind.ts', 4.9],
   ] as const)('should still draw %s from its program as a fresh build does at x = %d', async (path, x) => {

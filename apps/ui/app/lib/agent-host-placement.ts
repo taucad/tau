@@ -24,6 +24,7 @@ import { loadCode } from '@taucad/ui-core/lib/code-loading';
 import { loopbackHostIdPrefix } from '@taucad/chat-ui/utils/chat-execution';
 import type { AgentModelLists } from '@taucad/chat-ui/utils/new-chat-execution';
 import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
+import type { StoredProjectId } from '@taucad/project-core/stored-project-id';
 import type { PairedDeviceId } from '@taucad/project-core/paired-device-id';
 import { pairedDeviceIdSchema } from '@taucad/project-core/paired-device-id';
 
@@ -256,7 +257,7 @@ export type AgentHostPlacementTarget = {
    * mechanism: it is how the selector knows to call the row "Cloud" instead
    * of naming a machine the user has never seen.
    */
-  readonly cloudProjectId?: ProjectId | undefined;
+  readonly cloudProjectId?: StoredProjectId | undefined;
 };
 
 /**
@@ -1431,11 +1432,8 @@ export const openAgentHostChannel = async (
       url = originAgentSocketUrl(admission.origin);
       protocols = ['tau-agent', `tau-session.${admission.session}`];
     } else {
-      const deviceId = pairedDeviceIdSchema.safeParse(hostId).data;
-      if (deviceId === undefined) {
-        throw new AgentHostPlacementError('HOST_NOT_PAIRED', 2, 'This computer is no longer paired with your account.');
-      }
-      url = await relayedAgentUrl(deviceId, options);
+      /* Every other host is a paired device, named by the id it was listed under: the two kinds share one format. */
+      url = await relayedAgentUrl(pairedDeviceIdSchema.parse(hostId), options);
     }
     const socket = (
       options.createSocket ??

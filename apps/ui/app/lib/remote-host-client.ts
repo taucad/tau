@@ -1,6 +1,7 @@
 import { z } from 'zod';
-import { projectIdSchema } from '@taucad/project-core/project-id';
+import { readStoredRows, warnSetAsideOnce } from '@taucad/ids';
 import type { ProjectId } from '@taucad/project-core/project-id';
+import { storedProjectIdSchema } from '@taucad/project-core/stored-project-id';
 
 import { externalAgentDescriptorSchema } from '@taucad/agent-host/wire';
 
@@ -37,9 +38,15 @@ const hostDeviceSchema = z.object({
    *
    * It is what lets the selector show one "Tau Cloud" row for the project in
    * front of the user instead of another machine's name.
+   *
+   * Stored text: the API took any project name until project ids had a format, and such a device is still a cloud host.
    */
-  cloudProjectId: projectIdSchema.nullable().optional(),
+  cloudProjectId: storedProjectIdSchema.nullable().optional(),
 });
+
+const reportUnreadDevice = warnSetAsideOnce(
+  '[remote-hosts] A paired computer is not in the shape this build reads, so it is not listed.',
+);
 
 const hostSessionSchema = z.object({
   id: hostSessionIdSchema,
@@ -115,9 +122,14 @@ const request = async (path: string, init?: RequestInit): Promise<Response> => {
   throw recordApiRequestId(new RemoteHostApiError(code, body?.message ?? refusalMessage(code, body?.error)), response);
 };
 
+/** The account's paired computers. One this build cannot read is reported and left out, and the rest still list. */
 export const listRemoteHosts = async (): Promise<RemoteHostDevice[]> => {
   const response = await request('');
-  return z.array(hostDeviceSchema).parse(await response.json());
+  const { rows, setAside } = readStoredRows(hostDeviceSchema, z.array(z.unknown()).parse(await response.json()));
+  for (const { value } of setAside) {
+    reportUnreadDevice(value);
+  }
+  return [...rows];
 };
 
 export const approveRemoteHostPairing = async (userCode: string): Promise<void> => {

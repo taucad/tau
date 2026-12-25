@@ -35,6 +35,43 @@ describe('remote host runtime environment', () => {
     );
   });
 
+  /* The API took any text for a cloud host's project until project ids had a format, and lists it as it is stored. */
+  it('should list a cloud host whose project was named before project ids had a format, beside the others', async () => {
+    const device = {
+      id: deviceAgent1,
+      label: 'Studio',
+      createdAt: '2026-10-01T00:00:00.000Z',
+      lastSeenAt: null,
+      revokedAt: null,
+      online: true,
+    };
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      Response.json([
+        { ...device, cloudProjectId: null },
+        { ...device, id: 'agent_2', cloudProjectId: 'my-old-project' },
+      ]),
+    );
+
+    await expect(listRemoteHosts()).resolves.toMatchObject([
+      { id: 'agent_1', cloudProjectId: null },
+      { id: 'agent_2', cloudProjectId: 'my-old-project' },
+    ]);
+  });
+
+  it('should set aside alone, with a warning, a computer it cannot read', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const device = { label: 'Studio', createdAt: '2026-10-01', lastSeenAt: null, revokedAt: null, online: true };
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      Response.json([
+        { ...device, id: '' },
+        { ...device, id: 'agent_1' },
+      ]),
+    );
+
+    await expect(listRemoteHosts()).resolves.toMatchObject([{ id: 'agent_1' }]);
+    expect(warn).toHaveBeenCalledOnce();
+  });
+
   /*
    * The API refuses a session with a `code` and no `message` (`ConflictException
    * ({ code: 'BUSY' })` when the daemon is at capacity). Falling back to "Remote

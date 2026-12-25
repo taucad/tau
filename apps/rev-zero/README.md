@@ -28,4 +28,6 @@ open RevZero.xcodeproj
 | Prepare OpenCascade, Replicad  | `scripts/build-replicad.sh linux`, or `device` or `simulator`                    |
 | Run Replicad models            | `cd core && cargo run --release -p rev-zero-replicad --example run -- <main.ts>` |
 
+The icon and the mark on the first screen come from the `rev0-logo` example in `libs/tau-examples` on `main`. Change the drawing there and write them again with its `generate-logo.ts --app <folder>`.
+
 [AGENTS.md](AGENTS.md) has the working rules and [docs/charter.md](docs/charter.md) the decisions.

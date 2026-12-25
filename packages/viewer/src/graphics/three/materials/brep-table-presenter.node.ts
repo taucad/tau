@@ -76,6 +76,7 @@ import {
   positionView,
   positionViewDirection,
   positionWorld,
+  renderGroup,
   screenCoordinate,
   select,
   storage,
@@ -379,8 +380,16 @@ export function createBrepTablePresenter(initial: BrepTablePack, upload?: BrepTa
       (renderer as unknown as Partial<Record<'_attributes', AttributeStore>>)._attributes?.delete(attribute);
     }
   };
-  const wordsNode = storage(wordsAttribute, 'uint', wordsAttribute.count).toReadOnly().setName('tau_brep_words');
-  const hostNode = storage(hostAttribute, 'uint', hostAttribute.count).toReadOnly().setName('tau_brep_host');
+  // In the group of the camera, which holds no texture: Three keeps the bind groups of a group with textures by those
+  // textures alone, so after `replace` it would bind the buffers just freed again, and the whole pass would be dropped.
+  const wordsNode = storage(wordsAttribute, 'uint', wordsAttribute.count)
+    .toReadOnly()
+    .setGroup(renderGroup)
+    .setName('tau_brep_words');
+  const hostNode = storage(hostAttribute, 'uint', hostAttribute.count)
+    .toReadOnly()
+    .setGroup(renderGroup)
+    .setName('tau_brep_host');
   const library = wgsl(brepTableLibrary, [wordsNode, hostNode]);
   const corner = wgslFn(brepTableCornerEntry, [library]);
   const trace = wgslFn(brepTableHitEntry, [library]);

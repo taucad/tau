@@ -43,8 +43,9 @@ numbers; it never predicts topology.
   corner turns the other way. A corner on the opened face is square by construction, or off square by more than the
   0.001 mm within which the kernel joins two ends, and no wall is thinner than that. A shell that did nothing at the
   base, or made no offset for one of its walls, has no `exact` parameter among all those of the solid it hollows.
-- **The hollow of a shell does not cross itself.** It is an outline too, with every wall moved in by the thickness, and
-  its sides stay apart as those of any outline do.
+- **The hollow of a shell does not cross itself.** It is an outline too, with every wall but an opened one moved in by the
+  thickness, and its sides stay apart as those of any outline do. Its arcs keep a sweep, and a side beside a corner of
+  less than about 11 degrees keeps a length: the kernel joins the corners of a shorter one.
 - **Booleans keep their topology or say they cannot.** A fuse or a cut is guarded pair by pair: every face of each
   extrusion in one operand against every face of each in the other, faces an earlier boolean hid included. Two faces
   may lie on one surface by an identity of the program, cross at a right angle, keep their order as parallel planes, or

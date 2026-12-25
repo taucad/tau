@@ -56,7 +56,7 @@ export function clauseReader(math: Arithmetic, resolve: SlotResolver): ClauseRea
   const lower = createLowering(math, resolve);
   const scalar = (value: unknown): Term => {
     if (!isLiftExpression(value)) {
-      throw new Uncertified('a clause argument that is not a number');
+      throw new Uncertified('no number');
     }
     return lower(value);
   };
@@ -70,14 +70,14 @@ export function clauseReader(math: Arithmetic, resolve: SlotResolver): ClauseRea
         }
       }
       if (!Array.isArray(value) || value.length < 3) {
-        throw new Uncertified('a direction or point that has no rule');
+        throw new Uncertified('no point');
       }
       return [scalar(value[0]), scalar(value[1]), scalar(value[2])];
     },
     planeOf(value) {
       const normal = planeNormal(value);
       if (!normal) {
-        throw new Uncertified(`plane ${String(value)} has no clause rule`);
+        throw new Uncertified('a plane that has no rule');
       }
       return math.kv(normal);
     },
@@ -130,7 +130,7 @@ export function* guardFinders(context: FinderContext): Generator<undefined, Find
       .map((surface) => axisOf(math, surface.shape))
       .find((item): item is Axis => item !== undefined);
     if (!axis || !surfaces.every((surface) => revolvesAbout(math, surface.shape, axis))) {
-      throw new Uncertified('a solid of no revolution has no rule for edges');
+      throw new Uncertified('a solid of no revolution');
     }
     const meridians = surfaces.map((surface) => ({
       surface,

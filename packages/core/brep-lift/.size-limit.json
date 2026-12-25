@@ -5,7 +5,7 @@
     "limit": "17 kB"
   },
   {
-    "name": "rule families (`/rules`): the interpreter, finder guards and boolean guards — measured 15.00 kB brotli on 2026-12-25, up from 14.47 kB with the guards for the kernel's tolerances; limit raised from 11.5 kB, within the 32 kB the owner approved once on 2026-12-24",
+    "name": "rule families (`/rules`): the interpreter, finder guards and boolean guards — measured 14.99 kB brotli on 2026-12-25, up from 14.47 kB with the guards for the kernel's tolerances; limit raised from 11.5 kB, within the 32 kB the owner approved once on 2026-12-24",
     "path": "dist/rules/**/*.mjs",
     "limit": "15 kB"
   }

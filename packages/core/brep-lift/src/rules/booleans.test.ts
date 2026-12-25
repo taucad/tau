@@ -452,7 +452,7 @@ describe('guardBooleans', () => {
       ...solid(op('drawing.rectangle', 4, 4), 8, [p['x']!, 0, 7]),
       cut,
     ];
-    expect(guard({ x: 3 }, plate(2)).marks[0]?.detail).toContain('runs back on itself');
+    expect(guard({ x: 3 }, plate(2)).marks[0]?.detail).toContain('turns back');
     // Two lines on one plane that go on the same way are one wall.
     expect(guard({ x: 3 }, plate(-2)).marks).toEqual([]);
   });
@@ -722,6 +722,47 @@ describe('guardBooleans', () => {
     expect(plate.failed({ t: 1.51 })).toEqual(['profile: sides stay apart']);
   });
 
+  it('should keep a side of a hollow long enough beside a slight corner', () => {
+    // The corner at (`a`, 0) turns by 5 degrees; the side after it is cut to `a` + 0.0655 - 18.5 by the wall at 20.
+    const model = guard({ a: 14 }, (p) => [
+      op('draw', [0, 0]),
+      op('pen.lineTo', [0, 21]),
+      op('pen.lineTo', [20, 21]),
+      op('pen.lineTo', [20, mul(sub(20, p['a']!), Math.tan(Math.PI / 36))]),
+      op('pen.lineTo', [p['a']!, 0]),
+      op('pen.close'),
+      op('sketch.onPlane'),
+      op('solid.extrude', 14),
+      op('solid.shell', 1.5),
+    ]);
+    // Lost up to a length of 0.023, where the sine times the length is 0.002.
+    expect(model.failed({ a: 18.5655 - 0.027 })).toEqual([]);
+    expect(model.failed({ a: 18.5655 - 0.02 })).toEqual(['shell: hollow keeps sides']);
+  });
+
+  it('should know which walls of a shell are opened, moved or not, by either clause', () => {
+    // 10 wide and 3 high: two walls of 1.6 leave no hollow, one leaves 1.4.
+    const plate = (at: readonly LiftExpression[], how: TracedOperation, plane = 'XZ') =>
+      guard({ t: 1 }, (p) => [
+        op('draw', [0, 0]),
+        op('pen.hLine', 10),
+        op('pen.vLine', 3),
+        op('pen.hLineTo', 0),
+        op('pen.close'),
+        op('sketch.onPlane', plane),
+        op('solid.extrude', 8),
+        op('solid.translate', at),
+        op('solid.shell', p['t']!),
+        how,
+      ]).failed({ t: 1.6 });
+    expect(plate([0, 0, 0], op('faces.inPlane', 'XY', 3))).toEqual([]);
+    expect(plate([0, 0, 10], op('faces.inPlane', 'XY', 13))).toEqual([]);
+    expect(plate([0, 0, 0], op('faces.parallelTo', 'XY'))).toEqual([]);
+    expect(plate([0, 0, 0], op('faces.inPlane', 'XZ', 0))).toEqual(['profile: sides stay apart']);
+    // An end of the extrusion is opened, in the plane of the whole outline.
+    expect(plate([0, 0, 0], op('faces.inPlane', 'XY', 0), 'XY')).toEqual(['profile: sides stay apart']);
+  });
+
   it('should keep a corner beside an opened face square, or off square by more than the kernel joins', () => {
     const wedge = (x: number) =>
       guard({ x }, (p) => [
@@ -929,7 +970,7 @@ describe('finders of edges on extrusions', () => {
   });
 
   it.each<[string, Values, Model, Model, RegExp]>([
-    ['a wall in the box in part', {}, block, () => [op('edges.inBox', [0, -50, 5], [50, 50, 50])], /crosses the side/u],
+    ['a wall in the box in part', {}, block, () => [op('edges.inBox', [0, -50, 5], [50, 50, 50])], /on a side/u],
     ['a wall less inside the box than the kernel sees', { m: w / 2 + 5e-4 }, block, (p) => [box(p, 5, 50)], /nearly/u],
     ['a length', {}, block, (p) => [op('edges.ofLength', p['h'])], /ofLength has no clause rule/u],
     ['a plane that nearly touches', {}, block, () => [op('edges.inPlane', 'XY', h - 1e-5)], /nearly touches/u],
@@ -1005,7 +1046,7 @@ describe('finders of edges on extrusions', () => {
   });
 
   it('should lower the numbers of a fillet for which the kernel has no face', () => {
-    expect(rounded({}, block, () => []).lowered).toContain('a fillet that made no face');
+    expect(rounded({}, block, () => []).lowered).toContain('a fillet with no face');
   });
 
   it('should write no guard beside an operation with no rule', () => {
@@ -1114,7 +1155,7 @@ describe('finders of edges on extrusions', () => {
 
     it.each<[string, Values, readonly [number, number, number], RegExp]>([
       ['is on no circle', {}, [20, 0, h], /has no rule/u],
-      ['may be of two edges', { g: 5 }, [w, 0, 5], /one of two/u],
+      ['may be of two edges', { g: 5 }, [w, 0, 5], /one middle/u],
       ['is nearly on the limit of a test', { m: h - 1e-4 }, [w, 0, h], /nearly changes/u],
     ])('should leave a middle that %s to the kernel', (...[, changed, point, why]) => {
       const { finders } = rounded({ ...more, ...changed }, cup, (p) => [above(p, [point])]);

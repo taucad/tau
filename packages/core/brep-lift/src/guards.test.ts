@@ -41,11 +41,11 @@ const has = (names: readonly string[], kind: string): boolean => names.some((nam
 describe('rule-family guards fail past their break', () => {
   it.each([
     // A rounded rectangle whose width is its two corner radii: the straight edge is gone.
-    ['hollow-box', { width: 10 + 5e-5 }, 'rounded rectangle: width > 0'],
+    ['hollow-box', { width: 10 + 5e-5 }, 'rectangle: width > 0'],
     ['hollow-box', { height: 5e-5 }, 'extrude: depth keeps its sign'],
     ['hollow-box', { thickness: 5e-5 }, 'shell: thickness keeps its sign'],
     ['ibeam', { rootFilletRadius: 5e-5 }, 'profile arc 3: radius > 0'],
-    ['ibeam', { webThickness: 5e-5 }, 'keeps its direction and length'],
+    ['ibeam', { webThickness: 5e-5 }, ': keeps its direction'],
     ['drinking-glass', { baseFilletRadius: 5e-5 }, 'fillet: radius > 0'],
     ['drinking-glass', { topRadius: 5e-5 }, 'profile point keeps its side of the axis'],
   ] as const)('%s at %j: %s', (model, values, kind) => {

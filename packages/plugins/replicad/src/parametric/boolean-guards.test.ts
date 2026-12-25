@@ -63,8 +63,16 @@ const moved: Record<string, string> = {
   // A neck between two arcs, 3.4 mm wide: the hollow closes in it at walls of 1.7 mm, and no edge gets short.
   'closed-neck.ts': `draw([-3, 0]).hLine(13).vLine(3).tangentArc(-6, 5).tangentArc(0, 6).tangentArc(6, 5).vLine(3).hLine(-13)
     .close().sketchOnPlane().extrude(9).shell(p.x + 1, (f) => f.inPlane('XY', 9))`,
+  'closed-neck-below.ts': `draw([-3, 0]).hLine(13).vLine(3).tangentArc(-6, 5).tangentArc(0, 6).tangentArc(6, 5).vLine(3).hLine(-13)
+    .close().sketchOnPlane().extrude(9).shell(p.x + 1, (f) => f.inPlane('XY', 0))`,
+  // One wall of the two level ones is opened: a wall of 1.6 mm still leaves a hollow, 1.4 mm high.
+  'low-channel.ts': `draw([0, 0]).hLine(10).vLine(3).hLineTo(0).close().sketchOnPlane('XZ').extrude(8).translate([0, 0, 10])
+    .shell(p.x + 1, (f) => f.inPlane('XY', 13))`,
   'closed-ring.ts': `draw([8, 0]).hLine(5 - p.x).vLine(20).hLineTo(8).close().sketchOnPlane('XZ').revolve()
     .shell(1, (f) => f.inPlane('XY', 20))`,
+  // The corner at the bottom turns by 5 degrees; the side of the hollow after it is 0.02 mm long at 4.5455.
+  'short-side.ts': `draw([0, 0]).lineTo([0, 21]).lineTo([20, 21]).lineTo([20, 0.0875 * (6 - p.x)]).lineTo([p.x + 14, 0]).close()
+    .sketchOnPlane().extrude(14).shell(1.5, (f) => f.inPlane('XY', 14))`,
   // A side wall that comes to stand square on the opened face: the ends of its edges there become one.
   'square-rim.ts': `draw([0, 0]).hLine(20).lineTo([25 - p.x, 30]).hLineTo(0).close().sketchOnPlane('XZ').extrude(8)
     .shell(1, (f) => f.inPlane('XY', 30))`,
@@ -74,6 +82,11 @@ const moved: Record<string, string> = {
   'flat-hollow.ts': `draw([0, 0]).hLine(20).tangentArc(4, 0.08).vLineTo(15).hLineTo(0).close().sketchOnPlane().extrude(8)
     .shell(p.x + 1, (f) => f.inPlane('XY', 8))`,
   'flat-ring.ts': `draw([0, 0]).hLine(20).vLine(5).tangentArc(3 - p.x, 10).hLineTo(0).close().sketchOnPlane('XZ').revolve()`,
+  // The same arcs in a shell of revolution, where no edge of a face has the sweep.
+  'flat-turned.ts': `draw([5, 0]).hLineTo(40).vLine(5).tangentArc(0.36 - p.x, 9).hLineTo(5).close().sketchOnPlane('XZ').revolve()
+    .shell(1, (f) => f.inPlane('XY', 0))`,
+  'flat-turned-hollow.ts': `draw([5, 0]).hLine(20).vLine(5).tangentArc(0.08, 4).hLineTo(5).close().sketchOnPlane('XZ').revolve()
+    .shell(p.x + 1, (f) => f.inPlane('XY', 0))`,
   'thin-cup.ts': `drawRoundedRectangle(40, 30, 8).sketchOnPlane().extrude(10).shell(1 - p.x, (f) => f.inPlane('XY', 10))`,
   // The kernel takes a corner under 0.1 radians for a smooth join where a face beside it is round.
   'slight-turned.ts': `draw([0, 0]).hLine(14).lineTo([16, 15]).lineTo([p.x + 14, 30]).hLineTo(0).close()
@@ -381,10 +394,14 @@ describe('boolean guards', () => {
     ['crossed-hollow.ts', 'the hollow crosses itself at the base', 8],
     ['upright.ts', 'a line of a turned solid leans too little for the kernel to tell', 1.9995],
     ['closed-neck.ts', 'the hollow of a shell closes in a neck', 0.71],
+    ['closed-neck-below.ts', 'the hollow of a shell that is opened below closes in a neck', 0.71],
     ['closed-ring.ts', 'the hollow of a turned shell gets too thin for the kernel', 2.9995],
     ['square-rim.ts', 'a wall comes to stand square on the opened face', 4.98],
+    ['short-side.ts', 'the kernel joins two corners of a hollow', 4.5455],
     ['flat-arc.ts', 'an arc sweeps too little for the kernel', 2.995],
     ['flat-hollow.ts', 'an arc of a hollow sweeps too little for the kernel', 2.95],
+    ['flat-turned.ts', 'an arc of a turned shell sweeps too little for the kernel', 0.3555],
+    ['flat-turned-hollow.ts', 'an arc of the hollow of a turned shell sweeps too little for the kernel', 2.95],
     ['flat-ring.ts', 'a turned arc gets flat', 2.999997],
     ['thin-cup.ts', 'a wall gets thinner than the tolerance of the kernel', 0.9995],
     ['slight-turned.ts', 'a corner of a turned shell turns too little for the kernel', 3],
@@ -439,10 +456,15 @@ describe('boolean guards', () => {
     ['upright.ts', 1.95],
     ['upright.ts', 2.05],
     ['closed-neck.ts', 0.69],
+    ['closed-neck-below.ts', 0.69],
+    ['low-channel.ts', 0.6],
     ['closed-ring.ts', 2.99],
     ['square-rim.ts', 4.96],
+    ['short-side.ts', 4.535],
     ['flat-arc.ts', 2.98],
     ['flat-hollow.ts', 2.78],
+    ['flat-turned.ts', 0.345],
+    ['flat-turned-hollow.ts', 2.7],
     ['flat-ring.ts', 2.998],
     ['thin-cup.ts', 0.998],
     ['slight-turned.ts', 2.45],

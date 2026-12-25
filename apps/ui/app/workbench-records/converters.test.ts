@@ -7,7 +7,6 @@ import { fromDockview, toDockview } from '#workbench-records/converters.js';
 import persistedEditorRow from '#workbench-records/fixtures/persisted-editor-row.json';
 import { exampleId } from '@taucad/ids/testing';
 import { editorPaneIdSchema } from '@taucad/ui-core/types/editor-pane-id';
-import type { EditorPaneId } from '@taucad/ui-core/types/editor-pane-id';
 
 const dockviews: Array<{ element: HTMLElement; dockview: DockviewComponent }> = [];
 const createDockview = (layout: SerializedDockview, disableFloatingGroups = false): DockviewComponent => {
@@ -359,7 +358,7 @@ describe('workbench Dockview converters', () => {
     const row = persistedEditorRow as unknown as {
       viewerLayout: SerializedDockview;
       workbenchLayout: SerializedDockview;
-      openFiles: Array<{ paneId: EditorPaneId; path: string }>;
+      openFiles: Array<{ paneId: string; path: string }>;
     };
     expect(row.openFiles).toHaveLength(1);
     expect(row.viewerLayout.grid.root.size).toBe(740);
@@ -369,7 +368,9 @@ describe('workbench Dockview converters', () => {
     const workbenchTree = fromDockview('workbench', row.workbenchLayout);
     expect(legacyIds.get('view_legacy')).toMatch(/^v-[a-z0-9]{8}$/u);
     expect(JSON.stringify(workbenchTree)).toContain('"filesOpen":true');
-    const files = Object.fromEntries(row.openFiles.map(({ path, paneId }) => [path, { paneId, filesWidth: 256 }]));
+    const files = Object.fromEntries(
+      row.openFiles.map(({ path, paneId }) => [path, { paneId: editorPaneIdSchema.parse(paneId), filesWidth: 256 }]),
+    );
     for (const dimensions of [
       { width: 1180, height: 740 },
       { width: 520, height: 1080 },

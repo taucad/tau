@@ -337,10 +337,10 @@ type ReplicadLibrary = typeof ReplicadModule;
  * cannot read an unexported manifest, so this pins it; `replicad-package-identity.test.ts` fails
  * when it differs from the installed package.
  */
-const replicadPackage = { name: '@taulabs/replicad', version: '1.2.1-taulabs.4' } as const;
+const replicadPackage = { name: '@taulabs/replicad', version: '1.2.1-taulabs.5' } as const;
 
 /** The kernel's version, written into each face table's `build`; also keys every cached entry. */
-const replicadKernelVersion = '1.12.0';
+const replicadKernelVersion = '1.13.0';
 
 // Match both the public package name (`replicad/`) and the aliased pnpm path
 // (`@taulabs/replicad/`) — the package.json aliases `replicad` to the Tau fork,
@@ -550,6 +550,7 @@ export const replicadKernel = defineKernel({
   // 1.11.0: in the face table a left-handed plane keeps its `reversed` flag and opacity follows `alphaMode`; tables and
   // programs made before age out together, so an old program never meets a new table.
   // 1.12.0: replicad measures volumes and areas accurately, so a script that builds on one gives another shape.
+  // 1.13.0: no operation changes the shapes it is given, so results saved from a session that kept shapes can differ.
   version: replicadKernelVersion,
   optionsSchema: replicadOptionsSchema,
   views: {

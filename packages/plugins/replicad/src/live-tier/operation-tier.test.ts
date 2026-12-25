@@ -116,12 +116,9 @@ describe('live operation tier', () => {
       tier.dispose();
     });
 
-    // Characterization of a known residual (catalogue N7, Finding 5). Replicad's booleans run destructively: a
-    // boolean on a hit (an alias of a retained operand) adds parametric curves to the operand's shared edges in
-    // place, so a later, different boolean on the same retained operand holds more curves in memory than reuse off.
-    // Delivered GLB and STEP are equal (replicad-live-tier.test.ts); this test fails when that in-memory difference
-    // disappears or grows, so a change that makes it reach delivered output is seen.
-    it('should record the extra parametric curves a destructive boolean leaves on a retained operand (N7)', async () => {
+    // Until Replicad 1.2.1-taulabs.5 a boolean on a hit (an alias of a retained operand) wrote to the operand's
+    // shared edges in place, so a later, different boolean on it held more curves than with reuse off (N7).
+    it('should build from a retained operand what reuse off builds after a boolean used it (N7)', async () => {
       const tier = tierWith();
       const fused = () =>
         replicad
@@ -136,7 +133,7 @@ describe('live operation tier', () => {
 
       const changed = await build(tier, fused);
 
-      expect({ reference, changed: curves(changed) }).toStrictEqual({ reference: '46', changed: '54' });
+      expect({ reference, changed: curves(changed) }).toStrictEqual({ reference: '46', changed: '46' });
       tier.dispose();
     });
 

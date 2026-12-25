@@ -1,0 +1,5 @@
+---
+replicad: patch
+---
+
+Use `@taulabs/replicad` 1.2.1-taulabs.5 from npm's `next` tag. A fillet, a boolean or another operation no longer changes the shapes it is given. A model with parts that nearly touch now gives the same shape while you change a parameter as when you open it anew; before, it could be slightly off or fail to build.

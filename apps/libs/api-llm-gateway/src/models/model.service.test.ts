@@ -290,7 +290,7 @@ describe('ModelService', () => {
   it('recommends Sonnet 5.5 while retaining Sonnet 5', async () => {
     const listedModels = await createModelService().getModels();
     expect(
-      listedModels.find((model) => model.id === exampleId(modelRouteIdSchema, 'anthropic-claude-sonnet-5.5')),
+      listedModels.find((model) => model.id === modelRouteIdSchema.parse('anthropic-claude-sonnet-5.5')),
     ).toMatchObject({
       recommended: true,
       model: 'claude-sonnet-5-5',
@@ -313,7 +313,7 @@ describe('ModelService', () => {
   it('recommends Opus 5.5 instead of Opus 5', async () => {
     const service = createModelService();
     const listedModels = await service.getModels();
-    const opus5 = listedModels.find((model) => model.id === exampleId(modelRouteIdSchema, 'anthropic-claude-opus-5.5'));
+    const opus5 = listedModels.find((model) => model.id === modelRouteIdSchema.parse('anthropic-claude-opus-5.5'));
 
     expect(opus5).toMatchObject({
       recommended: true,
@@ -344,9 +344,7 @@ describe('ModelService', () => {
   it('recommends Fable 5.2 while retaining Fable 5.1 and Fable 5', async () => {
     const service = createModelService();
     const listedModels = await service.getModels();
-    const fable52 = listedModels.find(
-      (model) => model.id === exampleId(modelRouteIdSchema, 'anthropic-claude-fable-5.2'),
-    );
+    const fable52 = listedModels.find((model) => model.id === modelRouteIdSchema.parse('anthropic-claude-fable-5.2'));
 
     expect(fable52).toMatchObject({
       recommended: true,
@@ -384,9 +382,7 @@ describe('ModelService', () => {
 
   it('should recommend GPT-6.1 Terra', async () => {
     const listedModels = await createModelService().getModels();
-    expect(
-      listedModels.find((model) => model.id === exampleId(modelRouteIdSchema, 'openai-gpt-6.1-terra')),
-    ).toMatchObject({
+    expect(listedModels.find((model) => model.id === modelRouteIdSchema.parse('openai-gpt-6.1-terra'))).toMatchObject({
       recommended: true,
       model: 'gpt-6.1-terra',
       provider: { id: 'openai', name: 'OpenAI' },
@@ -445,7 +441,7 @@ describe('ModelService', () => {
   it('lists GLM 5.3 as an enabled text-only tool-capable model', async () => {
     const service = createModelService();
     const models = await service.getModels();
-    const glm = models.find((model) => model.id === exampleId(modelRouteIdSchema, 'together-glm-5.3'));
+    const glm = models.find((model) => model.id === modelRouteIdSchema.parse('together-glm-5.3'));
 
     expect(glm).toBeDefined();
     expect(glm?.support?.tools).toBe(true);
@@ -456,7 +452,7 @@ describe('ModelService', () => {
   it('lists Grok 4.7 as the recommended image-capable xAI model', async () => {
     const service = createModelService();
     const listedModels = await service.getModels();
-    const grok = listedModels.find((model) => model.id === exampleId(modelRouteIdSchema, 'xai-grok-4.7'));
+    const grok = listedModels.find((model) => model.id === modelRouteIdSchema.parse('xai-grok-4.7'));
 
     expect(grok).toMatchObject({
       recommended: true,
@@ -486,8 +482,8 @@ describe('ModelService', () => {
   it('lists Together Kimi K3.1 Pro while retaining Moonshot as a hidden fallback', async () => {
     const service = createModelService();
     const listedModels = await service.getModels();
-    const kimi = service.models.find((model) => model.id === exampleId(modelRouteIdSchema, 'together-kimi-k3.1-pro'));
-    const moonshotKimi = service.models.find((model) => model.id === exampleId(modelRouteIdSchema, 'moonshot-kimi-k3'));
+    const kimi = service.models.find((model) => model.id === modelRouteIdSchema.parse('together-kimi-k3.1-pro'));
+    const moonshotKimi = service.models.find((model) => model.id === modelRouteIdSchema.parse('moonshot-kimi-k3'));
     const listedModelIds = listedModels.map((model) => model.id);
 
     expect(kimi).toMatchObject({

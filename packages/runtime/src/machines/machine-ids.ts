@@ -84,7 +84,7 @@ export const machineTransferIdSchema: IdSchema<MachineTransferId> = idSchema(mac
 export type MachineActivityId = Id<'MachineActivityId'>;
 /** Parses a {@link MachineActivityId}. @public */
 export const machineActivityIdSchema: IdSchema<MachineActivityId> = idSchema(machineIdFormat);
-/** Parses the activity a standard action answers or saves: at most 64 characters, as its form declares. @internal */
+/** Parses the activity a standard action answers or saves: at most 64 characters, as its form declares. @public */
 export const machineActionActivityIdSchema: IdSchema<MachineActivityId> = idSchema(
   opaqueIdFormat({ noun: 'machine activity id', maxLength: 64, alphabet: 'any' }),
 );

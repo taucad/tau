@@ -1,4 +1,3 @@
-import AVFoundation
 import RealityKit
 import RevZeroCore
 import SwiftUI
@@ -25,7 +24,7 @@ struct RoomScreen: View {
         .statusBarHidden()
         .task {
             guard camera == nil else { return }
-            guard await AVCaptureDevice.requestAccess(for: .video) else { return isRefused = true }
+            guard await RoomCamera.isAllowed() else { return isRefused = true }
             camera = RoomCamera(showing: room.anchor) { [room] camera in
                 guard !room.isPlaced, let sight = camera.sight else { return }
                 room.hang(in: sight)

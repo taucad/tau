@@ -13,6 +13,7 @@ struct Sight {
 
 #if !targetEnvironment(simulator)
 import ARKit
+import AVFoundation
 
 /// The camera picture and what ARKit finds in it.
 ///
@@ -29,6 +30,8 @@ final class RoomCamera {
     @ObservationIgnored private var tick = 0
     /// Consecutive looks that agree on a surface, and the last of them.
     @ObservationIgnored private var agreed = (count: 0, point: SIMD3<Float>.zero)
+
+    static func isAllowed() async -> Bool { await AVCaptureDevice.requestAccess(for: .video) }
 
     /// `onFrame` runs before every picture is drawn.
     init(showing content: AnchorEntity, onFrame: @escaping (RoomCamera) -> Void) {
@@ -140,6 +143,8 @@ private extension SIMD4<Float> {
 @Observable
 final class RoomCamera {
     let isBlind = false
+    /// Nothing to ask for, and the question would cover the photograph.
+    static func isAllowed() async -> Bool { true }
     @ObservationIgnored let content = Entity()
     @ObservationIgnored let onFrame: (RoomCamera) -> Void
 

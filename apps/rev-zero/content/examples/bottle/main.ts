@@ -26,18 +26,11 @@ export default function main(p = defaultParams): Shape3D {
 
   const myNeckRadius = p.thickness / 4;
   const myNeckHeight = p.height / 10;
-  const neck = makeCylinder(
-    myNeckRadius,
-    myNeckHeight,
-    [0, 0, p.height],
-    [0, 0, 1],
-  );
+  const neck = makeCylinder(myNeckRadius, myNeckHeight, [0, 0, p.height], [0, 0, 1]);
 
   shape = shape.fuse(neck);
 
-  shape = shape.shell(p.thickness / 50, (f) =>
-    f.inPlane('XY', [0, 0, p.height + myNeckHeight]),
-  );
+  shape = shape.shell(p.thickness / 50, (f) => f.inPlane('XY', [0, 0, p.height + myNeckHeight]));
 
   const neckFace = new FaceFinder()
     .containsPoint([0, myNeckRadius, p.height])

@@ -3,15 +3,7 @@
  * A customizable storage box compatible with the Gridfinity system.
  */
 import type { Plane, Point, Sketch, Shape3D } from 'replicad';
-import {
-  draw,
-  drawRoundedRectangle,
-  drawCircle,
-  makeSolid,
-  assembleWire,
-  makeFace,
-  EdgeFinder,
-} from 'replicad';
+import { draw, drawRoundedRectangle, drawCircle, makeSolid, assembleWire, makeFace, EdgeFinder } from 'replicad';
 
 export const defaultParams = {
   // Width in grid squares of 42 mm
@@ -47,8 +39,7 @@ const TOP_FILLET = 0.6;
 const SOCKET_HEIGHT = 5;
 const SOCKET_SMALL_TAPER = 0.8;
 const SOCKET_BIG_TAPER = 2.4;
-const SOCKET_VERTICAL_PART =
-  SOCKET_HEIGHT - SOCKET_SMALL_TAPER - SOCKET_BIG_TAPER;
+const SOCKET_VERTICAL_PART = SOCKET_HEIGHT - SOCKET_SMALL_TAPER - SOCKET_BIG_TAPER;
 const SOCKET_TAPER_WIDTH = SOCKET_SMALL_TAPER + SOCKET_BIG_TAPER;
 
 /**
@@ -86,11 +77,7 @@ function buildSocket({
   enableScrew = true,
   enableMagnet = true,
 } = {}) {
-  const baseSocket = drawRoundedRectangle(
-    SIZE - CLEARANCE,
-    SIZE - CLEARANCE,
-    CORNER_RADIUS,
-  ).sketchOnPlane() as Sketch;
+  const baseSocket = drawRoundedRectangle(SIZE - CLEARANCE, SIZE - CLEARANCE, CORNER_RADIUS).sketchOnPlane() as Sketch;
 
   const slotSide = baseSocket.sweepSketch(socketProfile, {
     withContact: true,
@@ -98,26 +85,16 @@ function buildSocket({
 
   let slot = makeSolid([
     slotSide,
-    makeFace(
-      assembleWire(
-        new EdgeFinder().inPlane('XY', -SOCKET_HEIGHT).find(slotSide),
-      ),
-    ),
+    makeFace(assembleWire(new EdgeFinder().inPlane('XY', -SOCKET_HEIGHT).find(slotSide))),
     makeFace(assembleWire(new EdgeFinder().inPlane('XY', 0).find(slotSide))),
   ]);
 
   if (enableScrew || enableMagnet) {
-    const magnetCutout = enableMagnet
-      ? drawCircle(magnetRadius).sketchOnPlane().extrude(magnetHeight)
-      : null;
-    const screwCutout = enableScrew
-      ? drawCircle(screwRadius).sketchOnPlane().extrude(SOCKET_HEIGHT)
-      : null;
+    const magnetCutout = enableMagnet ? drawCircle(magnetRadius).sketchOnPlane().extrude(magnetHeight) : null;
+    const screwCutout = enableScrew ? drawCircle(screwRadius).sketchOnPlane().extrude(SOCKET_HEIGHT) : null;
 
     const rawCutout: Shape3D | null =
-      magnetCutout && screwCutout
-        ? magnetCutout.fuse(screwCutout)
-        : (magnetCutout ?? screwCutout);
+      magnetCutout && screwCutout ? magnetCutout.fuse(screwCutout) : (magnetCutout ?? screwCutout);
 
     if (!rawCutout) {
       return slot;
@@ -173,14 +150,9 @@ function cloneOnGrid(
   const yCorr = ((ySteps - 1) * (ySpan ?? xSpan ?? span)) / 2;
 
   const translations = range(xSteps).flatMap((x) => {
-    return range(ySteps).map(
-      (y) =>
-        [x * SIZE - xCorr, y * SIZE - yCorr, 0] as [number, number, number],
-    );
+    return range(ySteps).map((y) => [x * SIZE - xCorr, y * SIZE - yCorr, 0] as [number, number, number]);
   });
-  return translations.map((translation) =>
-    shape.clone().translate(translation),
-  );
+  return translations.map((translation) => shape.clone().translate(translation));
 }
 
 /**
@@ -210,9 +182,7 @@ function buildTopShape({
       .line(SOCKET_BIG_TAPER, SOCKET_BIG_TAPER);
 
     if (includeLip) {
-      sketcher
-        .vLineTo(-(SOCKET_TAPER_WIDTH + wallThickness))
-        .lineTo([-SOCKET_TAPER_WIDTH, -wallThickness]);
+      sketcher.vLineTo(-(SOCKET_TAPER_WIDTH + wallThickness)).lineTo([-SOCKET_TAPER_WIDTH, -wallThickness]);
     } else {
       sketcher.vLineTo(0);
     }
@@ -221,20 +191,14 @@ function buildTopShape({
 
     const shiftedShape = basicShape
       .translate(AXIS_CLEARANCE, -AXIS_CLEARANCE)
-      .intersect(
-        drawRoundedRectangle(10, 10).translate(-5, includeLip ? 0 : 5),
-      );
+      .intersect(drawRoundedRectangle(10, 10).translate(-5, includeLip ? 0 : 5));
 
     // We need to shave off the clearance
-    let topProfile = shiftedShape
-      .translate(CLEARANCE / 2, 0)
-      .intersect(drawRoundedRectangle(10, 10).translate(-5, 0));
+    let topProfile = shiftedShape.translate(CLEARANCE / 2, 0).intersect(drawRoundedRectangle(10, 10).translate(-5, 0));
 
     if (includeLip) {
       // We remove the wall if we add a lip
-      topProfile = topProfile.cut(
-        drawRoundedRectangle(1.2, 10).translate(-0.6, -5),
-      );
+      topProfile = topProfile.cut(drawRoundedRectangle(1.2, 10).translate(-0.6, -5));
     }
 
     return topProfile.sketchOnPlane('XZ', startPosition) as Sketch;
@@ -251,21 +215,14 @@ function buildTopShape({
       withContact: true,
     })
     .fillet(TOP_FILLET, (edgeFinder: EdgeFinder) =>
-      edgeFinder.inBox(
-        [-xSize * SIZE, -ySize * SIZE, SOCKET_HEIGHT],
-        [xSize * SIZE, ySize * SIZE, SOCKET_HEIGHT - 1],
-      ),
+      edgeFinder.inBox([-xSize * SIZE, -ySize * SIZE, SOCKET_HEIGHT], [xSize * SIZE, ySize * SIZE, SOCKET_HEIGHT - 1]),
     );
 }
 
 export default function main(p = defaultParams): Shape3D {
   const stdHeight = p.height * SIZE;
 
-  let box = drawRoundedRectangle(
-    p.xSize * SIZE - CLEARANCE,
-    p.ySize * SIZE - CLEARANCE,
-    CORNER_RADIUS,
-  )
+  let box = drawRoundedRectangle(p.xSize * SIZE - CLEARANCE, p.ySize * SIZE - CLEARANCE, CORNER_RADIUS)
     .sketchOnPlane()
     .extrude(stdHeight);
 

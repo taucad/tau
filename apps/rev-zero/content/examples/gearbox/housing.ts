@@ -29,15 +29,33 @@ const outline = (room: number) => {
 };
 
 export default function main(p = defaultParams) {
-  const plate = outline(p.wall + 14).sketchOnPlane('XY').extrude(5);
+  const plate = outline(p.wall + 14)
+    .sketchOnPlane('XY')
+    .extrude(5);
   let housing = plate
-    .fuse(outline(3 + p.wall).sketchOnPlane('XY').extrude(p.height))
-    .fillet(p.blend, (e) => e.inPlane('XY', 5).not((f) => f.inPlane('XY', 0)).withinDistance(28 + p.wall + 6, [-distance / 2, 0, 5]));
-  housing = housing.cut(outline(3).sketchOnPlane('XY', 5).extrude(p.height)).chamfer(p.bevel, (e) => e.inPlane('XY', p.height));
+    .fuse(
+      outline(3 + p.wall)
+        .sketchOnPlane('XY')
+        .extrude(p.height),
+    )
+    .fillet(p.blend, (e) =>
+      e
+        .inPlane('XY', 5)
+        .not((f) => f.inPlane('XY', 0))
+        .withinDistance(28 + p.wall + 6, [-distance / 2, 0, 5]),
+    );
+  housing = housing
+    .cut(outline(3).sketchOnPlane('XY', 5).extrude(p.height))
+    .chamfer(p.bevel, (e) => e.inPlane('XY', p.height));
   for (const x of [-distance / 2, distance / 2]) {
-    housing = housing.fuse(makeCylinder(6, 1.8, [x, 0, 5], [0, 0, 1])).fuse(makeCylinder(2.9, 15, [x, 0, 1], [0, 0, 1]));
+    housing = housing
+      .fuse(makeCylinder(6, 1.8, [x, 0, 5], [0, 0, 1]))
+      .fuse(makeCylinder(2.9, 15, [x, 0, 1], [0, 0, 1]));
   }
-  const holes: Array<[number, number]> = [[-distance / 2 - 22.3 - p.wall - 8.5, 0], [distance / 2 + 11.2 + p.wall + 8.5, 0]];
+  const holes: Array<[number, number]> = [
+    [-distance / 2 - 22.3 - p.wall - 8.5, 0],
+    [distance / 2 + 11.2 + p.wall + 8.5, 0],
+  ];
   for (const [x, y] of holes) {
     housing = housing.cut(drawCircle(2.4).translate(x, y).sketchOnPlane('XY', -1).extrude(9));
   }

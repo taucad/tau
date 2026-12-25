@@ -30,7 +30,11 @@ export default function main(p = defaultParams) {
     .extrude(broad + 2)
     .translate([0, broad / 2 + 1, 0]);
   let frame = outer.cut(window);
-  frame = frame.cut(makeCylinder(2.75, 40, [-1, 0, -80], [1, 0, 0])).cut(makeCylinder(5.5, 40, [thick - 3, 0, -80], [1, 0, 0]));
-  frame = frame.cut(makeCylinder(2.75, 30, [100, 0, -25], [0, 0, 1])).cut(makeCylinder(5.5, 40, [100, 0, -49.5], [0, 0, 1]));
+  frame = frame
+    .cut(makeCylinder(2.75, 40, [-1, 0, -80], [1, 0, 0]))
+    .cut(makeCylinder(5.5, 40, [thick - 3, 0, -80], [1, 0, 0]));
+  frame = frame
+    .cut(makeCylinder(2.75, 30, [100, 0, -25], [0, 0, 1]))
+    .cut(makeCylinder(5.5, 40, [100, 0, -49.5], [0, 0, 1]));
   return { shape: frame, name: 'Frame' };
 }

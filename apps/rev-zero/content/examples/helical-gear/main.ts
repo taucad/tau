@@ -41,30 +41,13 @@ type Point3 = [number, number, number];
 
 const involute = (angle: number) => Math.tan(angle) - angle;
 
-const polarPoint = (radius: number, angle: number): Point3 => [
-  radius * Math.cos(angle),
-  radius * Math.sin(angle),
-  0,
-];
+const polarPoint = (radius: number, angle: number): Point3 => [radius * Math.cos(angle), radius * Math.sin(angle), 0];
 
-const distance = (a: Point3, b: Point3) =>
-  Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+const distance = (a: Point3, b: Point3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
-const add = (a: Point3, b: Point3): Point3 => [
-  a[0] + b[0],
-  a[1] + b[1],
-  a[2] + b[2],
-];
-const subtract = (a: Point3, b: Point3): Point3 => [
-  a[0] - b[0],
-  a[1] - b[1],
-  a[2] - b[2],
-];
-const scale = (a: Point3, factor: number): Point3 => [
-  a[0] * factor,
-  a[1] * factor,
-  a[2] * factor,
-];
+const add = (a: Point3, b: Point3): Point3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+const subtract = (a: Point3, b: Point3): Point3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const scale = (a: Point3, factor: number): Point3 => [a[0] * factor, a[1] * factor, a[2] * factor];
 
 const unit = (a: Point3): Point3 => {
   const length = Math.hypot(a[0], a[1], a[2]);
@@ -90,11 +73,7 @@ function buildInvoluteGearWire(p: GearParameters) {
   const involutePoint = (side: -1 | 1, centerAngle: number, radius: number) =>
     polarPoint(radius, centerAngle + side * halfToothAngleAt(radius));
 
-  const involuteTangent = (
-    side: -1 | 1,
-    centerAngle: number,
-    radius: number,
-  ) => {
+  const involuteTangent = (side: -1 | 1, centerAngle: number, radius: number) => {
     const flankAngle = centerAngle + side * halfToothAngleAt(radius);
     const rollAngle = Math.acos(baseRadius / radius);
     const dThetaDr = (-side * Math.sin(rollAngle)) / baseRadius;
@@ -105,12 +84,7 @@ function buildInvoluteGearWire(p: GearParameters) {
     ]);
   };
 
-  const involuteBezier = (
-    side: -1 | 1,
-    centerAngle: number,
-    startRadius: number,
-    endRadius: number,
-  ) => {
+  const involuteBezier = (side: -1 | 1, centerAngle: number, startRadius: number, endRadius: number) => {
     const startPoint = involutePoint(side, centerAngle, startRadius);
     const endPoint = involutePoint(side, centerAngle, endRadius);
     const chord = distance(startPoint, endPoint);
@@ -130,11 +104,7 @@ function buildInvoluteGearWire(p: GearParameters) {
   const startHalfAngle = halfToothAngleAt(flankStartRadius);
   const clearanceAngle = (flankStartRadius - rootRadius) / rootRadius;
   const rootHalfAngle =
-    startHalfAngle +
-    Math.min(
-      (toothPeriod / 2 - startHalfAngle) * 0.65,
-      Math.max(0.006, clearanceAngle),
-    );
+    startHalfAngle + Math.min((toothPeriod / 2 - startHalfAngle) * 0.65, Math.max(0.006, clearanceAngle));
 
   // Smooth tangent cubic-Bezier fillet at the flank↔root corner.
   // Tangent at the flank end matches the involute; tangent at the root end is
@@ -145,11 +115,7 @@ function buildInvoluteGearWire(p: GearParameters) {
     const rootAngle = centerAngle + side * rootHalfAngle;
     const rootPoint = polarPoint(rootRadius, rootAngle);
     // +phi (counter-clockwise) tangent at the root circle point.
-    const rootTangentCCW: Point3 = [
-      -Math.sin(rootAngle),
-      Math.cos(rootAngle),
-      0,
-    ];
+    const rootTangentCCW: Point3 = [-Math.sin(rootAngle), Math.cos(rootAngle), 0];
     const chord = distance(rootPoint, flankPoint);
     const h = chord * p.rootFilletTension;
 
@@ -177,33 +143,20 @@ function buildInvoluteGearWire(p: GearParameters) {
     const centerAngle = toothIndex * toothPeriod;
     const nextCenterAngle = (toothIndex + 1) * toothPeriod;
 
-    const rootLeft =
-      toothIndex === 0
-        ? firstRootLeft
-        : polarPoint(rootRadius, centerAngle - rootHalfAngle);
+    const rootLeft = toothIndex === 0 ? firstRootLeft : polarPoint(rootRadius, centerAngle - rootHalfAngle);
     const outerLeft = involutePoint(-1, centerAngle, outerRadius);
     const outerRight = involutePoint(1, centerAngle, outerRadius);
     const rootRight = polarPoint(rootRadius, centerAngle + rootHalfAngle);
     const nextRootLeft =
-      toothIndex === p.toothCount - 1
-        ? firstRootLeft
-        : polarPoint(rootRadius, nextCenterAngle - rootHalfAngle);
+      toothIndex === p.toothCount - 1 ? firstRootLeft : polarPoint(rootRadius, nextCenterAngle - rootHalfAngle);
 
     edges.push(
       filletBezier(-1, centerAngle),
       involuteBezier(-1, centerAngle, flankStartRadius, outerRadius),
-      makeThreePointArc(
-        outerLeft,
-        polarPoint(outerRadius, centerAngle),
-        outerRight,
-      ),
+      makeThreePointArc(outerLeft, polarPoint(outerRadius, centerAngle), outerRight),
       involuteBezier(1, centerAngle, outerRadius, flankStartRadius),
       filletBezier(1, centerAngle),
-      makeThreePointArc(
-        rootRight,
-        polarPoint(rootRadius, centerAngle + toothPeriod / 2),
-        nextRootLeft,
-      ),
+      makeThreePointArc(rootRight, polarPoint(rootRadius, centerAngle + toothPeriod / 2), nextRootLeft),
     );
 
     // Silence unused-var lint for endpoints used only for clarity above.
@@ -233,9 +186,7 @@ export default function main(chosen = defaultParams): ShapeConfig[] {
   // Straight (un-twisted) through bore.
   const boreOverhang = 1;
   const boreHeight = p.faceWidth + 2 * boreOverhang;
-  const bore = makeCylinder(p.boreDiameter / 2, boreHeight).translateZ(
-    -p.faceWidth / 2 - boreOverhang,
-  );
+  const bore = makeCylinder(p.boreDiameter / 2, boreHeight).translateZ(-p.faceWidth / 2 - boreOverhang);
   gear = gear.cut(bore);
 
   // Rectangular keyway extending radially outward from the bore wall along +Y.
@@ -276,8 +227,7 @@ export default function main(chosen = defaultParams): ShapeConfig[] {
   if (p.toothChamfer > 0) {
     const halfH = p.faceWidth / 2;
     const outerRadius = (p.module * p.toothCount) / 2 + p.module;
-    const rootRadius =
-      (p.module * p.toothCount) / 2 - p.dedendumFactor * p.module;
+    const rootRadius = (p.module * p.toothCount) / 2 - p.dedendumFactor * p.module;
     // Only edges whose midpoint sits near the outer (tip) radius — i.e. the
     // tip arc of each tooth. Use a band wider than the tooth tip but well
     // inside the root, so flanks/root arcs are excluded.

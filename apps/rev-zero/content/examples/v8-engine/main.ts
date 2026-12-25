@@ -79,24 +79,13 @@ export const defaultParams = {
 type Params = typeof defaultParams;
 type Point = [number, number];
 
-const components = [
-  'assembly',
-  'block',
-  'crankshaft',
-  'camshaft',
-  'piston',
-  'rod',
-  'head',
-];
+const components = ['assembly', 'block', 'crankshaft', 'camshaft', 'piston', 'rod', 'head'];
 
 // Convex hull of two circles: rods, crank webs, cam lobes and the timing cover.
 const hull = (a: Point, ra: number, b: Point, rb: number): Drawing => {
   const base = Math.atan2(b[1] - a[1], b[0] - a[0]);
   const spread = Math.acos((ra - rb) / Math.hypot(b[0] - a[0], b[1] - a[1]));
-  const on = ([y, z]: Point, r: number, angle: number): Point => [
-    y + r * Math.cos(angle),
-    z + r * Math.sin(angle),
-  ];
+  const on = ([y, z]: Point, r: number, angle: number): Point => [y + r * Math.cos(angle), z + r * Math.sin(angle)];
   return draw(on(a, ra, base + spread))
     .lineTo(on(b, rb, base + spread))
     .threePointsArcTo(on(b, rb, base - spread), on(b, rb, base))
@@ -111,16 +100,12 @@ const polygon = (points: Point[]) => {
   }
   return pen.close();
 };
-const circleAt = (radius: number, [y, z]: Point) =>
-  drawCircle(radius).translate(y, z);
+const circleAt = (radius: number, [y, z]: Point) => drawCircle(radius).translate(y, z);
 // A (y, z) profile extruded along +X from x0 to x1.
-const alongX = (profile: Drawing, x0: number, x1: number) =>
-  profile.sketchOnPlane('YZ', [x0, 0, 0]).extrude(x1 - x0);
+const alongX = (profile: Drawing, x0: number, x1: number) => profile.sketchOnPlane('YZ', [x0, 0, 0]).extrude(x1 - x0);
 // An (x, r) profile revolved about the X axis, or an (r, z) profile about the Z axis.
-const revolveX = (profile: Point[]) =>
-  polygon(profile).sketchOnPlane('XY').revolve([1, 0, 0]);
-const revolveZ = (profile: Point[]) =>
-  polygon(profile).sketchOnPlane('XZ').revolve();
+const revolveX = (profile: Point[]) => polygon(profile).sketchOnPlane('XY').revolve([1, 0, 0]);
+const revolveZ = (profile: Point[]) => polygon(profile).sketchOnPlane('XZ').revolve();
 const cylinderX = (radius: number, x0: number, x1: number, y = 0, z = 0) =>
   makeCylinder(radius, x1 - x0, [x0, y, z], [1, 0, 0]);
 const star = (tip: number, root: number, teeth: number): Drawing =>
@@ -139,31 +124,20 @@ const place = (shape: Shape3D, bank: Bank) => {
   return bank === 'left' ? tilted.rotate(180, [0, 0, 0], [0, 0, 1]) : tilted;
 };
 // Local bore positions (identical on both banks) and the valve x' of each bore.
-const boreX = cylinders
-  .filter((cylinder) => cylinder.bank === 'right')
-  .map((cylinder) => cylinder.localX);
+const boreX = cylinders.filter((cylinder) => cylinder.bank === 'right').map((cylinder) => cylinder.localX);
 const valveX = boreX.flatMap((x) => [x + 23, x - 23]);
 const exhaustX = boreX.map((x) => x - 23);
 // Angle about X that turns +Z onto the lifter/pushrod axis in the local frame.
-const followerTilt =
-  (Math.atan2(-followerAxis[0], followerAxis[1]) * 180) / Math.PI;
+const followerTilt = (Math.atan2(-followerAxis[0], followerAxis[1]) * 180) / Math.PI;
 const onFollower = (shape: Shape3D, x: number, distance: number) =>
   shape
     .rotate(followerTilt, [0, 0, 0], [1, 0, 0])
-    .translate(
-      x,
-      camT + distance * followerAxis[0],
-      camS + distance * followerAxis[1],
-    );
+    .translate(x, camT + distance * followerAxis[0], camS + distance * followerAxis[1]);
 
 // ---------------------------------------------------------------- block and bottom end
 const valleyZ = 165;
 const blockProfile = () => {
-  const [, deckOutY, deckOutZ] = toWorld('right', [
-    0,
-    deckOutboard,
-    deckHeight,
-  ]);
+  const [, deckOutY, deckOutZ] = toWorld('right', [0, deckOutboard, deckHeight]);
   const [, deckInY, deckInZ] = toWorld('right', [0, deckInboard, deckHeight]);
   const [, skirtY, skirtZ] = toWorld('right', [0, deckOutboard, 95]);
   const valleyY = deckInY - (deckInZ - valleyZ);
@@ -184,26 +158,13 @@ const blockProfile = () => {
 // cuts cannot mesh cleanly.)
 const buildBlock = () => {
   const cavity = drawCircle(100);
-  const bays = mainX
-    .slice(0, -1)
-    .map((x, index) => alongX(cavity, x + 10, mainX[index + 1]! - 10));
-  const underBulkheads = alongX(
-    cavity.intersect(drawRectangle(200, 100).translate(0, -50)),
-    -234,
-    234,
-  );
+  const bays = mainX.slice(0, -1).map((x, index) => alongX(cavity, x + 10, mainX[index + 1]! - 10));
+  const underBulkheads = alongX(cavity.intersect(drawRectangle(200, 100).translate(0, -50)), -234, 234);
   const boreTool = makeCylinder(boreRadius, 160, [0, 0, 80], [0, 0, 1]);
-  const bores = cylinders.map((cylinder) =>
-    place(boreTool.clone().translate(cylinder.localX, 0, 0), cylinder.bank),
-  );
+  const bores = cylinders.map((cylinder) => place(boreTool.clone().translate(cylinder.localX, 0, 0), cylinder.bank));
   boreTool.delete();
   const lifterBores = valves.map((valve) =>
-    makeCylinder(
-      lifterRadius + 0.2,
-      100,
-      [valve.x, 0, camHeight],
-      followerAxisWorld(valve.cylinder.bank),
-    ),
+    makeCylinder(lifterRadius + 0.2, 100, [valve.x, 0, camHeight], followerAxisWorld(valve.cylinder.bank)),
   );
   return alongX(blockProfile(), -250, 250).cutAll([
     ...bays,
@@ -215,8 +176,7 @@ const buildBlock = () => {
   ]);
 };
 
-const buildMainCap = () =>
-  makeBox([-10, -55, -50], [10, 55, 0]).cut(cylinderX(28.3, -20, 20));
+const buildMainCap = () => makeBox([-10, -55, -50], [10, 55, 0]).cut(cylinderX(28.3, -20, 20));
 
 const buildOilPan = () =>
   makeBox([-250, -115, -140], [250, 115, -10]).cutAll([
@@ -226,10 +186,7 @@ const buildOilPan = () =>
 
 // Crankshaft at crank angle 0: throw k's pin at phase throwPhase[k] about +X.
 const buildCrankshaft = () => {
-  const counterweight = draw([0, 0])
-    .lineTo([-62.35, -36])
-    .threePointsArcTo([62.35, -36], [0, -72])
-    .close();
+  const counterweight = draw([0, 0]).lineTo([-62.35, -36]).threePointsArcTo([62.35, -36], [0, -72]).close();
   const web = hull([0, crankRadius], 30, [0, 0], 32).fuse(counterweight);
   const webSolid = alongX(web, 0, 17);
   const parts: Shape3D[] = [];
@@ -243,13 +200,7 @@ const buildCrankshaft = () => {
           .translate(x + offset, 0, 0),
       );
     }
-    parts.push(
-      cylinderX(26, x - 24.5, x + 24.5, 0, crankRadius).rotate(
-        phase,
-        [0, 0, 0],
-        [1, 0, 0],
-      ),
-    );
+    parts.push(cylinderX(26, x - 24.5, x + 24.5, 0, crankRadius).rotate(phase, [0, 0, 0], [1, 0, 0]));
   }
   for (const x of mainX.slice(1, -1)) {
     parts.push(cylinderX(28, x - 14.5, x + 14.5));
@@ -298,8 +249,7 @@ const buildFlywheel = () =>
     [268, 138],
     [268, 0],
   ]);
-const buildCrankSprocket = () =>
-  alongX(star(28, 24, 20).cut(drawCircle(20)), -261, -253);
+const buildCrankSprocket = () => alongX(star(28, 24, 20).cut(drawCircle(20)), -261, -253);
 
 // Camshaft at cam angle 0 (crank angle 0), axis on the world X axis; `main` lifts it to camHeight.
 const buildCamshaft = () => {
@@ -309,14 +259,8 @@ const buildCamshaft = () => {
     [236, 14],
     [236, 0],
   ]);
-  const journals = [-228, -112, 0, 112, 228].map((x) =>
-    cylinderX(26, x - 7, x + 7),
-  );
-  const lobeSolid = alongX(
-    hull([0, 0], lobe.baseRadius, [0, lobe.noseOffset], lobe.noseRadius),
-    0,
-    lobe.width,
-  );
+  const journals = [-228, -112, 0, 112, 228].map((x) => cylinderX(26, x - 7, x + 7));
+  const lobeSolid = alongX(hull([0, 0], lobe.baseRadius, [0, lobe.noseOffset], lobe.noseRadius), 0, lobe.width);
   const lobes = valves.map((valve) =>
     lobeSolid
       .clone()
@@ -326,19 +270,11 @@ const buildCamshaft = () => {
   lobeSolid.delete();
   return core.fuseAll([...journals, ...lobes]);
 };
-const buildCamSprocket = () =>
-  alongX(star(56, 52, 40).cut(drawCircle(14)), -261, -253);
+const buildCamSprocket = () => alongX(star(56, 52, 40).cut(drawCircle(14)), -261, -253);
 
 const buildTimingChain = () =>
-  alongX(
-    hull([0, 0], 33, [0, camHeight], 61).cut(
-      hull([0, 0], 28.6, [0, camHeight], 56.6),
-    ),
-    -262,
-    -252,
-  );
-const buildTimingCover = () =>
-  alongX(hull([0, 0], 45, [0, camHeight], 75).cut(drawCircle(21)), -270, -264);
+  alongX(hull([0, 0], 33, [0, camHeight], 61).cut(hull([0, 0], 28.6, [0, camHeight], 56.6)), -262, -252);
+const buildTimingCover = () => alongX(hull([0, 0], 45, [0, camHeight], 75).cut(drawCircle(21)), -270, -264);
 
 // ---------------------------------------------------------------- reciprocating parts
 // Piston: pin centre at the origin, bore axis +Z, pin along X; three ring grooves.
@@ -365,9 +301,7 @@ const buildPiston = () => {
     [44, compressionHeight - 10],
     [0, compressionHeight - 10],
   ]);
-  return body
-    .fuseAll([cylinderX(17, 12, 46), cylinderX(17, -46, -12)])
-    .cut(cylinderX(12.05, -60, 60));
+  return body.fuseAll([cylinderX(17, 12, 46), cylinderX(17, -46, -12)]).cut(cylinderX(12.05, -60, 60));
 };
 const buildWristPin = () => cylinderX(12, -40, 40);
 
@@ -383,56 +317,25 @@ const buildRod = () => {
 
 // ---------------------------------------------------------------- heads and valvetrain (local)
 const buildHead = () => {
-  const block = makeBox(
-    [headSpan[0], deckInboard, headBottom],
-    [headSpan[1], deckOutboard, headTop],
-  );
+  const block = makeBox([headSpan[0], deckInboard, headBottom], [headSpan[1], deckOutboard, headTop]);
   const tools = [
-    ...boreX.map((x) =>
-      makeCylinder(
-        chamberRadius,
-        valveSeat - headBottom + 1,
-        [x, 0, headBottom - 1],
-        [0, 0, 1],
-      ),
-    ),
-    ...valveX.map((x) =>
-      makeCylinder(
-        4.6,
-        headTop - valveSeat + 2,
-        [x, valveAxisT, valveSeat - 1],
-        [0, 0, 1],
-      ),
-    ),
+    ...boreX.map((x) => makeCylinder(chamberRadius, valveSeat - headBottom + 1, [x, 0, headBottom - 1], [0, 0, 1])),
+    ...valveX.map((x) => makeCylinder(4.6, headTop - valveSeat + 2, [x, valveAxisT, valveSeat - 1], [0, 0, 1])),
     ...valveX.map((x) => onFollower(makeCylinder(6, 120), x, 150)),
     ...boreX.map((x) => makeCylinder(7.2, 40, [x, 30, 240], [0, 1, 0])),
   ];
   return block.cutAll(tools);
 };
 const buildGasket = () =>
-  makeBox(
-    [headSpan[0], deckInboard, deckHeight],
-    [headSpan[1], deckOutboard, headBottom],
-  ).cutAll(
-    boreX.map((x) =>
-      makeCylinder(
-        boreRadius,
-        gasketThickness + 2,
-        [x, 0, deckHeight - 1],
-        [0, 0, 1],
-      ),
-    ),
+  makeBox([headSpan[0], deckInboard, deckHeight], [headSpan[1], deckOutboard, headBottom]).cutAll(
+    boreX.map((x) => makeCylinder(boreRadius, gasketThickness + 2, [x, 0, deckHeight - 1], [0, 0, 1])),
   );
 // Valve cover: a rounded crown section extruded along the head, hollowed to a 3 mm shell that is
 // open at the gasket face.
 const coverTop = 390;
 const buildValveCover = () => {
   const section = (inset: number, bottom: number) =>
-    drawRoundedRectangle(
-      deckOutboard - deckInboard - 2 * inset,
-      coverTop - inset - bottom,
-      12 - inset,
-    ).translate(
+    drawRoundedRectangle(deckOutboard - deckInboard - 2 * inset, coverTop - inset - bottom, 12 - inset).translate(
       (deckInboard + deckOutboard) / 2,
       (coverTop - inset + bottom) / 2,
     );
@@ -440,23 +343,13 @@ const buildValveCover = () => {
   // overhang is trimmed off in the same cut.
   return alongX(section(0, headTop - 20), headSpan[0], headSpan[1]).cutAll([
     alongX(section(3, headTop - 20), headSpan[0] + 3, headSpan[1] - 3),
-    makeBox(
-      [headSpan[0] - 1, deckInboard - 1, headTop - 21],
-      [headSpan[1] + 1, deckOutboard + 1, headTop],
-    ),
+    makeBox([headSpan[0] - 1, deckInboard - 1, headTop - 21], [headSpan[1] + 1, deckOutboard + 1, headTop]),
   ]);
 };
 const buildExhaust = () => {
-  const flanges = exhaustX.map((x) =>
-    makeBox([x - 18, deckOutboard, 260], [x + 18, deckOutboard + 8, 294]),
-  );
-  const runners = exhaustX.map((x) =>
-    makeCylinder(14, 40, [x, deckOutboard + 8, 277], [0, 1, 0]),
-  );
-  return makeCylinder(20, 380, [-200, 110, 277], [1, 0, 0]).fuseAll([
-    ...flanges,
-    ...runners,
-  ]);
+  const flanges = exhaustX.map((x) => makeBox([x - 18, deckOutboard, 260], [x + 18, deckOutboard + 8, 294]));
+  const runners = exhaustX.map((x) => makeCylinder(14, 40, [x, deckOutboard + 8, 277], [0, 1, 0]));
+  return makeCylinder(20, 380, [-200, 110, 277], [1, 0, 0]).fuseAll([...flanges, ...runners]);
 };
 // Valve with its spring retainer, built on the valve axis at the local origin in x'.
 const buildValve = (headRadius: number) =>
@@ -479,22 +372,13 @@ const buildSpring = () =>
     [16, 340],
     [12, 340],
   ]);
-const buildStud = () =>
-  makeCylinder(
-    5,
-    rockerP[1] - 8.5 - headTop,
-    [0, rockerP[0], headTop],
-    [0, 0, 1],
-  );
+const buildStud = () => makeCylinder(5, rockerP[1] - 8.5 - headTop, [0, rockerP[0], headTop], [0, 0, 1]);
 // Rocker: a round pushrod cup at A, a bar raised 2.5 mm above it to the valve pad at B, and the
 // pivot boss. Raising the bar keeps it clear of the pushrod when the rocker tilts ~22° at full lift;
 // only the cup (whose support along the pushrod the kinematics hold at the lash) meets it.
 const buildRocker = () => {
   const length = Math.hypot(rockerB[0] - rockerA[0], rockerB[1] - rockerA[1]);
-  const up: Point = [
-    -(rockerB[1] - rockerA[1]) / length,
-    (rockerB[0] - rockerA[0]) / length,
-  ];
+  const up: Point = [-(rockerB[1] - rockerA[1]) / length, (rockerB[0] - rockerA[0]) / length];
   const barStart: Point = [rockerA[0] + 2.5 * up[0], rockerA[1] + 2.5 * up[1]];
   const outline = hull(barStart, 3, rockerB, rockerEndRadius)
     .fuse(circleAt(rockerEndRadius, rockerA))
@@ -502,8 +386,7 @@ const buildRocker = () => {
   return alongX(outline, -6, 6);
 };
 const buildLifter = () => makeCylinder(lifterRadius, lifterLength);
-const buildPushrod = () =>
-  makeCylinder(pushrodRadius, pushrodTop - lobe.baseRadius - lifterLength);
+const buildPushrod = () => makeCylinder(pushrodRadius, pushrodTop - lobe.baseRadius - lifterLength);
 // Spark plug along +Z from its firing tip, turned onto +t by `main`.
 const buildPlug = () =>
   revolveZ([
@@ -550,12 +433,7 @@ const buildAirCleaner = () =>
 
 // ---------------------------------------------------------------- assembly
 const steel = 0.7;
-const part = (
-  name: string,
-  shape: AnyShape,
-  color: string,
-  metalness = 0.35,
-): ShapeConfig => ({
+const part = (name: string, shape: AnyShape, color: string, metalness = 0.35): ShapeConfig => ({
   name,
   shape,
   color,
@@ -565,14 +443,10 @@ const part = (
 const orange = '#D4541C';
 const chrome = '#C9CED6';
 
-export default function main(
-  params: Partial<Params> = defaultParams,
-): ShapeConfig[] {
+export default function main(params: Partial<Params> = defaultParams): ShapeConfig[] {
   const p = { ...defaultParams, ...params };
   if (!components.includes(p.component)) {
-    throw new Error(
-      `component must be one of ${components.join(', ')}; got "${p.component}".`,
-    );
+    throw new Error(`component must be one of ${components.join(', ')}; got "${p.component}".`);
   }
   // Standalone parts in their own frames, for part-level checks.
   switch (p.component) {
@@ -598,18 +472,14 @@ export default function main(
 
   const crank = p.crankAngle;
   const shapes: ShapeConfig[] = [];
-  const crankTurn = (shape: Shape3D) =>
-    shape.rotate(crank, [0, 0, 0], [1, 0, 0]);
-  const camTurn = (shape: Shape3D) =>
-    shape.rotate(crank / 2, [0, 0, 0], [1, 0, 0]).translate(0, 0, camHeight);
+  const crankTurn = (shape: Shape3D) => shape.rotate(crank, [0, 0, 0], [1, 0, 0]);
+  const camTurn = (shape: Shape3D) => shape.rotate(crank / 2, [0, 0, 0], [1, 0, 0]).translate(0, 0, camHeight);
 
   // Static: block, bottom end covers, and one head stack per bank.
   shapes.push(part('Block', buildBlock(), orange));
   const cap = buildMainCap();
   for (const [index, x] of mainX.entries()) {
-    shapes.push(
-      part(`Main cap ${index + 1}`, cap.clone().translate(x, 0, 0), '#6E747B'),
-    );
+    shapes.push(part(`Main cap ${index + 1}`, cap.clone().translate(x, 0, 0), '#6E747B'));
   }
   cap.delete();
   shapes.push(part('Oil pan', buildOilPan(), orange));
@@ -627,53 +497,32 @@ export default function main(
   const plug = buildPlug();
   for (const bank of ['left', 'right'] as const) {
     for (const [name, shape, color, metal] of bankParts) {
-      shapes.push(
-        part(`${name} ${bank}`, place(shape.clone(), bank), color, metal),
-      );
+      shapes.push(part(`${name} ${bank}`, place(shape.clone(), bank), color, metal));
     }
     shapes.push(
       part(
         `Valve springs ${bank}`,
-        makeCompound(
-          valveX.map((x) =>
-            place(spring.clone().translate(x, valveAxisT, 0), bank),
-          ),
-        ),
+        makeCompound(valveX.map((x) => place(spring.clone().translate(x, valveAxisT, 0), bank))),
         '#3B6FA8',
         steel,
       ),
       part(
         `Rocker studs ${bank}`,
-        makeCompound(
-          valveX.map((x) => place(stud.clone().translate(x, 0, 0), bank)),
-        ),
+        makeCompound(valveX.map((x) => place(stud.clone().translate(x, 0, 0), bank))),
         '#9AA1A9',
         steel,
       ),
       part(
         `Spark plugs ${bank}`,
         makeCompound(
-          boreX.map((x) =>
-            place(
-              plug
-                .clone()
-                .rotate(-90, [0, 0, 0], [1, 0, 0])
-                .translate(x, 0, 240),
-              bank,
-            ),
-          ),
+          boreX.map((x) => place(plug.clone().rotate(-90, [0, 0, 0], [1, 0, 0]).translate(x, 0, 240), bank)),
         ),
         '#F2F2EE',
         0.1,
       ),
     );
   }
-  for (const shape of [
-    ...bankParts.map(([, shape]) => shape),
-    spring,
-    stud,
-    plug,
-  ]) {
+  for (const shape of [...bankParts.map(([, shape]) => shape), spring, stud, plug]) {
     shape.delete();
   }
   shapes.push(part('Intake manifold', buildIntake(), '#A9B0B8', 0.6));
@@ -683,18 +532,12 @@ export default function main(
   // Rotating: crank and cam groups.
   const [crankName, sprocketName, balancerName, flywheelName] = crankParts;
   shapes.push(part(crankName!, crankTurn(buildCrankshaft()), '#8C939B', steel));
-  shapes.push(
-    part(sprocketName!, crankTurn(buildCrankSprocket()), '#7A8087', steel),
-  );
+  shapes.push(part(sprocketName!, crankTurn(buildCrankSprocket()), '#7A8087', steel));
   shapes.push(part(balancerName!, crankTurn(buildBalancer()), '#2B2B2B', 0.2));
-  shapes.push(
-    part(flywheelName!, crankTurn(buildFlywheel()), '#6B7075', steel),
-  );
+  shapes.push(part(flywheelName!, crankTurn(buildFlywheel()), '#6B7075', steel));
   const [camName, camSprocketName] = camParts;
   shapes.push(part(camName!, camTurn(buildCamshaft()), '#7A8087', steel));
-  shapes.push(
-    part(camSprocketName!, camTurn(buildCamSprocket()), '#7A8087', steel),
-  );
+  shapes.push(part(camSprocketName!, camTurn(buildCamSprocket()), '#7A8087', steel));
 
   // Reciprocating: one piston, pin and rod per cylinder, placed from the exact crank-train state.
   const piston = buildPiston();
@@ -702,18 +545,12 @@ export default function main(
   const rod = buildRod();
   for (const cylinder of cylinders) {
     const { pistonS, rodAngle } = pistonState(cylinder, crank);
-    const at = (shape: Shape3D) =>
-      place(shape.translate(cylinder.localX, 0, pistonS), cylinder.bank);
+    const at = (shape: Shape3D) => place(shape.translate(cylinder.localX, 0, pistonS), cylinder.bank);
     const [pistonName, pinName] = partNames.piston(cylinder);
     shapes.push(part(pistonName!, at(piston.clone()), '#C4C8CC', 0.5));
     shapes.push(part(pinName!, at(pin.clone()), '#B0B6BD', steel));
     shapes.push(
-      part(
-        partNames.rod(cylinder)[0]!,
-        at(rod.clone().rotate(rodAngle, [0, 0, 0], [1, 0, 0])),
-        '#7D858E',
-        steel,
-      ),
+      part(partNames.rod(cylinder)[0]!, at(rod.clone().rotate(rodAngle, [0, 0, 0], [1, 0, 0])), '#7D858E', steel),
     );
   }
   piston.delete();
@@ -733,23 +570,13 @@ export default function main(
     shapes.push(
       part(
         lifterName!,
-        place(
-          onFollower(lifter.clone(), valve.localX, lobe.baseRadius + lift),
-          bank,
-        ),
+        place(onFollower(lifter.clone(), valve.localX, lobe.baseRadius + lift), bank),
         '#555C63',
         steel,
       ),
       part(
         pushrodName!,
-        place(
-          onFollower(
-            pushrod.clone(),
-            valve.localX,
-            lobe.baseRadius + lifterLength + lift,
-          ),
-          bank,
-        ),
+        place(onFollower(pushrod.clone(), valve.localX, lobe.baseRadius + lifterLength + lift), bank),
         '#6D747C',
         steel,
       ),
@@ -768,9 +595,7 @@ export default function main(
       part(
         partNames.valve(valve)[0]!,
         place(
-          (valve.kind === 'intake' ? intakeValve : exhaustValve)
-            .clone()
-            .translate(valve.localX, valveAxisT, -opening),
+          (valve.kind === 'intake' ? intakeValve : exhaustValve).clone().translate(valve.localX, valveAxisT, -opening),
           bank,
         ),
         '#B0B6BD',

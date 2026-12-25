@@ -35,8 +35,7 @@ export default function main(p = defaultParams) {
   for (const x of [-half, half]) {
     handle = handle.fuse(makeCylinder(p.foot / 2, thick, [x, 0, 0], [0, 0, 1]));
   }
-  handle = handle
-    .fillet(blend, (e) => e.inPlane('XY', thick).ofCurveType('CIRCLE'));
+  handle = handle.fillet(blend, (e) => e.inPlane('XY', thick).ofCurveType('CIRCLE'));
   for (const x of [-half, half]) {
     handle = handle.cut(makeCylinder(2.6, 24, [x, 0, -1], [0, 0, 1]));
   }

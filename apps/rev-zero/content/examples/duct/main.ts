@@ -25,7 +25,11 @@ export default function main(p = defaultParams) {
       .sketchOnPlane('XY', collar)
       .loftWith(top().sketchOnPlane('XY', collar + p.height), { ruled: false })
       .fuse(bottom().sketchOnPlane('XY').extrude(collar))
-      .fuse(top().sketchOnPlane('XY', collar + p.height).extrude(collar));
+      .fuse(
+        top()
+          .sketchOnPlane('XY', collar + p.height)
+          .extrude(collar),
+      );
   };
   const flange = drawRoundedRectangle(p.width + 24, p.depth + 24, 16)
     .sketchOnPlane('XY')

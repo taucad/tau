@@ -28,26 +28,12 @@ export const defaultParams = {
 // BV-125, mm. X is travel, Y is jaw width, Z is up. See vice.sysml.
 const xCylinder = (r: number, x: number, length: number, y = 0, z = 50) =>
   makeCylinder(r, length, [x, y, z], [1, 0, 0]);
-const box = (
-  x: number,
-  y: number,
-  z: number,
-  dx: number,
-  dy: number,
-  dz: number,
-) => makeBox([x, y, z], [x + dx, y + dy, z + dz]);
+const box = (x: number, y: number, z: number, dx: number, dy: number, dz: number) =>
+  makeBox([x, y, z], [x + dx, y + dy, z + dz]);
 const ring = (ro: number, ri: number, x: number, length: number, y = 0) =>
   xCylinder(ro, x, length, y).cut(xCylinder(ri, x - 1, length + 2, y));
 
-function roundedBlock(
-  x: number,
-  y: number,
-  z: number,
-  dx: number,
-  dy: number,
-  dz: number,
-  r: number,
-) {
+function roundedBlock(x: number, y: number, z: number, dx: number, dy: number, dz: number, r: number) {
   return drawRoundedRectangle(dx, dy, r)
     .sketchOnPlane('XY')
     .extrude(dz)
@@ -65,35 +51,19 @@ function thread(length: number, clearance = 0, runout = 0): Shape3D {
   // leaves the helical flank meeting the cylinder at a grazing angle, and OCCT
   // fits that intersection only to 0.05 mm. Inside the root the extension adds
   // no material, so the thread above the root is unchanged.
-  const flank = (r: number, z0: number, z1: number) =>
-    z0 + ((r - (root - 0.15)) * (z1 - z0)) / (crest - (root - 0.15));
+  const flank = (r: number, z0: number, z1: number) => z0 + ((r - (root - 0.15)) * (z1 - z0)) / (crest - (root - 0.15));
   const inner = root - 2.5;
-  const profile = draw([
-    inner,
-    flank(inner, -3.2 - clearance, -2.6 - clearance),
-  ])
+  const profile = draw([inner, flank(inner, -3.2 - clearance, -2.6 - clearance)])
     .lineTo([crest, -2.6 - clearance])
     .lineTo([crest, -1.4 + clearance])
     .lineTo([inner, flank(inner, -0.8 + clearance, -1.4 + clearance)])
     .close()
     .sketchOnPlane('XZ') as Sketch;
-  const ridge = genericSweep(
-    profile.wire,
-    makeHelix(4, length + 4, root, [0, 0, -2]),
-    { frenet: true },
-  );
-  return makeCylinder(root, length).fuse(
-    ridge.intersect(box(-11, -11, 0, 22, 22, length - runout)),
-  );
+  const ridge = genericSweep(profile.wire, makeHelix(4, length + 4, root, [0, 0, -2]), { frenet: true });
+  return makeCylinder(root, length).fuse(ridge.intersect(box(-11, -11, 0, 22, 22, length - runout)));
 }
 
-function socketScrew(
-  x: number,
-  y: number,
-  z: number,
-  shaftLength: number,
-  headLength: number,
-) {
+function socketScrew(x: number, y: number, z: number, shaftLength: number, headLength: number) {
   const shaft = xCylinder(3, x, shaftLength, y, z);
   const head = xCylinder(5, x + shaftLength, headLength, y, z);
   const socket = drawPolysides(2.5 / Math.cos(Math.PI / 6), 6)
@@ -118,23 +88,15 @@ function resolveParams(input: Partial<typeof defaultParams>) {
   return p;
 }
 
-export default function main(
-  input: Partial<typeof defaultParams> = defaultParams,
-): ShapeConfig[] {
+export default function main(input: Partial<typeof defaultParams> = defaultParams): ShapeConfig[] {
   const p = resolveParams(input);
   const g = p.opening,
     w = p.jawWidth,
     bodyWidth = Math.max(125, w);
   const spindleAngle = 90 * (g - 55);
-  const clock = (shape: Shape3D) =>
-    shape.rotate(spindleAngle, [0, 0, 50], [1, 0, 0]);
+  const clock = (shape: Shape3D) => shape.rotate(spindleAngle, [0, 0, 50], [1, 0, 0]);
   const parts: ShapeConfig[] = [];
-  const add = (
-    name: string,
-    color: string,
-    build: () => Shape3D,
-    metalness = 0.75,
-  ) => {
+  const add = (name: string, color: string, build: () => Shape3D, metalness = 0.75) => {
     if (p.component === 'Assembly' || p.component === name) {
       parts.push({
         name,
@@ -155,15 +117,7 @@ export default function main(
     blue,
     () => {
       const base = roundedBlock(-90, -88, 0, 145, 176, 16, 12);
-      const tower = roundedBlock(
-        -65,
-        -bodyWidth / 2,
-        12,
-        59,
-        bodyWidth,
-        100,
-        4,
-      );
+      const tower = roundedBlock(-65, -bodyWidth / 2, 12, 59, bodyWidth, 100, 4);
       const holes: Shape3D[] = [];
       for (const x of [-72, 35]) {
         for (const y of [-70, 70]) {
@@ -190,15 +144,7 @@ export default function main(
     'Carriage',
     blue,
     () => {
-      const body = roundedBlock(
-        g + 6,
-        -bodyWidth / 2,
-        20,
-        36,
-        bodyWidth,
-        92,
-        4,
-      );
+      const body = roundedBlock(g + 6, -bodyWidth / 2, 20, 36, bodyWidth, 92, 4);
       const holes = [xCylinder(10.25, g + 5, 38)];
       for (const y of [-43, 43]) {
         holes.push(xCylinder(9.98, g + 5, 31, y));
@@ -231,9 +177,7 @@ export default function main(
     ['left', -43],
     ['right', 43],
   ] as const) {
-    add(`Guide ${side}`, steel, () =>
-      xCylinder(10, g - 167, 203, y).fuse(xCylinder(13, g - 177, 10, y)),
-    );
+    add(`Guide ${side}`, steel, () => xCylinder(10, g - 167, 203, y).fuse(xCylinder(13, g - 177, 10, y)));
     add(`Bush ${side}`, bronze, () =>
       xCylinder(13, -65, 59, y)
         .fuse(xCylinder(15, -67, 2, y))
@@ -252,14 +196,9 @@ export default function main(
   });
   add('Drive nut', bronze, () => {
     const blank = xCylinder(15, -65, 47).fuse(xCylinder(26, -71, 6));
-    const cutter = thread(60, 0.2)
-      .rotate(90, [0, 0, 0], [0, 1, 0])
-      .translate([-75, 0, 50]);
+    const cutter = thread(60, 0.2).rotate(90, [0, 0, 0], [0, 1, 0]).translate([-75, 0, 50]);
     // -75 and the nominal screw start -171 differ by exactly 24 leads.
-    return blank.cutAll([
-      cutter,
-      ...[29, 71].map((z) => xCylinder(3.2, -72, 8, 0, z)),
-    ]);
+    return blank.cutAll([cutter, ...[29, 71].map((z) => xCylinder(3.2, -72, 8, 0, z))]);
   });
 
   add('Rear thrust washer', dark, () => ring(17, 10.3, g + 3, 3));
@@ -273,9 +212,7 @@ export default function main(
       ]),
     ),
   );
-  add('Hub pin', steel, () =>
-    clock(makeCylinder(2.01, 32, [g + 58, -16, 50], [0, 1, 0])),
-  );
+  add('Hub pin', steel, () => clock(makeCylinder(2.01, 32, [g + 58, -16, 50], [0, 1, 0])));
   add('Tommy bar', steel, () =>
     clock(
       draw([0, -106])
@@ -300,20 +237,14 @@ export default function main(
     ['left', -35],
     ['right', 35],
   ] as const) {
-    add(`Fixed jaw screw ${side}`, dark, () =>
-      socketScrew(-18, y, 97, 14.5, 3.3),
-    );
-    add(`Moving jaw screw ${side}`, dark, () =>
-      socketScrew(-18, y, 97, 14.5, 3.3).mirror('YZ').translateX(g),
-    );
+    add(`Fixed jaw screw ${side}`, dark, () => socketScrew(-18, y, 97, 14.5, 3.3));
+    add(`Moving jaw screw ${side}`, dark, () => socketScrew(-18, y, 97, 14.5, 3.3).mirror('YZ').translateX(g));
   }
   for (const [side, z] of [
     ['lower', 29],
     ['upper', 71],
   ] as const) {
-    add(`Nut screw ${side}`, dark, () =>
-      socketScrew(53, 0, z, 18, 6).mirror('YZ'),
-    );
+    add(`Nut screw ${side}`, dark, () => socketScrew(53, 0, z, 18, 6).mirror('YZ'));
   }
 
   if (parts.length === 0) {
@@ -323,9 +254,7 @@ export default function main(
 }
 
 /** The 4mm lead spindle drives jaw travel; the captive handle slides in its clocked hub. */
-export function mechanism(
-  parameters: Partial<typeof defaultParams> = {},
-): MechanismSource | undefined {
+export function mechanism(parameters: Partial<typeof defaultParams> = {}): MechanismSource | undefined {
   const p = resolveParams(parameters);
   if (p.component !== 'Assembly') {
     return undefined;
@@ -388,11 +317,7 @@ export function mechanism(
         name: 'Sliding handle',
         parent: 'spindle',
         child: 'handle',
-        origin: [
-          p.opening + 69,
-          p.handleOffset * Math.cos(angle),
-          50 + p.handleOffset * Math.sin(angle),
-        ],
+        origin: [p.opening + 69, p.handleOffset * Math.cos(angle), 50 + p.handleOffset * Math.sin(angle)],
         axis: [0, Math.cos(angle), Math.sin(angle)],
         limits: { lower: -60 - p.handleOffset, upper: 60 - p.handleOffset },
       },

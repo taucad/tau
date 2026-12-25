@@ -88,8 +88,7 @@ export const toWorld = (bank: Bank, local: Vec3): Vec3 => {
   const tilted = rotateX(local, bankTilt);
   return bank === 'left' ? turnZ(tilted) : tilted;
 };
-export const toLocal = (bank: Bank, world: Vec3): Vec3 =>
-  rotateX(bank === 'left' ? turnZ(world) : world, -bankTilt);
+export const toLocal = (bank: Bank, world: Vec3): Vec3 => rotateX(bank === 'left' ? turnZ(world) : world, -bankTilt);
 
 // Cylinders in GM order: odd on the left bank, even on the right, 1 at the front left.
 export const cylinders = [1, 2, 3, 4, 5, 6, 7, 8].map((number) => {
@@ -112,19 +111,12 @@ export type Cylinder = (typeof cylinders)[number];
 /** Crank-pin centre of a throw with the crank turned by `crankAngle` about +X. */
 export const crankPin = (throwIndex: number, crankAngle: number): Vec3 => {
   const angle = crankAngle + throwPhase[throwIndex]!;
-  return [
-    throwX[throwIndex]!,
-    -crankRadius * sin(angle),
-    crankRadius * cos(angle),
-  ];
+  return [throwX[throwIndex]!, -crankRadius * sin(angle), crankRadius * cos(angle)];
 };
 
 /** Wrist-pin height along the bore (`pistonS`) and rod swing about local +x (`rodAngle`, deg). */
 export const pistonState = (cylinder: Cylinder, crankAngle: number) => {
-  const [, t, s] = toLocal(
-    cylinder.bank,
-    crankPin(cylinder.throwIndex, crankAngle),
-  );
+  const [, t, s] = toLocal(cylinder.bank, crankPin(cylinder.throwIndex, crankAngle));
   return {
     pistonS: s + Math.sqrt(rodLength ** 2 - t ** 2),
     rodAngle: Math.asin(t / rodLength) * deg,
@@ -137,18 +129,13 @@ export const camT = camLocal[1];
 export const camS = camLocal[2];
 // Lifter and pushrod axis from the cam centre through the rocker's pushrod contact.
 const followerSpan = Math.hypot(rockerA[0] - camT, rockerA[1] - camS);
-export const followerAxis: [number, number] = [
-  (rockerA[0] - camT) / followerSpan,
-  (rockerA[1] - camS) / followerSpan,
-];
+export const followerAxis: [number, number] = [(rockerA[0] - camT) / followerSpan, (rockerA[1] - camS) / followerSpan];
 export const pushrodTop = followerSpan - rockerEndRadius - pushrodLash;
-export const followerAxisWorld = (bank: Bank) =>
-  toWorld(bank, [0, ...followerAxis]);
+export const followerAxisWorld = (bank: Bank) => toWorld(bank, [0, ...followerAxis]);
 
 export const valves = cylinders.flatMap((cylinder) =>
   (['intake', 'exhaust'] as const).map((kind) => {
-    const localX =
-      cylinder.localX + (kind === 'intake' ? valveOffset : -valveOffset);
+    const localX = cylinder.localX + (kind === 'intake' ? valveOffset : -valveOffset);
     return {
       cylinder,
       kind,
@@ -162,25 +149,14 @@ export type Valve = (typeof valves)[number];
 
 /** Flat-tappet lift of a two-circle lobe: its support distance along the lifter axis. */
 export const liftAt = (valve: Valve, crankAngle: number) =>
-  Math.max(
-    0,
-    lobe.noseOffset * cos(wrap180((crankAngle - valve.peak) / 2)) +
-      lobe.noseRadius -
-      lobe.baseRadius,
-  );
+  Math.max(0, lobe.noseOffset * cos(wrap180((crankAngle - valve.peak) / 2)) + lobe.noseRadius - lobe.baseRadius);
 
 const turn2 = ([t, s]: [number, number], angle: number): [number, number] => [
   t * cos(angle) - s * sin(angle),
   t * sin(angle) + s * cos(angle),
 ];
-const armA: [number, number] = [
-  rockerA[0] - rockerP[0],
-  rockerA[1] - rockerP[1],
-];
-const armB: [number, number] = [
-  rockerB[0] - rockerP[0],
-  rockerB[1] - rockerP[1],
-];
+const armA: [number, number] = [rockerA[0] - rockerP[0], rockerA[1] - rockerP[1]];
+const armB: [number, number] = [rockerB[0] - rockerP[0], rockerB[1] - rockerP[1]];
 const pushAlong = (angle: number) => {
   const [t, s] = turn2(armA, angle);
   return (t - armA[0]) * followerAxis[0] + (s - armA[1]) * followerAxis[1];
@@ -210,47 +186,26 @@ export const lobeAngle = (valve: Valve, crankAngle: number) => {
 };
 
 // Every returned shape name, and the link that carries it.
-export const valveLabel = (valve: Valve) =>
-  `${valve.kind === 'intake' ? 'Intake' : 'Exhaust'}`;
+export const valveLabel = (valve: Valve) => `${valve.kind === 'intake' ? 'Intake' : 'Exhaust'}`;
 export const partNames = {
-  piston: (cylinder: Cylinder) => [
-    `Piston ${cylinder.number}`,
-    `Wrist pin ${cylinder.number}`,
-  ],
+  piston: (cylinder: Cylinder) => [`Piston ${cylinder.number}`, `Wrist pin ${cylinder.number}`],
   rod: (cylinder: Cylinder) => [`Connecting rod ${cylinder.number}`],
   lifter: (valve: Valve) => [
     `${valveLabel(valve)} lifter ${valve.cylinder.number}`,
     `${valveLabel(valve)} pushrod ${valve.cylinder.number}`,
   ],
-  rocker: (valve: Valve) => [
-    `${valveLabel(valve)} rocker ${valve.cylinder.number}`,
-  ],
-  valve: (valve: Valve) => [
-    `${valveLabel(valve)} valve ${valve.cylinder.number}`,
-  ],
+  rocker: (valve: Valve) => [`${valveLabel(valve)} rocker ${valve.cylinder.number}`],
+  valve: (valve: Valve) => [`${valveLabel(valve)} valve ${valve.cylinder.number}`],
 };
-export const crankParts = [
-  'Crankshaft',
-  'Crank sprocket',
-  'Harmonic balancer',
-  'Flywheel',
-];
+export const crankParts = ['Crankshaft', 'Crank sprocket', 'Harmonic balancer', 'Flywheel'];
 export const camParts = ['Camshaft', 'Cam sprocket'];
-export const valveId = (valve: Valve) =>
-  `${valve.kind}-${valve.cylinder.number}`;
+export const valveId = (valve: Valve) => `${valve.kind}-${valve.cylinder.number}`;
 
 // Curve couplings sample one period of each follower, relative to the as-built crank angle.
 const pistonSamples = 180;
 const valveSamples = 240;
-const sample = (
-  count: number,
-  driverPeriod: number,
-  value: (crankAngle: number) => number,
-) =>
-  Array.from(
-    { length: count },
-    (_, index) => Math.round(value((index * driverPeriod) / count) * 1e3) / 1e3,
-  );
+const sample = (count: number, driverPeriod: number, value: (crankAngle: number) => number) =>
+  Array.from({ length: count }, (_, index) => Math.round(value((index * driverPeriod) / count) * 1e3) / 1e3);
 const spanOf = (values: number[]) => ({
   lower: Math.min(...values),
   upper: Math.max(...values),
@@ -286,9 +241,7 @@ export const buildMechanism = (crankAngle: number, staticParts: string[]) => {
       axis: [1, 0, 0],
     },
   };
-  const couplings: Coupling[] = [
-    { driver: 'crank', follower: 'cam', ratio: 0.5 },
-  ];
+  const couplings: Coupling[] = [{ driver: 'crank', follower: 'cam', ratio: 0.5 }];
   const follow = (follower: string, driverPeriod: number, values: number[]) =>
     couplings.push({
       driver: 'crank',
@@ -299,16 +252,8 @@ export const buildMechanism = (crankAngle: number, staticParts: string[]) => {
   for (const cylinder of cylinders) {
     const built = pistonState(cylinder, crankAngle);
     const at = (delta: number) => pistonState(cylinder, crankAngle + delta);
-    const travel = sample(
-      pistonSamples,
-      360,
-      (delta) => at(delta).pistonS - built.pistonS,
-    );
-    const swing = sample(
-      pistonSamples,
-      360,
-      (delta) => at(delta).rodAngle - built.rodAngle,
-    );
+    const travel = sample(pistonSamples, 360, (delta) => at(delta).pistonS - built.pistonS);
+    const swing = sample(pistonSamples, 360, (delta) => at(delta).rodAngle - built.rodAngle);
     const wrist = toWorld(cylinder.bank, [cylinder.localX, 0, built.pistonS]);
     const piston = `piston-${cylinder.number}`;
     const rod = `rod-${cylinder.number}`;
@@ -338,21 +283,9 @@ export const buildMechanism = (crankAngle: number, staticParts: string[]) => {
     const { bank } = valve.cylinder;
     const built = valveState(valve, crankAngle);
     const at = (delta: number) => valveState(valve, crankAngle + delta);
-    const lift = sample(
-      valveSamples,
-      720,
-      (delta) => at(delta).lift - built.lift,
-    );
-    const rock = sample(
-      valveSamples,
-      720,
-      (delta) => at(delta).rocker - built.rocker,
-    );
-    const open = sample(
-      valveSamples,
-      720,
-      (delta) => built.opening - at(delta).opening,
-    );
+    const lift = sample(valveSamples, 720, (delta) => at(delta).lift - built.lift);
+    const rock = sample(valveSamples, 720, (delta) => at(delta).rocker - built.rocker);
+    const open = sample(valveSamples, 720, (delta) => built.opening - at(delta).opening);
     const id = valveId(valve);
     for (const [kind, shapes] of [
       ['lifter', partNames.lifter(valve)],

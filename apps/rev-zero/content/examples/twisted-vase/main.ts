@@ -37,17 +37,13 @@ export default function main(p = defaultParams): Shape3D {
     : undefined;
   const twistAngle = (360 / p.sidesCount) * p.sideTwist;
 
-  let shape = drawPolysides(p.radius, p.sidesCount, -p.sideRadius)
-    .sketchOnPlane()
-    .extrude(p.height, {
-      twistAngle,
-      extrusionProfile,
-    });
+  let shape = drawPolysides(p.radius, p.sidesCount, -p.sideRadius).sketchOnPlane().extrude(p.height, {
+    twistAngle,
+    extrusionProfile,
+  });
 
   if (p.bottomFillet) {
-    shape = shape.fillet(p.bottomFillet, (edgeFinder) =>
-      edgeFinder.inPlane('XY'),
-    );
+    shape = shape.fillet(p.bottomFillet, (edgeFinder) => edgeFinder.inPlane('XY'));
   }
 
   if (p.holeMode === 1 || p.holeMode === 2) {
@@ -55,9 +51,7 @@ export default function main(p = defaultParams): Shape3D {
 
     let hole;
     if (p.holeMode === 1) {
-      const insideRadius =
-        polysideInnerRadius(p.radius, p.sidesCount, p.sideRadius) -
-        p.wallThickness;
+      const insideRadius = polysideInnerRadius(p.radius, p.sidesCount, p.sideRadius) - p.wallThickness;
 
       hole = drawCircle(insideRadius).sketchOnPlane().extrude(holeHeight, {
         extrusionProfile,
@@ -65,23 +59,18 @@ export default function main(p = defaultParams): Shape3D {
 
       shape = shape.cut(
         hole
-          .fillet(
-            Math.max(p.wallThickness / 3, p.bottomFillet - p.wallThickness),
-            (edgeFinder) => edgeFinder.inPlane('XY'),
+          .fillet(Math.max(p.wallThickness / 3, p.bottomFillet - p.wallThickness), (edgeFinder) =>
+            edgeFinder.inPlane('XY'),
           )
           .translate([0, 0, p.wallThickness]),
       );
     } else {
-      shape = shape.shell(p.wallThickness, (faceFinder) =>
-        faceFinder.inPlane('XY', p.height),
-      );
+      shape = shape.shell(p.wallThickness, (faceFinder) => faceFinder.inPlane('XY', p.height));
     }
   }
 
   if (p.topFillet) {
-    shape = shape.fillet(p.topFillet, (edgeFinder) =>
-      edgeFinder.inPlane('XY', p.height),
-    );
+    shape = shape.fillet(p.topFillet, (edgeFinder) => edgeFinder.inPlane('XY', p.height));
   }
 
   return shape;

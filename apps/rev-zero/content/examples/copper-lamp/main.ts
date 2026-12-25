@@ -46,10 +46,7 @@ export default function main(chosen = defaultParams): Model {
     .sketchOnPlane('XZ')
     .revolve()
     .shell(-p.wallThickness, (finder) =>
-      finder.either([
-        (face) => face.inPlane('XY', 0),
-        (face) => face.inPlane('XY', p.height),
-      ]),
+      finder.either([(face) => face.inPlane('XY', 0), (face) => face.inPlane('XY', p.height)]),
     );
   const collar = draw([neck - p.wallThickness, p.height])
     .hLine(3.2)

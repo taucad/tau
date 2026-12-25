@@ -6,6 +6,35 @@ export {
 } from '#machines/machine.js';
 export { connectMachineChannel, machineChannelProtocolVersion } from '#machines/machine-channel.js';
 export { machineStartWaitMilliseconds } from '#machines/machine-jobs.js';
+export {
+  generateMachineJobId,
+  generateMachineOperationId,
+  machineActivityIdSchema,
+  machineCandidateIdSchema,
+  machineCeremonyIdSchema,
+  machineIdSchema,
+  machineJobIdSchema,
+  machineOperationIdSchema,
+  machinePhysicalIdSchema,
+  machinePreparationIdSchema,
+  machineRunIdSchema,
+  machineTransferIdSchema,
+} from '#machines/machine-ids.js';
+export type {
+  MachineActivityId,
+  MachineCandidateId,
+  MachineCeremonyId,
+  MachineId,
+  MachineJobId,
+  MachineOperationId,
+  MachinePhysicalId,
+  MachinePreparationId,
+  MachineRunId,
+  MachineTransferId,
+} from '#machines/machine-ids.js';
+// The host's own ids a machine request, entry or cursor names.
+export { hostActorIdSchema, hostAuthorityIdSchema, hostInstanceIdSchema } from '#host/host-ids.js';
+export type { HostActorId, HostAuthorityId, HostInstanceId } from '#host/host-ids.js';
 export { machineCredentialReference } from '#machines/machine-credential.js';
 export type { MachineChannelClient, MachineChannelEndpoint } from '#machines/machine-channel.js';
 export {

@@ -27,6 +27,8 @@ import { createKernelSuccess } from '#kernels/kernel-helpers.js';
 import { _fromMemoryFsHandle as fromMemoryFs } from '#transport/_internal/from-memory-fs-handle.js';
 /* oxlint-disable no-restricted-imports, import/extensions -- Runtime-private white-box fixture. */
 import { createGeometryFile, createParameterDeclaration } from '../../test/support/kernel-worker.fixture.js';
+import type { RuntimeDocumentId } from '#types/runtime-ids.js';
+import { runtimeDocumentIdSchema } from '#types/runtime-ids.js';
 /* oxlint-enable no-restricted-imports, import/extensions */
 
 const workers: KernelRuntimeWorker[] = [];
@@ -184,7 +186,7 @@ const createHarness = async (
 /** Evaluate one long-lived document, answering with the source revision it reports. */
 const evaluate = async (
   worker: KernelRuntimeWorker,
-  request: { readonly documentId: string; intent: number },
+  request: { readonly documentId: RuntimeDocumentId; intent: number },
 ): Promise<Record<string, unknown>> => {
   let result: Parameters<NonNullable<KernelRuntimeWorker['onEvaluated']>>[0] | undefined;
   worker.onEvaluated = (event) => {
@@ -221,7 +223,7 @@ const closure = (count: number): Record<string, string> => ({
 describe('retained-closure revalidation over the filesystem bridge', () => {
   it('revalidates a 300-file closure with one bridge call and no file bodies', async () => {
     const { worker, counts, tap } = await createHarness(closure(300));
-    const request = { documentId: randomUUID(), intent: 0 };
+    const request = { documentId: runtimeDocumentIdSchema.parse(randomUUID()), intent: 0 };
     await evaluate(worker, request);
     expect(counts.evaluations).toBe(1);
 
@@ -241,7 +243,7 @@ describe('retained-closure revalidation over the filesystem bridge', () => {
         stat: async () => ({ type: 'file', size: 5, mtimeMs: 1, contentKind: 'text', lineCount: 1 }),
       }),
     });
-    const request = { documentId: randomUUID(), intent: 0 };
+    const request = { documentId: runtimeDocumentIdSchema.parse(randomUUID()), intent: 0 };
     const first = await evaluate(worker, request);
 
     await base.writeFile('lib/part-1.ts', 'PART 1');
@@ -254,7 +256,7 @@ describe('retained-closure revalidation over the filesystem bridge', () => {
 
   it("records the kernel's own digest, so an unchanged closure keeps its cache keys", async () => {
     const { worker, base, counts } = await createHarness(closure(2));
-    const request = { documentId: randomUUID(), intent: 0 };
+    const request = { documentId: runtimeDocumentIdSchema.parse(randomUUID()), intent: 0 };
     const before = await evaluate(worker, request);
     expect(JSON.stringify(before['lib/part-0.ts'])).toContain(await sha256Bytes(encoder.encode('part 0')));
 
@@ -270,7 +272,7 @@ describe('retained-closure revalidation over the filesystem bridge', () => {
 
   it('detects a retained-missing path that appears, in the same one call', async () => {
     const { worker, base, counts, tap } = await createHarness(closure(2), { unresolved: ['lib/optional.ts'] });
-    const request = { documentId: randomUUID(), intent: 0 };
+    const request = { documentId: runtimeDocumentIdSchema.parse(randomUUID()), intent: 0 };
     await evaluate(worker, request);
 
     tap.reset();
@@ -290,7 +292,7 @@ describe('retained-closure revalidation over the filesystem bridge', () => {
 
   it('falls back to reading bodies when the host does not answer hashFiles', async () => {
     const { worker, base, counts, tap } = await createHarness(closure(3), { legacyHost: true });
-    const request = { documentId: randomUUID(), intent: 0 };
+    const request = { documentId: runtimeDocumentIdSchema.parse(randomUUID()), intent: 0 };
     await evaluate(worker, request);
 
     tap.reset();
@@ -380,7 +382,7 @@ describe('retained-closure revalidation on the desktop provider leg', () => {
     const files = closure(300);
     const desktop = desktopFileSystem(files);
     const { worker, counts, tap } = await createHarness(files, { base: desktop.base });
-    const request = { documentId: randomUUID(), intent: 0 };
+    const request = { documentId: runtimeDocumentIdSchema.parse(randomUUID()), intent: 0 };
     await evaluate(worker, request);
 
     tap.reset();
@@ -397,7 +399,7 @@ describe('retained-closure revalidation on the desktop provider leg', () => {
     const files = closure(3);
     const desktop = desktopFileSystem(files);
     const { worker, counts } = await createHarness(files, { base: desktop.base });
-    const request = { documentId: randomUUID(), intent: 0 };
+    const request = { documentId: runtimeDocumentIdSchema.parse(randomUUID()), intent: 0 };
     const first = await evaluate(worker, request);
 
     const file = join(desktop.root, 'lib/part-1.ts');

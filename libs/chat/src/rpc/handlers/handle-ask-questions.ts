@@ -1,6 +1,7 @@
 import type { ChatId } from '@taucad/project-core/chat-id';
-import { randomUuid } from '@taucad/utils/id';
 import { assertRootedPath } from '@taucad/utils/path';
+import { createAskId } from '#schemas/ask-id.js';
+import type { AskId } from '#schemas/ask-id.js';
 import type { AskQuestionsRpcInput, AskQuestionsRpcResult } from '#schemas/rpc.schema.js';
 import {
   askQuestionsDefaultWaitSeconds,
@@ -47,14 +48,6 @@ const readOptional = async (fileSystem: QuestionRecordFileSystem, path: string):
   (await fileSystem.exists(path)) ? fileSystem.readFile(path) : undefined;
 
 /**
- * Mint an ask id.
- *
- * @returns A fresh `ask_…` id.
- * @public
- */
-export const createAskId = (): string => `ask_${randomUuid().replaceAll('-', '').slice(0, 16)}`;
-
-/**
  * Append one ask to the chat's `questions.v2.yaml`.
  *
  * @param fileSystem - The record filesystem (the host is the record's only writer).
@@ -86,7 +79,7 @@ export const recordAsk = async (fileSystem: QuestionRecordFileSystem, chatId: Ch
  */
 export const settleAsk = async (
   fileSystem: QuestionRecordFileSystem,
-  { chatId, askId, outcome }: Readonly<{ chatId: ChatId; askId: string; outcome: AskOutcome }>,
+  { chatId, askId, outcome }: Readonly<{ chatId: ChatId; askId: AskId; outcome: AskOutcome }>,
 ): Promise<void> => {
   const path = assertRootedPath(questionsPath(chatId));
   await withRecordLock(path, async () => {
@@ -116,7 +109,7 @@ export const settleAsk = async (
 export const readAskAnswers = async (
   fileSystem: QuestionRecordFileSystem,
   chatId: ChatId,
-  askId: string,
+  askId: AskId,
 ): Promise<AskAnswers | undefined> =>
   parseAnswersFile(await readOptional(fileSystem, assertRootedPath(answersPath(chatId)))).answers[askId];
 

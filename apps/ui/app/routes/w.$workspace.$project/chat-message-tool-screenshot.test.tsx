@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { workbenchViewIdSchema } from '@taucad/workbench';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
 import type { ToolInvocation } from '@taucad/chat';
@@ -212,7 +213,7 @@ describe('ChatMessageToolScreenshot — file-aware titles', () => {
     const part: ScreenshotOutputAvailable = {
       toolCallId: 'tc_1',
       state: 'output-available',
-      input: { angles: ['isometric'], workbenchView: 'front-cut' },
+      input: { angles: ['isometric'], workbenchView: workbenchViewIdSchema.parse('front-cut') },
       output: {
         images: [{ view: 'model', angle: 'top', dataUrl: 'data:image/png;base64,abc' }],
         message: 'The image leaves out the `section` cut.',

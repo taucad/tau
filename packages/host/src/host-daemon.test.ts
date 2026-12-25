@@ -20,7 +20,13 @@ import { projectIdSchema } from '@taucad/project-core/project-id';
 import { revisionBranchName, tauRemoteUrl } from '@taucad/revisions';
 import workbenchBundles from '@taucad/workbench/agent/resources.js';
 import { defineConfiguration } from '@taucad/runtime/schema';
-import { connectMachineChannel, defineMachine } from '@taucad/runtime/machine';
+import {
+  connectMachineChannel,
+  defineMachine,
+  machineOperationIdSchema,
+  machineIdSchema,
+  hostActorIdSchema,
+} from '@taucad/runtime/machine';
 import type { MachineArtifactReference } from '@taucad/runtime/machine';
 import type { RuntimeClient } from '@taucad/runtime/client';
 import { createFileSystemBridgeProxy } from '@taucad/runtime/filesystem';
@@ -28,7 +34,7 @@ import type { FileSystemBridgeConnection } from '@taucad/runtime/filesystem';
 import type * as runtimeFilesystem from '@taucad/runtime/filesystem';
 import type * as runtimeHost from '@taucad/runtime/host';
 import type * as runtimeHostNode from '@taucad/runtime/host/node';
-import { modelAttemptIdSchema } from '@taucad/agent-host/wire';
+import { modelAttemptIdSchema, storedRunIdSchema } from '@taucad/agent-host/wire';
 import { z } from 'zod';
 
 import { startHostDaemon } from '#host-daemon.js';
@@ -47,6 +53,9 @@ import type * as runtimeChildSupervisor from '#runtime-child-supervisor.js';
 import type { RuntimeChildHandle } from '#runtime-child-supervisor.js';
 import { testChatId, testCommandId, testMessageId, testRunId, testToolCallId } from '#wire-ids.fixture.js';
 import { checkoutIdSchema } from '@taucad/project-core/checkout-id';
+import { pairedDeviceIdSchema } from '@taucad/project-core/paired-device-id';
+import { userIdSchema } from '@taucad/project-core/user-id';
+import { modelRouteIdSchema } from '@taucad/project-core/model-route-id';
 
 /* The project the checkouts below name; the daemon reads its own from the workspace. */
 const workspaceProject = projectIdSchema.parse('proj_DaemonWorkspace000001');
@@ -425,7 +434,7 @@ const startPairedAgentDaemon = async (
 ): Promise<ReturnType<typeof startHostDaemon>> => {
   await writeHostCredential({
     v: 1,
-    deviceId: 'device-1',
+    deviceId: pairedDeviceIdSchema.parse('device-1'),
     credential: 'secret-credential-value-that-never-enters-a-url',
   });
   return startHostDaemon({
@@ -516,7 +525,7 @@ describe('startHostDaemon', () => {
     registrySpy.mockClear();
     await writeHostCredential({
       v: 1,
-      deviceId: 'device-1',
+      deviceId: pairedDeviceIdSchema.parse('device-1'),
       credential: 'secret-credential-value-that-never-enters-a-url',
     });
     const daemon = startHostDaemon({
@@ -552,7 +561,7 @@ describe('startHostDaemon', () => {
     const relay = await startRelay();
     await writeHostCredential({
       v: 1,
-      deviceId: 'device-1',
+      deviceId: pairedDeviceIdSchema.parse('device-1'),
       credential: 'secret-credential-value-that-never-enters-a-url',
     });
     const daemon = startHostDaemon({
@@ -634,12 +643,10 @@ describe('startHostDaemon', () => {
     checkouts.set(testRunId('run-candidate'), {
       cwd: candidateRoot,
       mode: 'candidate',
-      baseRevisionId: '',
     });
-    checkouts.set('run-candidate-2', {
+    checkouts.set(storedRunIdSchema.parse('run-candidate-2'), {
       cwd: candidateRoot,
       mode: 'candidate',
-      baseRevisionId: '',
     });
     const candidateWrite = await registry.invoke({
       toolCallId: testToolCallId('candidate-write'),
@@ -747,7 +754,7 @@ describe('startHostDaemon', () => {
     const events: HostDaemonEvent[] = [];
     await writeHostCredential({
       v: 1,
-      deviceId: 'device-1',
+      deviceId: pairedDeviceIdSchema.parse('device-1'),
       credential: 'secret-credential-value-that-never-enters-a-url',
     });
     const agentConfiguration = await agentOptionsIn(temporaryDirectory);
@@ -1006,7 +1013,7 @@ describe('startHostDaemon', () => {
     const relay = await startRelay();
     await writeHostCredential({
       v: 1,
-      deviceId: 'device-1',
+      deviceId: pairedDeviceIdSchema.parse('device-1'),
       credential: 'secret-credential-value-that-never-enters-a-url',
     });
     const daemon = startHostDaemon({
@@ -1037,7 +1044,7 @@ describe('startHostDaemon', () => {
     process.chdir(fileURLToPath(new URL('../../..', import.meta.url)));
     await writeHostCredential({
       v: 1,
-      deviceId: 'device-1',
+      deviceId: pairedDeviceIdSchema.parse('device-1'),
       credential: 'secret-credential-value-that-never-enters-a-url',
     });
 
@@ -1090,7 +1097,7 @@ describe('startHostDaemon', () => {
     process.chdir(fileURLToPath(new URL('../../..', import.meta.url)));
     await writeHostCredential({
       v: 1,
-      deviceId: 'device-1',
+      deviceId: pairedDeviceIdSchema.parse('device-1'),
       credential: 'secret-credential-value-that-never-enters-a-url',
     });
 
@@ -1162,15 +1169,15 @@ describe('startHostDaemon', () => {
     await expect(agentFacet.list({})).resolves.toMatchObject({ entries: [] });
     /* Admitted calls report nothing. */
     expect(onAdmissionRefusal).not.toHaveBeenCalled();
-    const person = { kind: 'user', id: 'person', label: 'Person' } as const;
-    await expect(agentFacet.setTesting({ machineId: 'any', enabled: true, requestedBy: person })).rejects.toThrow(
-      'ROUTE_DENIED',
-    );
+    const person = { kind: 'user', id: hostActorIdSchema.parse('person'), label: 'Person' } as const;
+    await expect(
+      agentFacet.setTesting({ machineId: machineIdSchema.parse('any'), enabled: true, requestedBy: person }),
+    ).rejects.toThrow('ROUTE_DENIED');
     /* An agent never approves its own action: approving is a person's act on the person's session. */
     await expect(
       agentFacet.approveAction({
-        machineId: 'any',
-        operationId: 'op-1',
+        machineId: machineIdSchema.parse('any'),
+        operationId: machineOperationIdSchema.parse('op-1'),
         intent: {
           componentId: 'controller',
           action: 'controller.wake',
@@ -1259,7 +1266,7 @@ describe('startHostDaemon', () => {
     process.chdir(fileURLToPath(new URL('../../..', import.meta.url)));
     await writeHostCredential({
       v: 1,
-      deviceId: 'device-1',
+      deviceId: pairedDeviceIdSchema.parse('device-1'),
       credential: 'secret-credential-value-that-never-enters-a-url',
     });
     const events: HostDaemonEvent[] = [];
@@ -1296,7 +1303,7 @@ describe('startHostDaemon', () => {
     process.chdir(fileURLToPath(new URL('../../..', import.meta.url)));
     await writeHostCredential({
       v: 1,
-      deviceId: 'device-1',
+      deviceId: pairedDeviceIdSchema.parse('device-1'),
       credential: 'secret-credential-value-that-never-enters-a-url',
     });
     /* A stub, so no test holds the real computer awake. */
@@ -1344,7 +1351,7 @@ describe('startHostDaemon', () => {
     process.chdir(fileURLToPath(new URL('../../..', import.meta.url)));
     await writeHostCredential({
       v: 1,
-      deviceId: 'device-1',
+      deviceId: pairedDeviceIdSchema.parse('device-1'),
       credential: 'secret-credential-value-that-never-enters-a-url',
     });
     /* The desktop app, say, already holds the store's writer lock. */
@@ -1401,7 +1408,7 @@ describe('startHostDaemon', () => {
     process.chdir(fileURLToPath(new URL('../../..', import.meta.url)));
     await writeHostCredential({
       v: 1,
-      deviceId: 'device-1',
+      deviceId: pairedDeviceIdSchema.parse('device-1'),
       credential: 'secret-credential-value-that-never-enters-a-url',
     });
     const runtimeHost = {
@@ -1438,7 +1445,7 @@ describe('startHostDaemon', () => {
     process.chdir(fileURLToPath(new URL('../../..', import.meta.url)));
     await writeHostCredential({
       v: 1,
-      deviceId: 'device-1',
+      deviceId: pairedDeviceIdSchema.parse('device-1'),
       credential: 'secret-credential-value-that-never-enters-a-url',
     });
 
@@ -1491,7 +1498,7 @@ describe('startHostDaemon', () => {
     const relay = await startRelay();
     await writeHostCredential({
       v: 1,
-      deviceId: 'device-1',
+      deviceId: pairedDeviceIdSchema.parse('device-1'),
       credential: 'secret-credential-value-that-never-enters-a-url',
     });
     agentServerSpy.mockClear();
@@ -1536,7 +1543,7 @@ describe('startHostDaemon', () => {
     process.chdir(fileURLToPath(new URL('../../..', import.meta.url)));
     await writeHostCredential({
       v: 1,
-      deviceId: 'device-1',
+      deviceId: pairedDeviceIdSchema.parse('device-1'),
       credential: 'revoked-credential-value-that-never-enters-a-url',
     });
 
@@ -1762,7 +1769,7 @@ describe('startHostDaemon', () => {
       if (paired) {
         await writeHostCredential({
           v: 1,
-          deviceId: 'device-1',
+          deviceId: pairedDeviceIdSchema.parse('device-1'),
           credential: 'paired-device-credential-with-32-characters',
         });
       }
@@ -1804,7 +1811,7 @@ describe('startHostDaemon', () => {
         const stream = project.modelTransport.deployment!.forRun('unfunded').stream({
           attemptId: modelAttemptIdSchema.parse('attempt-model-auth'),
           invocationPurpose: 'generation',
-          modelId: 'fixture-model',
+          modelId: modelRouteIdSchema.parse('fixture-model'),
           providerKind: 'vertexai',
           systemPrompt: 'Reply briefly.',
           messages: [{ id: testMessageId('user-1'), role: 'user', content: 'Hello' }],
@@ -1876,7 +1883,7 @@ describe('startHostDaemon', () => {
         const stream = project.modelTransport.deployment!.forRun(tauCloudEnabled ? 'funded' : 'unfunded').stream({
           attemptId: modelAttemptIdSchema.parse('attempt-host-labels'),
           invocationPurpose: 'generation',
-          modelId: 'fixture-model',
+          modelId: modelRouteIdSchema.parse('fixture-model'),
           providerKind: 'vertexai',
           systemPrompt: 'Reply briefly.',
           messages: [{ id: testMessageId('user-1'), role: 'user', content: 'Hello' }],
@@ -2242,9 +2249,9 @@ describe('startHostDaemon', () => {
       const relay = await startRelay();
       await writeHostCredential({
         v: 1,
-        deviceId: 'device-1',
+        deviceId: pairedDeviceIdSchema.parse('device-1'),
         credential: 'secret-credential-value-that-never-enters-a-url',
-        accountId: 'account-1',
+        accountId: userIdSchema.parse('account-1'),
       });
       projectHostSpy.mockClear();
       const daemon = startHostDaemon({
@@ -2361,7 +2368,7 @@ describe('startHostDaemon', () => {
       branch: revisionBranchName('candidate'),
       baseRevisionId: undefined,
     } as const;
-    checkouts.set('run-1', { cwd: root, mode: 'candidate', baseRevisionId: '' });
+    checkouts.set(storedRunIdSchema.parse('run-1'), { cwd: root, mode: 'candidate' });
     const provider = await Promise.resolve(filesystem(checkout));
     const client = requireShutdownRuntimeClient(await runtimeClient(root));
     expect(await runtimeClient(root)).toBe(client);
@@ -2503,7 +2510,11 @@ describe('startHostDaemon', () => {
       await mkdir(workspaceRoot);
       execFileSync('git', ['init', '--quiet', '--initial-branch=main'], { cwd: workspaceRoot });
       execFileSync('git', ['remote', 'add', 'tau', tauRemoteUrl(relay.url.origin, projectId)], { cwd: workspaceRoot });
-      await writeHostCredential({ v: 1, deviceId: 'agent_cloud', credential: 'device-credential-for-the-relay-only' });
+      await writeHostCredential({
+        v: 1,
+        deviceId: pairedDeviceIdSchema.parse('agent_cloud'),
+        credential: 'device-credential-for-the-relay-only',
+      });
 
       const agentOptions = await agentOptionsIn(temporaryDirectory);
       const daemon = startHostDaemon({
@@ -2546,7 +2557,11 @@ describe('startHostDaemon', () => {
       await mkdir(workspaceRoot);
       execFileSync('git', ['init', '--quiet', '--initial-branch=main'], { cwd: workspaceRoot });
       execFileSync('git', ['remote', 'add', 'tau', tauRemoteUrl(relay.url.origin, projectId)], { cwd: workspaceRoot });
-      await writeHostCredential({ v: 1, deviceId: 'agent_cloud', credential: 'device-credential-for-the-relay-only' });
+      await writeHostCredential({
+        v: 1,
+        deviceId: pairedDeviceIdSchema.parse('agent_cloud'),
+        credential: 'device-credential-for-the-relay-only',
+      });
 
       const agentOptions = await agentOptionsIn(temporaryDirectory);
       const daemon = startHostDaemon({
@@ -2589,7 +2604,11 @@ describe('startHostDaemon', () => {
       );
       execFileSync('git', ['init', '--quiet', '--initial-branch=main'], { cwd: workspaceRoot });
       execFileSync('git', ['remote', 'add', 'tau', tauRemoteUrl(relay.url.origin, original)], { cwd: workspaceRoot });
-      await writeHostCredential({ v: 1, deviceId: 'agent_cloud', credential: 'device-credential-for-the-relay-only' });
+      await writeHostCredential({
+        v: 1,
+        deviceId: pairedDeviceIdSchema.parse('agent_cloud'),
+        credential: 'device-credential-for-the-relay-only',
+      });
 
       const agentOptions = await agentOptionsIn(temporaryDirectory);
       const daemon = startHostDaemon({
@@ -2874,7 +2893,7 @@ describe('startHostDaemon', () => {
     process.env['TAU_CONFIG_DIR'] = temporaryDirectory;
     process.chdir(fileURLToPath(new URL('../../..', import.meta.url)));
     const credential = 'secret-credential-value-that-never-enters-a-url';
-    await writeHostCredential({ v: 1, deviceId: 'device-1', credential });
+    await writeHostCredential({ v: 1, deviceId: pairedDeviceIdSchema.parse('device-1'), credential });
 
     const httpServer = createServer();
     resources.push(httpServer);
@@ -2941,7 +2960,11 @@ describe('startHostDaemon', () => {
     temporaryDirectory = await mkdtemp(join(tmpdir(), 'tau-host-daemon-revoked-'));
     process.env['TAU_CONFIG_DIR'] = temporaryDirectory;
     process.chdir(fileURLToPath(new URL('../../..', import.meta.url)));
-    await writeHostCredential({ v: 1, deviceId: 'device-1', credential: 'revoked-credential-value-32-chars-min' });
+    await writeHostCredential({
+      v: 1,
+      deviceId: pairedDeviceIdSchema.parse('device-1'),
+      credential: 'revoked-credential-value-32-chars-min',
+    });
     const relay = await startRelay();
     const daemon = startHostDaemon({
       relayUrl: relay.url,
@@ -2983,7 +3006,7 @@ describe('startHostDaemon', () => {
     process.env['TAU_CONFIG_DIR'] = temporaryDirectory;
     process.chdir(fileURLToPath(new URL('../../..', import.meta.url)));
     const credential = 'secret-credential-value-that-never-enters-a-url';
-    await writeHostCredential({ v: 1, deviceId: 'device-1', credential });
+    await writeHostCredential({ v: 1, deviceId: pairedDeviceIdSchema.parse('device-1'), credential });
 
     const httpServer = createServer();
     resources.push(httpServer);
@@ -3170,7 +3193,7 @@ describe('startHostDaemon runtime child per root and session', () => {
     const relay = await startRelay();
     await writeHostCredential({
       v: 1,
-      deviceId: 'device-1',
+      deviceId: pairedDeviceIdSchema.parse('device-1'),
       credential: 'secret-credential-value-that-never-enters-a-url',
     });
     projectHostSpy.mockClear();
@@ -3225,7 +3248,7 @@ describe('startHostDaemon runtime child per root and session', () => {
     const relay = await startRelay();
     await writeHostCredential({
       v: 1,
-      deviceId: 'device-1',
+      deviceId: pairedDeviceIdSchema.parse('device-1'),
       credential: 'secret-credential-value-that-never-enters-a-url',
     });
     projectHostSpy.mockClear();
@@ -3271,7 +3294,7 @@ describe('startHostDaemon runtime child per root and session', () => {
     const relay = await startRelay();
     await writeHostCredential({
       v: 1,
-      deviceId: 'device-1',
+      deviceId: pairedDeviceIdSchema.parse('device-1'),
       credential: 'secret-credential-value-that-never-enters-a-url',
     });
     const outcomes: Array<Awaited<ReturnType<HostPrepareKernel>>> = [
@@ -3339,7 +3362,7 @@ describe('startHostDaemon runtime child per root and session', () => {
     const relay = await startRelay();
     await writeHostCredential({
       v: 1,
-      deviceId: 'device-1',
+      deviceId: pairedDeviceIdSchema.parse('device-1'),
       credential: 'secret-credential-value-that-never-enters-a-url',
     });
     const events: HostDaemonEvent[] = [];
@@ -3376,7 +3399,7 @@ describe('startHostDaemon runtime child per root and session', () => {
     const relay = await startRelay({ refuse: (pathname) => pathname === routePath('session-1', 'fs') });
     await writeHostCredential({
       v: 1,
-      deviceId: 'device-1',
+      deviceId: pairedDeviceIdSchema.parse('device-1'),
       credential: 'secret-credential-value-that-never-enters-a-url',
     });
     const events: HostDaemonEvent[] = [];
@@ -3415,7 +3438,7 @@ describe('startHostDaemon runtime child per root and session', () => {
     const relay = await startRelay();
     await writeHostCredential({
       v: 1,
-      deviceId: 'device-1',
+      deviceId: pairedDeviceIdSchema.parse('device-1'),
       credential: 'secret-credential-value-that-never-enters-a-url',
     });
     const events: HostDaemonEvent[] = [];

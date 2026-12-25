@@ -140,10 +140,14 @@ describe('parseRevisionStatusFrame (ID3)', () => {
     expect(warn).toHaveBeenCalledTimes(2);
   });
 
-  it('sets aside a version whose revision is not a revision id, with a warning, and keeps the others', () => {
+  it('sets aside a version whose id or revision id is not one, with a warning, and keeps the others', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    const version = (name: string, revisionId: string): RevisionStatusFrame['publish']['tags'][number] => ({
-      id: `tag-${name}`,
+    const version = (
+      name: string,
+      revisionId: string,
+      id = 'a'.repeat(32),
+    ): RevisionStatusFrame['publish']['tags'][number] => ({
+      id,
       number: 1,
       name,
       revisionId,
@@ -153,11 +157,18 @@ describe('parseRevisionStatusFrame (ID3)', () => {
     });
     const good = frame();
     const parsed = parseRevisionStatusFrame(
-      frame({ publish: { ...good.publish, tags: [version('v1', head), version('v2', '../nope')] } }),
+      frame({
+        publish: {
+          ...good.publish,
+          tags: [version('v1', head), version('v2', '../nope'), version('v3', head, 'tag-v3')],
+          publicationId: 'publication-1',
+        },
+      }),
     );
 
     expect(parsed.publish.tags.map((tag) => [tag.name, tag.revisionId])).toStrictEqual([['v1', head]]);
-    expect(warn).toHaveBeenCalledTimes(1);
+    expect(parsed.publish.publicationId).toBeUndefined();
+    expect(warn).toHaveBeenCalledTimes(3);
   });
 
   /* A frame is validated only for the project it names: one with no publish facet reads as an idle one with no versions. */

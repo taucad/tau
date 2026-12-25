@@ -5,6 +5,7 @@
  * the host hashed from what landed.
  */
 
+import type { OperationId } from '@taucad/project-core/operation-id';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { execFileSync } from 'node:child_process';
 import {
@@ -36,6 +37,7 @@ import { fileListImportSource, hostImportSource, planImport } from '#importer/so
 import type { HostImportGrant } from '#importer/sources.js';
 import { discardStagedImport, importStagingDirectory, stageImport } from '#importer/staging.js';
 import type { ImportStagingPort } from '#importer/staging.js';
+import { exampleOperationId } from '#testing/example-ids.js';
 
 const cleanups: Array<() => Promise<void>> = [];
 
@@ -185,7 +187,7 @@ const interceptCopy = (
   });
 };
 
-const stage = async (fixture: Fixture, plan: Awaited<ReturnType<typeof planImport>>, operationId: string) =>
+const stage = async (fixture: Fixture, plan: Awaited<ReturnType<typeof planImport>>, operationId: OperationId) =>
   stageImport({
     port: fixture.port,
     operationId,
@@ -214,13 +216,13 @@ describe('a host-side import', () => {
     expect(plan.skipped.symlinks).toBe(1);
     const read = vi.spyOn(fixture.client, 'readFile');
     const applied = vi.spyOn(fixture.client, 'applyBatch');
-    const staged = await stage(fixture, plan, 'op_host');
+    const staged = await stage(fixture, plan, exampleOperationId('host'));
     /* No byte crossed the port to be written, and none came back to be measured: the host hashed what landed. */
     expect(read.mock.calls.filter(([path]) => path.includes('/tree/'))).toEqual([]);
     for (const [entries] of applied.mock.calls) {
       expect(entries.every((entry) => entry.op !== 'write' || !entry.path.includes('/tree/'))).toBe(true);
     }
-    const landed = join(fixture.root, importStagingDirectory('op_host'), 'tree');
+    const landed = join(fixture.root, importStagingDirectory(exampleOperationId('host')), 'tree');
     expect(readFileSync(join(landed, 'main.ts'), 'utf8')).toBe(tree['main.ts']);
     expect(new Uint8Array(readFileSync(join(landed, 'assets/mesh.bin')))).toEqual(tree['assets/mesh.bin']);
     const main = staged.entries.find(({ path }) => path === 'main.ts')!;
@@ -231,7 +233,7 @@ describe('a host-side import', () => {
   it('copies through the held descriptor where no path reopens it (macOS), with the same facts', async () => {
     const fixture = serve();
     const plan = await planImport(hostImportSource(fixture.sources, [folderGrant(fixture)]), { policy: tauPathPolicy });
-    const onLinux = await stage(fixture, plan, 'op_linux');
+    const onLinux = await stage(fixture, plan, exampleOperationId('linux'));
     const platform = Object.getOwnPropertyDescriptor(process, 'platform')!;
     /* Only Linux copies through a descriptor path; elsewhere the platform already is one that cannot. Posing as
      * macOS on Windows would also make the provider sync a directory, which Windows refuses (EPERM). */
@@ -243,7 +245,7 @@ describe('a host-side import', () => {
       const replanned = await planImport(hostImportSource(fixture.sources, [folderGrant(fixture)]), {
         policy: tauPathPolicy,
       });
-      const elsewhere = await stage(fixture, replanned, 'op_darwin');
+      const elsewhere = await stage(fixture, replanned, exampleOperationId('darwin'));
       expect(copyFile).not.toHaveBeenCalled();
       expect(elsewhere.entries).toEqual(onLinux.entries);
     } finally {
@@ -256,7 +258,7 @@ describe('a host-side import', () => {
     const viaHost = await stage(
       fixture,
       await planImport(hostImportSource(fixture.sources, [folderGrant(fixture)]), { policy: tauPathPolicy }),
-      'op_host',
+      exampleOperationId('host'),
     );
     /* An `<input webkitdirectory>` pick: every file as a `File`, under the folder's name. */
     const files = Object.entries(tree).map(([path, content]) => ({
@@ -266,7 +268,7 @@ describe('a host-side import', () => {
     const viaBrowser = await stage(
       fixture,
       await planImport(fileListImportSource(files), { policy: tauPathPolicy }),
-      'op_browser',
+      exampleOperationId('browser'),
     );
     const byPath = (entries: typeof viaHost.entries) => [...entries].toSorted((a, b) => a.path.localeCompare(b.path));
     /* The first revision is built from these blob ids, so equal entries are an equal first revision. */
@@ -297,7 +299,7 @@ describe('a host-side import', () => {
       ]),
       { policy: tauPathPolicy },
     );
-    const staged = await stage(fixture, plan, 'op_files');
+    const staged = await stage(fixture, plan, exampleOperationId('files'));
     expect(staged.entries.map(({ path }) => path).toSorted()).toEqual(['main.ts', 'mesh.bin']);
   });
 
@@ -362,9 +364,9 @@ describe('a host-side import', () => {
     const fixture = serve();
     const plan = await planImport(hostImportSource(fixture.sources, [folderGrant(fixture)]), { policy: tauPathPolicy });
     writeFileSync(join(fixture.folder, 'src/part.ts'), 'export const p = 3; // grew');
-    await expect(stage(fixture, plan, 'op_changed')).rejects.toMatchObject({ reason: 'corrupt' });
-    await discardStagedImport(fixture.port, 'op_changed');
-    expect(existsSync(join(fixture.root, importStagingDirectory('op_changed')))).toBe(false);
+    await expect(stage(fixture, plan, exampleOperationId('changed'))).rejects.toMatchObject({ reason: 'corrupt' });
+    await discardStagedImport(fixture.port, exampleOperationId('changed'));
+    expect(existsSync(join(fixture.root, importStagingDirectory(exampleOperationId('changed'))))).toBe(false);
   });
 
   it('leaves the file it was replacing as it was when a copy fails midway', async () => {
@@ -574,14 +576,14 @@ describe('a host-side import', () => {
     const plan = await planImport(hostImportSource(fixture.sources, [folderGrant(fixture)]), { policy: tauPathPolicy });
     /* One of the batch's sources is gone by the time it is copied; the rest land. */
     rmSync(join(fixture.folder, 'src/deep/notes.md'));
-    await expect(stage(fixture, plan, 'op_group')).rejects.toMatchObject({ code: 'ENOENT' });
-    const staging = join(fixture.root, importStagingDirectory('op_group'));
+    await expect(stage(fixture, plan, exampleOperationId('group'))).rejects.toMatchObject({ code: 'ENOENT' });
+    const staging = join(fixture.root, importStagingDirectory(exampleOperationId('group')));
     expect(existsSync(join(staging, 'tree/main.ts'))).toBe(true);
     /* The batch was announced, never recorded: a resume trusts none of it. */
     const ledger = readdirSync(join(staging, 'ledger'));
     expect(ledger.some((name) => name.endsWith('.pending.json'))).toBe(true);
     expect(ledger.some((name) => /^\d+\.json$/u.test(name))).toBe(false);
-    await discardStagedImport(fixture.port, 'op_group');
+    await discardStagedImport(fixture.port, exampleOperationId('group'));
     expect(existsSync(staging)).toBe(false);
   });
 
@@ -606,7 +608,7 @@ describe('a host-side import', () => {
     const plan = await planImport(hostImportSource(fixture.sources, [folderGrant(fixture)]), { policy: tauPathPolicy });
     const { copyHost: _, ...port } = fixture.port;
     await expect(
-      stageImport({ port, operationId: 'op_none', plan, decode: createInlineImportDecoder() }),
+      stageImport({ port, operationId: exampleOperationId('none'), plan, decode: createInlineImportDecoder() }),
     ).rejects.toThrow(/cannot copy from a source on the host/u);
   });
 });

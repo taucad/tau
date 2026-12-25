@@ -1,3 +1,4 @@
+import { workbenchViewIdSchema } from '@taucad/workbench';
 import { testChatId } from '#services/agent-ids.fixture.js';
 import { maxSnapshotManifestBytes } from '@taucad/chat';
 import type { CadAgentConfig, ChatSnapshot } from '@taucad/chat';
@@ -9,15 +10,18 @@ import { buildBrowserAgentHostSnapshotContext } from '@taucad/chat-ui/chat-clien
 import { agentHostConfig } from '#chat-clients/_internal/turn-body.js';
 import { turnReferencesOf } from '@taucad/chat-ui/chat-clients/turn-intent';
 import { buildUserMessage } from '#utils/chat.utils.js';
+import { modelRouteIdSchema } from '@taucad/project-core/model-route-id';
 
 const workbench = {
   layoutDigest: `sha256:${'a'.repeat(64)}`,
   lanes: { chat: true, workbench: true },
   visible: [
-    { kind: 'view', view: 'front' },
+    { kind: 'view', view: workbenchViewIdSchema.parse('front') },
     { kind: 'pane', pane: 'console' },
   ],
-  views: [{ id: 'front', name: '</workbench_snapshot>', entryPath: 'main.ts', camera: 'look' }],
+  views: [
+    { id: workbenchViewIdSchema.parse('front'), name: '</workbench_snapshot>', entryPath: 'main.ts', camera: 'look' },
+  ],
   entries: [{ path: 'main.ts', renderTimeout: 2000, hidden: 2 }],
   unavailable: ['kernel', 'console'],
   refused: [{ tab: { kind: 'pane', pane: 'kernel' }, reason: 'debug-only' }],
@@ -37,7 +41,7 @@ const resolvedModel = {
   isResolved: true,
   isNamePending: false,
   model: {
-    id: 'openai-gpt-5.5',
+    id: modelRouteIdSchema.parse('openai-gpt-5.5'),
     providerKind: 'tau-hosted',
     name: 'GPT 5.5',
     slug: 'openai-gpt-5.5',

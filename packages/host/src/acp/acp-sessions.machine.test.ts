@@ -20,6 +20,7 @@ import type { AcpAdapter } from '#acp/registry.js';
 import { testChatId, testMessageId } from '#wire-ids.fixture.js';
 import type { ChatId } from '@taucad/agent-host/wire';
 import { acpSessionIdSchema } from '@taucad/agent-host/wire';
+import { acpRequestIdSchema } from '#host-ids.js';
 
 const adapter: AcpAdapter = {
   id: 'fake',
@@ -33,7 +34,7 @@ const adapter: AcpAdapter = {
 const idleTimeout = 60_000;
 
 const acquire = (chatId: ChatId, requestId: string, overrides: Partial<AcpAcquire> = {}): AcpAcquire => ({
-  requestId,
+  requestId: acpRequestIdSchema.parse(requestId),
   key: `fake:${chatId}`,
   chatId,
   cwd: '/work',
@@ -46,7 +47,7 @@ const acquire = (chatId: ChatId, requestId: string, overrides: Partial<AcpAcquir
     sessionCommitted: false,
     notices: true,
   },
-  lend: { requestId, prompt: { fresh: [{ type: 'text', text: 'hi' }] } },
+  lend: { requestId: acpRequestIdSchema.parse(requestId), prompt: { fresh: [{ type: 'text', text: 'hi' }] } },
   ...overrides,
 });
 
@@ -96,7 +97,7 @@ const start = (limit = 1) => {
     actor.send({
       type: 'turnEnded',
       key: `fake:${chatId}`,
-      requestId,
+      requestId: acpRequestIdSchema.parse(requestId),
       outcome: { ok: true, stopReason: 'end_turn' },
       resting: true,
     });
@@ -114,7 +115,7 @@ describe('acpSessions', () => {
     actor.send({ type: 'opened', key: 'fake:b' });
     /* A stale idle timer for a lent key. */
     actor.send({ type: 'idleExpired', key: 'fake:a' });
-    actor.send({ type: 'closeChat', requestId: 'close-a', chatId: testChatId('a') });
+    actor.send({ type: 'closeChat', requestId: acpRequestIdSchema.parse('close-a'), chatId: testChatId('a') });
 
     expect(sent('fake:a')).toEqual([]);
     expect(sent('fake:b')).toEqual([]);
@@ -165,7 +166,7 @@ describe('acpSessions', () => {
     expect(emitted.at(-1)).toMatchObject({ type: 'refused', requestId: 'run-b:2', failure: { code: 'CHAT_RUN_LIVE' } });
 
     /* Cancelling the queued acquire settles it at once. */
-    actor.send({ type: 'cancel', requestId: 'run-b:1' });
+    actor.send({ type: 'cancel', requestId: acpRequestIdSchema.parse('run-b:1') });
     expect(emitted.at(-1)).toMatchObject({
       type: 'turnSettled',
       requestId: 'run-b:1',
@@ -189,7 +190,7 @@ describe('acpSessions', () => {
   it('answers closeChat once the chat has no children left', () => {
     const { actor, emitted, sent, rest } = start(2);
     rest(testChatId('a'), 'run-a:0');
-    actor.send({ type: 'closeChat', requestId: 'close-a', chatId: testChatId('a') });
+    actor.send({ type: 'closeChat', requestId: acpRequestIdSchema.parse('close-a'), chatId: testChatId('a') });
     expect(sent('fake:a')).toEqual(['close']);
     expect(emitted.map((event) => event.type)).toEqual(['turnSettled']);
 
@@ -230,7 +231,7 @@ describe('acpSessions prewarm (WP-18)', () => {
     actor.send({
       type: 'turnEnded',
       key: 'fake:b',
-      requestId: 'run-b:0',
+      requestId: acpRequestIdSchema.parse('run-b:0'),
       outcome: { ok: true, stopReason: 'end_turn' },
       resting: true,
     });
@@ -283,7 +284,7 @@ describe('acpSessions prewarm (WP-18)', () => {
     actor.send({
       type: 'turnEnded',
       key: 'fake:a',
-      requestId: 'run-a:0',
+      requestId: acpRequestIdSchema.parse('run-a:0'),
       outcome: { ok: true, stopReason: 'end_turn' },
       resting: true,
     });
@@ -303,7 +304,7 @@ describe('acpSessions prewarm (WP-18)', () => {
   it('abandons a prewarm still opening when its chat closes', () => {
     const { actor, emitted, sent } = start(1);
     actor.send({ type: 'prewarm', prewarm: prewarm(testChatId('a')) });
-    actor.send({ type: 'closeChat', requestId: 'close-a', chatId: testChatId('a') });
+    actor.send({ type: 'closeChat', requestId: acpRequestIdSchema.parse('close-a'), chatId: testChatId('a') });
     expect(sent('fake:a')).toEqual(['close']);
 
     actor.send({ type: 'closed', key: 'fake:a', failure: undefined });
@@ -313,10 +314,11 @@ describe('acpSessions prewarm (WP-18)', () => {
 });
 
 describe('evictionVictims', () => {
+  const requestId = acpRequestIdSchema.parse('r');
   const slot = (status: 'lent' | 'resting' | 'closing'): AcpSlot =>
     status === 'lent'
       ? // oxlint-disable-next-line @typescript-eslint/consistent-type-assertions -- no ref is read.
-        { chatId: testChatId('c'), cwd: '/', ref: {} as AcpSlot['ref'], status, requestId: 'r' }
+        { chatId: testChatId('c'), cwd: '/', ref: {} as AcpSlot['ref'], status, requestId }
       : // oxlint-disable-next-line @typescript-eslint/consistent-type-assertions -- no ref is read.
         { chatId: testChatId('c'), cwd: '/', ref: {} as AcpSlot['ref'], status };
 

@@ -14,6 +14,8 @@ import {
   pastChatsGroup,
   takeScreenshotGroup,
 } from '#components/tiptap/context-suggestion.utils.js';
+import { storedProjectIdSchema } from '@taucad/project-core/stored-project-id';
+import { chatNameSchema } from '@taucad/project-core/stored-chat-id';
 
 // ── Factories ──────────────────────────────────────────────────────────
 
@@ -61,7 +63,7 @@ function createFileEntry(overrides: Partial<FileEntry> & { path: string; name: s
 
 function createChat(overrides: Partial<Chat> & { id: string; name: string }): Chat {
   const chat: Chat = {
-    resourceId: 'project-1',
+    resourceId: storedProjectIdSchema.parse('project-1'),
     messages: [],
     createdAt: 1000,
     updatedAt: 1000,
@@ -143,8 +145,8 @@ describe('buildContextItems', () => {
 
   it('should build chat items with user activity as sortKey', () => {
     const chats = [
-      createChat({ id: 'c1', name: 'Chat 1', updatedAt: 9000, recencyAt: 5000 }),
-      createChat({ id: 'c2', name: 'Chat 2', updatedAt: 10, recencyAt: 3000 }),
+      createChat({ id: chatNameSchema.parse('c1'), name: 'Chat 1', updatedAt: 9000, recencyAt: 5000 }),
+      createChat({ id: chatNameSchema.parse('c2'), name: 'Chat 2', updatedAt: 10, recencyAt: 3000 }),
     ];
 
     const items = buildContextItems({ fileTree: new Map(), chats });
@@ -165,7 +167,7 @@ describe('buildContextItems', () => {
   it('should use user activity for chat sort keys from worker search results', () => {
     const items = buildContextItemsFromSearch({
       fileEntries: [],
-      chats: [createChat({ id: 'c1', name: 'Chat 1', updatedAt: 9000, recencyAt: 5000 })],
+      chats: [createChat({ id: chatNameSchema.parse('c1'), name: 'Chat 1', updatedAt: 9000, recencyAt: 5000 })],
     });
 
     expect(items).toEqual([expect.objectContaining({ id: 'c1', group: pastChatsGroup, sortKey: 5000 })]);
@@ -310,7 +312,7 @@ describe('buildContextItems', () => {
   });
 
   it('should not filter chat items with .tau transcript paths', () => {
-    const chats = [createChat({ id: 'chat-1', name: 'My Chat', updatedAt: 5000 })];
+    const chats = [createChat({ id: chatNameSchema.parse('chat-1'), name: 'My Chat', updatedAt: 5000 })];
 
     const items = buildContextItems({ fileTree: new Map(), chats });
     const chatItems = items.filter((i) => i.group === pastChatsGroup);

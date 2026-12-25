@@ -4,6 +4,7 @@ import { DockviewComponent, DockviewApi } from 'dockview-react';
 import type { BrowserBridge, BrowserSnapshot } from '@taucad/types/browser';
 import { connectBrowserWorkbench, browserPanelTabId } from '#components/browser/browser-workbench.js';
 import { fromDockview } from '#workbench-records/converters.js';
+import { browserPaneTabIdSchema } from '@taucad/types/browser-pane-ids';
 
 const disposals: Array<() => void> = [];
 afterEach(() => {
@@ -47,7 +48,7 @@ const setup = async (): Promise<{
     command: vi.fn<BrowserBridge['command']>(async (command) => {
       switch (command.kind) {
         case 'new-tab': {
-          const id = String(++nextId);
+          const id = browserPaneTabIdSchema.parse(String(++nextId));
           state = {
             ...state,
             activeTabId: id,
@@ -67,7 +68,7 @@ const setup = async (): Promise<{
           break;
         }
         case 'select-tab': {
-          state = { ...state, activeTabId: command.tabId };
+          state = { ...state, activeTabId: browserPaneTabIdSchema.parse(command.tabId) };
           break;
         }
         case 'close-tab': {
@@ -107,6 +108,13 @@ const setup = async (): Promise<{
 };
 
 describe('browser workbench tabs', () => {
+  it('should read a panel whose saved parameters name no readable tab as one with no tab', () => {
+    expect(browserPanelTabId({ params: { browserTabId: '' } })).toBeUndefined();
+    expect(browserPanelTabId({ params: { browserTabId: 7 } })).toBeUndefined();
+    expect(browserPanelTabId({ params: undefined })).toBeUndefined();
+    expect(browserPanelTabId({ params: { browserTabId: 'tab-1' } })).toBe('tab-1');
+  });
+
   it('should use the workbench tab for each page, update its title, and close the native page from that tab', async () => {
     const { api, bridge, snapshot, publish } = await setup();
     api.addPanel({ id: 'browser:first', component: 'browser', title: 'Browser' });

@@ -15,6 +15,8 @@ import type {
 import { eventSchemas } from '#machines/machine-schemas.js';
 import type { GeometryComponentManifest, GridSizes } from '@taucad/types';
 import type { KnownArtifact } from '@taucad/runtime';
+import { generateMeasurementId } from '@taucad/project-core/measurement-id';
+import type { MeasurementId } from '@taucad/project-core/measurement-id';
 import { idPrefix } from '@taucad/types/constants';
 import { getLengthUnit, metersPerLengthUnit } from '#constants/length-units.js';
 import type { LengthSymbol, UnitSystem } from '#constants/length-units.js';
@@ -519,7 +521,7 @@ export interface GraphicsContext {
   measureMessage?: string;
   measurePreviewDistance?: number;
   measureSnapDistance: number; // Pixels
-  hoveredMeasurementId?: string;
+  hoveredMeasurementId?: MeasurementId;
 
   // State flags
   suppressNextModelPointerClick: boolean;
@@ -897,14 +899,14 @@ export type GraphicsEvent =
   | { type: 'measurementSourceChanged'; geometryKey: string }
   | { type: 'measurementCutChanged' }
   | { type: 'addMeasurementRecord'; record: MeasurementRecord }
-  | { type: 'resolveMeasurementRecord'; id: string; patch: Partial<MeasurementRecord> }
+  | { type: 'resolveMeasurementRecord'; id: MeasurementId; patch: Partial<MeasurementRecord> }
   | { type: 'cancelCurrentMeasurement' }
-  | { type: 'clearMeasurement'; payload: string } // Measurement id
+  | { type: 'clearMeasurement'; payload: MeasurementId }
   | { type: 'clearAllMeasurements' }
   | { type: 'clearUnpinnedMeasurements' }
-  | { type: 'setHoveredMeasurement'; payload: string | undefined }
-  | { type: 'setMeasurementName'; id: string; name: string }
-  | { type: 'toggleMeasurementPinned'; id: string }
+  | { type: 'setHoveredMeasurement'; payload: MeasurementId | undefined }
+  | { type: 'setMeasurementName'; id: MeasurementId; name: string }
+  | { type: 'toggleMeasurementPinned'; id: MeasurementId }
   // Viewer shortcuts
   /**
    * A viewer shortcut the bar's keyboard adapter heard. Graphics decides what it does from its own state, emits
@@ -3889,7 +3891,7 @@ const graphicsMachineDefinition = setup({
                       context: ({ context, event }) => ({
                         measurements: [
                           ...context.measurements,
-                          { ...event.record, id: generatePrefixedId(idPrefix.measurement), isPinned: false },
+                          { ...event.record, id: generateMeasurementId(), isPinned: false },
                         ],
                       }),
                     },
@@ -3911,7 +3913,7 @@ const graphicsMachineDefinition = setup({
                       context: ({ context, event }) => ({
                         measurements: [
                           ...context.measurements,
-                          { ...event.record, id: generatePrefixedId(idPrefix.measurement), isPinned: false },
+                          { ...event.record, id: generateMeasurementId(), isPinned: false },
                         ],
                         currentMeasurementStart: undefined,
                         currentMeasurementAnchor: undefined,
@@ -3936,7 +3938,7 @@ const graphicsMachineDefinition = setup({
                           measurements: [
                             ...context.measurements,
                             {
-                              id: generatePrefixedId(idPrefix.measurement),
+                              id: generateMeasurementId(),
                               frameId: 'tau:root',
                               startPoint: start,
                               endPoint: end,

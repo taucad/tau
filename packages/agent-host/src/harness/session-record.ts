@@ -26,6 +26,7 @@ import {
 import type { ChatId } from '@taucad/project-core/chat-id';
 import { messageIdSchema, toolCallIdSchema } from '@taucad/project-core/chat-history-id';
 import type { MessageId, ToolCallId } from '@taucad/project-core/chat-history-id';
+import type { StoredRunId } from '#wire/stored-ids.js';
 
 type WithoutBase<Event> = Event extends LogEventBase ? Omit<Event, Exclude<keyof LogEventBase, 'attempt'>> : never;
 
@@ -179,7 +180,7 @@ const providerMetadataFromDiagnostics = (
 export const transportFailureOfRun = (input: {
   readonly events: readonly AgentLogEvent[];
   readonly messages: readonly ProviderMessage[];
-  readonly runId: string;
+  readonly runId: StoredRunId;
 }): HostRunFailure | undefined => {
   const owned = new Set(
     input.events.flatMap((event) => {
@@ -300,7 +301,7 @@ export const toJsonValue = (value: unknown): JsonValue => {
 
 type CreateSessionRecordOptions = {
   readonly log: DurableEventLog;
-  readonly runId: string;
+  readonly runId: StoredRunId;
   readonly leaderEpoch: string;
   readonly createId?: (() => string) | undefined;
   readonly now?: (() => string) | undefined;

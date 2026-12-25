@@ -22,6 +22,8 @@ import {
   whenActivated,
 } from '#offline/service-worker-store.js';
 import type { FillClock, FillDeps, FillEntry, GatedWrite, LifecycleWorker } from '#offline/service-worker-store.js';
+import { readVersionSettled } from '#offline/version-records.js';
+import type { VersionSettled } from '#offline/version-records.js';
 
 const origin = 'https://tau.new';
 
@@ -290,13 +292,22 @@ describe('the fill’s answers (F6, worker side)', () => {
     await expect(harness.fill()).resolves.toStrictEqual({ result: 'network' });
   });
 
-  it('should answer stored 0 for a first 404, then after the one retry nothing-storable, and stay not whole', async () => {
-    const harness = createFillHarness([entry('/assets/gone.js')], { behaviours: { '/assets/gone.js': 'not-found' } });
+  it('should answer stored 0 for a first 404, then after the one retry settled, and stay not whole', async () => {
+    const recordSettled = vi.fn(async () => undefined);
+    const harness = createFillHarness([entry('/assets/gone.js')], {
+      behaviours: { '/assets/gone.js': 'not-found' },
+      recordSettled,
+    });
     await expect(harness.fill()).resolves.toStrictEqual({ result: 'stored', stored: 0 });
-    await expect(harness.fill()).resolves.toStrictEqual({ result: 'stored', stored: 0 });
-    await expect(harness.fill()).resolves.toStrictEqual({ result: 'nothing-storable' });
+    await expect(harness.fill()).resolves.toStrictEqual({ result: 'settled' });
+    await expect(harness.fill()).resolves.toStrictEqual({ result: 'settled' });
     expect(harness.network.fetched).toStrictEqual(['/assets/gone.js', '/assets/gone.js']);
     expect(harness.recordWhole).not.toHaveBeenCalled();
+    expect(recordSettled).toHaveBeenCalledOnce();
+    expect(recordSettled).toHaveBeenCalledWith({
+      missing: [{ url: '/assets/gone.js', reason: 'refused' }],
+      superseded: [],
+    });
   });
 
   it('should record a non-hashed entry whose bytes do not match its revision as superseded, and reach whole', async () => {
@@ -336,6 +347,125 @@ describe('the fill’s answers (F6, worker side)', () => {
     const harness = createFillHarness([entry('/assets/a.js')], { isStopped: () => true });
     await expect(harness.fill()).resolves.toStrictEqual({ result: 'stopped' });
     expect(harness.network.fetched).toStrictEqual([]);
+  });
+});
+
+describe('settled versions (OW7, FL4)', () => {
+  const witness = async (): Promise<boolean> => true;
+
+  it('should answer stored for a batch whose only failures are strikes, then settled; a worker restart takes one batch more', async () => {
+    const recordSettled = vi.fn(async () => undefined);
+    const blocked = { '/assets/blocked.js': 'network' } as const;
+    const harness = createFillHarness([entry('/assets/blocked.js')], { behaviours: blocked, witness, recordSettled });
+    await expect(harness.fill()).resolves.toStrictEqual({ result: 'stored', stored: 0 });
+    await expect(harness.fill()).resolves.toStrictEqual({ result: 'settled' });
+    expect(recordSettled).toHaveBeenCalledWith({
+      missing: [{ url: '/assets/blocked.js', reason: 'blocked' }],
+      superseded: [],
+    });
+
+    // The same two strikes with a worker restart in between: the second worker start forgets the first strike.
+    const first = createFillHarness([entry('/assets/blocked.js')], { behaviours: blocked, witness });
+    await expect(first.fill()).resolves.toStrictEqual({ result: 'stored', stored: 0 });
+    const restarted = createFillHarness([entry('/assets/blocked.js')], { behaviours: blocked, witness });
+    await expect(restarted.fill()).resolves.toStrictEqual({ result: 'stored', stored: 0 });
+    await expect(restarted.fill()).resolves.toStrictEqual({ result: 'settled' });
+  });
+
+  it('should write the settled record and answer settled once every remaining entry is blocked or refused', async () => {
+    const recordSettled = vi.fn(async () => undefined);
+    const harness = createFillHarness([entry('/assets/blocked.js'), entry('/assets/gone.js'), entry('/assets/ok.js')], {
+      behaviours: { '/assets/blocked.js': 'network', '/assets/gone.js': 'not-found' },
+      witness,
+      recordSettled,
+    });
+    await expect(harness.fill()).resolves.toStrictEqual({ result: 'stored', stored: 1 });
+    expect(recordSettled).not.toHaveBeenCalled();
+    await expect(harness.fill()).resolves.toStrictEqual({ result: 'settled' });
+    expect(recordSettled).toHaveBeenCalledWith({
+      missing: [
+        { url: '/assets/blocked.js', reason: 'blocked' },
+        { url: '/assets/gone.js', reason: 'refused' },
+      ],
+      superseded: [],
+    });
+    expect(harness.recordWhole).not.toHaveBeenCalled();
+  });
+
+  const settledRecord = (missing: VersionSettled['missing']): VersionSettled => ({
+    missing,
+    superseded: [],
+    shells: true,
+  });
+
+  it('should retry each missing entry of a settled record once at a worker start; what stores leaves the list', async () => {
+    const recordSettled = vi.fn(async () => undefined);
+    const harness = createFillHarness([entry('/assets/gone.js'), entry('/assets/blocked.js')], {
+      behaviours: { '/assets/blocked.js': 'network' },
+      witness,
+      recordSettled,
+      readSettled: async () =>
+        settledRecord([
+          { url: '/assets/gone.js', reason: 'refused' },
+          { url: '/assets/blocked.js', reason: 'blocked' },
+        ]),
+    });
+    // The 404 is served now; the blocked file is still refused: one more strike blocks it in this start.
+    await expect(harness.fill()).resolves.toStrictEqual({ result: 'settled' });
+    expect(harness.network.fetched).toStrictEqual(['/assets/gone.js', '/assets/blocked.js', '/assets/blocked.js']);
+    expect(recordSettled).toHaveBeenCalledWith({
+      missing: [{ url: '/assets/blocked.js', reason: 'blocked' }],
+      superseded: [],
+    });
+  });
+
+  it('should write the whole record, then delete the settled one, when every missing entry stores', async () => {
+    const order: string[] = [];
+    const harness = createFillHarness([entry('/assets/gone.js'), entry('/assets/blocked.js')], {
+      readSettled: async () =>
+        settledRecord([
+          { url: '/assets/gone.js', reason: 'refused' },
+          { url: '/assets/blocked.js', reason: 'blocked' },
+        ]),
+      recordWhole: async () => {
+        order.push('whole');
+      },
+      clearSettled: async () => {
+        order.push('clear settled');
+      },
+    });
+    await expect(harness.fill()).resolves.toStrictEqual({ result: 'stored', stored: 2 });
+    expect(order).toStrictEqual(['whole', 'clear settled']);
+    await expect(harness.fill()).resolves.toStrictEqual({ result: 'whole' });
+  });
+
+  it('should retry 900 missing entries once each over three batches before it answers settled', async () => {
+    const urls = Array.from({ length: 900 }, (_, index) => `/assets/gone-${String(index)}.js`);
+    const harness = createFillHarness(
+      urls.map((url) => entry(url)),
+      {
+        behaviours: Object.fromEntries(urls.map((url): [string, Behaviour] => [url, 'not-found'])),
+        readSettled: async () =>
+          settledRecord(urls.map((url): VersionSettled['missing'][number] => ({ url, reason: 'refused' }))),
+      },
+    );
+    await expect(harness.fill()).resolves.toStrictEqual({ result: 'stored', stored: 0 });
+    await expect(harness.fill()).resolves.toStrictEqual({ result: 'stored', stored: 0 });
+    await expect(harness.fill()).resolves.toStrictEqual({ result: 'settled' });
+    expect(harness.network.fetched).toStrictEqual(urls);
+  });
+
+  it('should read whole when a build’s whole and settled records are both stored', async () => {
+    const records = new Map<string, Response>([
+      [`${origin}/__tau/whole/7`, Response.json({ superseded: [] })],
+      [`${origin}/__tau/settled/7`, Response.json(settledRecord([{ url: '/assets/gone.js', reason: 'refused' }]))],
+      [`${origin}/__tau/settled/8`, Response.json(settledRecord([{ url: '/assets/gone.js', reason: 'refused' }]))],
+    ]);
+    const state = { match: async (key: string) => records.get(key)?.clone() };
+    await expect(readVersionSettled(state, origin, 7)).resolves.toBeUndefined();
+    await expect(readVersionSettled(state, origin, 8)).resolves.toStrictEqual(
+      settledRecord([{ url: '/assets/gone.js', reason: 'refused' }]),
+    );
   });
 });
 
@@ -446,7 +576,7 @@ describe('the update’s diff batch decision (F6, worker side)', () => {
     const decide = async () =>
       runsDiffBatch({
         retry: false,
-        activeWhole: true,
+        activeHeld: true,
         saveDataBlocks: async () => saveDataBlocksFill(saveData, factory),
       });
     await expect(decide()).resolves.toBe(false);
@@ -458,9 +588,9 @@ describe('the update’s diff batch decision (F6, worker side)', () => {
 
   it('should run none on a retry of a cut install of the same build, nor when the active version is not whole', async () => {
     const off = async () => false;
-    await expect(runsDiffBatch({ retry: true, activeWhole: true, saveDataBlocks: off })).resolves.toBe(false);
-    await expect(runsDiffBatch({ retry: false, activeWhole: false, saveDataBlocks: off })).resolves.toBe(false);
-    await expect(runsDiffBatch({ retry: false, activeWhole: true, saveDataBlocks: off })).resolves.toBe(true);
+    await expect(runsDiffBatch({ retry: true, activeHeld: true, saveDataBlocks: off })).resolves.toBe(false);
+    await expect(runsDiffBatch({ retry: false, activeHeld: false, saveDataBlocks: off })).resolves.toBe(false);
+    await expect(runsDiffBatch({ retry: false, activeHeld: true, saveDataBlocks: off })).resolves.toBe(true);
   });
 });
 

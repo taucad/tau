@@ -3,6 +3,7 @@ import { projectIdSchema, workingCopyKeysSchema } from '@taucad/project-core/pro
 import { desktopSandboxChannels } from '@taucad/types/desktop-sandbox';
 import { desktopFieldSamplingPortName } from '@taucad/types/desktop-field-sampling';
 import { desktopWgslValidationPortName } from '@taucad/types/desktop-wgsl-validation';
+import type { QuitAttemptId } from '@taucad/types/desktop-ids';
 import type { WindowsSandboxSetUpOutcome } from '@taucad/types/desktop-sandbox';
 import { desktopUpdateChannels } from '@taucad/types/desktop-updates';
 import type { DesktopUpdateSnapshot } from '@taucad/types/desktop-updates';
@@ -54,7 +55,7 @@ import { nativeSandboxBwrapVariable } from '@taucad/native-process-core';
 import { installElectronRuntimeHeaders, registerElectronRuntimeMain } from '@taucad/runtime/electron/main';
 import { createZooProxyTokenSource } from '@taucad/zoo/proxy';
 import { connectSqliteComputeStoreWorker } from '@taucad/runtime/node';
-import { machineStartWaitMilliseconds } from '@taucad/runtime/machine';
+import { machineCeremonyIdSchema, machineStartWaitMilliseconds } from '@taucad/runtime/machine';
 import type { ComputeBinding } from '@taucad/runtime/types';
 import {
   acpLoginLaunch,
@@ -674,7 +675,7 @@ const endedHungPages = new Set<number>();
  */
 const askRendererToQuiesce = async (
   boundMilliseconds: number,
-  attemptId: string,
+  attemptId: QuitAttemptId,
 ): Promise<'quiesced' | 'forced' | 'timeout' | 'no-window'> => {
   const windows = pagesThatCanSave(
     appWindows().filter((window) => !window.isDestroyed()),
@@ -1726,23 +1727,17 @@ const bootstrapElectronApp = async (): Promise<void> => {
         message: machinesDisabledMessage,
       } satisfies DesktopMachineBindingFailure;
     }
-    const { ceremonyId, address, accessCode } = (payload ?? {}) as Record<string, unknown>;
+    const { address, accessCode, ...rest } = (payload ?? {}) as Record<string, unknown>;
+    const ceremonyId = machineCeremonyIdSchema.safeParse(rest['ceremonyId']);
     const optionalString = (value: unknown): value is string | undefined =>
       value === undefined || (typeof value === 'string' && value.length > 0 && value.length <= 256);
-    if (
-      !trusted(event.senderFrame) ||
-      typeof ceremonyId !== 'string' ||
-      ceremonyId === '' ||
-      ceremonyId.length > 256 ||
-      !optionalString(address) ||
-      !optionalString(accessCode)
-    ) {
+    if (!trusted(event.senderFrame) || !ceremonyId.success || !optionalString(address) || !optionalString(accessCode)) {
       throw new Error('Desktop shell refused invalid machine binding completion.');
     }
     try {
       return await services.completeMachineBinding(
         {
-          ceremonyId,
+          ceremonyId: ceremonyId.data,
           ...(address === undefined ? {} : { address }),
           ...(accessCode === undefined ? {} : { accessCode }),
         },

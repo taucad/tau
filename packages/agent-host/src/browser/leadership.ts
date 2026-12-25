@@ -27,6 +27,7 @@ import type { CommandAnswer, HostCommand } from '#wire/commands.schema.js';
 import { agentWireVersion } from '#wire/frames.schema.js';
 import type { ReadAnswer, ReadInput } from '#wire/frames.schema.js';
 import type { ChatId } from '@taucad/project-core/chat-id';
+import type { AgentWorkerId, ChatScopeId } from '#wire/ids.js';
 
 /** Whether the page is visible, and its changes (RH-R16); a change to visible is also a `pageshow`. @internal */
 export type PageVisibility = Readonly<{
@@ -64,9 +65,9 @@ const defaultDelays: LeadershipDelays = {
 
 /** What one worker's leadership needs. @internal */
 export type BrowserLeadershipOptions = Readonly<{
-  projectId: string;
+  scopeId: ChatScopeId;
   /** The worker's `tabId` (RH-R5). */
-  sender: string;
+  sender: AgentWorkerId;
   /** The composition root's build identity (RH-R7). */
   build: string;
   /** The writer's fence is per append (the provider leg), so a steal from a silent holder can serve (RH-R12). */
@@ -186,7 +187,7 @@ export const createBrowserLeadership =
       if (existing?.actor.getSnapshot().status === 'active') {
         return existing;
       }
-      const names = chatLeadershipNames(options.projectId, chatId);
+      const names = chatLeadershipNames(options.scopeId, chatId);
       const self = { chatId, sender: options.sender, wire: agentWireVersion, build: options.build };
       const channel = new BroadcastChannel(names.channel);
       const post = (kind: string, epoch: number, body: unknown): void => {

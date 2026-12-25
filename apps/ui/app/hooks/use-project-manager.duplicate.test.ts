@@ -20,7 +20,7 @@ import { testOperationId } from '@taucad/project-library/types/operation-id.fixt
 import { testWorkspaceId } from '@taucad/files-ui/testing/workspace-id.fixture';
 
 const sourceProject: Project = createProjectFixture({
-  id: 'proj_bbbbbbbbbbbbbbbbbbbbb',
+  id: routeIdOf('proj_bbbbbbbbbbbbbbbbbbbbb'),
   name: 'Source',
   description: '',
   tags: [],
@@ -28,7 +28,7 @@ const sourceProject: Project = createProjectFixture({
 });
 const duplicateProject: Project = createProjectFixture({
   ...sourceProject,
-  id: 'proj_ccccccccccccccccccccc',
+  id: routeIdOf('proj_ccccccccccccccccccccc'),
   name: 'Source (Copy)',
 });
 const operationId = testOperationId('duplicate');

@@ -9,6 +9,7 @@
  * actor, not the client's own bookkeeping.
  */
 
+import { hostDeviceIdSchema } from '@taucad/project-core/host-device-id';
 import { testChatId } from '#services/agent-ids.fixture.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, render, renderHook, waitFor } from '@testing-library/react';
@@ -406,7 +407,7 @@ describe('the page client of the worker revision root', () => {
     try {
       client.open();
       await entered.promise;
-      client.send({ command: 'setDeviceId', deviceId: 'device-1' });
+      client.send({ command: 'setDeviceId', deviceId: hostDeviceIdSchema.parse('device-1') });
       const saved = client.saveRevision();
       await Promise.resolve();
       await Promise.resolve();
@@ -509,7 +510,7 @@ describe('the page client of the worker revision root', () => {
       const toasts: RevisionToast[] = [];
       client.subscribeToasts((toast) => toasts.push(toast));
       try {
-        client.send({ command: 'setDeviceId', deviceId: 'device-1' });
+        client.send({ command: 'setDeviceId', deviceId: hostDeviceIdSchema.parse('device-1') });
         client.remoteCredential({ apiBaseUrl: 'http://api.test' });
         client.open();
         client.send({ command: 'setActor', actor: { kind: 'user', id: 'user-1' } });
@@ -1015,7 +1016,7 @@ describe('the page client of the worker revision root', () => {
   it('should hold every frame until the route opens, so the credential precedes the first fetch (D36)', () => {
     const { worker, ports, messages } = controlledWorker();
     const revisionClient = getRevisionClient({ projectId, worker });
-    revisionClient.send({ command: 'setDeviceId', deviceId: 'device-1' });
+    revisionClient.send({ command: 'setDeviceId', deviceId: hostDeviceIdSchema.parse('device-1') });
     revisionClient.remoteCredential({ apiBaseUrl: 'http://api.test', origin: 'https://github.com' });
 
     /* Connecting starts the root and its opening fetch. */

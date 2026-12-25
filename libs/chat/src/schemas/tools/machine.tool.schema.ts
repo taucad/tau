@@ -1,4 +1,6 @@
+import { machineIdSchema, machineJobIdSchema, machineOperationIdSchema } from '@taucad/runtime/machine/ids';
 import { machineSettingsProvenanceSchema } from '@taucad/runtime/machine/settings';
+import { machineProfileIdSchema } from '@taucad/types/machine-profile-id';
 import { z } from 'zod';
 import { rootedFilePathSchema } from '#schemas/rooted-path.schema.js';
 import { kernelIssueSchema } from '#schemas/tools/issue.schema.js';
@@ -9,10 +11,13 @@ import { kernelIssueSchema } from '#schemas/tools/issue.schema.js';
  * so the model, the registry and the transcript read one contract.
  */
 
-/** A machine, component or job id, exactly as the machine host issued it. */
+/** A machine, component or action name, exactly as get_machine lists it. */
 const machineIdentitySchema = z.string().min(1).max(256);
 
-const machineChoiceSchema = machineIdentitySchema.optional().describe('Omit when exactly one machine is bound.');
+const chosenMachineIdSchema = machineIdentitySchema
+  .pipe(machineIdSchema)
+  .optional()
+  .describe('Omit when exactly one machine is bound.');
 
 /*
  * Slicer options stay a record of JSON values at runtime. The recursive JSON
@@ -86,7 +91,7 @@ export const printOptionKeys = [
 export const listMachinesInputSchema = z.strictObject({});
 
 /** @public */
-export const getMachineInputSchema = z.strictObject({ machineId: machineChoiceSchema });
+export const getMachineInputSchema = z.strictObject({ machineId: chosenMachineIdSchema });
 
 /*
  * An action's parameters stay a JSON object at runtime; the typeless input side
@@ -100,14 +105,14 @@ const actionParametersSchema = z
 
 /** @public */
 export const machineActionInputSchema = z.strictObject({
-  machineId: machineChoiceSchema,
+  machineId: chosenMachineIdSchema,
   componentId: machineIdentitySchema.describe('The component the action belongs to, as get_machine lists it.'),
   action: machineIdentitySchema.describe('The action id, such as switch.set or run.pause.'),
   parameters: actionParametersSchema.optional(),
 });
 
 /** @public */
-export const stopMachineInputSchema = z.strictObject({ machineId: machineChoiceSchema });
+export const stopMachineInputSchema = z.strictObject({ machineId: chosenMachineIdSchema });
 
 /** What a job runs: a CAD source Tau slices, or a finished program run as is. Exactly one. */
 const jobSourceShape = {
@@ -134,9 +139,10 @@ export const requestJobInputSchema = z
       .min(1)
       .max(64)
       .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/u)
+      .pipe(machineProfileIdSchema)
       .optional()
       .describe('Saved preference profile for this request only; does not change the shared active profile.'),
-    machineId: machineChoiceSchema,
+    machineId: chosenMachineIdSchema,
     ...jobSourceShape,
     preset: z.enum(['fast', 'standard', 'fine']).optional(),
     plate: z
@@ -179,9 +185,10 @@ export const getPrintProfilesInputSchema = z.strictObject({
     .min(1)
     .max(64)
     .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/u)
+    .pipe(machineProfileIdSchema)
     .optional()
     .describe('Saved preference profile to inspect; omit to use the shared active profile.'),
-  machineId: machineChoiceSchema,
+  machineId: chosenMachineIdSchema,
   profiles: printProfilesSchema.optional(),
   keys: z
     .array(z.string().min(1).max(128))
@@ -231,8 +238,8 @@ const programSchema = z.looseObject({
 
 /** The job fields a transcript reads. Checks list only those that have not passed. */
 const jobRecordSchema = z.looseObject({
-  jobId: z.string(),
-  machineId: z.string(),
+  jobId: machineJobIdSchema,
+  machineId: machineIdSchema,
   state: jobStateSchema,
   program: programSchema,
   checks: z.array(jobCheckSchema).optional(),
@@ -245,7 +252,7 @@ const machinePreferencesReportSchema = z
   .looseObject({
     path: z.string(),
     typeId: z.string(),
-    profileId: z.string(),
+    profileId: machineProfileIdSchema,
     profileName: z.string(),
     configurationVersions: z.record(z.string(), z.string()),
     applied: z.record(z.string(), z.json()).optional(),
@@ -275,7 +282,7 @@ export const machineActionOutputSchema = z.looseObject({
       'done: the machine took it (and showed the change, when it reports one); confirming: sent, not yet shown; refused: nothing was sent; needs-approval: a person must do it in Tau; denied: the person declined; rejected: the machine refused; unknown: whether it happened is unknown.',
     ),
   message: z.string().describe('What to tell the person, with any remedy.'),
-  operationId: z.string().optional(),
+  operationId: machineOperationIdSchema.optional(),
   code: z.string().optional().describe('The machine failure code, when refused or rejected.'),
 });
 

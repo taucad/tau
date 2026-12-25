@@ -26,6 +26,8 @@ import type { AgentHostClient } from '#services/agent-host-client.js';
 import { ChatSessionStore } from '#services/chat-session-store.js';
 import { startCommandIdOf } from '@taucad/agent-host/wire';
 import { testChatId, testCommandId, testMessageId, testRunId, testTurnId } from '#services/agent-ids.fixture.js';
+import { chatNameSchema } from '@taucad/project-core/stored-chat-id';
+import { storedProjectIdSchema } from '@taucad/project-core/stored-project-id';
 
 /** The run a `continue` resumes. */
 const continuedRunId = testRunId('continued');
@@ -73,8 +75,8 @@ export const createDevice = (): Device => ({
 
 const chatRecord = (device: Device, chatId: string): ChatEntity =>
   device.records.get(chatId) ?? {
-    id: chatId,
-    resourceId: projectId,
+    id: chatNameSchema.parse(chatId),
+    resourceId: storedProjectIdSchema.parse(projectId),
     name: '',
     messages: [],
     createdAt: 0,

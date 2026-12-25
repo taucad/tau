@@ -11,6 +11,8 @@ import {
 } from '#machines/chat-projection.fixture.js';
 import { testChatId, testRunId } from '#services/agent-ids.fixture.js';
 import { pendingAgentHostApprovals, pendingApprovals } from '#components/chat/chat-approval-banner.js';
+import { chatNameSchema } from '@taucad/project-core/stored-chat-id';
+import { storedProjectIdSchema } from '@taucad/project-core/stored-project-id';
 
 // eslint-disable-next-line @typescript-eslint/naming-convention -- mirror the environment module's fixed exported names.
 vi.mock('#environment.config.js', () => ({ ENV: { TAU_API_URL: 'http://test.local' } }));
@@ -148,7 +150,14 @@ const createStore = (): ChatSessionStore => {
     throw Object.assign(new Error('Missing record'), { code: 'ENOENT' });
   };
   store.setDependencies({
-    getChat: async () => ({ id: 'chat', resourceId: 'project', name: '', messages: [], createdAt: 0, updatedAt: 0 }),
+    getChat: async () => ({
+      id: chatNameSchema.parse('chat'),
+      resourceId: storedProjectIdSchema.parse('project'),
+      name: '',
+      messages: [],
+      createdAt: 0,
+      updatedAt: 0,
+    }),
     chatRecordsOf: () => ({
       patchChat: async () => undefined,
       touchChatRecency: async () => undefined,

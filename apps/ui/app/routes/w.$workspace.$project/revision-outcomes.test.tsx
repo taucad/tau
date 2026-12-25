@@ -21,7 +21,7 @@ import {
 import { revisionFailureCopy } from '@taucad/ui-core/lib/revision-failure-copy';
 import type { WorkerRevisionEvent } from '@taucad/revisions-ui/types/revision-worker-protocol';
 import { revisionId } from '@taucad/revisions/algorithms';
-import { testCheckoutId } from '#services/revision-ids.fixture.js';
+import { testCheckoutId, testProjectId } from '#services/revision-ids.fixture.js';
 
 const listeners = new Set<(event: WorkerRevisionEvent) => void>();
 const publish = (event: WorkerRevisionEvent): void => {
@@ -313,7 +313,7 @@ describe('RevisionOutcomes', () => {
       turnId: testTurnId('turn-3'),
       runId: testRunId('run-3'),
       chatId: testChatId('chat-1'),
-      projectId: 'p',
+      projectId: testProjectId('p'),
       checkoutId: testCheckoutId('live'),
       revisionId: revisionId('rev-1'),
       changedPaths: [],
@@ -341,7 +341,7 @@ describe('RevisionOutcomes', () => {
       </QueryClientProvider>,
     );
 
-    publish({ type: 'chats.projected', projectId: 'p', chatIds: [testChatId('remote-chat')] });
+    publish({ type: 'chats.projected', projectId: testProjectId('p'), chatIds: [testChatId('remote-chat')] });
 
     expect(invalidate).not.toHaveBeenCalled();
     expect(queryClient.getQueryState(['chats', 'p', { includeDeleted: false }])?.isInvalidated).toBe(false);

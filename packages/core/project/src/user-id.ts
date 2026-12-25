@@ -1,8 +1,9 @@
 /*
- * The user id kind (TypeScript policy § 14; branded ids ID7). A user id is Better Auth's `user.id`: the account a
+ * The user id kind (TypeScript policy § 14; branded ids ID7, GI2). A user id is Better Auth's `user.id`: the account a
  * session, a desktop grant or a cloud host acts for. The API owns every row that holds one (projects, storage
- * tenants, billing owners), and the page reads it from its session, so the kind is declared here, in the private
- * shared library both sides already depend on. The API parses it where Better Auth hands a user to Tau's code
+ * tenants, billing owners), the page reads it from its session, and a commit's author address can name one, so the
+ * kind is declared here, where the revisions engine reaches it too (`@taucad/types/user-id` re-exports it). The API
+ * parses it where Better Auth hands a user to Tau's code
  * (`SessionResolver`, `DesktopGrantVerifier`); everything after that point carries the kind.
  *
  * A user id is opaque. Tau's `generateId` hook mints `user_` and 21 letters or digits, but Better Auth's own default

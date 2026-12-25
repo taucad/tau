@@ -7,6 +7,7 @@ import { eventSchemas } from '@taucad/ui-core/lib/xstate.lib';
 import { defaultOperationTimeout } from '@taucad/ui-core/constants/editor.constants';
 import { awaitFreshRender, AwaitFreshOperationTimeoutError } from '#machines/await-fresh-render.js';
 import type { cadMachine } from '#machines/cad.machine.js';
+import { runtimeRequestIdSchema } from '@taucad/runtime/types';
 
 type Context = {
   document: RuntimeDocument | undefined;
@@ -133,7 +134,7 @@ describe('awaitFreshRender document settlement', () => {
         superseded: false,
         rendering: {
           success: false,
-          requestId: 'failed',
+          requestId: runtimeRequestIdSchema.parse('failed'),
           evaluationId: runtime.evaluation.id,
           transient: false,
           issues: [],

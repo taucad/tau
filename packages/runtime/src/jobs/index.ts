@@ -12,6 +12,15 @@ export type {
   JobSubmitOutcome,
   JobValidationIssue,
 } from '#jobs/job-contract.js';
+export { hostJobAttemptIdSchema, hostJobCommandIdSchema, hostJobIdSchema } from '#host/host-ids.js';
+export type {
+  HostAuthorityId,
+  HostInstanceId,
+  HostJobAttemptId,
+  HostJobCommandId,
+  HostJobId,
+  HostWorkspaceId,
+} from '#host/host-ids.js';
 export { defineJobCommand, defineJobProvider, defineJobQuery } from '#jobs/job-provider.js';
 export type {
   JobArtifactDeclaration,

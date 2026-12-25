@@ -22,6 +22,7 @@ import type { EntryDocument, EntrySessionRuntime } from '#mcp-entry-sessions.js'
 import { viewerSettings } from '#mcp-viewer-chrome.js';
 import { createLocalMcpViewer } from '#mcp-viewer.js';
 import type { LocalMcpViewer, LocalMcpViewerOptions } from '#mcp-viewer.js';
+import { viewerModelIdSchema } from '@taucad/mcp';
 
 const page = { html: '<!doctype html><title>Tau viewer</title>', sha256: 'c'.repeat(64) };
 const glb = Buffer.from('glTF-binary-bytes');
@@ -212,7 +213,7 @@ describe('createLocalMcpViewer', () => {
       root,
       entryPath: 'src/bracket.ts',
       defaultRenderTimeout: 600_000,
-      request: { modelId: 'any', renderTimeout: 20 },
+      request: { modelId: viewerModelIdSchema.parse('any'), renderTimeout: 20 },
     });
     /* A runtime whose evaluation never settles until the call gives up on it. */
     const stalled: EntrySessionRuntime = {
@@ -375,7 +376,9 @@ describe('createLocalMcpViewer', () => {
     expect(
       await viewer.previewParameters?.({ modelId: part.model.id, parameters: { width: 30 } }, inline),
     ).toMatchObject({ errorCode: 'NOT_LIVE' });
-    expect(await viewer.previewParameters?.({ modelId: 'unknown', parameters: {} }, inline)).toMatchObject({
+    expect(
+      await viewer.previewParameters?.({ modelId: viewerModelIdSchema.parse('unknown'), parameters: {} }, inline),
+    ).toMatchObject({
       errorCode: 'UNKNOWN_MODEL',
     });
     expect(await readdir(root)).not.toContain('.tau');
@@ -670,7 +673,9 @@ describe('createLocalMcpViewer', () => {
       totalBytes: glb.length,
       data: glb.subarray(5, 11).toString('base64'),
     });
-    expect(await viewer.read({ modelId: 'unknown', offset: 0, length: 1 }, inline)).toMatchObject({
+    expect(
+      await viewer.read({ modelId: viewerModelIdSchema.parse('unknown'), offset: 0, length: 1 }, inline),
+    ).toMatchObject({
       errorCode: 'UNKNOWN_MODEL',
     });
     await writeFile(join(root, 'models', 'part.glb'), 'changed');

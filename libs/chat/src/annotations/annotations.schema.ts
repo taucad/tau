@@ -1,5 +1,6 @@
 // oxlint-disable-next-line eslint-plugin-import/no-named-as-default -- standard zod default import
 import z from 'zod';
+import { annotationImageIdSchema } from '#annotations/annotation-image-id.js';
 
 /**
  * Limits of one message's annotations (comment pins and image mark up). Each is enforced where the draft gains the
@@ -82,7 +83,7 @@ export const annotationCommentSchema = z.object({
   /** The person's words; never empty in a sent message. */
   text: z.string().max(annotationLimits.commentCharacters),
   /** The {@link annotatedImageSchema} id of its picture; absent only in a draft while the picture is pending. */
-  image: z.string().min(1).max(64).optional(),
+  image: annotationImageIdSchema.optional(),
   model: anchorSchema
     .extend({
       part: partSchema.optional(),
@@ -156,7 +157,7 @@ const attachmentSourceSchema = z.object({
 /** One image that carries a view, marks or pins. @public */
 export const annotatedImageSchema = z.object({
   /** Draft-local identity; it exists before the attachment is stored. */
-  id: z.string().min(1).max(64),
+  id: annotationImageIdSchema,
   /** The image part's URL once stored: the flattened image after send, the original while drafting. */
   attachment: z.string().max(2048).optional(),
   /** The untouched original, when `attachment` is a flattened copy. */

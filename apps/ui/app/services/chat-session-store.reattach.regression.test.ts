@@ -31,6 +31,7 @@ import {
 import { selectCaughtUp } from '#machines/chat-projection.logic.js';
 import type { SourceLiveEvent } from '@taucad/agent-host';
 import { chatReadReporter } from '#lib/chat-read-reporting.js';
+import { storedProjectIdSchema } from '@taucad/project-core/stored-project-id';
 
 const { selectVisibleChatError } = await import('#routes/w.$workspace.$project/chat-error.js');
 
@@ -101,7 +102,7 @@ const createDisk = (files: Readonly<Record<string, string>>, failing: ReadonlySe
 
 const chatRecord: ChatEntity = {
   id: chatId,
-  resourceId: projectId,
+  resourceId: storedProjectIdSchema.parse(projectId),
   name: '',
   messages: [],
   createdAt: 0,

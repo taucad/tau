@@ -689,6 +689,7 @@
     "@taucad/geometry-core": "workspace:*",
     "@taucad/kinematics": "workspace:*",
     "@taucad/parameters": "workspace:*",
+    "@taucad/project-core": "workspace:*",
     "@taucad/spatial": "workspace:*",
     "@taucad/three": "workspace:*",
     "@taucad/units": "workspace:*",

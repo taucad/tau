@@ -53,6 +53,7 @@ import {
 } from '#runtime/working-copies-migration.fixture.js';
 import type { DiagnosticPair, ProfileRoots } from '#runtime/working-copies-migration.fixture.js';
 import { editorPaneIdSchema } from '@taucad/ui-core/types/editor-pane-id';
+import { chatNameSchema } from '@taucad/project-core/stored-chat-id';
 
 vi.mock('@taucad/ui-core/lib/build-target', () => ({ isDesktopTarget: false }));
 
@@ -508,7 +509,7 @@ describe('W11: two working copies of one project are live at once (I7)', () => {
     /* A chat written through each key lands in that copy's directory only. */
     const now = profileEpoch + 86_400_000;
     await profile.chats.putChatRecord(migrated.workingCopyId, {
-      id: 'chat_writtenhome',
+      id: chatNameSchema.parse('chat_writtenhome'),
       resourceId: pair.projectId,
       name: 'Home write',
       messages: [],
@@ -516,7 +517,7 @@ describe('W11: two working copies of one project are live at once (I7)', () => {
       updatedAt: now,
     });
     await profile.chats.putChatRecord(minted.workingCopyId, {
-      id: 'chat_writtentwin',
+      id: chatNameSchema.parse('chat_writtentwin'),
       resourceId: pair.projectId,
       name: 'Twin write',
       messages: [],

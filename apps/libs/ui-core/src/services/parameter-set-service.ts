@@ -1,3 +1,4 @@
+import { generateParameterRequestId } from '@taucad/project-core/parameter-request-id';
 import { Topic } from '@taucad/events';
 import type { RootedContentClient } from '@taucad/fs-client/rooted-content-client';
 import type { FileOperation, PreparedFileOperation } from '@taucad/fs-client/file-content-service';
@@ -194,7 +195,6 @@ export const createParameterSetService = (
     onError?(error: unknown): void;
   }>,
 ): ParameterSetService => {
-  let sequence = 0;
   /* This service is one editor: a field still holding its own last write is never a conflict for it. */
   const editor = `browser:${randomUuid()}`;
   const clients = new Map<string, TargetState>();
@@ -403,7 +403,7 @@ export const createParameterSetService = (
   ): Promise<void> => {
     const { filePath, manifest, operation, target } = input;
     const state = stateFor(filePath, manifest, target);
-    const requestId = `browser:${filePath}:${++sequence}`;
+    const requestId = generateParameterRequestId();
     return trackFinal(
       filePath,
       (async () => {
@@ -548,7 +548,7 @@ export const createParameterSetService = (
     if (!canRetainDraft(target.entry)) {
       throw new DOMException('The parameter service is closed.', 'AbortError');
     }
-    const requestId = `browser:${target.entry}:${++sequence}`;
+    const requestId = generateParameterRequestId();
     const key: ParameterDraftKey = { target, group: field.group, pointer: field.pointer };
     const mapKey = draftKey(key);
     const pendingDraft =

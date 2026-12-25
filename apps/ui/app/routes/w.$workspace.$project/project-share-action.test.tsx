@@ -11,6 +11,7 @@ import {
   ProjectShareRouteIntent,
   ProjectShareWorkbenchPanel,
 } from '#routes/w.$workspace.$project/project-share-action.js';
+import { routeIdOf } from '@taucad/project-library/types/project-library.types';
 
 const openPanel = vi.hoisted(() => vi.fn());
 const snapshotSource = vi.hoisted(() => vi.fn());
@@ -21,7 +22,7 @@ let capturedPanelProperties: ProjectSharePanelProps | undefined;
 let sourceContent = new TextEncoder().encode('initial source');
 
 const project = createProjectFixture({
-  id: 'proj_aaaaaaaaaaaaaaaaaaaaa',
+  id: routeIdOf('proj_aaaaaaaaaaaaaaaaaaaaa'),
   name: 'Share fixture',
   description: 'Current project',
   tags: [],

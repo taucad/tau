@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createMcpViewerPartThumbnails } from '#mcp-viewer-thumbnails.js';
 import type { ViewerThumbnailRuntime } from '#mcp-viewer-thumbnails.js';
+import { viewerModelIdSchema } from '@taucad/mcp';
 
 let root: string;
 const primitives = [{ nodeIndex: 1, meshIndex: 2, primitiveIndex: 0 }];
@@ -35,7 +36,7 @@ describe('createMcpViewerPartThumbnails', () => {
       root,
       source: { absolutePath: join(root, 'gear.glb') },
       request: {
-        modelId: 'm1',
+        modelId: viewerModelIdSchema.parse('m1'),
         parts: [
           { id: 'gear', primitives },
           { id: 'axle', primitives },
@@ -79,7 +80,7 @@ describe('createMcpViewerPartThumbnails', () => {
     await render({
       root,
       source: { absolutePath: join(root, 'gear.glb') },
-      request: { modelId: 'm1', parts: [{ id: 'gear', primitives }], size: 64 },
+      request: { modelId: viewerModelIdSchema.parse('m1'), parts: [{ id: 'gear', primitives }], size: 64 },
     });
 
     expect(transcode.mock.calls[0]![0]).toMatchObject({ options: { width: 64, lineWidth: 1 } });
@@ -94,7 +95,7 @@ describe('createMcpViewerPartThumbnails', () => {
         }) as unknown as Awaited<ReturnType<ViewerThumbnailRuntime['transcode']>>,
     );
     const render = createMcpViewerPartThumbnails(async () => ({ transcode }));
-    const request = { modelId: 'm1', parts: [{ id: 'gear', primitives }] };
+    const request = { modelId: viewerModelIdSchema.parse('m1'), parts: [{ id: 'gear', primitives }] };
 
     await expect(render({ root, source: { absolutePath: join(root, 'drawing.svg') }, request })).resolves.toMatchObject(
       {
@@ -117,7 +118,7 @@ describe('createMcpViewerPartThumbnails', () => {
         }) as unknown as Awaited<ReturnType<ViewerThumbnailRuntime['transcode']>>,
     );
     const render = createMcpViewerPartThumbnails(async () => ({ transcode }));
-    const request = { modelId: 'm1', parts: [{ id: 'gear', primitives }] };
+    const request = { modelId: viewerModelIdSchema.parse('m1'), parts: [{ id: 'gear', primitives }] };
     const bytes = new Uint8Array([0x67, 0x6c, 0x54, 0x46]);
 
     await expect(render({ root, source: { bytes, mimeType: 'image/svg+xml' }, request })).resolves.toMatchObject({

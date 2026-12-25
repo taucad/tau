@@ -1,7 +1,13 @@
 import { createZodDto } from 'nestjs-zod';
 import { z } from 'zod';
 import { projectIdSchema } from '@taucad/project-core/project-id';
-import { jobArtifactIdSchema, jobAttemptIdSchema, jobIdSchema, jobRunnerIdSchema } from '@taucad/jobs';
+import {
+  jobArtifactIdSchema,
+  jobAttemptIdSchema,
+  jobIdSchema,
+  jobProviderIdSchema,
+  jobRunnerIdSchema,
+} from '@taucad/jobs';
 
 const sha256Schema = z.templateLiteral(['sha256:', z.string().regex(/^[\da-f]{64}$/u)]);
 const safeLogicalPathSchema = z
@@ -127,7 +133,7 @@ export const jobArtifactManifestSchema = z.object({
     attemptId: jobAttemptIdSchema,
     attempt: z.number().int().positive(),
     runnerId: jobRunnerIdSchema,
-    providerId: z.string().min(1),
+    providerId: jobProviderIdSchema,
     providerVersion: z.string().min(1),
     inputDigest: sha256Schema,
   }),

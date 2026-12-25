@@ -35,6 +35,7 @@ const baseConfig: UserConfig = {
     'src/config/node.ts',
     'src/jobs/index.ts',
     'src/machines/index.ts',
+    'src/machines/machine-ids.ts',
     'src/machines/settings.ts',
     'src/host/index.ts',
     'src/host/node.ts',

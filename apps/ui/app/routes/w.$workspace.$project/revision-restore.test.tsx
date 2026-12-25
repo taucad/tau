@@ -46,7 +46,6 @@ vi.mock('#routes/w.$workspace.$project/held-save-toast.js', () => ({ useHeldSave
 
 const revisionRow = (over: Partial<RevisionRow> & Pick<RevisionRow, 'revisionId'>): RevisionRow => ({
   revisionNumber: undefined,
-  changeId: `change-${over.revisionId}`,
   who: { kind: 'recorded', identity: { kind: 'user', id: 'user-1' } },
   source: 'user',
   createdAt: 1_788_220_800_000,

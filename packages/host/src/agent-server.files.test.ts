@@ -36,9 +36,11 @@ import {
 } from '#agent-server.js';
 import type { AgentServerFiles, AgentServerHandle } from '#agent-server.js';
 import { nodeFsPortOfSocket } from '#files-socket.js';
+import { exampleId } from '@taucad/ids/testing';
+import { projectIdSchema } from '@taucad/project-core/project-id';
 
 const token = 'agent-server-token-with-at-least-32-characters';
-const projectId = 'proj_ccccccccccccccccccccc';
+const projectId = exampleId(projectIdSchema, 'proj_ccccccccccccccccccccc');
 const listedOrigin = 'https://listed.example';
 
 const stubLauncher = (): AgentLauncher =>

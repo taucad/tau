@@ -6,7 +6,7 @@ import { logFlushDebounce } from '#framework/runtime-framework.constants.js';
 import { createErrorTrap } from '#framework/worker-error-trap.js';
 import { createTelemetryOrigin, telemetryEpoch } from '#framework/worker-telemetry.js';
 import { packageVersion } from '#utils/package-info.js';
-import { generateLogId } from '#types/runtime-wire-common.schemas.js';
+import { evaluateOperationId, generateLogId, renderOperationId } from '#types/runtime-ids.js';
 import { protocolVersion } from '#types/protocol-header.types.js';
 import type {
   RuntimeDocumentProtocol,
@@ -20,6 +20,7 @@ import { RuntimeAlreadyInitializedError } from '#transport/runtime-transport.typ
 import { createComputeStoreChannelClient } from '#transport/_internal/compute-store-channel.js';
 import { runtimeChannelSessionKey } from '#transport/_internal/runtime-channel-bindings.js';
 import type { BinaryEncoder, DocumentWorkerDispatcherOptions } from '#transport/_internal/runtime-channel-bindings.js';
+import type { RuntimeOperationId, RuntimeSubscriptionId } from '#types/runtime-ids.js';
 
 /** Operation ids remembered while their terminal reply and their settlement meet; older ids are forgotten. */
 const pendingReplyLimit = 64;
@@ -88,14 +89,14 @@ export function createDocumentWorkerDispatcher(
   const repliedBeforeSettle = new Set<string>();
   const settledBeforeReply = new Set<string>();
   const afterCallReply = new WeakMap<WeakKey, () => void>();
-  const remember = (ids: Set<string>, operationId: string): void => {
+  const remember = (ids: Set<string>, operationId: RuntimeOperationId): void => {
     ids.add(operationId);
     if (ids.size > pendingReplyLimit) {
       ids.delete(ids.values().next().value!);
     }
   };
   /* The after-reply step: the operation's facts (only while a client observes), then its spans. */
-  const afterTerminalReply = (operationId: string | undefined): void => {
+  const afterTerminalReply = (operationId: RuntimeOperationId | undefined): void => {
     try {
       worker.afterTerminalReply(operationId);
     } catch {
@@ -111,7 +112,7 @@ export function createDocumentWorkerDispatcher(
   if (options?.realm !== undefined) {
     worker.setRealm(options.realm);
   }
-  const notifyReplied = (operationId: string): void => {
+  const notifyReplied = (operationId: RuntimeOperationId): void => {
     if (settledBeforeReply.delete(operationId)) {
       afterTerminalReply(operationId);
     } else {
@@ -139,7 +140,7 @@ export function createDocumentWorkerDispatcher(
    * @param operationId - The call's operation id, when the client sent one.
    * @returns The same value.
    */
-  const replyThen = <T extends WeakKey>(value: T, operationId: string | undefined): T => {
+  const replyThen = <T extends WeakKey>(value: T, operationId: RuntimeOperationId | undefined): T => {
     afterCallReply.set(value, () => {
       afterTerminalReply(operationId);
     });
@@ -155,7 +156,7 @@ export function createDocumentWorkerDispatcher(
     flushLogs();
     notify('evaluated', event);
     worker.permitComputePublication();
-    notifyReplied(`evaluate:${event.documentId}:${event.id}`);
+    notifyReplied(evaluateOperationId(event.documentId, event.id));
   };
   worker.onRendering = (event) => {
     notify('rendering', event);
@@ -174,7 +175,7 @@ export function createDocumentWorkerDispatcher(
   };
   worker.onRendered = (event) => {
     const transferables: Transferable[] = [];
-    const operationId = `render:${event.subscriptionId}:${event.evaluationId}:${event.requestId}`;
+    const operationId = renderOperationId(event);
     if (!event.success) {
       flushLogs();
       notify('rendered', event);
@@ -191,7 +192,7 @@ export function createDocumentWorkerDispatcher(
     } else {
       wireContent = content;
     }
-    const value: WireRendering & { readonly subscriptionId: string; readonly intent: number } = {
+    const value: WireRendering & { readonly subscriptionId: RuntimeSubscriptionId; readonly intent: number } = {
       ...event,
       artifact: { ...event.artifact, content: wireContent },
     };
@@ -284,7 +285,7 @@ export function createDocumentWorkerDispatcher(
    * @param operationId - The call's operation id, when the client sent one.
    * @returns The call's result.
    */
-  const afterThrow = async <T>(run: () => Promise<T>, operationId: string | undefined): Promise<T> => {
+  const afterThrow = async <T>(run: () => Promise<T>, operationId: RuntimeOperationId | undefined): Promise<T> => {
     try {
       return await run();
     } catch (error) {

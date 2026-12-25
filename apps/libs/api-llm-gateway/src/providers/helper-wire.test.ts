@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/naming-convention -- fixtures mirror provider wire keys. */
 import { describe, expect, it } from 'vitest';
+import { modelRouteIdSchema } from '@taucad/project-core/model-route-id';
 import type { Model } from '@taucad/chat/model-catalog';
 import { modelList } from '#models/model.constants.js';
 import { HelperStreamFailure, helperRequestBody, readHelperStream } from '#providers/helper-wire.js';
@@ -51,7 +52,7 @@ const bodyFor = (model: Model, prompt: HelperPrompt = textPrompt): Record<string
 
 const ollamaModel: Model = {
   ...catalogRow('openai', 'gpt-6-luna'),
-  id: 'llama3.2:latest',
+  id: modelRouteIdSchema.parse('llama3.2:latest'),
   model: 'llama3.2:latest',
   provider: { id: 'ollama', name: 'Ollama' },
   configuration: { streaming: true, temperature: 0 },

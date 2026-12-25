@@ -10,7 +10,7 @@ import { createRevisionActors } from '#revision-effects.js';
 import type { RevisionFileSystem } from '#revision-effects.js';
 import type { RevisionPort } from '#revision-port.js';
 import { revisionBranchNameSchema } from '#revision-authority.js';
-import { exampleProjectId } from '#test/example-ids.js';
+import { exampleProjectId, examplePublicationId } from '#test/example-ids.js';
 import { testIdentity } from '#test/identity.js';
 
 const picture = new Uint8Array([0x52, 0x49, 0x46, 0x46, 1, 2, 3]);
@@ -31,7 +31,11 @@ const publishFrom = async (
     await filesystem.writeFile('thumbnail.webp', live.thumbnail);
   }
   const publishPublication = vi.fn<(input: PublishPublicationActorInput) => Promise<PublishPublicationActorOutput>>(
-    async () => ({ publicationId: 'pub-1', url: 'https://tau.new/s/tau~shr_1', visibility: 'public' }),
+    async () => ({
+      publicationId: examplePublicationId('pub-1'),
+      url: 'https://tau.new/s/tau~shr_1',
+      visibility: 'public',
+    }),
   );
   const actors = createRevisionActors({
     identity: testIdentity,

@@ -155,7 +155,9 @@ describe('exemptionProblems', () => {
   });
 
   it('should find the table itself well formed, short of the project roots only the workspace knows', () => {
-    const own = [...new Set(idExemptions.flatMap(({ paths }) => paths.map((path) => path.split('/src/')[0] ?? path)))];
+    const own = [
+      ...new Set(idExemptions.flatMap(({ paths }) => paths.map((path) => path.split(/\/(?:src|app)\//u)[0] ?? path))),
+    ];
     expect(exemptionProblems(idExemptions, own)).toEqual([]);
   });
 });

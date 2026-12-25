@@ -28,19 +28,6 @@ export const billingSubjectIdSchema: IdSchema<BillingSubjectId> = idSchema(
 );
 
 /**
- * One credit operation: a model call's hold and its resolution (`billing.credit_operation.id`). A receipt, a usage
- * event and an operation lookup name it.
- *
- * @public
- */
-export type CreditOperationId = Id<'CreditOperationId'>;
-
-/** Validates and brands a credit operation id: 1 to 128 letters, digits and `. _ : -`. @public */
-export const creditOperationIdSchema: IdSchema<CreditOperationId> = idSchema(
-  opaqueIdFormat({ noun: 'credit operation id', maxLength: 128, alphabet: 'any' }).regex(financialIdPattern),
-);
-
-/**
  * One credit ledger transaction (`billing.credit_transaction.id`): a resolution, a grant, a reversal or a correction.
  * A receipt names its base transaction and each correction's.
  *

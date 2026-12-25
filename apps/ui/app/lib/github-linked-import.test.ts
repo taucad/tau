@@ -135,7 +135,6 @@ describe('prepareLinkedGithubImport', () => {
     const upstream: RevisionRow = {
       revisionNumber: 1,
       revisionId: revisionId('b'.repeat(40)),
-      changeId: '',
       who: { kind: 'unrecorded', authorName: 'Octo Dev' },
       source: 'import',
       createdAt: 0,

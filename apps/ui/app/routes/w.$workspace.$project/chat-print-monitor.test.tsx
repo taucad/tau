@@ -9,6 +9,7 @@ import type {
   MachineActivity,
   MachineClient,
   MachineDirectoryEntry,
+  MachineOperationId,
 } from '@taucad/runtime/machine';
 import { useMachineControl, usePresence, presenceLease } from '#hooks/use-machine-control.js';
 import type { MachineControl } from '#hooks/use-machine-control.js';
@@ -34,6 +35,10 @@ import {
   machineActionDescriptorOf,
   machineJogHold,
   standardMachineAction,
+  machineRunIdSchema,
+  machineActivityIdSchema,
+  machineIdSchema,
+  machineOperationIdSchema,
 } from '@taucad/runtime/machine';
 import {
   carveraManifest,
@@ -242,8 +247,8 @@ describe('Control on a milling machine', () => {
     const user = userEvent.setup();
     const fixture = createFixture({ entries: [router()] });
     fixture.applyAction.mockResolvedValueOnce({
-      operationId: 'op-1',
-      machineId: 'machine-1',
+      operationId: machineOperationIdSchema.parse('op-1'),
+      machineId: machineIdSchema.parse('machine-1'),
       kind: 'action',
       status: 'rejected',
       code: 'MACHINE_ACTION_PROVIDER_REJECTED',
@@ -700,14 +705,14 @@ describe('press and hold', () => {
 
   it('ends a hold released before the machine granted it, and never renews it', async () => {
     const fixture = createFixture({ entries: [router()] });
-    const granted = Promise.withResolvers<{ status: 'held'; holdId: string; lease: number }>();
+    const granted = Promise.withResolvers<{ status: 'held'; holdId: MachineOperationId; lease: number }>();
     fixture.beginHold.mockReturnValueOnce(granted.promise);
     const { jog } = holdJog(fixture);
 
     fireEvent.pointerDown(jog);
     fireEvent.pointerUp(jog);
     await act(async () => {
-      granted.resolve({ status: 'held', holdId: 'hold-late', lease: 100 });
+      granted.resolve({ status: 'held', holdId: machineOperationIdSchema.parse('hold-late'), lease: 100 });
     });
     await waitFor(() => {
       expect(fixture.endHold).toHaveBeenCalledExactlyOnceWith({ holdId: 'hold-late' });
@@ -885,7 +890,7 @@ describe('Activities', () => {
         ...machine.snapshot,
         activities: [
           {
-            activityId: 'activity-1',
+            activityId: machineActivityIdSchema.parse('activity-1'),
             componentId: 'filament',
             kind: 'material.load',
             label: 'Loading A2',
@@ -1035,7 +1040,7 @@ describe('describeRun', () => {
       snapshot: {
         ...base.snapshot,
         run: {
-          runId: 'run-1',
+          runId: machineRunIdSchema.parse('run-1'),
           origin: 'tau',
           delivery: 'streamed',
           state,
@@ -1276,7 +1281,7 @@ describe("the machine's own actions", () => {
         ...machine.snapshot,
         activities: [
           {
-            activityId: 'change-1',
+            activityId: machineActivityIdSchema.parse('change-1'),
             componentId: 'filament',
             kind: 'material.load',
             label: 'Loading A2',
@@ -1338,7 +1343,7 @@ describe("the machine's own actions", () => {
           ...base.snapshot,
           state: { status: 'held', reason: 'Waiting for Play' },
           run: {
-            runId: 'run-1',
+            runId: machineRunIdSchema.parse('run-1'),
             origin: 'tau',
             delivery: 'streamed',
             state: 'starting',

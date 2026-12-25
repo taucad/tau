@@ -8,7 +8,7 @@
  * here enters the chat log, the wire protocol or any model.
  */
 import { z } from 'zod';
-import { chatIdSchema } from '@taucad/agent-host/wire';
+import { chatIdSchema, storedRunIdSchema } from '@taucad/agent-host/wire';
 import { KeyedMutex } from '@taucad/utils/keyed-mutex';
 import { isNotFound } from '#db/attachment-store.js';
 import type { RunRating } from '@taucad/agent-observability/host-evidence';
@@ -135,7 +135,10 @@ export const undeliveredRatings = (
     .flatMap(([stored, runs]) => {
       const chat = chatIdSchema.safeParse(stored);
       return chat.success
-        ? Object.entries(runs).map(([runId, entry]) => ({ run: { chatId: chat.data, runId }, entry }))
+        ? Object.entries(runs).map(([runId, entry]) => ({
+            run: { chatId: chat.data, runId: storedRunIdSchema.parse(runId) },
+            entry,
+          }))
         : [];
     })
     .filter(({ entry }) => entry.delivered !== true)

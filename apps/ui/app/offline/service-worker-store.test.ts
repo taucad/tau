@@ -755,7 +755,12 @@ describe('failure classes: the witness and strikes (OW7, FL4)', () => {
   it(`should count a witness with no answer in ${String(witnessTimeout / 1000)} s as none, and retry nothing`, async () => {
     const clock = createClock();
     const fetchEntry = vi.fn(refuse);
-    const report = runBatch({ entries: [blocked], clock, fetchEntry, write, witness: hang.bind(undefined, blocked) });
+    // A witness that never answers: only the 5 s bound ends it.
+    const silent = async (signal: AbortSignal): Promise<boolean> => {
+      await hang(blocked, signal);
+      return true;
+    };
+    const report = runBatch({ entries: [blocked], clock, fetchEntry, write, witness: silent });
     await settle();
     await clock.advance(witnessTimeout - 1);
     expect(fetchEntry).toHaveBeenCalledOnce();

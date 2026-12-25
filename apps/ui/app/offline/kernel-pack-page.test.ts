@@ -472,4 +472,36 @@ describe('the page’s update trigger (KA5)', () => {
     });
     same.stop();
   });
+
+  it('should run no update when the page stops while it asks whether its build’s worker is active', async () => {
+    const updated: string[] = [];
+    const open = vi.fn((): KernelPackStore => {
+      const store = mock<KernelPackStore>();
+      store.pinnedKernels.mockResolvedValue(['replicad']);
+      store.update.mockImplementation(async (kernel) => {
+        updated.push(kernel);
+        return { status: 'ready', kernel };
+      });
+      return store;
+    });
+    const active = Promise.withResolvers<boolean>();
+    const asked = vi.fn(async () => active.promise);
+    const packs = startPageKernelPacks({
+      onLine: () => true,
+      saveData: () => false,
+      hasPins: async () => true,
+      open,
+      workerActive: asked,
+    });
+    await vi.waitFor(() => {
+      expect(asked).toHaveBeenCalledOnce();
+    });
+
+    packs.stop();
+    active.resolve(true);
+    await new Promise((resolve) => {
+      setTimeout(resolve, 50);
+    });
+    expect(updated).toEqual([]);
+  });
 });

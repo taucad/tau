@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { PushRecord } from '@taucad/api-git-core/store/manifest';
+import { userIdSchema } from '@taucad/types/user-id';
+import { exampleId } from '@taucad/ids/testing';
 import { buildPushPage, parsePushAfter, pushersOf, visiblePushes } from '#api/git/pushes.js';
 
 /**
@@ -81,8 +83,8 @@ describe('push page (A3)', () => {
     const page = buildPushPage({
       entries: visiblePushes(records, { owner: true }),
       members: [
-        { accountId: 'user_owner', name: 'Olive', role: 'owner' },
-        { accountId: 'user_writer', role: 'write' },
+        { accountId: exampleId(userIdSchema, 'user_owner'), name: 'Olive', role: 'owner' },
+        { accountId: exampleId(userIdSchema, 'user_writer'), role: 'write' },
       ],
       next: 4,
     });

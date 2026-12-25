@@ -51,6 +51,14 @@
  * its partial precache is what the next install skips. The worker caches go only where a restart from zero is meant: a
  * kill switch build's page (`use-pwa.ts`), the fleet rule's retirement here, and safe mode.
  *
+ * **No post to the active worker while an update waits** (offline PWA blueprint revision 7, OW9; K1). Every message
+ * the page sends the active worker goes through `postToActiveWorker` (`code-load-tags.ts`), which sends nothing while
+ * the registration has a waiting worker: the build floor waits for the new worker, the open's hold and its release go to
+ * an installing worker only, and the fill driver does not ask.
+ *
+ * **Install outcomes** (OW9, telemetry). Each install the page watches ends in one outcome (`onInstallOutcome`):
+ * `installed`, `redundant-before-boot-tier`, `redundant-after-boot-tier` or `retired` (the fleet rule's retirement).
+ *
  * **Build floor (FP2).** Each `minBuildId` the page's own `/health/build` check (`build-skew.ts`, at the moments
  * `stale-build-navigation.ts` asks) finds is handed to the active worker (`buildFloorMessageType`), once per change: the
  * worker keeps the last one and serves the cached shells of a build below it only offline. The worker asks no server
@@ -79,6 +87,8 @@ import {
   versionStateCacheName,
 } from '#offline/pwa-messages.js';
 import { deleteOrphanWorkerCaches } from '#offline/pwa-caches.js';
+import { postToActiveWorker } from '#offline/code-load-tags.js';
+import { whenPageIdle } from '#offline/page-idle.js';
 import { pageOfflineRequestStore, saveDataBlocksFill, subscribeOfflineRequest } from '#offline/offline-request.js';
 import { readBootTierStored, readInstallStarted } from '#offline/version-records.js';
 import type { InstallStarted } from '#offline/version-records.js';
@@ -319,6 +329,8 @@ export type FillDriverDeps = Readonly<{
   isUpdateWaiting?: () => boolean;
   /** Sends one fill request to the controlling worker; `undefined` with no controller, `network` on no answer. */
   ask: () => Promise<FillAnswer | undefined>;
+  /** Told of each request and each answer (OW9's telemetry). */
+  onEvent?: (event: FillEvent) => void;
 }>;
 
 /** The page's fill trigger (Triggered). */
@@ -412,6 +424,7 @@ export const createFillDriver = (deps: FillDriverDeps): FillDriver => {
       return;
     }
     asking = true;
+    deps.onEvent?.({ kind: 'asked' });
     let answer: FillAnswer | undefined;
     try {
       answer = await deps.ask();
@@ -422,6 +435,7 @@ export const createFillDriver = (deps: FillDriverDeps): FillDriver => {
     }
     if (!isStopped()) {
       act(answer);
+      deps.onEvent?.({ kind: 'answered', answer, ends: endsFillRequests(answer) });
     }
   };
 
@@ -571,16 +585,22 @@ const watchPageUsefulMark = (callback: () => void): (() => void) => {
   };
 };
 
-/** Run the callback at the next idle period. */
-const whenPageIdle = (callback: () => void): (() => void) => {
-  if ('requestIdleCallback' in globalThis) {
-    const handle = requestIdleCallback(callback, { timeout: 10_000 });
-    return () => {
-      cancelIdleCallback(handle);
-    };
-  }
-  return pageClock.setTimer(callback, 0);
-};
+/** How an install the page watched ended (OW9, `offline_install`). */
+export type InstallOutcome = 'installed' | 'redundant-before-boot-tier' | 'redundant-after-boot-tier' | 'retired';
+
+/** What the page's fill did, for the offline telemetry (OW9): a request sent, or an answer and whether it ends them. */
+export type FillEvent =
+  | Readonly<{ kind: 'asked' }>
+  | Readonly<{ kind: 'answered'; answer: FillAnswer | undefined; ends: boolean }>;
+
+/**
+ * Whether an answer ends a page's fill requests until a new worker takes control (Triggered).
+ *
+ * @param answer - The worker's answer, or `undefined` with no controller.
+ * @returns `true` for every answer but `stored`, `held` and `network`.
+ */
+export const endsFillRequests = (answer: FillAnswer | undefined): boolean =>
+  answer === undefined || !['stored', 'held', 'network'].includes(answer.result);
 
 /** The fill's page side, as `use-pwa.ts` hands it in. */
 export type FillOptions = Readonly<{
@@ -634,6 +654,10 @@ export const startServiceWorker = (
     /** Where the page's build check reports the server's build floor; without it no floor is handed on (FP2). */
     buildFloor?: BuildFloorSource;
     onInstallStatus: (status: ServiceWorkerInstallStatus) => void;
+    /** Called once per install the page watched, when it ends, with how long it took since the page saw it start. */
+    onInstallOutcome?: (outcome: InstallOutcome, milliseconds: number) => void;
+    /** Told of each fill request and answer (OW9's telemetry). */
+    onFillEvent?: (event: FillEvent) => void;
     /** This page's build id (`readBuildId`), or `0` when unknown: a worker waiting on that build is activated at once. */
     buildId?: number;
     /**
@@ -682,8 +706,15 @@ export const startServiceWorker = (
     if (handedOn?.worker === active && handedOn.floor === floor) {
       return;
     }
-    handedOn = { worker: active, floor };
-    active.postMessage({ type: buildFloorMessageType, minBuildId: floor === 'none' ? undefined : floor });
+    // While an update waits nothing is posted, and the floor goes to the worker that activates next (K1).
+    if (
+      postToActiveWorker(
+        { registration, worker: active },
+        { type: buildFloorMessageType, minBuildId: floor === 'none' ? undefined : floor },
+      )
+    ) {
+      handedOn = { worker: active, floor };
+    }
   };
 
   const applyRule = (): void => {
@@ -724,34 +755,46 @@ export const startServiceWorker = (
     handOnBuildFloor();
   };
 
-  /** The fleet rule's retirement: unregister, then delete every worker cache. */
-  const retire = async (current: ServiceWorkerRegistration): Promise<void> => {
+  /** The fleet rule's retirement: unregister, then delete every worker cache. Says whether it unregistered. */
+  const retire = async (current: ServiceWorkerRegistration): Promise<boolean> => {
     try {
       await current.unregister();
     } catch {
       // The next page load applies the rule again.
-      return;
+      return false;
     }
     await deleteWorkerCaches();
+    return true;
   };
 
   /** Workers that posted that they stored their boot tier (H3), by the message's `event.source`. */
   const storedBootTier = new WeakSet<MessageEventSource>();
 
-  /** The fleet rule for an install that ended `redundant` before `installed` (H3); retires on the limit. */
-  const judgeAndCount = async (current: ServiceWorkerRegistration, worker: ServiceWorker): Promise<void> => {
+  /**
+   * The fleet rule for an install that ended `redundant` before `installed` (H3); retires on the limit. Answers the
+   * install's outcome: `retired` on a retirement, otherwise whether it stored its boot tier.
+   */
+  const judgeAndCount = async (current: ServiceWorkerRegistration, worker: ServiceWorker): Promise<InstallOutcome> => {
     const others = [current.installing, current.waiting].find((other) => other !== null && other !== worker);
     const records = await readInstallRecords();
-    const judgement = judgeRedundantInstall({
-      replacedBy: others ?? null,
-      messagedBootTier: storedBootTier.has(worker),
-      ...records,
-    });
+    const messagedBootTier = storedBootTier.has(worker);
+    const judgement = judgeRedundantInstall({ replacedBy: others ?? null, messagedBootTier, ...records });
+    const storedItsBootTier =
+      messagedBootTier || (records.newest !== undefined && records.storedNonce === records.newest.nonce);
+    const redundant = storedItsBootTier ? 'redundant-after-boot-tier' : 'redundant-before-boot-tier';
     if (judgement !== 'count' || stopped) {
-      return;
+      return redundant;
     }
     if (await countFailedInstall(readStore(), records.newest?.nonce, options.fleetLock ?? pageLock)) {
-      await retire(current);
+      return (await retire(current)) ? 'retired' : redundant;
+    }
+    return redundant;
+  };
+
+  /** Hand an install's outcome on, unless the page stopped listening. */
+  const reportOutcome = (outcome: InstallOutcome, startedAt: number): void => {
+    if (!stopped) {
+      options.onInstallOutcome?.(outcome, Math.max(0, pageClock.now() - startedAt));
     }
   };
 
@@ -762,6 +805,8 @@ export const startServiceWorker = (
         return;
       }
       let installed = false;
+      let ended = false;
+      const startedAt = pageClock.now();
       // Read when the install starts: by `installed` a first install may already be the active worker.
       const hadActive = current.active !== null;
       worker.addEventListener('statechange', () => {
@@ -770,10 +815,14 @@ export const startServiceWorker = (
             installed = true;
             recordInstallOutcome(readStore(), 'installed');
             announceInstalled(worker, hadActive);
+            reportOutcome('installed', startedAt);
           }
-        } else if (worker.state === 'redundant' && !installed) {
+        } else if (worker.state === 'redundant' && !installed && !ended) {
+          ended = true;
           // async-iife: bootstrap -- a state listener cannot await; a retirement leaves the page worker-free.
-          void judgeAndCount(current, worker);
+          void (async () => {
+            reportOutcome(await judgeAndCount(current, worker), startedAt);
+          })();
         }
         applyRule();
       });
@@ -802,9 +851,11 @@ export const startServiceWorker = (
       : createOpenHold({
           clock: pageClock,
           post: (message) => {
-            const targets = new Set([container.controller, registration?.installing ?? null]);
-            for (const target of targets) {
-              target?.postMessage(message);
+            // The controller only while no update waits (K1); an installing worker's diff batch reads the hold too.
+            postToActiveWorker({ registration, worker: container.controller }, message);
+            const installing = registration?.installing ?? null;
+            if (installing !== null && installing !== container.controller) {
+              installing.postMessage(message);
             }
           },
           watchUsefulMark: watchPageUsefulMark,
@@ -830,6 +881,7 @@ export const startServiceWorker = (
           isHolding: hold.isHolding,
           isUpdateWaiting: () => isUpdateWaiting(registration),
           ask: async () => askWorkerForFill(container.controller),
+          ...(options.onFillEvent === undefined ? {} : { onEvent: options.onFillEvent }),
         });
   const onControllerChange = (): void => {
     driver?.onControllerChange();

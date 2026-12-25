@@ -2,6 +2,9 @@ import { ConflictException, ServiceUnavailableException } from '@nestjs/common';
 import { and, asc, eq, inArray, ne, sql } from 'drizzle-orm';
 import type { DatabaseService } from '@taucad/api-database';
 import { billingStripeSource, stripeEventInbox } from '@taucad/api-database/schema';
+import type { StripeAccountId } from '@taucad/billing/stripe-ids';
+import type { Recorded } from '@taucad/billing/recorded-billing-id';
+import type { StripeSourceClaimId } from '@taucad/billing/ledger-ids';
 import type { FinancialEnvironment } from '#billing-policy.js';
 
 /** The states a Stripe webhook source can hold. `attention` stopped without settling and waits for an operator. */
@@ -9,7 +12,7 @@ export const stripeSourceStates = ['pending', 'processing', 'done', 'attention']
 
 type StripeSourceScope = {
   readonly environment: FinancialEnvironment;
-  readonly stripeAccountId: string;
+  readonly stripeAccountId: Recorded<StripeAccountId>;
   readonly livemode: boolean;
 };
 
@@ -38,7 +41,7 @@ export type StripeSourceListing = Pick<
 type StripeSourceOperatorAction = {
   readonly environment: FinancialEnvironment;
   /** The source row's id, as `list-stripe-sources` prints it. */
-  readonly id: string;
+  readonly id: Recorded<StripeSourceClaimId>;
   readonly reviewActorId: string;
   readonly reason: string;
 };

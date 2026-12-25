@@ -15,14 +15,14 @@
  * - `tau_brep_words`: the table's `surface` block, uploaded unchanged; word 0 is the directory's `TWD1`.
  * - `tau_brep_host`: the host block the packer writes (`brep-table-pack.ts`): a 16-word header, then one 4-word draw a
  *   drawn face (instance, part, face, global face; analytic faces first, then Bézier sets), then 24 floats an instance
- *   (the transform and its inverse), then the trim directory (a word a global face) and the trim indices it points to
- *   (`brep-table-trims.ts`), then one 4-word grid a drawn sub-patch of a Bézier set (draw, patch, cell, split).
+ *   (the transform and its inverse), then the transparency the host gives each instance (`f32`, 0 for its materials' own),
+ *   then the trim directory (a word a global face) and the trim indices it points to (`brep-table-trims.ts`), then one 4-word grid a drawn sub-patch of a Bézier set (draw, patch, cell, split).
  */
 
 /**
  * Words of the host block's header. Word 0 the draw count (analytic and Bézier-set faces), 1 the instance count, 2 the
  * draws' offset, 3 the transforms', 4 the analytic draws (the first draws), 5 the grid count, 6 the grids' offset, 7 the
- * trim directory's offset (W45a), 0 for a block without trim indices.
+ * trim directory's offset (W45a), 0 for a block without trim indices, 8 the instances' transparencies' offset.
  * The grids are stored level by level, in the order of `brepGridLevels`.
  */
 export const brepHostHeaderWords = 16;
@@ -80,6 +80,12 @@ export const brepTrimBezierSegments = 32;
 export const brepTorusSteps = 160;
 
 /**
+ * Steps out of the shell a torus hit is found in, before the search for the next one. The longest way through the shell,
+ * along the ray that touches the tube, is about 40.
+ */
+const brepTorusShellSteps = 64;
+
+/**
  * How far apart `f32` rounding can put a face's parameter box, a trim along its edge and the parameter of a point drawn
  * on that edge, as a share of the box's largest coordinate: 8 to 16 units in the last place. On the bench tables a box
  * and the trim along its edge are a unit apart, and SwiftShader interpolates a grid's parameter up to 6 past the edge.
@@ -106,6 +112,7 @@ const TB_MAX_LOOPS: u32 = 4096u;
 const TB_MAX_CURVES: u32 = 65536u;
 const TB_BEZIER_SEGMENTS: u32 = ${brepTrimBezierSegments}u;
 const TB_TORUS_STEPS: u32 = ${brepTorusSteps}u;
+const TB_SHELL_STEPS: u32 = ${brepTorusShellSteps}u;
 const TB_EDGE_ROUNDING: f32 = ${brepTrimEdgeRounding};
 const TB_TRIM_REACH: f32 = ${brepTrimReach};
 const TB_MAX_DEGREE: u32 = ${brepBezierMaxDegree}u;
@@ -653,6 +660,16 @@ fn tau_brep_corner(draw: u32, fraction: vec3f) -> vec3f {
   return tb_xf_point(tb_transform(f.instance), p);
 }
 
+// A hit as the presenter reads it: (t, normal in table space, oriented toward the eye), from the point in the face's frame.
+fn tb_shaded_hit(f: TbFace, xf: u32, fr: TbFrame, l: vec3f, rd: vec3f, t: f32) -> vec4f {
+  let nl = tb_normal(f, l);
+  var n = normalize(tb_xf_vector(xf, fr.x * nl.x + fr.y * nl.y + fr.z * nl.z));
+  if ((f.flags & 1u) != 0u) { n = -n; }
+  // A visible face of a closed part faces the eye; an open part's back is shaded as its front.
+  if (dot(n, rd) > 0.0) { n = select(-1.0, -2.0, f.closed) * n; }
+  return vec4f(t, n);
+}
+
 // The nearest trimmed hit of a draw's face for a table-space ray o + t·d (any length) with t beyond 'near' (the near
 // plane, so nothing in front of it is drawn): (t, normal in table space, oriented toward the eye). t is -1 for a miss. The
 // normal's length is 2 where the ray leaves a closed part, and 1 elsewhere.
@@ -670,12 +687,54 @@ fn tau_brep_hit(draw: u32, ro: vec3f, rd: vec3f, near: f32) -> vec4f {
   let d = dl / scale;
   let t = tb_hit_local(f, o, d, near * scale);
   if (t >= TB_INF) { return vec4f(-1.0, 0.0, 0.0, 0.0); }
-  let nl = tb_normal(f, o + d * t);
-  var n = normalize(tb_xf_vector(xf, fr.x * nl.x + fr.y * nl.y + fr.z * nl.z));
-  if ((f.flags & 1u) != 0u) { n = -n; }
-  // A visible face of a closed part faces the eye; an open part's back is shaded as its front.
-  if (dot(n, rd) > 0.0) { n = select(-1.0, -2.0, f.closed) * n; }
-  return vec4f(t / scale, n);
+  return tb_shaded_hit(f, xf, fr, o + d * t, rd, t / scale);
+}
+
+// Past a torus hit at t: the hit is taken a little before the surface, and the next search must start behind it.
+fn tb_past_torus(f: TbFace, o: vec3f, d: vec3f, t: f32) -> f32 {
+  let major = tb_f(f.surface + 12u);
+  let minor = tb_f(f.surface + 13u);
+  let eps = 2.0e-5 * (major + minor);
+  // From near the torus, where f32 tells points of the shell apart.
+  let shift = -dot(o, d);
+  let near = o + d * shift;
+  var past = t - shift;
+  for (var i = 0u; i < TB_SHELL_STEPS; i++) {
+    past += 16.0 * eps;
+    let l = near + d * past;
+    if (abs(length(vec2f(length(l.xy) - major, l.z)) - minor) >= eps) { break; }
+  }
+  return past + shift;
+}
+
+// tau_brep_hit for a face light passes through: the hit number 'layer' (0 the nearest) of those that show one side of the
+// face, its front (side 0) or its back (side 1). A plane has one hit, the quadrics two, a torus four.
+fn tau_brep_layer_hit(draw: u32, ro: vec3f, rd: vec3f, near: f32, side: u32, layer: u32) -> vec4f {
+  let f = tb_face(draw);
+  let xf = tb_transform(f.instance);
+  let op = tb_xf_point(xf + 12u, ro);
+  let dp = tb_xf_vector(xf + 12u, rd);
+  let fr = tb_frame(f);
+  let o = tb_local(fr, op);
+  let dl = tb_local_vector(fr, dp);
+  let scale = length(dl);
+  if (scale == 0.0) { return vec4f(-1.0, 0.0, 0.0, 0.0); }
+  let d = dl / scale;
+  var beyond = near * scale;
+  var before = layer;
+  for (var i = 0u; i < 4u; i++) {
+    let t = tb_hit_local(f, o, d, beyond);
+    if (t >= TB_INF) { break; }
+    let l = o + d * t;
+    let leaves = (dot(tb_normal(f, l), d) > 0.0) != ((f.flags & 1u) != 0u);
+    if (leaves == (side == 1u)) {
+      if (before == 0u) { return tb_shaded_hit(f, xf, fr, l, rd, t / scale); }
+      before -= 1u;
+    }
+    beyond = t;
+    if (f.kind == 4u) { beyond = tb_past_torus(f, o, d, t); }
+  }
+  return vec4f(-1.0, 0.0, 0.0, 0.0);
 }
 
 // The global face index of a draw (the pick and id targets' face).
@@ -704,6 +763,20 @@ fn tau_brep_surface(draw: u32) -> vec2f {
   if ((tb_w(m + 6u) & 1u) == 0u) { return vec2f(0.5, 0.0); }
   return vec2f(tb_f(m + 4u), tb_f(m + 5u));
 }
+
+// The draw's opacity: what the host gives its instance in place of the material's own, or that.
+fn tau_brep_opacity(draw: u32) -> f32 {
+  let given = tb_hf(tb_h(8u) + tb_h(tb_h(2u) + draw * ${brepHostDrawWords}u));
+  if (given > 0.0) { return 1.0 - given; }
+  return tau_brep_color(draw).w;
+}
+
+// 1 where a pass of the scene draws the face, else 0: pass 0 is the opaque faces, pass 1 those light passes through, and
+// pass 2 the farther layer of those that can have one, the tori.
+fn tau_brep_shown(draw: u32, stage: u32) -> f32 {
+  if ((tau_brep_opacity(draw) < 1.0) != (stage > 0u)) { return 0.0; }
+  return select(1.0, 0.0, stage == 2u && tb_face(draw).kind != 4u);
+}
 `;
 
 /** The vertex entry: `tau_brep_corner(draw, fraction)`. */
@@ -713,6 +786,22 @@ export const brepTableCornerEntry =
 /** The fragment entry: `tau_brep_hit(draw, ro, rd, near)`. */
 export const brepTableHitEntry =
   'fn tau_brep_hit_entry(draw: u32, ro: vec3f, rd: vec3f, near: f32) -> vec4f { return tau_brep_hit(draw, ro, rd, near); }';
+
+/** The entry of a face light passes through: `tau_brep_layer_hit(draw, ro, rd, near, side, layer)`. */
+export const brepTableLayerHitEntry =
+  'fn tau_brep_layer_hit_entry(draw: u32, ro: vec3f, rd: vec3f, near: f32, side: u32, layer: u32) -> vec4f ' +
+  '{ return tau_brep_layer_hit(draw, ro, rd, near, side, layer); }';
+
+/** The opacity entry. */
+export const brepTableOpacityEntry = 'fn tau_brep_opacity_entry(draw: u32) -> f32 { return tau_brep_opacity(draw); }';
+
+/** The entry that leaves a face out of a scene pass: `tau_brep_shown(draw, stage)`. */
+export const brepTableShownEntry =
+  'fn tau_brep_shown_entry(draw: u32, stage: u32) -> f32 { return tau_brep_shown(draw, stage); }';
+
+/** The entry of a face's orientation: 1 where its outside is the back of its surface, else 0. */
+export const brepTableReversedEntry =
+  'fn tau_brep_reversed_entry(draw: u32) -> f32 { return f32(tb_face(draw).flags & 1u); }';
 
 /** The face entry: the global face index of a draw, as a float the id targets hold exactly below 2²⁴. */
 export const brepTableFaceEntry = 'fn tau_brep_face_entry(draw: u32) -> f32 { return f32(tau_brep_face(draw)); }';

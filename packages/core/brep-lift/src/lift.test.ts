@@ -78,10 +78,11 @@ describe('lift on stored traces and native tables', () => {
     expect(get('drinking-glass').result.statistics).toMatchObject({
       vertices: 8,
       linear: 0,
-      newton: 8,
+      // Where a blend meets the wall, a cone.
+      newton: 4,
     });
     expect(get('drinking-glass').result.artifact.solves).toEqual([
-      { kind: 'gauss-newton', iterations: 8, vertices: 8, seed: 'base-vertex' },
+      { kind: 'gauss-newton', iterations: 8, vertices: 4, seed: 'base-vertex' },
     ]);
   });
 

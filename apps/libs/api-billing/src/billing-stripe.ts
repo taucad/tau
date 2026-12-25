@@ -3,8 +3,35 @@ import StripeClient from 'stripe';
 import type { Stripe } from 'stripe';
 import { z } from 'zod';
 import { topupPrincipalBoundsMinor } from '@taucad/billing';
-import { stripeEventIdSchema } from '@taucad/billing/stripe-ids';
-import type { StripeEventId } from '@taucad/billing/stripe-ids';
+import {
+  stripeEventIdSchema,
+  stripeObjectIdSchema,
+  stripePriceIdSchema,
+  stripeProductIdSchema,
+} from '@taucad/billing/stripe-ids';
+import type {
+  StripeEventId,
+  StripeCheckoutSessionId,
+  StripeCustomerId,
+  StripeInvoiceId,
+  StripeObjectId,
+  StripePaymentIntentId,
+  StripePriceId,
+  StripeProductId,
+  StripeSubscriptionId,
+  StripeSubscriptionScheduleId,
+  StripeTaxCalculationId,
+  StripeTaxTransactionId,
+} from '@taucad/billing/stripe-ids';
+import type { Recorded } from '@taucad/billing/recorded-billing-id';
+import { recordedBillingIdOf, recordedBillingId } from '@taucad/billing/recorded-billing-id';
+import type {
+  BillingPurchaseId,
+  BillingSubscriptionId,
+  ProviderLegId,
+  SubscriptionOfferId,
+} from '@taucad/billing/ledger-ids';
+import type { ReloadConsentId } from '@taucad/billing/billing-ids';
 
 export const stripeApiVersion = '2026-07-29.dahlia';
 const maximumWebhookBytes = 1024 * 1024;
@@ -64,8 +91,8 @@ export type StripeCreateLeg =
       readonly idempotencyKey: string;
       readonly request: Stripe.Checkout.SessionCreateParams;
       readonly checkoutContract:
-        | { readonly kind: 'top_up'; readonly productId: string; readonly principalMinor: number }
-        | { readonly kind: 'subscription'; readonly priceId: string };
+        | { readonly kind: 'top_up'; readonly productId: Recorded<StripeProductId>; readonly principalMinor: number }
+        | { readonly kind: 'subscription'; readonly priceId: Recorded<StripePriceId> };
       readonly onSessionSaveConsent?: true;
     }
   | {
@@ -90,24 +117,24 @@ export type StripeCreateResult =
 export type StripeRecoveryQuery =
   | {
       readonly kind: 'customer';
-      readonly providerObjectId?: string;
+      readonly providerObjectId?: Recorded<StripeObjectId>;
       readonly metadataKey: string;
       readonly metadataValue: string;
     }
   | {
       readonly kind: 'checkout';
-      readonly providerObjectId?: string;
-      readonly clientReferenceId: string;
+      readonly providerObjectId?: Recorded<StripeObjectId>;
+      readonly clientReferenceId: Recorded<BillingPurchaseId | BillingSubscriptionId>;
       /** Scopes the listing to the owning Customer, so another account's sessions never crowd it out. */
-      readonly customerId?: string;
+      readonly customerId?: Recorded<StripeCustomerId>;
     }
   | {
       readonly kind: 'payment_intent';
-      readonly providerObjectId?: string;
+      readonly providerObjectId?: Recorded<StripeObjectId>;
       readonly metadataKey: string;
       readonly metadataValue: string;
     }
-  | { readonly kind: 'portal'; readonly providerObjectId?: string };
+  | { readonly kind: 'portal'; readonly providerObjectId?: Recorded<StripeObjectId> };
 
 export type StripeRecoveryResult =
   | { readonly status: 'known'; readonly object: StripeCreateResult }
@@ -158,7 +185,7 @@ export type CompactStripeEvent = {
   readonly livemode: boolean;
   readonly account?: undefined;
   readonly sourceType: string;
-  readonly sourceId: string;
+  readonly sourceId: Recorded<StripeObjectId>;
   readonly payloadDigest: string;
   readonly evidence: Readonly<Record<string, unknown>>;
 };
@@ -173,11 +200,16 @@ const checkoutContractSchema = z.discriminatedUnion('kind', [
   z
     .object({
       kind: z.literal('top_up'),
-      productId: z.string().min(1),
+      productId: recordedBillingIdOf(stripeProductIdSchema).refine((id) => id !== ''),
       principalMinor: z.number().int().min(topupPrincipalBoundsMinor.minimum).max(topupPrincipalBoundsMinor.maximum),
     })
     .strict(),
-  z.object({ kind: z.literal('subscription'), priceId: z.string().min(1) }).strict(),
+  z
+    .object({
+      kind: z.literal('subscription'),
+      priceId: recordedBillingIdOf(stripePriceIdSchema).refine((id) => id !== ''),
+    })
+    .strict(),
 ]);
 const checkoutRequestSchema = z
   .object({
@@ -531,7 +563,7 @@ export async function recoverStripeLegSource(
 /** Sends one persisted PaymentIntent cancellation request. Qualification follows retrieval. */
 export async function cancelStripePaymentIntent(
   stripe: Stripe,
-  input: { readonly paymentIntentId: string; readonly idempotencyKey: string },
+  input: { readonly paymentIntentId: Recorded<StripePaymentIntentId>; readonly idempotencyKey: string },
 ): Promise<Stripe.PaymentIntent> {
   assertIdempotencyKey(input.idempotencyKey);
   return stripe.paymentIntents.cancel(input.paymentIntentId, {}, { idempotencyKey: input.idempotencyKey });
@@ -540,7 +572,7 @@ export async function cancelStripePaymentIntent(
 /** Cancels one already-persisted owned subscription cancellation leg. */
 export async function cancelStripeSubscription(
   stripe: Stripe,
-  input: { readonly stripeSubscriptionId: string; readonly idempotencyKey: string },
+  input: { readonly stripeSubscriptionId: Recorded<StripeSubscriptionId>; readonly idempotencyKey: string },
 ): Promise<Stripe.Subscription> {
   assertIdempotencyKey(input.idempotencyKey);
   if (input.stripeSubscriptionId.length === 0) {
@@ -582,7 +614,7 @@ export function isStripeSubscriptionEnding(
 /** Creates one schedule wrapper for an existing owned subscription. */
 export async function createStripeSubscriptionScheduleOnce(
   stripe: Stripe,
-  input: { readonly subscriptionId: string; readonly idempotencyKey: string },
+  input: { readonly subscriptionId: Recorded<StripeSubscriptionId>; readonly idempotencyKey: string },
 ): Promise<Stripe.SubscriptionSchedule> {
   assertIdempotencyKey(input.idempotencyKey);
   return stripe.subscriptionSchedules.create(
@@ -595,12 +627,12 @@ export async function createStripeSubscriptionScheduleOnce(
 export async function updateStripeSubscriptionScheduleOnce(
   stripe: Stripe,
   input: {
-    readonly scheduleId: string;
-    readonly subscriptionOfferId: string;
+    readonly scheduleId: Recorded<StripeSubscriptionScheduleId>;
+    readonly subscriptionOfferId: Recorded<SubscriptionOfferId>;
     readonly currentStart: number;
     readonly effectivePeriodStart: number;
-    readonly currentPriceId: string;
-    readonly futurePriceId: string;
+    readonly currentPriceId: Recorded<StripePriceId>;
+    readonly futurePriceId: Recorded<StripePriceId>;
     readonly sourceSchedule: Stripe.SubscriptionSchedule;
     readonly idempotencyKey: string;
   },
@@ -670,7 +702,7 @@ export async function updateStripeSubscriptionScheduleOnce(
 /** Retrieves the complete schedule object used to qualify future renewal terms. */
 export async function retrieveStripeSubscriptionSchedule(
   stripe: Stripe,
-  scheduleId: string,
+  scheduleId: Recorded<StripeSubscriptionScheduleId>,
 ): Promise<Stripe.SubscriptionSchedule> {
   return stripe.subscriptionSchedules.retrieve(scheduleId);
 }
@@ -682,10 +714,10 @@ export async function createStripeSetupCheckoutOnce(
   stripe: Stripe,
   input: {
     readonly idempotencyKey: string;
-    readonly customerId: string;
-    readonly consentId: string;
+    readonly customerId: Recorded<StripeCustomerId>;
+    readonly consentId: Recorded<ReloadConsentId>;
     readonly consentVersion: number;
-    readonly providerLegId: string;
+    readonly providerLegId: Recorded<ProviderLegId>;
     readonly successUrl: string;
     readonly cancelUrl: string;
   },
@@ -716,7 +748,10 @@ export async function createStripeSetupCheckoutOnce(
 }
 
 /** Retrieves the full Session→SetupIntent→PaymentMethod chain for consent qualification. */
-export async function retrieveStripeSetupEvidence(stripe: Stripe, sessionId: string): Promise<StripeSetupEvidence> {
+export async function retrieveStripeSetupEvidence(
+  stripe: Stripe,
+  sessionId: Recorded<StripeCheckoutSessionId>,
+): Promise<StripeSetupEvidence> {
   const session = await stripe.checkout.sessions.retrieve(sessionId);
   const setupIntentId = stripeExpandableId(session.setup_intent);
   if (setupIntentId === undefined) {
@@ -732,7 +767,10 @@ export async function retrieveStripeSetupEvidence(stripe: Stripe, sessionId: str
 }
 
 /** Retrieves one non-deleted Customer for owned billing-address qualification. */
-export async function retrieveStripeBillingCustomer(stripe: Stripe, customerId: string): Promise<Stripe.Customer> {
+export async function retrieveStripeBillingCustomer(
+  stripe: Stripe,
+  customerId: Recorded<StripeCustomerId>,
+): Promise<Stripe.Customer> {
   const customer = await stripe.customers.retrieve(customerId);
   if (customer.deleted) {
     throw new Error('Stripe billing Customer was deleted');
@@ -745,8 +783,8 @@ export async function createStripeReloadTaxCalculationOnce(
   stripe: Stripe,
   input: {
     readonly idempotencyKey: string;
-    readonly customerId: string;
-    readonly productId: string;
+    readonly customerId: Recorded<StripeCustomerId>;
+    readonly productId: Recorded<StripeProductId>;
     readonly reference: string;
     readonly principalMinor: number;
   },
@@ -784,7 +822,7 @@ export async function createStripeReloadTaxCalculationOnce(
 export async function createStripeTaxTransactionOnce(
   stripe: Stripe,
   input: {
-    readonly calculationId: string;
+    readonly calculationId: Recorded<StripeTaxCalculationId>;
     readonly reference: string;
     readonly postedAt: number;
     readonly idempotencyKey: string;
@@ -803,7 +841,7 @@ export async function createStripeTaxTransactionOnce(
 /** Retrieves a Tax Transaction and every bounded line page. */
 export async function fetchStripeTaxTransactionEvidence(
   stripe: Stripe,
-  input: { readonly transactionId: string; readonly maximumLinePages: number },
+  input: { readonly transactionId: Recorded<StripeTaxTransactionId>; readonly maximumLinePages: number },
 ): Promise<StripeTaxTransactionEvidence> {
   assertPageBound(input.maximumLinePages);
   const transaction = await stripe.tax.transactions.retrieve(input.transactionId);
@@ -821,7 +859,7 @@ export async function fetchStripeTaxTransactionEvidence(
 /** Retrieves all bounded line pages for a Stripe Tax calculation. */
 export async function fetchStripeTaxCalculationEvidence(
   stripe: Stripe,
-  input: { readonly calculationId: string; readonly maximumLinePages: number },
+  input: { readonly calculationId: Recorded<StripeTaxCalculationId>; readonly maximumLinePages: number },
 ): Promise<StripeTaxCalculationEvidence> {
   assertPageBound(input.maximumLinePages);
   const calculation = await stripe.tax.calculations.retrieve(input.calculationId);
@@ -839,7 +877,7 @@ export async function fetchStripeTaxCalculationEvidence(
 /** Expires one persisted hosted recovery Session; callers retrieve it before releasing capacity. */
 export async function expireStripeCheckoutSession(
   stripe: Stripe,
-  input: { readonly sessionId: string; readonly idempotencyKey: string },
+  input: { readonly sessionId: Recorded<StripeCheckoutSessionId>; readonly idempotencyKey: string },
 ): Promise<Stripe.Checkout.Session> {
   assertIdempotencyKey(input.idempotencyKey);
   return stripe.checkout.sessions.expire(input.sessionId, {}, { idempotencyKey: input.idempotencyKey });
@@ -850,7 +888,11 @@ export async function expireStripeCheckoutSession(
 /** Retrieves all bounded invoice line and payment pages without returning partial evidence as complete. */
 export async function fetchStripeInvoiceEvidence(
   stripe: Stripe,
-  input: { readonly invoiceId: string; readonly maximumLinePages: number; readonly maximumPaymentPages: number },
+  input: {
+    readonly invoiceId: Recorded<StripeInvoiceId>;
+    readonly maximumLinePages: number;
+    readonly maximumPaymentPages: number;
+  },
 ): Promise<StripeInvoiceEvidence> {
   assertPageBound(input.maximumLinePages);
   assertPageBound(input.maximumPaymentPages);
@@ -878,7 +920,7 @@ export async function fetchStripeInvoiceEvidence(
 /** Retrieves a Checkout Session and all bounded line-item pages. */
 export async function fetchStripeCheckoutSource(
   stripe: Stripe,
-  input: { readonly sessionId: string; readonly maximumLinePages: number },
+  input: { readonly sessionId: Recorded<StripeCheckoutSessionId>; readonly maximumLinePages: number },
 ): Promise<StripeCheckoutSource> {
   assertPageBound(input.maximumLinePages);
   const session = await stripe.checkout.sessions.retrieve(input.sessionId);
@@ -897,7 +939,7 @@ export async function fetchStripeCheckoutSource(
 /** Retrieves a PaymentIntent and its latest Charge, if Stripe reports one. */
 export async function retrieveStripePaymentEvidence(
   stripe: Stripe,
-  paymentIntentId: string,
+  paymentIntentId: Recorded<StripePaymentIntentId>,
 ): Promise<StripePaymentEvidence> {
   const paymentIntent = await stripe.paymentIntents.retrieve(paymentIntentId);
   const latestChargeId =
@@ -940,7 +982,7 @@ export function parseVerifiedStripeEvent(
     apiVersion: stripeApiVersion,
     livemode: event.livemode,
     sourceType: source.object,
-    sourceId: source.id,
+    sourceId: recordedBillingId(stripeObjectIdSchema, source.id),
     // `pending_webhooks` counts endpoints still owed this event and changes between deliveries, so it is
     // left out: a redelivery of a stored event must match, and only changed content is a conflict.
     payloadDigest: createHash('sha256')
@@ -1229,7 +1271,7 @@ function selectRecovery<T>(matches: readonly T[], wrap: (object: T) => StripeCre
 
 function parseStripeEventSource(value: unknown): { readonly id: string; readonly object: string } {
   return z
-    .looseObject({ id: z.string().min(1), object: z.string().min(1) })
+    .looseObject({ id: recordedBillingIdOf(stripeObjectIdSchema).refine((id) => id !== ''), object: z.string().min(1) })
     .transform(({ id, object }) => ({ id, object }))
     .parse(value);
 }

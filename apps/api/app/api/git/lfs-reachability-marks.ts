@@ -4,6 +4,8 @@ import type { Database, OwnerLockTransaction } from '@taucad/api-database/owner-
 import { withOwnerLock } from '@taucad/api-database/owner-lock';
 import { assertActiveProjectLocked } from '@taucad/api-database/project-lifecycle';
 import { projectGitLfsObject } from '@taucad/api-database/schema';
+import type { UserId } from '@taucad/types/user-id';
+import type { ProjectId } from '@taucad/project-core/project-id';
 
 /*
  * The LFS reachability marks (D6), apart from the walk that finds them: tau-api
@@ -44,8 +46,8 @@ export type LfsReachabilityDependencies = { readonly database: Database };
 export const applyLfsReachability = async (
   dependencies: LfsReachabilityDependencies,
   args: {
-    readonly projectId: string;
-    readonly ownerId: string;
+    readonly projectId: ProjectId;
+    readonly ownerId: UserId;
     readonly referenced: readonly string[];
     readonly at: Date;
   },
@@ -66,7 +68,7 @@ export const applyLfsReachability = async (
  */
 export const writeLfsReachability = async (
   transaction: OwnerLockTransaction,
-  args: { readonly projectId: string; readonly referenced: readonly string[]; readonly at: Date },
+  args: { readonly projectId: ProjectId; readonly referenced: readonly string[]; readonly at: Date },
 ): Promise<{ reachable: number; unreachable: number }> => {
   const { referenced } = args;
   const reachable =

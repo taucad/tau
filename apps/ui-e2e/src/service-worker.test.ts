@@ -49,6 +49,7 @@ import {
   offlineAvailabilityTitle,
   offlineAvailableCopy,
   offlineNotYetCopy,
+  offlineSettledCopy,
   pageNeedsConnectionCopy,
   settingsNeedConnectionCopy,
 } from '../../ui/app/lib/offline-copy.ts';
@@ -1226,11 +1227,11 @@ describe('the web app’s service worker on a built app (PL7)', () => {
   }, 600_000);
 
   /*
-   * F3 (OW3; Retry): a hashed file the server answers 404 is tried once more in the same worker start, then skipped, so
-   * the version stays not whole and the page's requests end (`nothing-storable`). The next worker start tries it again:
-   * served then, it makes the version whole.
+   * F3 (OW3; Retry), restated by OW7: a hashed file the server answers 404 is tried once more in the same worker start,
+   * then classed `refused`; every other entry stored, the version settles (`settled`), stays not whole, and the page's
+   * requests end. The next worker start tries it again: served then, it makes the version whole.
    */
-  it('F3: should try a file answered 404 once more per worker start, keeping the version not whole until it is served', async () => {
+  it('F3: should settle after a file’s second 404 and reach whole at the next worker start once it is served', async () => {
     const { live } = await startFaultServer('service-worker-f3-404');
     const missing = catalogue.find(
       (entry) =>
@@ -1248,7 +1249,7 @@ describe('the web app’s service worker on a built app (PL7)', () => {
       await page.goto(`${live.origin}/projects`);
       await waitForControllingWorker(page);
       await expect
-        .poll(async () => readFillTraffic(page).then((traffic) => traffic.answers.includes('nothing-storable')), {
+        .poll(async () => readFillTraffic(page).then((traffic) => traffic.answers.includes('settled')), {
           timeout: 240_000,
           interval: 500,
         })
@@ -1582,4 +1583,152 @@ describe('the web app’s service worker on a built app (PL7)', () => {
     );
     await annotate(`U24 probe: ${verdict} (${JSON.stringify(reading)})`, 'notice');
   }, 120_000);
+
+  /*
+   * FL4 (offline PWA blueprint OW7, Failure classes, Settled versions): one lazy S1 chunk, the chat viewer's, is refused
+   * to the worker's own fetch only (its connection reset, as a content blocker's refusal reaches the worker), while the
+   * page's own request and the worker's witness are answered. The worker classes it `blocked` after two strikes, stores
+   * everything else and writes the settled record: Settings → Filesystem's row reads the settled words with a count of
+   * 1, the page sends no fill request for 60 s, and offline a never-visited route opens while the project's viewer pane
+   * shows WP4's words. Before OW7 the refusal was `network`, the version never reached whole or any end, and the page
+   * asked again on a backoff for the tab's life. The project is made under `Save-Data` with no request, so no batch runs
+   * while the page itself loads the chunk into the HTTP cache; the HTTP cache and the first-use cache are cleared before
+   * the switch starts the fill, and the worker is restarted, since a worker that finds a cache it counted gone writes
+   * no more in that start.
+   */
+  it('FL4: should settle a chunk refused to the worker alone, say so in Settings, stop asking and open offline without it', async () => {
+    const { live } = await startFaultServer('service-worker-fl4');
+    const viewer = catalogue.find((entry) => /^\/assets\/chat-viewer-[\w-]{8}\.js$/u.test(entry.url));
+    if (viewer?.group !== 'S1') {
+      expect.fail('the catalogue holds no S1 viewer chunk');
+    }
+    live.inject({ path: viewer.url, answer: 'reset', destination: ['empty'] });
+    const fresh = await freshContext([saveDataPageScript, fillLogPageScript], live.origin);
+    try {
+      const page = await fresh.newPage();
+      await page.goto(`${live.origin}/projects/new`);
+      await waitForControllingWorker(page);
+      await page.locator('input#project-name').fill('Blocked gearbox');
+      await page.getByRole('button', { name: /Create Project/u }).click();
+      await page.waitForURL(/\/w\/[^/]+\/[^/?]+$/u, { timeout: 60_000 });
+      await page.locator(workspace).waitFor({ timeout: 60_000 });
+      const projectUrl = page.url();
+      await page.goto(`${live.origin}/projects`);
+      await keepOnlyPrecache(fresh, page);
+      // A new worker start: the worker that counted the first-use cache stops its writes once it finds that cache gone.
+      const session = await fresh.newCDPSession(page);
+      await session.send('ServiceWorker.enable');
+      await session.send('ServiceWorker.stopAllWorkers');
+      await session.detach();
+
+      await page.goto(`${live.origin}/projects?settings=filesystem`);
+      const row = page.getByRole('group', { name: offlineAvailabilityTitle, exact: true });
+      const toggle = row.getByRole('switch', { name: offlineAvailabilityTitle, exact: true });
+      await row.getByRole('status').waitFor({ timeout: 60_000 });
+      await toggle.click();
+      await expect.poll(async () => toggle.getAttribute('aria-checked')).toBe('true');
+      const lastAnswer = async (): Promise<string | undefined> => {
+        const { answers } = await readFillTraffic(page);
+        return answers.at(-1);
+      };
+      await expect.poll(lastAnswer, { timeout: 300_000, interval: 500 }).toBe('settled');
+      await expect
+        .poll(async () => row.getByRole('status').textContent(), { timeout: 30_000 })
+        .toContain(offlineSettledCopy(1));
+      const atSettle = await readFillTraffic(page);
+      await page.waitForTimeout(60_000);
+      const afterMinute = await readFillTraffic(page);
+      const precached = await readPrecachedPaths(page);
+      const settled = {
+        askedSince: afterMinute.asked - atSettle.asked,
+        whole: await readVersionWhole(page),
+        storedViewer: precached.includes(viewer.url),
+        refusedToWorker: live.requests.some((request) => request.path === viewer.url && request.fault === 'reset'),
+      };
+      expect(settled).toStrictEqual({ askedSince: 0, whole: false, storedViewer: false, refusedToWorker: true });
+      await keepOnlyPrecache(fresh, page);
+      await page.close();
+
+      await fresh.setOffline(true);
+      const offline = await fresh.newPage();
+      const neverVisited = offlineDocumentPaths.find((path) => !['/projects', '/projects/new', '/'].includes(path));
+      if (neverVisited === undefined) {
+        expect.fail('the registry names no other offline page');
+      }
+      const route = await readOpen(offline, await offline.goto(`${live.origin}${neverVisited}`));
+      await offline.getByRole('main').waitFor({ timeout: 30_000 });
+      const routeError = await offline.getByRole('heading', { name: 'Something went wrong' }).count();
+      await offline.goto(projectUrl);
+      const failedPane = offline
+        .locator('[data-slot="workspace-frame"]')
+        .getByRole('alert')
+        .filter({ hasText: codeNotOnDeviceCopy[1] })
+        .first();
+      await failedPane.waitFor({ timeout: 60_000 });
+      expect({
+        route: { status: route.status, fromServiceWorker: route.fromServiceWorker, error: routeError },
+        project: {
+          frame: await offline.locator('[data-slot="workspace-frame"]').count(),
+          error: await offline.getByRole('heading', { name: 'Something went wrong' }).count(),
+        },
+      }).toStrictEqual({
+        route: { status: 200, fromServiceWorker: true, error: 0 },
+        project: { frame: 1, error: 0 },
+      });
+      await offline.close();
+    } finally {
+      await fresh.setOffline(false).catch(() => undefined);
+      await fresh.close();
+    }
+  }, 900_000);
+  /*
+   * FL7 (offline PWA blueprint revision 7, OW8): the precache and the version records vanish under a live registration
+   * (Tau's own sweeps reach this state in Chromium with a second tab open). The worker is stopped, so the next app page
+   * starts it again; at that page's navigation the worker rebuilds both caches (the list, the `active` pointer and the
+   * boot tier), and the page's fill makes the version whole again. Offline, the project then opens. Before OW8 the fill
+   * answered `stopped`, since the fill never recreates a cache, and offline the project did not open.
+   */
+  it('FL7: should rebuild the caches deleted under a live registration, reach whole again and open a project offline', async () => {
+    const fresh = await freshContext();
+    try {
+      const online = await fresh.newPage();
+      const projectUrl = await createProject(online, 'Rebuilt gearbox');
+      await online.goto(`${origin()}/projects`);
+      await waitForWhole(online);
+      await online.evaluate(async () => {
+        for (const name of await caches.keys()) {
+          if (name.startsWith('tau-precache-') || name === 'tau-versions-v3') {
+            // oxlint-disable-next-line no-await-in-loop -- two caches, deleted in turn.
+            await caches.delete(name);
+          }
+        }
+      });
+      const session = await fresh.newCDPSession(online);
+      await session.send('ServiceWorker.enable');
+      await session.send('ServiceWorker.stopAllWorkers');
+      await session.detach();
+      expect(await readVersionWhole(online)).toBe(false);
+
+      await online.goto(`${origin()}/projects`);
+      await waitForControllingWorker(online);
+      await waitForWhole(online, 240_000);
+      await keepOnlyPrecache(fresh, online);
+      await online.close();
+
+      await fresh.setOffline(true);
+      const page = await fresh.newPage();
+      const project = await readOpen(page, await page.goto(projectUrl));
+      await page.locator(workspace).waitFor({ timeout: 60_000 });
+      expect({
+        project,
+        frame: await page.locator('[data-slot="workspace-frame"]').count(),
+        error: await page.getByRole('heading', { name: 'Something went wrong' }).count(),
+        offlineOpen: await page.getByText(/Couldn.t open this project/u).count(),
+      }).toStrictEqual({ project: isolatedFromCache, frame: 1, error: 0, offlineOpen: 0 });
+      await page.close();
+    } finally {
+      await fresh.setOffline(false).catch(() => undefined);
+      await fresh.close();
+    }
+  }, 600_000);
 });

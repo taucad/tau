@@ -40,6 +40,7 @@
     "./forwarding/storage-forwarder": "./src/forwarding/storage-forwarder.ts",
     "./forwarding/tombstone-fence": "./src/forwarding/tombstone-fence.ts",
     "./forwarding/unconfigured-executor": "./src/forwarding/unconfigured-executor.ts",
+    "./git-ids": "./src/git-ids.ts",
     "./git-refusals": "./src/git-refusals.ts",
     "./git.constants": "./src/git.constants.ts",
     "./hook-refusals": "./src/hook-refusals.ts",

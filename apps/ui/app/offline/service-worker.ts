@@ -68,11 +68,14 @@ import {
   activateVersion,
   completeDocuments,
   createFill,
+  createFillRecordUpdates,
   createFillTracker,
   createGatedWriter,
   fetchCatalogueFile,
   fillFromHttpCache,
   fillOrder,
+  fillRecordSkips,
+  fitHeadroom,
   installPrecache,
   pruneInstallRecords,
   readHolds,
@@ -89,7 +92,16 @@ import {
   versionRecordKeys,
   whenActivated,
 } from '#offline/service-worker-store.js';
-import { readBootTierStored, readVersionPointers, readVersionWhole } from '#offline/version-records.js';
+import {
+  readBootTierStored,
+  readFillRecord,
+  readVersionPointers,
+  readVersionSettled,
+  readVersionWhole,
+} from '#offline/version-records.js';
+import type { FillRecord } from '#offline/version-records.js';
+import { writeOfflineReport } from '#offline/offline-report.js';
+import type { OfflineReportEvent, OfflineReportProps } from '#offline/offline-report.js';
 import type {
   CatalogueGroup,
   FillClock,
@@ -111,6 +123,7 @@ import {
   versionStateCacheName,
 } from '#offline/pwa-messages.js';
 import { saveDataBlocksFill } from '#offline/offline-request.js';
+import { createStoreCheck } from '#offline/service-worker-rebuild.js';
 import { createCachingStop } from '#offline/service-worker-stop.js';
 import {
   collectKernelPacks,
@@ -136,7 +149,7 @@ type FetchEventLike = LifecycleEvent & {
 };
 /** The worker global, as far as this file uses it (the DOM library has no `ServiceWorkerGlobalScope`). */
 type WorkerScope = {
-  readonly location: { readonly origin: string };
+  readonly location: { readonly origin: string; readonly href: string };
   readonly navigator: {
     readonly onLine: boolean;
     readonly locks: LockManager;
@@ -181,7 +194,8 @@ type InjectedGlobal = {
   // oxlint-disable-next-line @typescript-eslint/naming-convention -- An injection point, beside Workbox's.
   readonly __TAU_CATALOGUE: ReadonlyArray<readonly [url: string, group: CatalogueGroup, bytes: number]>;
 };
-type ClientLike = { postMessage(message: ServiceWorkerMessage | FillAnswer): void };
+/** A window client: the worker posts it its messages (`ServiceWorkerMessage`, `FillAnswer`, the report message). */
+type ClientLike = { postMessage(message: unknown): void };
 /** An `ExtendableEvent` (install, activate, fetch), which the DOM library does not declare. */
 type LifecycleEvent = { waitUntil(promise: Promise<unknown>): void };
 
@@ -415,18 +429,39 @@ const gatedWriter = (cacheName: string, cache: Cache, state: 'installing' | 'act
 const isCatalogueStored = (superseded: ReadonlySet<string>): boolean =>
   catalogue.every((entry) => precached.has(entry.cacheKey) || superseded.has(entry.url));
 
-/** Write this version's whole record through a gated writer, and tell the pages. */
-const recordWhole = async (write: GatedWrite, superseded: readonly string[]): Promise<void> => {
-  const written = await write(
-    versionRecordKeys.whole(scope.location.origin, workerBuildId),
-    Response.json({ superseded }),
+/**
+ * Write this version's whole record through a gated writer, and tell the pages. `unserved` lists the superseded entries
+ * the next worker start fetches once more (OW8, item 4).
+ *
+ * @returns Whether the record was written (OW8, item 6: a refused write is tried again at the next request).
+ */
+const recordWhole = async (
+  write: GatedWrite,
+  superseded: readonly string[],
+  unserved: readonly string[],
+): Promise<boolean> => {
+  const written = await settle(
+    write(versionRecordKeys.whole(scope.location.origin, workerBuildId), Response.json({ superseded, unserved })),
   );
-  if (written === 'stored') {
-    await postToPages({ type: fillMessageType, result: 'whole', buildId: workerBuildId });
+  if (written !== 'stored') {
+    return false;
   }
+  await settle(postToPages({ type: fillMessageType, result: 'whole', buildId: workerBuildId }));
+  return true;
 };
 
+/** The storage estimate, or `undefined` where the browser gives none or refuses. */
+const estimateStorage = async (): Promise<Readonly<{ usage?: number; quota?: number }> | undefined> =>
+  settle(scope.navigator.storage?.estimate() ?? Promise.resolve(undefined));
+
+/**
+ * Set when this worker start ran its own install event (OW8, item 1): that install created the caches, so the start
+ * makes no rebuild check.
+ */
+let installRanThisStart = false;
+
 scope.addEventListener('install', (event) => {
+  installRanThisStart = true;
   event.waitUntil(
     (async () => {
       // A pre-fix worker can stall the pages it controls, which then never run the page code that would activate a
@@ -498,17 +533,19 @@ scope.addEventListener('install', (event) => {
       ) {
         await postToPages({ ...installMessage(), bootTierStored });
       }
-      // I4: an update to a device that holds a whole version stores its diff here, after the boot tier, unless this is a
-      // retry of a cut install of this build or `Save-Data` is on without the person's request.
+      // I4: an update to a device that holds a whole or settled version (OW7) stores its diff here, after the boot tier,
+      // unless this is a retry of a cut install of this build or `Save-Data` is on without the person's request.
       const pointers = await settle(readVersionPointers(versions, origin));
-      const activeWhole =
-        pointers?.active !== undefined &&
-        pointers.active !== workerBuildId &&
-        (await settle(readVersionWhole(versions, origin, pointers.active))) !== undefined;
+      const active = pointers?.active;
+      const activeHeld =
+        active !== undefined &&
+        active !== workerBuildId &&
+        ((await settle(readVersionWhole(versions, origin, active))) !== undefined ||
+          (await settle(readVersionSettled(versions, origin, active))) !== undefined);
       if (
         await runsDiffBatch({
           retry,
-          activeWhole,
+          activeHeld,
           saveDataBlocks: async () => saveDataBlocksFill(scope.navigator, scope.indexedDB),
         })
       ) {
@@ -519,8 +556,12 @@ scope.addEventListener('install', (event) => {
           void settle(refreshHolds());
         }, 1000);
         try {
+          // The diff batch keeps the headroom free for projects too (OW8, item 2; SQ2): it is cut to what fits.
           const diff = await runBatch({
-            entries: fillOrder(catalogue).filter((entry) => !precached.has(entry.cacheKey)),
+            entries: fitHeadroom(
+              fillOrder(catalogue).filter((entry) => !precached.has(entry.cacheKey)),
+              await estimateStorage(),
+            ),
             clock: fillClock,
             isHeld,
             stop: batchStop.signal,
@@ -535,7 +576,12 @@ scope.addEventListener('install', (event) => {
             }
           }
           if (isCatalogueStored(tracker.superseded())) {
-            await settle(recordWhole(writeRecord, [...tracker.superseded()]));
+            const superseded = [...tracker.superseded()];
+            await recordWhole(
+              writeRecord,
+              superseded,
+              superseded.filter((url) => tracker.unserved().has(url)),
+            );
           }
         } finally {
           clearInterval(refresh);
@@ -616,8 +662,80 @@ scope.addEventListener('activate', (event) => {
 
 /** Set by a quota error: the fill stops for the life of this worker (Headroom and quota). */
 let fillStoppedForQuota = false;
+
+/**
+ * Write a report record (Observability; OW9's helper): through a gated write on the version records' handle, with the
+ * window clients told. Lost when storage is stopped, full or gone. Never rejects.
+ */
+const reportOffline = async (event: OfflineReportEvent, props: OfflineReportProps): Promise<void> => {
+  const versions = await settle(openExisting(versionStateCacheName));
+  if (versions === undefined) {
+    return;
+  }
+  await writeOfflineReport(
+    {
+      origin: scope.location.origin,
+      write: gatedWriter(versionStateCacheName, versions, 'activated'),
+      records: versions,
+      clients: {
+        matchAll: async (options) => scope.clients.matchAll(options),
+      },
+    },
+    { event, props },
+  );
+};
+
+/** This build's fill record, or the empty one when the version records are gone (OW8, Skips that last). */
+const readOwnFillRecord = async (): Promise<FillRecord> => {
+  const versions = await openExisting(versionStateCacheName);
+  return versions === undefined
+    ? { slow: [], bodyFailures: [] }
+    : readFillRecord(versions, scope.location.origin, workerBuildId);
+};
+/**
+ * Every write of this build's fill record, the fill's and the top-up's, in one queue: each reads the record again and
+ * changes only its own fields, so neither writes back a stale copy over the other's (OW8, review round 3).
+ */
+const updateFillRecord = createFillRecordUpdates({
+  read: readOwnFillRecord,
+  write: async (record) => {
+    const versions = await openExisting(versionStateCacheName);
+    if (versions === undefined) {
+      return 'stopped';
+    }
+    // Not through a writer that stops this worker on its first refusal: a refused fill record is not a deleted cache.
+    const written = { done: false };
+    await caching.write(async () => {
+      if (storageCleared || !isInState('activated') || !(await scope.caches.has(versionStateCacheName))) {
+        return;
+      }
+      await versions.put(versionRecordKeys.fill(scope.location.origin, workerBuildId), Response.json(record));
+      written.done = true;
+    });
+    return written.done ? 'stored' : 'stopped';
+  },
+});
 /** What this worker start remembers of the catalogue's failures (Retry). */
 const fillTracker = createFillTracker();
+/** The catalogue in the order the fill takes it: the version-state answer's headroom check reads its next entry. */
+const fillCatalogueOrder = fillOrder(catalogue);
+/**
+ * The witness (OW7, Failure classes): a `HEAD` of this worker's own script past every cache. Any HTTP answer proves the
+ * link up, so a fetch that the network rejected while it answers was refused to the worker alone (a content blocker, a
+ * proxy rule). The batch aborts it after `witnessTimeout` (5 s) or at its abort bound.
+ */
+const witness = async (signal: AbortSignal): Promise<boolean> => {
+  try {
+    await scope.fetch(scope.location.href, { method: 'HEAD', cache: 'no-store', credentials: 'omit', signal });
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+/** Whether every answered class's closure is stored: a settled record's `shells`. */
+const shellsStored = (): boolean =>
+  completeDocuments(classes, cacheKeyFor, precached).size === Object.keys(classes).length;
 
 /** The fill (offline PWA blueprint revision 6, OW3): one batch per page request, in the active worker only. */
 const requestFill = createFill({
@@ -634,7 +752,7 @@ const requestFill = createFill({
   isHeld,
   heldUntil,
   refreshHolds,
-  estimate: async () => settle(scope.navigator.storage?.estimate() ?? Promise.resolve(undefined)),
+  estimate: estimateStorage,
   fetchEntry: async (entry, signal) =>
     fetchCatalogueFile(async (request) => scope.fetch(request), { origin: scope.location.origin, entry }, signal),
   openWriter: async () => {
@@ -671,13 +789,125 @@ const requestFill = createFill({
       precached.delete(key);
     }
   },
-  recordWhole: async (superseded) => {
+  removeStored: async (cacheKey) => {
+    // Room for the quota stop's record (SQ3): one entry this batch stored, newest first.
+    const cache = await openExisting(precacheName);
+    if (cache !== undefined && !caching.isStopped()) {
+      await caching.write(async () => {
+        await cache.delete(cacheKey);
+      });
+    }
+    precached.delete(cacheKey);
+    complete = completeDocuments(classes, cacheKeyFor, precached);
+  },
+  recordWhole: async (superseded, unserved) => {
+    const versions = await openExisting(versionStateCacheName);
+    return versions === undefined
+      ? false
+      : recordWhole(gatedWriter(versionStateCacheName, versions, 'activated'), superseded, unserved);
+  },
+  readWhole: async () => {
+    const versions = await openExisting(versionStateCacheName);
+    return versions === undefined
+      ? undefined
+      : settle(readVersionWhole(versions, scope.location.origin, workerBuildId));
+  },
+  readFillRecord: async () => (await settle(readOwnFillRecord())) ?? { slow: [], bodyFailures: [] },
+  updateFillRecord,
+  report: reportOffline,
+  witness,
+  readSettled: async () => {
+    const versions = await openExisting(versionStateCacheName);
+    return versions === undefined
+      ? undefined
+      : settle(readVersionSettled(versions, scope.location.origin, workerBuildId));
+  },
+  recordSettled: async (settled) => {
     const versions = await openExisting(versionStateCacheName);
     if (versions !== undefined) {
-      await recordWhole(gatedWriter(versionStateCacheName, versions, 'activated'), superseded);
+      await settle(
+        gatedWriter(
+          versionStateCacheName,
+          versions,
+          'activated',
+        )(
+          versionRecordKeys.settled(scope.location.origin, workerBuildId),
+          Response.json({ ...settled, shells: shellsStored() }),
+        ),
+      );
+    }
+  },
+  clearSettled: async () => {
+    const versions = await openExisting(versionStateCacheName);
+    if (versions !== undefined && !storageCleared && !caching.isStopped()) {
+      await settle(
+        caching.write(async () => {
+          await versions.delete(versionRecordKeys.settled(scope.location.origin, workerBuildId));
+        }),
+      );
     }
   },
 });
+
+/**
+ * The once-per-start check of the precache and the version records (OW8, item 1; FL7): rebuilt when either is absent,
+ * resumed when the rebuild's "boot tier stored" record is missing, and the boot tier topped up otherwise. Run at the
+ * first navigation or fill request of a worker start, never in a start that ran this worker's install event.
+ */
+const checkStores = createStoreCheck({
+  origin: scope.location.origin,
+  buildId: workerBuildId,
+  precacheName,
+  versionsName: versionStateCacheName,
+  boot: catalogue.filter((entry) => entry.group === 'boot'),
+  cacheKeys: [...precache.getURLsToCacheKeys().values()],
+  caches: scope.caches,
+  isActivated: () => isInState('activated'),
+  mayWrite: () => !storageCleared && !caching.isStopped(),
+  gate: async (run) => caching.write(run),
+  onStopped: () => {
+    storageCleared = true;
+  },
+  stop: batchStop.signal,
+  isUpdateWaiting: () => scope.registration.waiting !== null,
+  fetchEntry: async (entry, signal) =>
+    fetchCatalogueFile(async (request) => scope.fetch(request), { origin: scope.location.origin, entry }, signal),
+  now: () => Date.now(),
+  newNonce: randomUuid,
+  updateFillRecord,
+  onStored: (cacheKeys) => {
+    for (const key of cacheKeys) {
+      precached.add(key);
+    }
+    complete = completeDocuments(classes, cacheKeyFor, precached);
+  },
+  report: async (props) => reportOffline('rebuild', props),
+});
+
+/**
+ * The check, after the index; none in a start that ran this worker's install event. Never rejects. Resolves once the
+ * caches are checked (and rebuilt or resumed), with the top-up still under way as `toppedUp`: a fill waits for the
+ * caches, never for the top-up, whose fetches have no bound of their own.
+ */
+let indexAfterCheck: Promise<unknown> | undefined;
+const checkStoresOnce = async (): Promise<Readonly<{ toppedUp: Promise<unknown> }>> => {
+  if (installRanThisStart) {
+    return { toppedUp: Promise.resolve() };
+  }
+  await indexReady;
+  const outcome = await settle(checkStores.stores());
+  if (outcome === 'rebuilt' || outcome === 'resumed') {
+    // `onStored` only adds keys: an index loaded before the caches vanished still lists what they held, so it is read
+    // again from the new precache before a fill trusts it. Once per start: `stores` keeps its outcome for the start,
+    // and a later load that overlapped a batch or a purge would drop a key just stored or bring back one just deleted.
+    indexAfterCheck ??= (async () => {
+      reloadIndex();
+      await indexReady;
+    })();
+    await indexAfterCheck;
+  }
+  return { toppedUp: settle(checkStores.run()) };
+};
 
 /** Whether a page asks for the next fill batch. */
 const isFillRequest = (data: unknown): boolean =>
@@ -736,11 +966,43 @@ scope.addEventListener('message', (event) => {
       settle(
         (async () => {
           const versions = await openExisting(versionStateCacheName);
-          const whole =
-            versions === undefined ? undefined : await readVersionWhole(versions, scope.location.origin, workerBuildId);
+          const { origin } = scope.location;
+          const [whole, settled, fillRecord] =
+            versions === undefined
+              ? [undefined, undefined, undefined]
+              : await Promise.all([
+                  readVersionWhole(versions, origin, workerBuildId),
+                  readVersionSettled(versions, origin, workerBuildId),
+                  readFillRecord(versions, origin, workerBuildId),
+                ]);
+          // The skips the fill seeds from its record at its first batch, seeded alike, so the answer's next batch is the
+          // fill's.
+          const recordSkips = createFillTracker();
+          if (fillRecord !== undefined) {
+            recordSkips.seedSkips(fillRecordSkips(fillRecord, Date.now()));
+          }
+          // OW7: the settled record and what keeps the fill from going on. `no-headroom` is worked out now, from the
+          // estimate and the next entry the fill would take, since a worker started for this question ran no batch.
           const answer = await readVersionState(await openExisting(precacheName), catalogueKeys, {
             buildId: workerBuildId,
-            superseded: new Set([...(whole?.superseded ?? []), ...fillTracker.superseded()]),
+            superseded: new Set([
+              ...(whole?.superseded ?? []),
+              ...(settled?.superseded ?? []),
+              ...fillTracker.superseded(),
+            ]),
+            ...(settled === undefined ? {} : { settled }),
+            // OW8: the quota stop is read from the fill record, so a worker start that ran no batch still names it,
+            // and judged by the rule the fill applies at its start, so a stop the estimate shows lifted is not named.
+            // This start's own stop names it too, when the record could not be written (storage full).
+            quota: fillStoppedForQuota,
+            ...(fillRecord === undefined ? {} : { quotaStop: { stop: fillRecord.quota, now: Date.now() } }),
+            headroom: {
+              order: fillCatalogueOrder,
+              // OW8: what the fill skips, its record's `slow` entries included in a start that ran no batch yet.
+              isSkipped: (url) => fillTracker.isSkipped(url) || recordSkips.isSkipped(url),
+              estimate: estimateStorage,
+              soloCandidate: fillTracker.soloCandidate,
+            },
           });
           event.ports?.[0]?.postMessage(answer);
         })(),
@@ -753,9 +1015,14 @@ scope.addEventListener('message', (event) => {
     // worker claimed can ask while its activation is still running: the request waits for it.
     event.waitUntil(
       (async () => {
-        const outcome: FillOutcome = (await whenActivated(scope.serviceWorker))
-          ? await requestFill()
-          : { result: 'stopped' };
+        let outcome: FillOutcome = { result: 'stopped' };
+        if (await whenActivated(scope.serviceWorker)) {
+          // OW8: the once-per-start check first, so a fill to a worker whose caches vanished runs over rebuilt ones. The
+          // top-up goes on under this event's `waitUntil` without holding the answer.
+          const { toppedUp } = await checkStoresOnce();
+          event.waitUntil(toppedUp);
+          outcome = await requestFill();
+        }
         const answer: FillAnswer = { type: fillMessageType, ...outcome, buildId: workerBuildId };
         event.ports?.[0]?.postMessage(answer);
       })(),
@@ -1031,6 +1298,14 @@ scope.addEventListener('fetch', (event) => {
       // Safe mode is the way out of a page the worker cannot boot: never the worker's answer (FP5).
       return;
     }
+    // OW8: the once-per-start check, under this event's `waitUntil`; it never delays the navigation's answer. A device
+    // whose download is off asks for no fill, so the navigation is what brings its boot tier back.
+    event.waitUntil(
+      (async () => {
+        const { toppedUp } = await checkStoresOnce();
+        await toppedUp;
+      })(),
+    );
     event.respondWith(answerNavigationEvent(event));
     return;
   }

@@ -10,6 +10,25 @@ import * as schema from '@taucad/api-database/schema';
 import { cashOccurredAt, cashProjectionDigest } from '#billing-payment-contract.js';
 import type { CashProjectionEvidence } from '#billing-payment-contract.js';
 import type { PaidPaymentEvidence, PaymentOfferSnapshot } from '@taucad/api-database/schema/billing-payment.types';
+import { exampleId } from '@taucad/ids/testing';
+import {
+  stripeAccountIdSchema,
+  stripeChargeIdSchema,
+  stripeCustomerIdSchema,
+  stripeInvoiceIdSchema,
+  stripePaymentIntentIdSchema,
+  stripePriceIdSchema,
+  stripeSubscriptionIdSchema,
+  stripeSubscriptionItemIdSchema,
+} from '@taucad/billing/stripe-ids';
+import {
+  billingPolicyIdSchema,
+  cashScanIdSchema,
+  reversalCaseIdSchema,
+  stripeSourceClaimIdSchema,
+  billingPeriodIdSchema,
+} from '@taucad/billing/ledger-ids';
+import { billingOfferIdSchema, billingSubjectIdSchema, financialCaseIdSchema } from '@taucad/billing/billing-ids';
 import { BillingPolicyService } from '#billing-policy.service.js';
 import { BillingCashService } from '#billing-cash.service.js';
 import type { QualifiedCashSource } from '#billing-cash.service.js';
@@ -416,11 +435,11 @@ async function zeroEligiblePlanFixture() {
   const paidAt = new Date();
   const offer: PaymentOfferSnapshot = {
     version: 'payment-offer-v1',
-    policyId: 'cash-zero-policy',
-    offerId: 'pro-monthly',
+    policyId: exampleId(billingPolicyIdSchema, 'cash-zero-policy'),
+    offerId: exampleId(billingOfferIdSchema, 'pro-monthly'),
     environment: 'development',
-    accountId,
-    stripeAccountId: cashStripeAccountId,
+    accountId: exampleId(billingSubjectIdSchema, accountId),
+    stripeAccountId: exampleId(stripeAccountIdSchema, cashStripeAccountId),
     livemode: false,
     currency: 'usd',
     principalMinor: '500',
@@ -429,7 +448,7 @@ async function zeroEligiblePlanFixture() {
     maximumGrossMinor: '500',
     creditAtoms: '1000',
     ceilingCreditAtoms: '1000',
-    stripePriceId: 'price_cash_zero',
+    stripePriceId: exampleId(stripePriceIdSchema, 'price_cash_zero'),
     stripeProductId: null,
     quantity: 1,
     term: 'month',
@@ -438,18 +457,18 @@ async function zeroEligiblePlanFixture() {
   };
   const paidEvidence: PaidPaymentEvidence = {
     version: 'stripe-paid-v1',
-    stripeAccountId: cashStripeAccountId,
+    stripeAccountId: exampleId(stripeAccountIdSchema, cashStripeAccountId),
     livemode: false,
-    customerId,
+    customerId: exampleId(stripeCustomerIdSchema, customerId),
     currency: 'usd',
     principalMinor: '500',
     taxMinor: '0',
     grossMinor: '500',
-    paymentIntentIds: [paymentIntentId],
-    chargeIds: [chargeId],
-    invoiceId,
-    subscriptionId: stripeSubscriptionId,
-    subscriptionItemId: `si_${suffix}`,
+    paymentIntentIds: [exampleId(stripePaymentIntentIdSchema, paymentIntentId)],
+    chargeIds: [exampleId(stripeChargeIdSchema, chargeId)],
+    invoiceId: exampleId(stripeInvoiceIdSchema, invoiceId),
+    subscriptionId: exampleId(stripeSubscriptionIdSchema, stripeSubscriptionId),
+    subscriptionItemId: exampleId(stripeSubscriptionItemIdSchema, `si_${suffix}`),
     sourceDigest: suffix.replaceAll('-', '').repeat(2),
     paidAt: paidAt.toISOString(),
     paymentMethod: null,
@@ -508,11 +527,11 @@ async function zeroEligiblePlanFixture() {
   });
   const projection: CashProjectionEvidence = {
     version: 'stripe-cash-projection-v1',
-    stripeAccountId: cashStripeAccountId,
+    stripeAccountId: exampleId(stripeAccountIdSchema, cashStripeAccountId),
     livemode: false,
-    customerId,
-    paymentIntentId,
-    chargeId,
+    customerId: exampleId(stripeCustomerIdSchema, customerId),
+    paymentIntentId: exampleId(stripePaymentIntentIdSchema, paymentIntentId),
+    chargeId: exampleId(stripeChargeIdSchema, chargeId),
     currency: 'usd',
     originalPrincipalMinor: '500',
     originalTaxMinor: '0',
@@ -530,11 +549,11 @@ async function zeroEligiblePlanFixture() {
 function evidence(input: Awaited<ReturnType<typeof fixture>>, principalLossMinor: string): CashProjectionEvidence {
   return {
     version: 'stripe-cash-projection-v1',
-    stripeAccountId: cashStripeAccountId,
+    stripeAccountId: exampleId(stripeAccountIdSchema, cashStripeAccountId),
     livemode: false,
     customerId: input.purchase.proof.paidEvidence.customerId,
-    paymentIntentId: input.purchase.proof.paymentIntentId,
-    chargeId: input.purchase.proof.chargeId,
+    paymentIntentId: exampleId(stripePaymentIntentIdSchema, input.purchase.proof.paymentIntentId),
+    chargeId: exampleId(stripeChargeIdSchema, input.purchase.proof.chargeId),
     currency: 'usd',
     originalPrincipalMinor: '500',
     originalTaxMinor: '0',
@@ -550,10 +569,10 @@ function evidence(input: Awaited<ReturnType<typeof fixture>>, principalLossMinor
 
 async function apply(input: Awaited<ReturnType<typeof fixture>>, projection: CashProjectionEvidence, generation = 1n) {
   return ledger.applyCashDisposition({
-    accountId: input.accountId,
+    accountId: exampleId(billingSubjectIdSchema, input.accountId),
     causeId: input.purchase.purchaseId,
     source: 'purchased',
-    sourceClaimId: input.claimId,
+    sourceClaimId: exampleId(stripeSourceClaimIdSchema, input.claimId),
     sourceGeneration: generation,
     projectionDigest: cashProjectionDigest(projection),
     principalLossMinor: BigInt(projection.principalLossMinor),
@@ -572,7 +591,7 @@ async function applyQualified(
   await runtimeDatabase.transaction(async (tx) => {
     await ledger.applyCashDisposition(
       {
-        accountId: input.accountId,
+        accountId: exampleId(billingSubjectIdSchema, input.accountId),
         causeId: input.purchase.purchaseId,
         source: 'purchased',
         ...qualified,
@@ -608,7 +627,7 @@ function cashService(secretKey: string): BillingCashService {
   const stripe = createBillingStripeClient({ secretKey, fixtureUrl: stripeOrigin, requestTimeout: 500 });
   return new BillingCashService({ database: runtimeDatabase }, stripe, ledger, {
     environment: 'development',
-    stripeAccountId: cashStripeAccountId,
+    stripeAccountId: exampleId(stripeAccountIdSchema, cashStripeAccountId),
     livemode: false,
   });
 }
@@ -630,7 +649,7 @@ function reconciliationService(secretKey: string, livemode = false): BillingCash
   const stripe = createBillingStripeClient({ secretKey, fixtureUrl: stripeOrigin, requestTimeout: 2000 });
   return new BillingCashReconciliationService({ database: runtimeDatabase }, stripe, {
     environment: 'development',
-    stripeAccountId: cashStripeAccountId,
+    stripeAccountId: exampleId(stripeAccountIdSchema, cashStripeAccountId),
     livemode,
   });
 }
@@ -645,7 +664,9 @@ async function scanPass(reconciliation: BillingCashReconciliationService, offset
     windowStart: new Date(now - 30_000),
     windowEnd: new Date(now + 60_000),
   });
-  await expect(reconciliation.runScan({ scanId, maximumPagesPerStream: 3 })).resolves.toEqual({ status: 'complete' });
+  await expect(
+    reconciliation.runScan({ scanId: exampleId(cashScanIdSchema, scanId), maximumPagesPerStream: 3 }),
+  ).resolves.toEqual({ status: 'complete' });
 }
 
 async function casesFor(
@@ -691,7 +712,9 @@ async function freshAccount() {
 
 /** New collection for an account: the check every purchase, renewal and reload preparation makes before it writes. */
 async function expectCollectionAdmitted(accountId: string): Promise<void> {
-  await expect(assertCollectionNotSpendBlocked(runtimeDatabase, 'development', accountId)).resolves.toBeUndefined();
+  await expect(
+    assertCollectionNotSpendBlocked(runtimeDatabase, 'development', exampleId(billingSubjectIdSchema, accountId)),
+  ).resolves.toBeUndefined();
 }
 
 describe('cash disposition foundation', () => {
@@ -713,20 +736,20 @@ describe('cash disposition foundation', () => {
     const stripe = createBillingStripeClient({ secretKey: 'sk_test_cash_read_failure', fixtureUrl: stripeOrigin });
     const cash = new BillingCashService({ database: runtimeDatabase }, stripe, ledger, {
       environment: 'development',
-      stripeAccountId: cashStripeAccountId,
+      stripeAccountId: exampleId(stripeAccountIdSchema, cashStripeAccountId),
       livemode: false,
     });
     await expect(
       cash.qualifyInitialPayment({
         environment: 'development',
-        accountId: value.accountId,
+        accountId: exampleId(billingSubjectIdSchema, value.accountId),
         causeId: value.purchase.purchaseId,
         source: 'purchased',
-        stripeAccountId: cashStripeAccountId,
+        stripeAccountId: exampleId(stripeAccountIdSchema, cashStripeAccountId),
         livemode: false,
         customerId: value.purchase.proof.paidEvidence.customerId,
-        paymentIntentId: value.purchase.proof.paymentIntentId,
-        chargeId: value.purchase.proof.chargeId,
+        paymentIntentId: exampleId(stripePaymentIntentIdSchema, value.purchase.proof.paymentIntentId),
+        chargeId: exampleId(stripeChargeIdSchema, value.purchase.proof.chargeId),
         currency: 'usd',
         originalPrincipalMinor: 500n,
         originalTaxMinor: 0n,
@@ -749,10 +772,10 @@ describe('cash disposition foundation', () => {
   it('records a paid plan period with zero eligible headroom without minting credit', async () => {
     const value = await zeroEligiblePlanFixture();
     const receipt = await ledger.applyCashDisposition({
-      accountId: value.accountId,
-      causeId: value.periodId,
+      accountId: exampleId(billingSubjectIdSchema, value.accountId),
+      causeId: exampleId(billingPeriodIdSchema, value.periodId),
       source: 'plan',
-      sourceClaimId: value.claimId,
+      sourceClaimId: exampleId(stripeSourceClaimIdSchema, value.claimId),
       sourceGeneration: 1n,
       projectionDigest: cashProjectionDigest(value.projection),
       principalLossMinor: 0n,
@@ -902,10 +925,10 @@ describe('cash disposition foundation', () => {
     const projection = evidence(value, '0');
     await expect(
       ledger.applyCashDisposition({
-        accountId: value.accountId,
+        accountId: exampleId(billingSubjectIdSchema, value.accountId),
         causeId: value.purchase.purchaseId,
         source: 'purchased',
-        sourceClaimId: value.claimId,
+        sourceClaimId: exampleId(stripeSourceClaimIdSchema, value.claimId),
         sourceGeneration: 1n,
         projectionDigest: '0'.repeat(64),
         principalLossMinor: 0n,
@@ -926,7 +949,10 @@ describe('cash disposition foundation', () => {
     const value = await fixture();
     const projection = evidence(value, '0');
     const results = await Promise.allSettled([
-      ledger.fulfillPaidPurchase({ accountId: value.accountId, causeId: value.purchase.purchaseId }),
+      ledger.fulfillPaidPurchase({
+        accountId: exampleId(billingSubjectIdSchema, value.accountId),
+        causeId: value.purchase.purchaseId,
+      }),
       apply(value, projection),
     ]);
     expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
@@ -996,7 +1022,7 @@ describe('cash disposition foundation', () => {
       await expect(
         cash.reconcileCharge({
           environment: 'development',
-          chargeId: value.purchase.proof.chargeId,
+          chargeId: exampleId(stripeChargeIdSchema, value.purchase.proof.chargeId),
           maximumRefundPages: 3,
         }),
       ).resolves.toEqual({ status: 'applied', accountId: value.accountId });
@@ -1038,7 +1064,7 @@ describe('cash disposition foundation', () => {
     try {
       const request = {
         environment: 'development',
-        chargeId: value.purchase.proof.chargeId,
+        chargeId: exampleId(stripeChargeIdSchema, value.purchase.proof.chargeId),
         maximumRefundPages: 3,
       } as const;
       await expect(cash.reconcileCharge(request)).resolves.toEqual({ status: 'applied', accountId: value.accountId });
@@ -1059,7 +1085,9 @@ describe('cash disposition foundation', () => {
         .where(eq(schema.creditAccount.id, value.accountId));
       expect(replayed?.purchasedAtoms).toBe(500n);
       // A charge with no fulfilled cause is left to the purchase's own first qualification.
-      await expect(cash.reconcileCharge({ ...request, chargeId: `ch_unknown_${randomUUID()}` })).resolves.toEqual({
+      await expect(
+        cash.reconcileCharge({ ...request, chargeId: exampleId(stripeChargeIdSchema, `ch_unknown_${randomUUID()}`) }),
+      ).resolves.toEqual({
         status: 'no_cause',
       });
     } finally {
@@ -1117,7 +1145,7 @@ describe('cash disposition foundation', () => {
     const stripe = createBillingStripeClient({ secretKey: 'sk_test_cash_dispute', fixtureUrl: stripeOrigin });
     const cash = new BillingCashService({ database: runtimeDatabase }, stripe, ledger, {
       environment: 'development',
-      stripeAccountId: cashStripeAccountId,
+      stripeAccountId: exampleId(stripeAccountIdSchema, cashStripeAccountId),
       livemode: false,
     });
     const [cashCase] = await database
@@ -1129,8 +1157,8 @@ describe('cash disposition foundation', () => {
     }
     const withdrawn = await cash.qualifyChargeSource({
       environment: 'development',
-      accountId: value.accountId,
-      reversalCaseId: cashCase.id,
+      accountId: exampleId(billingSubjectIdSchema, value.accountId),
+      reversalCaseId: exampleId(reversalCaseIdSchema, cashCase.id),
       maximumRefundPages: 3,
     });
     if (withdrawn.status !== 'qualified') {
@@ -1146,8 +1174,8 @@ describe('cash disposition foundation', () => {
     disputeCreated += 5;
     const restored = await cash.qualifyChargeSource({
       environment: 'development',
-      accountId: value.accountId,
-      reversalCaseId: cashCase.id,
+      accountId: exampleId(billingSubjectIdSchema, value.accountId),
+      reversalCaseId: exampleId(reversalCaseIdSchema, cashCase.id),
       maximumRefundPages: 3,
     });
     if (restored.status !== 'qualified') {
@@ -1242,7 +1270,7 @@ describe('cash disposition foundation', () => {
     const stripe = createBillingStripeClient({ secretKey: 'sk_test_cash_late', fixtureUrl: stripeOrigin });
     const reconciliation = new BillingCashReconciliationService({ database: runtimeDatabase }, stripe, {
       environment: 'development',
-      stripeAccountId: cashStripeAccountId,
+      stripeAccountId: exampleId(stripeAccountIdSchema, cashStripeAccountId),
       livemode: false,
     });
     const now = new Date();
@@ -1253,7 +1281,9 @@ describe('cash disposition foundation', () => {
       windowStart: new Date(now.getTime() - 30_000),
       windowEnd: new Date(now.getTime() + 60_000),
     });
-    await expect(reconciliation.runScan({ scanId, maximumPagesPerStream: 3 })).resolves.toEqual({ status: 'complete' });
+    await expect(
+      reconciliation.runScan({ scanId: exampleId(cashScanIdSchema, scanId), maximumPagesPerStream: 3 }),
+    ).resolves.toEqual({ status: 'complete' });
     const orphan = await database
       .select()
       .from(schema.billingFinancialCase)
@@ -1277,20 +1307,20 @@ describe('cash disposition foundation', () => {
     const cashCase = await reversalCaseOf(value);
     const input = {
       environment: 'development',
-      accountId: value.accountId,
-      reversalCaseId: cashCase.id,
+      accountId: exampleId(billingSubjectIdSchema, value.accountId),
+      reversalCaseId: exampleId(reversalCaseIdSchema, cashCase.id),
       maximumRefundPages: 3,
     } as const;
     const stripe = createBillingStripeClient({ secretKey: 'sk_test_cash_scope', fixtureUrl: stripeOrigin });
     const foreign = new BillingCashService({ database: runtimeDatabase }, stripe, ledger, {
       environment: 'development',
-      stripeAccountId: 'acct_cash_other',
+      stripeAccountId: exampleId(stripeAccountIdSchema, 'acct_cash_other'),
       livemode: false,
     });
     await expect(foreign.qualifyChargeSource(input)).rejects.toThrow('cash_source_scope');
     const live = new BillingCashService({ database: runtimeDatabase }, stripe, ledger, {
       environment: 'development',
-      stripeAccountId: cashStripeAccountId,
+      stripeAccountId: exampleId(stripeAccountIdSchema, cashStripeAccountId),
       livemode: true,
     });
     await expect(live.qualifyChargeSource(input)).rejects.toThrow('cash_source_scope');
@@ -1338,8 +1368,8 @@ describe('cash disposition foundation', () => {
     const cashCase = await reversalCaseOf(value);
     const input = {
       environment: 'development',
-      accountId: value.accountId,
-      reversalCaseId: cashCase.id,
+      accountId: exampleId(billingSubjectIdSchema, value.accountId),
+      reversalCaseId: exampleId(reversalCaseIdSchema, cashCase.id),
       maximumRefundPages: 3,
     } as const;
     const withdrawn = await cash.qualifyChargeSource(input);
@@ -1421,7 +1451,7 @@ describe('cash disposition foundation', () => {
     const stripe = createBillingStripeClient({ secretKey: 'sk_test_cash_lost', fixtureUrl: stripeOrigin });
     const reconciliation = new BillingCashReconciliationService({ database: runtimeDatabase }, stripe, {
       environment: 'development',
-      stripeAccountId: cashStripeAccountId,
+      stripeAccountId: exampleId(stripeAccountIdSchema, cashStripeAccountId),
       livemode: false,
     });
     const now = new Date();
@@ -1432,7 +1462,9 @@ describe('cash disposition foundation', () => {
       windowStart: new Date(now.getTime() - 30_000),
       windowEnd: new Date(now.getTime() + 60_000),
     });
-    await expect(reconciliation.runScan({ scanId, maximumPagesPerStream: 3 })).resolves.toEqual({ status: 'complete' });
+    await expect(
+      reconciliation.runScan({ scanId: exampleId(cashScanIdSchema, scanId), maximumPagesPerStream: 3 }),
+    ).resolves.toEqual({ status: 'complete' });
     const cases = await database
       .select()
       .from(schema.billingFinancialCase)
@@ -1494,7 +1526,7 @@ describe('cash disposition foundation', () => {
     const stripe = createBillingStripeClient({ secretKey: 'sk_test_cash_foreign', fixtureUrl: stripeOrigin });
     const reconciliation = new BillingCashReconciliationService({ database: runtimeDatabase }, stripe, {
       environment: 'development',
-      stripeAccountId: cashStripeAccountId,
+      stripeAccountId: exampleId(stripeAccountIdSchema, cashStripeAccountId),
       livemode: false,
     });
     const now = new Date();
@@ -1506,7 +1538,9 @@ describe('cash disposition foundation', () => {
       windowEnd: new Date(now.getTime() + 60_000),
     });
     try {
-      await expect(reconciliation.runScan({ scanId, maximumPagesPerStream: 3 })).resolves.toEqual({
+      await expect(
+        reconciliation.runScan({ scanId: exampleId(cashScanIdSchema, scanId), maximumPagesPerStream: 3 }),
+      ).resolves.toEqual({
         status: 'complete',
       });
     } finally {
@@ -1583,7 +1617,7 @@ describe('cash disposition foundation', () => {
       expect(opened).toEqual(expect.objectContaining({ accountId: null, state: 'open' }));
       await reconciliation.resolveCaseByOperator({
         environment: 'development',
-        caseId: opened?.id ?? '',
+        caseId: exampleId(financialCaseIdSchema, opened?.id ?? ''),
         disposition: 'resolved',
         reviewActorId: 'operator',
         reason: 'Foreign cash: Stripe CLI trigger; no Tau customer',
@@ -1612,7 +1646,7 @@ describe('cash disposition foundation', () => {
       const [opened] = await casesFor('missing_local_payment', triggered);
       await reconciliation.resolveCaseByOperator({
         environment: 'development',
-        caseId: opened?.id ?? '',
+        caseId: exampleId(financialCaseIdSchema, opened?.id ?? ''),
         disposition: 'resolved',
         reviewActorId: 'operator',
         reason: 'Foreign cash: Stripe CLI trigger; no Tau customer',
@@ -1648,7 +1682,7 @@ describe('cash disposition foundation', () => {
       expect(opened).toEqual(expect.objectContaining({ accountId, state: 'open' }));
       await reconciliation.resolveCaseByOperator({
         environment: 'development',
-        caseId: opened?.id ?? '',
+        caseId: exampleId(financialCaseIdSchema, opened?.id ?? ''),
         disposition: 'resolved',
         reviewActorId: 'operator',
         reason: 'Closed in error',
@@ -1840,7 +1874,7 @@ describe('cash disposition foundation', () => {
     const stripe = createBillingStripeClient({ secretKey: 'sk_test_cash_reclaim', fixtureUrl: stripeOrigin });
     const reconciliation = new BillingCashReconciliationService({ database: runtimeDatabase }, stripe, {
       environment: 'development',
-      stripeAccountId: cashStripeAccountId,
+      stripeAccountId: exampleId(stripeAccountIdSchema, cashStripeAccountId),
       livemode: false,
     });
     listCashSources = false;
@@ -1859,13 +1893,17 @@ describe('cash disposition foundation', () => {
     expect(forced).toMatchObject({ stripeAccountId: cashStripeAccountId, state: 'running', generation: 7n });
     const foreign = new BillingCashReconciliationService({ database: runtimeDatabase }, stripe, {
       environment: 'development',
-      stripeAccountId: 'acct_cash_other',
+      stripeAccountId: exampleId(stripeAccountIdSchema, 'acct_cash_other'),
       livemode: false,
     });
-    await expect(foreign.runScan({ scanId, maximumPagesPerStream: 3 })).rejects.toThrow('cash_scan_claimed');
+    await expect(
+      foreign.runScan({ scanId: exampleId(cashScanIdSchema, scanId), maximumPagesPerStream: 3 }),
+    ).rejects.toThrow('cash_scan_claimed');
     let [scan] = await database.select().from(schema.billingCashScan).where(eq(schema.billingCashScan.id, scanId));
     expect(scan).toMatchObject({ state: 'running', generation: 7n, attempts: 0 });
-    await expect(reconciliation.runScan({ scanId, maximumPagesPerStream: 3 })).resolves.toEqual({
+    await expect(
+      reconciliation.runScan({ scanId: exampleId(cashScanIdSchema, scanId), maximumPagesPerStream: 3 }),
+    ).resolves.toEqual({
       status: 'complete',
     });
     [scan] = await database.select().from(schema.billingCashScan).where(eq(schema.billingCashScan.id, scanId));

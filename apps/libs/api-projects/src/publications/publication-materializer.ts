@@ -46,6 +46,9 @@ import type { ServedBlobContentType } from '@taucad/api-object-storage/sha256';
 import type { PublicationId } from '@taucad/project-core/publication-id';
 import type { ProjectId } from '@taucad/project-core/project-id';
 import { publicationIdSchema } from '@taucad/project-core/publication-id';
+import type { UserId } from '@taucad/types/user-id';
+import type { RevisionId } from '@taucad/project-core/revision-id';
+import { revisionIdSchema } from '@taucad/project-core/revision-id';
 
 /** Everything this module logs: an over-release, and nothing else. */
 const logger = new Logger('PublicationMaterializer');
@@ -89,7 +92,7 @@ export type GitChildRunner = (
 /** What one materialization writes into the publication row. */
 export type MaterializedPublication = Readonly<{
   /** The revision the named version resolved to when this ran. */
-  revisionId: string;
+  revisionId: RevisionId;
   /** Where the `path → sha256` keyring lives, keyed by the revision and any thumbnail added to it. */
   manifestKey: string;
   /** The published thumbnail's blob, or the shared default. */
@@ -147,7 +150,7 @@ export const applyBlobReferences = async (
  * structural for the same reason.
  */
 export type LfsObjectResolver = (
-  args: Readonly<{ ownerId: string; projectId: ProjectId; oid: string }>,
+  args: Readonly<{ ownerId: UserId; projectId: ProjectId; oid: string }>,
 ) => Promise<Readonly<{ namespace: StorageNamespace; key: string; tier: StorageTier }> | undefined>;
 
 /** Everything the materializer touches, passed rather than injected. */
@@ -167,7 +170,7 @@ export type MaterializeInput = Readonly<{
   heldManifestKey?: string;
   projectId: ProjectId;
   /** Whose storage holds this project's LFS objects (D24). */
-  ownerId: string;
+  ownerId: UserId;
   /** The lease directory this version is read out of. */
   directory: string;
   /** The named version, without `refs/tags/`. */
@@ -506,7 +509,7 @@ const base64Sha256 = (sha256Hex: string): string => Buffer.from(sha256Hex, 'hex'
  */
 export const describePublishedTree = async (
   dependencies: MaterializerDependencies,
-  input: Readonly<{ directory: string; projectId: ProjectId; ownerId: string; tag: string }>,
+  input: Readonly<{ directory: string; projectId: ProjectId; ownerId: UserId; tag: string }>,
 ): Promise<PublishedTree> => {
   const entries = await listTree(dependencies.git, input.directory, input.tag).catch(() => {
     throw new NotFoundException({
@@ -646,7 +649,7 @@ const readHead = async (
  */
 export const readPublishedTree = async (
   dependencies: MaterializerDependencies,
-  input: Readonly<{ directory: string; projectId: ProjectId; ownerId: string; tag: string }>,
+  input: Readonly<{ directory: string; projectId: ProjectId; ownerId: UserId; tag: string }>,
 ): Promise<ReadonlyMap<string, Uint8Array<ArrayBuffer>>> => {
   const tree = await describePublishedTree(dependencies, input);
   const files = new Map<string, Uint8Array<ArrayBuffer>>();
@@ -703,7 +706,7 @@ const lfsObjectNotUploaded = (): NotFoundException =>
  */
 const locateLfsObject = async (
   dependencies: MaterializerDependencies,
-  object: Readonly<{ projectId: ProjectId; ownerId: string; oid: string; size: number }>,
+  object: Readonly<{ projectId: ProjectId; ownerId: UserId; oid: string; size: number }>,
 ): Promise<Readonly<{ location: LfsLocation; verified: boolean; etag: string }>> => {
   /* Where the object actually is: the tenant key every upload now lands at
      (D24), or the pre-D24 key under `blobs/` for a project whose objects have
@@ -949,7 +952,7 @@ export const materializePublication = async (
       message: `This project has no version named ${input.tag} in the cloud.`,
     });
   });
-  const revision = new TextDecoder().decode(head).trim();
+  const revision = revisionIdSchema.parse(new TextDecoder().decode(head).trim());
   const described = await describePublishedTree(dependencies, input);
   const tree = withThumbnail(described, input.thumbnail);
   /* An added thumbnail is not part of the revision, so it is part of the key: the same version published with another
@@ -1130,7 +1133,7 @@ export type MaterializedVersion = Readonly<{
   /** The ref oid the version was materialized from. */
   oid: string;
   /** The commit that oid peels to, which the row now records. */
-  revisionId: string;
+  revisionId: RevisionId;
   manifestKey: string;
 }>;
 
@@ -1195,7 +1198,7 @@ const peelToCommits = async (
  */
 export const materializePublishedTags = async (
   dependencies: MaterializerDependencies,
-  input: Readonly<{ projectId: ProjectId; ownerId: string; directory: string; tags: readonly PushedTag[] }>,
+  input: Readonly<{ projectId: ProjectId; ownerId: UserId; directory: string; tags: readonly PushedTag[] }>,
 ): Promise<readonly MaterializedVersion[]> => {
   const tagPrefix = 'refs/tags/';
   const oidByTag = new Map(

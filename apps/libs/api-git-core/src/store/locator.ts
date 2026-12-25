@@ -4,6 +4,7 @@ import type { ProjectRepositoryId } from '#project-repository-id.js';
 import type { RepositoryLocator } from '#store/port.js';
 import { userIdSchema } from '@taucad/types/user-id';
 import type { UserId } from '@taucad/types/user-id';
+import type { StorageAccountId } from '@taucad/api-object-storage/storage-ids';
 
 /**
  * Checks one id that lands verbatim in an object key: `isProjectRepositoryId`
@@ -74,7 +75,7 @@ export const readStoredOwnerId = (value: string, where: string): UserId | undefi
 export const repositoryLocator = (args: {
   ownerId: UserId;
   projectId: ProjectRepositoryId;
-  accountId?: string;
+  accountId?: StorageAccountId;
 }): RepositoryLocator => ({
   ownerId: storable(args.ownerId),
   projectId: args.projectId,

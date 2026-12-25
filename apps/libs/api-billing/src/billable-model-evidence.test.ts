@@ -5,6 +5,9 @@ import { isBilledStop } from '#billable-stop-charge.js';
 import type { BillingPolicyService } from '#billing-policy.service.js';
 import { CreditLedgerService } from '#credit-ledger.service.js';
 import type { DatabaseService } from '@taucad/api-database';
+import { creditOperationIdSchema } from '@taucad/project-core/credit-operation-id';
+import { exampleId } from '@taucad/ids/testing';
+import { billingSubjectIdSchema } from '@taucad/billing/billing-ids';
 
 /* The real 200 stream OpenAI sent on 2026-09-19 with an exhausted organisation balance: no usage, then
  * `error` and `response.failed`. Staging sent the same shape for GPT-6 Luna on 2026-10-09 (FD-12). */
@@ -16,6 +19,27 @@ const exhaustedCapture = readFileSync(
 const bytes = (value: string): Uint8Array<ArrayBuffer> => new TextEncoder().encode(value);
 
 describe('createBillableModelEvidenceCollector', () => {
+  it.each([
+    ['empty', ''],
+    ['longer than the ledger keeps', 'r'.repeat(257)],
+  ])('should record the usage without a request id when the supplier sent one that is %s', (_label, id) => {
+    const collector = createBillableModelEvidenceCollector(
+      'openai-responses',
+      new Set(['uncached_input', 'output']),
+      'openai',
+    );
+    collector.accept(
+      bytes(
+        `data: {"type":"response.completed","response":{"id":"${id}","status":"completed","usage":{"input_tokens":"10","output_tokens":"2"}}}\n\n`,
+      ),
+    );
+
+    const evidence = collector.complete();
+
+    expect(evidence).toMatchObject({ kind: 'final_usage' });
+    expect(evidence).not.toHaveProperty('normalizationEvidence.providerRequestId');
+  });
+
   it('should replace cumulative stream usage rather than summing events', () => {
     const collector = createBillableModelEvidenceCollector(
       'openai-responses',
@@ -562,8 +586,8 @@ describe('createBillableModelEvidenceCollector', () => {
     );
     const retain = async (evidence: ReturnType<typeof collector.complete>) =>
       ledger.recordInvocationEvidence({
-        operationId: '23e17cf6-d476-4c6d-a516-870e0d303059',
-        accountId: 'account',
+        operationId: exampleId(creditOperationIdSchema, '23e17cf6-d476-4c6d-a516-870e0d303059'),
+        accountId: exampleId(billingSubjectIdSchema, 'account'),
         requestDigest: `hmac-sha256:${'a'.repeat(64)}`,
         evidence,
       });

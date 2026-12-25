@@ -7,9 +7,11 @@ import { IDBFactory } from 'fake-indexeddb';
 import { describe, expect, it, vi } from 'vitest';
 import { saveDataBlocksFill, writeOfflineRequest } from '#offline/offline-request.js';
 import { createCachingStop } from '#offline/service-worker-stop.js';
+import { activeVersionPath } from '#offline/pwa-messages.js';
 import {
   contentRevision,
   createFill,
+  createFillRecordUpdates,
   createFillTracker,
   createGatedWriter,
   fillAbortAfter,
@@ -18,10 +20,23 @@ import {
   fillOrder,
   headroomMinimumBytes,
   runBatch,
+  readVersionList,
   runsDiffBatch,
+  versionRecordKeys,
   whenActivated,
 } from '#offline/service-worker-store.js';
 import type { FillClock, FillDeps, FillEntry, GatedWrite, LifecycleWorker } from '#offline/service-worker-store.js';
+import { createStoreCheck } from '#offline/service-worker-rebuild.js';
+import type { StoreCheckDeps } from '#offline/service-worker-rebuild.js';
+import {
+  readBootTierStored,
+  readFillRecord,
+  readVersionPointers,
+  readVersionSettled,
+  readVersionWhole,
+  recordKey,
+} from '#offline/version-records.js';
+import type { VersionSettled } from '#offline/version-records.js';
 
 const origin = 'https://tau.new';
 
@@ -45,8 +60,8 @@ const settle = async (): Promise<void> => {
 };
 
 /** A fake clock whose timers run on `advance`, in time order. */
-const createClock = (): FillClock & { advance: (milliseconds: number) => Promise<void> } => {
-  let now = 0;
+const createClock = (start = 0): FillClock & { advance: (milliseconds: number) => Promise<void> } => {
+  let now = start;
   let timers: Array<{ at: number; run: () => void }> = [];
   return {
     now: () => now,
@@ -76,7 +91,7 @@ const createClock = (): FillClock & { advance: (milliseconds: number) => Promise
   };
 };
 
-type Behaviour = 'ok' | 'network' | 'not-found' | 'hold' | Readonly<{ after: number }>;
+type Behaviour = 'ok' | 'network' | 'not-found' | 'hold' | 'body' | Readonly<{ after: number }>;
 
 /** A network double: each URL answers by its behaviour; `hold` answers only when aborted. */
 const createNetwork = (clock: FillClock, behaviours: Record<string, Behaviour> = {}) => {
@@ -89,6 +104,16 @@ const createNetwork = (clock: FillClock, behaviours: Record<string, Behaviour> =
     }
     if (behaviour === 'not-found') {
       return new Response('missing', { status: 404 });
+    }
+    if (behaviour === 'body') {
+      // A 200 whose body fails mid-transfer: the connection dropped after the headers.
+      return new Response(
+        new ReadableStream({
+          pull: (controller) => {
+            controller.error(new TypeError('network error'));
+          },
+        }),
+      );
     }
     return new Promise<Response>((resolve, reject) => {
       const abort = (): void => {
@@ -123,13 +148,13 @@ const createStore = () => {
 
 const createFillHarness = (
   entries: readonly FillEntry[],
-  overrides: Partial<FillDeps> & { behaviours?: Record<string, Behaviour> } = {},
+  overrides: Partial<FillDeps> & { behaviours?: Record<string, Behaviour>; at?: number } = {},
 ) => {
-  const clock = createClock();
+  const clock = createClock(overrides.at);
   const network = createNetwork(clock, overrides.behaviours);
   const store = createStore();
   const tracker = createFillTracker();
-  const recordWhole = vi.fn(async () => undefined);
+  const recordWhole = vi.fn(async () => true);
   const stopForQuota = vi.fn();
   const purgePreviousOnly = vi.fn(async () => undefined);
   const holds = { until: undefined as number | undefined };
@@ -290,13 +315,23 @@ describe('the fill’s answers (F6, worker side)', () => {
     await expect(harness.fill()).resolves.toStrictEqual({ result: 'network' });
   });
 
-  it('should answer stored 0 for a first 404, then after the one retry nothing-storable, and stay not whole', async () => {
-    const harness = createFillHarness([entry('/assets/gone.js')], { behaviours: { '/assets/gone.js': 'not-found' } });
+  it('should answer stored 0 for a first 404, then after the one retry settled, and stay not whole', async () => {
+    const recordSettled = vi.fn(async () => undefined);
+    const harness = createFillHarness([entry('/assets/gone.js')], {
+      behaviours: { '/assets/gone.js': 'not-found' },
+      recordSettled,
+    });
     await expect(harness.fill()).resolves.toStrictEqual({ result: 'stored', stored: 0 });
-    await expect(harness.fill()).resolves.toStrictEqual({ result: 'stored', stored: 0 });
-    await expect(harness.fill()).resolves.toStrictEqual({ result: 'nothing-storable' });
+    await expect(harness.fill()).resolves.toStrictEqual({ result: 'settled' });
+    await expect(harness.fill()).resolves.toStrictEqual({ result: 'settled' });
     expect(harness.network.fetched).toStrictEqual(['/assets/gone.js', '/assets/gone.js']);
     expect(harness.recordWhole).not.toHaveBeenCalled();
+    expect(recordSettled).toHaveBeenCalledOnce();
+    expect(recordSettled).toHaveBeenCalledWith({
+      missing: [{ url: '/assets/gone.js', reason: 'refused' }],
+      superseded: [],
+      unserved: [],
+    });
   });
 
   it('should record a non-hashed entry whose bytes do not match its revision as superseded, and reach whole', async () => {
@@ -306,7 +341,7 @@ describe('the fill’s answers (F6, worker side)', () => {
     ]);
     await expect(harness.fill()).resolves.toStrictEqual({ result: 'stored', stored: 1 });
     expect([...harness.tracker.superseded()]).toStrictEqual(['/warm.json']);
-    expect(harness.recordWhole).toHaveBeenCalledWith(['/warm.json']);
+    expect(harness.recordWhole).toHaveBeenCalledWith(['/warm.json'], []);
     await expect(harness.fill()).resolves.toStrictEqual({ result: 'whole' });
   });
 
@@ -336,6 +371,130 @@ describe('the fill’s answers (F6, worker side)', () => {
     const harness = createFillHarness([entry('/assets/a.js')], { isStopped: () => true });
     await expect(harness.fill()).resolves.toStrictEqual({ result: 'stopped' });
     expect(harness.network.fetched).toStrictEqual([]);
+  });
+});
+
+describe('settled versions (OW7, FL4)', () => {
+  const witness = async (): Promise<boolean> => true;
+
+  it('should answer stored for a batch whose only failures are strikes, then settled; a worker restart takes one batch more', async () => {
+    const recordSettled = vi.fn(async () => undefined);
+    const blocked = { '/assets/blocked.js': 'network' } as const;
+    const harness = createFillHarness([entry('/assets/blocked.js')], { behaviours: blocked, witness, recordSettled });
+    await expect(harness.fill()).resolves.toStrictEqual({ result: 'stored', stored: 0 });
+    await expect(harness.fill()).resolves.toStrictEqual({ result: 'settled' });
+    expect(recordSettled).toHaveBeenCalledWith({
+      missing: [{ url: '/assets/blocked.js', reason: 'blocked' }],
+      superseded: [],
+      unserved: [],
+    });
+
+    // The same two strikes with a worker restart in between: the second worker start forgets the first strike.
+    const first = createFillHarness([entry('/assets/blocked.js')], { behaviours: blocked, witness });
+    await expect(first.fill()).resolves.toStrictEqual({ result: 'stored', stored: 0 });
+    const restarted = createFillHarness([entry('/assets/blocked.js')], { behaviours: blocked, witness });
+    await expect(restarted.fill()).resolves.toStrictEqual({ result: 'stored', stored: 0 });
+    await expect(restarted.fill()).resolves.toStrictEqual({ result: 'settled' });
+  });
+
+  it('should write the settled record and answer settled once every remaining entry is blocked or refused', async () => {
+    const recordSettled = vi.fn(async () => undefined);
+    const harness = createFillHarness([entry('/assets/blocked.js'), entry('/assets/gone.js'), entry('/assets/ok.js')], {
+      behaviours: { '/assets/blocked.js': 'network', '/assets/gone.js': 'not-found' },
+      witness,
+      recordSettled,
+    });
+    await expect(harness.fill()).resolves.toStrictEqual({ result: 'stored', stored: 1 });
+    expect(recordSettled).not.toHaveBeenCalled();
+    await expect(harness.fill()).resolves.toStrictEqual({ result: 'settled' });
+    expect(recordSettled).toHaveBeenCalledWith({
+      missing: [
+        { url: '/assets/blocked.js', reason: 'blocked' },
+        { url: '/assets/gone.js', reason: 'refused' },
+      ],
+      superseded: [],
+      unserved: [],
+    });
+    expect(harness.recordWhole).not.toHaveBeenCalled();
+  });
+
+  const settledRecord = (missing: VersionSettled['missing']): VersionSettled => ({
+    missing,
+    superseded: [],
+    unserved: [],
+    shells: true,
+  });
+
+  it('should retry each missing entry of a settled record once at a worker start; what stores leaves the list', async () => {
+    const recordSettled = vi.fn(async () => undefined);
+    const harness = createFillHarness([entry('/assets/gone.js'), entry('/assets/blocked.js')], {
+      behaviours: { '/assets/blocked.js': 'network' },
+      witness,
+      recordSettled,
+      readSettled: async () =>
+        settledRecord([
+          { url: '/assets/gone.js', reason: 'refused' },
+          { url: '/assets/blocked.js', reason: 'blocked' },
+        ]),
+    });
+    // The 404 is served now; the blocked file is still refused: one more strike blocks it in this start.
+    await expect(harness.fill()).resolves.toStrictEqual({ result: 'settled' });
+    expect(harness.network.fetched).toStrictEqual(['/assets/gone.js', '/assets/blocked.js', '/assets/blocked.js']);
+    expect(recordSettled).toHaveBeenCalledWith({
+      missing: [{ url: '/assets/blocked.js', reason: 'blocked' }],
+      superseded: [],
+      unserved: [],
+    });
+  });
+
+  it('should write the whole record, then delete the settled one, when every missing entry stores', async () => {
+    const order: string[] = [];
+    const harness = createFillHarness([entry('/assets/gone.js'), entry('/assets/blocked.js')], {
+      readSettled: async () =>
+        settledRecord([
+          { url: '/assets/gone.js', reason: 'refused' },
+          { url: '/assets/blocked.js', reason: 'blocked' },
+        ]),
+      recordWhole: async () => {
+        order.push('whole');
+        return true;
+      },
+      clearSettled: async () => {
+        order.push('clear settled');
+      },
+    });
+    await expect(harness.fill()).resolves.toStrictEqual({ result: 'stored', stored: 2 });
+    expect(order).toStrictEqual(['whole', 'clear settled']);
+    await expect(harness.fill()).resolves.toStrictEqual({ result: 'whole' });
+  });
+
+  it('should retry 900 missing entries once each over three batches before it answers settled', async () => {
+    const urls = Array.from({ length: 900 }, (_, index) => `/assets/gone-${String(index)}.js`);
+    const harness = createFillHarness(
+      urls.map((url) => entry(url)),
+      {
+        behaviours: Object.fromEntries(urls.map((url): [string, Behaviour] => [url, 'not-found'])),
+        readSettled: async () =>
+          settledRecord(urls.map((url): VersionSettled['missing'][number] => ({ url, reason: 'refused' }))),
+      },
+    );
+    await expect(harness.fill()).resolves.toStrictEqual({ result: 'stored', stored: 0 });
+    await expect(harness.fill()).resolves.toStrictEqual({ result: 'stored', stored: 0 });
+    await expect(harness.fill()).resolves.toStrictEqual({ result: 'settled' });
+    expect(harness.network.fetched).toStrictEqual(urls);
+  });
+
+  it('should read whole when a build’s whole and settled records are both stored', async () => {
+    const records = new Map<string, Response>([
+      [`${origin}/__tau/whole/7`, Response.json({ superseded: [] })],
+      [`${origin}/__tau/settled/7`, Response.json(settledRecord([{ url: '/assets/gone.js', reason: 'refused' }]))],
+      [`${origin}/__tau/settled/8`, Response.json(settledRecord([{ url: '/assets/gone.js', reason: 'refused' }]))],
+    ]);
+    const state = { match: async (key: string) => records.get(key)?.clone() };
+    await expect(readVersionSettled(state, origin, 7)).resolves.toBeUndefined();
+    await expect(readVersionSettled(state, origin, 8)).resolves.toStrictEqual(
+      settledRecord([{ url: '/assets/gone.js', reason: 'refused' }]),
+    );
   });
 });
 
@@ -446,7 +605,7 @@ describe('the update’s diff batch decision (F6, worker side)', () => {
     const decide = async () =>
       runsDiffBatch({
         retry: false,
-        activeWhole: true,
+        activeHeld: true,
         saveDataBlocks: async () => saveDataBlocksFill(saveData, factory),
       });
     await expect(decide()).resolves.toBe(false);
@@ -458,9 +617,9 @@ describe('the update’s diff batch decision (F6, worker side)', () => {
 
   it('should run none on a retry of a cut install of the same build, nor when the active version is not whole', async () => {
     const off = async () => false;
-    await expect(runsDiffBatch({ retry: true, activeWhole: true, saveDataBlocks: off })).resolves.toBe(false);
-    await expect(runsDiffBatch({ retry: false, activeWhole: false, saveDataBlocks: off })).resolves.toBe(false);
-    await expect(runsDiffBatch({ retry: false, activeWhole: true, saveDataBlocks: off })).resolves.toBe(true);
+    await expect(runsDiffBatch({ retry: true, activeHeld: true, saveDataBlocks: off })).resolves.toBe(false);
+    await expect(runsDiffBatch({ retry: false, activeHeld: false, saveDataBlocks: off })).resolves.toBe(false);
+    await expect(runsDiffBatch({ retry: false, activeHeld: true, saveDataBlocks: off })).resolves.toBe(true);
   });
 });
 
@@ -513,5 +672,508 @@ describe('a fill request to a worker still activating', () => {
     const answer = whenActivated(worker);
     worker.moveTo('redundant');
     await expect(answer).resolves.toBe(false);
+  });
+});
+
+/** A Cache Storage double: named caches of responses, kept across worker starts; `hang` holds a put forever. */
+const createCacheStorage = () => {
+  const stores = new Map<string, Map<string, Response>>();
+  const puts: string[] = [];
+  const hang = new Set<string>();
+  const cacheOf = (name: string) => {
+    const store = (): Map<string, Response> => {
+      const existing = stores.get(name);
+      if (existing !== undefined) {
+        return existing;
+      }
+      // A handle to a cache deleted since it was opened writes into nothing.
+      return new Map<string, Response>();
+    };
+    const keyOf = (key: RequestInfo | URL): string => String(key instanceof Request ? key.url : key);
+    return {
+      put: async (key: RequestInfo | URL, response: Response) => {
+        if (hang.has(keyOf(key))) {
+          await new Promise<never>(() => {
+            // A put that never settles: the worker was stopped during it.
+          });
+        }
+        puts.push(`${name} ${keyOf(key)}`);
+        store().set(keyOf(key), response);
+      },
+      match: async (key: RequestInfo | URL) => store().get(keyOf(key))?.clone(),
+      keys: async () => [...store().keys()].map((url) => new Request(url)),
+      delete: async (key: RequestInfo | URL) => store().delete(keyOf(key)),
+    };
+  };
+  const storage = {
+    has: async (name: string) => stores.has(name),
+    open: async (name: string) => {
+      if (!stores.has(name)) {
+        stores.set(name, new Map());
+      }
+      return cacheOf(name);
+    },
+    delete: async (name: string) => stores.delete(name),
+  };
+  return { storage, stores, puts, hang };
+};
+
+const precacheName = 'tau-precache-v3-test';
+const versionsName = 'tau-versions-v3';
+const buildId = 7;
+
+describe('the rebuild (OW8, FL7)', () => {
+  const boot = [entry('/index.html', 'boot', { revision: fileRevision }), entry('/assets/boot.js', 'boot')];
+  const lazy = [entry('/assets/lazy-a.js'), entry('/assets/lazy-b.js')];
+  const catalogue = [...boot, ...lazy];
+
+  /** One worker start's check over the shared storage double. */
+  const startCheck = (
+    doubles: ReturnType<typeof createCacheStorage>,
+    overrides: Partial<StoreCheckDeps> & { fetched?: string[]; hold?: ReadonlySet<string> } = {},
+  ) => {
+    const fetched = overrides.fetched ?? [];
+    const stop = overrides.stop ?? new AbortController().signal;
+    const deps: StoreCheckDeps = {
+      origin,
+      buildId,
+      precacheName,
+      versionsName,
+      boot,
+      cacheKeys: catalogue.map(({ cacheKey }) => cacheKey),
+      caches: doubles.storage,
+      isActivated: () => true,
+      mayWrite: () => true,
+      gate: async (run) => run(),
+      onStopped: () => undefined,
+      stop,
+      isUpdateWaiting: () => false,
+      fetchEntry: async (target, signal) => {
+        fetched.push(target.url);
+        if (overrides.hold?.has(target.url) === true) {
+          return new Promise<Response>((_resolve, reject) => {
+            signal.addEventListener('abort', () => {
+              reject(new DOMException('aborted', 'AbortError'));
+            });
+          });
+        }
+        return new Response('file');
+      },
+      now: () => 0,
+      newNonce: () => 'rebuild-nonce',
+      updateFillRecord: createFillRecordUpdates({
+        read: async () =>
+          (await doubles.storage.has(versionsName))
+            ? readFillRecord(await doubles.storage.open(versionsName), origin, buildId)
+            : { slow: [], bodyFailures: [] },
+        write: async (record) => {
+          if (!(await doubles.storage.has(versionsName))) {
+            return 'stopped';
+          }
+          const versions = await doubles.storage.open(versionsName);
+          await versions.put(versionRecordKeys.fill(origin, buildId), Response.json(record));
+          return 'stored';
+        },
+      }),
+      digest: async (bytes) => contentRevision(bytes),
+      ...overrides,
+    };
+    return { check: createStoreCheck(deps).run, fetched };
+  };
+
+  const precachedKeys = async (doubles: ReturnType<typeof createCacheStorage>): Promise<string[]> => {
+    const cache = await doubles.storage.open(precacheName);
+    const keys = await cache.keys();
+    return keys.map((request) => request.url);
+  };
+
+  const precachedKeysSorted = async (doubles: ReturnType<typeof createCacheStorage>): Promise<string[]> => {
+    const keys = await precachedKeys(doubles);
+    return keys.toSorted();
+  };
+
+  it('should store the list, the pointer and the boot tier when a fill request finds the caches absent, then run a batch', async () => {
+    const doubles = createCacheStorage();
+    const { check } = startCheck(doubles);
+    // The worker's fill request: the check first, then the fill over the caches the check made.
+    const stored = new Set<string>();
+    const network = createNetwork(createClock());
+    const fill = createFill({
+      entries: catalogue,
+      isStored: (cacheKey) => stored.has(cacheKey),
+      markStored: (keys) => {
+        for (const key of keys) {
+          stored.add(key);
+        }
+      },
+      clock: createClock(),
+      tracker: createFillTracker(),
+      isHeld: () => false,
+      heldUntil: () => undefined,
+      estimate: async () => undefined,
+      fetchEntry: network.fetchEntry,
+      openWriter: async () => {
+        if (!(await doubles.storage.has(precacheName))) {
+          return undefined;
+        }
+        const cache = await doubles.storage.open(precacheName);
+        return async (cacheKey, response) => {
+          await cache.put(cacheKey, response);
+          return 'stored';
+        };
+      },
+      isStopped: () => false,
+      stopForQuota: () => undefined,
+      purgePreviousOnly: async () => undefined,
+      recordWhole: async () => true,
+    });
+    await check();
+    for (const key of await precachedKeys(doubles)) {
+      stored.add(key);
+    }
+    await expect(fill()).resolves.toStrictEqual({ result: 'stored', stored: 2 });
+
+    const versions = await doubles.storage.open(versionsName);
+    await expect(readVersionList(versions, origin, buildId)).resolves.toStrictEqual(
+      catalogue.map(({ cacheKey }) => cacheKey),
+    );
+    await expect(readVersionPointers(versions, origin)).resolves.toStrictEqual({ active: buildId });
+    await expect(readBootTierStored(versions, origin, buildId)).resolves.toBe('rebuild-nonce');
+    expect(await precachedKeysSorted(doubles)).toStrictEqual(catalogue.map(({ cacheKey }) => cacheKey).toSorted());
+    expect(network.fetched).toStrictEqual(lazy.map(({ url }) => url));
+  });
+
+  it('should create nothing and write nothing after safe mode’s stop lands during a rebuild', async () => {
+    const doubles = createCacheStorage();
+    const caching = createCachingStop(new IDBFactory());
+    const batchStop = new AbortController();
+    const { check, fetched } = startCheck(doubles, {
+      gate: caching.write,
+      mayWrite: () => !caching.isStopped(),
+      stop: batchStop.signal,
+      hold: new Set(['/assets/boot.js']),
+    });
+    const running = check();
+    await vi.waitFor(() => {
+      expect(fetched).toContain('/assets/boot.js');
+    });
+    // The page's stop: the batch ends, the stop waits for every write under way, then the page sweeps.
+    batchStop.abort();
+    await caching.stop();
+    const putsAtAck = doubles.puts.length;
+    await Promise.all(Array.from(doubles.stores.keys(), async (name) => doubles.storage.delete(name)));
+    await running;
+    expect(doubles.puts.length).toBe(putsAtAck);
+    expect([...doubles.stores.keys()]).toStrictEqual([]);
+  });
+
+  it('should write no list and no pointer for a worker no longer activated, and neither for build 0', async () => {
+    const replaced = createCacheStorage();
+    await startCheck(replaced, { isActivated: () => false }).check();
+    expect([...replaced.stores.keys()]).toStrictEqual([]);
+
+    const unstamped = createCacheStorage();
+    await startCheck(unstamped, { buildId: 0 }).check();
+    const versions = await unstamped.storage.open(versionsName);
+    await expect(readVersionList(versions, origin, 0)).resolves.toBeUndefined();
+    await expect(readVersionPointers(versions, origin)).resolves.toStrictEqual({});
+    expect(await precachedKeysSorted(unstamped)).toStrictEqual(boot.map(({ cacheKey }) => cacheKey).toSorted());
+  });
+
+  it('should finish at the next start a rebuild cut after it created the caches, and fetch nothing once the record and the boot tier are stored', async () => {
+    const doubles = createCacheStorage();
+    // Cut: the worker stopped during the boot tier, after the caches were created and before the record.
+    const first = startCheck(doubles, { hold: new Set(['/assets/boot.js']) });
+    void first.check();
+    await vi.waitFor(() => {
+      expect(first.fetched).toContain('/assets/boot.js');
+    });
+    const versions = await doubles.storage.open(versionsName);
+    await expect(readBootTierStored(versions, origin, buildId)).resolves.toBeUndefined();
+
+    const next = startCheck(doubles);
+    await next.check();
+    await expect(readBootTierStored(versions, origin, buildId)).resolves.toBe('rebuild-nonce');
+    expect(await precachedKeysSorted(doubles)).toStrictEqual(boot.map(({ cacheKey }) => cacheKey).toSorted());
+
+    const third = startCheck(doubles);
+    await third.check();
+    expect(third.fetched).toStrictEqual([]);
+  });
+
+  it('should delete the install’s records first when only the precache is gone, so a cut rebuild resumes; and a rebuild cut before its pointer has it after the next start', async () => {
+    const doubles = createCacheStorage();
+    const versions = await doubles.storage.open(versionsName);
+    await versions.put(versionRecordKeys.bootTierStored(origin, buildId), Response.json({ nonce: 'install' }));
+    await versions.put(versionRecordKeys.whole(origin, buildId), Response.json({ superseded: [] }));
+    await versions.put(recordKey(origin, activeVersionPath), new Response(String(buildId)));
+    const first = startCheck(doubles, { hold: new Set(['/assets/boot.js']) });
+    void first.check();
+    await vi.waitFor(() => {
+      expect(first.fetched).toContain('/assets/boot.js');
+    });
+    await expect(readBootTierStored(versions, origin, buildId)).resolves.toBeUndefined();
+    await expect(readVersionWhole(versions, origin, buildId)).resolves.toBeUndefined();
+    await startCheck(doubles).check();
+    await expect(readBootTierStored(versions, origin, buildId)).resolves.toBe('rebuild-nonce');
+
+    const cut = createCacheStorage();
+    cut.hang.add(recordKey(origin, activeVersionPath));
+    void startCheck(cut).check();
+    await vi.waitFor(async () => {
+      await expect(readVersionList(await cut.storage.open(versionsName), origin, buildId)).resolves.toBeDefined();
+    });
+    cut.hang.clear();
+    await startCheck(cut).check();
+    const cutVersions = await cut.storage.open(versionsName);
+    await expect(readVersionPointers(cutVersions, origin)).resolves.toStrictEqual({ active: buildId });
+    await expect(readVersionList(cutVersions, origin, buildId)).resolves.toHaveLength(catalogue.length);
+  });
+});
+
+/** The version records a worker start reads and writes through the fill, kept across worker starts. */
+const createRecords = (options: Readonly<{ refuseFillWrites?: number }> = {}) => {
+  const state = new Map<string, Response>();
+  let refusals = options.refuseFillWrites ?? 0;
+  const cache = {
+    match: async (key: string) => state.get(key)?.clone(),
+  };
+  const fillKey = `${origin}/__tau/fill/${String(buildId)}`;
+  const deps: Partial<FillDeps> = {
+    readWhole: async () => readVersionWhole(cache, origin, buildId),
+    readSettled: async () => readVersionSettled(cache, origin, buildId),
+    readFillRecord: async () => readFillRecord(cache, origin, buildId),
+    updateFillRecord: createFillRecordUpdates({
+      read: async () => readFillRecord(cache, origin, buildId),
+      write: async (record) => {
+        if (refusals > 0) {
+          refusals -= 1;
+          throw new DOMException('full', 'QuotaExceededError');
+        }
+        state.set(fillKey, Response.json(record));
+        return 'stored';
+      },
+    }),
+    recordWhole: async (superseded, unserved) => {
+      state.set(`${origin}/__tau/whole/${String(buildId)}`, Response.json({ superseded, unserved }));
+      return true;
+    },
+    recordSettled: async (settled) => {
+      state.set(`${origin}/__tau/settled/${String(buildId)}`, Response.json({ ...settled, shells: true }));
+    },
+    clearSettled: async () => {
+      state.delete(`${origin}/__tau/settled/${String(buildId)}`);
+    },
+  };
+  return { state, cache, deps, fillRecord: async () => readFillRecord(cache, origin, buildId) };
+};
+
+const day = 24 * 60 * 60 * 1000;
+
+describe('skips that last (OW8)', () => {
+  it('should fetch nothing at a new worker start after a quota stop until the estimate frees the batch’s bytes', async () => {
+    const records = createRecords();
+    const quota = 4 * headroomMinimumBytes;
+    const storage = { usage: 1000 };
+    const entries = [entry('/assets/a.js'), entry('/assets/b.js')];
+    const stopped = createFillHarness(entries, {
+      ...records.deps,
+      estimate: async () => ({ quota, usage: storage.usage }),
+      openWriter: async () => async () => {
+        throw new DOMException('full', 'QuotaExceededError');
+      },
+    });
+    await expect(stopped.fill()).resolves.toStrictEqual({ result: 'stopped' });
+    await expect(records.fillRecord()).resolves.toMatchObject({ quota: { usage: 1000, at: 0 } });
+
+    const restarted = createFillHarness(entries, {
+      ...records.deps,
+      estimate: async () => ({ quota, usage: storage.usage }),
+      at: 60_000,
+    });
+    await expect(restarted.fill()).resolves.toStrictEqual({ result: 'stopped' });
+    expect(restarted.network.fetched).toStrictEqual([]);
+
+    // The two entries' twenty bytes are free again.
+    storage.usage = 980;
+    const freed = createFillHarness(entries, {
+      ...records.deps,
+      estimate: async () => ({ quota, usage: storage.usage }),
+      at: 120_000,
+    });
+    await expect(freed.fill()).resolves.toStrictEqual({ result: 'stored', stored: 2 });
+    await expect(records.fillRecord()).resolves.not.toHaveProperty('quota');
+  });
+
+  it('should delete entries the batch stored, newest first, until the quota stop’s record is written', async () => {
+    const records = createRecords({ refuseFillWrites: 2 });
+    const stored = new Set<string>();
+    const removeStored = vi.fn(async (cacheKey: string) => {
+      stored.delete(cacheKey);
+    });
+    const entries = [entry('/assets/a.js'), entry('/assets/b.js'), entry('/assets/c.js'), entry('/assets/d.js')];
+    const harness = createFillHarness(entries, {
+      ...records.deps,
+      isStored: (cacheKey) => stored.has(cacheKey),
+      removeStored,
+      estimate: async () => ({ quota: 4 * headroomMinimumBytes, usage: 5000 }),
+      openWriter: async () => async (cacheKey) => {
+        if (cacheKey.endsWith('/assets/d.js')) {
+          throw new DOMException('full', 'QuotaExceededError');
+        }
+        stored.add(cacheKey);
+        return 'stored';
+      },
+      batchEntries: 4,
+    });
+    // The batch stores a, b and c, in that order, before d's write is refused.
+    await expect(harness.fill()).resolves.toStrictEqual({ result: 'stopped' });
+    expect(removeStored.mock.calls.map(([key]) => key)).toStrictEqual([
+      `${origin}/assets/c.js`,
+      `${origin}/assets/b.js`,
+    ]);
+    await expect(records.fillRecord()).resolves.toMatchObject({ quota: { usage: 5000 } });
+    expect([...stored]).toStrictEqual([`${origin}/assets/a.js`]);
+  });
+
+  it('should not fetch a slow entry again within 24 hours across a restart', async () => {
+    const records = createRecords();
+    const entries = [entry('/assets/slow.js'), entry('/assets/b.js')];
+    const harness = createFillHarness(entries, {
+      ...records.deps,
+      behaviours: { '/assets/slow.js': 'hold', '/assets/b.js': 'hold' },
+    });
+    for (let batch = 0; batch < 3; batch += 1) {
+      const answer = harness.fill();
+      // oxlint-disable-next-line eslint/no-await-in-loop -- the batch starts its fetches before the clock moves.
+      await settle();
+      // oxlint-disable-next-line eslint/no-await-in-loop -- each batch reaches its abort bound before the next starts.
+      await harness.clock.advance(fillAbortAfter);
+      // oxlint-disable-next-line eslint/no-await-in-loop -- each batch is answered before the next starts.
+      await answer;
+    }
+    expect(harness.tracker.skipReason('/assets/slow.js')).toBe('slow');
+
+    const restarted = createFillHarness(entries, { ...records.deps, at: day - 1 });
+    await expect(restarted.fill()).resolves.toStrictEqual({ result: 'stored', stored: 1 });
+    expect(restarted.network.fetched).toStrictEqual(['/assets/b.js']);
+
+    const nextDay = createFillHarness(entries, { ...records.deps, at: 3 * fillAbortAfter + day });
+    await nextDay.fill();
+    expect(nextDay.network.fetched).toContain('/assets/slow.js');
+  });
+
+  it('should make an entry slow at its fifth failed body across restarts, answer nothing-storable, and clear a stored entry’s count', async () => {
+    const records = createRecords();
+    const warm = entry('/warm.json', 'S2', { revision: fileRevision });
+    const answers: unknown[] = [];
+    for (let start = 0; start < 5; start += 1) {
+      const harness = createFillHarness([warm], {
+        ...records.deps,
+        behaviours: { '/warm.json': 'body' },
+        at: start * 60_000,
+      });
+      // oxlint-disable-next-line eslint/no-await-in-loop -- one worker start after another.
+      answers.push(await harness.fill());
+    }
+    expect(answers).toStrictEqual([
+      { result: 'network' },
+      { result: 'network' },
+      { result: 'network' },
+      { result: 'network' },
+      { result: 'nothing-storable' },
+    ]);
+    const later = createFillHarness([warm], { ...records.deps, at: 10 * 60_000 });
+    await expect(later.fill()).resolves.toStrictEqual({ result: 'nothing-storable' });
+    expect(later.network.fetched).toStrictEqual([]);
+
+    const counted = createRecords();
+    const failing = createFillHarness([warm], { ...counted.deps, behaviours: { '/warm.json': 'body' } });
+    await failing.fill();
+    await expect(counted.fillRecord()).resolves.toMatchObject({
+      bodyFailures: [{ url: '/warm.json', count: 1 }],
+    });
+    const served = createFillHarness([warm], { ...counted.deps, at: 60_000 });
+    await expect(served.fill()).resolves.toStrictEqual({ result: 'stored', stored: 1 });
+    await expect(counted.fillRecord()).resolves.toMatchObject({ bodyFailures: [] });
+  });
+});
+
+describe('only a digest mismatch is final (OW8, item 4)', () => {
+  const mismatched = entry('/warm.json', 'S2', { revision: '0'.repeat(32) });
+  const unserved = entry('/icon.png', 'S2', { revision: fileRevision });
+  const hashed = entry('/assets/a.js');
+
+  const restartWithWhole = (behaviours: Record<string, Behaviour>) => {
+    const records = createRecords();
+    records.state.set(
+      `${origin}/__tau/whole/${String(buildId)}`,
+      Response.json({ superseded: [mismatched.url, unserved.url], unserved: [unserved.url] }),
+    );
+    const stored = new Set([hashed.cacheKey]);
+    const harness = createFillHarness([mismatched, unserved, hashed], {
+      ...records.deps,
+      behaviours,
+      isStored: (cacheKey) => stored.has(cacheKey),
+      openWriter: async () => async (cacheKey) => {
+        stored.add(cacheKey);
+        return 'stored';
+      },
+    });
+    return { records, harness };
+  };
+
+  it('should fetch only the unserved entry once at a restart, store it and leave it out of the rewritten record', async () => {
+    const { records, harness } = restartWithWhole({});
+    await expect(harness.fill()).resolves.toStrictEqual({ result: 'stored', stored: 1 });
+    await expect(harness.fill()).resolves.toStrictEqual({ result: 'whole' });
+    expect(harness.network.fetched).toStrictEqual([unserved.url]);
+    await expect(readVersionWhole(records.cache, origin, buildId)).resolves.toStrictEqual({
+      superseded: [mismatched.url],
+      unserved: [],
+    });
+  });
+
+  it('should keep an unserved entry answered an error again, and fetch neither at a second request', async () => {
+    const { records, harness } = restartWithWhole({ [unserved.url]: 'not-found' });
+    await harness.fill();
+    await expect(harness.fill()).resolves.toStrictEqual({ result: 'whole' });
+    expect(harness.network.fetched).toStrictEqual([unserved.url]);
+    await expect(readVersionWhole(records.cache, origin, buildId)).resolves.toStrictEqual({
+      superseded: [mismatched.url, unserved.url],
+      unserved: [unserved.url],
+    });
+  });
+});
+
+describe('a batch in hand while an update waits (OW8, item 7; H5)', () => {
+  it('should start no further fetch once an update waits, store what was in flight and answer stored; the next request is stopped', async () => {
+    const waiting = { now: false };
+    const urls = Array.from({ length: 8 }, (_, index) => `/assets/f${String(index)}.js`);
+    const behaviours = Object.fromEntries(
+      urls.map((url, index): [string, Behaviour] => [url, index < 6 ? { after: 1000 } : 'ok']),
+    );
+    const harness = createFillHarness(
+      urls.map((url) => entry(url)),
+      { behaviours, isUpdateWaiting: () => waiting.now },
+    );
+    const answer = harness.fill();
+    await settle();
+    waiting.now = true;
+    await harness.clock.advance(1000);
+    await expect(answer).resolves.toStrictEqual({ result: 'stored', stored: 6 });
+    expect(harness.network.fetched).toHaveLength(6);
+    await expect(harness.fill()).resolves.toStrictEqual({ result: 'stopped' });
+  });
+});
+
+describe('the whole record’s write (OW8, item 6)', () => {
+  it('should try a refused whole-record write again at the next request', async () => {
+    const recordWhole = vi.fn<FillDeps['recordWhole']>().mockResolvedValueOnce(false).mockResolvedValue(true);
+    const harness = createFillHarness([entry('/assets/a.js')], { recordWhole });
+    await expect(harness.fill()).resolves.toStrictEqual({ result: 'stored', stored: 1 });
+    await expect(harness.fill()).resolves.toStrictEqual({ result: 'whole' });
+    await expect(harness.fill()).resolves.toStrictEqual({ result: 'whole' });
+    expect(recordWhole).toHaveBeenCalledTimes(2);
   });
 });

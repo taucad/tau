@@ -1,5 +1,6 @@
 import { ForbiddenException, HttpException, HttpStatus } from '@nestjs/common';
 import type { GatewayErrorCode } from '@taucad/agent-host/wire';
+import type { ModelRouteId } from '@taucad/project-core/model-route-id';
 
 /**
  * The gateway's refusal codes: the registry's gateway entries, which document each code (D11). A type import, erased
@@ -48,7 +49,7 @@ export const billingAccountClosedError = (): LlmGatewayError =>
   );
 
 /** An operator paused this route; another route still answers, so the client offers a model switch. */
-export const modelRoutePausedError = (routeId: string): LlmGatewayError =>
+export const modelRoutePausedError = (routeId: ModelRouteId): LlmGatewayError =>
   new LlmGatewayError(
     HttpStatus.SERVICE_UNAVAILABLE,
     'MODEL_ROUTE_PAUSED',
@@ -61,7 +62,7 @@ export const modelRoutePausedError = (routeId: string): LlmGatewayError =>
  * refusal because the person's way out is the same, another model, and every released client already draws that code
  * with the switch and no Resume; the sentence and the denial metric say which of the two it was.
  */
-export const modelRouteRatesExpiredError = (routeId: string): LlmGatewayError =>
+export const modelRouteRatesExpiredError = (routeId: ModelRouteId): LlmGatewayError =>
   new LlmGatewayError(
     HttpStatus.SERVICE_UNAVAILABLE,
     'MODEL_ROUTE_PAUSED',

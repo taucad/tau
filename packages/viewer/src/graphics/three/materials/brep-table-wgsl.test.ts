@@ -9,7 +9,11 @@ import {
   brepTableGridInsideEntry,
   brepTableGridVertexEntry,
   brepTableHitEntry,
+  brepTableLayerHitEntry,
   brepTableLibrary,
+  brepTableOpacityEntry,
+  brepTableReversedEntry,
+  brepTableShownEntry,
   brepTableSurfaceEntry,
 } from '#graphics/three/materials/brep-table-wgsl.js';
 
@@ -39,12 +43,20 @@ ${brepTableSurfaceEntry}
 ${brepTableGridVertexEntry}
 ${brepTableGridDrawEntry}
 ${brepTableGridInsideEntry}
+${brepTableLayerHitEntry}
+${brepTableOpacityEntry}
+${brepTableReversedEntry}
+${brepTableShownEntry}
 @vertex fn vs(@builtin(instance_index) draw: u32) -> @builtin(position) vec4f {
-  return vec4f(tau_brep_corner_entry(draw, vec3f(0.5)), 1.0);
+  return vec4f(tau_brep_corner_entry(draw, vec3f(0.5)) * tau_brep_shown_entry(draw, 0u), 1.0);
 }
 @fragment fn fs(@builtin(position) p: vec4f) -> @location(0) vec4f {
   let hit = tau_brep_hit_entry(0u, p.xyz, vec3f(0.0, 0.0, 1.0), 0.1);
   return hit + tau_brep_color_entry(0u) + vec4f(tau_brep_surface_entry(0u), tau_brep_face_entry(0u), 0.0);
+}
+@fragment fn fsLayer(@builtin(position) p: vec4f, @builtin(front_facing) isFront: bool) -> @location(0) vec4f {
+  let hit = tau_brep_layer_hit_entry(0u, p.xyz, vec3f(0.0, 0.0, 1.0), 0.1, 1u, 1u);
+  return hit * tau_brep_opacity_entry(0u) + select(0.0, 1.0, isFront) - tau_brep_reversed_entry(0u);
 }
 struct GridOut {
   @builtin(position) position: vec4f,

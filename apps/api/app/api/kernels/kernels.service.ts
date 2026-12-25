@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { WebSocket } from 'ws';
 import type { RawData } from 'ws';
 import type { Environment } from '@taucad/api-core';
+import type { UserId } from '@taucad/types/user-id';
 
 const connectionTimeoutMilliseconds = 30_000;
 const serviceUnavailableCloseCode = 1013;
@@ -29,7 +30,7 @@ export class KernelsService {
   ) {}
 
   /** Opens the operator-owned self-host proxy, or truthfully refuses unqualified Tau-funded dispatch. */
-  public createZooProxy(client: WebSocket, query: URLSearchParams, _userId: string): void {
+  public createZooProxy(client: WebSocket, query: URLSearchParams, _userId: UserId): void {
     if (this.mode === 'cloud') {
       client.close(serviceUnavailableCloseCode, 'ZOO_SUPPLIER_LIMIT_UNQUALIFIED');
       return;

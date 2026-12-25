@@ -68,21 +68,15 @@ type LiveCase = {
   readonly pick?: (model: Model) => boolean;
 };
 
+const togetherKimi = modelRouteIdSchema.parse('together-kimi-k3.1-pro');
+
 const liveCases: readonly LiveCase[] = [
   { label: 'openai', providerId: 'openai' },
   { label: 'anthropic', providerId: 'anthropic' },
   { label: 'vertexai', providerId: 'vertexai' },
   { label: 'xai', providerId: 'xai' },
-  {
-    label: 'together-kimi',
-    providerId: 'together',
-    pick: (model) => model.id === modelRouteIdSchema.parse('together-kimi-k3.1-pro'),
-  },
-  {
-    label: 'together',
-    providerId: 'together',
-    pick: (model) => model.id !== modelRouteIdSchema.parse('together-kimi-k3.1-pro'),
-  },
+  { label: 'together-kimi', providerId: 'together', pick: (model) => model.id === togetherKimi },
+  { label: 'together', providerId: 'together', pick: (model) => model.id !== togetherKimi },
   { label: 'morph', providerId: 'morph' },
   { label: 'cerebras', providerId: 'cerebras' },
   { label: 'moonshot', providerId: 'moonshot' },
@@ -301,7 +295,7 @@ describe.skipIf(!enabled)('self-host helper path (live)', () => {
     );
     const narrowed = {
       getModels: async () => offered,
-      getOtelProviderName: (modelId: string) => models.getOtelProviderName(modelId),
+      getOtelProviderName: (modelId: string) => models.getOtelProviderName(modelRouteIdSchema.parse(modelId)),
     } as unknown as ModelService;
     // The service's own selection order.
     const model =

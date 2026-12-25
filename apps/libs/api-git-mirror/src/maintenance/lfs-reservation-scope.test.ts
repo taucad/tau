@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Database } from '@taucad/api-database/owner-lock';
+import { exampleId } from '@taucad/ids/testing';
+import { storageAccountIdSchema } from '@taucad/api-object-storage/storage-ids';
 import { activeLfsReservationPages } from '#maintenance/lfs-reservation-scope.js';
 
 /** The scope's page size: a full page asks for the next one. */
@@ -38,7 +40,9 @@ describe('activeLfsReservationPages and rows whose project is not a project repo
     const setAside = Array.from({ length: pageSize }, (_, index) => reservation('bad.project', index));
     const { database, queries } = pagedDatabase([setAside, [reservation('proj_one', 0)]]);
 
-    const pages = await Array.fromAsync(activeLfsReservationPages(database, { accountId: 'tau-default' }));
+    const pages = await Array.fromAsync(
+      activeLfsReservationPages(database, { accountId: exampleId(storageAccountIdSchema, 'tau-default') }),
+    );
 
     expect(pages).toStrictEqual([[reservation('proj_one', 0)]]);
     expect(queries()).toBe(2);
@@ -49,7 +53,9 @@ describe('activeLfsReservationPages and rows whose project is not a project repo
       [reservation('proj_one', 1), reservation('../escape', 2), reservation('proj_two', 3)],
     ]);
 
-    const pages = await Array.fromAsync(activeLfsReservationPages(database, { accountId: 'tau-default' }));
+    const pages = await Array.fromAsync(
+      activeLfsReservationPages(database, { accountId: exampleId(storageAccountIdSchema, 'tau-default') }),
+    );
 
     expect(pages).toStrictEqual([[reservation('proj_one', 1), reservation('proj_two', 3)]]);
   });

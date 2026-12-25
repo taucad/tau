@@ -203,6 +203,55 @@ describe('buildKernelAssetIndex', () => {
     );
   });
 
+  /*
+   * PicoVoxel's threaded mode serves the fast lane from `pico-multi` and still loads the serial `pico.wasm`: every
+   * export replays the exact lane on the serial build, and a failed multi session retries there once (D21). One module
+   * names both files, so the graph cannot tell this from replicad's either-or pair.
+   */
+  it('should keep the serial wasm in the threaded variant of a kernel that exports and falls back on it', () => {
+    const files = [
+      'assets/runtime.worker-AAAAAAAA.js',
+      'assets/picovoxel-BBBBBBBB.js',
+      'assets/pico-CCCCCCCC.wasm',
+      'assets/pico-multi-DDDDDDDD.wasm',
+      'assets/pico-multi-EEEEEEEE.js',
+    ];
+    const host = graph(
+      [
+        { fileName: 'assets/runtime.worker-AAAAAAAA.js', moduleIds: ['apps/ui/app/workers/runtime.worker.ts'] },
+        { fileName: 'assets/picovoxel-BBBBBBBB.js', moduleIds: ['packages/plugins/picovoxel/src/picovoxel.kernel.ts'] },
+      ],
+      [
+        {
+          id: 'apps/ui/app/workers/runtime.worker.ts',
+          dynamicImports: ['packages/plugins/picovoxel/src/picovoxel.kernel.ts'],
+        },
+        {
+          id: 'packages/plugins/picovoxel/src/picovoxel.kernel.ts',
+          assets: ['assets/pico-CCCCCCCC.wasm', 'assets/pico-multi-DDDDDDDD.wasm', 'assets/pico-multi-EEEEEEEE.js'],
+        },
+      ],
+      ['assets/pico-CCCCCCCC.wasm', 'assets/pico-multi-DDDDDDDD.wasm', 'assets/pico-multi-EEEEEEEE.js'],
+    );
+    const variants =
+      buildKernelAssetIndex({
+        graphs: [host],
+        kernelPlugins: new Set(['picovoxel']),
+        receipt: new Map(files.map((path) => [path, { bytes: 1, integrity: `sha384-${path}` }])),
+      }).packs['picovoxel']?.variants ?? [];
+    const wasmOf = (threads: boolean): string[] =>
+      urlsOf(variants.find(({ target }) => target.threads === threads)?.files ?? []).filter((url) =>
+        url.endsWith('.wasm'),
+      );
+    expect(variants.map(({ target }) => target)).toEqual([
+      { runtime: 'browser', threads: false },
+      { runtime: 'browser', threads: true },
+    ]);
+    expect(wasmOf(false)).toEqual(['/assets/pico-CCCCCCCC.wasm']);
+    expect(wasmOf(true)).toEqual(['/assets/pico-CCCCCCCC.wasm', '/assets/pico-multi-DDDDDDDD.wasm']);
+    expect(variants[1]?.byteLength).toBe(4);
+  });
+
   it('should describe each file by its receipt integrity, size, content type and kind', () => {
     const files = index.packs['core']?.variants[0]?.files ?? [];
     expect(files.find(({ url }) => url.endsWith('.wasm'))).toEqual({

@@ -7,6 +7,7 @@
  */
 export { lift, liftSteps } from '#lift.js';
 export type {
+  AskedEdge,
   LiftedArtifact,
   LiftExpression,
   LiftFamilyName,

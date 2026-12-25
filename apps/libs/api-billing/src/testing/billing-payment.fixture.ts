@@ -15,6 +15,18 @@ import {
 import type { FinancialEnvironment } from '#billing-policy.js';
 import type { CashProjectionEvidence } from '#billing-payment-contract.js';
 import type { PaymentOfferSnapshot, PaidPaymentEvidence } from '@taucad/api-database/schema/billing-payment.types';
+import {
+  stripeAccountIdSchema,
+  stripeChargeIdSchema,
+  stripeCustomerIdSchema,
+  stripePaymentIntentIdSchema,
+  stripeProductIdSchema,
+} from '@taucad/billing/stripe-ids';
+import { recordedBillingId } from '@taucad/billing/recorded-billing-id';
+import { billingPolicyIdSchema, stripeSourceClaimIdSchema, billingPurchaseIdSchema } from '@taucad/billing/ledger-ids';
+import { billingOfferIdSchema, billingSubjectIdSchema } from '@taucad/billing/billing-ids';
+import type { Recorded } from '@taucad/billing/recorded-billing-id';
+import type { BillingPeriodId, BillingPurchaseId } from '@taucad/billing/ledger-ids';
 
 /** Explicit controlled source facts for ledger tests; HTTP source qualification is tested separately. */
 export async function seedPaidPurchase(input: {
@@ -25,7 +37,7 @@ export async function seedPaidPurchase(input: {
   prepared?: boolean;
   stripeAccountId?: string;
 }): Promise<{
-  purchaseId: string;
+  purchaseId: BillingPurchaseId;
   proof: { paidAt: Date; paidEvidence: PaidPaymentEvidence; paymentIntentId: string; chargeId: string };
 }> {
   const id = randomUUID();
@@ -34,11 +46,11 @@ export async function seedPaidPurchase(input: {
   const paidAt = new Date();
   const offerSnapshot: PaymentOfferSnapshot = {
     version: 'payment-offer-v1',
-    policyId: 'fixture-policy',
-    offerId: 'fixture-topup',
+    policyId: billingPolicyIdSchema.parse('fixture-policy'),
+    offerId: billingOfferIdSchema.parse('fixture-topup'),
     environment: input.environment,
-    accountId: input.accountId,
-    stripeAccountId,
+    accountId: billingSubjectIdSchema.parse(input.accountId),
+    stripeAccountId: stripeAccountIdSchema.parse(stripeAccountId),
     livemode: false,
     currency: 'usd',
     principalMinor: '500',
@@ -48,7 +60,7 @@ export async function seedPaidPurchase(input: {
     creditAtoms: input.atoms.toString(),
     ceilingCreditAtoms: null,
     stripePriceId: null,
-    stripeProductId: 'prod_fixture',
+    stripeProductId: stripeProductIdSchema.parse('prod_fixture'),
     quantity: 1,
     term: 'one_time',
     taxBasis: 'synthetic_local_zero_tax',
@@ -88,15 +100,15 @@ export async function seedPaidPurchase(input: {
   }
   const paidEvidence: PaidPaymentEvidence = {
     version: 'stripe-paid-v1',
-    stripeAccountId,
+    stripeAccountId: stripeAccountIdSchema.parse(stripeAccountId),
     livemode: false,
-    customerId: customer.stripeCustomerId,
+    customerId: stripeCustomerIdSchema.parse(customer.stripeCustomerId),
     currency: 'usd',
     principalMinor: '500',
     taxMinor: '0',
     grossMinor: '500',
-    paymentIntentIds: [`pi_${id}`],
-    chargeIds: [`ch_${id}`],
+    paymentIntentIds: [stripePaymentIntentIdSchema.parse(`pi_${id}`)],
+    chargeIds: [stripeChargeIdSchema.parse(`ch_${id}`)],
     invoiceId: null,
     subscriptionId: null,
     subscriptionItemId: null,
@@ -120,7 +132,7 @@ export async function seedPaidPurchase(input: {
     livemode: false,
     ...(input.prepared ? {} : proof),
   });
-  return { purchaseId: id, proof };
+  return { purchaseId: billingPurchaseIdSchema.parse(id), proof };
 }
 
 /** Controlled complete zero-loss source observation; provider completeness is qualified by separate transport suites. */
@@ -128,7 +140,7 @@ export async function fulfillPaidFixture(input: {
   database: DatabaseType;
   ledger: CreditLedgerService;
   accountId: string;
-  causeId: string;
+  causeId: Recorded<BillingPurchaseId | BillingPeriodId>;
   source: 'plan' | 'purchased';
 }): Promise<PaidCauseReceipt> {
   const [account] = await input.database.select().from(creditAccount).where(eq(creditAccount.id, input.accountId));
@@ -195,10 +207,10 @@ export async function fulfillPaidFixture(input: {
   return input.database.transaction(async (tx) => {
     const receipt = await input.ledger.applyCashDisposition(
       {
-        accountId: input.accountId,
+        accountId: recordedBillingId(billingSubjectIdSchema, input.accountId),
         causeId: input.causeId,
         source: input.source,
-        sourceClaimId: claim.id,
+        sourceClaimId: recordedBillingId(stripeSourceClaimIdSchema, claim.id),
         sourceGeneration: claim.generation,
         projectionDigest: cashProjectionDigest(evidence),
         principalLossMinor: 0n,

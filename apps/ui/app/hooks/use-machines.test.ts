@@ -273,4 +273,29 @@ describe('machine identity across telemetry', () => {
     // oxlint-disable-next-line typescript/no-unnecessary-condition -- Node26/jsdom can omit storage; the selection owner intentionally supports that environment.
     globalThis.localStorage?.removeItem(`tau:print:selected-machine:${selectionSync}`);
   });
+
+  it('should read a selection an earlier build stored, and leave one it cannot use where it is', () => {
+    const entries = [
+      entry({ machineId: machineIdSchema.parse('x1') }),
+      entry({ machineId: machineIdSchema.parse('Büro Drucker') }),
+    ];
+    /* Earlier builds wrote the id bare, under the host and the project's migrated key. */
+    const storedKey = (project: string): string => `tau:print:selected-machine:${JSON.stringify(['host', project])}`;
+    globalThis.localStorage.setItem(storedKey(selectionSync), 'Büro Drucker');
+    globalThis.localStorage.setItem(storedKey(selectionOther), '');
+    try {
+      const panes = renderHook(() => ({
+        named: useMachinesSelection(selectionSync, entries, 'host'),
+        unusable: useMachinesSelection(selectionOther, entries, 'host'),
+      }));
+      expect(panes.result.current.named.selected?.machineId).toBe('Büro Drucker');
+      expect(panes.result.current.unusable.selected?.machineId).toBe('x1');
+      expect(globalThis.localStorage.getItem(storedKey(selectionSync))).toBe('Büro Drucker');
+      expect(globalThis.localStorage.getItem(storedKey(selectionOther))).toBe('');
+      panes.unmount();
+    } finally {
+      globalThis.localStorage.removeItem(storedKey(selectionSync));
+      globalThis.localStorage.removeItem(storedKey(selectionOther));
+    }
+  });
 });

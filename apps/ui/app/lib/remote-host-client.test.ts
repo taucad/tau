@@ -60,14 +60,23 @@ describe('remote host runtime environment', () => {
 
   it('should set aside alone, with a warning, a computer it cannot read', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    const device = { label: 'Studio', createdAt: '2026-10-01', lastSeenAt: null, revokedAt: null, online: true };
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+    const device = {
+      label: 'Studio',
+      createdAt: '2026-10-01',
+      lastSeenAt: '2026-10-01',
+      revokedAt: null,
+      online: true,
+    };
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
       Response.json([
         { ...device, id: '' },
         { ...device, id: 'agent_1' },
       ]),
     );
 
+    await expect(listRemoteHosts()).resolves.toMatchObject([{ id: 'agent_1' }]);
+    // The list is read again and again, and the computer's last-seen time moves between reads.
+    device.lastSeenAt = '2026-10-02';
     await expect(listRemoteHosts()).resolves.toMatchObject([{ id: 'agent_1' }]);
     expect(warn).toHaveBeenCalledOnce();
   });

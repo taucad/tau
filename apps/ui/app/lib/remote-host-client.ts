@@ -127,7 +127,8 @@ export const listRemoteHosts = async (): Promise<RemoteHostDevice[]> => {
   const response = await request('');
   const { rows, setAside } = readStoredRows(hostDeviceSchema, z.array(z.unknown()).parse(await response.json()));
   for (const { value } of setAside) {
-    reportUnreadDevice(value);
+    // Told apart by id: the rest of a computer's row changes while it is online, and one warning is enough.
+    reportUnreadDevice(typeof value === 'object' && value !== null && 'id' in value ? value.id : value);
   }
   return [...rows];
 };

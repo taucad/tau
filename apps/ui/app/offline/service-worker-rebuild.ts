@@ -86,11 +86,14 @@ export type StoreCheckOutcome = 'skipped' | 'present' | 'rebuilt' | 'resumed' | 
  * Every step runs inside the caching stop's gate and only while the worker is `activated`, and the batch stop ends it,
  * so a stop or a newer worker's activation that arrives mid-rebuild leaves nothing created or written after it.
  *
+ * The top-up runs after the rest, in a gate call of its own, so a caller can wait for the caches without waiting for
+ * it: a fill takes up a missing boot-tier entry itself, and a top-up fetch that never settles must not hold its answer.
+ *
  * @param deps - The worker's caches, gate, lifecycle, network and records.
  * @returns The check: it runs once; a call while it was skipped for a worker not yet `activated` runs it again.
  */
-export const createStoreCheck = (deps: StoreCheckDeps): (() => Promise<StoreCheckOutcome>) => {
-  let done: Promise<StoreCheckOutcome> | undefined;
+export const createStoreCheck = (deps: StoreCheckDeps): StoreCheck => {
+  let done: Promise<Readonly<{ outcome: StoreCheckOutcome; topUp?: Promise<boolean> }>> | undefined;
   const { origin, buildId } = deps;
   const live = (): boolean => !deps.stop.aborted && deps.isActivated() && deps.mayWrite();
   const writerFor = (cacheName: string, cache: Pick<StoreCache, 'put'>): GatedWrite =>
@@ -193,8 +196,11 @@ export const createStoreCheck = (deps: StoreCheckDeps): (() => Promise<StoreChec
     }
     return true;
   };
-  const check = async (): Promise<StoreCheckOutcome> => {
+  /** Every step but the top-up; `present` with `topUp` set when the caches and the record exist. */
+  const check = async (): Promise<Readonly<{ outcome: StoreCheckOutcome; topUp?: true }>> => {
     let outcome: StoreCheckOutcome = 'skipped';
+    // A holder, not a `let`: the gate's callback sets it, which a narrowed `let` would hide from the return.
+    const due = { topUp: false };
     await deps.gate(async () => {
       if (!live()) {
         return;
@@ -217,7 +223,8 @@ export const createStoreCheck = (deps: StoreCheckDeps): (() => Promise<StoreChec
           }
           return;
         }
-        outcome = (await topUp(versions)) ? 'topped-up' : 'present';
+        outcome = 'present';
+        due.topUp = true;
         return;
       }
       if (hasVersions) {
@@ -242,20 +249,55 @@ export const createStoreCheck = (deps: StoreCheckDeps): (() => Promise<StoreChec
         await deps.report?.({ resumed: false, precache: hasPrecache, versions: hasVersions, stored });
       }
     });
-    return outcome;
+    return due.topUp ? { outcome, topUp: true } : { outcome };
   };
-  return async () => {
+  /** The top-up, in a gate call of its own; whether it fetched. Never rejects: a caller of `stores` does not await it. */
+  const runTopUp = async (): Promise<boolean> => {
+    let fetched = false;
+    try {
+      await deps.gate(async () => {
+        // Opened without creating it: a sweep since the check leaves the top-up nothing to do.
+        const versions = live() ? await openExistingIn(deps.caches, deps.versionsName) : undefined;
+        if (versions !== undefined && live()) {
+          fetched = await topUp(versions);
+        }
+      });
+    } catch {
+      // A failed read or write: the next start tops up again, as after a rejected fetch.
+    }
+    return fetched;
+  };
+  const once = async (): Promise<Readonly<{ outcome: StoreCheckOutcome; topUp?: Promise<boolean> }>> => {
     done ??= (async () => {
-      const outcome = await check();
-      if (outcome === 'skipped' && !deps.isActivated() && !deps.stop.aborted) {
+      const checked = await check();
+      if (checked.outcome === 'skipped' && !deps.isActivated() && !deps.stop.aborted) {
         // Not activated yet (a page claimed during activation): the next navigation or fill request checks again.
         done = undefined;
       }
-      return outcome;
+      return checked.topUp === true ? { outcome: checked.outcome, topUp: runTopUp() } : { outcome: checked.outcome };
     })();
     return done;
   };
+  return {
+    run: async () => {
+      const { outcome, topUp: toppedUp } = await once();
+      return toppedUp !== undefined && (await toppedUp) ? 'topped-up' : outcome;
+    },
+    stores: async () => {
+      const { outcome } = await once();
+      return outcome;
+    },
+  };
 };
+
+/**
+ * The once-per-start check (OW8, item 1): `run` waits for every step, the top-up included; `stores` waits for the
+ * caches and the rebuild only, and answers `present` while a top-up is still under way.
+ */
+export type StoreCheck = Readonly<{
+  run: () => Promise<StoreCheckOutcome>;
+  stores: () => Promise<StoreCheckOutcome>;
+}>;
 
 /** A cache that exists, opened; never creates one. */
 const openExistingIn = async (caches: CheckStorage, cacheName: string): Promise<StoreCache | undefined> =>

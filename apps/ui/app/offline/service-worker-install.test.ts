@@ -112,7 +112,7 @@ type WorkerOptions = Readonly<{
   /** The network; every request answers `file` by default. */
   fetch?: (request: Request) => Promise<Response>;
   /** The IndexedDB the caching stop reads; a new one by default. */
-  indexedDB?: IDBFactory;
+  idbFactory?: IDBFactory;
 }>;
 
 /** Load the real worker over the doubles; answers its listeners by type. */
@@ -136,7 +136,7 @@ const loadWorker = async (caches: ReturnType<typeof createCacheStorage>['storage
     });
   }
   vi.stubGlobal('caches', caches);
-  vi.stubGlobal('indexedDB', options.indexedDB ?? new IDBFactory());
+  vi.stubGlobal('indexedDB', options.idbFactory ?? new IDBFactory());
   vi.stubGlobal('clients', { matchAll: async () => [], claim: async () => undefined });
   // oxlint-disable-next-line unicorn/no-null -- the platform's value for an empty place.
   vi.stubGlobal('registration', { installing: null, waiting: options.waiting === true ? {} : null });
@@ -375,7 +375,7 @@ describe('the rebuild on the real worker (OW8, FL7)', () => {
     const factory = new IDBFactory();
     await createCachingStop(factory).stop();
     const stopped = createCacheStorage({});
-    const started = await loadWorker(stopped.storage, { state: 'activated', indexedDB: factory });
+    const started = await loadWorker(stopped.storage, { state: 'activated', idbFactory: factory });
     await started.navigate();
     expect([...stopped.stores.keys()]).toStrictEqual([]);
 
@@ -504,12 +504,15 @@ describe('the rebuild on the real worker (OW8, FL7)', () => {
   it('should answer a fill request while the top-up’s fetch never settles', async () => {
     const doubles = await installedWithoutBootChunk();
     let bootRequests = 0;
+    const neverAnswered: Array<(response: Response) => void> = [];
     const network = recordingFetch(async (url) => {
       if (url === bootChunk) {
         bootRequests += 1;
         if (bootRequests === 1) {
           // The top-up's fetch: never settles, and ignores its signal.
-          return new Promise<Response>(() => undefined);
+          return new Promise<Response>((resolve) => {
+            neverAnswered.push(resolve);
+          });
         }
       }
       return new Response('file');

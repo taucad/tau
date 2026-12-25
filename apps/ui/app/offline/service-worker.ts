@@ -73,7 +73,6 @@ import {
   fetchCatalogueFile,
   fillFromHttpCache,
   fillOrder,
-  fillSkipTtl,
   fitHeadroom,
   installPrecache,
   pruneInstallRecords,
@@ -874,19 +873,24 @@ const checkStores = createStoreCheck({
   report: async (props) => reportOffline('rebuild', props),
 });
 
-/** The check, after the index; none in a start that ran this worker's install event. Never rejects. */
-const checkStoresOnce = async (): Promise<void> => {
+/**
+ * The check, after the index; none in a start that ran this worker's install event. Never rejects. Resolves once the
+ * caches are checked (and rebuilt or resumed), with the top-up still under way as `toppedUp`: a fill waits for the
+ * caches, never for the top-up, whose fetches have no bound of their own.
+ */
+const checkStoresOnce = async (): Promise<Readonly<{ toppedUp: Promise<unknown> }>> => {
   if (installRanThisStart) {
-    return;
+    return { toppedUp: Promise.resolve() };
   }
   await indexReady;
-  const outcome = await settle(checkStores());
+  const outcome = await settle(checkStores.stores());
   if (outcome === 'rebuilt' || outcome === 'resumed') {
     // `onStored` only adds keys: an index loaded before the caches vanished still lists what they held, so it is read
     // again from the new precache before a fill trusts it.
     reloadIndex();
     await indexReady;
   }
+  return { toppedUp: settle(checkStores.run()) };
 };
 
 /** Whether a page asks for the next fill batch. */
@@ -965,12 +969,17 @@ scope.addEventListener('message', (event) => {
               ...fillTracker.superseded(),
             ]),
             ...(settled === undefined ? {} : { settled }),
-            // OW8: the quota stop is read from the fill record, so a worker start that ran no batch still names it.
+            // OW8: the quota stop is read from the fill record, so a worker start that ran no batch still names it,
+            // and judged by the rule the fill applies at its start, so a stop the estimate shows lifted is not named.
             // This start's own stop names it too, when the record could not be written (storage full).
-            quota:
-              fillStoppedForQuota ||
-              (fillRecord?.quota !== undefined && Date.now() - fillRecord.quota.at < fillSkipTtl),
-            headroom: { order: fillCatalogueOrder, isSkipped: fillTracker.isSkipped, estimate: estimateStorage },
+            quota: fillStoppedForQuota,
+            ...(fillRecord === undefined ? {} : { quotaStop: { stop: fillRecord.quota, now: Date.now() } }),
+            headroom: {
+              order: fillCatalogueOrder,
+              isSkipped: fillTracker.isSkipped,
+              estimate: estimateStorage,
+              soloCandidate: fillTracker.soloCandidate,
+            },
           });
           event.ports?.[0]?.postMessage(answer);
         })(),
@@ -985,8 +994,10 @@ scope.addEventListener('message', (event) => {
       (async () => {
         let outcome: FillOutcome = { result: 'stopped' };
         if (await whenActivated(scope.serviceWorker)) {
-          // OW8: the once-per-start check first, so a fill to a worker whose caches vanished runs over rebuilt ones.
-          await checkStoresOnce();
+          // OW8: the once-per-start check first, so a fill to a worker whose caches vanished runs over rebuilt ones. The
+          // top-up goes on under this event's `waitUntil` without holding the answer.
+          const { toppedUp } = await checkStoresOnce();
+          event.waitUntil(toppedUp);
           outcome = await requestFill();
         }
         const answer: FillAnswer = { type: fillMessageType, ...outcome, buildId: workerBuildId };
@@ -1266,7 +1277,12 @@ scope.addEventListener('fetch', (event) => {
     }
     // OW8: the once-per-start check, under this event's `waitUntil`; it never delays the navigation's answer. A device
     // whose download is off asks for no fill, so the navigation is what brings its boot tier back.
-    event.waitUntil(checkStoresOnce());
+    event.waitUntil(
+      (async () => {
+        const { toppedUp } = await checkStoresOnce();
+        await toppedUp;
+      })(),
+    );
     event.respondWith(answerNavigationEvent(event));
     return;
   }

@@ -96,7 +96,10 @@ export const readStoredUrls = async (caches: readonly StoreCache[]): Promise<Set
  *
  * While the version is not whole, the answer also carries its settled record, when one is stored (OW7: the count, up to
  * ten missing paths and `shells`), and what keeps the fill from going on: `quota` when this worker start's fill was
- * refused by the quota, otherwise `no-headroom` when the next entry the fill would take does not fit the headroom now.
+ * refused by the quota, otherwise `no-headroom` when the next entry the fill would take does not fit the headroom now,
+ * otherwise `quota` when the recorded quota stop still holds for the next batch by the rule the fill applies at its
+ * start ({@link quotaStopHolds} over the estimate and the bytes of the batch {@link nextFillBatch} picks and the
+ * headroom fits), so a stop the fill would lift is not named.
  * `no-headroom` is worked out at each question, never remembered: the browser stops an idle worker after about 30 s,
  * and the row's question then starts one that has run no batch.
  *
@@ -114,11 +117,16 @@ export const readVersionState = async (
     buildId: number;
     superseded?: ReadonlySet<string>;
     settled?: VersionSettled;
+    /** Whether this worker start's own fill was refused by the quota: no batch runs again in this start. */
     quota?: boolean;
+    /** The fill record's quota stop, and the time to judge it at. */
+    quotaStop?: Readonly<{ stop: FillRecord['quota']; now: number }>;
     headroom?: Readonly<{
       order: readonly FillEntry[];
       isSkipped: (url: string) => boolean;
       estimate: () => Promise<Readonly<{ usage?: number; quota?: number }> | undefined>;
+      /** The entry the fill takes alone first, if any. */
+      soloCandidate?: () => string | undefined;
     }>;
   }>,
 ): Promise<VersionStateAnswer> => {
@@ -158,7 +166,10 @@ export const readVersionState = async (
   return { ...answer, ...(settled === undefined ? {} : { settled }), ...(cause === undefined ? {} : { cause }) };
 };
 
-/** What keeps the fill from going on (OW7): the quota stop, or the next entry not fitting the headroom now. */
+/**
+ * What keeps the fill from going on (OW7, OW8), in the order the fill's batch decides it: this start's quota stop, the
+ * next entry not fitting the headroom now, then the recorded quota stop still holding for the next batch.
+ */
 const readStopCause = async (
   stored: ReadonlySet<string>,
   superseded: ReadonlySet<string>,
@@ -167,17 +178,44 @@ const readStopCause = async (
   if (version.quota === true) {
     return 'quota';
   }
-  const { headroom } = version;
+  const { headroom, quotaStop } = version;
   if (headroom === undefined) {
-    return undefined;
+    return quotaStop !== undefined && quotaStopHolds(quotaStop.stop, quotaStop.now) ? 'quota' : undefined;
   }
-  const next = headroom.order.find(
+  const eligible = headroom.order.filter(
     (entry) => !stored.has(entry.cacheKey) && !superseded.has(entry.url) && !headroom.isSkipped(entry.url),
   );
-  if (next === undefined) {
+  if (eligible.length === 0) {
     return undefined;
   }
-  return fitHeadroom([next], await headroom.estimate()).length === 0 ? 'no-headroom' : undefined;
+  const estimate = await headroom.estimate();
+  const fitting = fitHeadroom(nextFillBatch(eligible, headroom.soloCandidate?.()).entries, estimate);
+  if (fitting.length === 0) {
+    return 'no-headroom';
+  }
+  const bytes = fitting.reduce((sum, entry) => sum + entry.bytes, 0);
+  return quotaStop !== undefined && quotaStopHolds(quotaStop.stop, quotaStop.now, { ...estimate, bytes })
+    ? 'quota'
+    : undefined;
+};
+
+/**
+ * The fill's next batch before the headroom (F6): the solo candidate first, when it is eligible, then the other
+ * eligible entries in fill order, up to the batch's size.
+ *
+ * @param eligible - The entries left, in fill order, that no skip holds back.
+ * @param soloUrl - The URL of the entry the fill takes alone first, if any.
+ * @param size - The batch's size in entries.
+ * @returns The solo entry, if it is eligible, and the batch's entries in the order they are fetched.
+ */
+export const nextFillBatch = (
+  eligible: readonly FillEntry[],
+  soloUrl: string | undefined,
+  size: number = fillBatchEntries,
+): Readonly<{ solo?: FillEntry; entries: readonly FillEntry[] }> => {
+  const solo = eligible.find((entry) => entry.url === soloUrl);
+  const rest = eligible.filter((entry) => entry !== solo).slice(0, size - (solo === undefined ? 0 : 1));
+  return solo === undefined ? { entries: rest } : { solo, entries: [solo, ...rest] };
 };
 
 /** A clock for an unbounded run: the install's boot tier has no time bound of its own (the event's limit is the bound). */
@@ -1810,13 +1848,13 @@ export const createFill = (deps: FillDeps): (() => Promise<FillOutcome>) => {
     if (deps.isHeld()) {
       return { result: 'held', until: deps.heldUntil() };
     }
-    const soloUrl = deps.tracker.soloCandidate();
-    const solo = eligible.find((entry) => entry.url === soloUrl);
-    const rest = eligible
-      .filter((entry) => entry !== solo)
-      .slice(0, (deps.batchEntries ?? fillBatchEntries) - (solo === undefined ? 0 : 1));
+    const { solo, entries: next } = nextFillBatch(
+      eligible,
+      deps.tracker.soloCandidate(),
+      deps.batchEntries ?? fillBatchEntries,
+    );
     const estimate = await deps.estimate();
-    const fitting = fitHeadroom(solo === undefined ? rest : [solo, ...rest], estimate);
+    const fitting = fitHeadroom(next, estimate);
     if (fitting.length === 0) {
       return { result: 'no-headroom' };
     }

@@ -763,7 +763,7 @@ describe('the rebuild (OW8, FL7)', () => {
       digest: async (bytes) => contentRevision(bytes),
       ...overrides,
     };
-    return { check: createStoreCheck(deps), fetched };
+    return { check: createStoreCheck(deps).run, fetched };
   };
 
   const precachedKeys = async (doubles: ReturnType<typeof createCacheStorage>): Promise<string[]> => {

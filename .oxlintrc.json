@@ -138,7 +138,7 @@
     "tau-lint/no-impl-in-index": "error",
     "tau-lint/no-test-bridge-redeclaration": "error",
     // TypeScript policy § 14: an id that crosses a boundary is a branded kind declared once with `@taucad/ids`.
-    // The projects not yet migrated are held at "warn" by the first overrides below, with a count baseline.
+    // No override may name these three: `scripts/src/branded-ids.test.ts` holds the workspace to zero findings.
     "tau-lint/branded-id-field": "error",
     "tau-lint/branded-id-signature": "error",
     "tau-lint/id-declaration": "error",
@@ -1087,15 +1087,10 @@
     "@typescript-eslint/no-unnecessary-condition": "error"
   },
   "overrides": [
-    // Debt: branded-ids (TypeScript policy § 14). Files whose casts, type guards and hand-written kinds predate
-    // `tau-lint/id-declaration`, one entry per owning work package; projects whose ids are not yet kinds, one entry each
-    // at "warn" so the debt stays visible in editors. `scripts/src/branded-id-baseline.json` holds each file's count,
-    // which may only go down, and each entry's owner. The owner deletes its entries as it migrates; the last deletes
-    // the list. A project not listed here is held at "error".
     {
       // Route-key cloud identity D4 (b): the Tau Cloud clients name the project in a path, a header, a query or a
       // body, so a project id in their signatures is a `ProjectId`, never a string a route key fits. The rule is
-      // `branded-id-signature` for project ids alone; ids whose kinds are not declared yet stay at its project's level.
+      // `branded-id-signature` for project ids alone, and the exemption table never loosens it.
       "files": [
         "apps/libs/publish-ui/src/components/publish/project-share-panel.tsx",
         "apps/libs/publish-ui/src/components/publish/project-share-services.tsx",

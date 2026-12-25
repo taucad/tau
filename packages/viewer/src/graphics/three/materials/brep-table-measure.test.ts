@@ -479,6 +479,20 @@ describe('against the kernel, on the shapes a table can hold', () => {
     shown.measure.present(() => true, true);
     expect(surface!.pick(down)).toBeDefined();
   });
+
+  it('has the solid a cap is drawn on where a cut opens it, by the face the ray leaves it by', () => {
+    const carrier = shown.carrierOf(kernel.parts.findIndex(({ name }) => name === 'block'));
+    const [surface] = measurementSurfacesOf([...shown.measure.carriers.values()]);
+    const down = new THREE.Raycaster(new THREE.Vector3(0.012, 0, 1), new THREE.Vector3(0, 0, -1));
+    const inside = surface!.solidAt(down, 0.99)!;
+    expect(inside.object).toBe(carrier);
+    expect(inside.point.z).toBeCloseTo(0.01, 9);
+    expect(inside.faceIndex).toBe(surface!.pick(down, ({ z }) => z < 0.01)!.faceIndex);
+    expect(surface!.solidAt(down, 0.97)).toBeUndefined();
+    shown.measure.present((instance) => shown.measure.carriers.get(instance) !== carrier, true);
+    expect(surface!.solidAt(down, 0.99)).toBeUndefined();
+    shown.measure.present(() => true, true);
+  });
 });
 
 describe('on the bench models', () => {
@@ -685,6 +699,16 @@ describe('two bodies, one in or around the other', () => {
     const open = await show(rewritten(nested, placed, ['core', 'plate']));
     expect(await between(open, ['core', 'inCore'])).toBeUndefined();
     expect((await between(open, ['plate', 'pin']))!.value / millimetre).toBeCloseTo(1, 4);
+    // A cut through an open part draws no cap, so none of it is there to measure.
+    const down = new THREE.Raycaster(new THREE.Vector3(0.0011, 0.0613, 1), new THREE.Vector3(0, 0, -1));
+    const core = nested.header.parts[partOf('core')]!.bounds;
+    const closed = await show(rewritten(nested, placed));
+    for (const { measure } of [closed, open]) {
+      const [surface] = measurementSurfacesOf([...measure.carriers.values()]);
+      measure.present((instance) => placed[instance]!.part === partOf('core'), true);
+      const held = surface!.solidAt(down, 1 - ((core[2] + core[5]) / 2 + 0.0017) * millimetre);
+      expect(held === undefined).toBe(measure === open.measure);
+    }
   });
 
   it('has a point of each shell, or none when no face of a shell can be read', () => {

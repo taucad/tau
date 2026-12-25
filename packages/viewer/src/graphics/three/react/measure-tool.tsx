@@ -44,7 +44,12 @@ import {
   useRenderFrame,
 } from '#hooks/use-graphics.jsx';
 import { setRaycasterFromCamera } from '#graphics/three/utils/raycaster-from-camera.js';
-import { createRaycastClipTest, isFatLineMesh, raycastFirstVisibleMeshHit } from '#graphics/three/utils/bvh-raycast.js';
+import {
+  createRaycastClipTest,
+  isFatLineMesh,
+  raycastFirstVisibleMeshHit,
+  sectionOpenings,
+} from '#graphics/three/utils/bvh-raycast.js';
 import type { MeshPick } from '#graphics/three/utils/bvh-raycast.js';
 import { resolveSectionViewRaycastClip } from '#graphics/three/use-section-view.js';
 import { measureSessionMachine } from '#machines/measure-session.machine.js';
@@ -122,8 +127,8 @@ type MeasurePick = Omit<MeshPick, 'hit'> &
   }>;
 
 /**
- * The first thing a ray meets that clipping keeps: a mesh, or a face of a table among `features`. A table is asked for
- * nothing past `farthest`.
+ * The first thing a ray meets that clipping keeps: a mesh, a face of a table among `features`, or the cap a cut draws on
+ * either. A table is asked for nothing past `farthest`.
  */
 const pickFirst = ({
   features,
@@ -141,6 +146,23 @@ const pickFirst = ({
     const found = surface.pick(options.raycaster, isKept, farthest);
     if (found && !(first.hit && first.hit.distance <= found.distance)) {
       first = { ...pick, cap: undefined, hit: found, tolerance: surface.tolerance() };
+    }
+    if (!isKept || !options.clipping || !options.caps) {
+      continue;
+    }
+    const before = Math.min(first.hit?.distance ?? Infinity, options.raycaster.far, farthest ?? Infinity);
+    for (const { distance, cutId } of sectionOpenings({
+      ...options,
+      pieces: options.clipping.pieces,
+      isKept,
+      before,
+    })) {
+      const solid = surface.solidAt(options.raycaster, distance);
+      if (solid) {
+        const { faceIndex, ...hit } = solid;
+        first = { ...pick, cap: { cutId, bodyFaceIndex: faceIndex }, hit, tolerance: surface.tolerance() };
+        break;
+      }
     }
   }
   return first;

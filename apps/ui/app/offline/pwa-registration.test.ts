@@ -918,6 +918,20 @@ describe('the page’s fill trigger (OW3, F6 page side)', () => {
     },
   );
 
+  it('should ask again at idle after the worker’s fill-wanted, though whole had ended its requests (KA5a)', async () => {
+    const harness = createDriverHarness();
+    harness.answer('whole');
+    harness.driver.schedule();
+    await harness.idle();
+    harness.driver.schedule();
+    await harness.idle();
+    expect(harness.ask).toHaveBeenCalledOnce();
+
+    harness.driver.onWanted();
+    await harness.idle();
+    expect(harness.ask).toHaveBeenCalledTimes(2);
+  });
+
   it('should ask again when another client’s hold lease ends on the fake clock', async () => {
     const harness = createDriverHarness();
     harness.answer('held', { until: harness.clock.now() + fillHoldLease });
@@ -1293,5 +1307,50 @@ describe('the install outcome (OW9, offline_install)', () => {
       'retired',
     ]);
     stop();
+  });
+});
+
+describe('the worker’s fill-wanted message (KA5a)', () => {
+  it('should make a page whose requests whole ended ask for a batch again', async () => {
+    vi.useRealTimers();
+    vi.stubGlobal('requestIdleCallback', (callback: () => void) => setTimeout(callback, 0));
+    vi.stubGlobal('cancelIdleCallback', (handle: ReturnType<typeof setTimeout>) => {
+      clearTimeout(handle);
+    });
+    const asked: unknown[] = [];
+    const controller = {
+      postMessage: (message: { type?: string }, transfer?: Transferable[]) => {
+        if (message.type !== fillMessageType) {
+          return;
+        }
+        asked.push(message);
+        (transfer?.[0] as MessagePort | undefined)?.postMessage({ type: fillMessageType, result: 'whole' });
+      },
+    };
+    const container = Object.assign(new EventTarget(), {
+      register,
+      controller,
+      getRegistration: async () => current.registration,
+    });
+    Object.defineProperty(globalThis.navigator, 'serviceWorker', { configurable: true, value: container });
+    try {
+      const stop = startServiceWorker({
+        inWorkspace: false,
+        verdict,
+        onInstallStatus,
+        fill: { startsFill: () => true, subscribeRoute: () => () => undefined, openUnderWay: () => false },
+      });
+      await vi.waitFor(() => {
+        expect(asked).toHaveLength(1);
+      });
+
+      container.dispatchEvent(new MessageEvent('message', { data: { type: 'fill-wanted' } }));
+      await vi.waitFor(() => {
+        expect(asked).toHaveLength(2);
+      });
+      stop();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

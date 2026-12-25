@@ -36,6 +36,14 @@ import {
 } from '#offline/pwa-messages.js';
 import { isQuotaError } from '#offline/quota-error.js';
 import {
+  createWantRun,
+  fitWantsBeside,
+  roomBeside,
+  wantsOfAge,
+  writeThroughWants,
+} from '#offline/service-worker-wants.js';
+import type { FillWants } from '#offline/service-worker-wants.js';
+import {
   previousVersionPath,
   readBootTierStored,
   readInstallStarted,
@@ -97,9 +105,9 @@ export const readStoredUrls = async (caches: readonly StoreCache[]): Promise<Set
  * While the version is not whole, the answer also carries its settled record, when one is stored (OW7: the count, up to
  * ten missing paths and `shells`), and what keeps the fill from going on: `quota` when this worker start's fill was
  * refused by the quota, otherwise `no-headroom` when the next entry the fill would take does not fit the headroom now,
- * otherwise `quota` when the recorded quota stop still holds for the next batch by the rule the fill applies at its
- * start ({@link quotaStopHolds} over the estimate and the bytes of the batch {@link nextFillBatch} picks and the
- * headroom fits), so a stop the fill would lift is not named.
+ * otherwise `quota` when the recorded quota stop still holds for the next batch, decided by the function the fill
+ * decides it with ({@link planFillBatch}, wants included), so a stop the fill would lift is not named and one it holds
+ * is.
  * `no-headroom` is worked out at each question, never remembered: the browser stops an idle worker after about 30 s,
  * and the row's question then starts one that has run no batch.
  *
@@ -127,6 +135,10 @@ export const readVersionState = async (
       estimate: () => Promise<Readonly<{ usage?: number; quota?: number }> | undefined>;
       /** The entry the fill takes alone first, if any. */
       soloCandidate?: () => string | undefined;
+      /** The wants of age, as entries, that the fill's next batch takes beside the catalogue part (KA5a). */
+      wanted?: () => Promise<readonly FillEntry[]>;
+      /** The batch's size in entries; {@link fillBatchEntries} by default, as the fill's. */
+      size?: number;
     }>;
   }>,
 ): Promise<VersionStateAnswer> => {
@@ -168,7 +180,8 @@ export const readVersionState = async (
 
 /**
  * What keeps the fill from going on (OW7, OW8), in the order the fill's batch decides it: this start's quota stop, the
- * next entry not fitting the headroom now, then the recorded quota stop still holding for the next batch.
+ * next batch fitting nothing in the headroom now, then the recorded quota stop still holding for the next batch. The
+ * last two are {@link planFillBatch}'s, the fill's own decision.
  */
 const readStopCause = async (
   stored: ReadonlySet<string>,
@@ -185,37 +198,88 @@ const readStopCause = async (
   const eligible = headroom.order.filter(
     (entry) => !stored.has(entry.cacheKey) && !superseded.has(entry.url) && !headroom.isSkipped(entry.url),
   );
-  if (eligible.length === 0) {
+  const wanted = (await headroom.wanted?.()) ?? [];
+  if (eligible.length === 0 && wanted.length === 0) {
     return undefined;
   }
-  const estimate = await headroom.estimate();
-  const fitting = fitHeadroom(nextFillBatch(eligible, headroom.soloCandidate?.()).entries, estimate);
-  if (fitting.length === 0) {
-    return 'no-headroom';
+  const plan = planFillBatch({
+    eligible,
+    soloUrl: headroom.soloCandidate?.(),
+    wanted,
+    estimate: await headroom.estimate(),
+    ...(headroom.size === undefined ? {} : { size: headroom.size }),
+    ...(quotaStop === undefined ? {} : { quotaStop }),
+  });
+  if (plan.fitting.length === 0) {
+    return eligible.length === 0 ? undefined : 'no-headroom';
   }
-  const bytes = fitting.reduce((sum, entry) => sum + entry.bytes, 0);
-  return quotaStop !== undefined && quotaStopHolds(quotaStop.stop, quotaStop.now, { ...estimate, bytes })
-    ? 'quota'
-    : undefined;
+  return plan.quotaHolds ? 'quota' : undefined;
 };
 
 /**
- * The fill's next batch before the headroom (F6): the solo candidate first, when it is eligible, then the other
- * eligible entries in fill order, up to the batch's size.
+ * The fill's next batch before the headroom (F6): the solo candidate first, when it is eligible, then the wanted pack
+ * files (KA5a, at the head of the batch), then the other eligible entries in fill order. The batch holds at most `size`
+ * entries (Bounded), so each want takes its slot from the end of the catalogue part.
  *
  * @param eligible - The entries left, in fill order, that no skip holds back.
  * @param soloUrl - The URL of the entry the fill takes alone first, if any.
- * @param size - The batch's size in entries.
- * @returns The solo entry, if it is eligible, and the batch's entries in the order they are fetched.
+ * @param options - The batch's size in entries, and the wants of age as entries (KA5a; none by default).
+ * @returns The solo entry, if it is eligible, the wants the batch takes, and the batch's entries in the order they are
+ *   fetched.
  */
 export const nextFillBatch = (
   eligible: readonly FillEntry[],
   soloUrl: string | undefined,
-  size: number = fillBatchEntries,
-): Readonly<{ solo?: FillEntry; entries: readonly FillEntry[] }> => {
+  options: Readonly<{ size?: number; wanted?: readonly FillEntry[] }> = {},
+): Readonly<{ solo?: FillEntry; wanted: readonly FillEntry[]; entries: readonly FillEntry[] }> => {
+  const { size = fillBatchEntries, wanted = [] } = options;
   const solo = eligible.find((entry) => entry.url === soloUrl);
-  const rest = eligible.filter((entry) => entry !== solo).slice(0, size - (solo === undefined ? 0 : 1));
-  return solo === undefined ? { entries: rest } : { solo, entries: [solo, ...rest] };
+  const room = size - (solo === undefined ? 0 : 1);
+  const wants = wanted.slice(0, room);
+  const rest = eligible.filter((entry) => entry !== solo).slice(0, room - wants.length);
+  return solo === undefined
+    ? { wanted: wants, entries: [...wants, ...rest] }
+    : { solo, wanted: wants, entries: [solo, ...wants, ...rest] };
+};
+
+/**
+ * The fill's next batch and whether a recorded quota stop holds it (OW8, KA5a): the one decision both the fill and the
+ * version-state answer make, so Settings names a stop exactly when the fill holds it. The batch is
+ * {@link nextFillBatch}'s; its catalogue part is fitted to the headroom by {@link fitHeadroom}, and the wants in the
+ * room it leaves, so a want that does not fit never cuts the batch. The stop is judged ({@link quotaStopHolds}) on the
+ * catalogue part that fits, or on the wants that fit when that part is empty, so a large want never holds the
+ * catalogue back.
+ *
+ * @param input - The eligible catalogue entries in fill order, the solo candidate's URL, the wants of age as entries,
+ *   the batch's size, the storage estimate, and the recorded quota stop with the time to judge it at.
+ * @returns The solo entry, if eligible; the wants that fit; the entries that fit, in the order they are fetched; and
+ *   whether the recorded stop holds for them.
+ */
+export const planFillBatch = (
+  input: Readonly<{
+    eligible: readonly FillEntry[];
+    soloUrl: string | undefined;
+    wanted?: readonly FillEntry[];
+    size?: number;
+    estimate: Readonly<{ usage?: number; quota?: number }> | undefined;
+    quotaStop?: Readonly<{ stop: FillRecord['quota']; now: number }>;
+  }>,
+): Readonly<{ solo?: FillEntry; wanted: readonly FillEntry[]; fitting: readonly FillEntry[]; quotaHolds: boolean }> => {
+  const { estimate, quotaStop } = input;
+  const { solo, wanted, entries } = nextFillBatch(input.eligible, input.soloUrl, input);
+  const catalogue = fitHeadroom(
+    entries.filter((entry) => !wanted.includes(entry)),
+    estimate,
+  );
+  const wantsFitting = fitWantsBeside(wanted, roomBeside(estimate, catalogue, headroomFloor));
+  const fits: ReadonlySet<FillEntry> = new Set([...catalogue, ...wantsFitting]);
+  const bytes = (catalogue.length > 0 ? catalogue : wantsFitting).reduce((sum, entry) => sum + entry.bytes, 0);
+  return {
+    ...(solo === undefined ? {} : { solo }),
+    wanted: wantsFitting,
+    fitting: entries.filter((entry) => fits.has(entry)),
+    quotaHolds: quotaStop !== undefined && quotaStopHolds(quotaStop.stop, quotaStop.now, { ...estimate, bytes }),
+  };
 };
 
 /** A clock for an unbounded run: the install's boot tier has no time bound of its own (the event's limit is the bound). */
@@ -693,6 +757,8 @@ export const fillConcurrency = 6;
 export const headroomFraction = 0.1;
 /** The smallest headroom kept free, in bytes. */
 export const headroomMinimumBytes = 200 * 1024 * 1024;
+/** The headroom kept free under a quota: the larger of {@link headroomFraction} of it and {@link headroomMinimumBytes}. */
+const headroomFloor = (quota: number): number => Math.max(quota * headroomFraction, headroomMinimumBytes);
 
 /** The revision Workbox keys a non-hashed precache entry under (`?__WB_REVISION__=<hex>`), or `undefined`. */
 export const revisionOfCacheKey = (cacheKey: string): string | undefined => {
@@ -870,6 +936,12 @@ const isDocumentUrl = (url: string): boolean => {
 export type GatedWrite = (cacheKey: string, response: Response) => Promise<'stored' | 'stopped'>;
 
 /**
+ * A batch's write: a gated write, or the fill's write of a wanted pack file (KA5a), which also answers `mismatch` when the
+ * bytes fail the listed digest.
+ */
+export type BatchWrite = (cacheKey: string, response: Response) => Promise<'stored' | 'stopped' | 'mismatch'>;
+
+/**
  * Run one bounded batch over an ordered pool (Bounded, Checked bytes): at most {@link fillConcurrency} fetches at once,
  * in order; no fetch starts once `maxEntries` have started, `noNewFetchAfter` has passed, a hold is live or a write was
  * refused; every fetch still running at `abortAfter` is aborted. The clock is absolute from the batch's start: a hold
@@ -900,7 +972,7 @@ export const runBatch = async (
     isHeld?: () => boolean;
     stop?: AbortSignal;
     fetchEntry: (entry: FillEntry, signal: AbortSignal) => Promise<Response>;
-    write: GatedWrite;
+    write: BatchWrite;
     digest?: (bytes: ArrayBuffer, length: number) => Promise<string>;
     witness?: Witness;
   }>,
@@ -993,7 +1065,7 @@ export const runBatch = async (
         stopped = true;
         return { kind: 'refused', entry, reason: 'writes stopped' };
       }
-      return { kind: 'stored', entry };
+      return written === 'mismatch' ? { kind: 'mismatch', entry } : { kind: 'stored', entry };
     } catch (error) {
       if (isQuotaError(error)) {
         quota = true;
@@ -1321,8 +1393,7 @@ export const fitHeadroom = (
   if (estimate?.quota === undefined) {
     return [...entries];
   }
-  const floor = Math.max(estimate.quota * headroomFraction, headroomMinimumBytes);
-  let room = estimate.quota - (estimate.usage ?? 0) - floor;
+  let room = estimate.quota - (estimate.usage ?? 0) - headroomFloor(estimate.quota);
   const fitting: FillEntry[] = [];
   for (const entry of entries) {
     if (entry.bytes > room) {
@@ -1534,6 +1605,11 @@ export type FillDeps = Readonly<{
   report?: (event: OfflineReportEvent, props: OfflineReportProps) => Promise<void>;
   /** The witness each batch passes to {@link runBatch} (OW7, Failure classes). */
   witness?: Witness;
+  /**
+   * The wanted pack files (KA5a, `service-worker-wants.ts`): taken at the head of a batch once two minutes old, fitted to the headroom
+   * apart from the catalogue, and never counted toward whole or settled.
+   */
+  wants?: FillWants;
   digest?: (bytes: ArrayBuffer, length: number) => Promise<string>;
   batchEntries?: number;
 }>;
@@ -1665,6 +1741,14 @@ export const writeQuotaStop = async (
  * failed-body counts and a quota stop. A quota stop is recorded after the purge, with room made from the batch's own
  * entries; while it holds, the fill answers `stopped`. A batch in hand starts no further fetch once an update waits.
  *
+ * **Wants** (KA5a, Packs, step 4). A want this worker's list does not name is deleted before the batch, with no fetch.
+ * One at least two minutes old goes at the head of the batch (after a solo entry), fitted to the headroom apart
+ * from the catalogue's entries, fetched as a hashed catalogue file is and stored through the first-use write. Stored, it
+ * is deleted; failing its check, or classed `refused`, `blocked` or `slow` by its own tracker (the strike rule included;
+ * aborted twice counts as `slow`, since a want is never fetched alone), it is rewritten as dropped and reported. Wants
+ * never count toward whole or settled. A batch that tried a want is answered as any batch; with nothing else to do, a
+ * fill whose only wants are too young answers `held` until the first comes of age.
+ *
  * @param deps - The worker's catalogue, index, clock, holds, storage estimate, network and gated writes.
  * @returns The request handler.
  */
@@ -1678,6 +1762,15 @@ export const createFill = (deps: FillDeps): (() => Promise<FillOutcome>) => {
   let settledWritten: string | undefined;
   /** This build's fill record as this worker start holds it (OW8). */
   let fillRecord: FillRecord = { slow: [], bodyFailures: [] };
+  /** The wants' reading and ends (KA5a), with their own tracker: apart from the catalogue's, so no record lists one. */
+  const wantRun =
+    deps.wants === undefined
+      ? undefined
+      : createWantRun<EntryOutcome>({
+          wants: deps.wants,
+          tracker: createFillTracker(),
+          ...(deps.report === undefined ? {} : { report: deps.report }),
+        });
   const remaining = (): FillEntry[] => {
     const superseded = deps.tracker.superseded();
     return order.filter((entry) => !deps.isStored(entry.cacheKey) && !superseded.has(entry.url));
@@ -1801,15 +1894,26 @@ export const createFill = (deps: FillDeps): (() => Promise<FillOutcome>) => {
       removed: removed.length,
     });
   };
-  /** The answer to a batch that ran: whole, settled, stored, or `network` when it stored nothing for that reason. */
-  const answerAfter = async (outcomes: readonly EntryOutcome[], stored: number): Promise<FillOutcome> => {
+  /**
+   * The answer to a batch that ran: whole, settled, stored, or `network` when it stored nothing for that reason. A batch
+   * that tried a want (KA5a) is answered as any batch, the catalogue's settled record written all the same.
+   */
+  const answerAfter = async (
+    outcomes: readonly EntryOutcome[],
+    stored: number,
+    triedWants: boolean,
+  ): Promise<FillOutcome> => {
     const after = remaining();
+    let settled: FillOutcome | undefined;
     if (after.length === 0) {
       await whole();
     } else {
       const missing = settledMissing(after);
       if (missing !== undefined) {
-        return settle(missing);
+        settled = await settle(missing);
+        if (!triedWants) {
+          return settled;
+        }
       }
     }
     // A strike answers `stored` whatever the batch stored: `network` would start the page's backoff, the idle worker
@@ -1817,12 +1921,16 @@ export const createFill = (deps: FillDeps): (() => Promise<FillOutcome>) => {
     if (stored > 0 || outcomes.some(({ kind }) => kind === 'strike')) {
       return { result: 'stored', stored };
     }
+    const failures = outcomes.filter(({ kind }) => kind !== 'stored');
+    const onlyNetwork = failures.length > 0 && failures.every(({ kind }) => kind === 'network');
+    if (settled !== undefined) {
+      return onlyNetwork ? { result: 'network' } : settled;
+    }
     // Every remaining entry skipped (a body that kept failing is now `slow`): asking again would fetch nothing (OW8).
-    if (after.length > 0 && after.every((entry) => deps.tracker.isSkipped(entry.url))) {
+    if (!(triedWants && onlyNetwork) && after.length > 0 && after.every((entry) => deps.tracker.isSkipped(entry.url))) {
       return { result: 'nothing-storable' };
     }
-    const failures = outcomes.filter(({ kind }) => kind !== 'stored');
-    if (failures.length > 0 && failures.every(({ kind }) => kind === 'network')) {
+    if (onlyNetwork) {
       return { result: 'network' };
     }
     return { result: 'stored', stored: 0 };
@@ -1831,7 +1939,7 @@ export const createFill = (deps: FillDeps): (() => Promise<FillOutcome>) => {
   const runFitting = async (
     fitting: readonly FillEntry[],
     solo: FillEntry | undefined,
-    write: GatedWrite,
+    write: BatchWrite,
   ): Promise<Readonly<{ outcomes: EntryOutcome[]; report: BatchReport | undefined }>> => {
     const started = deps.clock.now();
     const outcomes: EntryOutcome[] = [];
@@ -1864,27 +1972,44 @@ export const createFill = (deps: FillDeps): (() => Promise<FillOutcome>) => {
     }
     return { outcomes, report };
   };
+  /** The pending wants of age, as entries, and when each younger one comes of age (KA5a). */
+  const wantsInHand = async () => wantsOfAge((await wantRun?.read()) ?? [], deps.clock.now());
+  /** The next batch and whether a recorded quota stop holds it ({@link planFillBatch}: the version-state answer's too). */
+  const composeBatch = async (eligible: readonly FillEntry[], ofAge: readonly FillEntry[]) => {
+    const plan = planFillBatch({
+      eligible,
+      soloUrl: deps.tracker.soloCandidate(),
+      wanted: ofAge,
+      size: deps.batchEntries ?? fillBatchEntries,
+      estimate: await deps.estimate(),
+      ...(fillRecord.quota === undefined ? {} : { quotaStop: { stop: fillRecord.quota, now: deps.clock.now() } }),
+    });
+    return { ...plan, wantKeys: new Set(plan.wanted.map((entry) => entry.cacheKey)) };
+  };
   /**
    * Whether a recorded quota stop still holds for this batch (OW8, Skips that last); one that is lifted (the estimate
    * shows the batch's bytes freed, or a day has passed) leaves the fill record.
    */
-  const quotaStopped = async (
-    fitting: readonly FillEntry[],
-    estimate: Readonly<{ usage?: number; quota?: number }> | undefined,
-  ): Promise<boolean> => {
-    if (fillRecord.quota === undefined) {
-      return false;
+  const quotaStopped = async (quotaHolds: boolean): Promise<boolean> => {
+    if (fillRecord.quota !== undefined && !quotaHolds) {
+      await persistFillRecord({
+        slow: fillRecord.slow,
+        bodyFailures: fillRecord.bodyFailures,
+        ...(fillRecord.bootTopUp === undefined ? {} : { bootTopUp: fillRecord.bootTopUp }),
+      });
     }
-    const bytes = fitting.reduce((sum, entry) => sum + entry.bytes, 0);
-    if (quotaStopHolds(fillRecord.quota, deps.clock.now(), { ...estimate, bytes })) {
-      return true;
+    return quotaHolds;
+  };
+  /** The catalogue's own answer when the batch has nothing to fetch; `held` while a want is still too young (KA5a). */
+  const asCatalogueStands = async (left: readonly FillEntry[], comesOfAge: readonly number[]): Promise<FillOutcome> => {
+    let answer: FillOutcome;
+    if (left.length === 0) {
+      answer = await whole();
+    } else {
+      const missing = settledMissing(left);
+      answer = missing === undefined ? { result: 'nothing-storable' } : await settle(missing);
     }
-    await persistFillRecord({
-      slow: fillRecord.slow,
-      bodyFailures: fillRecord.bodyFailures,
-      ...(fillRecord.bootTopUp === undefined ? {} : { bootTopUp: fillRecord.bootTopUp }),
-    });
-    return false;
+    return comesOfAge.length === 0 ? answer : { result: 'held', until: Math.min(...comesOfAge) };
   };
   const batch = async (): Promise<FillOutcome> => {
     /* No batch starts while an update waits: the version it would fill is being replaced, and Chrome activates the
@@ -1894,39 +2019,35 @@ export const createFill = (deps: FillDeps): (() => Promise<FillOutcome>) => {
       return { result: 'stopped' };
     }
     await seed();
+    const { ofAge, comesOfAge } = await wantsInHand();
     const left = remaining();
-    if (left.length === 0) {
-      return whole();
-    }
     const eligible = left.filter((entry) => !deps.tracker.isSkipped(entry.url));
-    if (eligible.length === 0) {
-      const missing = settledMissing(left);
-      return missing === undefined ? { result: 'nothing-storable' } : settle(missing);
+    if (eligible.length === 0 && ofAge.length === 0) {
+      return asCatalogueStands(left, comesOfAge);
     }
     await deps.refreshHolds?.();
     if (deps.isHeld()) {
       return { result: 'held', until: deps.heldUntil() };
     }
-    const { solo, entries: next } = nextFillBatch(
-      eligible,
-      deps.tracker.soloCandidate(),
-      deps.batchEntries ?? fillBatchEntries,
-    );
-    const estimate = await deps.estimate();
-    const fitting = fitHeadroom(next, estimate);
+    const { solo, wantKeys, fitting, quotaHolds } = await composeBatch(eligible, ofAge);
     if (fitting.length === 0) {
-      return { result: 'no-headroom' };
+      return eligible.length === 0 ? asCatalogueStands(left, comesOfAge) : { result: 'no-headroom' };
     }
-    if (await quotaStopped(fitting, estimate)) {
+    if (await quotaStopped(quotaHolds)) {
       return { result: 'stopped' };
     }
     const write = await deps.openWriter();
     if (write === undefined) {
       return { result: 'stopped' };
     }
-    const { outcomes, report } = await runFitting(fitting, solo, write);
-    deps.tracker.record(outcomes, solo?.url);
-    const stored = outcomes.flatMap((outcome) => (outcome.kind === 'stored' ? [outcome.entry.cacheKey] : []));
+    const batchWrite = writeThroughWants(write, wantKeys, deps.wants?.store);
+    const { outcomes, report } = await runFitting(fitting, solo, batchWrite);
+    const isWant = (outcome: EntryOutcome): boolean => wantKeys.has(outcome.entry.cacheKey);
+    const catalogueOutcomes = outcomes.filter((outcome) => !isWant(outcome));
+    const wantOutcomes = outcomes.filter((outcome) => isWant(outcome));
+    deps.tracker.record(catalogueOutcomes, solo?.url);
+    const wantsStored = (await wantRun?.end(wantOutcomes)) ?? 0;
+    const stored = catalogueOutcomes.flatMap((outcome) => (outcome.kind === 'stored' ? [outcome.entry.cacheKey] : []));
     deps.markStored(stored);
     if (outcomes.some(({ kind }) => kind === 'quota')) {
       deps.stopForQuota();
@@ -1938,7 +2059,7 @@ export const createFill = (deps: FillDeps): (() => Promise<FillOutcome>) => {
     if (report?.stopped === true || deps.isStopped()) {
       return { result: 'stopped' };
     }
-    return answerAfter(outcomes, stored.length);
+    return answerAfter(outcomes, stored.length + wantsStored, wantOutcomes.length > 0);
   };
   return async () => {
     running ??= (async () => {

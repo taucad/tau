@@ -16,13 +16,16 @@
  *   length and digest; for a hashed entry a 200 that is not HTML), and overwrites its copy.
  *
  * **Bounds and guards.** One check or replacement per URL at a time. Only an activated worker with no stop starts one.
- * A precache write goes through a gated write on the existing precache (`openPrecacheWriter`), never `caches.open`; a
- * blob is written by its digest key ({@link blobKey}) under the store lock held shared, inside the caching gate, so this
- * module edits neither the store nor the route module. The fetch ends at {@link repairAbortAfter} (the fill's abort
+ * A precache write goes through a gated write on the existing precache (`openPrecacheWriter`, itself opened only under
+ * the caching gate while the worker may write), never `caches.open`; a blob is written by its digest key
+ * ({@link blobKey}) under the store lock held shared, inside the caching gate, so this module edits neither the store
+ * nor the route module. No fetch starts once the worker's stop has fired. The fetch ends at {@link repairAbortAfter} (the fill's abort
  * bound) and on the worker's stop signal. A replacement that ended with an HTTP answer, or was aborted at the bound, is
  * recorded with its time at {@link repairRecordPath} in the version records (at most {@link repairRecordLimit} URLs,
  * the oldest dropped), and the URL starts none again within {@link repairRetryAfter}: stored bytes that keep failing
- * cost one download a day, not one per load. One whose fetch rejected (offline, refused to the worker) is not recorded.
+ * cost one download a day, not one per load. The cooldown is kept in memory before the record is written, so a record
+ * the browser refuses still holds it for the rest of the worker start. A 200 whose body fails before the bound is an
+ * HTTP answer. One whose fetch rejected (offline, refused to the worker) is not recorded.
  *
  * Takes its I/O as arguments, as `service-worker-store.ts` does, so it runs without a worker in its tests.
  */
@@ -61,7 +64,8 @@ export type RepairTarget = Readonly<{ url: string; integrity: string; copy: Repa
 /**
  * How a check ended. `skipped`: the worker may not start one. `no-integrity`: the request carried none. `checked`: the
  * URL passed earlier in this start. `busy`: one runs for it. `recent`: one was recorded within the day. `not-held`:
- * the copy is gone. `intact`: it passed. `replaced`, `refused` (not a 200, HTML, or the write was refused), `mismatch`
+ * the copy is gone. `intact`: it passed. `replaced`, `refused` (not a 200, HTML, a body that failed before the bound, or
+ * the write was refused), `mismatch`
  * (the fetched bytes failed a check), `aborted` (at the bound): recorded. `rejected`: the fetch rejected, not recorded.
  * `stopped`: the worker stopped or the cache went, nothing written or recorded.
  */
@@ -187,15 +191,21 @@ export const createRepair = (
   const intact = new Set<string>();
   /** URLs a check or replacement runs for. */
   const running = new Set<string>();
+  /**
+   * When each URL's recorded replacement ended in this worker start, kept before the record is written, so a refused
+   * or failed write of the record never clears the cooldown for the rest of this start.
+   */
+  const cooldowns = new Map<string, number>();
   /** The record's writes, one after another, each reading it again. */
   let lastWrite: Promise<unknown> = Promise.resolve();
 
   const record = async (url: string): Promise<void> => {
+    const at = deps.clock.now();
+    cooldowns.set(url, at);
     const previous = lastWrite;
     const turn = (async (): Promise<void> => {
       try {
         await previous;
-        const at = deps.clock.now();
         const current = await deps.readRecord();
         const repairs = [...current.repairs.filter((item) => item.url !== url), { url, at }]
           .toSorted((left, right) => left.at - right.at)
@@ -227,11 +237,18 @@ export const createRepair = (
 
   const write = async (copy: RepairCopy, bytes: ArrayBuffer, response: Response): Promise<'stored' | 'stopped'> => {
     if (copy.kind === 'precache') {
-      const writer = await deps.openPrecacheWriter();
-      if (writer === undefined) {
+      // Opened only under the caching gate and while this worker may write: a stop waits for the gate, so no open can
+      // land between safe mode's stop and its sweep and recreate the precache it deleted.
+      const opened: { writer?: GatedWrite } = {};
+      await deps.gate(async () => {
+        if (deps.mayWrite()) {
+          opened.writer = await deps.openPrecacheWriter();
+        }
+      });
+      if (opened.writer === undefined) {
         return 'stopped';
       }
-      return writer(
+      return opened.writer(
         copy.key,
         new Response(bytes, { status: response.status, statusText: response.statusText, headers: response.headers }),
       );
@@ -254,6 +271,10 @@ export const createRepair = (
 
   /** Fetch, check and write a replacement; never rejects. */
   const replace = async (target: RepairTarget): Promise<RepairOutcome> => {
+    // A stop that came while the check read its copy fires no `abort` for the listener below: start no fetch.
+    if (deps.stop.aborted || !deps.mayWrite()) {
+      return 'stopped';
+    }
     const controller = new AbortController();
     const atBound = { hit: false };
     const cancelTimer = deps.clock.setTimer(repairAbortAfter, () => {
@@ -289,7 +310,8 @@ export const createRepair = (
       try {
         bytes = await response.arrayBuffer();
       } catch {
-        return ended() ?? 'rejected';
+        // The server answered: a body cut before the bound counts as an HTTP answer, so it waits out the day.
+        return ended() ?? 'refused';
       }
       if ((await matchesIntegrity(bytes, target.integrity)) !== true || !(await passesStoreCheck(target.copy, bytes))) {
         return 'mismatch';
@@ -330,6 +352,10 @@ export const createRepair = (
     }
     running.add(url);
     try {
+      const kept = cooldowns.get(url);
+      if (kept !== undefined && deps.clock.now() - kept < repairRetryAfter) {
+        return 'recent';
+      }
       const stored = await deps.readRecord();
       const last = stored.repairs.find((item) => item.url === url);
       if (last !== undefined && deps.clock.now() - last.at < repairRetryAfter) {

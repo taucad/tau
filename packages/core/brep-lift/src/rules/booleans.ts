@@ -401,27 +401,26 @@ export function* guardBooleans({
       }),
     );
     const directions = [axis(n), axis(x), axis(y), ...walls.flatMap((wall) => wall.directions)];
-    // What a fillet took from an edge at an end, or put there, is within its radius of the edge: past it nothing changed.
-    const blends = (leaf.rounds ?? []).flatMap(({ cap, radius }) => {
-      const inward = vmul(kv(n), mul(radius, (cap ? -1 : 1) * Math.sign(depth.v)));
-      return walls.map(
+    // A fillet changes nothing farther than its radius from an edge in its plane.
+    const blends = (leaf.rounds ?? []).flatMap(({ at, radius }) =>
+      walls.map(
         ({ p, r, across, directions: ways, hull: own }): Face => ({
           n,
           p,
           across,
           bore: r && sub(r, radius),
-          hull: own
-            .filter((_, index) => index % 2 === cap)
-            .flatMap((bound) => {
-              const near = bound.circle ? bound : { ...bound, circle: { axis: n, r: radius } };
-              return [near, { ...near, p: vadd(bound.p, inward) }];
-            }),
+          hull: own.flatMap(({ p: q, circle }) =>
+            [neg(radius), radius].map((by) => ({
+              p: vadd(q, vmul(kv(n), add(sub(along(at, n), along(q, n)), by))),
+              circle: { axis: n, r: circle ? add(circle.r, radius) : radius },
+            })),
+          ),
           directions: [oriented(n), ...ways],
           turns: true,
           neighbours: new Set(),
         }),
-      );
-    });
+      ),
+    );
     return { leaf, sides: walls, caps, faces: [...walls, ...caps, ...blends], hull, directions, turns };
   };
 
@@ -988,7 +987,7 @@ export function* guardBooleans({
       solids.every(({ caps }) => sameDirection(caps[0]!.n, n)),
       'different axes',
     );
-    demand(!solids.some(({ turns }) => turns), 'a side that turns');
+    demand(!solids.some(({ turns }) => turns), 'a turned solid, or a side that turns');
     const walls = solids.flatMap(({ sides }) => sides);
     const heights = new Map(
       solids.flatMap(({ caps, leaf }) =>
@@ -1341,7 +1340,7 @@ export function* guardBooleans({
         continue;
       }
       demand(!opaque, 'an operation with no rule');
-      demand(left !== undefined && right !== undefined, 'no extrusion');
+      demand(left !== undefined && right !== undefined, 'a solid with no guard');
       contacts = [];
       separate = new Map();
       const others = leavesOf(right!);

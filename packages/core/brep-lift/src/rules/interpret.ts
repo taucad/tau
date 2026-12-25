@@ -126,8 +126,8 @@ export type Leaf = Readonly<{
   loose?: boolean;
   /** Whether it turns about the line `x` = 0 of its plane, and has no depth. */
   isTurned?: boolean;
-  /** The edges at its ends that a fillet took away: at which of the two, and the radius. */
-  rounds?: ReadonlyArray<Readonly<{ cap: number; radius: Term }>>;
+  /** The fillets of its solid: a point of the plane across the depth that their edges are in, and the radius. */
+  rounds?: ReadonlyArray<Readonly<{ at: Vec; radius: Term }>>;
   /** What must stay above zero for it to be this hollow: guards of the first boolean that reads it. */
   needs?: ReadonlyArray<Readonly<{ name: string; value: Term }>>;
   /** Of the hollow of a shell, whose sides need not meet: how far apart the kernel tells two of them. */
@@ -753,13 +753,13 @@ export function* interpret(
     };
   };
 
-  /** A point of an end of an extrusion. */
-  const endOf = ({ plane, depth, moves }: Leaf, cap: number): Vec => {
-    let p = cap === 0 ? plane.origin : vadd(plane.origin, vmul(plane.n, depth));
+  /** A point of each end of an extrusion. */
+  const endsOf = ({ plane, depth, moves }: Leaf): Vec[] => {
+    let p = plane.origin;
     for (const move of moves) {
       p = vadd(p, move);
     }
-    return p;
+    return [p, vadd(p, vmul(plane.n, depth))];
   };
 
   /** An extrusion less the hollow a shell makes of it, where that opens one end and nothing else. */
@@ -771,54 +771,59 @@ export function* interpret(
     if (!region || 'parts' in region || region.isTurned || !isIn || thickness.v <= 0) {
       return undefined;
     }
-    const { plane, depth, rounds = [] } = region;
-    const opened = [0, 1].filter((cap) => {
-      const p = endOf(region, cap);
-      return isIn(p, vadd(p, plane.x), vadd(p, plane.y));
-    });
-    if (opened.length !== 1 || rounds.some(({ cap }) => cap === opened[0])) {
+    const { plane, moves, rounds = [] } = region;
+    const ends = endsOf(region);
+    const [closed, ...others] = ends.filter((p) => !isIn(p, vadd(p, plane.x), vadd(p, plane.y)));
+    const isAt = (p: Vec, q: Vec): boolean => Math.abs(math.vdot(math.vsub(p, q), plane.n).v) < 1e-6;
+    if (!closed || others.length > 0 || !rounds.every(({ at }) => isAt(at, closed))) {
       return undefined;
     }
-    const wall = mul(thickness, Math.sign(depth.v));
-    const needs: Array<{ name: string; value: Term }> = [];
+    const wall = mul(thickness, Math.sign(region.depth.v));
+    const depth = sub(region.depth, wall);
+    const needs = [{ name: 'shell: hollow keeps its depth', value: held(depth) }];
     const { outline } = hollowOf(
       region,
       thickness,
       () => false,
       (name, value) => needs.push({ name, value }),
     );
+    const step = vmul(plane.n, closed === ends[0] ? wall : term(0));
     const hollow: Leaf = {
       outline,
-      plane: opened[0] ? { ...plane, origin: vadd(plane.origin, vmul(plane.n, wall)) } : plane,
-      depth: sub(depth, wall),
-      moves: region.moves,
+      plane: { ...plane, origin: vadd(plane.origin, step) },
+      depth,
+      moves,
       needs,
-      rounds: rounds.flatMap(({ cap, radius }) =>
-        radius.v > thickness.v ? [{ cap, radius: sub(radius, thickness) }] : [],
-      ),
+      rounds: rounds
+        .filter(({ radius }) => radius.v > thickness.v)
+        .map(({ at, radius }) => ({
+          at: vadd(at, vmul(plane.n, closed === ends[0] ? wall : neg(wall))),
+          radius: sub(radius, thickness),
+        })),
     };
     return { cut: true, parts: [region, hollow] };
   };
 
-  /** A solid whose edges in the plane of an end have a fillet; undefined for any other choice of edges. */
+  /** A solid with a fillet on its edges in the plane of an end; undefined for any other choice of edges. */
   const rounded = (region: Region | undefined, radius: Term, clauses: readonly FinderClause[]): Region | undefined => {
-    const [{ rule, args: [name, by = 0] } = { rule: '', args: [] }, ...others] = clauses;
+    const [clause, ...others] = clauses;
+    const [name, by = 0] = clause?.args ?? [];
     const normal = planeNormal(name);
-    if (!region || others.length > 0 || rule !== 'edges.inPlane' || !normal || !isLiftExpression(by)) {
+    if (!region || others.length > 0 || clause?.rule !== 'edges.inPlane' || !normal || !isLiftExpression(by)) {
       return undefined;
     }
-    const offset = lower(by).v;
-    const round = (part: Region): Region => {
-      if ('parts' in part) {
-        return { ...part, parts: [round(part.parts[0]), round(part.parts[1])] };
-      }
-      const caps = [0, 1].filter((cap) => Math.abs(dot3(valuesOf(endOf(part, cap)), normal) - offset) < 1e-6);
-      return { ...part, rounds: [...(part.rounds ?? []), ...caps.map((cap) => ({ cap, radius }))] };
-    };
-    const isLevel = leavesOf(region).every(
+    const leaves = leavesOf(region);
+    const at = leaves
+      .flatMap((leaf) => endsOf(leaf))
+      .find((p) => Math.abs(dot3(valuesOf(p), normal) - lower(by).v) < 1e-6);
+    const isAcross = leaves.every(
       ({ plane, isTurned }) => !isTurned && Math.abs(dot3(valuesOf(plane.n), normal)) > 1 - 1e-12,
     );
-    return isLevel ? round(region) : undefined;
+    const round = (part: Region): Region =>
+      'parts' in part
+        ? { ...part, parts: [round(part.parts[0]), round(part.parts[1])] }
+        : { ...part, rounds: [...(part.rounds ?? []), { at: at!, radius }] };
+    return at && isAcross ? round(region) : undefined;
   };
 
   /**

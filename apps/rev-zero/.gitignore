@@ -5,3 +5,6 @@
 /Packages/RevZeroCore/RevZeroCoreFFI.xcframework
 /Packages/RevZeroCore/Sources/RevZeroCore/*.swift
 .DS_Store
+/Packages/Decider/build
+/Packages/Decider/.build
+/Packages/Decider/Package.resolved

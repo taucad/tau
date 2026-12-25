@@ -1,3 +1,4 @@
+import RevZeroCore
 import SwiftUI
 
 /// Something the composer can open a list of.
@@ -11,13 +12,17 @@ struct ModelChooser: View {
 
     var body: some View {
         ChoiceList {
+            ChoiceRow(title: "Auto", detail: automatic, symbol: "sparkles", isOn: choice == nil) {
+                app.models.choose(nil)
+                done()
+            }
             ForEach(makers, id: \.self) { maker in
                 ChoiceHeader(maker)
                 ForEach(listed.filter { $0.provider.name == maker }) { model in
                     let pause = app.content.pack.pause(of: model.id)
                     ChoiceRow(
                         title: model.name, detail: pause?.reason ?? model.description,
-                        isOn: model.id == inUse, isPaused: pause != nil
+                        isOn: model.id == choice, isPaused: pause != nil
                     ) {
                         app.models.choose(model.id)
                         done()
@@ -26,7 +31,9 @@ struct ModelChooser: View {
             }
             if listed.isEmpty {
                 // Offline since the app was installed.
-                ChoiceRow(title: app.models.name(of: inUse), detail: "The other models appear when you are online.", isOn: true, action: done)
+                Text("The models appear when you are online.")
+                    .font(.footnote).foregroundStyle(.secondary)
+                    .padding(.horizontal, Theme.pad).padding(.vertical, 8)
             }
             if !showsAll, listed.count < app.models.models.count {
                 Divider().padding(.horizontal, Theme.pad).padding(.vertical, 4)
@@ -42,7 +49,12 @@ struct ModelChooser: View {
         .task { await app.models.refresh() }
     }
 
-    private var inUse: String { app.models.inUse(app.content.pack) }
+    private var choice: String? { app.models.choice(app.content.pack) }
+    private var automatic: String {
+        "Picks a model for each request" + (app.models.last.map { ". Last: \(app.models.name(of: $0))" } ?? "")
+    }
+    /// The one to show first: the choice, or what Auto would take for ordinary work.
+    private var inUse: String { app.models.pick(for: .standard, app.content.pack).model }
     private var listed: [AssistantModel] { app.models.models.filter { showsAll || $0.recommended == true || $0.id == inUse } }
     /// In the order of the list, with the maker of the model in use first: another may be paused.
     private var makers: [String] {

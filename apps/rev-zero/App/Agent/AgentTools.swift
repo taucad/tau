@@ -138,7 +138,7 @@ enum AgentTool: String, CaseIterable {
         case .setChoices:
             return object([
                 "kernel": ["type": "string", "enum": .array(Kernel.allCases.map { .string($0.rawValue) })],
-                "model": ["type": "string", "description": "The model's name, such as GPT-6.2 Sol."],
+                "model": ["type": "string", "description": "The model's name, such as GPT-6.2 Sol, or Auto, which picks a model for each request."],
                 "lines": ["type": "boolean", "description": "Lines on the edges of the model."],
                 "grid": ["type": "boolean", "description": "The grid under the model."],
             ], required: [])
@@ -191,7 +191,9 @@ extension AppModel {
             appearance = choice
             return ToolResult(text: "Done.")
         case .setChoices:
-            if let named = input["model"]?.string, !named.isEmpty {
+            if let named = input["model"]?.string, named.lowercased() == "auto" {
+                models.choose(nil)
+            } else if let named = input["model"]?.string, !named.isEmpty {
                 guard let model = models.models.first(where: { $0.name.localizedCaseInsensitiveContains(named) }) else {
                     return .failure("There is no such model. There are: \(models.models.map(\.name).joined(separator: ", ")).")
                 }
@@ -201,7 +203,7 @@ extension AppModel {
             if let choice = input["kernel"]?.string.flatMap(Kernel.init(rawValue:)) { kernel = choice }
             if let lines = input["lines"]?.bool { showsLines = lines }
             if let grid = input["grid"]?.bool { showsGrid = grid }
-            return ToolResult(text: "New models: \(kernel.title). The next request goes to \(models.name(of: models.inUse(content.pack))). Lines are \(showsLines ? "on" : "off") and the grid is \(showsGrid ? "on" : "off").")
+            return ToolResult(text: "New models: \(kernel.title). The next request goes to \(models.choice(content.pack).map(models.name(of:)) ?? "the model Auto picks for it"). Lines are \(showsLines ? "on" : "off") and the grid is \(showsGrid ? "on" : "off").")
         case .lookUpLibrary:
             return ToolResult(text: await reference(for: input["query"]?.string ?? ""))
         default: break

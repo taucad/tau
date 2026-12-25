@@ -72,6 +72,7 @@ struct AgentBar: View {
         .onChange(of: isTyping) {
             // The keyboard and the photos take the same place.
             if isTyping, source == .photos { closeLibrary() }
+            if isTyping, app.models.choice(app.content.pack) == nil { Router.prepare() }
             // Blank lines alone would hide the hint and offer to send nothing.
             if !isTyping, !isReady { draft = "" }
         }
@@ -150,7 +151,7 @@ struct AgentBar: View {
     private var controls: some View {
         HStack(spacing: 0) {
             addButton
-            pill(app.models.name(of: app.models.inUse(app.content.pack)), label: "Model", opens: .model)
+            pill(app.models.choice(app.content.pack).map(app.models.name(of:)) ?? "Auto", label: "Model", opens: .model)
                 .popover(isPresented: isShowing(.model)) { ModelChooser(done: closeChooser) }
                 .layoutPriority(2)
             // Automatic goes without saying.

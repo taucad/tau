@@ -21,6 +21,8 @@ settings:
 packages:
   RevZeroCore:
     path: Packages/RevZeroCore
+  Decider:
+    path: Packages/Decider
 
 targets:
   RevZero:
@@ -39,6 +41,7 @@ targets:
         buildPhase: resources
     dependencies:
       - package: RevZeroCore
+      - package: Decider
     info:
       path: App/Resources/Info.plist
       properties:

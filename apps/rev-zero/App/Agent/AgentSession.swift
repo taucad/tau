@@ -27,6 +27,8 @@ final class AgentSession {
         var isSaid = false
     }
 
+    /// Whether the model has answered anything to this request. From then on another one cannot take over unseen.
+    @ObservationIgnored private var hasAnswer = false
     /// What to ask again with `alternative`.
     @ObservationIgnored private var unanswered: Request?
     @ObservationIgnored private var task: Task<Void, Never>?
@@ -43,10 +45,11 @@ final class AgentSession {
         start(Request(words: words.isEmpty ? "Use this picture." : words, pictures: pictures))
     }
 
-    /// Ask again with the model that was offered, and stay with it.
+    /// Ask again with the model that was offered. It takes the place of the person's choice, if they made one.
     func retry() {
         guard let alternative, let unanswered, !isWorking else { return }
-        app.models.choose(alternative)
+        // Auto passes over the model that failed by itself.
+        if app.models.choice(app.content.pack) != nil { app.models.choose(alternative) }
         start(unanswered)
     }
 
@@ -59,23 +62,40 @@ final class AgentSession {
         progress = "Thinking"
         clearReply()
         problem = nil
-        let model = app.models.inUse(app.content.pack)
+        hasAnswer = false
         let entry = ChatEntry(role: .person, text: request.words, pictures: request.pictures.isEmpty ? nil : request.pictures.count)
         task = Task {
             let place = app.document?.id
             // A request made on the project list belongs to the project it ends up in.
             if place != nil, !request.isSaid { app.document?.say(entry) }
+            let pack = app.content.pack
+            let isAuto = app.models.choice(pack) == nil
+            let demand = isAuto ? await Router.demand(of: request.words, pictures: request.pictures.count, in: app.document) : .standard
+            var pick = app.models.pick(for: demand, pack)
             do {
-                try await turn(request, with: model)
+                while true {
+                    do {
+                        try await turn(request, with: pick)
+                        break
+                    } catch let error where isAuto && !hasAnswer && Self.isFailure(of: error) {
+                        // Nothing was said or changed yet, so the next model can take over. A model that failed is not
+                        // picked again, so this ends.
+                        let failed = pick.model
+                        app.models.rest(failed)
+                        pick = app.models.pick(for: demand, pack)
+                        if pick.model == failed { throw error }
+                    }
+                }
             } catch is CancellationError {
             } catch let error as URLError where error.code == .cancelled {
             } catch {
                 problem = message(for: error)
                 if case AccountError.signedOut = error { needsSignIn = true }
-                if case GatewayError.status(let code, _) = error, code == 404 || code == 429 || code >= 500 {
-                    problem = "\(app.models.name(of: model)) did not answer. \(message(for: error))"
-                    let usual = app.content.pack.currentModel
-                    if model != usual { alternative = usual }
+                if Self.isFailure(of: error) {
+                    problem = "\(app.models.name(of: pick.model)) did not answer. \(message(for: error))"
+                    app.models.rest(pick.model)
+                    let other = app.models.substitute(for: demand, pack).model
+                    if other != pick.model { alternative = other }
                 }
             }
             // The conversation keeps all of it, also after a stop.
@@ -93,6 +113,12 @@ final class AgentSession {
     }
 
     func stop() { task?.cancel() }
+
+    /// Whether the model or the way to it failed, so that another one may do better.
+    private static func isFailure(of error: any Error) -> Bool {
+        guard case GatewayError.status(let code, _) = error else { return false }
+        return code == 404 || code == 429 || code >= 500
+    }
 
     // MARK: - Writing the reply
 
@@ -141,17 +167,19 @@ final class AgentSession {
         unanswered = nil
     }
 
-    private func turn(_ request: Request, with model: String) async throws {
+    private func turn(_ request: Request, with pick: ModelPick) async throws {
         let pack = app.content.pack
         var messages = history()
-        let words: JSONValue = ["type": "text", "text": .string(app.screenDescription + "\n\n" + request.words)]
+        let words: JSONValue = ["type": "text", "text": .string(app.screenDescription(for: pick.model) + "\n\n" + request.words)]
         messages.append(["role": "user", "content": .array([words] + request.pictures.map(\.block))])
         var work = TurnWork(base: app.document?.revision ?? 0)
         var state = turnInitial()
         var check = ModelCheck.sound
 
         while true {
-            let answer = try await ask(pack, model, messages)
+            let answer = try await ask(pack, pick, messages)
+            hasAnswer = true
+            app.models.answered(pick.model)
             try Task.checkCancellation()
             if answer.stopReason == "max_tokens" { throw GatewayError.stream("That was too much for one go. Ask for a smaller step.") }
             if answer.stopReason == "refusal" { throw GatewayError.stream("The assistant declined this request.") }
@@ -197,7 +225,7 @@ final class AgentSession {
         }
     }
 
-    private func ask(_ pack: ContentPack, _ model: String, _ messages: [JSONValue]) async throws -> Reply {
+    private func ask(_ pack: ContentPack, _ pick: ModelPick, _ messages: [JSONValue]) async throws -> Reply {
         #if DEBUG
         if let scripted = Demo.nextReply(to: messages) {
             reply = scripted.text
@@ -205,11 +233,11 @@ final class AgentSession {
         }
         #endif
         let body: JSONValue = [
-            "model": .string(model),
+            "model": .string(pick.model),
             "max_tokens": .number(Double(pack.maximumTokens)),
             "stream": true,
             "thinking": ["type": "adaptive", "display": "omitted"],
-            "output_config": ["effort": .string(pack.effort)],
+            "output_config": ["effort": .string(pick.effort)],
             "system": [["type": "text", "text": .string(Self.instructions(pack)), "cache_control": ["type": "ephemeral"]]],
             "tools": AgentTool.definitions,
             "messages": .array(Self.marked(messages)),

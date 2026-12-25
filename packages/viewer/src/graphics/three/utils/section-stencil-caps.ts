@@ -1155,7 +1155,7 @@ export const createSectionStencilCaps = (backend: ResolvedGraphicsBackend): Sect
         const rounds = Math.max(...layer.map((groupIndex) => groups[groupIndex]!.length));
         for (let round = 0; round < rounds; round++) {
           const countOrder = order++;
-          const settleOrders = [order++, order++, order++, order++] as const;
+          const settleOrders = [order++, order++, order++, order++, order++] as const;
           const markOrder = order++;
           const capOrder = order++;
           const clearCountOrder = order++;
@@ -1208,7 +1208,7 @@ export const createSectionStencilCaps = (backend: ResolvedGraphicsBackend): Sect
                   takePolygon(halfSpace, entry.box, [], stencilMaterial(pass), passOrder);
                 }
               };
-              const [raiseOrder, lowerOrder, recountOrder, settleOrder] = settleOrders;
+              const [raiseOrder, lowerOrder, recountOrder, tieOrder, settleOrder] = settleOrders;
               countInto('count-past', countOrder);
               if (isEyeWithin(frame.camera, entry.box)) {
                 settle('settle-past', settleOrder);
@@ -1218,6 +1218,7 @@ export const createSectionStencilCaps = (backend: ResolvedGraphicsBackend): Sect
                 settle('agree-lower', lowerOrder);
                 countInto('recount-past', recountOrder);
                 countInto('recount-before', recountOrder);
+                settle('settle-tie', tieOrder);
                 settle('settle-both', settleOrder);
               }
             } else {

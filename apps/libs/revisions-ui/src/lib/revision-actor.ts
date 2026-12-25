@@ -49,6 +49,8 @@
 import { Topic } from '@taucad/events';
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
 import type { RevisionUserActor } from '@taucad/revisions';
+import { anonymousActorIdSchema } from '@taucad/ui-core/lib/revision-actor-id';
+import type { AnonymousActorId, RevisionActorId } from '@taucad/ui-core/lib/revision-actor-id';
 import { recordApiRequestId } from '@taucad/ui-core/lib/api-request-id';
 import { randomUuid } from '@taucad/utils/id';
 import type { RevisionPushStore } from '#lib/revision-pushes.js';
@@ -226,12 +228,12 @@ const deviceSalt = (workspace: string): string => {
  * @param salt - The salt this pseudonym is for.
  * @returns A short hexadecimal digest.
  */
-const anonymousId = (salt: string): string => {
+const anonymousId = (salt: string): AnonymousActorId => {
   let hash = 0;
   for (const character of salt) {
     hash = (hash * 31 + (character.codePointAt(0) ?? 0)) % 0x7f_ff_ff_ff;
   }
-  return `anon:${hash.toString(16).padStart(8, '0')}`;
+  return anonymousActorIdSchema.parse(`anon:${hash.toString(16).padStart(8, '0')}`);
 };
 
 /**
@@ -268,7 +270,7 @@ export const revisionUserActor = (
     /** The account's salt for this workspace, from {@link useRevisionSalt}; absent signed out or before it answers. */
     salt?: string;
   }>,
-): RevisionUserActor => {
+): RevisionUserActor & Readonly<{ id: RevisionActorId }> => {
   if (input.anonymous || input.user === undefined) {
     /*
      * Signed in: the account's salt, so anonymity hides *who* and one person

@@ -256,8 +256,11 @@ export type WorkerRevisionEvent =
   | TurnFinalizedEvent
   | Readonly<{
       type: 'chats.projected';
-      /** The copy's project id, which for a minted copy is not its route key: consumers key by their own route. */
-      projectId: ProjectId;
+      /**
+       * The copy's project id, which for a minted copy is not its route key: consumers key by their own route. Absent
+       * when the desktop host named the project by text that is no project id.
+       */
+      projectId?: ProjectId;
       /**
        * The chats the fetch wrote whose stored ids the chat id kind admits. The event itself says the fetch wrote chats:
        * one stored under a refused id is still listed, so a fetch that wrote only those is announced with no ids, and a

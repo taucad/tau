@@ -501,6 +501,34 @@ describe('the rebuild on the real worker (OW8, FL7)', () => {
     expect(network.fetched.filter((url) => url.endsWith(lazyChunk)).length).toBeGreaterThan(0);
   });
 
+  it('should answer a fill request while the top-up’s fetch never settles', async () => {
+    const doubles = await installedWithoutBootChunk();
+    let bootRequests = 0;
+    const network = recordingFetch(async (url) => {
+      if (url === bootChunk) {
+        bootRequests += 1;
+        if (bootRequests === 1) {
+          // The top-up's fetch: never settles, and ignores its signal.
+          return new Promise<Response>(() => undefined);
+        }
+      }
+      return new Response('file');
+    });
+    const started = await loadWorker(doubles.storage, { lazy: [lazyChunk], state: 'activated', fetch: network.fetch });
+    const timedOut = { result: 'timed-out' };
+    const answer = await Promise.race([
+      started.requestFill(),
+      new Promise((resolve) => {
+        setTimeout(() => {
+          resolve(timedOut);
+        }, 2000);
+      }),
+    ]);
+    expect(network.fetched).toContain(bootChunk);
+    expect(answer).not.toBe(timedOut);
+    expect(answer).toMatchObject({ type: fillMessageType });
+  });
+
   it('should fetch nothing for the top-up while an update waits', async () => {
     const doubles = await installedWithoutBootChunk();
     const network = recordingFetch();
@@ -555,6 +583,37 @@ describe('the diff batch and the quota stop on the real worker (OW8)', () => {
       });
     });
     expect(answer).toMatchObject({ whole: false, cause: 'quota' });
+  });
+
+  it('should name no cause at a new start once the estimate shows the next batch’s bytes freed since the quota stop', async () => {
+    const doubles = createCacheStorage({});
+    const versions = await doubles.storage.open(versionStateCacheName);
+    const hour = 60 * 60 * 1000;
+    // Stopped an hour ago at a usage of 1 MB; 1 kB is used now, and the next batch is 30 bytes.
+    await versions.put(
+      `${origin}/__tau/fill/2`,
+      Response.json({ quota: { usage: 1_000_000, at: Date.now() - hour }, slow: [], bodyFailures: [] }),
+    );
+    const worker = await loadWorker(doubles.storage, {
+      lazy: ['/assets/lazy-def456.js'],
+      state: 'activated',
+      estimate: async () => ({ quota: 100 * headroomMinimumBytes, usage: 1000 }),
+    });
+    const answer = await new Promise<Record<string, unknown>>((resolve) => {
+      // async-iife: bootstrap -- the worker answers on the port.
+      void worker.dispatch('message', {
+        data: { type: versionStateMessageType },
+        ports: [
+          {
+            postMessage: (value: Record<string, unknown>) => {
+              resolve(value);
+            },
+          },
+        ],
+      });
+    });
+    expect(answer).toMatchObject({ whole: false });
+    expect(answer).not.toHaveProperty('cause');
   });
 
   it('should name quota in the same start when the quota stop’s record cannot be written', async () => {

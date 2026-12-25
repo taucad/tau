@@ -56,6 +56,7 @@ const cachedReadAllowlist: Readonly<Record<string, string>> = {
     'Job list read; presigned URLs are only on POST routes and the marked artifact GET',
   'app/api/jobs/jobs.controller.ts#GET :jobId': 'Job state read; no presigned URL',
   'app/api/privacy/privacy.controller.ts#GET ': 'Privacy preferences, read from the database by user id',
+  'app/api/voice/voice.controller.ts#GET conversation': 'Spoken conversation allowance read; no credential',
   'app/api/voice/voice.controller.ts#GET status': 'Voice availability read',
   '../libs/api-agent-observability/src/telemetry-purposes/telemetry-purpose.controller.ts#GET ':
     'Purpose grants read; no credential',

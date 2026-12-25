@@ -343,7 +343,7 @@ export const TauMetrics = {
     unit: '{connection}',
     description: 'Active WebSocket connections',
     attributes: z.object({
-      'ws.gateway': z.enum(['hosts', 'kernels']).optional(),
+      'ws.gateway': z.enum(['hosts', 'kernels', 'voice']).optional(),
     }),
   }),
 
@@ -353,7 +353,7 @@ export const TauMetrics = {
     description:
       'Total WebSocket disconnections by close-code class. On the kernels gateway a self-hosted Zoo proxy forwards the upstream close code, so auth_failed there can mean Zoo refused the operator key.',
     attributes: z.object({
-      'ws.gateway': z.enum(['hosts', 'kernels']).optional(),
+      'ws.gateway': z.enum(['hosts', 'kernels', 'voice']).optional(),
       'ws.close.reason': z
         .enum([
           'normal',
@@ -376,7 +376,7 @@ export const TauMetrics = {
     description: 'WebSocket frame payload sizes for capacity planning',
     buckets: [64, 256, 1024, 4096, 16_384, 65_536, 262_144, 1_048_576, 4_194_304],
     attributes: z.object({
-      'ws.gateway': z.enum(['hosts', 'kernels']).optional(),
+      'ws.gateway': z.enum(['hosts', 'kernels', 'voice']).optional(),
       'ws.direction': z.enum(['inbound', 'outbound']).optional(),
     }),
   }),
@@ -387,7 +387,7 @@ export const TauMetrics = {
     description:
       'WebSocket upgrades refused by the upgrade router or the gateway admission checks (session, device credential, route). Refusals after admission appear only under ws.disconnections.',
     attributes: z.object({
-      'ws.gateway': z.enum(['hosts', 'kernels', 'none']),
+      'ws.gateway': z.enum(['hosts', 'kernels', 'voice', 'none']),
       reason: z.enum(['unauthenticated', 'forbidden', 'auth_error', 'unknown_route', 'server_shutdown']),
     }),
   }),

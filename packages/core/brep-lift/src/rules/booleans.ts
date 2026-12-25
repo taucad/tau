@@ -399,7 +399,28 @@ export function* guardBooleans({
       }),
     );
     const directions = [axis(n), axis(x), axis(y), ...walls.flatMap((wall) => wall.directions)];
-    return { leaf, sides: walls, caps, faces: [...walls, ...caps], hull, directions, turns };
+    // What a fillet took from an edge at an end, or put there, is within its radius of the edge: past it nothing changed.
+    const blends = (leaf.rounds ?? []).flatMap(({ cap, radius }) => {
+      const inward = vmul(kv(n), mul(radius, (cap ? -1 : 1) * Math.sign(depth.v)));
+      return walls.map(
+        ({ p, r, across, directions: ways, hull: own }): Face => ({
+          n,
+          p,
+          across,
+          bore: r && sub(r, radius),
+          hull: own
+            .filter((_, index) => index % 2 === cap)
+            .flatMap((bound) => {
+              const near = bound.circle ? bound : { ...bound, circle: { axis: n, r: radius } };
+              return [near, { ...near, p: vadd(bound.p, inward) }];
+            }),
+          directions: [oriented(n), ...ways],
+          turns: true,
+          neighbours: new Set(),
+        }),
+      );
+    });
+    return { leaf, sides: walls, caps, faces: [...walls, ...caps, ...blends], hull, directions, turns };
   };
 
   /** What the walls of an outline sweep about the line `x` = 0 of its plane. */
@@ -919,6 +940,9 @@ export function* guardBooleans({
       return known;
     }
     const body = bodyOf(leaf);
+    for (const { name, value } of leaf.needs ?? []) {
+      push(name, value);
+    }
     const source = leaf.source ?? leaf;
     if (!leaf.outline.simple && !checked.has(source) && (leaf.loose || !leaf.isTurned)) {
       // A profile drawn by hand must not come to touch itself: the kernel would join or split it there.

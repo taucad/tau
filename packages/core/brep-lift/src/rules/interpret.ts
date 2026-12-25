@@ -126,6 +126,10 @@ export type Leaf = Readonly<{
   loose?: boolean;
   /** Whether it turns about the line `x` = 0 of its plane, and has no depth. */
   isTurned?: boolean;
+  /** The edges at its ends that a fillet took away: at which of the two, and the radius. */
+  rounds?: ReadonlyArray<Readonly<{ cap: number; radius: Term }>>;
+  /** What must stay above zero for it to be this hollow: guards of the first boolean that reads it. */
+  needs?: ReadonlyArray<Readonly<{ name: string; value: Term }>>;
   /** Of the hollow of a shell, whose sides need not meet: how far apart the kernel tells two of them. */
   room?: Term;
 }>;
@@ -618,14 +622,21 @@ export function* interpret(
   };
 
   /** The outline of the hollow of a shell: every side but an opened one moved into the wall, its ends to its corners. */
-  const hollowOf = (leaf: Leaf, thickness: Term, isOpened: (...points: Vec[]) => boolean): Leaf => {
+  // oxlint-disable-next-line max-params -- the solid, its wall, what is opened and where the guards go.
+  const hollowOf = (
+    leaf: Leaf,
+    thickness: Term,
+    isOpened: (...points: Vec[]) => boolean,
+    put: (name: string, value: Term) => void = guard,
+  ): Leaf => {
     const drawn = drawnOf(leaf.outline);
     let area = 0;
     for (const { a, b, ...segment } of drawn) {
       area += cross2(a, b).v;
       if (segment.kind === 'arc') {
         const [u, w] = [sub2(a, segment.c), sub2(b, segment.c)];
-        const sweep = (Math.atan2(cross2(u, w).v * segment.turn, dot2(u, w).v) + 2 * Math.PI) % (2 * Math.PI);
+        const whole = 2 * Math.PI;
+        const sweep = (Math.atan2(cross2(u, w).v * segment.turn, dot2(u, w).v) + whole) % whole || whole;
         area += segment.turn * segment.r.v ** 2 * (sweep - Math.sin(sweep));
       }
     }
@@ -663,13 +674,17 @@ export function* interpret(
     for (const [index, segment] of drawn.entries()) {
       const before = directionAt(drawn.at(index - 1)!, 'b');
       const after = directionAt(segment, 'a');
+      if (drawn.length === 1) {
+        // A circle has no corner.
+        break;
+      }
       const sine = abs(cross2(before, after));
       // How far the corner moves along each side.
       const cut = div(abs(mul(thickness, sine)), add(1, dot2(before, after)));
       for (const side of [segments.at(index - 1)!, segments[index]!]) {
         const [trim, least] = side.kind === 'arc' ? [cut, mul(side.r, leastSweep)] : [0, 0];
         const length = sub(math.hypot(...sub2(side.b, side.a)), trim);
-        guard(
+        put(
           'shell: hollow keeps sides',
           math.min(
             // The kernel joins two corners where the side between them is shorter than that, and leaves the other side
@@ -730,7 +745,80 @@ export function* interpret(
     const hollows = operand.profiles.map((leaf) =>
       hollowOf(leaf, thickness, (...points) => isKnown && isIn(...points)),
     );
-    return { ...operand, surfaces, region: undefined, profiles: [...operand.profiles, ...hollows] };
+    return {
+      ...operand,
+      surfaces,
+      region: shelled(operand.region, thickness, isKnown && isIn),
+      profiles: [...operand.profiles, ...hollows],
+    };
+  };
+
+  /** A point of an end of an extrusion. */
+  const endOf = ({ plane, depth, moves }: Leaf, cap: number): Vec => {
+    let p = cap === 0 ? plane.origin : vadd(plane.origin, vmul(plane.n, depth));
+    for (const move of moves) {
+      p = vadd(p, move);
+    }
+    return p;
+  };
+
+  /** An extrusion less the hollow a shell makes of it, where that opens one end and nothing else. */
+  const shelled = (
+    region: Region | undefined,
+    thickness: Term,
+    isIn: false | ((...points: Vec[]) => boolean),
+  ): Region | undefined => {
+    if (!region || 'parts' in region || region.isTurned || !isIn || thickness.v <= 0) {
+      return undefined;
+    }
+    const { plane, depth, rounds = [] } = region;
+    const opened = [0, 1].filter((cap) => {
+      const p = endOf(region, cap);
+      return isIn(p, vadd(p, plane.x), vadd(p, plane.y));
+    });
+    if (opened.length !== 1 || rounds.some(({ cap }) => cap === opened[0])) {
+      return undefined;
+    }
+    const wall = mul(thickness, Math.sign(depth.v));
+    const needs: Array<{ name: string; value: Term }> = [];
+    const { outline } = hollowOf(
+      region,
+      thickness,
+      () => false,
+      (name, value) => needs.push({ name, value }),
+    );
+    const hollow: Leaf = {
+      outline,
+      plane: opened[0] ? { ...plane, origin: vadd(plane.origin, vmul(plane.n, wall)) } : plane,
+      depth: sub(depth, wall),
+      moves: region.moves,
+      needs,
+      rounds: rounds.flatMap(({ cap, radius }) =>
+        radius.v > thickness.v ? [{ cap, radius: sub(radius, thickness) }] : [],
+      ),
+    };
+    return { cut: true, parts: [region, hollow] };
+  };
+
+  /** A solid whose edges in the plane of an end have a fillet; undefined for any other choice of edges. */
+  const rounded = (region: Region | undefined, radius: Term, clauses: readonly FinderClause[]): Region | undefined => {
+    const [{ rule, args: [name, by = 0] } = { rule: '', args: [] }, ...others] = clauses;
+    const normal = planeNormal(name);
+    if (!region || others.length > 0 || rule !== 'edges.inPlane' || !normal || !isLiftExpression(by)) {
+      return undefined;
+    }
+    const offset = lower(by).v;
+    const round = (part: Region): Region => {
+      if ('parts' in part) {
+        return { ...part, parts: [round(part.parts[0]), round(part.parts[1])] };
+      }
+      const caps = [0, 1].filter((cap) => Math.abs(dot3(valuesOf(endOf(part, cap)), normal) - offset) < 1e-6);
+      return { ...part, rounds: [...(part.rounds ?? []), ...caps.map((cap) => ({ cap, radius }))] };
+    };
+    const isLevel = leavesOf(region).every(
+      ({ plane, isTurned }) => !isTurned && Math.abs(dot3(valuesOf(plane.n), normal)) > 1 - 1e-12,
+    );
+    return isLevel ? round(region) : undefined;
   };
 
   /**
@@ -813,7 +901,11 @@ export function* interpret(
   const isPrism = ({ region }: RuleSolid): boolean =>
     region !== undefined && !leavesOf(region).some(({ isTurned }) => isTurned);
 
-  const fillet = function* (operand: RuleSolid, radius: Term): Generator<undefined, RuleSolid> {
+  const fillet = function* (
+    operand: RuleSolid,
+    radius: Term,
+    clauses: readonly FinderClause[],
+  ): Generator<undefined, RuleSolid> {
     guard('fillet: radius > 0', radius);
     for (const { turn } of operand.corners) {
       const sine = turn();
@@ -892,7 +984,7 @@ export function* interpret(
     return {
       ...operand,
       surfaces: [...operand.surfaces, ...tori, ...flat],
-      region: undefined,
+      region: rounded(operand.region, radius, clauses),
       // No guard says what an offset or a blend of these does.
       joined: flat.length > 0 ? 'fillet' : operand.joined,
     };
@@ -1206,7 +1298,8 @@ export function* interpret(
             // The rules offset and blend what one feature made; over a boolean their guards are not complete.
             mark(offer, 'no-guard', `boolean:${operand.joined}`);
           }
-          const made = rule === 'solid.shell' ? shell(operand, amount, clauses) : yield* fillet(operand, amount);
+          const made =
+            rule === 'solid.shell' ? shell(operand, amount, clauses) : yield* fillet(operand, amount, clauses);
           if (made.surfaces.length === operand.surfaces.length) {
             mark(offer, 'no-guard', 'a fillet with no face');
           }
@@ -1228,8 +1321,15 @@ export function* interpret(
           const operand = take(solids);
           const receiver = take(solids);
           booleans.push({ operation: operation.op, cut: rule === 'solid.cut', operands: [receiver, operand] });
+          const surfaces = [...receiver.surfaces, ...operand.surfaces];
+          if (receiver.region && operand.region) {
+            for (const surface of surfaces) {
+              // The outline of a hollow has guards of its own: two faces on one side of it are the other solid's doing.
+              (surface as { isPieced?: true }).isPieced = true;
+            }
+          }
           solids.push({
-            surfaces: [...receiver.surfaces, ...operand.surfaces],
+            surfaces,
             aux: [...receiver.aux, ...operand.aux],
             corners: [...receiver.corners, ...operand.corners],
             // The outline of an extrusion is looked at with its faces.

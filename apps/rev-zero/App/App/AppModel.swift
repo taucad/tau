@@ -221,7 +221,8 @@ final class AppModel {
             }
         }
         if let brief = kernel.brief { lines.append(brief) }
-        lines.append("The assistant's model is \(models.name(of: models.inUse(content.pack))).")
+        let model = models.inUse(content.pack)
+        lines.append("The assistant's model is \(models.name(of: model)), with \(models.effort(in: content.pack, for: model).title.lowercased()) effort.")
         if showsSettings { lines.append("The settings are open on top: account, appearance and licences.") }
         if showsExamples { lines.append("The list of examples is open on top: finished models they can open a copy of.") }
         return "<screen>\n\(lines.joined(separator: "\n"))\n</screen>"

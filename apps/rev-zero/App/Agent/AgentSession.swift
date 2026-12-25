@@ -60,13 +60,14 @@ final class AgentSession {
         clearReply()
         problem = nil
         let model = app.models.inUse(app.content.pack)
+        let effort = app.models.effort(in: app.content.pack, for: model)
         let entry = ChatEntry(role: .person, text: request.words, pictures: request.pictures.isEmpty ? nil : request.pictures.count)
         task = Task {
             let place = app.document?.id
             // A request made on the project list belongs to the project it ends up in.
             if place != nil, !request.isSaid { app.document?.say(entry) }
             do {
-                try await turn(request, with: model)
+                try await turn(request, with: model, effort: effort)
             } catch is CancellationError {
             } catch let error as URLError where error.code == .cancelled {
             } catch {
@@ -141,7 +142,7 @@ final class AgentSession {
         unanswered = nil
     }
 
-    private func turn(_ request: Request, with model: String) async throws {
+    private func turn(_ request: Request, with model: String, effort: Effort) async throws {
         let pack = app.content.pack
         var messages = history()
         let words: JSONValue = ["type": "text", "text": .string(app.screenDescription + "\n\n" + request.words)]
@@ -151,7 +152,7 @@ final class AgentSession {
         var check = ModelCheck.sound
 
         while true {
-            let answer = try await ask(pack, model, messages)
+            let answer = try await ask(pack, model, effort, messages)
             try Task.checkCancellation()
             if answer.stopReason == "max_tokens" { throw GatewayError.stream("That was too much for one go. Ask for a smaller step.") }
             if answer.stopReason == "refusal" { throw GatewayError.stream("The assistant declined this request.") }
@@ -197,7 +198,7 @@ final class AgentSession {
         }
     }
 
-    private func ask(_ pack: ContentPack, _ model: String, _ messages: [JSONValue]) async throws -> Reply {
+    private func ask(_ pack: ContentPack, _ model: String, _ effort: Effort, _ messages: [JSONValue]) async throws -> Reply {
         #if DEBUG
         if let scripted = Demo.nextReply(to: messages) {
             reply = scripted.text
@@ -209,7 +210,7 @@ final class AgentSession {
             "max_tokens": .number(Double(pack.maximumTokens)),
             "stream": true,
             "thinking": ["type": "adaptive", "display": "omitted"],
-            "output_config": ["effort": .string(pack.effort)],
+            "output_config": ["effort": .string(effort.rawValue)],
             "system": [["type": "text", "text": .string(Self.instructions(pack)), "cache_control": ["type": "ephemeral"]]],
             "tools": AgentTool.definitions,
             "messages": .array(Self.marked(messages)),

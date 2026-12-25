@@ -79,6 +79,7 @@ import {
   fillHoldLease,
   fillHoldMessageType,
   fillMessageType,
+  isFillWantedMessage,
   isUpdateWaiting,
   retiredServiceWorkerUrl,
   serviceWorkerMessageType,
@@ -339,6 +340,11 @@ export type FillDriver = Readonly<{
   schedule: () => void;
   /** A new worker took control: end any stop or wait and ask again. */
   onControllerChange: () => void;
+  /**
+   * The worker recorded a want (KA5a, `fill-wanted`): end a stop and ask at idle. A backoff or a hold's wait already
+   * pending stays, so the want never makes the page ask sooner than its last answer allows.
+   */
+  onWanted: () => void;
   /** Stop for the page's life. */
   stop: () => void;
 }>;
@@ -456,6 +462,10 @@ export const createFillDriver = (deps: FillDriverDeps): FillDriver => {
       halted = false;
       backoff = fillBackoffStart;
       clearPending();
+      schedule();
+    },
+    onWanted: () => {
+      halted = false;
       schedule();
     },
     stop: () => {
@@ -833,12 +843,18 @@ export const startServiceWorker = (
     });
   };
 
+  /** The fill's page side, once created below: the want message wakes it (KA5a). */
+  const wanted = { onWanted: (): void => undefined };
   const onMessage = (event: MessageEvent): void => {
     if (isServiceWorkerMessage(event.data)) {
       if (event.data.bootTierStored !== undefined && event.source !== null) {
         storedBootTier.add(event.source);
       }
       options.onInstallStatus(event.data.status);
+      return;
+    }
+    if (isFillWantedMessage(event.data)) {
+      wanted.onWanted();
     }
   };
   container.addEventListener('message', onMessage);
@@ -883,6 +899,9 @@ export const startServiceWorker = (
           ask: async () => askWorkerForFill(container.controller),
           ...(options.onFillEvent === undefined ? {} : { onEvent: options.onFillEvent }),
         });
+  if (driver !== undefined) {
+    wanted.onWanted = driver.onWanted;
+  }
   const onControllerChange = (): void => {
     driver?.onControllerChange();
   };

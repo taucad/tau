@@ -13,16 +13,34 @@
  * unhashed files) must still match its file, or installed workers would replay a document the deploy no longer
  * serves. Hashed `/assets/*` entries carry no revision, so a debug-id rewrite of a compiled chunk is allowed.
  *
+ * And it holds the worker's pack list (offline PWA blueprint KA5a, `build/service-worker-packs.json`) to what ships:
+ * each tuple equals its receipt entry, no listed file's entry carries a source map (such a file is left in place while
+ * debug ids are injected and is not re-hashed), and every shipped file `isPackUrl` names has a tuple, source maps and
+ * the `.br`/`.gz` twins of listed URLs aside. OW6a drops what the list does not name, so the list must be complete on
+ * what ships. A kill-switch build (`TAU_SERVICE_WORKER_KILL_SWITCH=true`) ships its packs beside a retiring worker that
+ * lists none: it is held to an empty list instead.
+ *
  * Usage: node apps/ui/scripts/verify-shipped-assets.mts <client-dir>
  * Exit codes: 0 verified, 1 a file changed or is missing, 2 usage.
  */
 import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import process from 'node:process';
 import { z } from 'zod';
-/* oxlint-disable-next-line no-restricted-imports -- Native Node deploy step reads the build's precache helpers. */
-import { precacheEntries, precacheListFile } from './precache-list.ts';
+/* oxlint-disable no-restricted-imports -- Native Node deploy step reads the build's helpers without bundler aliases. */
+import { resolveServiceWorkerKillSwitch, serviceWorkerKillSwitchVariable } from '../build-environment.ts';
+import {
+  isPackUrl,
+  listClientFiles,
+  packContentTypeOf,
+  packFileListFile,
+  precacheEntries,
+  precacheListFile,
+  readPackSet,
+} from './precache-list.ts';
+/* oxlint-enable no-restricted-imports */
 
 const receiptName = 'tau-asset-receipt.json';
 const receiptSchema = z.object({
@@ -127,6 +145,81 @@ export const verifyPrecacheRevisions = async (
   return { checked, problems: problems.toSorted() };
 };
 
+const packListSchema = z.array(z.tuple([z.string().startsWith('/'), z.string(), z.number(), z.string()]));
+
+/**
+ * Hold the worker's pack list (offline PWA blueprint KA5a) to the receipt and to the files that ship.
+ *
+ * @param client - The built client directory; the list sits beside it.
+ * @param options - Whether this is a kill-switch build, which must list nothing.
+ * @returns How many tuples were checked, and one line per problem, sorted.
+ */
+export const verifyPackFiles = async (
+  client: string,
+  options: Readonly<{ killSwitch: boolean }>,
+): Promise<{ readonly checked: number; readonly problems: readonly string[] }> => {
+  const listBytes = await readOptional(path.join(client, '..', packFileListFile));
+  if (!listBytes) {
+    const worker = await readOptional(path.join(client, 'service-worker.js'));
+    return { checked: 0, problems: worker ? [`${packFileListFile}: missing beside a built service worker`] : [] };
+  }
+  const tuples = packListSchema.parse(JSON.parse(new TextDecoder().decode(listBytes)));
+  if (options.killSwitch) {
+    return {
+      checked: 0,
+      problems:
+        tuples.length === 0
+          ? []
+          : [
+              `${packFileListFile}: ${String(tuples.length)} tuple(s) in a kill switch build, whose retiring worker lists none`,
+            ],
+    };
+  }
+  const receiptBytes = await readOptional(path.join(client, receiptName));
+  const receipt = receiptBytes
+    ? receiptSchema.parse(JSON.parse(new TextDecoder().decode(receiptBytes)))
+    : { assets: [] as z.infer<typeof receiptSchema>['assets'] };
+  const byUrl = new Map(receipt.assets.map((asset) => [`/${asset.path}`, asset]));
+  const problems: string[] = [];
+  const listed = new Set<string>();
+  for (const [url, integrity, bytes, contentType] of tuples) {
+    listed.add(url);
+    const entry = byUrl.get(url);
+    if (entry === undefined) {
+      problems.push(`${url}: listed, but the asset receipt has no entry for it`);
+      continue;
+    }
+    if (entry.integrity !== integrity || entry.bytes !== bytes || packContentTypeOf(url) !== contentType) {
+      problems.push(
+        `${url}: listed with ${String(bytes)} bytes, ${integrity} and ${contentType}, ` +
+          `but the receipt has ${String(entry.bytes)} bytes, ${entry.integrity} and ${packContentTypeOf(url)}`,
+      );
+    }
+    if (entry.sourceMap) {
+      problems.push(`${url}: listed, but compiled with a source map, so the deploy may rewrite it after its tuple`);
+    }
+  }
+  const packs = readPackSet({
+    readText: (relativePath) => {
+      try {
+        return readFileSync(path.join(client, relativePath), 'utf8');
+      } catch {
+        return undefined;
+      }
+    },
+  });
+  /** A precompressed twin: a listed URL followed by `.br` or `.gz`, never any other name with that ending. */
+  const isTwinOfListed = (url: string): boolean =>
+    (url.endsWith('.br') || url.endsWith('.gz')) && listed.has(url.slice(0, -'.br'.length));
+  for (const file of listClientFiles(client)) {
+    const url = `/${file}`;
+    if (isPackUrl(url, packs) && !listed.has(url) && !url.endsWith('.map') && !isTwinOfListed(url)) {
+      problems.push(`${url}: shipped as a pack file, but not listed in ${packFileListFile}`);
+    }
+  }
+  return { checked: tuples.length, problems: problems.toSorted() };
+};
+
 if (process.argv[1] && path.resolve(process.argv[1]) === import.meta.filename) {
   const [client, ...extra] = process.argv.slice(2);
   if (!client || extra.length > 0) {
@@ -141,9 +234,16 @@ if (process.argv[1] && path.resolve(process.argv[1]) === import.meta.filename) {
   for (const problem of precache.problems) {
     console.error(`::error::A file the service worker precaches changed after the build: ${problem}`);
   }
-  if (problems.length > 0 || precache.problems.length > 0) {
+  const packList = await verifyPackFiles(client, {
+    killSwitch: resolveServiceWorkerKillSwitch(process.env[serviceWorkerKillSwitchVariable]),
+  });
+  for (const problem of packList.problems) {
+    console.error(`::error::The service worker's pack list does not match what ships: ${problem}`);
+  }
+  if (problems.length > 0 || precache.problems.length > 0 || packList.problems.length > 0) {
     process.exit(1);
   }
   console.log(`Verified ${String(checked)} file(s) the UI build copied verbatim under ${client}.`);
   console.log(`Verified ${String(precache.checked)} revisioned service worker precache entr(ies) under ${client}.`);
+  console.log(`Verified ${String(packList.checked)} service worker pack list entr(ies) under ${client}.`);
 }

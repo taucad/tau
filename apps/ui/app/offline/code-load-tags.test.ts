@@ -366,6 +366,59 @@ describe('the tags while an update waits (OW9, M5)', () => {
     },
   );
 
+  it('should read the tags from the version records with no code load, so no new failure reaches the recovery', async () => {
+    // A records chunk that cannot load, as a stale deploy's would: the read must not depend on one.
+    vi.resetModules();
+    vi.doMock('#offline/version-records.js', () => {
+      throw new TypeError('Failed to fetch dynamically imported module');
+    });
+    const failures: string[] = [];
+    const note = (event: Event): void => {
+      failures.push(event.type);
+    };
+    for (const type of ['vite:preloadError', 'unhandledrejection', 'error']) {
+      globalThis.addEventListener(type, note);
+    }
+    try {
+      const postMessage = vi.fn();
+      const waiting: Pick<ServiceWorkerRegistration, 'waiting'> = { waiting: new EventTarget() as ServiceWorker };
+      const container: WorkerContainer = { controller: { postMessage }, getRegistration: async () => waiting };
+
+      await expect(
+        readCodeLoadWorkerTags({ container, buildId: pageBuild, records: records(pageBuild, true) }),
+      ).resolves.toStrictEqual({ controlled: 'true', version_whole: 'true' });
+      await flushPendingWork();
+      expect(postMessage).not.toHaveBeenCalled();
+      expect(failures).toStrictEqual([]);
+    } finally {
+      for (const type of ['vite:preloadError', 'unhandledrejection', 'error']) {
+        globalThis.removeEventListener(type, note);
+      }
+      vi.doUnmock('#offline/version-records.js');
+    }
+  });
+
+  it('should say unknown and send no message when the version records cannot be read', async () => {
+    const postMessage = vi.fn();
+    const waiting: Pick<ServiceWorkerRegistration, 'waiting'> = { waiting: new EventTarget() as ServiceWorker };
+    const container: WorkerContainer = { controller: { postMessage }, getRegistration: async () => waiting };
+    const failing = {
+      origin: 'https://tau.new',
+      caches: {
+        has: async () => true,
+        open: async () => {
+          throw new DOMException('The operation is insecure.', 'SecurityError');
+        },
+      } as unknown as Pick<CacheStorage, 'has' | 'open'>,
+    };
+
+    await expect(readCodeLoadWorkerTags({ container, buildId: pageBuild, records: failing })).resolves.toStrictEqual({
+      controlled: 'true',
+      version_whole: 'unknown',
+    });
+    expect(postMessage).not.toHaveBeenCalled();
+  });
+
   it('should ask the worker as before when no update waits', async () => {
     const container: WorkerContainer = {
       ...controlledBy((port) => {

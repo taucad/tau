@@ -11,7 +11,7 @@ const workspaceOld = exampleId(workspaceIdSchema, 'wsp_old');
 const workspaceNew = exampleId(workspaceIdSchema, 'wsp_new');
 const operationAbc = exampleId(operationIdSchema, 'req_abc');
 const workspaceX = exampleId(workspaceIdSchema, 'wsp_X');
-const workspaceXId = exampleId(workspaceIdSchema, 'wsp_x');
+const workspaceLowerX = exampleId(workspaceIdSchema, 'wsp_x');
 
 const buildWorkspaceTelemetry = (analytics: WorkspaceAnalytics): WorkspaceTelemetry =>
   createWorkspaceTelemetry({ analytics, reportFailure: vi.fn() });
@@ -145,7 +145,7 @@ describe('createWorkspaceTelemetry', () => {
     const noopAnalytics: WorkspaceAnalytics = {};
     const telemetry = buildWorkspaceTelemetry(noopAnalytics);
     expect(() => {
-      telemetry.workspaceCreated({ workspaceId: workspaceXId });
+      telemetry.workspaceCreated({ workspaceId: workspaceLowerX });
       telemetry.workspaceOpenFailed({ workspaceId: undefined, reason: 'unsupported' });
       telemetry.workspaceExternalPoll({
         count: 1,

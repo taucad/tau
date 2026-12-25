@@ -72,7 +72,7 @@ done
 grep -qF 'talk: kept person: Make the cup taller. / assistant: How tall? / person: Ten centimetres. / assistant: Ten centimetres, one moment. / person: No, eleven. / assistant: The cup is 110 mm tall now.' "$out/talk-light.log" || failed=1
 grep -qF 'talk: {"task":"second","text":"The cup is 110 mm tall now.","type":"say"}' "$out/talk-light.log" || failed=1
 grep '^talk: ' "$out/talk-light.log" || true
-for view in assembly assembly-parameters assembly-parts assembly-shared arm arm-moved arm-parameters arm-hand box box-shared; do shoot "$view" light || failed=1; done
+for view in assembly assembly-parameters assembly-parts assembly-shared arm arm-moved arm-parameters arm-hand box box-shared vase-shared; do shoot "$view" light || failed=1; done
 # RealityKit has to find the body, its weight and the box it rests on.
 grep -Eq '^shared: 1 bodies of 0\.[1-9][0-9]* kg, 1 colliders' "$out/assembly-shared-light.log" || failed=1
 # A hand moves the forearm in one step that undo takes back.

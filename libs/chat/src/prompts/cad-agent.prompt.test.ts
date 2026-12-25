@@ -11,6 +11,7 @@ import type { AgentPerson } from '#schemas/agent-config.schema.js';
 import type { ResolvedSection } from '#prompts/prompt-section-registry.js';
 import { toolDescriptions } from '#constants/tool-description.constants.js';
 import { toolName } from '#constants/tool.constants.js';
+import { modelRouteIdSchema } from '@taucad/project-core/model-route-id';
 
 const allKernelProviders: readonly KernelId[] = kernelProviders;
 const maxCoreTokens = 3000;
@@ -57,7 +58,7 @@ const estimatedTokens = (value: string): number => value.length / 4;
 const renderDefaultPrompt = (kernel: KernelId) =>
   getCadSystemPrompt(kernel, 'agent', true, {
     chatId: chatIdSchema.parse('prompt-budget-test'),
-    modelId: 'prompt-budget-model',
+    modelId: modelRouteIdSchema.parse('prompt-budget-model'),
     contextWindow: 200_000,
     knowledgeCutoff: '2026-01',
     supportsImageInput: true,
@@ -137,7 +138,7 @@ describe('getCadSystemPrompt progressive-disclosure contract', () => {
       const sections: ResolvedSection[] = [];
       getCadSystemPrompt('replicad', mode, testingEnabled, {
         chatId: chatIdSchema.parse('section-contract'),
-        modelId: 'section-contract-model',
+        modelId: modelRouteIdSchema.parse('section-contract-model'),
         supportsImageInput,
         onSectionResolved: (section) => sections.push(section),
       });
@@ -379,7 +380,7 @@ describe('kernel_skill states (automatic kernel selection D2)', () => {
     const reference = renderDefaultPrompt('replicad').static;
     const auto = getCadSystemPrompt('auto', 'agent', true, {
       chatId: chatIdSchema.parse('prompt-budget-test'),
-      modelId: 'prompt-budget-model',
+      modelId: modelRouteIdSchema.parse('prompt-budget-model'),
       contextWindow: 200_000,
       knowledgeCutoff: '2026-01',
       supportsImageInput: true,
@@ -444,7 +445,7 @@ describe('the person block', () => {
   const render = (state: (typeof kernelStates)[number], withPerson?: AgentPerson) =>
     getCadSystemPrompt(state.preference, 'agent', true, {
       chatId: chatIdSchema.parse('person-block'),
-      modelId: 'person-block-model',
+      modelId: modelRouteIdSchema.parse('person-block-model'),
       kernelProfile: profile,
       ...(state.owner === undefined ? {} : { kernelOwner: state.owner }),
       ...(withPerson === undefined ? {} : { person: withPerson }),
@@ -487,7 +488,7 @@ describe('the person-facing prose', () => {
   const render = () =>
     getCadSystemPrompt('replicad', 'agent', true, {
       chatId: chatIdSchema.parse('prose-style'),
-      modelId: 'prose-style-model',
+      modelId: modelRouteIdSchema.parse('prose-style-model'),
     });
   const section = (prompt: string, name: string): string | undefined =>
     new RegExp(String.raw`<${name}>\n[\s\S]*?\n</${name}>`, 'u').exec(prompt)?.[0];
@@ -498,7 +499,7 @@ describe('the person-facing prose', () => {
     const sections: ResolvedSection[] = [];
     const prompt = getCadSystemPrompt('replicad', 'agent', true, {
       chatId: chatIdSchema.parse('prose-style'),
-      modelId: 'prose-style-model',
+      modelId: modelRouteIdSchema.parse('prose-style-model'),
       person: { makes: ['printing'], reads: ['none'] },
       onSectionResolved: (resolved) => sections.push(resolved),
     });
@@ -566,7 +567,7 @@ Length limits: keep text between tool calls to <=25 words. The final reply follo
       const person: AgentPerson = { makes: ['printing'], reads: ['typescript'] };
       const { dynamic } = getCadSystemPrompt(state.preference, 'agent', true, {
         chatId: chatIdSchema.parse('prose-style'),
-        modelId: 'prose-style-model',
+        modelId: modelRouteIdSchema.parse('prose-style-model'),
         kernelProfile: profile,
         person,
         ...('owner' in state ? { kernelOwner: state.owner } : {}),

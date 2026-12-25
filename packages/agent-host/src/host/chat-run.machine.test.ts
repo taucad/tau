@@ -29,6 +29,9 @@ import type { RunLifecycleEvent } from '#log/event-types.js';
 import type { TurnAttemptKey, TurnPlacementPort } from '#waist/ports.js';
 import { testCommandId, testMessageId, testRunId, testTurnId } from '#test/wire-ids.fixture.js';
 import type { CommandId } from '#wire/ids.js';
+import { placementRequestIdSchema } from '@taucad/project-core/placement-request-id';
+import { interruptIdSchema } from '#wire/ids.js';
+import { storedCheckoutIdSchema } from '#wire/stored-ids.js';
 
 type Context = Readonly<{
   ledger: ChatLedger;
@@ -54,14 +57,14 @@ const row = (body: ChatRunRow['body'], commandId?: CommandId): ChatRunRow => ({
 });
 const requested = row({
   type: 'interrupt.recorded',
-  interruptId: 'interrupt-1',
+  interruptId: interruptIdSchema.parse('interrupt-1'),
   phase: 'requested',
   reason: 'May I?',
   payload: { kind: 'approval', prompt: 'May I?' },
 });
 const resolved = row({
   type: 'interrupt.recorded',
-  interruptId: 'interrupt-1',
+  interruptId: interruptIdSchema.parse('interrupt-1'),
   phase: 'resolved',
   reason: 'approved',
   payload: { outcome: 'approved' },
@@ -153,7 +156,7 @@ const sample = (snapshot: AnyMachineSnapshot): readonly AnyEventObject[] => {
       prepared: { kind: 'tau', turnId: testTurnId('turn-1'), mode, intent: [lifecycle('running')] },
     })),
     { type: 'resumeRefused', commandId, code: 'RESUME_UNAVAILABLE', message: 'No.' },
-    { type: 'placed', key, placement: { checkoutId: 'checkout-1', mode: 'direct' } },
+    { type: 'placed', key, placement: { checkoutId: storedCheckoutIdSchema.parse('checkout-1'), mode: 'direct' } },
     { type: 'placementRefused', key, code: 'CHECKOUT_UNKNOWN', message: 'No checkout.', effect: 'not-applied' },
     { type: 'placementRefused', key, code: 'SESSION_FENCED', message: 'Fenced.', effect: 'unknown' },
     { type: 'completeAnswered', key: settleKey, status: 'applied' },
@@ -394,7 +397,11 @@ describe('chatRun races (W7.r1)', () => {
   it('should answer a resolve-interrupt whose row lands while a cancel stops the run', async () => {
     const harness = createChatRunHarness();
     await toRunning(harness, 'external');
-    await harness.drive({ type: 'approvalRequested', interruptId: 'interrupt-1', request: { prompt: 'May I?' } });
+    await harness.drive({
+      type: 'approvalRequested',
+      interruptId: interruptIdSchema.parse('interrupt-1'),
+      request: { prompt: 'May I?' },
+    });
     await harness.commit();
     await harness.send(commands['resolve-interrupt'](testCommandId('r1')));
     await harness.send(commands.cancel(testCommandId('c1')));
@@ -411,10 +418,18 @@ describe('chatRun races (W7.r1)', () => {
   it('should write one requested row when an external agent repeats a pending request', async () => {
     const harness = createChatRunHarness();
     await toRunning(harness, 'external');
-    await harness.drive({ type: 'approvalRequested', interruptId: 'interrupt-1', request: { prompt: 'May I?' } });
+    await harness.drive({
+      type: 'approvalRequested',
+      interruptId: interruptIdSchema.parse('interrupt-1'),
+      request: { prompt: 'May I?' },
+    });
     await harness.commit();
 
-    await harness.drive({ type: 'approvalRequested', interruptId: 'interrupt-1', request: { prompt: 'May I?' } });
+    await harness.drive({
+      type: 'approvalRequested',
+      interruptId: interruptIdSchema.parse('interrupt-1'),
+      request: { prompt: 'May I?' },
+    });
 
     expect(harness.pendingCalls()).not.toContain('append');
     expect(
@@ -426,7 +441,11 @@ describe('chatRun races (W7.r1)', () => {
   it('should write one resolved row when an external run ends before its resolution lands', async () => {
     const harness = createChatRunHarness();
     await toRunning(harness, 'external');
-    await harness.drive({ type: 'approvalRequested', interruptId: 'interrupt-1', request: { prompt: 'May I?' } });
+    await harness.drive({
+      type: 'approvalRequested',
+      interruptId: interruptIdSchema.parse('interrupt-1'),
+      request: { prompt: 'May I?' },
+    });
     await harness.commit();
     await harness.send(commands['resolve-interrupt'](testCommandId('r1')));
     await harness.send(commands.cancel(testCommandId('c1')));
@@ -449,7 +468,11 @@ describe('chatRun races (W7.r1)', () => {
   it('should resolve a request whose batch has not committed when the external run ends', async () => {
     const harness = createChatRunHarness();
     await toRunning(harness, 'external');
-    await harness.drive({ type: 'approvalRequested', interruptId: 'interrupt-1', request: { prompt: 'May I?' } });
+    await harness.drive({
+      type: 'approvalRequested',
+      interruptId: interruptIdSchema.parse('interrupt-1'),
+      request: { prompt: 'May I?' },
+    });
     await harness.report('failed');
     await harness.commit();
     await harness.commit();
@@ -764,9 +787,9 @@ describe('chatRun durable-driver readiness (RA-A11)', () => {
       complete: unused,
       abandon: unused,
       acknowledge: unused,
-      reconcile: async () => ({ status: 'applied', requestId: 'reconcile', held: [] }),
+      reconcile: async () => ({ status: 'applied', requestId: placementRequestIdSchema.parse('reconcile'), held: [] }),
       async *settlements() {
-        yield { kind: 'changed', key, checkoutId: 'live' };
+        yield { kind: 'changed', key, checkoutId: storedCheckoutIdSchema.parse('live') };
         yield {
           kind: 'settled',
           key,
@@ -822,7 +845,7 @@ describe('chatRun durable-driver readiness (RA-A11)', () => {
       complete: unused,
       abandon: unused,
       acknowledge: unused,
-      reconcile: async () => ({ status: 'applied', requestId: 'reconcile', held: [] }),
+      reconcile: async () => ({ status: 'applied', requestId: placementRequestIdSchema.parse('reconcile'), held: [] }),
       async *settlements() {
         /* The placement names a chat as text: another chat's, or one whose row names a chat id that is no chat id. */
         yield { kind: 'settled', key: { ...key, chatId: 'other-chat' }, row: { ...row, chatId: 'other-chat' } };

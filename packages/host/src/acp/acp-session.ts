@@ -11,6 +11,8 @@ import { failureError, failureOfError } from '#acp/acp-session.machine.js';
 import type { AcpFailure, AcpTurnResult } from '#acp/acp-session.machine.js';
 import { confirmedConfiguration, modelChoice } from '#acp/session.js';
 import type { AcpPromptTurn, AcpSession, AcpTurnOutcome, OpenAcpSessionOptions } from '#acp/session.js';
+import { acpRequestIdSchema } from '#host-ids.js';
+import type { AcpRequestId } from '#host-ids.js';
 
 const sessionClosed: AcpFailure = { code: 'EXTERNAL_AGENT_FAILED', message: 'The ACP session is closed.' };
 
@@ -38,7 +40,7 @@ const sessionClosed: AcpFailure = { code: 'EXTERNAL_AGENT_FAILED', message: 'The
  * ```
  */
 export const openAcpSession = async (options: OpenAcpSessionOptions): Promise<AcpSession> => {
-  const turns = new Map<string, AcpPromptTurn>();
+  const turns = new Map<AcpRequestId, AcpPromptTurn>();
   const logic = provideAcpSession({
     createId: options.createId,
     ...(options.onFrame ? { onFrame: options.onFrame } : {}),
@@ -89,7 +91,7 @@ export const openAcpSession = async (options: OpenAcpSessionOptions): Promise<Ac
     const failure = await closed.promise;
     return { ok: false, failure: failure ?? sessionClosed };
   };
-  const ended = new Map<string, (outcome: AcpTurnResult) => void>();
+  const ended = new Map<AcpRequestId, (outcome: AcpTurnResult) => void>();
   actor.on('turnEnded', (event) => {
     ended.get(event.requestId)?.(event.outcome);
   });
@@ -134,7 +136,7 @@ export const openAcpSession = async (options: OpenAcpSessionOptions): Promise<Ac
     modelListPushed: modelListPushed.promise,
     probeModel: async (model: string): Promise<readonly SessionConfigOption[] | undefined> => {
       await waitFor(actor, (snapshot) => snapshot.matches({ idle: 'resting' }));
-      const requestId = `probe-${String(sequence++)}`;
+      const requestId = acpRequestIdSchema.parse(`probe-${String(sequence++)}`);
       const result = Promise.withResolvers<readonly SessionConfigOption[] | undefined>();
       const subscription = actor.on('modelProbed', (event) => {
         if (event.requestId !== requestId) {
@@ -182,7 +184,7 @@ export const openAcpSession = async (options: OpenAcpSessionOptions): Promise<Ac
       if (actor.getSnapshot().status !== 'active') {
         throw failureError(sessionClosed);
       }
-      const requestId = `prompt-${String(sequence++)}`;
+      const requestId = acpRequestIdSchema.parse(`prompt-${String(sequence++)}`);
       const blocks: readonly ContentBlock[] = typeof prompt === 'string' ? [{ type: 'text', text: prompt }] : prompt;
       const outcome = Promise.withResolvers<AcpTurnResult>();
       ended.set(requestId, outcome.resolve);

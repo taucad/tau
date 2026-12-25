@@ -7,12 +7,20 @@
 import { z } from 'zod';
 import { chatIdSchema } from '@taucad/project-core/chat-id';
 import { turnIdSchema } from '@taucad/project-core/chat-history-id';
+import {
+  storedCheckoutIdSchema,
+  storedProjectIdSchema,
+  storedRevisionIdSchema,
+  storedRunIdSchema,
+  storedTreeIdSchema,
+} from '#wire/stored-ids.js';
 
 const nonEmpty = z.string().min(1);
+/* A lease an earlier build left settles under the ids it holds, so a row takes them as they were written. */
 /** The attempt a row settles: required on write (D10). */
 const attemptKey = {
   turnId: turnIdSchema,
-  runId: nonEmpty,
+  runId: storedRunIdSchema,
   chatId: chatIdSchema,
   attempt: z.number().int().positive(),
 };
@@ -24,9 +32,9 @@ const attemptKey = {
  * @public
  */
 export const turnPlacementSchema = z.strictObject({
-  checkoutId: nonEmpty,
+  checkoutId: storedCheckoutIdSchema,
   branch: nonEmpty.optional(),
-  baseRevisionId: nonEmpty.optional(),
+  baseRevisionId: storedRevisionIdSchema.optional(),
   mode: z.enum(['direct', 'candidate']),
 });
 
@@ -44,21 +52,21 @@ export const turnSettlementSchema = z.discriminatedUnion('type', [
   z.strictObject({
     type: z.literal('turn.finalized'),
     ...attemptKey,
-    projectId: nonEmpty,
-    checkoutId: nonEmpty.optional(),
-    revisionId: nonEmpty.optional(),
+    projectId: storedProjectIdSchema,
+    checkoutId: storedCheckoutIdSchema.optional(),
+    revisionId: storedRevisionIdSchema.optional(),
     branch: nonEmpty.optional(),
     changedPaths: z.array(z.string()).readonly(),
-    treeId: nonEmpty.optional(),
+    treeId: storedTreeIdSchema.optional(),
     trigger: z.literal('turn'),
-    runIds: z.array(nonEmpty).readonly(),
+    runIds: z.array(storedRunIdSchema).readonly(),
   }),
-  z.strictObject({ type: z.literal('turn.conflicted'), ...attemptKey, checkoutId: nonEmpty.optional() }),
+  z.strictObject({ type: z.literal('turn.conflicted'), ...attemptKey, checkoutId: storedCheckoutIdSchema.optional() }),
   z.strictObject({
     type: z.literal('turn.failed'),
     ...attemptKey,
-    checkoutId: nonEmpty.optional(),
-    revisionId: nonEmpty.optional(),
+    checkoutId: storedCheckoutIdSchema.optional(),
+    revisionId: storedRevisionIdSchema.optional(),
     reason: z.string(),
     code: nonEmpty,
   }),

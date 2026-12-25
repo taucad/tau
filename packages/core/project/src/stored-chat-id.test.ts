@@ -1,6 +1,10 @@
+import { exampleId } from '@taucad/ids/testing';
 import { describe, expect, it } from 'vitest';
-import { chatIdOfName, chatIdsOfNames, legacyChatNameSchema, parseChatName } from '#chat-name.js';
-import { exampleChatId } from '#test/example-ids.js';
+import { chatIdSchema } from '#chat-id.js';
+import { chatIdOfName, chatIdsOfNames, chatNameSchema, legacyChatNameSchema, parseChatName } from '#stored-chat-id.js';
+import type { ChatId } from '#chat-id.js';
+
+const exampleChatId = (seed: string): ChatId => exampleId(chatIdSchema, seed);
 
 describe('stored chat names', () => {
   it('reads a chat id as a chat id', () => {
@@ -14,12 +18,14 @@ describe('stored chat names', () => {
     (name) => {
       const parsed = parseChatName(name);
       expect(parsed).toBe(legacyChatNameSchema.parse(name));
+      expect(chatNameSchema.parse(name)).toBe(name);
       expect(parsed === undefined ? 'unread' : chatIdOfName(parsed)).toBeUndefined();
     },
   );
 
   it.each([undefined, 7, '', '.', '..', 'a/b', String.raw`a\b`])('reads %j as no chat name', (value) => {
     expect(parseChatName(value)).toBeUndefined();
+    expect(chatNameSchema.safeParse(value).success).toBe(false);
   });
 
   /* A page is told only of chats it can open, which chat ids name; the legacy chat is kept, not announced. */

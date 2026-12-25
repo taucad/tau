@@ -9,6 +9,7 @@ import type {
   WorkerRevisionResponse,
   WorkerRevisionResult,
 } from '@taucad/revisions-ui/types/revision-worker-protocol';
+import { revisionIdSchema } from '@taucad/project-core/revision-id';
 
 type RevisionStatus = Extract<WorkerRevisionResponse, { type: 'status' }>['status'];
 
@@ -114,9 +115,9 @@ export const createPortRevisionsClient = (port: MessagePort): PortRevisionsClien
       const branch = line.kind === 'branch' ? line.name : undefined;
       return {
         branch,
-        revisionId: headRevisionId,
+        revisionId: headRevisionId === undefined ? undefined : revisionIdSchema.parse(headRevisionId),
         branches: branches.flatMap((facet) =>
-          facet.head === undefined ? [] : [{ name: facet.name, revisionId: facet.head }],
+          facet.head === undefined ? [] : [{ name: facet.name, revisionId: revisionIdSchema.parse(facet.head) }],
         ),
         line: branch === undefined || headRevisionId === undefined ? 'No history yet' : branch,
       };

@@ -735,6 +735,7 @@ describe('retainPreviousAssets', () => {
     ['a throttle that names its wait', { status: 429, retryAfter: '3' }, [3000]],
     ['a throttle that asks for longer than the cap', { status: 429, retryAfter: '120' }, [30_000]],
     ['a throttle without a wait', { status: 429 }, [1000]],
+    ['a refusal of the kind Netlify gives runners at random', { status: 403 }, [1000]],
     ['a request timeout', { status: 408 }, [1000]],
   ])('should retry %s instead of failing the deploy', async (_label, fault, expectedWaits) => {
     const live = await startLiveDeploy(

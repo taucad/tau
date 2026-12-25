@@ -9,6 +9,7 @@ import { createAgentSession } from '#harness/session.js';
 import { createGatewayModelTransport } from '#transport/gateway-model-transport.js';
 import type { ToolRegistry } from '#waist/ports.js';
 import { testChatId, testMessageId } from '#test/wire-ids.fixture.js';
+import { storedRunIdSchema } from '#wire/stored-ids.js';
 
 const toolRegistry: ToolRegistry = { list: () => [], invoke: async () => ({ content: null, isError: false }) };
 
@@ -18,7 +19,7 @@ describe('a session given a root deployment-following transport', () => {
     const eventLog = await createMemoryEventLog();
     const session = await createAgentSession({
       chatId: testChatId('chat-root'),
-      runId: 'run-root',
+      runId: storedRunIdSchema.parse('run-root'),
       leaderEpoch: 'epoch-root',
       systemPrompt: 'system',
       model: { id: 'fixture-model', contextWindow: 200_000, providerKind: 'vertexai' },

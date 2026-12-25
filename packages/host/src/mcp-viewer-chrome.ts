@@ -11,6 +11,7 @@ import type { TauMcpViewerFailure } from '@taucad/mcp';
 import { workbenchPaths, workbenchRecords } from '@taucad/workbench';
 import type { WorkbenchEntries } from '@taucad/workbench';
 import { z } from 'zod';
+import { viewerModelIdSchema } from '@taucad/mcp';
 
 /** The page-only tools' names. */
 export const viewerChromeToolName = {
@@ -29,7 +30,7 @@ export const captureByteLimit = 8 * 1024 * 1024;
 /** Arguments of `app_viewer_settings`: with `renderTimeout`, the entry's timeout is set first. */
 export const viewerSettingsInputSchema = z
   .object({
-    modelId: z.string().min(1).max(64),
+    modelId: viewerModelIdSchema,
     renderTimeout: z.number().int().min(0).max(renderTimeoutLimit).optional(),
   })
   .strict();
@@ -37,7 +38,7 @@ export const viewerSettingsInputSchema = z
 /** Arguments of `app_save_capture`. */
 export const viewerSaveCaptureInputSchema = z
   .object({
-    modelId: z.string().min(1).max(64),
+    modelId: viewerModelIdSchema,
     /** The PNG, base64. */
     data: z
       .string()

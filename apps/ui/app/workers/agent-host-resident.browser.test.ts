@@ -17,7 +17,7 @@ import {
 } from '#workers/test/agent-host-resident.fixture.js';
 import { rootedProvider } from '@taucad/ui-core/workers/test/rooted-provider.fixture';
 import { testChatId, testCommandId, testMessageId, testRunId, testTurnId } from '#services/agent-ids.fixture.js';
-import { generateCommandId, startCommandIdOf } from '@taucad/agent-host/wire';
+import { chatScopeIdSchema, generateCommandId, legacyStoredIdSchema, startCommandIdOf } from '@taucad/agent-host/wire';
 import type { RunId } from '@taucad/agent-host/wire';
 
 afterEach(disposeOpfsProject);
@@ -28,7 +28,7 @@ it('should release settlement waits on abort and after a fact wakes them', async
     {
       kind: 'leaseHeld',
       key: { chatId: testChatId('chat'), turnId: testTurnId('turn'), runId: testRunId('run'), attempt: 1 },
-      checkoutId: 'checkout',
+      checkoutId: legacyStoredIdSchema.parse('checkout'),
     },
   ];
   const abort = new AbortController();
@@ -479,7 +479,7 @@ it.each(['rebridge', 'isolated'] as const)(
       servers.push(port2);
       serveTurnPlacementChannel({
         port: port2,
-        projectId: options.authority.projectId,
+        scopeId: chatScopeIdSchema.parse(options.authority.projectId),
         session: {
           admit: async ({ requestId, key }) => {
             requestIds.push(requestId);
@@ -488,7 +488,7 @@ it.each(['rebridge', 'isolated'] as const)(
               requestId,
               status: 'applied',
               placement: {
-                checkoutId: 'live',
+                checkoutId: legacyStoredIdSchema.parse('live'),
                 mode: 'direct',
                 root: '/',
                 tools: { port: createFileSystemBridgePort(root).port },
@@ -504,7 +504,7 @@ it.each(['rebridge', 'isolated'] as const)(
               row: {
                 type: 'turn.finalized',
                 ...key,
-                projectId: options.authority.projectId,
+                projectId: legacyStoredIdSchema.parse(options.authority.projectId),
                 changedPaths: [],
                 trigger: 'turn',
                 runIds: [key.runId],

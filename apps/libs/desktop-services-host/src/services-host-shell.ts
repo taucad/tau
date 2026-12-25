@@ -82,7 +82,7 @@ export type DesktopShellOptions = Readonly<{
 /** One project's permission hooks (W9): the store's `permissionModeOfRun` and `recordShellCall` for that project. */
 export type DesktopShellProjectHooks = Readonly<{
   /** The run's chat mode, read per call after recall; a project without one reads Ask. */
-  permissionModeOf?: ((runId: string) => Promise<PermissionMode>) | undefined;
+  permissionModeOf?: ((runId: ShellRunRequest['runId']) => Promise<PermissionMode>) | undefined;
   /** Record one finished call; reporting only, never fatal. */
   recordCall?: ((call: Readonly<{ request: ShellRunRequest; output: ShellOutput }>) => Promise<void>) | undefined;
 }>;
@@ -433,7 +433,7 @@ export const createDesktopShell = (options: DesktopShellOptions): DesktopShell =
     }
     return undefined;
   };
-  const permissionModeOf = async (runId: string): Promise<PermissionMode> =>
+  const permissionModeOf = async (runId: ShellRunRequest['runId']): Promise<PermissionMode> =>
     (await hooksOfRun(runId)?.permissionModeOf?.(runId)) ?? 'ask';
   let probing: Promise<ShellProbe> | undefined;
   let recording: HostShell | undefined;

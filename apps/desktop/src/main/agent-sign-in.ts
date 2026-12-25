@@ -15,7 +15,7 @@
 import type { IpcMain, IpcMainEvent, MessagePortMain } from 'electron';
 import {
   agentSignInClientFrameSchema,
-  agentSignInIdSchema,
+  signInAgentSchema,
   desktopAgentSignInChannels,
 } from '@taucad/types/desktop-agent-sign-in';
 import type { AgentSignInHostFrame, AgentSignInRefusal } from '@taucad/types/desktop-agent-sign-in';
@@ -293,7 +293,7 @@ export const registerAgentSignIn = (options: AgentSignInOptions): AgentSignIn =>
         return false;
       }
     };
-    const id = agentSignInIdSchema.safeParse(agentId);
+    const id = signInAgentSchema.safeParse(agentId);
     if (!id.success) {
       answer({ refusal: { code: 'invalid-frame', message: 'The sign-in closed after an invalid message.' } });
       return;

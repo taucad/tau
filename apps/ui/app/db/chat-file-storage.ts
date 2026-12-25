@@ -28,6 +28,8 @@ import { chatPlacementOf, portableExecutionOf, withChatPlacement } from '@taucad
 import { chatStartupRequestIdSchema, generateChatId } from '@taucad/project-core/chat-id';
 import { messageIdSchema } from '@taucad/project-core/chat-history-id';
 import type { ChatId } from '@taucad/project-core/chat-id';
+import { parseChatName } from '@taucad/project-core/stored-chat-id';
+import type { ChatName } from '@taucad/project-core/stored-chat-id';
 
 /**
  * The chat store, on the filesystem.
@@ -109,11 +111,11 @@ const purgedDirectories: ReadonlySet<string> = new Set(['events', 'attachments']
 
 /**
  * What a chat directory holding only a log reads as, until its record lands. It names the project its working copy
- * holds; a copy this profile does not list names none, an empty `resourceId` no project id equals, and is never written.
+ * holds; a copy this profile does not list names none, and is never written.
  */
-const placeholderRecord = (projectId: ProjectId | undefined, chatId: string): Chat => ({
+const placeholderRecord = (projectId: ProjectId | undefined, chatId: ChatName): Chat => ({
   id: chatId,
-  resourceId: projectId ?? '',
+  ...(projectId === undefined ? {} : { resourceId: projectId }),
   name: defaultNavigationChatName,
   messages: [],
   createdAt: 0,
@@ -307,10 +309,11 @@ export function createChatFileStore(options: ChatFileStoreOptions): ChatStorage 
           // This chat has no projected foreign segment yet.
         }
       }
-      if (!ownLog && !foreignLog) {
+      const name = parseChatName(chatId);
+      if (name === undefined || (!ownLog && !foreignLog)) {
         return undefined;
       }
-      return placeholderRecord(await projectOf(workingCopyId), chatId);
+      return placeholderRecord(await projectOf(workingCopyId), name);
     };
 
     /** Read navigation metadata without deriving a host-log transcript. */
@@ -339,7 +342,7 @@ export function createChatFileStore(options: ChatFileStoreOptions): ChatStorage 
       reads: Readonly<{
         perChat: (workingCopyId: WorkingCopyId, chatId: string) => Promise<Row | undefined>;
         fromRecord: (record: ChatRecord) => Promise<Row> | Row;
-        fromLog: (projectId: ProjectId | undefined, chatId: string) => Row;
+        fromLog: (projectId: ProjectId | undefined, chatId: ChatName) => Row;
       }>,
     ): Promise<Row[]> => {
       const batched = await readChatChildren(workingCopyId);
@@ -373,13 +376,14 @@ export function createChatFileStore(options: ChatFileStoreOptions): ChatStorage 
               listed.add(chatId);
               return reads.perChat(workingCopyId, chatId);
             }
-            if (present.length === 0) {
+            const name = parseChatName(chatId);
+            if (name === undefined || present.length === 0) {
               return undefined;
             }
             listed.add(chatId);
             hosts.delete(chatId);
             projectId ??= projectOf(workingCopyId);
-            return reads.fromLog(await projectId, chatId);
+            return reads.fromLog(await projectId, name);
           }),
         );
         /* A directory the call left out holds no record: forget a legacy host read from one, as a record read does. */
@@ -467,7 +471,7 @@ export function createChatFileStore(options: ChatFileStoreOptions): ChatStorage 
    * @throws Error when the record names no project: a log-only chat of a working copy this profile does not list.
    */
   const writeRecord = async (workingCopyId: WorkingCopyId, chat: Chat, legacy?: AgentHostId): Promise<void> => {
-    if (chat.resourceId === '') {
+    if (chat.resourceId === undefined) {
       throw new Error('This chat cannot be saved: the project that holds it is not listed on this device.');
     }
     const portable = withPortableExecution(chat);

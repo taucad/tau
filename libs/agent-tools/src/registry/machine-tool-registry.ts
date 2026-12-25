@@ -55,6 +55,7 @@ import {
 import { toolDescriptions, toolName } from '@taucad/chat/constants';
 import type { ToolInputValidationError } from '@taucad/chat';
 import type { MachineSettingsService } from '@taucad/types';
+import type { MachineProfileId } from '@taucad/types/machine-profile-id';
 import { toProviderToolJsonSchema } from '@taucad/chat/schemas/provider-tool-schemas';
 import type { SlicerOptionsInput } from '@taucad/slicer';
 import { z } from 'zod';
@@ -237,7 +238,7 @@ export type MachineToolRegistryOptions = {
 const readPreferences = async (
   options: MachineToolRegistryOptions,
   provider: MachineProvider,
-  selection: Readonly<{ signal: AbortSignal; profileId?: string }>,
+  selection: Readonly<{ signal: AbortSignal; profileId?: MachineProfileId }>,
 ): Promise<ResolvedMachinePreferences | undefined> => {
   if (!options.machineSettings) {
     throw new Error('Machine settings authority is unavailable.');
@@ -305,7 +306,7 @@ const describeMachines = (entries: readonly MachineDirectoryEntry[]): string =>
  */
 const resolveMachine = async (
   client: MachineClient,
-  machineId: string | undefined,
+  machineId: MachineId | undefined,
   signal: AbortSignal,
 ): Promise<MachineDirectoryEntry> => {
   const { entries } = await client.list({ signal });

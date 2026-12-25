@@ -43,7 +43,7 @@ import type { CommandAnswer, HostCommand } from '#wire/commands.schema.js';
 import { agentWireVersion } from '#wire/frames.schema.js';
 import { idPrefix } from '@taucad/ids';
 import { examplePrefixedId } from '@taucad/ids/testing';
-import { commandIdSchema } from '#wire/ids.js';
+import { agentWorkerIdSchema, commandIdSchema } from '#wire/ids.js';
 import { chatIdSchema } from '@taucad/project-core/chat-id';
 import { runIdSchema } from '@taucad/project-core/chat-history-id';
 
@@ -54,7 +54,7 @@ type Worker = (typeof workers)[number];
 /** Each worker's M2 input. */
 export const leadershipInput = (worker: Worker): LeadershipInput => ({
   chatId: chatIdSchema.parse('chat-1'),
-  sender: worker,
+  sender: agentWorkerIdSchema.parse(worker),
   build: 'build-1',
   wire: agentWireVersion,
   canSteal: false,
@@ -196,16 +196,17 @@ const frameOf = (
   { kind, epoch, body }: LeadershipEffectArgs['broadcast'],
 ): LeadershipMessage | undefined => {
   const fields = body;
+  const sender = agentWorkerIdSchema.parse(from);
   switch (kind) {
     case 'hb': {
-      return { kind, sender: from, epoch, state: fields['state'] as 'leading' | 'released', foreign: false };
+      return { kind, sender, epoch, state: fields['state'] as 'leading' | 'released', foreign: false };
     }
     case 'cmd': {
       const { type, commandId, payload } = fields;
       const command = { type, commandId, payload };
       return {
         kind,
-        sender: from,
+        sender,
         epoch,
         corr: String(fields['corr']),
         command: command as HostCommand,
@@ -215,9 +216,9 @@ const frameOf = (
     case 'ans': {
       return {
         kind,
-        sender: from,
+        sender,
         epoch,
-        to: String(fields['to']),
+        to: agentWorkerIdSchema.parse(fields['to']),
         corr: String(fields['corr']),
         answer: fields['answer'] as CommandAnswer,
       };

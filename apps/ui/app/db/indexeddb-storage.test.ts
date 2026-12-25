@@ -38,7 +38,7 @@ const nextProjectId = (): ProjectId => projectIdSchema.parse(`proj_${String(proj
 
 const sampleManifest = (id = nextProjectId()): Project =>
   createProjectFixture({
-    id,
+    id: migratedWorkingCopyId(id),
     name: 'Test Project',
     description: 'test project',
     tags: [],

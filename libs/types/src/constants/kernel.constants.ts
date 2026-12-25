@@ -470,7 +470,7 @@ export type KernelPreference = 'auto' | KernelId;
 export type KernelBackendProvider = (typeof kernelConfigurations)[number]['backendProvider'];
 
 /** @public */
-export const kernelProviders = kernelConfigurations.map((option) => option.id) as [KernelId];
+export const kernelProviders = kernelConfigurations.map((option) => option.id);
 
 /** @public */
 export const backendProviders = kernelConfigurations.map((option) => option.backendProvider) as [KernelBackendProvider];
@@ -574,8 +574,8 @@ export const catalogKernelOfRuntimeKernel = <const RuntimeKernelId extends strin
 /** @public */
 // oxlint-disable-next-line unicorn/no-array-reduce -- we know the keys are unique
 export const languageFromKernel = kernelConfigurations.reduce(
-  (accumulator, option: KernelConfiguration) => {
-    accumulator[option.id as KernelId] = option.language;
+  (accumulator, option) => {
+    accumulator[option.id] = option.language;
     return accumulator;
   },
   {} as Record<KernelId, CodeLanguage>,

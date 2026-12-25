@@ -2,6 +2,7 @@
 import { randomUUID } from 'node:crypto';
 import { HttpStatus, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { modelRouteIdSchema } from '@taucad/project-core/model-route-id';
 import { safeParseBillableModelRequest } from '#billable-model-request.js';
 import { LlmGatewayError } from '#llm-gateway.error.js';
 import { validateAnthropicHeaders } from '#llm-gateway.headers.js';
@@ -58,6 +59,9 @@ const helperUnavailable = (): LlmGatewayError =>
 
 /** Anthropic's Messages API version; the helper names it as the provider's SDK does. */
 const anthropicVersion = '2023-06-01';
+
+/** The model a helper runs on when the catalog offers it. */
+const preferredHelperModelId = modelRouteIdSchema.parse('openai-gpt-6-luna');
 
 /** Self-host provider execution with request validation and no financial side effects. */
 @Injectable()
@@ -258,7 +262,7 @@ export class DirectModelInvocationService implements ModelInvocationService {
     }
     const available = await this.models.getModels();
     const selected =
-      available.find((model) => model.id === 'openai-gpt-6-luna') ??
+      available.find((model) => model.id === preferredHelperModelId) ??
       available.find((model) => model.recommended) ??
       available[0];
     const route = selected === undefined ? undefined : helperModelRoute(selected);

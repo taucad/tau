@@ -32,7 +32,7 @@ import { tauPathPolicy } from '@taucad/filesystem/path-registry';
 import { createProviderRpcFileSystem } from '#registry/provider-file-system.js';
 import { createChatToolRegistry } from '#registry/tool-registry.js';
 import { scriptedTransport } from '#registry/tau-host.fixture.js';
-import { chatIdSchema, messageIdSchema } from '@taucad/agent-host/wire';
+import { chatIdSchema, messageIdSchema, storedRunIdSchema } from '@taucad/agent-host/wire';
 
 const digestOf = (content: string): string => `sha256:${createHash('sha256').update(content).digest('hex')}`;
 const closure = (content: string) => ({ entry: 'main.ts', files: { 'main.ts': digestOf(content) } });
@@ -119,7 +119,7 @@ describe('one response through the chat tool registry', () => {
     const transport = scriptedTransport([{ toolCalls: options.calls.map((call) => ({ ...call })) }, { text: 'Done.' }]);
     const session = await createAgentSession({
       chatId: chatIdSchema.parse('chat-ordered'),
-      runId: 'run-ordered',
+      runId: storedRunIdSchema.parse('run-ordered'),
       leaderEpoch: 'epoch-1',
       systemPrompt: 'You are the ordered batch fixture.',
       model: { id: 'scripted-model', contextWindow: 200_000 },

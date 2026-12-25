@@ -31,6 +31,8 @@ import { acpSessionsIgnoredEvents, acpSessionsMachine } from '#acp/acp-sessions.
 import type { AcpAcquire, AcpPrewarm, AcpSessionsInput, AcpSlot } from '#acp/acp-sessions.machine.js';
 import type { AcpAdapter } from '#acp/registry.js';
 import { testChatId, testMessageId } from '#wire-ids.fixture.js';
+import { acpRequestIdSchema } from '#host-ids.js';
+import type { AcpRequestId } from '#host-ids.js';
 
 /** `AcpSessions.export.cfg`'s scope. */
 const keys = ['a', 'b'] as const;
@@ -59,7 +61,7 @@ type Proc = { key: string; st: 'unused' | 'open' | 'closing' | 'closed'; cap: Ca
 /* `queued`: the child holds the lend behind a presentation write (`idle.persisting`). */
 type Run = {
   key: string;
-  requestId?: string;
+  requestId?: AcpRequestId;
   phase: 'queued' | 'prompting' | 'cancelling' | 'finishing';
   /* A lend cancelled while binding: the stub child ends it cancelled, with no prompt (CancelBinding). */
   cancelledBinding?: boolean;
@@ -200,8 +202,11 @@ const atFor = (harness: AcpSessionsHarness, key: string): number => {
   }
 };
 
+/** A request the machine never took, which it ignores. */
+const unknownRequest = acpRequestIdSchema.parse('run:none');
+
 const acquireOf = (harness: AcpSessionsHarness, key: string): AcpAcquire => {
-  const requestId = `run:${String(harness.sequence++)}`;
+  const requestId = acpRequestIdSchema.parse(`run:${String(harness.sequence++)}`);
   return {
     requestId,
     key: implKey(key),
@@ -272,7 +277,8 @@ export const startAcpSessions = (): AcpSessionsHarness => {
     } else if (event.type === 'cancel' && children.get(key)?.opened === false) {
       /* A cancelled open: the child answers at once and closes the adapter it spawned. */
       allocate(self, key, { st: 'closing', cap: 'fresh', bound: false });
-      const requestId = (slotsOf(self)[implKey(key)] as { requestId?: string } | undefined)?.requestId ?? '';
+      const slot = slotsOf(self)[implKey(key)];
+      const requestId = slot?.status === 'opening' || slot?.status === 'lent' ? slot.requestId : unknownRequest;
       report(self, key, {
         type: 'turnEnded',
         key: implKey(key),
@@ -491,18 +497,18 @@ export const perform = (harness: AcpSessionsHarness, op: AcpOp): void => {
       /* The lend is not bound yet: the child flushes it cancelled and sends the vendor nothing. */
       run.phase = 'finishing';
       run.cancelledBinding = true;
-      actor.send({ type: 'cancel', requestId: run.requestId ?? '' });
+      actor.send({ type: 'cancel', requestId: run.requestId ?? unknownRequest });
       return;
     }
     case 'Cancel': {
       if (harness.children.get(run.key)?.opened === true && run.phase !== 'queued') {
         run.phase = 'cancelling';
       }
-      actor.send({ type: 'cancel', requestId: run.requestId ?? '' });
+      actor.send({ type: 'cancel', requestId: run.requestId ?? unknownRequest });
       return;
     }
     case 'CancelQueued': {
-      actor.send({ type: 'cancel', requestId: run.requestId ?? '' });
+      actor.send({ type: 'cancel', requestId: run.requestId ?? unknownRequest });
       return;
     }
     case 'CancelTimedOut':
@@ -539,7 +545,11 @@ export const perform = (harness: AcpSessionsHarness, op: AcpOp): void => {
       return;
     }
     case 'CloseChat': {
-      actor.send({ type: 'closeChat', requestId: `close:${String(harness.sequence++)}`, chatId: testChatId(op.key!) });
+      actor.send({
+        type: 'closeChat',
+        requestId: acpRequestIdSchema.parse(`close:${String(harness.sequence++)}`),
+        chatId: testChatId(op.key!),
+      });
       return;
     }
     default: {

@@ -16,7 +16,7 @@ import { createFakeShellProvider } from '@taucad/native-process-core/shell';
 
 import { createPermissionStore, permissionModeOfRun, recordShellCall } from '#permission-store.js';
 import type { PermissionLogEntry } from '#permission-store.js';
-import { chatIdSchema, toolCallIdSchema } from '@taucad/agent-host/wire';
+import { chatIdSchema, interruptIdSchema, storedRunIdSchema, toolCallIdSchema } from '@taucad/agent-host/wire';
 import type { ChatId } from '@taucad/agent-host/wire';
 
 let base = '';
@@ -241,7 +241,7 @@ describe('the shell reads the mode per call through the store (D25, A19, A25)', 
     access: { reason: 'It is safe', domains: ['registry.npmjs.org'] },
   };
   const resolved = (outcome: InterruptResolution['outcome']): InterruptResolution => ({
-    interruptId: 'interrupt-1',
+    interruptId: interruptIdSchema.parse('interrupt-1'),
     outcome,
   });
 
@@ -268,7 +268,7 @@ describe('the shell reads the mode per call through the store (D25, A19, A25)', 
     });
     const call = (runId: string, approve?: HostToolApproval) => ({
       toolCallId: toolCallIdSchema.parse(`call-${runId}`),
-      runId,
+      runId: storedRunIdSchema.parse(runId),
       signal: new AbortController().signal,
       approve,
       input: widening,

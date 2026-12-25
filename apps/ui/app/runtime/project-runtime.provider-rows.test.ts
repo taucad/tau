@@ -102,7 +102,7 @@ const fileManagerOver = (contentService: unknown): ProjectRuntimeFileManager['fi
 describe('the manifest observation, as the provider drove it', () => {
   it('reloads the physical project manifest after held retry without accepting its cached predecessor', async () => {
     const project = createProjectFixture({
-      id: projectId,
+      id: routeIdOf(projectId),
       name: 'Cached project',
       description: '',
       tags: [],

@@ -19,6 +19,7 @@ import {
   isGatewayProviderConfigured,
   isGatewayProviderId,
 } from '#providers/provider-gateway.js';
+import { modelRouteIdSchema } from '@taucad/project-core/model-route-id';
 
 export type CloudProviderId = Exclude<ProviderId, 'ollama'>;
 
@@ -163,7 +164,7 @@ export class ModelService implements OnModuleInit {
         ollamaModels.models.map(async (model) => {
           const fullModel = await ollama.show({ model: model.model });
           return {
-            id: model.name,
+            id: modelRouteIdSchema.parse(model.name),
             providerKind: 'local',
             name: model.name,
             slug: model.name,

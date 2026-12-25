@@ -70,7 +70,6 @@ export { handleApplyParameterOperation, handleGetParameters } from '#rpc/handler
 export { handleWriteTodos } from '#rpc/handlers/handle-write-todos.js';
 export { handleInstallPackages } from '#rpc/handlers/handle-install-packages.js';
 export {
-  createAskId,
   handleAskQuestions,
   readAskAnswers,
   recordAsk,
@@ -78,4 +77,5 @@ export {
   waitForAnswers,
 } from '#rpc/handlers/handle-ask-questions.js';
 export type { QuestionRecordFileSystem } from '#rpc/handlers/handle-ask-questions.js';
+export { createAskId } from '#schemas/ask-id.js';
 export { handleArrangeWorkbench } from '#rpc/handlers/handle-arrange-workbench.js';

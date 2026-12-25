@@ -23,7 +23,8 @@ import type { ChatRequest, ChatTurnGesture } from '#machines/chat-session.machin
 import { publishChatTurnAdmission } from '#chat-clients/_internal/chat-host-binding.js';
 import type { AgentHostClient } from '#services/agent-host-client.js';
 import { testChatId, testMessageId, testRunId, testToolCallId } from '#services/agent-ids.fixture.js';
-import { startCommandIdOf } from '@taucad/agent-host/wire';
+import { startCommandIdOf, storedRunIdSchema } from '@taucad/agent-host/wire';
+import { storedProjectIdSchema } from '@taucad/project-core/stored-project-id';
 
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Mirror the environment module's fixed exported names.
 vi.mock('#environment.config.js', () => ({ ENV: { TAU_API_URL: 'http://test.local' } }));
@@ -59,7 +60,14 @@ const createStore = (
   const under = (directory: string): string[] =>
     [...files.keys()].flatMap((path) => (path.startsWith(`${directory}/`) ? [path.slice(directory.length + 1)] : []));
   store.setDependencies({
-    getChat: async () => ({ id: chatId, resourceId: 'project', name: '', messages: [], createdAt: 0, updatedAt: 0 }),
+    getChat: async () => ({
+      id: chatId,
+      resourceId: storedProjectIdSchema.parse('project'),
+      name: '',
+      messages: [],
+      createdAt: 0,
+      updatedAt: 0,
+    }),
     chatRecordsOf: () => ({
       patchChat: async () => undefined,
       touchChatRecency: async () => undefined,
@@ -290,11 +298,18 @@ describe('displayed transcript replay cases (T2)', () => {
       });
 
       await reader.run([
-        { live: { type: 'text-start', runId: 'run_1', messageId: testMessageId('step-2'), contentIndex: 0 } },
+        {
+          live: {
+            type: 'text-start',
+            runId: storedRunIdSchema.parse('run_1'),
+            messageId: testMessageId('step-2'),
+            contentIndex: 0,
+          },
+        },
         {
           live: {
             type: 'text-delta',
-            runId: 'run_1',
+            runId: storedRunIdSchema.parse('run_1'),
             messageId: testMessageId('step-2'),
             contentIndex: 0,
             delta: 'Buil',
@@ -371,7 +386,7 @@ describe('displayed transcript replay cases (T2)', () => {
     const reader = await openReader();
     const rows = singleCallRows();
     const tool = {
-      runId: 'run_1',
+      runId: storedRunIdSchema.parse('run_1'),
       messageId: testMessageId('step-1'),
       contentIndex: 0,
       toolCallId: testToolCallId('skill-a'),
@@ -422,9 +437,9 @@ describe('displayed transcript replay cases (T2)', () => {
     const checkpoint = { tauInternal: { kind: 'stream-checkpoint', streamState: 'checkpoint' } };
     const callA = { type: 'toolCall', id: 'skill-a', name: 'use_skill', arguments: { name: 'cad-replicad' } };
     const callB = { type: 'toolCall', id: 'skill-b', name: 'use_skill', arguments: { name: 'geospec-authoring' } };
-    const text = { runId: 'run_1', messageId: testMessageId('step-1'), contentIndex: 0 };
+    const text = { runId: storedRunIdSchema.parse('run_1'), messageId: testMessageId('step-1'), contentIndex: 0 };
     const toolC = {
-      runId: 'run_1',
+      runId: storedRunIdSchema.parse('run_1'),
       messageId: testMessageId('step-1'),
       contentIndex: 3,
       toolCallId: testToolCallId('skill-c'),
@@ -496,7 +511,7 @@ describe('displayed transcript replay cases (T2)', () => {
 
   it('should keep text shown before a steering input folds with the message it ends', async () => {
     const reader = await openReader();
-    const text = { runId: 'run_1', messageId: testMessageId('step-1'), contentIndex: 0 };
+    const text = { runId: storedRunIdSchema.parse('run_1'), messageId: testMessageId('step-1'), contentIndex: 0 };
     const rows = [
       { type: 'run.lifecycle', state: 'admitted', attempt: 1 },
       { type: 'run.lifecycle', state: 'running', attempt: 1 },
@@ -852,7 +867,7 @@ describe('frame clock (WP-06, LiveOverlay FrameClock)', () => {
         frames.splice(frames.indexOf(callback), 1);
       };
     });
-    const text = { runId: 'run_1', messageId: testMessageId('step-1'), contentIndex: 0 };
+    const text = { runId: storedRunIdSchema.parse('run_1'), messageId: testMessageId('step-1'), contentIndex: 0 };
     const rows = [
       { type: 'run.lifecycle', state: 'admitted', attempt: 1 },
       { type: 'run.lifecycle', state: 'running', attempt: 1 },

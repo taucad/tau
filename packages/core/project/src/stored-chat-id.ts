@@ -6,10 +6,11 @@
  * name is read as it was written, a legacy chat name, so nothing an earlier build stored is refused, hidden or lost:
  * the lease still holds its checkout, and the chat is still recorded, pushed and projected (program rule).
  */
-import { chatIdSchema } from '@taucad/project-core/chat-id';
+import { z } from 'zod';
 import { idSchema, opaqueIdFormat, readStored } from '@taucad/ids';
 import type { Id, IdSchema } from '@taucad/ids';
-import type { ChatId } from '#revision-ids.types.js';
+import { chatIdSchema } from '#chat-id.js';
+import type { ChatId } from '#chat-id.js';
 
 /**
  * A chat name an earlier build wrote that is not a chat id: one path segment, never `.` or `..`, with no `/` or `\`.
@@ -46,6 +47,13 @@ export const legacyChatNameSchema: IdSchema<LegacyChatName> = idSchema(
 );
 
 /**
+ * A chat name, as a schema: a chat id, or a legacy chat name. For readers that parse a whole record at once.
+ *
+ * @public
+ */
+export const chatNameSchema = z.union([chatIdSchema, legacyChatNameSchema]);
+
+/**
  * Read a stored chat name: as a chat id when it is one, otherwise as the legacy name an earlier build wrote.
  *
  * @param value - The stored value.
@@ -71,6 +79,7 @@ export const chatIdOfName = (name: ChatName): ChatId | undefined => readStored(c
  *
  * @param names - Chat names, as refs and records carry them.
  * @returns The ones that are chat ids, in order.
+ * @public
  */
 export const chatIdsOfNames = (names: readonly ChatName[]): ChatId[] =>
   names.flatMap((name) => {

@@ -6,6 +6,7 @@ import type { ChatLedger } from '#log/chat-ledger.js';
 import type { HostCommand } from '#wire/commands.schema.js';
 import { testChatId, testCommandId, testRunId } from '#test/wire-ids.fixture.js';
 import type { CommandId } from '#wire/ids.js';
+import { modelRouteIdSchema } from '@taucad/project-core/model-route-id';
 
 const steer = (commandId: CommandId): HostCommand => ({
   type: 'steer',
@@ -128,7 +129,7 @@ describe('createCommandOwner (SC-R4, SC-R7–SC-R9)', () => {
         payload: {
           chatId: testChatId('c'),
           runId: testRunId('r2'),
-          selection: { id: 'm', providerKind: 'anthropic', contextWindow: 1 },
+          selection: { id: modelRouteIdSchema.parse('m'), providerKind: 'anthropic', contextWindow: 1 },
         },
       }),
     ).resolves.toMatchObject({ status: 'refused', code: 'COMMAND_UNSUPPORTED' });

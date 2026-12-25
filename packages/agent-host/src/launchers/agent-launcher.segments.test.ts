@@ -47,6 +47,7 @@ import {
 } from '#test/wire-ids.fixture.js';
 import type { CommandId } from '#wire/ids.js';
 import type { RunId } from '@taucad/project-core/chat-history-id';
+import { interruptIdSchema, agentWorkerIdSchema, chatScopeIdSchema } from '#wire/ids.js';
 
 const model = { id: 'fixture-model', providerKind: 'vertexai', contextWindow: 200_000, maxTokens: 4096 } as const;
 const emptyTools: ToolRegistry = { list: () => [], invoke: async () => ({ content: 'no tools', isError: true }) };
@@ -1670,7 +1671,13 @@ describe('a chat continued on a second device', () => {
       await launcher.execute({
         type: 'interrupt',
         commandId: key(),
-        payload: { chatId, runId: testRunId('run-1'), interruptId: 'int-1', kind: 'approval', prompt: 'Write?' },
+        payload: {
+          chatId,
+          runId: testRunId('run-1'),
+          interruptId: interruptIdSchema.parse('int-1'),
+          kind: 'approval',
+          prompt: 'Write?',
+        },
       });
       return { root, launcher };
     };
@@ -1758,7 +1765,13 @@ describe('a chat continued on a second device', () => {
       await launcher.execute({
         type: 'interrupt',
         commandId: key(),
-        payload: { chatId, runId: testRunId('run-1'), interruptId: 'int-1', kind: 'approval', prompt: 'Write?' },
+        payload: {
+          chatId,
+          runId: testRunId('run-1'),
+          interruptId: interruptIdSchema.parse('int-1'),
+          kind: 'approval',
+          prompt: 'Write?',
+        },
       });
       await rowsUntil(root, (found) => found.some((row) => row.type === 'turn.finalized'));
       await vi.waitFor(() => {
@@ -1789,7 +1802,12 @@ describe('a chat continued on a second device', () => {
       const approved = launcher.execute({
         type: 'resolve-interrupt',
         commandId: key(),
-        payload: { chatId, runId: testRunId('run-1'), interruptId: 'int-1', outcome: 'approved' },
+        payload: {
+          chatId,
+          runId: testRunId('run-1'),
+          interruptId: interruptIdSchema.parse('int-1'),
+          outcome: 'approved',
+        },
       });
       const refusedStart = await started;
       const refusedApproval = await approved;
@@ -1797,7 +1815,12 @@ describe('a chat continued on a second device', () => {
       const applied = await launcher.execute({
         type: 'resolve-interrupt',
         commandId: key(),
-        payload: { chatId, runId: testRunId('run-1'), interruptId: 'int-1', outcome: 'approved' },
+        payload: {
+          chatId,
+          runId: testRunId('run-1'),
+          interruptId: interruptIdSchema.parse('int-1'),
+          outcome: 'approved',
+        },
       });
 
       expect(refusedStart, JSON.stringify(refusedStart)).toMatchObject({
@@ -1822,7 +1845,12 @@ describe('a chat continued on a second device', () => {
       const approve = launcher.execute({
         type: 'resolve-interrupt',
         commandId: key(),
-        payload: { chatId, runId: testRunId('run-1'), interruptId: 'int-1', outcome: 'approved' },
+        payload: {
+          chatId,
+          runId: testRunId('run-1'),
+          interruptId: interruptIdSchema.parse('int-1'),
+          outcome: 'approved',
+        },
       });
       const stopped = await launcher.execute({
         type: 'cancel',
@@ -1959,7 +1987,12 @@ describe('a chat continued on a second device', () => {
       const answer = await launcher.execute({
         type: 'resolve-interrupt',
         commandId: key(),
-        payload: { chatId, runId: testRunId('run-1'), interruptId: 'int-1', outcome: 'approved' },
+        payload: {
+          chatId,
+          runId: testRunId('run-1'),
+          interruptId: interruptIdSchema.parse('int-1'),
+          outcome: 'approved',
+        },
       });
 
       expect(answer).toMatchObject({
@@ -1982,7 +2015,12 @@ describe('a chat continued on a second device', () => {
       const approve = launcher.execute({
         type: 'resolve-interrupt',
         commandId: key(),
-        payload: { chatId, runId: testRunId('run-1'), interruptId: 'int-1', outcome: 'approved' },
+        payload: {
+          chatId,
+          runId: testRunId('run-1'),
+          interruptId: interruptIdSchema.parse('int-1'),
+          outcome: 'approved',
+        },
       });
       const stop = launcher.execute({
         type: 'cancel',
@@ -2013,7 +2051,12 @@ describe('a chat continued on a second device', () => {
       const approve = {
         type: 'resolve-interrupt',
         commandId: key(),
-        payload: { chatId, runId: testRunId('run-1'), interruptId: 'int-1', outcome: 'approved' },
+        payload: {
+          chatId,
+          runId: testRunId('run-1'),
+          interruptId: interruptIdSchema.parse('int-1'),
+          outcome: 'approved',
+        },
       } as const;
 
       const refused = await sendOnceSettled(launcher, approve);
@@ -2067,7 +2110,13 @@ describe('a chat continued on a second device', () => {
       await launcher.execute({
         type: 'interrupt',
         commandId: key(),
-        payload: { chatId, runId: testRunId('run-1'), interruptId: 'int-1', kind: 'approval', prompt: 'Write?' },
+        payload: {
+          chatId,
+          runId: testRunId('run-1'),
+          interruptId: interruptIdSchema.parse('int-1'),
+          kind: 'approval',
+          prompt: 'Write?',
+        },
       });
       await rowsUntil(root, (found) => found.some((row) => row.type === 'run.lifecycle' && row.state === 'paused'));
       /* The pause settles after its row is durable; an approval before `turn.finalized` meets a settling run. */
@@ -2092,7 +2141,12 @@ describe('a chat continued on a second device', () => {
       /* `turn.finalized` is readable before the pause's placement acknowledgement lands, so the approval may meet it. */
       const approval = await sendOnceSettled(launcher, {
         type: 'resolve-interrupt',
-        payload: { chatId, runId: testRunId('run-1'), interruptId: 'int-1', outcome: 'approved' },
+        payload: {
+          chatId,
+          runId: testRunId('run-1'),
+          interruptId: interruptIdSchema.parse('int-1'),
+          outcome: 'approved',
+        },
       });
       expect(approval).toMatchObject({ status: 'applied' });
       const resumed = await launcher.execute({
@@ -2142,7 +2196,12 @@ describe('a chat continued on a second device', () => {
 
       const answer = await sendOnceSettled(launcher, {
         type: 'resolve-interrupt',
-        payload: { chatId, runId: testRunId('run-1'), interruptId: 'int-1', outcome: 'approved' },
+        payload: {
+          chatId,
+          runId: testRunId('run-1'),
+          interruptId: interruptIdSchema.parse('int-1'),
+          outcome: 'approved',
+        },
       });
 
       expect(answer).toMatchObject({ status: 'refused', code: 'RUN_TAKEN_OVER', effect: 'not-applied' });
@@ -2153,7 +2212,12 @@ describe('a chat continued on a second device', () => {
       const denied = await launcher.execute({
         type: 'resolve-interrupt',
         commandId: key(),
-        payload: { chatId, runId: testRunId('run-1'), interruptId: 'int-1', outcome: 'denied' },
+        payload: {
+          chatId,
+          runId: testRunId('run-1'),
+          interruptId: interruptIdSchema.parse('int-1'),
+          outcome: 'denied',
+        },
       });
       expect(denied).toMatchObject({ status: 'applied' });
     });
@@ -2182,7 +2246,12 @@ describe('a chat continued on a second device', () => {
 
       const approval = await sendOnceSettled(launcher, {
         type: 'resolve-interrupt',
-        payload: { chatId, runId: testRunId('run-1'), interruptId: 'int-1', outcome: 'approved' },
+        payload: {
+          chatId,
+          runId: testRunId('run-1'),
+          interruptId: interruptIdSchema.parse('int-1'),
+          outcome: 'approved',
+        },
       });
 
       expect(approval).toMatchObject({ status: 'applied' });
@@ -2240,7 +2309,12 @@ describe('a chat continued on a second device', () => {
       const approval = await launcher.execute({
         type: 'resolve-interrupt',
         commandId: key(),
-        payload: { chatId, runId: testRunId('run-1'), interruptId: 'int-1', outcome: 'approved' },
+        payload: {
+          chatId,
+          runId: testRunId('run-1'),
+          interruptId: interruptIdSchema.parse('int-1'),
+          outcome: 'approved',
+        },
       });
 
       expect(approval, JSON.stringify(approval)).toMatchObject({ status: 'applied' });
@@ -2261,7 +2335,12 @@ describe('a chat continued on a second device', () => {
       await rowsUntil(root, (found) => found.some((row) => row.type === 'run.lifecycle' && row.state === 'paused'));
       const approval = await sendOnceSettled(launcher, {
         type: 'resolve-interrupt',
-        payload: { chatId, runId: testRunId('run-1'), interruptId: 'int-1', outcome: 'approved' },
+        payload: {
+          chatId,
+          runId: testRunId('run-1'),
+          interruptId: interruptIdSchema.parse('int-1'),
+          outcome: 'approved',
+        },
       });
       expect(approval, JSON.stringify(approval)).toMatchObject({ status: 'applied' });
       await abandonedDesktopRun(root);
@@ -2381,7 +2460,13 @@ describe('a chat continued on a second device', () => {
       await launcher.execute({
         type: 'interrupt',
         commandId: key(),
-        payload: { chatId, runId: testRunId('run-1'), interruptId: 'int-1', kind: 'approval', prompt: 'Write?' },
+        payload: {
+          chatId,
+          runId: testRunId('run-1'),
+          interruptId: interruptIdSchema.parse('int-1'),
+          kind: 'approval',
+          prompt: 'Write?',
+        },
       });
 
       const rows = await rowsUntil(root, (found) => heartbeatsAfter(found, 'paused').length >= 2);
@@ -2410,8 +2495,8 @@ describe('a chat continued on a second device', () => {
     };
     const store = (fileSystem: MemoryFileSystem, tabId: string): ChatStore =>
       createBrowserChatStore({
-        projectId: 'project-1',
-        tabId,
+        scopeId: chatScopeIdSchema.parse('project-1'),
+        tabId: agentWorkerIdSchema.parse(tabId),
         build: 'build-1',
         log: { kind: 'provider', fileSystem },
       });
@@ -2506,7 +2591,13 @@ describe('a chat continued on a second device', () => {
         await launcher.execute({
           type: 'interrupt',
           commandId: key(),
-          payload: { chatId, runId: testRunId('run-1'), interruptId: 'int-1', kind: 'approval', prompt: 'Write?' },
+          payload: {
+            chatId,
+            runId: testRunId('run-1'),
+            interruptId: interruptIdSchema.parse('int-1'),
+            kind: 'approval',
+            prompt: 'Write?',
+          },
         });
         await vi.waitFor(() => {
           expect(rowsIn(fileSystem).some((row) => row.type === 'turn.finalized')).toBe(true);
@@ -2533,7 +2624,12 @@ describe('a chat continued on a second device', () => {
         const approved = await launcher.execute({
           type: 'resolve-interrupt',
           commandId: key(),
-          payload: { chatId, runId: testRunId('run-1'), interruptId: 'int-1', outcome: 'approved' },
+          payload: {
+            chatId,
+            runId: testRunId('run-1'),
+            interruptId: interruptIdSchema.parse('int-1'),
+            outcome: 'approved',
+          },
         });
         const stopped = await launcher.execute({
           type: 'cancel',
@@ -2556,12 +2652,22 @@ describe('a chat continued on a second device', () => {
         const approved = await launcher.execute({
           type: 'resolve-interrupt',
           commandId: key(),
-          payload: { chatId, runId: testRunId('run-1'), interruptId: 'int-1', outcome: 'approved' },
+          payload: {
+            chatId,
+            runId: testRunId('run-1'),
+            interruptId: interruptIdSchema.parse('int-1'),
+            outcome: 'approved',
+          },
         });
         const denied = await launcher.execute({
           type: 'resolve-interrupt',
           commandId: key(),
-          payload: { chatId, runId: testRunId('run-1'), interruptId: 'int-1', outcome: 'denied' },
+          payload: {
+            chatId,
+            runId: testRunId('run-1'),
+            interruptId: interruptIdSchema.parse('int-1'),
+            outcome: 'denied',
+          },
         });
 
         expect(approved, JSON.stringify(approved)).toMatchObject({ status: 'refused', code: 'SEGMENTS_UNREADABLE' });

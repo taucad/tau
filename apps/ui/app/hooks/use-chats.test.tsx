@@ -123,8 +123,8 @@ it.each(['deleteChat', 'softDeleteChat', 'purgeChat'] as const)(
       <QueryClientProvider client={client}>{children}</QueryClientProvider>
     );
     const { result } = renderHook(() => useChats(routeKey, { enabled: false }), { wrapper });
-    await result.current[verb]('chat/legacy');
-    expect(manager[verb]).toHaveBeenCalledExactlyOnceWith(routeKey, 'chat/legacy');
+    await result.current[verb]('chat+legacy');
+    expect(manager[verb]).toHaveBeenCalledExactlyOnceWith(routeKey, 'chat+legacy');
     expect(store.removeChat).not.toHaveBeenCalled();
   },
 );

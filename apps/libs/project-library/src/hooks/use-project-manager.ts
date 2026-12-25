@@ -119,7 +119,7 @@ export type ProjectManagerContextType = {
    * Give an `adoption-required` directory an identity so it becomes a real project (R11): the id its
    * route last bound when no other directory claims it, otherwise a fresh one.
    */
-  adoptProject: (locator: ProjectLocator) => Promise<Project>;
+  adoptProject: (locator: ProjectLocator) => Promise<ProjectManifest>;
   /** Pending operations this session is still settling, or has given up on (DF11). */
   recoveries: readonly PendingProjectRecovery[];
   /** Drop a pending operation the user has given up on (DF11). */

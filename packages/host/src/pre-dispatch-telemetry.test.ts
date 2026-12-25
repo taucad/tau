@@ -36,6 +36,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createNodeHostTelemetry } from '#telemetry.js';
 import type { NodeHostTelemetry } from '#telemetry.js';
 import { hostActorIdSchema, hostAuthorityIdSchema, hostInstanceIdSchema } from '@taucad/runtime/machine';
+import { userIdSchema } from '@taucad/project-core/user-id';
 
 /**
  * Paths whose next `writeFile` fails with ENOSPC: the kernel's own, read back from `/dev/full`, where there is one.
@@ -127,7 +128,11 @@ const reporterHarness = async (configDirectory: string) => {
     configDir: configDirectory,
     env: {},
     cloudBuild: false,
-    readIdentity: async () => ({ kind: 'signed-in', authorization: 'Bearer test-token', principalId: 'account-1' }),
+    readIdentity: async () => ({
+      kind: 'signed-in',
+      authorization: 'Bearer test-token',
+      principalId: userIdSchema.parse('account-1'),
+    }),
     platform: 'linux',
     fetch: api as typeof globalThis.fetch,
   });

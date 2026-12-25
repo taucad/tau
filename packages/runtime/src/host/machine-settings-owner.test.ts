@@ -8,12 +8,13 @@ import { MachineSettingsOwner } from '#host/machine-settings-owner.js';
 import { machineSettingsPath, serializeMachineSettings } from '#machines/settings.js';
 import type { MachineSettingsRecord } from '#machines/settings.js';
 import { machineSettingsEditIdSchema } from '@taucad/types/machine-settings-edit-id';
+import { machineProfileIdSchema } from '@taucad/types/machine-profile-id';
 
 const typeId = 'bambu.x1c';
 const base: MachineSettingsRecord = {
   version: 1,
   typeId,
-  activeProfile: 'default',
+  activeProfile: machineProfileIdSchema.parse('default'),
   profiles: {
     default: {
       name: 'Default',
@@ -267,7 +268,7 @@ describe('root-owned machine settings', () => {
       operationId: machineSettingsEditIdSchema.parse('select-fine'),
       typeId,
       base,
-      next: { ...base, activeProfile: 'fine' },
+      next: { ...base, activeProfile: machineProfileIdSchema.parse('fine') },
     } as const;
     const [first, second] = await Promise.all([owner.edit(input), owner.edit(input)]);
     expect(first).toEqual(second);
@@ -313,7 +314,7 @@ describe('root-owned machine settings', () => {
     await owner.read({ typeId });
     const deleted: MachineSettingsRecord = {
       ...base,
-      activeProfile: 'fine',
+      activeProfile: machineProfileIdSchema.parse('fine'),
       profiles: { fine: base.profiles['fine'] },
     };
     replace(deleted);
@@ -393,10 +394,11 @@ describe('root-owned machine settings', () => {
     await vi.waitFor(() => {
       expect(reads).toHaveBeenCalledOnce();
     });
-    external({ ...base, activeProfile: 'fine' });
+    const fine = machineProfileIdSchema.parse('fine');
+    external({ ...base, activeProfile: fine });
     finish();
     const results = await Promise.all(pending);
-    expect(results.every((result) => result.status === 'current' && result.record.activeProfile === 'fine')).toBe(true);
+    expect(results.every((result) => result.status === 'current' && result.record.activeProfile === fine)).toBe(true);
     expect(reads).toHaveBeenCalledTimes(2);
     owner.dispose();
   });

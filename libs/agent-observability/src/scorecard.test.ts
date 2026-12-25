@@ -4,7 +4,7 @@ import type { ProjectedRun, ProjectionContext } from '#projection.js';
 import { projectRun } from '#projection.js';
 import type { FeedbackGrants } from '#scorecard.js';
 import { checkSequence, phaseDurations, reconcileEvidence, scoreCohort, scorecard } from '#scorecard.js';
-import { chatIdSchema } from '@taucad/agent-host/wire';
+import { chatIdSchema, storedRunIdSchema } from '@taucad/agent-host/wire';
 
 const at = Date.parse('2026-10-29T00:00:00.000Z');
 const row = (sequence: number, leaderEpoch = 'epoch-a') => ({
@@ -30,7 +30,7 @@ const tool = (
 
 const run = (change: Partial<ProjectedRun> = {}): ProjectedRun => ({
   chatId: chatIdSchema.parse('chat-1'),
-  runId: 'run-1',
+  runId: storedRunIdSchema.parse('run-1'),
   termination: 'completed',
   tools: [tool('call-1', 3, [3000, 5000]), tool('call-2', 5, [4000, 6000])],
   intervals: [
@@ -205,7 +205,12 @@ describe('scorecard', () => {
 
   it('joins a rating to its run and splits cohorts by release and protection', async () => {
     const rated = run({ rating: { value: 'negative', at: at + 9000 } });
-    const pro = run({ runId: 'run-2', tools: [], intervals: [], ending: { source: row(20), at: at + 20_000 } });
+    const pro = run({
+      runId: storedRunIdSchema.parse('run-2'),
+      tools: [],
+      intervals: [],
+      ending: { source: row(20), at: at + 20_000 },
+    });
     const card = scorecard([
       ...(await project(rated)),
       ...(await project(rated, { plane: 'feedback' })),
@@ -270,15 +275,25 @@ describe('scorecard', () => {
   });
 
   it('reads a rate only against runs whose account allowed feedback when they ran', async () => {
-    const early = run({ runId: 'run-0', tools: [], intervals: [], ending: { source: row(2), at: at + 2000 } });
+    const early = run({
+      runId: storedRunIdSchema.parse('run-0'),
+      tools: [],
+      intervals: [],
+      ending: { source: row(2), at: at + 2000 },
+    });
     const evidence = [
       ...(await project(early)),
       ...(await project(run({ rating: { value: 'negative', at: at + 9000 } }), { plane: 'feedback' })),
       ...(await project(run())),
-      ...(await project(run({ runId: 'run-2', ending: { source: row(20), at: at + 20_000 } }))),
-      ...(await project(run({ runId: 'run-3', ending: { source: row(30), at: at + 30_000 } }), {
-        principal: 'user-b',
-      })),
+      ...(await project(
+        run({ runId: storedRunIdSchema.parse('run-2'), ending: { source: row(20), at: at + 20_000 } }),
+      )),
+      ...(await project(
+        run({ runId: storedRunIdSchema.parse('run-3'), ending: { source: row(30), at: at + 30_000 } }),
+        {
+          principal: 'user-b',
+        },
+      )),
     ];
     /* The first account granted feedback after run-0 ended; the second never did. */
     const grants: FeedbackGrants = (account, time) =>
@@ -302,7 +317,9 @@ describe('scorecard', () => {
   it('gives each run the attempts and settlements that name it, and leaves the rest joined to no run', async () => {
     const card = scorecard([
       ...(await project(run())),
-      ...(await project(run({ runId: 'run-2', tools: [], ending: { source: row(20), at: at + 20_000 } }))),
+      ...(await project(
+        run({ runId: storedRunIdSchema.parse('run-2'), tools: [], ending: { source: row(20), at: at + 20_000 } }),
+      )),
       await attempt('inv-1', 'call-1', { stop: 'error', usage: unreported }),
       await attempt('inv-2', 'call-1'),
       await inExecution('inv-3', attempt('inv-3', 'call-2', { purpose: 'helper' })),
@@ -340,7 +357,9 @@ describe('scorecard', () => {
           ending: { source: row(9), at: at + 9000 },
         }),
       )),
-      ...(await project(run({ runId: 'run-2', tools: [], ending: { source: row(20), at: at + 20_000 } }))),
+      ...(await project(
+        run({ runId: storedRunIdSchema.parse('run-2'), tools: [], ending: { source: row(20), at: at + 20_000 } }),
+      )),
     ]);
 
     expect(card.runs.map((score) => [score.checkPath, score.revisits])).toEqual([

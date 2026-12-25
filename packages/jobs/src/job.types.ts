@@ -1,4 +1,4 @@
-import type { JobArtifactId, JobAttemptId, JobId, JobRunnerId } from '#job-ids.js';
+import type { JobArtifactId, JobAttemptId, JobId, JobProviderId, JobRunnerId } from '#job-ids.js';
 
 /** JSON scalar accepted by durable job contracts. @public */
 // oxlint-disable-next-line typescript/no-restricted-types -- JSON null is a wire value; undefined is not valid JSON.
@@ -86,7 +86,7 @@ export type JobAttemptLease = JobAttemptIdentity & {
 
 /** Framework-owned provenance recorded for every output artifact. @public */
 export type JobArtifactProvenance = JobAttemptIdentity & {
-  readonly providerId: string;
+  readonly providerId: JobProviderId;
   readonly providerVersion: string;
   readonly inputDigest: `sha256:${string}`;
 };

@@ -239,7 +239,7 @@ export type ShellServiceOptions = Readonly<{
    * The chat's permission mode for a run, read per call after recall (D19, D25). The desktop store fills it (W9); a
    * host without one reads Ask.
    */
-  permissionModeOf?: ((runId: string) => Promise<PermissionMode>) | undefined;
+  permissionModeOf?: ((runId: ShellRunRequest['runId']) => Promise<PermissionMode>) | undefined;
   /** Tau's app data roots: denied whole, never grantable. */
   appDataRoots: readonly string[];
   /** Every admitted project root on this device, read per launch: each other one is denied whole (D20). */

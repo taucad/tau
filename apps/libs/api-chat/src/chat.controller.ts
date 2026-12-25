@@ -47,8 +47,9 @@ export class ChatController {
     const onAdmitted = (operationId: string): void => {
       void response.header('x-tau-operation-id', operationId);
     };
-    /* The envelope parses `projectId` as a project id; the chat id is still any
-     * string, and the ledger admits a hint only as the bounded identity class.
+    /* The envelope parses `projectId` as a project id and `id` as a chat id. A
+     * chat id may hold characters the ledger does not take: it admits a hint
+     * only as the bounded identity class.
      * Attribution is best effort, so a hint it refuses is dropped and the turn
      * still runs. */
     const hints = { projectHint: readHint(body.projectId), chatHint: readHint(body.id) };

@@ -5,7 +5,7 @@ import type { RemoteFacet } from '#remote.types.js';
 import type { SyncFacet } from '#sync.types.js';
 import type { RevisionGitOperation } from '#revision-port.js';
 import type { RevisionId } from '#algorithms/index.js';
-import type { ChatName } from '#chat-name.js';
+import type { ChatName } from '@taucad/project-core/stored-chat-id';
 import type { CheckoutId, ProjectId, RevisionBranchName } from '#revision-ids.types.js';
 
 /**

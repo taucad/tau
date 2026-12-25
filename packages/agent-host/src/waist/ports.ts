@@ -16,9 +16,13 @@ import type {
 } from '#log/event-types.js';
 import type { GatewayTurnLabels, InvocationResolution } from '#wire/gateway.js';
 import type { PlacementRequestId } from '@taucad/project-core/placement-request-id';
-import type { ModelAttemptId } from '#wire/ids.js';
+import type { ModelAttemptId, InterruptId } from '#wire/ids.js';
 import type { ChatId } from '@taucad/project-core/chat-id';
 import type { LeasedRunName, MessageId, ToolCallId, TurnId } from '@taucad/project-core/chat-history-id';
+import type { CheckoutId } from '@taucad/project-core/checkout-id';
+import type { CreditOperationId } from '@taucad/project-core/credit-operation-id';
+import type { ModelRouteId } from '@taucad/project-core/model-route-id';
+import type { Stored, StoredRunId } from '#wire/stored-ids.js';
 
 /** W1: ordered, durable event-log port owned by the active host. @public */
 export type DurableEventLog = EventLogAppender;
@@ -99,7 +103,7 @@ export type ModelStreamEvent =
 /** Non-durable model output projected only while its run is live. @public */
 type AgentLiveEventBase = {
   readonly chatId: ChatId;
-  readonly runId: string;
+  readonly runId: StoredRunId;
   readonly messageId: MessageId;
   readonly contentIndex: number;
 };
@@ -195,7 +199,7 @@ export type ModelStreamRequest = {
   /** Called after the response header is validated and before its stream is consumed. */
   readonly onInvocationBound?: ((binding: ModelInvocationBinding) => Promise<void>) | undefined;
   /** Gateway or local-provider model identity. */
-  readonly modelId: string;
+  readonly modelId: ModelRouteId;
   /** Catalog pricing in dollars per million tokens. */
   readonly modelCost?: ModelCostRates | undefined;
   /** Catalog-resolved provider identity; transports must reject unsupported wires. */
@@ -318,7 +322,7 @@ export type ModelTransport = {
  * it carries no status: the bound row writes `pending` for older readers (GI-R6, gi-surface-trim). @public
  */
 export type ModelInvocationBinding = {
-  readonly operationId: string;
+  readonly operationId: Stored<CreditOperationId>;
 };
 
 /** Input for one direct in-host tool dispatch. @public */
@@ -342,7 +346,7 @@ export type HostToolInvocation = {
    * dispatch that belongs to no Tau run, such as an MCP call from an external
    * adapter, which is served at the workspace root.
    */
-  readonly runId?: string | undefined;
+  readonly runId?: StoredRunId | undefined;
   /**
    * Ask the person for a durable approval, or read the one they already gave (D5).
    *
@@ -439,7 +443,7 @@ export type HostToolResult = {
    * The recalled approval this call used (D5). The host sets it and records it on the call's output row, so one
    * answer is spent by the call that recalled it and by no other.
    */
-  readonly approval?: Readonly<{ interruptId: string }> | undefined;
+  readonly approval?: Readonly<{ interruptId: InterruptId }> | undefined;
 };
 
 /**
@@ -475,9 +479,9 @@ export type ToolRegistry = {
 /** Durable interrupt or approval request presented outside the harness. @public */
 export type InterruptRequest = {
   /** Stable interrupt identity. */
-  readonly interruptId: string;
+  readonly interruptId: InterruptId;
   /** Run paused by this interrupt. */
-  readonly runId: string;
+  readonly runId: StoredRunId;
   /** Reason the host paused. */
   readonly kind: 'approval' | 'operator' | 'safeguard';
   /** User-facing request text. */
@@ -489,7 +493,7 @@ export type InterruptRequest = {
 /** Durable resolution supplied to a paused run. @public */
 export type InterruptResolution = {
   /** Interrupt being resolved. */
-  readonly interruptId: string;
+  readonly interruptId: InterruptId;
   /** Operator or policy decision. */
   readonly outcome: 'approved' | 'denied' | 'cancelled';
   /**
@@ -509,7 +513,7 @@ export type HostRun = {
   /** Conversation identity whose workspace log owns the run. */
   readonly chatId: ChatId;
   /** Client-generated execution identity. */
-  readonly runId: string;
+  readonly runId: StoredRunId;
   /** User-message identity that serves as the turn id. */
   readonly turnId: TurnId;
   /** Current durable lifecycle state. */
@@ -566,7 +570,7 @@ export type TurnAttemptInput = Readonly<{ requestId: PlacementRequestId; key: Tu
 export type TurnAdmitInput = TurnAttemptInput &
   Readonly<{
     /** The person's placement choice (TS-R12). Absent: the chat record's checkout, then the live one. */
-    checkoutId?: string | undefined;
+    checkoutId?: Stored<CheckoutId> | undefined;
     /** The text of the person's request, which titles the attempt's result in History (Q9). */
     request?: string | undefined;
   }>;
@@ -598,7 +602,7 @@ export type TurnPlacementGrant = TurnPlacement &
   }>;
 
 /** One settlement row as the port publishes it: a `turn.*` body keyed by run and attempt. @public */
-export type TurnSettlementRow = Readonly<{ runId: string; attempt: number }> &
+export type TurnSettlementRow = Readonly<{ runId: StoredRunId; attempt: number }> &
   (
     | Omit<TurnFinalizedLogEvent, keyof LogEventBase>
     | Omit<TurnConflictedLogEvent, keyof LogEventBase>
@@ -608,20 +612,20 @@ export type TurnSettlementRow = Readonly<{ runId: string; attempt: number }> &
 /** A settlement row as the placement answers it: its chat and turn ids are text, as in {@link PlacedAttemptKey}. @public */
 export type PlacedSettlementRow = TurnSettlementRow extends infer Row
   ? Row extends unknown
-    ? Omit<Row, 'chatId' | 'turnId'> & Readonly<{ chatId: string; turnId: string }>
+    ? Omit<Row, 'chatId' | 'turnId'> & Pick<PlacedAttemptKey, 'chatId' | 'turnId'>
     : never
   : never;
 
 /**
  * An answer to one port request. A refusal is data; a dead session rejects instead. Its `requestId` echoes the
- * request's as text: `@taucad/revisions` answers it without the placement request id kind, and nothing routes on it.
+ * request's.
  *
  * @public
  */
 export type TurnPlacementAnswer<Result extends Record<string, unknown>, Code extends string> =
-  | (Readonly<{ requestId: string; status: 'applied' | 'replayed' }> & Result)
+  | (Readonly<{ requestId: PlacementRequestId; status: 'applied' | 'replayed' }> & Result)
   | Readonly<{
-      requestId: string;
+      requestId: PlacementRequestId;
       status: 'refused';
       code: Code;
       /** Names the recovery. */
@@ -632,10 +636,10 @@ export type TurnPlacementAnswer<Result extends Record<string, unknown>, Code ext
 /** What the root publishes. Delivery is at least once; M1's append is idempotent per key (TS-R18). @public */
 export type TurnPlacementFact =
   /** The admitted tools changed a versioned file in this attempt. */
-  | Readonly<{ kind: 'changed'; key: PlacedAttemptKey; checkoutId: string }>
+  | Readonly<{ kind: 'changed'; key: PlacedAttemptKey; checkoutId: Stored<CheckoutId> }>
   | Readonly<{ kind: 'settled'; key: PlacedAttemptKey; row: PlacedSettlementRow }>
   /** A lease this session did not admit refused one of its operations (TS-R16, TS-R17). */
-  | Readonly<{ kind: 'leaseHeld'; key: PlacedAttemptKey; checkoutId: string }>;
+  | Readonly<{ kind: 'leaseHeld'; key: PlacedAttemptKey; checkoutId: Stored<CheckoutId> }>;
 
 type NoResult = Readonly<Record<never, never>>;
 
@@ -671,7 +675,7 @@ export type TurnPlacementPort = Readonly<{
     input: TurnReconcileInput,
   ) => Promise<
     TurnPlacementAnswer<
-      Readonly<{ held: ReadonlyArray<Readonly<{ key: PlacedAttemptKey; checkoutId: string }>> }>,
+      Readonly<{ held: ReadonlyArray<Readonly<{ key: PlacedAttemptKey; checkoutId: Stored<CheckoutId> }>> }>,
       'REVISIONS_UNAVAILABLE' | 'SESSION_FENCED'
     >
   >;

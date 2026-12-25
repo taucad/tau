@@ -48,6 +48,7 @@ import { chatIdSchema } from '@taucad/project-core/chat-id';
 import { generatePlacementRequestId } from '@taucad/project-core/placement-request-id';
 import type { CommandId } from '#wire/ids.js';
 import type { ChatId } from '@taucad/project-core/chat-id';
+import type { StoredRunId } from '#wire/stored-ids.js';
 
 /**
  * Whether this host may admit a Tau run (RH-R13): only `unpaired` refuses, with `HOST_NOT_PAIRED`. `principal` is the
@@ -120,7 +121,7 @@ export type AgentLauncherOptions = Readonly<{
    * forwarded it keeps it for this host's release or a successor (M2, C11); a client of this host is answered. Every
    * other verb is served.
    */
-  admitting?: ((run: Readonly<{ chatId: ChatId; runId: string }>) => boolean) | undefined;
+  admitting?: ((run: Readonly<{ chatId: ChatId; runId: StoredRunId }>) => boolean) | undefined;
   /**
    * Told each time a chat this process leads becomes quiescent (`true`) or stops being so (`false`), after the
    * leadership has heard it (`CreateTauAgentHostOptions.onChatQuiescent`). A run's rows are settled here when it is
@@ -164,7 +165,7 @@ export type AgentLauncher = {
   /** Ephemeral model deltas for one chat, bounded per subscriber (SC-R15). */
   liveEvents(input: Readonly<{ chatId: ChatId; signal: AbortSignal }>): AsyncIterable<SourceLiveEvent>;
   /** Unresolved approval requests for one run. */
-  pendingInterrupts(runId: string): Promise<readonly InterruptRequest[]>;
+  pendingInterrupts(runId: StoredRunId): Promise<readonly InterruptRequest[]>;
   /**
    * The runs this launcher admitted, by chat: every `start` and `resume` it ran, whether a client or another tab sent
    * it. It resolves once each one under way has its answer, so a run that was refused, or whose admission threw, is not

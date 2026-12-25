@@ -2,7 +2,8 @@ import { execFileSync } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import { existsSync } from 'node:fs';
 import type * as FileSystem from 'node:fs';
-import type { StreamingMachine, MachineQuitDecision } from '@taucad/types/desktop';
+import type { StreamingMachine } from '@taucad/desktop-services-host/streaming-machines';
+import type { MachineQuitDecision } from '@taucad/types/desktop';
 /* eslint-disable @typescript-eslint/naming-convention -- mocked Electron exports and environment keys retain production names */
 import { mkdir, mkdtemp, readFile, realpath, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
@@ -11,7 +12,7 @@ import type { Worker as NodeWorker } from 'node:worker_threads';
 import type * as WorkerThreads from 'node:worker_threads';
 
 import type * as Host from '@taucad/host';
-import { machineStartWaitMilliseconds } from '@taucad/runtime/machine';
+import { hostInstanceIdSchema, machineIdSchema, machineStartWaitMilliseconds } from '@taucad/runtime/machine';
 import { desktopNativeKernelChannels } from '@taucad/types/desktop-native-kernels';
 import { desktopUpdateChannels } from '@taucad/types/desktop-updates';
 import type { DesktopUpdaterOptions } from '#main/updater.js';
@@ -1615,7 +1616,9 @@ describe('desktop main compute owner', () => {
     'offers machine navigation before any teardown and releases the quit fence',
     async () => {
       await bootstrap();
-      state.servicesStreaming.mockResolvedValueOnce([{ hostId: 'host', machineId: 'mill', name: 'LongMill' }]);
+      state.servicesStreaming.mockResolvedValueOnce([
+        { hostId: hostInstanceIdSchema.parse('host'), machineId: machineIdSchema.parse('mill'), name: 'LongMill' },
+      ]);
       const quit = state.appListeners.get('before-quit')!.at(-1)!;
       quit({ preventDefault: vi.fn() });
       await vi.waitFor(() => {
@@ -1669,7 +1672,9 @@ describe('desktop main compute owner', () => {
     async () => {
       await bootstrap();
       state.servicesTerminals.mockResolvedValueOnce(1);
-      state.servicesStreaming.mockResolvedValueOnce([{ hostId: 'host', machineId: 'mill', name: 'LongMill' }]);
+      state.servicesStreaming.mockResolvedValueOnce([
+        { hostId: hostInstanceIdSchema.parse('host'), machineId: machineIdSchema.parse('mill'), name: 'LongMill' },
+      ]);
       dialog.showMessageBox.mockResolvedValueOnce({ response: 1 });
       state.appListeners.get('before-quit')!.at(-1)!({ preventDefault: vi.fn() });
       await vi.waitFor(() => {
@@ -1706,7 +1711,9 @@ describe('desktop main compute owner', () => {
         await bootstrap();
         expect(fakeWindow.loadURL).toHaveBeenCalledOnce();
         getWindows.mockReturnValue([]);
-        state.servicesStreaming.mockResolvedValueOnce([{ hostId: 'host', machineId: 'mill', name: 'LongMill' }]);
+        state.servicesStreaming.mockResolvedValueOnce([
+          { hostId: hostInstanceIdSchema.parse('host'), machineId: machineIdSchema.parse('mill'), name: 'LongMill' },
+        ]);
         dialog.showMessageBox.mockResolvedValueOnce({ response: 1 });
         state.appListeners.get('before-quit')!.at(-1)!({ preventDefault: vi.fn() });
         await vi.waitFor(() => {
@@ -1729,7 +1736,9 @@ describe('desktop main compute owner', () => {
         await bootstrap();
         expect(fakeWindow.loadURL).toHaveBeenCalledOnce();
         getWindows.mockReturnValue([]);
-        state.servicesStreaming.mockResolvedValueOnce([{ hostId: 'host', machineId: 'mill', name: 'LongMill' }]);
+        state.servicesStreaming.mockResolvedValueOnce([
+          { hostId: hostInstanceIdSchema.parse('host'), machineId: machineIdSchema.parse('mill'), name: 'LongMill' },
+        ]);
         dialog.showMessageBox.mockResolvedValueOnce({ response: 1 });
         state.appListeners.get('before-quit')!.at(-1)!({ preventDefault: vi.fn() });
         await vi.waitFor(() => {
@@ -1757,7 +1766,9 @@ describe('desktop main compute owner', () => {
         await bootstrap();
         getWindows.mockReturnValue([]);
         fakeWindow.loadURL.mockRejectedValueOnce(new Error('renderer failed to load'));
-        state.servicesStreaming.mockResolvedValueOnce([{ hostId: 'host', machineId: 'mill', name: 'LongMill' }]);
+        state.servicesStreaming.mockResolvedValueOnce([
+          { hostId: hostInstanceIdSchema.parse('host'), machineId: machineIdSchema.parse('mill'), name: 'LongMill' },
+        ]);
         dialog.showMessageBox.mockResolvedValueOnce({ response: 1 });
         state.appListeners.get('before-quit')!.at(-1)!({ preventDefault: vi.fn() });
         await vi.waitFor(() => {

@@ -1,12 +1,15 @@
 import type { DockviewApi, IDockviewPanel } from 'dockview-react';
+import { readStored } from '@taucad/ids';
+import { browserPaneTabIdSchema } from '@taucad/types/browser-pane-ids';
+import type { BrowserPaneTabId } from '@taucad/types/browser-pane-ids';
 import type { BrowserBridge, BrowserCommand, BrowserSnapshot } from '@taucad/types/browser';
 
 /** Native page identity is local session state, never a project URL or file. */
-export type BrowserPanelParameters = { browserTabId?: string };
+export type BrowserPanelParameters = { browserTabId?: BrowserPaneTabId };
 
-export const browserPanelTabId = (panel: Pick<IDockviewPanel, 'params'>): string | undefined => {
-  const parameters = panel.params as BrowserPanelParameters | undefined;
-  return parameters?.browserTabId;
+export const browserPanelTabId = (panel: Pick<IDockviewPanel, 'params'>): BrowserPaneTabId | undefined => {
+  /* A saved workbench layout holds the panel's parameters, so a layout an earlier build wrote is read here too. */
+  return readStored(browserPaneTabIdSchema, panel.params?.['browserTabId']);
 };
 
 /** Project native browser pages into the workbench's existing tabs and close lifecycle. */

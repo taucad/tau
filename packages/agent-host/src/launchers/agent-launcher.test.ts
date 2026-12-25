@@ -46,6 +46,9 @@ import {
 import type { CommandId } from '#wire/ids.js';
 import type { ChatId } from '@taucad/project-core/chat-id';
 import type { RunId } from '@taucad/project-core/chat-history-id';
+import { storedCheckoutIdSchema, storedChatIdSchema } from '#wire/stored-ids.js';
+import { interruptIdSchema } from '#wire/ids.js';
+import { modelRouteIdSchema } from '@taucad/project-core/model-route-id';
 
 /* A seam on the launcher's host: while set, its `command` throws, as an admission that failed outright does. It
  * passes through otherwise. */
@@ -70,7 +73,12 @@ vi.mock('#host/tau-agent-host.js', async (importOriginal) => {
   };
 });
 
-const model = { id: 'fixture-model', providerKind: 'vertexai', contextWindow: 200_000, maxTokens: 4096 } as const;
+const model = {
+  id: modelRouteIdSchema.parse('fixture-model'),
+  providerKind: 'vertexai',
+  contextWindow: 200_000,
+  maxTokens: 4096,
+} as const;
 
 const emptyTools: ToolRegistry = {
   list: () => [],
@@ -1027,7 +1035,7 @@ describe('createAgentLauncher', () => {
       payload: {
         chatId: testChatId('chat-2'),
         runId: testRunId('run-2'),
-        interruptId: 'int-1',
+        interruptId: interruptIdSchema.parse('int-1'),
         kind: 'approval',
         prompt: 'Write to disk?',
       },
@@ -1051,7 +1059,7 @@ describe('createAgentLauncher', () => {
         payload: {
           chatId: testChatId('chat-2'),
           runId: testRunId('run-2'),
-          interruptId: 'int-1',
+          interruptId: interruptIdSchema.parse('int-1'),
           outcome: 'denied',
           optionId: 'reject',
         },
@@ -1735,10 +1743,13 @@ describe('createAgentLauncher', () => {
         requestId,
         status: 'applied',
         held: [
-          { key: key(testChatId('chat-held')), checkoutId: 'live' },
-          { key: key(testChatId('chat-fact')), checkoutId: 'live' },
+          { key: key(testChatId('chat-held')), checkoutId: storedCheckoutIdSchema.parse('live') },
+          { key: key(testChatId('chat-fact')), checkoutId: storedCheckoutIdSchema.parse('live') },
           /* A lease record whose chat id does not parse as one: left, and only it. */
-          { key: { ...key(testChatId('chat-held')), chatId: '../escape' }, checkoutId: 'live' },
+          {
+            key: { ...key(testChatId('chat-held')), chatId: '../escape' },
+            checkoutId: storedCheckoutIdSchema.parse('live'),
+          },
         ].filter((held) => (chatId === undefined ? held.key.chatId !== 'chat-fact' : held.key.chatId === chatId)),
       }),
       settlements: ({ signal }) => ({
@@ -1795,8 +1806,12 @@ describe('createAgentLauncher', () => {
 
     /* A fact whose lease names no chat id is left, and the listen goes on to the next one. */
     for (const push of facts) {
-      push({ kind: 'leaseHeld', key: { ...key(testChatId('chat-fact')), chatId: 'my chat' }, checkoutId: 'live' });
-      push({ kind: 'leaseHeld', key: key(testChatId('chat-fact')), checkoutId: 'live' });
+      push({
+        kind: 'leaseHeld',
+        key: { ...key(testChatId('chat-fact')), chatId: storedChatIdSchema.parse('my chat') },
+        checkoutId: storedCheckoutIdSchema.parse('live'),
+      });
+      push({ kind: 'leaseHeld', key: key(testChatId('chat-fact')), checkoutId: storedCheckoutIdSchema.parse('live') });
     }
     await vi.waitFor(async () => {
       expect(await abandoned(onFact)).toBe(true);

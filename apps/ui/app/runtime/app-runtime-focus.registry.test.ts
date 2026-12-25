@@ -20,6 +20,7 @@ import { openAheadPorts } from '#runtime/app-runtime.js';
 import { sessionRuntimeOpenerStandIn } from '#runtime/project-runtime.session.fixture.js';
 import type { SessionRuntimeOpenerStandIn } from '#runtime/project-runtime.session.fixture.js';
 import { openSessionFileManagerStandIn } from '#runtime/session-file-manager.fixture.js';
+import { routeIdOf } from '@taucad/project-library/types/project-library.types';
 
 const keyP1 = routeKeyFixture('p1');
 
@@ -33,7 +34,7 @@ vi.mock('#services/project-agent-host-registration.js', () => ({
 const ready = (projectId: string): FocusAccessAnswer => ({
   status: 'ready',
   project: createProjectFixture({
-    id: projectId,
+    id: routeIdOf(projectId),
     name: projectId,
     description: '',
     tags: [],

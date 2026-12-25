@@ -8,13 +8,14 @@ import {
   modelReasoning,
   offeredReasoningLevels,
 } from '#utils/model-reasoning.js';
+import { modelRouteIdSchema } from '@taucad/project-core/model-route-id';
 
 type Fixture = { readonly provider: Model['provider']['id'] } & Pick<Model, 'configuration'> &
   Partial<Pick<Model, 'support'>>;
 
 /** A catalog row reduced to what reasoning reads. */
 const model = ({ provider, configuration, support }: Fixture): Model => ({
-  id: `${provider}-fixture`,
+  id: modelRouteIdSchema.parse(`${provider}-fixture`),
   providerKind: 'tau-hosted',
   name: 'Fixture',
   slug: 'fixture',

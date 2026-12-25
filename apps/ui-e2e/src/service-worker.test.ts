@@ -20,6 +20,7 @@
  * pinned revision.
  */
 // @vitest-environment node
+import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
@@ -1725,6 +1726,111 @@ describe('the web app’s service worker on a built app (PL7)', () => {
         error: await page.getByRole('heading', { name: 'Something went wrong' }).count(),
         offlineOpen: await page.getByText(/Couldn.t open this project/u).count(),
       }).toStrictEqual({ project: isolatedFromCache, frame: 1, error: 0, offlineOpen: 0 });
+      await page.close();
+    } finally {
+      await fresh.setOffline(false).catch(() => undefined);
+      await fresh.close();
+    }
+  }, 600_000);
+
+  /*
+   * PK6 (offline PWA blueprint revision 7, OW11, I5): a stored wasm that fails its integrity heals on the same page load.
+   * Draco's decoder (an S4 catalogue file, which `draco-backend.ts` reads with the wasm loader's `loadWasmBinary`) is
+   * overwritten in the precache with wrong bytes. Online, Convert opens a Draco-compressed GLB: the worker answers the
+   * first request with the wrong bytes, the browser refuses them against the registered integrity, the loader asks once
+   * more with `cache: 'reload'`, the worker steps aside so the network's copy loads, and the worker replaces its copy
+   * after checking it. Offline the model then opens from the repaired copy. The context has no Playwright `route`: one
+   * sends every request to the worker as `reload`, so the row would pass with a loader that never retries. Before OW11
+   * the stored bytes failed every load.
+   */
+  it('PK6: should load a wasm whose stored copy fails its integrity on the same page load, and repair the stored copy', async () => {
+    const decoder = catalogue.find((entry) => /^\/assets\/draco_decoder_gltf-[\w-]+\.wasm$/u.test(entry.url))?.url;
+    if (decoder === undefined) {
+      expect.fail('the catalogue holds no Draco decoder');
+    }
+    const decoderUrl = `${origin()}${decoder}`;
+    const expected = createHash('sha384')
+      .update(await readFile(join(clientRoot, decoder)))
+      .digest('hex');
+    const glb = resolve(import.meta.dirname, '../../../packages/plugins/gltf/src/fixtures/cube-draco.glb');
+    /** The stored decoder's sha384, in hex, or `undefined` when the precache does not hold it. */
+    const readStoredDigest = async (page: Page): Promise<string | undefined> =>
+      page.evaluate(async (url) => {
+        const stored = await caches.match(url);
+        if (stored === undefined) {
+          return undefined;
+        }
+        const digest = new Uint8Array(await crypto.subtle.digest('SHA-384', await stored.arrayBuffer()));
+        return [...digest].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+      }, decoderUrl);
+    /** Open the GLB in Convert; resolves with whether the model opened (its Start over action) or the page said why not. */
+    const openGlb = async (page: Page): Promise<'opened' | string> => {
+      await page.goto(`${origin()}/convert`);
+      const open = page.getByRole('button', { name: /^Open model/u });
+      await expect.poll(async () => open.isDisabled(), { timeout: 60_000 }).toBe(false);
+      await page.locator('input[type="file"]').first().setInputFiles(glb);
+      const opened = page.getByRole('button', { name: 'Start over', exact: true });
+      const failed = page.getByText(/could not be read|could not start/u);
+      await opened.or(failed).first().waitFor({ timeout: 120_000 });
+      return (await opened.count()) > 0 ? 'opened' : ((await failed.first().textContent()) ?? 'failed');
+    };
+    const fresh = await freshContext();
+    /** The page's answers for the decoder, and the worker's own downloads of it (the fill's, then the repair's). */
+    const answers: Array<{ fromServiceWorker: boolean; status: number }> = [];
+    const workerDownloads: number[] = [];
+    fresh.on('response', (response) => {
+      if (response.url() !== decoderUrl) {
+        return;
+      }
+      if (response.request().serviceWorker() === null) {
+        answers.push({ fromServiceWorker: response.fromServiceWorker(), status: response.status() });
+      } else {
+        workerDownloads.push(response.status());
+      }
+    });
+    try {
+      const online = await fresh.newPage();
+      await online.goto(`${origin()}/projects`);
+      await waitForControllingWorker(online);
+      await waitForWhole(online);
+      expect(await readStoredDigest(online)).toBe(expected);
+      const overwritten = await online.evaluate(async (url) => {
+        const names = await caches.keys();
+        const name = names.find((candidate) => candidate.startsWith('tau-precache-'));
+        const cache = name === undefined ? undefined : await caches.open(name);
+        if (cache === undefined || (await cache.match(url)) === undefined) {
+          return false;
+        }
+        const wrong = new Uint8Array(1024).fill(7);
+        await cache.put(url, new Response(wrong, { headers: { 'content-type': 'application/wasm' } }));
+        return true;
+      }, decoderUrl);
+      expect(overwritten).toBe(true);
+      expect(await readStoredDigest(online)).not.toBe(expected);
+      // The HTTP cache holds no copy of its own, so the retry's answer can only be the network's.
+      const session = await fresh.newCDPSession(online);
+      await session.send('Network.clearBrowserCache');
+      await session.detach();
+      answers.length = 0;
+      workerDownloads.length = 0;
+
+      expect(await openGlb(online)).toBe('opened');
+      expect(answers[0], 'the worker answered the first request, with the wrong bytes').toStrictEqual({
+        fromServiceWorker: true,
+        status: 200,
+      });
+      expect(answers.at(-1), 'the retry was the network’s').toStrictEqual({ fromServiceWorker: false, status: 200 });
+      await expect.poll(async () => readStoredDigest(online), { timeout: 60_000 }).toBe(expected);
+      expect(workerDownloads, 'the worker downloaded the decoder once, to replace its copy').toStrictEqual([200]);
+      await online.close();
+
+      answers.length = 0;
+      workerDownloads.length = 0;
+      await fresh.setOffline(true);
+      const page = await fresh.newPage();
+      expect(await openGlb(page)).toBe('opened');
+      expect(answers).toStrictEqual([{ fromServiceWorker: true, status: 200 }]);
+      expect(workerDownloads).toStrictEqual([]);
       await page.close();
     } finally {
       await fresh.setOffline(false).catch(() => undefined);

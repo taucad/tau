@@ -100,6 +100,13 @@ const paint = ({ color, material }) => {
   return found && [found.r, found.g, found.b];
 };
 const outcome = {};
+const settle = async (value) => {
+  try {
+    outcome.value = await value;
+  } catch (error) {
+    outcome.error = error;
+  }
+};
 const part = (entry) => {
   const { shape = entry, opacity = 1 } = entry;
   const name = shape === entry ? '' : String(entry.name ?? '');
@@ -133,17 +140,24 @@ Object.assign(globalThis, {
     }
     await replicad.loadFont(bytes.buffer, 'default');
   },
-  async __start(path, values) {
+  /** Most models answer at once, and those must not depend on when the engine settles promises. */
+  __start(path, values) {
     try {
       const { default: standard, main = standard, defaultParams } = load(path);
       if (typeof main !== 'function') {
         throw new TypeError('The model has no main function to export');
       }
-      outcome.value = await main({ ...defaultParams, ...JSON.parse(values) });
+      const value = main({ ...defaultParams, ...JSON.parse(values) });
+      if (typeof value?.then === 'function') {
+        void settle(value);
+      } else {
+        outcome.value = value;
+      }
     } catch (error) {
       outcome.error = error;
     }
   },
+  __settled: () => 'value' in outcome || 'error' in outcome,
   __finish() {
     if ('error' in outcome) {
       throw outcome.error;

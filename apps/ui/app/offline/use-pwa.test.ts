@@ -5,7 +5,7 @@
 import { act, render } from '@testing-library/react';
 import { createElement } from 'react';
 import { Outlet, RouterProvider, createMemoryRouter } from 'react-router';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   checkForRetiringWorker,
   leaveServiceWorker,
@@ -15,9 +15,19 @@ import {
 } from '#offline/use-pwa.js';
 import { fillHoldMessageType, fillMessageType, stopCachingMessageType, usefulMarkName } from '#offline/pwa-messages.js';
 
+// The offline telemetry (OW9) reads its state at idle by asking the worker; its own suite covers it.
+vi.mock('#offline/offline-telemetry.js', () => ({
+  startOfflineTelemetry: () => ({
+    onInstallOutcome: () => undefined,
+    onFillEvent: () => undefined,
+    stop: () => undefined,
+  }),
+}));
+
 const install = (
   controller: Pick<ServiceWorker, 'postMessage'> | undefined,
   pending: Readonly<{
+    active?: Pick<ServiceWorker, 'postMessage'>;
     installing?: Pick<ServiceWorker, 'postMessage'>;
     waiting?: Pick<ServiceWorker, 'postMessage'>;
   }> = {},
@@ -34,7 +44,12 @@ const install = (
     value: {
       // oxlint-disable-next-line unicorn/no-null -- the browser's own value for an empty place.
       getRegistrations: async () => [
-        { unregister, installing: pending.installing ?? null, waiting: pending.waiting ?? null },
+        {
+          unregister,
+          active: pending.active ?? null,
+          installing: pending.installing ?? null,
+          waiting: pending.waiting ?? null,
+        },
       ],
       getRegistration: async () => undefined,
       controller: controller ?? null,
@@ -88,6 +103,15 @@ describe('leaveServiceWorker (FP5)', () => {
     for (const steps of [controllerSteps, installingSteps, waitingSteps]) {
       expect(steps).toStrictEqual([`message ${stopCachingMessageType}`]);
     }
+    expect(recorded[0]).toBe('unregister');
+    expect([...names]).toStrictEqual(['another-app']);
+  });
+
+  it('should stop an active worker that is not the controller, which fills for the other pages (OW9, M6)', async () => {
+    const activeSteps: string[] = [];
+    const { names, steps: recorded } = install(undefined, { active: confirmingWorker(activeSteps) });
+    await leaveServiceWorker();
+    expect(activeSteps).toStrictEqual([`message ${stopCachingMessageType}`]);
     expect(recorded[0]).toBe('unregister');
     expect([...names]).toStrictEqual(['another-app']);
   });
@@ -150,6 +174,15 @@ describe('checkForRetiringWorker (kill switch)', () => {
 });
 
 describe('useServiceWorker’s hold (OW3, H1; F6)', () => {
+  beforeEach(() => {
+    // A browser with `requestIdleCallback` (Chrome's), idle at once: jsdom has none, and `page-idle.ts` would wait a
+    // quiet period there (OW9, L1).
+    vi.stubGlobal('requestIdleCallback', (callback: () => void) => setTimeout(callback, 0));
+    vi.stubGlobal('cancelIdleCallback', (handle: ReturnType<typeof setTimeout>) => {
+      clearTimeout(handle);
+    });
+  });
+
   afterEach(() => {
     vi.unstubAllEnvs();
     vi.restoreAllMocks();

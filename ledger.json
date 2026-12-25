@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-25T00:40:29.259Z",
+  "updatedAt": "2026-12-25T00:45:11.960Z",
   "ingested": [
     {
       "run": 48676200886,
@@ -11,19 +11,6 @@
       "conclusion": "failure",
       "artifacts": 38,
       "counted": 1530,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 48681686946,
-      "attempt": 1,
-      "event": "merge_group",
-      "lineage": "pr-3614",
-      "sha": "26afe67a529fc71c00c63991314ded8595d740e4",
-      "at": "2026-12-11T00:41:43Z",
-      "conclusion": "success",
-      "artifacts": 21,
-      "counted": 21996,
       "replayed": 0,
       "rejected": 0
     },
@@ -49,19 +36,6 @@
       "conclusion": "success",
       "artifacts": 16,
       "counted": 1332,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 48682829047,
-      "attempt": 1,
-      "event": "push",
-      "lineage": "push:main",
-      "sha": "d940d9ffe95cd467f74446772f4d6f32479ee29d",
-      "at": "2026-12-11T00:40:55Z",
-      "conclusion": "success",
-      "artifacts": 1,
-      "counted": 1,
       "replayed": 0,
       "rejected": 0
     },
@@ -17017,6 +16991,31 @@
       "counted": 20979,
       "replayed": 0,
       "rejected": 0
+    },
+    {
+      "run": 51693389086,
+      "attempt": 1,
+      "event": "workflow_run",
+      "sha": "377aea8120f16cbb1aaf52813eaadfbb994c51d5",
+      "at": "2026-12-25T00:44:56Z",
+      "conclusion": "cancelled",
+      "artifacts": 0,
+      "counted": 0,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
+      "run": 51695471276,
+      "attempt": 1,
+      "event": "push",
+      "lineage": "push:main",
+      "sha": "3bd4f474d71bb23f1e93bb45d8383c98a474662f",
+      "at": "2026-12-25T00:44:52Z",
+      "conclusion": "success",
+      "artifacts": 1,
+      "counted": 1,
+      "replayed": 0,
+      "rejected": 0
     }
   ],
   "tasks": {
@@ -17363,14 +17362,14 @@
       }
     },
     "apps-runtime-e2e:vitest": {
-      "executions": 848,
-      "tests": 848,
+      "executions": 849,
+      "tests": 849,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:40:19Z",
-      "lastSeen": "2026-12-25T00:22:57Z",
+      "lastSeen": "2026-12-25T00:44:52Z",
       "targets": {
-        "vitest linux-x64 project=suites": 815
+        "vitest linux-x64 project=suites": 816
       }
     },
     "archive-core:test": {

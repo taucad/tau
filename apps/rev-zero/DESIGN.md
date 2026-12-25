@@ -119,6 +119,7 @@ Rev0 has no warm palette, so its warmth comes from other places: plain words, pa
 - Motion answers a touch and shows where something came from or went. Use `Theme.quick`.
 - Nothing moves on its own except signs of real work: the voice bars, the progress line, the model changing.
 - A value under a finger follows it with no animation at all.
+- A model glides from one build to the next and never jumps. What has no counterpart fades.
 - With Reduce Motion, things fade instead of travelling.
 - A light tap in the hand marks listening and finishing, not every button.
 

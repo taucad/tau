@@ -75,6 +75,7 @@ enum Demo {
                 let passed = try await Stress.run(in: app)
                 return print("demo \(passed ? "ready" : "failed"): stress") // lint: allow read by CI
             }
+            if view == "glide" { return try await Glides.run(in: app) }
             if view == "build" { return try await buildAssembly(in: app) }
             if view == "room-check" { return try await standInRoom(in: app) }
             if view.hasPrefix("room-"), let example = Example.with(id: "robot-arm") {

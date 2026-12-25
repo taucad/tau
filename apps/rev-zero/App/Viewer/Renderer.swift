@@ -422,14 +422,14 @@ final class Renderer {
         return (data, 2 * camera.distance * tan(Camera.fieldOfView / 2))
     }
 
-    private func picture(_ drawing: Drawing, camera: Camera, size: Int, isOpaque: Bool, cut: SIMD4<Float>? = nil) -> UIImage? {
+    func picture(_ drawing: Drawing, leaving: Drawing? = nil, camera: Camera, size: Int, isOpaque: Bool, cut: SIMD4<Float>? = nil) -> UIImage? {
         guard !drawing.isEmpty, let targets = Targets(device: device, width: size, height: size) else { return nil }
         let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: Self.pixelFormat, width: size, height: size, mipmapped: false)
         descriptor.usage = .renderTarget
         descriptor.storageMode = .shared
         guard let texture = device.makeTexture(descriptor: descriptor) else { return nil }
         // Waiting takes a few milliseconds, and only when a picture is asked for.
-        draw(drawing, camera: camera, palette: .light, scale: 2, targets: targets, into: texture, isOpaque: isOpaque, cut: cut)?.waitUntilCompleted()
+        draw(drawing, leaving: leaving, camera: camera, palette: .light, scale: 2, targets: targets, into: texture, isOpaque: isOpaque, cut: cut)?.waitUntilCompleted()
 
         var pixels = Data(count: size * size * 4)
         pixels.withUnsafeMutableBytes { bytes in

@@ -26,7 +26,7 @@ mod kernel;
 mod libraries;
 mod matrix;
 mod memo;
-pub mod morph;
+mod morph;
 mod mesh;
 mod openrscad;
 mod outline;

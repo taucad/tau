@@ -20,6 +20,12 @@ const MAXIMUM_FACES: usize = 1_200;
 const TURN: f32 = 2.0;
 /// The most two faces may differ and still be one.
 const UNLIKE: f32 = 1.6;
+/// The same once a point only has to be found near where its neighbours went.
+const NEAR_TURN: f32 = 0.3;
+const ROUNDS: usize = 8;
+const SETTLINGS: usize = 3;
+/// No fold worth looking for.
+const GOOD: f32 = 0.004;
 const NONE: u32 = u32::MAX;
 
 fn sub(a: V3, b: V3) -> V3 {
@@ -53,7 +59,7 @@ pub struct Passage {
 }
 
 /// The most the start of a glide may differ from the old shape in volume, and in area.
-const MOST_UNLIKE: [f32; 2] = [0.06, 0.06];
+const MOST_UNLIKE: [f32; 2] = [0.06, 0.12];
 
 /// Where each vertex of `new` was on `old`. `None` when they have too little in common for a glide between them to
 /// look like the change it stands for.
@@ -327,16 +333,8 @@ impl Surface {
         self.point_of.len()
     }
 
-    pub fn triangles(&self) -> &[[u32; 3]] {
-        &self.triangles
-    }
-
     pub fn place(&self, place: &Place) -> V3 {
         place.corners.iter().zip(place.shares).fold([0.0; 3], |sum, (v, share)| add(sum, self.position(*v), share))
-    }
-
-    pub fn face_count(&self) -> usize {
-        self.faces.len()
     }
 }
 
@@ -512,37 +510,49 @@ pub struct Origins {
     pub places: Vec<Place>,
     /// How far the shape the glide starts from is from the old one, in shares of its volume and its area.
     pub unlike: [f32; 2],
-    /// Faces of each that have no partner in the other.
-    pub appeared: usize,
-    pub vanished: usize,
 }
 
 pub fn origins(new: &Surface, old: &Surface) -> Origins {
     // The usual case of a small change: the same triangles in other places.
     if new.triangles == old.triangles && new.point_of == old.point_of {
         let places = (0..new.vertex_count() as u32).map(Place::at).collect();
-        return Origins { places, unlike: [0.0; 2], appeared: 0, vanished: 0 };
+        return Origins { places, unlike: [0.0; 2] };
     }
     let to_old = partners(new, old);
-    let mut matched = Matcher { new, old, to_old: &to_old, insides: BTreeMap::new(), curves: BTreeMap::new(), corners: BTreeMap::new() };
+    let mut matched = Matcher { turn: TURN, new, old, to_old: &to_old, insides: BTreeMap::new(), curves: BTreeMap::new(), corners: BTreeMap::new() };
     matched.index();
     let count = new.points.len();
     let mut found: Vec<Option<Found>> = Vec::with_capacity(count);
     for point in 0..count as u32 {
         found.push(matched.point(point));
     }
-    matched.grow(&mut found);
-    let places: Vec<Place> = (0..new.vertex_count() as u32)
-        .map(|v| {
-            let Some(found) = found[new.point_of[v as usize] as usize] else { return Place::at(0) };
-            let face = to_old.get(new.face_of[v as usize] as usize).copied().unwrap_or(NONE);
-            Place { corners: found.points.map(|p| old.vertex(p, face)), shares: found.shares }
-        })
-        .collect();
-    let appeared = to_old.iter().filter(|o| **o == NONE).count();
-    let (before, after): ([f64; 2], [f64; 2]) = (size(old, |v| old.position(v)), size(new, |v| old.place(&places[v as usize])));
-    let unlike: [f32; 2] = std::array::from_fn(|i| ((after[i] - before[i]) / before[i].abs().max(1e-12)).abs() as f32);
-    Origins { places, unlike, appeared, vanished: old.faces.len() + appeared - new.faces.len() }
+    let before = size(old, |v| old.position(v));
+    let mut best: Option<(Vec<Place>, [f32; 2])> = None;
+    for round in 0..=SETTLINGS {
+        if round > 0 {
+            matched.settle(&mut found);
+        }
+        let mut whole = found.clone();
+        matched.grow(&mut whole);
+        let places: Vec<Place> = (0..new.vertex_count() as u32)
+            .map(|v| {
+                let Some(found) = whole[new.point_of[v as usize] as usize] else { return Place::at(0) };
+                let face = to_old.get(new.face_of[v as usize] as usize).copied().unwrap_or(NONE);
+                Place { corners: found.points.map(|p| old.vertex(p, face)), shares: found.shares }
+            })
+            .collect();
+        let after = size(new, |v| old.place(&places[v as usize]));
+        let unlike: [f32; 2] = std::array::from_fn(|i| ((after[i] - before[i]) / before[i].abs().max(1e-12)).abs() as f32);
+        let is_better = best.as_ref().is_none_or(|b| unlike[0] + unlike[1] < b.1[0] + b.1[1]);
+        if is_better {
+            best = Some((places, unlike));
+        }
+        if !is_better || unlike.iter().all(|u| *u < GOOD) {
+            break;
+        }
+    }
+    let (places, unlike) = best.unwrap_or_default();
+    Origins { places, unlike }
 }
 
 /// Six times the volume and twice the area of a mesh with its vertices put somewhere.
@@ -569,6 +579,8 @@ impl Found {
 }
 
 struct Matcher<'a> {
+    /// How much a turned normal counts, in sizes of the face.
+    turn: f32,
     new: &'a Surface,
     old: &'a Surface,
     to_old: &'a [u32],
@@ -587,6 +599,8 @@ impl Matcher<'_> {
                 inside.entry(face).or_default().push((self.old_inside(v), v));
             }
         }
+        self.curves.clear();
+        self.corners.clear();
         self.insides = inside.into_iter().map(|(face, points)| (face, Inside { tree: Tree::new(points) })).collect();
         let mut curves: BTreeMap<[u32; 2], HashMap<u32, Vec<u32>>> = BTreeMap::new();
         for crease in &old.creases {
@@ -615,12 +629,12 @@ impl Matcher<'_> {
 
     fn old_inside(&self, vertex: u32) -> [f32; 6] {
         let size = self.old.faces[self.old.face_of[vertex as usize] as usize].extent.size();
-        lifted(self.old.position(vertex), size, &[self.old.normals[vertex as usize]])
+        lifted(self.turn, self.old.position(vertex), size, &[self.old.normals[vertex as usize]])
     }
 
     fn old_along(&self, point: u32, pair: [u32; 2]) -> [f32; 9] {
         let size = self.old.faces[pair[0] as usize].extent.size().min(self.old.faces[pair[1] as usize].extent.size());
-        lifted(self.old.points[point as usize], size, &pair.map(|f| self.old.normal(point, f)))
+        lifted(self.turn, self.old.points[point as usize], size, &pair.map(|f| self.old.normal(point, f)))
     }
 
     /// Where a point of the new mesh would be if each of its faces only moved and stretched.
@@ -674,11 +688,68 @@ impl Matcher<'_> {
         self.inside(guess, self.new.normal(point, both[0].1), both[0].0)
     }
 
+    /// Matching each point by itself puts some neighbours in the wrong order, which folds the surface where it is
+    /// smooth and one place looks much like the next. So let each follow the points around it, and look again near
+    /// there. A stretched or moved surface keeps its shape in this, because every point is midway between its
+    /// neighbours already. Corners stay, as they are sure.
+    fn settle(&mut self, found: &mut [Option<Found>]) {
+        let new = self.new;
+        let faces: Vec<Vec<u32>> = (0..new.points.len() as u32).map(|p| new.faces_at(p)).collect();
+        let free = |p: usize| found[p].is_some() && faces[p].len() < 3;
+        let old = self.old;
+        let spot = |f: &Found| f.points.iter().zip(f.shares).fold([0.0; 3], |sum, (p, share)| add(sum, old.points[*p as usize], share));
+        let mut moves: Vec<V3> =
+            found.iter().zip(&new.points).map(|(f, p)| f.as_ref().map_or([0.0; 3], |f| sub(spot(f), *p))).collect();
+        // A point on a crease follows the crease, and one inside a face all around it.
+        let mut links: Vec<(u32, u32)> = new.creases.iter().filter(|c| found[c[0] as usize].is_some() && found[c[1] as usize].is_some()).map(|c| (c[0], c[1])).collect();
+        for t in &new.triangles {
+            let p = t.map(|v| new.point_of[v as usize]);
+            for (a, b) in [(p[0], p[1]), (p[1], p[2]), (p[2], p[0])] {
+                let inner = faces[a as usize].len() == 1 || faces[b as usize].len() == 1;
+                if inner && found[a as usize].is_some() && found[b as usize].is_some() {
+                    links.push((a, b));
+                }
+            }
+        }
+        for _ in 0..ROUNDS {
+            let mut sums = vec![([0.0; 3], 0.0f32); moves.len()];
+            for &(a, b) in &links {
+                let near = 1.0 / length(sub(new.points[a as usize], new.points[b as usize])).max(1e-6);
+                let creased = faces[a as usize].len() > 1 && faces[b as usize].len() > 1;
+                for (to, from) in [(a, b), (b, a)] {
+                    if creased || faces[to as usize].len() == 1 {
+                        let sum = &mut sums[to as usize];
+                        *sum = (add(sum.0, moves[from as usize], near), sum.1 + near);
+                    }
+                }
+            }
+            for (p, (sum, count)) in sums.iter().enumerate().filter(|(p, s)| s.1 > 0.0 && free(*p)) {
+                moves[p] = add(moves[p].map(|c| c / 2.0), *sum, 0.5 / *count);
+            }
+        }
+        self.turn = NEAR_TURN;
+        self.index();
+        for p in 0..found.len() {
+            if found[p].is_none() || faces[p].len() > 2 {
+                continue;
+            }
+            let guess = add(new.points[p], moves[p], 1.0);
+            let mut both: Vec<(u32, u32)> = faces[p].iter().map(|f| (self.to_old[*f as usize], *f)).collect();
+            both.sort_unstable();
+            let again = match both[..] {
+                [one] => self.inside(guess, new.normal(p as u32, one.1), one.0),
+                [one, other] => self.along(p as u32, guess, [one, other]).map(|f| f.1),
+                _ => None,
+            };
+            found[p] = again.or(found[p]);
+        }
+    }
+
     fn along(&self, point: u32, guess: V3, pair: [(u32, u32); 2]) -> Option<(f32, Found)> {
         let key = pair.map(|p| p.0);
         let curve = self.curves.get(&key)?;
         let size = self.old.faces[key[0] as usize].extent.size().min(self.old.faces[key[1] as usize].extent.size());
-        let p: [f32; 9] = lifted(guess, size, &pair.map(|f| self.new.normal(point, f.1)));
+        let p: [f32; 9] = lifted(self.turn, guess, size, &pair.map(|f| self.new.normal(point, f.1)));
         let mut best: Option<(f32, Found)> = None;
         for (_, start) in curve.tree.nearest(&p).into_iter().filter(|n| n.1 != NONE) {
             let a = self.old_along(start, key);
@@ -695,7 +766,7 @@ impl Matcher<'_> {
 
     fn inside(&self, guess: V3, normal: V3, face: u32) -> Option<Found> {
         let size = self.old.faces[face as usize].extent.size();
-        let p: [f32; 6] = lifted(guess, size, &[normal]);
+        let p: [f32; 6] = lifted(self.turn, guess, size, &[normal]);
         let mut best: Option<(f32, Found)> = None;
         for (_, vertex) in self.insides.get(&face)?.tree.nearest(&p).into_iter().filter(|n| n.1 != NONE) {
             for triangle in self.old.triangles_at(vertex) {
@@ -810,6 +881,6 @@ impl Matcher<'_> {
 }
 
 /// A position in sizes of a face, with the ways its faces look there.
-fn lifted<const N: usize>(p: V3, size: f32, normals: &[V3]) -> [f32; N] {
-    std::array::from_fn(|i| if i < 3 { p[i] / size } else { TURN * normals[i / 3 - 1][i % 3] })
+fn lifted<const N: usize>(turn: f32, p: V3, size: f32, normals: &[V3]) -> [f32; N] {
+    std::array::from_fn(|i| if i < 3 { p[i] / size } else { turn * normals[i / 3 - 1][i % 3] })
 }

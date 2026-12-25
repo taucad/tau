@@ -96,6 +96,11 @@ shoot samples light 1200 || failed=1
 mkdir -p "$out/samples"
 cp "$(xcrun simctl get_app_container "$device" "$bundle" data)"/Documents/sample-*.jpg "$out/samples/" || failed=1
 cat "$out/samples-light.log"
+# One build turns into the next: pictures on the way, and how far each is from the one before it.
+shoot glide light || failed=1
+mkdir -p "$out/glides"
+cp "$(xcrun simctl get_app_container "$device" "$bundle" data)"/Documents/glide-*.jpg "$out/glides/" || failed=1
+grep '^glide' "$out/glide-light.log" || failed=1
 # Hard use, for memory that only grows (App/App/Stress.swift). Then the system's own search for lost memory, for the eye.
 running() { xcrun simctl spawn "$device" launchctl list | awk -v app="$bundle" 'index($3, app) { print $1; exit }'; }
 # Where the time goes while a slider is dragged.

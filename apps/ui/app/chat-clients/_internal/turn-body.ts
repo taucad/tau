@@ -29,7 +29,6 @@ import type {
 import { buildBrowserAgentHostSnapshotContext } from '@taucad/chat-ui/chat-clients/_internal/browser-agent-host-snapshot-context';
 import type { TurnTrigger } from '@taucad/chat-ui/chat-clients/turn-intent';
 import { modelRouteIdSchema } from '@taucad/project-core/model-route-id';
-import type { ModelRouteId } from '@taucad/project-core/model-route-id';
 import type { WorkingCopyId } from '@taucad/project-core/project-id';
 
 /**

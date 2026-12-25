@@ -453,9 +453,7 @@ export type WorkerProjectRevisions = Readonly<{
   /** One content-change event on a checkout, already filtered to versioned paths. */
   changed: (checkoutId: CheckoutId, paths: readonly string[]) => void;
   /** Make a version of one revision, or with `number` rename that version at its own ref (S31, B6). */
-  tag: (
-    input: Readonly<{ name: string; revisionId: RevisionId; note?: string; number?: number }>,
-  ) => Promise<RevisionTag>;
+  tag: (revision: string, input: Readonly<{ name: string; note?: string; number?: number }>) => Promise<RevisionTag>;
   /** One branch's history, newest first, with its first-parent `Rev N` (I3). */
   log: (request?: RevisionLogRequest) => Promise<readonly RevisionRow[]>;
   /** Every branch's history in one walk, each row naming the line it is drawn on (D2). */
@@ -2200,10 +2198,10 @@ export const createWorkerProjectRevisions = (given: WorkerProjectRevisionsOption
       }
     },
     changed,
-    tag: async (input) => {
+    tag: async (revision, input) => {
       const written = await options.port.tag({
         name: input.name,
-        revisionId: requestRevisionId(input.revisionId, 'revisionId'),
+        revisionId: requestRevisionId(revision, 'revisionId'),
         ...(input.note === undefined ? {} : { note: input.note }),
         ...(input.number === undefined ? {} : { number: input.number }),
         ...(person === undefined ? {} : { actor: person }),
@@ -2607,10 +2605,8 @@ const answerOf = (
         .then((entries) => ({ kind: 'diff', entries }) as const);
     }
     case 'tag': {
-      const { command: _verb, id: _id, ...input } = request;
-      return tree
-        .tag({ ...input, revisionId: requestRevisionId(input.revisionId, 'revisionId') })
-        .then((tag) => ({ kind: 'tag', tag }) as const);
+      const { command: _verb, id: _id, revisionId, ...input } = request;
+      return tree.tag(revisionId, input).then((tag) => ({ kind: 'tag', tag }) as const);
     }
     case 'compare': {
       return tree

@@ -961,7 +961,7 @@ const createResidentAgentWorker = (createWorker: () => Worker): ResidentAgentWor
       return existing;
     }
     /* The host id once the provide is sent; `undefined` when the provide failed before it was, and its error speaks. */
-    const posted = Promise.withResolvers<string | undefined>();
+    const posted = Promise.withResolvers<ProjectHostId | undefined>();
     const opening = provideTo(live, projectId, posted.resolve);
     postedHostIds.set(opening, posted.promise);
     live.provided.set(projectId, opening);

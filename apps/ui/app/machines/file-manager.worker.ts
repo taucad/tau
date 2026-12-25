@@ -668,9 +668,14 @@ const rejectComputePort = (port: MessagePort, message: string): void => {
   port.close();
 };
 
-const openComputeChannel = async (port: MessagePort, projectId: unknown): Promise<void> => {
+/** The route key a page message names as `projectId`, or `undefined` when it names no working copy. */
+const routeKeyOfMessage = (value: unknown): WorkingCopyId | undefined =>
+  typeof value === 'string' ? routeIdOrUndefined(value) : undefined;
+
+const openComputeChannel = async (port: MessagePort, named: unknown): Promise<void> => {
   try {
-    if (typeof projectId !== 'string' || projectId.length === 0) {
+    const projectId = routeKeyOfMessage(named);
+    if (projectId === undefined) {
       throw new Error('Compute project identity is required.');
     }
     if (!admittedComputeProjectIds.has(projectId)) {
@@ -707,10 +712,11 @@ const runComputeControl = async (data: {
   cursor?: unknown;
 }): Promise<void> => {
   try {
-    if (typeof data.projectId !== 'string' || data.projectId.length === 0) {
+    const projectId = routeKeyOfMessage(data.projectId);
+    if (projectId === undefined) {
       throw new Error('Compute project identity is required.');
     }
-    if (!admittedComputeProjectIds.has(data.projectId)) {
+    if (!admittedComputeProjectIds.has(projectId)) {
       throw new Error('Compute control project authority does not match a live project.');
     }
     if (data.action !== 'inspect' && data.action !== 'clear' && data.action !== 'collect') {
@@ -726,8 +732,8 @@ const runComputeControl = async (data: {
       throw new Error('Compute collection cursor is invalid.');
     }
     computeStore ??= createIndexedDbComputeEngine({ factory: globalThis.indexedDB });
-    const control = await computeStore.control({ workspace: data.projectId });
-    if (!admittedComputeProjectIds.has(data.projectId)) {
+    const control = await computeStore.control({ workspace: projectId });
+    if (!admittedComputeProjectIds.has(projectId)) {
       throw new Error('Compute control project authority changed while opening the store.');
     }
     let result;
@@ -762,10 +768,6 @@ const cloudHeldDetectionOf = (value: unknown): CloudHeldDetection => {
     (typeof value === 'object' && value !== null && Reflect.get(value, 'unreadable') === true);
   return { devices: ids, ...(unreadable ? { unreadable: true } : {}) };
 };
-
-/** The route key a page message names as `projectId`, or `undefined` when it names no working copy. */
-const routeKeyOfMessage = (value: unknown): WorkingCopyId | undefined =>
-  typeof value === 'string' ? routeIdOrUndefined(value) : undefined;
 
 self.addEventListener(
   'message',

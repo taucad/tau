@@ -951,13 +951,15 @@ function GeometryStatus({ isEmpty = false }: { readonly isEmpty?: boolean }): Re
 
 /**
  * The preview a pane's table shows, a word and not the step, so a drag renders the pane once. A pane has it until the
- * kernel's table is on its own screen. It is never `approximate`: the program computes every word it draws.
+ * kernel's table is on its own screen. A program computes every word it draws; words of the step's own are an estimate.
  */
 const selectPreviewKind = (
   snapshot: SnapshotFrom<typeof cadMachine>,
   viewer: string,
-): ParameterPreviewKind | undefined =>
-  selectCadPanePreview(snapshot, viewer) === undefined ? undefined : 'unconfirmed';
+): ParameterPreviewKind | undefined => {
+  const preview = selectCadPanePreview(snapshot, viewer);
+  return preview === undefined ? undefined : preview.outputs === undefined ? 'unconfirmed' : 'approximate';
+};
 
 /**
  * Inner content of a viewer panel with an active file.
@@ -1081,6 +1083,7 @@ const ViewerContent = memo(function ({
     onRefused: onTableRefused,
   } = useTableLane({
     isEnabled: useFeature('parameterLane'),
+    isAnchor: useFeature('parameterAnchors'),
     viewer: viewId,
     cadRef,
     // A closed document's picture stays on screen until its successor's; it is no table of this one.

@@ -261,11 +261,20 @@ function createTableCadRef({ isCooperative = false }: Readonly<{ isCooperative?:
     isLoading = next;
     set({});
   };
+  /** The table on screen is the kernel's answer to a drag no program can follow. */
+  const showAnchor = (): void => {
+    const { parameterLane } = context;
+    const build: unknown = { build: 'build' };
+    const anchors = { ...parameterLane.anchors, builds: [build as ParameterLane['anchors']['builds'][number]] };
+    set({ parameterLane: { ...parameterLane, program: undefined, step: { lane: 'kernel', causes: [] }, anchors } });
+  };
   return {
     ref,
     set,
     showTable,
+    showAnchor,
     setLoading,
+    estimates: () => send.mock.calls.filter(([event]) => event.type === 'estimateParameters'),
     scrubs: () => send.mock.calls.filter(([event]) => event.type === 'scrubParameters'),
   };
 }
@@ -1464,6 +1473,66 @@ describe('ChatParameters', () => {
       expect(unit.scrubs()).toEqual([]);
       runFrame(1650);
       expect(unit.scrubs()).toHaveLength(1);
+    } finally {
+      requestFrame.mockRestore();
+    }
+  });
+
+  it('should tell a unit with anchors where the pointer is while the kernel works, and send the kernel nothing more', async () => {
+    const { requestFrame, runFrame } = holdFrames();
+    try {
+      mockScrubFinal = Promise.resolve(true);
+      const scrubs: unknown[] = [];
+      for (const hasAnchors of [false, true]) {
+        const unit = createTableCadRef({ isCooperative: true });
+        const setLoading = (isLoading: boolean): void => {
+          act(() => {
+            unit.setLoading(isLoading);
+          });
+        };
+        unit.showTable({ hasProgram: true });
+        if (hasAnchors) {
+          unit.showAnchor();
+        }
+        mockGeometryUnits.set('main.ts', unit.ref);
+        const pane = render(<ChatParameters isExpanded setIsExpanded={vi.fn()} />);
+        fireEvent.click(screen.getByTestId('scrub-param-number'));
+        // With no program on its way the kernel has the sample at the end of the wait.
+        runFrame(1000);
+        runFrame(1250);
+        expect(unit.scrubs()).toHaveLength(1);
+
+        setLoading(true);
+        fireEvent.click(screen.getByTestId('scrub-param-number'));
+        for (let frame = 0; frame < 3; frame++) {
+          runFrame(1500);
+        }
+        // Once for the sample, however many frames it waits; it is still the kernel's next one.
+        const parameters = { width: 21 };
+        const sample = { parameters, record: { width: 15 }, isKernelFree: false };
+        expect(unit.estimates()).toEqual(hasAnchors ? [[{ type: 'estimateParameters', sample }]] : []);
+        expect(unit.scrubs()).toHaveLength(1);
+        setLoading(false);
+        runFrame(2000);
+        runFrame(2250);
+        scrubs.push(unit.scrubs());
+
+        act(() => {
+          unit.set({ preview: undefined });
+        });
+        // oxlint-disable-next-line no-await-in-loop -- one unit after the other.
+        await act(async () => {
+          fireEvent.click(screen.getByTestId('release-scrub'));
+        });
+        // A final with nothing to write brings no build to end an estimate with.
+        expect(unit.estimates().at(-1)).toEqual(
+          hasAnchors ? [{ type: 'estimateParameters', sample: undefined }] : undefined,
+        );
+        expect(unit.ref.send).not.toHaveBeenCalledWith({ type: 'restoreParameters' });
+        pane.unmount();
+      }
+      expect(scrubs[1]).toEqual(scrubs[0]);
+      expect(scrubs[1]).toHaveLength(2);
     } finally {
       requestFrame.mockRestore();
     }

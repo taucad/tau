@@ -31,11 +31,13 @@ const asTable = (rendering: Rendering | undefined): SuccessfulRendering | undefi
  * Join a pane's BRep table to its unit's program lane: tell the unit which table is on screen and where its drag steps
  * go, and show the table with its program once the unit has one. The unit draws the steps itself.
  *
- * @param pane - The pane, its unit, its rendering and the request that gave it. `isEnabled` is the `parameterLane` flag.
+ * @param pane - The pane, its unit, its rendering and the request that gave it. `isEnabled` is the `parameterLane` flag,
+ *   `isAnchor` the `parameterAnchors` flag.
  * @returns What the pane shows and passes to its viewer.
  */
 export function useTableLane({
   isEnabled,
+  isAnchor,
   viewer,
   cadRef,
   documentId,
@@ -45,6 +47,8 @@ export function useTableLane({
   readRecord,
 }: Readonly<{
   isEnabled: boolean;
+  /** A drag no program can follow may be drawn between the kernel's answers. */
+  isAnchor: boolean;
   /** The pane, as its unit knows it. */
   viewer: string;
   cadRef: ActorRefFrom<typeof cadMachine> | undefined;
@@ -94,11 +98,12 @@ export function useTableLane({
           table: read,
           ...readRecord(),
           preview,
+          ...(isAnchor ? { isAnchor } : {}),
           ...(artifact === undefined ? {} : { artifact }),
         },
       });
     },
-    [cadRef, documentId, isShown, preview, readRecord, request, table, viewer],
+    [cadRef, documentId, isAnchor, isShown, preview, readRecord, request, table, viewer],
   );
   const leaveLane = useCallback((): void => {
     cadRef?.send({ type: 'tableUnavailable', viewer });

@@ -83,7 +83,7 @@ type PaneProperties = Readonly<{
   isFailed?: boolean;
 }>;
 
-function renderPane({ isEnabled = true, initial = plain as Rendering | undefined } = {}) {
+function renderPane({ isEnabled = true, isAnchor = false, initial = plain as Rendering | undefined } = {}) {
   const cad = createUnit();
   const wrapper = ({ children }: { readonly children: ReactNode }) => (
     <CadProvider cadRef={cad.unit}>{children}</CadProvider>
@@ -93,6 +93,7 @@ function renderPane({ isEnabled = true, initial = plain as Rendering | undefined
     ({ rendering, documentId = 'document', isFailed = false }: PaneProperties) =>
       useTableLane({
         isEnabled,
+        isAnchor,
         viewer: 'pane',
         cadRef: cad.unit,
         documentId: documentId === 'none' ? undefined : runtimeDocumentIdSchema.parse(documentId),
@@ -157,6 +158,18 @@ describe('useTableLane', () => {
       viewer: 'pane',
       shown: { ...shown, content: contentOf(withProgram), artifact },
     });
+  });
+
+  it('should say that a drag may be drawn between the kernel’s answers only where it may', () => {
+    for (const isAnchor of [false, true]) {
+      const { result, send, unmount } = renderPane({ isAnchor });
+      act(() => {
+        result.current.onPresented?.({ content: contentOf(plain), table });
+      });
+      const [event] = send.mock.lastCall as [{ shown: ShownTable }];
+      expect(event.shown.isAnchor).toBe(isAnchor ? true : undefined);
+      unmount();
+    }
   });
 
   it('should not show another build’s program, nor report a table the pane has replaced', () => {

@@ -58,6 +58,29 @@ const moved: Record<string, string> = {
   // The two sides of the hollow cross above its floor at the base, and the kernel makes the floor twice.
   'crossed-hollow.ts': `draw([11, 0]).hLine(p.x + 7).lineTo([20, 20]).hLineTo(1).close().sketchOnPlane('XZ').revolve()
     .shell(5, (f) => f.inPlane('XY', 20))`,
+  // The kernel takes a line that hardly leans for an upright one: the cone of the base is a cylinder there.
+  'upright.ts': `draw([0, 0]).hLine(10).lineTo([12 - p.x, 20]).hLineTo(0).close().sketchOnPlane('XZ').revolve()`,
+  // A neck between two arcs, 3.4 mm wide: the hollow closes in it at walls of 1.7 mm, and no edge gets short.
+  'closed-neck.ts': `draw([-3, 0]).hLine(13).vLine(3).tangentArc(-6, 5).tangentArc(0, 6).tangentArc(6, 5).vLine(3).hLine(-13)
+    .close().sketchOnPlane().extrude(9).shell(p.x + 1, (f) => f.inPlane('XY', 9))`,
+  'closed-ring.ts': `draw([8, 0]).hLine(5 - p.x).vLine(20).hLineTo(8).close().sketchOnPlane('XZ').revolve()
+    .shell(1, (f) => f.inPlane('XY', 20))`,
+  // A side wall that comes to stand square on the opened face: the ends of its edges there become one.
+  'square-rim.ts': `draw([0, 0]).hLine(20).lineTo([25 - p.x, 30]).hLineTo(0).close().sketchOnPlane('XZ').extrude(8)
+    .shell(1, (f) => f.inPlane('XY', 30))`,
+  'flat-arc.ts': `draw([0, 0]).hLine(20).vLine(5).hLine(-3).tangentArc(-10, 3 - p.x).lineTo([0, 9]).close().sketchOnPlane()
+    .extrude(8)`,
+  // Its hollow is `x` + 1 shorter at one end: there is hardly an arc left of it at 2.95.
+  'flat-hollow.ts': `draw([0, 0]).hLine(20).tangentArc(4, 0.08).vLineTo(15).hLineTo(0).close().sketchOnPlane().extrude(8)
+    .shell(p.x + 1, (f) => f.inPlane('XY', 8))`,
+  'flat-ring.ts': `draw([0, 0]).hLine(20).vLine(5).tangentArc(3 - p.x, 10).hLineTo(0).close().sketchOnPlane('XZ').revolve()`,
+  'thin-cup.ts': `drawRoundedRectangle(40, 30, 8).sketchOnPlane().extrude(10).shell(1 - p.x, (f) => f.inPlane('XY', 10))`,
+  // The kernel takes a corner under 0.1 radians for a smooth join where a face beside it is round.
+  'slight-turned.ts': `draw([0, 0]).hLine(14).lineTo([16, 15]).lineTo([p.x + 14, 30]).hLineTo(0).close()
+    .sketchOnPlane('XZ').revolve().shell(1, (f) => f.inPlane('XY', 30))`,
+  // The step is lower than the wall is thick: the kernel leaves out the hollow until it is higher.
+  'low-step.ts': `draw([4, 0]).hLineTo(20).vLine(p.x + 0.5).line(5, 2).vLineTo(16).hLineTo(4).close()
+    .sketchOnPlane('XZ').revolve().shell(1, (f) => f.inPlane('XY', 16))`,
   'fillet-slight.ts': `draw([10, 0]).hLine(8).lineTo([30, 6 - p.x]).vLineTo(24).hLineTo(10).close()
     .sketchOnPlane('XZ').revolve().fillet(0.4, (e) => e.inPlane('XY', 0))`,
   'fillet-slight-base.ts': `draw([10, 0]).hLine(8).lineTo([30, p.x + 0.5]).vLineTo(24).hLineTo(10).close()
@@ -356,6 +379,16 @@ describe('boolean guards', () => {
     ['filled-tray.ts', 'the shell does nothing at the base and a number of its solid grows', 4],
     ['filled-arm.ts', 'a wall with no room at the base gets it', 5],
     ['crossed-hollow.ts', 'the hollow crosses itself at the base', 8],
+    ['upright.ts', 'a line of a turned solid leans too little for the kernel to tell', 1.9995],
+    ['closed-neck.ts', 'the hollow of a shell closes in a neck', 0.71],
+    ['closed-ring.ts', 'the hollow of a turned shell gets too thin for the kernel', 2.9995],
+    ['square-rim.ts', 'a wall comes to stand square on the opened face', 4.98],
+    ['flat-arc.ts', 'an arc sweeps too little for the kernel', 2.995],
+    ['flat-hollow.ts', 'an arc of a hollow sweeps too little for the kernel', 2.95],
+    ['flat-ring.ts', 'a turned arc gets flat', 2.999997],
+    ['thin-cup.ts', 'a wall gets thinner than the tolerance of the kernel', 0.9995],
+    ['slight-turned.ts', 'a corner of a turned shell turns too little for the kernel', 3],
+    ['low-step.ts', 'the kernel loses the hollow at the base', 2],
     ['fillet-slight.ts', 'a rounded corner turns the other way', 7.5],
     ['fillet-slight.ts', 'a corner turns too little for the kernel to round it', 5],
     ['fillet-slight-base.ts', 'the kernel does not round the corner at the base', 5],
@@ -403,6 +436,16 @@ describe('boolean guards', () => {
 
   it.each([
     ['thin-shell.ts', 0.5],
+    ['upright.ts', 1.95],
+    ['upright.ts', 2.05],
+    ['closed-neck.ts', 0.69],
+    ['closed-ring.ts', 2.99],
+    ['square-rim.ts', 4.96],
+    ['flat-arc.ts', 2.98],
+    ['flat-hollow.ts', 2.78],
+    ['flat-ring.ts', 2.998],
+    ['thin-cup.ts', 0.998],
+    ['slight-turned.ts', 2.45],
     ['fillet-slight.ts', 2],
     ['tray-twice.ts', 9],
     ['slot.ts', 9],

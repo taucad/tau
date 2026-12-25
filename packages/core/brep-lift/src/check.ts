@@ -120,9 +120,7 @@ export function checkAllParametersMoved(
 ): AllParametersMovedCheck {
   const comparison = compareLiftedWords(artifact, slots, shadows);
   if (comparison.failedGuards.length > 0) {
-    throw new RangeError(
-      `The generic point is outside the guards (${String(comparison.failedGuards.length)} fail); choose a point inside them.`,
-    );
+    throw new RangeError(`The generic point fails ${String(comparison.failedGuards.length)} guards.`);
   }
   const evaluator = createScalarEvaluator({ program: artifact.program, slots });
   const demote = new Set<string>();

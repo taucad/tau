@@ -157,7 +157,7 @@ describe('edge finder clauses on a solid of revolution', () => {
   ])('should not certify %s across a circle, whose first point the kernel reads', (op, args) => {
     const result = lift(liftInputOf(glass, withOperation(glassTrace, rimFinder, { op, args })));
     expect(result.demoted.map(({ reason, detail }) => `${reason} ${detail}`)).toContainEqual(
-      expect.stringMatching(/^no-guard finder:.* across a circle/),
+      expect.stringMatching(/^no-guard finder:.* has no clause rule/),
     );
   });
 

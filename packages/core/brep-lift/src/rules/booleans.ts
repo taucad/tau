@@ -260,7 +260,7 @@ export function* guardBooleans({
     type P2 = Segment['a'];
     const place = (q: P2): Vec => vadd(vadd(origin, vmul(plane.x, q[0])), vmul(plane.y, q[1]));
     const turned = (u: number, v: number): Vec3 => add3(scale3(x, u), scale3(y, v));
-    const straight = 'a line that turns, or an arc whose ends do';
+    const straight = 'a side that turns';
     const short = 'a segment of no length at the base';
     /** The constant unit vector `d` is a positive multiple of, `length` when that is a number of the program. */
     const constant = (d: P2, length?: Term): readonly [number, number] => {
@@ -344,7 +344,8 @@ export function* guardBooleans({
     for (const [index, wall] of walls.entries()) {
       const before = walls.at(index - 1)!;
       demand(
-        vsub(wall.ends[0], before.ends[1]).every((value) => vanishes(value, 'a corner of an outline')),
+        leaf.room !== undefined ||
+          vsub(wall.ends[0], before.ends[1]).every((value) => vanishes(value, 'a corner of an outline')),
         'an outline that is not closed',
       );
       wall.neighbours.add(before);
@@ -641,7 +642,7 @@ export function* guardBooleans({
     if ([...f.neighbours].some((side) => share(side, g)) || [...g.neighbours].some((side) => share(side, f))) {
       return undefined;
     }
-    demand(apart(f, g, `${name}: faces stay apart`), 'two faces that cross at an angle, or touch');
+    demand(apart(f, g, `${name}: faces stay apart`), 'two faces that cross or touch');
     return undefined;
   };
 
@@ -716,8 +717,8 @@ export function* guardBooleans({
           }
           count();
           if (!f.neighbours.has(g)) {
-            demand(apart(f, g, asDrawn), crossing);
-          } else if (sides.length > 2) {
+            demand(apart(f, g, asDrawn, undefined, leaf.room), crossing);
+          } else if (sides.length > 2 && !leaf.room) {
             guardCorner(f, g, f.ends[j === i + 1 ? 1 : 0], valuesOf(leaf.plane.n), sides.length);
           }
         }
@@ -731,7 +732,7 @@ export function* guardBooleans({
 
   /** Whether a number made of constant directions is zero: one that is nearly so is left to the kernel. */
   const isZero = (value: number): boolean => {
-    demand(!(Math.abs(value) > 1e-12 && Math.abs(value) < 1e-3), 'an edge that nearly has the direction of a clause');
+    demand(!(Math.abs(value) > 1e-12 && Math.abs(value) < 1e-3), 'an edge that nearly touches the limit of a clause');
     return Math.abs(value) <= 1e-12;
   };
   const reader = clauseReader(math, resolve);
@@ -769,7 +770,7 @@ export function* guardBooleans({
       const value = sub(a, b);
       if (Math.abs(value.v) < contact) {
         if (!vanishes(value, `${name}: an edge on the limit of a clause`)) {
-          touched.push({ value, detail: `${name}: an edge on the limit of a clause at the base` });
+          touched.push({ value, detail: `${name}: an edge on the limit of a clause` });
         }
         return 0;
       }
@@ -788,7 +789,7 @@ export function* guardBooleans({
               (other) =>
                 other !== wall && surfaceDifferences(wall, other)?.every((value) => Math.abs(value.v) < contact),
             )),
-        'a direction across a circle has no clause rule',
+        'edges.inDirection has no clause rule',
       );
       return cross3(across!, n);
     };
@@ -801,7 +802,7 @@ export function* guardBooleans({
       // The middle of another edge may be where that of a circle is, and neither says which it is.
       demand(
         walls.every(({ directions }) => directions.length === 0),
-        'a script asks about edges that are no circles',
+        'a script asks about an edge that has no rule',
       );
       /** The heights of the level edges a circle may have, and of the middles of its upright one. */
       const middlesOf = (wall: Wall): ReadonlyArray<Readonly<{ height: Term; isLevel: boolean }>> => {
@@ -874,7 +875,7 @@ export function* guardBooleans({
       if (clause === 'inBox') {
         const [p, q] = [reader.vector(args[0]), reader.vector(args[1])];
         const k = n.indexOf(1);
-        demand(k !== -1, 'edges.inBox beside the axes has no clause rule');
+        demand(k !== -1, 'edges.inBox has no clause rule');
         const box = [0, 1, 2].map((at) => [min(p[at]!, q[at]!), max(p[at]!, q[at]!)] as const);
         const depth = term(insideDepth);
         const known = new Map<number, readonly [number, number]>();
@@ -959,7 +960,7 @@ export function* guardBooleans({
           sideOf(isOver ? first() : last(), place!);
           return true;
         }
-        demand(wall.directions.length > 0, 'edges.inPlane across a circle has no clause rule');
+        demand(wall.directions.length > 0, 'edges.inPlane has no clause rule');
         return false;
       };
       const isOn = (end: Vec): boolean => sideOf(along(end, normal), place!) === 0;

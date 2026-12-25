@@ -18,6 +18,12 @@ export type RuleShape =
   | Readonly<{ kind: 'sphere'; c: Vec; r: Term }>
   | Readonly<{ kind: 'torus'; c: Vec; a: Vec; major: Term; minor: Term }>;
 
+/**
+ * The least sweep of an arc, in radians. The kernel fails up to 0.0014, and loses the hollow of a shell with an arc
+ * under 0.001 in it, whatever the radius (measured on chords of 1.5 to 100 mm and walls of 0.1 to 6).
+ */
+export const leastSweep = 2e-3;
+
 /** A surface a rule family proposes. */
 export type RuleSurface = Readonly<{
   family: LiftFamilyName;
@@ -36,6 +42,8 @@ export type RuleSurface = Readonly<{
   way?: readonly [Term, Term];
   /** Of a fillet: above zero while the corner it rounds turns as at the base, and enough for the kernel to round it. */
   turn?: Term;
+  /** Of an offset side: the wall it is made from. */
+  of?: RuleSurface;
   /** Of a blend between planes: other walls may cut its edge, so several faces of one part lie on it. */
   isPieced?: true;
 }>;
@@ -259,6 +267,7 @@ export function offsetSurface(math: Arithmetic, surface: RuleSurface, d: Term, l
     ...surface,
     family: 'shell',
     label,
+    of: surface,
     shape: moved,
     anchors: step ? anchors.map((point) => vadd(point, step)) : anchors,
   });

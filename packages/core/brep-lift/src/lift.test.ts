@@ -92,7 +92,7 @@ describe('lift on stored traces and native tables', () => {
       for (const guard of get(model).result.artifact.guards) {
         const least = scalarGuardMargins[guard.source];
         expect(guard.margin, guard.name).toBeGreaterThanOrEqual(least);
-        const angle = /periodic branch|arc sweep|parameter-box extremes/.test(guard.name ?? '');
+        const angle = /branch held|arc sweep|extremes held/.test(guard.name ?? '');
         if (angle) {
           angles += 1;
         } else {
@@ -103,7 +103,7 @@ describe('lift on stored traces and native tables', () => {
     expect(angles).toBeGreaterThan(0);
     // The rim fillet's torus (minor radius 0.4 mm): its angle guards hold 1e-4 mm of arc, 2.5e-4 rad.
     const rim = get('drinking-glass').result.artifact.guards.filter(
-      (guard) => guard.name?.includes('periodic branch') && guard.margin > 1e-4,
+      (guard) => guard.name?.includes('branch held') && guard.margin > 1e-4,
     );
     expect(rim.length).toBeGreaterThan(0);
     expect(Math.max(...rim.map((guard) => guard.margin))).toBeCloseTo(1e-4 / 0.4, 12);

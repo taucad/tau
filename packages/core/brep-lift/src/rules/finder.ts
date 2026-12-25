@@ -102,6 +102,8 @@ export type FinderContext = Readonly<{
   finders: readonly FinderUse[];
   /** Whether a candidate surface of an operand exists (it needs no shell or fillet, or is matched in the table). */
   exists: (surface: RuleSurface) => boolean;
+  /** The walls with an offset side in the table. */
+  offset: ReadonlySet<RuleSurface | undefined>;
 }>;
 
 /**
@@ -111,7 +113,7 @@ export type FinderContext = Readonly<{
  */
 // oxlint-disable-next-line max-lines-per-function -- clause semantics in one place.
 export function* guardFinders(context: FinderContext): Generator<undefined, FinderGuards> {
-  const { tape, input, resolve, finders, exists } = context;
+  const { tape, input, resolve, finders, exists, offset } = context;
   const math = arithmetic(tape);
   const { term, sub, mul, abs, max, vdot, vunit, vadd, vmul, sqrt, add, div, neg, sub2, dot2, cross2, along2 } = math;
   const { scalar, vector, planeOf } = clauseReader(math, resolve);
@@ -236,7 +238,7 @@ export function* guardFinders(context: FinderContext): Generator<undefined, Find
       );
     });
     if (axisIndex === undefined) {
-      throw new Uncertified('edges.inBox has no clause rule for a circle about another axis');
+      throw new Uncertified('edges.inBox has no clause rule');
     }
     const [i, j] = [0, 1, 2].filter((k) => k !== axisIndex) as [number, number];
     const low = (k: number): Term => math.min(a[k]!, b[k]!);
@@ -277,7 +279,7 @@ export function* guardFinders(context: FinderContext): Generator<undefined, Find
         // circle's own can hold both, unless it is clear of the whole circle.
         const clear = sub(abs(off), abs(element.radius));
         if (name !== 'inPlane' || clear.v <= finderClauseTolerance) {
-          throw new Uncertified(`${rule} across a circle has no clause rule`);
+          throw new Uncertified(`${rule} has no clause rule`);
         }
         return [{ value: clear, kind: 'le' }];
       }
@@ -317,12 +319,14 @@ export function* guardFinders(context: FinderContext): Generator<undefined, Find
       const pending: Array<{ name: string; value: Term }> = [];
       for (const element of elements) {
         yield;
+        let isChosen = true;
         const elementLabel = element.kind === 'face' ? element.surface.label : `edge ${element.label}`;
         for (const clause of use.clauses) {
           const list = atoms(clause.rule, clause.args, element);
           const violation = (atom: Atom): Term =>
             atom.kind === 'eq' ? sub(abs(atom.value), finderClauseTolerance) : sub(atom.value, finderClauseTolerance);
           const holds = list.every((atom) => violation(atom).v <= 0);
+          isChosen &&= holds;
           if (holds) {
             for (const { value } of list) {
               const detail = `${label}: ${elementLabel} keeps ${clause.rule}`;
@@ -345,6 +349,10 @@ export function* guardFinders(context: FinderContext): Generator<undefined, Find
             }
             pending.push({ name: `${label}: ${elementLabel} stays outside ${clause.rule}`, value: worst });
           }
+        }
+        if (element.kind === 'face' && !isChosen && !offset.has(element.surface)) {
+          // The kernel lost a side of the hollow, or all of it: nothing says from which shape on it is there.
+          throw new Uncertified('a wall with no offset');
         }
       }
       guards.push(...pending);

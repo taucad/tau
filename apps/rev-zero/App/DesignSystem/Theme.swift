@@ -1,9 +1,13 @@
 import SwiftUI
 
-/// Colours, spacing and motion. Paper-toned and quiet, so the model is the only loud thing on screen.
+/// Colours, spacing and motion. Black, white and paper, so the model is the only colour on screen.
 enum Theme {
-    /// Tau's teal: the assistant, the selection and the one main action.
+    /// Black on light and white on dark: the assistant, the selection and the one main action.
     static let accent = Color("AccentColor")
+    /// What is written on the accent. The system would write white, which is lost on a white button.
+    static let onAccent = Color("OnAccent")
+    /// A switch that is on. Its knob is white, so on dark it is grey where the accent would be white.
+    static let switchOn = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 0.62, alpha: 1) : .black })
     static let canvas = Color("Canvas")
     static let card = Color("Card")
     static let warning = Color.orange

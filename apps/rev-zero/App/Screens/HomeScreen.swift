@@ -16,10 +16,13 @@ struct HomeScreen: View {
         let _ = shown
         NavigationStack {
             ScrollView {
-                if app.isLoaded, app.projects.isEmpty { welcome } else { grid }
+                if isWelcome { welcome } else { grid }
             }
             .background(Theme.canvas)
-            .navigationTitle("Rev0")
+            // On the welcome the mark is the name, so the bar does not say it a second time. The title is small on
+            // both, because a bar that goes from small to large after the first project stays small until pulled.
+            .navigationTitle(isWelcome ? "" : "Rev0")
+            .toolbarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button("Examples", systemImage: "books.vertical") { app.showsExamples = true }
@@ -64,10 +67,15 @@ struct HomeScreen: View {
         Task { await app.close() }
     }
 
+    /// Nothing made yet: the mark and a few things to ask for.
+    private var isWelcome: Bool { app.isLoaded && app.projects.isEmpty }
+
     private var welcome: some View {
         VStack(alignment: .leading, spacing: Theme.gap) {
-            Image("Mark").resizable().scaledToFit().frame(height: 76)
-                .accessibilityHidden(true) // The title above already says Rev0.
+            // At its own size, where every pixel of the mark is two points. It is this screen's title.
+            Image("Mark")
+                .accessibilityLabel("Rev0")
+                .accessibilityAddTraits(.isHeader)
                 .padding(.bottom, Theme.gap)
             Text("Describe a thing. Get a model you can turn, resize and print.")
                 .font(.title2.weight(.semibold))
@@ -76,7 +84,7 @@ struct HomeScreen: View {
         }
         .padding(Theme.pad)
         .frame(maxWidth: 560)
-        // The scroll view is as wide as this, and the title stands in the scroll view.
+        // One column in the middle of a wide screen.
         .frame(maxWidth: .infinity)
     }
 
@@ -99,7 +107,7 @@ struct HomeScreen: View {
                 Button {
                     Task { do { try await app.open(project) } catch { app.problem = message(for: error) } }
                 } label: {
-                    ProjectTile(project: project, picture: app.store.thumbnail(of: project.id))
+                    ProjectTile(project: project, picture: app.store.thumbnail(of: project.id), version: app.pictures[project.id, default: 0])
                 }
                 .buttonStyle(.plain)
                 .contextMenu {
@@ -114,6 +122,8 @@ struct HomeScreen: View {
 private struct ProjectTile: View {
     let project: Project
     let picture: URL
+    /// Rises when the picture is written, which is after the list is already back on screen.
+    let version: Int
     @State private var image: UIImage?
 
     var body: some View {
@@ -138,7 +148,7 @@ private struct ProjectTile: View {
         .contentShape(.rect)
         .accessibilityElement(children: .combine)
         // Decoded at tile size: a grid of full pictures is how a project list runs out of memory.
-        .task(id: project.updatedAt) {
+        .task(id: version) {
             image = await UIImage(contentsOfFile: picture.path(percentEncoded: false))?.byPreparingThumbnail(ofSize: CGSize(width: 512, height: 512))
         }
     }

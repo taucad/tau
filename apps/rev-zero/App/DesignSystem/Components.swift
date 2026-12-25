@@ -18,12 +18,13 @@ struct RoundButton: View {
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.system(size: 17, weight: .medium))
-                .foregroundStyle(isOn ? Theme.accent : .primary)
+                .foregroundStyle(isOn ? Theme.onAccent : .primary)
                 .frame(width: Theme.target, height: Theme.target)
                 .contentShape(.circle)
         }
         .buttonStyle(.plain)
-        .glassEffect(.regular.interactive(), in: .circle) // NATIVE: Liquid Glass
+        // On is the button turned inside out: with one colour, a tinted symbol would not show.
+        .glassEffect(isOn ? .regular.tint(Theme.accent).interactive() : .regular.interactive(), in: .circle) // NATIVE: Liquid Glass
         .accessibilityLabel(title)
         .accessibilityAddTraits(isOn ? .isSelected : [])
     }

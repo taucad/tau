@@ -2,7 +2,7 @@
 import PackageDescription
 
 // Quick decisions on the device: see docs/decider.md. MLX is Apple's, and the one Swift package this app takes from
-// outside (D44). The exact version is pinned, because the weights were checked with it.
+// outside (D60). The exact version is pinned, because the weights were checked with it.
 let package = Package(
     name: "Decider",
     platforms: [.iOS(.v26), .macOS(.v26)],

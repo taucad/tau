@@ -30,7 +30,7 @@ The web version ran out of memory. Growth is a defect.
 
 ## Code
 
-- Native only: no web view, JavaScript or WebAssembly. Only `core/replicad` may run model scripts, in JavaScriptCore; no public release has it before the licence question is answered (D24). No outside Swift package but MLX (D44). A new Rust dependency needs a line in the charter.
+- Native only: no web view, JavaScript or WebAssembly. Only `core/replicad` may run model scripts, in JavaScriptCore; no public release has it before the licence question is answered (D24). No outside Swift package but MLX (D60). A new Rust dependency needs a line in the charter.
 - The core knows nothing about iOS, so it can move to other platforms. Keep Apple types out of `core/` and geometry out of `App/`.
 - Swift 6 with complete concurrency checking and warnings as errors. Screens and state are on the main actor; the engine and the store are actors. No `@unchecked Sendable`.
 - Never crash on purpose. Fail with an error that `message(for:)` turns into a sentence anyone understands.

@@ -5,8 +5,8 @@ import { Vector2, Vector4 } from 'three';
 import type { Material, Object3D, Vector3Like, WebGLProgramParametersWithUniforms, WebGLRenderer } from 'three';
 import type { Node } from 'three/webgpu';
 import { bool, Break, cameraWorldMatrix, float, Fn, If, Loop, positionView, uniform, vec4 } from 'three/tsl';
-import { maxSectionPieces } from '#graphics/section-cuts.js';
-import type { SectionPiece } from '#graphics/section-cuts.js';
+import { isSameSectionHalfSpace, maxSectionPieces } from '#graphics/section-cuts.js';
+import type { SectionHalfSpace, SectionPiece } from '#graphics/section-cuts.js';
 import type { ResolvedGraphicsBackend } from '#graphics/graphics-settings.js';
 
 /**
@@ -20,6 +20,10 @@ import type { ResolvedGraphicsBackend } from '#graphics/graphics-settings.js';
 type SectionClipStorage = Readonly<{
   /** `x` is the number of pieces in use; `y` the epsilon, in render units. */
   settings: Vector2;
+  /** The same for {@link SectionClipStorage.open}. */
+  openSettings: Vector2;
+  /** The materials of parts that no cap closes, which keep what lies on a cut face ({@link setSectionOpenSurfaces}). */
+  open: Set<Material>;
   /** Per piece, its first half-space as `(normal, constant)`. */
   first: readonly Vector4[];
   /** Per piece, its second half-space. A piece of one half-space repeats its first. */
@@ -93,10 +97,12 @@ const appendAfterChunk = (source: string, anchor: string, addition: string): str
  * @returns Retained-volume fragment mask.
  */
 export const createSectionClipMask = (
-  { settings, first, second }: SectionClipStorage,
+  { settings, openSettings, open, first, second }: SectionClipStorage,
   paddingPixels = 0,
 ): Node<'bool'> => {
-  const clip = uniform(settings);
+  const clip = uniform(new Vector2()).onObjectUpdate(({ material }) =>
+    material !== null && open.has(material) ? openSettings : settings,
+  );
   // The arrays are read by reference each frame, so writing their vectors in place is the whole update.
   const firstHalfSpaces = namedUniformArray(first as Vector4[], 'tauSectionFirst');
   const secondHalfSpaces = namedUniformArray(second as Vector4[], 'tauSectionSecond');
@@ -131,6 +137,8 @@ export function createSectionClip(backend: ResolvedGraphicsBackend): SectionClip
 export function createSectionClip(backend: ResolvedGraphicsBackend): SectionClip {
   const storage: SectionClipStorage = {
     settings: new Vector2(),
+    openSettings: new Vector2(),
+    open: new Set(),
     first: Array.from({ length: maxSectionPieces }, () => new Vector4()),
     second: Array.from({ length: maxSectionPieces }, () => new Vector4()),
   };
@@ -162,9 +170,24 @@ export const getSectionClip = (scene: Object3D, backend: ResolvedGraphicsBackend
 /**
  * How far past its plane a cut reaches, as a share of the diameter of what it cuts: some units of the `f32` a fragment's
  * place is known to, and far under a pixel. A plane that lies on a face would otherwise remove it in one fragment and keep
- * it in the next. With this the face is the removed side's, and the cap closes the solid the cut keeps.
+ * it in the next. With this the face is the removed side's, and the cap closes the solid the cut keeps. Nothing would
+ * take the place of a face that no cap closes, so there the cut stops as far before its plane and leaves the face.
  */
-export const sectionPlaneReach = 4e-6;
+const planeReachShare = 2e-6;
+
+/** The same of how far the model is from its file's origin, which the `f32` its corners are written in is known to. */
+const originReachShare = 5e-7;
+
+/**
+ * How far past its planes a section reaches in a model: one length for its clip and for its caps, or a face the clip
+ * removes is one the caps do not count.
+ *
+ * @param radius - The radius of the model's bounding sphere.
+ * @param center - The sphere's centre, from the origin of the model's coordinates.
+ * @returns The reach, in their unit.
+ */
+export const sectionReachOf = (radius: number, center: readonly number[]): number =>
+  radius * 2 * planeReachShare + Math.hypot(...center) * originReachShare;
 
 /**
  * Writes the pieces, in the render frame, into the clip's arrays in place: no uniform, array or program is created.
@@ -176,13 +199,20 @@ export const writeSectionClip = (clip: SectionClip, pieces: readonly SectionPiec
     throw new RangeError(`The section clip holds at most ${maxSectionPieces} pieces; received ${pieces.length}.`);
   }
   clip.settings.set(pieces.length, epsilon);
-  for (const [index, { halfSpaces }] of pieces.entries()) {
+  clip.openSettings.set(pieces.length, Math.abs(epsilon));
+  for (const [index, { halfSpaces, faces }] of pieces.entries()) {
     const [first, second = first] = halfSpaces;
     if (!first || !second) {
       throw new RangeError('A section piece needs one or two half-spaces.');
     }
-    clip.first[index]!.set(first.normal[0], first.normal[1], first.normal[2], first.constant);
-    clip.second[index]!.set(second.normal[0], second.normal[1], second.normal[2], second.constant);
+    // The plane two halves of a wide cutaway share is no face: each goes on past it, or a cut that stops before its
+    // planes would leave a band along it.
+    const constantOf = (halfSpace: SectionHalfSpace): number =>
+      faces.length === 0 || faces.some(({ plane }) => isSameSectionHalfSpace(plane, halfSpace))
+        ? halfSpace.constant
+        : halfSpace.constant - 2 * Math.abs(epsilon);
+    clip.first[index]!.set(first.normal[0], first.normal[1], first.normal[2], constantOf(first));
+    clip.second[index]!.set(second.normal[0], second.normal[1], second.normal[2], constantOf(second));
   }
 };
 
@@ -194,13 +224,21 @@ type ClippableMaterial = Material & {
 
 const installedClips = new WeakMap<Material, SectionClip>();
 
-const installWebGlClip = (material: ClippableMaterial, uniforms: SectionClipUniforms): void => {
+/** The settings each WebGL material reads: a uniform of its own, so it can follow {@link setSectionOpenSurfaces}. */
+const webGlSettings = new WeakMap<Material, { value: Vector2 }>();
+
+const installWebGlClip = (
+  material: ClippableMaterial,
+  { uniforms, settings, openSettings, open }: WebGlSectionClip,
+): void => {
+  const tauSectionClip = { value: open.has(material) ? openSettings : settings };
+  webGlSettings.set(material, tauSectionClip);
   const previousHook = material.onBeforeCompile;
   const previousKey = material.customProgramCacheKey;
   const worldPosition = material.isLineMaterial ? lineWorldPosition : meshWorldPosition;
   material.onBeforeCompile = (shader: WebGLProgramParametersWithUniforms, renderer: WebGLRenderer): void => {
     previousHook.call(material, shader, renderer);
-    Object.assign(shader.uniforms, uniforms);
+    Object.assign(shader.uniforms, uniforms, { tauSectionClip });
     shader.vertexShader = appendAfterChunk(
       appendAfterChunk(shader.vertexShader, '#include <clipping_planes_pars_vertex>', vertexDeclaration),
       '#include <clipping_planes_vertex>',
@@ -236,9 +274,30 @@ export const installSectionClip = (material: Material, clip: SectionClip): void 
     const own = target.maskNode;
     target.maskNode = own ? (own as Node<'bool'>).and(clip.mask) : clip.mask;
   } else {
-    installWebGlClip(target, clip.uniforms);
+    installWebGlClip(target, clip);
   }
   material.needsUpdate = true;
+};
+
+/**
+ * Says which materials show parts that no cap closes: open ones, and those whose census is not in. What of them lies on a
+ * cut face is kept; anything else there is removed for its cap. It writes uniforms and compiles nothing.
+ *
+ * @param clip - The clip.
+ * @param materials - The materials, in place of the last ones.
+ */
+export const setSectionOpenSurfaces = (clip: SectionClip, materials: readonly Material[]): void => {
+  const before = [...clip.open];
+  clip.open.clear();
+  for (const material of materials) {
+    clip.open.add(material);
+  }
+  for (const material of [...before, ...clip.open]) {
+    const held = webGlSettings.get(material);
+    if (held !== undefined) {
+      held.value = clip.open.has(material) ? clip.openSettings : clip.settings;
+    }
+  }
 };
 
 /** Whether `material` carries a section clip: a surface that draws a variant of it is cut as it is. */
@@ -293,6 +352,9 @@ export const removedSectionSpans = (
 export const transferSectionClip = (from: Material, to: Material): void => {
   const clip = installedClips.get(from);
   if (clip) {
+    if (clip.open.has(from)) {
+      clip.open.add(to);
+    }
     installSectionClip(to, clip);
   }
 };

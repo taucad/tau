@@ -74,7 +74,6 @@ import {
   frontFacing,
   instanceIndex,
   int,
-  modelViewMatrix,
   modelWorldMatrix,
   mix,
   modelWorldMatrixInverse,
@@ -471,7 +470,6 @@ export function createBrepTablePresenter(
   const position = corner({
     draw,
     fraction: positionGeometry.add(0.5),
-    grown: float(0),
   }) as unknown as Node<'vec3'>;
 
   // One ray a pixel, from the pixel's centre and the camera alone: every face of a pixel is asked about the same point. A
@@ -827,22 +825,13 @@ export function createBrepTablePresenter(
     };
   };
   const crossingsOf = wgslFn(brepTableCrossingsEntry, [library]);
-  // A count that misses one pixel of a face leaves a hole in the cap. The rasterizer moves a box's corners to its grid of
-  // subpixels, so a face that ends at the pixel's centre can lose it: a counted box is a pixel larger each way, and the
-  // count itself still asks the pixel's ray.
-  const cornerDepth = modelViewMatrix.mul(vec4(position, 1)).z.abs();
-  const countedPosition = corner({
-    draw,
-    fraction: positionGeometry.add(0.5),
-    grown: pixelSize.mul(select(isOrthographic, float(1), cornerDepth)).div(modelScale),
-  }) as unknown as Node<'vec3'>;
   /** From the eye for a perspective ray; an orthographic one is a whole line. */
   const countedFrom = select(isOrthographic, float(-3e37), float(0)) as unknown as Node<'float'>;
   const analyticSection: SectionOwnMaterials = {
     count: countsOf({
       name: 'TauBrepTable',
       side: BackSide,
-      position: countedPosition,
+      position,
       isOdd: (
         crossingsOf({
           draw,
@@ -954,7 +943,7 @@ export function createBrepTablePresenter(
       uv: gridParameter,
     }) as unknown as Node<'float'>
   )
-    .mul(keptAt({ point: gridWorld, cut }) as unknown as Node<'float'>)
+    .mul(keptAt({ draw: freeformDraw, point: gridWorld, cut }) as unknown as Node<'float'>)
     .greaterThan(0.5) as unknown as Node<'bool'>;
   const freeformView = positionView as unknown as Node<'vec3'>;
   const towardNormal = cameraViewMatrix

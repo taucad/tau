@@ -36,6 +36,8 @@ import {
   getSectionClip,
   installSectionClip,
   removedSectionSpans,
+  sectionReachOf,
+  setSectionOpenSurfaces,
   transferSectionClip,
   writeSectionClip,
 } from '#graphics/three/materials/section-clip.js';
@@ -82,7 +84,10 @@ const webGpuMaterialCacheKey = (material: Material): number =>
   });
 
 /** Whether the clip removes a point of the render frame, as its shaders decide it. */
-const isRemovedByClip = ({ settings, first, second }: SectionClip, [x, y, z]: SectionVector): boolean => {
+const isRemovedByClip = (
+  { settings, first, second }: Pick<SectionClip, 'settings' | 'first' | 'second'>,
+  [x, y, z]: SectionVector,
+): boolean => {
   const isBeyond = (halfSpace: Vector4): boolean =>
     x * halfSpace.x + y * halfSpace.y + z * halfSpace.z - halfSpace.w > settings.y;
   return first.slice(0, settings.x).some((halfSpace, piece) => isBeyond(halfSpace) && isBeyond(second[piece]!));
@@ -175,6 +180,41 @@ describe('section clip regions', () => {
     }
     expect(inSpans).toBeGreaterThan(20);
     expect(segments * 21 - inSpans).toBeGreaterThan(20);
+  });
+
+  it('should remove a face on the plane from what a cap closes, and leave it where none does', () => {
+    const clip = createSectionClip('webgl');
+    const [plane] = resolveSectionPieces([{ id: 'p', kind: 'plane', plane: 'xy', offset: 0.2, isFlipped: false }]);
+    writeSectionClip(clip, [plane!], -0.001);
+    const open = { ...clip, settings: clip.openSettings };
+
+    expect(isRemovedByClip(clip, [0, 0, 0.2])).toBe(true);
+    expect(isRemovedByClip(open, [0, 0, 0.2])).toBe(false);
+    expect(isRemovedByClip(open, [0, 0, 0.202])).toBe(true);
+  });
+
+  it.each(['settings', 'openSettings'] as const)(
+    'should leave no band where the two halves of a wide cutaway meet, by the %s',
+    (key) => {
+      const clip = createSectionClip('webgl');
+      const pieces = resolveSectionPieces(wideCutaways.slice(0, 1));
+      expect(pieces).toHaveLength(2);
+      writeSectionClip(clip, pieces, -0.001);
+
+      // Half of the 190° cutaway's sweep, on the plane its halves share, and beside it.
+      for (const turn of [-0.001, 0, 0.001]) {
+        const angle = (95 * Math.PI) / 180 + turn;
+        const point: SectionVector = [Math.cos(angle), Math.sin(angle), 0];
+        expect(isRemovedByClip({ ...clip, settings: clip[key] }, point), `${turn}`).toBe(true);
+      }
+    },
+  );
+
+  it('should reach further in a larger model, and in one further from its origin', () => {
+    expect(sectionReachOf(0, [0, 0, 0])).toBe(0);
+    // Past the rounding of an f32 as large as the model, and as its place.
+    expect(sectionReachOf(1, [0, 0, 0])).toBeGreaterThan(8 * 2 ** -24);
+    expect(sectionReachOf(0.001, [0, 5, 0]) - sectionReachOf(0.001, [0, 0, 0])).toBeGreaterThan(5 * 4 * 2 ** -24);
   });
 
   it('should refuse more pieces than the arrays hold rather than drop one', () => {
@@ -361,6 +401,31 @@ describe('section clip installation', () => {
 
     expect(compile(replacement, programSources.matcap).fragmentShader).toContain('tauSectionRemoved');
     expect(unrelated.onBeforeCompile).toBe(Material.prototype.onBeforeCompile);
+  });
+
+  it('should let a WebGL surface no cap closes read the settings that keep a face, until it is closed', () => {
+    const clip = createSectionClip('webgl');
+    const [material, other] = [new MeshStandardMaterial(), new MeshStandardMaterial()];
+    installSectionClip(material, clip);
+    installSectionClip(other, clip);
+    const [{ uniforms }, { uniforms: others }] = [material, other].map((each) =>
+      compile(each, programSources.standard),
+    ) as [WebGLProgramParametersWithUniforms, WebGLProgramParametersWithUniforms];
+    const { version } = material;
+
+    setSectionOpenSurfaces(clip, [material]);
+    expect(uniforms['tauSectionClip']!.value).toBe(clip.openSettings);
+    expect(others['tauSectionClip']!.value).toBe(clip.settings);
+    // A material that takes its place takes this with it.
+    const replacement = new MeshMatcapMaterial();
+    transferSectionClip(material, replacement);
+    const replaced = compile(replacement, programSources.matcap).uniforms;
+    expect(replaced['tauSectionClip']!.value).toBe(clip.openSettings);
+
+    setSectionOpenSurfaces(clip, []);
+    expect(uniforms['tauSectionClip']!.value).toBe(clip.settings);
+    expect(replaced['tauSectionClip']!.value).toBe(clip.settings);
+    expect(material.version).toBe(version);
   });
 
   it('should give each viewer its own clip and refuse to share a material between them', () => {

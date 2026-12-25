@@ -10,7 +10,7 @@ import { useThreeGraphicsBackend } from '#graphics/three/three-graphics-backend-
 export type SectionClippingGroupProperties = Readonly<{
   /** The pieces to remove, in the render frame; empty when nothing is cut. */
   pieces: readonly SectionPiece[];
-  /** How far past their planes the pieces reach, in render units (`sectionPlaneReach`). Default 0. */
+  /** How far past their planes the pieces reach, in render units (`sectionReachOf`). Default 0. */
   reach?: number;
   // oxlint-disable-next-line @typescript-eslint/no-restricted-types -- React refs use null
   innerRef: React.RefObject<THREE.Group | null>;

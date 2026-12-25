@@ -140,6 +140,10 @@ fn tb_beyond(a: vec4f, b: vec4f, p: vec3f, eps: f32) -> bool {
   return dot(p, a.xyz) - a.w > eps && dot(p, b.xyz) - b.w > eps;
 }
 
+// How far past its pieces a section removes a part: a face on a cut stays where the part is open, as no cap takes its
+// place (sectionReachOf).
+fn tb_past(closed: bool, eps: f32) -> f32 { return select(abs(eps), eps, closed); }
+
 // Whether the section removes a point of the world.
 fn tb_removed(p: vec3f, cut: vec2f) -> bool {
   let count = min(u32(cut.x), ${maxSectionPieces}u);
@@ -752,10 +756,10 @@ fn tau_brep_grid_vertex(instance: u32, xy: vec2f) -> mat3x3f {
 
 // ---------------------------------------------------------------------------------------------------- entry points
 // The corner of a draw's proxy box, in table space: the face box (outward-rounded by the writer, grown by a hair here
-// for f32 arithmetic, and by 'grown') through the instance transform. 'fraction' is the box geometry's corner in [0, 1]³.
-fn tau_brep_corner(draw: u32, fraction: vec3f, grown: f32) -> vec3f {
+// for f32 arithmetic) through the instance transform. 'fraction' is the box geometry's corner in [0, 1]³.
+fn tau_brep_corner(draw: u32, fraction: vec3f) -> vec3f {
   let f = tb_face(draw);
-  let pad = 1.0e-4 * length(f.boxMax - f.boxMin) + 1.0e-3 + grown;
+  let pad = 1.0e-4 * length(f.boxMax - f.boxMin) + 1.0e-3;
   let p = mix(f.boxMin - vec3f(pad), f.boxMax + vec3f(pad), fraction);
   return tb_xf_point(tb_transform(f.instance), p);
 }
@@ -786,7 +790,7 @@ fn tau_brep_hit(draw: u32, ro: vec3f, rd: vec3f, near: f32, wo: vec3f, wd: vec3f
   let scale = length(dl);
   if (scale == 0.0) { return vec4f(-1.0, 0.0, 0.0, 0.0); }
   let d = dl / scale;
-  tb_cut = TbCut(u32(cut.x), cut.y, wo, wd, scale);
+  tb_cut = TbCut(u32(cut.x), tb_past(f.closed, cut.y), wo, wd, scale);
   let t = tb_hit_local(f, o, d, near * scale);
   if (t >= TB_INF) { return vec4f(-1.0, 0.0, 0.0, 0.0); }
   return tb_shaded_hit(f, xf, fr, o + d * t, rd, t / scale);
@@ -822,7 +826,7 @@ fn tau_brep_layer_hit(draw: u32, ro: vec3f, rd: vec3f, near: f32, wo: vec3f, wd:
   let scale = length(dl);
   if (scale == 0.0) { return vec4f(-1.0, 0.0, 0.0, 0.0); }
   let d = dl / scale;
-  tb_cut = TbCut(u32(cut.x), cut.y, wo, wd, scale);
+  tb_cut = TbCut(u32(cut.x), tb_past(f.closed, cut.y), wo, wd, scale);
   var beyond = near * scale;
   var before = layer;
   for (var i = 0u; i < 4u; i++) {
@@ -920,9 +924,9 @@ fn tau_brep_shown(draw: u32, stage: u32) -> f32 {
 }
 `;
 
-/** The vertex entry: `tau_brep_corner(draw, fraction, grown)`. */
+/** The vertex entry: `tau_brep_corner(draw, fraction)`. */
 export const brepTableCornerEntry =
-  'fn tau_brep_corner_entry(draw: u32, fraction: vec3f, grown: f32) -> vec3f { return tau_brep_corner(draw, fraction, grown); }';
+  'fn tau_brep_corner_entry(draw: u32, fraction: vec3f) -> vec3f { return tau_brep_corner(draw, fraction); }';
 
 /** The fragment entry: `tau_brep_hit(draw, ro, rd, near, wo, wd, cut)`. */
 export const brepTableHitEntry =
@@ -936,7 +940,8 @@ export const brepTableCrossingsEntry =
 
 /** The entry of the grids' clip: 1 for a point of the world that the section keeps, else 0. */
 export const brepTableKeptEntry =
-  'fn tau_brep_kept_entry(point: vec3f, cut: vec2f) -> f32 { return select(1.0, 0.0, tb_removed(point, cut)); }';
+  'fn tau_brep_kept_entry(draw: u32, point: vec3f, cut: vec2f) -> f32 ' +
+  '{ return select(1.0, 0.0, tb_removed(point, vec2f(cut.x, tb_past(tb_face(draw).closed, cut.y)))); }';
 
 /** The entry of a face light passes through: `tau_brep_layer_hit(draw, ro, rd, near, wo, wd, cut, side, layer)`. */
 export const brepTableLayerHitEntry =

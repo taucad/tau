@@ -18,6 +18,7 @@ import type {
   Mesh,
   Object3D,
   OrthographicCamera,
+  PerspectiveCamera,
   Ray,
 } from 'three';
 import { MeshBVH } from 'three-mesh-bvh';
@@ -1939,6 +1940,40 @@ describe('a section of the table view', () => {
     expect(gearCaps.tableWrong / gearCaps.table).toBeLessThan(0.0003);
   }, 300_000);
 
+  it('should leave no hole where two rays of a pixel both slip through a joint (A6)', async () => {
+    [width, height] = [32, 24];
+    const gear = await closedBuild('helical-gear');
+    const { cuts, ...look } = sectionCases.find(({ name }) => name === 'gear from within')!;
+    const viewer = await mountViewer(gear, look);
+    await viewer.show({ kind: 'table', enableLines: false });
+    await viewer.look(look);
+    const results: Record<string, unknown> = {};
+    const camera = requireState().camera as PerspectiveCamera;
+    // The two holes that two rays left in the 1024 x 768 picture: each is drawn in a window of that picture, by its rays.
+    for (const [x, y] of [
+      [144, 378],
+      [1007, 454],
+    ] as const) {
+      // oxlint-disable no-await-in-loop -- One window after the other.
+      cutBy(viewer, []);
+      camera.setViewOffset(1024, 768, x - width / 2, y - height / 2, width, height);
+      await drawFrame();
+      cutBy(viewer, cuts);
+      const caps = await drawCaps();
+      // oxlint-enable no-await-in-loop
+      results[`${x}, ${y}`] = judgeAll(caps, tableOf(gear.table), piecesOf(cuts));
+    }
+    camera.clearViewOffset();
+    viewer.stop();
+    [width, height] = [512, 384];
+    evidence['section where two rays slip'] = results;
+    console.info(`W42-3 slips ${JSON.stringify(results)}`);
+    expect(Object.values(results)).toEqual([
+      { table: 32 * 24, tableWrong: 0, at: [] },
+      { table: 32 * 24, tableWrong: 0, at: [] },
+    ]);
+  }, 300_000);
+
   it('should compile nothing and name no part as the plane leaves the model and comes back', async () => {
     [width, height] = [128, 128];
     const viewer = await mountViewer(await closedBuild('gridfinity-box'), { fov: 40 });
@@ -2017,6 +2052,167 @@ describe('a section of the table view', () => {
       expect(mesh).toBeGreaterThan(1000);
       expect(share).toBeLessThan(0.01);
       expect(holes).toBe(0);
+    }
+  }, 300_000);
+
+  it('should cap a small part of a large model as it does the part alone, on its faces and through it', async () => {
+    [width, height] = [128, 96];
+    const look = { colour: [0.7, 0.4, 0.2], opacity: 1 } as const;
+    /** A part of `size` at `at` along every axis, and how far the model it is in goes on the other side. */
+    const parts = [
+      { size: 4, at: 0, far: 1500 },
+      { size: 5, at: 1003.7, far: 12_000 },
+      ...(isEvidenceKept
+        ? [
+            { size: 12, at: 1003.7, far: 1500 },
+            { size: 5, at: 1003.7, far: 1500 },
+            { size: 40, at: 0, far: 1500 },
+          ]
+        : []),
+    ];
+    const results: Record<string, unknown> = {};
+    const failed: string[] = [];
+    let viewer: Viewer | undefined;
+    for (const { size, at, far } of parts) {
+      const [top, middle] = [at + size, at + size / 2];
+      const part = { name: 'part', min: [at, at, at], max: [top, top, top], ...look } satisfies ModelBox;
+      const thin = { ...part, max: [top, top, at + 0.1] } satisfies ModelBox;
+      // Two that touch, each half as high.
+      const lower = { ...part, max: [top, top, middle] } satisfies ModelBox;
+      const upper = { ...part, name: 'upper', min: [at, at, middle] } satisfies ModelBox;
+      const large = {
+        name: 'large',
+        min: [-far, -far, -far],
+        max: [-far / 3, -far / 3, -far / 3],
+        ...look,
+      } satisfies ModelBox;
+      const above: Triple = [0.55, -0.65, 0.5];
+      const behind: Triple = [0.55, 0.65, 0.5];
+      const sets = [
+        {
+          solids: [part],
+          cuts: [
+            { name: 'x face', cut: plane('yz', top), direction: above },
+            { name: 'y face', cut: plane('xz', top), direction: behind },
+            { name: 'z face', cut: plane('xy', top), direction: above },
+            // Further from the face than a small part's bounds are grown, and nearer than a large model's cut reaches.
+            { name: 'over the z face', cut: plane('xy', top + 0.01), direction: above },
+            { name: 'under the z face', cut: plane('xy', top - 0.01), direction: above },
+            { name: 'through', cut: plane('xy', middle), direction: above },
+          ],
+        },
+        { solids: [thin], cuts: [{ name: 'a thin wall', cut: plane('xy', at + 0.05), direction: above }] },
+        { solids: [lower, upper], cuts: [{ name: 'two that touch', cut: plane('xy', middle), direction: above }] },
+      ];
+      for (const kind of ['mesh', 'table'] as const) {
+        for (const { solids, cuts } of sets) {
+          const shown = [solids, [...solids, large]].map((all) => boxesModel(all));
+          const caps = new Map<string, Array<Uint8Array<ArrayBuffer>>>();
+          for (const model of shown) {
+            const { bounds } = tableOf(model.table).header;
+            const span = Math.hypot(...bounds.slice(3).map((value, axis) => value - bounds[axis]!));
+            const near = { fov: 40, target: [middle, middle, middle], zoom: span / (size * 2.2) } satisfies Look;
+            // oxlint-disable no-await-in-loop -- One model after the other.
+            viewer ??= await mountViewer(model, near);
+            cutBy(viewer, []);
+            await viewer.load(model, { kind, enableLines: false });
+            for (const { name, cut, direction } of cuts) {
+              await viewer.look({ ...near, direction });
+              cutBy(viewer, [cut]);
+              const drawn = caps.get(name) ?? [];
+              drawn.push(
+                await drawCaps(`small-${size}-of-${far}-${name.replaceAll(' ', '-')}-${kind}-${drawn.length}`),
+              );
+              caps.set(name, drawn);
+            }
+            // oxlint-enable no-await-in-loop
+          }
+          for (const [name, [alone, within]] of caps) {
+            const { differing, holes } = compareCaps(alone!, within!);
+            const key = `${size} mm of ${far}, ${kind}, ${name}`;
+            const [wanted, got] = [capped(alone!), capped(within!)];
+            results[key] = [wanted, got, differing, holes];
+            // Alone the part ends under that plane; the cut of a large model may reach its face, and then caps all of it.
+            const isRight =
+              name === 'over the z face'
+                ? got === 0 || got > 700
+                : wanted > 700 && Math.abs(got - wanted) <= wanted * 0.02 && differing <= wanted * 0.1 && holes === 0;
+            if (!isRight) {
+              failed.push(key);
+            }
+          }
+        }
+      }
+    }
+    viewer?.stop();
+    [width, height] = [512, 384];
+    evidence['section of a small part'] = results;
+    console.info(`W42-3 small ${JSON.stringify({ failed, results })}`);
+    expect(failed).toEqual([]);
+  }, 600_000);
+
+  it('should leave the faces of open parts that lie on the plane, in both views', async () => {
+    [width, height] = [256, 192];
+    const grey = { colour: [0.7, 0.4, 0.2], opacity: 1 } as const;
+    const [min, max]: [Triple, Triple] = [
+      [0, 0, 0],
+      [60, 50, 40],
+    ];
+    const models = [
+      { name: 'a side missing', boxes: [{ name: 'box', min, max, ...grey, faces: [1, 2, 3, 4, 5] }] },
+      { name: 'a sheet', boxes: [{ name: 'sheet', min, max, ...grey, faces: [4] }] },
+    ] satisfies ReadonlyArray<Readonly<{ name: string; boxes: readonly ModelBox[] }>>;
+    const results: Record<string, number> = {};
+    let viewer: Viewer | undefined;
+    for (const { name, boxes: open } of models) {
+      const model = boxesModel(open);
+      // oxlint-disable-next-line no-await-in-loop -- One viewer for all.
+      viewer ??= await mountViewer(model, { fov: 40 });
+      for (const kind of ['mesh', 'table'] as const) {
+        // oxlint-disable no-await-in-loop -- One view after the other.
+        cutBy(viewer, []);
+        await viewer.load(model, { kind, enableLines: false });
+        await viewer.look({ fov: 40 });
+        // A micrometre over the top face and on it: neither has anything past it to remove.
+        const pictures: Uint8ClampedArray[] = [];
+        for (const top of [40.001, 40]) {
+          cutBy(viewer, [plane('xy', top)]);
+          await drawCaps();
+          await drawFrame();
+          pictures.push(await capture());
+        }
+        const key = `${name}, ${kind}`;
+        if (isEvidenceKept) {
+          await saveCapture(`open-${key.replaceAll(/[ ,]+/g, '-')}`, pictures[1]!);
+        }
+        results[key] = linePixels(pictures[0]!, pictures[1]!, 8).reduce((sum, pixel) => sum + pixel, 0);
+        // oxlint-enable no-await-in-loop
+      }
+    }
+    // A kernel's table that does not say its part is closed, with its edge lines.
+    const box = await benchModel('gridfinity-box');
+    const end = tableOf(box.table).header.bounds[3];
+    cutBy(viewer!, []);
+    await viewer!.load(box, { kind: 'table' });
+    const ends: Uint8ClampedArray[] = [];
+    for (const at of [end + 0.001, end]) {
+      // oxlint-disable no-await-in-loop -- One cut after the other.
+      cutBy(viewer!, [plane('yz', at)]);
+      await drawCaps();
+      await drawFrame();
+      ends.push(await capture());
+      // oxlint-enable no-await-in-loop
+    }
+    if (isEvidenceKept) {
+      await saveCapture('open-gridfinity-box', ends[1]!);
+    }
+    results['a kernel box, lines'] = linePixels(ends[0]!, ends[1]!, 8).reduce((sum, pixel) => sum + pixel, 0);
+    viewer?.stop();
+    [width, height] = [512, 384];
+    evidence['section on an open face'] = results;
+    console.info(`W42-3 open ${JSON.stringify(results)}`);
+    for (const [name, differing] of Object.entries(results)) {
+      expect(differing, name).toBeLessThan(20);
     }
   }, 300_000);
 

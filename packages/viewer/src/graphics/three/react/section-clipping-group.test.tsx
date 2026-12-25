@@ -125,7 +125,7 @@ const carriesClip = (material: ActualThree.Material, clip: SectionClip): boolean
     fragmentShader: '#include <clipping_planes_pars_fragment>\n#include <clipping_planes_fragment>',
   } as unknown as WebGLProgramParametersWithUniforms;
   material.onBeforeCompile(shader, mock<WebGLRenderer>());
-  return shader.uniforms['tauSectionClip'] === clip.uniforms.tauSectionClip;
+  return shader.uniforms['tauSectionFirst'] === clip.uniforms.tauSectionFirst;
 };
 
 describe('SectionClippingGroup', () => {

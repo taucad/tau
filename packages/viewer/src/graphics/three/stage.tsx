@@ -7,7 +7,7 @@ import { Lights } from '#graphics/three/react/lights.jsx';
 import { GroundShadow } from '#graphics/three/react/ground-shadow.jsx';
 import { useKeyLight } from '#graphics/three/react/use-key-light.js';
 import type { SectionCut } from '#graphics/section-cuts.js';
-import { sectionPlaneReach } from '#graphics/three/materials/section-clip.js';
+import { sectionReachOf } from '#graphics/three/materials/section-clip.js';
 import { SectionClippingGroup } from '#graphics/three/react/section-clipping-group.jsx';
 import { useLiveSectionCutSet, useSectionPieces, useSectionStripes } from '#graphics/three/use-section-view.js';
 import { useGeometryBounds } from '#graphics/three/use-geometry-bounds.js';
@@ -53,7 +53,8 @@ export function SectionViewScene({ innerRef, snapshotRef, children }: SectionVie
   const { stripeFrequency } = useSectionStripes();
   const { metersPerRenderUnit } = useRenderFrame();
   const radius = useGraphicsSelector((state) => state.context.geometryRadius);
-  const reach = (radius * 2 * sectionPlaneReach) / metersPerRenderUnit;
+  const center = useGraphicsSelector((state) => state.context.geometryCenter);
+  const reach = sectionReachOf(radius, center) / metersPerRenderUnit;
   const commit = React.useCallback(
     (cuts: readonly SectionCut[]): void => {
       flushSync(() => {
@@ -76,6 +77,7 @@ export function SectionViewScene({ innerRef, snapshotRef, children }: SectionVie
             innerRef={innerRef}
             snapshotRef={snapshotRef}
             stripeFrequency={stripeFrequency}
+            reach={reach}
             onCommit={commit}
           />
         ) : null}

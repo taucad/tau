@@ -319,6 +319,36 @@ describe('createSectionStencilCaps', () => {
     caps.dispose();
   });
 
+  it('should count from as far past the plane as the model is clipped, and reach a face that far off', () => {
+    const caps = createSectionStencilCaps('webgl');
+    const renderer = createRecordingRenderer();
+    // A cube of 0.01 whose top lies 0.0005 under the plane at 0.1: further than its own bounds are grown.
+    const source = createSource('a', 'owner-a', new THREE.BoxGeometry(0.01, 0.01, 0.01).translate(0, 0, 0.0945));
+    const frame = frameFor([source]);
+    expect(caps.render(renderer, frame).crossingSourceCount).toBe(0);
+
+    // The clip of a model that much larger removes the top, so there is a cap to draw.
+    const stats = caps.render(renderer, { ...frame, reach: 0.001 });
+    expect(stats.crossingSourceCount).toBe(1);
+    const count = renderer.frames
+      .at(-1)!
+      .objects.find(({ material }) => (material as THREE.Material).name === 'TauSectionStencil:count-back');
+    const uniforms: Record<string, { value: unknown }> = {};
+    const shader = {
+      uniforms,
+      vertexShader: '#include <clipping_planes_pars_vertex>\n#include <clipping_planes_vertex>',
+      fragmentShader: '#include <clipping_planes_pars_fragment>\n#include <clipping_planes_fragment>',
+    };
+    (count!.material as THREE.Material).onBeforeCompile(
+      shader as unknown as THREE.WebGLProgramParametersWithUniforms,
+      mock<THREE.WebGLRenderer>(),
+    );
+    // It keeps what is past the plane the clip cuts at.
+    const [first] = uniforms['tauSectionFirst']!.value as readonly THREE.Vector4[];
+    expect(Math.abs(first!.w)).toBeCloseTo(0.099, 12);
+    caps.dispose();
+  });
+
   it('should omit zero-width outline draws while retaining cap fills', () => {
     const caps = createSectionStencilCaps('webgpu');
     const renderer = createRecordingRenderer();

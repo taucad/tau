@@ -33,7 +33,6 @@ import {
   createSectionClip,
   createSectionClipMask,
   installSectionClip,
-  sectionPlaneReach,
   writeSectionClip,
 } from '#graphics/three/materials/section-clip.js';
 import type { SectionClip } from '#graphics/three/materials/section-clip.js';
@@ -142,6 +141,8 @@ export type SectionStencilCapFrame = Readonly<{
   camera: THREE.Camera;
   /** The removed pieces, in render space. */
   pieces: readonly SectionPiece[];
+  /** How far past their planes the model's clip removes the pieces, in render units: the counts start there too. */
+  reach?: number;
   sources: readonly SectionStencilCapSource[];
   stripes: StripedCapStripes;
   /** The outline width, and the height of the viewport it is drawn into, in device pixels. */
@@ -906,6 +907,7 @@ export const createSectionStencilCaps = (backend: ResolvedGraphicsBackend): Sect
     signatureMatches = signatureLength >= 0;
     // The committed pieces are one array until a cut commits, so their identity carries every plane and bound.
     feed(frame.pieces);
+    feed(frame.reach);
     feed(frame.stripes.stripeFrequency);
     feed(frame.stripes.stripeWidth);
     feed(frame.outlineWidthPixels);
@@ -1044,11 +1046,13 @@ export const createSectionStencilCaps = (backend: ResolvedGraphicsBackend): Sect
       }
     }
 
+    const { reach = 0 } = frame;
     // A field needs the node renderer: its inside test is a WGSL evaluation of the module.
     const drawnSources = frame.sources.filter((source) => source.field === undefined || backend === 'webgpu');
     const boxes: SourceBox[] = drawnSources.flatMap((source, index) => {
       const box = writeSourceBox(source, (sourceBoxes[index] ??= new THREE.Box3()), boxScratch);
-      return box.isEmpty() ? [] : [{ source, box }];
+      // A face as far from the plane as the clip reaches is removed, and its solid capped, however small the solid is.
+      return box.isEmpty() ? [] : [{ source, box: box.expandByScalar(reach) }];
     });
     let order = 0;
 
@@ -1081,7 +1085,6 @@ export const createSectionStencilCaps = (backend: ResolvedGraphicsBackend): Sect
       }
 
       const counts = countSlot(pieceIndex);
-      const reach = unionBox.min.distanceTo(unionBox.max) * sectionPlaneReach;
       const counted = exit.map(({ normal, constant }) => ({ normal, constant: constant - reach }));
       writeSectionClip(counts.clip, [{ cutId: piece.cutId, halfSpaces: counted, faces: [] }]);
       const region = regionOf(pieceIndex, counted);

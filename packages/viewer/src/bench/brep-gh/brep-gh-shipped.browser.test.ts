@@ -61,7 +61,7 @@ struct ProxyOut { @builtin(position) pos: vec4f, @interpolate(flat) @location(0)
 @vertex fn vsProxy(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> ProxyOut {
   let c = BOX[vi];
   let fraction = vec3f(f32(c & 1u), f32((c >> 1u) & 1u), f32((c >> 2u) & 1u));
-  return ProxyOut(cam.viewProj * vec4f(tau_brep_corner_entry(ii, fraction, 0.0), 1.0), ii);
+  return ProxyOut(cam.viewProj * vec4f(tau_brep_corner_entry(ii, fraction), 1.0), ii);
 }
 struct ProxyFragment { @builtin(frag_depth) depth: f32, @location(0) g0: vec4f, @location(1) id: u32 }
 fn rayOf(pos: vec2f) -> vec3f {

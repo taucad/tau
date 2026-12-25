@@ -16,6 +16,7 @@ import type * as SurfaceTopologyModule from '#graphics/three/utils/section-surfa
 import { setGltfSectionSurfaceRegistrationState } from '#graphics/three/utils/section-surface-topology.js';
 import { createSectionViewSafeSnapshotStore } from '#graphics/three/utils/section-view-safe-snapshot.js';
 import type { SectionCutSet } from '#graphics/three/utils/section-view-safe-snapshot.js';
+import { getSectionClip } from '#graphics/three/materials/section-clip.js';
 import { setModelOwnMaterials } from '#graphics/three/materials/model-own-materials.js';
 import type {
   ModelOwnMaterials,
@@ -402,6 +403,26 @@ describe('SectionContourFills', () => {
     harness.unmount();
     harness = undefined;
     expect(material.side).toBe(THREE.FrontSide);
+  });
+
+  it('should leave what of an uncapped source lies on a cut face, and only while it is cut', async () => {
+    const [open, closed] = [openBox(), ownedBox()];
+    const line = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial());
+    harness = await mountFills(cutSetOf(planeCut(0.1)), [closed]);
+    harness.inner.add(line);
+    harness.frame();
+    const clip = getSectionClip(harness.root().parent!, 'webgl');
+    expect(clip.open.size).toBe(0);
+
+    // The lines of all parts wear one material.
+    harness.inner.add(open);
+    harness.inner.updateMatrixWorld(true);
+    harness.frame();
+    expect([...clip.open]).toEqual([open.material, line.material]);
+
+    await harness.render(cutSetOf());
+    harness.frame();
+    expect(clip.open.size).toBe(0);
   });
 
   it('should cap a closed source shown in part per loop, from its visible triangles only', async () => {

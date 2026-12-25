@@ -57,7 +57,7 @@ ${brepTableOpacityEntry}
 ${brepTableReversedEntry}
 ${brepTableShownEntry}
 @vertex fn vs(@builtin(instance_index) draw: u32) -> @builtin(position) vec4f {
-  return vec4f(tau_brep_corner_entry(draw, vec3f(0.5), 0.0) * tau_brep_shown_entry(draw, 0u), 1.0);
+  return vec4f(tau_brep_corner_entry(draw, vec3f(0.5)) * tau_brep_shown_entry(draw, 0u), 1.0);
 }
 @fragment fn fs(@builtin(position) p: vec4f) -> @location(0) vec4f {
   let hit = tau_brep_hit_entry(0u, p.xyz, vec3f(0.0, 0.0, 1.0), 0.1, p.xyz, vec3f(0.0, 0.0, 1.0), vec2f(8.0, 0.0));
@@ -70,7 +70,7 @@ ${brepTableShownEntry}
 @fragment fn fsCount(@builtin(position) p: vec4f) -> @location(0) vec4f {
   let half = vec4f(0.0, 0.0, 1.0, 0.5);
   let n = tau_brep_crossings_entry(0u, p.xyz, vec3f(0.0, 0.0, 1.0), -3.0e37, p.xyz, vec3f(0.0, 0.0, 1.0), half, half, 1.0);
-  return vec4f(n, tau_brep_grid_counted_entry(0u, p.xy), tau_brep_kept_entry(p.xyz, vec2f(8.0, 0.0)), 1.0);
+  return vec4f(n, tau_brep_grid_counted_entry(0u, p.xy), tau_brep_kept_entry(0u, p.xyz, vec2f(8.0, 0.0)), 1.0);
 }
 struct GridOut {
   @builtin(position) position: vec4f,

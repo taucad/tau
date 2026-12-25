@@ -10,8 +10,8 @@ export type ClippableTargets = {
   readonly points: readonly THREE.Points[];
 };
 
-// Both backends' fat lines extend `Mesh`; the type names them.
-const isLineTarget = (object: THREE.Object3D): object is THREE.Line | LineSegments2 =>
+/** Whether an object draws lines. Both backends' fat lines extend `Mesh`; the type names them. */
+export const isLineTarget = (object: THREE.Object3D): object is THREE.Line | LineSegments2 =>
   object instanceof THREE.Line || object.type === 'LineSegments2';
 
 const isMesh = (object: THREE.Object3D): object is THREE.Mesh => object instanceof THREE.Mesh;

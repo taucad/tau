@@ -4,7 +4,7 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { isSameSectionHalfSpace, sectionPiecesKey } from '#graphics/section-cuts.js';
 import type { SectionCut, SectionPiece } from '#graphics/section-cuts.js';
 import { getModelOwnMaterials } from '#graphics/three/materials/model-own-materials.js';
-import { gltfEdgeLineWidth } from '#graphics/three/materials/gltf-edges.js';
+import { collectGltfFatLineMaterials, gltfEdgeLineWidth } from '#graphics/three/materials/gltf-edges.js';
 import {
   mixModelEmphasisTint,
   resolveModelEmphasisTintMix,
@@ -15,6 +15,9 @@ import type { ModelComponentEmphasis } from '#graphics/three/materials/model-com
 import { resolveSectionCapOutlineColor } from '#graphics/three/materials/section-cap-outline.material.js';
 import { gltfEdgeColorDarkMode, gltfEdgeColorLightMode } from '#graphics/three/overlay-colors.constants.js';
 import { useOverlayDepthRestorer } from '#graphics/three/scene-overlay.jsx';
+import { setSectionOpenSurfaces } from '#graphics/three/materials/section-clip.js';
+import { useSectionClip } from '#graphics/three/react/section-clipping-group.jsx';
+import { isLineTarget } from '#graphics/three/react/section-view.utils.js';
 import { useThreeGraphicsBackend } from '#graphics/three/three-graphics-backend-context.jsx';
 import { sceneTag, sceneTagData } from '#graphics/three/utils/scene-tags.js';
 import {
@@ -66,6 +69,8 @@ export type SectionContourFillsProperties = Readonly<{
   enabled: boolean;
   /** The hatch spacing, in render units. */
   stripeFrequency: number;
+  /** How far past its planes the clip around the model reaches, in render units. Default 0. */
+  reach?: number;
   // oxlint-disable-next-line @typescript-eslint/no-restricted-types -- React refs use null
   innerRef: React.RefObject<THREE.Group | null>;
   snapshotRef: React.RefObject<SectionViewSafeSnapshotStore>;
@@ -217,6 +222,7 @@ export function SectionContourFills({
   enabled,
   innerRef,
   stripeFrequency,
+  reach = 0,
   snapshotRef,
   onCommit,
 }: SectionContourFillsProperties): React.JSX.Element {
@@ -263,6 +269,23 @@ export function SectionContourFills({
   const drawingBufferSize = React.useMemo(() => new THREE.Vector2(), []);
   const loopCaps = React.useMemo(() => createSectionLoopCaps({ onLanded: invalidate }), [invalidate]);
   const backFaces = React.useMemo(() => createSectionOpenBackFaces(), []);
+  const clip = useSectionClip();
+  /**
+   * Shows the insides of uncapped sources, and leaves what of them lies on a cut face: no cap takes its place. Every part's
+   * lines wear the same materials, so they stay on a face while any part has no cap.
+   */
+  const showUncapped = (meshes: readonly THREE.Mesh[], hasOpenTablePart = false): void => {
+    backFaces.show(meshes);
+    const materials = meshes.flatMap(({ material }) => material);
+    if (meshes.length > 0 || hasOpenTablePart) {
+      innerRef.current?.traverse((object) => {
+        if (isLineTarget(object)) {
+          materials.push(...[object.material].flat(), ...collectGltfFatLineMaterials(object));
+        }
+      });
+    }
+    setSectionOpenSurfaces(clip, materials);
+  };
 
   React.useEffect(
     () => () => {
@@ -279,8 +302,9 @@ export function SectionContourFills({
   React.useEffect(
     () => () => {
       backFaces.dispose();
+      setSectionOpenSurfaces(clip, []);
     },
-    [backFaces],
+    [backFaces, clip],
   );
   React.useEffect(
     () => () => {
@@ -304,7 +328,7 @@ export function SectionContourFills({
     if (enabled) {
       invalidate();
     }
-  }, [cutSet, edgeColor, enabled, invalidate, modelInteractionUnitState, stripeFrequency]);
+  }, [cutSet, edgeColor, enabled, invalidate, modelInteractionUnitState, reach, stripeFrequency]);
 
   /** Records a source's grade and what its per-loop slices found, once per change, as telemetry. */
   const reportGrade = (record: SectionSourceRecord, closedLoopCount: number, openChainCount: number): void => {
@@ -342,7 +366,7 @@ export function SectionContourFills({
       committedFieldsRef.current = [];
       committedTablesRef.current = [];
       loopCaps.retain(new Set());
-      backFaces.show([]);
+      showUncapped([]);
       resetSectionViewSafeSnapshot(store);
       root.userData[sectionViewSafeSnapshotDebugUserDataKey] = getSectionViewSafeSnapshotDebugState(store);
       return;
@@ -400,7 +424,11 @@ export function SectionContourFills({
       // Uncapped sources show their insides: per-loop ones where their loops leave the cut open, pending ones until
       // their census lands. Closed solids draw one side, so a pending one would otherwise show a hole while it waits.
       const uncapped = records.filter(({ grade }) => grade !== 'exact');
-      backFaces.show(cutSet.pieces.length > 0 ? uncapped.flatMap(({ meshes }) => meshes) : []);
+      const isCut = cutSet.pieces.length > 0;
+      showUncapped(
+        isCut ? uncapped.flatMap(({ meshes }) => meshes) : [],
+        isCut && tables.some(({ isClosed }) => !isClosed),
+      );
       root.userData['sectionCapCompleteness'] = {
         status: 'complete',
         admittedSourceCount: records.length + tables.length,
@@ -530,6 +558,7 @@ export function SectionContourFills({
     const stats = caps.render(gl, {
       camera,
       pieces: committed.cutSet.pieces,
+      reach,
       sources,
       stripes: { stripeFrequency, stripeWidth: sectionCapLineWidthCssPixels * gl.getPixelRatio() },
       outlineWidthPixels: outlineControl?.hidden === true ? 0 : gltfEdgeLineWidth * gl.getPixelRatio(),

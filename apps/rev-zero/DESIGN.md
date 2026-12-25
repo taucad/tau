@@ -1,0 +1,231 @@
+# Rev0 design guide
+
+How Rev0 should look, behave and speak. Read it before you add or change a screen, a control or a sentence.
+
+It applies the approach of Anthropic's Claude apps, the iPhone app above all, to an app whose subject is a 3D model. We take the thinking and not the clothes: Rev0 is not Claude, and does not use its name, marks, typefaces, colours or drawings as its own. Our look is black, white and paper with the R0 mark.
+
+[AGENTS.md](AGENTS.md) has the working rules and [the charter](docs/charter.md) the decisions. Exact values are in `App/DesignSystem/Theme.swift`. Where this guide and a charter decision disagree, the decision wins and this guide is corrected.
+
+## Where this comes from
+
+Anthropic has not published a design guide for the Claude apps that we could find. Each principle below says what it rests on:
+
+- **Published**: Anthropic says it, about Claude or about building agents. The numbers point to [Sources](#sources).
+- **Seen**: visible in the Claude iPhone app in December 2026.
+- **Inferred**: our reading of the two. It may not be Anthropic's reason.
+
+Every "In Rev0" is our own rule.
+
+## Principles
+
+### 1. The work is the screen
+
+Claude keeps its surface plain so that what you are thinking about fills it. Anthropic compares it to a notebook or a clean chalkboard. _Published [1]. Inferred: this is why the chrome is nearly colourless._
+
+In Rev0 the work is the model.
+
+- The model has the whole screen. Controls float at the edges and panels leave it in sight.
+- The model is the only strong colour. Everything around it is black, white or grey.
+- Nothing on screen promotes, congratulates or asks for a rating.
+
+### 2. Quiet until touched
+
+The composer shows its tools when you are writing. One plus button holds everything you can add, and the model's name is a small pill. _Seen: the open composer and its plus menu. Inferred: things appear when they become useful._
+
+In Rev0:
+
+- At rest, show the one next step. Show its options after the first tap.
+- An option that few requests need belongs one tap deeper.
+- Hide a control that can never apply here. Disable one that will apply soon, such as Undo. If the reason is not obvious, say it beside the control.
+- When a control appears, it grows out of the thing that was tapped, and the thing stays where it was.
+
+### 3. One place to ask
+
+Typing, speaking, pictures, files and the choice of model all live in one card, and speech and text belong to one conversation. _Seen; published [2]._
+
+In Rev0:
+
+- `AgentBar` is that card, the same on every screen and in the room. Never add a second box to ask in.
+- What a person can do by hand, they can ask for, and the other way round. Both take the same path, so one Undo covers both.
+- Dictation and conversation are two things with two symbols. A microphone turns speech into words you can read before they go. A waveform starts a spoken conversation.
+
+### 4. Say what is happening, at the right depth
+
+Too little detail and a person cannot tell whether the assistant is on track; too much buries them. Anthropic calls this a balance it is still working on. _Published [3]._
+
+In Rev0:
+
+- While the assistant works, one line says what it is doing now, in the person's words: "Rounding the edges".
+- Show the model as soon as there is one, and let it change in place. A half-finished shape says more than a spinner.
+- Never show code, tool names or raw errors.
+- Afterwards, one or two sentences: what changed, and one thing worth knowing. The rest is a tap away.
+
+### 5. The person is in charge
+
+People can stop Claude and redirect it at any moment, and it takes special care before anything destructive. When it does not stop to ask, it should make its choices clear and reversible. _Published [3, 4]._
+
+In Rev0:
+
+- Stop is always in the place where Send was. It works at once and keeps what is already good.
+- Do the sensible thing and make it easy to undo. Ask first only when the readings lead to clearly different objects, or when a step cannot be undone.
+- Confirm only what cannot be undone, and say what will be lost.
+- Keep the person's own values and everything they did not mention.
+- Leaving, going back or closing never loses work or words already typed.
+
+### 6. A good default, and a visible choice
+
+The model in use is named in the composer and changes in one tap. _Seen. Inferred: most people should never need to choose, and nobody should have to wonder._
+
+In Rev0:
+
+- Auto is a real choice, and the default wherever the app can choose well. When it has chosen, say what it chose.
+- Describe an option by what it is good for, not by its specification.
+- If a choice cannot be used, keep it in the list, say why and say when it returns.
+- When a chosen thing fails, say so and offer the usual one. Never swap it silently.
+
+### 7. Honest and calm
+
+Claude is asked to be honest about what it did and did not do and how sure it is, and to leave out needless caveats and lecturing. It should be engaging only as a trusted person is, and a short exchange can be the best one. _Published [1, 4]._
+
+In Rev0:
+
+- Say what was measured as fact and what was guessed as a guess: "I made the hole 5 mm, for an M5 screw".
+- If part of a request was not done, say so first.
+- No streaks, badges, urgency, or notices whose purpose is to bring someone back.
+- When someone has what they came for, let them leave.
+
+### 8. Warm through words and care, not decoration
+
+Anthropic's identity was designed for warmth, and its component library puts function first without losing character. _Published [5], by the studio that made it._
+
+Rev0 has no warm palette, so its warmth comes from other places: plain words, paper instead of blank white, soft corners, controls that answer the finger, and a model that looks good enough to want. One thing on a screen may be memorable. In Rev0 that is the model, or the R0 mark while there is no model.
+
+## The look
+
+| Part        | Rule                                                                                                                                                                                                                |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Colour      | Black, white and grey through `Theme`. Orange is for a problem only. Teal marks the selected part in the viewer and is used nowhere else. State is never shown by colour alone.                                     |
+| Emphasis    | One filled black control in a group: the main action, or whatever is on. In dark it is white. If two things are filled, one of them is wrong.                                                                       |
+| Type        | The system typeface in the system's text styles, so it grows with the person's setting. Two sizes and two weights are enough for most screens. Sentence case everywhere. Numbers that change are monospaced digits. |
+| Surfaces    | Three layers: the canvas, paper cards for reading and writing, glass for small controls that float. Never put glass behind text to be read, or a card inside a card.                                                |
+| Edges       | A hairline and a faint shadow lift a card. Not a heavy shadow, a gradient or a coloured border.                                                                                                                     |
+| Corners     | Buttons are circles, short labels are capsules, cards have `Theme.cardRadius`. A shape inside a card has a smaller radius than the card.                                                                            |
+| Space       | `Theme.pad` at the edge of the screen and `Theme.gap` between neighbours. Nothing touches a divider, the status bar or another control. When a screen looks crowded, remove something before you shrink it.         |
+| Symbols     | SF Symbols in one weight. A symbol alone needs to be one that people already know, and always has an accessibility label.                                                                                           |
+| Line length | Words stop at `Theme.barWidth` on an iPad.                                                                                                                                                                          |
+
+### Motion
+
+- Motion answers a touch and shows where something came from or went. Use `Theme.quick`.
+- Nothing moves on its own except signs of real work: the voice bars, the progress line, the model changing.
+- A value under a finger follows it with no animation at all.
+- With Reduce Motion, things fade instead of travelling.
+- A light tap in the hand marks listening and finishing, not every button.
+
+## Patterns
+
+### The composer
+
+The [open composer](#2-quiet-until-touched) in the Claude app measures as follows on a phone 393 points wide. These are sizes to feel at home with, not a drawing to trace.
+
+| Part                | Measured                                                                |
+| ------------------- | ----------------------------------------------------------------------- |
+| Card                | 8 points from the sides of the screen and from the keyboard             |
+| Row below the words | Discs of 36 points, about 9 apart and about 9 from the card's edge      |
+| Order               | Plus, model, then a gap, then conversation, dictation and send          |
+| Colour              | Pale grey behind each control, near-black behind send alone             |
+| Pictures            | A strip above the words, each with its own remove button                |
+| Plus menu           | Rows about 52 points high, a symbol and one word, opening over the card |
+
+In Rev0:
+
+- **At rest** it is one row: the screen's own buttons, then a short box with a hint and the microphone. The hint is an invitation: "Ask for a change".
+- **Tapped**, it opens to the full width with the words on top and one row of controls below. It closes to the same row, and keeps an unsent draft.
+- A 36-point disc still has a 44-point target.
+- Send appears filled only when there is something to send.
+- Listening, working and writing use the same card in the same place.
+
+### Panels
+
+- The button that opens a panel closes it, and shows that it is on.
+- Going from one panel to another is one tap.
+- On a phone a panel covers the lower half and the model stays usable above it. On an iPad it stands beside the model.
+- What changes in a panel changes in the model at the same moment, and in the room.
+- Touching a part in the model and touching it in the list select the same thing.
+
+### Conversation
+
+- It lies over the model behind a thin veil, so the words and the thing they are about are seen together.
+- The person's words are in a pale bubble on the right. The assistant's are plain text on the left with no bubble, name or picture, because they are the content.
+- Words keep a contrast of at least 4.5 to 1 over the darkest and lightest model. With Reduce Transparency the veil is nearly solid.
+- A new reply does not pull someone away from what they are reading. Offer a way down instead.
+
+### The room
+
+- The room is another view of the same project, not another mode. The composer, parameters, parts and conversation are all there and work alike.
+- The object stays where it was put. It moves only when a person moves it.
+- It should look as though it stands there: right size, right light, a shadow where it touches.
+- Controls are few, dark and clear of the edges. The picture is the screen.
+
+### Voice
+
+- Show that the app is listening from the first moment, and show the words as they are heard.
+- Speech stops the assistant's speech. A person never waits for it to finish.
+- Spoken replies are shorter than written ones, and everything said is in the conversation afterwards.
+- Everything that can be spoken can also be typed.
+
+### Empty, waiting and wrong
+
+- **Empty**: say what will be here and how to begin, in one line, with the control for it in reach.
+- **Waiting**: under a second, show nothing. After that, say what is happening. Keep the last good model on screen.
+- **Wrong**: say what happened and what to do next, beside the thing it is about. Keep what the person typed. An alert is only for something that concerns the whole app.
+
+## Words
+
+Write as a helpful colleague at the next bench would speak.
+
+| Do                                                         | Not                                     |
+| ---------------------------------------------------------- | --------------------------------------- |
+| "I made the walls 2 mm so it prints well."                 | "Successfully updated `wall_t` to 2.0!" |
+| "That needs a connection. Your model is safe here."        | "Oops! Something went wrong."           |
+| "Delete project"                                           | "OK", "Confirm", "Submit"               |
+| "Ask for a change"                                         | "Type your prompt here…"                |
+| "It exists only on this device, so this cannot be undone." | "Are you sure?"                         |
+
+- Short, active and in sentence case. No exclamation marks, emoji or jokes about failure.
+- A button says what it does, and the same word is used for the same thing everywhere. The list is called Parameters in the button, the title and the assistant's replies.
+- Use the word for the object, not for the software: "hole", "lid", "2 mm deeper". The kernel list is the one place for technical names.
+- Say "I" only for the assistant. The app itself speaks without a name.
+
+## Where Rev0 differs from Claude on purpose
+
+| Claude                                                                       | Rev0                                                                                                         |
+| ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| The conversation is the main thing on screen                                 | The model is. The conversation comes when it is called                                                       |
+| Its own typefaces and a warm palette                                         | The system typeface, black, white and paper                                                                  |
+| Its lead designer likes some friction, with Claude asking questions back [6] | Acting first is kinder here: a shape on screen is a quicker question than a written one, and Undo is one tap |
+| One interface for almost any subject                                         | One subject, so controls can be exact: sliders, parts and hands on the model                                 |
+
+## Before you call a screen done
+
+1. Cover the text. Is the one main action still obvious?
+2. What can be removed? Try it.
+3. Is the model visible, and is it the most colourful thing there?
+4. Can everything on it be asked for, stopped and undone?
+5. Read each sentence aloud. Would you say it to someone?
+6. Look at it in light, dark, the largest text, Reduce Motion, Reduce Transparency, and on an iPad.
+7. Look at it empty, waiting, failed and with far too much in it.
+8. Go through it with VoiceOver. Is every control reached and named?
+
+## Sources
+
+Read in December 2026.
+
+1. Anthropic, [Claude is a space to think](https://www.anthropic.com/news/claude-is-a-space-to-think). The notebook and chalkboard, no advertising, and why time spent is not the measure.
+2. Claude Help Center, [Use voice mode](https://support.claude.com/en/articles/11101966-use-voice-mode). One conversation for text and voice, and interrupting by speaking.
+3. Anthropic, [Our framework for developing safe and trustworthy agents](https://www.anthropic.com/news/our-framework-for-developing-safe-and-trustworthy-agents). Stopping, oversight and the right level of detail.
+4. Anthropic, [Claude's constitution](https://www.anthropic.com/constitution). Honesty, respect for people's choices, reversible choices, no needless caveats. It is about how Claude behaves, and we apply it to an interface.
+5. Geist, [Anthropic](https://geist.co/work/anthropic). The studio's account of the identity and its component library.
+6. An [interview with Joel Lewenstein](https://www.fastcompany.com/91519289/inside-anthropics-biggest-design-choices), Anthropic's head of design, in Fast Company. We could not open it and rely on other people's summaries.
+
+The section on words, and the rule that one thing is memorable and motion answers a touch, also draw on Anthropic's [frontend design skill](https://github.com/anthropics/skills/blob/main/skills/frontend-design/SKILL.md). It is advice to Claude about designing for others and not a description of the Claude apps.

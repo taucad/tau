@@ -1,6 +1,6 @@
 # Rev0
 
-A native iPhone and iPad app that turns a spoken request into a 3D model. Read [the charter](docs/charter.md) for the decisions and the assistant's feedback loop, and [the README](README.md) for commands.
+A native iPhone and iPad app that turns a spoken request into a 3D model. Read [the charter](docs/charter.md) for the decisions and the assistant's feedback loop, [the design guide](DESIGN.md) before you change a screen or a sentence in it, and [the README](README.md) for commands.
 
 These rules apply here only and win over the repository's.
 

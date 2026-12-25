@@ -6,6 +6,8 @@ import type { BetterAuthService } from '@taucad/api-auth';
 import type { Environment } from '@taucad/api-core';
 import type { DatabaseService } from '@taucad/api-database';
 import type { account, githubGistPreference } from '@taucad/api-database/schema';
+import { userIdSchema } from '@taucad/types/user-id';
+import { exampleId } from '@taucad/ids/testing';
 import { GithubGistService } from '#api/github/github-gist.service.js';
 
 const revision = 'a'.repeat(40);
@@ -72,7 +74,7 @@ describe('server-side Gist authority', () => {
   it('should use verified provider scopes rather than stored scopes and never expose the token', async () => {
     const { service, state, auth } = fixture();
     state.scopes = 'read:user, user:email';
-    const capability = await service.capability('user', headers);
+    const capability = await service.capability(exampleId(userIdSchema, 'user'), headers);
     expect(capability).toMatchObject({
       status: 'permission-required',
       grantedScopes: ['read:user', 'user:email'],
@@ -84,18 +86,24 @@ describe('server-side Gist authority', () => {
   it('should require reconnection when the provider identity differs', async () => {
     const { service, state } = fixture();
     state.identity = 99;
-    expect(await service.capability('user', headers)).toMatchObject({ status: 'reconnect-required' });
+    expect(await service.capability(exampleId(userIdSchema, 'user'), headers)).toMatchObject({
+      status: 'reconnect-required',
+    });
   });
   it('should report no connection without obtaining a token', async () => {
     const { service, database, auth } = fixture();
     database.database.query.account.findFirst.mockResolvedValue(undefined);
-    expect(await service.capability('user', headers)).toMatchObject({ status: 'not-connected' });
+    expect(await service.capability(exampleId(userIdSchema, 'user'), headers)).toMatchObject({
+      status: 'not-connected',
+    });
     expect(auth.getAccessToken).not.toHaveBeenCalled();
   });
   it('should reject a mutation without the live Gist grant', async () => {
     const { service, state, fetch } = fixture();
     state.scopes = 'read:user';
-    await expect(service.mutate('user', headers, { action: 'create', payload })).rejects.toMatchObject({
+    await expect(
+      service.mutate(exampleId(userIdSchema, 'user'), headers, { action: 'create', payload }),
+    ).rejects.toMatchObject({
       response: { code: 'GITHUB_GIST_PERMISSION_REQUIRED' },
     });
     expect(fetch).toHaveBeenCalledTimes(1);
@@ -105,14 +113,16 @@ describe('server-side Gist authority', () => {
     database.database.query.githubGistPreference.findFirst.mockResolvedValue(
       mock<typeof githubGistPreference.$inferSelect>({ enabled: false }),
     );
-    await expect(service.mutate('user', headers, { action: 'create', payload })).rejects.toMatchObject({
+    await expect(
+      service.mutate(exampleId(userIdSchema, 'user'), headers, { action: 'create', payload }),
+    ).rejects.toMatchObject({
       response: { code: 'GITHUB_GIST_USE_DISABLED' },
     });
     expect(fetch).not.toHaveBeenCalled();
   });
   it('should read back a created Gist without history and return a pinned token-free locator', async () => {
     const { service, fetch } = fixture();
-    expect(await service.mutate('user', headers, { action: 'create', payload })).toEqual({
+    expect(await service.mutate(exampleId(userIdSchema, 'user'), headers, { action: 'create', payload })).toEqual({
       id: 'abc123',
       history: [{ version: revision }],
       html_url: 'https://gist.github.com/abc123',
@@ -138,7 +148,12 @@ describe('server-side Gist authority', () => {
     'should verify the current commit before %s without embedded history',
     async (action) => {
       const { service, fetch } = fixture();
-      await service.mutate('user', headers, { action, id: 'abc123', revision, payload: { files: payload.files } });
+      await service.mutate(exampleId(userIdSchema, 'user'), headers, {
+        action,
+        id: 'abc123',
+        revision,
+        payload: { files: payload.files },
+      });
       expect(fetch.mock.calls.some(([url]) => url.endsWith(`/${revision}`))).toBe(true);
       expect(
         fetch.mock.calls.filter(([, init]) => init?.method === (action === 'update' ? 'PATCH' : 'DELETE')),
@@ -150,7 +165,9 @@ describe('server-side Gist authority', () => {
     async (commits) => {
       const { service, state, fetch } = fixture();
       Object.assign(state, { commits });
-      await expect(service.mutate('user', headers, { action: 'create', payload })).rejects.toMatchObject({
+      await expect(
+        service.mutate(exampleId(userIdSchema, 'user'), headers, { action: 'create', payload }),
+      ).rejects.toMatchObject({
         response: { code: 'GITHUB_GIST_RESPONSE_INVALID' },
       });
       expect(fetch.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(1);
@@ -164,7 +181,9 @@ describe('server-side Gist authority', () => {
         ? Response.json({ ...state.gist, files: { 'tau-project.zip.base64url': { content: 'concurrent-change' } } })
         : (defaultFetch?.(url, init) ?? Response.error()),
     );
-    await expect(service.mutate('user', headers, { action: 'create', payload })).rejects.toMatchObject({
+    await expect(
+      service.mutate(exampleId(userIdSchema, 'user'), headers, { action: 'create', payload }),
+    ).rejects.toMatchObject({
       response: { code: 'GITHUB_GIST_CHANGED' },
     });
     expect(fetch.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(1);
@@ -179,7 +198,9 @@ describe('server-side Gist authority', () => {
           ? Response.json({ ...state.gist, ...invalid })
           : (defaultFetch?.(url, init) ?? Response.error()),
       );
-      await expect(service.mutate('user', headers, { action: 'create', payload })).rejects.toMatchObject({
+      await expect(
+        service.mutate(exampleId(userIdSchema, 'user'), headers, { action: 'create', payload }),
+      ).rejects.toMatchObject({
         response: { code: 'GITHUB_GIST_NOT_OWNED_PUBLICATION' },
       });
       expect(fetch.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(1);
@@ -188,7 +209,9 @@ describe('server-side Gist authority', () => {
   it('should reject a foreign create acknowledgement before reading it back', async () => {
     const { service, state, fetch } = fixture();
     state.creation.owner.id = 99;
-    await expect(service.mutate('user', headers, { action: 'create', payload })).rejects.toMatchObject({
+    await expect(
+      service.mutate(exampleId(userIdSchema, 'user'), headers, { action: 'create', payload }),
+    ).rejects.toMatchObject({
       name: 'BadGatewayException',
       response: { code: 'GITHUB_GIST_RESPONSE_INVALID' },
     });
@@ -201,7 +224,9 @@ describe('server-side Gist authority', () => {
   ])('should refuse to pin a different or truncated artifact after upload: %j', async (files) => {
     const { service, state, fetch } = fixture();
     Object.assign(state.gist, { files });
-    await expect(service.mutate('user', headers, { action: 'create', payload })).rejects.toMatchObject({
+    await expect(
+      service.mutate(exampleId(userIdSchema, 'user'), headers, { action: 'create', payload }),
+    ).rejects.toMatchObject({
       name: 'ConflictException',
       response: { code: 'GITHUB_GIST_CHANGED' },
     });
@@ -212,7 +237,9 @@ describe('server-side Gist authority', () => {
     async (invalid) => {
       const { service, state, fetch } = fixture();
       Object.assign(state.gist, invalid);
-      await expect(service.mutate('user', headers, { action: 'create', payload })).rejects.toMatchObject({
+      await expect(
+        service.mutate(exampleId(userIdSchema, 'user'), headers, { action: 'create', payload }),
+      ).rejects.toMatchObject({
         name: 'ForbiddenException',
         response: { code: 'GITHUB_GIST_NOT_OWNED_PUBLICATION' },
       });
@@ -226,7 +253,9 @@ describe('server-side Gist authority', () => {
     { public: false, files: {}, description: 'extra' },
   ])('should reject invalid artifact payloads before obtaining credentials', async (invalid) => {
     const { service, fetch } = fixture();
-    await expect(service.mutate('user', headers, { action: 'create', payload: invalid })).rejects.toMatchObject({
+    await expect(
+      service.mutate(exampleId(userIdSchema, 'user'), headers, { action: 'create', payload: invalid }),
+    ).rejects.toMatchObject({
       response: { code: 'GITHUB_GIST_PAYLOAD_INVALID' },
     });
     expect(fetch).not.toHaveBeenCalled();
@@ -235,7 +264,12 @@ describe('server-side Gist authority', () => {
     const { service, state, fetch } = fixture();
     state.gist.owner.id = 99;
     await expect(
-      service.mutate('user', headers, { action, id: 'abc123', revision, payload: { files: payload.files } }),
+      service.mutate(exampleId(userIdSchema, 'user'), headers, {
+        action,
+        id: 'abc123',
+        revision,
+        payload: { files: payload.files },
+      }),
     ).rejects.toMatchObject({
       response: { code: 'GITHUB_GIST_NOT_OWNED_PUBLICATION' },
     });
@@ -244,10 +278,16 @@ describe('server-side Gist authority', () => {
   it('should refuse ordinary Gists and stale publication revisions', async () => {
     const { service, state } = fixture();
     await expect(
-      service.mutate('user', headers, { action: 'delete', id: 'abc123', revision: 'b'.repeat(40) }),
+      service.mutate(exampleId(userIdSchema, 'user'), headers, {
+        action: 'delete',
+        id: 'abc123',
+        revision: 'b'.repeat(40),
+      }),
     ).rejects.toMatchObject({ response: { code: 'GITHUB_GIST_CHANGED' } });
     Object.assign(state.gist, { files: { 'main.ts': { content: 'source' } } });
-    await expect(service.mutate('user', headers, { action: 'delete', id: 'abc123', revision })).rejects.toMatchObject({
+    await expect(
+      service.mutate(exampleId(userIdSchema, 'user'), headers, { action: 'delete', id: 'abc123', revision }),
+    ).rejects.toMatchObject({
       response: { code: 'GITHUB_GIST_NOT_OWNED_PUBLICATION' },
     });
   });
@@ -260,7 +300,7 @@ describe('server-side Gist authority', () => {
       }
       return defaultFetch?.(url, init) ?? Response.error();
     });
-    await service.mutate('user', headers, {
+    await service.mutate(exampleId(userIdSchema, 'user'), headers, {
       action: 'update',
       id: 'abc123',
       revision,

@@ -45,12 +45,13 @@ import { PublicationRateLimiterService } from '@taucad/api-redis';
 import type { ObjectStorageService } from '@taucad/api-object-storage';
 import { loopbackExecutor, loopbackReceiptChannel } from '@taucad/api-git-core/testing/loopback-executor';
 import { createMemoryRepositoryStore } from '@taucad/api-git-core/testing/publication-lease.fixture';
-import { examplePrefixedId } from '@taucad/ids/testing';
+import { examplePrefixedId, exampleId } from '@taucad/ids/testing';
 import { idPrefix } from '@taucad/ids';
 import { projectIdSchema } from '@taucad/project-core/project-id';
 import { repositoryIdOfProject } from '@taucad/api-git-core/project-repository-id';
 import { testUserId } from '@taucad/types/testing/user-id.fixture';
 import type { UserId } from '@taucad/types/user-id';
+import { gitCallerIdSchema } from '@taucad/api-git-core/git-ids';
 
 const projectIdOf = (seed: string) => projectIdSchema.parse(examplePrefixedId(idPrefix.project, seed));
 
@@ -81,7 +82,7 @@ const accessOf = (owner: UserId): GitAccess => ({
   projectId,
   ownerId: owner,
   role: 'owner',
-  callerId: owner,
+  callerId: exampleId(gitCallerIdSchema, owner),
   remainingBytes: 10 * 1024 ** 3,
   storageLimitBytes: 10 * 1024 ** 3,
 });

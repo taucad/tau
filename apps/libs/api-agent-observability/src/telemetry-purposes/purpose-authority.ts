@@ -1,7 +1,16 @@
+import type { Evidence } from '@taucad/agent-observability/contract';
 import type { BillingTier } from '@taucad/billing';
 import type { PurposeRefusal, TelemetryPurposeState } from '#telemetry-purposes/telemetry-purpose.schema.js';
 import type { TelemetryPurpose } from '@taucad/api-database/schema/telemetry-purpose.types';
 import { telemetryPurposes } from '@taucad/api-database/schema/telemetry-purpose.types';
+
+/**
+ * The account and the project a purpose question names, as the session or the evidence spells them. Evidence is judged
+ * by the scope it was sealed with, so neither is parsed here: an account or a project nothing is stored for has no
+ * grant, which is the answer it must get.
+ */
+export type PurposePrincipal = Evidence['scope']['principal'];
+export type PurposeProject = Evidence['scope']['project'];
 
 /** One recorded decision, as stored: immutable, with the notice it was taken against. */
 export type RecordedPurposeDecision = Readonly<{
@@ -79,7 +88,7 @@ export type ContentCaptureSetting = Readonly<{
  * @param userId - The account asked about.
  * @returns `true` only when the mode is `on`, or `allowlist` and the account is listed.
  */
-export const contentCapturePermits = (setting: ContentCaptureSetting, userId: string): boolean => {
+export const contentCapturePermits = (setting: ContentCaptureSetting, userId: PurposePrincipal): boolean => {
   switch (setting.mode) {
     case 'on': {
       return true;
@@ -248,8 +257,8 @@ export const resolvePurposeAuthority = (input: PurposeAuthorityInput): Telemetry
  */
 export const purposeEpoch = (
   subject: Readonly<{
-    userId: string;
-    projectId: string | undefined;
+    userId: PurposePrincipal;
+    projectId: PurposeProject | undefined;
     noticeVersion: string | undefined;
     decisions: readonly RecordedPurposeDecision[];
     /** The Free default's switch; turning it off must make a cached answer stale. */

@@ -2,8 +2,11 @@ import type { ProjectId } from '@taucad/project-core/project-id';
 import { and, eq, gt, isNull, lte, min, or, sql, count } from 'drizzle-orm';
 import type { DatabaseType } from '@taucad/api-database';
 import { gitRouteFreeze, projectGitRoute } from '@taucad/api-database/schema';
+import { readStored } from '@taucad/ids';
 import { defaultRepositoryStore, defaultRoute } from '#routing/route.js';
 import type { RepositoryRoute, RepositoryStoreName } from '#routing/route.js';
+import { storageMigrationIdSchema } from '#git-ids.js';
+import type { StorageMigrationId } from '#git-ids.js';
 
 /**
  * The route rows in Postgres (DW1, W10 R1). Plain functions over a Drizzle
@@ -23,15 +26,21 @@ const switchMarginMilliseconds = 2000;
 
 type FreezeRow = Pick<typeof projectGitRoute.$inferSelect, 'frozenAt' | 'frozenUntil' | 'migrationId'>;
 
-/** A freeze row whose lease has not lapsed at `now`, in the route's shape. */
-const liveFreeze = (row: FreezeRow | undefined, now: Date): Omit<RepositoryRoute, 'store'> | undefined =>
-  row?.frozenUntil === null || row?.frozenUntil === undefined || row.frozenUntil <= now
-    ? undefined
-    : {
-        frozenUntil: row.frozenUntil,
-        ...(row.frozenAt === null ? {} : { frozenAt: row.frozenAt }),
-        ...(row.migrationId === null ? {} : { migrationId: row.migrationId }),
-      };
+/**
+ * A freeze row whose lease has not lapsed at `now`, in the route's shape. The lease alone decides that it holds: a
+ * holder that does not read as one is left out, never the freeze.
+ */
+const liveFreeze = (row: FreezeRow | undefined, now: Date): Omit<RepositoryRoute, 'store'> | undefined => {
+  if (row?.frozenUntil === null || row?.frozenUntil === undefined || row.frozenUntil <= now) {
+    return undefined;
+  }
+  const migrationId = readStored(storageMigrationIdSchema, row.migrationId);
+  return {
+    frozenUntil: row.frozenUntil,
+    ...(row.frozenAt === null ? {} : { frozenAt: row.frozenAt }),
+    ...(migrationId === undefined ? {} : { migrationId }),
+  };
+};
 
 /**
  * One repository's route: its own row, merged with the global freeze. Of two
@@ -98,7 +107,7 @@ export const freezeRoute = async (
   database: DatabaseType,
   args: {
     projectId: ProjectId;
-    migrationId: string;
+    migrationId: StorageMigrationId;
     forMilliseconds: number;
     now?: Date;
   },
@@ -158,7 +167,7 @@ export const freezeRoute = async (
  */
 export const unfreezeRoute = async (
   database: DatabaseType,
-  args: { projectId: ProjectId; migrationId: string },
+  args: { projectId: ProjectId; migrationId: StorageMigrationId },
 ): Promise<boolean> => {
   const lifted = await database
     .update(projectGitRoute)
@@ -180,7 +189,7 @@ export const switchRoute = async (
   database: DatabaseType,
   args: {
     projectId: ProjectId;
-    migrationId: string;
+    migrationId: StorageMigrationId;
     store: RepositoryStoreName;
     now?: Date;
   },
@@ -216,7 +225,7 @@ export const switchRoute = async (
  */
 export const freezeAll = async (
   database: DatabaseType,
-  args: { migrationId: string; forMilliseconds: number; now?: Date },
+  args: { migrationId: StorageMigrationId; forMilliseconds: number; now?: Date },
 ): Promise<{ frozenAt: Date; frozenUntil: Date }> => {
   const now = args.now ?? new Date();
   const frozenUntil = new Date(now.getTime() + args.forMilliseconds);

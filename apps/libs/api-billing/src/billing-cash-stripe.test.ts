@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 /* eslint-disable @typescript-eslint/naming-convention -- Stripe wire fixtures use provider field names. */
 import type { Stripe } from 'stripe';
+import { exampleId } from '@taucad/ids/testing';
+import { stripeChargeIdSchema, stripePaymentIntentIdSchema } from '@taucad/billing/stripe-ids';
 import { listStripeBalancePage, listStripeRefundPage } from '#billing-cash-stripe.js';
 
 describe('billing cash Stripe transport', () => {
@@ -29,8 +31,8 @@ describe('billing cash Stripe transport', () => {
     await expect(
       listStripeRefundPage(stripe, {
         created: { gte: 1, lt: 2 },
-        chargeId: 'ch_1',
-        paymentIntentId: 'pi_1',
+        chargeId: exampleId(stripeChargeIdSchema, 'ch_1'),
+        paymentIntentId: exampleId(stripePaymentIntentIdSchema, 'pi_1'),
       }),
     ).rejects.toThrow('one source filter');
     expect(list).not.toHaveBeenCalled();

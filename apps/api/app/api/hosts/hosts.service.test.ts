@@ -20,9 +20,12 @@ import type { DatabaseService } from '@taucad/api-database';
 import type { RedisService } from '@taucad/api-redis';
 import type { ConfigService } from '@nestjs/config';
 import type { Environment } from '@taucad/api-core';
-import { examplePrefixedId } from '@taucad/ids/testing';
+import { examplePrefixedId, exampleId } from '@taucad/ids/testing';
 import { idPrefix } from '@taucad/ids';
 import { projectIdSchema } from '@taucad/project-core/project-id';
+import { userIdSchema } from '@taucad/types/user-id';
+import { pairedDeviceIdSchema } from '@taucad/project-core/paired-device-id';
+import { hostSessionIdSchema } from '@taucad/project-core/host-session-id';
 
 const projectIdOf = (seed: string) => projectIdSchema.parse(examplePrefixedId(idPrefix.project, seed));
 
@@ -109,9 +112,9 @@ describe('HostsService route admission', () => {
     const crossUser = socket();
 
     await service.acceptBrowserRoute({
-      sessionId: 'session-1',
+      sessionId: exampleId(hostSessionIdSchema, 'session-1'),
       route: 'runtime',
-      userId: 'owner-2',
+      userId: exampleId(userIdSchema, 'owner-2'),
       socket: crossUser,
     });
 
@@ -120,18 +123,18 @@ describe('HostsService route admission', () => {
 
     const owner = socket();
     await service.acceptBrowserRoute({
-      sessionId: 'session-1',
+      sessionId: exampleId(hostSessionIdSchema, 'session-1'),
       route: 'runtime',
-      userId: 'owner-1',
+      userId: exampleId(userIdSchema, 'owner-1'),
       socket: owner,
     });
     expect(owner.close).not.toHaveBeenCalled();
 
     const replay = socket();
     await service.acceptBrowserRoute({
-      sessionId: 'session-1',
+      sessionId: exampleId(hostSessionIdSchema, 'session-1'),
       route: 'runtime',
-      userId: 'owner-1',
+      userId: exampleId(userIdSchema, 'owner-1'),
       socket: replay,
     });
     expect(replay.close).toHaveBeenCalledWith(1008, 'route already consumed');
@@ -145,7 +148,7 @@ describe('HostsService route admission', () => {
     );
     const wrongRoute = socket();
     await service.acceptHostRoute({
-      sessionId: 'session-2',
+      sessionId: exampleId(hostSessionIdSchema, 'session-2'),
       route: 'runtime',
       authorization: `Bearer ${grant}`,
       socket: wrongRoute,
@@ -154,7 +157,7 @@ describe('HostsService route admission', () => {
 
     const replay = socket();
     await service.acceptHostRoute({
-      sessionId: 'session-2',
+      sessionId: exampleId(hostSessionIdSchema, 'session-2'),
       route: 'fs',
       authorization: `Bearer ${grant}`,
       socket: replay,
@@ -169,7 +172,7 @@ describe('HostsService route admission', () => {
     deviceExists = false;
     const revoked = socket();
     await service.acceptHostRoute({
-      sessionId: 'session-3',
+      sessionId: exampleId(hostSessionIdSchema, 'session-3'),
       route: 'fs',
       authorization: `Bearer ${revokedGrant}`,
       socket: revoked,
@@ -188,11 +191,21 @@ describe('HostsService route admission', () => {
     values.set('host:browser:session-5:agent', '1');
 
     const browser = socket();
-    await service.acceptBrowserRoute({ sessionId: 'session-5', route: 'agent', userId: 'owner-1', socket: browser });
+    await service.acceptBrowserRoute({
+      sessionId: exampleId(hostSessionIdSchema, 'session-5'),
+      route: 'agent',
+      userId: exampleId(userIdSchema, 'owner-1'),
+      socket: browser,
+    });
     expect(browser.close).not.toHaveBeenCalled();
 
     const replay = socket();
-    await service.acceptBrowserRoute({ sessionId: 'session-5', route: 'agent', userId: 'owner-1', socket: replay });
+    await service.acceptBrowserRoute({
+      sessionId: exampleId(hostSessionIdSchema, 'session-5'),
+      route: 'agent',
+      userId: exampleId(userIdSchema, 'owner-1'),
+      socket: replay,
+    });
     expect(replay.close).toHaveBeenCalledWith(1008, 'route already consumed');
 
     const grant = 'z'.repeat(32);
@@ -202,7 +215,7 @@ describe('HostsService route admission', () => {
     );
     const host = socket();
     await service.acceptHostRoute({
-      sessionId: 'session-5',
+      sessionId: exampleId(hostSessionIdSchema, 'session-5'),
       route: 'agent',
       authorization: `Bearer ${grant}`,
       socket: host,
@@ -214,10 +227,10 @@ describe('HostsService route admission', () => {
     values.set('host:session:session-4', session('owner-1', 'device-1'));
     const accept = JSON.stringify({ v: 1, type: 'accept', sessionId: 'session-4' });
 
-    await service.handleControlMessage('device-2', accept);
+    await service.handleControlMessage(exampleId(pairedDeviceIdSchema, 'device-2'), accept);
     expect(set).not.toHaveBeenCalled();
 
-    await service.handleControlMessage('device-1', accept);
+    await service.handleControlMessage(exampleId(pairedDeviceIdSchema, 'device-1'), accept);
     expect(set).toHaveBeenCalledWith('host:session-outcome:session-4', JSON.stringify({ accepted: true }), 'EX', 15);
   });
 });
@@ -358,9 +371,9 @@ describe('HostsService agent capability advertisement', () => {
   const controlSocket = (): WebSocket => ({ close: vi.fn(), once: vi.fn(), readyState: 1 }) as unknown as WebSocket;
 
   const announce = async (service: HostsService, capabilities?: unknown): Promise<void> => {
-    await service.registerControl('device-1', controlSocket());
+    await service.registerControl(exampleId(pairedDeviceIdSchema, 'device-1'), controlSocket());
     await service.handleControlMessage(
-      'device-1',
+      exampleId(pairedDeviceIdSchema, 'device-1'),
       JSON.stringify({
         v: 1,
         type: 'ready',
@@ -377,11 +390,15 @@ describe('HostsService agent capability advertisement', () => {
     const service = new HostsService(database, redis, config);
     await announce(service, { agent: { workspaceRoot: '/home/tau/projects' } });
 
-    await expect(service.listDevices('owner-1')).resolves.toMatchObject([
+    await expect(service.listDevices(exampleId(userIdSchema, 'owner-1'))).resolves.toMatchObject([
       { id: 'device-1', online: true, agent: { workspaceRoot: '/home/tau/projects' } },
     ]);
 
-    const session = await service.createSession({ deviceId: 'device-1', userId: 'owner-1', runtimeVersion: '1.0.0' });
+    const session = await service.createSession({
+      deviceId: exampleId(pairedDeviceIdSchema, 'device-1'),
+      userId: exampleId(userIdSchema, 'owner-1'),
+      runtimeVersion: '1.0.0',
+    });
     expect(session.agentUrl).toContain(`/v1/agents/sessions/${session.id}/browser/agent`);
     expect(offers[0]).toMatchObject({
       agentUrl: expect.stringContaining(`/v1/agents/sessions/${session.id}/host/agent`) as unknown,
@@ -396,11 +413,17 @@ describe('HostsService agent capability advertisement', () => {
     const service = new HostsService(database, redis, config);
     await announce(service);
 
-    await expect(service.listDevices('owner-1')).resolves.toMatchObject([{ id: 'device-1', online: true }]);
-    const [listed] = await service.listDevices('owner-1');
+    await expect(service.listDevices(exampleId(userIdSchema, 'owner-1'))).resolves.toMatchObject([
+      { id: 'device-1', online: true },
+    ]);
+    const [listed] = await service.listDevices(exampleId(userIdSchema, 'owner-1'));
     expect(listed?.agent).toBeUndefined();
 
-    const session = await service.createSession({ deviceId: 'device-1', userId: 'owner-1', runtimeVersion: '1.0.0' });
+    const session = await service.createSession({
+      deviceId: exampleId(pairedDeviceIdSchema, 'device-1'),
+      userId: exampleId(userIdSchema, 'owner-1'),
+      runtimeVersion: '1.0.0',
+    });
     expect(session).not.toHaveProperty('agentUrl');
     expect(offers[0]).not.toHaveProperty('agentUrl');
     expect(offers[0]).not.toHaveProperty('agentAuthorization');
@@ -413,7 +436,7 @@ describe('HostsService agent capability advertisement', () => {
     const { redis, database, config } = harness();
     const service = new HostsService(database, redis, config);
 
-    const [listed] = await service.listDevices('owner-1');
+    const [listed] = await service.listDevices(exampleId(userIdSchema, 'owner-1'));
 
     expect(listed).toMatchObject({ id: 'device-1' });
     expect(listed).not.toHaveProperty('credentialHash');
@@ -618,9 +641,9 @@ describe('HostsService session lifetime', () => {
 
   const openSession = async (service: HostsService, offers: Array<Record<string, unknown>>) => {
     const control = routeSocket();
-    await service.registerControl('device-1', control);
+    await service.registerControl(exampleId(pairedDeviceIdSchema, 'device-1'), control);
     await service.handleControlMessage(
-      'device-1',
+      exampleId(pairedDeviceIdSchema, 'device-1'),
       JSON.stringify({
         v: 1,
         type: 'ready',
@@ -631,8 +654,8 @@ describe('HostsService session lifetime', () => {
       }),
     );
     const session = await service.createSession({
-      deviceId: 'device-1',
-      userId: 'owner-1',
+      deviceId: exampleId(pairedDeviceIdSchema, 'device-1'),
+      userId: exampleId(userIdSchema, 'owner-1'),
       runtimeVersion: '1.0.0',
     });
     return { session, offer: offers[0] as { agentAuthorization: string }, control };
@@ -649,10 +672,15 @@ describe('HostsService session lifetime', () => {
     const { session, offer } = await openSession(service, offers);
 
     const browser = routeSocket();
-    await service.acceptBrowserRoute({ sessionId: session.id, route: 'agent', userId: 'owner-1', socket: browser });
+    await service.acceptBrowserRoute({
+      sessionId: exampleId(hostSessionIdSchema, session.id),
+      route: 'agent',
+      userId: exampleId(userIdSchema, 'owner-1'),
+      socket: browser,
+    });
     const host = routeSocket();
     await service.acceptHostRoute({
-      sessionId: session.id,
+      sessionId: exampleId(hostSessionIdSchema, session.id),
       route: 'agent',
       authorization: `Bearer ${offer.agentAuthorization}`,
       socket: host,
@@ -670,11 +698,16 @@ describe('HostsService session lifetime', () => {
 
     // The session record still resolves: its remaining routes are admissible.
     const fileSystem = routeSocket();
-    await service.acceptBrowserRoute({ sessionId: session.id, route: 'fs', userId: 'owner-1', socket: fileSystem });
+    await service.acceptBrowserRoute({
+      sessionId: exampleId(hostSessionIdSchema, session.id),
+      route: 'fs',
+      userId: exampleId(userIdSchema, 'owner-1'),
+      socket: fileSystem,
+    });
     expect(fileSystem.close).not.toHaveBeenCalled();
 
     // And a revocation still finds the live session it has to close.
-    await service.revokeDevice('device-1', 'owner-1');
+    await service.revokeDevice(exampleId(pairedDeviceIdSchema, 'device-1'), exampleId(userIdSchema, 'owner-1'));
     expect(browser.close).toHaveBeenCalledWith(4003, 'device revoked');
     expect(host.close).toHaveBeenCalledWith(4003, 'device revoked');
     service.onModuleDestroy();
@@ -688,7 +721,7 @@ describe('HostsService session lifetime', () => {
 
     const host = routeSocket();
     await service.acceptHostRoute({
-      sessionId: session.id,
+      sessionId: exampleId(hostSessionIdSchema, session.id),
       route: 'agent',
       authorization: `Bearer ${offer.agentAuthorization}`,
       socket: host,
@@ -698,7 +731,12 @@ describe('HostsService session lifetime', () => {
     await vi.advanceTimersByTimeAsync(200_000);
 
     const late = routeSocket();
-    await service.acceptBrowserRoute({ sessionId: session.id, route: 'agent', userId: 'owner-1', socket: late });
+    await service.acceptBrowserRoute({
+      sessionId: exampleId(hostSessionIdSchema, session.id),
+      route: 'agent',
+      userId: exampleId(userIdSchema, 'owner-1'),
+      socket: late,
+    });
     expect(late.close).toHaveBeenCalledWith(1008, 'session unavailable');
     service.onModuleDestroy();
   });
@@ -717,7 +755,7 @@ describe('HostsService session lifetime', () => {
 
     const host = routeSocket();
     await service.acceptHostRoute({
-      sessionId: session.id,
+      sessionId: exampleId(hostSessionIdSchema, session.id),
       route: 'agent',
       authorization: `Bearer ${offer.agentAuthorization}`,
       socket: host,
@@ -739,7 +777,7 @@ describe('HostsService session lifetime', () => {
     const { session, offer, control } = await openSession(service, offers);
     const host = routeSocket();
     await service.acceptHostRoute({
-      sessionId: session.id,
+      sessionId: exampleId(hostSessionIdSchema, session.id),
       route: 'agent',
       authorization: `Bearer ${offer.agentAuthorization}`,
       socket: host,
@@ -776,7 +814,7 @@ describe('HostsService session lifetime', () => {
     const { session, offer } = await openSession(service, offers);
 
     await service.acceptHostRoute({
-      sessionId: session.id,
+      sessionId: exampleId(hostSessionIdSchema, session.id),
       route: 'agent',
       authorization: `Bearer ${offer.agentAuthorization}`,
       socket: routeSocket(3),
@@ -785,7 +823,12 @@ describe('HostsService session lifetime', () => {
     await vi.advanceTimersByTimeAsync(200_000);
 
     const late = routeSocket();
-    await service.acceptBrowserRoute({ sessionId: session.id, route: 'agent', userId: 'owner-1', socket: late });
+    await service.acceptBrowserRoute({
+      sessionId: exampleId(hostSessionIdSchema, session.id),
+      route: 'agent',
+      userId: exampleId(userIdSchema, 'owner-1'),
+      socket: late,
+    });
     expect(late.close).toHaveBeenCalledWith(1008, 'session unavailable');
     service.onModuleDestroy();
   });
@@ -944,7 +987,10 @@ describe('HostsService cloud provisioning', () => {
     harness.setMatch((row) => row.cloudProjectId === projectIdOf('a') && row.revokedAt === undefined);
     const service = new HostsService(harness.database, harness.redis, harness.config, harness.provisioner);
 
-    const first = await service.provisionCloudHost({ userId: 'owner-1', projectId: projectIdOf('a') });
+    const first = await service.provisionCloudHost({
+      userId: exampleId(userIdSchema, 'owner-1'),
+      projectId: projectIdOf('a'),
+    });
     expect(first).toMatchObject({ label: 'Cloud', state: 'provisioned' });
     expect(first.deviceId).toMatch(/^agent_/u);
     expect(JSON.stringify(first)).not.toContain(harness.started[0]?.credential ?? 'unreachable');
@@ -967,7 +1013,10 @@ describe('HostsService cloud provisioning', () => {
     expect(JSON.stringify(first)).not.toContain(gitCredential);
     expect(harness.devices[0]?.gitCredentialHash).toBe(hashHostGitCredential(gitCredential));
 
-    const second = await service.provisionCloudHost({ userId: 'owner-1', projectId: projectIdOf('a') });
+    const second = await service.provisionCloudHost({
+      userId: exampleId(userIdSchema, 'owner-1'),
+      projectId: projectIdOf('a'),
+    });
     expect(second).toEqual({ deviceId: first.deviceId, label: 'Cloud', state: 'existing' });
     expect(harness.started).toHaveLength(1);
     expect(harness.devices).toHaveLength(1);
@@ -988,7 +1037,7 @@ describe('HostsService cloud provisioning', () => {
     const service = new HostsService(harness.database, harness.redis, harness.config, harness.provisioner);
 
     const refusal = await service
-      .provisionCloudHost({ userId: 'owner-1', projectId: projectIdOf('b') })
+      .provisionCloudHost({ userId: exampleId(userIdSchema, 'owner-1'), projectId: projectIdOf('b') })
       .catch((error: unknown) => error);
 
     expect(refusal).toBeInstanceOf(ServiceUnavailableException);
@@ -1018,7 +1067,7 @@ describe('HostsService cloud provisioning', () => {
     const service = new HostsService(harness.database, harness.redis, harness.config, harness.provisioner);
 
     const refusal = await service
-      .provisionCloudHost({ userId: 'owner-1', projectId: projectIdOf('c') })
+      .provisionCloudHost({ userId: exampleId(userIdSchema, 'owner-1'), projectId: projectIdOf('c') })
       .catch((error: unknown) => error);
 
     expect((refusal as ServiceUnavailableException).getResponse()).toEqual({
@@ -1062,7 +1111,7 @@ describe('HostsService cloud provisioning', () => {
     harness.setMatch((row) => row.id === 'device-cloud');
     const service = new HostsService(harness.database, harness.redis, harness.config, harness.provisioner);
 
-    await service.revokeDevice('device-cloud', 'owner-1');
+    await service.revokeDevice(exampleId(pairedDeviceIdSchema, 'device-cloud'), exampleId(userIdSchema, 'owner-1'));
     expect(harness.stopped).toEqual(['device-cloud']);
 
     harness.devices.push({
@@ -1072,7 +1121,7 @@ describe('HostsService cloud provisioning', () => {
       credentialHash: 'hash',
     });
     harness.setMatch((row) => row.id === 'device-laptop');
-    await service.revokeDevice('device-laptop', 'owner-1');
+    await service.revokeDevice(exampleId(pairedDeviceIdSchema, 'device-laptop'), exampleId(userIdSchema, 'owner-1'));
     expect(harness.stopped).toEqual(['device-cloud']);
     service.onModuleDestroy();
   });
@@ -1083,7 +1132,7 @@ describe('HostsService cloud provisioning', () => {
     const service = new HostsService(harness.database, harness.redis, harness.config, harness.provisioner);
 
     const refusal = await service
-      .provisionCloudHost({ userId: 'owner-1', projectId: projectIdOf('localonly') })
+      .provisionCloudHost({ userId: exampleId(userIdSchema, 'owner-1'), projectId: projectIdOf('localonly') })
       .catch((error: unknown) => error);
 
     expect(refusal).toBeInstanceOf(ConflictException);
@@ -1106,7 +1155,10 @@ describe('HostsService cloud provisioning', () => {
     harness.setMatch((row) => row.cloudProjectId === projectIdOf('e'));
     const service = new HostsService(harness.database, harness.redis, harness.config, harness.provisioner);
 
-    const provisioned = await service.provisionCloudHost({ userId: 'owner-1', projectId: projectIdOf('e') });
+    const provisioned = await service.provisionCloudHost({
+      userId: exampleId(userIdSchema, 'owner-1'),
+      projectId: projectIdOf('e'),
+    });
 
     expect(provisioned.state).toBe('provisioned');
     expect(provisioned.deviceId).not.toBe('device-before-0045');
@@ -1134,7 +1186,7 @@ describe('HostsService cloud provisioning', () => {
     harness.devices.push(cloud('device-cloud', projectIdOf('f')));
     harness.setMatch(accountCloudHosts);
     const service = new HostsService(harness.database, harness.redis, harness.config, harness.provisioner);
-    await service.retireCloudHosts('owner-leaving');
+    await service.retireCloudHosts(exampleId(userIdSchema, 'owner-leaving'));
     expect(harness.stopped).toEqual(['device-cloud']);
     expect(harness.devices[0]?.revokedAt).toBeInstanceOf(Date);
     service.onModuleDestroy();
@@ -1144,7 +1196,7 @@ describe('HostsService cloud provisioning', () => {
     stuck.failStop('device-stuck');
     stuck.setMatch(accountCloudHosts);
     const stuckService = new HostsService(stuck.database, stuck.redis, stuck.config, stuck.provisioner);
-    await expect(stuckService.retireCloudHosts('owner-leaving')).resolves.toBeUndefined();
+    await expect(stuckService.retireCloudHosts(exampleId(userIdSchema, 'owner-leaving'))).resolves.toBeUndefined();
     /* Revoked before the stop was tried, so both credentials are dead regardless. */
     expect(stuck.devices[0]?.revokedAt).toBeInstanceOf(Date);
     stuckService.onModuleDestroy();
@@ -1154,7 +1206,10 @@ describe('HostsService cloud provisioning', () => {
     const harness = cloudHarness();
     harness.setMatch((row) => row.cloudProjectId === projectIdOf('d') && row.revokedAt === undefined);
     const service = new HostsService(harness.database, harness.redis, harness.config, harness.provisioner);
-    const { deviceId } = await service.provisionCloudHost({ userId: 'owner-1', projectId: projectIdOf('d') });
+    const { deviceId } = await service.provisionCloudHost({
+      userId: exampleId(userIdSchema, 'owner-1'),
+      projectId: projectIdOf('d'),
+    });
     const [spec] = harness.started;
     /* The database double answers the rows this predicate names, as the real query does by hash. */
     const presenting = (credential: string): void => {
@@ -1172,7 +1227,7 @@ describe('HostsService cloud provisioning', () => {
     await expect(resolveHostGitCredential(harness.database, spec?.credential ?? '')).resolves.toBeUndefined();
 
     harness.setMatch((row) => row.id === deviceId);
-    await service.revokeDevice(deviceId, 'owner-1');
+    await service.revokeDevice(deviceId, exampleId(userIdSchema, 'owner-1'));
 
     presenting(spec?.gitCredential ?? 'unreachable');
     await expect(resolveHostGitCredential(harness.database, spec?.gitCredential ?? '')).resolves.toBeUndefined();
@@ -1193,7 +1248,7 @@ describe('HostsService cloud provisioning', () => {
     const service = new HostsService(harness.database, harness.redis, harness.config, harness.provisioner);
 
     await service.handleControlMessage(
-      'device-cloud',
+      exampleId(pairedDeviceIdSchema, 'device-cloud'),
       JSON.stringify({
         v: 1,
         type: 'run',
@@ -1226,7 +1281,7 @@ describe('HostsService cloud provisioning', () => {
     ]);
 
     await service.handleControlMessage(
-      'device-cloud',
+      exampleId(pairedDeviceIdSchema, 'device-cloud'),
       JSON.stringify({
         v: 1,
         type: 'run',
@@ -1239,7 +1294,10 @@ describe('HostsService cloud provisioning', () => {
     expect(harness.runs).toHaveLength(1);
     expect(harness.runs[0]).toMatchObject({ state: 'completed' });
 
-    const listed = await service.listRuns('device-cloud', 'owner-1');
+    const listed = await service.listRuns(
+      exampleId(pairedDeviceIdSchema, 'device-cloud'),
+      exampleId(userIdSchema, 'owner-1'),
+    );
     expect(listed).toHaveLength(1);
     expect(listed[0]).toMatchObject({ runId: 'run-1', state: 'completed' });
     service.onModuleDestroy();
@@ -1338,13 +1396,20 @@ describe('HostsService session outcome delivery', () => {
     const harness = outcomeHarness((sessionId) => {
       offered.resolve();
       setTimeout(() => {
-        void daemon.service?.handleControlMessage('device-1', JSON.stringify({ v: 1, type: 'accept', sessionId }));
+        void daemon.service?.handleControlMessage(
+          exampleId(pairedDeviceIdSchema, 'device-1'),
+          JSON.stringify({ v: 1, type: 'accept', sessionId }),
+        );
       }, 5);
     });
     const service = new HostsService(harness.database, harness.redis, harness.config);
     daemon.service = service;
     try {
-      const session = service.createSession({ deviceId: 'device-1', userId: 'owner-1', runtimeVersion: '1.0.0' });
+      const session = service.createSession({
+        deviceId: exampleId(pairedDeviceIdSchema, 'device-1'),
+        userId: exampleId(userIdSchema, 'owner-1'),
+        runtimeVersion: '1.0.0',
+      });
       await offered.promise;
       await vi.advanceTimersByTimeAsync(10);
 

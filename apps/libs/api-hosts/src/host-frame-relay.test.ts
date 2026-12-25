@@ -4,6 +4,8 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Redis } from 'ioredis';
 import { WebSocket, WebSocketServer } from 'ws';
+import { hostSessionIdSchema } from '@taucad/project-core/host-session-id';
+import { exampleId } from '@taucad/ids/testing';
 
 import { relayHostFrames, relayHostFramesThroughRedis } from '#host-frame-relay.js';
 
@@ -144,7 +146,7 @@ const attachRelay = async (input: {
       socket: input.socket,
       writer: input.keyspace,
       reader: input.keyspace,
-      sessionId: input.sessionId,
+      sessionId: exampleId(hostSessionIdSchema, input.sessionId),
       route: 'agent',
       side: input.side,
     }),

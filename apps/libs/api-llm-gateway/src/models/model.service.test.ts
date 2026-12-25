@@ -2,12 +2,13 @@ import { describe, expect, it, vi } from 'vitest';
 import { modelSupportsInput } from '@taucad/chat';
 import { toolName } from '@taucad/chat/constants';
 import type { ConfigService } from '@nestjs/config';
-import { modelRouteIdSchema } from '@taucad/project-core/model-route-id';
 import { assertSingleDefaultModel, isModelListEntryEnabled, modelList } from '#models/model.constants.js';
 import { ModelService } from '#models/model.service.js';
 import { gatewayModelRoutes } from '#providers/provider-gateway.js';
 import { ProviderService } from '#providers/provider.service.js';
 import type { Environment } from '@taucad/api-core';
+import { modelRouteIdSchema } from '@taucad/project-core/model-route-id';
+import { exampleId } from '@taucad/ids/testing';
 
 const maxEffectiveContextWindow = 200_000;
 
@@ -242,7 +243,7 @@ describe('modelList', () => {
       // Provider PDF support rasterises pages, so it is only offered on a vision-capable model.
       expect(modelSupportsInput(model.support, 'image'), model.id).toBe(true);
       if (isModelListEntryEnabled(model)) {
-        expect(wireByRouteId.get(model.id)?.wire, model.id).toBeOneOf([
+        expect(wireByRouteId.get(exampleId(modelRouteIdSchema, model.id))?.wire, model.id).toBeOneOf([
           'anthropic',
           'openai-responses',
           'openai-completions',
@@ -275,7 +276,7 @@ describe('ModelService', () => {
     await service.getModels();
 
     for (const modelId of cappedModelIds) {
-      expect(service.getContextWindow(modelId), modelId).toBe(maxEffectiveContextWindow);
+      expect(service.getContextWindow(exampleId(modelRouteIdSchema, modelId)), modelId).toBe(maxEffectiveContextWindow);
     }
   });
 
@@ -513,8 +514,10 @@ describe('ModelService', () => {
       details: { contextWindow: maxEffectiveContextWindow },
     });
     expect(listedModelIds).not.toContain('moonshot-kimi-k3');
-    expect(service.getContextWindow('together-kimi-k3.1-pro')).toBe(maxEffectiveContextWindow);
-    expect(service.getContextWindow('moonshot-kimi-k3')).toBe(maxEffectiveContextWindow);
+    expect(service.getContextWindow(exampleId(modelRouteIdSchema, 'together-kimi-k3.1-pro'))).toBe(
+      maxEffectiveContextWindow,
+    );
+    expect(service.getContextWindow(exampleId(modelRouteIdSchema, 'moonshot-kimi-k3'))).toBe(maxEffectiveContextWindow);
   });
 
   it('subtracts Together cache hits from inclusive prompt tokens exactly once', async () => {
@@ -525,7 +528,7 @@ describe('ModelService', () => {
     await service.getModels();
 
     expect(
-      service.normalizeUsageTokens('together-kimi-k3.1-pro', {
+      service.normalizeUsageTokens(exampleId(modelRouteIdSchema, 'together-kimi-k3.1-pro'), {
         inputTokens: 100,
         outputTokens: 20,
         reasoningTokens: 10,
@@ -547,7 +550,7 @@ describe('ModelService', () => {
 
     expect(
       service.filterProviderToolNamesForModel({
-        modelId: 'together-glm-5.3',
+        modelId: exampleId(modelRouteIdSchema, 'together-glm-5.3'),
         toolNames: [toolName.screenshot, toolName.testModel, toolName.evaluateModel, toolName.exportModel],
       }),
     ).toEqual([toolName.testModel, toolName.evaluateModel, toolName.exportModel]);

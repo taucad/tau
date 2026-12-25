@@ -7,6 +7,11 @@ import { commercialPolicySchema, validateCommercialPolicy, validatePolicyActivat
 import type { CommercialPolicy, FinancialEnvironment, ValidatedCommercialPolicy } from '#billing-policy.js';
 import type { BillingPolicyService, PolicyReplica } from '#billing-policy.service.js';
 import type { DatabaseType } from '@taucad/api-database';
+import type { Recorded } from '@taucad/billing/recorded-billing-id';
+import { recordedBillingIdOf, recordedBillingId } from '@taucad/billing/recorded-billing-id';
+import { billingBudgetIdSchema } from '@taucad/billing/ledger-ids';
+import type { PolicyActivationId } from '@taucad/billing/billing-ids';
+import { policyActivationIdSchema } from '@taucad/billing/billing-ids';
 
 /* The overlay reuses the document's own sub-schemas so a change to an offer or the promotion
  * cannot drift between the two files; only the four keys the overlay adds are written here. */
@@ -21,7 +26,7 @@ export const commercialOverlaySchema = z
     markupBps: policyShape.markupBps,
     /** Retired supplier budget pins: an overlay may still carry them until its owner drops them; nothing reads them. */
     budgets: z
-      .object({ spendBudgetId: financialIdentitySchema, riskBudgetId: financialIdentitySchema })
+      .object({ spendBudgetId: billingBudgetIdSchema, riskBudgetId: billingBudgetIdSchema })
       .strict()
       .optional(),
     offers: policyShape.offers,
@@ -113,8 +118,14 @@ export const composeTariff = (input: {
 type SyncDatabase = Pick<DatabaseType, 'execute'>;
 
 export type PolicySyncResult =
-  | { status: 'unchanged'; activationId: string; contentHash: string }
-  | { status: 'published'; activationId: string; headRevision: bigint; contentHash: string; effectiveAt: Date };
+  | { status: 'unchanged'; activationId: Recorded<PolicyActivationId>; contentHash: string }
+  | {
+      status: 'published';
+      activationId: Recorded<PolicyActivationId>;
+      headRevision: bigint;
+      contentHash: string;
+      effectiveAt: Date;
+    };
 
 export type SyncPolicyInput = {
   environment: FinancialEnvironment;
@@ -126,8 +137,8 @@ export type SyncPolicyInput = {
 
 const headRowSchema = z.object({
   revision: z.coerce.bigint(),
-  currentActivationId: z.string().nullable(),
-  pendingActivationId: z.string().nullable(),
+  currentActivationId: recordedBillingIdOf(policyActivationIdSchema).nullable(),
+  pendingActivationId: recordedBillingIdOf(policyActivationIdSchema).nullable(),
 });
 
 const noticeMessage = 'retail rate increase requires 30 days notice';
@@ -245,7 +256,11 @@ export const syncPolicy = async (
       }
     }
     if (effective?.contentHash === candidate.contentHash) {
-      return { status: 'unchanged', activationId: effective.activationId, contentHash: candidate.contentHash };
+      return {
+        status: 'unchanged',
+        activationId: recordedBillingId(policyActivationIdSchema, effective.activationId),
+        contentHash: candidate.contentHash,
+      };
     }
 
     const databaseNow = await readDatabaseNow(database);
@@ -269,7 +284,7 @@ export const syncPolicy = async (
       const published = await service.publishPolicy({
         policyJson: candidate.canonicalContent,
         environment: input.environment,
-        activationId,
+        activationId: recordedBillingId(policyActivationIdSchema, activationId),
         jobKey: activationId,
         expectedHeadRevision: head.revision,
         ...(head.currentActivationId === null ? {} : { expectedPredecessorActivationId: head.currentActivationId }),

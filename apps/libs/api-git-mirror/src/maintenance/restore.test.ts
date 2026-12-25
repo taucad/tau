@@ -33,6 +33,8 @@ import { S3RepositoryStore } from '@taucad/api-git-core/store/s3-repository-stor
 import { restoreRepository } from '#maintenance/restore.js';
 import { testRepositoryId } from '@taucad/api-git-core/testing/project-repository-id.fixture';
 import { testUserId } from '@taucad/types/testing/user-id.fixture';
+import { exampleId } from '@taucad/ids/testing';
+import { storageAccountIdSchema } from '@taucad/api-object-storage/storage-ids';
 
 /**
  * S6/S10, proven locally: a repository is rebuilt into the primary from a
@@ -188,7 +190,7 @@ describe('repository restore from a second bucket', () => {
 
     sourceDriver = primaryDriver.forAccount({
       ...primaryDriver.account,
-      id: 'tau-restore-source',
+      id: exampleId(storageAccountIdSchema, 'tau-restore-source'),
       bucket: restoreBucket,
     });
     primary = new S3RepositoryStore(primaryDriver);

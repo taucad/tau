@@ -2,6 +2,8 @@ import { createHash } from 'node:crypto';
 import { Readable } from 'node:stream';
 import { DeleteObjectCommand, DeleteObjectsCommand, PutObjectLegalHoldCommand, S3Client } from '@aws-sdk/client-s3';
 import { describe, expect, it } from 'vitest';
+import { exampleId } from '@taucad/ids/testing';
+import { objectVersionIdSchema } from '@taucad/api-object-storage/storage-ids';
 import {
   ForbiddenDestinationCommandError,
   S3MirrorDestination,
@@ -145,7 +147,7 @@ describe('S3MirrorDestination on B2 (DT0)', () => {
       request.method === 'HEAD' ? forbidden : { status: 200, body: listing('') },
     );
 
-    await expect(destination.head(key, '4_zmissing')).resolves.toBeUndefined();
+    await expect(destination.head(key, exampleId(objectVersionIdSchema, '4_zmissing'))).resolves.toBeUndefined();
     expect(requests.map((request) => request.method)).toStrictEqual(['HEAD', 'GET']);
     expect(requests[1]?.query).toMatchObject({ versions: '', prefix: key });
   });
@@ -155,7 +157,7 @@ describe('S3MirrorDestination on B2 (DT0)', () => {
       request.method === 'HEAD' ? forbidden : { status: 200, body: listing(version(key, '4_zpresent')) },
     );
 
-    await expect(destination.head(key, '4_zpresent')).rejects.toMatchObject({
+    await expect(destination.head(key, exampleId(objectVersionIdSchema, '4_zpresent'))).rejects.toMatchObject({
       $metadata: { httpStatusCode: 403 },
     });
   });
@@ -171,7 +173,7 @@ describe('S3MirrorDestination on B2 (DT0)', () => {
       },
     }));
 
-    const head = await destination.head(key, '4_zv');
+    const head = await destination.head(key, exampleId(objectVersionIdSchema, '4_zv'));
 
     expect(requests[0]?.headers['x-amz-checksum-mode']).toBe('ENABLED');
     expect(requests[0]?.query).toMatchObject({ versionId: '4_zv' });
@@ -232,6 +234,21 @@ describe('S3MirrorDestination on B2 (DT0)', () => {
     ]);
   });
 
+  it('should still list a version and a hide marker whose version id is empty', async () => {
+    const { destination } = fakeClient(() => ({ status: 200, body: listing(version(key, ''), marker(key, '')) }));
+
+    const found = [];
+    for await (const entry of destination.listVersions('tenants/user_a/')) {
+      found.push(entry);
+    }
+
+    // A restore refuses an erased owner by any row under its marker prefix, so no row may be dropped.
+    expect(found).toMatchObject([
+      { key, versionId: 'null', isHideMarker: false },
+      { key, versionId: 'null', isHideMarker: true },
+    ]);
+  });
+
   it('should follow version-listing pages by key and version-id marker', async () => {
     const { destination, requests } = fakeClient((request) =>
       request.query['key-marker'] === undefined
@@ -257,7 +274,11 @@ describe('S3MirrorDestination on B2 (DT0)', () => {
   it('should extend a lock in compliance mode on the named version', async () => {
     const { destination, requests } = fakeClient(() => ({ status: 200 }));
 
-    await destination.extendRetention(key, '4_zv', new Date('2026-12-01T00:00:00.000Z'));
+    await destination.extendRetention(
+      key,
+      exampleId(objectVersionIdSchema, '4_zv'),
+      new Date('2026-12-01T00:00:00.000Z'),
+    );
 
     expect(requests[0]?.method).toBe('PUT');
     expect(requests[0]?.query).toMatchObject({
@@ -269,7 +290,11 @@ describe('S3MirrorDestination on B2 (DT0)', () => {
   it('should send Content-MD5 and no flexible checksum on a lock extension, the form DT0 proved on B2', async () => {
     const { destination, requests } = fakeClient(() => ({ status: 200 }));
 
-    await destination.extendRetention(key, '4_zv', new Date('2026-12-01T00:00:00.000Z'));
+    await destination.extendRetention(
+      key,
+      exampleId(objectVersionIdSchema, '4_zv'),
+      new Date('2026-12-01T00:00:00.000Z'),
+    );
 
     const [request] = requests;
     expect(request?.body).toContain('<Mode>COMPLIANCE</Mode>');
@@ -322,9 +347,9 @@ describe('S3MirrorDestination on B2 (DT0)', () => {
         retainUntil: new Date('2026-11-23T00:00:00.000Z'),
       }),
     ).rejects.toBeInstanceOf(ForbiddenDestinationCommandError);
-    await expect(destination.extendRetention(key, 'v1', new Date('2026-11-23T00:00:00.000Z'))).rejects.toBeInstanceOf(
-      ForbiddenDestinationCommandError,
-    );
+    await expect(
+      destination.extendRetention(key, exampleId(objectVersionIdSchema, 'v1'), new Date('2026-11-23T00:00:00.000Z')),
+    ).rejects.toBeInstanceOf(ForbiddenDestinationCommandError);
     expect(requests).toHaveLength(0);
 
     const listed = [];

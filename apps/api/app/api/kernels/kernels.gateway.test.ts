@@ -16,6 +16,8 @@ import { createSessionCacheHarness, dataCookie, tokenCookie } from '@taucad/api-
 import type { SessionCacheHarness } from '@taucad/api-auth/testing/session-cache';
 import type { ConfigService } from '@nestjs/config';
 import type { Environment } from '@taucad/api-core';
+import { userIdSchema } from '@taucad/types/user-id';
+import { exampleId } from '@taucad/ids/testing';
 
 type Harness = {
   gateway: KernelsGateway;
@@ -113,7 +115,7 @@ describe('KernelsGateway.handleZooProxy', () => {
   });
 
   it('should admit a Zoo-scoped token as its user without a session lookup', async () => {
-    const { token } = zooTokens.mint('u_desktop');
+    const { token } = zooTokens.mint(exampleId(userIdSchema, 'u_desktop'));
     const { gateway, getSession, service, socket, request } = createGateway({ headers: { 'tau-zoo-token': token } });
 
     await gateway.handleZooProxy(socket, new URLSearchParams(), request);
@@ -123,7 +125,7 @@ describe('KernelsGateway.handleZooProxy', () => {
   });
 
   it('should still require Pro for a Zoo-scoped token', async () => {
-    const { token } = zooTokens.mint('u_free');
+    const { token } = zooTokens.mint(exampleId(userIdSchema, 'u_free'));
     const { gateway, socket, closeSpy, request } = createGateway({ headers: { 'tau-zoo-token': token }, pro: false });
 
     await gateway.handleZooProxy(socket, new URLSearchParams(), request);

@@ -6,6 +6,23 @@ import type {
 } from '@taucad/api-database/schema/billing.types';
 import type { creditOperation } from '@taucad/api-database/schema';
 import type { UserId } from '@taucad/types/user-id';
+import type { Recorded } from '@taucad/billing/recorded-billing-id';
+import type {
+  BillingBudgetId,
+  BillingPeriodId,
+  BillingPurchaseId,
+  PromotionProgramId,
+  ReversalCaseId,
+  StripeSourceClaimId,
+  SupplierRequestId,
+} from '@taucad/billing/ledger-ids';
+import type {
+  BillingSubjectId,
+  CreditTransactionId,
+  MeterContractId,
+  SupplierModelId,
+} from '@taucad/billing/billing-ids';
+import type { CreditOperationId } from '@taucad/project-core/credit-operation-id';
 
 export type CreditSource = 'promo' | 'plan' | 'purchased';
 export type QualifiedCategory = 'llm' | 'zoo_engine';
@@ -25,7 +42,7 @@ export type QualifiedAdmissionInput = {
   requestDigest: string;
   requestKeyVersion: number;
   category: QualifiedCategory;
-  modelId: string;
+  modelId: Recorded<SupplierModelId>;
   modelDisplayName?: string;
   providerId?: string;
   projectHint?: string;
@@ -33,7 +50,7 @@ export type QualifiedAdmissionInput = {
   activity: string;
   sku: string;
   maximumQuantities: readonly MeterQuantity[];
-  replica: { schemaVersion: number; meterContractIds: readonly string[] };
+  replica: { schemaVersion: number; meterContractIds: readonly MeterContractId[] };
   executionDeadline?: Date;
   invocation?: {
     contractVersion: string;
@@ -74,7 +91,7 @@ export type AdmissionDenial =
 export type AdmissionResult =
   | {
       status: 'admitted';
-      operationId: string;
+      operationId: Recorded<CreditOperationId>;
       generation: bigint;
       authorized: SourceAmounts;
       /**
@@ -85,7 +102,7 @@ export type AdmissionResult =
     }
   | {
       status: 'replay';
-      operationId: string;
+      operationId: Recorded<CreditOperationId>;
       generation: bigint;
       customerState: CustomerState;
     }
@@ -115,7 +132,7 @@ export type TerminalHistoryEvidence = {
   reasoningTokens?: bigint;
   normalizationEvidence?: {
     version: string;
-    providerRequestId?: string;
+    providerRequestId?: Recorded<SupplierRequestId>;
     /**
      * Why the turn ended, retained on the operation and in its evidence.
      *
@@ -157,8 +174,8 @@ export type TerminalEvidence = TerminalHistoryEvidence &
   );
 
 export type TerminalizeInput = {
-  operationId: string;
-  accountId: string;
+  operationId: Recorded<CreditOperationId>;
+  accountId: Recorded<BillingSubjectId>;
   requestDigest: string;
   expectedGeneration: bigint;
   evidence: TerminalEvidence;
@@ -166,8 +183,8 @@ export type TerminalizeInput = {
 };
 
 export type TerminalReceipt = {
-  operationId: string;
-  baseTransactionId: string;
+  operationId: Recorded<CreditOperationId>;
+  baseTransactionId: Recorded<CreditTransactionId>;
   terminalRevision: bigint;
   customerState: Exclude<CustomerState, 'pending'>;
   authorizedAtoms: bigint;
@@ -185,7 +202,7 @@ export type TerminalReceipt = {
 };
 
 export type AccountSnapshot = SourceAmounts & {
-  accountId: string;
+  accountId: Recorded<BillingSubjectId>;
   debtAtoms: bigint;
   promoHeldAtoms: bigint;
   planHeldAtoms: bigint;
@@ -194,27 +211,27 @@ export type AccountSnapshot = SourceAmounts & {
 };
 
 export type PaidCauseInput = {
-  accountId: string;
-  causeId: string;
+  accountId: Recorded<BillingSubjectId>;
+  causeId: Recorded<BillingPurchaseId | BillingPeriodId>;
 };
 
 export type PaidCauseReceipt = {
-  receiptId: string;
+  receiptId: Recorded<CreditTransactionId>;
   grantedAtoms: bigint;
   revision: bigint;
 };
 
 export type CompensationInput = {
-  accountId: string;
-  originalTransactionId: string;
-  compensationId: string;
+  accountId: Recorded<BillingSubjectId>;
+  originalTransactionId: Recorded<CreditTransactionId>;
+  compensationId: Recorded<CreditTransactionId>;
   atoms: bigint;
   occurredAt: Date;
 };
 
 export type ReversalMutationInput = {
-  accountId: string;
-  caseId: string;
+  accountId: Recorded<BillingSubjectId>;
+  caseId: Recorded<ReversalCaseId>;
   source: 'plan' | 'purchased';
   targetReversedAtoms: bigint;
   occurredAt: Date;
@@ -222,21 +239,21 @@ export type ReversalMutationInput = {
 
 export type PromotionIssuanceInput = {
   environment: BillingEnvironment;
-  accountId: string;
-  promotionProgramId: string;
+  accountId: Recorded<BillingSubjectId>;
+  promotionProgramId: Recorded<PromotionProgramId>;
   periodStart: Date;
   periodEnd: Date;
   entitlementAtoms: bigint;
   accountCeilingAtoms: bigint;
-  budgetId: string;
+  budgetId: Recorded<BillingBudgetId>;
   occurredAt: Date;
   enabled: boolean;
-  replica: { schemaVersion: number; meterContractIds: readonly string[] };
+  replica: { schemaVersion: number; meterContractIds: readonly MeterContractId[] };
 };
 
 export type OperationClaim = {
-  operationId: string;
-  accountId: string;
+  operationId: Recorded<CreditOperationId>;
+  accountId: Recorded<BillingSubjectId>;
   requestDigest: string;
   generation: bigint;
 };
@@ -248,7 +265,7 @@ export type LlmRecoveryResult = {
   remainingDue: number;
   leasedDue: number;
   oldestDueAgeMilliseconds?: number;
-  failedOperationIds: string[];
+  failedOperationIds: Array<Recorded<CreditOperationId>>;
 };
 
 export type OwnerLlmRecoveryResult = LlmRecoveryResult & {
@@ -257,10 +274,10 @@ export type OwnerLlmRecoveryResult = LlmRecoveryResult & {
 
 /** Complete source-qualified cash loss, applied only under its canonical Charge fence. */
 export type CashDispositionInput = {
-  readonly accountId: string;
-  readonly causeId: string;
+  readonly accountId: Recorded<BillingSubjectId>;
+  readonly causeId: Recorded<BillingPurchaseId | BillingPeriodId>;
   readonly source: 'plan' | 'purchased';
-  readonly sourceClaimId: string;
+  readonly sourceClaimId: Recorded<StripeSourceClaimId>;
   readonly sourceGeneration: bigint;
   readonly projectionDigest: string;
   readonly principalLossMinor: bigint;

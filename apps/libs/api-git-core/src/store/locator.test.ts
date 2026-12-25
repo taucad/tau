@@ -4,6 +4,8 @@ import { storableProjectId } from '#project-repository-id.js';
 import { readStoredOwnerId, repositoryLocator, storableOwnerId } from '#store/locator.js';
 import { testRepositoryId } from '#testing/project-repository-id.fixture.js';
 import { testUserId } from '@taucad/types/testing/user-id.fixture';
+import { exampleId } from '@taucad/ids/testing';
+import { storageAccountIdSchema } from '@taucad/api-object-storage/storage-ids';
 
 const project = testRepositoryId('proj_xyz');
 
@@ -17,7 +19,11 @@ describe('repositoryLocator', () => {
 
   it('should keep an explicit storage account id', () => {
     expect(
-      repositoryLocator({ ownerId: testUserId('user_abc'), projectId: project, accountId: 'tau-default' }),
+      repositoryLocator({
+        ownerId: testUserId('user_abc'),
+        projectId: project,
+        accountId: exampleId(storageAccountIdSchema, 'tau-default'),
+      }),
     ).toStrictEqual({
       ownerId: 'user_abc',
       projectId: 'proj_xyz',

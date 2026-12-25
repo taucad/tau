@@ -33,7 +33,6 @@
     "#*": "./src/*"
   },
   "devDependencies": {
-    "@taucad/ids": "workspace:*",
     "dotenv": "catalog:",
     "reflect-metadata": "^0.2.2",
     "vitest-mock-extended": "catalog:",
@@ -49,6 +48,7 @@
     "@taucad/api-lifecycle": "workspace:*",
     "@taucad/api-observability": "workspace:*",
     "@taucad/api-redis": "workspace:*",
+    "@taucad/ids": "workspace:*",
     "@taucad/project-core": "workspace:*",
     "@taucad/types": "workspace:*",
     "better-auth": "catalog:",

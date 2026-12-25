@@ -17,6 +17,8 @@
     "./kernel-tier-requirements": "./src/kernel-tier-requirements.ts",
     "./billing-ids": "./src/billing-ids.ts",
     "./stripe-ids": "./src/stripe-ids.ts",
+    "./ledger-ids": "./src/ledger-ids.ts",
+    "./recorded-billing-id": "./src/recorded-billing-id.ts",
     "./testing/billing-ids.fixture": "./src/testing/billing-ids.fixture.ts"
   },
   "imports": {

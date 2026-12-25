@@ -1,6 +1,7 @@
 import type { Readable } from 'node:stream';
 import type { ProjectRepositoryId } from '#project-repository-id.js';
 import type { UserId } from '@taucad/types/user-id';
+import type { StorageAccountId } from '@taucad/api-object-storage/storage-ids';
 
 /**
  * The durable state of one project's repository, addressed without naming a
@@ -43,7 +44,7 @@ import type { UserId } from '@taucad/types/user-id';
 export type RepositoryLocator = {
   readonly ownerId: UserId;
   readonly projectId: ProjectRepositoryId;
-  readonly accountId?: string;
+  readonly accountId?: StorageAccountId;
 };
 
 /**

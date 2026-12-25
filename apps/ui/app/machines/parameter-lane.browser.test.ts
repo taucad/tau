@@ -12,6 +12,7 @@ import { fromSafeAsync } from '@taucad/ui-core/lib/xstate.lib';
 import {
   cadMachine,
   isKernelFreeSample,
+  isSampleAwaitingProgram,
   selectCadParameterLevels,
   selectCadTablePreview,
 } from '#machines/cad.machine.js';
@@ -108,6 +109,8 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+const bracket = { w: 40, d: 20, h: 30, t: 5 };
+
 /** A unit with one pane on the table view and a kernel that only counts: `kernelRuns` are the edits it was sent. */
 async function tableUnit() {
   const client = createMockRuntimeClient();
@@ -157,11 +160,11 @@ async function tableUnit() {
   actor.send({ type: 'initializeModel', entryPath: 'main.ts' });
   await waitFor(actor, (snapshot) => snapshot.context.document === runtime.document && snapshot.value === 'idle');
 
-  const evaluate = (id: string): void => {
+  const evaluate = (id: string, transient = false): void => {
     const evaluation: Evaluation = {
       success: true,
       id: runtimeEvaluationIdSchema.parse(id),
-      transient: false,
+      transient,
       views: [
         {
           id: 'brep',
@@ -178,11 +181,11 @@ async function tableUnit() {
     };
     runtime.emitEvaluated(evaluation);
   };
-  const renderingOf = (evaluationId: string, content: Bytes): Successful => ({
+  const renderingOf = (evaluationId: string, content: Bytes, transient = false): Successful => ({
     success: true,
     requestId: runtimeRequestIdSchema.parse(`request-${evaluationId}`),
     evaluationId: runtimeEvaluationIdSchema.parse(evaluationId),
-    transient: false,
+    transient,
     view: 'brep',
     hash: `table-${evaluationId}`,
     artifact: { mimeType: 'model/vnd.tau.brep-table', content },
@@ -199,12 +202,13 @@ async function tableUnit() {
   };
   /** The pane shows what a build answered. */
   const show = (evaluationId: string, { content, ...read }: Content, record: Parameters): void => {
+    const transient = actor.getSnapshot().context.evaluation?.transient === true;
     actor.send({
       type: 'tableShown',
       viewer: 'pane',
       shown: {
         documentId: runtimeDocumentIdSchema.parse('mock-document'),
-        rendering: renderingOf(evaluationId, content),
+        rendering: renderingOf(evaluationId, content, transient),
         request: { view: 'brep' },
         content,
         ...read,
@@ -250,10 +254,20 @@ async function tableUnit() {
     const { context } = await waitFor(actor, (snapshot) => snapshot.context.parameterLane.comparisons.length === 0);
     return context.parameterLane;
   };
-  return { actor, settle, drag, release, levelOf };
+  /** The kernel answers one sample of a drag: its build's plain table, and then the program the unit asks for. */
+  const answerSample = async (evaluationId: string, plain: Content, own: Content): Promise<void> => {
+    await waitFor(actor, (snapshot) => snapshot.value === 'idle');
+    const { length } = asked;
+    evaluate(evaluationId, true);
+    show(evaluationId, plain, bracket);
+    await vi.waitFor(() => {
+      expect(asked).toHaveLength(length + 1);
+    });
+    asked[length]!(renderingOf(evaluationId, own.content, true));
+    show(evaluationId, own, bracket);
+  };
+  return { actor, settle, show, drag, release, levelOf, answerSample };
 }
-
-const bracket = { w: 40, d: 20, h: 30, t: 5 };
 
 describe('the program lane with the real table worker', () => {
   it.each([
@@ -282,6 +296,60 @@ describe('the program lane with the real table worker', () => {
       expect(workerWords).toContain('checked');
     },
   );
+
+  it('should take a drag over from the kernel once its program has come, and agree with the kernel at release', async () => {
+    const program = await readFixture(`${bracketFixtures}l-bracket.tpa0.gz`);
+    const wide = asTable(await readFixture(`${bracketFixtures}l-bracket.0.tft1.gz`));
+    const plain: Content = { content: new Uint8Array(program), table: asArtifact(program).table };
+    const unit = await tableUnit();
+    await unit.settle(program, bracket);
+    // A release whose table is on screen and checked, and whose program is still on its way.
+    await unit.release('base-again', plain, bracket);
+    await waitFor(unit.actor, (snapshot) => snapshot.value === 'idle');
+    const sample = { parameters: { w: 45 } };
+    expect(isSampleAwaitingProgram(unit.actor.getSnapshot(), sample)).toBe(true);
+
+    // The wait runs out, and the kernel answers one sample.
+    unit.actor.send({ type: 'scrubParameters', ...sample });
+    await unit.answerSample('first', wide, withOwnProgram(program, wide, 45));
+    expect(unit.drag('w', 45, 41)).toEqual({ steps: 40, kernelRuns: 0 });
+    expect(unit.drag('w', 41, 45)).toEqual({ steps: 40, kernelRuns: 0 });
+
+    const lane = await unit.release('wide', plain, bracket);
+    expect(lane).toMatchObject({ check: { outcome: 'agrees', demoted: [] }, mismatches: 0 });
+    expect(workerWords).toContain('checked');
+  });
+
+  it('should use no program of a build whose check failed, when it comes later, and the next build’s again', async () => {
+    const program = await readFixture(`${bracketFixtures}l-bracket.tpa0.gz`);
+    const wide = asTable(await readFixture(`${bracketFixtures}l-bracket.0.tft1.gz`));
+    const own = withOwnProgram(program, wide, 45);
+    const unit = await tableUnit();
+    await unit.settle(program, bracket);
+    expect(unit.drag('h', 30, 33)).toEqual({ steps: 40, kernelRuns: 0 });
+
+    // The worker cannot read the bytes that arrived, so nothing says whether the program was right.
+    const unreadable = { ...wide, content: wide.content.slice(0, 64) };
+    const failed = await unit.release('wide', unreadable, { ...bracket, w: 45 });
+    expect(workerWords).toContain('failed');
+    expect(workerWords).not.toContain('checked');
+    expect(failed).toMatchObject({ program: undefined, check: undefined, demotions: {}, mismatches: 0 });
+
+    // The build's own program comes after that: it is on screen, and draws no step and holds none back.
+    await waitFor(unit.actor, (snapshot) => snapshot.value === 'idle');
+    unit.show('wide', own, { ...bracket, w: 45 });
+    const { program: late, comparisons } = unit.actor.getSnapshot().context.parameterLane;
+    expect({ late, comparisons }).toEqual({ late: undefined, comparisons: [] });
+    const sample = { parameters: { h: 33 }, record: { ...bracket, w: 45 } };
+    expect(isKernelFreeSample(unit.actor.getSnapshot(), sample)).toBe(false);
+    expect(isSampleAwaitingProgram(unit.actor.getSnapshot(), sample)).toBe(false);
+    expect(unit.drag('h', 30, 33).steps).toBe(0);
+
+    // The next build has nothing against it.
+    await unit.release('base-again', asArtifact(new Uint8Array(program)), bracket);
+    await waitFor(unit.actor, (snapshot) => snapshot.value === 'idle');
+    expect(unit.drag('h', 30, 33)).toEqual({ steps: 40, kernelRuns: 0 });
+  });
 
   it.each([
     { answered: 'a fresh table', isCached: false },

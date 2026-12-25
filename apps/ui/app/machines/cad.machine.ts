@@ -349,7 +349,7 @@ type RenderModelInput = {
 type ParameterRender =
   | Readonly<{ kind: 'commit'; stage: Record<string, Uint8Array<ArrayBuffer>> }>
   | Readonly<{ kind: 'preview'; parameters: Record<string, unknown> }>
-  | Readonly<{ kind: 'scrub'; parameters: Record<string, unknown> }>
+  | (Readonly<{ kind: 'scrub' }> & Pick<TableSample, 'parameters' | 'record'>)
   | Readonly<{
       kind: 'initial';
       parameters?: Record<string, unknown>;
@@ -462,6 +462,24 @@ const tablesPatch = ({ preview }: CadContext, parameterLane: ParameterLane): Cad
   parameterLane,
   ...(isTablePreview(preview) && panesOfPreview(parameterLane, preview).length === 0 ? { preview: undefined } : {}),
 });
+
+/**
+ * The preview of a cancelled drag that a program had taken over from the kernel: the committed values, until their own
+ * table is on screen. With none the pane would go back to the table under the preview, which is a sample of the drag.
+ */
+const cancelledPreview = (context: CadContext): TablePreview | undefined => {
+  const { parameterRender, preview } = context;
+  if (!isTablePreview(preview) || parameterRender?.kind !== 'scrub' || parameterRender.record === undefined) {
+    return undefined;
+  }
+  const planned = planTableStep(
+    context.parameterLane,
+    // The kernel's answer is on its way, so a pane that refuses the step asks for no other.
+    { parameters: {}, record: parameterRender.record, isKernelFree: true },
+    { viewers: Object.keys(context.edgeViewers), defaults: context.parameterManifest?.defaults ?? {} },
+  );
+  return planned !== undefined && 'preview' in planned ? { ...planned.preview, isReleased: true } : undefined;
+};
 
 /** What the lane has to know of the unit's build to take in a table. */
 const buildFacts = (context: CadContext): BuildFacts => ({
@@ -1337,7 +1355,7 @@ const renderRequestPatch = (context: CadContext, event: RenderTrigger): CadPatch
     case 'scrubParameters': {
       return {
         ...bumped,
-        parameterRender: { kind: 'scrub', parameters: event.parameters },
+        parameterRender: { kind: 'scrub', parameters: event.parameters, record: event.record },
         latestRenderingOutcome: undefined,
       };
     }
@@ -1819,7 +1837,7 @@ export const cadMachine = setup({
               openAttempt: context.openAttempt + 1,
               parameterRender: undefined,
               supersededEvaluationId: context.evaluation?.id,
-              preview: undefined,
+              preview: cancelledPreview(context),
               latestRenderingOutcome: undefined,
             },
           }

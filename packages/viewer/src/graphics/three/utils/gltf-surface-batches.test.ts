@@ -27,6 +27,7 @@ import {
   applyGltfSurfaceDepthBias,
   refreshGltfSurfaceDepthBias,
 } from '#graphics/three/materials/gltf-surface-depth-bias.js';
+import { installLogarithmicGeometryDepth } from '#graphics/three/logarithmic-depth.js';
 import { createSectionClip, installSectionClip } from '#graphics/three/materials/section-clip.js';
 import {
   applyModelMaterialAppearance,
@@ -416,6 +417,30 @@ describe('glTF surface batches', () => {
       expect(batch.count).toBe(100);
     },
   );
+
+  it('should keep a batch whole after its one drawn material takes the log depth bias', () => {
+    const { root, occurrences } = fixture(4);
+    const clip = createSectionClip('webgpu');
+    for (const { material } of occurrences) {
+      applyGltfSurfaceDepthBias(material, 'webgpu');
+      installSectionClip(material, clip);
+      sealGltfSurfaceMaterial(material);
+    }
+    const owner = createBatches(root, occurrences);
+    owner.sync();
+    const [batch] = owner.group.children as InstancedMesh[];
+
+    // A batch draws one of its members' materials: only that one gets the renderer's default depth, then the bias's.
+    const drawn = batch!.material as MeshStandardMaterial;
+    installLogarithmicGeometryDepth(drawn);
+    const renderer = { logarithmicDepthBuffer: true, getPixelRatio: () => 1 };
+    drawn.onBeforeRender(...([renderer] as unknown as Parameters<MeshStandardMaterial['onBeforeRender']>));
+    expect(drawn).toHaveProperty('depthNode');
+    owner.sync();
+
+    expect(owner.group.children).toEqual([batch]);
+    expect(batch!.count).toBe(4);
+  });
 
   it('should batch shared opaque surfaces without replacing canonical identities or picking layers', () => {
     const { root, geometry, occurrences } = fixture();

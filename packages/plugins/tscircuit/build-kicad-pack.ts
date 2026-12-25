@@ -39,7 +39,7 @@ import { kicadCatalog as kicadPack } from '#engine/kicad-catalog.js';
 import { packEntryFailure } from '#kicad-pack-check.js';
 import { kicadFootprintCacheUrl, packFootprintElements } from '#kicad-pack.js';
 import type { KicadPackEntry } from '#kicad-pack.js';
-import { kicadPalette } from '#presentation-materials.js';
+import { kicadPalette } from '#engine/presentation-materials.js';
 
 /** The least time between two requests to the mirror. Milliseconds. */
 const requestSpacing = 3000;

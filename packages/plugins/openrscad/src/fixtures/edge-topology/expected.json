@@ -31,8 +31,8 @@
     "fixture": "hulled-nacelle.scad",
     "defect": "D4 — hull operand patches",
     "shipped": 848,
-    "lineSegments": 80,
-    "note": "Bore mouth and exit rim, each one closed ring. Shipped drew the hull's whole tessellation."
+    "lineSegments": 48,
+    "note": "Bore mouth and exit rim, each one closed ring of 24. Shipped drew the hull's whole tessellation."
   },
   {
     "fixture": "plate-with-hole.scad",

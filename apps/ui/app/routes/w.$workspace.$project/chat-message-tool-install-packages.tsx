@@ -293,7 +293,7 @@ export function ChatMessageToolInstallPackages({
           variant='minimal'
           status={reading.isRefused ? 'error' : issues.length > 0 ? 'warning' : 'ready'}
           isCollapsible={hasBody}
-          /* Outside a transcript (the Packages panel) the report answers the Install press, so a refusal shows. */
+          /* A transcript row starts closed; anywhere else a report with issues opens on its own. */
           isDefaultOpen={issues.length > 0}
         >
           <ChatToolCardHeader>

@@ -18,6 +18,7 @@ import type { Environment } from '@taucad/api-core';
 import { staticAuthConfig } from '#config/auth-static.config.js';
 import { cliDeviceAuthorization } from '#config/cli-device-authorization.js';
 import { desktopOauthProvider, desktopTokenPolicy } from '#config/desktop-oauth.js';
+import { appleProviderOptions, readAppleSignIn, revokeAppleAuthorization } from '#config/apple-sign-in.js';
 import { revokeDesktopSignIns } from '#desktop-sign-ins.js';
 import { authUserIdOf } from '#auth-identity.js';
 import type { UserId } from '@taucad/types/user-id';
@@ -204,6 +205,7 @@ export function getBetterAuthConfig(options: BetterAuthConfigOptions): BetterAut
   const frontendURL = configService.get('TAU_FRONTEND_URL', { infer: true });
   const authSecret = configService.get('AUTH_SECRET', { infer: true });
   const sessionCacheMaxAge = configService.get('AUTH_SESSION_CACHE_MAX_AGE_SECONDS', { infer: true });
+  const appleSignIn = readAppleSignIn(configService);
 
   const sendVerification = async (user: { readonly email: string }, generatedUrl: string, token: string) =>
     emailService.sendVerification({
@@ -334,6 +336,13 @@ export function getBetterAuthConfig(options: BetterAuthConfigOptions): BetterAut
             // oxlint-disable-next-line no-await-in-loop -- the steps run in the order bound, each after the last
             await hook.run({ userId });
           }
+          /* App Review 5.1.1(v): deleting an account that signed in with Apple also withdraws Apple's authorization. */
+          if (appleSignIn !== undefined) {
+            await revokeAppleAuthorization(
+              { database: databaseService.database, secret: authSecret, signIn: appleSignIn, logger },
+              userId,
+            );
+          }
         },
       },
     },
@@ -436,6 +445,8 @@ export function getBetterAuthConfig(options: BetterAuthConfigOptions): BetterAut
     trustedOrigins: [
       configService.get('TAU_FRONTEND_URL', { infer: true }),
       ...configService.get('ADDITIONAL_CORS_ORIGINS', { infer: true }),
+      // Apple answers with a cross-site form POST to the callback.
+      ...(appleSignIn === undefined ? [] : ['https://appleid.apple.com']),
     ],
 
     emailAndPassword: {
@@ -515,6 +526,7 @@ export function getBetterAuthConfig(options: BetterAuthConfigOptions): BetterAut
           infer: true,
         }),
       },
+      ...(appleSignIn === undefined ? {} : { apple: () => appleProviderOptions(appleSignIn) }),
     },
 
     // Advanced configuration

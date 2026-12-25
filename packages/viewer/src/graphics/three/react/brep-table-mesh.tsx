@@ -22,6 +22,7 @@ import type {
 import type { ModelComponentSecondaryPointerTarget } from '#graphics/three/react/gltf-mesh.jsx';
 import { useSectionClip } from '#graphics/three/react/section-clipping-group.jsx';
 import { useBrepTableInteraction } from '#graphics/three/react/use-brep-table-interaction.js';
+import { useBrepTableMeasure } from '#graphics/three/react/use-brep-table-measure.js';
 import type { BrepTableUpload, BrepTableUploadBackend } from '#graphics/three/materials/brep-table-upload.js';
 import { useGraphics } from '#hooks/use-graphics.jsx';
 import { deriveModelInteractionUnitId } from '#machines/model-interaction.machine.js';
@@ -140,9 +141,9 @@ export type BrepTableMeshProperties = Readonly<{
  * through blends, and so does a component the person fades or the focus dims, as in the mesh view.
  *
  * The section cuts it as it cuts a mesh (W42), and caps each part from its traced surface; a part that is not closed is cut
- * and left open, and named through `onUncappedParts`.
+ * and left open, and named through `onUncappedParts`. The measure tool measures it from its records.
  *
- * Not here yet: measurement (the rest of W42), and the governor's rungs (no host drives them).
+ * Not here yet: the governor's rungs (no host drives them).
  *
  * @param props - The table artifact and the host's callbacks.
  * @returns The table's scene group.
@@ -346,7 +347,11 @@ export function BrepTableMesh({
     onModelComponentSecondaryPointerCandidate,
     onUncappedParts,
   });
-  followRef.current = follow;
+  const followMeasure = useBrepTableMeasure({ shown, groupRef, unitId, enableSurfaces });
+  followRef.current = (moved) => {
+    follow(moved);
+    followMeasure(moved);
+  };
 
   // After both: a step that waited for this table moves its edges too.
   useLayoutEffect(() => {

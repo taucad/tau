@@ -1,7 +1,7 @@
 import { Document } from '@gltf-transform/core';
 import { describe, expect, it } from 'vitest';
 
-import { paintColorBands, resistorBandColors } from '#resistor-bands.js';
+import { paintColorBands, resistorBandColors } from '#engine/resistor-bands.js';
 
 describe('resistorBandColors', () => {
   it.each([

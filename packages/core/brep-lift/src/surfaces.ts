@@ -22,13 +22,20 @@ export type RuleShape =
 export type RuleSurface = Readonly<{
   family: LiftFamilyName;
   label: string;
-  /** False for a candidate that exists only if the kernel's table has it (an offset side, a fillet's centre). */
-  definite: boolean;
+  /**
+   * For a candidate that exists only if the kernel's table has it (an offset side, a fillet's torus): every number that
+   * decides what its shell or fillet does. One array for all candidates of one operation.
+   */
+  offer?: readonly Term[] | undefined;
   shape: RuleShape;
   /** Candidate frame origins: points the kernel may put the record's origin on. */
   anchors: readonly Vec[];
   /** Candidate frame x directions. */
   xdirs: readonly Vec[];
+  /** Of a line or an arc turned about an axis: the way from its start to its end, across the axis and along it. */
+  way?: readonly [Term, Term];
+  /** Of a fillet: above zero while the corner it rounds turns as at the base, and enough for the kernel to round it. */
+  turn?: Term;
 }>;
 
 /** A record over the tape: the frame and the kind's numbers. */
@@ -240,17 +247,16 @@ export function recordWords(r: ScalarRecord): Term[] {
  * @param surface - The surface.
  * @param d - The signed distance.
  * @param label - The new label.
- * @returns The offset surface, a candidate (not definite).
+ * @returns The offset surface.
  */
 // oxlint-disable-next-line max-params -- the arithmetic, the surface, the distance and the new label.
 export function offsetSurface(math: Arithmetic, surface: RuleSurface, d: Term, label: string): RuleSurface {
   const { vunit, vadd, vmul, add, div, mul, sqrt, neg } = math;
-  const { shape, xdirs, anchors } = surface;
+  const { shape, anchors } = surface;
   const offset = (moved: RuleShape, step?: Vec): RuleSurface => ({
+    ...surface,
     family: 'shell',
     label,
-    definite: false,
-    xdirs,
     shape: moved,
     anchors: step ? anchors.map((point) => vadd(point, step)) : anchors,
   });

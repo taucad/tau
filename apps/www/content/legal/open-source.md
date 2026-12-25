@@ -316,9 +316,9 @@ Their copyright notices and full license texts ship inside each package and are 
 | [@tanstack/table-core](https://github.com/TanStack/table) | 8.21.3 | MIT |
 | [@tanstack/virtual-core](https://github.com/TanStack/virtual) | 3.19.2 | MIT |
 | [@taucad/kcl-wasm-lib](https://github.com/taucad/modeling-app) | 0.1.192 | MIT |
-| [@taulabs/openrscad-engine](https://github.com/taucad/openrscad) | 0.11.0-beta.5 | Apache-2.0 OR MIT |
-| [@taulabs/openrscad-engine-{platform}](https://github.com/taucad/openrscad) | 0.11.0-beta.5 | Apache-2.0 OR MIT |
-| [@taulabs/replicad](https://github.com/taucad/replicad) | 1.2.1-taulabs.3 | MIT |
+| [@taulabs/openrscad-engine](https://github.com/taucad/openrscad) | 0.11.0-beta.6 | Apache-2.0 OR MIT |
+| [@taulabs/openrscad-engine-{platform}](https://github.com/taucad/openrscad) | 0.11.0-beta.6 | Apache-2.0 OR MIT |
+| [@taulabs/replicad](https://github.com/taucad/replicad) | 1.2.1-taulabs.4 | MIT |
 | [@taulabs/replicad-opencascadejs](https://github.com/taucad/replicad) | 1.2.1-taulabs.7 | MIT |
 | [@taulabs/three-viewport-gizmo](https://github.com/taucad/three-viewport-gizmo) | 3.0.1 | MIT |
 | [@tiptap/core](https://github.com/ueberdosis/tiptap) | 3.31.4 | MIT |

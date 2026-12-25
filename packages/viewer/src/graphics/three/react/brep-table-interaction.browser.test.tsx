@@ -2,7 +2,8 @@ import '#test/browser.css';
 /*
  * The table view against the mesh view (BRep WGSL blueprint, W42) in the production viewer: one build as its glTF and as
  * its table, one camera. The ids under a grid of pixels (A4), the edge lines (A5), and hover and selection through real
- * pointer events, which must reach the same state and compile nothing (A3).
+ * pointer events, which must reach the same state and compile nothing (A3). Then the measure tool on a table: its numbers
+ * against the kernel's, with no kernel run, and none left when a preview or another table takes the screen.
  */
 import { cleanup, render } from '@testing-library/react';
 import { useFrame } from '@react-three/fiber';
@@ -43,11 +44,13 @@ import {
 import { CadViewer } from '#cad/cad-viewer.jsx';
 import { defaultViewerEnvironment, ViewerEnvironmentProvider } from '#environment/viewer-environment.jsx';
 import { createBrepTableComponents } from '#graphics/metadata/brep-table-component-manifest.js';
+import { ExactMeasurementProvider } from '#graphics/three/react/exact-measurement.jsx';
 import { createBrepTablePreviewSource } from '#graphics/three/materials/brep-table-preview-source.js';
 import type * as silhouetteModule from '#graphics/three/materials/model-emphasis-silhouette.node.js';
 import { boxesModel } from '#graphics/three/materials/brep-table.test-utils.js';
 import type { ModelBox } from '#graphics/three/materials/brep-table.test-utils.js';
 import { matcapMaterial } from '#graphics/three/materials/matcap-material.js';
+import type { ExactOccurrenceDistance } from '#graphics/three/react/exact-measurement.jsx';
 import type * as tableMeshModule from '#graphics/three/react/brep-table-mesh.jsx';
 import { getBrepTablePick } from '#graphics/three/react/use-brep-table-interaction.js';
 import { isPendingModelPick } from '#graphics/three/react/gltf-mesh.jsx';
@@ -55,6 +58,8 @@ import type * as threeContextModule from '#graphics/three/three-context.jsx';
 import type { ThreeProvider } from '#graphics/three/three-context.jsx';
 import type * as stencilCapsModule from '#graphics/three/utils/section-stencil-caps.js';
 import type * as rendererModule from '#graphics/three/renderer.js';
+import type { MeasurementOperation } from '#constants/measurement.types.js';
+import { sceneTag } from '#graphics/three/utils/scene-tags.js';
 import { getModelComponentIdInHierarchy } from '#graphics/three/utils/model-component-owner.js';
 import { setRaycasterFromCamera } from '#graphics/three/utils/raycaster-from-camera.js';
 import { GraphicsProvider } from '#hooks/use-graphics.jsx';
@@ -170,6 +175,8 @@ const sourceFile = 'main.ts';
 const unitId = deriveModelInteractionUnitId({ sourceFile });
 const isEvidenceKept = inject('brepPresenterEvidence') === true;
 
+type PreviewStep = Parameters<typeof preview.show>[0]['plan'];
+
 const actors: Array<Readonly<{ stop: () => unknown }>> = [];
 
 afterEach(async () => {
@@ -196,6 +203,7 @@ afterAll(async () => {
 
 const benchFixtures = 'src/bench/brep-gh/fixtures/';
 const coreFixtures = '../core/brep-table/src/fixtures/';
+const measuredFixtures = 'src/graphics/three/materials/fixtures/';
 const previewFixtures = 'src/graphics/three/materials/brep-table-fixtures/';
 
 const readFixture = async (path: string): Promise<Uint8Array<ArrayBuffer>> => {
@@ -270,7 +278,12 @@ const agreed = ({ mesh, table }: Build, opacities: Readonly<Record<number, numbe
   return { mesh: glb, table: value.bytes };
 };
 
-type Models = Readonly<{ mesh?: Uint8Array<ArrayBuffer>; table: Uint8Array<ArrayBuffer> }>;
+/** `other` is another build's table, for the same view to go on to. */
+type Models = Readonly<{
+  mesh?: Uint8Array<ArrayBuffer>;
+  table: Uint8Array<ArrayBuffer>;
+  other?: Uint8Array<ArrayBuffer>;
+}>;
 
 const benchModel = async (model: string, opacities?: Readonly<Record<number, number>> | 'opaque'): Promise<Build> =>
   agreed(
@@ -294,10 +307,14 @@ const tableOf = (bytes: Uint8Array<ArrayBuffer>): FaceTable => {
 };
 
 type ViewKind = 'mesh' | 'table';
-type Shown = Readonly<{ kind: ViewKind; enableLines?: boolean; enableMatcap?: boolean }>;
+type ShownKind = ViewKind | 'other';
+type Shown = Readonly<{ kind: ShownKind; enableLines?: boolean; enableMatcap?: boolean }>;
 type Triple = [number, number, number];
 /** How a model is looked at: how much larger than framed, and what of it is in the middle, in table millimetres. */
 type Look = Readonly<{ fov: number; zoom?: number; target?: Triple; direction?: Triple }>;
+
+/** The host's exact distance query, which runs the kernel. */
+const measureInKernel = vi.fn<ExactOccurrenceDistance>();
 
 const requireState = (): RootState => {
   if (!state) {
@@ -378,36 +395,39 @@ const mountViewer = async (
   await vi.waitFor(() => {
     expect(actor.getSnapshot().context.webGpuAvailable).toBe(true);
   });
-  const artifactsOf = (models: Models): Record<ViewKind, KnownArtifact> => ({
+  const artifactsOf = (models: Models): Record<ShownKind, KnownArtifact> => ({
     mesh: { mimeType: 'model/gltf-binary', content: models.mesh! },
     table: { mimeType: brepTableMediaType, content: models.table },
+    other: { mimeType: brepTableMediaType, content: models.other! },
   });
   let models = bytes;
   let artifacts = artifactsOf(bytes);
   let loads = 0;
-  const hashOf = (kind: ViewKind): string => (loads === 0 ? kind : `${kind}-${loads}`);
+  const hashOf = (kind: ShownKind): string => (loads === 0 ? kind : `${kind}-${loads}`);
   const viewerOf = ({ kind, enableLines = true, enableMatcap = false }: Shown): React.JSX.Element => (
     <div style={{ width, height, position: 'relative' }}>
       <ViewerEnvironmentProvider value={{ ...defaultViewerEnvironment, colorScheme, graphicsBackend: 'webgpu' }}>
         <KeyboardProvider>
           <GraphicsProvider graphicsRef={actor}>
-            <CadViewer
-              enableGrid={false}
-              enableAxes={false}
-              enableGizmo={false}
-              enableLines={enableLines}
-              enableMatcap={enableMatcap}
-              artifact={artifacts[kind]}
-              artifactHash={hashOf(kind)}
-              sourceFile={sourceFile}
-            />
+            <ExactMeasurementProvider measure={measureInKernel}>
+              <CadViewer
+                enableGrid={false}
+                enableAxes={false}
+                enableGizmo={false}
+                enableLines={enableLines}
+                enableMatcap={enableMatcap}
+                artifact={artifacts[kind]}
+                artifactHash={hashOf(kind)}
+                sourceFile={sourceFile}
+              />
+            </ExactMeasurementProvider>
           </GraphicsProvider>
         </KeyboardProvider>
       </ViewerEnvironmentProvider>
     </div>
   );
   let view: ReturnType<typeof render> | undefined;
-  let kind: ViewKind | undefined;
+  let kind: ShownKind | undefined;
   return {
     actor,
     /** Shows another model, in the renderer and with the programs of the last one. */
@@ -441,8 +461,8 @@ const mountViewer = async (
         () => {
           state?.invalidate();
           expect(
-            state?.scene.getObjectByName(kind === 'table' ? 'TauBrepTablePresenter' : 'TauBrepTable') === undefined,
-          ).toBe(kind !== 'table');
+            state?.scene.getObjectByName(kind === 'mesh' ? 'TauBrepTable' : 'TauBrepTablePresenter') === undefined,
+          ).toBe(kind === 'mesh');
           expect(actor.getSnapshot().context.presentedManifest?.geometryHash).toBe(hashOf(kind!));
         },
         { timeout: 60_000, interval: 250 },
@@ -630,7 +650,10 @@ const covered = (
   return { pixels, share: near / pixels };
 };
 
-const countDevice = (): { shaderModules: number; pipelines: number } => {
+/** What the device is asked to compile from now on, of the labels `isCounted` keeps. */
+const countDevice = (
+  isCounted: (label: string) => boolean = () => true,
+): { shaderModules: number; pipelines: number } => {
   const device = deviceOf() as unknown as Record<string, unknown>;
   const counts = { shaderModules: 0, pipelines: 0 };
   for (const [method, key] of [
@@ -641,7 +664,8 @@ const countDevice = (): { shaderModules: number; pipelines: number } => {
   ] as const) {
     const original = device[method] as (...parameters: unknown[]) => unknown;
     device[method] = (...parameters: unknown[]): unknown => {
-      counts[key] += 1;
+      const { label = '' } = parameters[0] as Readonly<{ label?: string }>;
+      counts[key] += isCounted(label) ? 1 : 0;
       return original.apply(device, parameters);
     };
   }
@@ -655,7 +679,16 @@ const point = (
 ): void => {
   const canvas = requireState().gl.domElement;
   const { left, top } = canvas.getBoundingClientRect();
-  const init = { clientX: left + x, clientY: top + y, bubbles: true, cancelable: true, button: 0, pointerId: 1 };
+  const at = { clientX: left + x, clientY: top + y };
+  const init = {
+    ...at,
+    bubbles: true,
+    cancelable: true,
+    button: 0,
+    pointerId: 1,
+    isPrimary: true,
+    pointerType: 'mouse',
+  };
   canvas.dispatchEvent(type === 'click' ? new MouseEvent(type, init) : new PointerEvent(type, init));
 };
 
@@ -852,8 +885,10 @@ const allCases = models.flatMap((model) => cameras.map((camera) => ({ model, ...
 // The merge check draws each model once and both cameras; the evidence run draws all eight.
 const cases = isEvidenceKept ? allCases : allCases.filter((_, index) => index % 4 === 0 || index % 4 === 3);
 
-/** The hollow box with its program and its edges, a step of its parameters, and the kernel's own table at that step. */
-const hollowBoxStep = async () => {
+/** A parametric build of the hollow box, a step of its parameters, and the kernel's own table there. */
+const hollowBoxStep = async (): Promise<
+  Readonly<{ content: Uint8Array<ArrayBuffer>; plan: PreviewStep; fresh: FaceTable }>
+> => {
   const example = readParametricArtifact(await readFixture(`${previewFixtures}hollow-box.tpa0.gz`));
   if (!example.ok || example.value.capability !== 'traced') {
     throw new Error('no program');
@@ -881,7 +916,7 @@ const hollowBoxStep = async () => {
   }
   // The kernel's own table at those values.
   const fresh = tableOf(await readFixture(`${previewFixtures}${file}`));
-  return { bytes: written.value, plan, fresh };
+  return { content: written.value, plan, fresh };
 };
 
 describe('the table view beside the mesh view', () => {
@@ -1122,16 +1157,16 @@ describe('the table view beside the mesh view', () => {
   }, 300_000);
 
   it('should keep the ids and move the edges with the trims during a parameter preview', async () => {
-    const { bytes, plan, fresh } = await hollowBoxStep();
-    const viewer = await mountViewer({ table: bytes }, { fov: 40 });
+    const { content, plan, fresh } = await hollowBoxStep();
+    const viewer = await mountViewer({ table: content }, { fov: 40 });
     await viewer.show({ kind: 'table' });
-    const committed = await comparePicks(tableOf(bytes));
+    const committed = await comparePicks(tableOf(content));
     expect(committed.wrong).toEqual([]);
     const before = await capture();
     const compiled = countDevice();
-    expect(preview.show({ content: bytes, plan })).toBe('drawn');
+    expect(preview.show({ content, plan })).toBe('drawn');
     await drawFrame();
-    const stepped = await comparePicks(fresh, tableOf(bytes));
+    const stepped = await comparePicks(fresh, tableOf(content));
     const during = await capture();
     if (isEvidenceKept) {
       await saveCapture('hollow-box-preview-before', before);
@@ -1140,13 +1175,182 @@ describe('the table view beside the mesh view', () => {
     evidence['preview'] = { compiled: { ...compiled }, interior: stepped.interior, wrong: stepped.wrong.length };
     expect(stepped.wrong).toEqual([]);
     // A point in the middle of an edge as drawn answers that edge.
-    const { edges, wrong } = await compareEdges(tableOf(bytes));
+    const { edges, wrong } = await compareEdges(tableOf(content));
     expect(wrong).toEqual([]);
     expect(edges).toBeGreaterThan(5);
     expect(compiled).toEqual({ shaderModules: 0, pipelines: 0 });
     preview.clear();
     viewer.stop();
   }, 300_000);
+
+  it.each(isEvidenceKept ? (['light', 'dark'] as const) : (['light'] as const))(
+    'should measure a table from its records and leave no number a preview or another table made old, %s',
+    async (colorScheme) => {
+      const { parts, pairs } = JSON.parse(
+        await commands.readFile(`${measuredFixtures}measured-shapes.kernel.json`),
+      ) as {
+        parts: ReadonlyArray<Readonly<{ faces: ReadonlyArray<Readonly<{ radius?: number }>> }>>;
+        pairs: ReadonlyArray<readonly [string, number, number, string, number, number, number]>;
+      };
+      const table = await readFixture(`${measuredFixtures}measured-shapes.table.bin.gz`);
+      const { content, plan } = await hollowBoxStep();
+      const { header } = tableOf(table);
+      const { componentIds } = createBrepTableComponents(tableOf(table), { sourceFile, geometryHash: 'table' });
+      const partOf = new Map([...componentIds].map(([instance, id]) => [id, header.instances[instance]!.part]));
+      const viewer = await mountViewer({ table, other: content }, { fov: cameras[0].fov, colorScheme });
+      const measured = () => viewer.actor.getSnapshot().context;
+      const click = async (at: readonly [number, number], label: string): Promise<void> => {
+        point('pointermove', at);
+        await vi.waitFor(
+          () => {
+            const { measureActiveCandidateId, measureCandidates } = measured();
+            expect(measureCandidates.find(({ id }) => id === measureActiveCandidateId)?.label).toContain(label);
+          },
+          { timeout: 30_000 },
+        );
+        point('pointerdown', at);
+        point('pointerup', at);
+      };
+      /** Everything of the measure tool that is on screen. */
+      const marks = (): number => {
+        let count = 0;
+        requireState().scene.traverseVisible((object) => {
+          count += object.userData[sceneTag.measurementUi] === true ? 1 : 0;
+        });
+        return count;
+      };
+      const setUp = (filter: 'face' | 'body', operation: MeasurementOperation): void => {
+        viewer.actor.send({ type: 'setMeasureFilter', filter });
+        viewer.actor.send({ type: 'setMeasureOperation', operation });
+      };
+      /** The number the tool gives, in millimetres, once there is one more than before. */
+      const answer = async (count: number): Promise<number> => {
+        await vi.waitFor(
+          () => {
+            expect(measured().measurements).toHaveLength(count);
+            expect(measured().measurements.at(-1)).toMatchObject({ status: 'current', quality: 'cad' });
+          },
+          { timeout: 30_000 },
+        );
+        return measured().measurements.at(-1)!.distance * 1000;
+      };
+
+      await viewer.show({ kind: 'table' });
+      viewer.actor.send({ type: 'setMeasureActive', payload: true });
+      const rows: Array<Readonly<{ camera: string; what: string; value: number; kernel: number }>> = [];
+      const compiled: Array<ReturnType<typeof countDevice>> = [];
+      let count = 0;
+      for (const { camera, fov } of cameras) {
+        // oxlint-disable no-await-in-loop -- One measurement after the other.
+        viewer.actor.getSnapshot().context.cameraRef.send({ type: 'setVerticalFieldOfView', verticalFieldOfView: fov });
+        await settle(true);
+        // The table's own programs; the tool's marks are Three.js meshes with theirs, as over a mesh.
+        const whileMeasuring = countDevice((label) => label.includes('TauBrep'));
+        const seen: Array<Readonly<{ at: readonly [number, number]; part: number; face: number }>> = [];
+        for (const at of gridOf(32)) {
+          const hit = await viewerPick('table', ...at);
+          const pick = hit && getBrepTablePick(hit);
+          if (pick) {
+            seen.push({ at, part: partOf.get(pick.componentId)!, face: pick.faceId });
+          }
+        }
+        const between = (kind: 'face' | 'body') =>
+          pairs.flatMap(([kindA, partA, indexA, kindB, partB, indexB, kernel]) => {
+            const at = (part: number, index: number) =>
+              seen.find((pick) => pick.part === part && (kind === 'body' || pick.face === index))?.at;
+            const [first, second] = [at(partA, indexA), at(partB, indexB)];
+            return kindA === kind && kindB === kind && partA !== partB && first && second
+              ? [{ what: `${kind} ${partA}.${indexA} to ${partB}.${indexB}`, first, second, kernel }]
+              : [];
+          })[0]!;
+        for (const kind of ['face', 'body'] as const) {
+          setUp(kind, 'minimum-distance');
+          const { what, first, second, kernel } = between(kind);
+          await click(first, `CAD ${kind}`);
+          await vi.waitFor(() => {
+            expect(measured().currentMeasurementStart).toBeDefined();
+          });
+          await click(second, `CAD ${kind}`);
+          rows.push({ camera, what, value: await answer(++count), kernel });
+        }
+        const { at, part, face } = seen.find((pick) => parts[pick.part]!.faces[pick.face]!.radius !== undefined)!;
+        setUp('face', 'radius');
+        await click(at, 'CAD face');
+        const kernel = parts[part]!.faces[face]!.radius!;
+        rows.push({ camera, what: `radius of face ${part}.${face}`, value: await answer(++count), kernel });
+        await drawFrame();
+        compiled.push({ ...whileMeasuring });
+        // oxlint-enable no-await-in-loop
+      }
+      evidence[`measured ${colorScheme}`] = { rows, compiled, kernelRuns: measureInKernel.mock.calls.length };
+      if (isEvidenceKept) {
+        await saveCapture(`measured-${colorScheme}`, await capture());
+      }
+      for (const { value, kernel } of rows) {
+        expect(Math.abs(value - kernel)).toBeLessThan(5e-5);
+      }
+      expect(compiled).toEqual(cameras.map(() => ({ shaderModules: 0, pipelines: 0 })));
+
+      // Another table: nothing measured on the first one, and nothing picked on it, is left.
+      setUp('face', 'minimum-distance');
+      const { part } = tableOf(table).header.instances[0]!;
+      expect(part).toBe(0);
+      const isOld = (): void => {
+        expect(measured().measurements.map(({ status }) => status)).toEqual(
+          Array.from({ length: count }, () => 'out-of-date'),
+        );
+        expect(measured().currentMeasurementStart).toBeUndefined();
+        expect(measured().measurePreviewDistance).toBeUndefined();
+      };
+      const start = async (): Promise<readonly [number, number]> => {
+        let onModel: readonly [number, number] | undefined;
+        for (const at of gridOf(32)) {
+          // oxlint-disable-next-line no-await-in-loop -- One read-back at a time.
+          onModel ??= (await viewerPick('table', ...at)) && at;
+        }
+        await click(onModel!, 'CAD face');
+        await vi.waitFor(() => {
+          expect(measured().currentMeasurementStart).toBeDefined();
+        });
+        expect(marks()).toBeGreaterThan(0);
+        return onModel!;
+      };
+      await start();
+      point('pointermove', [2, 2]);
+      await viewer.show({ kind: 'other' });
+      isOld();
+      expect(marks()).toBe(0);
+
+      // A step of a drag on that table: the point picked before it goes, and none can be picked until it is built.
+      setUp('face', 'minimum-distance');
+      const picked = await start();
+      expect(preview.show({ content, plan })).toBe('drawn');
+      await vi.waitFor(isOld);
+      await drawFrame();
+      expect(marks()).toBe(0);
+      point('pointermove', [picked[0] + 1, picked[1]]);
+      point('pointerdown', picked);
+      point('pointerup', picked);
+      await drawFrame();
+      isOld();
+      expect(marks()).toBe(0);
+      expect(measured().measureMessage).toContain('until the change on screen is built');
+      preview.clear();
+      await start();
+      // Use target right after a step, before the hover is taken again: the target is one of the build before.
+      viewer.actor.send({ type: 'cancelCurrentMeasurement' });
+      await drawFrame();
+      expect(measured().measureActiveCandidateId).toBeDefined();
+      expect(preview.show({ content, plan })).toBe('drawn');
+      viewer.actor.send({ type: 'requestMeasureCandidateCommit' });
+      await drawFrame();
+      isOld();
+      preview.clear();
+      expect(measureInKernel).not.toHaveBeenCalled();
+      viewer.stop();
+    },
+    300_000,
+  );
 });
 
 type OpacityCase = Readonly<{
@@ -1684,17 +1888,17 @@ describe('a section of the table view', () => {
     'should cut and cap instances, an open part and a parameter preview, in both themes',
     async () => {
       [width, height] = [512, 384];
-      const { bytes, plan, fresh } = await hollowBoxStep();
-      const viewer = await mountViewer({ table: bytes }, { fov: 40 });
+      const { content, plan, fresh } = await hollowBoxStep();
+      const viewer = await mountViewer({ table: content }, { fov: 40 });
       await viewer.show({ kind: 'table' });
-      const { bounds: box } = tableOf(bytes).header;
+      const { bounds: box } = tableOf(content).header;
       const [x, y] = [(box[0] + box[3]) / 2, (box[1] + box[4]) / 2];
       const across = [plane('xz', y + 0.3, true), cutaway(100, 60, [x, y, 0])];
       cutBy(viewer, across);
       const results: Record<string, unknown> = {};
-      results['hollow box'] = judgeAll(await drawCaps('preview-before'), tableOf(bytes), piecesOf(across));
+      results['hollow box'] = judgeAll(await drawCaps('preview-before'), tableOf(content), piecesOf(across));
       const compiled = countDevice();
-      expect(preview.show({ content: bytes, plan })).toBe('drawn');
+      expect(preview.show({ content, plan })).toBe('drawn');
       results['preview'] = judgeAll(await drawCaps('preview-step'), fresh, piecesOf(across));
       const previewed = { ...compiled };
       preview.clear();

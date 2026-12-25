@@ -67,6 +67,11 @@ vi.mock('#graphics/three/react/use-brep-table-interaction.js', () => ({
   },
 }));
 
+// What the measure tool gets is that hook's own (brep-table-measure.browser.test.tsx).
+vi.mock('#graphics/three/react/use-brep-table-measure.js', () => ({
+  useBrepTableMeasure: () => vi.fn<() => void>(),
+}));
+
 const manifest = vi.hoisted(() => ({ rootId: 'root' }));
 vi.mock('#graphics/metadata/brep-table-component-manifest.js', () => ({
   createBrepTableComponents: () => ({ manifest, componentIds: new Map() }),

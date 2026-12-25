@@ -5,6 +5,8 @@ import { join } from 'node:path';
 import process from 'node:process';
 import { promisify } from 'node:util';
 import type { ProjectId } from '@taucad/project-core/project-id';
+import type { UserId } from '@taucad/types/user-id';
+import type { PairedDeviceId } from '@taucad/project-core/paired-device-id';
 
 const run = promisify(execFile);
 
@@ -20,12 +22,12 @@ export const cloudHostProvisionerToken = 'CLOUD_HOST_PROVISIONER';
  * returned to a browser or stored in plaintext.
  */
 export type CloudHostSpec = {
-  readonly deviceId: string;
+  readonly deviceId: PairedDeviceId;
   /** The device credential: control socket, model gateway, jobs. */
   readonly credential: string;
   /** The repository-scoped push credential (D21): `projectId`'s git routes and nothing else. */
   readonly gitCredential: string;
-  readonly ownerId: string;
+  readonly ownerId: UserId;
   /**
    * The owner's display name. With `ownerId` it is who the host's revisions are
    * by (rule 15): the host acts for the owner, not for its container user.
@@ -62,7 +64,7 @@ export type CloudHostProvisioner = {
    *
    * @param deviceId - The device whose host is being retired.
    */
-  stop(deviceId: string): Promise<void>;
+  stop(deviceId: PairedDeviceId): Promise<void>;
 };
 
 /**

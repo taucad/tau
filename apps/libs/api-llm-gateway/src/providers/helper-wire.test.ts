@@ -2,6 +2,8 @@
 import { describe, expect, it } from 'vitest';
 import { modelRouteIdSchema } from '@taucad/project-core/model-route-id';
 import type { Model } from '@taucad/chat/model-catalog';
+import { exampleId } from '@taucad/ids/testing';
+import { supplierModelIdSchema } from '@taucad/billing/billing-ids';
 import { modelList } from '#models/model.constants.js';
 import { HelperStreamFailure, helperRequestBody, readHelperStream } from '#providers/helper-wire.js';
 import type { HelperPrompt, HelperStreamEvent } from '#providers/helper-wire.js';
@@ -126,7 +128,7 @@ describe('helperRequestBody', () => {
   it('should send a Responses row without reasoning no reasoning block', () => {
     const row = catalogRow('openai', 'gpt-4o-mini');
     const body = helperRequestBody(
-      { providerId: 'openai', modelId: row.model, wire: 'openai-responses' },
+      { providerId: 'openai', modelId: exampleId(supplierModelIdSchema, row.model), wire: 'openai-responses' },
       row,
       textPrompt,
     );
@@ -229,7 +231,7 @@ describe('helperRequestBody', () => {
   it('should send a Together row outside the Kimi and GLM families no reasoning switch', () => {
     const row = catalogRow('together', 'deepseek-v4-pro');
     const body = helperRequestBody(
-      { providerId: 'together', modelId: row.model, wire: 'openai-completions' },
+      { providerId: 'together', modelId: exampleId(supplierModelIdSchema, row.model), wire: 'openai-completions' },
       row,
       textPrompt,
     );
@@ -241,7 +243,7 @@ describe('helperRequestBody', () => {
     // The row is disabled (taucad/tau#1687), so no listed model routes here today; the codec still owns its shape.
     const row = catalogRow('morph', 'deepseek-v4.1-flash');
     const body = helperRequestBody(
-      { providerId: 'morph', modelId: row.model, wire: 'openai-completions' },
+      { providerId: 'morph', modelId: exampleId(supplierModelIdSchema, row.model), wire: 'openai-completions' },
       row,
       textPrompt,
     );
@@ -255,7 +257,7 @@ describe('helperRequestBody', () => {
     // The row is disabled, so no listed model routes here today; the codec still owns its shape.
     const row = catalogRow('moonshot', 'kimi-k3');
     const body = helperRequestBody(
-      { providerId: 'moonshot', modelId: row.model, wire: 'openai-completions' },
+      { providerId: 'moonshot', modelId: exampleId(supplierModelIdSchema, row.model), wire: 'openai-completions' },
       row,
       imagePrompt,
     );

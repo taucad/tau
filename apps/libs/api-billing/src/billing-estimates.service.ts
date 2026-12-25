@@ -17,6 +17,9 @@ import type { MeterQuantity } from '#credit-ledger.types.js';
 import type { BillingEnvironment, JointInputMaximum } from '@taucad/api-database/schema/billing.types';
 import type { Environment } from '@taucad/api-core';
 import type { UserId } from '@taucad/types/user-id';
+import type { ModelRouteId } from '@taucad/project-core/model-route-id';
+import type { Recorded } from '@taucad/billing/recorded-billing-id';
+import type { SupplierModelId } from '@taucad/billing/billing-ids';
 
 /* Contract C2 publishes two holds per route, both at the 16,384 requested output
  * tokens every Tau turn asks for.
@@ -86,8 +89,8 @@ type QualifiedTurn = {
 };
 
 type RepresentativeQualification = {
-  routeId: string;
-  modelId: string;
+  routeId: ModelRouteId;
+  modelId: Recorded<SupplierModelId>;
   replica: QualifiedBillableInvocation['replica'];
   typical: QualifiedTurn;
   minimum: QualifiedTurn;

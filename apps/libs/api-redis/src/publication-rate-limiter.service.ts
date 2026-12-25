@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { RedisService } from '#redis.service.js';
 import type { PublicationId } from '@taucad/project-core/publication-id';
+import type { UserId } from '@taucad/project-core/user-id';
 
 /** Daily publication view PATCH cap per viewer identity (rolling bucket via Redis TTL). */
 const publishViewRateLimitMaxPerDay = 5;
@@ -43,7 +44,7 @@ export class PublicationRateLimiterService {
    * batch size (one per recipient) so a single publish debits every recipient at once.
    */
   public async consumeInviteEmailSlots(args: {
-    ownerId: string;
+    ownerId: UserId;
     count: number;
   }): Promise<{ allowed: boolean; count: number }> {
     const count = await this.consumeSlots({

@@ -20,6 +20,14 @@ import {
   creditTransaction,
   subscription,
 } from '@taucad/api-database/schema';
+import type { StripeAccountId, StripePaymentIntentId } from '@taucad/billing/stripe-ids';
+import type { Recorded } from '@taucad/billing/recorded-billing-id';
+import type { BillingPeriodId, BillingSubscriptionId, CashScanId, ProviderLegId } from '@taucad/billing/ledger-ids';
+import type { BillingSubjectId, CreditTransactionId } from '@taucad/billing/billing-ids';
+import { stripePaymentIntentIdSchema } from '@taucad/billing/stripe-ids';
+import { recordedBillingId, optionalRecordedBillingId } from '@taucad/billing/recorded-billing-id';
+import { billingSubjectIdSchema, creditTransactionIdSchema } from '@taucad/billing/billing-ids';
+import { billingPeriodIdSchema, billingSubscriptionIdSchema, providerLegIdSchema } from '@taucad/billing/ledger-ids';
 import { retrieveStripePaymentIntent } from '#billing-cash-stripe.js';
 import { isStripeSubscriptionEnding } from '#billing-stripe.js';
 
@@ -66,14 +74,14 @@ export class BillingPurchaseReconciliationService {
     private readonly sourceStripe: Stripe,
     private readonly config: {
       readonly environment: FinancialEnvironment;
-      readonly stripeAccountId: string;
+      readonly stripeAccountId: Recorded<StripeAccountId>;
       readonly livemode: boolean;
     },
   ) {}
 
   /** Compares obligations, grant causes and entitlements against the source over one scan window. */
   public async runScan(input: {
-    readonly scanId: string;
+    readonly scanId: Recorded<CashScanId>;
     readonly maximumObligations: number;
     readonly maximumGrants: number;
     readonly maximumSubscriptions: number;
@@ -166,9 +174,9 @@ export class BillingPurchaseReconciliationService {
       await this.openCase(scan, {
         kind: 'unfulfilled_purchase_obligation',
         dedupeKey,
-        accountId: row.purchase.accountId,
+        accountId: recordedBillingId(billingSubjectIdSchema, row.purchase.accountId),
         sourceType: 'billing_provider_leg',
-        sourceId: row.leg.id,
+        sourceId: recordedBillingId(providerLegIdSchema, row.leg.id),
         currency: offerCurrency(row.purchase.offerSnapshot),
         firstEffectiveAt: row.leg.createdAt,
         evidence: {
@@ -190,19 +198,28 @@ export class BillingPurchaseReconciliationService {
     scan: Scan,
     leg: typeof billingProviderLeg.$inferSelect,
     purchase: typeof billingPurchase.$inferSelect,
-  ): Promise<{ readonly status: 'settled' | 'pending'; readonly paymentIntentId: string | undefined }> {
+  ): Promise<{
+    readonly status: 'settled' | 'pending';
+    readonly paymentIntentId: Recorded<StripePaymentIntentId> | undefined;
+  }> {
     const legPaymentIntentId = leg.kind === 'payment_intent' ? (leg.providerObjectId ?? undefined) : undefined;
     const paymentIntentId = purchase.paymentIntentId ?? legPaymentIntentId;
     if (paymentIntentId !== undefined) {
       const status = await this.sourcePaymentIntentStatus(scan, paymentIntentId);
-      return { status: status === 'succeeded' ? 'settled' : 'pending', paymentIntentId };
+      return {
+        status: status === 'succeeded' ? 'settled' : 'pending',
+        paymentIntentId: recordedBillingId(stripePaymentIntentIdSchema, paymentIntentId),
+      };
     }
     if (leg.kind !== 'checkout_payment' || leg.providerObjectId === null) {
       return { status: 'pending', paymentIntentId: undefined };
     }
     const session = await this.sourceStripe.checkout.sessions.retrieve(leg.providerObjectId);
     const settled = session.payment_status === 'paid' && session.livemode === scan.livemode;
-    return { status: settled ? 'settled' : 'pending', paymentIntentId: stripeId(session.payment_intent) };
+    return {
+      status: settled ? 'settled' : 'pending',
+      paymentIntentId: optionalRecordedBillingId(stripePaymentIntentIdSchema, stripeId(session.payment_intent)),
+    };
   }
 
   /** Prefers the checkpointed listing fact; one bounded retrieval covers an object the listing has not reached. */
@@ -223,7 +240,10 @@ export class BillingPurchaseReconciliationService {
       .limit(1);
     const observed = fact?.evidence['status'];
     if (typeof observed === 'string') return observed;
-    const paymentIntent = await retrieveStripePaymentIntent(this.sourceStripe, paymentIntentId);
+    const paymentIntent = await retrieveStripePaymentIntent(
+      this.sourceStripe,
+      recordedBillingId(stripePaymentIntentIdSchema, paymentIntentId),
+    );
     return paymentIntent.livemode === scan.livemode ? paymentIntent.status : 'source_livemode_mismatch';
   }
 
@@ -277,9 +297,9 @@ export class BillingPurchaseReconciliationService {
       await this.openCase(scan, {
         kind: 'invalid_grant_cause',
         dedupeKey,
-        accountId: grant.accountId,
+        accountId: recordedBillingId(billingSubjectIdSchema, grant.accountId),
         sourceType: 'credit_transaction',
-        sourceId: grant.id,
+        sourceId: recordedBillingId(creditTransactionIdSchema, grant.id),
         currency: undefined,
         firstEffectiveAt: grant.occurredAt,
         evidence: {
@@ -374,9 +394,9 @@ export class BillingPurchaseReconciliationService {
         await this.openCase(scan, {
           kind: 'entitlement_source_disagreement',
           dedupeKey,
-          accountId,
+          accountId: recordedBillingId(billingSubjectIdSchema, accountId),
           sourceType: 'subscription',
-          sourceId: row.subscription.id,
+          sourceId: recordedBillingId(billingSubscriptionIdSchema, row.subscription.id),
           currency: undefined,
           firstEffectiveAt: scan.windowStart,
           evidence: {
@@ -439,9 +459,9 @@ export class BillingPurchaseReconciliationService {
       await this.openCase(scan, {
         kind: 'entitlement_source_disagreement',
         dedupeKey,
-        accountId: paidPeriod.accountId,
+        accountId: recordedBillingId(billingSubjectIdSchema, paidPeriod.accountId),
         sourceType: 'billing_period',
-        sourceId: paidPeriod.id,
+        sourceId: recordedBillingId(billingPeriodIdSchema, paidPeriod.id),
         currency: invoice.currency,
         firstEffectiveAt: paidPeriod.periodStart,
         evidence: {
@@ -463,9 +483,9 @@ export class BillingPurchaseReconciliationService {
     input: {
       readonly kind: (typeof purchaseBlockingFinancialCaseKinds)[number];
       readonly dedupeKey: string;
-      readonly accountId: string;
+      readonly accountId: Recorded<BillingSubjectId>;
       readonly sourceType: string;
-      readonly sourceId: string;
+      readonly sourceId: Recorded<ProviderLegId | CreditTransactionId | BillingSubscriptionId | BillingPeriodId>;
       readonly currency: string | undefined;
       readonly firstEffectiveAt: Date;
       readonly evidence: Record<string, unknown>;

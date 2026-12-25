@@ -8,8 +8,9 @@ import type { RedisService } from '@taucad/api-redis';
 import type { ProjectAccessService } from '@taucad/api-projects/collaboration/project-access.service';
 import { ShutdownService } from '@taucad/api-lifecycle/shutdown';
 import { idPrefix } from '@taucad/ids';
-import { examplePrefixedId } from '@taucad/ids/testing';
+import { examplePrefixedId, exampleId } from '@taucad/ids/testing';
 import { durableEventIdSchema, durableStreamIdSchema, storedDurableStreamIdSchema } from '@taucad/jobs';
+import { userIdSchema } from '@taucad/types/user-id';
 
 const testEventId = (seed: string) => durableEventIdSchema.parse(examplePrefixedId(idPrefix.event, seed));
 
@@ -74,7 +75,7 @@ describe('DurableEventsService', () => {
       await expect(
         service.waitForCallerEvents({
           streamId: durableStreamIdSchema.parse(`revision:${named}`),
-          userId: 'user-1',
+          userId: exampleId(userIdSchema, 'user-1'),
           afterSequence: 0,
           limit: 10,
           longPollDuration: 0,
@@ -136,7 +137,7 @@ describe('DurableEventsService', () => {
 
     const outcome = await service.read({
       streamId: durableStreamIdSchema.parse('stream-1'),
-      ownerId: 'owner-1',
+      ownerId: exampleId(userIdSchema, 'owner-1'),
       afterSequence: 0,
     });
 
@@ -197,7 +198,7 @@ describe('DurableEventsService', () => {
 
     const outcome = await service.read({
       streamId: durableStreamIdSchema.parse('stream-1'),
-      ownerId: 'owner-1',
+      ownerId: exampleId(userIdSchema, 'owner-1'),
       afterSequence: 0,
       delivery: 'forward',
     });
@@ -263,7 +264,7 @@ describe('DurableEventsService', () => {
     await expect(
       service.waitForCallerEvents({
         streamId: legacyStreamId,
-        userId: 'owner-1',
+        userId: exampleId(userIdSchema, 'owner-1'),
         afterSequence: 0,
         longPollDuration: 0,
       }),
@@ -310,7 +311,7 @@ describe('DurableEventsService', () => {
     await expect(
       service.read({
         streamId: durableStreamIdSchema.parse('stream-1'),
-        ownerId: 'owner-1',
+        ownerId: exampleId(userIdSchema, 'owner-1'),
         afterSequence: 0,
         delivery: 'forward',
       }),
@@ -373,7 +374,7 @@ describe('DurableEventsService', () => {
 
     const outcome = await service.read({
       streamId: durableStreamIdSchema.parse('stream-1'),
-      ownerId: 'owner-1',
+      ownerId: exampleId(userIdSchema, 'owner-1'),
       afterSequence: 0,
       limit: 1,
     });
@@ -395,7 +396,7 @@ describe('DurableEventsService', () => {
     await expect(
       service.waitForEvents({
         streamId: durableStreamIdSchema.parse('stream-1'),
-        ownerId: 'owner-1',
+        ownerId: exampleId(userIdSchema, 'owner-1'),
         afterSequence: 0,
         longPollDuration: 25_000,
       }),
@@ -415,7 +416,7 @@ describe('DurableEventsService', () => {
 
       const outcome = service.waitForEvents({
         streamId: durableStreamIdSchema.parse('stream-1'),
-        ownerId: 'owner-1',
+        ownerId: exampleId(userIdSchema, 'owner-1'),
         afterSequence: 0,
         longPollDuration: 25,
       });
@@ -437,7 +438,7 @@ describe('DurableEventsService', () => {
       .mockResolvedValueOnce(emptyRead);
     const outcome = service.waitForEvents({
       streamId: durableStreamIdSchema.parse('stream-1'),
-      ownerId: 'owner-1',
+      ownerId: exampleId(userIdSchema, 'owner-1'),
       afterSequence: 0,
       longPollDuration: 25_000,
     });
@@ -459,7 +460,7 @@ describe('DurableEventsService', () => {
     await expect(
       service.waitForEvents({
         streamId: durableStreamIdSchema.parse('stream-1'),
-        ownerId: 'owner-1',
+        ownerId: exampleId(userIdSchema, 'owner-1'),
         afterSequence: 0,
         longPollDuration: 25_000,
       }),
@@ -491,7 +492,7 @@ describe('DurableEventsService', () => {
         Array.from({ length: 100 }, async (_, index) =>
           service.waitForEvents({
             streamId: durableStreamIdSchema.parse(`stream-${String(index)}`),
-            ownerId: 'owner-1',
+            ownerId: exampleId(userIdSchema, 'owner-1'),
             afterSequence: 0,
             longPollDuration: 25,
           }),

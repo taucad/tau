@@ -67,6 +67,25 @@ describe('ProjectAccessService.directory (Q2)', () => {
     expect(userLookups()).toBe(0);
   });
 
+  it('should list an account whatever shape its id was minted in', async () => {
+    /* A test account, the 32 characters Better Auth mints, a UUID and the longest id the column's writers allow. */
+    const accountIds = [
+      'user_owner',
+      'aB3'.repeat(11).slice(0, 32),
+      '0b9c6f1e-2a4d-4f7b-9e8a-3c5d7e9f1a2b',
+      'u'.repeat(128),
+    ];
+    const { service } = serviceOver({
+      owner: [{ accountId: accountIds[0] ?? '', name: 'Olive' }],
+      collaborators: accountIds.slice(1).map((accountId) => ({ accountId, name: 'Wren', role: 'write' })),
+      accounts: [],
+    });
+
+    const directory = await service.directory(projectId, []);
+
+    expect(directory.map((member) => member.accountId)).toStrictEqual(accountIds);
+  });
+
   it('should name a former member the caller asks about, without a role', async () => {
     const { service } = serviceOver({
       owner: [{ accountId: 'user_owner', name: 'Olive' }],

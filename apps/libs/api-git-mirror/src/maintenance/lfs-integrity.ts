@@ -7,6 +7,7 @@ import type { LfsReservation } from '#maintenance/lfs-reservation-scope.js';
 import { parseConcurrency } from '#maintenance/lfs-reservation-scope.js';
 import type { ProjectRepositoryId } from '@taucad/api-git-core/project-repository-id';
 import type { UserId } from '@taucad/types/user-id';
+import type { StorageAccountId } from '@taucad/api-object-storage/storage-ids';
 
 /*
  * The existing-object inventory: before production trusts the store-reported
@@ -118,7 +119,7 @@ export const parseLfsIntegrityConcurrency = (value: string | undefined): number 
  */
 export const lfsIntegrityExclusions = async (
   database: Database,
-  args: { readonly accountId: string },
+  args: { readonly accountId: StorageAccountId },
 ): Promise<LfsIntegrityExclusions> => {
   const [deleted] = await database
     .select({ rows: count() })

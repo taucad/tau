@@ -13,6 +13,16 @@ import {
 } from '#billing-tax.service.js';
 import type Stripe from 'stripe';
 import type { PaidPaymentEvidence } from '@taucad/api-database/schema/billing-payment.types';
+import { exampleId } from '@taucad/ids/testing';
+import {
+  stripeAccountIdSchema,
+  stripeChargeIdSchema,
+  stripeCustomerIdSchema,
+  stripeInvoiceIdSchema,
+  stripePaymentIntentIdSchema,
+  stripeSubscriptionIdSchema,
+  stripeSubscriptionItemIdSchema,
+} from '@taucad/billing/stripe-ids';
 
 const evidence = (overrides: Record<string, unknown> = {}) =>
   taxFactEvidenceSchema.parse({
@@ -117,18 +127,18 @@ describe('tax registration history', () => {
 
 const paidEvidence = {
   version: 'stripe-paid-v1',
-  stripeAccountId: 'acct_platform',
+  stripeAccountId: exampleId(stripeAccountIdSchema, 'acct_platform'),
   livemode: false,
-  customerId: 'cus_1',
+  customerId: exampleId(stripeCustomerIdSchema, 'cus_1'),
   currency: 'usd',
   principalMinor: '1000',
   taxMinor: '200',
   grossMinor: '1200',
-  paymentIntentIds: ['pi_1'],
-  chargeIds: ['ch_1'],
-  invoiceId: 'in_1',
-  subscriptionId: 'sub_1',
-  subscriptionItemId: 'si_1',
+  paymentIntentIds: [exampleId(stripePaymentIntentIdSchema, 'pi_1')],
+  chargeIds: [exampleId(stripeChargeIdSchema, 'ch_1')],
+  invoiceId: exampleId(stripeInvoiceIdSchema, 'in_1'),
+  subscriptionId: exampleId(stripeSubscriptionIdSchema, 'sub_1'),
+  subscriptionItemId: exampleId(stripeSubscriptionItemIdSchema, 'si_1'),
   sourceDigest: 'a'.repeat(64),
   paidAt: '2026-09-05T00:00:00.000Z',
   paymentMethod: null,

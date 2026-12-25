@@ -23,9 +23,9 @@ function hashOf(model: string): string {
 
 describe('determinism', () => {
   it.each([
-    ['hollow-box', '3f6c17e070d7c31ba3a0ed51561a5b10586a12a0e8d3ff5a9933f32b1ffdd924'],
-    ['ibeam', '273fca3cd88c320d474d92b609dd823c7455f231bd9b912677410b2863d2d473'],
-    ['drinking-glass', '0511c2b63cdfb34b4fdc69431eacfe9530465718efcd0c25c562a835beac5437'],
+    ['hollow-box', '78b9313ef9490b125d21bd79136f500b14e55544b74efde0a88394a1d161ed99'],
+    ['ibeam', 'ce059a3494d0bb9ae7d3c81b4ce03c721c8ff938da37dd998650a707ee34e8a4'],
+    ['drinking-glass', '5fd64cb0355c17c3775675761f923f2866a233bdbe66821be95e7caddb3c6440'],
   ])('%s compiles to the same bytes', (model, expected) => {
     const first = hashOf(model);
     expect(hashOf(model)).toBe(first);

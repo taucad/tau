@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { mockDeep } from 'vitest-mock-extended';
 import { ZodError } from 'zod';
 import type { DatabaseService } from '@taucad/api-database';
+import { exampleId } from '@taucad/ids/testing';
+import { stripeAccountIdSchema } from '@taucad/billing/stripe-ids';
 import { createBillingStripeClient } from '#billing-stripe.js';
 import { runBillingLifecycleCommand } from '#billing-lifecycle.command.js';
 
@@ -13,7 +15,7 @@ describe('protected lifecycle command boundary', () => {
       database,
       sourceStripe,
       environment: 'prod-us',
-      stripeAccountId: 'acct_test',
+      stripeAccountId: exampleId(stripeAccountIdSchema, 'acct_test'),
       livemode: true,
     } as const;
     await expect(
@@ -65,7 +67,7 @@ describe('protected lifecycle command boundary', () => {
       database,
       sourceStripe: createBillingStripeClient({ secretKey: 'rk_test_unconfigured' }),
       environment: 'staging',
-      stripeAccountId: 'acct_test',
+      stripeAccountId: exampleId(stripeAccountIdSchema, 'acct_test'),
       livemode: false,
       request: { operation: 'sweep-supplier', environment: 'staging', pageSize: 100, unresolvedMaximumAge: 0 },
     });
@@ -110,7 +112,7 @@ describe('protected lifecycle command boundary', () => {
       database,
       sourceStripe: createBillingStripeClient({ secretKey: 'rk_test_unconfigured' }),
       environment: 'staging',
-      stripeAccountId: 'acct_test',
+      stripeAccountId: exampleId(stripeAccountIdSchema, 'acct_test'),
       livemode: false,
       request: {
         operation: 'list-cases',
@@ -159,7 +161,7 @@ describe('protected lifecycle command boundary', () => {
       database,
       sourceStripe: createBillingStripeClient({ secretKey: 'rk_test_unconfigured' }),
       environment: 'staging',
-      stripeAccountId: 'acct_test',
+      stripeAccountId: exampleId(stripeAccountIdSchema, 'acct_test'),
       livemode: false,
       request: {
         operation: 'list-cases',
@@ -184,7 +186,7 @@ describe('protected lifecycle command boundary', () => {
         database,
         sourceStripe: createBillingStripeClient({ secretKey: 'rk_live_unconfigured_read' }),
         environment: 'prod-us',
-        stripeAccountId: 'acct_test',
+        stripeAccountId: exampleId(stripeAccountIdSchema, 'acct_test'),
         livemode: true,
         request: { operation, environment: 'prod-us', intentId: 'intent_1', reviewActorId: 'operator_1' },
       });

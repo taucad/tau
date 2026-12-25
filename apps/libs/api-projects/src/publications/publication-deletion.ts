@@ -6,6 +6,7 @@ import { lockProjectLifecycle, readProjectDeletion } from '@taucad/api-database/
 import { blobRef, projectDeletionManifest, publication } from '@taucad/api-database/schema';
 import { storedPublicationManifestSchema } from '#publications/publications.dto.js';
 import type { ObjectStorageServiceContract } from '@taucad/api-object-storage';
+import type { ProjectRepositoryId } from '@taucad/api-git-core/project-repository-id';
 
 /** Milliseconds allowed for fetching and reading one immutable manifest. */
 export const publicationManifestReadTimeout = 10_000;
@@ -79,7 +80,7 @@ export const readRetiredManifest = async (
 export const releaseDeletedProjectPublicationReferences = async (args: {
   database: DatabaseType;
   storage: Pick<ObjectStorageServiceContract, 'getBlob'>;
-  projectId: string;
+  projectId: ProjectRepositoryId;
   at?: Date;
 }): Promise<number> => {
   const at = args.at ?? new Date();

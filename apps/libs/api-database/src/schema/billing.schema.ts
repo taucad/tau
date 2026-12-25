@@ -13,6 +13,8 @@ import type {
   JointInputMaximum,
   PersistedInputCountEvidence,
   InputPrefix,
+  NormalizationEvidence,
+  PinnedTariffRate,
 } from '#schema/billing.types.js';
 import { sql, desc } from 'drizzle-orm';
 import type { AnyPgColumn, PgTableExtraConfigValue } from 'drizzle-orm/pg-core';
@@ -504,18 +506,7 @@ export const creditOperation = billing.table(
       holdBasis?: 'prefix' | 'bytes' | 'context' | 'count';
     }>(),
     sku: text('sku').notNull(),
-    pinnedTariff: jsonb('pinned_tariff')
-      .$type<
-        Array<{
-          rateId: string;
-          dimension: string;
-          tier: BillingRateTier;
-          unit: string;
-          numeratorCreditAtoms: string;
-          denominatorUnits: string;
-        }>
-      >()
-      .notNull(),
+    pinnedTariff: jsonb('pinned_tariff').$type<PinnedTariffRate[]>().notNull(),
     maximumQuantities: jsonb('maximum_quantities')
       .$type<Array<{ dimension: string; tier: BillingRateTier; quantity: string }>>()
       .notNull(),
@@ -543,12 +534,7 @@ export const creditOperation = billing.table(
     executionStatus: text('execution_status'),
     meteringStatus: text('metering_status'),
     reasoningTokens: numeric('reasoning_tokens', { precision: 78, scale: 0, mode: 'bigint' }),
-    normalizationEvidence: jsonb('normalization_evidence').$type<{
-      version: string;
-      providerRequestId?: string;
-      terminalReason?: string;
-      fields: Record<string, string>;
-    }>(),
+    normalizationEvidence: jsonb('normalization_evidence').$type<NormalizationEvidence>(),
     resolvedAt: timestamp('resolved_at', { withTimezone: true }),
     terminalRevision: bigint('terminal_revision', { mode: 'bigint' }),
     baseTransactionId: text('base_transaction_id'),
@@ -670,12 +656,7 @@ export const billingInvocationEvidence = billing.table(
         executionStatus?: 'succeeded' | 'cancelled' | 'failed' | 'rejected' | 'unknown';
         reasoningTokens?: string;
         meterItems?: Array<{ dimension: string; tier: BillingRateTier; quantity: string }>;
-        normalizationEvidence?: {
-          version: string;
-          providerRequestId?: string;
-          terminalReason?: string;
-          fields: Record<string, string>;
-        };
+        normalizationEvidence?: NormalizationEvidence;
       }>()
       .notNull(),
     receivedAt: timestamp('received_at', { withTimezone: true }).notNull().defaultNow(),

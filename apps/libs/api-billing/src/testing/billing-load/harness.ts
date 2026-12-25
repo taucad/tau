@@ -22,6 +22,8 @@ import { seedBillingFixturePolicy } from '#testing/billing-policy.fixture.js';
 import { fulfillPaidFixture, seedPaidPurchase } from '#testing/billing-payment.fixture.js';
 import { userIdSchema } from '@taucad/types/user-id';
 import type { UserId } from '@taucad/types/user-id';
+import { exampleId } from '@taucad/ids/testing';
+import { meterContractIdSchema, supplierModelIdSchema } from '@taucad/billing/billing-ids';
 
 export const loadEnvironment = 'development';
 /** One dimension, retail 1 credit atom per unit, so authorized and charged atoms are readable by hand. */
@@ -89,7 +91,7 @@ export const allowlistedChildEnvironment = (extra: Record<string, string>): Reco
 };
 
 export const registerLoadMeterContract = (meterContractId: string): void => {
-  qualifiedMeterContracts.set(meterContractId, new Set([`${loadDimension}:`]));
+  qualifiedMeterContracts.set(exampleId(meterContractIdSchema, meterContractId), new Set([`${loadDimension}:`]));
 };
 
 export type WorkloadManifest = {
@@ -218,11 +220,11 @@ export const loadAdmission = (input: {
   requestDigest: `sha256:${input.attemptKey}`,
   requestKeyVersion: 1,
   category: 'llm',
-  modelId: 'billing-load-stub',
+  modelId: exampleId(supplierModelIdSchema, 'billing-load-stub'),
   activity: 'agent',
   sku: input.manifest.sku,
   maximumQuantities: [{ dimension: loadDimension, tier: null, quantity: authorizedUnits }],
-  replica: { schemaVersion: 1, meterContractIds: [input.manifest.meterContractId] },
+  replica: { schemaVersion: 1, meterContractIds: [exampleId(meterContractIdSchema, input.manifest.meterContractId)] },
   executionDeadline: new Date(Date.now() + input.executionTimeout),
   invocation: {
     contractVersion: 'billing-load-v1',

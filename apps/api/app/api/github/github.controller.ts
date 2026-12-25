@@ -16,14 +16,15 @@ import {
   Res,
   UnauthorizedException,
 } from '@nestjs/common';
+import type { PipeTransform } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { z } from 'zod';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { PublicAuth, UseAuth, User } from '@taucad/api-auth';
 import { GithubService, githubBranchNameOf, githubTreeHeadOf } from '#api/github/github.service.js';
 import type { Environment } from '@taucad/api-core';
-import { readGithubConnectionId } from '@taucad/types/github-connection-id';
-import type { GithubConnectionId } from '@taucad/types/github-connection-id';
+import { readGithubConnectionId, githubAttemptIdSchema } from '@taucad/types/github-connection-id';
+import type { GithubConnectionId, GithubAttemptId } from '@taucad/types/github-connection-id';
 import type { UserId } from '@taucad/types/user-id';
 import type { AuthSessionId } from '@taucad/api-auth';
 
@@ -43,6 +44,16 @@ const idOf = (value: string): number => {
   }
   return id;
 };
+/** The attempt a completion or a cancellation names; anything that is not one is a completion that cannot be. */
+const githubAttemptIdPipe = {
+  transform: (value: unknown): GithubAttemptId => {
+    const attemptId = githubAttemptIdSchema.safeParse(value);
+    if (!attemptId.success) {
+      throw new BadRequestException({ code: 'GITHUB_COMPLETION_INVALID' });
+    }
+    return attemptId.data;
+  },
+} satisfies PipeTransform<unknown, GithubAttemptId>;
 /* A missing or repeated `connectionId` reached the database as `undefined` (500). */
 const connectionOf = (value: unknown): string => {
   if (typeof value !== 'string' || value === '') {
@@ -113,9 +124,8 @@ export class GithubController {
     @Req() request: AuthenticatedRequest,
     @Body() body: unknown,
   ): ReturnType<GithubService['complete']> {
-    const attemptId =
-      typeof body === 'object' && body !== null ? (body as { attemptId?: unknown }).attemptId : undefined;
-    return this.github.complete(userId, request.session.session.id, typeof attemptId === 'string' ? attemptId : '');
+    const attemptId: unknown = typeof body === 'object' && body !== null ? Reflect.get(body, 'attemptId') : undefined;
+    return this.github.complete(userId, request.session.session.id, githubAttemptIdPipe.transform(attemptId));
   }
 
   @Get('connections')
@@ -192,7 +202,7 @@ export class GithubController {
   public async cancel(
     @User('id') userId: UserId,
     @Req() request: AuthenticatedRequest,
-    @Param('attemptId') attemptId: string,
+    @Param('attemptId', githubAttemptIdPipe) attemptId: GithubAttemptId,
   ): ReturnType<GithubService['cancel']> {
     return this.github.cancel(userId, request.session.session.id, attemptId);
   }

@@ -36,6 +36,8 @@ export type RuleSurface = Readonly<{
   way?: readonly [Term, Term];
   /** Of a fillet: above zero while the corner it rounds turns as at the base, and enough for the kernel to round it. */
   turn?: Term;
+  /** Of a blend between planes: other walls may cut its edge, so several faces of one part lie on it. */
+  isPieced?: true;
 }>;
 
 /** A record over the tape: the frame and the kind's numbers. */

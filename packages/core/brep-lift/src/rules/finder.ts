@@ -8,7 +8,7 @@
 import { createLowering, isLiftExpression, pointersOf } from '#expression.js';
 import type { SlotResolver } from '#expression.js';
 import { arithmetic } from '#tape.js';
-import type { Term, Tape, Vec, Vec2 } from '#tape.js';
+import type { Arithmetic, Term, Tape, Vec, Vec2 } from '#tape.js';
 import { axisNamed, numbersOf, planeNormal } from '#rules/interpret.js';
 import type { FinderUse, LiftMark } from '#rules/interpret.js';
 import { axisOf, meridianIn, revolvesAbout } from '#surfaces.js';
@@ -19,6 +19,8 @@ import type { LiftInput } from '#types.js';
  * The distance below which a finder clause holds, in mm (or in the sine of an angle for directions).
  */
 export const finderClauseTolerance = 1e-6;
+/** Replicad's `inBox` does not find an edge that is all inside the box, but nearer than this (mm) to a side of it. */
+export const insideDepth = 1e-3;
 
 type Atom = Readonly<{ value: Term; kind: 'eq' | 'le' }>;
 type Element =
@@ -33,11 +35,60 @@ type Element =
       exists?: Term;
     }>;
 
-class Uncertified extends Error {}
+/** Raised for what no guard describes. */
+export class Uncertified extends Error {}
+
+/** What the arguments of a clause say, as numbers of the program. */
+export type ClauseReader = Readonly<{
+  scalar: (value: unknown) => Term;
+  vector: (value: unknown) => Vec;
+  /** The unit normal of a named plane. */
+  planeOf: (value: unknown) => Vec;
+}>;
+
+/**
+ * Read the arguments of clauses.
+ * @param math - The arithmetic.
+ * @param resolve - The slot of a parameter node.
+ * @returns The readers; each raises `Uncertified` for what it cannot carry.
+ */
+export function clauseReader(math: Arithmetic, resolve: SlotResolver): ClauseReader {
+  const lower = createLowering(math, resolve);
+  const scalar = (value: unknown): Term => {
+    if (!isLiftExpression(value)) {
+      throw new Uncertified('a clause argument that is not a number');
+    }
+    return lower(value);
+  };
+  return {
+    scalar,
+    vector(value) {
+      if (typeof value === 'string') {
+        const axis = axisNamed(value);
+        if (axis.some(Boolean)) {
+          return math.kv(axis);
+        }
+      }
+      if (!Array.isArray(value) || value.length < 3) {
+        throw new Uncertified('a direction or point that has no rule');
+      }
+      return [scalar(value[0]), scalar(value[1]), scalar(value[2])];
+    },
+    planeOf(value) {
+      const normal = planeNormal(value);
+      if (!normal) {
+        throw new Uncertified(`plane ${String(value)} has no clause rule`);
+      }
+      return math.kv(normal);
+    },
+  };
+}
 
 /** Guards and marks produced for the finders of a build. */
 export type FinderGuards = Readonly<{
   guards: ReadonlyArray<Readonly<{ name: string; value: Term }>>;
+  /** Values a clause has at its limit at the base: identities, or coincidences a parameter breaks. */
+  coincidences: ReadonlyArray<Readonly<{ value: Term; detail: string }>>;
   marks: readonly LiftMark[];
   /** Finders certified by a complete guard set. */
   certified: number;
@@ -51,51 +102,24 @@ export type FinderContext = Readonly<{
   finders: readonly FinderUse[];
   /** Whether a candidate surface of an operand exists (it needs no shell or fillet, or is matched in the table). */
   exists: (surface: RuleSurface) => boolean;
-  /** Whether a value is zero for every slot value, not only at the base. */
-  identical: (value: Term) => boolean;
 }>;
 
 /**
  * Guard every finder whose selection an operation consumed.
- * @param context - The tape, the input, the slot resolver, the finders and the existence and identity tests.
- * @returns The guards and the marks of uncertified finders.
+ * @param context - The tape, the input, the slot resolver, the finders and the existence test.
+ * @returns The guards, the coincidences and the marks of uncertified finders.
  */
 // oxlint-disable-next-line max-lines-per-function -- clause semantics in one place.
 export function* guardFinders(context: FinderContext): Generator<undefined, FinderGuards> {
-  const { tape, input, resolve, finders, exists, identical } = context;
+  const { tape, input, resolve, finders, exists } = context;
   const math = arithmetic(tape);
-  const { term, sub, mul, abs, max, vdot, vunit, vadd, vmul, kv, sqrt, add, div, neg, sub2, dot2, cross2, along2 } =
-    math;
-  const lower = createLowering(math, resolve);
+  const { term, sub, mul, abs, max, vdot, vunit, vadd, vmul, sqrt, add, div, neg, sub2, dot2, cross2, along2 } = math;
+  const { scalar, vector, planeOf } = clauseReader(math, resolve);
   const guards: Array<{ name: string; value: Term }> = [];
+  const coincidences: Array<{ value: Term; detail: string }> = [];
   const marks: LiftMark[] = [];
   let certified = 0;
 
-  const scalar = (value: unknown): Term => {
-    if (!isLiftExpression(value)) {
-      throw new Uncertified('a clause argument that is not a number');
-    }
-    return lower(value);
-  };
-  const vector = (value: unknown): Vec => {
-    if (typeof value === 'string') {
-      const axis = axisNamed(value);
-      if (axis.some(Boolean)) {
-        return kv(axis);
-      }
-    }
-    if (!Array.isArray(value) || value.length < 3) {
-      throw new Uncertified('a direction or point that has no rule');
-    }
-    return [scalar(value[0]), scalar(value[1]), scalar(value[2])];
-  };
-  const planeOf = (value: unknown): Vec => {
-    const normal = planeNormal(value);
-    if (!normal) {
-      throw new Uncertified(`plane ${String(value)} has no clause rule`);
-    }
-    return kv(normal);
-  };
   // 1 − |cos| between two unit vectors: 0 when parallel.
   const parallel = (a: Vec, b: Vec): Term => sub(1, abs(vdot(vunit(a), vunit(b))));
 
@@ -241,15 +265,27 @@ export function* guardFinders(context: FinderContext): Generator<undefined, Find
     const flat = isFace ? element.surface.shape : ({ kind: 'plane', n: element.axis, p: element.centre } as const);
     const isDirection = name === 'inDirection';
     if (isDirection || name === 'inPlane' || name === 'parallelTo') {
-      if (flat.kind !== 'plane' || (isDirection && !isFace)) {
-        // A curved face is never in a plane, in a direction or parallel to a plane, and a circle has no single
-        // direction: false by their kind.
+      if (flat.kind !== 'plane') {
+        // A curved face is never in a plane, in a direction or parallel to a plane: false by its kind.
         return [{ value: term(1), kind: 'eq' }];
       }
       const other = isDirection ? vector(args[0]) : planeOf(args[0]);
-      const offset = scalar(name === 'inPlane' ? (args[1] ?? 0) : 0);
       const turned: Atom = { value: parallel(flat.n, other), kind: 'eq' };
-      return name === 'inPlane' ? [turned, { value: sub(vdot(flat.p, other), offset), kind: 'eq' }] : [turned];
+      const off = sub(vdot(flat.p, other), scalar(name === 'inPlane' ? (args[1] ?? 0) : 0));
+      if (!isFace && (turned.value.v > finderClauseTolerance || (isDirection && tape.live(turned.value)))) {
+        // The kernel reads the tangent of a circle at one point and the place of another: a plane that is not the
+        // circle's own can hold both, unless it is clear of the whole circle.
+        const clear = sub(abs(off), abs(element.radius));
+        if (name !== 'inPlane' || clear.v <= finderClauseTolerance) {
+          throw new Uncertified(`${rule} across a circle has no clause rule`);
+        }
+        return [{ value: clear, kind: 'le' }];
+      }
+      if (!isFace && isDirection) {
+        // No tangent of a circle is along its axis.
+        return [{ value: term(1), kind: 'eq' }];
+      }
+      return name === 'inPlane' ? [turned, { value: off, kind: 'eq' }] : [turned];
     }
     if (!isFace && name === 'ofLength') {
       return [
@@ -267,12 +303,14 @@ export function* guardFinders(context: FinderContext): Generator<undefined, Find
 
   for (const use of finders) {
     const label = `finder:${use.operation}`;
-    const consumed: Term[] = [...use.consumes];
     const pointers = new Set<string>();
     for (const clause of use.clauses) {
       pointersOf(clause.args, input, pointers);
     }
     try {
+      if (use.refused !== undefined) {
+        throw new Uncertified(use.refused);
+      }
       const candidates = use.operand.surfaces.filter((surface) => exists(surface));
       const elements: Element[] =
         use.elements === 'faces' ? candidates.map((surface) => ({ kind: 'face', surface })) : edgesOf(candidates);
@@ -286,20 +324,14 @@ export function* guardFinders(context: FinderContext): Generator<undefined, Find
             atom.kind === 'eq' ? sub(abs(atom.value), finderClauseTolerance) : sub(atom.value, finderClauseTolerance);
           const holds = list.every((atom) => violation(atom).v <= 0);
           if (holds) {
-            for (const atom of list) {
-              const v = violation(atom);
-              if (atom.kind === 'le') {
-                pending.push({ name: `${label}: ${elementLabel} keeps ${clause.rule}`, value: neg(v) });
-              } else if (tape.live(v) && !identical(atom.value)) {
-                // An equality that holds only at the base: a coincidence the parameter breaks. Zero for every slot
-                // value (the cap at `height` in the plane at `height`) needs no guard.
-                consumed.push(v);
-                marks.push({
-                  values: [v],
-                  pointers: [],
-                  reason: 'equality',
-                  detail: `${label}: ${elementLabel} ${clause.rule}`,
-                });
+            for (const { value } of list) {
+              const detail = `${label}: ${elementLabel} keeps ${clause.rule}`;
+              if (Math.abs(value.v) <= finderClauseTolerance) {
+                // At its limit (the cap at `height` in the plane at `height`): an identity, or a coincidence.
+                coincidences.push({ value, detail });
+              } else {
+                // In a box, and not on its side.
+                pending.push({ name: detail, value: sub(-insideDepth, value) });
               }
             }
           } else {
@@ -324,12 +356,12 @@ export function* guardFinders(context: FinderContext): Generator<undefined, Find
       // The candidates' own numbers decide the selection as much as the clause arguments do (D27 as amended): every
       // slot that moves the operand is at most first-order.
       marks.push({
-        values: [...consumed, ...numbersOf(use.operand)],
+        values: [...use.consumes, ...numbersOf(use.operand)],
         pointers: [...pointers],
         reason: 'no-guard',
         detail: `${label}: ${error.message}`,
       });
     }
   }
-  return { guards, marks, certified };
+  return { guards, coincidences, marks, certified };
 }

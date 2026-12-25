@@ -55,6 +55,11 @@ import type { llmAdmissionOutcomes } from '@taucad/telemetry';
 import { gatewayProviderLabel, inlineImageBytesOf, recordTurnStepCache } from '#turn-step-telemetry.js';
 import { billableModelRouteIds, supplierIdentityForRoute } from '#billable-model-qualification.js';
 import { ShutdownService } from '@taucad/api-lifecycle/shutdown';
+import { modelRouteIdSchema } from '@taucad/project-core/model-route-id';
+import { recordedBillingId } from '@taucad/billing/recorded-billing-id';
+import { billingSubjectIdSchema } from '@taucad/billing/billing-ids';
+import type { ModelRouteId } from '@taucad/project-core/model-route-id';
+import { creditOperationIdSchema } from '@taucad/project-core/credit-operation-id';
 import type { ObservedSettlement } from '#observed-settlement.js';
 
 type InvocationRow = NonNullable<Awaited<ReturnType<CreditLedgerService['getOperationForAttempt']>>>;
@@ -227,10 +232,10 @@ export class BillableModelInvocationService {
     if (existing) {
       const requestDigest = this.requestDigest(intent, existing);
       assertMatchingRequestDigest(existing.requestDigest, requestDigest);
-      intent.onAdmitted?.(existing.id);
+      intent.onAdmitted?.(recordedBillingId(creditOperationIdSchema, existing.id));
       return {
         state: existing.customerState === 'pending' ? 'pending' : 'terminal',
-        operationId: existing.id,
+        operationId: recordedBillingId(creditOperationIdSchema, existing.id),
       };
     }
     let resolved: QualifiedBillableInvocation;
@@ -417,12 +422,12 @@ export class BillableModelInvocationService {
     if (!row || row.id !== admission.operationId || row.requestDigest !== requestDigest) {
       throw new Error('Admitted model invocation identity is unavailable');
     }
-    intent.onAdmitted?.(row.id);
+    intent.onAdmitted?.(recordedBillingId(creditOperationIdSchema, row.id));
     if (intent.signal.aborted || countSignal?.aborted) {
       if (intent.signal.aborted) {
         await this.ledger.recordCancellation({
-          operationId: row.id,
-          accountId: row.accountId,
+          operationId: recordedBillingId(creditOperationIdSchema, row.id),
+          accountId: recordedBillingId(billingSubjectIdSchema, row.accountId),
           requestDigest,
         });
       }
@@ -439,11 +444,17 @@ export class BillableModelInvocationService {
         );
       }
       this.recordAdmission(intent, qualification, startedAt, 'cancelled');
-      return { state: recorded === undefined ? 'pending' : 'terminal', operationId: row.id };
+      return {
+        state: recorded === undefined ? 'pending' : 'terminal',
+        operationId: recordedBillingId(creditOperationIdSchema, row.id),
+      };
     }
-    if (recorded === undefined && !(await this.ledger.markDispatchIntent(row.id, admission.generation))) {
+    if (
+      recorded === undefined &&
+      !(await this.ledger.markDispatchIntent(recordedBillingId(creditOperationIdSchema, row.id), admission.generation))
+    ) {
       this.recordAdmission(intent, qualification, startedAt, 'held');
-      return { state: 'pending', operationId: row.id };
+      return { state: 'pending', operationId: recordedBillingId(creditOperationIdSchema, row.id) };
     }
     return this.dispatch(intent, qualification, row, admission.generation, startedAt, countSignal);
   }
@@ -459,10 +470,13 @@ export class BillableModelInvocationService {
   ): Promise<BillableInvocationResult> {
     /* `ApiDispatch` fences on the row as the database sees it at send time, not as the admission saw it: a process
        paused between the commit and this line may find the operation recovered, cancelled or past due. */
-    const remaining = await this.ledger.getDispatchTimeRemaining(row.id, generation);
+    const remaining = await this.ledger.getDispatchTimeRemaining(
+      recordedBillingId(creditOperationIdSchema, row.id),
+      generation,
+    );
     if (remaining <= 0) {
       this.recordAdmission(intent, qualification, startedAt, 'held');
-      return { state: 'pending', operationId: row.id };
+      return { state: 'pending', operationId: recordedBillingId(creditOperationIdSchema, row.id) };
     }
     const deadline = AbortSignal.timeout(
       Math.max(1, Math.min(2_147_483_647, qualification.invocation.executionTimeout, remaining)),
@@ -472,8 +486,8 @@ export class BillableModelInvocationService {
     const recordCancellation = async (): Promise<void> => {
       try {
         await this.ledger.recordCancellation({
-          operationId: row.id,
-          accountId: row.accountId,
+          operationId: recordedBillingId(creditOperationIdSchema, row.id),
+          accountId: recordedBillingId(billingSubjectIdSchema, row.accountId),
           requestDigest: row.requestDigest,
         });
       } catch (error) {
@@ -605,7 +619,7 @@ export class BillableModelInvocationService {
       : observed.body;
     return {
       state: 'streaming',
-      operationId: row.id,
+      operationId: recordedBillingId(creditOperationIdSchema, row.id),
       response: new Response(relayed, {
         status: response.status,
         statusText: response.statusText,
@@ -761,8 +775,8 @@ export class BillableModelInvocationService {
         if (!done) {
           // A turn the supplier already finished has settled; a late cancel is not a cancellation.
           await this.ledger.recordCancellation({
-            operationId: row.id,
-            accountId: row.accountId,
+            operationId: recordedBillingId(creditOperationIdSchema, row.id),
+            accountId: recordedBillingId(billingSubjectIdSchema, row.accountId),
             requestDigest: row.requestDigest,
           });
         }
@@ -786,7 +800,7 @@ export class BillableModelInvocationService {
   private markAccepted(operationId: string, generation: bigint): void {
     const work = (async (): Promise<void> => {
       try {
-        await this.ledger.markDispatchAccepted(operationId, generation);
+        await this.ledger.markDispatchAccepted(recordedBillingId(creditOperationIdSchema, operationId), generation);
       } catch (error) {
         this.logger.warn({ err: error, operationId }, 'Failed to record the supplier acceptance; recovery reads it');
       }
@@ -843,8 +857,8 @@ export class BillableModelInvocationService {
         }
       : observed;
     await this.ledger.recordInvocationEvidence({
-      operationId: row.id,
-      accountId: row.accountId,
+      operationId: recordedBillingId(creditOperationIdSchema, row.id),
+      accountId: recordedBillingId(billingSubjectIdSchema, row.accountId),
       requestDigest: row.requestDigest,
       evidence,
     });
@@ -865,8 +879,8 @@ export class BillableModelInvocationService {
     let receipt: Awaited<ReturnType<CreditLedgerService['terminalizeOperation']>>;
     try {
       receipt = await this.ledger.terminalizeOperation({
-        operationId: row.id,
-        accountId: row.accountId,
+        operationId: recordedBillingId(creditOperationIdSchema, row.id),
+        accountId: recordedBillingId(billingSubjectIdSchema, row.accountId),
         requestDigest: row.requestDigest,
         expectedGeneration: generation,
         evidence,
@@ -914,7 +928,8 @@ export class BillableModelInvocationService {
   private recordUnqualified(intent: BillableInvocationIntent, startedAt: number, error: unknown): void {
     const requested: unknown =
       typeof intent.body === 'object' && intent.body !== null ? Reflect.get(intent.body, 'model') : undefined;
-    const routeId = typeof requested === 'string' && fundedRouteIds.has(requested) ? requested : undefined;
+    const routeId =
+      typeof requested === 'string' && fundedRouteIds.has(requested) ? modelRouteIdSchema.parse(requested) : undefined;
     const identity = routeId === undefined ? undefined : supplierIdentityForRoute(routeId);
     const providerId = gatewayProviderLabel(identity?.providerId ?? 'other');
     const refused = error instanceof LlmGatewayError;
@@ -1171,7 +1186,7 @@ export class BillableModelInvocationService {
    * @param routeId - Catalog route the refusal applies to.
    * @returns The typed gateway error to throw.
    */
-  private denial(denied: AdmissionDenied, intent: BillableInvocationIntent, routeId: string): LlmGatewayError {
+  private denial(denied: AdmissionDenied, intent: BillableInvocationIntent, routeId: ModelRouteId): LlmGatewayError {
     const { reason } = denied;
     if (reason === 'insufficient_credit' || reason === 'debt') {
       return new LlmGatewayError(

@@ -163,6 +163,42 @@ describe('GithubController over HTTP', () => {
     });
   });
 
+  it.each([
+    {},
+    { attemptId: 7 },
+    { attemptId: '' },
+    { attemptId: 'attempt-1' },
+    { attemptId: `${'0'.repeat(8)}-0000-0000-0000-${'0'.repeat(12)}` },
+  ])('should refuse completion with 400 GITHUB_COMPLETION_INVALID when the body is %j', async (body) => {
+    await withApp(configured, async ({ app, getSession, github }) => {
+      getSession.mockResolvedValue(signedIn);
+      const complete = vi.spyOn(github, 'complete');
+
+      const response = await app.inject({ method: 'POST', url: '/v1/github/connections/complete', payload: body });
+
+      expect([response.statusCode, response.json<{ code: string }>().code]).toStrictEqual([
+        400,
+        'GITHUB_COMPLETION_INVALID',
+      ]);
+      expect(complete).not.toHaveBeenCalled();
+    });
+  });
+
+  it('should refuse to cancel a malformed attempt with 400 GITHUB_COMPLETION_INVALID', async () => {
+    await withApp(configured, async ({ app, getSession, github }) => {
+      getSession.mockResolvedValue(signedIn);
+      const cancel = vi.spyOn(github, 'cancel');
+
+      const response = await app.inject({ method: 'DELETE', url: '/v1/github/connection-attempts/attempt-1' });
+
+      expect([response.statusCode, response.json<{ code: string }>().code]).toStrictEqual([
+        400,
+        'GITHUB_COMPLETION_INVALID',
+      ]);
+      expect(cancel).not.toHaveBeenCalled();
+    });
+  });
+
   it('should answer 503 GITHUB_CONNECTION_UNAVAILABLE for the configuration probe when the App is unconfigured', async () => {
     await withApp({ TAU_FRONTEND_URL: frontend }, async ({ app, getSession }) => {
       getSession.mockResolvedValue(signedIn);

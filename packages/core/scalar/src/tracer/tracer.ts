@@ -28,6 +28,11 @@ export type ScalarTracerOptions = Readonly<{
   sites?: readonly ScalarSite[];
   /** Called with what the kernel library gives a callback of the script, before it runs. */
   onCall?: (values: readonly unknown[]) => void;
+  /**
+   * Called with a test the script took, as the value that stays above zero while its outcome holds. Return `true` to hold
+   * it elsewhere: the trace then keeps no guard for it and gives no parameter a reason, unless `record` is called later.
+   */
+  onTest?: (value: ScalarNode, record: () => void) => boolean;
   /** Called with what a callback of the script returned to the kernel library, and the parameters in it. */
   onReturn?: (parameters: ReadonlySet<number>, returned: unknown) => void;
 }>;
@@ -226,50 +231,64 @@ export function createScalarTracer(options: ScalarTracerOptions = {}): ScalarTra
       reason(scalar.parameters, 'escape');
     },
     guard(event) {
-      const involved = [event.left, event.right].filter((operand) => typeof operand !== 'number');
-      let indices: ReadonlySet<number> = emptySet;
-      for (const operand of involved) {
-        touch(operand);
-        indices = unionOf(indices, operand.parameters);
-      }
-      const loopBound = sites[event.site]?.context === 'loop-bound';
-      if (event.kind === 'equal') {
-        reason(indices, 'equality');
-        return;
-      }
-      if (event.kind === 'rounding') {
-        reason(indices, 'rounding');
-        return;
-      }
-      if (loopBound) {
-        reason(indices, 'count');
-        return;
-      }
-      if (!involved.every(({ exact }) => exact)) {
-        // `Math.hypot` and its like have no instruction, and what `compile` writes for them rounds otherwise: near
-        // equality the guard could pass where the script takes the other branch.
-        reason(indices, 'rounding');
-        return;
-      }
-      const value = guardValue(event);
-      if (value === undefined) {
-        // A falsy truthiness test or a zero sign holds only at equality.
-        reason(indices, 'equality');
-        return;
-      }
-      const key = guardKey(event);
-      if (!guards.has(key)) {
-        guards.set(key, {
-          site: event.site,
-          kind: event.kind,
-          value,
-          pointers: [...indices].map((index) => parameters[index]!.pointer),
-        });
-        for (const index of indices) {
-          parameters[index]!.guards += 1;
+      const held = options.onTest && sites[event.site]?.context !== 'loop-bound' ? guardValue(event) : undefined;
+      const record = (): void => {
+        recordGuard(event);
+      };
+      if (typeof held === 'object' && options.onTest?.(held, record)) {
+        for (const index of held.parameters) {
+          reached.add(index);
         }
+      } else {
+        record();
       }
     },
+  };
+
+  const recordGuard = (event: GuardEvent): void => {
+    const involved = [event.left, event.right].filter((operand) => typeof operand !== 'number');
+    let indices: ReadonlySet<number> = emptySet;
+    for (const operand of involved) {
+      touch(operand);
+      indices = unionOf(indices, operand.parameters);
+    }
+    const loopBound = sites[event.site]?.context === 'loop-bound';
+    if (event.kind === 'equal') {
+      reason(indices, 'equality');
+      return;
+    }
+    if (event.kind === 'rounding') {
+      reason(indices, 'rounding');
+      return;
+    }
+    if (loopBound) {
+      reason(indices, 'count');
+      return;
+    }
+    if (!involved.every(({ exact }) => exact)) {
+      // `Math.hypot` and its like have no instruction, and what `compile` writes for them rounds otherwise: near
+      // equality the guard could pass where the script takes the other branch.
+      reason(indices, 'rounding');
+      return;
+    }
+    const value = guardValue(event);
+    if (value === undefined) {
+      // A falsy truthiness test or a zero sign holds only at equality.
+      reason(indices, 'equality');
+      return;
+    }
+    const key = guardKey(event);
+    if (!guards.has(key)) {
+      guards.set(key, {
+        site: event.site,
+        kind: event.kind,
+        value,
+        pointers: [...indices].map((index) => parameters[index]!.pointer),
+      });
+      for (const index of indices) {
+        parameters[index]!.guards += 1;
+      }
+    }
   };
 
   const scalarise = (value: unknown, pointer: string): unknown => {

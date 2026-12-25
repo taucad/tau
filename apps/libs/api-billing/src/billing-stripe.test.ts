@@ -4,6 +4,21 @@ import type { AddressInfo } from 'node:net';
 import StripeClient from 'stripe';
 import type { Stripe } from 'stripe';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { exampleId } from '@taucad/ids/testing';
+import {
+  stripeCheckoutSessionIdSchema,
+  stripeCustomerIdSchema,
+  stripeInvoiceIdSchema,
+  stripePaymentIntentIdSchema,
+  stripePriceIdSchema,
+  stripeProductIdSchema,
+  stripeSubscriptionIdSchema,
+  stripeSubscriptionScheduleIdSchema,
+  stripeTaxCalculationIdSchema,
+  stripeTaxTransactionIdSchema,
+} from '@taucad/billing/stripe-ids';
+import { providerLegIdSchema, subscriptionOfferIdSchema } from '@taucad/billing/ledger-ids';
+import { reloadConsentIdSchema } from '@taucad/billing/billing-ids';
 import {
   stripeApiVersion,
   cancelStripePaymentIntent,
@@ -552,7 +567,11 @@ describe('billing Stripe transport', () => {
       dispatchStripeLegOnce(fixture.stripe, {
         kind: 'checkout',
         idempotencyKey: 'checkout_1',
-        checkoutContract: { kind: 'top_up', productId: 'prod_topup', principalMinor: 1234 },
+        checkoutContract: {
+          kind: 'top_up',
+          productId: exampleId(stripeProductIdSchema, 'prod_topup'),
+          principalMinor: 1234,
+        },
         request,
       }),
     ).resolves.toMatchObject({ kind: 'checkout', object: { id: 'cs_1' } });
@@ -560,7 +579,11 @@ describe('billing Stripe transport', () => {
       dispatchStripeLegOnce(fixture.stripe, {
         kind: 'checkout',
         idempotencyKey: 'checkout_2',
-        checkoutContract: { kind: 'top_up', productId: 'prod_topup', principalMinor: 1235 },
+        checkoutContract: {
+          kind: 'top_up',
+          productId: exampleId(stripeProductIdSchema, 'prod_topup'),
+          principalMinor: 1235,
+        },
         request,
       }),
     ).rejects.toThrow('top-up');
@@ -580,9 +603,14 @@ describe('billing Stripe transport', () => {
       '/v1/charges/ch_1': { id: 'ch_1', object: 'charge', paid: true, captured: true, status: 'succeeded' },
     });
     await expect(
-      cancelStripePaymentIntent(fixture.stripe, { paymentIntentId: 'pi_1', idempotencyKey: 'cancel_1' }),
+      cancelStripePaymentIntent(fixture.stripe, {
+        paymentIntentId: exampleId(stripePaymentIntentIdSchema, 'pi_1'),
+        idempotencyKey: 'cancel_1',
+      }),
     ).resolves.toMatchObject({ status: 'canceled' });
-    await expect(retrieveStripePaymentEvidence(fixture.stripe, 'pi_1')).resolves.toMatchObject({
+    await expect(
+      retrieveStripePaymentEvidence(fixture.stripe, exampleId(stripePaymentIntentIdSchema, 'pi_1')),
+    ).resolves.toMatchObject({
       paymentIntent: { id: 'pi_1' },
       latestCharge: { id: 'ch_1' },
     });
@@ -594,7 +622,7 @@ describe('billing Stripe transport', () => {
     });
     await expect(
       cancelStripeSubscription(fixture.stripe, {
-        stripeSubscriptionId: 'sub_1',
+        stripeSubscriptionId: exampleId(stripeSubscriptionIdSchema, 'sub_1'),
         idempotencyKey: 'cancel_subscription_1',
       }),
     ).resolves.toMatchObject({ id: 'sub_1', status: 'canceled' });
@@ -621,15 +649,17 @@ describe('billing Stripe transport', () => {
     await expect(
       createStripeSetupCheckoutOnce(fixture.stripe, {
         idempotencyKey: 'setup_leg_1',
-        customerId: 'cus_1',
-        consentId: 'consent_1',
+        customerId: exampleId(stripeCustomerIdSchema, 'cus_1'),
+        consentId: exampleId(reloadConsentIdSchema, 'consent_1'),
         consentVersion: 1,
-        providerLegId: 'leg_1',
+        providerLegId: exampleId(providerLegIdSchema, 'leg_1'),
         successUrl: 'https://tau.example/return',
         cancelUrl: 'https://tau.example/return',
       }),
     ).resolves.toMatchObject({ id: 'cs_setup', mode: 'setup' });
-    await expect(retrieveStripeSetupEvidence(fixture.stripe, 'cs_setup')).resolves.toMatchObject({
+    await expect(
+      retrieveStripeSetupEvidence(fixture.stripe, exampleId(stripeCheckoutSessionIdSchema, 'cs_setup')),
+    ).resolves.toMatchObject({
       session: { id: 'cs_setup' },
       setupIntent: { id: 'seti_1' },
       paymentMethod: { id: 'pm_1' },
@@ -649,15 +679,15 @@ describe('billing Stripe transport', () => {
     await expect(
       createStripeReloadTaxCalculationOnce(fixture.stripe, {
         idempotencyKey: 'tax_leg_1',
-        customerId: 'cus_1',
-        productId: 'prod_1',
+        customerId: exampleId(stripeCustomerIdSchema, 'cus_1'),
+        productId: exampleId(stripeProductIdSchema, 'prod_1'),
         reference: 'consent_1',
         principalMinor: 2500,
       }),
     ).resolves.toMatchObject({ id: 'taxcalc_1', amount_total: 2750 });
     await expect(
       fetchStripeTaxCalculationEvidence(fixture.stripe, {
-        calculationId: 'taxcalc_1',
+        calculationId: exampleId(stripeTaxCalculationIdSchema, 'taxcalc_1'),
         maximumLinePages: 2,
       }),
     ).resolves.toMatchObject({ complete: true, lines: [{ amount: 2500, amount_tax: 250 }] });
@@ -681,14 +711,17 @@ describe('billing Stripe transport', () => {
     });
     await expect(
       createStripeTaxTransactionOnce(fixture.stripe, {
-        calculationId: 'taxcalc_1',
+        calculationId: exampleId(stripeTaxCalculationIdSchema, 'taxcalc_1'),
         reference: transaction.reference,
         postedAt: 1_788_650_100,
         idempotencyKey: 'tax_transaction_leg_1',
       }),
     ).resolves.toMatchObject({ id: 'tax_1', reference: transaction.reference });
     await expect(
-      fetchStripeTaxTransactionEvidence(fixture.stripe, { transactionId: 'tax_1', maximumLinePages: 2 }),
+      fetchStripeTaxTransactionEvidence(fixture.stripe, {
+        transactionId: exampleId(stripeTaxTransactionIdSchema, 'tax_1'),
+        maximumLinePages: 2,
+      }),
     ).resolves.toMatchObject({ complete: true, lines: [{ amount: 2500, amount_tax: 250 }] });
   });
 
@@ -698,7 +731,7 @@ describe('billing Stripe transport', () => {
     });
     await expect(
       expireStripeCheckoutSession(fixture.stripe, {
-        sessionId: 'cs_setup',
+        sessionId: exampleId(stripeCheckoutSessionIdSchema, 'cs_setup'),
         idempotencyKey: 'expire_setup_1',
       }),
     ).resolves.toMatchObject({ id: 'cs_setup', status: 'expired' });
@@ -715,18 +748,18 @@ describe('billing Stripe transport', () => {
     });
     await expect(
       createStripeSubscriptionScheduleOnce(fixture.stripe, {
-        subscriptionId: 'sub_1',
+        subscriptionId: exampleId(stripeSubscriptionIdSchema, 'sub_1'),
         idempotencyKey: 'schedule_create_1',
       }),
     ).resolves.toMatchObject({ id: 'sub_sched_1' });
     await expect(
       updateStripeSubscriptionScheduleOnce(fixture.stripe, {
-        scheduleId: 'sub_sched_1',
-        subscriptionOfferId: 'offer_1',
+        scheduleId: exampleId(stripeSubscriptionScheduleIdSchema, 'sub_sched_1'),
+        subscriptionOfferId: exampleId(subscriptionOfferIdSchema, 'offer_1'),
         currentStart: 1_788_650_000,
         effectivePeriodStart: 1_791_242_000,
-        currentPriceId: 'price_old',
-        futurePriceId: 'price_new',
+        currentPriceId: exampleId(stripePriceIdSchema, 'price_old'),
+        futurePriceId: exampleId(stripePriceIdSchema, 'price_new'),
         sourceSchedule: {
           phases: [
             {
@@ -755,7 +788,9 @@ describe('billing Stripe transport', () => {
         idempotencyKey: 'schedule_update_1',
       }),
     ).resolves.toMatchObject({ id: 'sub_sched_1' });
-    await expect(retrieveStripeSubscriptionSchedule(fixture.stripe, 'sub_sched_1')).resolves.toMatchObject({
+    await expect(
+      retrieveStripeSubscriptionSchedule(fixture.stripe, exampleId(stripeSubscriptionScheduleIdSchema, 'sub_sched_1')),
+    ).resolves.toMatchObject({
       id: 'sub_sched_1',
       status: 'active',
     });
@@ -768,7 +803,11 @@ describe('billing Stripe transport', () => {
       '/v1/invoice_payments': { object: 'list', data: [{ id: 'inpay_1' }], has_more: false },
     });
     await expect(
-      fetchStripeInvoiceEvidence(fixture.stripe, { invoiceId: 'in_1', maximumLinePages: 2, maximumPaymentPages: 2 }),
+      fetchStripeInvoiceEvidence(fixture.stripe, {
+        invoiceId: exampleId(stripeInvoiceIdSchema, 'in_1'),
+        maximumLinePages: 2,
+        maximumPaymentPages: 2,
+      }),
     ).resolves.toMatchObject({ complete: true, lines: [{ id: 'il_1' }], payments: [{ id: 'inpay_1' }] });
   });
 
@@ -778,7 +817,10 @@ describe('billing Stripe transport', () => {
       '/v1/checkout/sessions/cs_1/line_items': { object: 'list', data: [{ id: 'li_1' }], has_more: false },
     });
     await expect(
-      fetchStripeCheckoutSource(fixture.stripe, { sessionId: 'cs_1', maximumLinePages: 2 }),
+      fetchStripeCheckoutSource(fixture.stripe, {
+        sessionId: exampleId(stripeCheckoutSessionIdSchema, 'cs_1'),
+        maximumLinePages: 2,
+      }),
     ).resolves.toMatchObject({ complete: true, session: { id: 'cs_1' }, lines: [{ id: 'li_1' }] });
   });
 

@@ -2021,7 +2021,8 @@ export const createWorkerProjectRevisions = (given: WorkerProjectRevisionsOption
          * machine, and the machine owns the push, the name and the row. */
         case 'publishProject': {
           /* No revision, or an empty one, publishes the head, as the host's `publishProject` reads it. */
-          const requested = command.revisionId === '' ? undefined : command.revisionId;
+          const asked: string | undefined = command.revisionId;
+          const requested = asked === '' ? undefined : asked;
           const named = requested === undefined ? undefined : commandRevisionId(command.command, requested);
           if (requested !== undefined && named === undefined) {
             return;

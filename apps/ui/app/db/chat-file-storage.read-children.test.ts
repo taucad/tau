@@ -316,7 +316,10 @@ describe('chat file store — one bridge call per project', () => {
 
     const chats = await store.getChatsForResource(copyOf(projectId));
 
-    expect(chats.find((chat) => chat.id === 'chat_unreadable')).toMatchObject({ name: 'New chat', createdAt: 0 });
+    expect(chats.find((chat) => chat.id === chatIdSchema.parse('chat_unreadable'))).toMatchObject({
+      name: 'New chat',
+      createdAt: 0,
+    });
     expect(files.calls).toContain(`exists ${chatFile(projectId, 'chat_unreadable', 'events.jsonl')}`);
   });
 

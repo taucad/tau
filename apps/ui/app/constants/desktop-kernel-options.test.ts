@@ -8,8 +8,8 @@
  */
 
 // oxlint-disable-next-line import/no-unassigned-import -- side-effect import polyfills IndexedDB for tests
-import { migratedWorkingCopyId, projectIdSchema } from '@taucad/project-core/project-id';
 import 'fake-indexeddb/auto';
+import { migratedWorkingCopyId, projectIdSchema } from '@taucad/project-core/project-id';
 import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type * as DesktopKernelOptions from '#constants/desktop-kernel-options.js';

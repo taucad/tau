@@ -1011,7 +1011,9 @@ describe('IndexedDbStorageProvider — working copies (project identity W5)', ()
     const pending = await new IndexedDbStorageProvider().getPendingProjectOperations();
 
     expect(pending.find((operation) => operation.operationId === unparseable.operationId)).toEqual(unparseable);
-    const parseable = pending.find((operation) => operation.operationId === 'req_w5_parseable');
+    const parseable = pending.find(
+      (operation) => operation.operationId === journaledOperationIdSchema.parse('req_w5_parseable'),
+    );
     expect(parseable?.kind === 'duplicate' && parseable.library).toEqual({
       workingCopyId: migratedWorkingCopyId(project),
       projectId: project,

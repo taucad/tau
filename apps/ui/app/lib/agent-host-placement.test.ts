@@ -330,8 +330,8 @@ describe('listAgentHostPlacements', () => {
   it('leaves out and reports a paired device whose id does not parse, and lists the rest', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     try {
-      const device = (id: string, label: string) => ({
-        id,
+      const device = (seed: string, label: string) => ({
+        id: pairedDeviceIdSchema.parse(seed),
         label,
         createdAt: new Date(0),
         lastSeenAt: null,
@@ -339,12 +339,13 @@ describe('listAgentHostPlacements', () => {
         online: true,
         agent: { workspaceRoot: '/srv/tau' },
       });
+      const unreadable = device('device-long', 'unreadable');
+      /* Text no schema has read, longer than any id. */
+      Reflect.set(unreadable, 'id', 'h'.repeat(257));
       await expect(
         listAgentHostPlacements({
           discoverOrigin: async () => undefined,
-          /* The answer as the account's API sends it: text nothing has read as an id yet. */
-          listHosts: async () =>
-            JSON.parse(JSON.stringify([device('h'.repeat(257), 'unreadable'), device('device-agent', 'workshop')])),
+          listHosts: async () => [unreadable, device('device-agent', 'workshop')],
           desktop: false,
         }),
       ).resolves.toEqual([

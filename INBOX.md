@@ -1,6 +1,6 @@
 # Flake inbox
 
-Rendered by `.github/workflows/flake-ledger.yml` from `ledger.json` and the `quarantine.json` files on `main`, 2026-12-25T02:15:53.021Z. Do not edit: the next run rewrites it.
+Rendered by `.github/workflows/flake-ledger.yml` from `ledger.json` and the `quarantine.json` files on `main`, 2026-12-25T02:46:24.186Z. Do not edit: the next run rewrites it.
 
 ## Quarantined (16 of 20)
 
@@ -33,16 +33,17 @@ Rendered by `.github/workflows/flake-ledger.yml` from `ledger.json` and the `qua
 
 A test whose first attempt failed in its last 20 executions running fails; the retry or a quarantine entry hides it. Fix it or delete it by the deadline (7 days); it is never quarantined as a flake.
 
-None in a gating row.
+| Test | First attempts failed running | Broken since | Deadline |
+| --- | ---: | --- | --- |
+| `ui-e2e › src/page-shell-consistency.spec.ts > mobile Preview at 320×720 (HDR-12) > should put a 52px bar with Back to the project over the stage, with Export in the Workbench` | 166 | 2026-12-09 | 2026-12-16 (overdue) |
+| `ui-e2e › src/page-shell-consistency.spec.ts > mobile Preview at 390×844 (HDR-12) > should put a 52px bar with Back to the project over the stage, with Export in the Workbench` | 166 | 2026-12-09 | 2026-12-16 (overdue) |
 
 <details>
-<summary>56 more fail only in non-gating shadow rows: they block nothing, and keep their row from promotion</summary>
+<summary>54 more fail only in non-gating shadow rows: they block nothing, and keep their row from promotion</summary>
 
 | Test | First attempts failed running | Broken since | Deadline |
 | --- | ---: | --- | --- |
 | `ui-e2e › src/chat-questions.spec.ts > adopts the recommendation when nobody answers and delivers a late answer as a message` | 236 | 2026-12-09 | 2026-12-16 (overdue) |
-| `ui-e2e › src/page-shell-consistency.spec.ts > mobile Preview at 320×720 (HDR-12) > should put a 52px bar with Back to the project over the stage, with Export in the Workbench` | 166 | 2026-12-09 | 2026-12-16 (overdue) |
-| `ui-e2e › src/page-shell-consistency.spec.ts > mobile Preview at 390×844 (HDR-12) > should put a 52px bar with Back to the project over the stage, with Export in the Workbench` | 166 | 2026-12-09 | 2026-12-16 (overdue) |
 | `ui-e2e › src/arrange-workbench.spec.ts > accepts a current basedOn digest and exposes refused debug intent to the next turn` | 99 | 2026-12-09 | 2026-12-16 (overdue) |
 | `ui-e2e › src/dockview-tabs.spec.ts > keeps fixed fading tabs usable across visual and interaction states` | 189 | 2026-12-09 | 2026-12-16 (overdue) |
 | `ui-e2e › src/home-storage.spec.ts > Home storage when the handle database cannot be opened > says Update Tau, and offers no reset, while a newer Tau holds the database (D3)` | 129 | 2026-12-09 | 2026-12-16 (overdue) |

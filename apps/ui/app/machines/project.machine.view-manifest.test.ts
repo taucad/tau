@@ -227,7 +227,7 @@ describe('project view manifest reconciliation (G11b)', () => {
     const project = createProjectActor().start();
     try {
       const unitId = deriveModelInteractionUnitId({ sourceFile: 'main.ts' });
-      presentInView(project, 'v1', unitId);
+      presentInView(project, workbenchViewIdSchema.parse('v1'), unitId);
       const v1 = project.getSnapshot().context.viewGraphics.get('v1')!;
       v1.send({
         type: 'updateArtifact',
@@ -238,7 +238,7 @@ describe('project view manifest reconciliation (G11b)', () => {
       v1.send({ type: 'brepTablePresented', key: 'table', unitId, manifest });
       expect(heldFor(project, unitId)).toEqual(kept);
 
-      project.send({ type: 'destroyViewGraphics', viewId: 'v1' });
+      project.send({ type: 'destroyViewGraphics', viewId: workbenchViewIdSchema.parse('v1') });
       expect(heldFor(project, unitId)).toEqual(released);
     } finally {
       project.stop();
@@ -250,7 +250,7 @@ describe('project view manifest reconciliation (G11b)', () => {
       const project = createProjectActor().start();
       try {
         const unitId = deriveModelInteractionUnitId({ sourceFile: 'main.ts' });
-        presentInView(project, 'v1', unitId);
+        presentInView(project, workbenchViewIdSchema.parse('v1'), unitId);
         const v1 = project.getSnapshot().context.viewGraphics.get('v1')!;
         const showTable = (hash: string) => {
           v1.send({
@@ -277,8 +277,8 @@ describe('project view manifest reconciliation (G11b)', () => {
         }
         expect(heldFor(project, unitId).manifest).toBe(manifest);
         // Another view of the file closes: this one still presents it.
-        presentInView(project, 'v2', unitId);
-        project.send({ type: 'destroyViewGraphics', viewId: 'v2' });
+        presentInView(project, workbenchViewIdSchema.parse('v2'), unitId);
+        project.send({ type: 'destroyViewGraphics', viewId: workbenchViewIdSchema.parse('v2') });
         expect(heldFor(project, unitId)).toEqual(kept);
       } finally {
         project.stop();

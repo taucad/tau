@@ -1,3 +1,4 @@
+import type { MessageId } from '@taucad/project-core/chat-history-id';
 import { describe, expect, it } from 'vitest';
 import type { QueuedChatMessage } from '@taucad/chat-ui/db/chat-message-queue-store';
 import { isAfterRunUnseen, selectDepartingSend, selectOutboxGate, selectQueueStrip } from '#services/outbox-gate.js';
@@ -192,7 +193,7 @@ describe('selectOutboxGate', () => {
 });
 
 describe('selectDepartingSend', () => {
-  const queue = (items: readonly QueuedChatMessage[], sendingId?: string, error?: string) => ({
+  const queue = (items: readonly QueuedChatMessage[], sendingId?: MessageId, error?: string) => ({
     items,
     sendingId,
     error,
@@ -220,7 +221,7 @@ describe('selectDepartingSend', () => {
   it('should show the entry being delivered, and never a failed one', () => {
     const items = [entry('a')];
     const behind = selectOutboxGate(facts({ items, live: true, readiness: undefined }));
-    expect(selectDepartingSend(queue(items, 'a'), behind)?.id).toBe('a');
+    expect(selectDepartingSend(queue(items, messageIdSchema.parse('a')), behind)?.id).toBe('a');
     expect(selectDepartingSend(queue(items, undefined, 'failed'), selectOutboxGate(facts({ items })))).toBeUndefined();
   });
 
@@ -229,7 +230,7 @@ describe('selectDepartingSend', () => {
     const gate = selectOutboxGate(
       facts({ items, caughtUp: false, withdrawing: messageIdSchema.parse('a'), readiness: undefined }),
     );
-    expect(selectDepartingSend(queue(items, 'a'), gate)).toBeUndefined();
+    expect(selectDepartingSend(queue(items, messageIdSchema.parse('a')), gate)).toBeUndefined();
   });
 });
 
@@ -241,7 +242,7 @@ describe('selectQueueStrip', () => {
     });
     expect(selectQueueStrip({ items: [prepared('a'), entry('b')] }, messageIdSchema.parse('a'))).toEqual({
       items: [entry('b')],
-      sendingId: 'a',
+      sendingId: messageIdSchema.parse('a'),
     });
   });
 });

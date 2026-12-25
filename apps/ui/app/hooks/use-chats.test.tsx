@@ -15,7 +15,7 @@ import { idPrefix } from '@taucad/types/constants';
 import { creditOperationIdSchema } from '@taucad/project-core/credit-operation-id';
 import { exampleId } from '@taucad/ids/testing';
 import { routeKeyFixture } from '#machines/route-key.fixture.js';
-import { chatIdSchema } from '@taucad/project-core/chat-id';
+import { chatNameSchema } from '@taucad/project-core/stored-chat-id';
 
 const project = routeKeyFixture('project');
 
@@ -73,7 +73,7 @@ it('stops a live writer before purging and invalidates collection and row caches
     <QueryClientProvider client={client}>{children}</QueryClientProvider>
   );
   const { result } = renderHook(() => useChats(routeKey, { enabled: false }), { wrapper });
-  const purge = result.current.purgeChat(chatIdSchema.parse('chat'));
+  const purge = result.current.purgeChat(chatNameSchema.parse('chat'));
   expect(store.removeChat).toHaveBeenCalledWith(routeKey, 'chat');
   expect(manager.purgeChat).not.toHaveBeenCalled();
   stopped.resolve();
@@ -105,7 +105,7 @@ it.each(['stop', 'purge'])('propagates %s failure without invalidating caches', 
     <QueryClientProvider client={client}>{children}</QueryClientProvider>
   );
   const { result } = renderHook(() => useChats(routeKey, { enabled: false }), { wrapper });
-  await expect(result.current.purgeChat(chatIdSchema.parse('chat'))).rejects.toThrow(`${failure} failed`);
+  await expect(result.current.purgeChat(chatNameSchema.parse('chat'))).rejects.toThrow(`${failure} failed`);
   if (failure === 'stop') {
     expect(manager.purgeChat).not.toHaveBeenCalled();
   }
@@ -129,7 +129,7 @@ it.each(['deleteChat', 'softDeleteChat', 'purgeChat'] as const)(
       <QueryClientProvider client={client}>{children}</QueryClientProvider>
     );
     const { result } = renderHook(() => useChats(routeKey, { enabled: false }), { wrapper });
-    await result.current[verb](chatIdSchema.parse('chat+legacy'));
+    await result.current[verb](chatNameSchema.parse('chat+legacy'));
     expect(manager[verb]).toHaveBeenCalledExactlyOnceWith(routeKey, 'chat+legacy');
     expect(store.removeChat).not.toHaveBeenCalled();
   },

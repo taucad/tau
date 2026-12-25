@@ -837,7 +837,9 @@ describe('ChatViewer reopen-renderer overlay', () => {
     const runtime = createMockRuntimeDocument();
     const actor = createMockCadActor({ preview, parameterLane, runtime });
     mockGeometryUnits.set(helperEntryPath, actor);
-    const viewer = renderViewer(<ChatViewer viewId='view-1' entryPath={helperEntryPath} panelApi={mockPanelApi} />);
+    const viewer = renderViewer(
+      <ChatViewer viewId={workbenchViewIdSchema.parse('view-1')} entryPath={helperEntryPath} panelApi={mockPanelApi} />,
+    );
     await expect(mockCaptureRendering?.()).rejects.toThrow('This view shows a parameter preview.');
 
     // A released value's capture waits for its build, which is the committed one.
@@ -848,7 +850,7 @@ describe('ChatViewer reopen-renderer overlay', () => {
     } as typeof dragging);
     // The selector mock delivers no store notification; a draft for another kernel view re-renders the pane instead.
     act(() => {
-      setLiveViewOptions('view-1', { viewId: 'drawing', options: {} });
+      setLiveViewOptions(workbenchViewIdSchema.parse('view-1'), { viewId: 'drawing', options: {} });
     });
     const built = Promise.withResolvers<ViewUpdateOutcome>();
     vi.mocked(runtime.view.rendering).mockReturnValue(built.promise);
@@ -871,7 +873,7 @@ describe('ChatViewer reopen-renderer overlay', () => {
     await capture;
     expect(onCaptured).toHaveBeenCalledExactlyOnceWith(committed);
     act(() => {
-      setLiveViewOptions('view-1', undefined);
+      setLiveViewOptions(workbenchViewIdSchema.parse('view-1'), undefined);
     });
     viewer.unmount();
   });
@@ -903,7 +905,13 @@ describe('ChatViewer reopen-renderer overlay', () => {
     const renderPane = (options: MockCadActorOptions): (() => void) => {
       const runtime = createMockRuntimeDocument();
       mockGeometryUnits.set(helperEntryPath, createMockCadActor({ ...options, runtime }));
-      const viewer = renderViewer(<ChatViewer viewId='view-1' entryPath={helperEntryPath} panelApi={mockPanelApi} />);
+      const viewer = renderViewer(
+        <ChatViewer
+          viewId={workbenchViewIdSchema.parse('view-1')}
+          entryPath={helperEntryPath}
+          panelApi={mockPanelApi}
+        />,
+      );
       // Only what the document's own view drew takes part in the lane.
       act(() => {
         runtime.emitRendered(options.rendering ?? mockRendering);

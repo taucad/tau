@@ -408,7 +408,7 @@ describe('IndexedDbStorageProvider', () => {
           reject(request.error ?? new Error('Pending operation database failed'));
         });
       });
-      const recovered = await provider.getPendingProjectOperation(legacy.operationId);
+      const recovered = await provider.getPendingProjectOperation(journaledOperationIdSchema.parse(legacy.operationId));
       expect(structuredClone(recovered)).toMatchObject(
         structuredClone({
           projectId: project.id,

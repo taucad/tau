@@ -475,7 +475,7 @@ export const modelList: Record<CloudCatalogProviderId, Record<string, ModelListE
         cost: {
           inputTokens: 2,
           outputTokens: 10,
-          cacheReadTokens: 0.2,
+          cacheReadTokens: 0.1,
           cacheWriteTokens: 2.5,
         },
       },

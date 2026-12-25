@@ -217,8 +217,8 @@ const routes = [
     'anthropic',
     1_000_000,
     128_000,
-    anthropicRates('2', '.2', '2.5', '10'),
-    { pricingRevision: anthropicOneHourRevision },
+    anthropicRates('2', '.1', '2.5', '10'),
+    { pricingRevision: '2026-12-25' },
   ),
   route(
     'anthropic-claude-sonnet-5',

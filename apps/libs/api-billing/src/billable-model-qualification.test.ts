@@ -688,6 +688,16 @@ describe('catalog route vocabulary', () => {
     }
   });
 
+  it('should price cache reads at 0.05x base input on the Opus and Sonnet 5.5 and 5.6 routes', () => {
+    for (const name of ['opus-5.6', 'opus-5.5', 'sonnet-5.6', 'sonnet-5.5']) {
+      const meter = billableModelRouteMeters.find(({ routeId }) => routeId === `anthropic-claude-${name}`);
+      const rate = (dimension: string): bigint | undefined =>
+        meter?.rates.find((entry) => entry.dimension === dimension)?.numeratorPicoUsd;
+      expect(rate('uncached_input'), name).toBeDefined();
+      expect(rate('cache_read'), name).toBe((rate('uncached_input') ?? 0n) / 20n);
+    }
+  });
+
   it('should stamp the one-hour tariff reading on the Anthropic valuation', () => {
     const result = qualifyRoute('anthropic-claude-opus-5.5');
 

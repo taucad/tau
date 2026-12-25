@@ -363,6 +363,12 @@ const meshGeometryOf = (glb: Uint8Array<ArrayBuffer>): BufferGeometry => {
   return geometry;
 };
 
+/**
+ * What a frame writes for the section: Three writes a uniform array of an object each time it draws it, changed or not, so
+ * both half-spaces of its eight pieces go to each of a table's four draws.
+ */
+const sectionBytes = 4 * 2 * 8 * 16;
+
 /** What the wrapped device counted, as running totals. */
 type DeviceCounts = {
   shaderModules: number;
@@ -371,8 +377,11 @@ type DeviceCounts = {
   bindGroups: number;
   buffers: number;
   textures: number;
+  /** Writes of what a table is in: every buffer but the uniform ones. */
   writes: number;
   bytes: number;
+  /** Bytes written to uniform buffers. */
+  uniformBytes: number;
   /** Storage buffers destroyed (`GPUBuffer.destroy`). */
   destroyed: number;
 };
@@ -406,6 +415,7 @@ const createInstrumentedDevice = async (): Promise<InstrumentedDevice> => {
     textures: 0,
     writes: 0,
     bytes: 0,
+    uniformBytes: 0,
     destroyed: 0,
   };
   const modules: Array<{ code: string; module: any }> = [];
@@ -470,8 +480,14 @@ const createInstrumentedDevice = async (): Promise<InstrumentedDevice> => {
     const sizeArgument = parameters[4] as number | undefined;
     const element = ArrayBuffer.isView(data) ? ((data as any).BYTES_PER_ELEMENT ?? 1) : 1;
     const length = ArrayBuffer.isView(data) ? data.byteLength / element : (data as ArrayBuffer).byteLength;
+    const bytes = (sizeArgument ?? length - dataOffset) * element;
+    // oxlint-disable-next-line no-bitwise -- GPUBufferUsage.UNIFORM (0x40) of a bit field.
+    if ((parameters[0].usage & 0x40) !== 0) {
+      counts.uniformBytes += bytes;
+      return;
+    }
     counts.writes += 1;
-    counts.bytes += (sizeArgument ?? length - dataOffset) * element;
+    counts.bytes += bytes;
   });
   return { device, counts, modules, errors };
 };
@@ -2854,6 +2870,7 @@ describe('BRep table presenter in the scene pass', () => {
         buffers: 0,
         writes: 2,
         bytes: 9 * 4,
+        uniformBytes: sectionBytes,
       });
     }
 
@@ -3104,6 +3121,7 @@ describe('BRep table presenter in the scene pass', () => {
       bindGroups: 0,
       writes: 1,
       bytes: stepWords * 4,
+      uniformBytes: sectionBytes,
     });
   });
 });

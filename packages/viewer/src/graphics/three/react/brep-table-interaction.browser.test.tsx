@@ -1542,7 +1542,7 @@ const capOf = (pixels: Uint8ClampedArray): Uint8Array<ArrayBuffer> => {
     caps[pixel] =
       capPalette.findIndex((colour) =>
         [colour >> 16, (colour >> 8) & 255, colour & 255].every(
-          (value, at) => Math.abs(value - [r!, g!, b!][at]!) <= 80,
+          (value, at) => Math.abs(value - [r!, g!, b!][at]!) <= 40,
         ),
       ) + 1;
   }
@@ -1751,31 +1751,21 @@ const sectionCases: readonly SectionCase[] = [
 ];
 
 describe('a section of the table view', () => {
-  // Every case in one renderer, mesh views first: a table's programs compile once.
-  it.runIf(isEvidenceKept)(
-    'should cap the bench models as the mesh view does (A6)',
-    async () => {
-      const builds = new Map<string, Build>();
-      for (const { model } of sectionCases) {
-        // oxlint-disable-next-line no-await-in-loop -- One read after another.
-        builds.set(model, builds.get(model) ?? (await closedBuild(model)));
-      }
+  it.runIf(isEvidenceKept).each(['gridfinity-box', 'six-axis-arm', 'drinking-glass', 'helical-gear'])(
+    'should cap %s as the mesh view does (A6)',
+    async (model) => {
+      const build = await closedBuild(model);
+      const cases = sectionCases.filter((one) => one.model === model);
       // The size of S7's comparison, which the bound is from.
       [width, height] = [1024, 768];
-      const viewer = await mountViewer(builds.get(sectionCases[0]!.model)!, sectionCases[0]!);
+      const viewer = await mountViewer(build, cases[0]!);
       const meshCaps = new Map<string, Uint8Array<ArrayBuffer>>();
-      const results: Record<string, unknown> = {};
       const failed: string[] = [];
       for (const kind of ['mesh', 'table'] as const) {
-        let shown: string | undefined;
-        for (const { name, model, cuts, wall, ...look } of sectionCases) {
-          // oxlint-disable no-await-in-loop -- One view after the other.
-          if (shown !== model) {
-            shown = model;
-            cutBy(viewer, []);
-            await viewer.load(builds.get(model)!, { kind });
-            console.info(`W42-3 ${model} ${kind} shown at ${Math.round(performance.now() / 1000)} s`);
-          }
+        // oxlint-disable no-await-in-loop -- One view after the other.
+        cutBy(viewer, []);
+        await viewer.show({ kind });
+        for (const { name, cuts, wall, ...look } of cases) {
           await viewer.look(look);
           cutBy(viewer, cuts);
           const caps = await drawCaps(`${name.replaceAll(/[ ,]+/g, '-')}-${kind}`);
@@ -1786,17 +1776,18 @@ describe('a section of the table view', () => {
           const mesh = meshCaps.get(name)!;
           const result = {
             ...compareCaps(mesh, caps),
-            ...judge({ mesh, table: caps }, tableOf(builds.get(model)!.table), piecesOf(cuts)),
+            ...judge({ mesh, table: caps }, tableOf(build.table), piecesOf(cuts)),
           };
-          results[name] = result;
+          evidence[`section caps ${name}`] = result;
           console.info(`W42-3 ${name} ${JSON.stringify(result)}`);
-          if (result.mesh < 500 || result.holes > 0 || (wall !== 'thin' && result.share >= 0.005)) {
+          // `share` counts the pixels the mesh view has wrong, too: its caps end on facets and on snapped vertices.
+          const isOff = wall !== 'thin' && result.tableWrong / result.mesh >= 0.005;
+          if (result.mesh < 500 || result.holes > 0 || isOff) {
             failed.push(name);
           }
-          // oxlint-enable no-await-in-loop
         }
+        // oxlint-enable no-await-in-loop
       }
-      evidence['section caps'] = results;
       [width, height] = [512, 384];
       viewer.stop();
       expect(failed).toEqual([]);

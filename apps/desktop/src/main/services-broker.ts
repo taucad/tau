@@ -1,6 +1,7 @@
 import { isStreamingMachines } from '@taucad/desktop-services-host/streaming-machines';
 import type { StreamingMachine } from '@taucad/desktop-services-host/streaming-machines';
 import type { MachineQuitDecision } from '@taucad/types/desktop';
+import { servicesQuestionIdSchema } from '@taucad/types/desktop-ids';
 import type { QuitAttemptId, AgentHostHoldId } from '@taucad/types/desktop-ids';
 /**
  * The singleton services-utility broker (work item E2, second half).
@@ -310,7 +311,8 @@ export const createServicesBroker = (options: ServicesBrokerOptions): ServicesBr
       return [];
     }
     streamingRequest += 1;
-    const requestId = attemptId ?? `machines-streaming-${String(streamingRequest)}`;
+    /* Quit's question is asked under its attempt's id, which the services host then holds machine starts for. */
+    const requestId = servicesQuestionIdSchema.parse(attemptId ?? `machines-streaming-${String(streamingRequest)}`);
     const pending = Promise.withResolvers<readonly StreamingMachine[]>();
     streamingWaiters.set(requestId, pending);
     const bound = setTimeout(() => {
@@ -333,7 +335,7 @@ export const createServicesBroker = (options: ServicesBrokerOptions): ServicesBr
       return 0;
     }
     terminalRequest += 1;
-    const requestId = `terminal-sessions-${String(terminalRequest)}`;
+    const requestId = servicesQuestionIdSchema.parse(`terminal-sessions-${String(terminalRequest)}`);
     const pending = Promise.withResolvers<number>();
     terminalWaiters.set(requestId, pending);
     const bound = setTimeout(() => {

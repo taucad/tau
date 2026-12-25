@@ -23,6 +23,7 @@
  *   and `previous` pointers, "install started", "boot tier stored" and whole) are read through `version-records.ts`.
  */
 import {
+  activeVersionPath,
   bootTierStoredPath,
   fillHoldPath,
   installStartedPath,
@@ -33,7 +34,6 @@ import {
 } from '#offline/pwa-messages.js';
 import { isQuotaError } from '#offline/quota-error.js';
 import {
-  activeVersionPath,
   previousVersionPath,
   readBootTierStored,
   readInstallStarted,

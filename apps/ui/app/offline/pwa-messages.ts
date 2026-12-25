@@ -221,6 +221,9 @@ export const installStartedPath = '/__tau/install-started';
 /** Where the version records keep each build's "boot tier stored" record, by build id (H3). */
 export const bootTierStoredPath = '/__tau/boot-tier-stored/';
 
+/** Where the state cache keeps the build id of the worker that activated last (H2). */
+export const activeVersionPath = '/__tau/active';
+
 /** Where the version records keep each build's whole record, by build id (Fill, Whole). */
 export const versionWholePath = '/__tau/whole/';
 

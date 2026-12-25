@@ -83,7 +83,7 @@ struct AgentBar: View {
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(.white)
+                .foregroundStyle(Theme.onAccent)
                 .frame(width: Theme.target, height: Theme.target)
                 .background(Theme.accent, in: .circle)
         }
@@ -164,7 +164,7 @@ struct SignInButton: View {
                 }
             }
         } label: {
-            Text("Sign in with Tau").fontWeight(.semibold).frame(maxWidth: .infinity, minHeight: 32)
+            Text("Sign in with Tau").fontWeight(.semibold).foregroundStyle(Theme.onAccent).frame(maxWidth: .infinity, minHeight: 32)
         }
         .buttonStyle(.borderedProminent) // NATIVE
         .buttonBorderShape(.capsule)

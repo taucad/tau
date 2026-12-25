@@ -78,6 +78,7 @@ struct ValueControl: View {
         switch control {
         case .toggle:
             Toggle(title, isOn: Binding(get: { literal == "true" }, set: { commit($0 ? "true" : "false") }))
+                .tint(Theme.switchOn)
         case .choice(let options):
             Picker(title, selection: Binding(get: { literal }, set: commit)) {
                 ForEach(options, id: \.literal) { Text($0.label).tag($0.literal) }

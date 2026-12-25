@@ -128,7 +128,8 @@ export type BrepTableMeshProperties = Readonly<{
  *
  * A parametric artifact is drawn as its table; a second answer that holds the table on screen adds its program and
  * uploads nothing. The steps of `preview` then write the program's values into the words on screen (W43): no React render,
- * no compile, one frame a step.
+ * no compile, one frame a step. A step with words of its own (W35) is an estimate between two builds, drawn the same way
+ * on the newest one's table, with a program or without.
  *
  * Its components are the mesh view's (W42): the same ids under the pointer, in the model tree and in the unit's hover,
  * selection, hidden and isolated state, with the edge lines and the emphasis a glTF part has. A material that lets light
@@ -177,10 +178,14 @@ export function BrepTableMesh({
   }, [isWebGpu, onBackendUnsupported]);
 
   const presenterRef = useRef<BrepTablePresenter | undefined>(undefined);
-  /** The program of the artifact on screen, and the bytes it came with. */
-  const programRef = useRef<Readonly<{ content: Uint8Array<ArrayBuffer>; preview: BrepTablePreview }> | undefined>(
+  /** The bytes of the artifact on screen, and its program when it has one. */
+  const programRef = useRef<Readonly<{ content: Uint8Array<ArrayBuffer>; preview?: BrepTablePreview }> | undefined>(
     undefined,
   );
+  /** The words of the last estimate drawn on that artifact: every step of it passes the same ones. */
+  const estimateRef = useRef<
+    Readonly<{ outputs: BrepTablePreviewStep['outputs']; preview: BrepTablePreview }> | undefined
+  >(undefined);
   /** The last step, kept for the artifact it belongs to. */
   const stepRef = useRef<BrepTablePreviewStep | undefined>(undefined);
 
@@ -242,14 +247,28 @@ export function BrepTableMesh({
     if (step === undefined || program === undefined || step.content !== program.content) {
       return 'waiting';
     }
-    const outcome = program.preview.draw(step.plan);
+    const { outputs } = step;
+    if (outputs !== estimateRef.current?.outputs) {
+      // Both write the same words, and each brings back only its own.
+      estimateRef.current?.preview.clear();
+      estimateRef.current = undefined;
+      if (outputs !== undefined && presenterRef.current !== undefined) {
+        program.preview?.clear();
+        const onMoved = (moved: BrepTableMoved): void => followRef.current?.(moved);
+        const estimate = createBrepTablePreview(presenterRef.current, outputs, { onMoved, isEstimate: true });
+        estimateRef.current = { outputs, preview: estimate };
+      }
+    }
+    const outcome = (outputs === undefined ? program.preview : estimateRef.current?.preview)?.draw(step.plan);
     if (outcome === 'drawn') {
       invalidate();
     }
-    return outcome;
+    return outcome ?? 'waiting';
   }, [invalidate]);
   const endPreview = useCallback((): void => {
-    if (programRef.current?.preview.clear() === true) {
+    const cleared = [estimateRef.current, programRef.current].map((drawn) => drawn?.preview?.clear());
+    estimateRef.current = undefined;
+    if (cleared.includes(true)) {
       invalidate();
     }
   }, [invalidate]);
@@ -259,7 +278,9 @@ export function BrepTableMesh({
   useLayoutEffect(
     () => () => {
       // The pack outlives the presenter on a remount: it goes back with its committed words.
-      programRef.current?.preview.clear();
+      estimateRef.current?.preview.clear();
+      estimateRef.current = undefined;
+      programRef.current?.preview?.clear();
       programRef.current = undefined;
       presenterRef.current?.dispose();
       presenterRef.current = undefined;
@@ -282,6 +303,7 @@ export function BrepTableMesh({
       endPreview();
     }
     programRef.current = undefined;
+    estimateRef.current = undefined;
     // A load that settled in the same batch as a later one is never shown.
     const place = unshownRef.current.indexOf(settled);
     for (const { upload: unshown } of unshownRef.current.slice(0, Math.max(0, place))) {
@@ -298,12 +320,16 @@ export function BrepTableMesh({
       presenterRef.current = current;
       shownRef.current = { pack: load.pack, device: loadedFor };
       setPresenter(current);
-      if (load.artifact?.capability === 'traced') {
-        programRef.current = {
-          content: loaded,
-          preview: createBrepTablePreview(current, load.artifact.outputs, (moved) => followRef.current?.(moved)),
-        };
-      }
+      programRef.current = {
+        content: loaded,
+        ...(load.artifact?.capability === 'traced'
+          ? {
+              preview: createBrepTablePreview(current, load.artifact.outputs, {
+                onMoved: (moved) => followRef.current?.(moved),
+              }),
+            }
+          : {}),
+      };
     }
     // Not the current key: the next artifact can arrive between this load settling and its commit. An attached program
     // changes no pixel, but the stage measures a new key in a frame of its own, and this is that frame.

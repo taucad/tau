@@ -4,7 +4,7 @@
  * React and no Three here, so a state machine can own one.
  */
 
-import type { FaceTable, OutputValues, ParametricArtifact } from '@taucad/brep-table-core';
+import type { ArtifactOutput, FaceTable, OutputValues, ParametricArtifact } from '@taucad/brep-table-core';
 
 /**
  * The program-lane answer of `planPreview` (`@taucad/scalar-core`), as it is.
@@ -23,6 +23,12 @@ export type BrepTablePreviewStep = Readonly<{
   content: Uint8Array<ArrayBuffer>;
   /** The values. A plan starts from the artifact's base, so a step may be skipped. */
   plan: BrepTablePreviewPlan;
+  /**
+   * The words the plan's values are for, where they are not the artifact's own outputs: an estimate combined from the
+   * tables of several builds (`combineAnchors`). `content` is then the newest of them, with a program or without one.
+   * Pass the same array while the words are the same.
+   */
+  outputs?: readonly ArtifactOutput[];
 }>;
 
 /**

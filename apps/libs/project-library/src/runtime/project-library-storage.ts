@@ -13,6 +13,7 @@
  *
  * @module
  */
+import { operationIdSchema } from '@taucad/project-core/operation-id';
 import type { ChatId } from '@taucad/project-core/chat-id';
 import type {
   LibraryDiscoveryEntry,
@@ -92,11 +93,7 @@ import type {
   SoleCopyCancellation,
   PendingProjectStorage,
 } from '#types/pending-project-operation.types.js';
-import {
-  operationIdSchema,
-  permanentDeleteRouteKeys,
-  recoveryRouteKeys,
-} from '#types/pending-project-operation.types.js';
+import { permanentDeleteRouteKeys, recoveryRouteKeys } from '#types/pending-project-operation.types.js';
 import type {
   ProjectLibraryEntry,
   ProjectLibraryState,
@@ -345,11 +342,19 @@ export type PersistentStorageRoot =
 const nodeRootPath = (path: string): { readonly path?: string } =>
   path === nodeHost()?.nodeFs.homeRoot ? {} : { path };
 
-export const persistentStorageRootKey = (root: PersistentStorageRoot): string =>
-  resolveStorageRootKey(
-    root.backend === 'node' ? { backend: 'node', path: root.path ?? nodeHomeRoot() } : root,
-    appMetaConfig.databasePrefix,
-  );
+export const persistentStorageRootKey = (root: PersistentStorageRoot): string => {
+  if (root.backend === 'node') {
+    return resolveStorageRootKey({ backend: 'node', path: root.path ?? nodeHomeRoot() }, appMetaConfig.databasePrefix);
+  }
+  if (root.backend !== 'webaccess') {
+    return resolveStorageRootKey(root, appMetaConfig.databasePrefix);
+  }
+  const workspaceId = workspaceIdSchema.safeParse(root.workspaceId).data;
+  // A journaled operation can name a workspace no build minted: its key is its own and names no root the worker holds.
+  return workspaceId === undefined
+    ? `webaccess:${root.workspaceId}`
+    : resolveStorageRootKey({ backend: 'webaccess', workspaceId }, appMetaConfig.databasePrefix);
+};
 
 /** The persisted route that binds a project id to exactly this discovered directory. */
 export const routeConfigFor = (projectId: ProjectId, locator: ProjectLocator): ProjectFileSystemConfig =>
@@ -875,7 +880,9 @@ export const commitPendingProjectOperation = async (
         declaresManifest(operation.manifestBytes, operation.manifest)
           ? operation.manifestBytes
           : serializeProjectManifest(operation.manifest),
-      ...(operation.kind === 'create' && operation.staging !== undefined ? { staging: operation.staging } : {}),
+      ...(operation.kind === 'create' && operation.staging !== undefined
+        ? { staging: { operationId: operationIdSchema.parse(operation.staging.operationId) } }
+        : {}),
     };
     result = await fileManager.client.commitPendingProjectDirectory(Object.assign(input, { [consumableBytes]: true }));
   } catch (error) {

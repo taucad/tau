@@ -28,6 +28,8 @@ import {
 } from '#machine-host.js';
 import { createKeychainSecretVaultWith, createMemorySecretVault } from '#secret-vault.js';
 import type { SecurityCommand } from '#secret-vault.js';
+import { hostActorIdSchema, machineOperationIdSchema, machineRunIdSchema } from '@taucad/runtime/machine';
+import type { HostActorId } from '@taucad/runtime/host';
 
 const sandboxes: string[] = [];
 const sandbox = async (): Promise<string> => {
@@ -512,12 +514,15 @@ describe('an agent action a person approved, through a real machine host', () =>
         errors.push(error);
       },
     });
-    const facetFor = (actor: Readonly<{ kind: 'user' | 'agent'; id: string }>, grants: typeof machineRouteGrants) => {
+    const facetFor = (
+      actor: Readonly<{ kind: 'user' | 'agent'; id: HostActorId }>,
+      grants: typeof machineRouteGrants,
+    ) => {
       const session = host.issueSession({ actor, grants });
       return localMachineFacet((port) => host.serve({ port, session }));
     };
-    const person = facetFor({ kind: 'user', id: 'person' }, machineRouteGrants);
-    const agent = facetFor({ kind: 'agent', id: 'tau' }, machineAgentGrants);
+    const person = facetFor({ kind: 'user', id: hostActorIdSchema.parse('person') }, machineRouteGrants);
+    const agent = facetFor({ kind: 'agent', id: hostActorIdSchema.parse('tau') }, machineAgentGrants);
     if (!person.available || !agent.available) {
       throw new Error('A local machine facet is always available.');
     }
@@ -553,11 +558,11 @@ describe('an agent action a person approved, through a real machine host', () =>
       });
       /* The chat banner's half: record the person's decision on their own session, then answer. */
       const intentSchema = z.object({
-        operationId: z.string(),
+        operationId: machineOperationIdSchema,
         componentId: z.string(),
         action: z.string(),
         version: z.number(),
-        expectedRunId: z.string().nullable(),
+        expectedRunId: machineRunIdSchema.nullable(),
         parameters: z.unknown(),
       });
       const answeredBy =
@@ -573,7 +578,7 @@ describe('an agent action a person approved, through a real machine host', () =>
             operationId,
             intent: { ...intent, parameters: parameters ?? intent.parameters },
             decision: 'approve',
-            approvedBy: { kind: 'user', id: 'person', label: 'You' },
+            approvedBy: { kind: 'user', id: hostActorIdSchema.parse('person'), label: 'You' },
           });
           return { interruptId: 'interrupt-1', outcome: 'approved' };
         };
@@ -605,7 +610,9 @@ describe('an agent action a person approved, through a real machine host', () =>
       const approved = await unload('op-approved', answeredBy());
       expect(approved.content).toMatchObject({ operationId: 'op-approved' });
       expect(approved.content).not.toMatchObject({ status: 'needs-approval' });
-      await expect(person.reconcileOperation({ machineId, operationId: 'op-approved' })).resolves.toMatchObject({
+      await expect(
+        person.reconcileOperation({ machineId, operationId: machineOperationIdSchema.parse('op-approved') }),
+      ).resolves.toMatchObject({
         requestedBy: { kind: 'agent' },
         approvedBy: { kind: 'user' },
       });

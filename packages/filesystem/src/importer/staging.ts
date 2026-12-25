@@ -42,6 +42,8 @@
  * @module
  */
 
+import { storedOperationIdSchema } from '@taucad/project-core/operation-id';
+import type { OperationId, StoredOperationId } from '@taucad/project-core/operation-id';
 import { maximumChangesetBytes, maximumChangesetEntries } from '#changeset.js';
 import type { BatchEntry, BatchReceipt } from '#changeset.js';
 import type { FileSystemProvider } from '#types.js';
@@ -60,8 +62,6 @@ export const importStagingFolder = '.tau/staging';
 /** Every import's staging directory starts with this, so the OPFS sweep of dead writers' staging leaves it. @public */
 export const importStagingPrefix = 'import-';
 
-const operationIdPattern = /^[\w-]{1,128}$/u;
-
 /**
  * The staging directory of one import operation, relative to its storage root.
  *
@@ -70,8 +70,8 @@ const operationIdPattern = /^[\w-]{1,128}$/u;
  * @throws TypeError for an id that is not a plain token.
  * @public
  */
-export const importStagingDirectory = (operationId: string): string => {
-  if (!operationIdPattern.test(operationId)) {
+export const importStagingDirectory = (operationId: StoredOperationId): string => {
+  if (!storedOperationIdSchema.safeParse(operationId).success) {
     throw new TypeError(`Not an import operation id: ${operationId}`);
   }
   return `${importStagingFolder}/${importStagingPrefix}${operationId}`;
@@ -83,7 +83,7 @@ export const importStagingDirectory = (operationId: string): string => {
  * @public
  */
 export type StagedImport = Readonly<{
-  operationId: string;
+  operationId: StoredOperationId;
   /** The staging directory, relative to the storage root. */
   directory: string;
   /**
@@ -155,7 +155,7 @@ export type ImportStagingProgress = Readonly<{ files: number; bytes: number; tot
 
 type Intent = Readonly<{
   version: 1;
-  operationId: string;
+  operationId: StoredOperationId;
   pin: ImportSourcePin;
   /** The project directory the entries are written into, while the import owns it. */
   inPlace?: string;
@@ -231,7 +231,7 @@ const exclusively = async <Result>(
 export const ownsImportTarget = async (
   provider: FileSystemProvider,
   directory: string,
-  operationId: string,
+  operationId: StoredOperationId,
 ): Promise<boolean> => {
   const marker = (await readJson(provider, `${directory}/${importOwnerPath}`)) as { operationId?: unknown } | undefined;
   return marker?.operationId === operationId;
@@ -241,11 +241,12 @@ export const ownsImportTarget = async (
  * The name of the lock a live staging session holds, so a sweep in another
  * tab can tell it from an abandoned one.
  *
- * @param operationId - The import operation.
+ * @param operationId - The import operation, or an empty string for the prefix every lease name shares.
  * @returns The lock name.
  * @public
  */
-export const importStagingLeaseName = (operationId: string): string => `tau:import-staging:${operationId}`;
+export const importStagingLeaseName = (operationId: StoredOperationId | ''): string =>
+  `tau:import-staging:${operationId}`;
 
 const encode = (value: unknown): Uint8Array<ArrayBuffer> => new TextEncoder().encode(JSON.stringify(value));
 
@@ -284,7 +285,7 @@ const applied = async (port: ImportStagingPort, entries: readonly BatchEntry[]):
  */
 export const readStagedImport = async (
   provider: FileSystemProvider,
-  operationId: string,
+  operationId: StoredOperationId,
 ): Promise<StagedImport | undefined> => {
   const directory = importStagingDirectory(operationId);
   const intent = await readIntent(provider, operationId);
@@ -336,7 +337,7 @@ const ledgerEntries = (record: unknown): unknown[] => {
 };
 
 /* Every path a ledger names, the batches announced before their writes included: all an in-place import may remove. */
-const recordedPaths = async (provider: FileSystemProvider, operationId: string): Promise<string[]> => {
+const recordedPaths = async (provider: FileSystemProvider, operationId: StoredOperationId): Promise<string[]> => {
   const directory = importStagingDirectory(operationId);
   let names: string[];
   try {
@@ -370,7 +371,10 @@ const isSafeRecordedPath = (path: string): boolean =>
   !path.startsWith('/') &&
   path.split('/').every((segment) => segment !== '' && segment !== '.' && segment !== '..');
 
-const readIntent = async (provider: FileSystemProvider, operationId: string): Promise<Intent | undefined> => {
+const readIntent = async (
+  provider: FileSystemProvider,
+  operationId: StoredOperationId,
+): Promise<Intent | undefined> => {
   const intent = (await readJson(provider, `${importStagingDirectory(operationId)}/intent.json`)) as Intent | undefined;
   if (intent?.version !== 1 || intent.operationId !== operationId) {
     return undefined;
@@ -400,7 +404,7 @@ const isClaimedByProject = async (provider: FileSystemProvider, directory: strin
  * @param operationId - The import operation.
  * @public
  */
-export const discardStagedImport = async (port: ImportStagingPort, operationId: string): Promise<void> => {
+export const discardStagedImport = async (port: ImportStagingPort, operationId: StoredOperationId): Promise<void> => {
   const directory = importStagingDirectory(operationId);
   /* Entries written in place go first, while the staging still names them. */
   const intent = await readIntent(port.provider, operationId);
@@ -412,7 +416,11 @@ export const discardStagedImport = async (port: ImportStagingPort, operationId: 
   }
 };
 
-const removeOwnedEntries = async (port: ImportStagingPort, target: string, operationId: string): Promise<void> => {
+const removeOwnedEntries = async (
+  port: ImportStagingPort,
+  target: string,
+  operationId: StoredOperationId,
+): Promise<void> => {
   const { provider } = port;
   await exclusively(port, target, async () => {
     if (!(await ownsImportTarget(provider, target, operationId)) || (await isClaimedByProject(provider, target))) {
@@ -471,7 +479,7 @@ const removeOwnedEntries = async (port: ImportStagingPort, target: string, opera
  * @returns `.tau/staging/import-<operationId>/control/.git`.
  * @public
  */
-export const importControlDirectory = (operationId: string): string =>
+export const importControlDirectory = (operationId: StoredOperationId): string =>
   `${importStagingDirectory(operationId)}/control/.git`;
 
 /**
@@ -522,7 +530,7 @@ const filesUnder = async (provider: FileSystemProvider, root: string, prefix = '
  */
 export const placeStagedControl = async (
   provider: FileSystemProvider,
-  operationId: string,
+  operationId: StoredOperationId,
   target: string,
 ): Promise<boolean> => {
   const source = importControlDirectory(operationId);
@@ -575,7 +583,7 @@ export const placeStagedControl = async (
  * @param operationId - The import operation.
  * @public
  */
-export const releaseStagedImport = async (port: ImportStagingPort, operationId: string): Promise<void> => {
+export const releaseStagedImport = async (port: ImportStagingPort, operationId: StoredOperationId): Promise<void> => {
   const intent = await readIntent(port.provider, operationId);
   if (intent?.inPlace === undefined) {
     return;
@@ -601,7 +609,7 @@ export const releaseStagedImport = async (port: ImportStagingPort, operationId: 
  */
 export const touchStagedImport = async (
   port: ImportStagingPort,
-  operationId: string,
+  operationId: StoredOperationId,
   now: number = Date.now(),
 ): Promise<void> => {
   const directory = importStagingDirectory(operationId);
@@ -631,7 +639,7 @@ export const sweepStagedImports = async (
     staleAfter?: number;
     now?: number;
   }>,
-): Promise<Readonly<{ removed: string[]; kept: string[] }>> => {
+): Promise<Readonly<{ removed: StoredOperationId[]; kept: StoredOperationId[] }>> => {
   const { port, owned } = input;
   const now = input.now ?? Date.now();
   const staleAfter = input.staleAfter ?? importStagingStaleMilliseconds;
@@ -644,11 +652,12 @@ export const sweepStagedImports = async (
     }
     throw error;
   }
-  const removed: string[] = [];
-  const kept: string[] = [];
+  const removed: StoredOperationId[] = [];
+  const kept: StoredOperationId[] = [];
   for (const name of names.sort()) {
-    const operationId = name.slice(importStagingPrefix.length);
-    if (!name.startsWith(importStagingPrefix) || !operationIdPattern.test(operationId)) {
+    /* An earlier build named its stagings under another prefix; those are swept too. */
+    const { data: operationId } = storedOperationIdSchema.safeParse(name.slice(importStagingPrefix.length));
+    if (!name.startsWith(importStagingPrefix) || operationId === undefined) {
       continue;
     }
     if (owned.has(operationId) || input.held?.has(operationId) === true) {
@@ -856,7 +865,7 @@ const isRefusalReason = (value: unknown): value is ImportRefusalReason =>
 export const stageImport = async (
   input: Readonly<{
     port: ImportStagingPort;
-    operationId: string;
+    operationId: OperationId;
     plan: ImportPlan;
     decode: ImportDecoder;
     measure?: ImportMeasurer;
@@ -1214,7 +1223,11 @@ const firstFree = async (provider: FileSystemProvider, target: string): Promise<
  * entry. A folder that exists (someone's own, a project, another import's) is
  * never written into.
  */
-const claimImportTarget = async (port: ImportStagingPort, target: string, operationId: string): Promise<boolean> =>
+const claimImportTarget = async (
+  port: ImportStagingPort,
+  target: string,
+  operationId: StoredOperationId,
+): Promise<boolean> =>
   exclusively(port, target, async () => {
     if (await port.provider.exists(target)) {
       return false;

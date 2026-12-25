@@ -36,16 +36,13 @@ export const prefixTablePath = 'libs/ids/src/id-prefix.ts';
  * the kind to a kind module and delete its line. Never add one.
  */
 export const kindModuleStrays: readonly string[] = [
-  'apps/libs/project-library/src/types/pending-project-operation.types.ts',
   'apps/ui/app/workers/agent-host.contract.ts',
   'libs/chat/src/schemas/chat-turn-request.schema.ts',
-  'libs/chat/src/schemas/tools/parameter.tool.schema.ts',
   'packages/electrical/src/types.ts',
   'packages/filesystem/src/backend/node/entry-identity.ts',
   'packages/revisions/src/chat-name.ts',
   'packages/revisions/src/native-git-adapter.ts',
   'packages/revisions/src/revision-authority.ts',
-  'packages/runtime/src/types/runtime-wire-common.schemas.ts',
   'packages/viewer/src/graphics/metadata/issue-marker.ts',
 ];
 

@@ -9,12 +9,12 @@
  * - **Tools.** `admit` transfers the attempt's tool port; the client turns it into a `ToolRegistry` with `toolsFor`.
  */
 
+import { placementRequestIdSchema } from '@taucad/project-core/placement-request-id';
 import { z } from 'zod';
 
 import type { ChannelServer, CloseInfo } from '@taucad/rpc';
 
 import { connectAgentWorkerChannel, serveAgentWorkerChannel } from '#channel/worker-channel.js';
-import { placementRequestIdSchema } from '#wire/ids.js';
 import type { RefusalCode } from '#wire/refusals.js';
 import type {
   ToolRegistry,

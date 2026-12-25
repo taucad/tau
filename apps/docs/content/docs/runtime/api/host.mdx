@@ -35,6 +35,15 @@ Import portable admission contracts from `@taucad/runtime/host`; Node machine ho
 
 Host exports `exposeMachineChannel` and `MachineChannelHostOperations` serve a `MachineChannelEndpoint`. Client exports `connectMachineChannel`, `MachineChannelEndpoint` and `MachineChannelClient` from `@taucad/runtime/machine` provide readiness and close. A client rejects a hello with another `machineChannelProtocolVersion` as `MACHINE_CHANNEL_VERSION_MISMATCH`. Port and WebSocket endpoints both require session and per-operation checks.
 
+## Ids
+
+Each kind holds 1 to 256 characters; parse text with the schema.
+
+- `HostInstanceId` (`hostInstanceIdSchema`) names a host, `HostAuthorityId` (`hostAuthorityIdSchema`) the authority it acts under, `HostWorkspaceId` (`hostWorkspaceIdSchema`) an admission scope, and `HostActorId` (`hostActorIdSchema`) who asks.
+- `MachineId` (`machineIdSchema`) names a machine bound on this computer, `MachinePhysicalId` (`machinePhysicalIdSchema`) its own serial, `MachineCandidateId` (`machineCandidateIdSchema`) one discovered but not bound, and `MachineCeremonyId` (`machineCeremonyIdSchema`) a binding in progress.
+- `MachineOperationId` (`machineOperationIdSchema`) names one physical effect, `MachineJobId` (`machineJobIdSchema`) a program request, and `MachinePreparationId` (`machinePreparationIdSchema`) one prepared program. `generateMachineOperationId` and `generateMachineJobId` mint them.
+- The machine names its `MachineRunId` (`machineRunIdSchema`), `MachineTransferId` (`machineTransferIdSchema`) and `MachineActivityId` (`machineActivityIdSchema`).
+
 ## Related
 
 - [Machines API](./machines)

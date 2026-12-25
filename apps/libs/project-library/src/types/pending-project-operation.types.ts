@@ -2,39 +2,13 @@ import type { ProjectLocator } from '@taucad/filesystem';
 import type { Chat } from '@taucad/chat';
 import type { FileSystemBackend, ProjectManifest } from '@taucad/types';
 import type { EditorState } from '@taucad/ui-core/types/editor.types';
-import { generatePrefixedId, idPrefix, idSchema, prefixedIdFormat } from '@taucad/ids';
-import type { Id, IdSchema } from '@taucad/ids';
 import { workingCopyKeysSchema } from '@taucad/project-core/project-id';
 import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
 import type { ProjectLibraryState } from '#types/project-library.types.js';
 
-/**
- * One project library operation (branded ids ID2, R6): a journaled create, duplicate or permanent delete, the import
- * staging a create commits, or one workspace selection. Minted by the library under its own prefix; it was minted under
- * the request prefix before, and a journal row that still holds such an id is refused by its replay, never migrated
- * (operator ruling OQ-B5): it lists and the person can discard it.
- *
- * @public
- */
-export type OperationId = Id<'OperationId'>;
-
-/**
- * An operation id: `op_` and 21 letters or digits.
- *
- * @public
- */
-export const operationIdSchema: IdSchema<OperationId> = idSchema(
-  prefixedIdFormat({ prefix: idPrefix.operation, noun: 'operation id' }),
-);
-
-/**
- * Mint an operation id.
- *
- * @returns A fresh `op_` id.
- * @public
- */
-export const generateOperationId = (): OperationId => operationIdSchema.parse(generatePrefixedId(idPrefix.operation));
-
+/* A row's operation id is an `OperationId` (`@taucad/project-core/operation-id`). A journal
+ * row that holds an id minted before operations had their own prefix is refused by its replay, never migrated: it lists
+ * and the person can discard it. */
 export type PendingProjectBackend = Exclude<FileSystemBackend, 'memory'>;
 
 export type PendingProjectStorage =

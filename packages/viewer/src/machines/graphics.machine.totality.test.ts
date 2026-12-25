@@ -33,6 +33,7 @@ import type { MeasurementAnchor, MeasurementRecord } from '#constants/measuremen
 import { graphicsEventTypes, graphicsIgnoredEvents, graphicsMachine } from '#machines/graphics.machine.js';
 import type { GltfPresentationTelemetry, GraphicsEvent } from '#machines/graphics.machine.js';
 import type { PresentationHostCommand } from '#machines/presentation.machine.js';
+import { measurementIdSchema } from '@taucad/project-core/measurement-id';
 
 const unitId = 'src/main.ts';
 const capabilities = {
@@ -68,7 +69,7 @@ const manifest: GeometryComponentManifest = {
 };
 const anchor: MeasurementAnchor = { point: [0, 0, 0], geometryKey: 'g', label: 'a', quality: 'mesh' };
 const record: MeasurementRecord = {
-  id: 'measurement_1',
+  id: measurementIdSchema.parse('measurement_1'),
   frameId: 'tau:root',
   startPoint: [0, 0, 0],
   endPoint: [1, 0, 0],
@@ -217,14 +218,14 @@ const samples: Samples = {
   measurementSourceChanged: [{ type: 'measurementSourceChanged', geometryKey: 'g2' }],
   measurementCutChanged: [{ type: 'measurementCutChanged' }],
   addMeasurementRecord: [{ type: 'addMeasurementRecord', record }],
-  resolveMeasurementRecord: [{ type: 'resolveMeasurementRecord', id: 'missing', patch: {} }],
+  resolveMeasurementRecord: [{ type: 'resolveMeasurementRecord', id: measurementIdSchema.parse('missing'), patch: {} }],
   cancelCurrentMeasurement: [{ type: 'cancelCurrentMeasurement' }],
-  clearMeasurement: [{ type: 'clearMeasurement', payload: 'missing' }],
+  clearMeasurement: [{ type: 'clearMeasurement', payload: measurementIdSchema.parse('missing') }],
   clearAllMeasurements: [{ type: 'clearAllMeasurements' }],
   clearUnpinnedMeasurements: [{ type: 'clearUnpinnedMeasurements' }],
   setHoveredMeasurement: [{ type: 'setHoveredMeasurement', payload: undefined }],
-  setMeasurementName: [{ type: 'setMeasurementName', id: 'missing', name: 'n' }],
-  toggleMeasurementPinned: [{ type: 'toggleMeasurementPinned', id: 'missing' }],
+  setMeasurementName: [{ type: 'setMeasurementName', id: measurementIdSchema.parse('missing'), name: 'n' }],
+  toggleMeasurementPinned: [{ type: 'toggleMeasurementPinned', id: measurementIdSchema.parse('missing') }],
   viewerShortcutPressed: [
     {
       type: 'viewerShortcutPressed',

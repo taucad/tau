@@ -16,6 +16,7 @@ import {
   viewCameraSchema,
   viewDisplaySchema,
   viewGridSchema,
+  workbenchDeviceSchema,
   workbenchLayoutSchema,
   workbenchEntriesSchema,
   workbenchPaths,
@@ -340,6 +341,62 @@ describe('approved record grammar', () => {
       encode({ version: 1, views: [{ id: 'front', entryPath: 'main.ts', display: { postProcessing: false } }] }),
     );
     expect(layout.status).toBe('current');
+  });
+
+  it('reads the ids an earlier Tau wrote, and writes the same bytes back', () => {
+    const write = <Schema extends z.ZodType>(record: WorkbenchRecordCodec<Schema>, value: unknown): string => {
+      const canonical = record.read(bytes(JSON.stringify(value)));
+      if (canonical.status !== 'current') {
+        throw new Error(`Expected a readable record: ${JSON.stringify(canonical)}`);
+      }
+      return record.serialize(canonical.record as z.input<Schema>);
+    };
+    const measurement = { frameId: 'tau:root', startPoint: [0, 0, 0], endPoint: [0, 1, 0], distance: 1 };
+    const ids = ['V1StGXR8_Z5jdHi6B-myT', 'meas_0123456789ABCDEFabcde', 'hole spacing'];
+    const written = write(workbenchRecords.view, {
+      version: 1,
+      entryPath: 'main.ts',
+      measurements: ids.map((id) => ({ id, ...measurement })),
+    });
+    const read = workbenchRecords.view.read(bytes(written));
+
+    expect(read.status === 'current' ? read.record.measurements.map(({ id }) => id) : []).toEqual(ids);
+    expect(write(workbenchRecords.view, JSON.parse(written))).toBe(written);
+
+    const views = ['front', 'v-0a1b2c3d', 'review-iso-2'];
+    const writtenLayout = write(workbenchRecords.layout, {
+      ...layout,
+      viewer: { kind: 'group', tabs: views.map((id) => ({ kind: 'view', view: id })) },
+    });
+    const readLayout = workbenchRecords.layout.read(bytes(writtenLayout));
+    expect(readLayout.status === 'current' ? readLayout.record.viewer : undefined).toMatchObject({
+      tabs: views.map((id) => ({ kind: 'view', view: id })),
+    });
+  });
+
+  it('names the chat in focus on a device by its chat id, and refuses any other text', () => {
+    const device = {
+      version: 1,
+      laneWidths: { chat: 320, workbench: 640 },
+      compactAuxiliary: 'chat',
+      mobileTab: 'chat',
+      sections: {},
+      fileSidebars: {},
+      graphicsBackend: 'webgpu',
+      panes: {},
+    };
+
+    expect(workbenchDeviceSchema.safeParse({ ...device, focusedChatId: 'chat_1' }).error).toBeUndefined();
+    expect(workbenchDeviceSchema.safeParse({ ...device, focusedChatId: 'chat+old' }).success).toBe(false);
+  });
+
+  it('refuses a view id that is not a lowercase slug, with the words it always used', () => {
+    const result = workbenchLayoutSchema.safeParse({
+      ...layout,
+      viewer: { kind: 'group', tabs: [{ kind: 'view', view: 'Front View' }] },
+    });
+
+    expect(JSON.stringify(result.error?.issues)).toContain('Use a lowercase slug such as');
   });
 
   it('refuses a view with an unknown display toggle', () => {

@@ -27,6 +27,13 @@ import type { MachineJob, MachinePreparedJob } from '#machines/machine-jobs.js';
 import { componentValue } from '#machines/machine-observation.js';
 import type { MachineRun } from '#machines/machine-observation.js';
 import type { MachineArtifactReference, MachinePreparation, MachineSession } from '#machines/machine.js';
+import type { MachineId, MachineJobId, MachineOperationId, MachinePhysicalId } from '#machines/machine-ids.js';
+import {
+  generateMachineOperationId,
+  machineIdSchema,
+  machineJobIdSchema,
+  machinePreparationIdSchema,
+} from '#machines/machine-ids.js';
 
 /** Job states nothing moves on from, except a started job's run outcome. @internal */
 export const terminalJobStates: ReadonlySet<MachineJob['state']> = new Set([
@@ -125,7 +132,7 @@ const failureOf = (error: unknown): JobFailure => {
  */
 export const advanceJob = (
   job: MachineJob,
-  operations: ReadonlyMap<string, NodeMachineOperationState>,
+  operations: ReadonlyMap<MachineOperationId, NodeMachineOperationState>,
 ): MachineJob | undefined => {
   const transfer = job.transferOperationId === undefined ? undefined : operations.get(job.transferOperationId);
   const start = job.startOperationId === undefined ? undefined : operations.get(job.startOperationId);
@@ -204,7 +211,7 @@ type Admitted = Readonly<{ admitted: AdmittedHostOperation; signal: AbortSignal 
 type Prepared = Readonly<{
   session: MachineSession;
   entry: MachineDirectoryEntry;
-  physicalId: string;
+  physicalId: MachinePhysicalId;
   providerId: string;
   configuration: CacheValue;
   preparation: Extract<MachinePreparation, { status: 'ready' | 'blocked' }>;
@@ -221,7 +228,7 @@ export type NodeMachineJobs = Readonly<{
   /** Follow every job's run from the machines' latest reports. */
   observe(): Promise<void>;
   /** Record every running streamed job of a machine as interrupted: the session that fed it is gone. */
-  interrupt(machineId: string): Promise<void>;
+  interrupt(machineId: MachineId): Promise<void>;
 }>;
 
 /**
@@ -247,7 +254,7 @@ export const createNodeMachineJobs = (
     now,
     preparations,
   } = context;
-  const listJobs = (machineId: string | undefined, projectId: string | undefined): readonly MachineJob[] =>
+  const listJobs = (machineId: MachineId | undefined, projectId: string | undefined): readonly MachineJob[] =>
     [...jobs.values()]
       .filter(
         (job) =>
@@ -260,7 +267,7 @@ export const createNodeMachineJobs = (
   // Read-only: everything a job needs to know before anything is recorded or sent.
   const prepare = async (
     input: Readonly<{
-      machineId: string;
+      machineId: MachineId;
       artifact: MachineArtifactReference;
       configuration: CacheValue;
       signal: AbortSignal;
@@ -312,7 +319,7 @@ export const createNodeMachineJobs = (
     let preparation: MachinePreparation;
     try {
       preparation = await session.jobs.prepare({
-        operationId: randomUUID(),
+        operationId: generateMachineOperationId(),
         expectedMachineId: machine.record.physicalId,
         artifact,
         configuration: validated.value,
@@ -367,7 +374,7 @@ export const createNodeMachineJobs = (
       });
       const preparedAt = now();
       const body = {
-        preparedId: randomUUID(),
+        preparedId: machinePreparationIdSchema.parse(randomUUID()),
         machineId,
         physicalMachineId: checked.physicalId,
         artifact,
@@ -445,11 +452,12 @@ export const createNodeMachineJobs = (
         message: 'The preparation is gone. Request the job again.',
       });
     }
-    if (current.state === 'transferring' && current.transferOperationId !== undefined) {
+    const { transferOperationId } = current;
+    if (current.state === 'transferring' && transferOperationId !== undefined) {
       const receipt = await journal.run({
         machineId: current.machineId,
         kind: 'transfer',
-        operationId: current.transferOperationId,
+        operationId: transferOperationId,
         intent: { jobId: current.jobId, preparedId: prepared.preparedId, preparedDigest: prepared.preparedDigest },
         requestedBy: current.resolvedBy ?? current.requestedBy,
         machineQueue: true,
@@ -470,7 +478,7 @@ export const createNodeMachineJobs = (
           return {
             send: async () =>
               facet.transfer({
-                operationId: current.transferOperationId ?? '',
+                operationId: transferOperationId,
                 expectedMachineId: prepared.physicalMachineId,
                 artifact: prepared.artifact,
                 configuration: preparation.configuration,
@@ -634,7 +642,7 @@ export const createNodeMachineJobs = (
     },
     operations: {
       async checkJob(input) {
-        const machineId = identity.parse(input.machineId);
+        const machineId = machineIdSchema.parse(input.machineId);
         const checked = await prepare({ ...input, machineId });
         if ('refusal' in checked) {
           return { status: 'refused', ...checked.refusal };
@@ -646,8 +654,8 @@ export const createNodeMachineJobs = (
         if (!context.runtime) {
           throw new Error('MACHINE_OPERATION_UNAVAILABLE');
         }
-        const jobId = identity.parse(input.jobId);
-        const machineId = identity.parse(input.machineId);
+        const jobId = machineJobIdSchema.parse(input.jobId);
+        const machineId = machineIdSchema.parse(input.machineId);
         return effectQueue.queueFor(`job:${jobId}`, async () => {
           input.signal.throwIfAborted();
           input.admitted.assertCurrent();
@@ -693,14 +701,14 @@ export const createNodeMachineJobs = (
         });
       },
       async listJobs(input) {
-        const machineId = input.machineId === undefined ? undefined : identity.parse(input.machineId);
+        const machineId = input.machineId === undefined ? undefined : machineIdSchema.parse(input.machineId);
         return listJobs(machineId, input.projectId);
       },
       async *watchJobs(input) {
         const { signal, projectId } = input;
-        const machineId = input.machineId === undefined ? undefined : identity.parse(input.machineId);
+        const machineId = input.machineId === undefined ? undefined : machineIdSchema.parse(input.machineId);
         // Ponytail: every frame is a whole record, so pending updates coalesce by job id and never need a cursor.
-        const pending = new Map<string, MachineJob>();
+        const pending = new Map<MachineJobId, MachineJob>();
         let wake = Promise.withResolvers<void>();
         const off = jobCommits.subscribe(
           (job) => {
@@ -746,7 +754,7 @@ export const createNodeMachineJobs = (
         if (!context.runtime) {
           throw new Error('MACHINE_OPERATION_UNAVAILABLE');
         }
-        const jobId = identity.parse(input.jobId);
+        const jobId = machineJobIdSchema.parse(input.jobId);
         const { admitted } = input;
         const resolvedBy = requesterOf(admitted.actor, input.resolvedBy);
         return effectQueue.queueFor(`job:${jobId}`, async () => {
@@ -844,8 +852,8 @@ export const createNodeMachineJobs = (
             ...(isFirst
               ? {
                   state: stored ? 'transferring' : 'starting',
-                  ...(stored ? { transferOperationId: identity.parse(input.transferOperationId ?? randomUUID()) } : {}),
-                  startOperationId: identity.parse(input.startOperationId ?? randomUUID()),
+                  ...(stored ? { transferOperationId: input.transferOperationId ?? generateMachineOperationId() } : {}),
+                  startOperationId: input.startOperationId ?? generateMachineOperationId(),
                 }
               : {}),
             resolvedBy,
@@ -864,7 +872,7 @@ export const createNodeMachineJobs = (
         });
       },
       async withdrawJob(input) {
-        const jobId = identity.parse(input.jobId);
+        const jobId = machineJobIdSchema.parse(input.jobId);
         const resolvedBy = requesterOf(input.admitted.actor, input.resolvedBy);
         return effectQueue.queueFor(`job:${jobId}`, async () => {
           input.signal.throwIfAborted();

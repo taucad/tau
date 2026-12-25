@@ -10,6 +10,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { chatIdSchema } from '@taucad/project-core/chat-id';
 import type * as DesktopBridgeModule from '#filesystem/desktop-bridge.js';
+import { machineCeremonyIdSchema } from '@taucad/runtime/machine';
 
 /** The build target the modules under test resolve; each case sets it before loading them. */
 const buildTarget = vi.hoisted(() => ({ desktop: false }));
@@ -291,7 +292,11 @@ describe('desktopBridge', () => {
     const { desktopBridge } = await loadBridge();
 
     await expect(
-      desktopBridge()?.machines.completeBinding({ ceremonyId: 'ceremony-1', address: '10.0.0.5', accessCode: '1234' }),
+      desktopBridge()?.machines.completeBinding({
+        ceremonyId: machineCeremonyIdSchema.parse('ceremony-1'),
+        address: '10.0.0.5',
+        accessCode: '1234',
+      }),
     ).resolves.toEqual({ status: 'bound', machineId: 'bambu:sim' });
     expect(completeMachineBinding).toHaveBeenCalledExactlyOnceWith({
       ceremonyId: 'ceremony-1',
@@ -300,7 +305,9 @@ describe('desktopBridge', () => {
     });
 
     completeMachineBinding.mockResolvedValueOnce({ status: 'bound' });
-    await expect(desktopBridge()?.machines.completeBinding({ ceremonyId: 'ceremony-2' })).rejects.toThrow();
+    await expect(
+      desktopBridge()?.machines.completeBinding({ ceremonyId: machineCeremonyIdSchema.parse('ceremony-2') }),
+    ).rejects.toThrow();
   });
 
   it("should reject a failed ceremony with the host's message and typed code", async () => {
@@ -310,7 +317,7 @@ describe('desktopBridge', () => {
 
     completeMachineBinding.mockResolvedValueOnce({ status: 'failed', code: 'MACHINE_CREDENTIAL_REQUIRED', message });
     const coded = await desktopBridge()
-      ?.machines.completeBinding({ ceremonyId: 'ceremony-3' })
+      ?.machines.completeBinding({ ceremonyId: machineCeremonyIdSchema.parse('ceremony-3') })
       .catch((error: unknown) => error);
     expect(coded).toBeInstanceOf(Error);
     expect(coded).toMatchObject({ message, code: 'MACHINE_CREDENTIAL_REQUIRED' });
@@ -318,7 +325,7 @@ describe('desktopBridge', () => {
     // With no code, the message alone.
     completeMachineBinding.mockResolvedValueOnce({ status: 'failed', message });
     const plain = await desktopBridge()
-      ?.machines.completeBinding({ ceremonyId: 'ceremony-4' })
+      ?.machines.completeBinding({ ceremonyId: machineCeremonyIdSchema.parse('ceremony-4') })
       .catch((error: unknown) => error);
     expect(plain).toMatchObject({ message });
     expect(plain).not.toHaveProperty('code');

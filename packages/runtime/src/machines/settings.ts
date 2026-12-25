@@ -85,11 +85,11 @@ const safeKey = z
   .refine((value) => !['__proto__', 'prototype', 'constructor'].includes(value));
 /** Path-safe namespaced identity schema shared with machine manifests. @public */
 // SAFETY: the regex admits exactly namespaced strings, preserving a JSON-Schema-convertible string validator.
-export const machineTypeIdSchema = z
+export const machineTypeSchema = z
   .string()
   .max(64)
-  .regex(/^[a-z0-9][a-z0-9_-]*(?:\.[a-z0-9][a-z0-9_-]*)+$/u) as z.ZodType<MachineTypeId>;
-const profileIdSchema = safeKey.pipe(
+  .regex(/^[a-z0-9][a-z0-9_-]*(?:\.[a-z0-9][a-z0-9_-]*)+$/u) as z.ZodType<`${string}.${string}`>;
+const profileKeySchema = safeKey.pipe(
   z
     .string()
     .max(64)
@@ -98,8 +98,8 @@ const profileIdSchema = safeKey.pipe(
 /** Captured project profile and exact configuration versions for a prepared job. @public */
 export const machineSettingsProvenanceSchema = z.strictObject({
   scope: z.literal('project'),
-  typeId: machineTypeIdSchema,
-  profileId: profileIdSchema,
+  typeId: machineTypeSchema,
+  profileId: profileKeySchema,
   configurationVersions: z.record(safeKey, z.string().min(1).max(128)),
 });
 /** Immutable provenance retained independently of later preference edits. @public */
@@ -119,10 +119,10 @@ const profileSchema = z.strictObject({
 const recordSchema = z
   .strictObject({
     version: z.literal(1),
-    typeId: machineTypeIdSchema,
-    activeProfile: profileIdSchema,
+    typeId: machineTypeSchema,
+    activeProfile: profileKeySchema,
     profiles: z
-      .record(profileIdSchema, profileSchema)
+      .record(profileKeySchema, profileSchema)
       .refine((value) => Object.keys(value).length > 0 && Object.keys(value).length <= 16),
   })
   .refine((value) => Object.hasOwn(value.profiles, value.activeProfile), {
@@ -169,7 +169,7 @@ export const machineSettingsPath = ({
 }: Readonly<{
   typeId: MachineTypeId;
 }>): `.tau/machines/settings/${MachineTypeId}.json` => {
-  machineTypeIdSchema.parse(typeId);
+  machineTypeSchema.parse(typeId);
   return `.tau/machines/settings/${typeId}.json`;
 };
 /**
@@ -185,7 +185,7 @@ export const readMachineSettings = ({
   bytes: Uint8Array<ArrayBuffer>;
   typeId: MachineTypeId;
 }>): ReadMachineSettingsResult => {
-  machineTypeIdSchema.parse(typeId);
+  machineTypeSchema.parse(typeId);
   try {
     if (bytes.byteLength > machineSettingsMaximumBytes) {
       throw new TypeError('Machine settings exceed 256 KiB');

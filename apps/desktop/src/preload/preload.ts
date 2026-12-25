@@ -82,6 +82,7 @@ import quickLookManifest from '#macos/quick-look-formats.json' with { type: 'jso
 import { createTerminalBridge } from '#preload/terminal-bridge.js';
 import { createAgentSignInBridge } from '#preload/agent-sign-in-bridge.js';
 import { permissionBridge } from '#preload/permission-bridge.js';
+import type { MachineCeremonyId } from '@taucad/runtime/machine';
 
 const bootstrap = readBootstrap(process.argv);
 
@@ -287,8 +288,11 @@ contextBridge.exposeInMainWorld('tau', {
      * a saved one. The port relay above carries the non-secret half. A failed
      * ceremony resolves `{ status: 'failed', code?, message }`, keeping the
      * host's typed code, which a rejection across this bridge would drop. */
-    completeBinding: async (input: { ceremonyId: string; address?: string; accessCode?: string }): Promise<unknown> =>
-      ipcRenderer.invoke(machinesChannels.completeBinding, input),
+    completeBinding: async (input: {
+      ceremonyId: MachineCeremonyId;
+      address?: string;
+      accessCode?: string;
+    }): Promise<unknown> => ipcRenderer.invoke(machinesChannels.completeBinding, input),
     /* The Machines setting (Experimental): main relays it so the agent's machine tools follow it at once. */
     setting: async ({ enabled, asOf }: { enabled: boolean; asOf: number }): Promise<void> => {
       await ipcRenderer.invoke(machinesChannels.setting, { enabled, asOf });

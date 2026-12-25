@@ -40,6 +40,7 @@ import type { PrinterLiveState } from '#components/printer/use-printer-live.js';
 import { a1MiniManifest } from '#components/print/testing/machines.fixture.js';
 import { useFileContent } from '@taucad/files-ui/hooks/use-file-content';
 import type { FileViewerPaneContent } from '#routes/w.$workspace.$project/file-viewers/file-viewer.types.js';
+import { machineIdSchema } from '@taucad/runtime/machine';
 
 declare module 'vitest' {
   // oxlint-disable-next-line typescript/consistent-type-definitions -- Augment the browser fixture's injected profile.
@@ -151,7 +152,7 @@ const loadedSpoolColor = '#E0523C';
 
 /** A bound machine with a red spool loaded and nothing printing: the scene takes the spool's colour. */
 const idleLive: PrinterLiveState = {
-  machineId: 'machine-1',
+  machineId: machineIdSchema.parse('machine-1'),
   machineName: 'Workshop X1C',
   runState: undefined,
   isActive: false,

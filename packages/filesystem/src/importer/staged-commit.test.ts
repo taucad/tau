@@ -24,9 +24,10 @@ import type { ImportStagingPort } from '#importer/staging.js';
 import { importFactsPath } from '#importer/facts.js';
 import type { ImportFactsRecord } from '#importer/facts.js';
 import { projectToManifest, serializeProjectManifest, projectIdSchema } from '@taucad/types';
+import { exampleOperationId } from '#testing/example-ids.js';
 
 const projectId = projectIdSchema.parse('proj_iiiiiiiiiiiiiiiiiiiii');
-const operationId = 'req_import';
+const operationId = exampleOperationId('import');
 const directory = 'imported-project';
 const scope: StorageRootConfig = { backend: 'indexeddb' };
 const manifest = serializeProjectManifest(
@@ -212,7 +213,10 @@ describe('commitPendingProjectDirectory from a staged import', () => {
 
   it('should refuse to commit into a folder whose owner marker names another import', async () => {
     await stage(directory);
-    await provider.writeFile(`${directory}/${importOwnerPath}`, JSON.stringify({ operationId: 'req_other' }));
+    await provider.writeFile(
+      `${directory}/${importOwnerPath}`,
+      JSON.stringify({ operationId: exampleOperationId('other') }),
+    );
 
     await expect(commit()).rejects.toThrow('no longer belongs to the import');
     expect(await provider.exists(`${directory}/tau.json`)).toBe(false);

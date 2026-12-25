@@ -31,6 +31,7 @@ import { NodeFsProvider, watchTree } from '@taucad/filesystem/backend/node';
 import type { TreeWatcher } from '@taucad/filesystem/backend/node';
 import { classify } from '@taucad/filesystem/path-registry';
 import { revisionId, compareRevisionFile, captureRevisionTree, diffRevisionTrees } from '@taucad/revisions/algorithms';
+import { hostDeviceIdSchema } from '@taucad/project-core/host-device-id';
 import { chatIdSchema } from '@taucad/project-core/chat-id';
 import type { ChatId } from '@taucad/project-core/chat-id';
 import { checkoutIdSchema } from '@taucad/project-core/checkout-id';
@@ -77,6 +78,7 @@ import {
   readGithubRepositoryId,
   revisionBranchNameSchema,
   revisionCommitAuthorSchema,
+  generateRevisionRequestId,
   revisionRequestIdSchema,
   tauRemoteUrl,
   watchRevisionStream,
@@ -563,7 +565,7 @@ const revisionJson = (value: unknown): JsonValue =>
  * browser's equivalent is `apps/libs/ui-core/src/lib/device-id.ts` and neither mints the
  * other's.
  */
-export const hostDeviceId = `${hostname()}:${userInfo().username}`;
+export const hostDeviceId = hostDeviceIdSchema.parse(`${hostname()}:${userInfo().username}`);
 
 /**
  * A revision id a caller names, parsed where it arrives (ID3): a value that is not one is refused as a bad request,
@@ -1690,7 +1692,7 @@ export const createProjectRevisions = (options: ProjectRevisionsOptions): Projec
   const requestIdOf = (request: Record<string, JsonValue>): RevisionRequestId => {
     const named = optionalText(request, 'requestId');
     if (named === undefined) {
-      return revisionRequestIdSchema.parse(randomUUID());
+      return generateRevisionRequestId();
     }
     const parsed = revisionRequestIdSchema.safeParse(named);
     if (!parsed.success) {
@@ -2768,7 +2770,7 @@ export const openProjectRevisions = async (
      * settled on (W7 review R3).
      */
     /* Every answer names this request, so another verb's toast never settles this one (RM-R1). */
-    const requestId = randomUUID();
+    const requestId = generateRevisionRequestId();
     const outcome = await answered<RevisionSwitchOutcome>((resolve) => {
       const refused = actor.on('switchRefused', (event) => {
         if (event.requestId === requestId) {
@@ -2963,7 +2965,7 @@ export const openProjectRevisions = async (
         reason: 'This project has no publish verbs running.',
       });
     }
-    const requestId = randomUUID();
+    const requestId = generateRevisionRequestId();
     return answered<RevisionPublishOutcome>((resolve) => {
       const published = child.on('published', (event) => {
         if (event.requestId !== requestId) {

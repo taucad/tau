@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
+import type { WorkbenchViewId } from '@taucad/workbench';
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ToolInvocation } from '@taucad/chat';
 import type { toolName } from '@taucad/chat/constants';
-import { workbenchPaths } from '@taucad/workbench';
+import { workbenchPaths, workbenchViewIdSchema } from '@taucad/workbench';
 import type {
   WorkbenchLayoutController,
   WorkbenchLayoutSnapshot,
@@ -39,12 +40,12 @@ const entriesDigest = `sha256:${'c'.repeat(64)}` as const;
 const output: Extract<Invocation, { state: 'output-available' }> = {
   toolCallId: 'arrange-1',
   state: 'output-available',
-  input: { open: [{ kind: 'view', view: 'iso' }] },
+  input: { open: [{ kind: 'view', view: workbenchViewIdSchema.parse('iso') }] },
   output: {
     status: 'written',
     revisions: [{ path: '.tau/workbench/layout.json', digest, previousDigest: 'missing' }],
     visible: [
-      { kind: 'view', view: 'iso' },
+      { kind: 'view', view: workbenchViewIdSchema.parse('iso') },
       { kind: 'file', path: 'docs/review.md' },
     ],
   },
@@ -52,7 +53,7 @@ const output: Extract<Invocation, { state: 'output-available' }> = {
 const layout: WorkbenchLayoutSnapshot['layout'] = {
   version: 1,
   lanes: { chat: true, workbench: true },
-  viewer: { kind: 'group', tabs: [{ kind: 'view', view: 'iso' }] },
+  viewer: { kind: 'group', tabs: [{ kind: 'view', view: workbenchViewIdSchema.parse('iso') }] },
   workbench: { kind: 'group', tabs: [{ kind: 'file', path: 'docs/review.md' }] },
 };
 
@@ -263,7 +264,7 @@ describe('ChatMessageToolArrangeWorkbench', () => {
     const part: Extract<Invocation, { state: 'output-available' }> = {
       ...output,
       input: {
-        views: [{ id: 'iso', name: 'Review' }],
+        views: [{ id: workbenchViewIdSchema.parse('iso'), name: 'Review' }],
         entries: [
           { path: 'model/main.ts', renderTimeout: 15_000 },
           { path: 'model/other.ts', renderTimeout: 30_000 },
@@ -495,14 +496,16 @@ describe('ChatMessageToolArrangeWorkbench', () => {
   it('draws a requested split as tiles placed and named as the lane will show them', async () => {
     controller.snapshot.mockReturnValue(undefined);
     controller.subscribe.mockReturnValue(() => undefined);
-    const group = (view: string): { kind: 'group'; tabs: Array<{ kind: 'view'; view: string }> } => ({
+    const group = (view: string): { kind: 'group'; tabs: Array<{ kind: 'view'; view: WorkbenchViewId }> } => ({
       kind: 'group',
-      tabs: [{ kind: 'view', view }],
+      tabs: [{ kind: 'view', view: workbenchViewIdSchema.parse(view) }],
     });
     const part: Extract<Invocation, { state: 'output-available' }> = {
       ...output,
       input: {
-        views: [{ id: 'chair-profile', name: 'Chair profile', entryPath: 'models/chair.ts' }],
+        views: [
+          { id: workbenchViewIdSchema.parse('chair-profile'), name: 'Chair profile', entryPath: 'models/chair.ts' },
+        ],
         viewer: {
           kind: 'split',
           direction: 'column',
@@ -555,13 +558,15 @@ describe('ChatMessageToolArrangeWorkbench', () => {
     const phonePart: Extract<Invocation, { state: 'output-available' }> = {
       ...output,
       input: {
-        views: [{ id: 'chair-profile', name: 'Chair profile', entryPath: 'models/chair.ts' }],
+        views: [
+          { id: workbenchViewIdSchema.parse('chair-profile'), name: 'Chair profile', entryPath: 'models/chair.ts' },
+        ],
         viewer: {
           kind: 'split',
           direction: 'row',
           children: [
-            { kind: 'group', tabs: [{ kind: 'view', view: 'chair-profile' }] },
-            { kind: 'group', tabs: [{ kind: 'view', view: 'chair-profile' }] },
+            { kind: 'group', tabs: [{ kind: 'view', view: workbenchViewIdSchema.parse('chair-profile') }] },
+            { kind: 'group', tabs: [{ kind: 'view', view: workbenchViewIdSchema.parse('chair-profile') }] },
           ],
         },
         workbench: {

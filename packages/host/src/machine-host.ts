@@ -40,7 +40,7 @@ import type {
   MachineNetworkStream,
   MachineTransportTrust,
 } from '@taucad/runtime/machine';
-import type { HostRouteGrant } from '@taucad/runtime/host';
+import type { HostAuthorityId, HostInstanceId, HostRouteGrant } from '@taucad/runtime/host';
 import { createNodeMachineSerial } from '@taucad/runtime/host/node';
 import type {
   CreateNodeMachineHostInput,
@@ -65,6 +65,7 @@ import { z } from 'zod';
 import { captureRtspsStill, findFfmpeg } from '#rtsps-still.js';
 import { createFileSecretVault, readJson, writeProtected } from '#secret-vault.js';
 import type { SecretVault, SecretVaultFacts, SecretVaultWriteOptions } from '#secret-vault.js';
+import { hostAuthorityIdSchema, hostInstanceIdSchema } from '@taucad/runtime/host';
 
 /**
  * A machines facet for the tools composed beside a host: one in-process
@@ -200,13 +201,13 @@ const certificatePem = (raw: Uint8Array<ArrayBuffer>): string =>
 /* Only the id: every other field may be one a stricter reader refuses. */
 const identitySchema = z.strictObject({
   v: z.literal(1),
-  hostId: z.string().min(1).max(256),
-  authorityId: z.string().min(1).max(256),
+  hostId: hostInstanceIdSchema,
+  authorityId: hostAuthorityIdSchema,
   generation: z.string().min(1).max(256),
 });
 
 /** Durable identity of one machine store, minted once per install. @public */
-export type MachineHostIdentity = Readonly<{ hostId: string; authorityId: string }>;
+export type MachineHostIdentity = Readonly<{ hostId: HostInstanceId; authorityId: HostAuthorityId }>;
 
 /**
  * Read the machine store's identity, minting it on first use.
@@ -227,9 +228,10 @@ export const openMachineHostIdentity = async (directory: string): Promise<Machin
     const { hostId, authorityId } = identitySchema.parse(existing);
     return { hostId, authorityId };
   }
-  const minted = { v: 1, hostId: randomUUID(), authorityId: randomUUID(), generation: randomUUID() };
-  await writeProtected(path, minted);
-  return { hostId: minted.hostId, authorityId: minted.authorityId };
+  const hostId = hostInstanceIdSchema.parse(randomUUID());
+  const authorityId = hostAuthorityIdSchema.parse(randomUUID());
+  await writeProtected(path, { v: 1, hostId, authorityId, generation: randomUUID() });
+  return { hostId, authorityId };
 };
 
 /**

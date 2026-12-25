@@ -22,6 +22,7 @@ import type {
   WorkerOperationFacts,
 } from '#types/runtime-observation.types.js';
 import type { TelemetryEntry } from '#types/runtime-wire.types.js';
+import type { RuntimeOperationId } from '#types/runtime-ids.js';
 
 /** The heap sources of the kernel an operation ran on, read only for observation. @internal */
 export type ObservedKernelHeap = Readonly<{
@@ -34,7 +35,7 @@ export type ObservedKernelHeap = Readonly<{
 /** What an observed operation stamps while it runs; read once, after its reply. @internal */
 export type ObservedOperation = {
   readonly operation: RuntimeOperation;
-  readonly operationId: string;
+  readonly operationId: RuntimeOperationId;
   readonly mark: OperationMark;
   readonly admitted: number;
   readonly dequeued: number;
@@ -48,10 +49,10 @@ export type ObservedOperation = {
 };
 
 /** One `operationFacts` notify. @internal */
-export type OperationFactsNotify = Readonly<{ operationId: string; facts: WorkerOperationFacts }>;
+export type OperationFactsNotify = Readonly<{ operationId: RuntimeOperationId; facts: WorkerOperationFacts }>;
 
 type SettledFacts = Readonly<{
-  operationId: string;
+  operationId: RuntimeOperationId;
   mark: OperationMark;
   /** Collector position when the operation settled: its slice ends here and the flush stops here. */
   end: number;
@@ -80,7 +81,7 @@ const rootNames: ReadonlySet<string> = new Set([
  * @param operationId - The operation.
  * @returns The root's span id, or `undefined` when the slice does not hold it.
  */
-const rootSpanIdOf = (entries: readonly TelemetryEntry[], operationId: string): string | undefined => {
+const rootSpanIdOf = (entries: readonly TelemetryEntry[], operationId: RuntimeOperationId): string | undefined => {
   for (let index = entries.length - 1; index >= 0; index--) {
     const entry = entries[index]!;
     if (rootNames.has(entry.name) && entry.detail?.['operation.id'] === operationId) {
@@ -174,7 +175,12 @@ export class WorkerOperationObserver {
    * @returns The record the operation stamps, or `undefined` when it is not observed.
    */
   public begin(
-    input: Readonly<{ operation: RuntimeOperation; operationId: string; admitted: number; observed: boolean }>,
+    input: Readonly<{
+      operation: RuntimeOperation;
+      operationId: RuntimeOperationId;
+      admitted: number;
+      observed: boolean;
+    }>,
   ): ObservedOperation | undefined {
     // Initialization is cold by definition and does not make the first operation warm: that one still selects a kernel.
     const cold = input.operation === 'initialize' || this.served === 0;
@@ -264,7 +270,7 @@ export class WorkerOperationObserver {
    * @returns The collector position the after-reply flush may stop at, or `undefined` to flush everything.
    */
   public afterTerminalReply(
-    operationId: string | undefined,
+    operationId: RuntimeOperationId | undefined,
     post: (notify: OperationFactsNotify) => void,
   ): number | undefined {
     // Only an operation admitted under `facts` has a settled entry; the current mode does not matter.

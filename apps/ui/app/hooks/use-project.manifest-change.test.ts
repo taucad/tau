@@ -1,3 +1,4 @@
+import { parameterRequestIdSchema } from '@taucad/project-core/parameter-request-id';
 import { createProjectFixture } from '@taucad/ui-core/lib/project.fixture';
 import { describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
@@ -394,7 +395,7 @@ describe('parameter record dispatch', () => {
 
     const outcome = {
       status: 'committed',
-      requestId: 'own-write',
+      requestId: parameterRequestIdSchema.parse('own-write'),
       revision: { manifestRevision: 'manifest' },
       write: 'applied',
     } as const;
@@ -409,7 +410,7 @@ describe('parameter record dispatch', () => {
     expect(
       shouldDispatchParameterSettlement({
         status: 'committed',
-        requestId: 'no-op',
+        requestId: parameterRequestIdSchema.parse('no-op'),
         revision: { manifestRevision: 'manifest' },
         write: 'authority-no-op',
       }),
@@ -417,7 +418,7 @@ describe('parameter record dispatch', () => {
     expect(
       shouldDispatchParameterSettlement({
         status: 'committed',
-        requestId: 'own-write',
+        requestId: parameterRequestIdSchema.parse('own-write'),
         revision: { manifestRevision: 'manifest' },
         write: 'applied',
       }),
@@ -429,7 +430,7 @@ describe('parameter record dispatch', () => {
     const bytesB = new TextEncoder().encode('{"value":"B"}');
     const ownWrite = {
       status: 'committed',
-      requestId: 'own-write',
+      requestId: parameterRequestIdSchema.parse('own-write'),
       revision: { manifestRevision: 'manifest' },
       write: 'applied',
     } as const;

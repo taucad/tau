@@ -1,7 +1,16 @@
 import { projectIdSchema } from '@taucad/project-core/project-id';
 import { describe, expect, it, vi } from 'vitest';
 import { renderHook, waitFor } from '@testing-library/react';
-import { fffProcessOf } from '@taucad/runtime/machine';
+import {
+  fffProcessOf,
+  hostAuthorityIdSchema,
+  hostInstanceIdSchema,
+  machineIdSchema,
+  machineOperationIdSchema,
+  hostActorIdSchema,
+  machineJobIdSchema,
+  machineRunIdSchema,
+} from '@taucad/runtime/machine';
 import type { MachineClient, MachineDirectoryCursor, MachineJob, MachineRun } from '@taucad/runtime/machine';
 import { createQuantity, quantityKinds, quantityReferences } from '@taucad/units/quantity';
 import type { Quantity } from '@taucad/units/quantity';
@@ -37,7 +46,7 @@ const celsius = (value: number): Quantity => {
 };
 
 const run: MachineRun = {
-  runId: 'run-1',
+  runId: machineRunIdSchema.parse('run-1'),
   origin: 'tau',
   delivery: 'stored',
   state: 'running',
@@ -68,8 +77,8 @@ const printing = () =>
 /** A job the ledger records as started, naming the run its start receipt reported. */
 const started = (runId: string): MachineJob => ({
   version: 1,
-  jobId: 'job-1',
-  machineId: 'machine-1',
+  jobId: machineJobIdSchema.parse('job-1'),
+  machineId: machineIdSchema.parse('machine-1'),
   artifact: {
     projectId: projectIdSchema.parse('proj_aaaaaaaaaaaaaaaaaaaaa'),
     path: 'plate.gcode.3mf',
@@ -80,18 +89,18 @@ const started = (runId: string): MachineJob => ({
     selectedMember: 'Metadata/plate_1.gcode',
   },
   configuration: {},
-  requestedBy: { kind: 'user', id: 'operator', label: 'You' },
+  requestedBy: { kind: 'user', id: hostActorIdSchema.parse('operator'), label: 'You' },
   state: 'started',
   createdAt: observedAt,
   updatedAt: observedAt,
   program: { name: 'plate', facts: { process: 'fff' } },
   checks: [],
   receipt: {
-    operationId: 'start-1',
-    machineId: 'machine-1',
+    operationId: machineOperationIdSchema.parse('start-1'),
+    machineId: machineIdSchema.parse('machine-1'),
     kind: 'start',
     status: 'accepted',
-    runId,
+    runId: machineRunIdSchema.parse(runId),
     observedAt,
   },
 });
@@ -232,8 +241,8 @@ it('keeps the selected Mini even while another printer runs or changes order', (
 describe('useMachineDirectoryEntries', () => {
   it('lists again once the directory watch ends, so the viewer resyncs (R10)', async () => {
     const cursor = (position: number): MachineDirectoryCursor => ({
-      hostId: 'host-1',
-      authorityId: 'authority-1',
+      hostId: hostInstanceIdSchema.parse('host-1'),
+      authorityId: hostAuthorityIdSchema.parse('authority-1'),
       generation: 'generation-1',
       position,
       revision: position,

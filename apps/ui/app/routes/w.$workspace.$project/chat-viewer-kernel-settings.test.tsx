@@ -8,6 +8,7 @@ import { mock } from 'vitest-mock-extended';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@taucad/ui/components/dropdown-menu';
 import type { cadMachine } from '#machines/cad.machine.js';
 import { getLiveViewOptions, setLiveViewOptions } from '#workbench-records/live-view-options.js';
+import { runtimeEvaluationIdSchema } from '@taucad/runtime/types';
 
 type ViewRecord = ReturnType<typeof workbenchRecords.view.schema.parse>;
 
@@ -64,7 +65,14 @@ const model: ViewOffer = { id: 'model', title: 'Model', mimeType: 'model/gltf-bi
 const cadActor = mock<ActorRefFrom<typeof cadMachine>>();
 
 const offer = (views: readonly ViewOffer[]): void => {
-  mockState.evaluation = { id: 'e1', success: true, transient: false, views, exports: [], issues: [] };
+  mockState.evaluation = {
+    id: runtimeEvaluationIdSchema.parse('e1'),
+    success: true,
+    transient: false,
+    views,
+    exports: [],
+    issues: [],
+  };
 };
 
 /** The settings inside an open viewer settings menu; `isOpen` false unmounts them as closing the menu does. */
@@ -93,7 +101,7 @@ describe('viewer kernel settings', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     cadActor.send.mockClear();
     mockState.evaluation = {
-      id: 'e1',
+      id: runtimeEvaluationIdSchema.parse('e1'),
       success: true,
       transient: false,
       views: [{ id: 'model', title: 'Model', mimeType: 'model/gltf-binary' }],

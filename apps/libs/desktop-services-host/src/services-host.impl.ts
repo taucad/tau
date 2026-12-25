@@ -93,11 +93,11 @@ import {
 } from '@taucad/host/telemetry';
 import type { NodeHostTelemetry, ReportingConsent } from '@taucad/host/telemetry';
 import { createChannelServer, wrapMessagePortMain } from '@taucad/rpc';
-import { createHostAdmissionAuthority } from '@taucad/runtime/host';
+import { createHostAdmissionAuthority, hostActorIdSchema } from '@taucad/runtime/host';
 import type { HostAdmissionAuthority } from '@taucad/runtime/host';
 import { createNodeMachineHost, MachineHostStartInFlightError } from '@taucad/runtime/host/node';
 import type { CreateNodeMachineHostInput, NodeMachineHost } from '@taucad/runtime/host/node';
-import { machineChannelProtocolVersion, withMachineCode } from '@taucad/runtime/machine';
+import { machineCeremonyIdSchema, machineChannelProtocolVersion, withMachineCode } from '@taucad/runtime/machine';
 import type { MachineArtifactReference, MachineBindingOutcome } from '@taucad/runtime/machine';
 import type { HostToolFileSystem } from '@taucad/host/agent-tools';
 import { createRuntimeClient } from '@taucad/runtime/client';
@@ -1206,8 +1206,8 @@ export const createServicesHost = (options: ServicesHostOptions = {}): ServicesH
     }
     const session = services.host.issueSession(
       caller === 'agent'
-        ? { actor: { kind: 'agent', id: 'tau' }, grants: machineAgentGrants }
-        : { actor: { kind: 'user', id: 'desktop' }, grants: machineRouteGrants },
+        ? { actor: { kind: 'agent', id: hostActorIdSchema.parse('tau') }, grants: machineAgentGrants }
+        : { actor: { kind: 'user', id: hostActorIdSchema.parse('desktop') }, grants: machineRouteGrants },
     );
     /* `@taucad/rpc` reports the port's death to the channel server, which
      * closes itself; the session is revoked with it. */
@@ -1927,7 +1927,7 @@ export const createServicesHost = (options: ServicesHostOptions = {}): ServicesH
               host,
               secrets,
               providers,
-              ceremonyId,
+              ceremonyId: machineCeremonyIdSchema.parse(ceremonyId),
               ...(typeof accessCode === 'string' ? { accessCode } : {}),
               onEvent: ({ type, providerId }) => {
                 log(`machines.${type}`, { providerId }, type === 'rollback-failed' ? 'warn' : undefined);

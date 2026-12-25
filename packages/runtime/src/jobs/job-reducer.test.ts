@@ -4,17 +4,18 @@ import { revisionId } from '@taucad/project-core/revision-id';
 
 import type { JobAcceptedEvent, JobLifecycleEvent } from '#jobs/job-reducer.js';
 import { reduceJobSnapshot } from '#jobs/job-reducer.js';
+import { hostAuthorityIdSchema, hostInstanceIdSchema, hostJobIdSchema, hostWorkspaceIdSchema } from '#host/host-ids.js';
 
 const digest = contentDigest({ value: `sha256:${'a'.repeat(64)}` });
 const accepted: JobAcceptedEvent = {
   type: 'job-accepted',
   revision: 1,
-  reference: { hostId: 'host-a', jobId: 'job-a' },
+  reference: { hostId: hostInstanceIdSchema.parse('host-a'), jobId: hostJobIdSchema.parse('job-a') },
   provider: { id: 'openfoam.case', version: '1.0.0', manifestDigest: digest },
   input: {
     revision: {
-      authorityId: 'authority-a',
-      workspaceId: 'workspace-a',
+      authorityId: hostAuthorityIdSchema.parse('authority-a'),
+      workspaceId: hostWorkspaceIdSchema.parse('workspace-a'),
       revisionId: revisionId('revision-a'),
       treeDigest: digest,
     },
@@ -47,8 +48,20 @@ describe('reduceJobSnapshot', () => {
 
   it.each([
     ['a revision gap', transition(3, 'running')],
-    ['a cross-host reference', { ...transition(2, 'running'), reference: { hostId: 'host-b', jobId: 'job-a' } }],
-    ['a cross-job reference', { ...transition(2, 'running'), reference: { hostId: 'host-a', jobId: 'job-b' } }],
+    [
+      'a cross-host reference',
+      {
+        ...transition(2, 'running'),
+        reference: { hostId: hostInstanceIdSchema.parse('host-b'), jobId: hostJobIdSchema.parse('job-a') },
+      },
+    ],
+    [
+      'a cross-job reference',
+      {
+        ...transition(2, 'running'),
+        reference: { hostId: hostInstanceIdSchema.parse('host-a'), jobId: hostJobIdSchema.parse('job-b') },
+      },
+    ],
   ])('rejects %s', (_name, event) => {
     expect(() => reduceJobSnapshot(reduceJobSnapshot(undefined, accepted), event)).toThrow(TypeError);
   });
@@ -82,7 +95,7 @@ describe('reduceJobSnapshot', () => {
   );
 
   it('owns and deeply freezes accepted event payloads', () => {
-    const reference = { hostId: 'host-a', jobId: 'job-a' };
+    const reference = { hostId: hostInstanceIdSchema.parse('host-a'), jobId: hostJobIdSchema.parse('job-a') };
     const paths = ['case/controlDict'];
     const mutable: JobAcceptedEvent = {
       ...accepted,
@@ -90,7 +103,7 @@ describe('reduceJobSnapshot', () => {
       input: { ...accepted.input, paths },
     };
     const snapshot = reduceJobSnapshot(undefined, mutable);
-    reference.jobId = 'rewritten';
+    reference.jobId = hostJobIdSchema.parse('rewritten');
     paths[0] = 'rewritten';
 
     expect(snapshot.reference.jobId).toBe('job-a');

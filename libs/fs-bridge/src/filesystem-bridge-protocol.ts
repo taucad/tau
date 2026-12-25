@@ -51,6 +51,7 @@ import type {
 import { projectIdSchema, projectManifestSchema, projectManifestSchemaUrl, workspaceIdSchema } from '@taucad/types';
 import { workingCopyKeysSchema } from '@taucad/project-core/project-id';
 import { filesystemBackends } from '@taucad/types/constants';
+import { machineSettingsEditIdSchema } from '@taucad/types/machine-settings-edit-id';
 import type { BridgeLongCall, BridgeProgress, BridgeProtocolSchemas } from '@taucad/rpc/bridge';
 import type { WireValidator } from '@taucad/rpc';
 import { assertRootedPath } from '@taucad/utils/path';
@@ -1642,7 +1643,7 @@ const machineSettingsSnapshotSchema: z.ZodType<MachineSettingsSnapshot> = z.disc
   }),
 ]);
 const machineSettingsEditSchema: z.ZodType<MachineSettingsEdit> = z.strictObject({
-  operationId: z.string().min(1).max(128),
+  operationId: machineSettingsEditIdSchema,
   typeId: machineSettingsTypeIdSchema,
   base: machineSettingsRecordSchema.nullable(),
   next: machineSettingsRecordSchema,
@@ -1673,7 +1674,7 @@ const callSchemas = {
     result: machineSettingsSaveSchema,
   },
   machineSettingsSettlement: {
-    args: z.tuple([z.string().min(1).max(128)]),
+    args: z.tuple([machineSettingsEditIdSchema]),
     result: machineSettingsSaveSchema,
   },
   readFile: {

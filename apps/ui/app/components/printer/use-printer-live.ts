@@ -20,6 +20,7 @@ import type {
   MachineJob,
   MachineManifest,
   MachineRun,
+  MachineId,
 } from '@taucad/runtime/machine';
 import { convert } from '@taucad/units/quantity';
 import type { Quantity } from '@taucad/units/quantity';
@@ -32,7 +33,7 @@ import type { LiveRunPosition } from '#components/printer/printer-playback.js';
 
 /** What the viewer follows on a machine. */
 export type PrinterLiveState = Readonly<{
-  machineId: string;
+  machineId: MachineId;
   machineName: string;
   runState: MachineRun['state'] | undefined;
   /** A run is printing or paused. */

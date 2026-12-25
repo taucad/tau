@@ -833,7 +833,10 @@ const settledRunIds = (runIds: readonly string[]): LeasedRunName[] => {
 };
 
 /** One host-attested turn outcome. @public */
-export type ProjectedTurnSettlement = TurnConflictedEvent | TurnFailedEvent | TurnFinalizedEvent;
+export type ProjectedTurnSettlement = TurnConflictedEvent | TurnFailedEvent | ProjectedTurnFinalized;
+
+/** A settled turn as the log holds it, without its project id: no card reads it, and a stored one is unparsed text. */
+export type ProjectedTurnFinalized = Omit<TurnFinalizedEvent, 'projectId'>;
 
 /**
  * Read back the turn settlement a *host* attested.
@@ -879,7 +882,6 @@ export const projectTurnSettlement = (event: PresentationEvent): ProjectedTurnSe
         turnId: event.turnId,
         runId,
         chatId: event.chatId,
-        projectId: event.projectId,
         checkoutId: checkout?.success === true ? checkout.data : undefined,
         ...(revision?.success === true ? { revisionId: revision.data } : {}),
         ...(event.branch === undefined ? {} : { branch: event.branch }),
@@ -916,7 +918,7 @@ export const projectTurnSettlement = (event: PresentationEvent): ProjectedTurnSe
 };
 
 /** Read the finalized member used by revision cards. @public */
-export const projectTurnFinalized = (event: PresentationEvent): TurnFinalizedEvent | undefined => {
+export const projectTurnFinalized = (event: PresentationEvent): ProjectedTurnFinalized | undefined => {
   const settlement = projectTurnSettlement(event);
   return settlement?.type === 'turn.finalized' ? settlement : undefined;
 };

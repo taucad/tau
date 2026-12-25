@@ -1,4 +1,6 @@
 /* oxlint-disable typescript/no-restricted-types -- Persisted JSON admits null, and checked transitions use null for observed file absence. */
+import type { MachineSettingsEditId } from '#machine-settings-edit-id.js';
+
 /** Deeply immutable JSON value in persisted machine preferences. @public */
 export type MachineSettingsValue =
   | null
@@ -47,7 +49,7 @@ export type MachineSettingsSnapshot =
     }>;
 /** Captured, idempotent record transition. @public */
 export type MachineSettingsEdit = Readonly<{
-  operationId: string;
+  operationId: MachineSettingsEditId;
   typeId: MachineTypeId;
   base: MachineSettingsRecord | null;
   next: MachineSettingsRecord;
@@ -65,5 +67,5 @@ export type MachineSettingsSave =
 export type MachineSettingsService = Readonly<{
   readMachineSettings(typeId: MachineTypeId): Promise<MachineSettingsSnapshot>;
   editMachineSettings(input: MachineSettingsEdit): Promise<MachineSettingsSave>;
-  machineSettingsSettlement(operationId: string): Promise<MachineSettingsSave>;
+  machineSettingsSettlement(operationId: MachineSettingsEditId): Promise<MachineSettingsSave>;
 }>;

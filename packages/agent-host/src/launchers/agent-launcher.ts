@@ -45,7 +45,7 @@ import { createReplayView, isBytePrefix } from '#launchers/replay-view.js';
 import type { ReplayView } from '#launchers/replay-view.js';
 import type { ChatStore, ChatWriterOpen, LeadershipPort } from '#launchers/chat-store.js';
 import { chatIdSchema } from '@taucad/project-core/chat-id';
-import { generatePlacementRequestId } from '#wire/ids.js';
+import { generatePlacementRequestId } from '@taucad/project-core/placement-request-id';
 import type { CommandId } from '#wire/ids.js';
 import type { ChatId } from '@taucad/project-core/chat-id';
 

@@ -5189,6 +5189,9 @@ importers:
       '@taucad/picovoxel':
         specifier: workspace:*
         version: link:../../packages/plugins/picovoxel
+      '@taucad/project-core':
+        specifier: workspace:*
+        version: link:../../packages/core/project
       '@taucad/replicad':
         specifier: workspace:*
         version: link:../../packages/plugins/replicad
@@ -6938,6 +6941,9 @@ importers:
       '@taucad/filesystem':
         specifier: workspace:*
         version: link:../../filesystem
+      '@taucad/ids':
+        specifier: workspace:*
+        version: link:../../../libs/ids
       '@taucad/nx':
         specifier: workspace:*
         version: link:../../../tools/nx
@@ -7464,6 +7470,9 @@ importers:
       '@taucad/middleware':
         specifier: workspace:*
         version: link:../middleware
+      '@taucad/project-core':
+        specifier: workspace:*
+        version: link:../../core/project
       '@taucad/runtime':
         specifier: workspace:*
         version: link:../../runtime
@@ -8875,6 +8884,9 @@ importers:
       '@taucad/parameters':
         specifier: workspace:*
         version: link:../parameters
+      '@taucad/project-core':
+        specifier: workspace:*
+        version: link:../core/project
       '@taucad/spatial':
         specifier: workspace:*
         version: link:../spatial
@@ -9057,10 +9069,19 @@ importers:
       '@taucad/electrical':
         specifier: workspace:*
         version: link:../electrical
+      '@taucad/project-core':
+        specifier: workspace:*
+        version: link:../core/project
     devDependencies:
       '@taucad/camera':
         specifier: workspace:*
         version: link:../camera
+      '@taucad/ids':
+        specifier: workspace:*
+        version: link:../../libs/ids
+      '@taucad/nx':
+        specifier: workspace:*
+        version: link:../../tools/nx
       '@taucad/runtime':
         specifier: workspace:*
         version: link:../runtime

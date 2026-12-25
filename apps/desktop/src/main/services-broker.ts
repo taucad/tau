@@ -14,7 +14,7 @@ import { realpathSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
 import type { MessageChannelMain, MessagePortMain, UtilityProcess } from 'electron';
-import type { MachineBindingOutcome } from '@taucad/runtime/machine';
+import type { MachineBindingOutcome, MachineCeremonyId } from '@taucad/runtime/machine';
 import type { DesktopKernelPreparation, DesktopKernelProgress } from '@taucad/types/desktop-native-kernels';
 
 /** Concerns the services utility serves, one dedicated port each. */
@@ -47,7 +47,11 @@ export const rendererServicesConcerns: ReadonlyArray<ServicesConcern | 'exactMea
  * pins the endpoint the provider connects to, so `address` is carried for
  * older renderers and ignored.
  */
-export type MachineBindingCompletion = Readonly<{ ceremonyId: string; address?: string; accessCode?: string }>;
+export type MachineBindingCompletion = Readonly<{
+  ceremonyId: MachineCeremonyId;
+  address?: string;
+  accessCode?: string;
+}>;
 
 /**
  * The broker's shutdown admission refusing a new concern.

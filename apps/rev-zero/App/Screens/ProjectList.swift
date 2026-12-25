@@ -1,15 +1,16 @@
 import SwiftUI
 
-/// Every project by name and turning model: the pinned ones, then the rest. It fills a phone and stands beside the model
-/// on a wide screen, where it also holds the way to the account and to a new project.
+/// Every project by name and turning model: the pinned ones, then the rest. It also holds
+/// the way to the account and to a new project.
 struct ProjectList: View {
-    /// Beside the model, and not the whole screen.
+    /// Beside the model on a wide screen, and not underneath it on a phone.
     let isBeside: Bool
     @Environment(AppModel.self) private var app
     @AppStorage("pinnedAreShown") private var showsPinned = true
     @AppStorage("projectOrder") private var order = Order.changed
     @AppStorage("projectKind") private var kind = Kind.all
     @State private var showsAll = false
+    @State private var showsAllPinned = false
     @State private var isSearching = false
     @State private var words = ""
     @State private var doomed: Project?
@@ -40,12 +41,13 @@ struct ProjectList: View {
     }
 
     /// Enough to find what was made lately. The rest is one tap away.
-    private static let few = 12
+    private var few: Int { isBeside ? 12 : 8 }
+    private var fewPinned: Int { isBeside ? 10 : 5 }
 
     var body: some View {
         List { // NATIVE
             if wanted.isEmpty {
-                if isBeside { examples }
+                examples
                 pinned
                 recents
             } else {
@@ -54,26 +56,21 @@ struct ProjectList: View {
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
-        .background(isBeside ? .clear : Theme.canvas)
         .environment(\.defaultMinListRowHeight, Theme.target)
         .scrollDismissesKeyboard(.interactively)
         .safeAreaBar(edge: .top) { // NATIVE: blurs the rows that scroll beneath
             VStack(spacing: 8) {
-                if isBeside { header }
+                header
                 if isSearching { searchField }
             }
             .padding(.horizontal, Theme.pad)
-            .padding(.bottom, isBeside || isSearching ? 8 : 0)
+            .padding(.bottom, 8)
         }
-        .safeAreaBar(edge: .bottom) { if isBeside { footer } }
-        .toolbar {
-            if !isBeside {
-                ToolbarItem(placement: .topBarTrailing) { Button("Search projects", systemImage: "magnifyingglass", action: search) }
-            }
-        }
+        .safeAreaBar(edge: .bottom) { footer }
         .animation(Theme.quick, value: isSearching)
         .animation(Theme.quick, value: showsPinned)
         .animation(Theme.quick, value: showsAll)
+        .animation(Theme.quick, value: showsAllPinned)
         .confirmationDialog(
             "Delete “\(doomed?.name ?? "")”?", isPresented: Binding(get: { doomed != nil }, set: { if !$0 { doomed = nil } }),
             titleVisibility: .visible, presenting: doomed
@@ -92,7 +89,8 @@ struct ProjectList: View {
             Spacer()
             HStack(spacing: 0) {
                 iconButton("Search projects", symbol: "magnifyingglass", action: search)
-                iconButton("Hide projects", symbol: "sidebar.left") { app.showsProjects = false }
+                // On a phone the rest of the open screen is the way back.
+                if isBeside { iconButton("Hide projects", symbol: "sidebar.left") { app.showsProjects = false } }
             }
             .glassEffect(.regular.interactive(), in: .capsule) // NATIVE: Liquid Glass
         }
@@ -127,12 +125,17 @@ struct ProjectList: View {
             .accessibilityShowsLargeContentViewer { Label("Account and settings", systemImage: "person") }
             Spacer()
             Button { Task { await app.startNew() } } label: {
-                Image(systemName: "square.and.pencil")
-                    .font(.system(size: 17, weight: .medium))
-                    .foregroundStyle(Theme.onAccent)
-                    .frame(width: Theme.target, height: Theme.target)
-                    .background(Theme.accent, in: .circle)
-                    .contentShape(.circle)
+                Group {
+                    if isBeside {
+                        Image(systemName: "square.and.pencil").font(.system(size: 17, weight: .medium)).frame(width: Theme.target)
+                    } else {
+                        Label("New project", systemImage: "plus").fontWeight(.medium).padding(.horizontal, 20)
+                    }
+                }
+                .foregroundStyle(Theme.onAccent)
+                .frame(minHeight: isBeside ? Theme.target : 52)
+                .background(Theme.accent, in: .capsule)
+                .contentShape(.capsule)
             }
             .buttonStyle(.plain)
             .accessibilityLabel("New project")
@@ -207,7 +210,14 @@ struct ProjectList: View {
             .accessibilityAddTraits(.isHeader)
             .accessibilityValue(showsPinned ? "Expanded" : "Collapsed")
             .plainRow()
-            if showsPinned { ForEach(projects) { row($0) } }
+            if showsPinned {
+                ForEach(showsAllPinned ? projects : Array(projects.prefix(fewPinned))) { row($0) }
+                if projects.count > fewPinned {
+                    more(showsAllPinned ? "Show fewer" : "Show all \(projects.count)", symbol: showsAllPinned ? "chevron.up" : "chevron.down") {
+                        showsAllPinned.toggle()
+                    }
+                }
+            }
         }
     }
 
@@ -230,19 +240,9 @@ struct ProjectList: View {
         }
         .sectionTitle()
         .plainRow()
-        ForEach(showsAll ? projects : Array(projects.prefix(Self.few))) { row($0) }
-        if projects.count > Self.few {
-            Button { showsAll.toggle() } label: {
-                HStack(spacing: 6) {
-                    Text(showsAll ? "Show fewer" : "View all")
-                    Image(systemName: showsAll ? "chevron.up" : "chevron.right").imageScale(.small)
-                    Spacer(minLength: 0)
-                }
-                .sectionTitle()
-                .contentShape(.rect)
-            }
-            .buttonStyle(.plain)
-            .plainRow()
+        ForEach(showsAll ? projects : Array(projects.prefix(few))) { row($0) }
+        if projects.count > few {
+            more(showsAll ? "Show fewer" : "View all", symbol: showsAll ? "chevron.up" : "chevron.down") { showsAll.toggle() }
         } else if projects.isEmpty, app.isLoaded {
             note(app.projects.isEmpty ? "What you make will be here." : kind == .all ? "Everything is pinned." : "None of this kind.")
         }
@@ -252,6 +252,20 @@ struct ProjectList: View {
         let found = app.projects.filter { $0.name.localizedStandardContains(wanted) }
         ForEach(found) { row($0) }
         if found.isEmpty { note("No project is called that.") }
+    }
+
+    private func more(_ title: String, symbol: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                Text(title)
+                Image(systemName: symbol).imageScale(.small)
+                Spacer(minLength: 0)
+            }
+            .sectionTitle()
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .plainRow()
     }
 
     private func note(_ text: String) -> some View {
@@ -271,12 +285,14 @@ struct ProjectList: View {
     // MARK: - A project
 
     private func row(_ project: Project) -> some View {
-        let isOpen = isBeside && project.id == (app.opening ?? app.document?.id)
+        let isOpen = project.id == (app.opening ?? app.document?.id)
         return Button { Task { await app.visit(project) } } label: {
             HStack(spacing: Theme.gap) {
                 TurningPicture(project: project.id, store: app.store, version: app.pictures[project.id, default: 0])
                 Text(project.name).lineLimit(2)
                 Spacer(minLength: 0)
+                // The assistant works in the open project only.
+                if isOpen, app.agent.isWorking { ProgressView().accessibilityLabel("The assistant is working") }
             }
             .padding(.horizontal, 8)
             .padding(.vertical, 4)

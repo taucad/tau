@@ -75,7 +75,7 @@ enum AgentTool: String, CaseIterable {
         case .readModel: "Read the open model's current text, parameter values and build result, or one file of an assembly."
         case .lookAtModel: "See the open model from another side, close up on one part, or cut open. Use it for what the picture you already have cannot show: a hidden side, a small feature, a wall or hollow inside."
         case .undo: "Take back the last change to the open model."
-        case .show: "Take the person to a view: the model, its parameters, its parts, the conversation, the room (augmented reality) or the project list."
+        case .show: "Take the person to a view: the model, its parameters, its parts, the conversation, the room (augmented reality) or the list of their projects."
         case .setAppearance: "Make the app light, dark, or follow the phone."
         case .setChoices: "Change how the app works, only when the person asks for it: the kernel new models are made with, the model that answers from their next request on, and whether the viewer draws lines on the model's edges and a grid under it."
         }

@@ -1,20 +1,45 @@
 import SwiftUI
 
-/// The projects, and one place to ask for the next. A phone shows one or the other. On a wide screen the projects stand
-/// beside whatever is open.
+/// What is open, or the start of something new, with the list of projects at its side. On a wide screen the list stands
+/// beside it. On a phone it lies underneath, and what is open moves aside to show it.
 struct HomeScreen: View {
     @Environment(AppModel.self) private var app
-    /// The project whose screen last came up.
-    @State private var shown: UUID?
     @State private var room: CGFloat = 0
+    /// How far a finger has pulled the open screen back over the list.
+    @State private var pull: CGFloat = 0
     @Environment(\.horizontalSizeClass) private var width
+    @Environment(\.accessibilityReduceMotion) private var isCalm
 
+    // CUSTOM: the system's split view lies glass over the model, and its swipes would take the drags that turn it.
     var body: some View {
         @Bindable var app = app
-        Group {
-            if width == .regular { wide } else { narrow }
+        HStack(spacing: 0) {
+            if isWide, showsList {
+                ProjectList(isBeside: true)
+                    .frame(width: Theme.sideWidth)
+                    .background(Theme.side)
+                    .transition(.move(edge: .leading))
+                Divider().ignoresSafeArea()
+            }
+            // One view for both, so that turning a large phone does not start it again.
+            screen
+                .accessibilityHidden(isDrawn)
+                .overlay { if isDrawn { edge.transition(.opacity) } }
+                .offset(x: isDrawn ? drawer + pull : 0)
         }
-        .onChange(of: width == .regular && showsList, initial: true) { app.isListBeside = $1 }
+        .background(alignment: .leading) {
+            if isDrawn {
+                ProjectList(isBeside: false)
+                    .frame(width: drawer)
+                    .transition(.opacity)
+            }
+        }
+        .background { Theme.side.opacity(isDrawn ? 1 : 0).ignoresSafeArea() }
+        .background(Theme.canvas)
+        .animation(isCalm ? nil : Theme.quick, value: showsList)
+        .animation(isCalm ? nil : Theme.quick, value: isDrawn)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { room = $0 }
+        .onChange(of: isWide ? showsList : app.isDrawerOpen, initial: true) { app.isListShown = $1 }
         .sheet(isPresented: $app.showsSettings) { SettingsScreen() }
         .sheet(isPresented: $app.showsExamples) { ExamplesScreen() }
         .alert("Something went wrong", isPresented: Binding(get: { app.problem != nil }, set: { if !$0 { app.problem = nil } })) {
@@ -23,39 +48,30 @@ struct HomeScreen: View {
         }
     }
 
-    // MARK: - Wide
-
-    // CUSTOM: the system's split view lies glass over the model, and its swipes would take the drags that turn it.
-    private var wide: some View {
-        HStack(spacing: 0) {
-            if showsList {
-                ProjectList(isBeside: true)
-                    .frame(width: Theme.sideWidth)
-                    .background(Theme.side)
-                    .transition(.move(edge: .leading))
-                Divider().ignoresSafeArea()
-            }
-            NavigationStack {
-                Group {
-                    if let document = app.document {
-                        ProjectScreen(document: document).id(document.id)
-                    } else if app.opening != nil {
-                        Theme.canvas.ignoresSafeArea()
-                    } else {
-                        NewProject()
-                    }
+    private var screen: some View {
+        NavigationStack {
+            Group {
+                if let document = app.document {
+                    ProjectScreen(document: document).id(document.id)
+                } else if app.opening != nil {
+                    Theme.canvas.ignoresSafeArea()
+                } else {
+                    NewProject()
                 }
-                .toolbar {
-                    if !showsList {
-                        ToolbarItem(placement: .topBarLeading) { Button("Show projects", systemImage: "sidebar.left", action: showList) }
+            }
+            .toolbar {
+                if !isWide || !showsList {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button("Show projects", systemImage: isWide ? "sidebar.left" : "line.3.horizontal", action: showList)
                     }
                 }
             }
         }
-        .background(Theme.canvas)
-        .animation(Theme.quick, value: showsList)
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { room = $0 }
     }
+
+    private var isWide: Bool { width == .regular }
+
+    // MARK: - Beside
 
     /// A panel, the model and the projects need the width of an iPad on its side.
     private var isCrowded: Bool {
@@ -64,61 +80,63 @@ struct HomeScreen: View {
     private var showsList: Bool { app.showsProjects && !isCrowded }
 
     private func showList() {
-        if isCrowded { app.panel = nil }
-        app.showsProjects = true
+        // On a phone a panel is a sheet, which would cover the list.
+        if isWide ? isCrowded : app.panel != .conversation { app.panel = nil }
+        if isWide { app.showsProjects = true } else { app.isDrawerOpen = true }
     }
 
-    // MARK: - Narrow
+    // MARK: - Underneath
 
-    private var narrow: some View {
-        // Read here, so that `leave` can make the stack look again.
-        let _ = shown
-        return NavigationStack {
-            Group {
-                if app.isLoaded, app.projects.isEmpty {
-                    NewProject(actions: [settings])
-                } else {
-                    ProjectList(isBeside: false)
-                        .navigationTitle("Rev0")
-                        .safeAreaBar(edge: .bottom) { NewProjectBar(actions: [settings]) }
-                }
-            }
-            .toolbarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button("Examples", systemImage: "books.vertical") { app.showsExamples = true }
-                }
-            }
-            .navigationDestination(isPresented: Binding(get: { app.document != nil }, set: { if !$0 { leave() } })) {
-                if let document = app.document {
-                    ProjectScreen(document: document)
-                        .id(document.id)
-                        .background { BackButtonOnly() }
-                        .onAppear { shown = document.id }
-                }
-            }
+    private var isDrawn: Bool { !isWide && app.isDrawerOpen }
+    /// Leaves enough of the open screen in sight to go back to it.
+    private var drawer: CGFloat { min(room * 0.815, 360) }
+
+    /// What is still seen of the open screen: pale, with round corners, and the way back.
+    private var edge: some View {
+        ZStack {
+            Theme.canvas.opacity(0.6)
+            // Drawn over the corners. Cutting them off would redraw the model through a mask, also while nothing moves.
+            Corners().fill(Theme.canvas, style: FillStyle(eoFill: true))
+            Corners().fill(Theme.side, style: FillStyle(eoFill: true))
+            RoundedRectangle(cornerRadius: Corners.radius).strokeBorder(Theme.line)
         }
+        .ignoresSafeArea()
+        .contentShape(.rect)
+        .onTapGesture { app.isDrawerOpen = false }
+        .gesture(
+            DragGesture(minimumDistance: 5, coordinateSpace: .global)
+                .onChanged { pull = min(max($0.translation.width, -drawer), 0) }
+                .onEnded { drag in
+                    withAnimation(isCalm ? nil : Theme.quick) {
+                        if drag.predictedEndTranslation.width < -drawer / 3 { app.isDrawerOpen = false }
+                        pull = 0
+                    }
+                }
+        )
+        .accessibilityElement()
+        .accessibilityLabel("Close the list")
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { app.isDrawerOpen = false }
+        .accessibilityAction(.escape) { app.isDrawerOpen = false }
     }
+}
 
-    private var settings: AgentBar.Action {
-        AgentBar.Action(title: "Account and settings", symbol: "person") { app.showsSettings = true }
-    }
+/// What lies outside a rounded screen.
+private struct Corners: Shape {
+    static let radius: CGFloat = 50
 
-    /// The person went back. The stack also says so when a screen has finished sliding away, and on a slow device the
-    /// next project can be open by then. That one stays.
-    private func leave() {
-        guard app.document?.id == shown else {
-            shown = nil
-            return
-        }
-        Task { await app.leave() }
+    nonisolated func path(in rect: CGRect) -> Path {
+        var path = Path(rect)
+        path.addRoundedRect(in: rect, cornerSize: CGSize(width: 50, height: 50), style: .continuous)
+        return path
     }
 }
 
 /// Nothing open yet: the mark, a few things to ask for and the bar to ask in.
 struct NewProject: View {
-    var actions: [AgentBar.Action] = []
     @Environment(AppModel.self) private var app
+    @Environment(\.horizontalSizeClass) private var width
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
         ScrollView {
@@ -141,7 +159,14 @@ struct NewProject: View {
         .background(Theme.canvas)
         .navigationTitle("")
         .toolbarTitleDisplayMode(.inline)
-        .safeAreaBar(edge: .bottom) { NewProjectBar(actions: actions) }
+        // Only here: over a model the same drag turns it.
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 30).onEnded { drag in
+                guard width != .regular, drag.translation.width > 80, abs(drag.translation.height) < drag.translation.width / 2 else { return }
+                app.isDrawerOpen = true
+            }
+        )
+        .safeAreaBar(edge: .bottom) { AgentBar(placeholder: textSize.isAccessibilitySize ? "Describe it" : "What do you want to make?") }
     }
 
     private var starters: some View {
@@ -154,40 +179,6 @@ struct NewProject: View {
             }
             .buttonStyle(.plain)
             .disabled(app.agent.isWorking)
-        }
-    }
-}
-
-struct NewProjectBar: View {
-    let actions: [AgentBar.Action]
-    @Environment(\.dynamicTypeSize) private var textSize
-
-    var body: some View {
-        AgentBar(placeholder: textSize.isAccessibilitySize ? "Describe it" : "What do you want to make?", actions: actions)
-    }
-}
-
-/// Leaves the back button as the only way out of a screen. Fingers on a model turn and zoom it, so none of them may
-/// close it: the system's swipes back are off, and the zoom transition is not used because a pinch would undo it.
-// CUSTOM: SwiftUI cannot turn the swipes off and keep the button.
-private struct BackButtonOnly: UIViewControllerRepresentable {
-    func makeUIViewController(context: Context) -> Holder { Holder() }
-    func updateUIViewController(_ holder: Holder, context: Context) {}
-
-    final class Holder: UIViewController {
-        override func viewIsAppearing(_ animated: Bool) {
-            super.viewIsAppearing(animated)
-            stopSwipes()
-        }
-
-        override func viewDidAppear(_ animated: Bool) {
-            super.viewDidAppear(animated)
-            stopSwipes()
-        }
-
-        private func stopSwipes() {
-            navigationController?.interactivePopGestureRecognizer?.isEnabled = false
-            navigationController?.interactiveContentPopGestureRecognizer?.isEnabled = false
         }
     }
 }

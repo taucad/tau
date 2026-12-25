@@ -65,7 +65,7 @@ shoot() {
 }
 
 failed=0
-for view in welcome projects examples model plain composer photos models kernels selection reply reply-parameters reply-conversation parameters parts conversation settings licences; do
+for view in welcome projects sidebar examples model plain composer photos models kernels selection reply reply-parameters reply-conversation parameters parts conversation settings licences; do
   shoot "$view" light || failed=1
 done
 for view in assembly assembly-parameters assembly-parts assembly-shared arm arm-moved arm-parameters arm-hand box box-shared vase-shared; do shoot "$view" light || failed=1; done
@@ -76,7 +76,7 @@ grep -Eq '^hand: pulled to (-?[0-9.]+), one undo is as written, redo is \1$' "$o
 # The shared file, checked by the tool that comes with macOS. For the eye: a runner without it is no failure.
 cp "$(xcrun simctl get_app_container "$device" "$bundle" data)/Documents/shared.usdz" "$out/" || failed=1
 usdchecker --arkit "$out/shared.usdz" 2>&1 | tee "$out/shared-check.txt" || true
-for view in welcome projects model composer photos models kernels reply parameters parts conversation settings; do shoot "$view" dark || failed=1; done
+for view in welcome projects sidebar model composer photos models kernels reply parameters parts conversation settings; do shoot "$view" dark || failed=1; done
 # One of the sizes for people who need large text.
 xcrun simctl ui "$device" content_size accessibility-extra-large
 prefix=large-text-

@@ -61,8 +61,10 @@ final class AppModel {
     var showsProjects = UserDefaults.standard.object(forKey: "projects") as? Bool ?? true {
         didSet { UserDefaults.standard.set(showsProjects, forKey: "projects") }
     }
-    /// Whether they do now.
-    var isListBeside = false
+    /// On a phone the open screen has moved aside to show them.
+    var isDrawerOpen = false
+    /// Whether the person sees the list now, in either way.
+    var isListShown = false
     /// The bar for a new project takes the keyboard as soon as it is there.
     var wantsRequest = false
 
@@ -138,6 +140,7 @@ final class AppModel {
 
     /// The person picked a project from the list.
     func visit(_ project: Project) async {
+        isDrawerOpen = false
         guard opening == nil, document?.id != project.id else { return }
         opening = project.id
         defer { opening = nil }
@@ -145,14 +148,11 @@ final class AppModel {
         do { try await open(project) } catch { problem = message(for: error) }
     }
 
-    /// The person goes back to the list, or to the start of a new project.
-    func leave() async {
+    /// Leave the open project for the start of a new one.
+    func startNew() async {
+        isDrawerOpen = false
         await settle()
         await close()
-    }
-
-    func startNew() async {
-        if document != nil { await leave() }
         wantsRequest = true
     }
 
@@ -174,6 +174,7 @@ final class AppModel {
 
     private func open(_ project: Project, files: [ProjectFile]) async throws {
         guard let renderer else { throw AppError.noGraphics }
+        isDrawerOpen = false
         opening = project.id
         defer { opening = nil }
         stopFilling()
@@ -319,10 +320,13 @@ final class AppModel {
         showsSettings = false
         showsExamples = false
         if destination == .projects {
+            isInRoom = false
+            if panel != .conversation { panel = nil }
             showsProjects = true
-            await close()
+            isDrawerOpen = true
             return true
         }
+        isDrawerOpen = false
         guard document != nil else { return false }
         isInRoom = destination == .room
         switch destination {
@@ -364,11 +368,11 @@ final class AppModel {
                 lines.append("They have selected the part made by this statement, and “this” or “it” most likely means it:\n\(selected)")
             }
         } else {
-            lines.append("The person is on their project list; no project is open. To make something new, create a project first.")
+            lines.append("The person is at the start of something new; no project is open. To make something new, create a project first.")
         }
-        if document == nil || isListBeside, !projects.isEmpty {
+        if document == nil || isListShown, !projects.isEmpty {
             let list = projects.prefix(30).map { "\($0.id.uuidString) \($0.name)\($0.isPinned ? " (pinned)" : "")" }
-            lines.append("Their projects\(document == nil ? "" : ", in a list beside it"), newest first:\n" + list.joined(separator: "\n"))
+            lines.append("Their projects\(document == nil ? "" : ", in the list on their screen"), newest first:\n" + list.joined(separator: "\n"))
         }
         if let brief = kernel.brief { lines.append(brief) }
         lines.append("The assistant's model is \(models.name(of: models.inUse(content.pack))).")

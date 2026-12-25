@@ -84,6 +84,7 @@ struct AgentBar: View {
             draft = new.trimmingCharacters(in: .whitespacesAndNewlines)
             send()
         }
+        .onChange(of: app.isDrawerOpen) { if $1 { isTyping = false } }
         .onChange(of: app.wantsRequest, initial: true) {
             guard app.wantsRequest, app.document == nil else { return }
             app.wantsRequest = false

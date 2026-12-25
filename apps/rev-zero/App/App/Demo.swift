@@ -86,8 +86,10 @@ enum Demo {
             case "projects":
                 await app.close()
                 await app.pictured()
+                _ = await app.go(to: .projects)
                 await measureList()
             case "sidebar":
+                _ = await app.go(to: .projects)
                 // Its own row turns once the model has been left alone.
                 try await Task.sleep(for: .seconds(5))
             case "sidebar-conversation": app.panel = .conversation

@@ -157,7 +157,7 @@ In Rev0:
 
 - One list, by name, each with its model turning beside it: pinned ones first, then the latest, with "View all" for the rest.
 - On an iPad it stands beside the open project and can be put away. The account is at its lower left and a new project at its lower right.
-- On an iPhone it is the first screen, with the account and the bar for a new project along the bottom.
+- On an iPhone it lies underneath. A menu button moves the open screen aside, and its edge stays in sight as the way back. The app starts at a new project.
 - The open project is marked with a grey field. Changing to another is one tap, with nothing in between.
 
 ### Conversation

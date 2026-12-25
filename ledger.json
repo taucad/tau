@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-25T02:04:08.765Z",
+  "updatedAt": "2026-12-25T02:07:05.399Z",
   "ingested": [
     {
       "run": 48683694627,
@@ -11,45 +11,6 @@
       "conclusion": "failure",
       "artifacts": 38,
       "counted": 1530,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 48692496143,
-      "attempt": 1,
-      "event": "merge_group",
-      "lineage": "pr-3618",
-      "sha": "46fb2005db44bdb2b5a9f6b2f783a54c11a18905",
-      "at": "2026-12-11T02:05:23Z",
-      "conclusion": "success",
-      "artifacts": 22,
-      "counted": 25568,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 48692830355,
-      "attempt": 1,
-      "event": "push",
-      "lineage": "push:main",
-      "sha": "10b033ce419d94d5d6e05e97af5d870e80065721",
-      "at": "2026-12-11T02:06:58Z",
-      "conclusion": "success",
-      "artifacts": 16,
-      "counted": 1332,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 48694165476,
-      "attempt": 1,
-      "event": "push",
-      "lineage": "push:main",
-      "sha": "365eb74e31f703d67adc29bfdc1cfec20429b8cc",
-      "at": "2026-12-11T02:05:49Z",
-      "conclusion": "cancelled",
-      "artifacts": 0,
-      "counted": 0,
       "replayed": 0,
       "rejected": 0
     },
@@ -16850,6 +16811,19 @@
       "counted": 1,
       "replayed": 0,
       "rejected": 0
+    },
+    {
+      "run": 51705887791,
+      "attempt": 1,
+      "event": "push",
+      "lineage": "push:main",
+      "sha": "ac6a7cc048f460c12e70fe248cfe0976415d040d",
+      "at": "2026-12-25T02:06:46Z",
+      "conclusion": "success",
+      "artifacts": 1,
+      "counted": 1,
+      "replayed": 0,
+      "rejected": 0
     }
   ],
   "tasks": {
@@ -17196,14 +17170,14 @@
       }
     },
     "apps-runtime-e2e:vitest": {
-      "executions": 852,
-      "tests": 852,
+      "executions": 853,
+      "tests": 853,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:40:19Z",
-      "lastSeen": "2026-12-25T02:03:50Z",
+      "lastSeen": "2026-12-25T02:06:46Z",
       "targets": {
-        "vitest linux-x64 project=suites": 819
+        "vitest linux-x64 project=suites": 820
       }
     },
     "archive-core:test": {

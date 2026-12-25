@@ -1,4 +1,52 @@
-import type { Material, Mesh, MeshBasicMaterial, Object3D } from 'three';
+import type { Material, Mesh, MeshBasicMaterial, Object3D, Side, Vector4 } from 'three';
+import type { Node } from 'three/webgpu';
+
+/**
+ * The surface a mesh shows, as the outline of its cut reads it, where its geometry is not that surface.
+ *
+ * @public
+ */
+export type SectionOutlineSurface = Readonly<{
+  name: string;
+  side: Side;
+  /** The drawn geometry's vertex. */
+  position: Node<'vec3'>;
+  /** Where the surface is shown, the cut included. */
+  mask: Node<'bool'>;
+  world: Node<'vec3'>;
+  view: Node<'vec3'>;
+  /** Its unit normal in view space, of either sign. */
+  normalView: Node<'vec3'>;
+  /** Whether its inside is seen. */
+  isInside: Node<'bool'>;
+  /** Its depth, when that is not the geometry's. */
+  depth?: Node<'float'>;
+}>;
+
+/** A count of a surface's crossings: of the pixel's ray or the one beside it, on one side of a cap. */
+export type SectionCountPass = `${'count' | 'recount'}-${'past' | 'before'}`;
+
+/**
+ * How a mesh whose geometry is not the surface it shows takes part in the section caps.
+ *
+ * @public
+ */
+export type SectionOwnMaterials = Readonly<{
+  /**
+   * A material that draws a fragment for an odd number of the surface's crossings of the pixel's ray, of those past the
+   * face of a cap or of those between it and the eye. What it does with the fragment is the caps pass's. It reads the
+   * region between the two from the `userData` of the object it draws, under {@link sectionRegionKey}. A `recount` asks
+   * a ray beside the pixel's, for where the first slipped through a joint.
+   */
+  count: (pass: SectionCountPass) => Material;
+  outline: SectionOutlineSurface;
+}>;
+
+/** The `userData` key of the two half-spaces that hold every point between the eye and the face of a cap. */
+export const sectionRegionKey = 'tauSectionRegion';
+
+/** What {@link sectionRegionKey} holds: a region of one half-space repeats it. */
+export type SectionRegion = readonly [Vector4, Vector4];
 
 /**
  * The materials a mesh draws its own surface with in the viewer's model passes, for a mesh whose geometry is not the
@@ -27,6 +75,8 @@ export type ModelOwnMaterials = Readonly<{
    * its ordinal as `instanceId`. Without it a mesh is one pick ID.
    */
   pickRange?: () => Readonly<{ owner: Mesh; count: number }>;
+  /** How the section caps count and outline it. */
+  section?: SectionOwnMaterials;
 }>;
 
 const ownMaterials = new WeakMap<Object3D, ModelOwnMaterials>();

@@ -17,6 +17,7 @@ import type {
   Mesh,
   Object3D,
   OrthographicCamera,
+  Ray,
 } from 'three';
 import { MeshBVH } from 'three-mesh-bvh';
 import { createActor, createAsyncLogic } from 'xstate';
@@ -52,10 +53,13 @@ import { getBrepTablePick } from '#graphics/three/react/use-brep-table-interacti
 import { isPendingModelPick } from '#graphics/three/react/gltf-mesh.jsx';
 import type * as threeContextModule from '#graphics/three/three-context.jsx';
 import type { ThreeProvider } from '#graphics/three/three-context.jsx';
+import type * as stencilCapsModule from '#graphics/three/utils/section-stencil-caps.js';
 import type * as rendererModule from '#graphics/three/renderer.js';
 import { getModelComponentIdInHierarchy } from '#graphics/three/utils/model-component-owner.js';
 import { setRaycasterFromCamera } from '#graphics/three/utils/raycaster-from-camera.js';
 import { GraphicsProvider } from '#hooks/use-graphics.jsx';
+import { isSectionRemoved, resolveSectionPieces } from '#graphics/section-cuts.js';
+import type { SectionCutValues, SectionPiece } from '#graphics/section-cuts.js';
 import { graphicsMachine } from '#machines/graphics.machine.js';
 import { deriveModelInteractionUnitId, getModelInteractionUnitState } from '#machines/model-interaction.machine.js';
 
@@ -127,7 +131,41 @@ vi.mock('#graphics/three/react/brep-table-mesh.jsx', async (importOriginal) => {
   };
 });
 
-const [width, height] = [512, 384];
+// The caps the viewer draws, in a flat colour of a part's own when a test measures which pixels are capped.
+const capView = { isFlat: false, isHidden: false };
+const capPalette = [0xff_00_ff, 0x00_ff_00, 0x00_ff_ff, 0xff_ff_00, 0x00_00_ff, 0xff_00_00] as const;
+vi.mock('#graphics/three/utils/section-stencil-caps.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof stencilCapsModule>();
+  return {
+    ...actual,
+    createSectionStencilCaps: (...parameters: Parameters<typeof actual.createSectionStencilCaps>) => {
+      const caps = actual.createSectionStencilCaps(...parameters);
+      return {
+        ...caps,
+        render(renderer, frame) {
+          return caps.render(
+            renderer,
+            capView.isFlat || capView.isHidden
+              ? {
+                  ...frame,
+                  outlineWidthPixels: 0,
+                  stripes: { ...frame.stripes, stripeWidth: 0 },
+                  sources: capView.isHidden
+                    ? []
+                    : frame.sources.map((source, index) => ({
+                        ...source,
+                        tintHex: capPalette[index % capPalette.length]!,
+                      })),
+                }
+              : frame,
+          );
+        },
+      } satisfies ReturnType<typeof actual.createSectionStencilCaps>;
+    },
+  };
+});
+
+let [width, height] = [512, 384];
 const sourceFile = 'main.ts';
 const unitId = deriveModelInteractionUnitId({ sourceFile });
 const isEvidenceKept = inject('brepPresenterEvidence') === true;
@@ -257,6 +295,9 @@ const tableOf = (bytes: Uint8Array<ArrayBuffer>): FaceTable => {
 
 type ViewKind = 'mesh' | 'table';
 type Shown = Readonly<{ kind: ViewKind; enableLines?: boolean; enableMatcap?: boolean }>;
+type Triple = [number, number, number];
+/** How a model is looked at: how much larger than framed, and what of it is in the middle, in table millimetres. */
+type Look = Readonly<{ fov: number; zoom?: number; target?: Triple; direction?: Triple }>;
 
 const requireState = (): RootState => {
   if (!state) {
@@ -302,19 +343,24 @@ const settle = async (isNewModel: boolean): Promise<void> => {
   }
 };
 
+const poseOf = (bytes: Models, { zoom = 1, target, direction = [0.55, -0.65, 0.5] }: Look) => {
+  const { bounds } = tableOf(bytes.table).header;
+  const [low, high] = [bounds.slice(0, 3), bounds.slice(3)];
+  const middle = target ?? low.map((value, axis) => (value + high[axis]!) / 2);
+  return {
+    target: middle.map((millimetres) => millimetres / 1000) as Triple,
+    direction,
+    up: [0, 0, 1] as Triple,
+    verticalSpan: (Math.hypot(...low.map((value, axis) => high[axis]! - value)) / 1000) * (1.05 / zoom),
+    perspectiveZoom: 1,
+  };
+};
+
 const mountViewer = async (
   bytes: Models,
-  { fov, colorScheme = 'light' }: Readonly<{ fov: number; colorScheme?: 'light' | 'dark' }>,
+  { colorScheme = 'light', ...look }: Look & Readonly<{ colorScheme?: 'light' | 'dark' }>,
 ) => {
   document.documentElement.classList.toggle('dark', colorScheme === 'dark');
-  const [x0, y0, z0, x1, y1, z1] = tableOf(bytes.table).header.bounds.map((millimetres) => millimetres / 1000) as [
-    number,
-    number,
-    number,
-    number,
-    number,
-    number,
-  ];
   const actor = createActor(
     graphicsMachine.provide({ actors: { probeWebGpu: createAsyncLogic({ run: async () => true }) } }),
     {
@@ -322,15 +368,8 @@ const mountViewer = async (
         enableShadows: false,
         // A pose of its own: the default one is fitted to the bounds, which the two views measure a little apart.
         camera: {
-          cameraFovAngle: fov,
-          cameraView: {
-            target: [(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2],
-            direction: [0.55, -0.65, 0.5],
-            up: [0, 0, 1],
-            verticalSpan: Math.hypot(x1 - x0, y1 - y0, z1 - z0) * 1.05,
-            perspectiveZoom: 1,
-            frameId: 'tau:root',
-          },
+          cameraFovAngle: look.fov,
+          cameraView: { ...poseOf(bytes, look), frameId: 'tau:root' },
         },
       },
     },
@@ -339,11 +378,14 @@ const mountViewer = async (
   await vi.waitFor(() => {
     expect(actor.getSnapshot().context.webGpuAvailable).toBe(true);
   });
-  const artifactOf = (kind: ViewKind): KnownArtifact =>
-    kind === 'mesh'
-      ? { mimeType: 'model/gltf-binary', content: bytes.mesh! }
-      : { mimeType: brepTableMediaType, content: bytes.table };
-  const artifacts = { mesh: artifactOf('mesh'), table: artifactOf('table') };
+  const artifactsOf = (models: Models): Record<ViewKind, KnownArtifact> => ({
+    mesh: { mimeType: 'model/gltf-binary', content: models.mesh! },
+    table: { mimeType: brepTableMediaType, content: models.table },
+  });
+  let models = bytes;
+  let artifacts = artifactsOf(bytes);
+  let loads = 0;
+  const hashOf = (kind: ViewKind): string => (loads === 0 ? kind : `${kind}-${loads}`);
   const viewerOf = ({ kind, enableLines = true, enableMatcap = false }: Shown): React.JSX.Element => (
     <div style={{ width, height, position: 'relative' }}>
       <ViewerEnvironmentProvider value={{ ...defaultViewerEnvironment, colorScheme, graphicsBackend: 'webgpu' }}>
@@ -356,7 +398,7 @@ const mountViewer = async (
               enableLines={enableLines}
               enableMatcap={enableMatcap}
               artifact={artifacts[kind]}
-              artifactHash={kind}
+              artifactHash={hashOf(kind)}
               sourceFile={sourceFile}
             />
           </GraphicsProvider>
@@ -368,13 +410,27 @@ const mountViewer = async (
   let kind: ViewKind | undefined;
   return {
     actor,
+    /** Shows another model, in the renderer and with the programs of the last one. */
+    async load(next: Models, shown: Shown): Promise<void> {
+      models = next;
+      artifacts = artifactsOf(next);
+      loads += 1;
+      kind = undefined;
+      await this.show(shown);
+    },
+    async look(at: Look): Promise<void> {
+      const { cameraRef } = actor.getSnapshot().context;
+      cameraRef.send({ type: 'poseObserved', source: 'input', ...poseOf(models, at) });
+      cameraRef.send({ type: 'setVerticalFieldOfView', verticalFieldOfView: at.fov });
+      await settle(true);
+    },
     unit: () =>
       getModelInteractionUnitState(actor.getSnapshot().context.modelInteractionRef.getSnapshot().context, unitId),
     async show(next: Shown): Promise<void> {
       const isNewKind = kind !== next.kind;
       if (isNewKind) {
         kind = next.kind;
-        actor.send({ type: 'updateArtifact', artifact: artifacts[kind], hash: kind, sourceFile });
+        actor.send({ type: 'updateArtifact', artifact: artifacts[kind], hash: hashOf(kind), sourceFile });
       }
       if (view === undefined) {
         view = render(viewerOf(next));
@@ -387,7 +443,7 @@ const mountViewer = async (
           expect(
             state?.scene.getObjectByName(kind === 'table' ? 'TauBrepTablePresenter' : 'TauBrepTable') === undefined,
           ).toBe(kind !== 'table');
-          expect(actor.getSnapshot().context.presentedManifest?.geometryHash).toBe(kind);
+          expect(actor.getSnapshot().context.presentedManifest?.geometryHash).toBe(hashOf(kind!));
         },
         { timeout: 60_000, interval: 250 },
       );
@@ -557,15 +613,16 @@ const covered = (
   lines: Uint8Array<ArrayBuffer>,
   others: Uint8Array<ArrayBuffer>,
 ): Readonly<{ pixels: number; share: number }> => {
+  const columns = width;
   let [pixels, near] = [0, 0];
   for (const [index, isLine] of lines.entries()) {
     if (isLine === 0) {
       continue;
     }
     pixels += 1;
-    const [x, y] = [index % width, Math.floor(index / width)];
+    const [x, y] = [index % columns, Math.floor(index / columns)];
     near += [-1, 0, 1].some((dy) =>
-      [-1, 0, 1].some((dx) => x + dx >= 0 && x + dx < width && others[(y + dy) * width + x + dx] === 1),
+      [-1, 0, 1].some((dx) => x + dx >= 0 && x + dx < columns && others[(y + dy) * columns + x + dx] === 1),
     )
       ? 1
       : 0;
@@ -619,11 +676,12 @@ const frameTime = async (): Promise<number> => {
 
 /**
  * The table view's picks against `intersectRay` on a table, over the pixels inside a face. `named` has the components'
- * ids: a preview keeps those of the table it started from.
+ * ids: a preview keeps those of the table it started from. Past `pieces`, what a section removes, the ray goes on.
  */
 const comparePicks = async (
   table: FaceTable,
   named = table,
+  pieces: readonly SectionPiece[] = [],
 ): Promise<{ interior: number; components: ReadonlySet<string>; wrong: readonly string[] }> => {
   const { componentIds } = createBrepTableComponents(named, { sourceFile, geometryHash: 'table' });
   const toTable = pickRootOf('table').matrixWorld.clone().invert();
@@ -631,11 +689,17 @@ const comparePicks = async (
   const idAt = (x: number, y: number): string => {
     setRaycasterFromCamera(raycaster, pointerAt(x, y), requireState().camera);
     const ray = raycaster.ray.clone().applyMatrix4(toTable);
-    const hit = intersectRay(table, ray.origin.toArray(), ray.direction.toArray());
-    if (hit === undefined) {
-      return '';
+    for (;;) {
+      const hit = intersectRay(table, ray.origin.toArray(), ray.direction.toArray());
+      if (hit === undefined) {
+        return '';
+      }
+      const [px, py, pz] = ray.at(hit.t, new Vector3()).divideScalar(1000).toArray();
+      if (!isSectionRemoved([px, py, pz], pieces)) {
+        return `${componentIds.get(hit.instance)}/face:${hit.face}`;
+      }
+      ray.recast(hit.t + 1e-5);
     }
-    return `${componentIds.get(hit.instance)}/face:${hit.face}`;
   };
   const components = new Set<string>();
   const wrong: string[] = [];
@@ -787,6 +851,38 @@ const cameras = [
 const allCases = models.flatMap((model) => cameras.map((camera) => ({ model, ...camera })));
 // The merge check draws each model once and both cameras; the evidence run draws all eight.
 const cases = isEvidenceKept ? allCases : allCases.filter((_, index) => index % 4 === 0 || index % 4 === 3);
+
+/** The hollow box with its program and its edges, a step of its parameters, and the kernel's own table at that step. */
+const hollowBoxStep = async () => {
+  const example = readParametricArtifact(await readFixture(`${previewFixtures}hollow-box.tpa0.gz`));
+  if (!example.ok || example.value.capability !== 'traced') {
+    throw new Error('no program');
+  }
+  // The example's program around the same build's table that carries edges.
+  const { table: _table, structure: _structure, ...program } = example.value;
+  const written = writeParametricArtifact({
+    ...program,
+    table: await readFixture(`${coreFixtures}tables/hollow-box.tft1.gz`),
+  });
+  if (!written.ok) {
+    throw new Error(written.issues[0].code);
+  }
+  const manifest = JSON.parse(await commands.readFile(`${previewFixtures}manifest.json`)) as Record<
+    string,
+    ReadonlyArray<Readonly<{ file: string; values: Readonly<Record<string, number>> }>>
+  >;
+  const { file, values } = manifest['hollow-box']!.at(-1)!;
+  const plan = planPreview(
+    example.value,
+    Object.fromEntries(Object.entries(values).map(([name, value]) => [`/${name}`, value])),
+  );
+  if (plan.lane !== 'program') {
+    throw new Error('the kernel lane');
+  }
+  // The kernel's own table at those values.
+  const fresh = tableOf(await readFixture(`${previewFixtures}${file}`));
+  return { bytes: written.value, plan, fresh };
+};
 
 describe('the table view beside the mesh view', () => {
   it.each(cases)(
@@ -1026,43 +1122,16 @@ describe('the table view beside the mesh view', () => {
   }, 300_000);
 
   it('should keep the ids and move the edges with the trims during a parameter preview', async () => {
-    const example = readParametricArtifact(await readFixture(`${previewFixtures}hollow-box.tpa0.gz`));
-    if (!example.ok || example.value.capability !== 'traced') {
-      throw new Error('no program');
-    }
-    // The example's program around the same build's table that carries edges.
-    const { table: _table, structure: _structure, ...program } = example.value;
-    const written = writeParametricArtifact({
-      ...program,
-      table: await readFixture(`${coreFixtures}tables/hollow-box.tft1.gz`),
-    });
-    if (!written.ok) {
-      throw new Error(written.issues[0].code);
-    }
-    const manifest = JSON.parse(await commands.readFile(`${previewFixtures}manifest.json`)) as Record<
-      string,
-      ReadonlyArray<Readonly<{ file: string; values: Readonly<Record<string, number>> }>>
-    >;
-    const { file, values } = manifest['hollow-box']!.at(-1)!;
-    const plan = planPreview(
-      example.value,
-      Object.fromEntries(Object.entries(values).map(([name, value]) => [`/${name}`, value])),
-    );
-    if (plan.lane !== 'program') {
-      throw new Error('the kernel lane');
-    }
-    // The kernel's own table at those values.
-    const fresh = tableOf(await readFixture(`${previewFixtures}${file}`));
-
-    const viewer = await mountViewer({ table: written.value }, { fov: 40 });
+    const { bytes, plan, fresh } = await hollowBoxStep();
+    const viewer = await mountViewer({ table: bytes }, { fov: 40 });
     await viewer.show({ kind: 'table' });
-    const committed = await comparePicks(tableOf(written.value));
+    const committed = await comparePicks(tableOf(bytes));
     expect(committed.wrong).toEqual([]);
     const before = await capture();
     const compiled = countDevice();
-    expect(preview.show({ content: written.value, plan })).toBe('drawn');
+    expect(preview.show({ content: bytes, plan })).toBe('drawn');
     await drawFrame();
-    const stepped = await comparePicks(fresh, tableOf(written.value));
+    const stepped = await comparePicks(fresh, tableOf(bytes));
     const during = await capture();
     if (isEvidenceKept) {
       await saveCapture('hollow-box-preview-before', before);
@@ -1071,7 +1140,7 @@ describe('the table view beside the mesh view', () => {
     evidence['preview'] = { compiled: { ...compiled }, interior: stepped.interior, wrong: stepped.wrong.length };
     expect(stepped.wrong).toEqual([]);
     // A point in the middle of an edge as drawn answers that edge.
-    const { edges, wrong } = await compareEdges(tableOf(written.value));
+    const { edges, wrong } = await compareEdges(tableOf(bytes));
     expect(wrong).toEqual([]);
     expect(edges).toBeGreaterThan(5);
     expect(compiled).toEqual({ shaderModules: 0, pipelines: 0 });
@@ -1237,5 +1306,459 @@ describe.runIf(isEvidenceKept)('opacity and appearance beside the mesh view', ()
       expect(surfaces.p99).toBeLessThanOrEqual(percentileLimit(plain));
     },
     600_000,
+  );
+});
+
+/**
+ * The bench writer said nothing of closed parts, and every part of these builds is a closed solid: the table says so, in
+ * the header and in the part's directory, as a producer's does.
+ */
+const closedBuild = async (model: string): Promise<Build> => {
+  const { mesh, table } = await benchModel(model);
+  const bytes = new Uint8Array(table);
+  const text = new TextDecoder('latin1').decode(bytes);
+  for (let at = text.indexOf('"closed":false'); at !== -1; at = text.indexOf('"closed":false', at + 1)) {
+    bytes.set(new TextEncoder().encode('"closed": true'), at);
+  }
+  const { header, surfaceBlock } = tableOf(new Uint8Array(table));
+  const words = new Uint32Array(bytes.buffer, surfaceBlock.byteOffset, 16 + 16 * header.parts.length);
+  for (const part of header.parts.keys()) {
+    words[16 + 16 * part + 11] = 1;
+  }
+  return { mesh, table: bytes };
+};
+
+/** Which pixels wear a cap, by the colour each part's caps are drawn flat in: 0 for none. */
+const capOf = (pixels: Uint8ClampedArray): Uint8Array<ArrayBuffer> => {
+  // oxlint-disable no-bitwise -- A colour's channels.
+  const caps = new Uint8Array(width * height);
+  for (let pixel = 0; pixel < caps.length; pixel++) {
+    const [r, g, b] = pixels.subarray(pixel * 4, pixel * 4 + 3);
+    // An overlay's line may lie over a cap, faintly.
+    caps[pixel] =
+      capPalette.findIndex((colour) =>
+        [colour >> 16, (colour >> 8) & 255, colour & 255].every(
+          (value, at) => Math.abs(value - [r!, g!, b!][at]!) <= 40,
+        ),
+      ) + 1;
+  }
+  // oxlint-enable no-bitwise
+  return caps;
+};
+const capped = (caps: Uint8Array<ArrayBuffer>): number => caps.reduce((sum, cap) => sum + (cap > 0 ? 1 : 0), 0);
+
+/** How two caps differ: a hole is a pixel the table leaves open whose 8 neighbours the mesh caps, a stray the reverse. */
+const compareCaps = (mesh: Uint8Array<ArrayBuffer>, table: Uint8Array<ArrayBuffer>) => {
+  const around = [-1, 0, 1].flatMap((dy) => [-1, 0, 1].map((dx) => dy * width + dx));
+  let [differing, holes, strays] = [0, 0, 0];
+  for (let pixel = 0; pixel < mesh.length; pixel++) {
+    if (mesh[pixel] === table[pixel]) {
+      continue;
+    }
+    differing += 1;
+    holes += table[pixel] === 0 && around.every((step) => mesh[pixel + step]! > 0) ? 1 : 0;
+    strays += around.every((step) => mesh[pixel + step] === 0) ? 1 : 0;
+  }
+  return { mesh: capped(mesh), table: capped(table), differing, share: differing / capped(mesh), holes, strays };
+};
+
+/** Draws until the cut on screen is committed and capped (a mesh's caps wait for its census), and reads the caps. */
+const drawCaps = async (name?: string): Promise<Uint8Array<ArrayBuffer>> => {
+  await vi.waitFor(
+    async () => {
+      await drawFrame();
+      let completeness: Readonly<{ pendingSourceCount: number; admittedSourceCount: number }> | undefined;
+      requireState().scene.traverse(({ userData }) => {
+        completeness = (userData['sectionCapCompleteness'] as typeof completeness) ?? completeness;
+      });
+      expect(completeness?.admittedSourceCount).toBeGreaterThan(0);
+      expect(completeness?.pendingSourceCount).toBe(0);
+    },
+    { timeout: 600_000, interval: 1 },
+  );
+  // The committed cut is drawn, and in the frame after it nothing has moved.
+  if (isEvidenceKept && name !== undefined) {
+    await saveCapture(`section-${name}`, await capture());
+  }
+  capView.isFlat = true;
+  const flat = await capture();
+  capView.isFlat = false;
+  if (isEvidenceKept && name !== undefined) {
+    await saveCapture(`section-${name}-flat`, flat);
+  }
+  return capOf(flat);
+};
+
+/** A table an instance, with the others hidden: where two parts touch, the reference answers one of the two hits. */
+const instancesOf = (table: FaceTable): FaceTable[] => {
+  const flags = table.words(-1, 'instances');
+  const stride = flags.length / table.header.instances.length;
+  return [...table.header.instances.keys()]
+    .filter((instance) => flags[instance * stride + 1] === 0)
+    .map((shown) => {
+      const alone = flags.map((word, at) => (at % stride === 1 && at !== shown * stride + 1 ? 1 : word));
+      return {
+        ...table,
+        words: (part, section) => (part === -1 && section === 'instances' ? alone : table.words(part, section)),
+      };
+    });
+};
+
+/** Whether the solid of a table's one instance holds a point, by the CPU reference's crossings of a ray from it. */
+const isInstanceAt = (table: FaceTable, at: Vector3): boolean => {
+  const along = new Vector3(0.531, 0.6173, 0.5805).normalize();
+  const from = at.clone();
+  let isInside = false;
+  for (;;) {
+    const hit = intersectRay(table, from.toArray(), along.toArray());
+    if (hit === undefined) {
+      return isInside;
+    }
+    isInside = !isInside;
+    from.addScaledVector(along, hit.t + 1e-6);
+  }
+};
+
+/** Where a ray is in what the pieces remove, in its order and without overlaps. */
+const removedAlong = ({ origin, direction }: Ray, pieces: readonly SectionPiece[]): Array<[number, number]> => {
+  const spans = pieces.flatMap(({ halfSpaces }): Array<[number, number]> => {
+    let [from, to] = [0, Infinity];
+    for (const { normal, constant } of halfSpaces) {
+      const [past, rate] = [
+        new Vector3(...normal).dot(origin) - constant * 1000,
+        new Vector3(...normal).dot(direction),
+      ];
+      // Past the plane from there on, or up to there.
+      [from, to] = rate > 0 ? [Math.max(from, -past / rate), to] : [from, Math.min(to, -past / rate)];
+    }
+    return from < to ? [[from, to]] : [];
+  });
+  const merged: Array<[number, number]> = [];
+  for (const [from, to] of spans.sort(([a], [b]) => a - b)) {
+    const last = merged.at(-1);
+    if (last !== undefined && from <= last[1]) {
+      last[1] = Math.max(last[1], to);
+    } else {
+      merged.push([from, to]);
+    }
+  }
+  return merged;
+};
+
+/** Whether a ray shows a cap: it leaves what the section removes into the solid, with no surface kept in front. */
+const isCapAlong = (
+  { table, instances }: Readonly<{ table: FaceTable; instances: readonly FaceTable[] }>,
+  ray: Ray,
+  pieces: readonly SectionPiece[],
+): boolean => {
+  let from = 0;
+  for (const [start, end] of removedAlong(ray, pieces)) {
+    const hit = intersectRay(table, ray.at(from, new Vector3()).toArray(), ray.direction.toArray());
+    if (end === Infinity || (hit !== undefined && from + hit.t < start)) {
+      return false;
+    }
+    if (instances.some((instance) => isInstanceAt(instance, ray.at(end, new Vector3())))) {
+      return true;
+    }
+    from = end;
+  }
+  return false;
+};
+
+/** Of the pixels whose caps differ, how many each view has wrong by the CPU reference on the pixel's ray. */
+const judge = (
+  { mesh, table }: Readonly<Record<ViewKind, Uint8Array<ArrayBuffer>>>,
+  shown: FaceTable,
+  pieces: readonly SectionPiece[],
+): Readonly<{ meshWrong: number; tableWrong: number; at: readonly string[] }> => {
+  const toTable = pickRootOf('table').matrixWorld.clone().invert();
+  const raycaster = new Raycaster();
+  const reference = { table: shown, instances: instancesOf(shown) };
+  let meshWrong = 0;
+  const at: string[] = [];
+  for (const [pixel, cap] of mesh.entries()) {
+    if (cap !== table[pixel]) {
+      const [x, y] = [pixel % width, Math.floor(pixel / width)];
+      setRaycasterFromCamera(raycaster, pointerAt(x + 0.5, y + 0.5), requireState().camera);
+      const isCap = isCapAlong(reference, raycaster.ray.clone().applyMatrix4(toTable), pieces);
+      meshWrong += cap > 0 === isCap ? 0 : 1;
+      if (table[pixel]! > 0 !== isCap) {
+        at.push(`${x},${y}:${cap}/${table[pixel]}`);
+      }
+    }
+  }
+  return { meshWrong, tableWrong: at.length, at: at.slice(0, 20) };
+};
+
+/** How many pixels of a table's caps the CPU reference has otherwise, of every pixel of the canvas. */
+const judgeAll = (caps: Uint8Array<ArrayBuffer>, shown: FaceTable, pieces: readonly SectionPiece[]) => {
+  // Against caps nobody drew, so that every pixel differs.
+  const { tableWrong, at } = judge({ mesh: new Uint8Array(caps.length).fill(255), table: caps }, shown, pieces);
+  return { table: capped(caps), tableWrong, at };
+};
+
+const plane = (axes: 'xy' | 'xz' | 'yz', millimetres: number, isFlipped = false): SectionCutValues => ({
+  kind: 'plane',
+  plane: axes,
+  offset: millimetres / 1000,
+  isFlipped,
+});
+const cutaway = (start: number, sweep: number, origin: Triple = [0, 0, 0]): SectionCutValues => ({
+  kind: 'revolution',
+  axis: 'z',
+  origin: origin.map((millimetres) => millimetres / 1000) as Triple,
+  start,
+  sweep,
+});
+const piecesOf = (cuts: readonly SectionCutValues[]): SectionPiece[] =>
+  resolveSectionPieces(cuts.map((cut, index) => ({ ...cut, id: String(index) })));
+type Viewer = Awaited<ReturnType<typeof mountViewer>>;
+const cutBy = (viewer: Viewer, cuts: readonly SectionCutValues[]): void => {
+  viewer.actor.send({ type: 'adoptSectionView', section: { active: cuts.length > 0, cuts: [...cuts] } });
+};
+
+type SectionCase = Look & Readonly<{ name: string; model: string; cuts: readonly SectionCutValues[]; wall?: 'thin' }>;
+/** Thin: the thinnest wall cut is under 8 pixels, where A6 sets no share. */
+const sectionCases: readonly SectionCase[] = [
+  { name: 'box', model: 'gridfinity-box', cuts: [plane('yz', 0)], fov: 40, wall: 'thin' },
+  { name: 'box near', model: 'gridfinity-box', cuts: [plane('yz', 0)], fov: 10, zoom: 5, target: [0, 18, 6] },
+  // The eye is among the walls.
+  { name: 'box from within', model: 'gridfinity-box', cuts: [plane('yz', 0)], fov: 40, zoom: 5, target: [0, 18, 6] },
+  { name: 'arm x', model: 'six-axis-arm', cuts: [plane('yz', 150.5)], fov: 40 },
+  { name: 'arm z', model: 'six-axis-arm', cuts: [plane('xy', 310)], fov: 40 },
+  { name: 'arm quadrant', model: 'six-axis-arm', cuts: [cutaway(-90, 90)], fov: 40 },
+  { name: 'arm orthographic', model: 'six-axis-arm', cuts: [plane('xz', 8, true)], fov: 0 },
+  { name: 'glass', model: 'drinking-glass', cuts: [plane('yz', 0)], fov: 40, wall: 'thin' },
+  { name: 'glass near', model: 'drinking-glass', cuts: [plane('yz', 0)], fov: 10, zoom: 4, target: [0, 25, 10] },
+  { name: 'gear', model: 'helical-gear', cuts: [plane('xy', 0.013)], fov: 40, wall: 'thin' },
+  { name: 'gear near', model: 'helical-gear', cuts: [plane('xy', 0.013)], fov: 10, zoom: 2.5, target: [15, -12, 0] },
+  { name: 'gear orthographic', model: 'helical-gear', cuts: [plane('yz', 0.013)], fov: 0 },
+  {
+    name: 'gear, eight pieces',
+    model: 'helical-gear',
+    cuts: [
+      cutaway(-145, 190),
+      cutaway(-140, 185, [1, 1, 0]),
+      cutaway(-150, 195, [-1, 0, 0]),
+      cutaway(-147, 200, [0, -1, 0]),
+    ],
+    fov: 40,
+  },
+];
+
+describe('a section of the table view', () => {
+  // Every case in one renderer, mesh views first: a table's programs compile once.
+  it.runIf(isEvidenceKept)(
+    'should cap the bench models as the mesh view does (A6)',
+    async () => {
+      const builds = new Map<string, Build>();
+      for (const { model } of sectionCases) {
+        // oxlint-disable-next-line no-await-in-loop -- One read after another.
+        builds.set(model, builds.get(model) ?? (await closedBuild(model)));
+      }
+      // The size of S7's comparison, which the bound is from.
+      [width, height] = [1024, 768];
+      const viewer = await mountViewer(builds.get(sectionCases[0]!.model)!, sectionCases[0]!);
+      const meshCaps = new Map<string, Uint8Array<ArrayBuffer>>();
+      const results: Record<string, unknown> = {};
+      const failed: string[] = [];
+      for (const kind of ['mesh', 'table'] as const) {
+        let shown: string | undefined;
+        for (const { name, model, cuts, wall, ...look } of sectionCases) {
+          // oxlint-disable no-await-in-loop -- One view after the other.
+          if (shown !== model) {
+            shown = model;
+            cutBy(viewer, []);
+            await viewer.load(builds.get(model)!, { kind });
+            console.info(`W42-3 ${model} ${kind} shown at ${Math.round(performance.now() / 1000)} s`);
+          }
+          await viewer.look(look);
+          cutBy(viewer, cuts);
+          const caps = await drawCaps(`${name.replaceAll(/[ ,]+/g, '-')}-${kind}`);
+          if (kind === 'mesh') {
+            meshCaps.set(name, caps);
+            continue;
+          }
+          const mesh = meshCaps.get(name)!;
+          const result = {
+            ...compareCaps(mesh, caps),
+            ...judge({ mesh, table: caps }, tableOf(builds.get(model)!.table), piecesOf(cuts)),
+          };
+          results[name] = result;
+          console.info(`W42-3 ${name} ${JSON.stringify(result)}`);
+          if (result.mesh < 500 || result.holes > 0 || (wall !== 'thin' && result.share >= 0.005)) {
+            failed.push(name);
+          }
+          // oxlint-enable no-await-in-loop
+        }
+      }
+      evidence['section caps'] = results;
+      [width, height] = [512, 384];
+      viewer.stop();
+      expect(failed).toEqual([]);
+    },
+    1_800_000,
+  );
+
+  it('should cut, cap and pick as the section moves, and compile nothing for it (A3, A6)', async () => {
+    const build = await closedBuild('gridfinity-box');
+    // Small, for the software adapter; the walls of the corner in the middle are over 8 pixels.
+    [width, height] = [128, 128];
+    const near = { fov: 10, zoom: 10, target: [0, 18, 6] } satisfies Look;
+    const cuts = [plane('yz', 0)];
+    const viewer = await mountViewer(build, near);
+    await viewer.show({ kind: 'mesh' });
+    cutBy(viewer, cuts);
+    const mesh = await drawCaps();
+    cutBy(viewer, []);
+
+    await viewer.show({ kind: 'table' });
+    const errors: string[] = [];
+    (deviceOf() as unknown as EventTarget).addEventListener('uncapturederror', (event) => {
+      errors.push((event as unknown as Readonly<{ error: Error }>).error.message);
+    });
+    const uncut = await capture();
+    cutBy(viewer, cuts);
+    const table = await drawCaps();
+    const caps = { ...compareCaps(mesh, table), ...judge({ mesh, table }, tableOf(build.table), piecesOf(cuts)) };
+    const compiled = countDevice();
+    const picks = await comparePicks(tableOf(build.table), undefined, piecesOf(cuts));
+    // As the handle of a cut moves it, and is pointed at.
+    const moved = [plane('yz', 5)];
+    const [cut] = viewer.actor.getSnapshot().context.sectionCuts;
+    viewer.actor.send({ type: 'hoverSectionCut', payload: cut!.id });
+    await drawFrame();
+    viewer.actor.send({ type: 'updateSectionCut', payload: { id: cut!.id, patch: { offset: 0.005 } } });
+    const movedCaps = capped(await drawCaps());
+    const movedPicks = await comparePicks(tableOf(build.table), undefined, piecesOf(moved));
+    const compiledMoving = { ...compiled };
+    cutBy(viewer, []);
+    await drawFrame();
+    const uncutAgain = await capture();
+    const results = {
+      caps,
+      movedCaps,
+      picked: [picks, movedPicks].map(({ interior, wrong }) => [interior, wrong.length]),
+      compiled: compiledMoving,
+    };
+    evidence['section moves'] = results;
+    console.info(`W42-3 moves ${JSON.stringify(results)}`);
+
+    // Boxes in and through each other, some of them faded: each its own cap, and a mark where two overlap.
+    const middle = { fov: 0 } satisfies Look;
+    const through = [plane('xz', 20, true)];
+    const model = boxesModel(boxes);
+    await viewer.load(model, { kind: 'table' });
+    await viewer.look(middle);
+    cutBy(viewer, through);
+    const faded = await drawCaps('boxes-table');
+    await viewer.load(model, { kind: 'mesh' });
+    await viewer.look(middle);
+    cutBy(viewer, through);
+    const boxCaps = compareCaps(await drawCaps('boxes-mesh'), faded);
+    evidence['section boxes'] = boxCaps;
+    console.info(`W42-3 boxes ${JSON.stringify(boxCaps)}`);
+    viewer.stop();
+    [width, height] = [512, 384];
+
+    expect(caps.mesh).toBeGreaterThan(500);
+    // The mesh's edges are the rasteriser's, a sixteenth of a pixel coarse here: the reference says who is right.
+    expect(caps.share).toBeLessThan(0.03);
+    expect(caps.tableWrong / caps.mesh).toBeLessThan(0.005);
+    expect(caps.holes).toBe(0);
+    expect(movedCaps).toBeGreaterThan(100);
+    for (const { interior, wrong } of [picks, movedPicks]) {
+      expect(interior).toBeGreaterThan(50);
+      expect(wrong).toEqual([]);
+    }
+    expect(compiledMoving).toEqual({ shaderModules: 0, pipelines: 0 });
+    expect(uncutAgain).toEqual(uncut);
+    expect(boxCaps.mesh).toBeGreaterThan(500);
+    expect(boxCaps.share).toBeLessThan(0.02);
+    expect(boxCaps.holes).toBe(0);
+    // Two models one after the other in one renderer: no pass was dropped for a buffer of the one before.
+    expect(errors).toEqual([]);
+  }, 300_000);
+
+  it.runIf(isEvidenceKept)(
+    'should cut and cap instances, an open part and a parameter preview, in both themes',
+    async () => {
+      [width, height] = [512, 384];
+      const { bytes, plan, fresh } = await hollowBoxStep();
+      const viewer = await mountViewer({ table: bytes }, { fov: 40 });
+      await viewer.show({ kind: 'table' });
+      const { bounds: box } = tableOf(bytes).header;
+      const [x, y] = [(box[0] + box[3]) / 2, (box[1] + box[4]) / 2];
+      const across = [plane('xz', y + 0.3, true), cutaway(100, 60, [x, y, 0])];
+      cutBy(viewer, across);
+      const results: Record<string, unknown> = {};
+      results['hollow box'] = judgeAll(await drawCaps('preview-before'), tableOf(bytes), piecesOf(across));
+      const compiled = countDevice();
+      expect(preview.show({ content: bytes, plan })).toBe('drawn');
+      results['preview'] = judgeAll(await drawCaps('preview-step'), fresh, piecesOf(across));
+      const previewed = { ...compiled };
+      preview.clear();
+
+      const posed = await readFixture(`${coreFixtures}corpus/positive/posed-instance.tft1.gz`);
+      for (const { camera, fov } of cameras) {
+        // oxlint-disable no-await-in-loop -- One camera after the other.
+        cutBy(viewer, []);
+        await viewer.load({ table: posed }, { kind: 'table' });
+        await viewer.look({ fov });
+        const { bounds } = tableOf(posed).header;
+        const through = [plane('xz', (bounds[1] + bounds[4]) / 2, true)];
+        cutBy(viewer, through);
+        results[`instances ${camera}`] = judgeAll(
+          await drawCaps(`instances-${camera}`),
+          tableOf(posed),
+          piecesOf(through),
+        );
+        // oxlint-enable no-await-in-loop
+      }
+
+      // A part not said to be closed: cut, not capped, and named.
+      cutBy(viewer, []);
+      await viewer.load(await benchModel('gridfinity-box'), { kind: 'table' });
+      await viewer.look({ fov: 40 });
+      cutBy(viewer, [plane('yz', 0)]);
+      const open = capped(await drawCaps('open-part'));
+      const status = document.querySelector('[role="status"]')?.textContent;
+      viewer.stop();
+      cleanup();
+
+      const arm = await closedBuild('six-axis-arm');
+      for (const colorScheme of ['light', 'dark'] as const) {
+        // oxlint-disable no-await-in-loop -- One theme after the other.
+        const themed = await mountViewer(arm, { fov: 40, colorScheme });
+        const { componentIds } = createBrepTableComponents(tableOf(arm.table), { sourceFile });
+        const caps: Partial<Record<ViewKind, Uint8Array<ArrayBuffer>>> = {};
+        for (const kind of ['mesh', 'table'] as const) {
+          await themed.show({ kind });
+          for (const instance of [1, 3]) {
+            const componentId = componentIds.get(instance)!;
+            themed.actor.send({
+              type: 'setModelComponentOpacity',
+              unitId,
+              componentId,
+              opacity: 0.4,
+              source: 'viewer',
+            });
+          }
+          const cuts = [cutaway(-90, 90, [0.4, 0.3, 0])];
+          cutBy(themed, cuts);
+          caps[kind] = await drawCaps(`faded-${colorScheme}-${kind}`);
+        }
+        results[`faded ${colorScheme}`] = compareCaps(caps.mesh!, caps.table!);
+        themed.stop();
+        cleanup();
+        // oxlint-enable no-await-in-loop
+      }
+      evidence['section variants'] = { ...results, previewed, open, status };
+      console.info(`W42-3 variants ${JSON.stringify(evidence['section variants'])}`);
+      expect(previewed).toEqual({ shaderModules: 0, pipelines: 0 });
+      expect(open).toBe(0);
+      expect(status).toContain('TABLE_PART_NOT_CLOSED');
+    },
+    1_800_000,
   );
 });

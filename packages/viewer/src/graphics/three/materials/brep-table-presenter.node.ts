@@ -30,7 +30,11 @@
  * glTF view's mesh would show, back to front. Their materials are made with the first such face, so a table without one
  * draws and compiles nothing more. Every scene material has a matcap twin, made when the host first asks for it.
  *
- * Not here yet (W42): there is no section clip.
+ * The section (W42): every program holds the viewer's section clip, all of its pieces, and reads how many are in use. A
+ * traced ray goes past what the section removes to the next surface; a grid drops the fragment. A cap is where the ray
+ * crosses the part's surface an odd number of times both past the cut and before it, counted by materials that are made
+ * with the first cap (`section-stencil-caps.ts` draws them).
+ *
  * Normals use the forward instance transform, which is right for the rigid and similarity transforms the contract
  * allows (face-table-v1.md § 7.1); the validator checks only a positive determinant (V7).
  */
@@ -46,6 +50,7 @@ import {
   Mesh,
   NoBlending,
   Sphere,
+  Vector2,
   Vector3,
   Vector4,
 } from 'three';
@@ -65,6 +70,7 @@ import {
   cameraViewMatrix,
   cameraWorldMatrix,
   depth as fragmentDepth,
+  float,
   frontFacing,
   instanceIndex,
   int,
@@ -76,12 +82,14 @@ import {
   positionView,
   positionViewDirection,
   positionWorld,
+  renderGroup,
   screenCoordinate,
   select,
   storage,
   uint,
   uniform,
   varying,
+  vec2,
   vec3,
   vec4,
   wgsl,
@@ -106,11 +114,14 @@ import {
   brepHostTransformWords,
   brepTableColorEntry,
   brepTableCornerEntry,
+  brepTableCrossingsEntry,
   brepTableFaceEntry,
+  brepTableGridCountedEntry,
   brepTableGridDrawEntry,
   brepTableGridInsideEntry,
   brepTableGridVertexEntry,
   brepTableHitEntry,
+  brepTableKeptEntry,
   brepTableLayerHitEntry,
   brepTableLibrary,
   brepTableOpacityEntry,
@@ -119,7 +130,16 @@ import {
   brepTableSurfaceEntry,
 } from '#graphics/three/materials/brep-table-wgsl.js';
 import { getModelPickId } from '#graphics/three/materials/model-pick.material.js';
-import { setModelOwnMaterials } from '#graphics/three/materials/model-own-materials.js';
+import { sectionRegionKey, setModelOwnMaterials } from '#graphics/three/materials/model-own-materials.js';
+import type {
+  SectionCountPass,
+  SectionOwnMaterials,
+  SectionRegion,
+} from '#graphics/three/materials/model-own-materials.js';
+import { namedUniformArray } from '#graphics/three/materials/named-uniform-array.js';
+import { createSectionClip, hasSectionClip } from '#graphics/three/materials/section-clip.js';
+import type { SectionClip } from '#graphics/three/materials/section-clip.js';
+import { sceneTag } from '#graphics/three/utils/scene-tags.js';
 
 /**
  * The hit a table presenter provides, as nodes of the fragment stage: what a host builds any variant from (the surface
@@ -350,6 +370,12 @@ const edgeSagOf = (table: FaceTable): number => {
   return (table.header.tolerance.edge?.linear ?? 0) * largest;
 };
 
+/** The cut of a pass that shows the whole part. */
+const uncut = new Vector2();
+
+/** The region of a cap that is not being drawn: it holds no point. */
+const noRegion: SectionRegion = [new Vector4(0, 0, 0, 1), new Vector4(0, 0, 0, 1)];
+
 /** What the presenter reaches of a renderer to free a storage buffer: its attribute store (Three r184). */
 type AttributeStore = Readonly<{
   delete: (attribute: StorageBufferAttribute) => unknown;
@@ -360,11 +386,16 @@ type AttributeStore = Readonly<{
  *
  * @param initial - The table, packed by `loadBrepTable`.
  * @param upload - Its blocks, when they are on the device already; the presenter owns them from then on.
+ * @param sectionClip - The viewer's section clip, read by reference on each render; without one nothing is cut.
  * @returns The presenter: its proxies, materials, hit nodes and writes.
  * @public
  */
 // oxlint-disable-next-line max-lines-per-function -- One node graph: blocks, proxies, hit, materials and writes.
-export function createBrepTablePresenter(initial: BrepTablePack, upload?: BrepTableUpload): BrepTablePresenter {
+export function createBrepTablePresenter(
+  initial: BrepTablePack,
+  upload?: BrepTableUpload,
+  sectionClip: SectionClip = createSectionClip('webgpu'),
+): BrepTablePresenter {
   let current = initial;
   let wordsAttribute = upload?.words ?? new StorageBufferAttribute(owned(current.words, current.words.length), 1);
   let hostAttribute =
@@ -379,9 +410,28 @@ export function createBrepTablePresenter(initial: BrepTablePack, upload?: BrepTa
       (renderer as unknown as Partial<Record<'_attributes', AttributeStore>>)._attributes?.delete(attribute);
     }
   };
-  const wordsNode = storage(wordsAttribute, 'uint', wordsAttribute.count).toReadOnly().setName('tau_brep_words');
-  const hostNode = storage(hostAttribute, 'uint', hostAttribute.count).toReadOnly().setName('tau_brep_host');
-  const library = wgsl(brepTableLibrary, [wordsNode, hostNode]);
+  // In the group of the camera, which holds no texture: Three keeps the bind groups of a group with textures by those
+  // textures alone, so after `replace` it would bind the buffers just freed again, and the whole pass would be dropped.
+  const wordsNode = storage(wordsAttribute, 'uint', wordsAttribute.count)
+    .toReadOnly()
+    .setGroup(renderGroup)
+    .setName('tau_brep_words');
+  const hostNode = storage(hostAttribute, 'uint', hostAttribute.count)
+    .toReadOnly()
+    .setGroup(renderGroup)
+    .setName('tau_brep_host');
+  const library = wgsl(brepTableLibrary, [
+    wordsNode,
+    hostNode,
+    namedUniformArray(sectionClip.first as Vector4[], 'tauSectionFirst'),
+    namedUniformArray(sectionClip.second as Vector4[], 'tauSectionSecond'),
+  ]);
+  /** The variants of materials that show the whole part under a section, as the visibility pass of the emphasis does. */
+  const wholeMaterials = new WeakSet<Material>();
+  /** How many pieces are cut away, and past them by how much. A number the pass gives, so every pass has one text. */
+  const cut = uniform(new Vector2()).onObjectUpdate(({ material: drawn }) =>
+    drawn !== null && wholeMaterials.has(drawn) ? uncut : sectionClip.settings,
+  );
   const corner = wgslFn(brepTableCornerEntry, [library]);
   const trace = wgslFn(brepTableHitEntry, [library]);
   const faceOf = wgslFn(brepTableFaceEntry, [library]);
@@ -405,6 +455,7 @@ export function createBrepTablePresenter(initial: BrepTablePack, upload?: BrepTa
   geometry.userData[brepInstanceOffsetKey] = 0;
   const mesh = new Mesh(geometry);
   mesh.name = 'TauBrepTablePresenter';
+  mesh.userData[sceneTag.brepTablePresentation] = true;
   // The boxes are proxies, not geometry: nothing ray-casts against them, and their bounds are the table's.
   mesh.raycast = () => undefined;
   mesh.frustumCulled = false;
@@ -438,14 +489,27 @@ export function createBrepTablePresenter(initial: BrepTablePack, upload?: BrepTa
   const pixelRay = uniform(rayOfPixel).onRenderUpdate(({ camera, renderer }) =>
     camera && renderer ? brepPixelRay(camera, brepRenderViewport(renderer, viewport), rayOfPixel) : rayOfPixel,
   );
-  const toPixel = pixelRay.mul(vec3(screenCoordinate.xy, 1)).toVar('tauBrepToPixel') as unknown as Node<'vec3'>;
-  const rayDirection = select(isOrthographic, forward, toPixel.normalize() as unknown as Node<'vec3'>).toVar(
-    'tauBrepRayDirection',
-  );
-  /** Where the ray starts, from the eye: small however far from the world's origin the eye is. */
-  const rayStart = select(isOrthographic, toPixel, vec3(0) as unknown as Node<'vec3'>).toVar('tauBrepRayStart');
-  const localOrigin = modelWorldMatrixInverse.mul(vec4(cameraPosition.add(rayStart), 1)).xyz;
-  const localDirection = modelWorldMatrixInverse.mul(vec4(rayDirection, 0)).xyz;
+  /** The ray through a point of the target, in device pixels: in the world, and in the table for the traces. */
+  const rayThrough = (at: Node<'vec2'>) => {
+    const toPixel = pixelRay.mul(vec3(at, 1)).toVar('tauBrepToPixel') as unknown as Node<'vec3'>;
+    const direction = select(isOrthographic, forward, toPixel.normalize() as unknown as Node<'vec3'>).toVar(
+      'tauBrepRayDirection',
+    );
+    /** Where the ray starts, from the eye: small however far from the world's origin the eye is. */
+    const start = select(isOrthographic, toPixel, vec3(0) as unknown as Node<'vec3'>).toVar('tauBrepRayStart');
+    const origin = cameraPosition.add(start);
+    return {
+      direction,
+      start,
+      traced: {
+        ro: modelWorldMatrixInverse.mul(vec4(origin, 1)).xyz,
+        rd: modelWorldMatrixInverse.mul(vec4(direction, 0)).xyz,
+        wo: origin,
+        wd: direction,
+      },
+    };
+  };
+  const { direction: rayDirection, start: rayStart, traced: ray } = rayThrough(screenCoordinate.xy);
   // The ray starts at the near plane, as a mesh is clipped there: a hit between the eye and the near plane would
   // otherwise be drawn at the nearest depth (WebGPU clamps fragment depth). Along the unit world ray, the near plane is
   // at near / cos(angle to the view direction); an orthographic ray starts on the eye's plane along the view direction.
@@ -481,7 +545,7 @@ export function createBrepTablePresenter(initial: BrepTablePack, upload?: BrepTa
     };
   };
   const { traced, mask, world, view, normalView, hitRay, depth } = surfaceAt(
-    trace({ draw, ro: localOrigin, rd: localDirection, near }) as unknown as Node<'vec4'>,
+    trace({ draw, ...ray, near, cut }) as unknown as Node<'vec4'>,
   );
   // What the scene materials leave for the edge lines (`gltf-surface-depth-bias.ts` does it for glTF surfaces).
   const sag = uniform(edgeSagOf(current.table));
@@ -592,9 +656,9 @@ export function createBrepTablePresenter(initial: BrepTablePack, upload?: BrepTa
   const layerHit = surfaceAt(
     traceLayer({
       draw,
-      ro: localOrigin,
-      rd: localDirection,
+      ...ray,
       near,
+      cut,
       side: blendSide.toUint(),
       layer: blendLayer.toUint(),
     }) as unknown as Node<'vec4'>,
@@ -682,6 +746,9 @@ export function createBrepTablePresenter(initial: BrepTablePack, upload?: BrepTa
           fog: false,
         });
         variant.lights = false;
+        if (!hasSectionClip(base)) {
+          wholeMaterials.add(variant);
+        }
         variant.positionNode = set.position;
         variant.colorNode = uniform(new Color()).onRenderUpdate(() => base.color);
         variant.opacityNode = uniform(1).onRenderUpdate(() => base.opacity);
@@ -695,7 +762,101 @@ export function createBrepTablePresenter(initial: BrepTablePack, upload?: BrepTa
       return variant;
     };
   };
+
+  // ------------------------------------------------------------------------------------------------- section caps
+  const regionOf = (object: unknown): SectionRegion =>
+    ((object as Mesh | undefined)?.userData[sectionRegionKey] as SectionRegion | undefined) ?? noRegion;
+  const region = [
+    uniform(new Vector4()).onObjectUpdate(({ object }) => regionOf(object)[0]),
+    uniform(new Vector4()).onObjectUpdate(({ object }) => regionOf(object)[1]),
+  ] as const;
+  const countMaterials: MeshBasicNodeMaterial[] = [];
+  /** The pass each counts: numbers, so a set's passes have one text and differ by their stencil state alone. */
+  const countPasses = new WeakMap<Material, SectionCountPass>();
+  // A recount's ray is a fraction of a pixel beside the pixel's.
+  const [recountOffset, noOffset] = [new Vector2(0.31, 0.17), new Vector2()];
+  const rayOffset = uniform(new Vector2()).onObjectUpdate(({ material: drawn }) =>
+    drawn !== null && countPasses.get(drawn)?.startsWith('recount') === true ? recountOffset : noOffset,
+  );
+  const countSide = uniform(0).onObjectUpdate(({ material: drawn }) =>
+    drawn !== null && countPasses.get(drawn)?.endsWith('before') === true ? 1 : 0,
+  );
+  const targetSize = uniform(new Vector2()).onRenderUpdate(({ renderer }) => {
+    const { z, w } = renderer ? brepRenderViewport(renderer, viewport) : viewport;
+    return new Vector2(z, w);
+  });
+  const { traced: countedRay } = rayThrough(screenCoordinate.xy.add(rayOffset) as unknown as Node<'vec2'>);
+  /** The counts of a set, made with the first cap. */
+  const countsOf = (
+    set: Readonly<{
+      name: string;
+      side: typeof BackSide | typeof DoubleSide;
+      position: Node<'vec3'>;
+      isOdd: Node<'bool'>;
+    }>,
+  ): SectionOwnMaterials['count'] => {
+    const made: Partial<Record<SectionCountPass, MeshBasicNodeMaterial>> = {};
+    return (pass) => {
+      const known = made[pass];
+      if (known !== undefined) {
+        return known;
+      }
+      const created = new MeshBasicNodeMaterial({ name: `${set.name}Crossings-${pass}`, side: set.side, fog: false });
+      created.lights = false;
+      // At one depth wherever it is in front of the eye: a surface nearer than the near plane, or further than the far
+      // one, is crossed all the same.
+      created.vertexNode = Fn(() => {
+        const clip = cameraProjectionMatrix
+          .mul(cameraViewMatrix)
+          .mul(modelWorldMatrix)
+          .mul(vec4(set.position, 1))
+          .toVar();
+        // The geometry goes the other way for the pixel to see what is beside it; its rows run down, and clip space up.
+        const shift = rayOffset.mul(vec2(-2, 2)).div(targetSize);
+        return vec4(clip.xy.add(shift.mul(clip.w)), clip.w.mul(0.5), clip.w);
+      })();
+      created.maskNode = set.isOdd;
+      countPasses.set(created, pass);
+      made[pass] = created;
+      countMaterials.push(created);
+      return created;
+    };
+  };
+  const crossingsOf = wgslFn(brepTableCrossingsEntry, [library]);
+  /** From the eye for a perspective ray; an orthographic one is a whole line. */
+  const countedFrom = select(isOrthographic, float(-3e37), float(0)) as unknown as Node<'float'>;
+  const analyticSection: SectionOwnMaterials = {
+    count: countsOf({
+      name: 'TauBrepTable',
+      side: BackSide,
+      position,
+      isOdd: (
+        crossingsOf({
+          draw,
+          ...countedRay,
+          near: countedFrom,
+          a: region[0],
+          b: region[1],
+          side: countSide,
+        }) as unknown as Node<'float'>
+      )
+        .mod(2)
+        .greaterThan(0.5) as unknown as Node<'bool'>,
+    }),
+    outline: {
+      name: 'TauBrepTable',
+      side: BackSide,
+      position,
+      mask,
+      world,
+      view,
+      normalView,
+      isInside: traced.yzw.length().greaterThan(1.5) as unknown as Node<'bool'>,
+      depth,
+    },
+  };
   setModelOwnMaterials(mesh, {
+    section: analyticSection,
     pick: (): Material => pickMaterial,
     basic: overlayVariantsOf({
       name: 'TauBrepTable',
@@ -712,6 +873,8 @@ export function createBrepTablePresenter(initial: BrepTablePack, upload?: BrepTa
   const gridVertex = wgslFn(brepTableGridVertexEntry, [library]);
   const gridDraw = wgslFn(brepTableGridDrawEntry, [library]);
   const gridInside = wgslFn(brepTableGridInsideEntry, [library]);
+  const gridCounted = wgslFn(brepTableGridCountedEntry, [library]);
+  const keptAt = wgslFn(brepTableKeptEntry, [library]);
   // One instanced draw a grid level, over that level's contiguous range of grids; each geometry carries where its range
   // starts.
   const freeformGeometries = brepGridLevels.map((cells) => {
@@ -770,12 +933,16 @@ export function createBrepTablePresenter(initial: BrepTablePack, upload?: BrepTa
   );
   const gridTableNormal = varying(gridEvaluation.element(int(1)) as unknown as Node<'vec3'>);
   const freeformDraw = (gridDraw({ instance: gridInstance }) as unknown as Node<'uint'>).toVar('tauBrepGridDraw');
+  /** The grid's own point: the scene's grids are drawn a little behind it. */
+  const gridWorld = varying(modelWorldMatrix.mul(vec4(gridPosition, 1)).xyz) as unknown as Node<'vec3'>;
   const freeformMask = (
     gridInside({
       draw: freeformDraw,
       uv: gridParameter,
     }) as unknown as Node<'float'>
-  ).greaterThan(0.5) as unknown as Node<'bool'>;
+  )
+    .mul(keptAt({ point: gridWorld, cut }) as unknown as Node<'float'>)
+    .greaterThan(0.5) as unknown as Node<'bool'>;
   const freeformView = positionView as unknown as Node<'vec3'>;
   const towardNormal = cameraViewMatrix
     .mul(vec4(modelWorldMatrix.mul(vec4(gridTableNormal, 0)).xyz, 0))
@@ -901,7 +1068,31 @@ export function createBrepTablePresenter(initial: BrepTablePack, upload?: BrepTa
     vec4(pickId.add(freeformDraw.toFloat()), freeformWorld) as unknown as Node<'vec4'>,
     'TauBrepTableGridsPick',
   );
+  const isPast = (halfSpace: (typeof region)[number]): Node<'bool'> =>
+    gridWorld.dot(halfSpace.xyz).sub(halfSpace.w).greaterThan(0) as unknown as Node<'bool'>;
+  const isInRegion = isPast(region[0]).and(isPast(region[1])) as unknown as Node<'bool'>;
+  const freeformSection: SectionOwnMaterials = {
+    count: countsOf({
+      name: 'TauBrepTableGrids',
+      side: DoubleSide,
+      position: gridPosition,
+      isOdd: (gridCounted({ draw: freeformDraw, uv: gridParameter }) as unknown as Node<'float'>)
+        .greaterThan(0.5)
+        .and(select(isInRegion, 1, 0).sub(countSide).abs().lessThan(0.5)) as unknown as Node<'bool'>,
+    }),
+    outline: {
+      name: 'TauBrepTableGrids',
+      side: DoubleSide,
+      position: gridPosition,
+      mask: freeformMask,
+      world: gridWorld,
+      view: freeformView,
+      normalView: freeformNormalView,
+      isInside: isOutside.lessThan(0.5) as unknown as Node<'bool'>,
+    },
+  };
   const freeformOwnMaterials = {
+    section: freeformSection,
     pick: (): Material => freeformPickMaterial,
     basic: overlayVariantsOf({
       name: 'TauBrepTableGrids',
@@ -1090,6 +1281,9 @@ export function createBrepTablePresenter(initial: BrepTablePack, upload?: BrepTa
       for (const { lit, matcap } of sceneMaterials.values()) {
         lit?.dispose();
         matcap?.dispose();
+      }
+      for (const each of countMaterials) {
+        each.dispose();
       }
       pickMaterial.dispose();
       geometry.dispose();

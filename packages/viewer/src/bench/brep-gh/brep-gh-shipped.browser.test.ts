@@ -44,6 +44,10 @@ struct Block { value: array<u32> }
 @group(0) @binding(0) var<uniform> cam: Cam;
 @group(0) @binding(1) var<storage, read> tau_brep_words: Block;
 @group(0) @binding(2) var<storage, read> tau_brep_host: Block;
+// The section's half-spaces, of which none is in use: private, so the bench binds nothing for them.
+struct Section { value: array<vec4f, 8> }
+var<private> tauSectionFirst: Section;
+var<private> tauSectionSecond: Section;
 ${brepTableLibrary}
 ${brepTableCornerEntry}
 ${brepTableHitEntry}
@@ -71,7 +75,7 @@ fn proxyFragment(draw: u32, rd: vec3f, hit: vec4f) -> ProxyFragment {
 }
 @fragment fn fsProxy(in: ProxyOut) -> ProxyFragment {
   let rd = rayOf(in.pos.xy);
-  let hit = tau_brep_hit_entry(in.draw, cam.eye.xyz, rd, nearOf(rd));
+  let hit = tau_brep_hit_entry(in.draw, cam.eye.xyz, rd, nearOf(rd), cam.eye.xyz, rd, vec2f(0.0));
   if (hit.x < 0.0) { discard; }
   return proxyFragment(in.draw, rd, hit);
 }
@@ -114,11 +118,11 @@ fn countAt(pos: vec2f, draw: u32, n: u32) {
 // The nearest hit the cut keeps. A piece removes one span of the ray, so past a removed hit the next is past its end.
 @fragment fn fsProxyCut(in: ProxyOut) -> ProxyFragment {
   let rd = rayOf(in.pos.xy);
-  var hit = tau_brep_hit_entry(in.draw, cam.eye.xyz, rd, nearOf(rd));
+  var hit = tau_brep_hit_entry(in.draw, cam.eye.xyz, rd, nearOf(rd), cam.eye.xyz, rd, vec2f(0.0));
   if (hit.x >= 0.0 && removedW(cam.eye.xyz + rd * hit.x)) {
     let c = cutOf(cam.eye.xyz, rd);
     if (!c.ok) { discard; }
-    hit = tau_brep_hit_entry(in.draw, cam.eye.xyz, rd, max(nearOf(rd), c.tExit));
+    hit = tau_brep_hit_entry(in.draw, cam.eye.xyz, rd, max(nearOf(rd), c.tExit), cam.eye.xyz, rd, vec2f(0.0));
   }
   if (hit.x < 0.0) { discard; }
   return proxyFragment(in.draw, rd, hit);

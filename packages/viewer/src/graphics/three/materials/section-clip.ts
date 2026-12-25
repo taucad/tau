@@ -2,7 +2,7 @@
 import { namedUniformArray } from '#graphics/three/materials/named-uniform-array.js';
 import { triangleWorldDerivatives } from '#graphics/three/materials/triangle-derivatives.node.js';
 import { Vector2, Vector4 } from 'three';
-import type { Material, Object3D, WebGLProgramParametersWithUniforms, WebGLRenderer } from 'three';
+import type { Material, Object3D, Vector3Like, WebGLProgramParametersWithUniforms, WebGLRenderer } from 'three';
 import type { Node } from 'three/webgpu';
 import { bool, Break, cameraWorldMatrix, float, Fn, If, Loop, positionView, uniform, vec4 } from 'three/tsl';
 import { maxSectionPieces } from '#graphics/section-cuts.js';
@@ -232,6 +232,16 @@ export const installSectionClip = (material: Material, clip: SectionClip): void 
     installWebGlClip(target, clip.uniforms);
   }
   material.needsUpdate = true;
+};
+
+/** Whether `material` carries a section clip: a surface that draws a variant of it is cut as it is. */
+export const hasSectionClip = (material: Material): boolean => installedClips.has(material);
+
+/** Whether the clip removes a point of the render frame, as its shaders decide it. */
+export const isSectionClipped = ({ settings, first, second }: SectionClip, { x, y, z }: Vector3Like): boolean => {
+  const isBeyond = (halfSpace: Vector4): boolean =>
+    x * halfSpace.x + y * halfSpace.y + z * halfSpace.z - halfSpace.w > settings.y;
+  return first.slice(0, settings.x).some((halfSpace, piece) => isBeyond(halfSpace) && isBeyond(second[piece]!));
 };
 
 /** Gives a replacement material the clip its predecessor carried, if any. */

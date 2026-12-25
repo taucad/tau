@@ -16,6 +16,14 @@ import type * as SurfaceTopologyModule from '#graphics/three/utils/section-surfa
 import { setGltfSectionSurfaceRegistrationState } from '#graphics/three/utils/section-surface-topology.js';
 import { createSectionViewSafeSnapshotStore } from '#graphics/three/utils/section-view-safe-snapshot.js';
 import type { SectionCutSet } from '#graphics/three/utils/section-view-safe-snapshot.js';
+import { setModelOwnMaterials } from '#graphics/three/materials/model-own-materials.js';
+import type {
+  ModelOwnMaterials,
+  SectionOutlineSurface,
+  SectionOwnMaterials,
+} from '#graphics/three/materials/model-own-materials.js';
+import { sceneTag, sceneTagData } from '#graphics/three/utils/scene-tags.js';
+import { setSectionTableCaps } from '#graphics/three/utils/section-table-caps.js';
 import type { ModelInteractionContext } from '#machines/model-interaction.machine.js';
 import type * as ViewerEnvironmentModule from '#environment/viewer-environment.jsx';
 
@@ -464,6 +472,45 @@ describe('SectionContourFills', () => {
     expect(harness.gl.render).toHaveBeenCalledTimes(1);
     expect(harness.drawn().get('TauSectionCap')).toHaveLength(1);
     expect(harness.drawn().get('TauSectionCapOutline')).toHaveLength(1);
+  });
+
+  it('should count and outline a closed part of a table by its own materials, and only outline an open one', async () => {
+    const count = vi.fn<SectionOwnMaterials['count']>((pass) => {
+      const material = new THREE.MeshBasicMaterial();
+      material.name = `Table:${pass}`;
+      return material;
+    });
+    const outline = mock<SectionOutlineSurface>({ name: 'Table', side: THREE.DoubleSide });
+    const [presenter, closed, open] = [ownedBox(), ownedBox(), ownedBox()];
+    presenter.userData = sceneTagData(sceneTag.brepTablePresentation);
+    presenter.geometry = new THREE.BufferGeometry();
+    for (const mesh of [closed, open]) {
+      setModelOwnMaterials(mesh, mock<ModelOwnMaterials>({ section: { count, outline } }));
+    }
+    open.position.set(4, 0, 0);
+    open.updateMatrixWorld(true);
+    const tintHex = 0x33_66_99;
+    setSectionTableCaps(presenter, {
+      unitId,
+      parts: [
+        { componentId, name: 'block', meshes: [closed], tintHex, isClosed: true },
+        { componentId: 'component:shell', name: 'shell', meshes: [open], tintHex, isClosed: false },
+      ],
+    });
+    harness = await mountFills(cutSetOf(planeCut(0.1)), [presenter]);
+    harness.frame();
+    const drawn = harness.drawn();
+    // The pixel's ray and the one beside it, each past the cut and before it.
+    for (const pass of ['count-past', 'count-before', 'recount-past', 'recount-before']) {
+      expect(drawn.get(`Table:${pass}`)).toHaveLength(1);
+    }
+    expect(drawn.get('TauSectionStencil:count-back')).toBeUndefined();
+    expect(drawn.get('TauSectionCap')).toHaveLength(1);
+    expect(harness.root().userData['sectionCapCompleteness']).toMatchObject({
+      admittedSourceCount: 2,
+      exactSourceCount: 1,
+      sources: [{ grade: 'exact' }, { grade: 'refused', reason: 'open-surface', name: 'shell' }],
+    });
   });
 
   it('should draw nothing with no cut', async () => {

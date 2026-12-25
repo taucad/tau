@@ -24,6 +24,9 @@ import type { BrepTablePack, BrepTableSliceClock } from '#graphics/three/materia
 import { createBrepTablePresenter } from '#graphics/three/materials/brep-table-presenter.node.js';
 import { createBrepTablePreview, drawnBrepTable } from '#graphics/three/materials/brep-table-preview.js';
 import type { BrepTablePreview } from '#graphics/three/materials/brep-table-preview.js';
+import { createSectionClip, writeSectionClip } from '#graphics/three/materials/section-clip.js';
+import { resolveSectionPieces } from '#graphics/section-cuts.js';
+import type { SectionCut } from '#graphics/section-cuts.js';
 
 const pathOf = (path: string): string => fileURLToPath(new URL(path, import.meta.url));
 const bytesOf = (path: string): Uint8Array<ArrayBuffer> => new Uint8Array(gunzipSync(readFileSync(pathOf(path))));
@@ -533,6 +536,46 @@ describe('createBrepTableEdges', () => {
   });
 
   describe('pick', () => {
+    it('should answer no edge a section removes, and the one behind it at the same place', () => {
+      const pack = packOf(bytesOf(`${core}corpus/positive/cube.tft1.gz`));
+      const [x0, y0, z0, x1, y1, z1] = pack.table.header.bounds;
+      const sectionClip = createSectionClip('webgpu');
+      const edges = createBrepTableEdges(pack, 0, { clock: stopped, sectionClip });
+      edges.group.updateMatrixWorld(true);
+      const half = (x1 - x0) * 0.75;
+      const camera = new OrthographicCamera(-half, half, half, -half, 0.1, 1e6);
+      camera.up.set(0, 1, 0);
+      camera.position.set((x0 + x1) / 2, (y0 + y1) / 2, z1 + 1000);
+      camera.lookAt((x0 + x1) / 2, (y0 + y1) / 2, z1);
+      camera.updateMatrixWorld(true);
+      // Beside the middle of the side at x1: its top edge and its bottom edge lie over each other.
+      const pickBehind = (z: number): ReturnType<BrepTableEdges['pick']> => {
+        const point = new Vector3(x1 - half / 256, (y0 + y1) / 2, z);
+        const { x, y } = point.clone().project(camera);
+        return edges.pick({
+          camera,
+          pointer: new Vector2(x, y),
+          width: 512,
+          height: 512,
+          surface: { point, instance: 0, face: 0 },
+        });
+      };
+      const top = pickBehind(z0);
+      expect(top).toBeDefined();
+      const cutBy = (cuts: readonly SectionCut[]): void => {
+        writeSectionClip(sectionClip, resolveSectionPieces(cuts));
+      };
+      cutBy([{ id: 'top', kind: 'plane', plane: 'xy', offset: (z0 + z1) / 2, isFlipped: false }]);
+      const bottom = pickBehind(z0);
+      expect(bottom).toBeDefined();
+      expect(bottom!.edge).not.toBe(top!.edge);
+      cutBy([{ id: 'side', kind: 'plane', plane: 'yz', offset: (x0 + x1) / 2, isFlipped: false }]);
+      expect(pickBehind(z0)).toBeUndefined();
+      cutBy([]);
+      expect(pickBehind(z0)).toEqual(top);
+      edges.dispose();
+    });
+
     it.each([2, 2.9])(
       'should answer the nearer of two edges that lie over each other on a part %s pixels thick',
       (thickness) => {

@@ -45,7 +45,7 @@ import {
   Scene,
   Vector3,
 } from 'three';
-import type { Camera, Material } from 'three';
+import type { Camera, Material, Vector4 } from 'three';
 import { MeshBasicNodeMaterial, StorageBufferAttribute, WebGPURenderer } from 'three/webgpu';
 import type { Node } from 'three/webgpu';
 import {
@@ -84,6 +84,8 @@ import { createBrepTablePreview } from '#graphics/three/materials/brep-table-pre
 import type { BrepTablePreview } from '#graphics/three/materials/brep-table-preview.js';
 import type { BrepTablePresenter } from '#graphics/three/materials/brep-table-presenter.node.js';
 import { getModelOwnMaterials } from '#graphics/three/materials/model-own-materials.js';
+import { namedUniformArray } from '#graphics/three/materials/named-uniform-array.js';
+import { createSectionClip } from '#graphics/three/materials/section-clip.js';
 import { setModelPickId } from '#graphics/three/materials/model-pick.material.js';
 import {
   brepHostDrawWords,
@@ -1102,9 +1104,12 @@ const probePass = async (
 ): Promise<Float32Array> => {
   const words = new StorageBufferAttribute(new Uint32Array(pack.words), 1);
   const host = new StorageBufferAttribute(new Uint32Array(pack.host), 1);
+  const section = createSectionClip('webgpu');
   const library = wgsl(brepTableLibrary, [
     storage(words, 'uint', words.count).toReadOnly().setName('tau_brep_words'),
     storage(host, 'uint', host.count).toReadOnly().setName('tau_brep_host'),
+    namedUniformArray(section.first as Vector4[], 'tauSectionFirst'),
+    namedUniformArray(section.second as Vector4[], 'tauSectionSecond'),
   ]);
   const material = new MeshBasicNodeMaterial({ toneMapped: false, fog: false });
   material.lights = false;
@@ -1145,6 +1150,9 @@ const probeHits = async (
         ro: vec3(...(origin as [number, number, number])),
         rd: vec3(...(direction as [number, number, number])),
         near: float(0),
+        wo: vec3(0),
+        wd: vec3(0),
+        cut: vec2(0),
       }) as unknown as Node<'vec4'>,
   );
 };

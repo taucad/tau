@@ -30,6 +30,15 @@ export const sectionStencilBits = {
  *   back face and take one for each front face, so the count is how many solids hold the pixel's cap point.
  * - `count-parity`: instead of a source's surfaces, fans over the closed loops its per-loop slice found on the face,
  *   with no depth test, flip the count's lowest bit, so the count is odd exactly inside the loops (even-odd).
+ * - `count-past`, `count-before`: instead of a source's meshes, for a surface traced on proxies, whose faces share no
+ *   triangle edge: a fragment for an odd number of crossings flips bit 0 past the piece's exit, and bit 1 between the exit
+ *   and the eye. A closed solid holds the cap point where both are odd. Where they disagree the ray slipped through the
+ *   joint of two faces, or met both.
+ * - `agree-raise`, `agree-lower`: make both odd (3) a verdict (12), so the lowest two bits are left where the counts
+ *   disagree.
+ * - `recount-past`, `recount-before`: there alone, count a second ray beside the first into bits 2 and 3.
+ * - `settle-both`: keeps the count where the first ray's two were odd, or the second's where the first's disagreed.
+ * - `settle-past`: keeps it by the first bit alone, for an eye that may itself be inside the solid.
  * - `mark-overlap`: where the count is non-zero and an earlier owner's source held the point, sets `overlap`.
  * - `cap`: the source's tint where the count is non-zero and the cap wins the depth test; sets `visible` and
  *   `ownerSeen`.
@@ -41,6 +50,14 @@ export type SectionStencilPass =
   | 'count-back'
   | 'count-front'
   | 'count-parity'
+  | 'count-past'
+  | 'count-before'
+  | 'agree-raise'
+  | 'agree-lower'
+  | 'recount-past'
+  | 'recount-before'
+  | 'settle-both'
+  | 'settle-past'
   | 'mark-overlap'
   | 'cap'
   | 'clear-count'
@@ -62,6 +79,19 @@ const keep = THREE.KeepStencilOp;
 const replace = THREE.ReplaceStencilOp;
 const zero = THREE.ZeroStencilOp;
 const { count, ownerSeen, previousSeen, overlap, visible, all } = sectionStencilBits;
+
+const inverting = (bit: number): StencilState => ({
+  func: THREE.AlwaysStencilFunc,
+  ref: 0,
+  funcMask: all,
+  writeMask: bit,
+  fail: THREE.InvertStencilOp,
+  zFail: THREE.InvertStencilOp,
+  zPass: THREE.InvertStencilOp,
+});
+
+/** Zeroes the count where the compare fails. */
+const settling = { writeMask: count, fail: zero, zFail: keep, zPass: keep } as const;
 
 /*
  * A compare passes when `ref & funcMask` OP `stencil & funcMask`, on both backends. A replace writes `ref` under
@@ -86,15 +116,26 @@ const stencilStates: Readonly<Record<SectionStencilPass, StencilState>> = {
     zFail: THREE.DecrementWrapStencilOp,
     zPass: THREE.DecrementWrapStencilOp,
   },
-  'count-parity': {
-    func: THREE.AlwaysStencilFunc,
-    ref: 0,
-    funcMask: all,
-    writeMask: 0x01,
-    fail: THREE.InvertStencilOp,
-    zFail: THREE.InvertStencilOp,
-    zPass: THREE.InvertStencilOp,
+  'count-parity': inverting(0x01),
+  'count-past': inverting(0x01),
+  'count-before': inverting(0x02),
+  // Against the whole count, so where the polygons of a wedge's two faces overlap the second changes nothing.
+  'agree-raise': { ...inverting(0x0c), func: THREE.EqualStencilFunc, ref: 0x03, funcMask: count, fail: keep },
+  'agree-lower': {
+    func: THREE.EqualStencilFunc,
+    ref: count,
+    funcMask: count,
+    writeMask: 0x03,
+    fail: keep,
+    zFail: zero,
+    zPass: zero,
   },
+  // 0 ≠ the lowest two bits: the counts disagree.
+  'recount-past': { ...inverting(0x04), func: THREE.NotEqualStencilFunc, funcMask: 0x03, fail: keep },
+  'recount-before': { ...inverting(0x08), func: THREE.NotEqualStencilFunc, funcMask: 0x03, fail: keep },
+  // 12 ≤ the count: 12 is the first ray's verdict, 13 and 14 the second's.
+  'settle-both': { ...settling, func: THREE.LessEqualStencilFunc, ref: 0x0c, funcMask: count },
+  'settle-past': { ...settling, func: THREE.EqualStencilFunc, ref: 0x01, funcMask: 0x01 },
   // `previousSeen` < the masked byte: `previousSeen` is set and the count is non-zero.
   'mark-overlap': {
     func: THREE.LessStencilFunc,
@@ -188,6 +229,18 @@ export const createSectionStencilMaterial = (
     backend === 'webgpu' ? new MeshBasicNodeMaterial(parameters) : new THREE.MeshBasicMaterial(parameters);
   applyStencilState(material, pass);
   return material;
+};
+
+/** Turns a surface's own count material into its stencil pass: it writes nothing else. */
+export const applySectionCountPass = (
+  material: THREE.Material,
+  pass: Extract<SectionStencilPass, `${'count' | 'recount'}-${'past' | 'before'}`>,
+): void => {
+  material.colorWrite = false;
+  material.depthTest = false;
+  material.depthWrite = false;
+  material.toneMapped = false;
+  applyStencilState(material, pass);
 };
 
 /**

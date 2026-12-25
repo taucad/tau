@@ -35,6 +35,7 @@ import {
   createSectionClip,
   getSectionClip,
   installSectionClip,
+  isSectionClipped,
   transferSectionClip,
   writeSectionClip,
 } from '#graphics/three/materials/section-clip.js';
@@ -80,23 +81,7 @@ const webGpuMaterialCacheKey = (material: Material): number =>
     getGeometryCacheKey: () => '',
   });
 
-/** The fragment test `tauSectionRemoved` runs, over the packed uniforms, line for line. */
-const isRemovedByClip = (clip: SectionClip, [x, y, z]: SectionVector): boolean => {
-  for (let index = 0; index < maxSectionPieces; index++) {
-    if (index >= clip.settings.x) {
-      break;
-    }
-    const first = clip.first[index]!;
-    const second = clip.second[index]!;
-    if (
-      x * first.x + y * first.y + z * first.z - first.w > clip.settings.y &&
-      x * second.x + y * second.y + z * second.z - second.w > clip.settings.y
-    ) {
-      return true;
-    }
-  }
-  return false;
-};
+const isRemovedByClip = (clip: SectionClip, [x, y, z]: SectionVector): boolean => isSectionClipped(clip, { x, y, z });
 
 const narrowCutawaysAndPlane: readonly SectionCut[] = [
   { id: 'a', kind: 'revolution', axis: 'z', origin: [0, 0, 0], start: 20, sweep: 70 },

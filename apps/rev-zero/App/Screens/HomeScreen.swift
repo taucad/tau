@@ -19,13 +19,7 @@ struct HomeScreen: View {
             .navigationTitle("Rev0")
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    Menu("Examples", systemImage: "books.vertical") { // NATIVE
-                        ForEach(Example.all) { example in
-                            Button(example.name, systemImage: example.symbol) {
-                                Task { do { try await app.open(example) } catch { app.problem = message(for: error) } }
-                            }
-                        }
-                    }
+                    Button("Examples", systemImage: "books.vertical") { app.showsExamples = true }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Settings", systemImage: "person.crop.circle") { app.showsSettings = true }
@@ -41,6 +35,7 @@ struct HomeScreen: View {
             }
         }
         .sheet(isPresented: $app.showsSettings) { SettingsScreen() }
+        .sheet(isPresented: $app.showsExamples) { ExamplesScreen() }
         .alert("Something went wrong", isPresented: Binding(get: { app.problem != nil }, set: { if !$0 { app.problem = nil } })) {
         } message: {
             Text(app.problem ?? "")

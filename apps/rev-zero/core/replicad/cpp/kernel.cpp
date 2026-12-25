@@ -6,12 +6,18 @@
 #include <BRepBuilderAPI_Copy.hxx>
 #include <BRepMesh_IncrementalMesh.hxx>
 #include <BRep_Tool.hxx>
+#include <Interface_Static.hxx>
+#include <Message.hxx>
+#include <Message_Messenger.hxx>
 #include <Message_ProgressIndicator.hxx>
 #include <Poly_Triangulation.hxx>
+#include <STEPControl_Controller.hxx>
+#include <STEPControl_Writer.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopoDS.hxx>
 #include <TopoDS_Face.hxx>
 #include <mutex>
+#include <sstream>
 #ifdef __APPLE__
 #include <malloc/malloc.h>
 #else
@@ -39,6 +45,8 @@ struct RzPlan {
   int looks = 0;
 };
 struct RzMesh { RzError error = RzFine; std::string message; std::vector<double> points; std::vector<uint32_t> triangles; };
+
+struct RzFile { RzError error = RzFine; std::string message, text; };
 
 static RzText view(const std::string& s) { return {s.data(), s.size()}; }
 static std::string copy(RzText t) { return std::string(t.at, t.length); }
@@ -181,6 +189,25 @@ static void mesh(RzMesh& out, const RzShape* const* shapes, size_t count, double
   }
 }
 
+static void step(RzFile& out, const RzShape* const* shapes, const RzText* titles, size_t count) {
+  // It would print a report of every transfer.
+  static bool once = (STEPControl_Controller::Init(), Message::DefaultMessenger()->ChangePrinters().Clear(), true); (void)once;
+  STEPControl_Writer writer;
+  opencascade::handle<Watch> watch = new Watch;
+  Message_ProgressScope whole(watch->Start(), "", static_cast<double>(count));
+  for (size_t i = 0; i < count; i++) {
+    std::string title = copy(titles[i]);
+    Interface_Static::SetCVal("write.step.product.name", title.empty() ? "Part" : title.c_str());
+    // Without a copy the transfer would leave its marks in shapes that are remembered.
+    auto done = writer.Transfer(BRepBuilderAPI_Copy(shapeOf(shapes[i]), false, false).Shape(), STEPControl_AsIs, true, whole.Next());
+    if (runtime()->stop()) throw Stopped();
+    if (done != IFSelect_RetDone) throw std::runtime_error("A part could not be written as an exact solid");
+  }
+  std::ostringstream text;
+  if (writer.WriteStream(text) != IFSelect_RetDone) throw std::runtime_error("The file could not be written");
+  out.text = std::move(text).str();
+}
+
 extern "C" {
 RzEngine* rz_open(RzText library) { auto* e = new RzEngine; e->library = JSStringCreateWithUTF8CString(copy(library).c_str()); return e; }
 void rz_close(RzEngine* e) { { Turn t(e, {}); e->runtime.memory.steps.clear(); JSStringRelease(e->library); JSContextGroupRelease(e->group); } delete e; }
@@ -209,7 +236,7 @@ RzShape* rz_shape_share(const RzShape* s) { return new RzShape(*s); }
 void rz_shape_free(RzShape* s) { std::lock_guard<std::recursive_mutex> l(Turn::lock()); delete s; }
 RzMesh* rz_mesh(RzEngine* e, const RzShape* const* shapes, size_t count, double tolerance, double angle, RzStop stop) {
   auto* m = new RzMesh; Turn t(e, stop);
-  try { mesh(*m, shapes, count, tolerance, angle); }
+  try { guarded([&] { mesh(*m, shapes, count, tolerance, angle); }); }
   catch (const Stopped&) { m->error = RzStopped; }
   catch (const Standard_Failure& x) { m->error = RzFailed; m->message = std::string(x.ExceptionType()) + " " + x.what(); }
   catch (const std::exception& x) { m->error = RzFailed; m->message = x.what(); }
@@ -219,4 +246,15 @@ RzError rz_mesh_error(const RzMesh* m, RzText* t) { *t = view(m->message); retur
 const double* rz_mesh_points(const RzMesh* m, size_t* n) { *n = m->points.size() / 3; return m->points.data(); }
 const uint32_t* rz_mesh_triangles(const RzMesh* m, size_t* n) { *n = m->triangles.size() / 3; return m->triangles.data(); }
 void rz_mesh_free(RzMesh* m) { delete m; }
+RzFile* rz_step(RzEngine* e, const RzShape* const* shapes, const RzText* titles, size_t count, RzStop stop) {
+  auto* f = new RzFile; Turn t(e, stop);
+  try { guarded([&] { step(*f, shapes, titles, count); }); }
+  catch (const Stopped&) { f->error = RzStopped; }
+  catch (const Standard_Failure& x) { f->error = RzFailed; f->message = std::string(x.ExceptionType()) + " " + x.what(); }
+  catch (const std::exception& x) { f->error = RzFailed; f->message = x.what(); }
+  return f;
+}
+RzError rz_file_error(const RzFile* f, RzText* t) { *t = view(f->message); return f->error; }
+RzText rz_file_text(const RzFile* f) { return view(f->text); }
+void rz_file_free(RzFile* f) { delete f; }
 }

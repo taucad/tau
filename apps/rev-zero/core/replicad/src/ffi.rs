@@ -64,6 +64,8 @@ struct RawPlan([u8; 0]);
 struct RawShape([u8; 0]);
 #[repr(C)]
 struct RawMesh([u8; 0]);
+#[repr(C)]
+struct RawFile([u8; 0]);
 
 unsafe extern "C" {
     fn rz_open(library: Text) -> *mut RawEngine;
@@ -106,6 +108,16 @@ unsafe extern "C" {
     fn rz_mesh_points(mesh: *const RawMesh, count: *mut usize) -> *const f64;
     fn rz_mesh_triangles(mesh: *const RawMesh, count: *mut usize) -> *const u32;
     fn rz_mesh_free(mesh: *mut RawMesh);
+    fn rz_step(
+        engine: *mut RawEngine,
+        shapes: *const *const RawShape,
+        titles: *const Text,
+        count: usize,
+        stop: StopCall,
+    ) -> *mut RawFile;
+    fn rz_file_error(file: *const RawFile, message: *mut Text) -> u32;
+    fn rz_file_text(file: *const RawFile) -> Text;
+    fn rz_file_free(file: *mut RawFile);
 }
 
 /// Something C++ made and frees.
@@ -220,6 +232,20 @@ impl Engine {
                 points: slice::from_raw_parts(at.cast::<[f64; 3]>(), points).to_vec(),
                 triangles: slice::from_raw_parts(corners.cast::<[u32; 3]>(), triangles).to_vec(),
             })
+        }
+    }
+
+    pub fn step(&self, parts: &[Part], stop: Asked<'_>) -> Result<String, Error> {
+        let shapes: Vec<*const RawShape> = parts.iter().map(|part| part.shape.0.0.as_ptr().cast_const()).collect();
+        let titles: Vec<Text> = parts.iter().map(|part| Text::of(&part.title)).collect();
+        // SAFETY: as in `run`. Both lists have one entry for each part.
+        unsafe {
+            let made = rz_step(self.raw()?, shapes.as_ptr(), titles.as_ptr(), parts.len(), StopCall::new(&stop));
+            let file = Owned::new(made, rz_file_free)?;
+            let raw = file.0.as_ptr();
+            let mut message = Text::EMPTY;
+            outcome(rz_file_error(raw, &raw mut message), message)?;
+            Ok(rz_file_text(raw).read())
         }
     }
 

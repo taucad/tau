@@ -1,0 +1,66 @@
+#usda 1.0
+(
+    defaultPrim = "SensorCase"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+# A circuit board in a case. The case is exact, the lid and its screws are plain solids, and the board is the file
+# its own editor saved. The lid slides up to show the inside.
+
+def Xform "SensorCase" (
+    kind = "assembly"
+)
+{
+    def Scope "Looks"
+    {
+        def Material "Aluminium" (
+            prepend references = @./surfaces/materials.usda@</Materials/Aluminium>
+        )
+        {
+        }
+
+        def Material "BlackOxide" (
+            prepend references = @./surfaces/materials.usda@</Materials/BlackOxide>
+        )
+        {
+        }
+    }
+
+    def Xform "Case" (
+        prepend payload = @./case.ts@
+    )
+    {
+        double tau:part:params:rounding = 6
+        color3f[] primvars:displayColor = [(0.09, 0.11, 0.14)]
+    }
+
+    def Xform "Board" (
+        prepend payload = @./board.circuit.json@
+    )
+    {
+        double3 xformOp:translate = (0, 0, 7.8)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Xform "Lid" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+        prepend payload = @./lid.scad@
+    )
+    {
+        bool tau:part:params:vents = 1
+        rel material:binding = </SensorCase/Looks/Aluminium>
+        double3 xformOp:translate = (0, 0, 20)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def PhysicsPrismaticJoint "Open"
+    {
+        rel physics:body0 = </SensorCase/Case>
+        rel physics:body1 = </SensorCase/Lid>
+        uniform token physics:axis = "Z"
+        float physics:lowerLimit = 0
+        float physics:upperLimit = 45
+        double tau:joint:position = 28
+    }
+}

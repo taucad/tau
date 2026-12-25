@@ -11,7 +11,9 @@ use rev_zero_replicad::{self as replicad, Error, Program};
 
 use crate::engine::{EngineError, ExportFormat, Finish};
 use crate::inspect::{CONTACT, Measured, MeasuredPart, Place, Surface};
-use crate::kernel::{Identity, Input, Kernel, KeyHasher, Part, Plan, Recipe, Region, Shape, ShapeKey, Stop};
+use crate::kernel::{
+    Identity, Input, Kernel, KeyHasher, Part, Plan, Recipe, Region, Shape, ShapeKey, Stop, no_exact_surfaces,
+};
 use crate::matrix::Matrix;
 use crate::parts::DisplayMode;
 use crate::reads::Files as _;
@@ -127,6 +129,10 @@ impl Kernel for Replicad {
 
     fn export(&self, input: &Input<'_>, format: ExportFormat, stop: &Stop) -> Result<Vec<u8>, EngineError> {
         let (model, _) = self.run(input, stop)?;
+        if format == ExportFormat::Step && !model.parts.is_empty() {
+            let file = self.engine.step(&model.parts, &|| stop.check().is_err()).map_err(failed)?;
+            return Ok(file.into_bytes());
+        }
         let shapes: Vec<_> = model.parts.iter().map(|part| &part.shape).collect();
         let mesh = mesh(&self.engine, &shapes, EXPORTED, stop)?.welded(CONTACT);
         if mesh.is_empty() {
@@ -136,6 +142,7 @@ impl Kernel for Replicad {
             ExportFormat::Stl => mesh.to_binary_stl(),
             ExportFormat::ThreeMf => mesh.to_3mf(),
             ExportFormat::Obj => mesh.to_obj().into_bytes(),
+            ExportFormat::Step => return Err(no_exact_surfaces()),
             ExportFormat::Usdz => return Err(EngineError::Internal { reason: "USDZ is packaged from the plan".to_owned() }),
         })
     }

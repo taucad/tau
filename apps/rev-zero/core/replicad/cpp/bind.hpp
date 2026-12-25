@@ -2,6 +2,7 @@
 // how it was made. A call whose name is known gives its earlier answer and touches no geometry. A
 // call that is new runs at once, so an error appears where the script made it.
 #pragma once
+#include "guard.hpp"
 #include <JavaScriptCore/JavaScript.h>
 #include <Standard_Failure.hxx>
 #include <Standard_Handle.hxx>
@@ -154,7 +155,9 @@ inline void perform(Step& s) {
   // OpenCascade visits shapes in the order of these numbers. Starting them from the call's name makes
   // the same call give the same shape whatever was built before it, and on however many threads.
   Standard_Transient::NextOrder() = Standard_Transient::NextShapeOrder() = static_cast<uint32_t>(s.name.a);
-  Out fresh; s.call->run(p, s.in, fresh);
+  Out fresh;
+  try { guarded([&] { s.call->run(p, s.in, fresh); }); }
+  catch (const Fault&) { new std::vector<Ref<void>>(held); new Ref<void>(self); throw; }
   if (auto a = s.selfAfter.lock()) a->value = self;
   for (size_t i = 0; i < s.after.size(); i++) if (auto a = s.after[i].lock()) a->value = held[i];
   // On the first run the answer is new; later it only refills what was let go.

@@ -220,6 +220,11 @@ pub(crate) struct Shape {
     pub errors: Vec<String>,
 }
 
+/// The answer of a kernel that has only triangles to whoever asks for a STEP file.
+pub(crate) fn no_exact_surfaces() -> EngineError {
+    EngineError::Geometry { reason: "Only a model made of exact shapes can be shared as STEP".to_owned() }
+}
+
 pub(crate) struct Region {
     pub mesh: PartMesh,
     pub color: Option<[f32; 4]>,

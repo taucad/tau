@@ -1,0 +1,72 @@
+#usda 1.0
+(
+    defaultPrim = "DeskLamp"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+# An exact turned foot and a swept arm, with a printed shade grown from a formula. Take hold of the shade to tilt it.
+
+def Xform "DeskLamp" (
+    kind = "assembly"
+)
+{
+    def Scope "Looks"
+    {
+        def Material "Brass" (
+            prepend references = @./surfaces/materials.usda@</Materials/Brass>
+        )
+        {
+        }
+
+        def Material "BlackOxide" (
+            prepend references = @./surfaces/materials.usda@</Materials/BlackOxide>
+        )
+        {
+        }
+    }
+
+    def Xform "Stand" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+        prepend payload = @./stand.ts@
+    )
+    {
+        double tau:part:params:foot = 130
+        rel material:binding = </DeskLamp/Looks/Brass>
+    }
+
+    def Xform "Shade" (
+        prepend payload = @./shade.field@
+    )
+    {
+        double tau:part:params:cell = 14
+        double tau:part:params:twist = 60
+        color3f[] primvars:displayColor = [(0.93, 0.88, 0.76)]
+        double3 xformOp:translate = (110, 0, 260)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Xform "Bulb" (
+        prepend payload = @./bulb.scad@
+    )
+    {
+        double3 xformOp:translate = (110, 0, 260)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def PhysicsRevoluteJoint "Tilt"
+    {
+        rel physics:body0 = </DeskLamp/Stand>
+        rel physics:body1 = </DeskLamp/Shade>
+        uniform token physics:axis = "Y"
+        float physics:lowerLimit = -35
+        float physics:upperLimit = 35
+        double tau:joint:position = -18
+    }
+
+    def PhysicsFixedJoint "Socket"
+    {
+        rel physics:body0 = </DeskLamp/Shade>
+        rel physics:body1 = </DeskLamp/Bulb>
+    }
+}

@@ -2,11 +2,11 @@
 
 Say what you want to make. Rev0 builds a 3D model you can turn, resize with sliders, stand on your desk through the camera and send to a printer.
 
-It is a native app for iPhone and iPad (iOS 26 or later). Models are OpenSCAD underneath, evaluated on the device by [OpenRSCAD](https://github.com/taucad/openrscad) compiled to native code. The [BOSL2](https://github.com/BelfrySCAD/BOSL2) library [comes with it](core/libraries/README.md). An assembly is an OpenUSD file that puts several models together; [the heat exchanger](content/examples/heat-exchanger/heat-exchanger.usda) shows how, [the robot arm](content/examples/robot-arm/robot-arm.usda) has joints, and [the keepsake box](content/examples/keepsake-box/keepsake-box.usda) uses the ready materials. A finished circuit board, saved by tscircuit as `<name>.circuit.json`, opens the same way and can be a part of one.
+It is a native app for iPhone and iPad (iOS 26 or later). Models are OpenSCAD underneath, evaluated on the device by [OpenRSCAD](https://github.com/taucad/openrscad) compiled to native code. The [BOSL2](https://github.com/BelfrySCAD/BOSL2) library [comes with it](core/libraries/README.md). An assembly is an OpenUSD file that puts several models together; [the heat exchanger](content/examples/heat-exchanger/heat-exchanger.usda) shows how, [the robot arm](content/examples/robot-arm/robot-arm.usda) has joints, and [the keepsake box](content/examples/keepsake-box/keepsake-box.usda) uses the ready materials and [the lantern](content/examples/lantern/lantern.usda) mixes all four kinds of model. An exact model, with true fillets and STEP files, is a [Replicad](https://replicad.xyz) script in TypeScript, such as [the bearing block](content/examples/bearing-block/main.ts). A finished circuit board, saved by tscircuit as `<name>.circuit.json`, opens the same way and can be a part of one.
 
 ## Build it
 
-You need a Mac with Xcode 26 or later, Rust and [XcodeGen](https://github.com/yonaskolb/XcodeGen).
+You need a Mac with Xcode 26 or later, Rust, CMake, Ninja, Node and [XcodeGen](https://github.com/yonaskolb/XcodeGen). The first build compiles OpenCascade, which takes about half an hour; later ones reuse it.
 
 ```sh
 scripts/build-core.sh

@@ -16,16 +16,21 @@ enum Demo {
         setvbuf(stdout, nil, _IONBF, 0)
         if view == "welcome" { return print("demo ready: welcome") } // lint: allow read by CI
         do {
-            if view.hasPrefix("assembly"), let example = Example.all.first {
+            if view.hasPrefix("assembly"), let example = Example.with(id: "heat-exchanger") {
                 try await app.open(example)
                 await app.document?.settled()
                 _ = await app.go(to: view == "assembly-parts" ? .parts : view == "assembly-sliders" ? .sliders : .model)
                 if view == "assembly-shared" { try await showShared(in: app) }
                 return print("demo ready: \(view) \(app.document?.summary(withSource: false) ?? "")") // lint: allow read by CI
             }
+            if view == "examples" {
+                app.showsExamples = true
+                return print("demo ready: examples") // lint: allow read by CI
+            }
+            if view == "samples" { return try await openEach(in: app) }
             if view == "library" { return try await showLibrary(in: app) }
             if view.hasPrefix("arm") || view.hasPrefix("box"),
-               let example = Example.all.first(where: { $0.id == (view.hasPrefix("arm") ? "robot-arm" : "keepsake-box") }) {
+               let example = Example.with(id: view.hasPrefix("arm") ? "robot-arm" : "keepsake-box") {
                 try await app.open(example)
                 await app.document?.settled()
                 if view == "arm-moved" { _ = app.document?.set(["Elbow.position": "-70", "Shoulder.position": "40", "Grip.position": "20"]) }
@@ -142,6 +147,31 @@ enum Demo {
         await document.settled()
         try await pull(from: CGPoint(x: start.x - 48, y: start.y - 84))
         await document.settled()
+    }
+
+    /// Open every example, and keep a picture, the time and the memory of each.
+    private static func openEach(in app: AppModel) async throws {
+        var broken: [String] = []
+        for example in Example.all {
+            try await app.open(example)
+            await app.document?.settled()
+            guard let document = app.document else { continue }
+            let build = document.scene?.build
+            if let scene = document.scene, let picture = app.renderer?.closeUp(of: scene, from: .corner, part: nil, size: 768) {
+                try picture.data.write(to: .documentsDirectory.appending(path: "sample-\(example.id).jpg"))
+            }
+            let problems = [document.failure].compactMap(\.self) + (build?.degradations ?? []) + (build?.warnings ?? [])
+            if build == nil || !problems.isEmpty { broken.append(example.id) }
+            if document.project.isExact {
+                let file = try await document.engine.export(source: document.source, overrides: document.overrideList, format: .step)
+                if !file.starts(with: Data("ISO-10303-21;".utf8)) { broken.append("\(example.id) as STEP") }
+            }
+            let used = Int(Stress.megabytes())
+            print("sample: \(example.id) \(Int(build?.milliseconds ?? 0)) ms, \(build?.triangleCount ?? 0) triangles, \(used) MB \(problems.joined(separator: "; "))") // lint: allow read by CI
+            await app.close()
+            print("sample: \(example.id) closed, \(Int(Stress.megabytes())) MB") // lint: allow read by CI
+        }
+        print("demo \(broken.isEmpty ? "ready" : "failed"): samples \(broken.joined(separator: ", "))") // lint: allow read by CI
     }
 
     /// A model that needs the library in the core, and what the assistant reads when it looks something up.

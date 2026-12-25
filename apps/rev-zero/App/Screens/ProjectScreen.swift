@@ -45,6 +45,7 @@ struct ProjectScreen: View {
             Menu("Share", systemImage: "square.and.arrow.up") {
                 Button("For 3D printing (3MF)") { export(.threeMf) }
                 Button("For most other apps (STL)") { export(.stl) }
+                if document.project.isExact { Button("For other CAD programs (STEP)") { export(.step) } }
                 Button("For Apple’s viewers and AR (USDZ)") { export(.usdz) }
                 Button("For drawing and animation (OBJ)") { export(.obj) }
             }
@@ -137,6 +138,7 @@ struct ExportedFile: Identifiable {
         case .stl: "stl"
         case .threeMf: "3mf"
         case .obj: "obj"
+        case .step: "step"
         case .usdz: "usdz"
         }
         let safe = name.replacing(/[^\p{L}\p{N} _-]/, with: "").trimmingCharacters(in: .whitespaces)

@@ -118,6 +118,14 @@ final class ModelDocument: Identifiable {
         write(files, start: project.start)
     }
 
+    /// Replace the text of a model that is one file, which may change the language it is in.
+    func write(_ source: String, startingIn start: String) {
+        var files = files
+        files[project.start] = nil
+        files[start] = source
+        write(files, start: start)
+    }
+
     /// Replace the model's files, and say which one it starts in. Values for parameters that no longer exist go with them.
     func write(_ files: [String: String], start: String) {
         // An assembly's parameters depend on its other files, so the engine needs those first.
@@ -190,7 +198,7 @@ final class ModelDocument: Identifiable {
 
     private func readSource() {
         parameters = engine.controls(source: source)
-        outline = project.isAssembly ? [] : modelOutline(source: source)
+        outline = project.hasOutline ? modelOutline(source: source) : []
     }
 
     // MARK: - Builds

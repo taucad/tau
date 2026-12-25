@@ -85,13 +85,14 @@ export type StoreCheckOutcome = 'skipped' | 'present' | 'rebuilt' | 'resumed' | 
 
 /**
  * The once-per-start check of the worker's precache and version records (OW8, item 1; Two phases, Rebuild). If either
- * cache is absent, this build's whole, settled and "boot tier stored" records are deleted from a version records cache
- * that survived, before any cache is created; both caches are opened; the list and the `active` pointer are written
- * (none for build `0`); the boot tier is stored; and the "boot tier stored" record is written with a nonce of its own. A
- * start that finds both caches but not that record takes the rebuild up from the list. A start that finds both and the
- * record tops up the boot tier: with no update waiting, no quota stop recorded and no top-up recorded in the last 24
- * hours, it fetches the boot-tier entries the precache lacks (those a digest mismatch superseded aside), on handles it
- * opens without creating them, and records the pass's time in the fill record unless a fetch rejected.
+ * cache is absent, this build's whole, settled and "boot tier stored" records are deleted, and its fill record's top-up
+ * time cleared, in a version records cache that survived, before any cache is created; both caches are opened; the list
+ * and the `active` pointer are written (none for build `0`); the boot tier is stored; and the "boot tier stored" record
+ * is written with a nonce of its own. A start that finds both caches but not that record takes the rebuild up from the
+ * list. A start that finds both and the record tops up the boot tier: with no update waiting, no quota stop recorded
+ * and no top-up recorded in the last 24 hours, it fetches the boot-tier entries the precache lacks (those a digest
+ * mismatch superseded aside), on handles it opens without creating them, and records the pass's time in the fill record
+ * unless a fetch rejected.
  *
  * Every step runs inside the caching stop's gate and only while the worker is `activated`, and the batch stop ends it,
  * so a stop or a newer worker's activation that arrives mid-rebuild leaves nothing created or written after it.
@@ -245,6 +246,13 @@ export const createStoreCheck = (deps: StoreCheckDeps): StoreCheck => {
           survived.delete(versionRecordKeys.settled(origin, buildId)),
           survived.delete(versionRecordKeys.bootTierStored(origin, buildId)),
         ]);
+        // A top-up recorded before the precache vanished says nothing of the new one: a boot tier this rebuild could
+        // not fetch is topped up at the next start, not a day later.
+        try {
+          await deps.updateFillRecord(({ bootTopUp: _cleared, ...current }) => current);
+        } catch {
+          // Refused by the quota: the record keeps its time, and the top-up waits out its 24 hours.
+        }
       }
       if (!live()) {
         return;

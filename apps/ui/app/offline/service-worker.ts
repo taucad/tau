@@ -889,6 +889,7 @@ const checkStores = createStoreCheck({
  * caches are checked (and rebuilt or resumed), with the top-up still under way as `toppedUp`: a fill waits for the
  * caches, never for the top-up, whose fetches have no bound of their own.
  */
+let indexAfterCheck: Promise<unknown> | undefined;
 const checkStoresOnce = async (): Promise<Readonly<{ toppedUp: Promise<unknown> }>> => {
   if (installRanThisStart) {
     return { toppedUp: Promise.resolve() };
@@ -897,9 +898,13 @@ const checkStoresOnce = async (): Promise<Readonly<{ toppedUp: Promise<unknown> 
   const outcome = await settle(checkStores.stores());
   if (outcome === 'rebuilt' || outcome === 'resumed') {
     // `onStored` only adds keys: an index loaded before the caches vanished still lists what they held, so it is read
-    // again from the new precache before a fill trusts it.
-    reloadIndex();
-    await indexReady;
+    // again from the new precache before a fill trusts it. Once per start: `stores` keeps its outcome for the start,
+    // and a later load that overlapped a batch or a purge would drop a key just stored or bring back one just deleted.
+    indexAfterCheck ??= (async () => {
+      reloadIndex();
+      await indexReady;
+    })();
+    await indexAfterCheck;
   }
   return { toppedUp: settle(checkStores.run()) };
 };

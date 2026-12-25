@@ -22,7 +22,7 @@ import type {
   IWatermarkPanelProps,
 } from 'dockview-react';
 import { positionToDirection } from 'dockview-react';
-import { withViewField } from '@taucad/workbench';
+import { generateWorkbenchViewId, withViewField } from '@taucad/workbench';
 import type { ViewerTab, ViewFieldPath, WorkbenchView } from '@taucad/workbench';
 import { AlertTriangle, Box, WifiOff } from 'lucide-react';
 import type { ReactNode } from 'react';
@@ -31,7 +31,6 @@ import { sourcePathMatchesExtensions } from '@taucad/utils/file';
 import type { FileEntry } from '@taucad/types';
 import { tauFileDragMime, tauEditorPanelDragMime, tauViewerPanelDragMime } from '@taucad/types/constants';
 import { generateEditorPaneId } from '@taucad/ui-core/types/editor-pane-id';
-import { mintViewRecordId } from '#workbench-records/converters.js';
 import { useWorkbenchViewCommands } from '#workbench-records/view-actions.js';
 import { exceptionsForView, viewExceptions, viewExceptionsStore } from '#workbench-records/view-exceptions.js';
 import { graphicsSettingsForView, newViewRecord } from '@taucad/workbench-panes/records/view-record';
@@ -413,7 +412,7 @@ export function replaceViewerNewTabWithFile({
   api,
   placeholderId,
   path,
-  viewId = mintViewRecordId(),
+  viewId = generateWorkbenchViewId(),
   onViewCreated,
 }: {
   readonly api: DockviewApi;
@@ -452,7 +451,7 @@ export function handleViewerDrop<Source>({
 }): void {
   const dataTransfer = getDragDataTransfer(event.nativeEvent);
   const addViewer = (entryPath: string): void => {
-    const viewId = mintViewRecordId();
+    const viewId = generateWorkbenchViewId();
     event.api.addPanel({
       id: viewId,
       component: 'viewer',
@@ -746,7 +745,7 @@ function ViewerEmptyState({
         return;
       }
 
-      const viewId = mintViewRecordId();
+      const viewId = generateWorkbenchViewId();
       containerApi.addPanel({
         id: viewId,
         component: 'viewer',
@@ -1251,7 +1250,7 @@ export const ViewerDockview = memo(function ({
       const dockApi = event.api;
       setApi(dockApi);
       if (profile === 'shared') {
-        const viewId = mintViewRecordId();
+        const viewId = generateWorkbenchViewId();
         // The shared page's seed is the app's, not the person's: Dockview does not announce it.
         changeQuietly(dockApi, () => {
           dockApi.addPanel({
@@ -1288,7 +1287,7 @@ export const ViewerDockview = memo(function ({
   // Open-file action: add a new viewer panel in the same group
   const handleOpenFile = useCallback(
     (path: string, group: DockviewGroupPanel | undefined, containerApi: DockviewApi) => {
-      const viewId = mintViewRecordId();
+      const viewId = generateWorkbenchViewId();
       const fileName = path.split('/').pop() ?? path;
 
       containerApi.addPanel({

@@ -139,7 +139,6 @@ vi.mock('#routes/w.$workspace.$project/revision-outcomes.js', () => ({
 
 const row = (over: Partial<RevisionRow> & Pick<RevisionRow, 'revisionId'>): RevisionRow => ({
   revisionNumber: undefined,
-  changeId: `change-${over.revisionId}`,
   who: { kind: 'recorded', identity: { kind: 'user', id: 'usr_test' } },
   source: 'user',
   createdAt: 1_788_220_800_000,

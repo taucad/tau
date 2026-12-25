@@ -2,10 +2,10 @@
  * The id kinds the agent host's wire names (TypeScript policy § 14; branded-ids blueprint ID2). A client mints a run
  * and a command id with the mints below; a host parses the ones it receives with the schemas. Each kind has its own
  * prefix and accepts only that prefix: a run or command id minted under the `req_` prefix they once shared is refused
- * (operator ruling OQ-B5, R6). A placement request id is minted and kept by the agent host alone, so it has the strict
- * format of its own prefix too. A model attempt id joins a run id to its attempt and position, so it has a bounded opaque
- * format rather than a prefix. The chat id kind is declared in `@taucad/project-core/chat-id`, and the message, turn,
- * tool-call and run id kinds in `@taucad/project-core/chat-history-id`.
+ * (operator ruling OQ-B5, R6). A model attempt id joins a run id to its attempt and position, so it has a bounded opaque
+ * format rather than a prefix. The chat id kind is declared in `@taucad/project-core/chat-id`, the message, turn,
+ * tool-call and run id kinds in `@taucad/project-core/chat-history-id`, and the placement request id kind, which the
+ * revisions engine names too, in `@taucad/project-core/placement-request-id`.
  */
 
 import {
@@ -45,32 +45,6 @@ export const commandIdSchema: IdSchema<CommandId> = idSchema(
  * @public
  */
 export const generateCommandId = (): CommandId => commandIdSchema.parse(generatePrefixedId(idPrefix.command));
-
-/**
- * One request an agent host sends a project's placement session (`TurnPlacementPort`): the id every answer echoes. The
- * host mints a fresh one for every request; nothing stores it, and a placement session never reads its parts.
- *
- * @public
- */
-export type PlacementRequestId = Id<'PlacementRequestId'>;
-
-/**
- * A placement request id: `plr_` and 21 letters or digits.
- *
- * @public
- */
-export const placementRequestIdSchema: IdSchema<PlacementRequestId> = idSchema(
-  prefixedIdFormat({ prefix: idPrefix.placementRequest, noun: 'placement request id' }),
-);
-
-/**
- * Mint a placement request id.
- *
- * @returns A fresh `plr_` id.
- * @public
- */
-export const generatePlacementRequestId = (): PlacementRequestId =>
-  placementRequestIdSchema.parse(generatePrefixedId(idPrefix.placementRequest));
 
 /**
  * The key of a run's `start` when its client sends none: the run id's body under the command prefix. A start is the

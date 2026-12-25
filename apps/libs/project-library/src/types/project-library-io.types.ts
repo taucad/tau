@@ -6,6 +6,7 @@
  *
  * @module
  */
+import type { OperationId } from '@taucad/project-core/operation-id';
 import type { WorkspaceId } from '@taucad/project-core/workspace-id';
 import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
 import type { PartialDeep } from 'type-fest';
@@ -20,7 +21,6 @@ import type { EditorState, EditorStateInput, OpenFile } from '@taucad/ui-core/ty
 import type { EditorPaneId } from '@taucad/ui-core/types/editor-pane-id';
 import type { ProjectLibraryLocatorUpdate, ProjectLibraryState } from '#types/project-library.types.js';
 import type {
-  OperationId,
   PendingCreateProjectOperation,
   PendingDuplicateProjectOperation,
   PendingProjectOperation,

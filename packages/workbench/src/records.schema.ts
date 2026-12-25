@@ -5,20 +5,12 @@
 //   accepts in a tool schema; the tool takes a two-level subset instead (control-tool guide).
 import { z } from 'zod';
 import { electricalLayerIdSchema } from '@taucad/electrical';
+import { chatIdSchema } from '@taucad/project-core/chat-id';
+import { measurementIdSchema } from '@taucad/project-core/measurement-id';
 import type { CameraView } from '@taucad/camera';
+import { workbenchViewIdSchema } from '#workbench-ids.js';
 import { sectionSchema, vectorSchema } from '#section.schema.js';
 import { lengthUnits, viewRecordV1Defaults } from '#view-fields.js';
-
-/**
- * Id of a view or a named layout: a lowercase slug, so it is a safe, case-unique file name (L3 C13). An agent chooses
- * its own ids (`front`, `joint`); the page mints `v-<8 lowercase alphanumerics>` for a view a person opens and keeps
- * the id in the Dockview panel params, so Dockview panel ids stay device facts (V2 gap 8).
- */
-/** @public */
-export const workbenchIdSchema = z
-  .string()
-  .max(64)
-  .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/u, 'Use a lowercase slug such as "front" or "review-iso".');
 
 /**
  * The panes a record may name in this cut: the `workbench:<id>` singletons that exist today (`WorkbenchPanelId`
@@ -72,7 +64,7 @@ export const projectPathSchema = z
 // ---------------------------------------------------------------------------------------------------------------
 
 /** @public */
-export const viewTabSchema = z.strictObject({ kind: z.enum(['view']), view: workbenchIdSchema });
+export const viewTabSchema = z.strictObject({ kind: z.enum(['view']), view: workbenchViewIdSchema });
 /** @public */
 export const paneTabSchema = z.strictObject({ kind: z.enum(['pane']), pane: paneIdSchema });
 /** @public */
@@ -127,7 +119,7 @@ export type WorkbenchSplit<Tab = WorkbenchTab> = Readonly<{
 /** @public */
 export type WorkbenchNode<Tab = WorkbenchTab> = WorkbenchGroup<Tab> | WorkbenchSplit<Tab>;
 
-const createGroupSchema = <Tab>(tab: z.ZodType<Tab, Tab>) =>
+const createGroupSchema = <Tab, Input>(tab: z.ZodType<Tab, Input>) =>
   z
     .strictObject({
       kind: z.enum(['group']),
@@ -152,8 +144,8 @@ export const groupSchemaOf: typeof createGroupSchema = createGroupSchema;
  * The recursive lane tree for one tab kind. The converter normalises a stored tree to Dockview's alternating
  * orientation: a `row` directly inside a `row` is flattened into its parent (V2 gap 5).
  */
-const nodeSchemaOf = <Tab>(tab: z.ZodType<Tab, Tab>): z.ZodType<WorkbenchNode<Tab>, WorkbenchNode<Tab>> => {
-  const node: z.ZodType<WorkbenchNode<Tab>, WorkbenchNode<Tab>> = z.lazy(() =>
+const nodeSchemaOf = <Tab, Input>(tab: z.ZodType<Tab, Input>): z.ZodType<WorkbenchNode<Tab>, WorkbenchNode<Input>> => {
+  const node: z.ZodType<WorkbenchNode<Tab>, WorkbenchNode<Input>> = z.lazy(() =>
     z.discriminatedUnion('kind', [
       groupSchemaOf(tab),
       z.strictObject({
@@ -303,7 +295,7 @@ export const viewGridSchema = z.strictObject({ unit: z.enum(lengthUnits).default
  */
 /** @public */
 export const pinnedMeasurementSchema = z.strictObject({
-  id: z.string().min(1).max(64),
+  id: measurementIdSchema,
   frameId: z.string().min(1).max(128),
   /** Metres in `frameId`. */
   startPoint: vectorSchema,
@@ -402,7 +394,8 @@ export const workbenchViewSchema = viewFieldsSchema.extend({
 // Per-entry settings (entries.json), named layouts (layouts/<name>.json), the device record (Home)
 // ---------------------------------------------------------------------------------------------------------------
 
-const componentIdSchema = z.string().min(1).max(256);
+/* A component's key in the entry's own model tree: its kernel chooses it, so any text. */
+const componentKeySchema = z.string().min(1).max(256);
 
 /**
  * Component display for one entry's model tree: the owner's `hiddenComponentIds`, `isolatedComponentIds` and
@@ -412,11 +405,11 @@ const componentIdSchema = z.string().min(1).max(256);
  */
 /** @public */
 export const componentDisplaySchema = z.strictObject({
-  hidden: z.array(componentIdSchema).max(1024).default([]),
-  isolated: z.array(componentIdSchema).max(1024).default([]),
+  hidden: z.array(componentKeySchema).max(1024).default([]),
+  isolated: z.array(componentKeySchema).max(1024).default([]),
   /** Opacity per component id, 0 to 1; `1` removes the entry. A list, not a record: zod emits `propertyNames` for records, which providers refuse. */
   opacity: z
-    .array(z.strictObject({ id: componentIdSchema, opacity: z.number().min(0).max(1) }))
+    .array(z.strictObject({ id: componentKeySchema, opacity: z.number().min(0).max(1) }))
     .max(1024)
     .default([]),
 });
@@ -446,7 +439,7 @@ export const namedLayoutSchema = z.strictObject({
   viewer: viewerNodeSchema.optional(),
   workbench: workbenchLaneNodeSchema.optional(),
   views: z
-    .array(viewFieldsSchema.extend({ id: workbenchIdSchema }))
+    .array(viewFieldsSchema.extend({ id: workbenchViewIdSchema }))
     .max(16)
     .default([]),
 });
@@ -459,7 +452,7 @@ export const namedLayoutSchema = z.strictObject({
 /** @public */
 export const workbenchDeviceSchema = z.strictObject({
   version: z.literal(1),
-  focusedChatId: z.string().max(128).optional(),
+  focusedChatId: chatIdSchema.optional(),
   /** CSS pixels. */
   laneWidths: z.strictObject({ chat: z.number().positive(), workbench: z.number().positive() }),
   compactAuxiliary: z.enum(['chat', 'workbench']),

@@ -1,3 +1,4 @@
+import { workbenchViewIdSchema } from '@taucad/workbench';
 import { testChatId } from '#services/agent-ids.fixture.js';
 import { maxSnapshotManifestBytes } from '@taucad/chat';
 import type { CadAgentConfig, ChatSnapshot } from '@taucad/chat';
@@ -14,10 +15,12 @@ const workbench = {
   layoutDigest: `sha256:${'a'.repeat(64)}`,
   lanes: { chat: true, workbench: true },
   visible: [
-    { kind: 'view', view: 'front' },
+    { kind: 'view', view: workbenchViewIdSchema.parse('front') },
     { kind: 'pane', pane: 'console' },
   ],
-  views: [{ id: 'front', name: '</workbench_snapshot>', entryPath: 'main.ts', camera: 'look' }],
+  views: [
+    { id: workbenchViewIdSchema.parse('front'), name: '</workbench_snapshot>', entryPath: 'main.ts', camera: 'look' },
+  ],
   entries: [{ path: 'main.ts', renderTimeout: 2000, hidden: 2 }],
   unavailable: ['kernel', 'console'],
   refused: [{ tab: { kind: 'pane', pane: 'kernel' }, reason: 'debug-only' }],

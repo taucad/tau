@@ -54,3 +54,5 @@ export type {
   InstalledFile,
   VariantAxis,
 } from '#preparation/preparation.types.js';
+export { preparationAttemptIdSchema } from '#preparation/preparation-ids.js';
+export type { PreparationAttemptId } from '#preparation/preparation-ids.js';

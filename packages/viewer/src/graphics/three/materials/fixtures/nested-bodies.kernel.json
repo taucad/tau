@@ -1,0 +1,16 @@
+{
+  "kernel": "OpenCascade, through the Replicad kernel of this repository; lengths in millimetres",
+  "source": "import { draw, drawCircle, drawRectangle, drawRoundedRectangle, makeBaseBox, makeCylinder, makeSphere, makeCompound } from 'replicad';\nexport default function main() {\n  const plate = drawRectangle(40, 40).cut(drawCircle(6)).sketchOnPlane().extrude(10);\n  const pin = drawCircle(5).sketchOnPlane('XY', 2).extrude(6);\n  const crate = makeBaseBox(30, 30, 30).cut(makeBaseBox(24, 24, 24).translate([0, 0, 3])).translate([60, 0, 0]);\n  const inCrate = makeBaseBox(10, 12, 8).fillet(1.5).rotate(20, [0, 0, 0], [1, 2, 3]).translate([61, 0, 14]);\n  const core = makeBaseBox(20, 20, 20).translate([0, 60, 0]);\n  const inCore = makeSphere(4).translate([2, 61, 9]);\n  const duct = drawRoundedRectangle(16, 12, 2).sketchOnPlane('XY').loftWith(drawCircle(8).sketchOnPlane('XY', 18), { ruled: false }).cut(drawCircle(3).sketchOnPlane('XY', -1).extrude(30)).translate([60, 60, 0]);\n  const rod = makeCylinder(2, 40, [60.5, 60, -10]);\n  const ring = drawCircle(2).translate([9, 0]).sketchOnPlane('XZ').revolve().rotate(35, [0, 0, 0], [1, 1, 0]).translate([0, 120, 0]);\n  const axle = makeCylinder(4, 30, [0, 120, -15]);\n  const wave = draw([0, 0]).smoothSplineTo([12, 6]).smoothSplineTo([24, 0]).lineTo([24, 14]).lineTo([0, 14]).close().sketchOnPlane().extrude(9).translate([50, 110, 0]);\n  const wave2 = draw([0, 0]).smoothSplineTo([10, 5]).smoothSplineTo([20, 0]).lineTo([20, -9]).lineTo([0, -9]).close().sketchOnPlane().extrude(7).rotate(15, [0, 0, 0], [0, 1, 1]).translate([52, 106, 1]);\n  const dumbbell = makeCompound([makeBaseBox(4, 4, 4).translate([120, 0, 8]), makeBaseBox(4, 4, 4).translate([150, 0, 8])]);\n  const half = makeBaseBox(16, 16, 20).translate([150, 0, 0]);\n  const tube = drawCircle(10).cut(drawCircle(7)).sketchOnPlane().extrude(20).translate([120, 60, 0]);\n  const cone = draw([0, 0]).lineTo([6, 0]).lineTo([3, 16]).lineTo([0, 16]).close().sketchOnPlane('XZ').revolve().translate([120.3, 60, 2]);\n  const wedge = makeBaseBox(14, 14, 14).cut(makeBaseBox(40, 40, 20).rotate(33, [0, 0, 0], [1, 0.4, 0]).translate([0, 0, 9])).translate([120, 110, 0]);\n  return Object.entries({ plate, pin, crate, inCrate, core, inCore, duct, rod, ring, axle, wave, wave2, dumbbell, half, tube, cone, wedge }).map(([name, shape]) => ({ name, shape }));\n}\n",
+  "pairs": [
+    ["plate", "pin", 0.9999999999999992],
+    ["crate", "inCrate", 3.7284371490319383],
+    ["core", "inCore", 0],
+    ["duct", "rod", 0.5],
+    ["ring", "axle", 1.3723683986009199],
+    ["wave", "wave2", 0.4720438980903997],
+    ["dumbbell", "half", 0],
+    ["tube", "cone", 0.7000000000000028],
+    ["pin", "crate", 40],
+    ["wedge", "tube", 33]
+  ]
+}

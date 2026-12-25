@@ -52,6 +52,8 @@ export type {
   ProviderPermissionResolution,
 } from '#wire/provider-permission.schema.js';
 export { commandAnswerSchema, commandPayloads } from '#wire/commands.schema.js';
+export { generatePlacementRequestId, placementRequestIdSchema } from '@taucad/project-core/placement-request-id';
+export type { PlacementRequestId } from '@taucad/project-core/placement-request-id';
 export { chatIdSchema, generateChatId } from '@taucad/project-core/chat-id';
 export type { ChatId } from '@taucad/project-core/chat-id';
 export { agentHostIdSchema, desktopAgentHostId, originAgentHostId } from '@taucad/project-core/agent-host-id';
@@ -67,15 +69,8 @@ export {
   turnIdSchema,
 } from '@taucad/project-core/chat-history-id';
 export type { MessageId, RunId, ToolCallId, TurnId } from '@taucad/project-core/chat-history-id';
-export {
-  commandIdSchema,
-  generateCommandId,
-  generatePlacementRequestId,
-  modelAttemptIdSchema,
-  placementRequestIdSchema,
-  startCommandIdOf,
-} from '#wire/ids.js';
-export type { CommandId, ModelAttemptId, PlacementRequestId } from '#wire/ids.js';
+export { commandIdSchema, generateCommandId, modelAttemptIdSchema, startCommandIdOf } from '#wire/ids.js';
+export type { CommandId, ModelAttemptId } from '#wire/ids.js';
 export type {
   CommandAnswer,
   CommandFrame,

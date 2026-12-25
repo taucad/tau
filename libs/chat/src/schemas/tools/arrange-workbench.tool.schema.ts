@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { sha256DigestFormat } from '@taucad/ids';
-import { projectPathSchema, workbenchIdSchema, workbenchLanesSchema, workbenchTabSchema } from '@taucad/workbench';
+import { projectPathSchema, workbenchViewIdSchema, workbenchLanesSchema, workbenchTabSchema } from '@taucad/workbench';
 import {
   entryPatchSchema,
   viewPatchSchema,
@@ -38,7 +38,7 @@ export const viewerLaneInputSchema = laneInputOf(viewerGroupSchema);
 export const workbenchLaneInputSchema = laneInputOf(workbenchGroupSchema);
 
 /** A view patch with its id first, so the model reads the key before the fields. */
-const viewInputSchema = z.strictObject({ id: workbenchIdSchema, ...viewPatchSchema.shape });
+const viewInputSchema = z.strictObject({ id: workbenchViewIdSchema, ...viewPatchSchema.shape });
 
 /**
  * The tool's input: one flat object (a top-level union reaches Anthropic as a tool with no parameters,
@@ -99,7 +99,7 @@ export const arrangeWorkbenchInputSchema = z
   );
 
 /** @public */
-export type ArrangeWorkbenchInput = z.input<typeof arrangeWorkbenchInputSchema>;
+export type ArrangeWorkbenchInput = z.output<typeof arrangeWorkbenchInputSchema>;
 
 /** @public */
 export const arrangeWorkbenchOutputSchema = z.strictObject({

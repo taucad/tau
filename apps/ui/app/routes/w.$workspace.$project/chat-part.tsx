@@ -104,16 +104,13 @@ export class PartBoundary extends Component<PartBoundaryProps, PartBoundaryState
 
 /** Where a part identity lives: its message, its key within the message (the tool call id for a tool) and its place. */
 export type ChatPartIdentity = {
-  /** The chat, where the surface knows it; within a transcript message ring 2 provides it. */
+  /** The chat, where the caller knows it; within a transcript message ring 2 provides it. */
   readonly chatId?: ChatContextValue['activeChatId'];
   readonly messageId: MyUIMessage['id'];
   readonly partKey: string;
   /** The part's index in its message's parts. */
   readonly partIndex?: number;
 };
-
-/** The surface that mounts a part. */
-export type ChatPartSurface = 'transcript' | 'packages-panel';
 
 /** The chat of the message ring 2 holds, for the parts inside it: one context read per part, no store subscription. */
 const MessageChatIdContext = createContext<ChatContextValue['activeChatId'] | undefined>(undefined);
@@ -127,7 +124,6 @@ type PartFailure = {
   readonly componentStack: string | undefined;
   readonly part: MyMessagePart;
   readonly identity: ChatPartIdentity;
-  readonly surface: ChatPartSurface;
 };
 
 /**
@@ -137,14 +133,14 @@ type PartFailure = {
  *
  * @param failure - The error, React's component stack and the part's identity.
  */
-const reportPartFailure = ({ error, componentStack, part, identity, surface }: PartFailure): void => {
+const reportPartFailure = ({ error, componentStack, part, identity }: PartFailure): void => {
   const isTool = isToolPart(part);
   void reportToolPartFailure(error, {
     /* A tool part's registered (or dynamic, external, retired) label; any other part's `part:<type>`. */
     ...toolPartLabel(part),
     partState: isTool ? part.state : 'unknown',
     boundary: 'part',
-    surface,
+    surface: 'transcript',
     ...(identity.chatId === undefined ? {} : { chatId: identity.chatId }),
     messageId: identity.messageId,
     ...(isTool ? { toolCallId: part.toolCallId } : {}),
@@ -193,7 +189,6 @@ type ChatPartProps = {
   /** The part as the transcript holds it: a new object means new data, which renders again unasked. */
   readonly part: MyMessagePart;
   readonly identity: ChatPartIdentity;
-  readonly surface?: ChatPartSurface;
   readonly children: ReactNode;
 };
 
@@ -204,7 +199,7 @@ type ChatPartProps = {
  * @param props - The part, its identity and what renders it.
  * @returns The part's rendering, or its failed step.
  */
-export function ChatPart({ part, identity, surface = 'transcript', children }: ChatPartProps): React.JSX.Element {
+export function ChatPart({ part, identity, children }: ChatPartProps): React.JSX.Element {
   const messageChatId = useContext(MessageChatIdContext);
   const chatId = identity.chatId ?? messageChatId;
   return (
@@ -216,7 +211,6 @@ export function ChatPart({ part, identity, surface = 'transcript', children }: C
           componentStack,
           part,
           identity: chatId === undefined ? identity : { ...identity, chatId },
-          surface,
         });
       }}
       fallback={(props) => <FailedStep {...props} action='show this step' text='Tau couldn’t show this step.' />}

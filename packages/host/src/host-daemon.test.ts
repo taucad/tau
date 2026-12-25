@@ -20,7 +20,13 @@ import { projectIdSchema } from '@taucad/project-core/project-id';
 import { revisionBranchName, tauRemoteUrl } from '@taucad/revisions';
 import workbenchBundles from '@taucad/workbench/agent/resources.js';
 import { defineConfiguration } from '@taucad/runtime/schema';
-import { connectMachineChannel, defineMachine } from '@taucad/runtime/machine';
+import {
+  connectMachineChannel,
+  defineMachine,
+  machineOperationIdSchema,
+  machineIdSchema,
+  hostActorIdSchema,
+} from '@taucad/runtime/machine';
 import type { MachineArtifactReference } from '@taucad/runtime/machine';
 import type { RuntimeClient } from '@taucad/runtime/client';
 import { createFileSystemBridgeProxy } from '@taucad/runtime/filesystem';
@@ -1162,15 +1168,15 @@ describe('startHostDaemon', () => {
     await expect(agentFacet.list({})).resolves.toMatchObject({ entries: [] });
     /* Admitted calls report nothing. */
     expect(onAdmissionRefusal).not.toHaveBeenCalled();
-    const person = { kind: 'user', id: 'person', label: 'Person' } as const;
-    await expect(agentFacet.setTesting({ machineId: 'any', enabled: true, requestedBy: person })).rejects.toThrow(
-      'ROUTE_DENIED',
-    );
+    const person = { kind: 'user', id: hostActorIdSchema.parse('person'), label: 'Person' } as const;
+    await expect(
+      agentFacet.setTesting({ machineId: machineIdSchema.parse('any'), enabled: true, requestedBy: person }),
+    ).rejects.toThrow('ROUTE_DENIED');
     /* An agent never approves its own action: approving is a person's act on the person's session. */
     await expect(
       agentFacet.approveAction({
-        machineId: 'any',
-        operationId: 'op-1',
+        machineId: machineIdSchema.parse('any'),
+        operationId: machineOperationIdSchema.parse('op-1'),
         intent: {
           componentId: 'controller',
           action: 'controller.wake',

@@ -1,3 +1,4 @@
+import { measurementIdSchema } from '@taucad/project-core/measurement-id';
 import { MemoryRouter } from 'react-router';
 import type { MockInstance } from 'vitest';
 import { describe, it, expect, vi, beforeEach, afterEach, onTestFinished } from 'vitest';
@@ -32,6 +33,7 @@ import { graphicsMachine } from '@taucad/viewer/machines/graphics.machine';
 import type { ModelInteractionContext } from '@taucad/viewer/machines/model-interaction.machine';
 import type { PartThumbnailService } from '#services/part-thumbnail.service.js';
 import type { PartThumbnailState } from '@taucad/viewer/cad/part-thumbnail-state';
+import { runtimeEvaluationIdSchema, runtimeRequestIdSchema } from '@taucad/runtime/types';
 const mockViewActions = vi.hoisted(() => ({
   edit: vi.fn<(...args: unknown[]) => Promise<boolean>>(async () => true),
   remove: vi.fn<(...args: unknown[]) => Promise<boolean>>(async () => true),
@@ -154,8 +156,8 @@ const mockRendering: Rendering = {
   view: 'model',
   artifact: mockArtifact,
   hash: 'test-rendering',
-  requestId: 'test-request',
-  evaluationId: 'test-evaluation',
+  requestId: runtimeRequestIdSchema.parse('test-request'),
+  evaluationId: runtimeEvaluationIdSchema.parse('test-evaluation'),
   transient: false,
   issues: [],
 };
@@ -854,7 +856,11 @@ describe('ChatViewer reopen-renderer overlay', () => {
     });
     expect(runtime.view.rendering).toHaveBeenCalled();
     expect(onCaptured).not.toHaveBeenCalled();
-    const committed: Rendering = { ...mockRendering, evaluationId: 'committed', hash: 'committed' };
+    const committed: Rendering = {
+      ...mockRendering,
+      evaluationId: runtimeEvaluationIdSchema.parse('committed'),
+      hash: 'committed',
+    };
     built.resolve({ superseded: false, rendering: committed });
     await capture;
     expect(onCaptured).toHaveBeenCalledExactlyOnceWith(committed);
@@ -1103,7 +1109,7 @@ describe('ChatViewer reopen-renderer overlay', () => {
     act(() => {
       runtime.emitRendered({
         success: false,
-        requestId: 'pcb-failed',
+        requestId: runtimeRequestIdSchema.parse('pcb-failed'),
         evaluationId: evaluation.id,
         transient: false,
         issues: [{ message: 'PCB render failed', code: 'RUNTIME', type: 'runtime', severity: 'error' }],
@@ -1118,14 +1124,19 @@ describe('ChatViewer reopen-renderer overlay', () => {
   it('leaves a failed evaluation to the Issues card instead of a view alert', () => {
     const runtime = createMockRuntimeDocument();
     const issue = { message: 'Compile failed', code: 'RUNTIME', type: 'runtime', severity: 'error' } as const;
-    const evaluation: Evaluation = { id: 'failed-evaluation', success: false, transient: false, issues: [issue] };
+    const evaluation: Evaluation = {
+      id: runtimeEvaluationIdSchema.parse('failed-evaluation'),
+      success: false,
+      transient: false,
+      issues: [issue],
+    };
     mockGeometryUnits.set(helperEntryPath, createMockCadActor({ runtime, evaluation, rendering: undefined }));
     renderViewer(<ChatViewer viewId='view-1' entryPath={helperEntryPath} panelApi={mockPanelApi} />);
 
     act(() => {
       runtime.emitRendered({
         success: false,
-        requestId: 'default-failed',
+        requestId: runtimeRequestIdSchema.parse('default-failed'),
         evaluationId: evaluation.id,
         transient: false,
         issues: [issue],
@@ -1516,7 +1527,7 @@ describe('ChatViewer reopen-renderer overlay', () => {
 
   it('should clear the camera pose, every cut and every measurement when the pane switches files', () => {
     const pinned = {
-      id: 'measurement-pinned',
+      id: measurementIdSchema.parse('measurement-pinned'),
       frameId: 'tau:root',
       startPoint: [0, 0, 0],
       endPoint: [0.02, 0, 0],

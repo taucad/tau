@@ -15,6 +15,7 @@ import type { ParameterSnapshot } from '#snapshot.js';
 import type { ParameterSetIdentity, ParameterSetRequest, ParameterSetTarget } from '#types.js';
 import type { ParameterSetLoadInput } from '#parameter-set.machine.js';
 import type { CheckedFileWriteResult } from '@taucad/types';
+import { parameterRequestIdSchema } from '@taucad/project-core/parameter-request-id';
 
 const target: ParameterSetTarget = { authority: 'memory', root: '/project', entry: 'main.ts' };
 const recordPath = '.tau/parameters/main.ts.json';
@@ -64,7 +65,7 @@ it('loads without writing, pins only the sidecar, and commits once without anoth
   const change = planParameterChange({
     current,
     request: {
-      requestId: 'create',
+      requestId: parameterRequestIdSchema.parse('create'),
       fingerprint: 'label',
       pressure: 'final',
       expected: current.identity,
@@ -170,7 +171,7 @@ const request = (
   expected: ParameterSetIdentity,
   operation: ParameterSetRequest['operation'],
 ): ParameterSetRequest => ({
-  requestId,
+  requestId: parameterRequestIdSchema.parse(requestId),
   fingerprint: requestId,
   pressure: 'final',
   expected,

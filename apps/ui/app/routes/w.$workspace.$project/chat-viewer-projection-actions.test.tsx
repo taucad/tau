@@ -9,6 +9,7 @@ import { setLocalInstanceChoice } from '#workbench-records/local-instance.js';
 import { viewTabTitle } from '#workbench-records/view-titles.js';
 import { mock } from 'vitest-mock-extended';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
+import { runtimeEvaluationIdSchema } from '@taucad/runtime/types';
 
 const mockState = vi.hoisted(() => ({
   evaluation: undefined as Evaluation | undefined,
@@ -49,7 +50,7 @@ describe('viewer pane projection picker', () => {
       selectedKernelView: 'drawing',
     });
     const evaluation: Evaluation = {
-      id: 'titles',
+      id: runtimeEvaluationIdSchema.parse('titles'),
       success: true,
       transient: false,
       views: [model, drawing],
@@ -63,7 +64,14 @@ describe('viewer pane projection picker', () => {
 
   it('hides for a single offered view and opens for multiple titled offers', () => {
     mockState.record = undefined;
-    mockState.evaluation = { id: 'e1', success: true, transient: false, views: [model], exports: [], issues: [] };
+    mockState.evaluation = {
+      id: runtimeEvaluationIdSchema.parse('e1'),
+      success: true,
+      transient: false,
+      views: [model],
+      exports: [],
+      issues: [],
+    };
     const pane = renderPicker(<ViewerProjectionPicker viewId='pane-1' entryPath='main.tsx' cadActor={cadActor} />);
     expect(screen.queryByRole('group', { name: 'View controls' })).not.toBeInTheDocument();
 
@@ -84,7 +92,7 @@ describe('viewer pane projection picker', () => {
     mockState.record = undefined;
     mockState.edit.mockClear();
     mockState.evaluation = {
-      id: 'e2',
+      id: runtimeEvaluationIdSchema.parse('e2'),
       success: true,
       transient: false,
       views: [model, drawing],
@@ -108,7 +116,7 @@ describe('viewer pane projection picker', () => {
   it('offers no Open beside: split view opens another pane', () => {
     mockState.record = undefined;
     mockState.evaluation = {
-      id: 'e2',
+      id: runtimeEvaluationIdSchema.parse('e2'),
       success: true,
       transient: false,
       views: [model, drawing],
@@ -128,7 +136,14 @@ describe('viewer pane projection picker', () => {
       entryPath: 'main.tsx',
       selectedKernelView: 'old',
     });
-    mockState.evaluation = { id: 'e3', success: true, transient: false, views: [model], exports: [], issues: [] };
+    mockState.evaluation = {
+      id: runtimeEvaluationIdSchema.parse('e3'),
+      success: true,
+      transient: false,
+      views: [model],
+      exports: [],
+      issues: [],
+    };
     renderPicker(<ViewerProjectionPicker viewId='pane-1' entryPath='main.tsx' cadActor={cadActor} />);
 
     expect(screen.getByRole('button', { name: 'View: old unavailable' })).toBeInTheDocument();
@@ -144,7 +159,7 @@ describe('viewer pane projection picker', () => {
       selectedKernelView: 'drawing',
     });
     mockState.evaluation = {
-      id: 'e4',
+      id: runtimeEvaluationIdSchema.parse('e4'),
       success: true,
       transient: false,
       exports: [],
@@ -174,7 +189,7 @@ describe('viewer pane projection picker', () => {
       selectedKernelView: 'drawing',
     });
     mockState.evaluation = {
-      id: 'e5',
+      id: runtimeEvaluationIdSchema.parse('e5'),
       success: true,
       transient: false,
       exports: [],
@@ -187,7 +202,11 @@ describe('viewer pane projection picker', () => {
     expect(mockState.edit).not.toHaveBeenCalled();
     expect(screen.getByRole('button', { name: 'Drawing instance: Unnamed (current evaluation)' })).toBeInTheDocument();
 
-    mockState.evaluation = { ...mockState.evaluation, id: 'e6', views: [{ ...drawing, instances: [] }] };
+    mockState.evaluation = {
+      ...mockState.evaluation,
+      id: runtimeEvaluationIdSchema.parse('e6'),
+      views: [{ ...drawing, instances: [] }],
+    };
     pane.rerender(<ViewerProjectionPicker viewId='pane-1' entryPath='main.tsx' cadActor={cadActor} />);
     const trigger = screen.getByRole('button', { name: 'Drawing instance: local:e5:unnamed (expired)' });
     fireEvent.keyDown(trigger, { key: 'ArrowDown' });

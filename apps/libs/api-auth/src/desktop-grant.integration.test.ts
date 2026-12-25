@@ -13,7 +13,7 @@ import { DesktopGrantVerifier } from '#desktop-grant.js';
 import type { AuthClientKind } from '#desktop-grant.js';
 import { createSessionCacheHarness } from '#testing/session-cache.fixture.js';
 import type { CookieJar, SessionCacheHarness } from '#testing/session-cache.fixture.js';
-import { postForm, refresh, signInDesktop, storedToken } from '#testing/desktop-oauth.fixture.js';
+import { postForm, refresh, signInDesktop, signInRev0, storedToken } from '#testing/desktop-oauth.fixture.js';
 import type { DesktopTokens } from '#testing/desktop-oauth.fixture.js';
 
 type RequestWithUser = FastifyRequest & { user?: { id?: string }; session?: { session?: { id?: string } } };
@@ -199,6 +199,20 @@ describe('Tau Desktop access token on Tau routes', () => {
       expect(response.json()).toMatchObject({ userId, client: 'web' });
     });
 
+    it('should refuse the tokens of a disabled app only', async () => {
+      const desktop = await signInDesktop(h, jar);
+      const rev0 = await signInRev0(h, jar);
+      const client = rows('oauthClient').find((row) => row['clientId'] === 'rev0')!;
+      client['disabled'] = true;
+      try {
+        const verifier = new DesktopGrantVerifier(h.auth);
+        expect(await verifier.verify(rev0.access_token)).toBeUndefined();
+        expect(await verifier.verify(desktop.access_token)).toBeDefined();
+      } finally {
+        client['disabled'] = false;
+      }
+    });
+
     it('should refuse every token while the desktop client is disabled', async () => {
       const tokens = await signInDesktop(h, jar);
       const client = rows('oauthClient')[0]!;
@@ -224,6 +238,20 @@ describe('Tau Desktop access token on Tau routes', () => {
 
       expect(response.statusCode).toBe(403);
       expect(response.json()).toMatchObject({ code: 'WEB_SESSION_REQUIRED' });
+    });
+
+    it("should admit Rev0's token on a guarded route and refuse it account governance", async () => {
+      const tokens = await signInRev0(h, jar);
+
+      const used = await read(tokens.access_token);
+      const governed = await h.inject({
+        method: 'POST',
+        url: '/v1/desktop-grant-test/governs',
+        headers: bearer(tokens.access_token),
+      });
+
+      expect(used.json()).toMatchObject({ userId, client: 'desktop' });
+      expect(governed.json()).toMatchObject({ code: 'WEB_SESSION_REQUIRED' });
     });
 
     it('should answer a web session', async () => {

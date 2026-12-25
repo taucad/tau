@@ -11,6 +11,7 @@ import { fromMemoryFs } from '#filesystem/runtime-filesystem.js';
 import { defineRuntime } from '#worker/runtime-definition.js';
 import { SharedPool } from '@taucad/memory';
 import { materialiseBinaryContent } from '#transport/_internal/export-materialiser.js';
+import { runtimeEvaluationIdSchema, runtimeRequestIdSchema } from '#types/runtime-ids.js';
 
 describe('document wire', () => {
   it('has exactly six calls and twenty notifies with checked export cardinality', () => {
@@ -88,8 +89,8 @@ describe('document wire', () => {
       {
         success: true,
         view: 'model',
-        requestId: 'req-1',
-        evaluationId: 'eval-1',
+        requestId: runtimeRequestIdSchema.parse('req-1'),
+        evaluationId: runtimeEvaluationIdSchema.parse('eval-1'),
         transient: false,
         issues: [],
         hash: 'hash',
@@ -123,8 +124,8 @@ describe('document wire', () => {
         {
           success: true,
           view: 'model',
-          requestId: 'req-1',
-          evaluationId: 'eval-1',
+          requestId: runtimeRequestIdSchema.parse('req-1'),
+          evaluationId: runtimeEvaluationIdSchema.parse('eval-1'),
           transient: false,
           issues: [],
           hash: 'hash',
@@ -150,7 +151,7 @@ describe('document wire', () => {
       {
         success: true,
         exportId: 'board',
-        evaluationId: 'eval-1',
+        evaluationId: runtimeEvaluationIdSchema.parse('eval-1'),
         issues: [],
         files: [
           {
@@ -178,7 +179,7 @@ describe('document wire', () => {
       {
         success: true,
         exportId: 'bom',
-        evaluationId: 'eval-1',
+        evaluationId: runtimeEvaluationIdSchema.parse('eval-1'),
         issues: [],
         files: [
           { name: 'first.csv', mimeType: 'text/csv', bytes: { delivery: 'pooled', key: 'first' } },
@@ -208,7 +209,7 @@ describe('document wire', () => {
         {
           success: true,
           exportId: 'bom',
-          evaluationId: 'eval-1',
+          evaluationId: runtimeEvaluationIdSchema.parse('eval-1'),
           issues: [],
           files: [
             { name: 'missing.csv', mimeType: 'text/csv', bytes: { delivery: 'pooled', key: 'missing' } },

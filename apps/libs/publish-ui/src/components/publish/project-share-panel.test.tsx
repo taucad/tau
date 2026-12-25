@@ -14,7 +14,7 @@ import { generateProjectId, generateWorkingCopyId, projectIdSchema } from '@tauc
 import { ShareError } from '@taucad/share/provider';
 import type { ShareProvider, ShareProviderContext } from '@taucad/share/provider';
 import { mock } from 'vitest-mock-extended';
-import { revisionBranchName } from '@taucad/revisions';
+import { revisionBranchName, revisionVersionIdSchema } from '@taucad/revisions';
 import type { PublishDraft, RevisionRow, RevisionStatusProjection, RevisionTag } from '@taucad/revisions';
 import {
   ProjectSharePanel,
@@ -224,7 +224,7 @@ const planIs = (tier: 'free' | 'pro', isResolved = true): void => {
 };
 
 const tag = (number: number, name: string): RevisionTag => ({
-  id: String(number).padStart(32, '0'),
+  id: revisionVersionIdSchema.parse(String(number).padStart(32, '0')),
   number,
   name,
   revisionId: `rev-${name}` as RevisionTag['revisionId'],
@@ -330,7 +330,6 @@ const historyOfMain = (...revisionIds: string[]): void => {
     (revision): RevisionRow => ({
       revisionId: revisionId(revision),
       revisionNumber: undefined,
-      changeId: `change-${revision}`,
       who: { kind: 'recorded', identity: { kind: 'user', id: 'usr_ui' } },
       source: 'user',
       createdAt: 1_788_220_800_000,

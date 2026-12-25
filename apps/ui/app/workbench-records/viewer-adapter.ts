@@ -21,13 +21,14 @@ import { createCallbackLogic } from 'xstate';
 import { Topic } from '@taucad/events';
 import type { ActorRefFrom, CallbackActorLogic } from 'xstate';
 import type { DockviewApi, SerializedDockview } from 'dockview-react';
+import { generateWorkbenchViewId } from '@taucad/workbench';
 import type { ViewerNode, WorkbenchView } from '@taucad/workbench';
 import type { Evaluation } from '@taucad/runtime';
 import { defaultGraphicsSettings } from '@taucad/viewer/graphics/graphics-settings';
 import { graphicsSettingsForView, newViewRecord } from '@taucad/workbench-panes/records/view-record';
 import type { projectMachine } from '#machines/project.machine.js';
 import type { cadMachine } from '#machines/cad.machine.js';
-import { fromDockview, mintViewRecordId, toDockview } from '#workbench-records/converters.js';
+import { fromDockview, toDockview } from '#workbench-records/converters.js';
 import { changeQuietly } from '#components/panes/dockview-announcements.js';
 import { dockAdapterId } from '#workbench-records/workbench-adapter.js';
 import { setLocalInstanceChoice } from '#workbench-records/local-instance.js';
@@ -408,7 +409,7 @@ export const createViewerAdapterLogic = (): CallbackActorLogic<ViewerAdapterEven
           api.panels.find((panel) => panel.id === activeViewerId),
           current.viewRecords,
         );
-        const viewId = mintViewRecordId();
+        const viewId = generateWorkbenchViewId();
         api.addPanel({
           id: viewId,
           component: 'viewer',

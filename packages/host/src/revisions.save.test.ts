@@ -7,6 +7,7 @@
  * the remote — the transport is `sync.integration.test.ts`'s; this is the verb.
  */
 
+import { recordDeviceIdSchema } from '@taucad/project-core/record-device-id';
 import { execFileSync } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -26,6 +27,9 @@ import { createProjectRevisionPort, openProjectRevisions, requireRevisionToolcha
 import { openNodeProjectFileSystem, resolveNodeProjectIdentity } from '#project-identity.js';
 import type { RevisionSaveOutcome } from '#index.js';
 import { testChatId } from '#wire-ids.fixture.js';
+
+/* The browser that recorded the fixture's chat. */
+const fixtureDevice = recordDeviceIdSchema.parse('22222222-2222-4222-8222-222222222222');
 
 const roots: string[] = [];
 
@@ -97,7 +101,7 @@ const remoteWithOneRevision = async (
     const recorded = await writeChatRef({
       port,
       filesystem: new NodeFsProvider(first),
-      deviceId: 'browser-fixture',
+      deviceId: fixtureDevice,
       chatId: testChatId('chat-remote'),
       syncChats: true,
       actor: { kind: 'user', id: 'ada' },
@@ -121,7 +125,7 @@ describe.runIf(gitToolchainOnPath)('save on a disk host', () => {
         id: 'chat-remote',
         name: 'Fixture',
       });
-      expect(await readFile(join(second, '.tau/chats/chat-remote/events/browser-fixture.jsonl'), 'utf8')).toBe(
+      expect(await readFile(join(second, `.tau/chats/chat-remote/events/${fixtureDevice}.jsonl`), 'utf8')).toBe(
         '{"leaderEpoch":"fixture","sequence":0}\n',
       );
     } finally {

@@ -3,11 +3,11 @@ import {
   namedLayoutSchema,
   workbenchDeviceSchema,
   workbenchEntriesSchema,
-  workbenchIdSchema,
   workbenchLayoutSchema,
   workbenchViewSchema,
 } from '#records.schema.js';
 import { recordWithoutUnknownPanes } from '#unknown-panes.js';
+import { workbenchLayoutIdSchema, workbenchViewIdSchema } from '#workbench-ids.js';
 
 /** Why record bytes cannot be adopted. @public */
 export type WorkbenchRecordRefusal = 'INVALID_RECORD' | 'NEWER_RECORD';
@@ -188,9 +188,9 @@ export const workbenchPaths = {
   layout: '.tau/workbench/layout.json',
   entries: '.tau/workbench/entries.json',
   view: (id: string): `.tau/workbench/views/${string}.json` =>
-    `.tau/workbench/views/${workbenchIdSchema.parse(id)}.json`,
-  namedLayout: (name: string): `.tau/workbench/layouts/${string}.json` =>
-    `.tau/workbench/layouts/${workbenchIdSchema.parse(name)}.json`,
+    `.tau/workbench/views/${workbenchViewIdSchema.parse(id)}.json`,
+  namedLayout: (id: string): `.tau/workbench/layouts/${string}.json` =>
+    `.tau/workbench/layouts/${workbenchLayoutIdSchema.parse(id)}.json`,
   /**
    * This device's record of one working copy.
    *

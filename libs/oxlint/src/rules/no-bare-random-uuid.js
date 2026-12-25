@@ -6,7 +6,7 @@
 import path from 'node:path';
 
 /** The one module allowed to call the Web Crypto `randomUUID` directly. */
-const HELPER_FILE = 'libs/ids/src/id-mint.ts';
+const HELPER_FILE = 'libs/ids/src/random-uuid.ts';
 
 /** Globals whose `.crypto` member is the Web Crypto object. */
 const GLOBAL_RECEIVERS = new Set(['globalThis', 'window', 'self']);

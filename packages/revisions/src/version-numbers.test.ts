@@ -18,6 +18,8 @@ import {
   versionTagWrite,
 } from '#version-numbers.js';
 import { revisionBranchName } from '#revision-authority.js';
+import { revisionVersionIdSchema } from '#revision-version-id.js';
+import type { RevisionVersionId } from '#revision-version-id.js';
 
 const encoder = new TextEncoder();
 const providers: MemoryProvider[] = [];
@@ -31,7 +33,8 @@ afterEach(() => {
 const entry = revisionId('a'.repeat(40));
 const other = revisionId('b'.repeat(40));
 /* A stable 32-hex id per seed: the same seed is the same version. */
-const idOf = (seed: string): string => createHash('md5').update(seed).digest('hex');
+const idOf = (seed: string): RevisionVersionId =>
+  revisionVersionIdSchema.parse(createHash('md5').update(seed).digest('hex'));
 const version = (
   number: number,
   name: string,
@@ -39,7 +42,7 @@ const version = (
     createdAt,
     revision = entry,
     id = idOf(`${name}@${String(createdAt)}`),
-  }: Readonly<{ createdAt: number; revision?: RevisionTag['revisionId']; id?: string }>,
+  }: Readonly<{ createdAt: number; revision?: RevisionTag['revisionId']; id?: RevisionVersionId }>,
 ): RevisionTag =>
   Object.freeze({ id, number, name, revisionId: revision, note: undefined, actor: undefined, createdAt });
 const holders = (versions: readonly RevisionTag[], held: readonly number[] = []) => ({
@@ -161,10 +164,21 @@ describe('versionTagWrite', () => {
     ['a number below 1', { number: 0, name: 'Lid', revisionId: entry }],
     ['a fractional number', { number: 2.5, name: 'Lid', revisionId: entry }],
     ['an unsafe number', { number: Number.MAX_SAFE_INTEGER + 1, name: 'Lid', revisionId: entry }],
-    ['a malformed id', { name: 'Lid', revisionId: entry, id: 'ABC' }],
   ] as const)('refuses %s before anything is written', (_label, input) => {
     expect(() =>
       versionTagWrite({ tags: [version(2, 'Base', { createdAt: 1000 })], held: [2], input, now: 0 }),
+    ).toThrow(expect.objectContaining({ code: 'UNSUPPORTED_OPERATION' }));
+  });
+
+  it('refuses a malformed id from an untyped caller before anything is written', () => {
+    expect(() =>
+      versionTagWrite({
+        tags: [version(2, 'Base', { createdAt: 1000 })],
+        held: [2],
+        // @ts-expect-error -- a caller without types can still send any text.
+        input: { name: 'Lid', revisionId: entry, id: 'ABC' },
+        now: 0,
+      }),
     ).toThrow(expect.objectContaining({ code: 'UNSUPPORTED_OPERATION' }));
   });
 });

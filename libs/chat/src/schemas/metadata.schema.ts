@@ -5,7 +5,7 @@ import {
   knownPanesOnly,
   paneIdSchema,
   projectPathSchema,
-  workbenchIdSchema,
+  workbenchViewIdSchema,
   workbenchLanesSchema,
   workbenchTabSchema,
 } from '@taucad/workbench';
@@ -132,7 +132,7 @@ export const snapshotSchema = z.object({
       views: z
         .array(
           z.strictObject({
-            id: workbenchIdSchema,
+            id: workbenchViewIdSchema,
             name: z.string().max(40),
             entryPath: projectPathSchema.nullable(),
             camera: z.union([z.enum(cameraPresets), z.enum(['look', 'pose'])]),

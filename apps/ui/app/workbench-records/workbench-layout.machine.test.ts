@@ -17,7 +17,7 @@
  * ...the rest as the table row asserts.
  */
 import type { WorkbenchLaneNode, WorkbenchLayout, ViewerNode } from '@taucad/workbench';
-import { workbenchRecords } from '@taucad/workbench';
+import { workbenchRecords, workbenchViewIdSchema } from '@taucad/workbench';
 import type { CheckedFileWriteResult } from '@taucad/types';
 import { StepClock, flush } from '@taucad/xstate-testing/clock';
 import { guardActors } from '@taucad/xstate-testing/inspect';
@@ -54,7 +54,7 @@ import type {
 
 const viewer = (...views: string[]): ViewerNode => ({
   kind: 'group',
-  tabs: views.map((view) => ({ kind: 'view', view })),
+  tabs: views.map((view) => ({ kind: 'view', view: workbenchViewIdSchema.parse(view) })),
 });
 const panes = (...ids: Array<'parameters' | 'model' | 'export' | 'details' | 'share'>): WorkbenchLaneNode => ({
   kind: 'group',

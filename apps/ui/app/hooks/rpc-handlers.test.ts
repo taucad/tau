@@ -18,6 +18,7 @@ import { omittedSectionCutsNotice } from '#services/headless-capture.js';
 import type { SectionCut } from '@taucad/viewer/graphics/section-cuts';
 import { workbenchPaths } from '@taucad/workbench';
 import { buildViewerCaptureImageOptions } from '@taucad/agent-tools/capture';
+import { runtimeEvaluationIdSchema, runtimeRequestIdSchema } from '@taucad/runtime/types';
 
 type RpcDependencies = ChatRpc.RpcDependencies;
 type RpcFileSystem = ChatRpc.RpcFileSystem;
@@ -27,8 +28,8 @@ const gltfRendering = {
   view: 'model',
   artifact: { mimeType: 'model/gltf-binary', content: new Uint8Array([1]) },
   hash: 'geometry-hash',
-  requestId: 'request-1',
-  evaluationId: 'evaluation-1',
+  requestId: runtimeRequestIdSchema.parse('request-1'),
+  evaluationId: runtimeEvaluationIdSchema.parse('evaluation-1'),
   transient: false,
   issues: [],
 } satisfies Rendering;
@@ -2147,8 +2148,8 @@ describe('rpc-handlers', () => {
         it('refuses options the default view rejects with VALIDATION_ERROR', async () => {
           const { deps, view } = optionedUnit({
             success: false,
-            requestId: 'request-2',
-            evaluationId: 'evaluation-1',
+            requestId: runtimeRequestIdSchema.parse('request-2'),
+            evaluationId: runtimeEvaluationIdSchema.parse('evaluation-1'),
             transient: false,
             issues: [
               {

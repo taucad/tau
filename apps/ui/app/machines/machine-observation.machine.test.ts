@@ -10,9 +10,16 @@ import {
   machineObservationMachine,
 } from '#machines/machine-observation.machine.js';
 import type { MachineObservationMachineEvent } from '#machines/machine-observation.machine.js';
+import { hostInstanceIdSchema, hostAuthorityIdSchema } from '@taucad/runtime/machine';
 
 const snapshot = {
-  cursor: { hostId: 'host', authorityId: 'authority', generation: 'first', position: 0, revision: 0 },
+  cursor: {
+    hostId: hostInstanceIdSchema.parse('host'),
+    authorityId: hostAuthorityIdSchema.parse('authority'),
+    generation: 'first',
+    position: 0,
+    revision: 0,
+  },
   entries: [],
 };
 const publicEvents: readonly MachineObservationMachineEvent[] = [
@@ -54,7 +61,7 @@ describe('machine observation ownership', () => {
     actor.send({
       type: 'directory',
       generation: 0,
-      snapshot: { ...snapshot, cursor: { ...snapshot.cursor, hostId: 'wrong' } },
+      snapshot: { ...snapshot, cursor: { ...snapshot.cursor, hostId: hostInstanceIdSchema.parse('wrong') } },
       providers: [],
     });
     expect(actor.getSnapshot().context.snapshot?.cursor.hostId).toBe('host');

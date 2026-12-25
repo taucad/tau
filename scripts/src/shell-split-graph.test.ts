@@ -166,7 +166,8 @@ describe('shell split graph', () => {
   });
 
   it('bundles the sandbox into native-process-core, its one published owner', { timeout: 60_000 }, async () => {
-    expect(bundledLibraries(await workspace(), 'native-process-core')).toEqual(['@taucad/sandbox']);
+    // `@taucad/ids` is bundled wherever a package declares an id kind; the sandbox is bundled here alone.
+    expect(bundledLibraries(await workspace(), 'native-process-core')).toEqual(['@taucad/ids', '@taucad/sandbox']);
     expect(directDependencies(await projectGraph(), 'native-process-core')).toContain('sandbox');
   });
 

@@ -9,6 +9,7 @@ import type {
   ParameterSetMachineInput,
 } from '#parameter-set.machine.js';
 import type { ParameterSetIdentity, ParameterSetOperation, ParameterSetOutcome, ParameterSetRequest } from '#types.js';
+import { parameterRequestIdSchema } from '@taucad/project-core/parameter-request-id';
 
 // Settlements always name the request they settle; request-less rejections are a distinct emission.
 declare const emission: ParameterSetEmission;
@@ -49,7 +50,7 @@ test('parameter-set.machine types', () => {
   expectTypeOf(operations).toExtend<readonly ParameterSetOperation[]>();
 
   const request: ParameterSetRequest = {
-    requestId: 'edit',
+    requestId: parameterRequestIdSchema.parse('edit'),
     pressure: 'final',
     expected: identity,
     base: { pointer: '/width', value: 1, binding: { unit: 'mm', representation: 'binary64' } },
@@ -119,16 +120,26 @@ test('parameter-set.machine types', () => {
   });
 
   const outcomes = [
-    { status: 'committed', requestId: 'a', revision: identity, write: 'applied' },
-    { status: 'rejected', requestId: 'a', code: 'STALE_MANIFEST', message: 'stale' },
-    { status: 'cancelled-before-apply', requestId: 'a' },
-    { status: 'known-not-applied-failure', requestId: 'a', code: 'APPLY_REFUSED', message: 'refused' },
-    { status: 'indeterminate', requestId: 'a', code: 'UNKNOWN_APPLICATION', message: 'unknown' },
+    { status: 'committed', requestId: parameterRequestIdSchema.parse('a'), revision: identity, write: 'applied' },
+    { status: 'rejected', requestId: parameterRequestIdSchema.parse('a'), code: 'STALE_MANIFEST', message: 'stale' },
+    { status: 'cancelled-before-apply', requestId: parameterRequestIdSchema.parse('a') },
+    {
+      status: 'known-not-applied-failure',
+      requestId: parameterRequestIdSchema.parse('a'),
+      code: 'APPLY_REFUSED',
+      message: 'refused',
+    },
+    {
+      status: 'indeterminate',
+      requestId: parameterRequestIdSchema.parse('a'),
+      code: 'UNKNOWN_APPLICATION',
+      message: 'unknown',
+    },
   ] as const satisfies readonly ParameterSetOutcome[];
   expectTypeOf(outcomes).toExtend<readonly ParameterSetOutcome[]>();
   assertType<ParameterSetOutcome>({
     status: 'committed',
-    requestId: 'a',
+    requestId: parameterRequestIdSchema.parse('a'),
     revision: identity,
     // @ts-expect-error -- the write classification is closed
     write: 'probably',
@@ -150,10 +161,14 @@ test('parameter-set.machine types', () => {
     request: undefined,
   });
 
-  assertType<ParameterSetMachineEvent>({ type: 'confirm', requestId: 'unit', fingerprint: 'sha256:plan' });
+  assertType<ParameterSetMachineEvent>({
+    type: 'confirm',
+    requestId: parameterRequestIdSchema.parse('unit'),
+    fingerprint: 'sha256:plan',
+  });
   assertType<ParameterSetMachineEvent>({ type: 'close', invalidDrafts: ['width'] });
   // @ts-expect-error -- confirmation requires the plan fingerprint
-  assertType<ParameterSetMachineEvent>({ type: 'confirm', requestId: 'unit' });
+  assertType<ParameterSetMachineEvent>({ type: 'confirm', requestId: parameterRequestIdSchema.parse('unit') });
   assertType<ParameterSetMachineEvent>({
     type: 'resolve',
     // @ts-expect-error -- resolution modes are closed

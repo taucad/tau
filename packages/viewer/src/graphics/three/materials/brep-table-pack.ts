@@ -771,7 +771,8 @@ export type BrepTableSliceClock = Readonly<{
   later: (resume: () => void) => () => void;
 }>;
 
-const browserClock: BrepTableSliceClock = {
+/** The browser's clock, whose slices are tasks of their own. */
+export const browserClock: BrepTableSliceClock = {
   now: () => performance.now(),
   later(resume) {
     const timer = setTimeout(resume, 0);

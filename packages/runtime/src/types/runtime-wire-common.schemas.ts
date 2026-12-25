@@ -1,10 +1,9 @@
 /** Shared v4 runtime wire validators for setup, diagnostics and capability updates. @internal */
 import { z } from 'zod';
-import { generatePrefixedId, idSchema, prefixedIdFormat } from '@taucad/ids';
-import type { Id, IdSchema } from '@taucad/ids';
 import type { MessagePortLike } from '@taucad/rpc';
 import { isMessagePortLike } from '#transport/_internal/wire-transferables.js';
 import { compiledWasmModuleSchema } from '#transport/_internal/compiled-wasm-module.schema.js';
+import { logIdSchema, runtimeOperationIdSchema, runtimeSessionIdSchema } from '#types/runtime-ids.js';
 import { capabilitiesManifestSchema } from '#types/runtime-capabilities.schemas.js';
 import { kernelIssueCodeValues } from '#types/kernel-issue-codes.js';
 import { assertRootedPath } from '@taucad/utils/path';
@@ -38,29 +37,6 @@ export const runtimeSourceRevisionSchema = z
     files: z.record(rootedFile, z.union([contentDigestSchema, z.literal('missing')])),
   })
   .loose();
-
-/**
- * A worker log entry's id (`LogEntry.id` on the `log` and `logBatch` notifies): `log_` and 21 letters or digits, minted
- * by the worker that wrote the entry. Every runtime worker has minted this shape.
- *
- * @internal
- */
-export type LogId = Id<'LogId'>;
-
-/* The `log` prefix of `idPrefix`, named as its literal so the runtime does not ship Tau's whole prefix table;
- * `IdPrefix` checks it is one of the table's prefixes. */
-const logPrefix = 'log';
-
-/** Parses a worker log entry's id. @internal */
-export const logIdSchema: IdSchema<LogId> = idSchema(prefixedIdFormat({ prefix: logPrefix, noun: 'log id' }));
-
-/**
- * Mints a worker log entry's id.
- *
- * @internal
- * @returns A fresh log id.
- */
-export const generateLogId = (): LogId => logIdSchema.parse(generatePrefixedId(logPrefix));
 
 const logEntrySchema = z
   .object({
@@ -175,9 +151,9 @@ export const runtimeInitializeArgsSchema = z
   .object({
     config: z.unknown().optional(),
     memoryHandle: runtimeInitializeMemoryHandleSchema.optional(),
-    sessionId: z.string().optional(),
+    sessionId: runtimeSessionIdSchema.optional(),
     resumeToken: z.string().optional(),
-    operationId: z.string().min(1).optional(),
+    operationId: runtimeOperationIdSchema.optional(),
     observation: runtimeObservationModeSchema.optional(),
   })
   .catchall(z.unknown());
@@ -231,7 +207,7 @@ export const transportHelloPayloadSchema = z
     server: z.literal('kernel-runtime-worker'),
     runtimeVersion: z.string(),
     protocolVersion: z.number().int().min(0),
-    sessionId: z.string().optional(),
+    sessionId: runtimeSessionIdSchema.optional(),
     resumeToken: z.string().optional(),
   })
   .catchall(z.unknown());

@@ -3,6 +3,7 @@
  * `catalog` logic built on a real graphics actor, a fake host and a plain surface. These rows hold the cross-actor
  * orders the session's own tests cannot see with a recording adapter.
  */
+import { measurementIdSchema } from '@taucad/project-core/measurement-id';
 import type { GeometryComponentManifest } from '@taucad/types';
 import * as THREE from 'three';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -209,7 +210,8 @@ describe('measure tool adapters', () => {
   });
 
   /** Adds a pending minimum distance, as a body-to-body commit does, and has Use target ask for its exact distance. */
-  const pendingExact = (id: string): void => {
+  const pendingExact = (name: string): void => {
+    const id = measurementIdSchema.parse(name);
     const geometryKey = selectPresentedGeometryKey(graphics.getSnapshot());
     const record: MeasurementRecord = {
       id,

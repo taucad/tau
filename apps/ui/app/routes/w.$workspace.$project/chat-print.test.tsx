@@ -12,7 +12,15 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, useLocation } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as DrawerModule from '@taucad/ui/components/drawer';
-import { fffProcessOf } from '@taucad/runtime/machine';
+import {
+  fffProcessOf,
+  machineIdSchema,
+  machineOperationIdSchema,
+  machineRunIdSchema,
+  machineJobIdSchema,
+  hostActorIdSchema,
+  machineActivityIdSchema,
+} from '@taucad/runtime/machine';
 import type { MachineClient, MachineDirectoryEntry, MaterialSlotSnapshot } from '@taucad/runtime/machine';
 import { machineSettingsPath, serializeMachineSettings, readMachineSettings } from '@taucad/runtime/machine/settings';
 import type { MachineSettingsRecord, MachineSettingsValue } from '@taucad/types';
@@ -89,6 +97,7 @@ import { programExtensions } from '#routes/w.$workspace.$project/chat-print-prog
 import { startBlocker } from '#components/machines/machine-send.js';
 import { PrintPanel, nextAction } from '#routes/w.$workspace.$project/chat-print.js';
 import { awaitFreshRender } from '#machines/await-fresh-render.js';
+import { runtimeEvaluationIdSchema } from '@taucad/runtime/types';
 
 vi.mock('#machines/await-fresh-render.js', () => ({ awaitFreshRender: vi.fn() }));
 /** Whether the pane renders as if inside a phone drawer, as the workbench's docked drawers host it. */
@@ -519,7 +528,7 @@ describe('Print pane orientation', () => {
   });
 
   it('lists machines by the names people gave them, not the names the devices report, marking simulators', async () => {
-    const attic = entry({ machineId: 'attic-p1s', name: 'Attic P1S', providerId: provider.id });
+    const attic = entry({ machineId: machineIdSchema.parse('attic-p1s'), name: 'Attic P1S', providerId: provider.id });
     renderPane(createFixture({ entries: [entry(), attic] }).client);
 
     const picker = await screen.findByRole('combobox', { name: 'Machine' });
@@ -533,7 +542,7 @@ describe('Print pane orientation', () => {
 
   it('should abort a camera capture when selecting another machine and discard its late image', async () => {
     const first = entry();
-    const mini = entry({ machineId: 'mini', name: 'Mini' });
+    const mini = entry({ machineId: machineIdSchema.parse('mini'), name: 'Mini' });
     const { client } = createFixture({ entries: [first, mini] });
     const pending = Promise.withResolvers<Awaited<ReturnType<MachineClient['captureStill']>>>();
     let captureSignal: AbortSignal | undefined;
@@ -692,7 +701,7 @@ describe('Print pane prepare and send', () => {
     const sliceResult: Awaited<ReturnType<typeof mockExport>> = {
       success: true,
       exportId: 'gcode.3mf',
-      evaluationId: 'mock-evaluation',
+      evaluationId: runtimeEvaluationIdSchema.parse('mock-evaluation'),
       files: [
         {
           name: 'main.gcode.3mf',
@@ -772,7 +781,7 @@ describe('Print pane prepare and send', () => {
       return {
         success: true,
         exportId: 'gcode.3mf',
-        evaluationId: 'mock-evaluation',
+        evaluationId: runtimeEvaluationIdSchema.parse('mock-evaluation'),
         files: [
           {
             name: 'main.gcode.3mf',
@@ -1017,7 +1026,7 @@ describe('Print pane prepare and send', () => {
 
   it('should discard a prepared slice when switching printers and prepare again for the selected machine', async () => {
     const first = entry();
-    const mini = entry({ machineId: 'mini', name: 'Mini' });
+    const mini = entry({ machineId: machineIdSchema.parse('mini'), name: 'Mini' });
     const fixture = createFixture({ entries: [first, mini] });
     globalThis.localStorage.setItem(
       `tau:print:selected-machine:${JSON.stringify(['host-1', routeKey])}`,
@@ -1482,7 +1491,9 @@ describe('Print pane slice summary', () => {
 
 describe('Print pane jobs', () => {
   it('does not say Tau is waiting when an external agent asked and no chat is paused on it', async () => {
-    const external = agentJob({ requestedBy: { kind: 'agent', id: 'external-agent', label: 'External agent' } });
+    const external = agentJob({
+      requestedBy: { kind: 'agent', id: hostActorIdSchema.parse('external-agent'), label: 'External agent' },
+    });
     renderPane(createFixture({ jobs: [external] }).client);
 
     const region = await screen.findByRole('region', { name: jobRegionName });
@@ -1669,12 +1680,12 @@ describe('Print pane jobs', () => {
         jobs: [
           agentJob({
             state: 'confirming',
-            resolvedBy: { kind: 'user', id: 'operator', label: 'You' },
-            transferOperationId: 'operation-transfer-1',
-            startOperationId: 'operation-start-1',
+            resolvedBy: { kind: 'user', id: hostActorIdSchema.parse('operator'), label: 'You' },
+            transferOperationId: machineOperationIdSchema.parse('operation-transfer-1'),
+            startOperationId: machineOperationIdSchema.parse('operation-start-1'),
             receipt: {
-              operationId: 'operation-start-1',
-              machineId: 'machine-1',
+              operationId: machineOperationIdSchema.parse('operation-start-1'),
+              machineId: machineIdSchema.parse('machine-1'),
               kind: 'start',
               status: 'unknown',
               reason: 'reply-lost-after-possible-acceptance',
@@ -1696,8 +1707,8 @@ describe('Print pane jobs', () => {
       jobs: [
         agentJob({
           state: 'unknown',
-          transferOperationId: 'operation-transfer-1',
-          startOperationId: 'operation-start-1',
+          transferOperationId: machineOperationIdSchema.parse('operation-transfer-1'),
+          startOperationId: machineOperationIdSchema.parse('operation-start-1'),
         }),
       ],
     });
@@ -1724,7 +1735,12 @@ describe('Print pane jobs', () => {
 
   it('asks for the press at the machine once an at-machine job is loaded, and can withdraw it', async () => {
     const fixture = createFixture({
-      jobs: [agentJob({ state: 'awaiting-start', resolvedBy: { kind: 'user', id: 'operator', label: 'You' } })],
+      jobs: [
+        agentJob({
+          state: 'awaiting-start',
+          resolvedBy: { kind: 'user', id: hostActorIdSchema.parse('operator'), label: 'You' },
+        }),
+      ],
     });
     const user = userEvent.setup();
     renderPane(fixture.client);
@@ -1847,8 +1863,8 @@ describe('Print pane monitor and controls', () => {
   const unconfirmedStop = async () => {
     const fixture = createFixture({ entries: [printing()] });
     fixture.stop.mockResolvedValueOnce({
-      operationId: 'stop-1',
-      machineId: 'machine-1',
+      operationId: machineOperationIdSchema.parse('stop-1'),
+      machineId: machineIdSchema.parse('machine-1'),
       kind: 'stop',
       status: 'unknown',
       reason: 'timeout',
@@ -1872,8 +1888,8 @@ describe('Print pane monitor and controls', () => {
               ? []
               : [
                   {
-                    operationId: 'stop-1',
-                    machineId: 'machine-1',
+                    operationId: machineOperationIdSchema.parse('stop-1'),
+                    machineId: machineIdSchema.parse('machine-1'),
                     kind: 'stop',
                     inputDigest: artifact.digest,
                     state,
@@ -1978,7 +1994,7 @@ describe('Print pane monitor and controls', () => {
       snapshot: {
         activities: [
           {
-            activityId: 'load-1',
+            activityId: machineActivityIdSchema.parse('load-1'),
             componentId: 'filament',
             kind: 'load',
             label: 'Loading filament',
@@ -1995,8 +2011,8 @@ describe('Print pane monitor and controls', () => {
       snapshot: {
         operations: [
           {
-            operationId: 'operation-light',
-            machineId: 'machine-1',
+            operationId: machineOperationIdSchema.parse('operation-light'),
+            machineId: machineIdSchema.parse('machine-1'),
             kind: 'action',
             inputDigest: artifact.digest,
             state: 'sending',
@@ -2095,7 +2111,10 @@ describe('Print pane monitor and controls', () => {
   });
 
   it("names the run by the program the person approved, not the printer's upload name", async () => {
-    const started = agentJob({ state: 'started', run: { runId: 'provider-run-1', outcome: 'running' } });
+    const started = agentJob({
+      state: 'started',
+      run: { runId: machineRunIdSchema.parse('provider-run-1'), outcome: 'running' },
+    });
     const uploaded = printing();
     renderPane(
       createFixture({
@@ -2153,18 +2172,18 @@ describe('Print pane monitor and controls', () => {
         ...idle.snapshot,
         operations: [
           {
-            operationId: 'operation-light',
-            machineId: 'machine-1',
+            operationId: machineOperationIdSchema.parse('operation-light'),
+            machineId: machineIdSchema.parse('machine-1'),
             kind: 'action',
             inputDigest: artifact.digest,
             state: 'accepted',
             updatedAt: later,
-            requestedBy: { kind: 'agent', id: 'agent-1', label: 'Tau agent' },
+            requestedBy: { kind: 'agent', id: hostActorIdSchema.parse('agent-1'), label: 'Tau agent' },
             action: { componentId: 'filament', id: 'material.set', label: 'Set material' },
           },
           {
-            operationId: 'operation-fan',
-            machineId: 'machine-1',
+            operationId: machineOperationIdSchema.parse('operation-fan'),
+            machineId: machineIdSchema.parse('machine-1'),
             kind: 'action',
             inputDigest: artifact.digest,
             state: 'confirming',
@@ -2197,10 +2216,10 @@ describe('Print pane monitor and controls', () => {
     const { bridge } = createBridge(undefined, [
       {
         approval,
-        machineId: 'machine-1',
+        machineId: machineIdSchema.parse('machine-1'),
         componentId: 'filament',
         action: 'material.load',
-        operationId: 'op-9',
+        operationId: machineOperationIdSchema.parse('op-9'),
         label: 'Load',
         parameters: {},
         version: 1,
@@ -2229,14 +2248,14 @@ describe('Print pane monitor and controls', () => {
     const { bridge, respond } = createBridge(undefined, [
       {
         approval,
-        machineId: 'machine-1',
+        machineId: machineIdSchema.parse('machine-1'),
         componentId: 'chamber-light',
         action: 'switch.set',
-        operationId: 'op-9',
+        operationId: machineOperationIdSchema.parse('op-9'),
         label: 'Chamber light',
         parameters: { on: true },
         version: 1,
-        expectedRunId: 'provider-run-1',
+        expectedRunId: machineRunIdSchema.parse('provider-run-1'),
         prompt: approval.prompt,
       },
     ]);
@@ -2281,10 +2300,10 @@ describe('Print pane monitor and controls', () => {
     const { bridge, respond } = createBridge(undefined, [
       {
         approval,
-        machineId: 'machine-1',
+        machineId: machineIdSchema.parse('machine-1'),
         componentId: 'chamber-light',
         action: 'switch.set',
-        operationId: 'op-11',
+        operationId: machineOperationIdSchema.parse('op-11'),
         label: 'Chamber light',
         parameters: { on: true },
         version: 1,
@@ -2332,10 +2351,10 @@ describe('Print pane monitor and controls', () => {
     const { bridge } = createBridge(undefined, [
       {
         approval,
-        machineId: 'machine-1',
+        machineId: machineIdSchema.parse('machine-1'),
         componentId: 'chamber-light',
         action: 'switch.set',
-        operationId: 'op-10',
+        operationId: machineOperationIdSchema.parse('op-10'),
         label: 'Chamber light',
         parameters: { on: false },
         version: 1,
@@ -2775,7 +2794,7 @@ describe('Print pane Bambu Studio mode', () => {
     mockExport.mockResolvedValueOnce({
       success: true,
       exportId: 'gcode.3mf',
-      evaluationId: 'mock-evaluation',
+      evaluationId: runtimeEvaluationIdSchema.parse('mock-evaluation'),
       files: [{ name: 'main.gcode.3mf', bytes: new Uint8Array([1]), mimeType: 'application/vnd.bambulab.gcode-3mf' }],
       issues: [{ message: merged, code: 'REPRESENTATION_UNSUPPORTED', severity: 'warning' }],
     });
@@ -2969,10 +2988,10 @@ describe('Print pane Bambu Studio mode', () => {
       jobs: [
         agentJob({
           state: 'rejected',
-          startOperationId: 'operation-start-1',
+          startOperationId: machineOperationIdSchema.parse('operation-start-1'),
           receipt: {
-            operationId: 'operation-start-1',
-            machineId: 'machine-1',
+            operationId: machineOperationIdSchema.parse('operation-start-1'),
+            machineId: machineIdSchema.parse('machine-1'),
             kind: 'start',
             status: 'rejected',
             code: 'MACHINE_ACTION_PROVIDER_REJECTED',
@@ -3251,7 +3270,7 @@ describe('Saved machine profiles', () => {
   it('should copy, rename, switch, reset, delete and restore profiles across same-type machines and pane reloads', async () => {
     const user = userEvent.setup();
     const first = entry();
-    const second = entry({ machineId: 'second-x1c', name: 'Second X1C' });
+    const second = entry({ machineId: machineIdSchema.parse('second-x1c'), name: 'Second X1C' });
     const fixture = createFixture({ entries: [first, second] });
     globalThis.localStorage.setItem(
       `tau:print:selected-machine:${JSON.stringify(['host-1', routeKey])}`,
@@ -3343,7 +3362,7 @@ describe('Saved machine profiles', () => {
     const user = userEvent.setup();
     const first = entry();
     const mini = entry({
-      machineId: 'mini',
+      machineId: machineIdSchema.parse('mini'),
       name: 'Mini',
       providerId: 'mini-provider',
     });
@@ -3425,9 +3444,13 @@ describe('Print pane artifacts and history', () => {
 
   it('lists every job the machine holds, whichever project sent it, as Stop and Cancel act on all of them', async () => {
     const { program } = agentJob();
-    const ours = agentJob({ jobId: 'job-ours', state: 'denied', program: { ...program, name: 'ours.gcode.3mf' } });
+    const ours = agentJob({
+      jobId: machineJobIdSchema.parse('job-ours'),
+      state: 'denied',
+      program: { ...program, name: 'ours.gcode.3mf' },
+    });
     const theirs = agentJob({
-      jobId: 'job-theirs',
+      jobId: machineJobIdSchema.parse('job-theirs'),
       state: 'denied',
       artifact: { ...artifact, projectId: otherProjectId },
       program: { ...program, name: 'theirs.gcode.3mf' },
@@ -3444,7 +3467,7 @@ describe('Print pane artifacts and history', () => {
   it('names a started job whose run the host saw interrupted, not as finished', async () => {
     const interrupted = agentJob({
       state: 'started',
-      run: { runId: 'provider-run-1', outcome: 'interrupted', endedAt: later },
+      run: { runId: machineRunIdSchema.parse('provider-run-1'), outcome: 'interrupted', endedAt: later },
     });
     renderPane(createFixture({ jobs: [interrupted] }).client);
 
@@ -3560,8 +3583,8 @@ describe('Print pane presence, Stop and jobs across machines', () => {
         ...idle.snapshot,
         operations: [
           {
-            operationId: 'operation-fan',
-            machineId: 'machine-1',
+            operationId: machineOperationIdSchema.parse('operation-fan'),
+            machineId: machineIdSchema.parse('machine-1'),
             kind: 'action',
             inputDigest: artifact.digest,
             state: 'confirming',
@@ -3596,8 +3619,8 @@ describe('Print pane presence, Stop and jobs across machines', () => {
     const [first, second] = fixture.stop.mock.calls.map(([input]) => input.operationId);
     expect(first).not.toBe(second);
     pending.resolve({
-      operationId: first ?? 'stop-1',
-      machineId: 'machine-1',
+      operationId: first ?? machineOperationIdSchema.parse('stop-1'),
+      machineId: machineIdSchema.parse('machine-1'),
       kind: 'stop',
       status: 'accepted',
       observedAt: later,

@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
-import { workbenchPaths, workbenchRecords } from '@taucad/workbench';
+import { workbenchPaths, workbenchRecords, workbenchViewIdSchema } from '@taucad/workbench';
+import type { WorkbenchViewId } from '@taucad/workbench';
 import { arrangeWorkbenchOutputSchema } from '#schemas/tools/arrange-workbench.tool.schema.js';
 import type { RpcFileSystem } from '#rpc/rpc-dependencies.js';
 import { handleArrangeWorkbench } from '#rpc/handlers/handle-arrange-workbench.js';
@@ -95,7 +96,7 @@ describe('handleArrangeWorkbench', () => {
     it('writes the leaves it names and leaves every other leaf as the record holds it', async () => {
       const state = setUp();
       const result = await handleArrangeWorkbench(
-        { views: [{ id: 'front', display: { grid: true }, fieldOfView: 60 }] },
+        { views: [{ id: workbenchViewIdSchema.parse('front'), display: { grid: true }, fieldOfView: 60 }] },
         state.fs,
         state.workbench,
       );
@@ -111,7 +112,16 @@ describe('handleArrangeWorkbench', () => {
       const state = setUp();
       const markViewFieldsSet = vi.fn();
       await handleArrangeWorkbench(
-        { views: [{ id: 'front', display: { grid: true, axes: false }, upDirection: 'z', grid: { unit: 'mm' } }] },
+        {
+          views: [
+            {
+              id: workbenchViewIdSchema.parse('front'),
+              display: { grid: true, axes: false },
+              upDirection: 'z',
+              grid: { unit: 'mm' },
+            },
+          ],
+        },
         state.fs,
         { ...state.workbench, markViewFieldsSet },
       );
@@ -127,12 +137,12 @@ describe('handleArrangeWorkbench', () => {
     it('marks nothing for a call that names no inheritable leaf, or that is refused', async () => {
       const state = setUp();
       const markViewFieldsSet = vi.fn();
-      await handleArrangeWorkbench({ views: [{ id: 'front', name: 'Front' }] }, state.fs, {
+      await handleArrangeWorkbench({ views: [{ id: workbenchViewIdSchema.parse('front'), name: 'Front' }] }, state.fs, {
         ...state.workbench,
         markViewFieldsSet,
       });
       await handleArrangeWorkbench(
-        { views: [{ id: 'front', display: { grid: true } }], basedOn: 'sha256:stale' },
+        { views: [{ id: workbenchViewIdSchema.parse('front'), display: { grid: true } }], basedOn: 'sha256:stale' },
         state.fs,
         { ...state.workbench, markViewFieldsSet },
       );
@@ -152,7 +162,7 @@ describe('handleArrangeWorkbench', () => {
       const markViewFieldsSet = vi.fn();
 
       const result = await handleArrangeWorkbench(
-        { views: [{ id: 'front', display: { grid: true } }], basedOn },
+        { views: [{ id: workbenchViewIdSchema.parse('front'), display: { grid: true } }], basedOn },
         state.fs,
         { ...state.workbench, markViewFieldsSet },
       );
@@ -165,7 +175,11 @@ describe('handleArrangeWorkbench', () => {
     it('writes the value alone where the host has no person (CLI, MCP), and survives a failing port', async () => {
       const state = setUp();
       expect(
-        await handleArrangeWorkbench({ views: [{ id: 'front', display: { grid: true } }] }, state.fs, state.workbench),
+        await handleArrangeWorkbench(
+          { views: [{ id: workbenchViewIdSchema.parse('front'), display: { grid: true } }] },
+          state.fs,
+          state.workbench,
+        ),
       ).toMatchObject({ success: true });
       expect(record(state.files).display.grid).toBe(true);
 
@@ -173,10 +187,14 @@ describe('handleArrangeWorkbench', () => {
         throw new Error('no device storage');
       });
       expect(
-        await handleArrangeWorkbench({ views: [{ id: 'front', display: { axes: false } }] }, state.fs, {
-          ...state.workbench,
-          markViewFieldsSet: failing,
-        }),
+        await handleArrangeWorkbench(
+          { views: [{ id: workbenchViewIdSchema.parse('front'), display: { axes: false } }] },
+          state.fs,
+          {
+            ...state.workbench,
+            markViewFieldsSet: failing,
+          },
+        ),
       ).toMatchObject({ success: true });
       expect(record(state.files).display.axes).toBe(false);
     });
@@ -185,7 +203,15 @@ describe('handleArrangeWorkbench', () => {
   it('creates a view, shows it immediately, and reports exact checked revisions', async () => {
     const state = harness({ 'main.ts': 'model' });
     const result = await handleArrangeWorkbench(
-      { views: [{ id: 'front', entryPath: 'main.ts', camera: { kind: 'preset', preset: 'front' } }] },
+      {
+        views: [
+          {
+            id: workbenchViewIdSchema.parse('front'),
+            entryPath: 'main.ts',
+            camera: { kind: 'preset', preset: 'front' },
+          },
+        ],
+      },
       state.fs,
       state.workbench,
     );
@@ -219,7 +245,7 @@ describe('handleArrangeWorkbench', () => {
       [workbenchPaths.layout]: layout({ kind: 'group', tabs: [{ kind: 'view', view: 'front' }] }),
       [workbenchPaths.view('front')]: view('main.ts', 'Front'),
     });
-    const input = { views: [{ id: 'front', display: { axes: false } }] };
+    const input = { views: [{ id: workbenchViewIdSchema.parse('front'), display: { axes: false } }] };
     const first = await handleArrangeWorkbench(input, state.fs, state.workbench);
     const firstBytes = state.files.get(workbenchPaths.view('front'));
     const appliedAfterFirst = state.applied.length;
@@ -247,7 +273,16 @@ describe('handleArrangeWorkbench', () => {
       [workbenchPaths.view('blank')]: blank,
     });
     const result = await handleArrangeWorkbench(
-      { views: [{ id: 'blank', name: 'Waiting for model', display: { axes: false }, grid: { unit: 'cm' } }] },
+      {
+        views: [
+          {
+            id: workbenchViewIdSchema.parse('blank'),
+            name: 'Waiting for model',
+            display: { axes: false },
+            grid: { unit: 'cm' },
+          },
+        ],
+      },
       state.fs,
       state.workbench,
     );
@@ -261,7 +296,11 @@ describe('handleArrangeWorkbench', () => {
 
   it('still requires a model path for a newly created view', async () => {
     const state = harness();
-    const result = await handleArrangeWorkbench({ views: [{ id: 'new', name: 'Front' }] }, state.fs, state.workbench);
+    const result = await handleArrangeWorkbench(
+      { views: [{ id: workbenchViewIdSchema.parse('new'), name: 'Front' }] },
+      state.fs,
+      state.workbench,
+    );
     expect(result).toEqual({
       success: false,
       errorCode: 'VALIDATION_ERROR',
@@ -277,7 +316,7 @@ describe('handleArrangeWorkbench', () => {
     });
     const oldView = state.files.get(workbenchPaths.view('front'))!;
     const result = await handleArrangeWorkbench(
-      { close: [{ kind: 'view', view: 'front' }] },
+      { close: [{ kind: 'view', view: workbenchViewIdSchema.parse('front') }] },
       state.fs,
       state.workbench,
     );
@@ -309,7 +348,10 @@ describe('handleArrangeWorkbench', () => {
       }),
       [workbenchPaths.view('a')]: view(),
     });
-    const result = await handleArrangeWorkbench({ close: [{ kind: 'view', view: 'a' }] }, state.fs);
+    const result = await handleArrangeWorkbench(
+      { close: [{ kind: 'view', view: workbenchViewIdSchema.parse('a') }] },
+      state.fs,
+    );
     expect(result).toMatchObject({ success: true, visible: [{ kind: 'view', view: 'b' }] });
     expect(workbenchRecords.layout.read(bytes(state.files.get(workbenchPaths.layout)!))).toMatchObject({
       status: 'current',
@@ -394,7 +436,7 @@ describe('handleArrangeWorkbench', () => {
       {
         views: [
           {
-            id: 'front',
+            id: workbenchViewIdSchema.parse('front'),
             measurements: [{ id: 'new', startPoint: [0, 0, 0], endPoint: [0.012, 0, 0] }],
             section: { active: true, cuts: [{ kind: 'plane', plane: 'yz', offset: 0.012, isFlipped: false }] },
           },
@@ -423,8 +465,8 @@ describe('handleArrangeWorkbench', () => {
     });
     const result = await handleArrangeWorkbench(
       {
-        viewer: { kind: 'group', tabs: [{ kind: 'view', view: 'new' }] },
-        views: [{ id: 'new', entryPath: 'main.ts' }],
+        viewer: { kind: 'group', tabs: [{ kind: 'view', view: workbenchViewIdSchema.parse('new') }] },
+        views: [{ id: workbenchViewIdSchema.parse('new'), entryPath: 'main.ts' }],
       },
       state.fs,
       state.workbench,
@@ -454,7 +496,7 @@ describe('handleArrangeWorkbench', () => {
     });
 
     const result = await handleArrangeWorkbench(
-      { views: [{ id: 'front', entryPath: 'main.ts' }] },
+      { views: [{ id: workbenchViewIdSchema.parse('front'), entryPath: 'main.ts' }] },
       state.fs,
       state.workbench,
     );
@@ -504,10 +546,18 @@ describe('handleArrangeWorkbench', () => {
       await handleArrangeWorkbench({ entries: [{ path: 'absent.ts', renderTimeout: 20 }] }, state.fs, state.workbench),
     ).toMatchObject({ success: false, errorCode: 'FILE_NOT_FOUND', message: '`absent.ts` does not exist.' });
     expect(
-      await handleArrangeWorkbench({ views: [{ id: 'lost', entryPath: 'absent.ts' }] }, state.fs, state.workbench),
+      await handleArrangeWorkbench(
+        { views: [{ id: workbenchViewIdSchema.parse('lost'), entryPath: 'absent.ts' }] },
+        state.fs,
+        state.workbench,
+      ),
     ).toEqual({ success: false, errorCode: 'FILE_NOT_FOUND', message: '`absent.ts` does not exist.' });
     expect(
-      await handleArrangeWorkbench({ views: [{ id: 'notes', entryPath: 'notes.md' }] }, state.fs, state.workbench),
+      await handleArrangeWorkbench(
+        { views: [{ id: workbenchViewIdSchema.parse('notes'), entryPath: 'notes.md' }] },
+        state.fs,
+        state.workbench,
+      ),
     ).toEqual({
       success: false,
       errorCode: 'VALIDATION_ERROR',
@@ -515,7 +565,11 @@ describe('handleArrangeWorkbench', () => {
         'views[0].entryPath: `notes.md` is not a model file accepted by the current runtime. Choose a model file. Nothing was written.',
     });
     expect(
-      await handleArrangeWorkbench({ open: [{ kind: 'view', view: 'unknown' }] }, state.fs, state.workbench),
+      await handleArrangeWorkbench(
+        { open: [{ kind: 'view', view: workbenchViewIdSchema.parse('unknown') }] },
+        state.fs,
+        state.workbench,
+      ),
     ).toMatchObject({ success: false, errorCode: 'VALIDATION_ERROR' });
     expect(
       await handleArrangeWorkbench(
@@ -529,7 +583,11 @@ describe('handleArrangeWorkbench', () => {
   it('rejects directory paths for a model view, entry setting, and file tab before any write', async () => {
     const state = harness({}, ['main.ts', 'docs/review.md']);
     expect(
-      await handleArrangeWorkbench({ views: [{ id: 'front', entryPath: 'main.ts' }] }, state.fs, state.workbench),
+      await handleArrangeWorkbench(
+        { views: [{ id: workbenchViewIdSchema.parse('front'), entryPath: 'main.ts' }] },
+        state.fs,
+        state.workbench,
+      ),
     ).toEqual({
       success: false,
       errorCode: 'VALIDATION_ERROR',
@@ -559,12 +617,23 @@ describe('handleArrangeWorkbench', () => {
   it('refuses a zero look direction and an unattached runtime before writing a view', async () => {
     const state = harness({ 'main.ts': 'model' });
     const zero = await handleArrangeWorkbench(
-      { views: [{ id: 'zero', entryPath: 'main.ts', camera: { kind: 'look', direction: [0, 0, 0] } }] },
+      {
+        views: [
+          {
+            id: workbenchViewIdSchema.parse('zero'),
+            entryPath: 'main.ts',
+            camera: { kind: 'look', direction: [0, 0, 0] },
+          },
+        ],
+      },
       state.fs,
       state.workbench,
     );
     expect(zero).toMatchObject({ success: false, errorCode: 'VALIDATION_ERROR' });
-    const unavailable = await handleArrangeWorkbench({ views: [{ id: 'front', entryPath: 'main.ts' }] }, state.fs);
+    const unavailable = await handleArrangeWorkbench(
+      { views: [{ id: workbenchViewIdSchema.parse('front'), entryPath: 'main.ts' }] },
+      state.fs,
+    );
     expect(unavailable).toMatchObject({ success: false, errorCode: 'VALIDATION_ERROR' });
     expect(state.writes).toEqual([]);
   });
@@ -676,7 +745,7 @@ describe('handleArrangeWorkbench', () => {
       const result = await handleArrangeWorkbench(
         {
           entries: [{ path: 'main.ts', renderTimeout: 30_000 }],
-          views: [{ id: 'front', entryPath: 'main.ts' }],
+          views: [{ id: workbenchViewIdSchema.parse('front'), entryPath: 'main.ts' }],
           open: [{ kind: 'pane', pane: 'motion' }],
         },
         state.fs,
@@ -774,9 +843,9 @@ describe('handleArrangeWorkbench', () => {
   });
 
   it('returns all 17 checked revisions for eight explicit closes and eight new views', async () => {
-    const existing: Array<{ kind: 'view'; view: string }> = Array.from({ length: 8 }, (_, index) => ({
+    const existing: Array<{ kind: 'view'; view: WorkbenchViewId }> = Array.from({ length: 8 }, (_, index) => ({
       kind: 'view',
-      view: `old-${index}`,
+      view: workbenchViewIdSchema.parse(`old-${index}`),
     }));
     const initial = Object.fromEntries(existing.map(({ view: id }) => [workbenchPaths.view(id), view()]));
     const state = harness({
@@ -786,7 +855,10 @@ describe('handleArrangeWorkbench', () => {
     });
     const input = {
       close: existing,
-      views: Array.from({ length: 8 }, (_, index) => ({ id: `new-${index}`, entryPath: 'main.ts' })),
+      views: Array.from({ length: 8 }, (_, index) => ({
+        id: workbenchViewIdSchema.parse(`new-${index}`),
+        entryPath: 'main.ts',
+      })),
     };
     const beforeLayout = state.files.get(workbenchPaths.layout)!;
     const result = await handleArrangeWorkbench(input, state.fs, state.workbench);

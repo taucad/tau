@@ -28,6 +28,8 @@
  * what the fetch path calls with the refs the fetch wrote.
  */
 
+import type { HostDeviceId } from '@taucad/project-core/host-device-id';
+import type { RecordDeviceId } from '@taucad/project-core/record-device-id';
 import { attachmentExtensions } from '@taucad/utils/attachment-media';
 import { chatProjectionConcurrency, settleBounded } from '#chat-projection-pool.js';
 import { ImmutableRevisionTree, revisionId } from '#algorithms/index.js';
@@ -42,8 +44,15 @@ import { remoteTrackingRef } from '#remotes.js';
 import { RevisionPortError } from '#revision-port.js';
 import type { RevisionPort, RevisionPushRef } from '#revision-port.js';
 
-/** Where one chat's records live inside a checkout. @public */
-export const chatRecordsPath = (chatId: string): string => `.tau/chats/${chatId}`;
+/**
+ * Where one chat's records live inside a checkout.
+ *
+ * @param chatName - The chat's directory name: its id, or whatever name a directory listing gave, which a reader has yet
+ *   to parse.
+ * @returns The checkout-relative directory.
+ * @public
+ */
+export const chatRecordsPath = (chatName: string): string => `.tau/chats/${chatName}`;
 
 /** The ref that carries one chat between hosts. @public */
 export const chatRefName = (chatId: ChatName): string => `refs/tau/chats/${chatId}`;
@@ -65,8 +74,15 @@ export const chatRecordFileName = 'chat.json';
  */
 export const chatLogFileName = 'events.jsonl';
 
-/** One device's log as the ref's tree spells it. @public */
-export const chatSegmentPath = (deviceId: string): string => `events/${deviceId}.jsonl`;
+/**
+ * One device's log as the ref's tree spells it.
+ *
+ * @param segment - The segment's name: the record device that writes it, or the host's own device name on one written
+ *   before record devices existed.
+ * @returns `events/<segment>.jsonl`.
+ * @public
+ */
+export const chatSegmentPath = (segment: string): string => `events/${segment}.jsonl`;
 
 /**
  * This device's record of its pulls of one chat (XD3, rounds 18 and 19): a first line with the device clock of the last
@@ -186,13 +202,13 @@ export type ChatRefContext = Readonly<{
    * which only breaks a tie with it, and never an identity a remote can be
    * authenticated by.
    */
-  deviceId: string;
+  deviceId: RecordDeviceId;
   /**
    * Every segment name this host has written under, for any actor form. A
    * segment named by one of them is this host's own and never projected back
    * onto disk, after a sign-in changed which one {@link deviceId} is.
    */
-  ownDevices?: ReadonlySet<string>;
+  ownDevices?: ReadonlySet<RecordDeviceId | HostDeviceId>;
 }>;
 
 /** Input for {@link writeChatRef}. @public */

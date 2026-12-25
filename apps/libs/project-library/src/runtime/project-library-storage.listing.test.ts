@@ -75,6 +75,15 @@ const worker = {
   setProjectLibraryLocators: async () => undefined,
 } as unknown as ProjectLibraryObjectStore;
 
+describe('persistentStorageRootKey', () => {
+  it('should give a journaled workspace no build minted a key of its own, as before', () => {
+    expect(persistentStorageRootKey({ backend: 'webaccess', workspaceId: 'old-folder' })).toBe('webaccess:old-folder');
+    expect(persistentStorageRootKey({ backend: 'webaccess', workspaceId: 'other-folder' })).toBe(
+      'webaccess:other-folder',
+    );
+  });
+});
+
 describe('buildProjectListing', () => {
   const discovery: LibraryDiscoveryResult = {
     roots: [{ status: 'complete', root: { backend: 'opfs' } }],

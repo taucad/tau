@@ -4,7 +4,12 @@ import { useId, useRef, useState } from 'react';
 import { Loader } from '@taucad/ui/components/loader';
 import { Bot, Check, CircleAlert, Eye, Hand, Info, Play, SearchCheck, ShieldCheck } from 'lucide-react';
 import { CloseIcon } from '@taucad/ui/components/close-icon';
-import { checkMachineAction, fffProcessOf } from '@taucad/runtime/machine';
+import {
+  checkMachineAction,
+  fffProcessOf,
+  generateMachineJobId,
+  generateMachineOperationId,
+} from '@taucad/runtime/machine';
 import type {
   MachineCheck,
   MachineClient,
@@ -13,12 +18,13 @@ import type {
   MachineOperation,
   MachineProgramSummary,
   MachineRequestJobInput,
+  MachineJobId,
+  MachineOperationId,
 } from '@taucad/runtime/machine';
 import { Button } from '@taucad/ui/components/button';
 import { Checkbox } from '@taucad/ui/components/checkbox';
 import { DrawerCheckboxRow, DrawerGroup, DrawerGroupLabel, useIsInsideDrawer } from '@taucad/ui/components/drawer';
 import { Label } from '@taucad/ui/components/label';
-import { randomUuid } from '@taucad/utils/id';
 import { describeOutcome, describePrintError } from '#components/print/machine-facts.js';
 import { operator } from '#components/print/machine-operator.js';
 import type { MachineControl } from '#hooks/use-machine-control.js';
@@ -68,7 +74,7 @@ export const startBlocker = (entry: MachineDirectoryEntry): string | undefined =
 };
 
 /** The job id kept for one program, machine and form, so a retry after a lost reply asks for the same job. @public */
-export type KeptJobId = { current: Readonly<{ key: string; requestId: string }> | undefined };
+export type KeptJobId = { current: Readonly<{ key: string; jobId: MachineJobId }> | undefined };
 
 /**
  * Ask for a job under the id kept for `key`: a retry after a lost reply gets the same job. The host returns a known
@@ -92,14 +98,14 @@ export const requestKeptJob = async ({
   input: Omit<MachineRequestJobInput, 'jobId'>;
 }>): Promise<MachineJob> => {
   if (kept.current?.key !== key) {
-    kept.current = { key, requestId: randomUuid() };
+    kept.current = { key, jobId: generateMachineJobId() };
   }
-  const job = await client.requestJob({ ...input, jobId: kept.current.requestId });
+  const job = await client.requestJob({ ...input, jobId: kept.current.jobId });
   if (isOpenJob(job)) {
     return job;
   }
-  kept.current = { key, requestId: randomUuid() };
-  return client.requestJob({ ...input, jobId: kept.current.requestId });
+  kept.current = { key, jobId: generateMachineJobId() };
+  return client.requestJob({ ...input, jobId: kept.current.jobId });
 };
 
 /**
@@ -281,7 +287,8 @@ function JobReview({
   const [vouched, setVouched] = useState<ReadonlySet<string>>(new Set());
   const [isBusy, setIsBusy] = useState(false);
   const [error, setError] = useState<string>();
-  const ids = useRef<Readonly<{ transferOperationId: string; startOperationId: string }>>(undefined);
+  const ids =
+    useRef<Readonly<{ transferOperationId: MachineOperationId; startOperationId: MachineOperationId }>>(undefined);
   const isAgent = job.requestedBy.kind === 'agent';
   const pending = bridge.pendingForJob(job);
   const attestations = jobs.type === 'supported' ? jobs.attestations : [];
@@ -311,7 +318,10 @@ function JobReview({
   };
   const start = async (): Promise<void> =>
     run(async () => {
-      ids.current ??= { transferOperationId: randomUuid(), startOperationId: randomUuid() };
+      ids.current ??= {
+        transferOperationId: generateMachineOperationId(),
+        startOperationId: generateMachineOperationId(),
+      };
       // The person's attestations and presence travel only with their own approval. The host answers once the start
       // settles, so the paused agent tool then finds the job resolved and reports it.
       await client.resolveJob({

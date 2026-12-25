@@ -5,6 +5,7 @@ import { basename, join } from 'node:path';
 
 import type { TauViewerViewSettings, TauViewerViewState } from '@taucad/mcp/viewer-protocol';
 import { viewFieldValuesOf, viewRecordV1Defaults, workbenchPaths, workbenchRecords } from '@taucad/workbench';
+import { measurementIdSchema } from '@taucad/project-core/measurement-id';
 import type { WorkbenchView } from '@taucad/workbench';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -47,7 +48,15 @@ const settingsOf = (overrides: Partial<TauViewerViewSettings> = {}): TauViewerVi
   display: { surfaces: true, lines: true, gizmo: true, grid: false, axes: true, matcap: false },
   grid: { unit: 'cm' },
   section: { active: true, cuts: [{ kind: 'plane', plane: 'xy', offset: 0.01, isFlipped: false }] },
-  measurements: [{ id: 'm-1', frameId: 'tau:root', startPoint: [0, 0, 0], endPoint: [0.1, 0, 0], distance: 0.1 }],
+  measurements: [
+    {
+      id: measurementIdSchema.parse('m-1'),
+      frameId: 'tau:root',
+      startPoint: [0, 0, 0],
+      endPoint: [0.1, 0, 0],
+      distance: 0.1,
+    },
+  ],
   ...overrides,
 });
 

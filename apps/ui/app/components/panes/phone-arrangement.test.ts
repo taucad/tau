@@ -3,6 +3,7 @@
  * A phone never writes the saved arrangement (Mobile UI Policy, Rule 14): a dock shown a desktop record at a phone's
  * width, projected to one group, reports the record's own node; a change to what it holds keeps the desktop sizes.
  */
+import { workbenchViewIdSchema } from '@taucad/workbench';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { DockviewApi, IContentRenderer } from 'dockview-react';
 import { DockviewComponent } from 'dockview-react';
@@ -35,8 +36,8 @@ const desktopViewer: ViewerNode = {
   kind: 'split',
   direction: 'row',
   children: [
-    { kind: 'group', tabs: [{ kind: 'view', view: 'main' }] },
-    { kind: 'group', tabs: [{ kind: 'view', view: 'second' }] },
+    { kind: 'group', tabs: [{ kind: 'view', view: workbenchViewIdSchema.parse('main') }] },
+    { kind: 'group', tabs: [{ kind: 'view', view: workbenchViewIdSchema.parse('second') }] },
   ],
 };
 
@@ -108,11 +109,11 @@ describe('keepPhoneArrangement', () => {
           kind: 'group',
           size: 0.6,
           tabs: [
-            { kind: 'view', view: 'main' },
-            { kind: 'view', view: 'third' },
+            { kind: 'view', view: workbenchViewIdSchema.parse('main') },
+            { kind: 'view', view: workbenchViewIdSchema.parse('third') },
           ],
         },
-        { kind: 'group', size: 0.4, tabs: [{ kind: 'view', view: 'second' }] },
+        { kind: 'group', size: 0.4, tabs: [{ kind: 'view', view: workbenchViewIdSchema.parse('second') }] },
       ],
     };
     const arrangement = keepPhoneArrangement<ViewerTab>('views', true);
@@ -143,7 +144,7 @@ describe('keepPhoneArrangement', () => {
 
   it('passes every report unchanged on a wider screen, and before a record was shown', () => {
     const arrangement = keepPhoneArrangement<ViewerTab>('views', true);
-    const fresh: ViewerNode = { kind: 'group', tabs: [{ kind: 'view', view: 'main' }] };
+    const fresh: ViewerNode = { kind: 'group', tabs: [{ kind: 'view', view: workbenchViewIdSchema.parse('main') }] };
     expect(arrangement.report(fresh)).toBe(fresh);
     arrangement.shown(desktopViewer);
     arrangement.setPhone(false);

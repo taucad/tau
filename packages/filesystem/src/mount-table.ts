@@ -10,6 +10,7 @@
 
 import type { FileSystemBackend, ProjectId, WorkingCopyId } from '@taucad/types';
 import type { CheckoutId } from '@taucad/project-core/checkout-id';
+import type { StoredOperationId } from '@taucad/project-core/operation-id';
 import type { WorkspaceId } from '@taucad/project-core/workspace-id';
 import type { FileSystemProvider } from '#types.js';
 import { assertRootedPath, joinRelativePath, resolveAuthorityPath } from '@taucad/utils/path';
@@ -356,7 +357,7 @@ export type CommitPendingProjectDirectoryInput = {
    * journal carries this locator instead of the bytes. `files` then holds only
    * what the create adds beside the import.
    */
-  readonly staging?: { readonly operationId: string };
+  readonly staging?: { readonly operationId: StoredOperationId };
 };
 
 /** Identity-safe outcome of committing one journal-backed project directory. @public */

@@ -525,7 +525,7 @@ type Planner = {
 /** The first column parts take: the columns before it are left for the supply's leads. */
 const firstPartColumn = 4;
 
-/** Thrown when a layout needs a column past a half board's last; the caller retries on BB830s. */
+/** Thrown when a layout needs a column past a half board's last, or a part wider than it; the caller retries on BB830s. */
 class Overflow extends Error {}
 
 const toHole = (planner: Planner, globalColumn: number, row: number): Hole => {
@@ -550,6 +550,10 @@ const stripNode = (planner: Planner, globalColumn: number, half: Half): string =
 /** Reserves `width` consecutive free columns in the given halves, all on one board, from the halves' cursors. */
 const reserveColumns = (planner: Planner, width: number, halves: readonly Half[]): number => {
   const { columns } = planner.spec;
+  if (width > columns) {
+    // No board of this kind holds it, so no start column would ever fit.
+    throw new Overflow(`${width} columns do not fit ${planner.spec.name}`);
+  }
   let start = Math.max(...halves.map((half) => planner.cursor[half]));
   for (;;) {
     const board = Math.floor(start / columns);
@@ -643,6 +647,13 @@ const formOf = (component: Component): Form => {
     return 'chip';
   }
   return pins === 4 ? 'header' : pins === 3 ? 'three-leg' : pins === 2 ? 'two-leg' : 'none';
+};
+
+/** The consecutive columns a part's rows of legs take: a chip's pins stand in two rows, a header's in one. */
+const columnsOf = (component: Component): number => {
+  const pins = component.ports.length;
+  const form = formOf(component);
+  return form === 'chip' ? Math.ceil(pins / 2) : form === 'header' ? pins : 1;
 };
 
 type PlaceResult = {
@@ -1898,9 +1909,12 @@ export const layoutBreadboard = (circuitJson: ReadonlyArray<{ type: string }>): 
   const circuit = readCircuit(elements);
   const { components, netNames } = circuit;
   const rails = railNetsOf(components, circuit);
-  const placeable = components.filter(
+  const physical = components.filter(
     (component) => !supplyTypes.has(component.ftype) && !symbolOnlyTypes.has(component.ftype),
   );
+  // A part wider than the largest board stands on none.
+  const placeable = physical.filter((component) => columnsOf(component) <= bb830.columns);
+  const tooWide = physical.filter((component) => columnsOf(component) > bb830.columns);
   const symbolOnly = components.filter((component) => symbolOnlyTypes.has(component.ftype));
   const extraSupplies = components.filter(
     (component) => supplyTypes.has(component.ftype) && !rails.supplies.includes(component),
@@ -2001,6 +2015,11 @@ export const layoutBreadboard = (circuitJson: ReadonlyArray<{ type: string }>): 
     rails: railLabels,
     skipped: [
       ...attempt.skipped,
+      ...tooWide.map((component) => ({
+        componentId: component.id,
+        name: component.name,
+        reason: `its ${component.ports.length} pins need ${columnsOf(component)} columns and a breadboard has ${bb830.columns}`,
+      })),
       ...symbolOnly.map((component) => ({
         componentId: component.id,
         name: component.name,

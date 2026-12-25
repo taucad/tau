@@ -18,12 +18,18 @@ import { agentApprovalToolName, parseAgentHostApproval } from '@taucad/chat-ui/s
 import type { AgentHostApproval } from '@taucad/chat-ui/services/agent-host-event-projection';
 import { ChatPermissionRequest } from '#components/chat/chat-permission-request.js';
 import { ChatLoginAffordance } from '#components/chat/chat-login-affordance.js';
-import { answerDeny, pendingMachineActionOf, recordMachineAction } from '#components/print/machine-action-approval.js';
+import {
+  answerDeny,
+  hasUnreadableMachineId,
+  pendingMachineActionOf,
+  recordMachineAction,
+} from '#components/print/machine-action-approval.js';
 import { useMachinesFacet } from '#hooks/use-machines.js';
 import { operator } from '#components/print/machine-operator.js';
-import type { MachineClient } from '@taucad/runtime/machine';
+import type { MachineClient, MachineId, MachineJobId } from '@taucad/runtime/machine';
 import { useProjectWorkspace } from '#routes/w.$workspace.$project/project-workspace-context.js';
 import type { RuntimeTransportFacet } from '@taucad/runtime/transport';
+import { machineIdSchema, machineJobIdSchema } from '@taucad/runtime/machine';
 import { selectOpenApprovals } from '#machines/chat-projection.logic.js';
 import type { OpenApproval } from '#machines/chat-projection.logic.js';
 
@@ -193,8 +199,9 @@ const requesterName = (agentId: string | undefined, execution: CadAgentExecution
 };
 
 const unreachable = 'This computer cannot reach its machines, so Tau cannot record your answer.';
+const unreadable = 'This request names its machine in a way Tau cannot read, so Tau cannot record your answer.';
 
-type AgentJob = Readonly<{ jobId: string; machineId: string }>;
+type AgentJob = Readonly<{ jobId: MachineJobId; machineId: MachineId }>;
 
 /** The job, when it still waits on the person; one already settled elsewhere is left alone. */
 const isAwaiting = async (client: MachineClient, { jobId, machineId }: AgentJob): Promise<boolean> => {
@@ -224,9 +231,13 @@ const answerInterrupt = async ({
   answer: (approvalId: string, approved: boolean) => Promise<void>;
 }>): Promise<'answered' | 'print-pane'> => {
   const action = pendingMachineActionOf(approval);
-  const { jobId, machineId } = approval.context ?? {};
-  const job = jobId === undefined || machineId === undefined ? undefined : { jobId, machineId };
+  const jobId = machineJobIdSchema.safeParse(approval.context?.jobId);
+  const machineId = machineIdSchema.safeParse(approval.context?.machineId);
+  const job = jobId.success && machineId.success ? { jobId: jobId.data, machineId: machineId.data } : undefined;
   const respond = async (): Promise<void> => answer(approval.approvalId, approved);
+  if (approved && hasUnreadableMachineId(approval)) {
+    throw new Error(unreadable);
+  }
   if (action === undefined && job === undefined) {
     await respond();
     return 'answered';

@@ -258,6 +258,12 @@ const difference = (a: Value, b: Value): unknown => {
   return typeof left === 'number' && typeof right === 'number' ? value : { value, op: 'sub', operands: [left, right] };
 };
 
+/** A number times a constant, as the lift reads it. */
+const product = (a: Value, by: number): unknown => {
+  const node = nodeOf(a);
+  return node ? { value: node.value * by, op: 'mul', operands: [node, by] } : (a as number) * by;
+};
+
 /** Direct mappings, by operation; undefined when the argument form has no rule. */
 const mapOperation = (operation: TracedOperation): Step | undefined => {
   const { op, receiver, args } = operation;
@@ -276,6 +282,31 @@ const mapOperation = (operation: TracedOperation): Step | undefined => {
         return { inputs: [], writes: [{ op: 'drawRectangle', args: [args[0], args[1]] }] };
       }
       return isValue(args[2]) ? { inputs: [], writes: [{ op: 'drawRoundedRectangle', args }] } : undefined;
+    }
+    case 'drawPolysides': {
+      const [radius, count, sagitta = 0] = args;
+      if (
+        !isValue(radius) ||
+        !Number.isInteger(count) ||
+        !((count as number) > 2) ||
+        sagitta !== 0 ||
+        !trailing(args, 3)
+      ) {
+        return undefined;
+      }
+      // As the library draws it: from the corner on the y axis, one straight side after another.
+      const corners = Array.from({ length: count as number }, (_, index) => {
+        const angle = -((Math.PI * 2) / (count as number)) * index;
+        return [product(radius, Math.sin(angle)), product(radius, Math.cos(angle))];
+      });
+      return {
+        inputs: [],
+        writes: [
+          { op: 'draw', args: [corners.at(-1)] },
+          ...corners.slice(0, -1).map((corner) => ({ op: 'Pen.lineTo', args: [corner] })),
+          { op: 'Pen.close', args: [] },
+        ],
+      };
     }
     case 'drawCircle': {
       return isValue(args[0]) && trailing(args, 1) ? keep() : undefined;

@@ -124,7 +124,7 @@ export type Leaf = Readonly<{
   source?: Leaf;
   /** Whether its sides may turn: it stands for the outline alone, which no boolean uses. */
   loose?: boolean;
-  /** Whether it turns about the line `x` = 0 of its plane. */
+  /** Whether it turns about the line `x` = 0 of its plane, and has no depth. */
   isTurned?: boolean;
   /** Of the hollow of a shell, whose sides need not meet: how far apart the kernel tells two of them. */
   room?: Term;
@@ -592,7 +592,29 @@ export function* interpret(
       const whole = { surfaces, aux: [], ...noOutline };
       booleans.push({ operation: 'a 2D boolean', operands: [whole, whole] });
     }
-    return { surfaces, aux: [], ...outlineOf(sketch, true) };
+    const [outline, ...others] = sketch.drawing.outlines;
+    /** The same half-plane for every sketch: across the axis and along it. */
+    const spun = (q: P2): P2 => {
+      const [r, h] = meridian(q);
+      return [rho([r, h]), h];
+    };
+    const y = kv(z);
+    const n = cross3(valuesOf(xdirs[0]!), z);
+    const isOver = dot3(n, normal) < 0;
+    const region: Leaf = {
+      outline: {
+        ...outline!,
+        segments: outline!.segments.map((segment) => {
+          const moved = mapSegment(segment, spun);
+          return moved.kind === 'arc' && isOver ? { ...moved, turn: -moved.turn } : moved;
+        }),
+      },
+      plane: { origin: axisPoint, x: xdirs[0]!, y, n: kv(n) },
+      depth: term(0),
+      moves: [],
+      isTurned: true,
+    };
+    return { surfaces, aux: [], ...outlineOf(sketch, true), region: others.length === 0 ? region : undefined };
   };
 
   /** The outline of the hollow of a shell: every side but an opened one moved into the wall, its ends to its corners. */
@@ -787,6 +809,10 @@ export function* interpret(
     return out;
   };
 
+  /** Whether a solid is made of extrusions alone. */
+  const isPrism = ({ region }: RuleSolid): boolean =>
+    region !== undefined && !leavesOf(region).some(({ isTurned }) => isTurned);
+
   const fillet = function* (operand: RuleSolid, radius: Term): Generator<undefined, RuleSolid> {
     guard('fillet: radius > 0', radius);
     for (const { turn } of operand.corners) {
@@ -846,7 +872,7 @@ export function* interpret(
                 family: 'fillet-revolved',
                 label: `fillet ${members[i]!.label} / ${members[j]!.label} (${String(s1)}, ${String(s2)})`,
                 turn,
-                ...(operand.region ? { isPieced: true } : {}),
+                ...(isPrism(operand) ? { isPieced: true } : {}),
                 shape: {
                   kind: 'torus',
                   c: vadd(axis.point, vmul(axis.direction, centre[1])),
@@ -862,7 +888,7 @@ export function* interpret(
         }
       }
     }
-    const flat = operand.region ? blends(operand.surfaces, radius) : [];
+    const flat = isPrism(operand) ? blends(operand.surfaces, radius) : [];
     return {
       ...operand,
       surfaces: [...operand.surfaces, ...tori, ...flat],
@@ -1164,7 +1190,7 @@ export function* interpret(
             clauses.push({ rule: next, args: operations[index + 1]!.args });
             index += 1;
           }
-          const radius = rule === 'solid.fillet' && operand.region ? amount : undefined;
+          const radius = rule === 'solid.fillet' && isPrism(operand) ? amount : undefined;
           if (elements ?? radius) {
             finders.push({
               operation: operation.op,
@@ -1206,7 +1232,8 @@ export function* interpret(
             surfaces: [...receiver.surfaces, ...operand.surfaces],
             aux: [...receiver.aux, ...operand.aux],
             corners: [...receiver.corners, ...operand.corners],
-            profiles: [],
+            // The outline of an extrusion is looked at with its faces.
+            profiles: [...receiver.profiles, ...operand.profiles].filter(({ isTurned }) => isTurned),
             region:
               receiver.region && operand.region
                 ? { cut: rule === 'solid.cut', parts: [receiver.region, operand.region] }

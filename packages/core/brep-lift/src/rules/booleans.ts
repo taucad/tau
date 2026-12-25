@@ -66,16 +66,24 @@ type Face = Readonly<{
   p: Vec;
   /** A cylinder's radius. */
   r?: Term;
+  /** Of a face about an axis that is no cylinder: how near it comes to the axis. */
+  bore?: Term;
+  /** Whether a cylinder goes all the way round. */
+  isWhole?: boolean;
+  /** The constant direction a line runs along to make a wall. */
+  along?: Vec3;
   /** Two constant unit vectors across a cylinder's axis, and whether its wall is on the positive side of each alone. */
   across?: ReadonlyArray<Readonly<{ unit: Vec3; oneSided: boolean }>>;
   hull: readonly Bound[];
   /** Directions that may separate it from others: a plane's normal, the middle of an arc. */
   directions: readonly Vec3[];
+  /** Whether `n` is no constant normal: a side that turns about the depth, or a face that is no plane or cylinder. */
+  turns?: boolean;
   /** The faces that share an edge with it by construction. */
   neighbours: Set<Face>;
 }>;
 
-/** A face along the depth: its line or arc runs from the first of `ends` to the second. */
+/** A face along the depth, or about the axis: its line or arc runs from the first of `ends` to the second. */
 type Wall = Face & Readonly<{ ends: readonly [Vec, Vec]; turn?: number }>;
 
 type Body = Readonly<{
@@ -88,6 +96,8 @@ type Body = Readonly<{
   faces: readonly Face[];
   hull: readonly Bound[];
   directions: readonly Vec3[];
+  /** Whether a line or the end of an arc turns. */
+  turns: boolean;
 }>;
 
 /** What `guardBooleans` reads. */
@@ -189,8 +199,10 @@ const extentOf = (hull: readonly Bound[], n: Vec3): readonly [number, number] =>
  */
 const pairLimit = 49_152;
 
-/** An arc under this angle, in radians, has a middle that may separate it; one over half as much again is bounded by its circle. */
-const longArc = 2.8;
+/** An arc over this angle, in radians, is bounded by its circle. */
+const longArc = 4.2;
+/** The least sine of the angle at which a wall that turns may cross a plane or meet the next one: past it the kernel makes one face of two. */
+const leastAngle = 0.01;
 
 /**
  * Guard every boolean of a build, or mark its operands.
@@ -207,7 +219,7 @@ export function* guardBooleans({
   identical,
 }: BooleanContext): Generator<undefined, BooleanGuards> {
   const math = arithmetic(tape);
-  const { add, sub, mul, div, neg, min, max, hypot, vadd, vsub, vmul, vdot, kv, term } = math;
+  const { abs, add, sub, mul, div, neg, min, max, hypot, vadd, vsub, vmul, vdot, kv, term } = math;
   const guards = new Map<number, Finding>();
   /** The separations to keep, and the guards of other kinds between them, in the order they are met. */
   const separations: Separation[] = [];
@@ -248,6 +260,12 @@ export function* guardBooleans({
     }
   };
 
+  const push = (name: string, value: Term): void => {
+    if (tape.live(value) && !guards.has(value.r)) {
+      guards.set(value.r, { value, detail: name });
+    }
+  };
+
   // ---- the faces of an extrusion
   const bodyOf = (leaf: Leaf): Body => {
     const { plane, depth, outline } = leaf;
@@ -260,16 +278,17 @@ export function* guardBooleans({
     type P2 = Segment['a'];
     const place = (q: P2): Vec => vadd(vadd(origin, vmul(plane.x, q[0])), vmul(plane.y, q[1]));
     const turned = (u: number, v: number): Vec3 => add3(scale3(x, u), scale3(y, v));
-    const straight = 'a side that turns';
+    let turns = false;
     const short = 'a segment of no length';
-    /** The constant unit vector `d` is a positive multiple of, `length` when that is a number of the program. */
-    const constant = (d: P2, length?: Term): readonly [number, number] => {
+    /** The unit vector of `d` at the base, `length` when that is a number of the program, and whether it is constant. */
+    const constant = (d: P2, length?: Term): readonly [number, number, boolean] => {
       const [u, v] = snapped([d[0].v, d[1].v, 0]);
       const errors = length
         ? [sub(d[0], mul(length, u)), sub(d[1], mul(length, v))]
         : [sub(mul(d[0], v), mul(d[1], u))];
-      demand(leaf.loose === true || errors.every((error) => vanishes(error, straight)), straight);
-      return [u, v];
+      const isFixed = !leaf.loose && errors.every((error) => vanishes(error, 'a side that keeps its direction'));
+      turns ||= !isFixed;
+      return [u, v, isFixed];
     };
     const walls: Wall[] = [];
     const foot: Bound[] = [];
@@ -288,20 +307,21 @@ export function* guardBooleans({
       let own: Bound[] = [{ p: first }, { p: last }];
       let face: Omit<Face, 'hull' | 'neighbours'>;
       if (segment.kind === 'line') {
-        const [u, v] = constant(chord);
+        const [u, v, isFixed] = constant(chord);
         const normal = oriented(turned(v, -u));
-        face = { n: normal, p: first, directions: [normal] };
+        face = { n: normal, p: first, directions: [normal], turns: !isFixed };
       } else {
         const { c, r, turn } = segment;
         const centre = place(c);
         const spoke = (q: P2) => constant([sub(q[0], c[0]), sub(q[1], c[1])], r);
         const [from, to] = [spoke(a), spoke(b)];
-        const middle = turned(from[0] + to[0], from[1] + to[1]);
+        const middle = turned(chord[1].v * turn, -chord[0].v * turn);
         const [u, v] = [vsub(first, centre), vsub(last, centre)];
         // From 0 to a whole turn, and a jump at those alone: a circle is at either.
         const sweep = add(math.atan2(mul(along(math.vcross(u, v), n), -turn), neg(vdot(u, v))), Math.PI);
-        const isShort = !isWhole && sweep.v < longArc;
-        if (isWhole || sweep.v > longArc * 1.5) {
+        const isShort = !isWhole && sweep.v < Math.PI + 1e-9;
+        const isFixed = isShort && from[2] && to[2];
+        if (isWhole || sweep.v > longArc) {
           own = [{ p: centre, circle: { axis: n, r } }];
         } else {
           // Each half of the arc is inside its end tangents: they meet this many radii from the ends.
@@ -315,10 +335,10 @@ export function* guardBooleans({
         const m = isShort ? snapped(middle) : x;
         const t = snapped(cross3(n, m));
         const across =
-          !leaf.loose && isShort && sweep.v < Math.PI / 2 + 1e-12
+          isFixed && sweep.v < Math.PI / 2 + 1e-12
             ? [add3(m, t), sub3(m, t)].map((unit) => ({ unit: snapped(unit), oneSided: true }))
             : [
-                { unit: m, oneSided: !leaf.loose && isShort },
+                { unit: m, oneSided: isFixed },
                 { unit: t, oneSided: false },
               ];
         face = {
@@ -328,7 +348,9 @@ export function* guardBooleans({
           across,
           directions: isWhole
             ? []
-            : [turned(chord[1].v, -chord[0].v), turned(...from), turned(...to)].map((way) => oriented(way)),
+            : [turned(chord[1].v, -chord[0].v), turned(from[0], from[1]), turned(to[0], to[1])].map((way) =>
+                oriented(way),
+              ),
         };
       }
       foot.push(...own);
@@ -337,7 +359,7 @@ export function* guardBooleans({
         hull: own.flatMap((bound) => [bound, { ...bound, p: vadd(bound.p, step) }]),
         neighbours: new Set(),
         ends: [first, last],
-        ...(segment.kind === 'arc' ? { turn: segment.turn } : {}),
+        ...(segment.kind === 'arc' ? { turn: segment.turn, isWhole } : { along: n }),
       });
     }
     // Each segment starts where the one before it ends, for every slot value.
@@ -350,6 +372,16 @@ export function* guardBooleans({
       );
       wall.neighbours.add(before);
       before.neighbours.add(wall);
+      if (!leaf.loose && (wall.turns || before.turns) && !wall.turn && !before.turn) {
+        // The kernel makes one face of two that come to one plane.
+        const [u, v] = [before, wall].map(({ ends }) => math.vunit(vsub(ends[1], ends[0]))) as [Vec, Vec];
+        const sine = along(math.vcross(u, v), n);
+        demand(Math.abs(sine.v) > 2 * leastAngle, 'two sides that are nearly one');
+        push('boolean: a corner keeps its turn', sub(math.held(sine), leastAngle));
+      }
+    }
+    if (leaf.isTurned && !leaf.loose) {
+      return turnedOf(leaf, walls, origin);
     }
     const hull = walls.flatMap((wall) => wall.hull);
     const caps = [origin, vadd(origin, step)].map(
@@ -362,15 +394,66 @@ export function* guardBooleans({
       }),
     );
     const directions = [axis(n), axis(x), axis(y), ...walls.flatMap((wall) => wall.directions)];
-    return { leaf, sides: walls, caps, faces: [...walls, ...caps], hull, directions };
+    return { leaf, sides: walls, caps, faces: [...walls, ...caps], hull, directions, turns };
+  };
+
+  /** What the walls of an outline sweep about the line `x` = 0 of its plane. */
+  const turnedOf = (leaf: Leaf, walls: readonly Wall[], origin: Vec): Body => {
+    const [x, y, z] = [valuesOf(leaf.plane.x), oriented(valuesOf(leaf.plane.y)), valuesOf(leaf.plane.n)];
+    const places = along(origin, x);
+    const spin = ({ p, circle }: Bound): Bound => {
+      // The kernel may lose a ring whose two halves it joins after a boolean.
+      demand(!circle, 'a ring');
+      return {
+        p: vadd(origin, vmul(kv(y), sub(along(p, y), along(origin, y)))),
+        circle: { axis: y, r: sub(along(p, x), places) },
+      };
+    };
+    const made = new Map<Face, Wall>();
+    for (const wall of walls) {
+      demand(!wall.turn || !walls.some((other) => other !== wall && other.turn && isOne(wall, other)), 'a ring');
+      const own = wall.hull.filter((_, index) => index % 2 === 0).map((bound) => spin(bound));
+      const radii = own.map(({ circle }) => circle!.r);
+      if (radii.every(({ v }) => Math.abs(v) < contact)) {
+        continue;
+      }
+      const bore = extreme(radii, min);
+      const isLevel = !wall.turns && !wall.turn && sameDirection(wall.n, y);
+      const isRound = !wall.turns && !wall.turn && sameDirection(wall.n, x);
+      made.set(wall, {
+        n: y,
+        p: own[0]!.p,
+        ends: wall.ends,
+        hull: own,
+        directions: [y],
+        neighbours: new Set(),
+        ...(isLevel ? {} : { across: [x, z].map((unit) => ({ unit, oneSided: false })) }),
+        ...(isRound ? { r: radii[0]!, isWhole: true } : {}),
+        ...(isLevel || isRound ? {} : { bore, turns: true }),
+      });
+    }
+    for (const [wall, face] of made) {
+      for (const other of wall.neighbours) {
+        const next = made.get(other);
+        if (next) {
+          face.neighbours.add(next);
+        }
+      }
+    }
+    const sides = [...made.values()];
+    axis(y);
+    return {
+      leaf,
+      sides,
+      caps: [],
+      faces: sides,
+      hull: sides.flatMap((side) => side.hull),
+      directions: [y],
+      turns: true,
+    };
   };
 
   // ---- the state of two sets of bounds or two faces
-  const push = (name: string, value: Term): void => {
-    if (tape.live(value) && !guards.has(value.r)) {
-      guards.set(value.r, { value, detail: name });
-    }
-  };
   /** The largest, or the smallest, of some numbers of the program: each register once. */
   const extreme = (terms: readonly Term[], pick: (a: Term, b: Term) => Term): Term => {
     const [first, ...others] = new Map(terms.map((item) => [item.r, item])).values();
@@ -412,7 +495,7 @@ export function* guardBooleans({
     }
     return extent;
   };
-  type Sides = Pick<Face, 'hull' | 'directions' | 'across' | 'r'> & { p?: Vec };
+  type Sides = Pick<Face, 'hull' | 'directions' | 'across' | 'r' | 'bore'> & { p?: Vec; n?: Vec3 };
   /** The middle of some bounds at the base. */
   const middleOf = (hull: readonly Bound[]): Vec3 => {
     let sum: Vec3 = [0, 0, 0];
@@ -443,7 +526,10 @@ export function* guardBooleans({
     const least = leastGap + (room?.v ?? 0);
     let gap = least;
     let best: Separation['best'] | undefined;
-    const between = sub3(middleOf(g.hull), middleOf(f.hull));
+    let between = sub3(middleOf(g.hull), middleOf(f.hull));
+    if (across) {
+      between = sub3(between, scale3(across, dot3(between, across)));
+    }
     const straight = length3(between) > contact ? [oriented(between)] : [];
     for (const n of [...f.directions, ...g.directions, ...straight]) {
       if (across && !perpendicular(n, across)) {
@@ -464,7 +550,7 @@ export function* guardBooleans({
       [f, g],
       [g, f],
     ] as const) {
-      const { across: units, p, r } = outer;
+      const { across: units, p, r = outer.bore } = outer;
       if (!units || !p || !r) {
         continue;
       }
@@ -494,9 +580,19 @@ export function* guardBooleans({
       }
     }
     if (!best) {
-      return false;
+      // The ends and tips of an arc bound it closely where it is short, and its circle does where it is long.
+      const around = [f, g].map((side) =>
+        side.p && side.r && side.hull.length > 1
+          ? { ...side, hull: [{ p: side.p, circle: { axis: side.n!, r: side.r } }] }
+          : side,
+      );
+      const n = f.r ? f.n : g.n;
+      return (around[0] !== f || around[1] !== g) && (!across || sameDirection(n!, across))
+        ? apart(around[0]!, around[1]!, name, n, room)
+        : false;
     }
-    const spans = [...axes.values()].map((n) => [extentAlong(f.hull, n), extentAlong(g.hull, n)] as const);
+    const seen = [...axes.values()].filter((n) => !across || perpendicular(n, across));
+    const spans = seen.map((n) => [extentAlong(f.hull, n), extentAlong(g.hull, n)] as const);
     const ways: Way[] = [];
     let widest = 0;
     let common: Way | undefined;
@@ -528,7 +624,7 @@ export function* guardBooleans({
   };
   /** The values that are zero while two faces lie on one surface; undefined for faces that cannot. */
   const surfaceDifferences = (f: Face, g: Face): Term[] | undefined => {
-    if ((f.r === undefined) !== (g.r === undefined) || !sameDirection(f.n, g.n)) {
+    if ((f.r === undefined) !== (g.r === undefined) || f.turns || g.turns || !sameDirection(f.n, g.n)) {
       return undefined;
     }
     const d = vsub(g.p, f.p);
@@ -538,6 +634,9 @@ export function* guardBooleans({
     const across = vsub(d, vmul(kv(f.n), along(d, f.n)));
     return [sub(g.r!, f.r), ...across];
   };
+  /** Whether two faces lie on one surface at the base. */
+  const isOne = (f: Face, g: Face): boolean =>
+    surfaceDifferences(f, g)?.every((value) => Math.abs(value.v) < contact) === true;
   const share = (f: Face, g: Face): boolean => {
     const differences = surfaceDifferences(f, g);
     return (
@@ -556,14 +655,18 @@ export function* guardBooleans({
       const [left, right] = region.parts;
       return region.cut ? contains(left, q) && !contains(right, q) : contains(left, q) || contains(right, q);
     }
-    const body = bodies.get(region)!;
-    const { plane, outline } = region;
-    const d = sub3(q, valuesOf(body.caps[0]!.p));
+    const { plane, outline, isTurned } = region;
+    let origin = valuesOf(plane.origin);
+    for (const move of region.moves) {
+      origin = add3(origin, valuesOf(move));
+    }
+    const d = sub3(q, origin);
     const height = dot3(d, valuesOf(plane.n));
-    if (Math.sign(height) !== Math.sign(region.depth.v) || Math.abs(height) > Math.abs(region.depth.v)) {
+    if ((!isTurned && Math.sign(height) !== Math.sign(region.depth.v)) || Math.abs(height) > Math.abs(region.depth.v)) {
       return false;
     }
-    const [x, y] = [dot3(d, valuesOf(plane.x)), dot3(d, valuesOf(plane.y))];
+    const y = dot3(d, valuesOf(plane.y));
+    const x = isTurned ? length3(sub3(d, scale3(valuesOf(plane.y), y))) : dot3(d, valuesOf(plane.x));
     let winding = 0;
     for (const segment of outline.segments) {
       const [ax, ay] = [segment.a[0].v - x, segment.a[1].v - y];
@@ -620,6 +723,93 @@ export function* guardBooleans({
     buried.add(cap);
     return true;
   };
+  /** Whether two faces meet squarely, if they meet, for every slot value. */
+  const isAcross = (f: Face, g: Face): boolean => {
+    if (f.turns || g.turns) {
+      // A wall that turns is square to the ends of its own extrusion alone, and to planes parallel to them.
+      const [wall, other] = f.turns ? [f, g] : [g, f];
+      return !other.turns && !other.r && wall.along !== undefined && sameDirection(other.n, wall.along);
+    }
+    return f.r === undefined && g.r === undefined
+      ? perpendicular(f.n, g.n)
+      : sameDirection(f.n, g.n) && (f.r === undefined || g.r === undefined);
+  };
+  /** Every face of the two operands that are compared. */
+  let faces: readonly Face[] = [];
+  /**
+   * Let a wall cross a plane at an angle, or end on it by an identity: the ends of its side keep to their sides of the
+   * plane, and no third face comes to where the two meet but one across both.
+   */
+  const cross = (wall: Face, g: Face, name: string): boolean => {
+    const { along: e, n, neighbours } = wall;
+    if (
+      !e ||
+      wall.r ||
+      g.turns ||
+      (g.r ? !g.isWhole || wall.turns || !sameDirection(e, g.n) : !perpendicular(e, g.n))
+    ) {
+      return false;
+    }
+    const label = `${name}: walls keep crossing`;
+    const { ends } = wall as Wall;
+    if (g.r) {
+      // Through a whole circle: each end is inside it, or past it along the side.
+      const t = cross3(e, n);
+      const off = sub(mul(g.r, 0.99), abs(sub(along(wall.p, n), along(g.p, n))));
+      if (off.v < leastGap) {
+        return false;
+      }
+      push(label, off);
+      for (const end of ends) {
+        const by = sub(along(end, t), along(g.p, t));
+        const inside = sub(g.r, math.vlen(vsub(end, vadd(g.p, vmul(kv(e), sub(along(end, e), along(g.p, e)))))));
+        const kept = inside.v > leastGap ? inside : sub(math.held(by), g.r);
+        if (kept.v < leastGap) {
+          return false;
+        }
+        push(label, kept);
+      }
+    }
+    const place = along(g.p, g.n);
+    const offs = (g.r ? [] : ends).map((end) => sub(along(end, g.n), place));
+    const steep = g.r
+      ? g.r
+      : sub(math.held(sub(offs[1]!, offs[0]!)), mul(math.vlen(vsub(ends[1], ends[0])), leastAngle));
+    if (steep.v < leastGap || !offs.every((off) => Math.abs(off.v) > leastGap || vanishes(off, label))) {
+      return false;
+    }
+    if (wall.turns) {
+      push(label, steep);
+    }
+    for (const [index, off] of offs.entries()) {
+      if (Math.abs(off.v) > leastGap) {
+        keepOrder(label, along(ends[index]!, g.n), place);
+      }
+    }
+    return faces.every((h) => {
+      count();
+      const isPlane = h.r === undefined && !h.turns;
+      if (
+        h === wall ||
+        h === g ||
+        neighbours.has(h) ||
+        (isPlane && [e, ...(g.r ? [] : [g.n]), ...(wall.turns ? [] : [n])].some((way) => sameDirection(h.n, way))) ||
+        apart(h, wall, label) ||
+        apart(h, g, label)
+      ) {
+        return true;
+      }
+      if (!isPlane || !perpendicular(h.n, e)) {
+        return false;
+      }
+      // Where the third meets one of the two, in the plane of the outline: off the other.
+      const [k, other] = g.r ? [wall, g] : [g, wall];
+      const [u, v] = [cross3(h.n, e), cross3(e, k.n)];
+      const d = 1 / dot3(cross3(k.n, h.n), e);
+      const p = vadd(vmul(kv(u), mul(along(k.p, k.n), d)), vmul(kv(v), mul(along(h.p, h.n), d)));
+      return apart({ hull: [{ p }], directions: [] }, other, label, e);
+    });
+  };
   const guardFaces = (f: Face, g: Face, name: string): readonly Term[] | undefined => {
     if (share(f, g)) {
       return undefined;
@@ -635,14 +825,16 @@ export function* guardBooleans({
       keepOrder(`${name}: parallel faces keep their order`, along(f.p, f.n), along(g.p, f.n));
       return undefined;
     }
-    const isAcross = f.r === undefined && g.r === undefined ? perpendicular(f.n, g.n) : sameDirection(f.n, g.n);
-    if (isAcross && (f.r === undefined || g.r === undefined)) {
+    if (isAcross(f, g)) {
       return undefined;
     }
     if ([...f.neighbours].some((side) => share(side, g)) || [...g.neighbours].some((side) => share(side, f))) {
       return undefined;
     }
-    demand(apart(f, g, `${name}: faces stay apart`), 'faces that cross or touch');
+    demand(
+      apart(f, g, `${name}: faces stay apart`) || cross(f, g, name) || cross(g, f, name),
+      'faces that cross or touch',
+    );
     return undefined;
   };
 
@@ -706,7 +898,7 @@ export function* guardBooleans({
     }
     const body = bodyOf(leaf);
     const source = leaf.source ?? leaf;
-    if (!leaf.outline.simple && !checked.has(source)) {
+    if (!leaf.outline.simple && !checked.has(source) && (leaf.loose || !leaf.isTurned)) {
       // A profile drawn by hand must not come to touch itself: the kernel would join or split it there.
       const { sides } = body;
       for (const [i, f] of sides.entries()) {
@@ -754,6 +946,7 @@ export function* guardBooleans({
       solids.every(({ caps }) => sameDirection(caps[0]!.n, n)),
       'different axes',
     );
+    demand(!solids.some(({ turns }) => turns), 'a side that turns');
     const walls = solids.flatMap(({ sides }) => sides);
     const heights = new Map(
       solids.flatMap(({ caps, leaf }) =>
@@ -1109,6 +1302,11 @@ export function* guardBooleans({
       contacts = [];
       separate = new Map();
       const others = leavesOf(right!);
+      const all: Face[] = [];
+      for (const leaf of new Set([...leavesOf(left!), ...others])) {
+        all.push(...(yield* keep(leaf)).faces);
+      }
+      faces = all;
       for (const a of leavesOf(left!)) {
         const first = yield* keep(a);
         for (const b of others) {

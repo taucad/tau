@@ -1,7 +1,8 @@
 {
   "schema": 1,
-  "version": 8,
+  "version": 9,
   "model": "anthropic-claude-opus-5.5",
+  "stagingModel": "openai-gpt-6.2-sol",
   "effort": "medium",
   "maximumTokens": 32000,
   "instructions": [

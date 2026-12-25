@@ -61,10 +61,8 @@ targets:
             UIInterfaceOrientationLandscapeLeft,
             UIInterfaceOrientationLandscapeRight,
           ]
-        # Where to find each service. The content pack is how the assistant's instructions, model choice and
-        # starters change without a new build; see docs/charter.md.
-        RevZeroAPI: https://api.tau.new
-        RevZeroWeb: https://tau.new
+        # How the assistant's instructions, model choice and starters change without a new build; see
+        # docs/charter.md. Which Tau the app talks to is in App/Agent/Configuration.swift.
         RevZeroContentPack: https://raw.githubusercontent.com/taucad/tau/rev-zero/apps/rev-zero/content/pack.json
     settings:
       base:

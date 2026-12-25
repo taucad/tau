@@ -1,12 +1,35 @@
 import Foundation
 
-/// Service addresses, from Info.plist so a staging build is a build setting.
-nonisolated enum Configuration {
-    static let api = url("RevZeroAPI", fallback: "https://api.tau.new")
-    static let web = url("RevZeroWeb", fallback: "https://tau.new")
-    static let contentPack = url("RevZeroContentPack", fallback: "https://raw.githubusercontent.com/taucad/tau/rev-zero/apps/rev-zero/content/pack.json")
+/// Which Tau the app talks to: accounts, the assistant and the web pages Settings opens.
+nonisolated enum TauService: String, Sendable {
+    case production, staging
 
-    private static func url(_ key: String, fallback: StaticString) -> URL {
-        (Bundle.main.object(forInfoDictionaryKey: key) as? String).flatMap { URL(string: $0) } ?? URL(string: "\(fallback)") ?? URL(filePath: "/")
+    /// Change this line, and nothing else, to move the app. Each service keeps its own sign-in.
+    static let current = TauService.staging
+
+    var api: URL {
+        switch self {
+        case .production: Self.url("https://api.tau.new")
+        case .staging: Self.url("https://api.taucad.dev")
+        }
     }
+
+    var web: URL {
+        switch self {
+        case .production: Self.url("https://tau.new")
+        case .staging: Self.url("https://taucad.dev")
+        }
+    }
+
+    /// The name something of this service's is stored under. Production has the plain name.
+    func key(_ name: String) -> String { self == .production ? name : "\(name).\(rawValue)" }
+
+    private static func url(_ address: StaticString) -> URL { URL(string: "\(address)") ?? URL(filePath: "/") }
+}
+
+nonisolated enum Configuration {
+    static let api = TauService.current.api
+    static let web = TauService.current.web
+    /// From Info.plist. The same pack serves both services.
+    static let contentPack = (Bundle.main.object(forInfoDictionaryKey: "RevZeroContentPack") as? String).flatMap { URL(string: $0) } ?? URL(filePath: "/")
 }

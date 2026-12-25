@@ -20,6 +20,8 @@ nonisolated struct ContentPack: Codable, Hashable, Sendable {
     /// Higher wins. Raise it with every change.
     var version: Int
     var model: String
+    /// The model to use on Tau's staging service instead, while staging cannot answer with `model`.
+    var stagingModel: String?
     var effort: String
     var maximumTokens: Int
     var instructions: [String]
@@ -27,6 +29,9 @@ nonisolated struct ContentPack: Codable, Hashable, Sendable {
     /// tools can be explained here without misleading an older app.
     var guides: [String: String]?
     var starters: [Starter]
+
+    /// The model to ask the service this app uses for.
+    var currentModel: String { TauService.current == .staging ? stagingModel ?? model : model }
 }
 
 /// Picks the newest valid pack: the bundled one, the last good download, or a fresh one.

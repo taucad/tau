@@ -39,7 +39,7 @@ enum Heard {
         let clock = ContinuousClock()
         let start = clock.now
         do {
-            guard let decision = try await Router.answer(within: patience, { try await Decider.shared.choose(question, about: text, among: options) }),
+            guard let decision = try await Router.answer(within: patience, { try await LanguageHost.shared.decide(question, about: text, among: options) }),
                   let no = decision.likelihoods.last else {
                 log.notice("No decision in time")
                 measurements.failed(model)
@@ -49,6 +49,9 @@ enum Heard {
             measurements.answered(model, in: time)
             log.info("For somebody else: \(no, privacy: .public) in \(time, privacy: .public)")
             return UInt32(no * 1_000)
+        } catch DeciderError.away {
+            // A language model has the memory, which is no failure.
+            return nil
         } catch {
             measurements.failed(model)
             log.notice("No decision: \(error, privacy: .public)")

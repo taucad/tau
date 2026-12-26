@@ -13,12 +13,16 @@ import UIKit
 final class Conversation {
     private var state = talkInitial()
     /// Whether Tau offers it to this person just now. Off everywhere until it is switched on in the API.
-    private(set) var isAvailable = false
+    private var isOffered = false
+    /// Never beside a model that runs on this device: the voice is Tau's, and hears everything.
+    var isAvailable: Bool { isOffered && !app.models.isPrivate(app.content.pack) }
     /// What is being said, by either side.
     private(set) var caption = ""
     /// Loudness from 0 to 1, for the moving bars.
     private(set) var level: Float = 0
     var problem: String?
+    /// True when `problem` is that the account cannot pay for another minute.
+    var needsCredit: Bool { problem != nil && problem == TalkError.credit.errorDescription }
 
     var isOn: Bool { state.phase != .off }
     var isLive: Bool { state.phase == .live }
@@ -58,7 +62,10 @@ final class Conversation {
     // MARK: - What the person does
 
     /// Start, or hang up.
-    func press() { step(.pressed) }
+    func press() {
+        guard isOn || app.models.allowed.contains(Sending.voiceRecipient) else { return app.agent.askPermission(for: Sending.voiceRecipient) }
+        step(.pressed)
+    }
 
     /// Hang up, because the app leaves the screen.
     func leave() { step(.left) }
@@ -77,15 +84,15 @@ final class Conversation {
 
     /// Ask whether the button has anything behind it.
     func refresh() async {
-        guard app.account.isSignedIn, app.content.pack.conversation != nil else { return isAvailable = false }
+        guard app.account.isSignedIn, app.content.pack.conversation != nil else { return isOffered = false }
         do {
             var request = URLRequest(url: Self.address)
             request.setValue("Bearer \(try await app.account.accessToken())", forHTTPHeaderField: "Authorization")
             let (data, _) = try await URLSession.shared.data(for: request)
-            isAvailable = try JSONDecoder().decode(JSONValue.self, from: data)["available"]?.bool ?? false
+            isOffered = try JSONDecoder().decode(JSONValue.self, from: data)["available"]?.bool ?? false
         } catch {
             log.notice("Conversation not offered: \(error, privacy: .public)")
-            isAvailable = false
+            isOffered = false
         }
     }
 
@@ -436,7 +443,7 @@ nonisolated enum TalkError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .limit: "That was all the talking time for today. You can still dictate or type."
-        case .credit: "There are not enough Tau credits left to talk. You can still dictate."
+        case .credit: "There is not enough credit left to talk. You can still dictate."
         case .quiet: "Nobody spoke for two minutes, so the conversation ended. Tap to talk again."
         case .expired: "The conversation reached its longest time. Tap to go on."
         case .refused: "The voice could not go on with this. You can type instead."

@@ -1,4 +1,3 @@
-import Decider
 import Metal
 import Observation
 import os
@@ -61,6 +60,7 @@ final class AppModel {
     /// The project whose settings are open. It need not be the open project.
     var projectInSettings: Project?
     var showsExamples = false
+    var showsCredit = false
     var problem: String?
     var appearance = Appearance(rawValue: UserDefaults.standard.string(forKey: "appearance") ?? "") ?? .system {
         didSet { UserDefaults.standard.set(appearance.rawValue, forKey: "appearance") }
@@ -110,15 +110,22 @@ final class AppModel {
         return (open ?? kernel) == .replicad ? "replicad" : "openscad"
     }
 
+    /// First, because it reads how much memory there is before anything takes some.
+    let language = LanguageHost.shared
+    let deviceModels = DeviceModels()
     let content = ContentLibrary()
     let models = ModelCatalog()
     let account = Account()
     let dictation = Dictation()
     let measurements = Measurements()
+    @ObservationIgnored private(set) lazy var credit = CreditStore(account: account)
     @ObservationIgnored let store = ProjectStore()
     /// `nil` only where Metal is missing, which no supported device is.
     @ObservationIgnored let renderer = MTLCreateSystemDefaultDevice().flatMap { Renderer(device: $0) }
     @ObservationIgnored private(set) lazy var agent = AgentSession(app: self)
+    @ObservationIgnored private(set) lazy var providers = Providers(
+        hosted: HostedProvider(account: account), apple: AppleProvider(), downloaded: DownloadedProvider(library: deviceModels, host: language)
+    )
     @ObservationIgnored private(set) lazy var conversation = Conversation(app: self)
     /// Draws the turning picture of a project that was closed too soon for it.
     @ObservationIgnored private var picturing: Task<Void, Never>?
@@ -126,31 +133,39 @@ final class AppModel {
     @ObservationIgnored private var filling: Task<Void, Never>?
     @ObservationIgnored private var fillingEngine: EngineHost?
 
+    init() { models.join(providers, content) }
+
     // MARK: - Life cycle
 
     func start() async {
+        language.app = self
         await measurements.start()
         await reload()
+        credit.start()
         #if DEBUG
         await Demo.run(in: self)
         #endif
         await content.refresh()
         await models.refresh()
         fillIn()
+        await deviceModels.refresh()
     }
 
     func enterBackground() async {
+        // Before anything else: iOS ends an app that uses the graphics processor from the background.
+        language.enterBackground()
         conversation.leave()
         // A few seconds are enough to write the project and its geometry.
         let task = UIApplication.shared.beginBackgroundTask()
         await measurements.pause()
         await keep()
+        await language.settled()
         UIApplication.shared.endBackgroundTask(task)
     }
 
     func releaseMemory() {
         measurements.warnedOfMemory()
-        Task { await Decider.shared.release() }
+        language.warn()
         guard let engine = document?.engine else { return }
         Task { await engine.releaseMemory() }
     }
@@ -474,6 +489,7 @@ final class AppModel {
             lines.append("The settings are open on top\(settingsPage.map { ", at “\($0.title)”" } ?? ""). They hold: \(SettingsPage.allCases.map(\.title).joined(separator: ", ")).")
         }
         if let projectInSettings { lines.append("The settings of the project “\(projectInSettings.name)” are open on top: its name, your instructions and context for it, and what it has used.") }
+        if showsCredit { lines.append("The page where they buy credit is open on top. Only they can buy; you cannot do it for them.") }
         if showsExamples { lines.append("The list of examples is open on top: finished models they can open a copy of.") }
         return "<screen>\n\(lines.joined(separator: "\n"))\n</screen>"
     }

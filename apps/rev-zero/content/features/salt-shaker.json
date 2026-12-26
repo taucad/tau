@@ -1,0 +1,16 @@
+{
+  "name": "Salt shaker",
+  "size": [45, 45, 70],
+  "bodies": [
+    {
+      "name": "shaker",
+      "colour": "white",
+      "solids": [{ "shape": "cylinder", "d": 45, "h": 70, "at": [0, 0, 0] }],
+      "cuts": [
+        { "cut": "shell", "wall": 2.5, "open": "bottom" },
+        { "cut": "hole", "at": [0, 0], "d": 2.5, "depth": 2.5, "circle": { "count": 6, "radius": 9 } },
+        { "cut": "hole", "at": [0, 0], "d": 2.5, "depth": 2.5 }
+      ]
+    }
+  ]
+}

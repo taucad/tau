@@ -16,6 +16,12 @@ final class AgentSession {
     private(set) var problem: String?
     /// True when `problem` is that nobody is signed in.
     private(set) var needsSignIn = false
+    /// True when `problem` is that the account has too little credit.
+    private(set) var needsCredit = false
+    /// True when `problem` is the question whether requests may go to an outside AI.
+    private(set) var needsPermission = false
+    /// The companies that question names.
+    private(set) var recipients: [String] = []
 
     /// Another model to offer, when the one the person chose did not answer.
     private(set) var alternative: String?
@@ -61,7 +67,7 @@ final class AgentSession {
 
     /// Whether the model has answered anything to this request. From then on another one cannot take over unseen.
     @ObservationIgnored private var hasAnswer = false
-    /// What to ask again with `alternative`.
+    /// What to ask again with `alternative`, or once there is credit or permission.
     @ObservationIgnored private var unanswered: Request?
     @ObservationIgnored private var task: Task<Void, Never>?
     /// Words that arrived and are not on the screen yet.
@@ -154,10 +160,40 @@ final class AgentSession {
         return true
     }
 
+    /// Nothing has gone out yet. What was asked goes now; a conversation is started by its own button.
+    func allow() {
+        guard needsPermission, !isWorking else { return }
+        app.models.allowed.formUnion(recipients)
+        if let unanswered { start(unanswered) } else { dismiss() }
+    }
+
+    /// The question names every company that a request can go to now, so that a yes is asked for once.
+    private func ask(for company: String) {
+        let voice = app.conversation.isAvailable ? [Sending.voiceRecipient] : []
+        recipients = Set(app.models.recipients + voice + [company]).sorted()
+        needsPermission = true
+    }
+
+    /// Before a spoken conversation, which has no request to wait with.
+    func askPermission(for company: String) {
+        guard !isWorking else { return }
+        dismiss()
+        problem = PermissionError.question
+        ask(for: company)
+    }
+
+    /// Ask again after credit was added. It costs some, so only the person's tap does this.
+    func askAgain() {
+        guard needsCredit, let unanswered, !isWorking else { return }
+        start(unanswered)
+    }
+
     private func start(_ request: Request) {
         guard !isWorking else { return }
         isWorking = true
         needsSignIn = false
+        needsCredit = false
+        needsPermission = false
         alternative = nil
         unanswered = nil
         progress = "Thinking"
@@ -179,6 +215,10 @@ final class AgentSession {
             let demand = isAuto && !isDone ? await Router.demand(of: request.words, pictures: request.pictures.count, in: app.document, measurements: app.measurements) : .standard
             var pick = app.models.pick(for: demand, pack)
             do {
+                if !isDone, app.models.destination(of: pick, pack) == .nowhere {
+                    let trouble = app.models.trouble(with: pick.model, pack) ?? "\(app.models.name(of: pick.model)) cannot answer now."
+                    throw DeviceModelError.cannotAnswer("\(trouble) Pick another model to go on.")
+                }
                 while !isDone {
                     do {
                         try await turn(request, with: pick)
@@ -197,6 +237,11 @@ final class AgentSession {
             } catch {
                 problem = message(for: error)
                 if case AccountError.signedOut = error { needsSignIn = true }
+                if case PermissionError.missing(let company) = error { ask(for: company) }
+                if case GatewayError.status(402, _) = error {
+                    needsCredit = true
+                    app.credit.forgetAdded()
+                }
                 if Self.isFailure(of: error) {
                     problem = "\(app.models.name(of: pick.model)) did not answer. \(message(for: error))"
                     app.models.rest(pick.model)
@@ -207,12 +252,13 @@ final class AgentSession {
             // The conversation keeps all of it, also after a stop.
             finishWriting()
             if place == nil, !request.isSaid { app.document?.say(entry) }
-            if alternative != nil {
+            if alternative != nil || needsCredit || needsPermission {
                 unanswered = request
                 unanswered?.isSaid = request.isSaid || app.document != nil
             }
             if !reply.isEmpty { app.document?.say(ChatEntry(role: .assistant, text: reply)) }
-            if let problem { app.document?.say(ChatEntry(role: .problem, text: problem)) }
+            // A question is no part of what was said.
+            if let problem, !needsPermission { app.document?.say(ChatEntry(role: .problem, text: problem)) }
             isWorking = false
             progress = ""
         }
@@ -281,6 +327,8 @@ final class AgentSession {
         clearReply()
         problem = nil
         needsSignIn = false
+        needsCredit = false
+        needsPermission = false
         alternative = nil
         unanswered = nil
         obeyed = nil
@@ -289,9 +337,11 @@ final class AgentSession {
     private func turn(_ request: Request, with pick: ModelPick) async throws {
         let pack = app.content.pack
         var messages = history()
+        let earlier = messages.count
         let words: JSONValue = ["type": "text", "text": .string(app.screenDescription(for: pick) + "\n\n" + request.words)]
         messages.append(["role": "user", "content": .array([words] + request.pictures.map(\.block))])
-        var work = TurnWork(base: app.document?.revision ?? 0)
+        let isBrief = ModelCatalog.isOnDevice(pick.model) && pack.profile(for: pick.model)?.pictures == false
+        var work = TurnWork(base: app.document?.revision ?? 0, isBrief: isBrief)
         var state = turnInitial()
         var check = ModelCheck.sound
         var added = await context(of: app.document?.project)
@@ -299,7 +349,7 @@ final class AgentSession {
         while true {
             // The request may have opened another project, which brings its own.
             if app.document?.id != added.project { added = await context(of: app.document?.project) }
-            let answer = try await ask(pack, pick, Self.with(added.blocks, messages))
+            let answer = try await ask(pack, pick, messages, request, after: earlier, with: added.blocks)
             hasAnswer = true
             app.models.answered(pick.model)
             try Task.checkCancellation()
@@ -347,14 +397,30 @@ final class AgentSession {
         }
     }
 
-    private func ask(_ pack: ContentPack, _ pick: ModelPick, _ messages: [JSONValue]) async throws -> Reply {
+    /// `messages` has `request` after the `earlier` ones. `added` is what the person gave the project.
+    private func ask(
+        _ pack: ContentPack, _ pick: ModelPick, _ messages: [JSONValue], _ request: Request, after earlier: Int, with added: [JSONValue]
+    ) async throws -> Reply {
         #if DEBUG
         if Demo.view == "talk-working" { try await Task.sleep(for: .seconds(60)) }
         if let scripted = Demo.nextReply(to: messages) {
             reply = scripted.text
             return scripted
         }
+        if Demo.view == "no-credit" { throw GatewayError.status(402, nil) }
         #endif
+        // Only the newest reply is shown; what came before a tool call was a step, not the answer.
+        clearReply()
+        if ModelCatalog.isOnDevice(pick.model) {
+            let ask = DeviceAsk(
+                words: request.words, pictures: request.pictures.count, added: added,
+                earlier: Array(messages.prefix(earlier)), steps: Array(messages.dropFirst(earlier + 1))
+            )
+            return try await app.reply(to: ask, from: pick, pack) { [weak self] text in self?.write(text) }
+        }
+        // Every request that leaves the device passes here, so none goes out unasked.
+        guard let company = app.models.recipient(of: pick.model) else { throw PermissionError.unnamed }
+        guard app.models.allowed.contains(company) else { throw PermissionError.missing(company) }
         let body: JSONValue = [
             "model": .string(pick.model),
             "max_tokens": .number(Double(pack.maximumTokens)),
@@ -363,22 +429,10 @@ final class AgentSession {
             "output_config": ["effort": .string(pick.effort.rawValue)],
             "system": .array(system(pack)),
             "tools": AgentTool.definitions,
-            "messages": .array(Self.marked(messages)),
+            "messages": .array(Self.marked(Self.with(added, messages))),
         ]
-        // One retry, for an access token that ended early.
-        for attempt in 0... {
-            let token = try await app.account.accessToken()
-            // Only the newest reply is shown; what came before a tool call was a step, not the answer.
-            clearReply()
-            do {
-                return try await Gateway.reply(to: body, token: token, project: app.document?.id, kernel: app.kernelLabel) { [weak self] text in
-                    self?.write(text)
-                }
-            } catch GatewayError.status(401, _) where attempt == 0 {
-                app.account.reject(token)
-            }
-        }
-        throw AccountError.signedOut
+        let origin = RequestOrigin(project: app.document?.id, kernel: app.kernelLabel)
+        return try await app.providers.provider(for: pick.model).reply(to: body, for: origin) { [weak self] text in self?.write(text) }
     }
 
     /// What the person added to a project, as it is sent.

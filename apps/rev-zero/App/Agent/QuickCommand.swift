@@ -35,6 +35,9 @@ enum QuickCommand {
                 words: words, place: place, command: command, likelihood: answer.likelihood,
                 detail: answer.name, detailLikelihood: answer.nameLikelihood
             )
+        } catch DeciderError.away {
+            // A language model has the memory, which is no failure.
+            return nil
         } catch {
             app.measurements.failed(model)
             log.notice("No reading: \(error, privacy: .public)")

@@ -1,0 +1,33 @@
+{
+  "name": "Shelf bracket",
+  "size": [25, 100, 100],
+  "bodies": [
+    {
+      "name": "bracket",
+      "colour": "grey",
+      "solids": [
+        {
+          "shape": "extrude",
+          "outline": [
+            [0, 0],
+            [100, 0],
+            [100, 6],
+            [45, 6],
+            [6, 45],
+            [6, 100],
+            [0, 100]
+          ],
+          "h": 25,
+          "at": [-12.5, 0, 0],
+          "rotate": [90, 0, 90]
+        }
+      ],
+      "cuts": [
+        { "cut": "hole", "at": [0, 60], "d": 5 },
+        { "cut": "hole", "at": [0, 85], "d": 5 },
+        { "cut": "side_hole", "at": [0, 0], "d": 5, "axis": "y", "z": 60 },
+        { "cut": "side_hole", "at": [0, 0], "d": 5, "axis": "y", "z": 85 }
+      ]
+    }
+  ]
+}

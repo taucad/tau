@@ -135,7 +135,7 @@ export function* readBase(table: FaceTable, shadows: readonly PartShadows[]): Ge
     const curves = table.words(part, 'curves');
     const shadow = shadows[part];
     if (!shadow) {
-      throw new TypeError(`Part ${String(part)} has no shadows; a traced producer writes them.`);
+      throw new TypeError(`Part ${String(part)} has no shadows.`);
     }
     const poles = Float64Array.from(table.floats(part, 'trimPoles'));
     for (let index = 0; index < poles.length; index += 1) {

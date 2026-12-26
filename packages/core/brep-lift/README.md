@@ -31,14 +31,25 @@ numbers; it never predicts topology.
   revolution. One that crosses or touches itself at the base has no `exact` parameters, and one side coming to another
   in a drag sends the drag to the kernel. Sides are kept apart by one direction each pair, chosen at the base, so an
   outline with no such direction, or a drag that needs another one, goes to the kernel too. A triangle never turns over.
+- **An outline may be cut out of others.** The outlines that a 2D fuse or cut joined are guarded side by side, as the
+  extrusions of a boolean are: a hole that comes to a side, to another hole or out of a larger one sends the drag to the
+  kernel. A tool that has a hole of its own has no rule, and neither have such outlines in a shell or about an axis.
 - **A turned face keeps its outside and its kind.** The cone of a sloped line stops where the line comes level, for its
-  outside points the other way after. The torus of an arc stops where it is no ring any more: there the kernel makes
-  another kind of surface of it. A fillet's torus may pass that point.
+  outside points the other way after, and where it comes upright: the kernel takes a line that leans by less than 0.0005
+  for another kind of surface. A drag may pass from one side of upright to the other. The torus of an arc stops where it
+  is no ring any more: there the kernel makes another kind of surface of it. A fillet's torus may pass that point.
+- **An arc keeps a sweep.** The kernel fails, or loses the hollow of a shell, where an edge of an arc sweeps less than
+  about 0.0014 radians. The guards stop at 0.002, and where a radius is over 150 times the narrower side of its face:
+  the 32-bit angles of the table would leave the loop open there.
 - **A shell or a fillet that may do something else is not drawn.** The kernel leaves out what it takes for a smooth
-  join: a corner of a shell whose sine times the wall is under 0.01 mm, a corner of a fillet that turns by less than
-  0.1 radians. The guards stop before either, and before a corner turns the other way. A shell that did nothing at the
-  base, or had no room for one of its walls, has no `exact` parameter among all those of the solid it hollows. One case is not guarded: the hollow of a turned
-  shell may come to cross itself in a drag, and is then drawn as the kernel builds it, which is no valid solid.
+  join: a corner that turns by less than 0.1 radians where a face beside it is no plane, or by less than 0.002 between
+  planes, and a corner of a shell whose sine times the wall is under 0.01 mm. The guards stop before each, and before a
+  corner turns the other way. A corner on the opened face is square by construction, or off square by more than the
+  0.001 mm within which the kernel joins two ends, and no wall is thinner than that. A shell that did nothing at the
+  base, or made no offset for one of its walls, has no `exact` parameter among all those of the solid it hollows.
+- **The hollow of a shell does not cross itself.** It is an outline too, with every wall but an opened one moved in by the
+  thickness, and its sides stay apart as those of any outline do. Its arcs keep a sweep, and a side beside a corner of
+  less than about 11 degrees keeps a length: the kernel joins the corners of a shorter one.
 - **Booleans keep their topology or say they cannot.** A fuse or a cut is guarded pair by pair: every face of each
   extrusion in one operand against every face of each in the other, faces an earlier boolean hid included. Two faces
   may lie on one surface by an identity of the program, cross at a right angle, keep their order as parallel planes, or

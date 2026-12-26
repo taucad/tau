@@ -154,7 +154,7 @@ describe('liftStream', () => {
     expect(labelsOf(last.args)).toEqual([0, 1]);
   });
 
-  it('fuses a drawing with its own mirror, and has no rule for a mirror of another', () => {
+  it('writes a drawing that is fused with its own mirror twice', () => {
     const [left, right] = [box('left', a), box('right', b)];
     const mirror = item('mirror');
     const fused = item('fused');
@@ -163,8 +163,44 @@ describe('liftStream', () => {
     const mirrorOf = (receiver: unknown) => record('Drawing.mirror', { receiver, args: [[0, 0]], result: mirror });
     const names = (receiver: unknown) =>
       streamOf([...drawings, mirrorOf(receiver), fuse], [fused]).operations.map(({ op }) => op);
-    expect(names(left.drawing)).toEqual(['drawRectangle', 'Drawing.mirror', 'Drawing.fuse']);
-    expect(names(right.drawing)).toEqual(['Drawing.fuse (no rule)']);
+    const written = ['drawRectangle', 'drawRectangle', 'Drawing.mirror', 'Drawing.fuse'];
+    expect(names(left.drawing)).toEqual(written);
+    expect(names(right.drawing)).toEqual(written);
+  });
+
+  it('should write a box as the extrusion of its floor, as high as its corners are apart', () => {
+    const result = item('box');
+    const made = (...args: readonly unknown[]) => streamOf([record('makeBox', { args, result })], [result]).operations;
+    const operations = made([0, 0, a], [10, 20, b]);
+    expect(operations.map(({ op }) => op)).toEqual([
+      'draw',
+      'Pen.hLineTo',
+      'Pen.vLineTo',
+      'Pen.hLineTo',
+      'Pen.close',
+      'Drawing.sketchOnPlane',
+      'Sketch.extrude',
+    ]);
+    expect(operations.at(-1)!.args).toEqual([{ value: 1, op: 'sub', operands: [nodeB, nodeA] }]);
+    expect(made([0, 0, 2], [10, 20, 12]).at(-1)!.args).toEqual([10]);
+    expect(made([0, 0], [10, 20])).toMatchObject([{ op: 'makeBox (no rule)' }]);
+  });
+
+  it.each<[unknown, string | undefined]>([
+    [undefined, 'XY'],
+    ['X', 'YZ'],
+    [[-2, 0, 0], 'ZY'],
+    ['Y', 'ZX'],
+    [[0, -1, 0], 'XZ'],
+    [[0, 0, -1], 'YX'],
+    [[0, 0, 0], undefined],
+    [[1, 1, 0], undefined],
+    [[1, 0], undefined],
+    [[a, 0, 0], undefined],
+  ])('should draw a cylinder along %j on the plane %s', (direction, plane) => {
+    const result = item('cylinder');
+    const { operations } = streamOf([record('makeCylinder', { args: [a, 9, [0, 0, 0], direction], result })], [result]);
+    expect(operations.find(({ op }) => op === 'Drawing.sketchOnPlane')?.args).toEqual(plane && [plane]);
   });
 
   it('certifies a selection only when the clauses account for every filter', () => {

@@ -40,7 +40,11 @@ struct ProjectTitle: View {
                     .contentTransition(.numericText())
                 Image(systemName: "chevron.down").font(.caption2.weight(.bold)).foregroundStyle(.secondary).accessibilityHidden(true)
             }
-            .frame(maxWidth: width, minHeight: Theme.target)
+            .padding(.horizontal, visit == nil ? 0 : 14)
+            .frame(minHeight: Theme.target)
+            // Over the camera's picture the words need something behind them, like the buttons.
+            .glassEffect(visit == nil ? .identity : .regular.interactive(), in: .capsule) // NATIVE: Liquid Glass
+            .frame(maxWidth: width)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)

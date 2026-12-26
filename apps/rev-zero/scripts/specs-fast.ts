@@ -5,14 +5,16 @@
 // Usage: node scripts/specs-fast.ts [folder for the checker]
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+// oxlint-disable-next-line no-restricted-imports -- Runs before the repository is installed, so no package name resolves.
 import { compareOutcome, findExpectedFiles } from '../../../tools/formal/src/expected.ts';
+// oxlint-disable-next-line no-restricted-imports -- As above.
 import { parseTlcOutput } from '../../../tools/formal/src/tlc.ts';
 
 const version = 'v0.3.3';
-const builds: Readonly<Record<string, readonly [name: string, sha256: string]>> = {
+const builds: Readonly<Record<string, readonly [name: string, sha256: string] | undefined>> = {
   'linux-x64': ['x86_64-unknown-linux-gnu', '7fefbd27f02f45eb0508eb647a7bad41bd5771b633c289b1286c5f8c21cd164a'],
   'linux-arm64': ['aarch64-unknown-linux-gnu', '5978c40729e151b88e8caa03f36270f75e523dd2ebc67a6c37863be9d3451f3b'],
   'darwin-arm64': ['aarch64-apple-darwin', '99032b7daf8165cc19ec6a231c7fa208b3ff05710426ec6b525232826e5b39f8'],
@@ -28,15 +30,12 @@ const tlx = path.join(cache, `tlx-${build[0]}-${version}`, 'tlx');
 if (!existsSync(packed)) {
   mkdirSync(cache, { recursive: true });
   const url = `https://github.com/tlaplus-x/tlx/releases/download/${version}/${path.basename(packed)}`;
-  let answer = await fetch(url);
-  for (let attempt = 1; attempt < 4 && answer.status >= 500; attempt += 1) {
-    await new Promise((resolve) => setTimeout(resolve, attempt * 3000));
-    answer = await fetch(url);
+  try {
+    execFileSync('curl', ['-fsSL', '--retry', '4', '--retry-all-errors', '-o', packed, url], { stdio: 'inherit' });
+  } catch (error) {
+    rmSync(packed, { force: true });
+    throw error;
   }
-  if (!answer.ok) {
-    throw new Error(`${url}: HTTP ${answer.status}`);
-  }
-  writeFileSync(packed, Buffer.from(await answer.arrayBuffer()));
 }
 // Checked each time and unpacked anew, because a kept copy could have been changed.
 if (createHash('sha256').update(readFileSync(packed)).digest('hex') !== build[1]) {
@@ -53,8 +52,8 @@ for (const { directory, file } of findExpectedFiles(path.resolve(import.meta.dir
     const run = spawnSync(tlx, ['check', '-tlc', module, '-config', config, '-workers', 'auto'], {
       cwd: directory,
       encoding: 'utf8',
-      env: { PATH: process.env['PATH'] },
-      maxBuffer: 1 << 28,
+      env: process.env,
+      maxBuffer: 256 * 1024 * 1024,
       timeout: seconds * 1000,
     });
     const outcome = run.error ? { error: run.error.message } : parseTlcOutput(`${run.stdout}${run.stderr}`);

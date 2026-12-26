@@ -1,3 +1,4 @@
+import Decider
 import Metal
 import Observation
 import os
@@ -104,6 +105,7 @@ final class AppModel {
     }
 
     func releaseMemory() {
+        Task { await Decider.shared.release() }
         guard let engine = document?.engine else { return }
         Task { await engine.releaseMemory() }
     }
@@ -208,7 +210,7 @@ final class AppModel {
     }
 
     /// What the person is looking at, for the assistant.
-    var screenDescription: String {
+    func screenDescription(for pick: ModelPick) -> String {
         var lines: [String] = []
         if let document {
             let view = switch panel {
@@ -235,8 +237,7 @@ final class AppModel {
             }
         }
         if let brief = kernel.brief { lines.append(brief) }
-        let model = models.inUse(content.pack)
-        lines.append("The assistant's model is \(models.name(of: model)), with \(models.effort(in: content.pack, for: model).title.lowercased()) effort.")
+        lines.append("The assistant's model is \(models.name(of: pick.model))\(models.choice(content.pack) == nil ? ", which Auto picked for this request" : ""), with \(pick.effort.title.lowercased()) effort.")
         if showsSettings { lines.append("The settings are open on top: account, appearance and licences.") }
         if showsExamples { lines.append("The list of examples is open on top: finished models they can open a copy of.") }
         return "<screen>\n\(lines.joined(separator: "\n"))\n</screen>"

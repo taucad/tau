@@ -25,6 +25,15 @@ nonisolated struct ContentPack: Codable, Hashable, Sendable {
         var reason: String
     }
 
+    /// A model Auto may pick. Their order is the order of preference.
+    struct Route: Codable, Hashable, Sendable {
+        /// The heaviest work it is for: `quick`, `standard` or `demanding`. An app leaves out a word it does not know.
+        var suits: String
+        var model: String
+        /// How long it may think, when that is not the pack's `effort`.
+        var effort: String?
+    }
+
     var schema: Int
     /// Higher wins. Raise it with every change.
     var version: Int
@@ -33,6 +42,8 @@ nonisolated struct ContentPack: Codable, Hashable, Sendable {
     var stagingModel: String?
     /// Models that cannot answer on staging for a while.
     var stagingPauses: [Pause]?
+    /// What Auto picks from. Without it every request goes to `currentModel`.
+    var routes: [Route]?
     var effort: String
     var maximumTokens: Int
     var instructions: [String]

@@ -22,6 +22,8 @@ final class AgentSession {
     private(set) var needsPermission = false
     /// The companies that question names.
     private(set) var recipients: [String] = []
+    /// How the device would make what this request asks for. `either` when it is no new model, or is not clear.
+    private(set) var making = Making.either
 
     /// Another model to offer, when the one the person chose did not answer.
     private(set) var alternative: String?
@@ -225,9 +227,13 @@ final class AgentSession {
             if !isDone { isDone = await obey(request, within: end - .now) }
             progress = isDone ? "" : "Thinking"
             let pack = app.content.pack
+            // Beside the choice of a model, so that the two wait once. A picture has to be understood, which the words
+            // do not show.
+            let kernel = !isDone && request.pictures.isEmpty && app.awaitsKernel ? Task { await KernelChoice.making(of: request.words, measurements: app.measurements) } : nil
             let isAuto = app.models.choice(pack) == nil && request.standIn == nil
             let demand = isAuto && !isDone ? await Router.demand(of: request.words, pictures: request.pictures.count, in: app.document, measurements: app.measurements) : .standard
             var pick = request.standIn.map { ModelPick(model: $0, effort: app.models.effort(in: pack, for: $0)) } ?? app.models.pick(for: demand, pack)
+            making = await kernel?.value ?? .either
             do {
                 if !isDone, app.models.destination(of: pick, pack) == .nowhere {
                     let trouble = app.models.trouble(with: pick.model, pack) ?? "\(app.models.name(of: pick.model)) cannot answer now."
@@ -476,15 +482,40 @@ final class AgentSession {
 
     /// The person's own instructions come last, so that a change to them leaves the rest in the provider's cache.
     private func system(_ pack: ContentPack) -> [JSONValue] {
-        var blocks: [JSONValue] = [["type": "text", "text": .string(Self.instructions(pack)), "cache_control": ["type": "ephemeral"]]]
+        var blocks = instructions(pack)
         let own = app.standingInstructions
         if !own.isEmpty { blocks.append(["type": "text", "text": .string(own)]) }
         return blocks
     }
 
-    /// The same text every time, so the provider's prompt cache holds.
-    private static func instructions(_ pack: ContentPack) -> String {
-        (pack.instructions + AgentTool.allCases.compactMap { pack.guides?[$0.rawValue] }).joined(separator: "\n\n")
+    /// First what every request has, in the same words every time, so the provider's prompt cache holds. Then what only
+    /// one kernel needs, without the kernel that was decided against.
+    ///
+    /// The provider takes four cache marks at most: these two, the one after a project's context, and the newest message.
+    private func instructions(_ pack: ContentPack) -> [JSONValue] {
+        let open = app.document.flatMap { document -> Making? in
+            guard !document.isEmpty else { return nil }
+            return switch document.project.kernel {
+            case .openscad: .solids
+            case .replicad: .exact
+            default: .either
+            }
+        }
+        let explained = makingToExplain(decided: making, open: open)
+        let unneeded: [AgentTool] = switch explained {
+        case .either: []
+        case .solids: [.writeExactModel]
+        case .exact: [.lookUpLibrary]
+        }
+        let ofOneKernel: [AgentTool] = [.lookUpLibrary, .writeExactModel]
+        func guides(_ tools: [AgentTool]) -> [String] { tools.compactMap { pack.guides?[$0.rawValue] } }
+        let parts = [
+            pack.instructions + guides(AgentTool.allCases.filter { !ofOneKernel.contains($0) }),
+            guides(ofOneKernel.filter { !unneeded.contains($0) }),
+        ]
+        return parts.filter { !$0.isEmpty }.map {
+            ["type": "text", "text": .string($0.joined(separator: "\n\n")), "cache_control": ["type": "ephemeral"]]
+        }
     }
 
     /// Mark the end of the newest message, so each step of a turn reads the one before from cache.

@@ -28,6 +28,7 @@ mod credit;
 mod cubes_proofs;
 mod glide;
 mod install;
+mod kernel;
 mod measure_proofs;
 mod memory;
 mod model_memory;

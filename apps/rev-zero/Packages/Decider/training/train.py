@@ -1,15 +1,15 @@
 import sys,time,random,json,numpy as np,torch,torch.nn.functional as F
-from evalset import *;import data,adjust,commands
+from evalset import *;import data,adjust,commands,kernel_choice
 from sentence_transformers import CrossEncoder
-name,out,nr,npub,na,nc,ep,th,lr=sys.argv[1],sys.argv[2],*map(int,sys.argv[3:9]),float(sys.argv[9])
+name,out,nr,npub,na,nc,nk,ep,th,lr=sys.argv[1],sys.argv[2],*map(int,sys.argv[3:10]),float(sys.argv[10])
 torch.set_num_threads(th);torch.manual_seed(1)
-rows=data.rev(nr);pub=data.public(npub) if npub else [];random.Random(3).shuffle(pub);hold=pub[:300];rows=rows+pub[300:];held=data.rev(300);rows+=adjust.questions(na)+commands.questions(nc)
+rows=data.rev(nr);pub=data.public(npub) if npub else [];random.Random(3).shuffle(pub);hold=pub[:300];rows=rows+pub[300:];held=data.rev(300);rows+=adjust.questions(na)+commands.questions(nc)+kernel_choice.questions(nk)
 m=CrossEncoder(name,device="cpu");net=m;tok=m.tokenizer
 def score(rows):
     P=[(q,o) for q,os,_ in rows for o in os]
     e=tok([p[0] for p in P],[p[1] for p in P],padding=True,truncation="only_first",max_length=256,return_tensors="pt")
     # Half precision is twice as fast where the processor has instructions for it, and as good.
-    with torch.autocast("cpu",torch.bfloat16): s=net(dict(e))["scores"]
+    with torch.autocast("cpu",torch.bfloat16,enabled=torch.cpu._is_avx512_bf16_supported()): s=net(dict(e))["scores"]
     s=s.view(-1).float();return torch.split(s,[len(r[1]) for r in rows])
 def acc(rows):
     net.eval();h=[];
@@ -30,6 +30,8 @@ def adj(show=False):
 asked=commands.cases()
 def com(show=False):
     net.eval();r=commands.measure(choose,asked,show);net.train();return r
+def ker():
+    net.eval();r=[kernel_choice.measure(choose,path) for path in kernel_choice.SETS];net.train();return r
 ev=[(Q+" "+c+" The person says: "+r,list(OPT.values()),"qsd".index(l)) for c,r,l in E]
 print("params",sum(p.numel() for p in net.parameters()),"start",acc(ev),acc(hold) if hold else"",flush=True)
 opt=torch.optim.AdamW(net.parameters(),lr=lr,weight_decay=.01)
@@ -41,5 +43,6 @@ for e in range(ep):
     for b in bs:
         loss=sum(F.cross_entropy(s[None],torch.tensor([r[2]]),label_smoothing=.03) for r,s in zip(b,score(b)))/len(b)
         loss.backward();torch.nn.utils.clip_grad_norm_(net.parameters(),1.);opt.step();sch.step();opt.zero_grad();st+=1
-        if st%200==0:print(st,steps,round(loss.item(),3),round(time.time()-t),"eval",acc(ev),(adj(),com()) if st%1000==0 else "",flush=True)
-m.save_pretrained(out);print(adj(True));print(com(True));print("done",name,"eval",acc(ev),"template",acc(held),"public",acc(hold) if hold else"",round(time.time()-t))
+        if st%300==0:m.save_pretrained(f"{out}-{st}")
+        if st%100==0:print(st,steps,round(loss.item(),3),round(time.time()-t),"eval",acc(ev),(adj(),com(),ker()) if st%300==0 else "",flush=True)
+m.save_pretrained(out);print(adj(True));print(com(True));print(ker());print("done",name,"eval",acc(ev),"template",acc(held),"public",acc(hold) if hold else"",round(time.time()-t))

@@ -41,3 +41,4 @@ jobs:
           /usr/bin/time -l build/Build/Products/Release/decide --least 102 < training/requests.jsonl
           build/Build/Products/Release/decide --least 280 < training/adjustments.jsonl | tail -3
           build/Build/Products/Release/decide --least 320 < training/commands.jsonl | tail -3
+          build/Build/Products/Release/decide --least 140 < training/kernel_choice.jsonl | tail -3

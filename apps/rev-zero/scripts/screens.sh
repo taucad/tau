@@ -180,6 +180,7 @@ if wants use; then
   cp "$(xcrun simctl get_app_container "$device" "$bundle" data)"/Documents/check-*.jpg "$out/" || failed=1
   cat "$out/check-light.log"
   grep -q '^check: 0 replies left, problem: none' "$out/check-light.log" || failed=1
+  grep -q '^kernel: solids$' "$out/check-light.log" || failed=1
   # The same loop with a list of features, as a model on the device gives it, and what such a model is sent.
   shoot device light || failed=1
   grep '^device: ' "$out/device-light.log" || failed=1

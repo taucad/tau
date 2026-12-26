@@ -23,11 +23,8 @@ mod adjust;
 mod builds;
 mod choice;
 mod cubes_proofs;
-<<<<<<< HEAD
-mod kernel;
-=======
 mod glide;
->>>>>>> origin/rev-zero
+mod kernel;
 mod measure_proofs;
 mod memory;
 mod reuse_proofs;

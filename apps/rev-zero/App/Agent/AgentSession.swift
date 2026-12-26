@@ -326,11 +326,7 @@ final class AgentSession {
             "stream": true,
             "thinking": ["type": "adaptive", "display": "omitted"],
             "output_config": ["effort": .string(pick.effort.rawValue)],
-<<<<<<< HEAD
-            "system": .array(instructions(pack)),
-=======
             "system": .array(system(pack)),
->>>>>>> origin/rev-zero
             "tools": AgentTool.definitions,
             "messages": .array(Self.marked(messages)),
         ]
@@ -350,9 +346,34 @@ final class AgentSession {
         throw AccountError.signedOut
     }
 
-<<<<<<< HEAD
+    /// What the person added to a project, as it is sent.
+    private func context(of project: Project?) async -> (project: UUID?, blocks: [JSONValue]) {
+        guard let project, project.context != nil else { return (project?.id, []) }
+        return (project.id, await app.store.blocks(of: project))
+    }
+
+    /// It comes before everything that was said, so the provider keeps it from one request to the next.
+    private static func with(_ context: [JSONValue], _ messages: [JSONValue]) -> [JSONValue] {
+        guard !context.isEmpty, case .object(var first) = messages.first, case .array(let said) = first["content"],
+              case .object(var end) = context.last
+        else { return messages }
+        end["cache_control"] = ["type": "ephemeral"]
+        first["content"] = .array(Array(context.dropLast()) + [.object(end)] + said)
+        return [.object(first)] + messages.dropFirst()
+    }
+
+    /// The person's own instructions come last, so that a change to them leaves the rest in the provider's cache.
+    private func system(_ pack: ContentPack) -> [JSONValue] {
+        var blocks = instructions(pack)
+        let own = app.standingInstructions
+        if !own.isEmpty { blocks.append(["type": "text", "text": .string(own)]) }
+        return blocks
+    }
+
     /// First what every request has, in the same words every time, so the provider's prompt cache holds. Then what only
     /// one kernel needs, without the kernel that was decided against.
+    ///
+    /// The provider takes four cache marks at most: these two, the one after a project's context, and the newest message.
     private func instructions(_ pack: ContentPack) -> [JSONValue] {
         let open = app.document.flatMap { document -> Making? in
             guard !document.isEmpty else { return nil }
@@ -377,35 +398,6 @@ final class AgentSession {
         return parts.filter { !$0.isEmpty }.map {
             ["type": "text", "text": .string($0.joined(separator: "\n\n")), "cache_control": ["type": "ephemeral"]]
         }
-=======
-    /// What the person added to a project, as it is sent.
-    private func context(of project: Project?) async -> (project: UUID?, blocks: [JSONValue]) {
-        guard let project, project.context != nil else { return (project?.id, []) }
-        return (project.id, await app.store.blocks(of: project))
-    }
-
-    /// It comes before everything that was said, so the provider keeps it from one request to the next.
-    private static func with(_ context: [JSONValue], _ messages: [JSONValue]) -> [JSONValue] {
-        guard !context.isEmpty, case .object(var first) = messages.first, case .array(let said) = first["content"],
-              case .object(var end) = context.last
-        else { return messages }
-        end["cache_control"] = ["type": "ephemeral"]
-        first["content"] = .array(Array(context.dropLast()) + [.object(end)] + said)
-        return [.object(first)] + messages.dropFirst()
-    }
-
-    /// The person's own instructions come last, so that a change to them leaves the rest in the provider's cache.
-    private func system(_ pack: ContentPack) -> [JSONValue] {
-        var blocks: [JSONValue] = [["type": "text", "text": .string(Self.instructions(pack)), "cache_control": ["type": "ephemeral"]]]
-        let own = app.standingInstructions
-        if !own.isEmpty { blocks.append(["type": "text", "text": .string(own)]) }
-        return blocks
-    }
-
-    /// The same text every time, so the provider's prompt cache holds.
-    private static func instructions(_ pack: ContentPack) -> String {
-        (pack.instructions + AgentTool.allCases.compactMap { pack.guides?[$0.rawValue] }).joined(separator: "\n\n")
->>>>>>> origin/rev-zero
     }
 
     /// Mark the end of the newest message, so each step of a turn reads the one before from cache.

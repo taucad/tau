@@ -24,12 +24,17 @@ struct AgentBar: View {
         }
     }
 
-    private enum Source { case camera, photos, files }
+    enum Source {
+        case camera, photos, files
+        /// What the camera of the room sees now.
+        case room
+    }
 
     var placeholder = "Ask for a change"
     var actions: [Action] = []
     @Environment(AppModel.self) private var app
     @Environment(\.dynamicTypeSize) private var textSize
+    @Environment(\.horizontalSizeClass) private var width
     @State private var draft = ""
     @State private var pictures: [Attachment] = []
     @State private var photos: [PhotosPickerItem] = []
@@ -38,12 +43,14 @@ struct AgentBar: View {
     /// Its height when the finger took hold of the handle.
     @State private var libraryStart: CGFloat?
     @State private var chooser: Chooser?
+    /// Picked in a sheet, and opened when the sheet is gone.
+    @State private var next: Source?
     @FocusState private var isTyping: Bool
 
     var body: some View {
         VStack(spacing: Theme.gap) {
             if let note { AgentNote(text: note.text, isProblem: note.isProblem, open: openNote).padding(.horizontal, Theme.pad) }
-            HStack(alignment: .bottom, spacing: 8) {
+            HStack(alignment: isOpen ? .bottom : .center, spacing: 8) {
                 if !isOpen, app.dictation.phase == .idle, !app.conversation.isOn {
                     ForEach(actions) { RoundButton($0.title, symbol: $0.symbol, isOn: $0.isOn, action: $0.run) }
                         .transition(.scale(scale: 0.6).combined(with: .opacity))
@@ -66,6 +73,10 @@ struct AgentBar: View {
         .sensoryFeedback(.start, trigger: app.conversation.isLive) { $1 }
         .sensoryFeedback(.start, trigger: app.dictation.phase) { $1 == .listening }
         .sensoryFeedback(.success, trigger: app.agent.isWorking) { $0 && !$1 && app.agent.problem == nil }
+        .sheet(isPresented: isShowing(.model), onDismiss: { isTyping = true }) { ModelChooser(done: closeChooser) } // NATIVE
+        .sheet(isPresented: isShowing(.context), onDismiss: openNext) { // NATIVE
+            ContextSheet(canAdd: room > 0, pick: { next = $0; chooser = nil }, done: closeChooser)
+        }
         .fileImporter(isPresented: isShowing(.files), allowedContentTypes: [.image], allowsMultipleSelection: true, onCompletion: openFiles) // NATIVE
         .fullScreenCover(isPresented: isShowing(.camera)) {
             CameraPicker { photo in
@@ -101,7 +112,7 @@ struct AgentBar: View {
 
     private var isBusy: Bool { app.agent.isWorking || app.dictation.phase != .idle || app.conversation.isOn }
     /// A list or a picker takes the keyboard away and must not close the card beneath it.
-    private var isOpen: Bool { !isBusy && (isTyping || source != nil || chooser != nil || !pictures.isEmpty) }
+    private var isOpen: Bool { !isBusy && (isTyping || source != nil || next != nil || chooser != nil || !pictures.isEmpty) }
 
     private var note: (text: String, isProblem: Bool)? {
         if let problem = app.dictation.problem ?? app.conversation.problem ?? app.agent.problem { return (problem, true) }
@@ -131,7 +142,7 @@ struct AgentBar: View {
     private var composer: some View {
         VStack(alignment: .leading, spacing: 0) {
             if !pictures.isEmpty { strip }
-            HStack(alignment: .bottom, spacing: 0) {
+            HStack(spacing: 0) {
                 TextField(hint, text: $draft, axis: .vertical)
                     .font(isOpen ? .callout : .subheadline)
                     .lineLimit(1...(isOpen ? 6 : 1))
@@ -160,7 +171,6 @@ struct AgentBar: View {
         HStack(spacing: 0) {
             addButton
             pill(app.models.name(of: app.models.inUse(app.content.pack)), label: "Model", opens: .model)
-                .popover(isPresented: isShowing(.model)) { ModelChooser(done: closeChooser) }
                 .layoutPriority(2)
             // Automatic goes without saying.
             if app.kernel != .auto {
@@ -183,17 +193,38 @@ struct AgentBar: View {
         isTyping = true
     }
 
-    private var addButton: some View {
+    private func openNext() {
+        if next == nil { isTyping = true }
+        if next == .room { takeRoom() } else { source = next }
+        next = nil
+    }
+
+    private func takeRoom() {
+        guard let picture = app.roomPicture else { return }
+        isTyping = true
+        Task {
+            guard let photo = await picture() else { return keep(nil) }
+            keep(await Attachment.make(from: photo))
+        }
+    }
+
+    @ViewBuilder private var addButton: some View {
+        if width == .regular {
+            Button { chooser = .context } label: { Chip(symbol: "plus") }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Add context")
+                .accessibilityShowsLargeContentViewer { Label("Add context", systemImage: "plus") }
+                .popover(isPresented: isShowing(.kernel)) { KernelChooser(done: closeChooser) }
+        } else {
+            addMenu
+        }
+    }
+
+    private var addMenu: some View {
         Menu { // NATIVE
             // In the room the camera is already at work, and what it sees is the picture.
-            if let picture = app.roomPicture {
-                Button("What you see now", systemImage: "camera.viewfinder") {
-                    Task {
-                        guard let photo = await picture() else { return keep(nil) }
-                        keep(await Attachment.make(from: photo))
-                    }
-                }
-                .disabled(room == 0)
+            if app.roomPicture != nil {
+                Button("What you see now", systemImage: "camera.viewfinder", action: takeRoom).disabled(room == 0)
             } else if CameraPicker.isAvailable, !app.isInRoom {
                 Button("Camera", systemImage: "camera") { source = .camera }.disabled(room == 0)
             }

@@ -1,6 +1,6 @@
 # Flake inbox
 
-Rendered by `.github/workflows/flake-ledger.yml` from `ledger.json` and the `quarantine.json` files on `main`, 2026-12-26T01:29:01.928Z. Do not edit: the next run rewrites it.
+Rendered by `.github/workflows/flake-ledger.yml` from `ledger.json` and the `quarantine.json` files on `main`, 2026-12-26T01:47:15.973Z. Do not edit: the next run rewrites it.
 
 ## Quarantined (17 of 20)
 
@@ -68,10 +68,10 @@ A test whose first attempt failed in its last 20 executions running fails; the r
 | `desktop-e2e › src/two-client.spec.ts > backup by default and one library > should keep an opted-out project on this device across a reload` | 55 | 2026-12-09 | 2026-12-16 (overdue) |
 | `desktop-e2e › src/two-client.spec.ts > a project on the browser client > should open a system skill link as read-only on desktop` | 53 | 2026-12-09 | 2026-12-16 (overdue) |
 | `ui-e2e › src/mobile-shell.spec.ts > gives the sheet grabber a 44px target that covers no header control nor the viewer bar at 390×844` | 75 | 2026-12-11 | 2026-12-18 (overdue) |
-| `desktop-e2e › src/two-client-shared-folder.spec.ts > two clients on one shared folder > should converge Make a separate project chosen in one client in the other, with no second hold` | 241 | 2026-12-14 | 2026-12-21 (overdue) |
-| `desktop-e2e › src/two-client-shared-folder.spec.ts > two clients on one shared folder > should hold the copy in both clients when each opens it, and sync it from neither` | 241 | 2026-12-14 | 2026-12-21 (overdue) |
-| `desktop-e2e › src/two-client-shared-folder.spec.ts > two clients on one shared folder > should honour Keep in sync chosen in one client in the other` | 241 | 2026-12-14 | 2026-12-21 (overdue) |
-| `ui-e2e › src/usage-offline.spec.ts > Offline usage contract > should keep the session and the usage payload out of CacheStorage` | 214 | 2026-12-15 | 2026-12-22 (overdue) |
+| `desktop-e2e › src/two-client-shared-folder.spec.ts > two clients on one shared folder > should converge Make a separate project chosen in one client in the other, with no second hold` | 242 | 2026-12-14 | 2026-12-21 (overdue) |
+| `desktop-e2e › src/two-client-shared-folder.spec.ts > two clients on one shared folder > should hold the copy in both clients when each opens it, and sync it from neither` | 242 | 2026-12-14 | 2026-12-21 (overdue) |
+| `desktop-e2e › src/two-client-shared-folder.spec.ts > two clients on one shared folder > should honour Keep in sync chosen in one client in the other` | 242 | 2026-12-14 | 2026-12-21 (overdue) |
+| `ui-e2e › src/usage-offline.spec.ts > Offline usage contract > should keep the session and the usage payload out of CacheStorage` | 215 | 2026-12-15 | 2026-12-22 (overdue) |
 | `ui-e2e › src/remote-host.spec.ts > remote host browser transport > renders through the production runtime host and both relayed WebSocket routes` | 45 | 2026-12-16 | 2026-12-23 (overdue) |
 | `desktop-e2e › src/sync-refusals.spec.ts > a free-tier owner (W8) > should include 1 GB of Tau Cloud, connect, and read the figure on both clients after a reopen` | 30 | 2026-12-20 | 2026-12-27 |
 | `desktop-e2e › src/sync-refusals.spec.ts > a free-tier owner (W8) > should refuse a non-LFS push over the allowance on the wire and on the desktop as quota` | 30 | 2026-12-20 | 2026-12-27 |
@@ -98,7 +98,7 @@ A test whose first attempt failed in its last 20 executions running fails; the r
 | `viewer › src/graphics/three/transparent-surface-ao.browser.test.tsx > should leave blended surfaces out of ambient occlusion: node-webgl2` | 24 | 2026-12-21 | 2026-12-28 |
 | `ui-e2e › src/page-shell-consistency.spec.ts > mobile Preview at 320×720 (HDR-12) > should put a 52px bar with Back to the project over the stage, and the phone shell's bar below it` | 26 | 2026-12-22 | 2026-12-29 |
 | `ui-e2e › src/page-shell-consistency.spec.ts > mobile Preview at 390×844 (HDR-12) > should put a 52px bar with Back to the project over the stage, and the phone shell's bar below it` | 26 | 2026-12-22 | 2026-12-29 |
-| `viewer › src/parameters/parameter-marks.browser.test.tsx > parameter marks > should show an instant row its marker on hover and on focus, and a rebuilt row always` | 34 | 2026-12-25 | 2027-01-01 |
+| `viewer › src/parameters/parameter-marks.browser.test.tsx > parameter marks > should show an instant row its marker on hover and on focus, and a rebuilt row always` | 35 | 2026-12-25 | 2027-01-01 |
 | `desktop-e2e › src/desktop-arrange-workbench.spec.ts > opens a named view through the desktop utility MCP endpoint and renders its native card` | 20 | 2026-12-25 | 2027-01-01 |
 | `ui-e2e › src/editor-squircle-theme.spec.ts > should apply the shared squircle curve while preserving semantic circles` | 20 | 2026-12-25 | 2027-01-01 |
 

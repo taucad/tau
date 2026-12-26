@@ -77,6 +77,17 @@ enum Demo {
             }
             if view.hasPrefix("device-models") { return try await showDeviceModels(in: app) }
             if view == "check" { return try await check(in: app) }
+            if view == "offer" {
+                // Taken once, and offered again for the photograph.
+                try await ask(for: "Twisted vase", in: app)
+                app.agent.openExample()
+                while app.document == nil { try await Task.sleep(for: .milliseconds(50)) }
+                await app.document?.settled()
+                print("offer: opened \(app.document?.project.name ?? "nothing"), \(app.agent.isWorking ? "still working" : "nothing else goes on")") // lint: allow read by CI
+                await app.startNew()
+                try await ask(for: "Twisted vase", in: app)
+                return print("demo ready: offer") // lint: allow read by CI
+            }
             if view == "device" { return try await makeFromList(in: app) }
             if view == "stress" {
                 let passed = try await Stress.run(in: app)
@@ -500,6 +511,15 @@ enum Demo {
         await document.settled()
     }
 
+    /// Ask for something that is among the examples, and wait until it is offered.
+    private static func ask(for example: String, in app: AppModel) async throws {
+        // It is no command, then the kernel is asked about, and then the examples.
+        picks = ["None of these", "From simple solids", example]
+        app.agent.send("Make me a vase with a twist")
+        while app.agent.example == nil, app.agent.isWorking { try await Task.sleep(for: .milliseconds(50)) }
+        print("offer: \(app.agent.example?.name ?? "nothing")") // lint: allow read by CI
+    }
+
     /// Requests the app answers by itself: a question, a command, a step back, and one part brought closer.
     private static func command(in app: AppModel) async throws {
         guard let document = app.document else { return }
@@ -542,7 +562,10 @@ enum Demo {
                 text: "The mug is ready, with its handle joined on.", stopReason: "end_turn"
             ),
         ]
+        // It is no command, and then the kernel is asked about.
+        picks = ["None of these", "From simple solids"]
         try await play("Make a mug", in: app)
+        print("kernel: \(app.agent.making)") // lint: allow read by CI
         print("demo ready: check") // lint: allow read by CI
     }
 
@@ -579,6 +602,16 @@ enum Demo {
         }
         document.write(list)
         await document.settled()
+        // What was said to a model here must not be in what a later request sends to Tau.
+        document.say(ChatEntry(role: .person, text: "Make it for my secret cup", staysHere: true))
+        document.say(ChatEntry(role: .assistant, text: "It fits the secret cup.", staysHere: true))
+        document.say(ChatEntry(role: .person, text: "Make it blue"))
+        let sent = [true, false].map { toTau in app.agent.history(toTau: toTau).contains { $0.text.contains("secret") } }
+        print("device: what was said here goes to Tau: \(sent[0]), to a model here: \(sent[1])") // lint: allow read by CI
+        // Nobody is signed in, so Tau cannot answer. A model here is offered, and does not take over.
+        app.agent.send("Make it thicker")
+        await app.agent.finished()
+        print("device: without Tau: \(app.agent.problem ?? "no problem"), offered: \(app.agent.standIn ?? "nothing")") // lint: allow read by CI
         print("demo ready: device \(document.summary(.features))") // lint: allow read by CI
     }
 

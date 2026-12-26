@@ -308,6 +308,11 @@ jobs:
           - work
           - use
           - hard
+          - store
+        # The pictures for the App Store are wanted now and then: only a pull request with "store pictures" in its
+        # title takes them.
+        exclude:
+          - part: ${{ contains(github.event.pull_request.title, 'store pictures') && 'nothing' || 'store' }}
     concurrency:
       group: rev-zero-screens-${{ matrix.part }}-${{ github.event_name == 'push' && github.ref || github.run_id }}
       cancel-in-progress: true

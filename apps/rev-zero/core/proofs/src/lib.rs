@@ -29,6 +29,7 @@ mod reuse_proofs;
 mod room;
 mod sign_in;
 mod storage;
+mod talk;
 mod turns;
 
 fn any_below(limit: usize) -> usize {

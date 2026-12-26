@@ -15,6 +15,7 @@ mod memory;
 mod room;
 mod sign_in;
 mod storage;
+mod talk;
 mod turns;
 
 pub use adjust::*;
@@ -24,4 +25,5 @@ pub use memory::*;
 pub use room::*;
 pub use sign_in::*;
 pub use storage::*;
+pub use talk::*;
 pub use turns::*;

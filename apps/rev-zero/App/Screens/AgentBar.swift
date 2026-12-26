@@ -653,15 +653,31 @@ private struct AgentNote: View {
     /// The one thing to do about it.
     @ViewBuilder private var help: some View {
         if app.agent.needsSignIn {
-            Button("Sign in") { isSigningIn = true }
+            if app.agent.standIn == nil {
+                Button("Sign in") { isSigningIn = true }
+            } else {
+                Menu("Go on") {
+                    Button("Sign in", systemImage: "person") { isSigningIn = true }
+                    askHere
+                }
+            }
         } else if app.agent.canTakeBack, !content.isProblem {
             // For a change made without the assistant, which can have read the words wrongly.
             Menu("Undo") {
                 Button("Undo", systemImage: "arrow.uturn.backward") { app.agent.takeBack() }
                 Button("Ask the assistant instead", systemImage: "text.bubble") { app.agent.askInstead() }
             }
-        } else if let other = app.agent.alternative {
-            Menu("Try again") { Button("With \(app.models.name(of: other))") { app.agent.retry() } }
+        } else if app.agent.alternative != nil || app.agent.standIn != nil {
+            Menu("Try again") {
+                if let other = app.agent.alternative { Button("With \(app.models.name(of: other))") { app.agent.retry() } }
+                askHere
+            }
+        }
+    }
+
+    @ViewBuilder private var askHere: some View {
+        if let model = app.agent.standIn {
+            Button("Ask \(app.models.name(of: model)) on this \(ThisDevice.name)", systemImage: "cpu") { app.agent.askHere() }
         }
     }
 }

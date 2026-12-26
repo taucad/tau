@@ -127,10 +127,13 @@ final class ModelCatalog {
     /// Whether the person chose a model on this device, and so was told that nothing leaves it.
     func isPrivate(_ pack: ContentPack) -> Bool { choice(pack).map(Self.isOnDevice) ?? false }
 
+    /// A model on this device that can answer now, to offer when Tau cannot.
+    func standIn(_ pack: ContentPack) -> String? { deviceModels.first { trouble(with: $0.id, pack) == nil }?.id }
+
     /// Where a request with this pick goes. `nowhere` when the person chose a model on this device that cannot answer.
     func destination(of pick: ModelPick, _ pack: ContentPack) -> RevZeroCore.Route {
         let isOnDevice = Self.isOnDevice(pick.model)
-        return route(chosen: isPrivate(pack), named: isOnDevice, ready: isOnDevice && trouble(with: pick.model, pack) == nil)
+        return route(chosen: isPrivate(pack) || isOnDevice, named: isOnDevice, ready: isOnDevice && trouble(with: pick.model, pack) == nil)
     }
 
     /// The choice, or what Auto takes for ordinary work.

@@ -127,7 +127,7 @@ struct PrivacyPage: View {
             Section("On this device") {
                 Text("Your projects and conversations are kept here and nowhere else. If you delete the app, they go with it.")
                 Text("What you dictate is turned into words on the device. A change to a size is made here too when Rev0 is sure of it, and then nothing is sent.")
-                Text("When you pick a model on this device, all of a request stays here.")
+                Text("When you pick a model on this device, all of a request stays here. If you pick one of Tau’s models later, it gets the model you made, but not what you said.")
             }
             Section("With a request to Tau’s models") {
                 Text("Your words, your instructions, any pictures and files you add, your model and pictures of it go to Tau and to the AI service behind it, such as Anthropic or OpenAI.")

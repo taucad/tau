@@ -26,6 +26,8 @@ enum KernelChoice {
         #if DEBUG
         if let scripted = Demo.nextPick(among: options) { return RevZeroCore.making(solids: scripted == 0 ? 1_000 : 0, exact: scripted == 1 ? 1_000 : 0) }
         #endif
+        // Who names a kernel has chosen, and the assistant reads the same words.
+        guard !["openscad", "replicad"].contains(where: words.lowercased().contains) else { return .either }
         // iOS ends an app that uses the graphics processor from the background.
         guard UIApplication.shared.applicationState == .active else { return .either }
         let clock = ContinuousClock()

@@ -1,0 +1,67 @@
+name: Rev0 Agents
+
+# Proves the rules of the tree of agents (apps/rev-zero/core/src/protocol/agents.rs). These proofs take minutes where
+# the app's other proofs take seconds, and they read few files, so they run only when one of those changed: the same
+# files always give the same verdict. Three runners share them, to end in less than ten minutes.
+
+on:
+  pull_request:
+    branches: [rev-zero]
+    paths:
+      - apps/rev-zero/core/src/protocol/agents.rs
+      - apps/rev-zero/core/src/protocol/turns.rs
+      - apps/rev-zero/core/src/protocol/mod.rs
+      - apps/rev-zero/core/proofs/src/agents.rs
+      - apps/rev-zero/core/proofs/src/lib.rs
+      - apps/rev-zero/core/proofs/Cargo.*
+      - apps/rev-zero/scripts/agents.sh
+      - .github/workflows/rev-zero-agents.yml
+  push:
+    branches: [rev-zero]
+    paths:
+      - apps/rev-zero/core/src/protocol/agents.rs
+      - apps/rev-zero/core/src/protocol/turns.rs
+      - apps/rev-zero/core/src/protocol/mod.rs
+      - apps/rev-zero/core/proofs/src/agents.rs
+      - apps/rev-zero/core/proofs/src/lib.rs
+      - apps/rev-zero/core/proofs/Cargo.*
+      - apps/rev-zero/scripts/agents.sh
+      - .github/workflows/rev-zero-agents.yml
+
+concurrency:
+  group: rev-zero-agents-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'push' }}
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: apps/rev-zero
+
+jobs:
+  agents:
+    name: Agents (${{ matrix.part }} of 3)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.kani
+            ~/.cargo/bin/cargo-kani
+            ~/.cargo/bin/kani
+          key: kani-${{ runner.os }}-0.69.0
+      - name: Install Kani
+        run: command -v cargo-kani || { cargo install --locked kani-verifier --version 0.69.0 && cargo kani setup; }
+      - name: Prove the tree of agents
+        env:
+          PART: ${{ matrix.part }}
+        run: scripts/agents.sh "$PART" 3

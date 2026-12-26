@@ -6,6 +6,8 @@
 //! satisfies it leads to another that does. That covers runs of every length.
 //!
 //! Three proofs name MiniSat, which answers them in less than half the time of Kani's usual solver.
+//!
+//! The tree of agents is left out of a plain `cargo kani`: its proofs take minutes, and `scripts/agents.sh` runs them.
 
 #![cfg(kani)]
 #![allow(dead_code)]
@@ -20,6 +22,8 @@ mod protocol;
 mod reuse;
 
 mod adjust;
+#[cfg(feature = "agents")]
+mod agents;
 mod builds;
 mod choice;
 mod cubes_proofs;

@@ -6,6 +6,11 @@ publish = false
 license = "Apache-2.0"
 description = "Kani proofs over the exact protocol source the app ships"
 
+[features]
+# The tree of agents takes minutes to prove where every other family takes seconds. `scripts/agents.sh` turns it on,
+# and the build runs that only when a file those proofs read has changed.
+agents = []
+
 [workspace]
 
 [lints.rust]

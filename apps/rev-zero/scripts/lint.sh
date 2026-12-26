@@ -29,6 +29,13 @@ forbid '\.unwrap\(\)|\.expect\(|panic!|todo!' 'The core returns errors; it does 
 forbid 'import (WebKit|JavaScriptCore)' 'Native only: no web view and no JavaScript.' "${swift[@]}"
 forbid 'Rev[ ]Zero' 'The name is written Rev0.' App content project.yml docs README.md AGENTS.md
 
+# The proofs of the tree of agents run again only when it or the rules of a turn changed
+# (.github/workflows/rev-zero-agents.yml), so it reads nothing else.
+if grep -nE '(super|crate)::' core/src/protocol/agents.rs | grep -v 'super::turns::'; then
+  printf 'The tree of agents reads only the rules of a turn.\n\n'
+  failed=1
+fi
+
 # Tau refuses a model it does not list under this exact name, and every request with it.
 for model in $(jq -r '.model, .stagingModel // empty' content/pack.json); do
   if ! grep -qF "'$model'" ../libs/api-billing/src/billable-model-qualification.ts; then

@@ -9,6 +9,7 @@
 //! Each family of rules has its own file here, and its proofs a file of the same name in `proofs/src/`.
 
 mod adjust;
+mod agents;
 mod builds;
 mod choice;
 mod glide;
@@ -20,6 +21,7 @@ mod talk;
 mod turns;
 
 pub use adjust::*;
+pub use agents::*;
 pub use builds::*;
 pub use choice::*;
 pub use glide::*;

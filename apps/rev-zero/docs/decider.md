@@ -24,14 +24,14 @@ To use them from somewhere else, such as a voice or another agent, call `QuickCh
 
 ## The model
 
-|                    |                                                                                                                                                                                                                                                                           |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Starts from        | [ettin-reranker-32m-v1](https://huggingface.co/cross-encoder/ettin-reranker-32m-v1) (Apache 2.0), on [ettin-encoder-32m](https://huggingface.co/jhu-clsp/ettin-encoder-32m) (MIT)                                                                                         |
-| Trained on | 12,000 Rev0 requests put together from lists in `training/data.py`, 13,000 parameter requests from `training/adjust.py`, 12,000 commands and questions about the model from `training/commands.py`, and 6,000 questions from MASSIVE (CC BY 4.0), Banking77 (CC BY 4.0) and MultiNLI, so that it stays a general decider. No request of a real person. The weights are the average of two such runs; the other had 9,000 of the first and third |
-| Size               | 32 million weights at four bits, 18.3 MB with its tokenizer                                                                                                                                                                                                               |
-| Rev0 requests | 110 written by hand before the training text: 103 right at four bits. One run alone had 101 |
-| Parameters, commands | See below |
-| Other questions | 85% right on 300 public questions it did not see, at four bits |
+|                      |                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Starts from          | [ettin-reranker-32m-v1](https://huggingface.co/cross-encoder/ettin-reranker-32m-v1) (Apache 2.0), on [ettin-encoder-32m](https://huggingface.co/jhu-clsp/ettin-encoder-32m) (MIT)                                                                                                                                                                                                                                                               |
+| Trained on           | 12,000 Rev0 requests put together from lists in `training/data.py`, 13,000 parameter requests from `training/adjust.py`, 12,000 commands and questions about the model from `training/commands.py`, and 6,000 questions from MASSIVE (CC BY 4.0), Banking77 (CC BY 4.0) and MultiNLI, so that it stays a general decider. No request of a real person. The weights are the average of two such runs; the other had 9,000 of the first and third |
+| Size                 | 32 million weights at four bits, 18.3 MB with its tokenizer                                                                                                                                                                                                                                                                                                                                                                                     |
+| Rev0 requests        | 110 written by hand before the training text: 103 right at four bits. One run alone had 101                                                                                                                                                                                                                                                                                                                                                     |
+| Parameters, commands | See below                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| Other questions      | 85% right on 300 public questions it did not see, at four bits                                                                                                                                                                                                                                                                                                                                                                                  |
 
 Before training it was right on a third of the requests. Laya and THX-01, the open models closest to Jev, are 843 MB and 644 MB as published and were left out for their size; how well they answer here was not measured.
 
@@ -41,7 +41,7 @@ These were written by hand, for twelve models, and answered at four bits with th
 
 | Models     | Requests | Right | Left to the assistant without need | Wrong |
 | ---------- | -------- | ----- | ---------------------------------- | ----- |
-| First five | 131 | 113 | 18 | 0 |
+| First five | 131      | 113   | 18                                 | 0     |
 | Next four  | 91       | 81    | 9                                  | 1     |
 | Last three | 54       | 47    | 7                                  | 0     |
 
@@ -51,10 +51,10 @@ A request that only the assistant can do counts as right when it is left to the 
 
 Measured in the same way. The first four models were looked at while the training text was improved. The last two were written after it was finished and asked once.
 
-| Models | Requests | Right | Left to the assistant without need | Wrong |
-| --- | --- | --- | --- | --- |
-| First four | 231 | 218 | 11 | 2 |
-| Last two | 70 | 64 | 5 | 1 |
+| Models     | Requests | Right | Left to the assistant without need | Wrong |
+| ---------- | -------- | ----- | ---------------------------------- | ----- |
+| First four | 231      | 218   | 11                                 | 2     |
+| Last two   | 70       | 64    | 5                                  | 1     |
 
 The two mistakes among the first are “how much soil do I need”, answered with the plastic it takes, and “go back to the first version”, which undid one change. The last was “name this one Hallway shelf”, which kept the word “one”; the core has read that name rightly since.
 

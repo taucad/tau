@@ -2,7 +2,7 @@ import RevZeroCore
 import SwiftUI
 
 /// The sizes and choices the model offers, in its own groups.
-struct SlidersPanel: View {
+struct ParametersPanel: View {
     let document: ModelDocument
 
     var body: some View {
@@ -15,7 +15,7 @@ struct SlidersPanel: View {
         }
         .overlay {
             if document.parameters.isEmpty {
-                ContentUnavailableView("No sliders yet", systemImage: "slider.horizontal.3", description: Text("Ask for a size you want to change."))
+                ContentUnavailableView("No parameters yet", systemImage: "slider.horizontal.3", description: Text("Ask for a size you want to change."))
             }
         }
     }
@@ -55,7 +55,7 @@ struct ParameterRow: View {
     }
 }
 
-/// One value and the control that suits it. Used by the sliders and by every value in the tree.
+/// One value and the control that suits it. Used by the parameters and by every value in the tree.
 struct ValueControl: View {
     let title: String
     var detail: String?

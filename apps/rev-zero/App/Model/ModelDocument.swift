@@ -22,6 +22,8 @@ final class ModelDocument: Identifiable {
     private(set) var revision: UInt64 = 0
     /// Bytes of the statement the person tapped, in the model or in the tree.
     var selection: Range<UInt32>?
+    /// The name of the assembly part the person tapped, which has no statement of its own.
+    var part: String?
 
     @ObservationIgnored let engine: EngineHost
     @ObservationIgnored private let store: ProjectStore
@@ -66,6 +68,25 @@ final class ModelDocument: Identifiable {
     /// Show the model. The engine answers from disk when nothing changed since it was last built.
     func open() {
         if !isEmpty { advance(.changed) }
+    }
+
+    // MARK: - Selection
+
+    /// Select what a tap met, or nothing.
+    func select(_ instance: Instance?) {
+        part = instance?.name
+        selection = instance.flatMap { instance in
+            guard instance.name == nil, let start = instance.sourceStart, let end = instance.sourceEnd, start < end else { return nil }
+            return start..<end
+        }
+    }
+
+    /// The selected part in plain words.
+    var selectedTitle: String? {
+        // An edit can take the part away.
+        if let part { return scene?.build.instances.contains { $0.name == part } == true ? Naming.part(part).title ?? project.name : nil }
+        guard let selection else { return nil }
+        return outline.last { $0.start <= selection.lowerBound && selection.upperBound <= $0.end }.map { Naming.operation($0).title }
     }
 
     // MARK: - Changes

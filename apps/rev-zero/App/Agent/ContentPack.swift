@@ -16,12 +16,23 @@ nonisolated struct ContentPack: Codable, Hashable, Sendable {
         var id: String { title }
     }
 
+    /// Some models that cannot answer for now, and why, for the list to say.
+    struct Pause: Codable, Hashable, Sendable {
+        /// How their names begin.
+        var models: String
+        /// When they are back. The app stops saying it by itself.
+        var until: Date
+        var reason: String
+    }
+
     var schema: Int
     /// Higher wins. Raise it with every change.
     var version: Int
     var model: String
     /// The model to use on Tau's staging service instead, while staging cannot answer with `model`.
     var stagingModel: String?
+    /// Models that cannot answer on staging for a while.
+    var stagingPauses: [Pause]?
     var effort: String
     var maximumTokens: Int
     var instructions: [String]
@@ -32,6 +43,11 @@ nonisolated struct ContentPack: Codable, Hashable, Sendable {
 
     /// The model to ask the service this app uses for.
     var currentModel: String { TauService.current == .staging ? stagingModel ?? model : model }
+
+    func pause(of model: String) -> Pause? {
+        guard TauService.current == .staging else { return nil }
+        return stagingPauses?.first { model.hasPrefix($0.models) && $0.until > .now }
+    }
 }
 
 /// Picks the newest valid pack: the bundled one, the last good download, or a fresh one.
@@ -68,7 +84,9 @@ final class ContentLibrary {
     }
 
     private static func read(_ data: Data) throws -> ContentPack? {
-        let pack = try JSONDecoder().decode(ContentPack.self, from: data)
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let pack = try decoder.decode(ContentPack.self, from: data)
         return pack.schema == ContentPack.schema && !pack.model.isEmpty && !pack.instructions.isEmpty ? pack : nil
     }
 }

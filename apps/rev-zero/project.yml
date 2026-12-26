@@ -49,7 +49,7 @@ targets:
         CADisableMinimumFrameDurationOnPhone: true
         ITSAppUsesNonExemptEncryption: false
         LSRequiresIPhoneOS: true
-        NSCameraUsageDescription: Rev0 uses the camera to show your model in the room.
+        NSCameraUsageDescription: Rev0 uses the camera to show your model in the room, and to take a picture for the assistant when you ask it to.
         NSMicrophoneUsageDescription: Rev0 listens while you describe a change.
         NSSpeechRecognitionUsageDescription: Rev0 turns what you say into text on this iPhone.
         UIApplicationSceneManifest:

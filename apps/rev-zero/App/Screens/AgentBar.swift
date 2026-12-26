@@ -1,106 +1,524 @@
+import PhotosUI
 import SwiftUI
 
 /// The assistant, at the bottom of every screen: tap and talk, or type.
 ///
-/// It is one view everywhere, so asking works the same on the project list, over the sliders and in the room.
+/// It is one view everywhere, so asking works the same on the project list, over the parameters and in the room. At
+/// rest it is one short row, which it can share with the screen's own buttons. A tap opens it to a card over the whole
+/// width, with the words on top and one row below them: add pictures or pick the kernel, the model, talk and send.
 struct AgentBar: View {
+    /// A button of the screen's own, on the same row while the bar is at rest.
+    struct Action: Identifiable {
+        let title: String
+        let symbol: String
+        /// What it opens is open. Another tap closes it.
+        var isOn = false
+        let run: () -> Void
+        var id: String { title }
+    }
+
+    /// What there is to open about a model.
+    static func panels(of app: AppModel) -> [Action] {
+        Panel.allCases.map { panel in
+            Action(title: panel.title, symbol: panel.symbol, isOn: app.panel == panel) { app.toggle(panel) }
+        }
+    }
+
+    enum Source {
+        case camera, photos, files
+        /// What the camera of the room sees now.
+        case room
+    }
+
     var placeholder = "Ask for a change"
+    var actions: [Action] = []
     @Environment(AppModel.self) private var app
+    @Environment(\.dynamicTypeSize) private var textSize
+    @Environment(\.horizontalSizeClass) private var width
     @State private var draft = ""
+    @State private var pictures: [Attachment] = []
+    @State private var photos: [PhotosPickerItem] = []
+    @State private var source: Source?
+    @State private var libraryHeight = AgentBar.libraryShort
+    /// Its height when the finger took hold of the handle.
+    @State private var libraryStart: CGFloat?
+    @State private var chooser: Chooser?
+    /// Picked in a sheet, and opened when the sheet is gone.
+    @State private var next: Source?
     @FocusState private var isTyping: Bool
 
     var body: some View {
         VStack(spacing: Theme.gap) {
-            if let note { AgentNote(text: note.text, isProblem: note.isProblem) }
-            Group {
-                if app.dictation.phase != .idle { listening } else if app.agent.isWorking { working } else { composer }
+            if let note { AgentNote(text: note.text, isProblem: note.isProblem, open: openNote).padding(.horizontal, Theme.pad) }
+            HStack(alignment: isOpen ? .bottom : .center, spacing: 8) {
+                if !isOpen, app.dictation.phase == .idle {
+                    ForEach(actions) { RoundButton($0.title, symbol: $0.symbol, isOn: $0.isOn, action: $0.run) }
+                        .transition(.scale(scale: 0.6).combined(with: .opacity))
+                }
+                card
             }
-            .padding(6)
-            .frame(minHeight: 56)
-            // Tinted, so the words stay readable over a scrolling panel.
-            .glassEffect(.regular.tint(Theme.card.opacity(0.8)).interactive(), in: .rect(cornerRadius: 28)) // NATIVE: Liquid Glass
+            .padding(.horizontal, isOpen ? 8 : Theme.pad)
+            if source == .photos { library.padding(.horizontal, 8).transition(.move(edge: .bottom).combined(with: .opacity)) }
         }
-        .padding(.horizontal, Theme.pad)
+        // Clear of the line above it as well as the edge below.
+        .padding(.top, Theme.gap)
         .padding(.bottom, 8)
         .frame(maxWidth: Theme.barWidth)
+        .animation(Theme.quick, value: isOpen)
+        .animation(Theme.quick, value: pictures)
+        .animation(Theme.quick, value: source)
         .animation(Theme.quick, value: app.dictation.phase)
         .animation(Theme.quick, value: app.agent.isWorking)
         .sensoryFeedback(.start, trigger: app.dictation.phase) { $1 == .listening }
         .sensoryFeedback(.success, trigger: app.agent.isWorking) { $0 && !$1 && app.agent.problem == nil }
+        .sheet(isPresented: isShowing(.model), onDismiss: { isTyping = true }) { ModelChooser(done: closeChooser) } // NATIVE
+        .sheet(isPresented: isShowing(.context), onDismiss: openNext) { // NATIVE
+            ContextSheet(canAdd: room > 0, pick: { next = $0; chooser = nil }, done: closeChooser)
+        }
+        .fileImporter(isPresented: isShowing(.files), allowedContentTypes: [.image], allowsMultipleSelection: true, onCompletion: openFiles) // NATIVE
+        .fullScreenCover(isPresented: isShowing(.camera)) {
+            CameraPicker { photo in
+                source = nil
+                if let photo { Task { keep(await Attachment.make(from: photo)) } }
+            }
+            .ignoresSafeArea()
+        }
+        .onChange(of: isTyping) {
+            // The keyboard and the photos take the same place.
+            if isTyping, source == .photos { closeLibrary() }
+            // Blank lines alone would hide the hint and offer to send nothing.
+            if !isTyping, !isReady { draft = "" }
+        }
+        .onChange(of: draft) { old, new in
+            // A field that grows takes Return as a new line, though the key says Send.
+            guard Self.isReturn(from: old, to: new) else { return }
+            draft = new.trimmingCharacters(in: .whitespacesAndNewlines)
+            send()
+        }
+        #if DEBUG
+        .task {
+            // For the photographs: the open card over a model, and the two lists.
+            guard Demo.view == "composer" || Demo.view == "photos" ? !actions.isEmpty : app.document == nil, let wanted = await Demo.composer() else { return }
+            chooser = wanted.chooser
+            draft = wanted.draft
+            if let picture = wanted.picture { keep(await Attachment.make(from: picture)) }
+            isTyping = wanted.chooser == nil && !wanted.showsPhotos
+            if wanted.showsPhotos { source = .photos }
+        }
+        #endif
     }
+
+    private var isBusy: Bool { app.agent.isWorking || app.dictation.phase != .idle }
+    /// A list or a picker takes the keyboard away and must not close the card beneath it.
+    private var isOpen: Bool { !isBusy && (isTyping || source != nil || next != nil || chooser != nil || !pictures.isEmpty) }
 
     private var note: (text: String, isProblem: Bool)? {
         if let problem = app.dictation.problem ?? app.agent.problem { return (problem, true) }
         return app.agent.reply.isEmpty || app.panel == .conversation ? nil : (app.agent.reply, false)
     }
 
+    /// Only what is in the conversation can be found there.
+    private var openNote: (() -> Void)? {
+        guard app.dictation.problem == nil, app.document != nil else { return nil }
+        return { [app] in app.showReply() }
+    }
+
+    private var card: some View {
+        let shape = RoundedRectangle(cornerRadius: isOpen ? Theme.cardRadius : Theme.target / 2)
+        return Group {
+            if app.dictation.phase != .idle { listening } else if app.agent.isWorking { working } else { composer }
+        }
+        .frame(maxWidth: .infinity, minHeight: Theme.target)
+        // CUSTOM: paper and a hairline, not glass, because it holds words to read and write.
+        .background(Theme.card, in: shape)
+        .overlay { shape.strokeBorder(Theme.line) }
+        .shadow(color: .black.opacity(0.06), radius: 12, y: 4)
+    }
+
+    // MARK: - Writing
+
     private var composer: some View {
-        HStack(alignment: .bottom, spacing: 4) {
-            TextField(placeholder, text: $draft, axis: .vertical)
-                .lineLimit(1...5)
-                .focused($isTyping)
-                .submitLabel(.send)
-                .onSubmit(send)
-                .padding(.leading, 14)
-                .padding(.vertical, 11)
-            if draft.isEmpty {
-                circle("Talk", symbol: "mic.fill", action: listen)
-            } else {
-                circle("Send", symbol: "arrow.up", action: send)
+        VStack(alignment: .leading, spacing: 0) {
+            if !pictures.isEmpty { strip }
+            HStack(spacing: 0) {
+                TextField(hint, text: $draft, axis: .vertical)
+                    .font(isOpen ? .callout : .subheadline)
+                    .lineLimit(1...(isOpen ? 6 : 1))
+                    .focused($isTyping)
+                    .submitLabel(.send)
+                    .onSubmit(send)
+                    .padding(.leading, Theme.pad)
+                    .padding(.trailing, isOpen ? Theme.pad : 0)
+                    .padding(.top, isOpen ? 14 : 12)
+                    .padding(.bottom, isOpen ? 6 : 12)
+                if !isOpen { if isReady { sendButton } else { talk } }
             }
+            if isOpen { controls }
+        }
+        .contentShape(.rect)
+        .onTapGesture { isTyping = true }
+    }
+
+    private var hint: String { textSize.isAccessibilitySize && !isOpen ? "Ask" : placeholder }
+
+    private var controls: some View {
+        HStack(spacing: 0) {
+            addButton
+            pill(app.models.name(of: app.models.inUse(app.content.pack)), label: "Model", opens: .model)
+                .layoutPriority(2)
+            // Automatic goes without saying.
+            if app.kernel != .auto {
+                pill(app.kernel.title, symbol: app.kernel.symbol, label: "Kernel", opens: .kernel).layoutPriority(1)
+            }
+            Spacer(minLength: 0)
+            talk
+            sendButton
+        }
+        .padding(.horizontal, 4)
+        .padding(.bottom, 4)
+        // The row has one height. Larger text is held down for a moment to be read.
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+    }
+
+    /// Back to the words, with the card still open.
+    private func closeChooser() {
+        chooser = nil
+        isTyping = true
+    }
+
+    private func openNext() {
+        if next == nil { isTyping = true }
+        if next == .room { takeRoom() } else { source = next }
+        next = nil
+    }
+
+    private func takeRoom() {
+        guard let picture = app.roomPicture else { return }
+        isTyping = true
+        Task {
+            guard let photo = await picture() else { return keep(nil) }
+            keep(await Attachment.make(from: photo))
         }
     }
 
-    private var listening: some View {
-        HStack(spacing: Theme.gap) {
-            Button("Cancel", systemImage: "xmark") { app.dictation.cancel() }
-                .labelStyle(.iconOnly)
-                .foregroundStyle(.secondary)
-                .frame(width: Theme.target, height: Theme.target)
-            Text(app.dictation.transcript.isEmpty ? (app.dictation.phase == .preparing ? "One moment" : "Listening") : app.dictation.transcript)
-                .foregroundStyle(app.dictation.transcript.isEmpty ? .secondary : .primary)
-                .lineLimit(4)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            VoiceBars(level: app.dictation.level)
-            circle("Send", symbol: "arrow.up") { app.dictation.finish() }
+    @ViewBuilder private var addButton: some View {
+        if width == .regular {
+            Button { chooser = .context } label: { Chip(symbol: "plus") }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Add context")
+                .accessibilityShowsLargeContentViewer { Label("Add context", systemImage: "plus") }
+                .popover(isPresented: isShowing(.kernel)) { KernelChooser(done: closeChooser) }
+        } else {
+            addMenu
         }
     }
 
-    private var working: some View {
-        HStack(spacing: Theme.gap) {
-            ProgressView().padding(.leading, 14)
-            Text(app.agent.progress)
-                .foregroundStyle(.secondary)
-                .contentTransition(.opacity)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            circle("Stop", symbol: "stop.fill") { app.agent.stop() }
+    private var addMenu: some View {
+        Menu { // NATIVE
+            // In the room the camera is already at work, and what it sees is the picture.
+            if app.roomPicture != nil {
+                Button("What you see now", systemImage: "camera.viewfinder", action: takeRoom).disabled(room == 0)
+            } else if CameraPicker.isAvailable, !app.isInRoom {
+                Button("Camera", systemImage: "camera") { source = .camera }.disabled(room == 0)
+            }
+            Button("Photos", systemImage: "photo") {
+                source = .photos
+                isTyping = false
+            }
+            .disabled(room == 0)
+            Button("Files", systemImage: "doc") { source = .files }.disabled(room == 0)
+            Divider()
+            Button { chooser = .kernel } label: {
+                Text("Kernel")
+                Text(app.kernel.title)
+                Image(systemName: app.kernel.symbol)
+            }
+        } label: {
+            Chip(symbol: "plus")
         }
-        .animation(Theme.quick, value: app.agent.progress)
-        .accessibilityElement(children: .contain)
+        .menuOrder(.fixed)
+        .popover(isPresented: isShowing(.kernel)) { KernelChooser(done: closeChooser) }
+        .accessibilityLabel("Add pictures and choose how it works")
+        .accessibilityShowsLargeContentViewer { Label("Add", systemImage: "plus") }
     }
 
-    private func circle(_ title: String, symbol: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(Theme.onAccent)
-                .frame(width: Theme.target, height: Theme.target)
-                .background(Theme.accent, in: .circle)
+    private func pill(_ title: String, symbol: String? = nil, label: String, opens: Chooser) -> some View {
+        Button { chooser = opens } label: {
+            // Where a long name leaves no room, the symbol stands for the words.
+            ViewThatFits(in: .horizontal) {
+                Text(title).lineLimit(1).fixedSize()
+                if let symbol { Image(systemName: symbol) } else { Text(title).lineLimit(1) }
+            }
+            .font(.subheadline)
+            .padding(.horizontal, 12)
+            .frame(height: Theme.chip)
+            .background(Theme.fill, in: .capsule)
+            .padding(.horizontal, 4)
+            .frame(height: Theme.target)
+            .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(title)
+        .accessibilityLabel(label)
+        .accessibilityValue(title)
+        .accessibilityShowsLargeContentViewer { Text(title) }
+    }
+
+    private var talk: some View {
+        Button(action: listen) { Chip(symbol: "mic", isQuiet: !isOpen) }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Talk")
+            .accessibilityShowsLargeContentViewer { Label("Talk", systemImage: "mic") }
+    }
+
+    private var sendButton: some View {
+        Button(action: send) { Chip(symbol: "arrow.up", isMain: true).opacity(isReady ? 1 : 0.3) }
+            .buttonStyle(.plain)
+            .disabled(!isReady)
+            .accessibilityLabel("Send")
+            .accessibilityShowsLargeContentViewer { Label("Send", systemImage: "arrow.up") }
+    }
+
+    private var isReady: Bool { !pictures.isEmpty || !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+
+    private static func isReturn(from old: String, to new: String) -> Bool {
+        guard new.last?.isNewline == true, old.last?.isNewline != true else { return false }
+        // The key can correct the last word on its way. Anything more was pasted.
+        let (before, after) = (old.split(whereSeparator: \.isWhitespace), new.split(whereSeparator: \.isWhitespace))
+        return before.count == after.count && before.dropLast() == after.dropLast()
     }
 
     private func listen() {
         app.agent.dismiss()
-        app.dictation.start { [app] in app.agent.send($0) }
+        app.dictation.start { [app] words in
+            // Words said on top of a written request join it. Alone they are the request.
+            guard isReady else { return app.agent.send(words) }
+            draft = "\(draft) \(words)"
+            isTyping = true
+        }
     }
 
     private func send() {
-        guard !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
-        app.agent.send(draft)
+        guard isReady else { return }
+        app.agent.send(draft, pictures: pictures)
         draft = ""
+        pictures = []
         isTyping = false
+        closeLibrary()
+    }
+
+    // MARK: - Pictures
+
+    private var room: Int { max(0, Attachment.limit - pictures.count) }
+
+    /// The person's photos where the keyboard was, with the request still in sight.
+    private var library: some View {
+        PhotosPicker( // NATIVE: runs outside the app, which sees only what is chosen
+            selection: $photos, maxSelectionCount: max(1, room), selectionBehavior: .continuousAndOrdered, matching: .images
+        ) { Text("Photos") }
+            .photosPickerStyle(.inline)
+            .photosPickerDisabledCapabilities([.search, .collectionNavigation, .stagingArea, .selectionActions])
+            .photosPickerAccessoryVisibility(.hidden, edges: .all)
+            .frame(height: libraryHeight)
+            .clipShape(.rect(cornerRadius: Theme.cardRadius))
+            .overlay { RoundedRectangle(cornerRadius: Theme.cardRadius).strokeBorder(Theme.line).allowsHitTesting(false) }
+            .overlay(alignment: .top) { handle }
+            .overlay(alignment: .topLeading) {
+                Button(action: closeLibrary) {
+                    Image(systemName: "xmark").font(.system(size: 17, weight: .medium)).foregroundStyle(Theme.onAccent)
+                        .frame(width: Theme.target, height: Theme.target)
+                        .background(Theme.accent, in: .circle)
+                }
+                .buttonStyle(.plain)
+                .padding(Theme.gap)
+                .accessibilityLabel("Close the photos")
+            }
+            .overlay(alignment: .bottomTrailing) {
+                if !photos.isEmpty {
+                    Button(action: addPhotos) {
+                        Text(photos.count == 1 ? "Attach 1 item" : "Attach \(photos.count) items")
+                            .font(.body.weight(.medium)).foregroundStyle(Theme.onAccent)
+                            .monospacedDigit().contentTransition(.numericText())
+                            .padding(.horizontal, 24).frame(minHeight: 52)
+                            .background(Theme.accent, in: .capsule)
+                    }
+                    .buttonStyle(.plain)
+                    .padding(Theme.pad)
+                    .transition(.scale(scale: 0.8).combined(with: .opacity))
+                }
+            }
+            .animation(Theme.quick, value: photos.count)
+    }
+
+    // CUSTOM: only a sheet has the system's handle, and a sheet would cover the words.
+    private var handle: some View {
+        Capsule().fill(.white).frame(width: 52, height: 5)
+            .shadow(color: .black.opacity(0.35), radius: 2)
+            .padding(.top, 6)
+            .frame(width: 140, height: Theme.target, alignment: .top)
+            .contentShape(.rect)
+            .gesture(
+                // Measured on the screen, because the handle moves with the panel.
+                DragGesture(minimumDistance: 2, coordinateSpace: .global)
+                    .onChanged { drag in
+                        let start = libraryStart ?? libraryHeight
+                        libraryStart = start
+                        libraryHeight = min(max(start - drag.translation.height, 120), Self.libraryTall)
+                    }
+                    .onEnded { drag in
+                        let end = (libraryStart ?? libraryHeight) - drag.predictedEndTranslation.height
+                        libraryStart = nil
+                        withAnimation(Theme.quick) {
+                            if end < Self.libraryShort * 0.6 { closeLibrary() }
+                            libraryHeight = end > (Self.libraryShort + Self.libraryTall) / 2 ? Self.libraryTall : Self.libraryShort
+                        }
+                    }
+            )
+            .accessibilityElement()
+            .accessibilityLabel("Height of the photos")
+            .accessibilityValue(libraryHeight > Self.libraryShort ? "Tall" : "Short")
+            .accessibilityAdjustableAction { direction in
+                withAnimation(Theme.quick) { libraryHeight = direction == .increment ? Self.libraryTall : Self.libraryShort }
+            }
+    }
+
+    /// About the keyboard it stands in for, and most of a phone.
+    private static let (libraryShort, libraryTall): (CGFloat, CGFloat) = (320, 520)
+
+    private func closeLibrary() {
+        photos = []
+        if source == .photos { source = nil }
+    }
+
+    private func addPhotos() {
+        let chosen = photos
+        closeLibrary()
+        isTyping = true
+        Task { for item in chosen { await read(try? await item.loadTransferable(type: Data.self)) } }
+    }
+
+    private var strip: some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: 8) {
+                ForEach(pictures) { picture in
+                    if let image = UIImage(data: picture.preview) {
+                        Image(uiImage: image).resizable().scaledToFill()
+                            .frame(width: 72, height: 72)
+                            .clipShape(.rect(cornerRadius: 14))
+                            .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(Theme.line) }
+                            .accessibilityLabel("Picture to send")
+                            .overlay(alignment: .topTrailing) {
+                                Button { pictures.removeAll { $0.id == picture.id } } label: {
+                                    Image(systemName: "xmark")
+                                        .font(.system(size: 10, weight: .bold))
+                                        .foregroundStyle(Theme.onAccent)
+                                        .frame(width: 22, height: 22)
+                                        .background(Theme.accent, in: .circle)
+                                        .padding(4)
+                                        .frame(width: Theme.target, height: Theme.target, alignment: .topTrailing)
+                                        .contentShape(.rect)
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel("Remove the picture")
+                            }
+                    }
+                }
+            }
+            .padding(.horizontal, 12)
+        }
+        .scrollIndicators(.hidden)
+        .padding(.top, 12)
+    }
+
+    private func isShowing(_ picker: Source) -> Binding<Bool> {
+        Binding(get: { source == picker }, set: { if !$0, source == picker { source = nil } })
+    }
+
+    private func isShowing(_ list: Chooser) -> Binding<Bool> {
+        Binding(get: { chooser == list }, set: { if !$0, chooser == list { chooser = nil } })
+    }
+
+    private func openFiles(_ result: Result<[URL], any Error>) {
+        guard case .success(let files) = result else { return }
+        Task {
+            for file in files {
+                let isGranted = file.startAccessingSecurityScopedResource()
+                let data = await Self.contents(of: file)
+                if isGranted { file.stopAccessingSecurityScopedResource() }
+                await read(data)
+            }
+        }
+    }
+
+    @concurrent private nonisolated static func contents(of file: URL) async -> Data? {
+        try? Data(contentsOf: file, options: .mappedIfSafe)
+    }
+
+    private func read(_ data: Data?) async {
+        guard let data else { return keep(nil) }
+        keep(await Attachment.make(from: data))
+    }
+
+    private func keep(_ picture: Attachment?) {
+        guard let picture else { return app.problem = "That picture could not be read." }
+        if room > 0 { pictures.append(picture) }
+    }
+
+    // MARK: - Listening and working
+
+    private var listening: some View {
+        HStack(spacing: 0) {
+            Button { app.dictation.cancel() } label: { Chip(symbol: "xmark", isQuiet: true) }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Cancel")
+            Text(app.dictation.transcript.isEmpty ? (app.dictation.phase == .preparing ? "One moment" : "Listening") : app.dictation.transcript)
+                .font(.subheadline)
+                .foregroundStyle(app.dictation.transcript.isEmpty ? .secondary : .primary)
+                .lineLimit(4)
+                .padding(.vertical, 10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            VoiceBars(level: app.dictation.level)
+            Button { app.dictation.finish() } label: { Chip(symbol: "arrow.up", isMain: true) }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Send")
+        }
+    }
+
+    private var working: some View {
+        HStack(spacing: 8) {
+            ProgressView().padding(.leading, 14)
+            Text(app.agent.progress)
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .lineLimit(2)
+                .minimumScaleFactor(0.8)
+                .contentTransition(.opacity)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Button { app.agent.stop() } label: { Chip(symbol: "stop.fill", isMain: true) }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Stop")
+        }
+        .animation(Theme.quick, value: app.agent.progress)
+        .accessibilityElement(children: .contain)
+    }
+}
+
+/// A small round button face inside the bar, with room for a finger around it.
+// CUSTOM: the system's round buttons are glass, or larger than the row.
+private struct Chip: View {
+    let symbol: String
+    /// The one main action.
+    var isMain = false
+    /// Without a disc.
+    var isQuiet = false
+
+    var body: some View {
+        Image(systemName: symbol)
+            .font(.system(size: 16, weight: isMain ? .semibold : .regular))
+            .foregroundStyle(isMain ? Theme.onAccent : .primary)
+            .frame(width: Theme.chip, height: Theme.chip)
+            .background(isMain ? Theme.accent : isQuiet ? Color.clear : Theme.fill, in: .circle)
+            .frame(width: Theme.target, height: Theme.target)
+            .contentShape(.rect)
     }
 }
 
@@ -108,6 +526,8 @@ struct AgentBar: View {
 private struct AgentNote: View {
     let text: String
     let isProblem: Bool
+    /// Go to it in the conversation.
+    let open: (() -> Void)?
     @Environment(AppModel.self) private var app
 
     var body: some View {
@@ -115,9 +535,18 @@ private struct AgentNote: View {
             VStack(alignment: .leading, spacing: Theme.gap) {
                 Text(LocalizedStringKey(text))
                     .font(.callout)
-                    .lineLimit(6)
+                    // Over a panel it leaves room for what is in the panel. All of it is a tap away.
+                    .lineLimit(app.panel == nil || open == nil ? 6 : 2)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityAddTraits(open == nil ? [] : .isButton)
+                    .accessibilityHint(open == nil ? "" : "Opens the conversation")
+                    .accessibilityAction { open?() }
                 if app.agent.needsSignIn { SignInButton() }
+                if let other = app.agent.alternative {
+                    Button("Try with \(app.models.name(of: other))") { app.agent.retry() }
+                        .buttonStyle(.bordered) // NATIVE
+                        .buttonBorderShape(.capsule)
+                }
             }
             if !app.agent.isWorking {
                 Button("Dismiss", systemImage: "xmark") {
@@ -131,6 +560,8 @@ private struct AgentNote: View {
         }
         .padding(Theme.pad)
         .background(Theme.card, in: .rect(cornerRadius: Theme.cardRadius))
+        .contentShape(.rect(cornerRadius: Theme.cardRadius))
+        .onTapGesture { open?() }
         .overlay(alignment: .leading) {
             if isProblem { Capsule().fill(Theme.warning).frame(width: 3).padding(.vertical, 18).padding(.leading, 6) }
         }
@@ -146,7 +577,7 @@ struct SignInButton: View {
         VStack(alignment: .leading, spacing: Theme.gap) {
             button
             // App Review asks for this before anything is sent, and by name (5.1.2).
-            Text("When you ask the assistant, your words, your model and pictures of it go to Tau and to the AI service behind it, such as Anthropic or OpenAI.")
+            Text("When you ask the assistant, your words, any pictures you add, your model and pictures of it go to Tau and to the AI service behind it, such as Anthropic or OpenAI.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
         }

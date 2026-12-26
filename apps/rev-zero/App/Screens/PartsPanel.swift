@@ -31,7 +31,7 @@ struct PartsPanel: View {
                 if document.project.hasOutline {
                     ContentUnavailableView("No parts yet", systemImage: "square.stack.3d.up", description: Text("Say what you want to make."))
                 } else {
-                    ContentUnavailableView("Nothing to take apart", systemImage: "square.stack.3d.up", description: Text("Change this model with its sliders, or say what should be different."))
+                    ContentUnavailableView("Nothing to take apart", systemImage: "square.stack.3d.up", description: Text("Change this model with its parameters, or say what should be different."))
                 }
             }
         }

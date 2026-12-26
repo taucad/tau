@@ -31,6 +31,8 @@ nonisolated struct Project: Codable, Identifiable, Hashable, Sendable {
     var isAssembly: Bool { start.hasSuffix(".usda") }
     /// Whether the model is written as exact shapes, which a STEP file can hold.
     var isExact: Bool { start.hasSuffix(".ts") }
+    /// The kernel of a model that is one file.
+    var kernel: Kernel? { isExact ? .replicad : hasOutline ? .openscad : nil }
     /// Whether the model's text is in the language `modelOutline` reads.
     var hasOutline: Bool { start.hasSuffix(".scad") }
 }
@@ -41,4 +43,6 @@ nonisolated struct ChatEntry: Codable, Identifiable, Hashable, Sendable {
     var id = UUID()
     var role: Role
     var text: String
+    /// How many pictures went with it. They are not kept.
+    var pictures: Int?
 }

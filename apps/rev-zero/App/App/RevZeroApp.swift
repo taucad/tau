@@ -17,7 +17,11 @@ struct RevZeroApp: App {
                 }
                 .onChange(of: phase) {
                     switch phase {
-                    case .active: Task { await app.content.refresh() }
+                    case .active:
+                        Task {
+                            await app.content.refresh()
+                            await app.models.refresh()
+                        }
                     case .background: Task { await app.enterBackground() }
                     default: break
                     }

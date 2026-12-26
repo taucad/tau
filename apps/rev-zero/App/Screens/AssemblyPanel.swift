@@ -1,7 +1,7 @@
 import RevZeroCore
 import SwiftUI
 
-/// The parts an assembly is put together from, with the colour each has on screen.
+/// The parts an assembly is put together from, with the colour each has on screen. A tap shows where it is.
 struct AssemblyPanel: View {
     let document: ModelDocument
 
@@ -20,8 +20,13 @@ struct AssemblyPanel: View {
                     Text(item.title)
                     if !item.place.isEmpty { Text(item.place).font(.caption).foregroundStyle(.secondary) }
                 }
+                Spacer(minLength: 0)
             }
+            .contentShape(.rect)
+            .onTapGesture { document.part = document.part == item.id ? nil : item.id }
+            .listRowBackground(document.part == item.id ? Theme.accent.opacity(0.08) : Color.clear)
             .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(document.part == item.id ? [.isButton, .isSelected] : .isButton)
         }
         .listStyle(.plain)
     }
@@ -31,10 +36,9 @@ struct AssemblyPanel: View {
         var seen: Set<String> = []
         return (document.scene?.build.instances ?? []).compactMap { instance in
             guard let name = instance.name, seen.insert(name).inserted else { return nil }
-            // The first name is the whole assembly, which the title of the screen already says.
-            let names = name.split(separator: "/").dropFirst().map { Naming.words(String($0)) }
+            let (title, place) = Naming.part(name)
             let shade = instance.color.map { Color(red: Double($0[0]), green: Double($0[1]), blue: Double($0[2])) }
-            return Item(id: name, title: names.last ?? document.project.name, place: names.dropLast().joined(separator: ", "), color: shade ?? Theme.card)
+            return Item(id: name, title: title ?? document.project.name, place: place, color: shade ?? Theme.card)
         }
     }
 }

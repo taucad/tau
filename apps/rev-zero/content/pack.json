@@ -1,8 +1,15 @@
 {
   "schema": 1,
-  "version": 10,
+  "version": 11,
   "model": "anthropic-claude-opus-5.5",
   "stagingModel": "openai-gpt-6.2-sol",
+  "stagingPauses": [
+    {
+      "models": "anthropic-",
+      "until": "2027-01-01T00:00:00Z",
+      "reason": "Back on 1 January. Tau’s test service has reached its spending limit."
+    }
+  ],
   "effort": "medium",
   "maximumTokens": 32000,
   "instructions": [

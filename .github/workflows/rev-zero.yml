@@ -16,8 +16,8 @@ on:
     branches: [rev-zero]
     paths: [apps/rev-zero/**, tools/formal/**, .github/workflows/rev-zero.yml, .github/actions/rev-zero-core/**]
 
-# A newer push to a pull request replaces its older run. A run on the trunk is never cancelled as a whole: its
-# upload below waits its turn, and its photographs give way to a newer merge's.
+# A newer push to a pull request replaces its older run. A run on the trunk is never cancelled: its
+# upload below waits its turn.
 concurrency:
   group: rev-zero-${{ github.event_name == 'push' && github.run_id || github.ref }}
   cancel-in-progress: ${{ github.event_name != 'push' }}
@@ -98,6 +98,7 @@ jobs:
 
   features:
     name: Feature lists
+    if: github.event_name != 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     env:
@@ -174,10 +175,12 @@ jobs:
             -enable-upcoming-feature InferIsolatedConformances -enable-upcoming-feature NonisolatedNonsendingByDefault \
             -target arm64-apple-ios26.0 App/AR/RoomCamera.swift App/Viewer/PictureClock.swift
 
-  # Whether the change touches the app at all, and whether its pull request already built and photographed exactly
-  # these files: the queue and the trunk then do neither again.
+  # Whether the change can alter the app, and whether its pull request already built and photographed exactly these
+  # files: the queue then does not build them again. The trunk does neither, because the queue checked the very commit
+  # it holds, and the next pull request photographs it with its own change.
   plan:
     name: What to do
+    if: github.event_name != 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
@@ -200,11 +203,14 @@ jobs:
         working-directory: .
         run: |
           app=true
-          if [[ "$GITHUB_EVENT_NAME" != push ]] && git diff --quiet HEAD^1 HEAD -- \
-            apps/rev-zero tools/formal .github/workflows/rev-zero.yml .github/actions/rev-zero-core; then app=false; fi
+          # What is only read or proved needs no Mac.
+          if git diff --quiet HEAD^1 HEAD -- \
+            apps/rev-zero .github/workflows/rev-zero.yml .github/actions/rev-zero-core \
+            ':!apps/rev-zero/docs' ':!apps/rev-zero/specs' ':!apps/rev-zero/core/proofs' \
+            ':!apps/rev-zero/README.md' ':!apps/rev-zero/AGENTS.md'; then app=false; fi
           echo "app=$app" | tee -a "$GITHUB_OUTPUT"
       - id: seen
-        if: github.event_name != 'pull_request' && steps.touched.outputs.app == 'true'
+        if: github.event_name == 'merge_group' && steps.touched.outputs.app == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: scripts/kept.sh seen archive device
@@ -215,10 +221,6 @@ jobs:
     if: needs.plan.outputs.app == 'true' && needs.plan.outputs.seen != 'true'
     runs-on: xcode-27
     timeout-minutes: 60
-    # On the trunk this looks at the merged result after the fact. Only the newest merge is worth the Macs.
-    concurrency:
-      group: rev-zero-app-${{ github.event_name == 'push' && github.ref || github.run_id }}
-      cancel-in-progress: true
     env:
       # What core/replicad needs. The Macs have an older one.
       RUSTUP_TOOLCHAIN: '1.98'
@@ -308,9 +310,6 @@ jobs:
           - work
           - use
           - hard
-    concurrency:
-      group: rev-zero-screens-${{ matrix.part }}-${{ github.event_name == 'push' && github.ref || github.run_id }}
-      cancel-in-progress: true
     steps:
       # Only the app's own folder: all of Tau takes four times as long.
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
@@ -335,11 +334,10 @@ jobs:
           retention-days: 14
 
   # The very build a merge uploads, made while the change is checked. It is unsigned: no key is in reach here.
-  # On the trunk only the core is made, for the branches that start from it.
   phone:
     name: Phone build
     needs: plan
-    if: needs.plan.outputs.app == 'true' && (github.event_name == 'push' || needs.plan.outputs.seen != 'true')
+    if: needs.plan.outputs.app == 'true' && needs.plan.outputs.seen != 'true'
     runs-on: xcode-27
     timeout-minutes: 90
     env:
@@ -359,27 +357,22 @@ jobs:
           target: device
           token: ${{ github.token }}
       - name: Name the archive
-        if: github.event_name != 'push'
         id: archive
         env:
           GH_TOKEN: ${{ github.token }}
         run: scripts/kept.sh name archive device
       - name: Fetch the kept packages
         id: packages
-        if: github.event_name != 'push'
         env:
           GH_TOKEN: ${{ github.token }}
         run: scripts/kept.sh fetch packages device
       - name: Archive
-        if: github.event_name != 'push'
         run: |
           xcodegen generate
           scripts/testflight.sh archive
       - name: Pack the archive
-        if: github.event_name != 'push'
         run: scripts/kept.sh pack archive device
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: github.event_name != 'push'
         with:
           name: ${{ steps.archive.outputs.name }}
           path: apps/rev-zero/kept.tar.zst
@@ -387,10 +380,10 @@ jobs:
           compression-level: 0
           overwrite: true
       - name: Pack the packages
-        if: github.event_name != 'push' && steps.packages.outputs.found != 'true'
+        if: steps.packages.outputs.found != 'true'
         run: scripts/kept.sh pack packages device
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: github.event_name != 'push' && steps.packages.outputs.found != 'true'
+        if: steps.packages.outputs.found != 'true'
         with:
           name: ${{ steps.packages.outputs.name }}
           path: apps/rev-zero/kept.tar.zst

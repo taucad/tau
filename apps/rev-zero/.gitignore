@@ -5,4 +5,9 @@
 /Packages/RevZeroCore/RevZeroCoreFFI.xcframework
 /Packages/RevZeroCore/Sources/RevZeroCore/*.swift
 .DS_Store
-/opencascade.tar.gz
+/*.tar.gz
+/app.zip
+/RevZero.app
+/screens
+/icon
+/build.log

@@ -1,0 +1,97 @@
+name: Rev0 core
+description: Puts the compiled core of apps/rev-zero in place, from an earlier run when nothing in it changed
+
+inputs:
+  target:
+    description: device or simulator
+    required: true
+  token:
+    description: A token that may read this repository's actions
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Fetch the kept core
+      id: core
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+      shell: bash
+      working-directory: apps/rev-zero
+      run: scripts/kept.sh fetch core ${{ inputs.target }}
+    - name: Fetch the kept opencascade
+      if: steps.core.outputs.found != 'true'
+      id: opencascade
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+      shell: bash
+      working-directory: apps/rev-zero
+      run: scripts/kept.sh fetch opencascade ${{ inputs.target }}
+    - name: Fetch the kept crates
+      if: steps.core.outputs.found != 'true'
+      id: crates
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+      shell: bash
+      working-directory: apps/rev-zero
+      run: scripts/kept.sh fetch crates ${{ inputs.target }}
+    - name: Toolchain
+      shell: bash
+      working-directory: apps/rev-zero
+      run: |
+        command -v xcodegen || brew install xcodegen
+        if [[ "${{ steps.core.outputs.found }}" != true ]]; then
+          rustup toolchain install 1.98 --profile minimal
+          command -v ninja || brew install ninja
+          command -v cmake || brew install cmake
+          rustc --version
+        fi
+    - name: Prepare OpenCascade and Replicad
+      if: steps.core.outputs.found != 'true'
+      shell: bash
+      working-directory: apps/rev-zero
+      run: scripts/build-replicad.sh ${{ inputs.target }}
+    - name: Pack the opencascade
+      if: steps.core.outputs.found != 'true' && steps.opencascade.outputs.found != 'true'
+      shell: bash
+      working-directory: apps/rev-zero
+      run: scripts/kept.sh pack opencascade ${{ inputs.target }}
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      if: steps.core.outputs.found != 'true' && steps.opencascade.outputs.found != 'true'
+      with:
+        name: ${{ steps.opencascade.outputs.name }}
+        path: apps/rev-zero/kept.tar.gz
+        retention-days: 90
+        compression-level: 0
+        overwrite: true
+    - name: Build the core
+      if: steps.core.outputs.found != 'true'
+      shell: bash
+      working-directory: apps/rev-zero
+      run: scripts/build-core.sh ${{ inputs.target }}
+    - name: Pack the core
+      if: steps.core.outputs.found != 'true'
+      shell: bash
+      working-directory: apps/rev-zero
+      run: scripts/kept.sh pack core ${{ inputs.target }}
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      if: steps.core.outputs.found != 'true'
+      with:
+        name: ${{ steps.core.outputs.name }}
+        path: apps/rev-zero/kept.tar.gz
+        retention-days: 90
+        compression-level: 0
+        overwrite: true
+    - name: Pack the crates
+      if: steps.core.outputs.found != 'true' && steps.crates.outputs.found != 'true'
+      shell: bash
+      working-directory: apps/rev-zero
+      run: scripts/kept.sh pack crates ${{ inputs.target }}
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      if: steps.core.outputs.found != 'true' && steps.crates.outputs.found != 'true'
+      with:
+        name: ${{ steps.crates.outputs.name }}
+        path: apps/rev-zero/kept.tar.gz
+        retention-days: 90
+        compression-level: 0
+        overwrite: true

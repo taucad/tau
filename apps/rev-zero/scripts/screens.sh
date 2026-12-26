@@ -1,11 +1,17 @@
 #!/usr/bin/env bash
 # Runs a debug build in the simulator and photographs each screen in light and dark.
 #
-# Usage: scripts/screens.sh <RevZero.app> <output directory>
+# Usage: scripts/screens.sh <RevZero.app> <output directory> [part]
+#
+# A part is one of phone, dark, use, work and ipad. CI takes them side by side, each on its own Mac, and starts the
+# simulator before the app is built: WAIT_FOR_APP names a command that brings the app and ends when it is there.
 set -euo pipefail
 
 app="$1"
 out="$2"
+part="${3:-all}"
+[[ "$part" =~ ^(all|phone|dark|use|work|ipad)$ ]] || { echo "There is no part called $part" >&2; exit 2; }
+wants() { [[ "$part" == all || "$part" == "$1" ]]; }
 bundle=com.taucad.revzero
 mkdir -p "$out"
 
@@ -18,6 +24,11 @@ runtimes = json.load(sys.stdin)["devices"]
 found = [(r, d) for r, ds in runtimes.items() if "iOS" in r for d in ds if d["name"].startswith(kind) and name in d["name"]]
 print(sorted(found, key=lambda p: (p[0], "Max" not in p[1]["name"], p[1]["name"]))[-1][1]["udid"])' "$1" "$2")"
   boot
+  echo "The simulator is up after $SECONDS s"
+  if [[ -n "${WAIT_FOR_APP:-}" ]]; then
+    $WAIT_FOR_APP
+    echo "The app is here after $SECONDS s"
+  fi
   xcrun simctl install "$device" "$app"
 }
 
@@ -28,9 +39,9 @@ boot() {
 
 device=
 trap 'xcrun simctl shutdown "$device"' EXIT
-start iPhone Pro
 # Goes before the names of the files.
 prefix=
+[[ "$part" == ipad ]] || start iPhone Pro
 
 # Fails with 2 when the simulator gave up, and with 1 when the app did.
 take() {
@@ -65,83 +76,95 @@ shoot() {
 }
 
 failed=0
-for view in welcome projects examples model plain composer photos models effort kernels selection reply reply-parameters reply-conversation parameters parts conversation settings licences; do
-  shoot "$view" light || failed=1
-done
-for view in assembly assembly-parameters assembly-parts assembly-shared arm arm-moved arm-parameters arm-hand box box-shared vase-shared; do shoot "$view" light || failed=1; done
-# RealityKit has to find the body, its weight and the box it rests on.
-grep -Eq '^shared: 1 bodies of 0\.[1-9][0-9]* kg, 1 colliders' "$out/assembly-shared-light.log" || failed=1
-# A hand moves the forearm in one step that undo takes back.
-grep -Eq '^hand: pulled to (-?[0-9.]+), one undo is as written, redo is \1$' "$out/arm-hand-light.log" || failed=1
-# The shared file, checked by the tool that comes with macOS. For the eye: a runner without it is no failure.
-cp "$(xcrun simctl get_app_container "$device" "$bundle" data)/Documents/shared.usdz" "$out/" || failed=1
-usdchecker --arkit "$out/shared.usdz" 2>&1 | tee "$out/shared-check.txt" || true
-for view in welcome projects model composer photos models effort kernels reply parameters parts conversation settings; do shoot "$view" dark || failed=1; done
-# One of the sizes for people who need large text.
-xcrun simctl ui "$device" content_size accessibility-extra-large
-prefix=large-text-
-for view in welcome projects model composer models reply-parameters parameters parts conversation settings; do shoot "$view" light || failed=1; done
-prefix=
-xcrun simctl ui "$device" content_size large
-# A model made with a library from inside the app, and what the assistant reads about one of its modules.
-shoot library light || failed=1
-grep '^library: In BOSL2/screws.scad' "$out/library-light.log" || failed=1
-# The assistant's loop on a model with a planted fault: what it was told, and the pictures it was shown.
-shoot check light || failed=1
-cp "$(xcrun simctl get_app_container "$device" "$bundle" data)"/Documents/check-*.jpg "$out/" || failed=1
-cat "$out/check-light.log"
-grep -q '^check: 0 replies left, problem: none' "$out/check-light.log" || failed=1
-# Every example opens, builds without a complaint and has its picture taken; an exact one is written as STEP too.
-shoot samples light 1200 || failed=1
-mkdir -p "$out/samples"
-cp "$(xcrun simctl get_app_container "$device" "$bundle" data)"/Documents/sample-*.jpg "$out/samples/" || failed=1
-cat "$out/samples-light.log"
-# Hard use, for memory that only grows (App/App/Stress.swift). Then the system's own search for lost memory, for the eye.
-running() { xcrun simctl spawn "$device" launchctl list | awk -v app="$bundle" 'index($3, app) { print $1; exit }'; }
-# Where the time goes while a slider is dragged.
-(
-  for _ in $(seq 240); do grep -q '^stress: start' "$out/stress-light.log" 2> /dev/null && break; sleep 0.5; done
-  sleep 3
-  sample "$(running)" 5 -file "$out/sample.txt" > /dev/null 2>&1
-) &
-sampling=$!
-shoot stress light 480 || failed=1
-wait "$sampling" || true
-cat "$out/stress-light.log"
-pid="$(running)" || true
-leaks "$pid" > "$out/leaks.txt" 2>&1 || true
-vmmap --summary "$pid" > "$out/memory.txt" 2>&1 || true
-heap "$pid" > "$out/objects.txt" 2>&1 || true
-grep -E "leaks for|^Physical" "$out/leaks.txt" || true
-# The assistant puts an assembly together from files. The app's own words say whether undo and saving kept up.
-shoot build light || failed=1
-cp "$(xcrun simctl get_app_container "$device" "$bundle" data)"/Documents/build-*.jpg "$out/" || failed=1
-cat "$out/build-light.log"
-grep -q '^check: 0 replies left, problem: none' "$out/build-light.log" || failed=1
-grep -q '^build: undo works, files kept' "$out/build-light.log" || failed=1
-# The arm on a floor, worked by hands. Nothing but a finger or the floor may move its foot.
-shoot room-check light || failed=1
-grep '^room: ' "$out/room-check-light.log" || failed=1
-stands() { grep -Eq "^room: $1: stands at $2, $3 %$" "$out/room-check-light.log" || { echo "In the room: $1"; failed=1; }; }
-place="$(sed -nE 's/^room: floor: stands at (.*), 100 %$/\1/p' "$out/room-check-light.log")"
-read -r east up south <<< "${place:-0 0 0}"
-grep -q '^room: no floor: hangs' "$out/room-check-light.log" || failed=1
-stands 'restless floor' "$place" 100
-stands 'arm swung out' "$place" 100
-stands 'floor found 20 mm lower' "$east $((up - 20)) $south" 100
-stands 'anchor corrected by 10 mm' "$((east + 10)) $((up - 20)) $south" 100
-stands 'pinched with the size locked' "$((east + 10)) $((up - 20)) $south" 100
-stands 'hardly pinched' "$((east + 10)) $((up - 20)) $south" 100
-stands pinched "$((east + 10)) $((up - 20)) $south" 200
-for view in room room-parameters room-parts; do shoot "$view" light || failed=1; done
-# Stopped first: a simulator that shuts down takes the graphics away while RealityKit draws, then kills the app for
-# not answering and writes that down as a crash.
-xcrun simctl terminate "$device" "$bundle" || true
-xcrun simctl shutdown "$device"
-start iPad Pro
-prefix=ipad-
-for view in welcome projects examples model composer photos models context kernels reply-parameters parameters parts conversation settings assembly-parts room room-parameters; do shoot "$view" light || failed=1; done
-xcrun simctl terminate "$device" "$bundle" || true
+if wants phone; then
+  for view in welcome projects examples model plain composer photos models effort kernels selection reply reply-parameters reply-conversation parameters parts conversation settings licences; do
+    shoot "$view" light || failed=1
+  done
+fi
+if wants work; then
+  for view in assembly assembly-parameters assembly-parts assembly-shared arm arm-moved arm-parameters arm-hand box box-shared vase-shared; do shoot "$view" light || failed=1; done
+  # RealityKit has to find the body, its weight and the box it rests on.
+  grep -Eq '^shared: 1 bodies of 0\.[1-9][0-9]* kg, 1 colliders' "$out/assembly-shared-light.log" || failed=1
+  # A hand moves the forearm in one step that undo takes back.
+  grep -Eq '^hand: pulled to (-?[0-9.]+), one undo is as written, redo is \1$' "$out/arm-hand-light.log" || failed=1
+  # The shared file, checked by the tool that comes with macOS. For the eye: a runner without it is no failure.
+  cp "$(xcrun simctl get_app_container "$device" "$bundle" data)/Documents/shared.usdz" "$out/" || failed=1
+  usdchecker --arkit "$out/shared.usdz" 2>&1 | tee "$out/shared-check.txt" || true
+fi
+if wants dark; then
+  for view in welcome projects model composer photos models effort kernels reply parameters parts conversation settings; do shoot "$view" dark || failed=1; done
+  # One of the sizes for people who need large text.
+  xcrun simctl ui "$device" content_size accessibility-extra-large
+  prefix=large-text-
+  for view in welcome projects model composer models reply-parameters parameters parts conversation settings; do shoot "$view" light || failed=1; done
+  prefix=
+  xcrun simctl ui "$device" content_size large
+fi
+if wants use; then
+  # A model made with a library from inside the app, and what the assistant reads about one of its modules.
+  shoot library light || failed=1
+  grep '^library: In BOSL2/screws.scad' "$out/library-light.log" || failed=1
+  # The assistant's loop on a model with a planted fault: what it was told, and the pictures it was shown.
+  shoot check light || failed=1
+  cp "$(xcrun simctl get_app_container "$device" "$bundle" data)"/Documents/check-*.jpg "$out/" || failed=1
+  cat "$out/check-light.log"
+  grep -q '^check: 0 replies left, problem: none' "$out/check-light.log" || failed=1
+  # Every example opens, builds without a complaint and has its picture taken; an exact one is written as STEP too.
+  shoot samples light 1200 || failed=1
+  mkdir -p "$out/samples"
+  cp "$(xcrun simctl get_app_container "$device" "$bundle" data)"/Documents/sample-*.jpg "$out/samples/" || failed=1
+  cat "$out/samples-light.log"
+  # Hard use, for memory that only grows (App/App/Stress.swift). Then the system's own search for lost memory, for the eye.
+  running() { xcrun simctl spawn "$device" launchctl list | awk -v app="$bundle" 'index($3, app) { print $1; exit }'; }
+  # Where the time goes while a slider is dragged.
+  (
+    for _ in $(seq 240); do grep -q '^stress: start' "$out/stress-light.log" 2> /dev/null && break; sleep 0.5; done
+    sleep 3
+    sample "$(running)" 5 -file "$out/sample.txt" > /dev/null 2>&1
+  ) &
+  sampling=$!
+  shoot stress light 480 || failed=1
+  wait "$sampling" || true
+  cat "$out/stress-light.log"
+  pid="$(running)" || true
+  leaks "$pid" > "$out/leaks.txt" 2>&1 || true
+  vmmap --summary "$pid" > "$out/memory.txt" 2>&1 || true
+  heap "$pid" > "$out/objects.txt" 2>&1 || true
+  grep -E "leaks for|^Physical" "$out/leaks.txt" || true
+fi
+if wants work; then
+  # The assistant puts an assembly together from files. The app's own words say whether undo and saving kept up.
+  shoot build light || failed=1
+  cp "$(xcrun simctl get_app_container "$device" "$bundle" data)"/Documents/build-*.jpg "$out/" || failed=1
+  cat "$out/build-light.log"
+  grep -q '^check: 0 replies left, problem: none' "$out/build-light.log" || failed=1
+  grep -q '^build: undo works, files kept' "$out/build-light.log" || failed=1
+  # The arm on a floor, worked by hands. Nothing but a finger or the floor may move its foot.
+  shoot room-check light || failed=1
+  grep '^room: ' "$out/room-check-light.log" || failed=1
+  stands() { grep -Eq "^room: $1: stands at $2, $3 %$" "$out/room-check-light.log" || { echo "In the room: $1"; failed=1; }; }
+  place="$(sed -nE 's/^room: floor: stands at (.*), 100 %$/\1/p' "$out/room-check-light.log")"
+  read -r east up south <<< "${place:-0 0 0}"
+  grep -q '^room: no floor: hangs' "$out/room-check-light.log" || failed=1
+  stands 'restless floor' "$place" 100
+  stands 'arm swung out' "$place" 100
+  stands 'floor found 20 mm lower' "$east $((up - 20)) $south" 100
+  stands 'anchor corrected by 10 mm' "$((east + 10)) $((up - 20)) $south" 100
+  stands 'pinched with the size locked' "$((east + 10)) $((up - 20)) $south" 100
+  stands 'hardly pinched' "$((east + 10)) $((up - 20)) $south" 100
+  stands pinched "$((east + 10)) $((up - 20)) $south" 200
+  for view in room room-parameters room-parts; do shoot "$view" light || failed=1; done
+  # Stopped first: a simulator that shuts down takes the graphics away while RealityKit draws, then kills the app for
+  # not answering and writes that down as a crash.
+  xcrun simctl terminate "$device" "$bundle" || true
+  xcrun simctl shutdown "$device"
+fi
+if wants ipad; then
+  start iPad Pro
+  prefix=ipad-
+  for view in welcome projects examples model composer photos models context kernels reply-parameters parameters parts conversation settings assembly-parts room room-parameters; do shoot "$view" light || failed=1; done
+  xcrun simctl terminate "$device" "$bundle" || true
+fi
 cat "$out"/*.log | grep -E "^(demo|shared)" | sort -u || true
 if ls ~/Library/Logs/DiagnosticReports/RevZero*.ips > /dev/null 2>&1; then
   cp ~/Library/Logs/DiagnosticReports/RevZero*.ips "$out/"

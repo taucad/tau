@@ -202,6 +202,16 @@ describe('resolvePurposeAuthority', () => {
       expect(resolvePurposeAuthority(input).every((state) => state.refusal === 'project-fenced')).toBe(true);
     });
 
+    it('refuses everything for a client that is never recorded, even in the principal’s own project', () => {
+      const input = authority({
+        decisions: granted,
+        improvementDefault: true,
+        project: { ...project, unrecordedClient: true },
+      });
+
+      expect(resolvePurposeAuthority(input).every((state) => state.refusal === 'client-unrecorded')).toBe(true);
+    });
+
     it('refuses everything for a project the principal does not own', () => {
       const input = authority({ decisions: granted, project: { ...project, ownedByPrincipal: false } });
 

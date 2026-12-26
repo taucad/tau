@@ -7,10 +7,34 @@ import SwiftUI
 ///
 /// `simctl launch booted com.taucad.revzero --demo parts`
 enum Demo {
-    static func run(in app: AppModel) async {
+    /// The view asked for, from the start.
+    static let view: String? = {
         let arguments = ProcessInfo.processInfo.arguments
-        guard let flag = arguments.firstIndex(of: "--demo"), arguments.indices.contains(flag + 1) else { return }
-        let view = arguments[flag + 1]
+        guard let flag = arguments.firstIndex(of: "--demo"), arguments.indices.contains(flag + 1) else { return nil }
+        return arguments[flag + 1]
+    }()
+
+    /// What a bar should show by itself, once the view is ready for it.
+    struct Composer {
+        var chooser: Chooser?
+        var draft = ""
+        var picture: Data?
+        var showsPhotos = false
+    }
+    private static var prepared: Composer?
+
+    static func composer() async -> Composer? {
+        guard let view, ["composer", "photos", "models", "effort", "kernels", "context"].contains(view) else { return nil }
+        while prepared == nil {
+            do { try await Task.sleep(for: .milliseconds(200)) } catch { return nil }
+        }
+        return prepared
+    }
+
+    static func run(in app: AppModel) async {
+        guard let view else { return }
+        // Kept between runs, so set for each.
+        (app.showsLines, app.showsGrid) = (view != "plain", view != "plain")
         for project in app.projects where project.name == name || Example.all.contains(where: { $0.name == project.name }) { await app.delete(project) }
         // Written straight away, so CI sees it even if the app then stops.
         setvbuf(stdout, nil, _IONBF, 0)
@@ -19,7 +43,7 @@ enum Demo {
             if view.hasPrefix("assembly"), let example = Example.with(id: "heat-exchanger") {
                 try await app.open(example)
                 await app.document?.settled()
-                _ = await app.go(to: view == "assembly-parts" ? .parts : view == "assembly-sliders" ? .sliders : .model)
+                _ = await app.go(to: view == "assembly-parts" ? .parts : view == "assembly-parameters" ? .parameters : .model)
                 if view == "assembly-shared" { try await showShared(in: app) }
                 return print("demo ready: \(view) \(app.document?.summary(withSource: false) ?? "")") // lint: allow read by CI
             }
@@ -41,7 +65,7 @@ enum Demo {
                 await app.document?.settled()
                 if view == "arm-moved" { _ = app.document?.set(["Elbow.position": "-70", "Shoulder.position": "40", "Grip.position": "20"]) }
                 await app.document?.settled()
-                _ = await app.go(to: view == "arm-sliders" ? .sliders : .model)
+                _ = await app.go(to: view == "arm-parameters" ? .parameters : .model)
                 if view == "arm-hand" { try await workByHand(in: app) }
                 if view == "box-shared" { try await showShared(in: app) }
                 return print("demo ready: \(view) \(app.document?.summary(withSource: false) ?? "")") // lint: allow read by CI
@@ -52,6 +76,20 @@ enum Demo {
                 return print("demo \(passed ? "ready" : "failed"): stress") // lint: allow read by CI
             }
             if view == "build" { return try await buildAssembly(in: app) }
+            if view == "room-check" { return try await standInRoom(in: app) }
+            if view.hasPrefix("room-"), let example = Example.with(id: "robot-arm") {
+                try await app.open(example)
+                await app.document?.settled()
+                _ = await app.go(to: .room)
+                // The screen slides in, and the model finds the floor.
+                try await Task.sleep(for: .seconds(4))
+                if view == "room-parts" { app.document?.select(app.document?.scene?.build.instances.last) }
+                _ = await app.go(to: view == "room-parts" ? .parts : .parameters)
+                try await Task.sleep(for: .seconds(1))
+                _ = app.document?.set(["Elbow.position": "-70", "Shoulder.position": "40"])
+                await app.document?.settled()
+                return print("demo ready: \(view) in the room: \(app.isInRoom), \(app.document?.selectedTitle ?? "nothing") selected") // lint: allow read by CI
+            }
             try await app.create(named: name)
             app.document?.write(source)
             app.document?.say(ChatEntry(role: .person, text: "Make a desk tidy with a pen cup and a tray"))
@@ -59,6 +97,27 @@ enum Demo {
             await app.document?.settled()
             switch view {
             case "projects": await app.close()
+            case "models", "effort", "kernels", "context":
+                await app.close()
+                await app.models.refresh()
+                try await Task.sleep(for: .seconds(1))
+                prepared = Composer(chooser: view == "kernels" ? .kernel : view == "context" ? .context : .model)
+                try await Task.sleep(for: .seconds(1))
+            case "composer":
+                let picture = app.document?.scene.flatMap { app.renderer?.closeUp(of: $0, from: .front, part: nil, size: 512)?.data }
+                try await Task.sleep(for: .seconds(1))
+                prepared = Composer(draft: "Make the cup taller, like the one in this picture", picture: picture)
+                try await Task.sleep(for: .seconds(2))
+            case "photos":
+                try await Task.sleep(for: .seconds(1))
+                prepared = Composer(draft: "Make a stand for this", showsPhotos: true)
+                try await Task.sleep(for: .seconds(4))
+            case "reply", "reply-parameters", "reply-conversation":
+                // Said without touching the model, so there is nothing to check.
+                script = [Reply(content: [["type": "text", "text": .string(answer)]], text: answer, stopReason: "end_turn")]
+                try await play("How do I print it?", in: app)
+                if view == "reply-parameters" { app.panel = .parameters }
+                if view == "reply-conversation" { app.showReply() }
             case "settings":
                 await app.close()
                 app.showsSettings = true
@@ -69,6 +128,12 @@ enum Demo {
                 app.document?.selection = app.document?.scene?.build.instances.first.flatMap { part in
                     part.sourceStart.flatMap { start in part.sourceEnd.map { start..<$0 } }
                 }
+            case "room":
+                _ = await app.go(to: .room)
+                // The first room of a run starts RealityKit, which takes a stalled machine a while.
+                for _ in 0..<120 where app.roomPicture == nil { try await Task.sleep(for: .milliseconds(500)) }
+                guard app.roomPicture != nil else { return print("demo failed: the room never opened") } // lint: allow read by CI
+                try await Task.sleep(for: .seconds(3))
             default: _ = await app.go(to: Destination(rawValue: view) ?? .model)
             }
             print("demo ready: \(view) \(app.document?.summary(withSource: false) ?? "")") // lint: allow read by CI
@@ -155,6 +220,69 @@ enum Demo {
         await document.settled()
     }
 
+    /// Put the arm on the simulator's floor and work it as hands and ARKit would. Its foot has to stay where it is unless
+    /// a finger or the floor moves it.
+    private static func standInRoom(in app: AppModel) async throws {
+        guard let example = Example.with(id: "robot-arm") else { return }
+        try await app.open(example)
+        await app.document?.settled()
+        let room = Room()
+        let camera = RoomCamera(showing: room.anchor) { _, _ in }
+        func pass(_ seconds: Double) { for _ in 0..<Int(seconds * 60) { room.update(with: camera, after: 1 / 60) } }
+        func report(_ what: String) {
+            let foot = room.foot
+            let place = [foot.x, foot.y, foot.z].map { Int(($0 * 1_000).rounded()) }.map(String.init).joined(separator: " ")
+            print("room: \(what): \(room.isPlaced ? "stands" : "hangs") at \(place), \(Int((room.scale * 100).rounded())) %") // lint: allow read by CI
+        }
+        func show() { room.show(app.document?.scene, selection: nil) }
+        show()
+        let floor = camera.floorHeight ?? 0
+        camera.floorHeight = nil
+        pass(1)
+        report("no floor")
+        camera.floorHeight = floor
+        pass(2)
+        report("floor")
+        // ARKit's looks at one floor differ by millimetres.
+        for step in 0..<30 {
+            camera.floorHeight = floor + (step.isMultiple(of: 2) ? 0.003 : -0.003)
+            pass(0.1)
+        }
+        camera.floorHeight = floor
+        report("restless floor")
+        _ = app.document?.set(["Elbow.position": "-70", "Shoulder.position": "40"])
+        await app.document?.settled()
+        show()
+        pass(0.5)
+        report("arm swung out")
+        camera.floorHeight = floor - 0.02
+        pass(2)
+        report("floor found 20 mm lower")
+        camera.onMove?(Transform(translation: room.foot + [0.01, 0, 0]).matrix)
+        pass(0.5)
+        report("anchor corrected by 10 mm")
+        let before = room.foot
+        room.holdsSize = true
+        room.zoom(by: 1.5)
+        room.endZoom()
+        report("pinched with the size locked")
+        room.holdsSize = false
+        room.zoom(by: 1.05)
+        room.endZoom()
+        report("hardly pinched")
+        room.zoom(by: 1.5)
+        room.zoom(by: 3)
+        room.endZoom()
+        report("pinched")
+        room.grasp(with: camera)
+        if let place = camera.place(of: before) { room.slide(to: CGPoint(x: place.x + 40, y: place.y), with: camera) }
+        pass(0.5)
+        room.letGo(with: camera)
+        pass(0.5)
+        report("slid to the right")
+        print("demo ready: room-check") // lint: allow read by CI
+    }
+
     /// Open every example, and keep a picture, the time and the memory of each.
     private static func openEach(in app: AppModel) async throws {
         var broken: [String] = []
@@ -195,6 +323,14 @@ enum Demo {
 
     /// Replies to play instead of asking the gateway, so the whole loop runs where nobody is signed in.
     private static var script: [Reply] = []
+    /// Long enough to be cut short on its card.
+    private static let answer = """
+    Print it standing up, as it is on the screen, with no supports. Use a 0.2 mm layer and three walls. The cup is the \
+    tallest part, so slow the printer down for its last centimetre. The tray has a flat floor and needs no brim on a \
+    clean plate. If a corner lifts, add a brim of 5 mm.
+
+    PLA is fine for a desk. Take PETG where the sun reaches it, because PLA goes soft in a hot window.
+    """
     private static var pictures = 0
     private static var album = "check"
 

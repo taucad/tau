@@ -17,32 +17,75 @@ final class AgentSession {
     /// True when `problem` is that nobody is signed in.
     private(set) var needsSignIn = false
 
+    /// Another model to offer, when the one the person chose did not answer.
+    private(set) var alternative: String?
+
+    private struct Request {
+        var words: String
+        var pictures: [Attachment]
+        /// Whether the conversation has it already.
+        var isSaid = false
+    }
+
+    /// What to ask again with `alternative`.
+    @ObservationIgnored private var unanswered: Request?
     @ObservationIgnored private var task: Task<Void, Never>?
+    /// Words that arrived and are not on the screen yet.
+    @ObservationIgnored private var arrived: [Character] = []
+    @ObservationIgnored private var writing: Task<Void, Never>?
     @ObservationIgnored private unowned let app: AppModel
 
     init(app: AppModel) { self.app = app }
 
-    func send(_ words: String) {
+    func send(_ words: String, pictures: [Attachment] = []) {
         let words = words.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !words.isEmpty, !isWorking else { return }
+        guard !words.isEmpty || !pictures.isEmpty else { return }
+        start(Request(words: words.isEmpty ? "Use this picture." : words, pictures: pictures))
+    }
+
+    /// Ask again with the model that was offered, and stay with it.
+    func retry() {
+        guard let alternative, let unanswered, !isWorking else { return }
+        app.models.choose(alternative)
+        start(unanswered)
+    }
+
+    private func start(_ request: Request) {
+        guard !isWorking else { return }
         isWorking = true
         needsSignIn = false
+        alternative = nil
+        unanswered = nil
         progress = "Thinking"
-        reply = ""
+        clearReply()
         problem = nil
+        let model = app.models.inUse(app.content.pack)
+        let effort = app.models.effort(in: app.content.pack, for: model)
+        let entry = ChatEntry(role: .person, text: request.words, pictures: request.pictures.isEmpty ? nil : request.pictures.count)
         task = Task {
             let place = app.document?.id
             // A request made on the project list belongs to the project it ends up in.
-            if place != nil { app.document?.say(ChatEntry(role: .person, text: words)) }
+            if place != nil, !request.isSaid { app.document?.say(entry) }
             do {
-                try await turn(words)
+                try await turn(request, with: model, effort: effort)
             } catch is CancellationError {
             } catch let error as URLError where error.code == .cancelled {
             } catch {
                 problem = message(for: error)
                 if case AccountError.signedOut = error { needsSignIn = true }
+                if case GatewayError.status(let code, _) = error, code == 404 || code == 429 || code >= 500 {
+                    problem = "\(app.models.name(of: model)) did not answer. \(message(for: error))"
+                    let usual = app.content.pack.currentModel
+                    if model != usual { alternative = usual }
+                }
             }
-            if place == nil { app.document?.say(ChatEntry(role: .person, text: words)) }
+            // The conversation keeps all of it, also after a stop.
+            finishWriting()
+            if place == nil, !request.isSaid { app.document?.say(entry) }
+            if alternative != nil {
+                unanswered = request
+                unanswered?.isSaid = request.isSaid || app.document != nil
+            }
             if !reply.isEmpty { app.document?.say(ChatEntry(role: .assistant, text: reply)) }
             if let problem { app.document?.say(ChatEntry(role: .problem, text: problem)) }
             isWorking = false
@@ -52,22 +95,64 @@ final class AgentSession {
 
     func stop() { task?.cancel() }
 
-    func dismiss() {
-        reply = ""
-        problem = nil
-        needsSignIn = false
+    // MARK: - Writing the reply
+
+    /// The network brings words in lumps. They go on the screen at an even pace, faster while more of them wait, so the
+    /// reply is never far behind and never jumps.
+    private func write(_ words: String) {
+        arrived += words
+        guard writing == nil else { return }
+        writing = Task { [weak self] in
+            while !Task.isCancelled, self?.writeNext() == true { try? await Task.sleep(for: .milliseconds(16)) }
+        }
     }
 
-    private func turn(_ words: String) async throws {
+    /// Returns false when there is nothing left to write.
+    private func writeNext() -> Bool {
+        let count = min(arrived.count, max(2, arrived.count / 8))
+        guard count > 0 else {
+            writing = nil
+            return false
+        }
+        reply += String(arrived.prefix(count))
+        arrived.removeFirst(count)
+        return true
+    }
+
+    private func finishWriting() {
+        writing?.cancel()
+        writing = nil
+        guard !arrived.isEmpty else { return }
+        reply += String(arrived)
+        arrived = []
+    }
+
+    private func clearReply() {
+        writing?.cancel()
+        writing = nil
+        arrived = []
+        reply = ""
+    }
+
+    func dismiss() {
+        clearReply()
+        problem = nil
+        needsSignIn = false
+        alternative = nil
+        unanswered = nil
+    }
+
+    private func turn(_ request: Request, with model: String, effort: Effort) async throws {
         let pack = app.content.pack
         var messages = history()
-        messages.append(["role": "user", "content": [["type": "text", "text": .string(app.screenDescription + "\n\n" + words)]]])
+        let words: JSONValue = ["type": "text", "text": .string(app.screenDescription + "\n\n" + request.words)]
+        messages.append(["role": "user", "content": .array([words] + request.pictures.map(\.block))])
         var work = TurnWork(base: app.document?.revision ?? 0)
         var state = turnInitial()
         var check = ModelCheck.sound
 
         while true {
-            let answer = try await ask(pack, messages)
+            let answer = try await ask(pack, model, effort, messages)
             try Task.checkCancellation()
             if answer.stopReason == "max_tokens" { throw GatewayError.stream("That was too much for one go. Ask for a smaller step.") }
             if answer.stopReason == "refusal" { throw GatewayError.stream("The assistant declined this request.") }
@@ -80,7 +165,10 @@ final class AgentSession {
             state = step.next
             switch step.decision {
             // `check` cannot follow a check; that is proved.
-            case .finish, .check: return
+            case .finish, .check:
+                // The last words come at the same pace.
+                await writing?.value
+                return
             case .finishFlawed:
                 problem = "One thing is still not right. \(check.plain)"
                 return
@@ -110,7 +198,7 @@ final class AgentSession {
         }
     }
 
-    private func ask(_ pack: ContentPack, _ messages: [JSONValue]) async throws -> Reply {
+    private func ask(_ pack: ContentPack, _ model: String, _ effort: Effort, _ messages: [JSONValue]) async throws -> Reply {
         #if DEBUG
         if let scripted = Demo.nextReply(to: messages) {
             reply = scripted.text
@@ -118,11 +206,11 @@ final class AgentSession {
         }
         #endif
         let body: JSONValue = [
-            "model": .string(pack.currentModel),
+            "model": .string(model),
             "max_tokens": .number(Double(pack.maximumTokens)),
             "stream": true,
             "thinking": ["type": "adaptive", "display": "omitted"],
-            "output_config": ["effort": .string(pack.effort)],
+            "output_config": ["effort": .string(effort.rawValue)],
             "system": [["type": "text", "text": .string(Self.instructions(pack)), "cache_control": ["type": "ephemeral"]]],
             "tools": AgentTool.definitions,
             "messages": .array(Self.marked(messages)),
@@ -131,10 +219,10 @@ final class AgentSession {
         for attempt in 0... {
             let token = try await app.account.accessToken()
             // Only the newest reply is shown; what came before a tool call was a step, not the answer.
-            reply = ""
+            clearReply()
             do {
-                return try await Gateway.reply(to: body, token: token, project: app.document?.id) { [weak self] text in
-                    self?.reply += text
+                return try await Gateway.reply(to: body, token: token, project: app.document?.id, kernel: app.kernelLabel) { [weak self] text in
+                    self?.write(text)
                 }
             } catch GatewayError.status(401, _) where attempt == 0 {
                 app.account.reject(token)
@@ -165,7 +253,9 @@ final class AgentSession {
         var turns: [(role: String, text: String)] = []
         for entry in entries {
             let role = entry.role == .person ? "user" : "assistant"
-            if turns.last?.role == role { turns[turns.count - 1].text += "\n\n" + entry.text } else { turns.append((role, entry.text)) }
+            // A picture goes with its own request only.
+            let text = entry.text + (entry.pictures.map { "\n(They added pictures here: \($0). They are not shown again.)" } ?? "")
+            if turns.last?.role == role { turns[turns.count - 1].text += "\n\n" + text } else { turns.append((role, text)) }
         }
         if turns.first?.role == "assistant" { turns.removeFirst() }
         // The request that follows is the person's, so an unanswered one before it is dropped.

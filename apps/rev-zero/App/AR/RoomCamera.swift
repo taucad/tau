@@ -11,6 +11,21 @@ struct Sight {
     var reach: Float
 }
 
+/// A level place in the room.
+struct Surface {
+    var point: SIMD3<Float>
+    /// A plane ARKit has found, not a patch it guesses.
+    var isWhole: Bool
+}
+
+/// How well the phone knows where it is.
+enum Sense {
+    case starting, good
+    case hurried, blank
+    /// It has lost its place, as after a call, and looks for it.
+    case lost
+}
+
 #if !targetEnvironment(simulator)
 import ARKit
 import AVFoundation
@@ -23,44 +38,72 @@ import AVFoundation
 final class RoomCamera {
     /// Seconds have passed and the camera has given no picture.
     private(set) var isBlind = false
+    private(set) var sense = Sense.starting
 
     @ObservationIgnored let view = ARView(frame: .zero, cameraMode: .ar, automaticallyConfigureSession: false)
+    @ObservationIgnored private let watcher = SessionWatcher()
     @ObservationIgnored private var frames: (any Cancellable)?
     @ObservationIgnored private var wait: TimeInterval = 0
-    @ObservationIgnored private var tick = 0
-    /// Consecutive looks that agree on a surface, and the last of them.
-    @ObservationIgnored private var agreed = (count: 0, point: SIMD3<Float>.zero)
+    /// Holds the model's place in the room.
+    @ObservationIgnored private var held: ARAnchor?
+    @ObservationIgnored private var onMove: ((simd_float4x4) -> Void)?
 
     static func isAllowed() async -> Bool { await AVCaptureDevice.requestAccess(for: .video) }
 
-    /// `onFrame` runs before every picture is drawn.
-    init(showing content: AnchorEntity, onFrame: @escaping (RoomCamera) -> Void) {
+    /// `onFrame` runs before every picture is drawn, with the seconds since the last.
+    init(showing content: AnchorEntity, onFrame: @escaping (RoomCamera, TimeInterval) -> Void) {
         view.scene.addAnchor(content)
+        // Each costs a pass over the whole picture, and blurs a model that should look crisp.
+        view.renderOptions.formUnion([.disableMotionBlur, .disableDepthOfField, .disableFaceMesh, .disablePersonOcclusion])
+        watcher.onSense = { [weak self] sense in
+            guard let self, self.sense != sense else { return }
+            self.sense = sense
+        }
+        watcher.onAnchors = { [weak self] anchors in
+            guard let self, let held, let anchor = anchors.first(where: { $0.identifier == held.identifier }) else { return }
+            onMove?(anchor.transform)
+        }
+        view.session.delegate = watcher
         frames = view.scene.subscribe(to: SceneEvents.Update.self) { [weak self] event in
             guard let self else { return }
             watch(for: event.deltaTime)
-            onFrame(self)
+            onFrame(self, event.deltaTime)
         }
-        start()
+        run(looksHard: true, options: [])
     }
 
-    /// Begin again, forgetting every surface found so far.
-    func start() {
+    private func run(looksHard: Bool, options: ARSession.RunOptions) {
         let configuration = ARWorldTrackingConfiguration()
         configuration.planeDetection = .horizontal
         configuration.environmentTexturing = .automatic
         // The depth sensor finds surfaces with nothing on them, such as a white desk.
         if ARWorldTrackingConfiguration.supportsSceneReconstruction(.mesh) {
-            configuration.sceneReconstruction = .mesh
+            if looksHard { configuration.sceneReconstruction = .mesh }
             view.environment.sceneUnderstanding.options.insert(.receivesLighting)
         }
-        agreed.count = 0
-        view.session.run(configuration, options: [.resetTracking, .removeExistingAnchors])
+        view.session.run(configuration, options: options)
+    }
+
+    /// Look for a surface. What ARKit knows of the room is kept, because starting over is when it is least steady;
+    /// only a phone that has lost its place begins again.
+    func search() {
+        unpin()
+        let isLost = sense == .lost || isBlind
+        run(looksHard: true, options: isLost ? [.resetTracking, .removeExistingAnchors] : [])
+    }
+
+    /// The model stands. Measuring the whole room on and on would only heat the phone and slow the picture. Planes are
+    /// still followed.
+    func rest() {
+        guard ARWorldTrackingConfiguration.supportsSceneReconstruction(.mesh) else { return }
+        run(looksHard: false, options: [])
     }
 
     func stop() {
         frames?.cancel()
         frames = nil
+        onMove = nil
+        view.session.delegate = nil
         view.session.pause()
         view.scene.anchors.removeAll()
     }
@@ -70,9 +113,39 @@ final class RoomCamera {
         if isBlind != (wait > 5) { isBlind = wait > 5 }
     }
 
+    // MARK: - Holding a place
+
+    /// ARKit corrects where it thinks things are as it learns the room, and tells only its anchors.
+    func pin(at point: SIMD3<Float>, onMove: @escaping (simd_float4x4) -> Void) {
+        unpin()
+        var place = matrix_identity_float4x4
+        place.columns.3 = SIMD4(point, 1)
+        let anchor = ARAnchor(name: "model", transform: place)
+        held = anchor
+        self.onMove = onMove
+        view.session.add(anchor: anchor)
+    }
+
+    private func unpin() {
+        if let held { view.session.remove(anchor: held) }
+        held = nil
+        onMove = nil
+    }
+
     // MARK: - Looking
 
-    private var middle: CGPoint { CGPoint(x: view.bounds.midX, y: view.bounds.midY) }
+    var middle: CGPoint { CGPoint(x: view.bounds.midX, y: view.bounds.midY) }
+
+    func ray(at place: CGPoint) -> (origin: SIMD3<Float>, direction: SIMD3<Float>)? {
+        view.ray(through: place).map { ($0.origin, simd_normalize($0.direction)) }
+    }
+
+    /// Where on the picture a point in the room is.
+    func place(of point: SIMD3<Float>) -> CGPoint? {
+        // A point behind the camera has a place on the picture too.
+        guard let sight, simd_dot(point - sight.origin, sight.forward) > 0 else { return nil }
+        return view.project(point)
+    }
 
     var sight: Sight? {
         // Rays through the picture hold however the phone is turned.
@@ -92,36 +165,53 @@ final class RoomCamera {
         )
     }
 
-    /// A surface in the middle of the picture, once several looks agree on it.
-    func steadySurface() -> SIMD3<Float>? {
-        tick += 1
-        guard tick.isMultiple(of: 6) else { return nil }
-        guard case .normal? = view.session.currentFrame?.camera.trackingState, let point = surface(at: middle) else {
-            agreed.count = 0
-            return nil
-        }
-        agreed = (abs(point.y - agreed.point.y) < 0.03 ? agreed.count + 1 : 1, point)
-        return agreed.count >= 4 ? point : nil
-    }
-
     /// The level surface behind a point of the picture.
-    func surface(at place: CGPoint) -> SIMD3<Float>? {
+    func surface(at place: CGPoint) -> Surface? {
+        guard view.bounds.contains(place) else { return nil }
         if let plane = view.raycast(from: place, allowing: .existingPlaneGeometry, alignment: .horizontal).first {
-            return plane.worldTransform.columns.3.xyz
+            return Surface(point: plane.worldTransform.columns.3.xyz, isWhole: true)
         }
         // Not yet a whole plane: a patch of the depth sensor's mesh, or a few points that lie level.
         let isMeshed = ARWorldTrackingConfiguration.supportsSceneReconstruction(.mesh)
         let patches = view.raycast(from: place, allowing: .estimatedPlane, alignment: isMeshed ? .any : .horizontal)
-        return patches.first.flatMap { $0.worldTransform.columns.1.y > 0.9 ? $0.worldTransform.columns.3.xyz : nil }
+        return patches.first.flatMap {
+            $0.worldTransform.columns.1.y > 0.9 ? Surface(point: $0.worldTransform.columns.3.xyz, isWhole: false) : nil
+        }
     }
 
-    /// The surface behind a point of the picture, or else the level `height`.
-    func point(at place: CGPoint, height: Float) -> SIMD3<Float>? {
-        if let found = surface(at: place) { return found }
-        guard let ray = view.ray(through: place), abs(ray.direction.y) > 0.01 else { return nil }
-        let distance = (height - ray.origin.y) / ray.direction.y
-        return distance > 0 && distance < 50 ? ray.origin + ray.direction * distance : nil
+    /// The height of the plane that a point stands on or hovers a little above, wherever the camera looks.
+    func floor(under point: SIMD3<Float>) -> Float? {
+        let query = ARRaycastQuery(
+            origin: point + [0, 0.15, 0], direction: [0, -1, 0], allowing: .existingPlaneGeometry, alignment: .horizontal
+        )
+        return view.session.raycast(query).first?.worldTransform.columns.3.y
     }
+
+    /// What the person sees, with the model in it.
+    func picture() async -> UIImage? {
+        await withCheckedContinuation { answer in view.snapshot(saveToHDR: false) { answer.resume(returning: $0) } }
+    }
+}
+
+/// Passes on what the session says about its tracking and its anchors.
+private final class SessionWatcher: NSObject, ARSessionDelegate {
+    var onSense: ((Sense) -> Void)?
+    var onAnchors: (([ARAnchor]) -> Void)?
+
+    func session(_ session: ARSession, didUpdate anchors: [ARAnchor]) { onAnchors?(anchors) }
+
+    func session(_ session: ARSession, cameraDidChangeTrackingState camera: ARCamera) {
+        let state = camera.trackingState
+        let sense: Sense = if case .normal = state { .good }
+            else if case .limited(.excessiveMotion) = state { .hurried }
+            else if case .limited(.insufficientFeatures) = state { .blank }
+            else if case .limited(.relocalizing) = state { .lost }
+            else { .starting }
+        onSense?(sense)
+    }
+
+    /// Find the old place again after a call or another app, instead of beginning a new room with the model astray.
+    func sessionShouldAttemptRelocalization(_ session: ARSession) -> Bool { true }
 }
 
 /// The camera picture, on the screen.
@@ -139,30 +229,60 @@ private extension SIMD4<Float> {
     var xyz: SIMD3<Float> { [x, y, z] }
 }
 #else
-/// The simulator has no camera: the model hangs in front of a still one, for the photographs.
+/// The simulator has no camera: a still one looks down at a floor that is not drawn, for the photographs.
 @Observable
 final class RoomCamera {
     let isBlind = false
+    var sense = Sense.good
     /// Nothing to ask for, and the question would cover the photograph.
     static func isAllowed() async -> Bool { true }
     @ObservationIgnored let content = Entity()
-    @ObservationIgnored let onFrame: (RoomCamera) -> Void
+    @ObservationIgnored let onFrame: (RoomCamera, TimeInterval) -> Void
+    @ObservationIgnored var size = CGSize(width: 400, height: 800)
+    /// `nil` before a surface is found.
+    @ObservationIgnored var floorHeight: Float? = -0.35
+    @ObservationIgnored private(set) var onMove: ((simd_float4x4) -> Void)?
 
-    init(showing content: AnchorEntity, onFrame: @escaping (RoomCamera) -> Void) {
+    private static let angle: Float = 60 * .pi / 180
+    private static let forward = simd_normalize(SIMD3<Float>(0, -0.6, -1))
+    private static let up = simd_normalize(SIMD3<Float>(0, 1, -0.6))
+
+    init(showing content: AnchorEntity, onFrame: @escaping (RoomCamera, TimeInterval) -> Void) {
         self.onFrame = onFrame
         let eye = PerspectiveCamera()
         eye.camera.fieldOfViewInDegrees = 60
-        eye.look(at: [0, -0.5, -1], from: .zero, relativeTo: nil)
+        eye.look(at: Self.forward, from: .zero, relativeTo: nil)
         self.content.addChild(eye)
         self.content.addChild(content)
     }
 
-    func start() {}
-    var sight: Sight? {
-        Sight(origin: .zero, forward: simd_normalize([0, -0.5, -1]), up: simd_normalize([0, 1, -0.5]), reach: 0.24)
+    func search() { onMove = nil }
+    func rest() {}
+    func pin(at point: SIMD3<Float>, onMove: @escaping (simd_float4x4) -> Void) { self.onMove = onMove }
+    func picture() async -> UIImage? { nil }
+
+    var middle: CGPoint { CGPoint(x: size.width / 2, y: size.height / 2) }
+    var sight: Sight? { Sight(origin: .zero, forward: Self.forward, up: Self.up, reach: 0.24) }
+
+    func ray(at place: CGPoint) -> (origin: SIMD3<Float>, direction: SIMD3<Float>)? {
+        let unit = 2 * tan(Self.angle / 2) / Float(size.height)
+        let across = Float(place.x - middle.x) * unit, upward = Float(middle.y - place.y) * unit
+        return (.zero, simd_normalize(Self.forward + SIMD3(across, 0, 0) + Self.up * upward))
     }
-    func steadySurface() -> SIMD3<Float>? { nil }
-    func point(at place: CGPoint, height: Float) -> SIMD3<Float>? { nil }
+
+    func place(of point: SIMD3<Float>) -> CGPoint? {
+        let depth = simd_dot(point, Self.forward)
+        guard depth > 0 else { return nil }
+        let unit = depth * 2 * tan(Self.angle / 2) / Float(size.height)
+        return CGPoint(x: middle.x + CGFloat(point.x / unit), y: middle.y - CGFloat(simd_dot(point, Self.up) / unit))
+    }
+
+    func surface(at place: CGPoint) -> Surface? {
+        guard let floorHeight, let ray = ray(at: place), ray.direction.y < 0 else { return nil }
+        return Surface(point: ray.direction * (floorHeight / ray.direction.y), isWhole: true)
+    }
+
+    func floor(under point: SIMD3<Float>) -> Float? { floorHeight }
 }
 
 struct RoomPicture: View {
@@ -173,28 +293,9 @@ struct RoomPicture: View {
         RealityView { content in // NATIVE
             content.camera = .virtual
             content.add(camera.content)
-            frames = content.subscribe(to: SceneEvents.Update.self) { [camera] _ in camera.onFrame(camera) }
+            frames = content.subscribe(to: SceneEvents.Update.self) { [camera] in camera.onFrame(camera, $0.deltaTime) }
         }
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { camera.size = $0 }
     }
 }
 #endif
-
-extension RoomCamera {
-    /// Where on the picture a point in the room is.
-    func place(of point: SIMD3<Float>) -> CGPoint? {
-        #if targetEnvironment(simulator)
-        nil
-        #else
-        view.project(point)
-        #endif
-    }
-
-    /// The part of the model under a point of the picture.
-    func entity(at place: CGPoint) -> Entity? {
-        #if targetEnvironment(simulator)
-        nil
-        #else
-        view.entity(at: place)
-        #endif
-    }
-}

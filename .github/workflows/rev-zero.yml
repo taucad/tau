@@ -20,6 +20,8 @@ concurrency:
 
 permissions:
   contents: read
+  # To fetch the OpenCascade that an earlier run built.
+  actions: read
 
 defaults:
   run:
@@ -94,14 +96,11 @@ jobs:
             apps/rev-zero/core/bindgen/target
           key: rev-zero-core-${{ runner.os }}-${{ steps.core-key.outputs.key }}
           restore-keys: rev-zero-core-${{ runner.os }}-
-      # Takes most of an hour to build, and changes only with its version. Shared with rev-zero-replicad.yml.
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - name: Fetch OpenCascade
         id: opencascade
-        with:
-          path: |
-            apps/rev-zero/core/replicad/native/simulator/lib
-            apps/rev-zero/core/replicad/native/simulator/include
-          key: rev-zero-opencascade-simulator-${{ hashFiles('apps/rev-zero/scripts/build-replicad.sh', 'apps/rev-zero/core/replicad/occt/**') }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/kept-opencascade.sh fetch simulator
       - name: Toolchain
         run: |
           xcodebuild -version
@@ -118,13 +117,17 @@ jobs:
             -target arm64-apple-ios26.0 App/AR/RoomCamera.swift
       - name: Prepare OpenCascade and Replicad
         run: scripts/build-replicad.sh simulator
-      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: steps.opencascade.outputs.cache-hit != 'true'
+      - name: Pack OpenCascade
+        if: steps.opencascade.outputs.found != 'true'
+        run: scripts/kept-opencascade.sh pack simulator
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.opencascade.outputs.found != 'true'
         with:
-          path: |
-            apps/rev-zero/core/replicad/native/simulator/lib
-            apps/rev-zero/core/replicad/native/simulator/include
-          key: ${{ steps.opencascade.outputs.cache-primary-key }}
+          name: ${{ steps.opencascade.outputs.name }}
+          path: apps/rev-zero/opencascade.tar.gz
+          retention-days: 90
+          compression-level: 0
+          overwrite: true
       - name: Build the core
         run: scripts/build-core.sh simulator
       # Kept even when the app itself does not build yet.
@@ -196,14 +199,11 @@ jobs:
             apps/rev-zero/core/bindgen/target
           key: rev-zero-core-${{ runner.os }}-${{ hashFiles('apps/rev-zero/core/**') }}
           restore-keys: rev-zero-core-${{ runner.os }}-
-      # Takes most of an hour to build, and changes only with its version. Shared with rev-zero-replicad.yml.
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - name: Fetch OpenCascade
         id: opencascade
-        with:
-          path: |
-            apps/rev-zero/core/replicad/native/device/lib
-            apps/rev-zero/core/replicad/native/device/include
-          key: rev-zero-opencascade-device-${{ hashFiles('apps/rev-zero/scripts/build-replicad.sh', 'apps/rev-zero/core/replicad/occt/**') }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/kept-opencascade.sh fetch device
       - name: Toolchain
         run: |
           rustup toolchain install 1.98 --profile minimal
@@ -212,13 +212,17 @@ jobs:
           command -v xcodegen || brew install xcodegen
       - name: Prepare OpenCascade and Replicad
         run: scripts/build-replicad.sh device
-      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: steps.opencascade.outputs.cache-hit != 'true'
+      - name: Pack OpenCascade
+        if: steps.opencascade.outputs.found != 'true'
+        run: scripts/kept-opencascade.sh pack device
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.opencascade.outputs.found != 'true'
         with:
-          path: |
-            apps/rev-zero/core/replicad/native/device/lib
-            apps/rev-zero/core/replicad/native/device/include
-          key: ${{ steps.opencascade.outputs.cache-primary-key }}
+          name: ${{ steps.opencascade.outputs.name }}
+          path: apps/rev-zero/opencascade.tar.gz
+          retention-days: 90
+          compression-level: 0
+          overwrite: true
       - name: Build the core and the project
         run: |
           scripts/build-core.sh device

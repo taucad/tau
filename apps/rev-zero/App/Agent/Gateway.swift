@@ -33,8 +33,11 @@ nonisolated enum GatewayError: LocalizedError {
 /// Tau's model gateway, streamed and billed to the signed-in account. `body` is composed for Anthropic's Messages wire;
 /// a model that speaks OpenAI's gets the same request through `OpenAIWire`.
 nonisolated enum Gateway {
+    /// Whether the app can put a request in the form this model takes.
+    static func speaks(to model: String) -> Bool { model.hasPrefix("anthropic-") || OpenAIWire.speaks(model) }
+
     static func reply(
-        to body: JSONValue, token: String, project: UUID?, onText: @MainActor @Sendable (String) -> Void
+        to body: JSONValue, token: String, project: UUID?, kernel: String, onText: @MainActor @Sendable (String) -> Void
     ) async throws -> Reply {
         let isOpenAI = OpenAIWire.speaks(body["model"]?.string ?? "")
         var request = URLRequest(url: Configuration.api.appending(path: isOpenAI ? "v1/llm/openai/v1/responses" : "v1/llm/anthropic/v1/messages"))
@@ -45,7 +48,7 @@ nonisolated enum Gateway {
         request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
         if !isOpenAI { request.setValue("2023-06-01", forHTTPHeaderField: "anthropic-version") }
         request.setValue(UUID().uuidString, forHTTPHeaderField: "x-tau-attempt-id")
-        request.setValue("openscad", forHTTPHeaderField: "x-tau-kernel")
+        request.setValue(kernel, forHTTPHeaderField: "x-tau-kernel")
         if let project { request.setValue("rz_\(project.uuidString.lowercased())", forHTTPHeaderField: "x-tau-project-id") }
         // Sorted, so that what was sent before is sent the same way again and the provider's cache holds.
         let encoder = JSONEncoder()

@@ -16,18 +16,19 @@ open RevZero.xcodeproj
 
 ## Commands
 
-| Task                           | Command                                                                          |
-| ------------------------------ | -------------------------------------------------------------------------------- |
-| Prove the rules                | `cd core/proofs && cargo kani`                                                   |
-| Check the house rules          | `scripts/lint.sh`                                                                |
-| Build the core for Xcode (Mac) | `scripts/build-core.sh`                                                          |
-| Make the Xcode project (Mac)   | `xcodegen generate`                                                              |
-| Photograph every screen (Mac)  | `scripts/screens.sh <RevZero.app> <folder>`                                      |
-| Build a folder and watch it    | `cd core && cargo run --release --example project -- <folder> <entry> --watch`   |
-| List the licences              | `scripts/licences.sh`, which `build-core.sh` runs                                |
-| Prepare OpenCascade, Replicad  | `scripts/build-replicad.sh linux`, or `device` or `simulator`                    |
-| Measure the quick decisions (Mac) | See [docs/decider.md](docs/decider.md)                                          |
-| Run Replicad models            | `cd core && cargo run --release -p rev-zero-replicad --example run -- <main.ts>` |
+| Task                              | Command                                                                          |
+| --------------------------------- | -------------------------------------------------------------------------------- |
+| Prove the rules                   | `cd core/proofs && cargo kani`                                                   |
+| Check the specifications          | `scripts/specs.sh`, or `scripts/specs.sh quick` for the small models             |
+| Check the house rules             | `scripts/lint.sh`                                                                |
+| Build the core for Xcode (Mac)    | `scripts/build-core.sh`                                                          |
+| Make the Xcode project (Mac)      | `xcodegen generate`                                                              |
+| Photograph every screen (Mac)     | `scripts/screens.sh <RevZero.app> <folder>`                                      |
+| Build a folder and watch it       | `cd core && cargo run --release --example project -- <folder> <entry> --watch`   |
+| List the licences                 | `scripts/licences.sh`, which `build-core.sh` runs                                |
+| Prepare OpenCascade, Replicad     | `scripts/build-replicad.sh linux`, or `device` or `simulator`                    |
+| Measure the quick decisions (Mac) | See [docs/decider.md](docs/decider.md)                                           |
+| Run Replicad models               | `cd core && cargo run --release -p rev-zero-replicad --example run -- <main.ts>` |
 
 The icon and the mark on the first screen come from the `rev0-logo` example in `libs/tau-examples` on `main`. Change the drawing there and write them again with its `generate-logo.ts --app <folder>`: the three `icon` pictures go to `AppIcon.appiconset`, the two `mark` files to `Mark.imageset`, and `layers/` to `Icon/AppIcon.icon/Assets`. `Icon/AppIcon.icon` is an Icon Composer document, which Xcode uses in place of the pictures, so that the Home Screen can draw the letters in front of their sides. The app is black and white: its one accent is `AccentColor`, and what is written on it is `OnAccent`.
 

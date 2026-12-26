@@ -41,7 +41,9 @@ jobs:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           persist-credentials: false
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      # The queue cannot see what the trunk's runs keep there, and nothing else could see what it kept.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: kani
         with:
           path: |
             ~/.kani
@@ -50,6 +52,14 @@ jobs:
           key: kani-${{ runner.os }}-0.69.0
       - name: Install Kani
         run: command -v cargo-kani || { cargo install --locked kani-verifier --version 0.69.0 && cargo kani setup; }
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: steps.kani.outputs.cache-hit != 'true' && github.event_name != 'merge_group'
+        with:
+          path: |
+            ~/.kani
+            ~/.cargo/bin/cargo-kani
+            ~/.cargo/bin/kani
+          key: ${{ steps.kani.outputs.cache-primary-key }}
       - name: Rules of the house
         run: scripts/lint.sh
       # The runner of the specifications is plain TypeScript and needs no install of the repository.
@@ -65,25 +75,54 @@ jobs:
         # Side by side, and only what failed in full.
         run: cargo kani -j --output-format=terse
       # TLC and Lean are the judges. The same specifications and tools always give the same verdict, so these run
-      # again only when one of them changed. What is kept is the record of a run that passed.
+      # again only when one of them changed, and not in the queue. What is kept is the record of a run that passed.
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: judged
+        if: github.event_name != 'merge_group'
         with:
           path: out/reports/formal/apps/rev-zero
           key: rev-zero-specs-judged-${{ hashFiles('apps/rev-zero/specs/**', 'apps/rev-zero/scripts/specs.sh', 'tools/formal/src/**', 'tools/formal/toolchain.lock') }}
       - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
-        if: steps.judged.outputs.cache-hit != 'true'
+        if: steps.judged.outputs.cache-hit != 'true' && github.event_name != 'merge_group'
         with:
           distribution: temurin
           java-version: '25'
       - name: Judge the specifications again
-        if: steps.judged.outputs.cache-hit != 'true'
+        if: steps.judged.outputs.cache-hit != 'true' && github.event_name != 'merge_group'
         run: scripts/specs.sh
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: steps.judged.outputs.cache-hit != 'true'
+        if: steps.judged.outputs.cache-hit != 'true' && github.event_name != 'merge_group'
         with:
           path: out/reports/formal/apps/rev-zero
           key: ${{ steps.judged.outputs.cache-primary-key }}
+
+  features:
+    name: Feature lists
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      RUSTUP_TOOLCHAIN: '1.98'
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: github.event_name != 'merge_group'
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            apps/rev-zero/core/target
+          key: rev-zero-features-${{ runner.os }}-${{ hashFiles('apps/rev-zero/core/**') }}
+          restore-keys: rev-zero-features-${{ runner.os }}-
+      - run: rustup toolchain install 1.98 --profile minimal
+      # What a model on the device lists has to build to the size it asks for, and nonsense has to be refused.
+      - name: Build what the lists describe
+        working-directory: apps/rev-zero/core
+        run: cargo run --release --example features -- --check ../content/features/*.json
+      - name: Refuse the broken ones
+        working-directory: apps/rev-zero/core
+        run: cargo run --release --example features -- --refused ../content/features/refused.jsonl
 
   # For the eye, and quick to fail: what needs a Mac but no build.
   looks:
@@ -362,7 +401,7 @@ jobs:
   # skipped, and a job skipped because another failed is covered by that one's failure.
   checks:
     name: Rev0 checks
-    needs: [plan, proofs, looks, app, screens, phone]
+    needs: [plan, proofs, features, looks, app, screens, phone]
     if: ${{ always() && github.event_name != 'push' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5

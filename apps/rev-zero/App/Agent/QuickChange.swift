@@ -40,6 +40,9 @@ enum QuickChange {
             let sure = answers.map { "\($0.likelihood)/\($0.wayLikelihood)" }.joined(separator: " ")
             log.info("\(found?.count ?? 0) values, \(sure, privacy: .public) in \(time, privacy: .public)")
             return found
+        } catch DeciderError.away {
+            // A language model has the memory, which is no failure.
+            return nil
         } catch {
             document.measurements.failed(model)
             log.notice("No reading: \(error, privacy: .public)")
@@ -74,7 +77,7 @@ enum QuickChange {
         #if DEBUG
         if let scripted = await Demo.nextPick(among: options) { return (scripted, 1_000) }
         #endif
-        let decision = try await Decider.shared.choose(question, about: text, among: options)
+        let decision = try await LanguageHost.shared.decide(question, about: text, among: options)
         guard let best = decision.likelihoods.indices.max(by: { decision.likelihoods[$0] < decision.likelihoods[$1] }) else {
             throw DeciderError.damaged
         }

@@ -50,6 +50,8 @@ boot() {
 device=
 shown=
 trap 'xcrun simctl shutdown "$device"' EXIT
+# Models on this device in every state of a download.
+downloads=(device-models device-models-arriving device-models-waiting device-models-offline device-models-ready device-models-chooser)
 # Goes before the names of the files.
 prefix=
 [[ "$part" == ipad ]] || start iPhone Pro
@@ -107,10 +109,13 @@ views() {
 said() {
   local log="$out/$1-light.log"
   case "$1" in
-    # What a project's settings add to every request.
+    # What a project's settings add to every request. A model on the device gets the same without the pictures, and
+    # the instructions even when there is no room for the rest.
     project-setup)
       grep -Eq '^context: 3 blocks, .*90 mm deep and 240 mm wide' "$log" \
-        && grep -Eq '^instructions: .*0\.4 mm nozzle.*keep it shallow' "$log"
+        && grep -Eq '^instructions: .*0\.4 mm nozzle.*keep it shallow' "$log" \
+        && grep -Eq '^device whole: .*keep it shallow.*240 mm wide.*You cannot see it' "$log" \
+        && grep -Eq '^device noHistory: .*keep it shallow' "$log"
       ;;
     # Two values changed by words, taken back in one step, and a request that is more than values handed on.
     quick)
@@ -127,7 +132,7 @@ said() {
 }
 
 if wants phone; then
-  views light welcome projects preview sidebar examples model plain composer photos models effort kernels selection quick reply reply-parameters reply-conversation talk talk-working parameters parts conversation settings settings-usage settings-assistant settings-account settings-privacy project-general project-setup project-usage licences
+  views light welcome projects preview sidebar examples model plain composer photos models effort kernels selection quick reply reply-parameters reply-conversation talk talk-working parameters parts conversation settings settings-usage settings-assistant settings-models settings-account settings-privacy project-general project-setup project-usage licences "${downloads[@]}"
 fi
 if wants work; then
   views light assembly assembly-parameters assembly-parts assembly-shared arm arm-moved arm-parameters arm-hand box box-shared vase-shared
@@ -140,13 +145,13 @@ if wants work; then
   usdchecker --arkit "$out/shared.usdz" 2>&1 | tee "$out/shared-check.txt" || true
 fi
 if wants dark; then
-  views dark welcome projects preview sidebar model composer photos models effort kernels quick reply talk parameters parts conversation settings settings-usage project-setup
+  views dark welcome projects preview sidebar model composer photos models effort kernels quick reply talk parameters parts conversation settings settings-usage project-setup "${downloads[@]}"
 fi
 if wants text; then
   # One of the sizes for people who need large text.
   xcrun simctl ui "$device" content_size accessibility-extra-large
   prefix=large-text-
-  views light welcome projects model composer models quick reply-parameters talk-working parameters parts conversation settings settings-usage project-setup
+  views light welcome projects model composer models quick reply-parameters talk-working parameters parts conversation settings settings-usage project-setup "${downloads[@]}"
   prefix=
   xcrun simctl ui "$device" content_size large
   # Button Shapes, where the system draws a shape of its own behind a button that has no style.
@@ -234,7 +239,7 @@ if wants ipad; then
   shown=
   prefix=ipad-
   views light welcome projects examples model composer photos models context
-  views light kernels reply-parameters parameters parts conversation settings settings-usage settings-assistant project-setup assembly-parts room room-parameters sidebar sidebar-conversation
+  views light kernels reply-parameters parameters parts conversation settings settings-usage settings-assistant settings-models project-setup "${downloads[@]}" assembly-parts room room-parameters sidebar sidebar-conversation
   views dark projects sidebar
   xcrun simctl terminate "$device" "$bundle" || true
 fi

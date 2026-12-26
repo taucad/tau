@@ -23,6 +23,8 @@ packages:
     path: Packages/RevZeroCore
   Decider:
     path: Packages/Decider
+  DeviceModels:
+    path: Packages/DeviceModels
 
 targets:
   RevZero:
@@ -42,6 +44,7 @@ targets:
     dependencies:
       - package: RevZeroCore
       - package: Decider
+      - package: DeviceModels
     info:
       path: App/Resources/Info.plist
       properties:
@@ -75,6 +78,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.taucad.revzero
         TARGETED_DEVICE_FAMILY: '1,2'
+        CODE_SIGN_ENTITLEMENTS: App/RevZero.entitlements
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         # What the system draws for the app outside it, such as the photo picker, with white on it. The app has Theme.accent.
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: SystemAccent

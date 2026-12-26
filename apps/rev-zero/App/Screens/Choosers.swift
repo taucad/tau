@@ -95,12 +95,15 @@ private struct ModelRows: View {
         }
     }
 
-    /// In the order of the list, with the maker of the model in use first: another may be paused.
+    /// In the order of the list, with the maker of the model in use first and those that cannot answer now last.
     private func makers(first id: String) -> [String] {
         let first = models.first { $0.id == id }?.provider.name
-        return models.reduce(into: first.map { [$0] } ?? []) { makers, model in
+        let makers = models.reduce(into: first.map { [$0] } ?? []) { makers, model in
             if !makers.contains(model.provider.name) { makers.append(model.provider.name) }
         }
+        let pack = app.content.pack
+        let isPaused = Dictionary(grouping: models, by: \.provider.name).mapValues { $0.allSatisfy { pack.pause(of: $0.id) != nil } }
+        return makers.filter { isPaused[$0] != true } + makers.filter { isPaused[$0] == true }
     }
 }
 

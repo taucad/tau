@@ -160,7 +160,7 @@ if wants dark; then
   views dark welcome projects preview sidebar model composer photos models effort kernels quick command offer reply talk parameters parts conversation settings settings-usage project-setup permission credit no-credit "${downloads[@]}"
 fi
 # A project picked up from the list, and its picture where the viewer takes over.
-if wants phone; then views light preview-list preview-landed; fi
+if wants phone; then views light preview-list preview-landed tapped; fi
 if wants dark; then views dark preview-list preview-landed; fi
 if wants text; then
   # One of the sizes for people who need large text.

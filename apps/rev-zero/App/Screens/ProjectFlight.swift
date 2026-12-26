@@ -1,8 +1,9 @@
 import SwiftUI
 
-/// One picture of a project on its way from the list to a card and on to the viewer, and back again.
+/// One picture of a project on its way from the list to a card and on to the viewer, and back again. After a tap it goes
+/// to the viewer without the card.
 ///
-/// The picture is never exchanged for another on the way. It grows from where a finger held it, and ends as large and in
+/// The picture is never exchanged for another on the way. It grows from where a finger touched it, and ends as large and in
 /// the same place as the viewer draws the same model from the same side. Only then does the viewer take over.
 // CUSTOM: the system's menu under a hold has a preview of its own, and cannot hand it on to the screen it opens.
 struct ProjectFlight: View {
@@ -50,8 +51,12 @@ private struct Flight: View {
                 .opacity(stage == .card ? 1 : 0)
                 .onTapGesture(perform: close)
                 .accessibilityHidden(true)
-            surface.place(surfaceFrame)
-            picture.place(pictureFrame)
+            ZStack(alignment: .topLeading) {
+                surface.place(surfaceFrame)
+                picture.place(pictureFrame)
+            }
+            .mask { Rectangle().place(stage == .held ? peek.window ?? whole : whole) }
+            .allowsHitTesting(false)
             ProjectCaption(project: project)
                 .padding(.horizontal, Theme.pad)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
@@ -138,6 +143,7 @@ private struct Flight: View {
         )
     }
 
+    private var whole: CGRect { CGRect(origin: .zero, size: window) }
     private var region: CGRect { CGRect(x: side, y: 0, width: window.width - side, height: window.height) }
 
     private var pictureFrame: CGRect {
@@ -150,11 +156,11 @@ private struct Flight: View {
     }
 
     private var surfaceFrame: CGRect {
-        let whole = CGRect(x: card.minX, y: card.minY, width: card.width, height: card.height + captionHeight)
-        guard !isCalm else { return whole }
+        let plate = CGRect(x: card.minX, y: card.minY, width: card.width, height: card.height + captionHeight)
+        guard !isCalm else { return plate }
         return switch stage {
         case .held: peek.spot.frame
-        case .card: whole
+        case .card: plate
         case .viewer: region
         }
     }
@@ -164,8 +170,12 @@ private struct Flight: View {
     private func arrive() async {
         // A picture that does not turn is the large one already.
         if peek.spot.step == nil { still = peek.spot.image } else { turning = peek.spot.image }
-        withAnimation(isCalm ? Theme.quick : .spring(duration: 0.4, bounce: 0.18)) { stage = .card }
-        AccessibilityNotification.ScreenChanged().post()
+        if peek.opens {
+            open()
+        } else {
+            withAnimation(isCalm ? Theme.quick : .spring(duration: 0.4, bounce: 0.18)) { stage = .card }
+            AccessibilityNotification.ScreenChanged().post()
+        }
         #if DEBUG
         if Demo.view == "preview-landed" {
             Task {
@@ -202,6 +212,10 @@ private struct Flight: View {
 
     private func close() {
         guard stage == .card else { return }
+        goBack()
+    }
+
+    private func goBack() {
         guard !isCalm else { return withAnimation(Theme.quick) { app.putDown(peek) } }
         withAnimation(Theme.slide) { stage = .held } completion: {
             withAnimation(.easeOut(duration: 0.12)) { app.putDown(peek) }
@@ -209,7 +223,7 @@ private struct Flight: View {
     }
 
     private func open() {
-        guard stage == .card else { return }
+        guard stage != .viewer else { return }
         withAnimation(isCalm ? Theme.quick : Theme.slide) { stage = .viewer }
         // Out of the way by the time that the picture has arrived.
         app.isDrawerOpen = false
@@ -217,7 +231,10 @@ private struct Flight: View {
             // Opening a project keeps the main thread busy, so it waits until nothing moves.
             try? await Task.sleep(for: .seconds(0.45))
             await app.visit(project)
-            guard app.document?.id == project.id else { return app.putDown(peek) }
+            guard app.document?.id == project.id else {
+                // The list has closed by now, and there is no row to go back to.
+                return peek.place == .page ? goBack() : app.putDown(peek)
+            }
             withAnimation(Theme.quick) { isThere = true }
             await seesModel()
             #if DEBUG

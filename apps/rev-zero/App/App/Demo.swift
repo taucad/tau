@@ -95,7 +95,7 @@ enum Demo {
             }
             if view == "glide" { return try await Glides.run(in: app) }
             if view == "build" { return try await buildAssembly(in: app) }
-            if ["projects", "sidebar", "preview"].contains(where: view.hasPrefix) { try await fillList(in: app) }
+            if ["projects", "sidebar", "preview", "tapped"].contains(where: view.hasPrefix) { try await fillList(in: app) }
             if view == "room-check" { return try await standInRoom(in: app) }
             if ["room", "room-entering", "room-left"].contains(view), let example = Example.with(id: "robot-arm") {
                 try await app.open(example)
@@ -145,7 +145,7 @@ enum Demo {
                 await app.close()
                 await app.pictured()
                 _ = await app.go(to: .projects)
-            case "preview", "preview-landed":
+            case "preview", "preview-landed", "tapped":
                 await app.close()
                 await app.pictured()
                 _ = await app.go(to: .projects)
@@ -260,6 +260,13 @@ enum Demo {
         guard let project = app.projects.first(where: { $0.name == name }) else { return }
         // Until its picture is on the screen, and then until it has arrived where it goes.
         for _ in 0..<40 where app.places.spot(of: project.id, in: place)?.image == nil { try await Task.sleep(for: .milliseconds(100)) }
+        if view == "tapped" {
+            app.choose(project, from: place)
+            let flew = app.peek != nil
+            try await Task.sleep(for: .seconds(4))
+            if !flew || app.peek != nil || app.document?.id != project.id { print("demo failed: \(name) did not fly to the viewer") } // lint: allow read by CI
+            return
+        }
         app.pickUp(project.id, from: place)
         try await Task.sleep(for: .seconds(view == "preview-landed" ? 6 : 2))
         if app.peek == nil { print("demo failed: \(name) was not picked up") } // lint: allow read by CI

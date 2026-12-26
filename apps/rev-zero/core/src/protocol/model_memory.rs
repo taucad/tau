@@ -1,5 +1,7 @@
 //! Which model on this device may be in memory.
 
+use super::memory::MEBIBYTE;
+
 /// Memory kept free beside a loaded model, for the 3D view.
 pub const MODEL_HEADROOM: u64 = 384 << 20;
 /// What Rev0 itself needs before any model.

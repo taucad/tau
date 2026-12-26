@@ -35,6 +35,9 @@ type Element =
       exists?: Term;
     }>;
 
+/** Why a clause is not certified: its rule, if it has one, does not cover the elements at hand. */
+export const noCase = 'a clause with no rule for this case';
+
 /** Raised for what no guard describes. */
 export class Uncertified extends Error {}
 
@@ -77,7 +80,7 @@ export function clauseReader(math: Arithmetic, resolve: SlotResolver): ClauseRea
     planeOf(value) {
       const normal = planeNormal(value);
       if (!normal) {
-        throw new Uncertified('a plane that has no rule');
+        throw new Uncertified(noCase);
       }
       return math.kv(normal);
     },
@@ -238,7 +241,7 @@ export function* guardFinders(context: FinderContext): Generator<undefined, Find
       );
     });
     if (axisIndex === undefined) {
-      throw new Uncertified('edges.inBox has no clause rule');
+      throw new Uncertified(noCase);
     }
     const [i, j] = [0, 1, 2].filter((k) => k !== axisIndex) as [number, number];
     const low = (k: number): Term => math.min(a[k]!, b[k]!);
@@ -279,11 +282,11 @@ export function* guardFinders(context: FinderContext): Generator<undefined, Find
         // circle's own can hold both, unless it is clear of the whole circle.
         const clear = sub(abs(off), abs(element.radius));
         if (name !== 'inPlane' || clear.v <= finderClauseTolerance) {
-          throw new Uncertified(`${rule} has no clause rule`);
+          throw new Uncertified(noCase);
         }
         return [{ value: clear, kind: 'le' }];
       }
-      if (!isFace && isDirection) {
+      if (isDirection) {
         // No tangent of a circle is along its axis.
         return [{ value: term(1), kind: 'eq' }];
       }
@@ -300,7 +303,7 @@ export function* guardFinders(context: FinderContext): Generator<undefined, Find
     if (!isFace && name === 'inBox') {
       return touchesBox(element, vector(args[0]), vector(args[1]));
     }
-    throw new Uncertified(`${rule} has no clause rule`);
+    throw new Uncertified(noCase);
   };
 
   for (const use of finders) {
@@ -317,6 +320,7 @@ export function* guardFinders(context: FinderContext): Generator<undefined, Find
       const elements: Element[] =
         use.elements === 'faces' ? candidates.map((surface) => ({ kind: 'face', surface })) : edgesOf(candidates);
       const pending: Array<{ name: string; value: Term }> = [];
+      let isFound = use.elements === 'edges';
       for (const element of elements) {
         yield;
         let isChosen = true;
@@ -350,10 +354,15 @@ export function* guardFinders(context: FinderContext): Generator<undefined, Find
             pending.push({ name: `${label}: ${elementLabel} stays outside ${clause.rule}`, value: worst });
           }
         }
+        isFound ||= isChosen;
         if (element.kind === 'face' && !isChosen && !offset.has(element.surface)) {
           // The kernel lost a side of the hollow, or all of it: nothing says from which shape on it is there.
           throw new Uncertified('a wall with no offset');
         }
+      }
+      if (!isFound) {
+        // A shell that opens no face leaves the hollow alone.
+        throw new Uncertified('no face found');
       }
       guards.push(...pending);
       certified += 1;

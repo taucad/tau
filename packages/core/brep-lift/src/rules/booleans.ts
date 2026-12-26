@@ -62,7 +62,7 @@ import { add3, arithmetic, cross3, dot3, length3, scale3, sub3, valuesOf } from 
 import type { Tape, Term, Vec, Vec3 } from '#tape.js';
 import { createLowering, Unliftable } from '#expression.js';
 import type { SlotResolver } from '#expression.js';
-import { clauseReader, insideDepth, Uncertified } from '#rules/finder.js';
+import { clauseReader, insideDepth, noCase, Uncertified } from '#rules/finder.js';
 import { leavesOf, numbersOf } from '#rules/interpret.js';
 import type { BooleanUse, FinderClause, FinderUse, Leaf, LiftMark, Region, Segment } from '#rules/interpret.js';
 import { createOrder } from '#rules/order.js';
@@ -981,7 +981,7 @@ export function* guardBooleans({
 
   /** Whether a number made of constant directions is zero: one that is nearly so is left to the kernel. */
   const isZero = (value: number): boolean => {
-    demand(!(Math.abs(value) > 1e-12 && Math.abs(value) < 1e-3), 'an edge that nearly touches the limit of a clause');
+    demand(!(Math.abs(value) > 1e-12 && Math.abs(value) < 1e-3), 'an edge that nearly touches a limit');
     return Math.abs(value) <= 1e-12;
   };
   const reader = clauseReader(math, resolve);
@@ -1024,7 +1024,7 @@ export function* guardBooleans({
         }
         return 0;
       }
-      demand(Math.abs(value.v) > leastGap + (room?.v ?? 0), 'an edge that nearly touches the limit of a clause');
+      demand(Math.abs(value.v) > leastGap + (room?.v ?? 0), 'an edge that nearly touches a limit');
       keepOrder(`${name}: an edge keeps its side of a clause`, a, b, room);
       return Math.sign(value.v);
     };
@@ -1032,10 +1032,7 @@ export function* guardBooleans({
     const tangentOf = (wall: Wall): Vec3 => {
       const { directions, turn } = wall;
       const [across] = directions;
-      demand(
-        across && (!turn || !walls.some((other) => other !== wall && isOne(wall, other))),
-        'edges.inDirection has no clause rule',
-      );
+      demand(across && (!turn || !walls.some((other) => other !== wall && isOne(wall, other))), noCase);
       return cross3(across!, n);
     };
     /**
@@ -1118,7 +1115,7 @@ export function* guardBooleans({
       if (clause === 'inBox') {
         const [p, q] = [reader.vector(args[0]), reader.vector(args[1])];
         const k = n.indexOf(1);
-        demand(k !== -1, 'edges.inBox has no clause rule');
+        demand(k !== -1, noCase);
         const box = [0, 1, 2].map((at) => [min(p[at]!, q[at]!), max(p[at]!, q[at]!)] as const);
         const depth = term(insideDepth);
         const known = new Map<number, readonly [number, number]>();
@@ -1176,7 +1173,7 @@ export function* guardBooleans({
         return askedChoice(args as readonly AskedEdge[]);
       }
       const isDirection = clause === 'inDirection';
-      demand(isDirection || clause === 'inPlane' || clause === 'parallelTo', `${rule} has no clause rule`);
+      demand(isDirection || clause === 'inPlane' || clause === 'parallelTo', noCase);
       const given = isDirection ? reader.vector(args[0]) : reader.planeOf(args[0]);
       demand(!given.some((value) => tape.live(value)), 'a direction that turns');
       const unit = snapped(valuesOf(given));
@@ -1203,7 +1200,7 @@ export function* guardBooleans({
           sideOf(isOver ? first() : last(), place!);
           return true;
         }
-        demand(wall.directions.length > 0, 'edges.inPlane has no clause rule');
+        demand(wall.directions.length > 0, noCase);
         return false;
       };
       const isOn = (end: Vec): boolean => sideOf(along(end, normal), place!) === 0;

@@ -633,10 +633,12 @@ export function* interpret(
     }
     // To the left of a side is inside where the outline runs anticlockwise. The hollow of a hollow lies outside it.
     const inward = mul(thickness, Math.sign(area) * (leaf.room ? -1 : 1));
+    // The axis of a turned solid is upright, along x or y of its sketch.
+    const radial = leaf.plane.x[2].v ? 1 : 0;
     const by = drawn.map(({ kind, a, b }) =>
       kind === 'line' &&
       (isOpened(lift2(leaf.plane, a), lift2(leaf.plane, b), vadd(lift2(leaf.plane, a), leaf.plane.n)) ||
-        (leaf.isTurned && [a, b].every(([x]) => !tape.live(x) && !x.v)))
+        (leaf.isTurned && [a, b].every(({ [radial]: x }) => !tape.live(x) && !x.v)))
         ? term(0)
         : inward,
     );

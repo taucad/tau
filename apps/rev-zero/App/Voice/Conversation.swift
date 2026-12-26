@@ -388,7 +388,7 @@ final class Conversation {
     }()
 
     private var start: JSONValue {
-        let chat = (app.document?.project.chat ?? []).filter { $0.role != .problem && !$0.text.isEmpty }.suffix(20)
+        let chat = (app.document?.project.chat ?? []).filter { $0.role != .problem && $0.staysHere != true && !$0.text.isEmpty }.suffix(20)
         let place = app.document.map { "The project “\($0.project.name)” is open.\n\($0.summary(withSource: false).prefix(6_000))" }
             ?? "The person is at the start of something new. No project is open."
         return [

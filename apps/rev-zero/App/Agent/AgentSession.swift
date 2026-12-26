@@ -22,9 +22,13 @@ final class AgentSession {
     private(set) var needsPermission = false
     /// The companies that question names.
     private(set) var recipients: [String] = []
+    /// How the device would make what this request asks for. `either` when it is no new model, or is not clear.
+    private(set) var making = Making.either
 
     /// Another model to offer, when the one the person chose did not answer.
     private(set) var alternative: String?
+    /// A model on this device to offer for one request, when Tau could not answer it. It never takes over by itself.
+    private(set) var standIn: String?
 
     private struct Request {
         var words: String
@@ -33,6 +37,8 @@ final class AgentSession {
         var isSaid = false
         /// Whether the person wants the assistant for it, and not a quick change.
         var isForAssistant = false
+        /// The model on this device the person wants for this request alone.
+        var standIn: String?
     }
 
     /// Values changed on the device, without the assistant.
@@ -59,6 +65,16 @@ final class AgentSession {
     }
     private var obeyed: Obeyed?
 
+    /// An example that already is what was asked for, and the request it was found for.
+    private var offer: (example: Example, request: UInt64)?
+    /// Counts the requests.
+    private var count: UInt64 = 0
+
+    /// The example to show beside the work, while the work goes on.
+    var example: Example? {
+        offer.flatMap { offerStands(offeredFor: $0.request, current: count, isWorking: isWorking) ? $0.example : nil }
+    }
+
     /// Whether the assistant can still have the last request, which the app answered by itself.
     var canAskInstead: Bool { canTakeBack || obeyed != nil }
 
@@ -67,7 +83,7 @@ final class AgentSession {
 
     /// Whether the model has answered anything to this request. From then on another one cannot take over unseen.
     @ObservationIgnored private var hasAnswer = false
-    /// What to ask again with `alternative`, or once there is credit or permission.
+    /// What to ask again with `alternative` or `standIn`, or once there is credit or permission.
     @ObservationIgnored private var unanswered: Request?
     @ObservationIgnored private var task: Task<Void, Never>?
     /// Words that arrived and are not on the screen yet.
@@ -89,6 +105,14 @@ final class AgentSession {
         // Auto passes over the model that failed by itself.
         if app.models.choice(app.content.pack) != nil { app.models.choose(alternative) }
         start(unanswered)
+    }
+
+    /// Ask again on this device, this once. Auto stays chosen.
+    func askHere() {
+        guard let standIn, var request = unanswered, !isWorking else { return }
+        request.standIn = standIn
+        if request.isSaid { app.document?.keepRequestHere() }
+        start(request)
     }
 
     /// Take the quick change back.
@@ -160,6 +184,22 @@ final class AgentSession {
         return true
     }
 
+    /// Look for an example beside the assistant's work, which does not wait for it.
+    private func findExample(for words: String) {
+        let request = count
+        Task {
+            guard let example = await ExampleOffer.example(for: words, measurements: app.measurements) else { return }
+            if offerStands(offeredFor: request, current: count, isWorking: isWorking) { offer = (example, request) }
+        }
+    }
+
+    /// Open a copy of the example that was offered, in place of the assistant's work.
+    func openExample() {
+        guard let example else { return }
+        offer = nil
+        Task { do { try await app.open(example) } catch { app.problem = message(for: error) } }
+    }
+
     /// Nothing has gone out yet. What was asked goes now; a conversation is started by its own button.
     func allow() {
         guard needsPermission, !isWorking else { return }
@@ -195,15 +235,20 @@ final class AgentSession {
         needsCredit = false
         needsPermission = false
         alternative = nil
+        standIn = nil
         unanswered = nil
         progress = "Thinking"
         clearReply()
         problem = nil
         hasAnswer = false
         obeyed = nil
-        let entry = ChatEntry(role: .person, text: request.words, pictures: request.pictures.isEmpty ? nil : request.pictures.count)
+        offer = nil
+        count += 1
+        let staysHere = request.standIn != nil || app.models.isPrivate(app.content.pack) ? true : nil
+        let entry = ChatEntry(role: .person, text: request.words, pictures: request.pictures.isEmpty ? nil : request.pictures.count, staysHere: staysHere)
         task = Task {
             let place = app.document?.id
+            let isNew = app.document?.isEmpty ?? true
             // A request made on the project list belongs to the project it ends up in.
             if place != nil, !request.isSaid { app.document?.say(entry) }
             let end = ContinuousClock.now + Self.patience
@@ -211,9 +256,15 @@ final class AgentSession {
             if !isDone { isDone = await obey(request, within: end - .now) }
             progress = isDone ? "" : "Thinking"
             let pack = app.content.pack
-            let isAuto = app.models.choice(pack) == nil
+            // Beside the choice of a model, so that the two wait once. A picture has to be understood, which the words
+            // do not show.
+            let kernel = !isDone && request.pictures.isEmpty && app.awaitsKernel ? Task { await KernelChoice.making(of: request.words, measurements: app.measurements) } : nil
+            let isAuto = app.models.choice(pack) == nil && request.standIn == nil
             let demand = isAuto && !isDone ? await Router.demand(of: request.words, pictures: request.pictures.count, in: app.document, measurements: app.measurements) : .standard
-            var pick = app.models.pick(for: demand, pack)
+            var pick = request.standIn.map { ModelPick(model: $0, effort: app.models.effort(in: pack, for: $0)) } ?? app.models.pick(for: demand, pack)
+            making = await kernel?.value ?? .either
+            // After what the assistant waits for, so that this does not hold it up.
+            if !isDone, isNew, !request.isForAssistant, request.pictures.isEmpty { findExample(for: request.words) }
             do {
                 if !isDone, app.models.destination(of: pick, pack) == .nowhere {
                     let trouble = app.models.trouble(with: pick.model, pack) ?? "\(app.models.name(of: pick.model)) cannot answer now."
@@ -248,15 +299,17 @@ final class AgentSession {
                     let other = app.models.substitute(for: demand, pack).model
                     if other != pick.model { alternative = other }
                 }
+                // Pictures would be lost on a model here, because none of them sees any.
+                if isAuto, !hasAnswer, request.pictures.isEmpty, Self.isOutOfReach(error) { standIn = app.models.standIn(pack) }
             }
             // The conversation keeps all of it, also after a stop.
             finishWriting()
             if place == nil, !request.isSaid { app.document?.say(entry) }
-            if alternative != nil || needsCredit || needsPermission {
+            if alternative != nil || standIn != nil || needsCredit || needsPermission {
                 unanswered = request
                 unanswered?.isSaid = request.isSaid || app.document != nil
             }
-            if !reply.isEmpty { app.document?.say(ChatEntry(role: .assistant, text: reply)) }
+            if !reply.isEmpty { app.document?.say(ChatEntry(role: .assistant, text: reply, staysHere: staysHere)) }
             // A question is no part of what was said.
             if let problem, !needsPermission { app.document?.say(ChatEntry(role: .problem, text: problem)) }
             isWorking = false
@@ -282,6 +335,12 @@ final class AgentSession {
     private static func isFailure(of error: any Error) -> Bool {
         guard case GatewayError.status(let code, _) = error else { return false }
         return code == 404 || code == 429 || code >= 500
+    }
+
+    /// Whether Tau could not answer at all: offline, signed out, without credit or permission, or down.
+    private static func isOutOfReach(_ error: any Error) -> Bool {
+        if case GatewayError.status(402, _) = error { return true }
+        return error is URLError || error is AccountError || error is PermissionError || isFailure(of: error)
     }
 
     // MARK: - Writing the reply
@@ -330,13 +389,14 @@ final class AgentSession {
         needsCredit = false
         needsPermission = false
         alternative = nil
+        standIn = nil
         unanswered = nil
         obeyed = nil
     }
 
     private func turn(_ request: Request, with pick: ModelPick) async throws {
         let pack = app.content.pack
-        var messages = history()
+        var messages = history(toTau: !ModelCatalog.isOnDevice(pick.model))
         let earlier = messages.count
         let words: JSONValue = ["type": "text", "text": .string(app.screenDescription(for: pick) + "\n\n" + request.words)]
         messages.append(["role": "user", "content": .array([words] + request.pictures.map(\.block))])
@@ -402,7 +462,7 @@ final class AgentSession {
         _ pack: ContentPack, _ pick: ModelPick, _ messages: [JSONValue], _ request: Request, after earlier: Int, with added: [JSONValue]
     ) async throws -> Reply {
         #if DEBUG
-        if Demo.view == "talk-working" { try await Task.sleep(for: .seconds(60)) }
+        if Demo.view == "talk-working" || Demo.view == "offer" { try await Task.sleep(for: .seconds(60)) }
         if let scripted = Demo.nextReply(to: messages) {
             reply = scripted.text
             return scripted
@@ -453,15 +513,40 @@ final class AgentSession {
 
     /// The person's own instructions come last, so that a change to them leaves the rest in the provider's cache.
     private func system(_ pack: ContentPack) -> [JSONValue] {
-        var blocks: [JSONValue] = [["type": "text", "text": .string(Self.instructions(pack)), "cache_control": ["type": "ephemeral"]]]
+        var blocks = instructions(pack)
         let own = app.standingInstructions
         if !own.isEmpty { blocks.append(["type": "text", "text": .string(own)]) }
         return blocks
     }
 
-    /// The same text every time, so the provider's prompt cache holds.
-    private static func instructions(_ pack: ContentPack) -> String {
-        (pack.instructions + AgentTool.allCases.compactMap { pack.guides?[$0.rawValue] }).joined(separator: "\n\n")
+    /// First what every request has, in the same words every time, so the provider's prompt cache holds. Then what only
+    /// one kernel needs, without the kernel that was decided against.
+    ///
+    /// The provider takes four cache marks at most: these two, the one after a project's context, and the newest message.
+    private func instructions(_ pack: ContentPack) -> [JSONValue] {
+        let open = app.document.flatMap { document -> Making? in
+            guard !document.isEmpty else { return nil }
+            return switch document.project.kernel {
+            case .openscad: .solids
+            case .replicad: .exact
+            default: .either
+            }
+        }
+        let explained = makingToExplain(decided: making, open: open)
+        let unneeded: [AgentTool] = switch explained {
+        case .either: []
+        case .solids: [.writeExactModel]
+        case .exact: [.lookUpLibrary]
+        }
+        let ofOneKernel: [AgentTool] = [.lookUpLibrary, .writeExactModel]
+        func guides(_ tools: [AgentTool]) -> [String] { tools.compactMap { pack.guides?[$0.rawValue] } }
+        let parts = [
+            pack.instructions + guides(AgentTool.allCases.filter { !ofOneKernel.contains($0) }),
+            guides(ofOneKernel.filter { !unneeded.contains($0) }),
+        ]
+        return parts.filter { !$0.isEmpty }.map {
+            ["type": "text", "text": .string($0.joined(separator: "\n\n")), "cache_control": ["type": "ephemeral"]]
+        }
     }
 
     /// Mark the end of the newest message, so each step of a turn reads the one before from cache.
@@ -475,9 +560,10 @@ final class AgentSession {
     }
 
     /// Earlier turns in words. Neighbouring entries of one role are joined, because the roles must alternate.
-    private func history() -> [JSONValue] {
+    /// What was said to a model on this device stays out of what goes to Tau.
+    func history(toTau: Bool) -> [JSONValue] {
         // The newest entry is the request itself, which is sent with the screen.
-        let entries = (app.document?.project.chat.dropLast() ?? []).filter { $0.role != .problem }.suffix(20)
+        let entries = (app.document?.project.chat.dropLast() ?? []).filter { $0.role != .problem && !(toTau && $0.staysHere == true) }.suffix(20)
         var turns: [(role: String, text: String)] = []
         for entry in entries {
             let role = entry.role == .person ? "user" : "assistant"

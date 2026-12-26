@@ -3,9 +3,10 @@
 #
 # Usage: scripts/screens.sh <RevZero.app> <output directory> [part]
 #
-# A part is one of phone, dark, text (large text), room, use, hard (hard use), work and ipad. CI takes them side by side,
-# each on its own Mac, where BRING_APP names a command that brings the app. A part that is mostly a list of views can be
-# shared out: phone-2-of-3 is every third view of phone, from the second. A new view needs only a place in a list.
+# A part is one of phone, dark, text (large text), room, use, speed, hard (hard use), work and ipad. CI takes them side
+# by side, each on its own Mac, where BRING_APP names a command that brings the app. A part that is mostly a list of
+# views can be shared out: phone-2-of-3 is every third view of phone, from the second. A new view needs only a place in
+# a list. `store` is not in `all`: it takes the App Store's pictures, in the two sizes that Apple asks for.
 set -euo pipefail
 
 app="$1"
@@ -15,7 +16,7 @@ share=1 shares=1
 if [[ "$part" =~ ^(phone|dark|text|ipad)-([1-9])-of-([1-9])$ ]] && ((BASH_REMATCH[2] <= BASH_REMATCH[3])); then
   part="${BASH_REMATCH[1]}" share="${BASH_REMATCH[2]}" shares="${BASH_REMATCH[3]}"
 fi
-[[ "$part" =~ ^(all|phone|dark|text|room|use|hard|work|ipad)$ ]] || { echo "There is no part called $part" >&2; exit 2; }
+[[ "$part" =~ ^(all|phone|dark|text|room|use|speed|hard|work|ipad|store)$ ]] || { echo "There is no part called $part" >&2; exit 2; }
 wants() { [[ "$part" == all || "$part" == "$1" ]]; }
 bundle=com.taucad.revzero
 mkdir -p "$out"
@@ -130,6 +131,8 @@ said() {
         grep -Fxq "command: $line" "$log" || { echo "command: not said: $line"; return 1; }
       done
       ;;
+    # An example that already is what was asked for, opened in place of the assistant's work.
+    offer) grep -q '^offer: opened Twisted vase, nothing else goes on$' "$log" ;;
     # What was said reaches the assistant once, corrected, and the voice hears how it ended.
     talk)
       grep '^talk: ' "$log" || true
@@ -141,7 +144,7 @@ said() {
 }
 
 if wants phone; then
-  views light welcome projects preview sidebar examples model plain composer photos models effort kernels selection quick command reply reply-parameters reply-conversation talk talk-working parameters parts conversation settings settings-usage settings-assistant settings-models settings-account settings-privacy settings-about project-general project-setup project-usage permission credit no-credit licences "${downloads[@]}"
+  views light welcome projects preview sidebar examples model plain composer photos models effort kernels selection quick command offer reply reply-parameters reply-conversation talk talk-working parameters parts conversation settings settings-usage settings-assistant settings-models settings-account settings-privacy settings-about project-general project-setup project-usage permission credit no-credit licences "${downloads[@]}"
 fi
 if wants work; then
   views light assembly assembly-parameters assembly-parts assembly-shared arm arm-moved arm-parameters arm-hand box box-shared vase-shared
@@ -154,13 +157,13 @@ if wants work; then
   usdchecker --arkit "$out/shared.usdz" 2>&1 | tee "$out/shared-check.txt" || true
 fi
 if wants dark; then
-  views dark welcome projects preview sidebar model composer photos models effort kernels quick command reply talk parameters parts conversation settings settings-usage project-setup permission credit no-credit "${downloads[@]}"
+  views dark welcome projects preview sidebar model composer photos models effort kernels quick command offer reply talk parameters parts conversation settings settings-usage project-setup permission credit no-credit "${downloads[@]}"
 fi
 if wants text; then
   # One of the sizes for people who need large text.
   xcrun simctl ui "$device" content_size accessibility-extra-large
   prefix=large-text-
-  views light welcome projects model composer models quick command reply-parameters talk-working parameters parts conversation settings settings-usage project-setup permission credit no-credit "${downloads[@]}"
+  views light welcome projects model composer models quick command offer reply-parameters talk-working parameters parts conversation settings settings-usage project-setup permission credit no-credit "${downloads[@]}"
   prefix=
   xcrun simctl ui "$device" content_size large
   # Button Shapes, where the system draws a shape of its own behind a button that has no style.
@@ -180,17 +183,26 @@ if wants use; then
   cp "$(xcrun simctl get_app_container "$device" "$bundle" data)"/Documents/check-*.jpg "$out/" || failed=1
   cat "$out/check-light.log"
   grep -q '^check: 0 replies left, problem: none' "$out/check-light.log" || failed=1
+  grep -q '^kernel: solids$' "$out/check-light.log" || failed=1
+  # The same loop with a list of features, as a model on the device gives it, and what such a model is sent.
+  shoot device light || failed=1
+  grep '^device: ' "$out/device-light.log" || failed=1
+  grep -q '^check: 0 replies left, problem: none' "$out/device-light.log" || failed=1
+  grep -q '^device: what was said here goes to Tau: false, to a model here: true$' "$out/device-light.log" || failed=1
+  grep -q '^device: without Tau: Sign in' "$out/device-light.log" || failed=1
   # Every example opens, builds without a complaint and has its picture taken; an exact one is written as STEP too.
   shoot samples light 1200 || failed=1
   mkdir -p "$out/samples"
   cp "$(xcrun simctl get_app_container "$device" "$bundle" data)"/Documents/sample-*.jpg "$out/samples/" || failed=1
   cat "$out/samples-light.log"
 fi
-if wants hard; then
+if wants speed; then
   # The Speed page: a slider is moved, every example is timed, and the report is the one a person would share.
   shoot speed light 1200 || failed=1
   cat "$out/speed-light.log"
   grep -Eq '^speed: ([0-9]+) of \1 timed, 0 failed' "$out/speed-light.log" || failed=1
+fi
+if wants hard; then
   # Hard use, for memory that only grows (App/App/Stress.swift). Then the system's own search for lost memory, for the eye.
   running() { xcrun simctl spawn "$device" launchctl list | awk -v app="$bundle" 'index($3, app) { print $1; exit }'; }
   # Where the time goes while a slider is dragged.
@@ -250,6 +262,22 @@ if wants ipad; then
   views light welcome projects examples model composer photos models context
   views light kernels reply-parameters parameters parts conversation settings settings-usage settings-assistant settings-models project-setup permission credit "${downloads[@]}" assembly-parts room room-parameters sidebar sidebar-conversation
   views dark projects sidebar
+  xcrun simctl terminate "$device" "$bundle" || true
+fi
+if [[ "$part" == store ]]; then
+  # A few more than the App Store page needs. A new iPad starts slowly, so the list stays short.
+  store=(welcome projects conversation parameters arm-hand assembly-parts settings-models)
+  prefix=store-iphone-
+  views light "${store[@]}"
+  xcrun simctl shutdown "$device"
+  # No Mac comes with every size, and the smaller iPad Pro is not taken.
+  type="$(xcrun simctl list devicetypes | grep -E '^iPad (Pro|Air).*13-inch' | tail -1 | sed -E 's/.*\((com[^)]*)\).*/\1/')"
+  device="$(xcrun simctl create 'Store iPad' "$type")"
+  boot
+  xcrun simctl install "$device" "$app"
+  shown=
+  prefix=store-ipad-
+  views light "${store[@]}"
   xcrun simctl terminate "$device" "$bundle" || true
 fi
 cat "$out"/*.log | grep -E "^(demo|shared|turntable|turning)" | sort -u || true

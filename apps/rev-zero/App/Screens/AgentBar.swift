@@ -101,6 +101,9 @@ struct AgentBar: View {
         // All of the question has to be read, and two lines would cut it.
         .alert(PermissionError.question, isPresented: Binding(get: { app.agent.needsPermission }, set: { _ in })) { // NATIVE
             Button("Not now", role: .cancel) { app.agent.dismiss() }
+            if let model = app.agent.standIn {
+                Button("Ask \(app.models.name(of: model)) on this \(ThisDevice.name)") { app.agent.askHere() }
+            }
             Button("Allow") { app.agent.allow() }
         } message: {
             Text(([Sending.request(to: app.agent.recipients)] + (app.conversation.isAvailable ? [Sending.voice] : []) + ["You can change this in Settings, under Privacy."]).joined(separator: "\n\n"))
@@ -567,18 +570,35 @@ struct AgentBar: View {
     private var working: some View {
         HStack(spacing: 8) {
             ProgressView().padding(.leading, 14)
-            Text(app.language.isLoading ? "Getting the model ready" : app.agent.progress)
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-                .lineLimit(2)
-                .minimumScaleFactor(0.8)
-                .contentTransition(.opacity)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            if app.agent.example != nil, textSize.isAccessibilitySize {
+                // Both would be cut short, and the wheel still shows that the work goes on.
+                Spacer(minLength: 0)
+            } else {
+                Text(app.language.isLoading ? "Getting the model ready" : app.agent.progress)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.8)
+                    .contentTransition(.opacity)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            if let example = app.agent.example {
+                Button { app.agent.openExample() } label: { Label("Open \(example.name)", systemImage: example.symbol).lineLimit(1) }
+                    .font(.footnote.weight(.medium))
+                    .buttonStyle(.bordered) // NATIVE
+                    .buttonBorderShape(.capsule)
+                    .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+                    .accessibilityLabel("Open the example \(example.name) instead")
+                    // The name is never cut short; what the work is at can take two lines.
+                    .layoutPriority(1)
+                    .transition(.opacity)
+            }
             Button { app.agent.stop() } label: { Chip(symbol: "stop.fill", isMain: true) }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Stop")
         }
         .animation(Theme.quick, value: app.agent.progress)
+        .animation(Theme.quick, value: app.agent.example?.id)
         .animation(Theme.quick, value: app.language.isLoading)
         .accessibilityElement(children: .contain)
     }
@@ -667,12 +687,16 @@ private struct AgentNote: View {
     /// The one thing to do about it.
     @ViewBuilder private var help: some View {
         if app.agent.needsSignIn {
-            Button("Sign in") { isSigningIn = true }
+            goOn("Sign in", symbol: "person") { isSigningIn = true }
         } else if app.agent.needsCredit {
             // First a way to add some, then a way to ask again.
-            if app.credit.added == nil { Button("Add credit") { isAddingCredit = true } } else { Button("Ask again") { app.agent.askAgain() } }
+            if app.credit.added == nil {
+                goOn("Add credit", symbol: "plus") { isAddingCredit = true }
+            } else {
+                goOn("Ask again", symbol: "arrow.clockwise") { app.agent.askAgain() }
+            }
         } else if app.conversation.needsCredit {
-            Button("Add credit") { isAddingCredit = true }
+            goOn("Add credit", symbol: "plus") { isAddingCredit = true }
         } else if app.agent.canTakeBack, !content.isProblem {
             // For a change made without the assistant, which can have read the words wrongly.
             Menu("Undo") {
@@ -684,8 +708,29 @@ private struct AgentNote: View {
             Menu("Wrong?") {
                 Button("Ask the assistant instead", systemImage: "text.bubble") { app.agent.askInstead() }
             }
-        } else if let other = app.agent.alternative {
-            Menu("Try again") { Button("With \(app.models.name(of: other))") { app.agent.retry() } }
+        } else if app.agent.alternative != nil || app.agent.standIn != nil {
+            Menu("Try again") {
+                if let other = app.agent.alternative { Button("With \(app.models.name(of: other))") { app.agent.retry() } }
+                askHere
+            }
+        }
+    }
+
+    /// What Tau needs first, beside asking a model on this device when there is one.
+    @ViewBuilder private func goOn(_ title: String, symbol: String, action: @escaping () -> Void) -> some View {
+        if app.agent.standIn == nil {
+            Button(title, action: action)
+        } else {
+            Menu("Go on") {
+                Button(title, systemImage: symbol, action: action)
+                askHere
+            }
+        }
+    }
+
+    @ViewBuilder private var askHere: some View {
+        if let model = app.agent.standIn {
+            Button("Ask \(app.models.name(of: model)) on this \(ThisDevice.name)", systemImage: "cpu") { app.agent.askHere() }
         }
     }
 }

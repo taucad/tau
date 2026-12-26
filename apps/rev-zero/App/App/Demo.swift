@@ -136,10 +136,14 @@ enum Demo {
                 try await play("How do I print it?", in: app)
                 if view == "reply-parameters" { app.panel = .parameters }
                 if view == "reply-conversation" { app.showReply() }
+            case "talk", "talk-working": try await talk(in: app)
             case "quick": try await change(in: app)
             case "settings":
                 await app.close()
                 app.showsSettings = true
+            case "speed":
+                try await measure(in: app)
+                present(UIHostingController(rootView: NavigationStack { SpeedPage() }.environment(app)))
             case "licences":
                 await app.close()
                 present(UIHostingController(rootView: NavigationStack { LicencesScreen() }.environment(app)))
@@ -309,6 +313,22 @@ enum Demo {
         print("demo ready: room-check") // lint: allow read by CI
     }
 
+    /// Move a slider, time the examples, and print the report for CI to read.
+    private static func measure(in app: AppModel) async throws {
+        guard let renderer = app.renderer, let parameter = app.document?.parameters.first(where: { $0.name == "cup_height" }) else { return }
+        for step in 0..<20 {
+            app.document?.set(parameter, to: "\(60 + step)", gesture: "drag")
+            try await Task.sleep(for: .milliseconds(30))
+        }
+        await app.document?.settled()
+        await app.close()
+        app.measurements.startTrial(renderer: renderer)
+        while app.measurements.trial != nil { try await Task.sleep(for: .milliseconds(100)) }
+        let failed = app.measurements.log.trial?.rows.filter { $0.problem != nil }.map(\.example) ?? []
+        print(Report(log: app.measurements.log).text) // lint: allow read by CI
+        print("speed: \(app.measurements.log.trial?.rows.count ?? 0) of \(Trial.count) timed, \(failed.count) failed") // lint: allow read by CI
+    }
+
     /// Open every example, and keep a picture, the time and the memory of each.
     private static func openEach(in app: AppModel) async throws {
         var broken: [String] = []
@@ -402,6 +422,23 @@ enum Demo {
         ]
         try await play("Make a mug", in: app)
         print("demo ready: check") // lint: allow read by CI
+    }
+
+    /// A conversation as Tau would send it: a request with a question in between, and a correction right after it.
+    private static func talk(in app: AppModel) async throws {
+        func event(_ type: String, _ text: String) -> JSONValue { ["type": .string(type), "text": .string(text)] }
+        script = [Reply(content: [["type": "text", "text": "The cup is 110 mm tall now."]], text: "The cup is 110 mm tall now.", stopReason: "end_turn")]
+        let spoken = app.document?.project.chat.count ?? 0
+        app.conversation.play([
+            event("heard", "Make the cup"), event("heard", " taller."), event("said", "How tall?"), event("heard", "Ten centimetres."),
+            ["type": "task", "task": "first"], event("said", "Ten centimetres, one moment."),
+            event("heard", "No, eleven."), ["type": "task", "task": "second"],
+            event("said", "Eleven then. I’m making the cup eleven centimetres tall."),
+        ])
+        try await Task.sleep(for: .seconds(4))
+        if view == "talk" { app.conversation.play([["type": "said", "text": "The cup is eleven centimetres tall now.", "from": 9_000, "to": 11_000]]) }
+        let kept = (app.document?.project.chat ?? []).dropFirst(spoken).map { "\($0.role.rawValue): \($0.text)" }.joined(separator: " / ")
+        print("talk: kept \(kept)") // lint: allow read by CI
     }
 
     private static func play(_ words: String, in app: AppModel) async throws {

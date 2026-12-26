@@ -33,9 +33,10 @@ actor EngineHost {
     private var generation = 0
     private var last: ModelScene?
 
-    init(device: any MTLDevice, project: Project, files: [ProjectFile]) {
+    /// `folder` is where finished geometry is kept, if not with that of every other project.
+    init(device: any MTLDevice, project: Project, files: [ProjectFile], folder: URL? = nil) {
         let plan = memoryPlan(available: UInt64(Self.available))
-        engine = Engine(cacheBytes: plan.engineCacheBytes, folder: Self.folder()?.path(percentEncoded: false))
+        engine = Engine(cacheBytes: plan.engineCacheBytes, folder: (folder ?? Self.folder())?.path(percentEncoded: false))
         engine.setEntry(path: project.start)
         engine.setFiles(files: files)
         gpuBudget = Int(plan.gpuBytes)

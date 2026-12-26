@@ -24,7 +24,7 @@ enum Router {
     /// While the person types, so that sending does not wait for it.
     static func prepare(measurements: Measurements) {
         guard UIApplication.shared.applicationState == .active else { return }
-        Task { if let time = await Decider.shared.prepare() { measurements.loaded(model, in: time) } }
+        LanguageHost.shared.prepareDecision { measurements.loaded(model, in: $0) }
     }
 
     /// `standard` when the device cannot say. A decision never stands in the way of a request.
@@ -35,7 +35,7 @@ enum Router {
         let start = clock.now
         do {
             let text = "\(place(document)) The person says: \(words)"
-            guard let decision = try await answer(within: patience, { try await Decider.shared.choose(question, about: text, among: options) }) else {
+            guard let decision = try await answer(within: patience, { try await LanguageHost.shared.decide(question, about: text, among: options) }) else {
                 log.notice("No decision in time")
                 measurements.failed(model)
                 return .standard
@@ -48,6 +48,9 @@ enum Router {
             log.info("\(parts, privacy: .public) in \(time, privacy: .public)")
             // A picture has to be understood, which the words do not show.
             return pictures > 0 && answer == .quick ? .standard : answer
+        } catch DeciderError.away {
+            // A language model has the memory, which is no failure.
+            return .standard
         } catch {
             measurements.failed(model)
             log.notice("No decision: \(error, privacy: .public)")
@@ -56,7 +59,8 @@ enum Router {
     }
 
     /// `nil` when it takes too long. The first one after an update waits while the system compiles for the graphics
-    /// processor, which took seconds on a Mac. It goes on by itself, so the next one is quick.
+    /// processor, which took seconds on a Mac. It goes on by itself, so the next one is quick. While a
+    /// language model has the memory it fails at once.
     static func answer<Answer: Sendable>(within patience: Duration, _ decide: @escaping @Sendable () async throws -> Answer) async throws -> Answer? {
         let (answers, answer) = AsyncThrowingStream.makeStream(of: Answer?.self)
         Task {

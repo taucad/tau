@@ -98,6 +98,16 @@ struct AgentBar: View {
             draft = new.trimmingCharacters(in: .whitespacesAndNewlines)
             send()
         }
+        // All of the question has to be read, and two lines would cut it.
+        .alert(PermissionError.question, isPresented: Binding(get: { app.agent.needsPermission }, set: { _ in })) { // NATIVE
+            Button("Not now", role: .cancel) { app.agent.dismiss() }
+            if let model = app.agent.standIn {
+                Button("Ask \(app.models.name(of: model)) on this \(ThisDevice.name)") { app.agent.askHere() }
+            }
+            Button("Allow") { app.agent.allow() }
+        } message: {
+            Text(([Sending.request(to: app.agent.recipients)] + (app.conversation.isAvailable ? [Sending.voice] : []) + ["You can change this in Settings, under Privacy."]).joined(separator: "\n\n"))
+        }
         .onChange(of: app.document?.failure) { if $1 == nil { seenFailure = nil } }
         .onChange(of: app.isDrawerOpen) { if $1 { isTyping = false } }
         .onChange(of: app.wantsRequest, initial: true) {
@@ -126,6 +136,8 @@ struct AgentBar: View {
 
     /// What there is to say. At rest it takes the place of the hint, because a card above the bar would cover the model.
     private var note: AgentNote.Content? {
+        // The question has the screen to itself.
+        if app.agent.needsPermission { return nil }
         // Only what is in the conversation can be found there.
         let open: (() -> Void)? = app.document == nil ? nil : { [app] in app.showReply() }
         if let problem = app.dictation.problem ?? app.conversation.problem { return .init(text: problem, isProblem: true) }
@@ -350,7 +362,6 @@ struct AgentBar: View {
 
     /// Whatever will be decided on the device about the words is decided sooner this way.
     private func prepare() {
-        guard app.models.choice(app.content.pack) == nil || app.document?.parameters.isEmpty == false else { return }
         Router.prepare(measurements: app.measurements)
     }
 
@@ -559,18 +570,36 @@ struct AgentBar: View {
     private var working: some View {
         HStack(spacing: 8) {
             ProgressView().padding(.leading, 14)
-            Text(app.agent.progress)
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-                .lineLimit(2)
-                .minimumScaleFactor(0.8)
-                .contentTransition(.opacity)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            if app.agent.example != nil, textSize.isAccessibilitySize {
+                // Both would be cut short, and the wheel still shows that the work goes on.
+                Spacer(minLength: 0)
+            } else {
+                Text(app.language.isLoading ? "Getting the model ready" : app.agent.progress)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.8)
+                    .contentTransition(.opacity)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            if let example = app.agent.example {
+                Button { app.agent.openExample() } label: { Label("Open \(example.name)", systemImage: example.symbol).lineLimit(1) }
+                    .font(.footnote.weight(.medium))
+                    .buttonStyle(.bordered) // NATIVE
+                    .buttonBorderShape(.capsule)
+                    .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+                    .accessibilityLabel("Open the example \(example.name) instead")
+                    // The name is never cut short; what the work is at can take two lines.
+                    .layoutPriority(1)
+                    .transition(.opacity)
+            }
             Button { app.agent.stop() } label: { Chip(symbol: "stop.fill", isMain: true) }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Stop")
         }
         .animation(Theme.quick, value: app.agent.progress)
+        .animation(Theme.quick, value: app.agent.example?.id)
+        .animation(Theme.quick, value: app.language.isLoading)
         .accessibilityElement(children: .contain)
     }
 }
@@ -611,6 +640,7 @@ private struct AgentNote: View {
     @Environment(AppModel.self) private var app
     @State private var isWhole = false
     @State private var isSigningIn = false
+    @State private var isAddingCredit = false
 
     var body: some View {
         HStack(spacing: 0) {
@@ -645,6 +675,11 @@ private struct AgentNote: View {
         .sheet(isPresented: Binding(get: { isSigningIn && app.agent.needsSignIn }, set: { isSigningIn = $0 })) { // NATIVE
             SignInButton().padding(Theme.pad * 2).presentationDetents([.medium])
         }
+        .sheet(isPresented: $isAddingCredit) { // NATIVE
+            NavigationStack {
+                CreditPage().page("Credit").toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { isAddingCredit = false } } }
+            }
+        }
     }
 
     private func open() { if let open = content.open { open() } else { isWhole = true } }
@@ -652,15 +687,50 @@ private struct AgentNote: View {
     /// The one thing to do about it.
     @ViewBuilder private var help: some View {
         if app.agent.needsSignIn {
-            Button("Sign in") { isSigningIn = true }
+            goOn("Sign in", symbol: "person") { isSigningIn = true }
+        } else if app.agent.needsCredit {
+            // First a way to add some, then a way to ask again.
+            if app.credit.added == nil {
+                goOn("Add credit", symbol: "plus") { isAddingCredit = true }
+            } else {
+                goOn("Ask again", symbol: "arrow.clockwise") { app.agent.askAgain() }
+            }
+        } else if app.conversation.needsCredit {
+            goOn("Add credit", symbol: "plus") { isAddingCredit = true }
         } else if app.agent.canTakeBack, !content.isProblem {
             // For a change made without the assistant, which can have read the words wrongly.
             Menu("Undo") {
                 Button("Undo", systemImage: "arrow.uturn.backward") { app.agent.takeBack() }
                 Button("Ask the assistant instead", systemImage: "text.bubble") { app.agent.askInstead() }
             }
-        } else if let other = app.agent.alternative {
-            Menu("Try again") { Button("With \(app.models.name(of: other))") { app.agent.retry() } }
+        } else if app.agent.canAskInstead, !app.agent.isWorking, !content.isProblem {
+            // For an answer or a command, which can have been read wrongly too.
+            Menu("Wrong?") {
+                Button("Ask the assistant instead", systemImage: "text.bubble") { app.agent.askInstead() }
+            }
+        } else if app.agent.alternative != nil || app.agent.standIn != nil {
+            Menu("Try again") {
+                if let other = app.agent.alternative { Button("With \(app.models.name(of: other))") { app.agent.retry() } }
+                askHere
+            }
+        }
+    }
+
+    /// What Tau needs first, beside asking a model on this device when there is one.
+    @ViewBuilder private func goOn(_ title: String, symbol: String, action: @escaping () -> Void) -> some View {
+        if app.agent.standIn == nil {
+            Button(title, action: action)
+        } else {
+            Menu("Go on") {
+                Button(title, systemImage: symbol, action: action)
+                askHere
+            }
+        }
+    }
+
+    @ViewBuilder private var askHere: some View {
+        if let model = app.agent.standIn {
+            Button("Ask \(app.models.name(of: model)) on this \(ThisDevice.name)", systemImage: "cpu") { app.agent.askHere() }
         }
     }
 }
@@ -669,16 +739,6 @@ struct SignInButton: View {
     @Environment(AppModel.self) private var app
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Theme.gap) {
-            button
-            // App Review asks for this before anything is sent, and by name (5.1.2).
-            Text("When you ask the assistant, your words, your instructions, any pictures and files you add, your model and pictures of it go to Tau and to the AI service behind it, such as Anthropic or OpenAI.")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-        }
-    }
-
-    private var button: some View {
         Button {
             Task {
                 do {

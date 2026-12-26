@@ -1,0 +1,16 @@
+{
+  "name": "Candle holder",
+  "size": [90, 90, 60],
+  "bodies": [
+    {
+      "name": "holder",
+      "colour": "black",
+      "solids": [
+        { "shape": "cylinder", "d": 90, "h": 8, "at": [0, 0, 0] },
+        { "shape": "cone", "d_bottom": 50, "d_top": 30, "h": 40, "at": [0, 0, 8] },
+        { "shape": "cylinder", "d": 36, "h": 12, "at": [0, 0, 48] }
+      ],
+      "cuts": [{ "cut": "hole", "at": [0, 0], "d": 22.5, "depth": 22 }]
+    }
+  ]
+}

@@ -1,0 +1,112 @@
+[
+  {
+    "id": "coaster",
+    "ask": "A round coaster, 95 mm across and 5 mm thick, with a rim 2 mm high.",
+    "bodies": 1,
+    "size": [95, 95, 7]
+  },
+  { "id": "spacer", "ask": "A spacer ring, 20 mm outside, 8 mm hole, 10 mm tall.", "bodies": 1, "size": [20, 20, 10] },
+  {
+    "id": "shelf-pin",
+    "ask": "A shelf pin: a 5 mm peg 10 mm long on a round head 12 mm across and 4 mm thick.",
+    "bodies": 1,
+    "size": [12, 12, 14]
+  },
+  { "id": "tray", "ask": "An open tray 120 by 80 by 25 mm with walls 2 mm thick.", "bodies": 1, "size": [120, 80, 25] },
+  {
+    "id": "pen-cup",
+    "ask": "A round pen cup, 80 mm across and 100 mm tall, open at the top, with walls 2.4 mm thick.",
+    "bodies": 1,
+    "size": [80, 80, 100]
+  },
+  {
+    "id": "plant-pot",
+    "ask": "A plant pot 100 mm across the top, 70 mm across the bottom and 90 mm tall, hollow, with a 10 mm drain hole.",
+    "bodies": 1,
+    "size": [100, 100, 90]
+  },
+  {
+    "id": "wall-plate",
+    "ask": "A blank wall plate 86 by 86 by 6 mm with two 4 mm screw holes 60 mm apart.",
+    "bodies": 1,
+    "size": [86, 86, 6]
+  },
+  {
+    "id": "cable-clip",
+    "ask": "A small block 20 by 12 by 10 mm with a 6 mm hole through its side for a cable.",
+    "bodies": 1,
+    "size": [20, 12, 10]
+  },
+  {
+    "id": "knob",
+    "ask": "A round knob 30 mm across and 18 mm tall with a 6 mm hole 12 mm deep in the bottom.",
+    "bodies": 1,
+    "size": [30, 30, 18]
+  },
+  {
+    "id": "washer-set",
+    "ask": "Three separate washers side by side, each 16 mm across with a 6 mm hole, 2 mm thick, 20 mm apart.",
+    "bodies": 3,
+    "size": [56, 16, 2]
+  },
+  {
+    "id": "box-lid",
+    "ask": "A box 80 by 50 by 30 mm with walls 2 mm thick, and beside it a flat lid 80 by 50 by 3 mm, 10 mm away.",
+    "bodies": 2,
+    "size": [80, 110, 30]
+  },
+  {
+    "id": "drill-stand",
+    "ask": "A block 100 by 40 by 25 mm with two rows of five 8 mm holes 20 mm deep.",
+    "bodies": 1,
+    "size": [100, 40, 25]
+  },
+  {
+    "id": "key-tag",
+    "ask": "A key tag 50 by 25 by 3 mm with a 5 mm hole near one end.",
+    "bodies": 1,
+    "size": [50, 25, 3]
+  },
+  {
+    "id": "doorstop",
+    "ask": "A door wedge 100 mm long and 40 mm wide, rising from 3 mm to 30 mm.",
+    "bodies": 1,
+    "size": [100, 40, 30]
+  },
+  {
+    "id": "soap-dish",
+    "ask": "A soap dish 110 by 75 by 20 mm, open at the top, 3 mm walls, with four slots in the floor to drain.",
+    "bodies": 1,
+    "size": [110, 75, 20]
+  },
+  {
+    "id": "bracket",
+    "ask": "An L bracket 40 by 30 by 40 mm, 4 mm thick, with one 5 mm hole in the flat part.",
+    "bodies": 1,
+    "size": [40, 30, 40]
+  },
+  {
+    "id": "candle-holder",
+    "ask": "A candle holder 70 mm across and 25 mm tall with a 22 mm hole 15 mm deep in the middle.",
+    "bodies": 1,
+    "size": [70, 70, 25]
+  },
+  {
+    "id": "egg-cup",
+    "ask": "An egg cup: a foot 45 mm across and 6 mm tall, with a hollow cup 50 mm across and 35 mm tall on it.",
+    "bodies": 1,
+    "size": [50, 50, 41]
+  },
+  {
+    "id": "comb-rack",
+    "ask": "A bar 90 by 20 by 15 mm with six slots 3 mm wide cut across the top, 10 mm deep.",
+    "bodies": 1,
+    "size": [90, 20, 15]
+  },
+  {
+    "id": "flange",
+    "ask": "A flange 80 mm across and 8 mm thick with a 25 mm hole in the middle and six 6 mm holes on a 60 mm circle.",
+    "bodies": 1,
+    "size": [80, 80, 8]
+  }
+]

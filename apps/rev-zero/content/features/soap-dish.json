@@ -1,0 +1,22 @@
+{
+  "name": "Soap dish",
+  "size": [120, 80, 22],
+  "bodies": [
+    {
+      "name": "dish",
+      "colour": "white",
+      "solids": [{ "shape": "box", "size": [120, 80, 22], "at": [0, 0, 0] }],
+      "cuts": [
+        { "cut": "pocket", "at": [0, 0], "size": [112, 72], "depth": 18 },
+        {
+          "cut": "slot",
+          "at": [0, 0],
+          "width": 5,
+          "length": 60,
+          "angle": 90,
+          "grid": { "nx": 7, "ny": 1, "pitch_x": 14, "pitch_y": 0 }
+        }
+      ]
+    }
+  ]
+}

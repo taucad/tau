@@ -6,8 +6,8 @@ import SwiftUI
 /// Uses the app hard for a minute or two and reports what it cost, so that memory which only grows is seen in CI
 /// and not on someone's phone. `--demo stress` runs it.
 ///
-/// Two things fail it: a closed project that something still holds, and memory that keeps growing while the same
-/// thing is done again. Timings are printed and never judged, because a shared build machine is no phone.
+/// Three things fail it: a closed project that something still holds, memory that keeps growing while the same thing is
+/// done again, and a language model that keeps the memory when it should not (`StressModels.swift`). Timings are printed and never judged, because a shared build machine is no phone.
 enum Stress {
     /// How many megabytes the later rounds may add. A cache may still be filling up.
     private static let whileCaching = 24.0
@@ -20,6 +20,7 @@ enum Stress {
         passed = try await reopening(in: app) && passed
         passed = try await rooms(in: app) && passed
         passed = try await large(in: app) && passed
+        passed = try await models(in: app) && passed
         report("end: \(megabytes()) MB")
         return passed
     }
@@ -150,7 +151,7 @@ enum Stress {
 
     /// The same thing sixteen times over. When memory rose, sixteen more tell a leak, which rises again, from the
     /// system taking something in once.
-    private static func staysSteady(_ round: String, during turn: () async throws -> Void) async throws -> Bool {
+    static func staysSteady(_ round: String, during turn: () async throws -> Void) async throws -> Bool {
         for _ in 0..<2 {
             var memory: [Double] = []
             for _ in 0..<16 {
@@ -192,7 +193,7 @@ enum Stress {
 
     private static func rounded(_ value: Double) -> Double { (value * 10).rounded() / 10 }
 
-    private static func report(_ line: String) { print("stress: \(line)") } // lint: allow read by CI
+    static func report(_ line: String) { print("stress: \(line)") } // lint: allow read by CI
 }
 
 /// Counts the moments the main thread was too busy to draw.

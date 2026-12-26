@@ -13,7 +13,7 @@ struct ProjectsPage: View {
         ScrollView {
             LazyVGrid(columns: columns, spacing: Theme.gap) {
                 ForEach(projects) { project in
-                    Button { app.choose(project) } label: {
+                    Button { app.choose(project, from: .page) } label: {
                         ProjectTile(project: project)
                     }
                     .buttonStyle(.plain)
@@ -23,6 +23,7 @@ struct ProjectsPage: View {
             .padding(Theme.pad)
         }
         .scrollDismissesKeyboard(.interactively)
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { app.places.page = $0 }
         .background(Theme.canvas)
         .navigationTitle(isBesideList ? "Projects" : "")
         .toolbarTitleDisplayMode(.inline)

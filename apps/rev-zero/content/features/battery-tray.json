@@ -1,0 +1,20 @@
+{
+  "name": "Tray for 12 AA batteries",
+  "size": [76, 58, 25],
+  "bodies": [
+    {
+      "name": "tray",
+      "colour": "grey",
+      "solids": [{ "shape": "box", "size": [76, 58, 25], "at": [0, 0, 0] }],
+      "cuts": [
+        {
+          "cut": "hole",
+          "at": [0, 0],
+          "d": 15,
+          "depth": 22,
+          "grid": { "nx": 4, "ny": 3, "pitch_x": 18, "pitch_y": 18 }
+        }
+      ]
+    }
+  ]
+}

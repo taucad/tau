@@ -1,0 +1,21 @@
+{
+  "name": "Box with a lid",
+  "size": [170, 60, 40],
+  "bodies": [
+    {
+      "name": "box",
+      "colour": "orange",
+      "solids": [{ "shape": "box", "size": [80, 60, 40], "at": [0, 0, 0] }],
+      "cuts": [{ "cut": "shell", "wall": 2.4, "open": "top" }]
+    },
+    {
+      "name": "lid",
+      "colour": "white",
+      "solids": [
+        { "shape": "box", "size": [80, 60, 3], "at": [90, 0, 0] },
+        { "shape": "box", "size": [74.6, 54.6, 4], "at": [90, 0, 3] }
+      ],
+      "cuts": [{ "cut": "pocket", "at": [0, 0], "size": [69, 49], "depth": 4 }]
+    }
+  ]
+}

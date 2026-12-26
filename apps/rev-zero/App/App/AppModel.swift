@@ -1,4 +1,3 @@
-import Decider
 import Metal
 import Observation
 import os
@@ -64,6 +63,7 @@ final class AppModel {
     private(set) var peek: Peek?
     @ObservationIgnored let places = ProjectPlaces()
     var showsExamples = false
+    var showsCredit = false
     var problem: String?
     var appearance = Appearance(rawValue: UserDefaults.standard.string(forKey: "appearance") ?? "") ?? .system {
         didSet { UserDefaults.standard.set(appearance.rawValue, forKey: "appearance") }
@@ -110,18 +110,27 @@ final class AppModel {
     /// The kernel at work, as Tau's records name it. The open model's own comes before the choice for new ones.
     var kernelLabel: String {
         let open = document.flatMap { $0.isEmpty ? nil : $0.project.kernel }
-        return (open ?? kernel) == .replicad ? "replicad" : "openscad"
+        return (open ?? (kernel == .auto && agent.making == .exact ? .replicad : kernel)) == .replicad ? "replicad" : "openscad"
     }
+    /// Whether the next model is a new one, for which a kernel has still to be chosen.
+    var awaitsKernel: Bool { kernel == .auto && document?.isEmpty != false }
 
+    /// First, because it reads how much memory there is before anything takes some.
+    let language = LanguageHost.shared
+    let deviceModels = DeviceModels()
     let content = ContentLibrary()
     let models = ModelCatalog()
     let account = Account()
     let dictation = Dictation()
     let measurements = Measurements()
+    @ObservationIgnored private(set) lazy var credit = CreditStore(account: account)
     @ObservationIgnored let store = ProjectStore()
     /// `nil` only where Metal is missing, which no supported device is.
     @ObservationIgnored let renderer = MTLCreateSystemDefaultDevice().flatMap { Renderer(device: $0) }
     @ObservationIgnored private(set) lazy var agent = AgentSession(app: self)
+    @ObservationIgnored private(set) lazy var providers = Providers(
+        hosted: HostedProvider(account: account), apple: AppleProvider(), downloaded: DownloadedProvider(library: deviceModels, host: language)
+    )
     @ObservationIgnored private(set) lazy var conversation = Conversation(app: self)
     /// Draws the turning picture of a project that was closed too soon for it.
     @ObservationIgnored private var picturing: Task<Void, Never>?
@@ -129,31 +138,39 @@ final class AppModel {
     @ObservationIgnored private var filling: Task<Void, Never>?
     @ObservationIgnored private var fillingEngine: EngineHost?
 
+    init() { models.join(providers, content) }
+
     // MARK: - Life cycle
 
     func start() async {
+        language.app = self
         await measurements.start()
         await reload()
+        credit.start()
         #if DEBUG
         await Demo.run(in: self)
         #endif
         await content.refresh()
         await models.refresh()
         fillIn()
+        await deviceModels.refresh()
     }
 
     func enterBackground() async {
+        // Before anything else: iOS ends an app that uses the graphics processor from the background.
+        language.enterBackground()
         conversation.leave()
         // A few seconds are enough to write the project and its geometry.
         let task = UIApplication.shared.beginBackgroundTask()
         await measurements.pause()
         await keep()
+        await language.settled()
         UIApplication.shared.endBackgroundTask(task)
     }
 
     func releaseMemory() {
         measurements.warnedOfMemory()
-        Task { await Decider.shared.release() }
+        language.warn()
         guard let engine = document?.engine else { return }
         Task { await engine.releaseMemory() }
     }
@@ -173,19 +190,26 @@ final class AppModel {
         try await open(project, files: store.files(of: project))
     }
 
-    /// A long hold on a project shows it larger, starting from its picture.
-    func pickUp(_ project: UUID, from place: ProjectPlace) {
+    /// A long hold on a project shows it larger, starting from its picture. A tap takes the picture on to the viewer.
+    func pickUp(_ project: UUID, from place: ProjectPlace, opens: Bool = false) {
         guard peek == nil, opening == nil, let spot = places.spot(of: project, in: place) else { return }
         _ = UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-        withAnimation(UIAccessibility.isReduceMotionEnabled ? Theme.quick : nil) { peek = Peek(project: project, place: place, spot: spot) }
+        withAnimation(UIAccessibility.isReduceMotionEnabled ? Theme.quick : nil) {
+            peek = Peek(project: project, place: place, spot: spot, opens: opens, window: place == .page ? places.page : nil)
+        }
     }
 
     /// It is back in its place, or the viewer has it.
     func putDown(_ peek: Peek) { if self.peek?.id == peek.id { self.peek = nil } }
 
     /// A tap on a project. The finger that lets go of one it has picked up does not mean one.
-    func choose(_ project: Project) {
+    func choose(_ project: Project, from place: ProjectPlace? = nil) {
         guard peek == nil else { return }
+        // Without a picture there is nothing to take there, and with Reduce Motion nothing travels.
+        if let place, places.spot(of: project.id, in: place)?.image != nil, !UIAccessibility.isReduceMotionEnabled {
+            pickUp(project.id, from: place, opens: true)
+            if peek != nil { return }
+        }
         Task { await visit(project) }
     }
 
@@ -488,12 +512,14 @@ final class AppModel {
             let list = projects.prefix(30).map { "\($0.id.uuidString) \($0.name)\($0.isPinned ? " (pinned)" : "")" }
             lines.append("Their projects\(document == nil ? "" : ", in the list on their screen"), newest first:\n" + list.joined(separator: "\n"))
         }
-        if let brief = kernel.brief { lines.append(brief) }
+        // A model on the device has steps of its own and no tool for exact shapes.
+        if let brief = kernel.brief ?? (ModelCatalog.isOnDevice(pick.model) ? nil : agent.making.brief) { lines.append(brief) }
         lines.append("The assistant's model is \(models.name(of: pick.model))\(models.choice(content.pack) == nil ? ", which Auto picked for this request" : ""), with \(pick.effort.title.lowercased()) effort.")
         if showsSettings {
             lines.append("The settings are open on top\(settingsPage.map { ", at “\($0.title)”" } ?? ""). They hold: \(SettingsPage.allCases.map(\.title).joined(separator: ", ")).")
         }
         if let projectInSettings { lines.append("The settings of the project “\(projectInSettings.name)” are open on top: its name, your instructions and context for it, and what it has used.") }
+        if showsCredit { lines.append("The page where they buy credit is open on top. Only they can buy; you cannot do it for them.") }
         if showsExamples { lines.append("The list of examples is open on top: finished models they can open a copy of.") }
         return "<screen>\n\(lines.joined(separator: "\n"))\n</screen>"
     }

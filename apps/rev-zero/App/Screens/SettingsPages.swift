@@ -20,7 +20,7 @@ struct AccountPage: View {
                 }
             } else {
                 Section {
-                    Text("The assistant needs a Tau account. Everything else works without one.").foregroundStyle(.secondary)
+                    Text("Tau’s models need a Tau account. Models on this device, and everything else, work without one.").foregroundStyle(.secondary)
                     SignInButton().listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 12, trailing: 16))
                 }
             }
@@ -122,15 +122,30 @@ struct AppearancePage: View {
 }
 
 struct PrivacyPage: View {
+    @Environment(AppModel.self) private var app
+
+    /// With those of a list that has changed since they were allowed.
+    private var companies: [String] { app.models.allowed.union(app.models.recipients + [Sending.voiceRecipient]).sorted() }
+
     var body: some View {
         Form { // NATIVE
             Section("On this device") {
                 Text("Your projects and conversations are kept here and nowhere else. If you delete the app, they go with it.")
                 Text("What you dictate is turned into words on the device. A change to a size is made here too when Rev0 is sure of it, and then nothing is sent.")
+                Text("When you pick a model on this device, all of a request stays here. If you pick one of Tau’s models later, it gets the model you made, but not what you said.")
             }
-            Section("With a request") {
-                Text("Your words, your instructions, any pictures and files you add, your model and pictures of it go to Tau and to the AI service behind it, such as Anthropic or OpenAI.")
-                Text("When you talk with the assistant, your voice goes to Tau and to OpenAI, until you end the conversation.")
+            Section("With a request to Tau’s models") {
+                Text(Sending.request(to: companies))
+                Text(Sending.voice)
+            }
+            Section("May receive it") {
+                ForEach(companies, id: \.self) { company in
+                    Toggle(company, isOn: Binding(
+                        get: { app.models.allowed.contains(company) },
+                        set: { if $0 { app.models.allowed.insert(company) } else { app.models.allowed.remove(company) } }
+                    ))
+                    .tint(Theme.switchOn)
+                }
             }
             Section {
                 Link("Privacy policy", destination: Configuration.web.appending(path: "legal/privacy"))
@@ -156,8 +171,26 @@ struct AboutPage: View {
             } footer: {
                 Text("The assistant updates by itself.")
             }
+            if let mail = Self.mail(subject: "Rev0 \(Self.version)", body: "") {
+                Section {
+                    Link("Write to Tau", destination: mail)
+                } footer: {
+                    Text("\(Self.address). To report an answer, use the button under it in the conversation.")
+                }
+            }
             Section { NavigationLink("Licences") { LicencesScreen() } }
         }
+    }
+
+    static let address = "help@tau.new"
+
+    static func mail(subject: String, body: String) -> URL? {
+        var mail = URLComponents()
+        (mail.scheme, mail.path) = ("mailto", address)
+        mail.queryItems = [URLQueryItem(name: "subject", value: subject)] + (body.isEmpty ? [] : [URLQueryItem(name: "body", value: body)])
+        // Left alone, a plus would be read as a space by some mail apps.
+        mail.percentEncodedQuery = mail.percentEncodedQuery?.replacing("+", with: "%2B")
+        return mail.url
     }
 
     private static var version: String {

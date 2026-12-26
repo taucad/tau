@@ -3,14 +3,20 @@
 #
 # Usage: scripts/screens.sh <RevZero.app> <output directory> [part]
 #
-# A part is one of phone, dark, text (large text), room, use, work, ipad and ipad-more. CI takes them side by side, each
-# on its own Mac, where BRING_APP names a command that brings the app.
+# A part is one of phone, dark, text (large text), room, use, speed, hard (hard use), work and ipad. CI takes them side
+# by side, each on its own Mac, where BRING_APP names a command that brings the app. A part that is mostly a list of
+# views can be shared out: phone-2-of-3 is every third view of phone, from the second. A new view needs only a place in
+# a list. `store` is not in `all`: it takes the App Store's pictures, in the two sizes that Apple asks for.
 set -euo pipefail
 
 app="$1"
 out="$2"
 part="${3:-all}"
-[[ "$part" =~ ^(all|phone|dark|text|room|use|work|ipad|ipad-more)$ ]] || { echo "There is no part called $part" >&2; exit 2; }
+share=1 shares=1
+if [[ "$part" =~ ^(phone|dark|text|ipad)-([1-9])-of-([1-9])$ ]] && ((BASH_REMATCH[2] <= BASH_REMATCH[3])); then
+  part="${BASH_REMATCH[1]}" share="${BASH_REMATCH[2]}" shares="${BASH_REMATCH[3]}"
+fi
+[[ "$part" =~ ^(all|phone|dark|text|room|use|speed|hard|work|ipad|store)$ ]] || { echo "There is no part called $part" >&2; exit 2; }
 wants() { [[ "$part" == all || "$part" == "$1" ]]; }
 bundle=com.taucad.revzero
 mkdir -p "$out"
@@ -45,9 +51,11 @@ boot() {
 device=
 shown=
 trap 'xcrun simctl shutdown "$device"' EXIT
+# Models on this device in every state of a download.
+downloads=(device-models device-models-arriving device-models-waiting device-models-offline device-models-ready device-models-chooser)
 # Goes before the names of the files.
 prefix=
-[[ "$part" == ipad* ]] || start iPhone Pro
+[[ "$part" == ipad ]] || start iPhone Pro
 
 # Fails with 2 when the simulator gave up, and with 1 when the app did.
 take() {
@@ -87,23 +95,59 @@ shoot() {
 }
 
 failed=0
-if wants phone; then
-  for view in welcome projects preview preview-list preview-landed sidebar examples model plain composer photos models effort kernels selection quick reply reply-parameters reply-conversation talk talk-working parameters parts conversation settings settings-usage settings-assistant settings-account settings-privacy project-general project-setup project-usage licences; do
-    shoot "$view" light || failed=1
+place=0
+# This Mac's share of some views, in one look. What a view's own log has to say is checked with it.
+views() {
+  local look="$1" view
+  shift
+  for view in "$@"; do
+    ((place++ % shares == share - 1)) || continue
+    shoot "$view" "$look" || failed=1
+    if [[ "$look" == light && -z "$prefix" ]]; then said "$view" || { echo "$view did not say what it has to"; failed=1; }; fi
   done
-  # What a project's settings add to every request.
-  grep -Eq '^context: 3 blocks, .*90 mm deep and 240 mm wide' "$out/project-setup-light.log" || failed=1
-  grep -Eq '^instructions: .*0\.4 mm nozzle.*keep it shallow' "$out/project-setup-light.log" || failed=1
-  # Two values changed by words, taken back in one step, and a request that is more than values handed on.
-  grep -q '^quick: 100 and 2.8, one undo is as written and as written$' "$out/quick-light.log" || failed=1
-  grep -q '^quick: the assistant was asked, cup as written$' "$out/quick-light.log" || failed=1
-  # What was said reaches the assistant once, corrected, and the voice hears how it ended.
-  grep -qF 'talk: kept person: Make the cup taller. / assistant: How tall? / person: Ten centimetres. / assistant: Ten centimetres, one moment. / person: No, eleven. / assistant: The cup is 110 mm tall now.' "$out/talk-light.log" || failed=1
-  grep -qF 'talk: {"task":"second","text":"The cup is 110 mm tall now.","type":"say"}' "$out/talk-light.log" || failed=1
-  grep '^talk: ' "$out/talk-light.log" || true
+}
+
+said() {
+  local log="$out/$1-light.log"
+  case "$1" in
+    # What a project's settings add to every request. A model on the device gets the same without the pictures, and
+    # the instructions even when there is no room for the rest.
+    project-setup)
+      grep -Eq '^context: 3 blocks, .*90 mm deep and 240 mm wide' "$log" \
+        && grep -Eq '^instructions: .*0\.4 mm nozzle.*keep it shallow' "$log" \
+        && grep -Eq '^device whole: .*keep it shallow.*240 mm wide.*You cannot see it' "$log" \
+        && grep -Eq '^device noHistory: .*keep it shallow' "$log"
+      ;;
+    # Two values changed by words, taken back in one step, and a request that is more than values handed on.
+    quick)
+      grep -q '^quick: 100 and 2.8, one undo is as written and as written$' "$log" \
+        && grep -q '^quick: the assistant was asked, cup as written$' "$log"
+      ;;
+    # What the app answers and does by itself.
+    command)
+      local line
+      for line in 'It is 80 mm tall.' 'The tray is 120 mm wide, 70 mm deep and 22 mm tall.' 'Wall: 2.4' 'It is called Pencil pot now.' \
+        'Took back the last change.' 'cup as written' 'grid off' 'Here is the tray.'; do
+        grep -Fxq "command: $line" "$log" || { echo "command: not said: $line"; return 1; }
+      done
+      ;;
+    # An example that already is what was asked for, opened in place of the assistant's work.
+    offer) grep -q '^offer: opened Twisted vase, nothing else goes on$' "$log" ;;
+    # What was said reaches the assistant once, corrected, and the voice hears how it ended.
+    talk)
+      grep '^talk: ' "$log" || true
+      grep -qF 'talk: kept person: Make the cup taller. / assistant: How tall? / person: Ten centimetres. / assistant: Ten centimetres, one moment. / person: No, eleven. / assistant: The cup is 110 mm tall now.' "$log" \
+        && grep -qF 'talk: {"task":"second","text":"The cup is 110 mm tall now.","type":"say"}' "$log" \
+        && grep -qF 'talk: {"task":"third","text":"That was said to somebody else' "$log"
+      ;;
+  esac
+}
+
+if wants phone; then
+  views light welcome projects preview sidebar examples model plain composer photos models effort kernels selection quick command offer reply reply-parameters reply-conversation talk talk-working parameters parts conversation settings settings-usage settings-assistant settings-models settings-account settings-privacy settings-about project-general project-setup project-usage permission credit no-credit licences "${downloads[@]}"
 fi
 if wants work; then
-  for view in assembly assembly-parameters assembly-parts assembly-shared arm arm-moved arm-parameters arm-hand box box-shared vase-shared; do shoot "$view" light || failed=1; done
+  views light assembly assembly-parameters assembly-parts assembly-shared arm arm-moved arm-parameters arm-hand box box-shared vase-shared
   # RealityKit has to find the body, its weight and the box it rests on.
   grep -Eq '^shared: 1 bodies of 0\.[1-9][0-9]* kg, 1 colliders' "$out/assembly-shared-light.log" || failed=1
   # A hand moves the forearm in one step that undo takes back.
@@ -113,20 +157,23 @@ if wants work; then
   usdchecker --arkit "$out/shared.usdz" 2>&1 | tee "$out/shared-check.txt" || true
 fi
 if wants dark; then
-  for view in welcome projects preview-list preview-landed sidebar model composer photos models effort kernels quick reply talk parameters parts conversation settings settings-usage project-setup; do shoot "$view" dark || failed=1; done
+  views dark welcome projects preview sidebar model composer photos models effort kernels quick command offer reply talk parameters parts conversation settings settings-usage project-setup permission credit no-credit "${downloads[@]}"
 fi
+# A project picked up from the list, and its picture where the viewer takes over.
+if wants phone; then views light preview-list preview-landed tapped; fi
+if wants dark; then views dark preview-list preview-landed; fi
 if wants text; then
   # One of the sizes for people who need large text.
   xcrun simctl ui "$device" content_size accessibility-extra-large
   prefix=large-text-
-  for view in welcome projects model composer models quick reply-parameters talk-working parameters parts conversation settings settings-usage project-setup; do shoot "$view" light || failed=1; done
+  views light welcome projects model composer models quick command offer reply-parameters talk-working parameters parts conversation settings settings-usage project-setup permission credit no-credit "${downloads[@]}"
   prefix=
   xcrun simctl ui "$device" content_size large
   # Button Shapes, where the system draws a shape of its own behind a button that has no style.
   xcrun simctl spawn "$device" defaults write com.apple.Accessibility ButtonShapesEnabled -bool true
   prefix=button-shapes-
-  for view in projects model composer photos kernels reply parameters parts settings; do shoot "$view" light || failed=1; done
-  grep -h '^button shapes:' "$out/button-shapes-model-light.log" || true
+  views light projects model composer photos kernels reply parameters parts settings
+  grep -h '^button shapes:' "$out/button-shapes-model-light.log" 2> /dev/null || true
   prefix=
   xcrun simctl spawn "$device" defaults delete com.apple.Accessibility ButtonShapesEnabled || true
 fi
@@ -139,15 +186,26 @@ if wants use; then
   cp "$(xcrun simctl get_app_container "$device" "$bundle" data)"/Documents/check-*.jpg "$out/" || failed=1
   cat "$out/check-light.log"
   grep -q '^check: 0 replies left, problem: none' "$out/check-light.log" || failed=1
+  grep -q '^kernel: solids$' "$out/check-light.log" || failed=1
+  # The same loop with a list of features, as a model on the device gives it, and what such a model is sent.
+  shoot device light || failed=1
+  grep '^device: ' "$out/device-light.log" || failed=1
+  grep -q '^check: 0 replies left, problem: none' "$out/device-light.log" || failed=1
+  grep -q '^device: what was said here goes to Tau: false, to a model here: true$' "$out/device-light.log" || failed=1
+  grep -q '^device: without Tau: Sign in' "$out/device-light.log" || failed=1
   # Every example opens, builds without a complaint and has its picture taken; an exact one is written as STEP too.
   shoot samples light 1200 || failed=1
   mkdir -p "$out/samples"
   cp "$(xcrun simctl get_app_container "$device" "$bundle" data)"/Documents/sample-*.jpg "$out/samples/" || failed=1
   cat "$out/samples-light.log"
+fi
+if wants speed; then
   # The Speed page: a slider is moved, every example is timed, and the report is the one a person would share.
   shoot speed light 1200 || failed=1
   cat "$out/speed-light.log"
   grep -Eq '^speed: ([0-9]+) of \1 timed, 0 failed' "$out/speed-light.log" || failed=1
+fi
+if wants hard; then
   # Hard use, for memory that only grows (App/App/Stress.swift). Then the system's own search for lost memory, for the eye.
   running() { xcrun simctl spawn "$device" launchctl list | awk -v app="$bundle" 'index($3, app) { print $1; exit }'; }
   # Where the time goes while a slider is dragged.
@@ -194,23 +252,35 @@ if wants room; then
   stands 'pinched with the size locked' "$((east + 10)) $((up - 20)) $south" 100
   stands 'hardly pinched' "$((east + 10)) $((up - 20)) $south" 100
   stands pinched "$((east + 10)) $((up - 20)) $south" 200
-  for view in room room-entering room-left room-parameters room-parts room-house; do shoot "$view" light || failed=1; done
+  views light room room-entering room-left room-parameters room-parts room-house room-gliding room-glided
   # Stopped first: a simulator that shuts down takes the graphics away while RealityKit draws, then kills the app for
   # not answering and writes that down as a crash.
   xcrun simctl terminate "$device" "$bundle" || true
   xcrun simctl shutdown "$device"
 fi
-if wants ipad || wants ipad-more; then
+if wants ipad; then
   start iPad Pro
   shown=
   prefix=ipad-
-  if wants ipad; then
-    for view in welcome projects examples model composer photos models context; do shoot "$view" light || failed=1; done
-  fi
-  if wants ipad-more; then
-    for view in kernels reply-parameters parameters parts conversation settings settings-usage settings-assistant project-setup assembly-parts room room-parameters sidebar sidebar-conversation; do shoot "$view" light || failed=1; done
-    for view in projects sidebar; do shoot "$view" dark || failed=1; done
-  fi
+  views light welcome projects examples model composer photos models context
+  views light kernels reply-parameters parameters parts conversation settings settings-usage settings-assistant settings-models project-setup permission credit "${downloads[@]}" assembly-parts room room-parameters sidebar sidebar-conversation
+  views dark projects sidebar
+  xcrun simctl terminate "$device" "$bundle" || true
+fi
+if [[ "$part" == store ]]; then
+  # A few more than the App Store page needs. A new iPad starts slowly, so the list stays short.
+  store=(welcome projects conversation parameters arm-hand assembly-parts settings-models)
+  prefix=store-iphone-
+  views light "${store[@]}"
+  xcrun simctl shutdown "$device"
+  # No Mac comes with every size, and the smaller iPad Pro is not taken.
+  type="$(xcrun simctl list devicetypes | grep -E '^iPad (Pro|Air).*13-inch' | tail -1 | sed -E 's/.*\((com[^)]*)\).*/\1/')"
+  device="$(xcrun simctl create 'Store iPad' "$type")"
+  boot
+  xcrun simctl install "$device" "$app"
+  shown=
+  prefix=store-ipad-
+  views light "${store[@]}"
   xcrun simctl terminate "$device" "$bundle" || true
 fi
 cat "$out"/*.log | grep -E "^(demo|shared|turntable|turning)" | sort -u || true

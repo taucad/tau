@@ -1,0 +1,18 @@
+{
+  "name": "Plant pot",
+  "size": [120, 120, 110],
+  "bodies": [
+    {
+      "name": "pot",
+      "colour": "orange",
+      "solids": [
+        { "shape": "cone", "d_bottom": 80, "d_top": 112, "h": 102, "at": [0, 0, 0] },
+        { "shape": "tube", "d_outer": 120, "d_inner": 105, "h": 8, "at": [0, 0, 102] }
+      ],
+      "cuts": [
+        { "cut": "shell", "wall": 3, "open": "top" },
+        { "cut": "hole", "at": [0, 0], "d": 8, "circle": { "count": 4, "radius": 22 } }
+      ]
+    }
+  ]
+}

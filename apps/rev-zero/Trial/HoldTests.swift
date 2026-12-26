@@ -52,25 +52,42 @@ final class HoldTests: XCTestCase {
         keep("\(demo)-4-open")
     }
 
-    func testList() { walk("sidebar", settle: 18) }
-    func testPage() { walk("projects", settle: 25) }
-
-    func testScrollAndTap() {
-        let app = start("projects")
-        let place = thing(app, "Robot arm")
-        XCTAssertTrue(place.waitForExistence(timeout: 180))
-        sleep(25)
-        let before = place.frame.minY
-        app.swipeUp()
+    private func back(_ app: XCUIApplication) {
+        app.buttons["Show projects"].firstMatch.tap()
         sleep(1)
-        keep("scroll-1")
-        XCTAssertFalse(app.buttons["Open Robot arm"].exists, "a swipe is not a hold")
-        XCTAssertTrue(!place.exists || place.frame.minY < before - 20, "the page scrolls")
-        app.swipeDown()
-        sleep(1)
-        place.tap()
-        XCTAssertTrue(app.buttons["Undo"].firstMatch.waitForExistence(timeout: 20), "a tap opens the project")
-        sleep(2)
-        keep("scroll-2-tapped")
+        app.buttons["Projects"].firstMatch.tap()
+        sleep(3)
     }
+
+    /// A tap in the middle of what can be seen of a tile.
+    private func open(_ app: XCUIApplication, _ name: String, at point: CGVector) {
+        let place = thing(app, name)
+        XCTAssertTrue(place.waitForExistence(timeout: 20), "\(name) is on the page")
+        place.coordinate(withNormalizedOffset: point).tap()
+        XCTAssertTrue(app.buttons["Undo"].firstMatch.waitForExistence(timeout: 20), "a tap opens \(name)")
+        sleep(3)
+        keep("tap-\(name)")
+    }
+
+    func testTaps() {
+        let app = start("projects")
+        XCTAssertTrue(thing(app, "Robot arm").waitForExistence(timeout: 180))
+        sleep(25)
+        open(app, "Robot arm", at: CGVector(dx: 0.5, dy: 0.4))
+        back(app)
+        // Half of it is under the bar.
+        open(app, "LED board", at: CGVector(dx: 0.5, dy: 0.2))
+        back(app)
+        // Two quick taps open it once.
+        let place = thing(app, "Keepsake box")
+        XCTAssertTrue(place.waitForExistence(timeout: 20))
+        place.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4)).doubleTap()
+        XCTAssertTrue(app.buttons["Undo"].firstMatch.waitForExistence(timeout: 20))
+        sleep(3)
+        keep("tap-twice")
+        back(app)
+        keep("page-again")
+    }
+
+    func testHoldStillWorks() { walk("projects", settle: 25) }
 }

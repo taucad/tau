@@ -3,7 +3,8 @@ description: >-
   Downloads the dependency files of one name that a tau-plugin.json pins by URL (source `manifest`),
   or the engine assets of the taucad/cadmpeg-ts release a tag names, pinned by the digests GitHub
   states (source `release`), or the archive of the immutable taucad/tau `picogk-layer-<16 hex>` release a
-  tag names, pinned by the digest GitHub states (source `layer`), refuses unless each
+  tag names, pinned by the digest GitHub states (source `layer`), or the files of the device model a tag names,
+  pinned by the checked-in model catalogue (source `model`), refuses unless each
   matches its pinned integrity and byte length and the tag names their bytes, writes each once under
   `blobs/sha256/<hex>` to one environment's locked dependency bucket, and reads every blob back from
   that environment's public host. It is the one step implementation `dependency-files-publish.yml`
@@ -21,7 +22,9 @@ inputs:
       `release`: the taucad/cadmpeg-ts release a `dependency@cadmpeg-engines-<version>-<16 hex>` tag names,
       recovered from the tag; manifest, name and tag-name are then ignored.
       `layer`: the taucad/tau layer release a `dependency@picogk-layer-<16 hex>-<16 hex>` tag names, recovered
-      from the tag; manifest, name and tag-name are then ignored
+      from the tag; manifest, name and tag-name are then ignored.
+      `model`: the model of `catalogue` a `dependency@rev0-model-<name>-<revision>-<16 hex>` tag names, recovered from
+      the tag; manifest, name and tag-name are then ignored
     required: false
     default: manifest
   manifest:
@@ -34,6 +37,10 @@ inputs:
     default: ''
   tag-name:
     description: 'With source `manifest`: the tag name before its key'
+    required: false
+    default: ''
+  catalogue:
+    description: 'With source `model`: the device-models.json that pins the files'
     required: false
     default: ''
   bucket:
@@ -66,6 +73,7 @@ runs:
         MANIFEST: ${{ inputs.manifest }}
         FILE_NAME: ${{ inputs.name }}
         TAG_NAME: ${{ inputs.tag-name }}
+        CATALOGUE: ${{ inputs.catalogue }}
         GITHUB_TOKEN: ${{ github.token }}
       run: |
         set -euo pipefail
@@ -83,6 +91,12 @@ runs:
             node scripts/src/mirror-dependency-files.ts fetch --layer "${layer#layer=}" \
               --tag "$GITHUB_REF_NAME" --out "$RUNNER_TEMP/dependency-files"
             ;;
+          model)
+            # The tag names the model; `fetch --tag` recomputes its revision and key from the catalogue and the bytes.
+            model="$(node scripts/src/mirror-dependency-files.ts model-of --tag "$GITHUB_REF_NAME")"
+            node scripts/src/mirror-dependency-files.ts fetch --model "${model#model=}" --catalogue "$CATALOGUE" \
+              --tag "$GITHUB_REF_NAME" --out "$RUNNER_TEMP/dependency-files"
+            ;;
           manifest)
             node scripts/src/mirror-dependency-files.ts fetch --manifest "$MANIFEST" --name "$FILE_NAME" \
               --tag-name "$TAG_NAME" --tag "$GITHUB_REF_NAME" --out "$RUNNER_TEMP/dependency-files"
@@ -96,6 +110,7 @@ runs:
       shell: bash
       env:
         TARGET: ${{ inputs.environment }}
+        SOURCE: ${{ inputs.source }}
         DEPENDENCY_R2_BUCKET: ${{ inputs.bucket }}
         DEPENDENCY_R2_ENDPOINT: ${{ inputs.endpoint }}
         AWS_ACCESS_KEY_ID: ${{ inputs.access-key-id }}
@@ -123,14 +138,19 @@ runs:
           echo "::error::The $environment environment names bucket '$DEPENDENCY_R2_BUCKET', not its own '$expected'; nothing is published."
           exit 1
         fi
+        # Every source but `model` publishes gzip archives. A model's JSON and text files are octet streams too: the
+        # edge compresses text types, which would cost them their strong ETag and byte ranges.
+        content_type=application/gzip
+        if [ "$SOURCE" = model ]; then content_type=application/octet-stream; fi
         files="$RUNNER_TEMP/dependency-files"
         written=0
         present=0
         existing="$RUNNER_TEMP/existing-blob"
         while IFS=$'\t' read -r sha length label; do
           key="blobs/sha256/$sha"
-          if aws --endpoint-url "$DEPENDENCY_R2_ENDPOINT" s3api put-object --bucket "$DEPENDENCY_R2_BUCKET" \
-            --key "$key" --body "$files/$sha" --content-type application/gzip \
+          # A 3 GB object can take longer to be acknowledged than the default 60-second read timeout.
+          if aws --cli-read-timeout 600 --endpoint-url "$DEPENDENCY_R2_ENDPOINT" s3api put-object --bucket "$DEPENDENCY_R2_BUCKET" \
+            --key "$key" --body "$files/$sha" --content-type "$content_type" \
             --cache-control 'public, max-age=31536000, immutable' --if-none-match '*' \
             > /dev/null 2> "$RUNNER_TEMP/put-error"; then
             written=$((written + 1))

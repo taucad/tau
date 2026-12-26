@@ -41,11 +41,11 @@ const has = (names: readonly string[], kind: string): boolean => names.some((nam
 describe('rule-family guards fail past their break', () => {
   it.each([
     // A rounded rectangle whose width is its two corner radii: the straight edge is gone.
-    ['hollow-box', { width: 10 + 5e-5 }, 'rounded rectangle: straight width > 0'],
+    ['hollow-box', { width: 10 + 5e-5 }, 'rectangle: width > 0'],
     ['hollow-box', { height: 5e-5 }, 'extrude: depth keeps its sign'],
     ['hollow-box', { thickness: 5e-5 }, 'shell: thickness keeps its sign'],
-    ['ibeam', { rootFilletRadius: 5e-5 }, 'tangent arc: turning sense held'],
-    ['ibeam', { webThickness: 5e-5 }, 'keeps its direction and length'],
+    ['ibeam', { rootFilletRadius: 5e-5 }, 'profile arc 3: radius > 0'],
+    ['ibeam', { webThickness: 5e-5 }, ': keeps its direction'],
     ['drinking-glass', { baseFilletRadius: 5e-5 }, 'fillet: radius > 0'],
     ['drinking-glass', { topRadius: 5e-5 }, 'profile point keeps its side of the axis'],
   ] as const)('%s at %j: %s', (model, values, kind) => {
@@ -63,18 +63,20 @@ describe('the compiler guards on trims and records fail past their break', () =>
     expect(has(failing('hollow-box', { cornerRadius: 2 + 5e-5 }), 'cylinder radius keeps its sign')).toBe(true);
   });
 
-  it('an inner corner turned inside out (thickness past the corner radius): periodic branch held', () => {
-    expect(has(failing('hollow-box', { thickness: 6 }), 'periodic branch held')).toBe(true);
+  it('an inner corner turned inside out (thickness past the corner radius): branch held', () => {
+    expect(has(failing('hollow-box', { thickness: 6 }), 'branch held')).toBe(true);
   });
 
   it('every partial arc holds its sign and stays within one turn (PA-2 § 6)', () => {
     for (const model of models) {
       const names = lifted.get(model)!.artifact.guards.map((guard) => guard.name ?? '');
       const sign = names.filter((name) => name.endsWith('arc sweep keeps its sign')).length;
-      const turn = names.filter((name) => name.endsWith('arc sweep stays within a turn')).length;
+      const turn = names.filter((name) => name.endsWith('arc sweep < 2π')).length;
       expect(turn).toBe(sign);
     }
-    expect(lifted.get('hollow-box')!.artifact.guards.some((guard) => guard.name?.endsWith('within a turn'))).toBe(true);
+    expect(lifted.get('hollow-box')!.artifact.guards.some((guard) => guard.name?.endsWith('arc sweep < 2π'))).toBe(
+      true,
+    );
   });
 
   it('a circle that no longer touches the box it was selected by: keeps edges.inBox', () => {
@@ -169,16 +171,16 @@ describe('vertex solves: synthetic constructions past their break', () => {
       return eqs.lineQuadric(p, q, record, [3, 4, 0], sink, 'cylinder');
     });
 
-  it('line against a cylinder: the two roots stay apart', () => {
+  it('line against a cylinder: roots stay apart', () => {
     const run = cylinder();
     expect(run.at([5, 3]).failing).toEqual([]);
     expect(run.at([5, 3]).point![1]).toBeCloseTo(4, 12);
     // Half the distance between the roots is 5e-5 mm: they are about to merge at a tangency.
     const a = Math.sqrt(25 - 5e-5 ** 2);
-    expect(has(run.at([5, a]).failing, 'the two roots stay apart')).toBe(true);
+    expect(has(run.at([5, a]).failing, 'roots stay apart')).toBe(true);
   });
 
-  it('line against a cone: the root stays on its nappe when it reaches the apex first', () => {
+  it('line against a cone: root keeps its nappe when it reaches the apex first', () => {
     // A 45° cone about Z with radius R0 at z = 0 (apex at z = −R0), cut by the line y = 0, x = s (z + c) with s = 1.01:
     // the root near the apex has radius s (R0 − c) / (s + 1) and the other root is far, so the roots stay apart while
     // the near root reaches the apex at c = R0.
@@ -201,8 +203,8 @@ describe('vertex solves: synthetic constructions past their break', () => {
     expect(run.at([1, 0]).failing).toEqual([]);
     // At c = R0 − 1e-4 the near root's radius is about 5e-5 mm.
     const past = run.at([1, 1 - 1e-4]).failing;
-    expect(has(past, 'the root stays on its nappe')).toBe(true);
-    expect(has(past, 'the two roots stay apart')).toBe(false);
+    expect(has(past, 'root keeps its nappe')).toBe(true);
+    expect(has(past, 'roots stay apart')).toBe(false);
   });
 
   it('line against a cone: the root near the apex is exact when the line is nearly parallel to a generator', () => {
@@ -254,7 +256,7 @@ describe('vertex solves: synthetic constructions past their break', () => {
     const run = sphere(4);
     expect(run.at([3]).failing).toEqual([]);
     expect(run.at([3.5]).failing).toEqual([]);
-    expect(has(run.at([6]).failing, 'Gauss-Newton residual')).toBe(true);
+    expect(has(run.at([6]).failing, 'residual')).toBe(true);
   });
 
   it('Gauss-Newton: the root stays isolated, failing before the two roots merge at the tangency', () => {
@@ -263,8 +265,8 @@ describe('vertex solves: synthetic constructions past their break', () => {
     // At x = ±1e-4 mm the roots are about to merge, and the solve still converges (its residual passes).
     const { failing: past, point } = run.at([Math.sqrt(25 - 1e-8)]);
     expect(point![0]).toBeCloseTo(1e-4, 5);
-    expect(has(past, 'Gauss-Newton residual')).toBe(false);
-    expect(has(past, 'Gauss-Newton root stays isolated')).toBe(true);
+    expect(has(past, 'residual')).toBe(false);
+    expect(has(past, 'root stays isolated')).toBe(true);
   });
 
   it('Gauss-Newton: the root stays isolated, failing when the solve lands on the other crossing of two circles', () => {
@@ -286,10 +288,10 @@ describe('vertex solves: synthetic constructions past their break', () => {
     // The base vertex is then nearer to the lower crossing of the moved circles.
     const { point, failing } = run.at([9]);
     expect(point![1]).toBeCloseTo(5, 9);
-    expect(failing).toEqual(['circles: Gauss-Newton root stays isolated']);
+    expect(failing).toEqual(['circles: root stays isolated']);
   });
 
-  it('line against a cylinder: the line keeps its direction, which tells its two roots apart', () => {
+  it('line against a cylinder: line keeps its direction, which tells its two roots apart', () => {
     // The plane through (0, 3, 0) turned by `a` from y = 3: the line z = 0 in it runs the other way past a half turn.
     const run = synthetic((slot, math, sink) => {
       const eqs = equations(math);
@@ -300,7 +302,7 @@ describe('vertex solves: synthetic constructions past their break', () => {
       return eqs.lineQuadric(p, q, record, [4, 3, 0], sink, 'turning');
     });
     expect(run.at([1]).failing).toEqual([]);
-    expect(run.at([3]).failing).toEqual(['turning: the line keeps its direction']);
+    expect(run.at([3]).failing).toEqual(['turning: line keeps its direction']);
   });
 });
 

@@ -35,6 +35,9 @@ type Element =
       exists?: Term;
     }>;
 
+/** Why a clause is not certified: its rule, if it has one, does not cover the elements at hand. */
+export const noCase = 'a clause with no rule for this case';
+
 /** Raised for what no guard describes. */
 export class Uncertified extends Error {}
 
@@ -56,7 +59,7 @@ export function clauseReader(math: Arithmetic, resolve: SlotResolver): ClauseRea
   const lower = createLowering(math, resolve);
   const scalar = (value: unknown): Term => {
     if (!isLiftExpression(value)) {
-      throw new Uncertified('a clause argument that is not a number');
+      throw new Uncertified('no number');
     }
     return lower(value);
   };
@@ -70,14 +73,14 @@ export function clauseReader(math: Arithmetic, resolve: SlotResolver): ClauseRea
         }
       }
       if (!Array.isArray(value) || value.length < 3) {
-        throw new Uncertified('a direction or point that has no rule');
+        throw new Uncertified('no point');
       }
       return [scalar(value[0]), scalar(value[1]), scalar(value[2])];
     },
     planeOf(value) {
       const normal = planeNormal(value);
       if (!normal) {
-        throw new Uncertified(`plane ${String(value)} has no clause rule`);
+        throw new Uncertified(noCase);
       }
       return math.kv(normal);
     },
@@ -102,6 +105,8 @@ export type FinderContext = Readonly<{
   finders: readonly FinderUse[];
   /** Whether a candidate surface of an operand exists (it needs no shell or fillet, or is matched in the table). */
   exists: (surface: RuleSurface) => boolean;
+  /** The walls with an offset side in the table. */
+  offset: ReadonlySet<RuleSurface | undefined>;
 }>;
 
 /**
@@ -111,7 +116,7 @@ export type FinderContext = Readonly<{
  */
 // oxlint-disable-next-line max-lines-per-function -- clause semantics in one place.
 export function* guardFinders(context: FinderContext): Generator<undefined, FinderGuards> {
-  const { tape, input, resolve, finders, exists } = context;
+  const { tape, input, resolve, finders, exists, offset } = context;
   const math = arithmetic(tape);
   const { term, sub, mul, abs, max, vdot, vunit, vadd, vmul, sqrt, add, div, neg, sub2, dot2, cross2, along2 } = math;
   const { scalar, vector, planeOf } = clauseReader(math, resolve);
@@ -128,7 +133,7 @@ export function* guardFinders(context: FinderContext): Generator<undefined, Find
       .map((surface) => axisOf(math, surface.shape))
       .find((item): item is Axis => item !== undefined);
     if (!axis || !surfaces.every((surface) => revolvesAbout(math, surface.shape, axis))) {
-      throw new Uncertified('a solid of no revolution has no rule for edges');
+      throw new Uncertified('a solid of no revolution');
     }
     const meridians = surfaces.map((surface) => ({
       surface,
@@ -236,7 +241,7 @@ export function* guardFinders(context: FinderContext): Generator<undefined, Find
       );
     });
     if (axisIndex === undefined) {
-      throw new Uncertified('edges.inBox has no clause rule for a circle about another axis');
+      throw new Uncertified(noCase);
     }
     const [i, j] = [0, 1, 2].filter((k) => k !== axisIndex) as [number, number];
     const low = (k: number): Term => math.min(a[k]!, b[k]!);
@@ -277,11 +282,11 @@ export function* guardFinders(context: FinderContext): Generator<undefined, Find
         // circle's own can hold both, unless it is clear of the whole circle.
         const clear = sub(abs(off), abs(element.radius));
         if (name !== 'inPlane' || clear.v <= finderClauseTolerance) {
-          throw new Uncertified(`${rule} across a circle has no clause rule`);
+          throw new Uncertified(noCase);
         }
         return [{ value: clear, kind: 'le' }];
       }
-      if (!isFace && isDirection) {
+      if (isDirection) {
         // No tangent of a circle is along its axis.
         return [{ value: term(1), kind: 'eq' }];
       }
@@ -298,7 +303,7 @@ export function* guardFinders(context: FinderContext): Generator<undefined, Find
     if (!isFace && name === 'inBox') {
       return touchesBox(element, vector(args[0]), vector(args[1]));
     }
-    throw new Uncertified(`${rule} has no clause rule`);
+    throw new Uncertified(noCase);
   };
 
   for (const use of finders) {
@@ -315,14 +320,17 @@ export function* guardFinders(context: FinderContext): Generator<undefined, Find
       const elements: Element[] =
         use.elements === 'faces' ? candidates.map((surface) => ({ kind: 'face', surface })) : edgesOf(candidates);
       const pending: Array<{ name: string; value: Term }> = [];
+      let isFound = use.elements === 'edges';
       for (const element of elements) {
         yield;
+        let isChosen = true;
         const elementLabel = element.kind === 'face' ? element.surface.label : `edge ${element.label}`;
         for (const clause of use.clauses) {
           const list = atoms(clause.rule, clause.args, element);
           const violation = (atom: Atom): Term =>
             atom.kind === 'eq' ? sub(abs(atom.value), finderClauseTolerance) : sub(atom.value, finderClauseTolerance);
           const holds = list.every((atom) => violation(atom).v <= 0);
+          isChosen &&= holds;
           if (holds) {
             for (const { value } of list) {
               const detail = `${label}: ${elementLabel} keeps ${clause.rule}`;
@@ -346,6 +354,15 @@ export function* guardFinders(context: FinderContext): Generator<undefined, Find
             pending.push({ name: `${label}: ${elementLabel} stays outside ${clause.rule}`, value: worst });
           }
         }
+        isFound ||= isChosen;
+        if (element.kind === 'face' && !isChosen && !offset.has(element.surface)) {
+          // The kernel lost a side of the hollow, or all of it: nothing says from which shape on it is there.
+          throw new Uncertified('a wall with no offset');
+        }
+      }
+      if (!isFound) {
+        // A shell that opens no face leaves the hollow alone.
+        throw new Uncertified('no face found');
       }
       guards.push(...pending);
       certified += 1;

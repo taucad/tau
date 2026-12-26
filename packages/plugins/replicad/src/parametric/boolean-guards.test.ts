@@ -58,6 +58,81 @@ const moved: Record<string, string> = {
   // The two sides of the hollow cross above its floor at the base, and the kernel makes the floor twice.
   'crossed-hollow.ts': `draw([11, 0]).hLine(p.x + 7).lineTo([20, 20]).hLineTo(1).close().sketchOnPlane('XZ').revolve()
     .shell(5, (f) => f.inPlane('XY', 20))`,
+  // The kernel takes a line that hardly leans for an upright one: the cone of the base is a cylinder there.
+  'upright.ts': `draw([0, 0]).hLine(10).lineTo([12 - p.x, 20]).hLineTo(0).close().sketchOnPlane('XZ').revolve()`,
+  // A neck between two arcs, 3.4 mm wide: the hollow closes in it at walls of 1.7 mm, and no edge gets short.
+  'closed-neck.ts': `draw([-3, 0]).hLine(13).vLine(3).tangentArc(-6, 5).tangentArc(0, 6).tangentArc(6, 5).vLine(3).hLine(-13)
+    .close().sketchOnPlane().extrude(9).shell(p.x + 1, (f) => f.inPlane('XY', 9))`,
+  'closed-neck-below.ts': `draw([-3, 0]).hLine(13).vLine(3).tangentArc(-6, 5).tangentArc(0, 6).tangentArc(6, 5).vLine(3).hLine(-13)
+    .close().sketchOnPlane().extrude(9).shell(p.x + 1, (f) => f.inPlane('XY', 0))`,
+  // One wall of the two level ones is opened: a wall of 1.6 mm still leaves a hollow, 1.4 mm high.
+  'low-channel.ts': `draw([0, 0]).hLine(10).vLine(3).hLineTo(0).close().sketchOnPlane('XZ').extrude(8).translate([0, 0, 10])
+    .shell(p.x + 1, (f) => f.inPlane('XY', 13))`,
+  'closed-ring.ts': `draw([8, 0]).hLine(5 - p.x).vLine(20).hLineTo(8).close().sketchOnPlane('XZ').revolve()
+    .shell(1, (f) => f.inPlane('XY', 20))`,
+  // The corner at the bottom turns by 5 degrees; the side of the hollow after it is 0.02 mm long at 4.5455.
+  'short-side.ts': `draw([0, 0]).lineTo([0, 21]).lineTo([20, 21]).lineTo([20, 0.0875 * (6 - p.x)]).lineTo([p.x + 14, 0]).close()
+    .sketchOnPlane().extrude(14).shell(1.5, (f) => f.inPlane('XY', 14))`,
+  // A side wall that comes to stand square on the opened face: the ends of its edges there become one.
+  'square-rim.ts': `draw([0, 0]).hLine(20).lineTo([25 - p.x, 30]).hLineTo(0).close().sketchOnPlane('XZ').extrude(8)
+    .shell(1, (f) => f.inPlane('XY', 30))`,
+  'flat-arc.ts': `draw([0, 0]).hLine(20).vLine(5).hLine(-3).tangentArc(-10, 3 - p.x).lineTo([0, 9]).close().sketchOnPlane()
+    .extrude(8)`,
+  // Its hollow is `x` + 1 shorter at one end: there is hardly an arc left of it at 2.95.
+  'flat-hollow.ts': `draw([0, 0]).hLine(20).tangentArc(4, 0.08).vLineTo(15).hLineTo(0).close().sketchOnPlane().extrude(8)
+    .shell(p.x + 1, (f) => f.inPlane('XY', 8))`,
+  'flat-ring.ts': `draw([0, 0]).hLine(20).vLine(5).tangentArc(3 - p.x, 10).hLineTo(0).close().sketchOnPlane('XZ').revolve()`,
+  // The same arcs in a shell of revolution, where no edge of a face has the sweep.
+  'flat-turned.ts': `draw([5, 0]).hLineTo(40).vLine(5).tangentArc(0.36 - p.x, 9).hLineTo(5).close().sketchOnPlane('XZ').revolve()
+    .shell(1, (f) => f.inPlane('XY', 0))`,
+  'flat-turned-hollow.ts': `draw([5, 0]).hLine(20).vLine(5).tangentArc(0.08, 4).hLineTo(5).close().sketchOnPlane('XZ').revolve()
+    .shell(p.x + 1, (f) => f.inPlane('XY', 0))`,
+  // An arc too flat for the 32-bit angles of the table, in a face 0.23 mm wide.
+  'flat-sliver.ts': `draw([-2.238, 1.909]).lineTo([11.628, 2.049]).tangentArc(6.034, 0.951 - p.x).close().sketchOnPlane()
+    .extrude(14)`,
+  // An arc that ends on the opened face: the hollow's own ends there further on, and the kernel lengthens it by a tenth
+  // of the rest of its circle. Then the hollow is gone, and a turned solid loses its rim.
+  'arc-rim.ts': `draw([0, 0]).hLine(20).tangentArc(5 - p.x, 8).lineTo([0, 8]).close().sketchOnPlane('XZ').extrude(30)
+    .shell(1, (f) => f.inPlane('XY', 8))`,
+  'arc-rim-wall.ts': `draw([0, 0]).hLine(20).tangentArc(5, 8).lineTo([0, 8]).close().sketchOnPlane('XZ').extrude(30)
+    .shell(p.x + 1, (f) => f.inPlane('XY', 8))`,
+  'arc-rim-turned.ts': `draw([0, 0]).hLine(20).tangentArc(5, 8).lineTo([0, 8]).close().sketchOnPlane('XZ').revolve()
+    .shell(p.x + 1, (f) => f.inPlane('XY', 8))`,
+  'arc-rim-below.ts': `draw([0, 12]).hLine(23).vLine(-5).tangentArc(-3 - p.x, -7).hLineTo(0).close()
+    .sketchOnPlane('XZ').extrude(30).shell(1, (f) => f.inPlane('XY', 0))`,
+  'arc-rim-base.ts': `draw([0, 0]).hLine(20).tangentArc(5, 8).lineTo([0, 8]).close().sketchOnPlane('XZ').extrude(30)
+    .shell(p.x + 2.5, (f) => f.inPlane('XY', 8))`,
+  // An edge shorter than the kernel may keep, which the depth has nothing to do with.
+  'short-edge.ts': `draw([0, 0]).hLine(20).vLine(10).line(-p.y - 0.005, p.y + 0.005).hLineTo(0).close().sketchOnPlane()
+    .extrude(p.x + 30)`,
+  // The hollow's arc hardly rises over the opened face, 8 above its centre: by 0.0005 at 0.7995.
+  'arc-top.ts': `draw([0, -5]).hLine(20).vLine(5).tangentArc(Math.sqrt(17) - 9, 8).hLineTo(0).close().sketchOnPlane('XZ')
+    .extrude(9).shell(p.x + 0.2, (f) => f.inPlane('XY', 8))`,
+  // The hollow's arc meets the opened face at 0.05 radians, and the kernel puts the corner there 2e-5 mm off.
+  'arc-top-turned.ts': `draw([5.6326, 0]).hLine(16.478).tangentArc(3.3171, p.x + 22).hLineTo(5.6326).close().sketchOnPlane('XZ')
+    .revolve().shell(0.39033, (f) => f.inPlane('XY', p.x + 22))`,
+  // The axis lies along y of this sketch, and is no wall that the shell moves.
+  'turned-zx.ts': `draw([0, 0]).vLine(5).hLine(12).vLineTo(0).close().sketchOnPlane('ZX').revolve()
+    .shell(p.x + 2, (f) => f.inPlane('XY', 12))`,
+  // The corner of its arc and the opened face moves along the arc by less than a wall that moves too would have it.
+  'arc-flare.ts': `draw([0, 0]).hLine(p.x + 12).vLine(5).tangentArc(4.5, 6.5).hLineTo(0).close().sketchOnPlane('XZ').extrude(9)
+    .shell(2.4, (f) => f.inPlane('XY', 11.5))`,
+  // Nothing of it is level: the shell opens no face and leaves its hollow alone, without the torus outside.
+  'no-face.ts': `draw([25.5177, 21.8017]).lineTo([9.7153, p.x + 18.0903]).tangentArc(10.456, -p.x - 12.7453).close()
+    .sketchOnPlane('XZ').revolve().shell(1.3576, (f) => f.inPlane('XY', 0))`,
+  // The corner at (60, 0) turns by 0.004 radians, and the walls beside it are flat.
+  'slight-plane.ts': `draw([0, 0]).hLine(60).lineTo([120, 0.24 - p.x]).vLineTo(80).hLineTo(0).close().sketchOnPlane()
+    .extrude(40).shell(10, (f) => f.inPlane('XY', 40))`,
+  // A tube with a bore of 1 mm, whose wall is hollowed from below: the hollow's own hollow is wider than the bore.
+  'shell-twice.ts': `draw([0, 0]).hLine(5).vLine(20).hLineTo(0).close().sketchOnPlane('XZ').revolve()
+    .shell(4, (f) => f.parallelTo('XY')).shell(p.x + 0.5, (f) => f.inPlane('XY', 0))`,
+  'thin-cup.ts': `drawRoundedRectangle(40, 30, 8).sketchOnPlane().extrude(10).shell(1 - p.x, (f) => f.inPlane('XY', 10))`,
+  // The kernel takes a corner under 0.1 radians for a smooth join where a face beside it is round.
+  'slight-turned.ts': `draw([0, 0]).hLine(14).lineTo([16, 15]).lineTo([p.x + 14, 30]).hLineTo(0).close()
+    .sketchOnPlane('XZ').revolve().shell(1, (f) => f.inPlane('XY', 30))`,
+  // The step is lower than the wall is thick: the kernel leaves out the hollow until it is higher.
+  'low-step.ts': `draw([4, 0]).hLineTo(20).vLine(p.x + 0.5).line(5, 2).vLineTo(16).hLineTo(4).close()
+    .sketchOnPlane('XZ').revolve().shell(1, (f) => f.inPlane('XY', 16))`,
   'fillet-slight.ts': `draw([10, 0]).hLine(8).lineTo([30, 6 - p.x]).vLineTo(24).hLineTo(10).close()
     .sketchOnPlane('XZ').revolve().fillet(0.4, (e) => e.inPlane('XY', 0))`,
   'fillet-slight-base.ts': `draw([10, 0]).hLine(8).lineTo([30, p.x + 0.5]).vLineTo(24).hLineTo(10).close()
@@ -356,6 +431,29 @@ describe('boolean guards', () => {
     ['filled-tray.ts', 'the shell does nothing at the base and a number of its solid grows', 4],
     ['filled-arm.ts', 'a wall with no room at the base gets it', 5],
     ['crossed-hollow.ts', 'the hollow crosses itself at the base', 8],
+    ['upright.ts', 'a line of a turned solid leans too little for the kernel to tell', 1.9995],
+    ['closed-neck.ts', 'the hollow of a shell gets under 0.001 wide in a neck', 0.6996],
+    ['closed-neck-below.ts', 'the hollow of a shell that is opened below closes in a neck', 0.71],
+    ['closed-ring.ts', 'the hollow of a turned shell gets too thin for the kernel', 2.9995],
+    ['square-rim.ts', 'a wall comes to stand square on the opened face', 4.98],
+    ['short-side.ts', 'the kernel joins two corners of a hollow', 4.5455],
+    ['flat-arc.ts', 'an arc sweeps too little for the kernel', 2.995],
+    ['flat-hollow.ts', 'an arc of a hollow sweeps too little for the kernel', 2.95],
+    ['flat-turned.ts', 'an arc of a turned shell sweeps too little for the kernel', 0.3555],
+    ['flat-turned-hollow.ts', 'an arc of the hollow of a turned shell sweeps too little for the kernel', 2.95],
+    ['flat-ring.ts', 'a turned arc gets flat', 2.999997],
+    ['flat-sliver.ts', 'an arc is too flat for a narrow face', 0.8596],
+    ['arc-rim.ts', 'the kernel does not lengthen an arc to the opened face', 1.9],
+    ['arc-rim-wall.ts', 'an arc of a thicker wall does not reach the opened face', 1.5],
+    ['arc-rim-turned.ts', 'a turned arc does not reach the opened face', 1.5],
+    ['arc-rim-below.ts', 'an arc of an outline drawn clockwise does not reach the opened face', 1.15],
+    ['arc-top.ts', 'an arc hardly reaches the opened face', 0.7995],
+    ['arc-top-turned.ts', 'an arc meets the opened face at a slight angle', 4.93],
+    ['no-face.ts', 'a shell opens no face', 3],
+    ['slight-plane.ts', 'a corner between flat walls turns too little for the kernel', 0.14],
+    ['thin-cup.ts', 'a wall gets thinner than the tolerance of the kernel', 0.9995],
+    ['slight-turned.ts', 'a corner of a turned shell turns too little for the kernel', 3],
+    ['low-step.ts', 'the kernel loses the hollow at the base', 2],
     ['fillet-slight.ts', 'a rounded corner turns the other way', 7.5],
     ['fillet-slight.ts', 'a corner turns too little for the kernel to round it', 5],
     ['fillet-slight-base.ts', 'the kernel does not round the corner at the base', 5],
@@ -403,6 +501,34 @@ describe('boolean guards', () => {
 
   it.each([
     ['thin-shell.ts', 0.5],
+    ['upright.ts', 1.95],
+    ['upright.ts', 2.05],
+    ['closed-neck.ts', 0.6994],
+    ['closed-neck-below.ts', 0.69],
+    ['low-channel.ts', 0.6],
+    ['closed-ring.ts', 2.99],
+    ['square-rim.ts', 4.96],
+    ['short-side.ts', 4.535],
+    ['flat-arc.ts', 2.96],
+    ['flat-hollow.ts', 2.78],
+    ['flat-turned.ts', 0.345],
+    ['flat-turned-hollow.ts', 2.7],
+    ['flat-ring.ts', 2.998],
+    ['flat-sliver.ts', 0.4],
+    ['arc-rim.ts', 1],
+    ['arc-rim-wall.ts', 0.7],
+    ['arc-rim-turned.ts', 0.7],
+    ['arc-rim-below.ts', 1],
+    ['short-edge.ts', 5],
+    ['arc-top.ts', 0.755],
+    ['arc-top-turned.ts', 1],
+    ['turned-zx.ts', 2],
+    ['arc-flare.ts', -3],
+    ['arc-flare.ts', 1],
+    ['slight-plane.ts', 0.05],
+    ['shell-twice.ts', 1.2],
+    ['thin-cup.ts', 0.998],
+    ['slight-turned.ts', 2.45],
     ['fillet-slight.ts', 2],
     ['tray-twice.ts', 9],
     ['slot.ts', 9],
@@ -438,6 +564,17 @@ describe('boolean guards', () => {
     expect(planPreview(artifact, { '/x': x }).lane).toBe('program');
     const read = readFaceTable(await contentOf(path, { x }, false), { trusted: true });
     expect(read.ok && checkArrivedTable(artifact as TracedArtifact, { '/x': x }, read.value).outcome).toBe('agrees');
+  });
+
+  it('should call no parameter exact that a guard fails for at the base already', async () => {
+    const base = { level: 'first-order', reason: 'no-guard' };
+    const rim = await artifactOf('arc-rim-base.ts');
+    const [x] = rim.slots;
+    expect(x).toMatchObject({ ...base, detail: 'shell: arc reaches the opened face' });
+    const short = await artifactOf('short-edge.ts');
+    const [depth, edge] = short.slots;
+    expect(depth).toMatchObject({ level: 'exact' });
+    expect(edge).toMatchObject({ ...base, detail: expect.stringContaining('edge keeps its direction') as string });
   });
 
   it('should say that a test of the geometry is behind a parameter when the lift has no rule for it', async () => {

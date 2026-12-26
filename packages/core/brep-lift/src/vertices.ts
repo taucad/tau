@@ -133,7 +133,7 @@ export function* solveVertices(
       }
       for (const [index, equation] of list.entries()) {
         if (!used.includes(index)) {
-          coincidence(equation.f(x), `${label}: equation ${String(index)} holds at the vertex`);
+          coincidence(equation.f(x), `${label}: equation ${String(index)} holds`);
         }
       }
       for (const [a, b] of vertex.tangentPairs) {
@@ -187,7 +187,7 @@ export function* solveVertices(
     // Across the axis lies the same section again, turned half round, where the root's own guard reads the same.
     for (const face of vertex.seamFaces) {
       const [out] = eq.local(records[face]!, root);
-      guard(`${label}: Gauss-Newton root keeps its side of the axis`, eq.math.held(out), 'topology');
+      guard(`${label}: root keeps its side`, eq.math.held(out), 'topology');
     }
     counts.newton += 1;
   }

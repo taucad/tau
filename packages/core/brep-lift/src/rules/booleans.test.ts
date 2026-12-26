@@ -452,7 +452,7 @@ describe('guardBooleans', () => {
       ...solid(op('drawing.rectangle', 4, 4), 8, [p['x']!, 0, 7]),
       cut,
     ];
-    expect(guard({ x: 3 }, plate(2)).marks[0]?.detail).toContain('runs back on itself');
+    expect(guard({ x: 3 }, plate(2)).marks[0]?.detail).toContain('turns back');
     // Two lines on one plane that go on the same way are one wall.
     expect(guard({ x: 3 }, plate(-2)).marks).toEqual([]);
   });
@@ -511,7 +511,7 @@ describe('guardBooleans', () => {
       ]);
     });
 
-    it.each(solids)('should guard %s until a slot reaches through it', (_, how) => {
+    it.each(solids)('should guard %s until a slot reaches through it', (name, how) => {
       const model = guard({ depth: 8 }, (p) => {
         const floor = sub(20, p['depth']!);
         return made(
@@ -529,8 +529,10 @@ describe('guardBooleans', () => {
         );
       });
       expect(model.marks).toEqual([]);
-      expect(model.failed({ depth: 19.9 })).toEqual([]);
-      expect(model.failed({ depth: 20.1 })).toContain('profile: sides stay apart');
+      // The bottom of the slot in the hollow of a shell comes down as far as the floor of the hollow comes up.
+      const through = name === 'a shell' ? 18 : 20;
+      expect(model.failed({ depth: through - 0.1 })).toEqual([]);
+      expect(model.failed({ depth: through + 0.1 })).toContain('profile: sides stay apart');
     });
 
     it.each(solids)('should keep the triangle of %s from turning over', (_, how) => {
@@ -652,7 +654,186 @@ describe('guardBooleans', () => {
     ]);
     expect(model.marks).toEqual([]);
     expect(model.failed({ t: 0.18 })).toEqual([]);
-    expect(model.failed({ t: 0.16 })).toEqual(['shell: corner 1 keeps its turn']);
+    expect(model.failed({ t: 0.16 })).toEqual(['shell: a corner keeps its turn']);
+  });
+
+  /** A shell of a turned outline, `t` or 1 thick. */
+  const turnedShell = (points: (p: Scalars) => ReadonlyArray<readonly LiftExpression[]>) => (p: Scalars) => [
+    op('draw', [0, 0]),
+    ...points(p).map((point) => op('pen.lineTo', point)),
+    op('pen.close'),
+    op('sketch.onPlane', 'XZ'),
+    op('solid.revolve'),
+    op('solid.shell', p['t'] ?? 1),
+  ];
+
+  it('should keep a line of a turned solid leaning, to either side', () => {
+    const model = guard({ r: 12 }, (p) => [
+      op('draw', [0, 0]),
+      op('pen.lineTo', [10, 0]),
+      op('pen.lineTo', [p['r']!, 20]),
+      op('pen.lineTo', [0, 20]),
+      op('pen.close'),
+      op('sketch.onPlane', 'XZ'),
+      op('solid.revolve'),
+    ]);
+    // The margin is met at a slope of 0.002.
+    for (const r of [8, 9.959, 10.041, 14]) {
+      expect(model.failed({ r })).toEqual([]);
+    }
+    for (const r of [9.961, 9.9999, 10, 10.0001, 10.039]) {
+      expect(model.failed({ r })).toEqual(['revolve 1: leans']);
+    }
+  });
+
+  it('should keep a corner of a shelled turned solid from 0.1 radians, as between other faces', () => {
+    const model = guard(
+      { x: 20 },
+      turnedShell((p) => [
+        [14, 0],
+        [16, 15],
+        [p['x']!, 30],
+        [0, 30],
+      ]),
+    );
+    expect(model.marks).toEqual([]);
+    // The line above goes on as the one below at x = 18, and the sine of the turn is 0.1 at 19.55.
+    expect(model.failed({ x: 19.6 })).toEqual([]);
+    expect(model.failed({ x: 19.4 })).toEqual(['shell: a corner keeps its turn']);
+  });
+
+  it('should keep the wall of a shell over the tolerance of the kernel', () => {
+    const model = guard({ t: 1 }, (p) => [...solid(op('drawing.rectangle', 20, 20), 10), op('solid.shell', p['t']!)]);
+    expect(model.failed({ t: 0.011 })).toEqual([]);
+    expect(model.failed({ t: 0.00105 })).toContain('shell: thickness keeps its sign');
+  });
+
+  it('should keep the sides of the hollow of a shell apart', () => {
+    const plate = guard(
+      { t: 1 },
+      turnedShell(() => [
+        [10, 0],
+        [10, 3],
+        [0, 3],
+      ]),
+    );
+    expect(plate.marks).toEqual([]);
+    expect(plate.failed({ t: 1.49 })).toEqual([]);
+    expect(plate.failed({ t: 1.51 })).toEqual(['profile: sides stay apart']);
+  });
+
+  it('should keep a side of a hollow long enough beside a slight corner', () => {
+    // The corner at (`a`, 0) turns by 5 degrees; the side after it is cut to `a` + 0.0655 - 18.5 by the wall at 20.
+    const model = guard({ a: 14 }, (p) => [
+      op('draw', [0, 0]),
+      op('pen.lineTo', [0, 21]),
+      op('pen.lineTo', [20, 21]),
+      op('pen.lineTo', [20, mul(sub(20, p['a']!), Math.tan(Math.PI / 36))]),
+      op('pen.lineTo', [p['a']!, 0]),
+      op('pen.close'),
+      op('sketch.onPlane'),
+      op('solid.extrude', 14),
+      op('solid.shell', 1.5),
+    ]);
+    // Lost up to a length of 0.023, where the sine times the length is 0.002.
+    expect(model.failed({ a: 18.5655 - 0.027 })).toEqual([]);
+    expect(model.failed({ a: 18.5655 - 0.02 })).toEqual(['shell: hollow keeps sides']);
+  });
+
+  it('should know which walls of a shell are opened, moved or not, by either clause', () => {
+    // 10 wide and 3 high: two walls of 1.6 leave no hollow, one leaves 1.4.
+    const plate = (at: readonly LiftExpression[], how: TracedOperation, plane = 'XZ') =>
+      guard({ t: 1 }, (p) => [
+        op('draw', [0, 0]),
+        op('pen.hLine', 10),
+        op('pen.vLine', 3),
+        op('pen.hLineTo', 0),
+        op('pen.close'),
+        op('sketch.onPlane', plane),
+        op('solid.extrude', 8),
+        op('solid.translate', at),
+        op('solid.shell', p['t']!),
+        how,
+      ]).failed({ t: 1.6 });
+    expect(plate([0, 0, 0], op('faces.inPlane', 'XY', 3))).toEqual([]);
+    expect(plate([0, 0, 10], op('faces.inPlane', 'XY', 13))).toEqual([]);
+    expect(plate([0, 0, 0], op('faces.parallelTo', 'XY'))).toEqual([]);
+    expect(plate([0, 0, 0], op('faces.inPlane', 'XZ', 0))).toEqual(['profile: sides stay apart']);
+    // An end of the extrusion is opened, in the plane of the whole outline.
+    expect(plate([0, 0, 0], op('faces.inPlane', 'XY', 0), 'XY')).toEqual(['profile: sides stay apart']);
+  });
+
+  it('should keep the arc of a hollow within the tenth of its circle that the kernel adds up to the opened face', () => {
+    // An arc of radius r = (b² + 64) / 16, whose centre is r above the floor: the hollow's has a radius of r - t.
+    const added = (b: number, t: number): number => {
+      const r = (b ** 2 + 64) / 16;
+      const sweep = Math.acos((r - 8) / r);
+      return (Math.acos((r - 8) / (r - t)) - sweep) / (2 * Math.PI - sweep);
+    };
+    const model = guard({ b: 5, t: 1 }, (p) => [
+      op('draw', [0, 0]),
+      op('pen.hLine', 20),
+      op('pen.tangentArc', p['b']!, 8),
+      op('pen.lineTo', [0, 8]),
+      op('pen.close'),
+      op('sketch.onPlane', 'XZ'),
+      op('solid.extrude', 30),
+      op('solid.shell', p['t']!),
+      op('faces.inPlane', 'XY', 8),
+    ]);
+    expect(model.marks).toEqual([]);
+    for (const [b, t] of [
+      [5, 1.5],
+      [4, 1],
+      [3.3, 1],
+      [3, 1],
+      [5, 2.3],
+      [5, 2.6],
+      [8, 2],
+    ] as const) {
+      const isLost = model.failed({ b, t }).includes('shell: arc reaches the opened face');
+      expect([b, t, isLost]).toEqual([b, t, added(b, t) > 0.1]);
+    }
+  });
+
+  it('should move an arc into the wall that has both its ends on the opened face', () => {
+    const model = guard({ t: 0.5 }, (p) => [
+      op('draw', [0, 0]),
+      op('pen.lineTo', [5, -8]),
+      op('pen.hLine', 14),
+      op('pen.line', 4, 8),
+      op('pen.tangentArc', -10, 0),
+      op('pen.hLineTo', 0),
+      op('pen.close'),
+      op('sketch.onPlane', 'XZ'),
+      op('solid.extrude', 9),
+      op('solid.shell', p['t']!),
+      op('faces.inPlane', 'XY', 0),
+    ]);
+    const fails = (t: number) => model.failed({ t }).includes('shell: arc reaches the opened face');
+    // The arc leaves 127 degrees of its circle, whose centre is 2.5 above the face, and the hollow's may take 12.7 more
+    // at either end.
+    expect([fails(1.62), fails(1.66)]).toEqual([false, true]);
+  });
+
+  it('should keep a corner beside an opened face square, or off square by more than the kernel joins', () => {
+    const wedge = (x: number) =>
+      guard({ x }, (p) => [
+        op('draw', [0, 0]),
+        op('pen.lineTo', [20, 0]),
+        op('pen.lineTo', [p['x']!, 30]),
+        op('pen.lineTo', [0, 30]),
+        op('pen.close'),
+        op('sketch.onPlane', 'XZ'),
+        op('solid.extrude', 8),
+        op('solid.shell', 1),
+        op('faces.inPlane', 'XY', 30),
+      ]);
+    // The wall 1 thick is off square by 0.0011 at 20.033.
+    expect(wedge(25).failed({ x: 20.034 })).toEqual([]);
+    expect(wedge(25).failed({ x: 20.032 })).toEqual(['shell: a corner keeps its rim']);
+    expect(wedge(20).failed({ x: 20 })).toEqual([]);
+    expect(wedge(20).failed({ x: 20.01 })).toEqual(['shell: a corner keeps its rim']);
   });
 
   it('writes no guard beside an operation with no rule', () => {
@@ -842,9 +1023,9 @@ describe('finders of edges on extrusions', () => {
   });
 
   it.each<[string, Values, Model, Model, RegExp]>([
-    ['a wall in the box in part', {}, block, () => [op('edges.inBox', [0, -50, 5], [50, 50, 50])], /crosses the side/u],
+    ['a wall in the box in part', {}, block, () => [op('edges.inBox', [0, -50, 5], [50, 50, 50])], /on a side/u],
     ['a wall less inside the box than the kernel sees', { m: w / 2 + 5e-4 }, block, (p) => [box(p, 5, 50)], /nearly/u],
-    ['a length', {}, block, (p) => [op('edges.ofLength', p['h'])], /ofLength has no clause rule/u],
+    ['a length', {}, block, (p) => [op('edges.ofLength', p['h'])], /no rule for this case/u],
     ['a plane that nearly touches', {}, block, () => [op('edges.inPlane', 'XY', h - 1e-5)], /nearly touches/u],
     ['a direction that is nearly one of an edge', {}, block, () => [op('edges.inDirection', [1e-5, 0, 1])], /nearly/u],
     ['a direction that turns', { x: 1 }, block, (p) => [op('edges.inDirection', [p['x'], 0, 1])], /that turns/u],
@@ -853,21 +1034,21 @@ describe('finders of edges on extrusions', () => {
       {},
       (p) => solid(op('drawing.circle', p['w']), p['h']!),
       () => [op('edges.inDirection', 'Z'), op('edges.inPlane', 'YZ', 40)],
-      /inPlane across a circle/u,
+      /no rule for this case/u,
     ],
     [
       'a direction across a circle',
       {},
       (p) => solid(op('drawing.circle', p['w']), p['h']!),
       () => [op('edges.parallelTo', 'YZ')],
-      /direction across a circle/u,
+      /no rule for this case/u,
     ],
     [
       'a direction across two arcs of one circle',
       {},
       (p) => solid(op('drawing.roundedRectangle', w, l, l / 2), p['h']!),
       () => [op('edges.parallelTo', 'YZ')],
-      /direction across a circle/u,
+      /no rule for this case/u,
     ],
     [
       'a wall at an angle to the plane, which another may cut short',
@@ -918,7 +1099,7 @@ describe('finders of edges on extrusions', () => {
   });
 
   it('should lower the numbers of a fillet for which the kernel has no face', () => {
-    expect(rounded({}, block, () => []).lowered).toContain('a fillet that made no face');
+    expect(rounded({}, block, () => []).lowered).toContain('a fillet with no face');
   });
 
   it('should write no guard beside an operation with no rule', () => {
@@ -1022,12 +1203,12 @@ describe('finders of edges on extrusions', () => {
       const boss: Model = (p) => [...block(p), ...solid(op('drawing.circle', p['q']), 5, [0, 0, p['h']!]), fuse];
       // The side of the block touches the circle of the boss at (20, 0, 10).
       const { finders } = rounded({ q: w / 2, m: 7 }, boss, (p) => [above(p, [[w / 2, 0, h]])]);
-      expect(finders[0]?.refused).toMatch(/no circles/u);
+      expect(finders[0]?.refused).toMatch(/an edge that has no rule/u);
     });
 
     it.each<[string, Values, readonly [number, number, number], RegExp]>([
       ['is on no circle', {}, [20, 0, h], /has no rule/u],
-      ['may be of two edges', { g: 5 }, [w, 0, 5], /one of two/u],
+      ['may be of two edges', { g: 5 }, [w, 0, 5], /one middle/u],
       ['is nearly on the limit of a test', { m: h - 1e-4 }, [w, 0, h], /nearly changes/u],
     ])('should leave a middle that %s to the kernel', (...[, changed, point, why]) => {
       const { finders } = rounded({ ...more, ...changed }, cup, (p) => [above(p, [point])]);

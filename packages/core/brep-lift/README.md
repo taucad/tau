@@ -43,6 +43,9 @@ numbers; it never predicts topology.
 - **An arc keeps a sweep.** The kernel fails, or loses the hollow of a shell, where an edge of an arc sweeps less than
   about 0.0014 radians. The guards stop at 0.002, and where a radius is over 150 times the narrower side of its face:
   the 32-bit angles of the table would leave the loop open there.
+- **A drag draws nothing the table cannot hold.** The table's writer leaves out a trim under a ten-thousandth of its
+  face's box both ways (0.08 mm on a face of 800), and a cone may have its point of reference past its tip, with a radius
+  under zero. The guards stop before both.
 - **A shell or a fillet that may do something else is not drawn.** The kernel leaves out what it takes for a smooth
   join: a corner that turns by less than 0.1 radians where a face beside it is no plane, or by less than 0.002 between
   planes, and a corner of a shell whose sine times the wall is under 0.01 mm. The guards stop before each, and before a

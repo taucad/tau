@@ -1,12 +1,12 @@
 [
   {
-    "name": "brep-lift-core, the root and `/check` — measured 16.99 kB brotli on 2026-12-25; this and the next entry are 32 kB in total, approved once by the owner on 2026-12-24 (28.5 kB before)",
+    "name": "brep-lift-core, the root and `/check` — measured 17.36 kB brotli on 2026-12-26, up from 16.99 kB with the guards for what a table can hold and refusals that name the value; raised from 17 kB, as approved by the operator on 2026-12-26",
     "path": ["dist/**/*.mjs", "!dist/rules/**"],
-    "limit": "17 kB"
+    "limit": "19 kB"
   },
   {
-    "name": "rule families (`/rules`): the interpreter, finder guards and boolean guards — measured 14.99 kB brotli on 2026-12-25, up from 14.47 kB with the guards for the kernel's tolerances; limit raised from 11.5 kB, within the 32 kB the owner approved once on 2026-12-24",
+    "name": "rule families (`/rules`): the interpreter, finder guards and boolean guards — measured 18.05 kB brotli on 2026-12-26, up from 14.99 kB with outlines cut in 2D, more arcs, and the guards for booleans of turned, shelled and filleted solids; raised from 15 kB, as approved by the operator on 2026-12-26",
     "path": "dist/rules/**/*.mjs",
-    "limit": "15 kB"
+    "limit": "19.8 kB"
   }
 ]

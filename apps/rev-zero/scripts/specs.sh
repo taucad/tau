@@ -2,17 +2,18 @@
 # Checks every TLA+ specification and Lean proof of the app with Tau's own runner (tools/formal), which pins the
 # tools and compares each run with the verdict its expected.json records.
 #
-#   scripts/specs.sh         everything
-#   scripts/specs.sh quick   the small models and every Lean proof, in seconds
+#   scripts/specs.sh         everything, with TLC and Lean, the judges
+#   scripts/specs.sh fast    every model with tlx, a much faster checker, in seconds (scripts/specs-fast.ts)
+#   scripts/specs.sh quick   the small models and every Lean proof
 #   scripts/specs.sh wide    the larger models, in minutes
 #
-# Needs Node 24 and Java 21 or later, and no install of the repository. A new specification needs no line here:
+# Needs Node 24, Java 21 or later except for `fast`, and no install of the repository. A new specification needs no line here:
 # give it a folder under specs/ with an expected.json. One that nothing would check fails.
 set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 part="${1:-all}"
-[[ "$part" =~ ^(all|quick|wide)$ ]] || { echo "usage: scripts/specs.sh [quick|wide]" >&2; exit 2; }
+[[ "$part" =~ ^(all|fast|quick|wide)$ ]] || { echo "usage: scripts/specs.sh [fast|quick|wide]" >&2; exit 2; }
 
 failed=0
 unchecked() {
@@ -36,6 +37,7 @@ while IFS= read -r file; do
   fi
 done < <(find . \( -name target -o -name node_modules -o -name build \) -prune -o \( -name '*.tla' -o -name '*.lean' \) -print | sort)
 [[ "$failed" == 0 ]] || exit 1
+[[ "$part" != fast ]] || exec node scripts/specs-fast.ts
 
 holds() { find specs -name expected.json -exec cat {} + | jq -es "any(.[]; $1)" > /dev/null; }
 tools=()

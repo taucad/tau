@@ -52,31 +52,33 @@ jobs:
         with:
           node-version: '24'
           package-manager-cache: false
-      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
-        with:
-          distribution: temurin
-          java-version: '25'
+      # Every model, in seconds, with a checker that is much faster than TLC.
       - name: Check the specifications
-        run: scripts/specs.sh quick
+        run: scripts/specs.sh fast
       - name: Prove the core's rules
         working-directory: apps/rev-zero/core/proofs
         # Side by side, and only what failed in full.
         run: cargo kani -j --output-format=terse
-      # Minutes instead of seconds. The same specifications and tools always give the same verdict, so these run
+      # TLC and Lean are the judges. The same specifications and tools always give the same verdict, so these run
       # again only when one of them changed. What is kept is the record of a run that passed.
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        id: wide
+        id: judged
         with:
-          path: out/reports/formal/apps/rev-zero/nightly
-          key: rev-zero-specs-${{ hashFiles('apps/rev-zero/specs/**', 'apps/rev-zero/scripts/specs.sh', 'tools/formal/src/**', 'tools/formal/toolchain.lock') }}
-      - name: Check the larger specifications
-        if: steps.wide.outputs.cache-hit != 'true'
-        run: scripts/specs.sh wide
+          path: out/reports/formal/apps/rev-zero
+          key: rev-zero-specs-judged-${{ hashFiles('apps/rev-zero/specs/**', 'apps/rev-zero/scripts/specs.sh', 'tools/formal/src/**', 'tools/formal/toolchain.lock') }}
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
+        if: steps.judged.outputs.cache-hit != 'true'
+        with:
+          distribution: temurin
+          java-version: '25'
+      - name: Judge the specifications again
+        if: steps.judged.outputs.cache-hit != 'true'
+        run: scripts/specs.sh
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: steps.wide.outputs.cache-hit != 'true'
+        if: steps.judged.outputs.cache-hit != 'true'
         with:
-          path: out/reports/formal/apps/rev-zero/nightly
-          key: ${{ steps.wide.outputs.cache-primary-key }}
+          path: out/reports/formal/apps/rev-zero
+          key: ${{ steps.judged.outputs.cache-primary-key }}
 
   # For the eye, and quick to fail: what needs a Mac but no build.
   looks:

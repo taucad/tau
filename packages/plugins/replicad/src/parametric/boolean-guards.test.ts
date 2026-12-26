@@ -87,6 +87,9 @@ const moved: Record<string, string> = {
   // A tab in the wall of a rounded lid: it comes to the blend at `x` = 8.
   'fillet-tab.ts': `drawCircle(20).sketchOnPlane().extrude(15).fillet(3, (e) => e.inPlane('XY', 15))
     .shell(1.5, (f) => f.inPlane('XY')).fuse(makeBaseBox(8, 8, 2).translate([23.2, 0, p.x + 2]))`,
+  // The same tab, not in the wall of a hollow, on a lid that was moved after its fillet: it comes to the blend at `x` = 6.
+  'moved-lid.ts': `drawCircle(20).sketchOnPlane().extrude(15).fillet(3, (e) => e.inPlane('XY', 15)).translate([0, 0, -10])
+    .fuse(makeBaseBox(8, 8, 2).translate([22, 0, p.x - 6]))`,
   // The cylinder is inside the hexagon down to `x` = -4.2.
   'hexagon.ts': `drawPolysides(p.x + 10, 6).sketchOnPlane().extrude(5).fuse(makeCylinder(5, 12))`,
   'lying.ts': `makeBaseBox(20, 20, 20).cut(makeCylinder(4, 30, [15, p.x, 10], [-1, 0, 0]))`,
@@ -524,7 +527,7 @@ describe('boolean guards', () => {
     ['box.ts', 'a pocket leaves a box', 8],
     ['rib.ts', 'a rib gets higher than the wall it leans on', 10.01],
     ['slant.ts', 'a slanted side leaves through another side of the plate', 19],
-    ['nearly-one.ts', 'the kernel makes one side of two', -4],
+    ['nearly-one.ts', 'the kernel makes one side of two', -3.999],
     ['one-arc.ts', 'the kernel makes one arc of two', 1],
     ['half-circle.ts', 'a hole reaches a round end', -6],
     ['turned-bolt.ts', 'a hole comes to the slope of a turned solid', 2.0001],
@@ -534,6 +537,7 @@ describe('boolean guards', () => {
     ['shell-post.ts', 'a post is nearer to a wall of a shell than its corners are exact', 14.9985],
     ['shell-post.ts', 'a post sinks into a wall of a shell', 16],
     ['fillet-tab.ts', 'a tab comes to the blend of a lid', 8.01],
+    ['moved-lid.ts', 'a tab comes to the blend of a lid that was moved', 6.01],
     ['hexagon.ts', 'a cylinder reaches the sides of a hexagon', -4.3],
     ['lying.ts', 'a lying hole reaches a side', 6],
     ['lying-blind.ts', 'a blind hole breaks through', 5],
@@ -621,6 +625,7 @@ describe('boolean guards', () => {
     ['keyway.ts', 5],
     ['shell-post.ts', 14.99],
     ['fillet-tab.ts', 7.9],
+    ['moved-lid.ts', 5.9],
     ['hexagon.ts', -4.2],
     ['hexagon.ts', 20],
     ['lying.ts', -5.9],

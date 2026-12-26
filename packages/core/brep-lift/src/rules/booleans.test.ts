@@ -489,6 +489,59 @@ describe('guardBooleans', () => {
       cut,
     ]);
     expect(marks.map(({ detail }) => detail)).toEqual(['boolean:solid.cut: a ring']);
+    const halves = guard({ r: 2 }, (p) => [
+      op('draw', [24, 5]),
+      op('pen.threePointsArcTo', [16, 5], [20, 9]),
+      op('pen.threePointsArcTo', [24, 5], [20, 1]),
+      op('pen.close'),
+      op('sketch.onPlane', 'XZ'),
+      op('solid.revolve'),
+      ...solid(op('drawing.circle', p['r']), 10),
+      fuse,
+    ]);
+    expect(halves.marks.map(({ detail }) => detail)).toEqual(['boolean:solid.fuse: a ring']);
+  });
+
+  it.each([
+    [
+      'a turned solid of two outlines',
+      [
+        op('drawing.rectangle', 10, 4),
+        op('drawing.translate', [20, 5]),
+        op('drawing.rectangle', 10, 4),
+        op('drawing.translate', [40, 5]),
+        op('drawing.fuse'),
+        op('sketch.onPlane', 'XZ'),
+        op('solid.revolve'),
+      ],
+    ],
+    [
+      'a fillet of some edges in a plane',
+      [
+        ...solid(op('drawing.circle', 20), 15),
+        op('solid.fillet', 2),
+        op('edges.inPlane', 'XY', 15),
+        op('edges.inBox', [-30, -30, 0], [30, 30, 30]),
+      ],
+    ],
+    [
+      'a shell that is open at both ends',
+      [...solid(op('drawing.circle', 20), 15), op('solid.shell', 2), op('faces.parallelTo', 'XY')],
+    ],
+  ])('should certify no boolean of %s', (_name, made) => {
+    const { marks } = guard({ r: 3 }, (p) => [...made, ...solid(op('drawing.circle', p['r']), 5, [0, 0, 40]), fuse]);
+    expect(marks.map(({ detail }) => detail)).toContain('boolean:solid.fuse: a solid with no guard');
+  });
+
+  it('should keep a side that turns at an angle to a plane it crosses', () => {
+    // It crosses the side of the plate at `y` = 15, 60 mm long; the kernel makes one face of the two when they are parallel.
+    const failed = failing({ y: 0.5 }, (p) => [
+      ...solid(op('drawing.rectangle', 40, 30), 10),
+      ...solid(outline([-30, sub(15, p['y']!)], [30, add(p['y']!, 15)], [30, 30], [-30, 30]), 20, [0, 0, -1]),
+      cut,
+    ]);
+    expect(failed({ y: 0.31 })).toEqual([]);
+    expect(failed({ y: 0.29 })).toContainEqual(expect.stringContaining('walls keep crossing'));
   });
 
   it('should know that an end on a plane is under a turned solid', () => {
@@ -496,7 +549,7 @@ describe('guardBooleans', () => {
       ...solid(op('drawing.rectangle', 40, 40), 10),
       ...turned([0, 10], [10, 10], [8, 20], [0, 20]),
       fuse,
-      ...solid(op('drawing.circle', 3), p['h']!),
+      ...solid(op('drawing.circle', 3), p['h']!, [0, 2, 0]),
       cut,
     ]);
     expect(buried.size).toBe(0);
@@ -517,6 +570,27 @@ describe('guardBooleans', () => {
     expect(shelled({ x: 16 })).not.toEqual([]);
   });
 
+  it('should know the hollow of a shell', () => {
+    // The hollow has a corner of 2 and a blend of 2 from its end at 14.
+    const cup = (p: Scalars) => [
+      ...solid(op('drawing.roundedRectangle', 60, 40, 3), 15),
+      op('solid.fillet', 2.5),
+      op('edges.inPlane', 'XY', 15),
+      op('solid.shell', p['t']),
+      op('faces.inPlane', 'XY', 0),
+      ...solid(op('drawing.rectangle', 6, 4), 2, [26.5, 0, p['z']!]),
+      fuse,
+    ];
+    const model = guard({ t: 1, z: 3 }, cup);
+    expect(model.marks).toEqual([]);
+    expect(model.failed({ t: 0.9 })).toEqual([]);
+    expect(model.failed({ t: 2.99995 })).toContain('shell: hollow keeps sides');
+    expect(model.failed({ t: 16 })).toContain('shell: hollow keeps its depth');
+    const failed = failing({ t: 1, z: 3 }, cup);
+    expect(failed({ z: 10.49 })).toEqual([]);
+    expect(failed({ z: 10.51 })).not.toEqual([]);
+  });
+
   it('should keep a tab off the blend of a rounded lid', () => {
     const failed = failing({ z: 2 }, (p) => [
       ...solid(op('drawing.circle', 20), 15),
@@ -527,6 +601,26 @@ describe('guardBooleans', () => {
     ]);
     expect(failed({ z: 9.99 })).toEqual([]);
     expect(failed({ z: 10.01 })).not.toEqual([]);
+    const hole = failing({ x: 1 }, (p) => [
+      ...solid(op('drawing.circle', 20), 15),
+      op('solid.fillet', 3),
+      op('edges.inPlane', 'XY', 15),
+      ...solid(op('drawing.circle', 3), 30, [p['x']!, 0, -5]),
+      cut,
+    ]);
+    expect(hole({ x: 13.99 })).toEqual([]);
+    expect(hole({ x: 14.01 })).toContainEqual(expect.stringContaining('faces stay apart'));
+    // The blend moves with the lid.
+    const moved = failing({ z: 2 }, (p) => [
+      ...solid(op('drawing.circle', 20), 15),
+      op('solid.fillet', 3),
+      op('edges.inPlane', 'XY', 15),
+      op('solid.translate', [0, 0, -5]),
+      ...solid(op('drawing.rectangle', 8, 8), 2, [22, 0, p['z']!]),
+      fuse,
+    ]);
+    expect(moved({ z: 4.99 })).toEqual([]);
+    expect(moved({ z: 5.01 })).not.toEqual([]);
   });
 
   it('keeps a hand-drawn profile from meeting itself', () => {

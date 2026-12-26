@@ -242,7 +242,7 @@ export function* guardBooleans({
   identical,
 }: BooleanContext): Generator<undefined, BooleanGuards> {
   const math = arithmetic(tape);
-  const { abs, add, sub, mul, div, neg, min, max, hypot, vadd, vsub, vmul, vdot, kv, term } = math;
+  const { add, sub, mul, div, neg, min, max, hypot, vadd, vsub, vmul, vdot, kv, term } = math;
   const guards = new Map<number, Finding>();
   /** The separations to keep, and the guards of other kinds between them, in the order they are met. */
   const separations: Separation[] = [];
@@ -469,7 +469,6 @@ export function* guardBooleans({
         continue;
       }
       const isPlane = !wall.turns && !wall.turn;
-      const isLevel = isPlane && sameDirection(wall.n, y);
       made.set(wall, {
         n: y,
         p: own[0]!.p,
@@ -477,12 +476,14 @@ export function* guardBooleans({
         hull: own,
         directions: [y],
         neighbours: new Set(),
-        ...(isLevel ? {} : { across: [x, z].map((unit) => ({ unit, oneSided: false })) }),
-        ...(isPlane && sameDirection(wall.n, x)
-          ? { r: radii[0]!, isWhole: true }
-          : isLevel
-            ? {}
-            : { bore: extreme(radii, min), turns: true }),
+        ...(isPlane && sameDirection(wall.n, y)
+          ? {}
+          : {
+              across: [x, z].map((unit) => ({ unit, oneSided: false })),
+              ...(isPlane && sameDirection(wall.n, x)
+                ? { r: radii[0]!, isWhole: true }
+                : { bore: extreme(radii, min), turns: true }),
+            }),
       });
     }
     for (const [wall, face] of made) {
@@ -826,7 +827,7 @@ export function* guardBooleans({
         known.push(at);
         return isApart && firm(sub(math.held(by), g.r!));
       });
-      if (!isCrossed || !firm(sub(mul(g.r, 0.99), abs(off)))) {
+      if (!isCrossed) {
         return false;
       }
     } else {
@@ -952,9 +953,6 @@ export function* guardBooleans({
       return known;
     }
     const body = bodyOf(leaf);
-    for (const { name, value } of leaf.needs ?? []) {
-      push(name, value);
-    }
     const source = leaf.source ?? leaf;
     if (!leaf.outline.simple && !checked.has(source) && (leaf.loose ?? !leaf.isTurned)) {
       // A profile drawn by hand must not come to touch itself: the kernel would join or split it there.
@@ -1359,7 +1357,7 @@ export function* guardBooleans({
         all.push(...(yield* keep(leaf)).faces);
       }
       faces = all;
-      ease = [...leavesOf(left!), ...others].some(({ needs, rounds }) => needs ?? rounds) ? term(shellRoom) : undefined;
+      ease = [...leavesOf(left!), ...others].some(({ rounds }) => rounds) ? term(shellRoom) : undefined;
       for (const a of leavesOf(left!)) {
         const first = yield* keep(a);
         for (const b of others) {

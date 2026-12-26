@@ -126,10 +126,11 @@ export type Leaf = Readonly<{
   loose?: true;
   /** Whether it turns about the line `x` = 0 of its plane, and has no depth. */
   isTurned?: boolean;
-  /** The fillets of its solid: a point of the plane across the depth that their edges are in, and the radius. */
+  /**
+   * The fillets of its solid: a point of the plane across the depth that their edges are in, and the radius. The hollow
+   * of a shell has them, if none; undefined says that the kernel's vertices are exact here.
+   */
   rounds?: ReadonlyArray<Readonly<{ at: Vec; radius: Term }>>;
-  /** What must stay above zero for it to be this hollow: guards of the first boolean that reads it. */
-  needs?: ReadonlyArray<Readonly<{ name: string; value: Term }>>;
   /** Of the hollow of a shell, whose sides need not meet: how far apart the kernel tells two of them. */
   room?: Term;
 }>;
@@ -622,13 +623,7 @@ export function* interpret(
   };
 
   /** The outline of the hollow of a shell: every side but an opened one moved into the wall, its ends to its corners. */
-  // oxlint-disable-next-line max-params -- the solid, its wall, what is opened and where the guards go.
-  const hollowOf = (
-    leaf: Leaf,
-    thickness: Term,
-    isOpened: (...points: Vec[]) => boolean,
-    put: (name: string, value: Term) => void = guard,
-  ): Leaf => {
+  const hollowOf = (leaf: Leaf, thickness: Term, isOpened: (...points: Vec[]) => boolean): Leaf => {
     const drawn = drawnOf(leaf.outline);
     let area = 0;
     for (const { a, b, ...segment } of drawn) {
@@ -685,7 +680,7 @@ export function* interpret(
       for (const side of [segments.at(index - 1)!, segments[index]!]) {
         const [trim, least] = side.kind === 'arc' ? [cut, mul(side.r, leastSweep)] : [0, 0];
         const length = sub(math.hypot(...sub2(side.b, side.a)), trim);
-        put(
+        guard(
           'shell: hollow keeps sides',
           math.min(
             // The kernel joins two corners where the side between them is shorter than that, and leaves the other side
@@ -772,35 +767,27 @@ export function* interpret(
     if (!region || 'parts' in region || region.isTurned === true || !isIn || thickness.v <= 0) {
       return undefined;
     }
-    const { plane, moves, rounds = [] } = region;
+    const { plane, rounds = [] } = region;
     const ends = endsOf(region);
     const [closed, ...others] = ends.filter((p) => !isIn(p, vadd(p, plane.x), vadd(p, plane.y)));
     const isAt = (p: Vec, q: Vec): boolean => Math.abs(math.vdot(math.vsub(p, q), plane.n).v) < 1e-6;
     if (!closed || others.length > 0 || !rounds.every(({ at }) => isAt(at, closed))) {
       return undefined;
     }
-    const isFirst = closed === ends[0];
     const wall = mul(thickness, Math.sign(region.depth.v));
     const depth = sub(region.depth, wall);
-    const needs = [{ name: 'shell: hollow keeps its depth', value: held(depth) }];
-    const { outline } = hollowOf(
-      region,
-      thickness,
-      () => false,
-      (name, value) => needs.push({ name, value }),
-    );
+    guard('shell: hollow keeps its depth', held(depth));
+    const isFirst = closed === ends[0];
+    const at = vadd(closed, vmul(plane.n, isFirst ? wall : neg(wall)));
+    const { outline } = hollowOf(region, thickness, () => false);
     const hollow: Leaf = {
       outline,
-      plane: { ...plane, origin: isFirst ? vadd(plane.origin, vmul(plane.n, wall)) : plane.origin },
+      plane: { ...plane, origin: isFirst ? at : ends[0]! },
       depth,
-      moves,
-      needs,
+      moves: [],
       rounds: rounds
         .filter(({ radius }) => radius.v > thickness.v)
-        .map(({ at, radius }) => ({
-          at: vadd(at, vmul(plane.n, isFirst ? wall : neg(wall))),
-          radius: sub(radius, thickness),
-        })),
+        .map(({ radius }) => ({ at, radius: sub(radius, thickness) })),
     };
     return { cut: true, parts: [region, hollow] };
   };
@@ -1017,6 +1004,7 @@ export function* interpret(
         : {
             ...region,
             moves: [...region.moves, d],
+            rounds: region.rounds?.map((round) => ({ ...round, at: vadd(round.at, d) })),
             caps: region.caps && [surfaces.get(region.caps[0])!, surfaces.get(region.caps[1])!],
             source: region.source ?? region,
           };

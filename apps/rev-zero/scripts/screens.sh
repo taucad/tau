@@ -3,14 +3,15 @@
 #
 # Usage: scripts/screens.sh <RevZero.app> <output directory> [part]
 #
-# A part is one of phone, dark, text (large text, and the room), use, work and ipad. CI takes them side by side, each on its own Mac, and starts the
-# simulator before the app is built: WAIT_FOR_APP names a command that brings the app and ends when it is there.
+# A part is one of phone, dark, text (large text), room, use, work, ipad and ipad-more. CI takes them side by side, each
+# on its own Mac, and starts the simulator before the app is built: WAIT_FOR_APP names a command that brings the app
+# and ends when it is there.
 set -euo pipefail
 
 app="$1"
 out="$2"
 part="${3:-all}"
-[[ "$part" =~ ^(all|phone|dark|text|use|work|ipad)$ ]] || { echo "There is no part called $part" >&2; exit 2; }
+[[ "$part" =~ ^(all|phone|dark|text|room|use|work|ipad|ipad-more)$ ]] || { echo "There is no part called $part" >&2; exit 2; }
 wants() { [[ "$part" == all || "$part" == "$1" ]]; }
 bundle=com.taucad.revzero
 mkdir -p "$out"
@@ -42,7 +43,7 @@ shown=
 trap 'xcrun simctl shutdown "$device"' EXIT
 # Goes before the names of the files.
 prefix=
-[[ "$part" == ipad ]] || start iPhone Pro
+[[ "$part" == ipad* ]] || start iPhone Pro
 
 # Fails with 2 when the simulator gave up, and with 1 when the app did.
 take() {
@@ -148,7 +149,7 @@ if wants work; then
   grep -q '^check: 0 replies left, problem: none' "$out/build-light.log" || failed=1
   grep -q '^build: undo works, files kept' "$out/build-light.log" || failed=1
 fi
-if wants text; then
+if wants room; then
   # The arm on a floor, worked by hands. Nothing but a finger or the floor may move its foot.
   shoot room-check light || failed=1
   grep '^room: ' "$out/room-check-light.log" || failed=1
@@ -169,11 +170,16 @@ if wants text; then
   xcrun simctl terminate "$device" "$bundle" || true
   xcrun simctl shutdown "$device"
 fi
-if wants ipad; then
+if wants ipad || wants ipad-more; then
   start iPad Pro
   shown=
   prefix=ipad-
-  for view in welcome projects examples model composer photos models context kernels reply-parameters parameters parts conversation settings assembly-parts room room-parameters; do shoot "$view" light || failed=1; done
+  if wants ipad; then
+    for view in welcome projects examples model composer photos models context; do shoot "$view" light || failed=1; done
+  fi
+  if wants ipad-more; then
+    for view in kernels reply-parameters parameters parts conversation settings assembly-parts room room-parameters; do shoot "$view" light || failed=1; done
+  fi
   xcrun simctl terminate "$device" "$bundle" || true
 fi
 cat "$out"/*.log | grep -E "^(demo|shared)" | sort -u || true

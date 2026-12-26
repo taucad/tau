@@ -1,17 +1,19 @@
+import RevZeroCore
 import SwiftUI
 
 /// What is open, all projects, or the start of something new, with the list of projects at its side. On a wide screen
-/// the list stands beside it. On a phone it lies underneath, and what is open moves aside to show it.
+/// the list stands beside it. On a narrow one it lies underneath, and what is open moves aside to show it.
 struct HomeScreen: View {
     @Environment(AppModel.self) private var app
-    @State private var room: CGFloat = 0
+    @State private var room = CGSize.zero
+    @State private var isAtTop = false
     @Environment(\.horizontalSizeClass) private var width
     @Environment(\.accessibilityReduceMotion) private var isCalm
 
     // CUSTOM: the system's split view lies glass over the model, and its swipes would take the drags that turn it.
     var body: some View {
         @Bindable var app = app
-        // One view for both widths, so that turning a large phone does not start it again.
+        // One view for both, so that a window which changes its size does not start it again.
         SlideOver(
             isOpen: $app.isDrawerOpen, isEnabled: !isWide,
             // Over a model a drag turns it, so there only the edge of the screen opens the list.
@@ -31,11 +33,21 @@ struct HomeScreen: View {
             }
         }
         .animation(isCalm ? nil : Theme.quick, value: showsList)
+        .environment(\.window, room)
+        .environment(\.isAtTop, isAtTop)
+        .environment(\.isPanelBeside, shares.isPanelBeside)
         .overlay { ProjectFlight(side: isWide && showsList ? Theme.sideWidth + 1 : 0) }
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { room = $0 }
+        .background {
+            Color.clear
+                .onGeometryChange(for: CGSize.self) { $0.size } action: { room = $0 }
+                .onGeometryChange(for: Bool.self) { $0.safeAreaInsets.top == 0 } action: { isAtTop = $0 }
+                // The keyboard makes no window smaller, and must not move what stands beside the model.
+                .ignoresSafeArea(.keyboard)
+        }
         .onChange(of: isWide ? showsList : app.isDrawerOpen, initial: true) { app.isListShown = $1 }
         // On a phone a panel is a sheet, which would cover the list.
         .onChange(of: app.isDrawerOpen) { if $1, !isWide, app.panel != .conversation { app.panel = nil } }
+        .modifier(SaysAnswers())
         .sheet(isPresented: $app.showsSettings, onDismiss: { app.settingsPage = nil }) { SettingsScreen(isWide: isWide) }
         .sheet(item: $app.projectInSettings) { ProjectSettings(id: $0.id) }
         .sheet(isPresented: $app.showsExamples) { ExamplesScreen() }
@@ -65,19 +77,39 @@ struct HomeScreen: View {
         }
     }
 
-    private var isWide: Bool { width == .regular }
-
     // MARK: - Beside
 
-    /// A panel, the model and the projects need the width of an iPad on its side.
-    private var isCrowded: Bool {
-        room < 1060 && app.document != nil && (app.panel == .parameters || app.panel == .parts)
+    /// What stands beside the model. The rule is in the core (`columns`).
+    private var shares: Columns {
+        let hasPanel = app.document != nil && (app.panel == .parameters || app.panel == .parts)
+        // Before the first layout only the system's word says how wide it will be.
+        guard room != .zero else { return Columns(list: width == .regular ? .beside : .beneath, isPanelBeside: width == .regular) }
+        return columns(width: UInt32(max(room.width, 0)), height: UInt32(max(room.height, 0)), hasPanel: hasPanel)
     }
-    private var showsList: Bool { app.showsProjects && !isCrowded }
+    private var isWide: Bool { shares.list != .beneath }
+    private var isCrowded: Bool { shares.list == .waiting }
+    private var showsList: Bool { app.showsProjects && shares.list == .beside }
 
     private func showList() {
         if isWide, isCrowded { app.panel = nil }
         if isWide { app.showsProjects = true } else { app.isDrawerOpen = true }
+    }
+}
+
+/// VoiceOver reads an answer when it comes, wherever it is on the screen. In a conversation the voice says it.
+private struct SaysAnswers: ViewModifier {
+    @Environment(AppModel.self) private var app
+
+    func body(content: Content) -> some View {
+        content.onChange(of: said) { if let said { AccessibilityNotification.Announcement(said).post() } }
+    }
+
+    private var said: AttributedString? {
+        guard !app.agent.isWorking, !app.conversation.isOn, !app.agent.needsPermission else { return nil }
+        let words = app.agent.problem ?? app.agent.reply
+        guard !words.isEmpty else { return nil }
+        // Without the marks for bold and the like.
+        return (try? AttributedString(markdown: words, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(words)
     }
 }
 
@@ -86,12 +118,13 @@ struct HomeScreen: View {
 struct NewProject: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dynamicTypeSize) private var textSize
+    @Environment(\.isLow) private var isLow
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.gap) {
-                // At its own size, where every pixel of it is two points. It is this screen's title.
-                Wordmark(height: Wordmark.large)
+                // At its own size, where every pixel of it is two points, or at half of it. It is this screen's title.
+                Wordmark(height: isLow ? Wordmark.large / 2 : Wordmark.large)
                     .padding(.bottom, Theme.gap)
                 Text("Describe a thing. Get a model you can turn, resize and print.")
                     .font(.title2.weight(.semibold))

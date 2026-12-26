@@ -7,13 +7,23 @@ import SwiftUI
 /// row must not add space of its own above or below.
 extension View {
     /// Level with the buttons of a navigation bar: they begin at the safe area, and the bar goes on for 10 points.
-    func topRow() -> some View {
-        frame(height: Theme.target).padding(.bottom, 10)
-    }
+    func topRow() -> some View { modifier(TopRow()) }
 
     /// The row above the bottom edge. One button high at rest; the bar to ask in grows upwards from there.
     func bottomRow() -> some View {
         frame(minHeight: Theme.target).padding(.top, Theme.gap).padding(.bottom, 8)
+    }
+}
+
+private struct TopRow: ViewModifier {
+    @Environment(\.isAtTop) private var isAtTop
+
+    func body(content: Content) -> some View {
+        content
+            .frame(height: Theme.target)
+            .padding(.bottom, 10)
+            // The system keeps its bar this far from the very top of a phone on its side.
+            .padding(.top, isAtTop ? 24 : 0)
     }
 }
 

@@ -12,7 +12,8 @@ struct LicencesScreen: View {
                 NavigationLink {
                     LicenceText(licence: licence)
                 } label: {
-                    LabeledContent(licence.name, value: licence.version)
+                    // Without a version it would be a row that VoiceOver has no name for.
+                    if licence.version.isEmpty { Text(licence.name) } else { LabeledContent(licence.name, value: licence.version) }
                 }
             }
             if !app.deviceModels.installed.isEmpty {

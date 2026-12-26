@@ -23,6 +23,7 @@ mod adjust;
 mod away;
 mod builds;
 mod choice;
+mod columns;
 mod command;
 mod context;
 mod credit;

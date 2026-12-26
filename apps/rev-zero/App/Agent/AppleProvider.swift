@@ -5,7 +5,7 @@ import UIKit
 
 /// The model Apple builds into the device. Private Cloud Compute is never asked, so nothing leaves the device.
 final class AppleProvider: AssistantProvider {
-    static let id = "device-apple"
+    nonisolated static let id = "device-apple"
     private static let log = Logger(subsystem: "com.taucad.revzero", category: "apple")
 
     func answers(_ id: String) -> Bool { id == Self.id }

@@ -88,7 +88,7 @@ shoot() {
 
 failed=0
 if wants phone; then
-  for view in welcome projects examples model plain composer photos models effort kernels selection quick reply reply-parameters reply-conversation talk talk-working parameters parts conversation settings licences; do
+  for view in welcome projects sidebar examples model plain composer photos models effort kernels selection quick reply reply-parameters reply-conversation talk talk-working parameters parts conversation settings licences; do
     shoot "$view" light || failed=1
   done
   # Two values changed by words, taken back in one step, and a request that is more than values handed on.
@@ -110,7 +110,7 @@ if wants work; then
   usdchecker --arkit "$out/shared.usdz" 2>&1 | tee "$out/shared-check.txt" || true
 fi
 if wants dark; then
-  for view in welcome projects model composer photos models effort kernels quick reply talk parameters parts conversation settings; do shoot "$view" dark || failed=1; done
+  for view in welcome projects sidebar model composer photos models effort kernels quick reply talk parameters parts conversation settings; do shoot "$view" dark || failed=1; done
 fi
 if wants text; then
   # One of the sizes for people who need large text.
@@ -200,11 +200,12 @@ if wants ipad || wants ipad-more; then
     for view in welcome projects examples model composer photos models context; do shoot "$view" light || failed=1; done
   fi
   if wants ipad-more; then
-    for view in kernels reply-parameters parameters parts conversation settings assembly-parts room room-parameters; do shoot "$view" light || failed=1; done
+    for view in kernels reply-parameters parameters parts conversation settings assembly-parts room room-parameters sidebar sidebar-conversation; do shoot "$view" light || failed=1; done
+    for view in projects sidebar; do shoot "$view" dark || failed=1; done
   fi
   xcrun simctl terminate "$device" "$bundle" || true
 fi
-cat "$out"/*.log | grep -E "^(demo|shared)" | sort -u || true
+cat "$out"/*.log | grep -E "^(demo|shared|turntable|turning)" | sort -u || true
 if ls ~/Library/Logs/DiagnosticReports/RevZero*.ips > /dev/null 2>&1; then
   cp ~/Library/Logs/DiagnosticReports/RevZero*.ips "$out/"
   failed=1

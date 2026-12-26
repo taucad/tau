@@ -180,6 +180,15 @@ final class AgentSession {
 
     func stop() { task?.cancel() }
 
+    /// Stop and say goodbye to the open project, before another takes its place. What was said stays in its conversation.
+    func leave() async {
+        if isWorking {
+            task?.cancel()
+            await task?.value
+        }
+        dismiss()
+    }
+
     /// Returns when nothing is being worked on.
     func finished() async { await task?.value }
 

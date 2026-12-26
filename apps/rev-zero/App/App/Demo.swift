@@ -78,6 +78,7 @@ enum Demo {
                 return print("demo \(passed ? "ready" : "failed"): stress") // lint: allow read by CI
             }
             if view == "build" { return try await buildAssembly(in: app) }
+            if view.hasPrefix("projects") || view.hasPrefix("sidebar") { try await fillList(in: app) }
             if view == "room-check" { return try await standInRoom(in: app) }
             if ["room", "room-entering", "room-left"].contains(view), let example = Example.with(id: "robot-arm") {
                 try await app.open(example)
@@ -113,7 +114,16 @@ enum Demo {
             app.document?.say(ChatEntry(role: .assistant, text: "Here is a desk tidy with a cup for pens and a shallow tray. The cup is 80 mm tall, so short pencils still stand out."))
             await app.document?.settled()
             switch view {
-            case "projects": await app.close()
+            case "projects":
+                await app.close()
+                await app.pictured()
+                _ = await app.go(to: .projects)
+                await measureList()
+            case "sidebar":
+                _ = await app.go(to: .projects)
+                // Its own row turns once the model has been left alone.
+                try await Task.sleep(for: .seconds(5))
+            case "sidebar-conversation": app.panel = .conversation
             case "models", "effort", "kernels", "context":
                 await app.close()
                 await app.models.refresh()
@@ -156,6 +166,38 @@ enum Demo {
         } catch {
             print("demo failed: \(error)") // lint: allow read by CI
         }
+    }
+
+    /// A few projects of different kinds, two of them pinned.
+    private static func fillList(in app: AppModel) async throws {
+        app.showsProjects = true
+        for id in ["robot-arm", "fluted-vase", "gyroid-ball", "led-board", "gears-and-screws", "keepsake-box"] {
+            guard let example = Example.with(id: id) else { continue }
+            try await app.open(example)
+            await app.document?.settled()
+            await app.close()
+            let clock = ContinuousClock()
+            let start = clock.now
+            await app.pictured()
+            guard let project = app.projects.first(where: { $0.name == example.name }) else { continue }
+            let pictures = await Turntable.read(app.store.turntable(of: project.id))
+            print("turntable: \(id) \(pictures.count) pictures, \(pictures.reduce(0) { $0 + $1.count } / 1024) KB in \((clock.now - start) / .milliseconds(1)) ms") // lint: allow read by CI
+            if pictures.count != Turntable.count { throw AppError.noGraphics }
+            if ["robot-arm", "gyroid-ball"].contains(id) { await app.pin(project, true) }
+        }
+    }
+
+    /// What it costs to have every row turning.
+    private static func measureList() async {
+        func processorTime() -> Double {
+            var usage = rusage()
+            getrusage(RUSAGE_SELF, &usage)
+            return Double(usage.ru_utime.tv_sec + usage.ru_stime.tv_sec) + Double(usage.ru_utime.tv_usec + usage.ru_stime.tv_usec) / 1_000_000
+        }
+        try? await Task.sleep(for: .seconds(2))
+        let (before, memory) = (processorTime(), Stress.megabytes())
+        try? await Task.sleep(for: .seconds(8))
+        print("turning: \(Int((processorTime() - before) / 8 * 100)) % of one core, \(memory) MB, then \(Stress.megabytes()) MB") // lint: allow read by CI
     }
 
     /// The first room of a run starts RealityKit, which takes a stalled machine a while.

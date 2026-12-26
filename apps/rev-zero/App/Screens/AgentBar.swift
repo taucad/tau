@@ -238,6 +238,8 @@ struct AgentBar: View {
             Chip(symbol: "plus")
         }
         .menuOrder(.fixed)
+        // With Button Shapes on, the system puts a grey shape of its own behind a menu that has no style.
+        .buttonStyle(.plain)
         .popover(isPresented: isShowing(.kernel)) { KernelChooser(done: closeChooser) }
         .accessibilityLabel("Add pictures and choose how it works")
         .accessibilityShowsLargeContentViewer { Label("Add", systemImage: "plus") }
@@ -550,13 +552,20 @@ private struct AgentNote: View {
                 }
             }
             if !app.agent.isWorking {
-                Button("Dismiss", systemImage: "xmark") {
+                Button {
                     app.agent.dismiss()
                     app.dictation.problem = nil
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .frame(width: Theme.target, height: Theme.target)
+                        .contentShape(.rect)
                 }
-                .labelStyle(.iconOnly)
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(.secondary)
+                .buttonStyle(.plain)
+                .accessibilityLabel("Dismiss")
+                // Its mark stays in line with the words, and the finger has the corner of the card.
+                .padding(-14)
             }
         }
         .padding(Theme.pad)

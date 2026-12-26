@@ -311,6 +311,9 @@ const moved: Record<string, string> = {
   // The cone of the hollow has its point of reference past its tip: a radius under zero, which no table has.
   'cone-point.ts': `draw([0, 0]).hLine(p.x + 14.5).lineTo([10.8, 19.6]).hLineTo(0).close().sketchOnPlane('XZ').revolve()
     .shell(2.8, (f) => f.inPlane('XY', 19.6))`,
+  // The kernel leaves the wall of a cup in two where a side comes 0.001 mm near its seam.
+  'seam-tab.ts': `drawCircle(4).sketchOnPlane().extrude(7).shell(0.3, (f) => f.inPlane('XY', 7))
+    .fuse(makeBaseBox(8, 2, 1).translate([4, 0.95 + p.x, 6.7]))`,
   'nothing-left.ts': `drawRectangle(4, 4).sketchOnPlane().extrude(5)
     .cut(drawRectangle(8, 8).sketchOnPlane().extrude(9).translate([p.x, 0, -2]))`,
 };
@@ -612,6 +615,7 @@ describe('boolean guards', () => {
     ['large-notch.ts', 'a notch gets too low for its cylinder in the table', 1.98],
     ['short-lean.ts', 'a short line leans too little for the kernel to tell', 0.00996],
     ['cone-point.ts', 'a cone gets a radius under zero where its table says it', -12.2],
+    ['seam-tab.ts', 'a side comes to the seam of a cup', 0.0495],
     ['lying.ts', 'a lying hole reaches a side', 6],
     ['lying-blind.ts', 'a blind hole breaks through', 5],
   ])('should leave %s to the kernel: %s', async (path, _, x) => {
@@ -625,6 +629,7 @@ describe('boolean guards', () => {
     ['large-notch.ts', 1.92],
     ['short-lean.ts', 0.0098],
     ['cone-point.ts', -11.9],
+    ['seam-tab.ts', 0.045],
     ['upright.ts', 1.95],
     ['upright.ts', 2.05],
     ['closed-neck.ts', 0.6994],

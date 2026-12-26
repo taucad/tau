@@ -39,7 +39,8 @@
  *
  * What the kernel does after a boolean. It joins faces on one surface, and does so across the seam of a circle only
  * where the gap there is wide enough (`leastSpan`); it may lose a ring that a boolean leaves in two halves, so a ring is
- * not certified; and the vertices of a shell are less exact than others (`shellRoom`).
+ * not certified; and the vertices of a shell, the one on the seam of a circle too, are less exact than others
+ * (`shellRoom`).
  *
  * Why an end may leave a plane it is on at the base. Past that plane the extrusion adds its own footprint times the
  * distance. While the other operand is full there (a fuse, or what a cut removes) or empty there
@@ -836,6 +837,12 @@ export function* guardBooleans({
           return true;
         }
         const at = vadd(vmul(kv(n), off), vmul(kv(t), mul(half, Math.sign(by.v))));
+        // A shell leaves the circle's seam, where its line starts, less exact: what comes nearer splits the wall there.
+        const spoke = vsub((g as Wall).ends[0], g.p);
+        const seam = vadd(vmul(kv(n), along(spoke, n)), vmul(kv(t), along(spoke, t)));
+        if (ease && !firm(math.vlen(vsub(at, seam)))) {
+          return false;
+        }
         const isApart = known.every((other) => firm(sub(math.vlen(vsub(at, other)), mul(g.r!, leastSpan))));
         known.push(at);
         return isApart && firm(sub(math.held(by), g.r!));

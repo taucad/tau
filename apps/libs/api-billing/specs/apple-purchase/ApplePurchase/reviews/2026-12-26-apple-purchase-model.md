@@ -11,7 +11,7 @@ Apple gives up, and the copy redeemed later is older than the refund, the refund
 `billing-apple.foundation.test.ts` covers the repeat, a closed account, a partial refund and the Sandbox list.
 
 ```sha256
-0558a80b0c21e280410f49b622909ee3c4a2ab20f7b0896f54b0480207cadc04  src/billing-apple.service.ts#accountFor
+4a6926856a666f5098d6fecf4e8535a36d1215da255e51da5618d03932438450  src/billing-apple.service.ts#accountFor
 1fe0c5becba1d9b880f0e925ab07f3d3bef3abc0c446b39c8c2e98606f3dc8f7  src/billing-apple.service.ts#receiveNotification
 322d99186c1f0ab8e17ef2652ff7b3cffb18aef480869a7d2b1b0b4d67843d43  src/credit-ledger.service.ts#applyApplePurchase
 ```

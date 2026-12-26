@@ -168,7 +168,7 @@ export class BillingAppleService {
 
   private async apply(
     transaction: AppleTransaction,
-    callerAccount?: () => Promise<Recorded<BillingSubjectId>>,
+    callerAccount?: () => Promise<string>,
   ): Promise<WireApplePurchase> {
     const environment = this.requireEnvironment();
     const productAtoms = appleProducts.get(transaction.productId);
@@ -210,7 +210,7 @@ export class BillingAppleService {
   private async accountFor(
     transaction: AppleTransaction,
     environment: FinancialEnvironment,
-    callerAccount: (() => Promise<Recorded<BillingSubjectId>>) | undefined,
+    callerAccount: (() => Promise<string>) | undefined,
   ): Promise<{ readonly accountId: Recorded<BillingSubjectId>; readonly recorded: boolean }> {
     // A purchase Tau has already recorded keeps its account, so a purchase that names none is credited once.
     const [recorded] = await this.databaseService.database

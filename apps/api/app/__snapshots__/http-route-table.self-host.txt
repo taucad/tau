@@ -13,6 +13,7 @@ GET /agents | v1 | AuthGuard | optional | HostsController.listDevices
 GET /agents/:id/runs | v1 | AuthGuard,AuthGuard | required | HostsController.listRuns
 GET /agents/worker-affinity | v1 | AuthGuard | public | HostsController.getWorkerAffinity
 GET /deployment | v1 | AuthGuard | public | DeploymentController.deployment
+GET /device-models | v1 | - | required | DeviceModelController.getDeviceModels
 GET /email/deliverability | v1 | AuthGuard | required | EmailDeliverabilityController.getOwnDeliverability
 GET /git/:repo/info/refs | v1 | AuthGuard | required | GitController.infoRefs
 GET /git/lfs/:handle | v1 | AuthGuard | required | GitProxyController.relayGet

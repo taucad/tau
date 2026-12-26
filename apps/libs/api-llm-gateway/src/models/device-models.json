@@ -59,7 +59,7 @@
         "notice": "Qwen3.5-2B by Alibaba Cloud. Converted to 4-bit weights for MLX by the MLX community."
       },
       "source": "https://huggingface.co/mlx-community/Qwen3.5-2B-4bit (commit 674aaa7240b91e8012fcad5d791b7dfe5ba90207)",
-      "listed": false
+      "listed": true
     },
     {
       "id": "device-qwen3.5-4b",
@@ -119,7 +119,7 @@
         "notice": "Qwen3.5-4B by Alibaba Cloud. Converted to 4-bit weights for MLX by the MLX community."
       },
       "source": "https://huggingface.co/mlx-community/Qwen3.5-4B-4bit (commit 0e7ffd5c629ef7719d4cbc04069232580bfa9d9c)",
-      "listed": false
+      "listed": true
     }
   ]
 }

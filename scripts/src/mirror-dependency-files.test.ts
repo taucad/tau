@@ -1033,6 +1033,23 @@ describe('mirror-dependency-files', () => {
         const transport: typeof fetch = async () => new Response(undefined, { status: 404 });
         expect(await run(['check-models', '--catalogue', catalogue], absent.io, { transport, retry: noWait })).toBe(1);
         expect(absent.diagnostics.at(-1)).toContain('a dependency host does not serve');
+
+        // An edge answers the first range with the whole file. One that never answers a range fails.
+        const seen = new Set<string>();
+        const edge =
+          (learns: boolean): typeof fetch =>
+          async (input) => {
+            const url = input instanceof Request ? input.url : input.toString();
+            const size = [modelCheck, modelWeights].find((bytes) => url.endsWith(hex(bytes)))?.byteLength ?? 0;
+            if (learns && seen.has(url)) {
+              return new Response('x', { status: 206, headers: { 'content-range': `bytes 0-0/${size}` } });
+            }
+            seen.add(url);
+            return new Response('x', { status: 200, headers: { 'content-length': String(size) } });
+          };
+        const check = ['check-models', '--catalogue', catalogue];
+        expect(await run(check, io().io, { transport: edge(true), retry: noWait })).toBe(0);
+        expect(await run(check, io().io, { transport: edge(false), retry: noWait })).toBe(1);
         const unlisted = await writeCatalogue(modelCatalogue({ listed: false }), modelSources);
         expect(await run(['check-models', '--catalogue', unlisted], io().io, { transport, retry: noWait })).toBe(0);
       });

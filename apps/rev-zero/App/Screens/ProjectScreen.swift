@@ -31,9 +31,9 @@ struct ProjectScreen: View {
                         Text(panel.title).font(.headline).accessibilityAddTraits(.isHeader)
                         Spacer()
                         if panel == .parameters, !document.parameters.isEmpty {
-                            RoundButton("Reset all", symbol: "arrow.counterclockwise", action: document.resetParameters)
-                                .disabled(!document.hasChangedParameters)
-                                .opacity(document.hasChangedParameters ? 1 : 0.4)
+                            ResetAll(document: document) { ask in
+                                RoundButton("Reset all", symbol: "arrow.counterclockwise", action: ask).opacity(document.hasChangedParameters ? 1 : 0.4)
+                            }
                         }
                         RoundButton("Done", symbol: "xmark") { app.panel = nil }
                     }
@@ -250,10 +250,8 @@ struct PanelSheet: View {
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     if panel == .parameters, !document.parameters.isEmpty {
-                        // Undo takes it back, so it does not ask first.
                         ToolbarItem(placement: .topBarTrailing) {
-                            Button("Reset all", systemImage: "arrow.counterclockwise", action: document.resetParameters)
-                                .disabled(!document.hasChangedParameters)
+                            ResetAll(document: document) { Button("Reset all", systemImage: "arrow.counterclockwise", action: $0) }
                         }
                         ToolbarSpacer(.fixed, placement: .topBarTrailing)
                     }
@@ -265,6 +263,24 @@ struct PanelSheet: View {
         .presentationDetents([.medium, .large])
         .presentationBackgroundInteraction(.enabled(upThrough: .medium))
         .presentationContentInteraction(.scrolls)
+    }
+}
+
+/// Puts every parameter back, once the person has said so. The button is the bar's own or a round one.
+private struct ResetAll<Face: View>: View {
+    let document: ModelDocument
+    @ViewBuilder let face: (_ ask: @escaping () -> Void) -> Face
+    @State private var isAsking = false
+
+    var body: some View {
+        face { isAsking = true }
+            .disabled(!document.hasChangedParameters)
+            .confirmationDialog("Reset all parameters?", isPresented: $isAsking, titleVisibility: .visible) { // NATIVE
+                Button("Reset all", role: .destructive, action: document.resetParameters)
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Every value goes back to what the model was made with.")
+            }
     }
 }
 

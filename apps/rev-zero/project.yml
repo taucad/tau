@@ -79,7 +79,30 @@ targets:
         # What the system draws for the app outside it, such as the photo picker, with white on it. The app has Theme.accent.
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: SystemAccent
 
+  HoldTests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [Trial]
+    dependencies:
+      - target: RevZero
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.taucad.revzero.trial
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_VERSION: '5.0'
+        SWIFT_STRICT_CONCURRENCY: minimal
+        SWIFT_DEFAULT_ACTOR_ISOLATION: nonisolated
+        SWIFT_TREAT_WARNINGS_AS_ERRORS: NO
+
 schemes:
+  HoldTests:
+    build:
+      targets:
+        RevZero: all
+        HoldTests: all
+    test:
+      config: Debug
+      targets: [HoldTests]
   RevZero:
     build:
       targets:

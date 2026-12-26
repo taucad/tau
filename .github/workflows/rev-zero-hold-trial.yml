@@ -1,0 +1,72 @@
+name: Rev0 hold trial
+
+# Not to be merged. It holds and taps on a simulated phone, which the photographs of rev-zero.yml cannot.
+on:
+  push:
+    branches: [claude/rev0-hold-trial]
+
+concurrency:
+  group: rev-zero-hold-trial
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  actions: read
+
+defaults:
+  run:
+    working-directory: apps/rev-zero
+
+jobs:
+  hold:
+    name: Hold
+    runs-on: xcode-27
+    timeout-minutes: 45
+    env:
+      RUSTUP_TOOLCHAIN: '1.98'
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            apps/rev-zero
+            .github/actions/rev-zero-core
+      - uses: ./.github/actions/rev-zero-core
+        with:
+          target: simulator
+          token: ${{ github.token }}
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/kept.sh fetch packages simulator
+      - name: Hold and tap
+        run: |
+          xcodegen generate
+          device="$(xcrun simctl list devices available --json | python3 -c '
+          import json, sys
+          found = [(r, d) for r, ds in json.load(sys.stdin)["devices"].items() if "iOS" in r for d in ds if d["name"].startswith("iPhone") and "Pro" in d["name"] and "Max" not in d["name"]]
+          print(sorted(found, key=lambda p: (p[0], p[1]["name"]))[-1][1]["udid"])')"
+          set -o pipefail
+          xcodebuild build-for-testing -project RevZero.xcodeproj -scheme HoldTests -configuration Debug \
+            -destination "id=$device" -derivedDataPath build ARCHS=arm64 CODE_SIGNING_ALLOWED=NO \
+            -clonedSourcePackagesDirPath build/packages > build.log 2>&1 \
+            || { grep -E "(error|warning):" build.log | sort -u | head -60; tail -20 build.log; exit 1; }
+          xcrun simctl bootstatus "$device" -b > /dev/null
+          xcrun simctl io "$device" recordVideo --codec h264 --force hold.mov & film=$!
+          result=0
+          xcodebuild test-without-building -project RevZero.xcodeproj -scheme HoldTests -destination "id=$device" \
+            -derivedDataPath build -resultBundlePath hold.xcresult -parallel-testing-enabled NO > test.log 2>&1 || result=$?
+          kill -INT "$film" && wait "$film" || true
+          grep -E "error:|Test Case|passed|failed" test.log | head -80
+          xcrun xcresulttool export attachments --path hold.xcresult --output-path shots || true
+          exit "$result"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: hold
+          path: |
+            apps/rev-zero/hold.mov
+            apps/rev-zero/shots
+            apps/rev-zero/test.log
+            apps/rev-zero/build.log
+          if-no-files-found: ignore
+          retention-days: 3

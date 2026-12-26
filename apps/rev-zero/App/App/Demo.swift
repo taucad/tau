@@ -2,6 +2,7 @@
 import Decider
 import Foundation
 import RealityKit
+import RevZeroCore
 import SwiftUI
 
 /// Opens a known project on a known view, so CI can photograph every screen. Debug builds only.
@@ -73,7 +74,9 @@ enum Demo {
                 if view == "box-shared" { try await showShared(in: app) }
                 return print("demo ready: \(view) \(app.document?.summary(withSource: false) ?? "")") // lint: allow read by CI
             }
+            if view.hasPrefix("device-models") { return try await showDeviceModels(in: app) }
             if view == "check" { return try await check(in: app) }
+            if view == "device" { return try await makeFromList(in: app) }
             if view == "stress" {
                 let passed = try await Stress.run(in: app)
                 return print("demo \(passed ? "ready" : "failed"): stress") // lint: allow read by CI
@@ -158,7 +161,7 @@ enum Demo {
             case "talk", "talk-working": try await talk(in: app)
             case "quick": try await change(in: app)
             case "command": try await command(in: app)
-            case "settings", "settings-usage", "settings-assistant", "settings-account", "settings-privacy":
+            case "settings", "settings-usage", "settings-assistant", "settings-models", "settings-account", "settings-privacy":
                 await app.close()
                 app.settingsPage = SettingsPage(rawValue: String(view.dropFirst("settings-".count)))
                 app.showsSettings = true
@@ -175,6 +178,16 @@ enum Demo {
                 let blocks = await app.store.blocks(of: app.project(id) ?? Project(name: name))
                 print("context: \(blocks.count) blocks, \(blocks.compactMap { $0["text"]?.string }.joined(separator: " ").replacing("\n", with: " "))") // lint: allow read by CI
                 print("instructions: \(app.standingInstructions.replacing("\n", with: " "))") // lint: allow read by CI
+                let model = AppleProvider.id, pack = app.content.pack
+                if let profile = pack.profile(for: model) {
+                    let ask = DeviceAsk(words: "Make it deeper", pictures: 0, added: blocks, earlier: [], steps: [])
+                    let request = PlannedRequest(ask, for: model, profile, pack, in: app)
+                    for cut in [Cut.whole, .noHistory] {
+                        let body = DeviceRequest(request.body(cut))
+                        let words = [body.instructions.suffix(400), body.conversation[0].text.prefix(400)].joined(separator: " ")
+                        print("device \(cut): \(words.replacing("\n", with: " "))") // lint: allow read by CI
+                    }
+                }
                 app.projectInSettings = app.project(id)
                 try await Task.sleep(for: .seconds(1))
             case "speed":
@@ -274,7 +287,7 @@ enum Demo {
         present(screen)
     }
 
-    private static func present(_ screen: UIViewController) {
+    static func present(_ screen: UIViewController) {
         let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
         scene?.keyWindow?.rootViewController?.present(screen, animated: false)
     }
@@ -515,6 +528,42 @@ enum Demo {
         ]
         try await play("Make a mug", in: app)
         print("demo ready: check") // lint: allow read by CI
+    }
+
+    /// What a model on the device does, without one: a list with a mistake in it, the right list, and the closing words.
+    /// Then what each of them would be sent, and whether Apple's framework takes the schema.
+    private static func makeFromList(in app: AppModel) async throws {
+        func coaster(_ solid: JSONValue) -> JSONValue {
+            ["name": .string(name), "size": [90, 90, 4], "bodies": [["name": "coaster", "colour": "blue", "solids": [solid], "cuts": []]]]
+        }
+        script = [
+            call("write_features", coaster(["shape": "cylinder", "d": 90, "at": [0, 0, 0]])),
+            call("write_features", coaster(["shape": "cylinder", "d": 90, "h": 4, "at": [0, 0, 0]])),
+            try Reply(step: StepSchema.step(saying: "The coaster is ready, 90 mm across."), number: 3),
+        ]
+        await app.close()
+        try await play("Make a coaster", in: app)
+        guard let document = app.document, featuresOf(source: document.source) != nil else {
+            return print("demo failed: the list made no model") // lint: allow read by CI
+        }
+        let list = document.source
+        for source in [list, Demo.source] {
+            document.write(source)
+            await document.settled()
+            for id in [AppleProvider.id, "device-other"] {
+                guard let profile = app.content.pack.profile(for: id) else { return print("demo failed: no profile for \(id)") } // lint: allow read by CI
+                let ask = DeviceAsk(words: "Make it wider", pictures: 0, added: [], earlier: [], steps: [])
+                let request = PlannedRequest(ask, for: id, profile, app.content.pack, in: app)
+                let cut = await request.plan(for: Capacity(window: 4_096) { Capacity.estimate($0) })
+                let body = DeviceRequest(request.body(cut))
+                _ = try AppleSchema.schema(from: body.schema)
+                let size = body.turns.reduce(0) { $0 + Capacity.estimate($1.text) }
+                print("device: \(id) is sent \(cut), about \(size) tokens and room for \(body.limit), with \(body.schema.count) characters of schema") // lint: allow read by CI
+            }
+        }
+        document.write(list)
+        await document.settled()
+        print("demo ready: device \(document.summary(.features))") // lint: allow read by CI
     }
 
     /// A conversation as Tau would send it: a request with a question in between, and a correction right after it.

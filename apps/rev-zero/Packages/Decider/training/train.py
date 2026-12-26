@@ -1,0 +1,30 @@
+import sys,time,random,json,numpy as np,torch,torch.nn.functional as F
+from evalset import *;import data
+from sentence_transformers import CrossEncoder
+name,out,nr,npub,ep,th,lr=sys.argv[1],sys.argv[2],int(sys.argv[3]),int(sys.argv[4]),int(sys.argv[5]),int(sys.argv[6]),float(sys.argv[7])
+torch.set_num_threads(th);torch.manual_seed(1)
+rows=data.rev(nr);pub=data.public(npub) if npub else [];random.Random(3).shuffle(pub);hold=pub[:300];rows=rows+pub[300:];held=data.rev(300)
+m=CrossEncoder(name,device="cpu");net=m;tok=m.tokenizer
+def score(rows):
+    P=[(q,o) for q,os,_ in rows for o in os]
+    e=tok([p[0] for p in P],[p[1] for p in P],padding=True,truncation="only_first",max_length=256,return_tensors="pt")
+    s=net(dict(e))["scores"].view(-1).float();return torch.split(s,[len(r[1]) for r in rows])
+def acc(rows):
+    net.eval();h=[];
+    with torch.no_grad():
+        for i in range(0,len(rows),32):
+            for r,s in zip(rows[i:i+32],score(rows[i:i+32])):h.append((s.argmax().item()==r[2],F.log_softmax(s,0)[r[2]].item()))
+    net.train();h=np.array(h);return round(h[:,0].mean(),3),round(-h[:,1].mean(),3)
+ev=[(Q+" "+c+" The person says: "+r,list(OPT.values()),"qsd".index(l)) for c,r,l in E]
+print("params",sum(p.numel() for p in net.parameters()),"start",acc(ev),acc(hold) if hold else"",flush=True)
+opt=torch.optim.AdamW(net.parameters(),lr=lr,weight_decay=.01)
+B=16;steps=ep*len(rows)//B;sch=torch.optim.lr_scheduler.LambdaLR(opt,lambda s:min((s+1)/100,max(0,1-s/steps)))
+t=time.time();st=0
+for e in range(ep):
+    random.shuffle(rows);chunks=[sorted(rows[i:i+B*20],key=lambda r:len(r[0])) for i in range(0,len(rows),B*20)]
+    bs=[c[i:i+B] for c in chunks for i in range(0,len(c),B)]
+    for b in bs:
+        loss=sum(F.cross_entropy(s[None],torch.tensor([r[2]]),label_smoothing=.03) for r,s in zip(b,score(b)))/len(b)
+        loss.backward();torch.nn.utils.clip_grad_norm_(net.parameters(),1.);opt.step();sch.step();opt.zero_grad();st+=1
+        if st%200==0:print(st,steps,round(loss.item(),3),round(time.time()-t),"eval",acc(ev),flush=True)
+m.save_pretrained(out);print("done",name,"eval",acc(ev),"template",acc(held),"public",acc(hold) if hold else"",round(time.time()-t))

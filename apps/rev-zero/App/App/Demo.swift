@@ -77,7 +77,29 @@ enum Demo {
                 return print("demo \(passed ? "ready" : "failed"): stress") // lint: allow read by CI
             }
             if view == "build" { return try await buildAssembly(in: app) }
-            if view.hasPrefix("projects") || view.hasPrefix("sidebar") { try await fillList(in: app) }
+            if view.hasPrefix("projects") || view.hasPrefix("sidebar") || view == "slide" { try await fillList(in: app) }
+            if view == "room-check" { return try await standInRoom(in: app) }
+            if view == "room-house" {
+                try await app.create(named: "Dollhouse")
+                app.document?.write(house)
+                await app.document?.settled()
+                _ = await app.go(to: .room)
+                try await Task.sleep(for: .seconds(4))
+                return print("demo ready: room-house in the room: \(app.isInRoom)") // lint: allow read by CI
+            }
+            if view.hasPrefix("room-"), let example = Example.with(id: "robot-arm") {
+                try await app.open(example)
+                await app.document?.settled()
+                _ = await app.go(to: .room)
+                // The screen slides in, and the model finds the floor.
+                try await Task.sleep(for: .seconds(4))
+                if view == "room-parts" { app.document?.select(app.document?.scene?.build.instances.last) }
+                _ = await app.go(to: view == "room-parts" ? .parts : .parameters)
+                try await Task.sleep(for: .seconds(1))
+                _ = app.document?.set(["Elbow.position": "-70", "Shoulder.position": "40"])
+                await app.document?.settled()
+                return print("demo ready: \(view) in the room: \(app.isInRoom), \(app.document?.selectedTitle ?? "nothing") selected") // lint: allow read by CI
+            }
             try await app.create(named: name)
             app.document?.write(source)
             app.document?.say(ChatEntry(role: .person, text: "Make a desk tidy with a pen cup and a tray"))
@@ -94,6 +116,7 @@ enum Demo {
                 // Its own row turns once the model has been left alone.
                 try await Task.sleep(for: .seconds(5))
             case "sidebar-conversation": app.panel = .conversation
+            case "slide": try await slide(in: app)
             case "models", "effort", "kernels", "context":
                 await app.close()
                 await app.models.refresh()
@@ -141,6 +164,12 @@ enum Demo {
                 app.document?.selection = app.document?.scene?.build.instances.first.flatMap { part in
                     part.sourceStart.flatMap { start in part.sourceEnd.map { start..<$0 } }
                 }
+            case "room":
+                _ = await app.go(to: .room)
+                // The first room of a run starts RealityKit, which takes a stalled machine a while.
+                for _ in 0..<120 where app.roomPicture == nil { try await Task.sleep(for: .milliseconds(500)) }
+                guard app.roomPicture != nil else { return print("demo failed: the room never opened") } // lint: allow read by CI
+                try await Task.sleep(for: .seconds(3))
             default: _ = await app.go(to: Destination(rawValue: view) ?? .model)
             }
             print("demo ready: \(view) \(app.document?.summary(withSource: false) ?? "")") // lint: allow read by CI
@@ -166,6 +195,26 @@ enum Demo {
             if pictures.count != Turntable.count { throw AppError.noGraphics }
             if ["robot-arm", "gyroid-ball"].contains(id) { await app.pin(project, true) }
         }
+    }
+
+    /// The screen moves aside and back three times, while CI films it.
+    private static func slide(in app: AppModel) async throws {
+        func recognizers(in view: UIView) -> [UIGestureRecognizer] { (view.gestureRecognizers ?? []) + view.subviews.flatMap(recognizers) }
+        func holdsModel(_ view: UIView?) -> Bool { view.map { $0 is ModelCanvas || $0.subviews.contains(where: holdsModel) } ?? false }
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        let edges = scene?.keyWindow.map { recognizers(in: $0) }?.filter { type(of: $0) == UIScreenEdgePanGestureRecognizer.self && $0.isEnabled }
+        print("slide: \(edges?.filter { holdsModel($0.view) }.count ?? 0) drags from the edge lie over the model") // lint: allow read by CI
+        print("slide: start") // lint: allow read by CI
+        try await Task.sleep(for: .seconds(4))
+        for _ in 0..<6 {
+            app.isDrawerOpen.toggle()
+            try await Task.sleep(for: .seconds(1.2))
+        }
+        // Caught on its way out and sent back.
+        app.isDrawerOpen = true
+        try await Task.sleep(for: .milliseconds(150))
+        app.isDrawerOpen = false
+        try await Task.sleep(for: .seconds(1.5))
     }
 
     /// What it costs to have every row turning.
@@ -257,6 +306,69 @@ enum Demo {
         await document.settled()
         try await pull(from: CGPoint(x: start.x - 48, y: start.y - 84))
         await document.settled()
+    }
+
+    /// Put the arm on the simulator's floor and work it as hands and ARKit would. Its foot has to stay where it is unless
+    /// a finger or the floor moves it.
+    private static func standInRoom(in app: AppModel) async throws {
+        guard let example = Example.with(id: "robot-arm") else { return }
+        try await app.open(example)
+        await app.document?.settled()
+        let room = Room()
+        let camera = RoomCamera(showing: room.anchor) { _, _ in }
+        func pass(_ seconds: Double) { for _ in 0..<Int(seconds * 60) { room.update(with: camera, after: 1 / 60) } }
+        func report(_ what: String) {
+            let foot = room.foot
+            let place = [foot.x, foot.y, foot.z].map { Int(($0 * 1_000).rounded()) }.map(String.init).joined(separator: " ")
+            print("room: \(what): \(room.isPlaced ? "stands" : "hangs") at \(place), \(Int((room.scale * 100).rounded())) %") // lint: allow read by CI
+        }
+        func show() { room.show(app.document?.scene, selection: nil) }
+        show()
+        let floor = camera.floorHeight ?? 0
+        camera.floorHeight = nil
+        pass(1)
+        report("no floor")
+        camera.floorHeight = floor
+        pass(2)
+        report("floor")
+        // ARKit's looks at one floor differ by millimetres.
+        for step in 0..<30 {
+            camera.floorHeight = floor + (step.isMultiple(of: 2) ? 0.003 : -0.003)
+            pass(0.1)
+        }
+        camera.floorHeight = floor
+        report("restless floor")
+        _ = app.document?.set(["Elbow.position": "-70", "Shoulder.position": "40"])
+        await app.document?.settled()
+        show()
+        pass(0.5)
+        report("arm swung out")
+        camera.floorHeight = floor - 0.02
+        pass(2)
+        report("floor found 20 mm lower")
+        camera.onMove?(Transform(translation: room.foot + [0.01, 0, 0]).matrix)
+        pass(0.5)
+        report("anchor corrected by 10 mm")
+        let before = room.foot
+        room.holdsSize = true
+        room.zoom(by: 1.5)
+        room.endZoom()
+        report("pinched with the size locked")
+        room.holdsSize = false
+        room.zoom(by: 1.05)
+        room.endZoom()
+        report("hardly pinched")
+        room.zoom(by: 1.5)
+        room.zoom(by: 3)
+        room.endZoom()
+        report("pinched")
+        room.grasp(with: camera)
+        if let place = camera.place(of: before) { room.slide(to: CGPoint(x: place.x + 40, y: place.y), with: camera) }
+        pass(0.5)
+        room.letGo(with: camera)
+        pass(0.5)
+        report("slid to the right")
+        print("demo ready: room-check") // lint: allow read by CI
     }
 
     /// Open every example, and keep a picture, the time and the memory of each.
@@ -528,6 +640,21 @@ enum Demo {
     color("SteelBlue") translate([-12, 0, 7]) wheel(teeth);
     color("Tomato") translate([gear_dist(circ_pitch = 5, teeth1 = teeth, teeth2 = small) - 12, 0, 7]) zrot(180 / small) wheel(small);
     color("DimGray") translate([-12, 0, 6]) screw("M8", head = "hex", length = 12, anchor = BOTTOM);
+    """
+
+    /// Hollow, so its rooms should be dark at the back, and its floors reach the outside of its walls, where two colours
+    /// share one plane.
+    private static let house = """
+    color("#efe2c4") difference() {
+        cube([180, 140, 120]);
+        translate([4, -1, 4]) cube([172, 137, 117]);
+        for (x = [40, 110], z = [20, 78]) translate([x, 130, z]) cube([28, 20, 26]);
+        for (y = [30, 85], z = [20, 78]) translate([-1, y, z]) cube([200, 26, 26]);
+    }
+    color("#efe2c4") translate([100, 0, 0]) cube([4, 90, 120]);
+    color("#8c5a3c") for (z = [0, 58, 116]) translate([0, 0, z]) cube([180, 140, 4]);
+    color("#2f5449") translate([0, -4, 120]) rotate([90, 0, 90]) translate([0, 0, -6]) linear_extrude(192)
+        difference() { polygon([[-4, 0], [74, 52], [152, 0]]); polygon([[4, -1], [74, 46], [144, -1]]); }
     """
 
     static let name = "Desk tidy"

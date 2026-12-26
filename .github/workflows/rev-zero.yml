@@ -1,23 +1,27 @@
 name: Rev0
 
 # The native iOS app in apps/rev-zero. It lives on its own trunk, `rev-zero`, and shares no build with the
-# rest of the repository. There are no unit tests by design: rules are proved with Kani, and the app is built and
-# photographed so a person can look at it (apps/rev-zero/AGENTS.md).
+# rest of the repository. There are no unit tests by design: rules are proved with Kani, TLA+ and Lean, and
+# the app is built and photographed so a person can look at it (apps/rev-zero/AGENTS.md).
 
 on:
   pull_request:
     branches: [rev-zero]
-    paths: [apps/rev-zero/**, .github/workflows/rev-zero.yml]
+    paths: [apps/rev-zero/**, tools/formal/**, .github/workflows/rev-zero.yml]
   push:
     branches: [rev-zero]
-    paths: [apps/rev-zero/**, .github/workflows/rev-zero.yml]
+    paths: [apps/rev-zero/**, tools/formal/**, .github/workflows/rev-zero.yml]
 
+# A newer push to a pull request replaces its older run. A run on the trunk is never cancelled as a whole: its
+# upload below waits its turn, and its photographs give way to a newer merge's.
 concurrency:
-  group: rev-zero-${{ github.ref }}
-  cancel-in-progress: true
+  group: rev-zero-${{ github.event_name == 'push' && github.run_id || github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'push' }}
 
 permissions:
   contents: read
+  # To fetch the OpenCascade that an earlier run built.
+  actions: read
 
 defaults:
   run:
@@ -43,14 +47,44 @@ jobs:
         run: command -v cargo-kani || { cargo install --locked kani-verifier --version 0.69.0 && cargo kani setup; }
       - name: Rules of the house
         run: scripts/lint.sh
+      # The runner of the specifications is plain TypeScript and needs no install of the repository.
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
+        with:
+          distribution: temurin
+          java-version: '25'
+      - name: Check the specifications
+        run: scripts/specs.sh quick
       - name: Prove the core's rules
         working-directory: apps/rev-zero/core/proofs
         run: cargo kani
+      # Minutes instead of seconds. The same specifications and tools always give the same verdict, so these run
+      # again only when one of them changed. What is kept is the record of a run that passed.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: wide
+        with:
+          path: out/reports/formal/apps/rev-zero/nightly
+          key: rev-zero-specs-${{ hashFiles('apps/rev-zero/specs/**', 'apps/rev-zero/scripts/specs.sh', 'tools/formal/src/**', 'tools/formal/toolchain.lock') }}
+      - name: Check the larger specifications
+        if: steps.wide.outputs.cache-hit != 'true'
+        run: scripts/specs.sh wide
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: steps.wide.outputs.cache-hit != 'true'
+        with:
+          path: out/reports/formal/apps/rev-zero/nightly
+          key: ${{ steps.wide.outputs.cache-primary-key }}
 
   app:
     name: App
     runs-on: xcode-27
     timeout-minutes: 90
+    # On the trunk this looks at the merged result after the fact. Only the newest merge is worth the Mac.
+    concurrency:
+      group: rev-zero-app-${{ github.event_name == 'push' && github.ref || github.run_id }}
+      cancel-in-progress: true
     env:
       # What core/replicad needs. The Macs have an older one.
       RUSTUP_TOOLCHAIN: '1.98'
@@ -88,14 +122,11 @@ jobs:
             apps/rev-zero/core/bindgen/target
           key: rev-zero-core-${{ runner.os }}-${{ steps.core-key.outputs.key }}
           restore-keys: rev-zero-core-${{ runner.os }}-
-      # Takes most of an hour to build, and changes only with its version. Shared with rev-zero-replicad.yml.
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - name: Fetch OpenCascade
         id: opencascade
-        with:
-          path: |
-            apps/rev-zero/core/replicad/native/simulator/lib
-            apps/rev-zero/core/replicad/native/simulator/include
-          key: rev-zero-opencascade-simulator-${{ hashFiles('apps/rev-zero/scripts/build-replicad.sh', 'apps/rev-zero/core/replicad/occt/**') }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/kept-opencascade.sh fetch simulator
       - name: Toolchain
         run: |
           xcodebuild -version
@@ -104,6 +135,15 @@ jobs:
           command -v cmake || brew install cmake
           rustc --version
           command -v xcodegen || brew install xcodegen
+      # Before the long steps: a shader that does not build is known in a minute.
+      - name: Check the shaders
+        run: |
+          for sdk in iphoneos iphonesimulator; do
+            suffix="$([[ "$sdk" == iphonesimulator ]] && echo -simulator || true)"
+            for file in App/Viewer/Shaders.metal App/AR/Room.metal; do
+              xcrun --sdk "$sdk" metal -target "air64-apple-ios26.0$suffix" -Wall -c "$file" -o /dev/null
+            done
+          done
       # The simulator has no camera, so its build leaves this file's code out.
       - name: Check the camera for a phone
         run: |
@@ -112,13 +152,17 @@ jobs:
             -target arm64-apple-ios26.0 App/AR/RoomCamera.swift
       - name: Prepare OpenCascade and Replicad
         run: scripts/build-replicad.sh simulator
-      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: steps.opencascade.outputs.cache-hit != 'true'
+      - name: Pack OpenCascade
+        if: steps.opencascade.outputs.found != 'true'
+        run: scripts/kept-opencascade.sh pack simulator
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.opencascade.outputs.found != 'true'
         with:
-          path: |
-            apps/rev-zero/core/replicad/native/simulator/lib
-            apps/rev-zero/core/replicad/native/simulator/include
-          key: ${{ steps.opencascade.outputs.cache-primary-key }}
+          name: ${{ steps.opencascade.outputs.name }}
+          path: apps/rev-zero/opencascade.tar.gz
+          retention-days: 90
+          compression-level: 0
+          overwrite: true
       - name: Build the core
         run: scripts/build-core.sh simulator
       # Kept even when the app itself does not build yet.
@@ -156,12 +200,23 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+  # A merge reaches TestFlight without waiting for the photographs: its pull request had them taken already.
+  # One upload runs at a time and is never cancelled. Of the merges that arrive meanwhile only the newest waits,
+  # and its build holds them all, so nobody has to time a merge. The job needs no other, so that merges queue
+  # here in the order they were pushed; it waits for its own run's proofs before it uploads.
   testflight:
     name: TestFlight
     if: github.event_name == 'push'
-    needs: [proofs, app]
     runs-on: xcode-27
     timeout-minutes: 90
+    # The second name is for a run that skips this job, so that it can never take the waiting place.
+    concurrency:
+      group: rev-zero-testflight-${{ github.event_name == 'push' && 'trunk' || github.run_id }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      # To read how this run's proofs ended.
+      actions: read
     # Holds the App Store Connect key and admits only the `rev-zero` branch.
     environment: rev-zero
     env:
@@ -179,14 +234,11 @@ jobs:
             apps/rev-zero/core/bindgen/target
           key: rev-zero-core-${{ runner.os }}-${{ hashFiles('apps/rev-zero/core/**') }}
           restore-keys: rev-zero-core-${{ runner.os }}-
-      # Takes most of an hour to build, and changes only with its version. Shared with rev-zero-replicad.yml.
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - name: Fetch OpenCascade
         id: opencascade
-        with:
-          path: |
-            apps/rev-zero/core/replicad/native/device/lib
-            apps/rev-zero/core/replicad/native/device/include
-          key: rev-zero-opencascade-device-${{ hashFiles('apps/rev-zero/scripts/build-replicad.sh', 'apps/rev-zero/core/replicad/occt/**') }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/kept-opencascade.sh fetch device
       - name: Toolchain
         run: |
           rustup toolchain install 1.98 --profile minimal
@@ -195,17 +247,39 @@ jobs:
           command -v xcodegen || brew install xcodegen
       - name: Prepare OpenCascade and Replicad
         run: scripts/build-replicad.sh device
-      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: steps.opencascade.outputs.cache-hit != 'true'
+      - name: Pack OpenCascade
+        if: steps.opencascade.outputs.found != 'true'
+        run: scripts/kept-opencascade.sh pack device
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.opencascade.outputs.found != 'true'
         with:
-          path: |
-            apps/rev-zero/core/replicad/native/device/lib
-            apps/rev-zero/core/replicad/native/device/include
-          key: ${{ steps.opencascade.outputs.cache-primary-key }}
+          name: ${{ steps.opencascade.outputs.name }}
+          path: apps/rev-zero/opencascade.tar.gz
+          retention-days: 90
+          compression-level: 0
+          overwrite: true
       - name: Build the core and the project
         run: |
           scripts/build-core.sh device
           xcodegen generate
+      # Nothing unproved goes to a phone. The proofs take a few minutes and have nearly always ended by now.
+      # A question that fails is asked again: only an answer other than success stops the upload.
+      - name: Wait for the proofs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for _ in $(seq 120); do
+            ended="$(curl -fsS -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' \
+              "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" \
+              | python3 -c 'import json, sys
+          found = [job for job in json.load(sys.stdin)["jobs"] if job["name"] == "Proofs"]
+          print(found[0]["conclusion"] or "running" if found else "missing")' || echo running)"
+            [[ "$ended" == success ]] && exit 0
+            [[ "$ended" == running ]] || { echo "::error::The proofs ended with: $ended"; exit 1; }
+            sleep 15
+          done
+          echo "::error::The proofs did not end in half an hour"
+          exit 1
       - name: Archive, sign and upload
         env:
           APP_STORE_CONNECT_KEY_P8_BASE64: ${{ secrets.APP_STORE_CONNECT_KEY_P8_BASE64 }}

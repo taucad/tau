@@ -1,3 +1,4 @@
+import Decider
 import Metal
 import Observation
 import os
@@ -52,6 +53,8 @@ final class AppModel {
     /// The message the conversation goes to next.
     var messageToShow: ChatEntry.ID?
     var isInRoom = false
+    /// Takes a picture of the room with the model in it, while the room is open.
+    var roomPicture: (() async -> UIImage?)?
     var showsSettings = false
     /// The open page of the settings. Without one a phone shows the list of them.
     var settingsPage: SettingsPage?
@@ -139,6 +142,7 @@ final class AppModel {
     }
 
     func releaseMemory() {
+        Task { await Decider.shared.release() }
         guard let engine = document?.engine else { return }
         Task { await engine.releaseMemory() }
     }
@@ -381,7 +385,8 @@ final class AppModel {
         }
         isDrawerOpen = false
         guard document != nil else { return false }
-        isInRoom = destination == .room
+        // A panel opens over the room as well as over the model.
+        if destination == .room || destination == .model { isInRoom = destination == .room }
         switch destination {
         case .parameters: panel = .parameters
         case .parts: panel = .parts
@@ -389,6 +394,12 @@ final class AppModel {
         case .model, .room, .projects, .settings, .projectSettings: panel = nil
         }
         return true
+    }
+
+    func leaveRoom() {
+        // Closed together: a panel's sheet lies on the room, not on the screen beneath.
+        panel = nil
+        isInRoom = false
     }
 
     /// The button of a panel opens it, and closes it again.
@@ -403,20 +414,23 @@ final class AppModel {
     }
 
     /// What the person is looking at, for the assistant.
-    var screenDescription: String {
+    func screenDescription(for pick: ModelPick) -> String {
         var lines: [String] = []
         if let document {
             let view = switch panel {
-            case _ where isInRoom: "the model standing in their room, through the camera"
             case .parameters: "the model and its parameters, as sliders and switches"
             case .parts: "the model and the tree of its parts"
             case .conversation: "this conversation, with the model behind it"
             case nil: "the model"
             }
             lines.append("The person has the project “\(document.project.name)” open and sees \(view).")
+            if isInRoom { lines.append("The model stands in their room, seen through the camera.") }
             if !showsLines { lines.append("They have turned the lines on its edges off.") }
             if !showsGrid { lines.append("They have turned the grid under it off.") }
             lines.append(document.summary(withSource: true))
+            if let part = document.part, let title = document.selectedTitle {
+                lines.append("They have selected the part “\(title)” (\(part)), and “this” or “it” most likely means it.")
+            }
             if let selected = document.selectedText {
                 lines.append("They have selected the part made by this statement, and “this” or “it” most likely means it:\n\(selected)")
             }
@@ -428,8 +442,7 @@ final class AppModel {
             lines.append("Their projects\(document == nil ? "" : ", in the list on their screen"), newest first:\n" + list.joined(separator: "\n"))
         }
         if let brief = kernel.brief { lines.append(brief) }
-        let model = models.inUse(content.pack)
-        lines.append("The assistant's model is \(models.name(of: model)), with \(models.effort(in: content.pack, for: model).title.lowercased()) effort.")
+        lines.append("The assistant's model is \(models.name(of: pick.model))\(models.choice(content.pack) == nil ? ", which Auto picked for this request" : ""), with \(pick.effort.title.lowercased()) effort.")
         if showsSettings {
             lines.append("The settings are open on top\(settingsPage.map { ", at “\($0.title)”" } ?? ""). They hold: \(SettingsPage.allCases.map(\.title).joined(separator: ", ")).")
         }

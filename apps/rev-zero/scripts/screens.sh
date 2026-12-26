@@ -83,6 +83,19 @@ grep -Eq '^instructions: .*0\.4 mm nozzle.*keep it shallow' "$out/project-setup-
 cp "$(xcrun simctl get_app_container "$device" "$bundle" data)/Documents/shared.usdz" "$out/" || failed=1
 usdchecker --arkit "$out/shared.usdz" 2>&1 | tee "$out/shared-check.txt" || true
 for view in welcome projects sidebar model composer photos models effort kernels reply parameters parts conversation settings settings-usage project-setup; do shoot "$view" dark || failed=1; done
+# The screen moves aside and back, filmed for the eye.
+(
+  for _ in $(seq 240); do grep -q '^slide: start' "$out/slide-light.log" 2> /dev/null && break; sleep 0.5; done
+  xcrun simctl io "$device" recordVideo --codec h264 --force "$out/slide.mp4" > /dev/null 2>&1 &
+  film=$!
+  sleep 14
+  kill -INT "$film" || true
+  wait "$film" || true
+) &
+filming=$!
+shoot slide light || failed=1
+wait "$filming" || true
+grep '^slide: ' "$out/slide-light.log" || true
 # One of the sizes for people who need large text.
 xcrun simctl ui "$device" content_size accessibility-extra-large
 prefix=large-text-
@@ -125,15 +138,30 @@ cp "$(xcrun simctl get_app_container "$device" "$bundle" data)"/Documents/build-
 cat "$out/build-light.log"
 grep -q '^check: 0 replies left, problem: none' "$out/build-light.log" || failed=1
 grep -q '^build: undo works, files kept' "$out/build-light.log" || failed=1
-shoot room light || failed=1
+# The arm on a floor, worked by hands. Nothing but a finger or the floor may move its foot.
+shoot room-check light || failed=1
+grep '^room: ' "$out/room-check-light.log" || failed=1
+stands() { grep -Eq "^room: $1: stands at $2, $3 %$" "$out/room-check-light.log" || { echo "In the room: $1"; failed=1; }; }
+place="$(sed -nE 's/^room: floor: stands at (.*), 100 %$/\1/p' "$out/room-check-light.log")"
+read -r east up south <<< "${place:-0 0 0}"
+grep -q '^room: no floor: hangs' "$out/room-check-light.log" || failed=1
+stands 'restless floor' "$place" 100
+stands 'arm swung out' "$place" 100
+stands 'floor found 20 mm lower' "$east $((up - 20)) $south" 100
+stands 'anchor corrected by 10 mm' "$((east + 10)) $((up - 20)) $south" 100
+stands 'pinched with the size locked' "$((east + 10)) $((up - 20)) $south" 100
+stands 'hardly pinched' "$((east + 10)) $((up - 20)) $south" 100
+stands pinched "$((east + 10)) $((up - 20)) $south" 200
+for view in room room-parameters room-parts room-house; do shoot "$view" light || failed=1; done
 # Stopped first: a simulator that shuts down takes the graphics away while RealityKit draws, then kills the app for
 # not answering and writes that down as a crash.
 xcrun simctl terminate "$device" "$bundle" || true
 xcrun simctl shutdown "$device"
 start iPad Pro
 prefix=ipad-
-for view in welcome projects examples model composer photos models context kernels reply-parameters parameters parts conversation settings settings-usage settings-assistant project-setup assembly-parts sidebar sidebar-conversation; do shoot "$view" light || failed=1; done
+for view in welcome projects examples model composer photos models context kernels reply-parameters parameters parts conversation settings settings-usage settings-assistant project-setup assembly-parts room room-parameters sidebar sidebar-conversation; do shoot "$view" light || failed=1; done
 for view in projects sidebar; do shoot "$view" dark || failed=1; done
+xcrun simctl terminate "$device" "$bundle" || true
 cat "$out"/*.log | grep -E "^(demo|shared|turntable|turning)" | sort -u || true
 if ls ~/Library/Logs/DiagnosticReports/RevZero*.ips > /dev/null 2>&1; then
   cp ~/Library/Logs/DiagnosticReports/RevZero*.ips "$out/"

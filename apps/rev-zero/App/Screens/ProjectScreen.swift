@@ -17,7 +17,7 @@ struct ProjectScreen: View {
         HStack(spacing: 0) {
             model
             // CUSTOM: the system's inspector dims the model and lies over it when an iPad is upright.
-            if isWide, !isTalking, let panel = app.panel {
+            if isWide, !isTalking, !app.isInRoom, let panel = app.panel {
                 Divider().ignoresSafeArea()
                 VStack(spacing: 0) {
                     HStack {
@@ -122,7 +122,7 @@ struct ProjectScreen: View {
 
     /// Room for a panel beside the model, as on an iPad. Elsewhere it is a sheet over the lower half.
     private var isWide: Bool { width == .regular }
-    private var isCovered: Bool { app.panel != nil && !isTalking && !isWide }
+    private var isCovered: Bool { app.panel != nil && !isTalking && !isWide && !app.isInRoom }
     /// The conversation lies over the model on every screen.
     private var isTalking: Bool { app.panel == .conversation }
 
@@ -133,7 +133,11 @@ struct ProjectScreen: View {
         }
         ToolbarSpacer(.fixed, placement: .topBarTrailing)
         ToolbarItem(placement: .topBarTrailing) {
-            Button("See it in the room", systemImage: "arkit") { app.isInRoom = true }.disabled(document.scene == nil)
+            Button("See it in the room", systemImage: "arkit") {
+                app.panel = nil
+                app.isInRoom = true
+            }
+            .disabled(document.scene == nil)
         }
     }
 
@@ -196,6 +200,8 @@ private struct ShareSheet: UIViewControllerRepresentable {
 /// A panel over the lower half, while the model stays in reach above.
 struct PanelSheet: View {
     let document: ModelDocument
+    /// How high it opens. It can always be pulled up to the whole screen.
+    var height = PresentationDetent.medium
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
     /// What stays in the sheet while it slides away.
@@ -211,8 +217,8 @@ struct PanelSheet: View {
                 .safeAreaBar(edge: .bottom) { AgentBar(actions: AgentBar.panels(of: app)) } // NATIVE: blurs what scrolls beneath
         }
         .onChange(of: app.panel, initial: true) { last = panel }
-        .presentationDetents([.medium, .large])
-        .presentationBackgroundInteraction(.enabled(upThrough: .medium))
+        .presentationDetents([height, .large])
+        .presentationBackgroundInteraction(.enabled(upThrough: height))
         .presentationContentInteraction(.scrolls)
     }
 }

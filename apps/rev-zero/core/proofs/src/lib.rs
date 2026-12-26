@@ -288,6 +288,158 @@ fn written_files_stay_in_the_project() {
     assert!(model || path.ends_with(b".usda"));
 }
 
+// ------------------------------------------------------ choosing a model ----
+
+fn any_demand() -> Demand {
+    match kani::any::<u8>() % 3 {
+        0 => Demand::Quick,
+        1 => Demand::Standard,
+        _ => Demand::Demanding,
+    }
+}
+
+const OFFERS: usize = 5;
+
+fn any_offers() -> [ModelOffer; OFFERS] {
+    core::array::from_fn(|_| ModelOffer { suits: any_demand(), can_answer: kani::any() })
+}
+
+/// The model asked can answer, one is found whenever there is one, a weaker one than the work
+/// needs is asked only when nothing as strong can answer, and the order of preference holds.
+#[kani::proof]
+#[kani::unwind(7)]
+fn the_model_asked_can_answer() {
+    let (offers, wanted) = (any_offers(), any_demand());
+    let picked = pick_model(&offers, wanted);
+    assert_eq!(picked.is_some(), offers.iter().any(|o| o.can_answer));
+    if let Some(at) = picked {
+        assert!(offers[at].can_answer);
+        for (place, other) in offers.iter().enumerate().filter(|(_, o)| o.can_answer) {
+            assert!(offers[at].suits >= wanted || other.suits < wanted);
+            assert!(offers[at].suits == wanted || other.suits != wanted);
+            assert!(other.suits != offers[at].suits || at <= place);
+        }
+    }
+}
+
+/// When every model asked fails and is then taken off the list, asking ends: no model is asked twice.
+#[kani::proof]
+#[kani::unwind(7)]
+fn asking_other_models_ends() {
+    let (mut offers, wanted) = (any_offers(), any_demand());
+    for _ in 0..OFFERS {
+        let Some(at) = pick_model(&offers, wanted) else { return };
+        assert!(offers[at].can_answer);
+        offers[at].can_answer = false;
+    }
+    assert!(pick_model(&offers, wanted).is_none());
+}
+
+/// More likely to be demanding never gives a weaker model, and more likely to be quick never a stronger one.
+#[kani::proof]
+fn demand_follows_the_likelihoods() {
+    let (quick, demanding): (u32, u32) = (kani::any(), kani::any());
+    let (less, more): (u32, u32) = (kani::any(), kani::any());
+    kani::assume(less <= quick && more >= demanding);
+    assert!(demand(less, more) >= demand(quick, demanding));
+}
+
+// -------------------------------------------------------------- the room ----
+
+fn any_placement() -> RoomPlacement {
+    let phase = match kani::any::<u8>() % 4 {
+        0 => RoomPhase::Hanging,
+        1 => RoomPhase::Floating,
+        2 => RoomPhase::Standing,
+        _ => RoomPhase::Held,
+    };
+    RoomPlacement { phase, seen: kani::any(), looks: kani::any() }
+}
+
+fn any_room_event() -> RoomEvent {
+    match kani::any::<u8>() % 5 {
+        0 => RoomEvent::Look { height: kani::any(), is_whole: kani::any() },
+        1 => RoomEvent::SetDown { on_surface: kani::any() },
+        2 => RoomEvent::Grasped,
+        3 => RoomEvent::Released,
+        _ => RoomEvent::PlaceAgain,
+    }
+}
+
+/// A run of looks at a model at rest is always about a difference worth moving for, and never as long as it takes to
+/// move, because then it has moved.
+fn placement_holds(s: &RoomPlacement) -> bool {
+    match s.phase {
+        RoomPhase::Hanging | RoomPhase::Floating => s.looks < ROOM_LOOKS_PATCH,
+        RoomPhase::Standing => {
+            s.looks < ROOM_LOOKS_REST && (s.looks == 0 || (ROOM_REST..=ROOM_REACH).contains(&s.seen.unsigned_abs()))
+        }
+        RoomPhase::Held => s.looks < ROOM_LOOKS_HELD,
+    }
+}
+
+#[kani::proof]
+fn placement_invariant_is_inductive() {
+    assert!(placement_holds(&room_initial()));
+    let state = any_placement();
+    kani::assume(placement_holds(&state));
+    assert!(placement_holds(&room_step(state, any_room_event()).next));
+}
+
+/// Nothing but a run of agreeing looks at a whole plane moves a model at rest, and then by no more than its reach.
+#[kani::proof]
+fn a_model_at_rest_lies_still() {
+    let state = any_placement();
+    kani::assume(placement_holds(&state) && state.phase == RoomPhase::Standing);
+    let event = any_room_event();
+    match room_step(state, event).effect {
+        RoomEffect::None => {}
+        RoomEffect::Shift { by } => {
+            assert!(event == RoomEvent::Look { height: Some(by), is_whole: true });
+            assert!(state.looks + 1 == ROOM_LOOKS_REST && by.abs_diff(state.seen) <= 3);
+            assert!((ROOM_REST..=ROOM_REACH).contains(&by.unsigned_abs()));
+        }
+        RoomEffect::Stand | RoomEffect::Float => unreachable!(),
+    }
+}
+
+/// After it moved, the same surface does not move it again: what is left of the difference is nothing.
+#[kani::proof]
+fn a_settled_model_stays_settled() {
+    let state = any_placement();
+    let moved = room_step(state, RoomEvent::Look { height: kani::any(), is_whole: kani::any() });
+    kani::assume(matches!(moved.effect, RoomEffect::Shift { .. } | RoomEffect::Stand));
+    let left: i32 = kani::any();
+    kani::assume(left.unsigned_abs() < ROOM_REST);
+    let again = room_step(moved.next, RoomEvent::Look { height: Some(left), is_whole: kani::any() });
+    assert!(again.effect == RoomEffect::None && again.next == moved.next);
+}
+
+/// Once down, only the person takes it up again.
+#[kani::proof]
+fn only_the_person_takes_the_model_up() {
+    let state = any_placement();
+    kani::assume(matches!(state.phase, RoomPhase::Standing | RoomPhase::Held));
+    let event = any_room_event();
+    let next = room_step(state, event).next;
+    assert!(matches!(next.phase, RoomPhase::Standing | RoomPhase::Held) || event == RoomEvent::PlaceAgain);
+}
+
+/// A steady surface is always found, in under a second of looks.
+#[kani::proof]
+#[kani::unwind(10)]
+fn a_steady_surface_is_found() {
+    let mut state = any_placement();
+    kani::assume(placement_holds(&state) && matches!(state.phase, RoomPhase::Hanging | RoomPhase::Floating));
+    let (height, is_whole) = (kani::any(), kani::any());
+    for _ in 0..ROOM_LOOKS_PATCH {
+        if matches!(state.phase, RoomPhase::Hanging | RoomPhase::Floating) {
+            state = room_step(state, RoomEvent::Look { height: Some(height), is_whole }).next;
+        }
+    }
+    assert!(state.phase == RoomPhase::Standing);
+}
+
 // ---------------------------------------------------------------- memory ----
 
 #[kani::proof]

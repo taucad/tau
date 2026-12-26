@@ -118,7 +118,7 @@ Rev0 has no warm palette, so its warmth comes from other places: plain words, pa
 
 - Motion answers a touch and shows where something came from or went. Use `Theme.quick`.
 - Nothing moves on its own except signs of real work, such as the voice bars, the progress line and the model changing, and the models in the project list, which turn slowly so that every side can be seen. They rest after a minute, and stand still with Reduce Motion and in Low Power Mode.
-- A value under a finger follows it with no animation at all.
+- A value under a finger follows it with no animation at all. A whole screen under a finger keeps the finger's speed when it is let go, comes to rest with `Theme.slide`, and can be caught again on its way.
 - With Reduce Motion, things fade instead of travelling.
 - A light tap in the hand marks listening and finishing, not every button.
 
@@ -153,11 +153,21 @@ In Rev0:
 - What changes in a panel changes in the model at the same moment, and in the room.
 - Touching a part in the model and touching it in the list select the same thing.
 
+### Something underneath
+
+`SlideOver` in `App/DesignSystem/SlideOver.swift` moves a whole screen aside to show what lies underneath it. Use it for a place to go from the whole app or a whole screen, like the project list, and a panel or a sheet for something about what is open.
+
+- The screen moves as one piece, with its bar and its buttons. Its edge stays in sight, pale and round as the phone's own, with a hairline and a faint shadow.
+- Place, paleness and what lies underneath follow one number, so they never drift apart. The finger holds that number both ways.
+- A button opens it, and so does a drag from the left edge. Where nothing else needs sideways drags, one from any place does (`opensAnywhere`). Over a model only the edge does, because a drag there turns the model.
+- A tap or a drag on the edge that is left closes it. So does the escape gesture of VoiceOver.
+- What lies underneath exists only while it can be seen. On a wide screen it stands beside instead (`isEnabled`).
+
 ### Projects
 
 - One list, by name, each with its model turning beside it: pinned ones first, then the latest, with "View all" for the rest.
 - On an iPad it stands beside the open project and can be put away. The account is at its lower left and a new project at its lower right.
-- On an iPhone it lies underneath. A menu button moves the open screen aside, and its edge stays in sight as the way back. The app starts at a new project.
+- On an iPhone it lies underneath. The open screen [moves aside](#something-underneath) to show it. The app starts at a new project.
 - The open project is marked with a grey field. Changing to another is one tap, with nothing in between.
 
 ### Settings

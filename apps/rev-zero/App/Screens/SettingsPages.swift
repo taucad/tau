@@ -41,14 +41,15 @@ struct AssistantPage: View {
 
     var body: some View {
         @Bindable var app = app
-        let model = app.models.inUse(app.content.pack)
+        let model = app.models.choice(app.content.pack)
         Form { // NATIVE
             Section {
                 Button { isChoosing = true } label: {
                     LabeledContent("Model") {
                         HStack(spacing: 6) {
-                            Text(app.models.name(of: model))
-                            if !app.models.levels(of: model).isEmpty { Text(app.models.effort(in: app.content.pack, for: model).title) }
+                            Text(model.map(app.models.name(of:)) ?? "Auto")
+                            // Auto also picks how hard to think, for each request.
+                            if let model, !app.models.levels(of: model).isEmpty { Text(app.models.effort(in: app.content.pack, for: model).title) }
                         }
                     }
                     .contentShape(.rect)

@@ -9,8 +9,8 @@ These rules apply here only and win over the repository's.
 - **No unit tests, of any kind.** They are a second copy of the code. Do not add XCTest, Swift Testing, `#[test]`, snapshot suites or a test target.
 - **Whatever needs testing is formally verified.** Write the rule as a pure function from a state and an event to a new state and an effect in `core/src/protocol.rs`. The app runs that function. Prove its properties with Kani in `core/proofs`, which includes the same file by path.
 - Prove invariants by induction: they hold at the start, and one step from any state that satisfies them leads to another that does. Never narrow an assumption to make a proof pass, or delete one that fails.
-- Use a TLA+ specification (`tools/formal`) only when a rule spans processes or devices.
-- **The owner checks the app by hand before any production push or publication.** Nothing goes to the App Store, or to people outside the internal TestFlight group, without their word for that build.
+- TLA+ or Lean in `specs/` is for rules across processes or devices, or unbounded sets.
+- **The owner checks the app by hand before any production push or publication.** Nothing goes to the App Store, or beyond the internal TestFlight group, without their word for that build.
 - CI proves the rules, builds the app, photographs every screen and runs `App/App/Stress.swift`, which fails if memory keeps growing. Look at the photographs before you call a change done.
 
 ## Branches
@@ -30,7 +30,7 @@ The web version ran out of memory. Growth is a defect.
 
 ## Code
 
-- Native only: no web view, JavaScript or WebAssembly. Only `core/replicad` may run model scripts, in JavaScriptCore; no public release has it before the licence question is answered (D24). No third-party Swift package. A new Rust dependency needs a line in the charter.
+- Native only: no web view, JavaScript or WebAssembly. Only `core/replicad` may run model scripts, in JavaScriptCore; no public release has it before the licence question is answered (D24). No outside Swift package but MLX (D60). A new Rust dependency needs a line in the charter.
 - The core knows nothing about iOS, so it can move to other platforms. Keep Apple types out of `core/` and geometry out of `App/`.
 - Swift 6 with complete concurrency checking and warnings as errors. Screens and state are on the main actor; the engine and the store are actors. No `@unchecked Sendable`.
 - Never crash on purpose. Fail with an error that `message(for:)` turns into a sentence anyone understands.

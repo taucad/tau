@@ -17,6 +17,7 @@ mod protocol;
 #[path = "../../src/reuse.rs"]
 mod reuse;
 
+mod adjust;
 mod builds;
 mod choice;
 mod cubes_proofs;

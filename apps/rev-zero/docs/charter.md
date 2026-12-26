@@ -80,6 +80,8 @@ From D105 on, a decision goes in a file for its subject under [decisions/](decis
 - A request never ends quietly on a model that changed since it was measured, that is broken, or that differs from what the assistant meant without it having been told. Findings go back at most three times; then the person is told.
 - An edit made against an older model never lands.
 - Auto asks a model that can answer whenever there is one, asks a weaker one than the work needs only when nothing stronger is left, and never asks a failed one twice for a request.
+- A value set without the assistant lies inside its range, goes the way that was asked, and is exactly the one the person said, if they said one.
+- A request is answered by a quick change or by the assistant, once, and never by both. A quick change is made only to the model it was read against, and is taken back only while it is the newest change.
 - The caches leave at least half of the available memory free.
 - A saved build is written only after every shape it names, and saving always ends.
 - Stored geometry stays within a tenth of the disk that is free, and 1 GiB.
@@ -105,6 +107,7 @@ What Kani cannot see, such as several devices with requests in flight, is specif
 ## Known limits
 
 - The assistant has built assemblies only from scripted replies so far, not with a live model.
+- Changes read without a language model were measured on English requests written by hand by the maker, on a Mac. Other languages, and time and heat on a phone, are not measured.
 - The app shows one colour, metalness and roughness for each part of an assembly, in a room that is worked out and not the person's own. The whole material, in UsdPreviewSurface and MaterialX, is kept in a USDZ. Of a material's pictures only the colour is drawn, laid on from six sides: roughness and bump pictures, and coordinates a file brings itself, are not. In the room, light that has bounced off a neighbouring part does not take on its colour.
 - Joints turn, slide or hold. Loops of joints, such as a four-bar linkage, are not solved, and the app says so. Apple's viewers show the pose that was shared and do not move joints.
 - Parts are checked for running into each other in the pose shown and at both ends of every slider, not on the way between. Pairs with more than 60,000 triangles are not checked, and the assistant is told.

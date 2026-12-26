@@ -196,10 +196,7 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
             targets = Renderer.Targets(device: renderer.device, width: width, height: height)
         }
         guard let targets else { return }
-        drawable.addPresentedHandler { @Sendable [onShow, run, rate = preferredFramesPerSecond] shown in
-            let time = shown.presentedTime
-            Task { @MainActor in onShow(time, run, rate) }
-        }
+        drawable.whenShown { [onShow, run, rate = preferredFramesPerSecond] in onShow($0, run, rate) }
         let commands = renderer.draw(
             drawing, camera: camera, palette: palette, scale: Float(contentScaleFactor), targets: targets,
             into: drawable.texture, presenting: drawable, lines: lines, grid: grid, onFinish: { [weak self] in self?.isDrawing = false }

@@ -1,93 +1,111 @@
 import SwiftUI
 
-/// Every project as a picture, and one place to ask for the next.
+/// What is open, or the start of something new, with the list of projects at its side. On a wide screen the list stands
+/// beside it. On a phone it lies underneath, and what is open moves aside to show it.
 struct HomeScreen: View {
     @Environment(AppModel.self) private var app
-    @State private var doomed: Project?
-    /// The project whose screen last finished sliding in.
-    @State private var shown: UUID?
-    /// Counts the reports that closed nothing.
-    @State private var ignored = 0
-    @Environment(\.dynamicTypeSize) private var textSize
+    @State private var room: CGFloat = 0
+    @Environment(\.horizontalSizeClass) private var width
+    @Environment(\.accessibilityReduceMotion) private var isCalm
 
-    private let columns = [GridItem(.adaptive(minimum: 156, maximum: 280), spacing: Theme.gap)]
-
+    // CUSTOM: the system's split view lies glass over the model, and its swipes would take the drags that turn it.
     var body: some View {
         @Bindable var app = app
-        // Read here, so that `leave` can make the stack look again.
-        let _ = ignored
-        NavigationStack {
-            ScrollView {
-                if isWelcome { welcome } else { grid }
-            }
-            .scrollDismissesKeyboard(.interactively)
-            .background(Theme.canvas)
-            // On the welcome the mark is the name, so the bar does not say it a second time. The title is small on
-            // both, because a bar that goes from small to large after the first project stays small until pulled.
-            .navigationTitle(isWelcome ? "" : "Rev0")
-            .toolbarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button("Examples", systemImage: "books.vertical") { app.showsExamples = true }
+        // One view for both widths, so that turning a large phone does not start it again.
+        SlideOver(
+            isOpen: $app.isDrawerOpen, isEnabled: !isWide,
+            // Over a model a drag turns it, so there only the edge of the screen opens the list.
+            opensAnywhere: app.document == nil, closeLabel: "Close the list"
+        ) {
+            ProjectList(isBeside: false)
+        } content: {
+            HStack(spacing: 0) {
+                if isWide, showsList {
+                    ProjectList(isBeside: true)
+                        .frame(width: Theme.sideWidth)
+                        .background(Theme.side)
+                        .transition(.move(edge: .leading))
+                    Divider().ignoresSafeArea()
                 }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Settings", systemImage: "person.crop.circle") { app.showsSettings = true }
-                }
-            }
-            .safeAreaBar(edge: .bottom) { AgentBar(placeholder: textSize.isAccessibilitySize ? "Describe it" : "What do you want to make?") }
-            .navigationDestination(isPresented: Binding(get: { app.document != nil }, set: { if !$0 { leave() } })) {
-                if let document = app.document {
-                    ProjectScreen(document: document)
-                        .id(document.id)
-                        .background { BackButtonOnly { shown = document.id } }
-                }
+                screen
             }
         }
-        .sheet(isPresented: $app.showsSettings) { SettingsScreen() }
+        .animation(isCalm ? nil : Theme.quick, value: showsList)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { room = $0 }
+        .onChange(of: isWide ? showsList : app.isDrawerOpen, initial: true) { app.isListShown = $1 }
+        // On a phone a panel is a sheet, which would cover the list.
+        .onChange(of: app.isDrawerOpen) { if $1, !isWide, app.panel != .conversation { app.panel = nil } }
+        .sheet(isPresented: $app.showsSettings, onDismiss: { app.settingsPage = nil }) { SettingsScreen(isWide: isWide) }
+        .sheet(item: $app.projectInSettings) { ProjectSettings(id: $0.id) }
         .sheet(isPresented: $app.showsExamples) { ExamplesScreen() }
-        .alert("Something went wrong", isPresented: Binding(get: { app.problem != nil }, set: { if !$0 { app.problem = nil } })) {
-        } message: {
-            Text(app.problem ?? "")
-        }
-        .confirmationDialog(
-            "Delete “\(doomed?.name ?? "")”?", isPresented: Binding(get: { doomed != nil }, set: { if !$0 { doomed = nil } }),
-            titleVisibility: .visible, presenting: doomed
-        ) { project in
-            Button("Delete project", role: .destructive) { Task { await app.delete(project) } }
-        } message: { _ in
-            Text("It exists only on this device, so this cannot be undone.")
+        .problemAlert(isOn: !app.showsSettings && app.projectInSettings == nil)
+    }
+
+    private var screen: some View {
+        NavigationStack {
+            Group {
+                if let document = app.document {
+                    ProjectScreen(document: document).id(document.id)
+                } else if app.opening != nil {
+                    Theme.canvas.ignoresSafeArea()
+                } else {
+                    NewProject()
+                }
+            }
+            .toolbar {
+                if !isWide || !showsList {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button("Show projects", systemImage: isWide ? "sidebar.left" : "line.3.horizontal", action: showList)
+                    }
+                }
+            }
         }
     }
 
-    /// The person went back. The stack also says so when a screen has finished sliding away, and on a slow device the
-    /// next project can be open and on its way in by then. That one stays.
-    private func leave() {
-        guard app.document?.id == shown else {
-            ignored += 1
-            return
-        }
-        Task { await app.close() }
+    private var isWide: Bool { width == .regular }
+
+    // MARK: - Beside
+
+    /// A panel, the model and the projects need the width of an iPad on its side.
+    private var isCrowded: Bool {
+        room < 1060 && app.document != nil && (app.panel == .parameters || app.panel == .parts)
     }
+    private var showsList: Bool { app.showsProjects && !isCrowded }
 
-    /// Nothing made yet: the mark and a few things to ask for.
-    private var isWelcome: Bool { app.isLoaded && app.projects.isEmpty }
+    private func showList() {
+        if isWide, isCrowded { app.panel = nil }
+        if isWide { app.showsProjects = true } else { app.isDrawerOpen = true }
+    }
+}
 
-    private var welcome: some View {
-        VStack(alignment: .leading, spacing: Theme.gap) {
-            // At its own size, where every pixel of the mark is two points. It is this screen's title.
-            Image("Mark")
-                .accessibilityLabel("Rev0")
-                .accessibilityAddTraits(.isHeader)
-                .padding(.bottom, Theme.gap)
-            Text("Describe a thing. Get a model you can turn, resize and print.")
-                .font(.title2.weight(.semibold))
-                .padding(.bottom, Theme.gap)
-            starters
+/// Nothing open yet: the mark, a few things to ask for and the bar to ask in.
+struct NewProject: View {
+    @Environment(AppModel.self) private var app
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: Theme.gap) {
+                // At its own size, where every pixel of the mark is two points. It is this screen's title.
+                Image("Mark")
+                    .accessibilityLabel("Rev0")
+                    .accessibilityAddTraits(.isHeader)
+                    .padding(.bottom, Theme.gap)
+                Text("Describe a thing. Get a model you can turn, resize and print.")
+                    .font(.title2.weight(.semibold))
+                    .padding(.bottom, Theme.gap)
+                starters
+            }
+            .padding(Theme.pad)
+            .frame(maxWidth: 560)
+            // One column in the middle of a wide screen.
+            .frame(maxWidth: .infinity)
         }
-        .padding(Theme.pad)
-        .frame(maxWidth: 560)
-        // One column in the middle of a wide screen.
-        .frame(maxWidth: .infinity)
+        .scrollDismissesKeyboard(.interactively)
+        .background(Theme.canvas)
+        .navigationTitle("")
+        .toolbarTitleDisplayMode(.inline)
+        .safeAreaBar(edge: .bottom) { AgentBar(placeholder: textSize.isAccessibilitySize ? "Describe it" : "What do you want to make?") }
     }
 
     private var starters: some View {
@@ -100,94 +118,6 @@ struct HomeScreen: View {
             }
             .buttonStyle(.plain)
             .disabled(app.agent.isWorking)
-        }
-    }
-
-    private var grid: some View {
-        LazyVGrid(columns: columns, spacing: Theme.gap) {
-            ForEach(app.projects) { project in
-                Button {
-                    Task { do { try await app.open(project) } catch { app.problem = message(for: error) } }
-                } label: {
-                    ProjectTile(project: project, picture: app.store.thumbnail(of: project.id), version: app.pictures[project.id, default: 0])
-                }
-                .buttonStyle(.plain)
-                .contextMenu {
-                    Button("Delete", systemImage: "trash", role: .destructive) { doomed = project }
-                }
-            }
-        }
-        .padding(Theme.pad)
-    }
-}
-
-private struct ProjectTile: View {
-    let project: Project
-    let picture: URL
-    /// Rises when the picture is written, which is after the list is already back on screen.
-    let version: Int
-    @State private var image: UIImage?
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            RoundedRectangle(cornerRadius: Theme.cardRadius)
-                .fill(Theme.card)
-                .aspectRatio(1, contentMode: .fit)
-                .overlay {
-                    if let image {
-                        Image(uiImage: image).resizable().scaledToFill()
-                    } else {
-                        Image(systemName: "cube").font(.largeTitle).foregroundStyle(.tertiary)
-                    }
-                }
-                .clipShape(.rect(cornerRadius: Theme.cardRadius))
-            VStack(alignment: .leading, spacing: 2) {
-                Text(project.name).font(.subheadline.weight(.medium)).lineLimit(1)
-                Text(project.updatedAt, format: .relative(presentation: .named)).font(.caption).foregroundStyle(.secondary)
-            }
-            .padding(.horizontal, 6)
-        }
-        .contentShape(.rect)
-        .accessibilityElement(children: .combine)
-        // Decoded at tile size: a grid of full pictures is how a project list runs out of memory.
-        .task(id: version) {
-            image = await UIImage(contentsOfFile: picture.path(percentEncoded: false))?.byPreparingThumbnail(ofSize: CGSize(width: 512, height: 512))
-        }
-    }
-}
-
-/// Leaves the back button as the only way out of a screen. Fingers on a model turn and zoom it, so none of them may
-/// close it: the system's swipes back are off, and the zoom transition is not used because a pinch would undo it.
-// CUSTOM: SwiftUI cannot turn the swipes off and keep the button.
-private struct BackButtonOnly: UIViewControllerRepresentable {
-    /// The screen is in place, and the one before it is gone.
-    let onArrival: () -> Void
-
-    func makeUIViewController(context: Context) -> Holder {
-        let holder = Holder()
-        holder.onArrival = onArrival
-        return holder
-    }
-
-    func updateUIViewController(_ holder: Holder, context: Context) { holder.onArrival = onArrival }
-
-    final class Holder: UIViewController {
-        var onArrival: () -> Void = {}
-
-        override func viewIsAppearing(_ animated: Bool) {
-            super.viewIsAppearing(animated)
-            stopSwipes()
-        }
-
-        override func viewDidAppear(_ animated: Bool) {
-            super.viewDidAppear(animated)
-            stopSwipes()
-            onArrival()
-        }
-
-        private func stopSwipes() {
-            navigationController?.interactivePopGestureRecognizer?.isEnabled = false
-            navigationController?.interactiveContentPopGestureRecognizer?.isEnabled = false
         }
     }
 }

@@ -33,6 +33,11 @@ final class ModelDocument: Identifiable {
     @ObservationIgnored private var gesture: String?
     @ObservationIgnored private var saving: Task<Void, Never>?
     @ObservationIgnored private var savingGeometry: Task<Void, Never>?
+    @ObservationIgnored private var resting: Task<Void, Never>?
+    /// Whether the turning picture in the project list shows the model as it is now.
+    @ObservationIgnored var isPictured: Bool
+    /// Called when the model has been left alone for a while and `isPictured` is false.
+    @ObservationIgnored var onRest: ((ModelDocument) async -> Void)?
     @ObservationIgnored private var waiting: [CheckedContinuation<Void, Never>] = []
 
     /// What the disk holds, so that only what changed is written.
@@ -56,6 +61,7 @@ final class ModelDocument: Identifiable {
         self.project = project
         self.store = store
         self.measurements = measurements
+        isPictured = store.isPictured(project)
         // Anything else in the folder is for the engine to read, and stays as it is.
         let texts: [String: String] = files.reduce(into: [:]) { texts, file in
             guard modelPath(path: file.path) == file.path || file.path == project.start else { return }
@@ -167,6 +173,12 @@ final class ModelDocument: Identifiable {
         save()
     }
 
+    /// Change what is written down about the project, not its model.
+    func note(_ change: (inout Project) -> Void) {
+        change(&project)
+        save()
+    }
+
     func say(_ entry: ChatEntry) {
         project.chat.append(entry)
         save()
@@ -207,6 +219,7 @@ final class ModelDocument: Identifiable {
         project.start = snapshot.start
         project.overrides = snapshot.overrides
         project.updatedAt = .now
+        isPictured = false
         canUndo = !undoSteps.isEmpty
         canRedo = !redoSteps.isEmpty
         revision += 1
@@ -232,12 +245,11 @@ final class ModelDocument: Identifiable {
         await withCheckedContinuation { waiting.append($0) }
     }
 
-    var overrideList: [ParameterOverride] {
-        project.overrides.sorted { $0.key < $1.key }.map { ParameterOverride(name: $0.key, literal: $0.value) }
-    }
+    var overrideList: [ParameterOverride] { project.overrideList }
 
     private func advance(_ event: BuildEvent, result: Result<ModelScene, any Error>? = nil) {
         savingGeometry?.cancel()
+        resting?.cancel()
         let step = buildScheduleStep(state: schedule, event: event)
         schedule = step.next
         switch result {
@@ -254,6 +266,7 @@ final class ModelDocument: Identifiable {
             waiting = []
             for continuation in finished { continuation.resume() }
             saveGeometry()
+            rest()
         }
     }
 
@@ -285,9 +298,20 @@ final class ModelDocument: Identifiable {
 
     /// Waits for the same quiet, so the values a drag passes through never reach the disk.
     private func saveGeometry() {
-        savingGeometry = Task { [engine] in
+        savingGeometry = Task { [weak self, engine] in
             do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
+            self?.scene?.handover.take()
             await engine.save()
+        }
+    }
+
+    /// Longer than the saves wait, because the picture is drawn dozens of times.
+    private func rest() {
+        guard !isPictured, scene != nil, failure == nil else { return }
+        resting = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(1.5)) } catch { return }
+            guard let self else { return }
+            await onRest?(self)
         }
     }
 
@@ -306,7 +330,10 @@ final class ModelDocument: Identifiable {
     }
 
     /// The project is going away: a build still running is of no use to anyone.
-    func stop() { engine.stop() }
+    func stop() {
+        resting?.cancel()
+        engine.stop()
+    }
 
     /// Save everything, including the picture for the project list and the finished geometry.
     func close(thumbnail: Data?) async {

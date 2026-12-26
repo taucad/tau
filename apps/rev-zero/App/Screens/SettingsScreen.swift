@@ -1,58 +1,201 @@
 import SwiftUI
 
+/// The parts of the settings. To add one, name it here, put it in a group and give it a page in `content`. The list,
+/// the two columns of an iPad and the assistant's knowledge of what is there all follow from it.
+enum SettingsPage: String, CaseIterable, Identifiable {
+    case account, usage, assistant, appearance, privacy, speed, about
+
+    /// Parts that belong together stand together. The account has the row at the top.
+    static let groups: [[SettingsPage]] = [[.usage], [.assistant, .appearance], [.privacy, .speed, .about]]
+
+    var id: String { rawValue }
+    var title: String { rawValue.capitalized }
+
+    var symbol: String {
+        switch self {
+        case .account: "person"
+        case .usage: "gauge.with.dots.needle.50percent"
+        case .assistant: "sparkles"
+        case .appearance: "circle.lefthalf.filled"
+        case .privacy: "hand.raised"
+        case .speed: "stopwatch"
+        case .about: "info.circle"
+        }
+    }
+
+    /// What is chosen there, where one word says it.
+    func value(in app: AppModel) -> String? {
+        switch self {
+        case .assistant: app.models.choice(app.content.pack).map(app.models.name(of:)) ?? "Auto"
+        case .appearance: app.appearance.title
+        default: nil
+        }
+    }
+
+    @ViewBuilder var content: some View {
+        switch self {
+        case .account: AccountPage()
+        case .usage: UsagePage()
+        case .assistant: AssistantPage()
+        case .appearance: AppearancePage()
+        case .privacy: PrivacyPage()
+        case .speed: SpeedPage()
+        case .about: AboutPage()
+        }
+    }
+}
+
+/// The settings of the app: a list that opens each part, or the list and the open part side by side.
 struct SettingsScreen: View {
+    /// Told from outside, because a sheet calls itself narrow on an iPad too.
+    let isWide: Bool
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         @Bindable var app = app
-        NavigationStack {
-            Form { // NATIVE
-                Section("Account") {
-                    if app.account.isSignedIn {
-                        LabeledContent("Signed in", value: app.account.name ?? "Tau")
-                        Button("Sign out", role: .destructive) { Task { await app.account.signOut() } }
-                        // Tau's own page confirms the deletion and says what goes with it.
-                        Link("Delete account", destination: Self.accountDeletion)
-                    } else {
-                        Text("The assistant needs a Tau account. Everything else works without one.")
-                            .foregroundStyle(.secondary)
-                        SignInButton().listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 12, trailing: 16))
-                    }
+        Group {
+            if isWide {
+                // CUSTOM: the system's split view folds into one column in a sheet.
+                HStack(spacing: 0) {
+                    NavigationStack { column }.frame(width: 300)
+                    Divider().ignoresSafeArea()
+                    NavigationStack { open.content.page(open.title) }.id(open)
                 }
-                Section {
-                    Picker("Appearance", selection: $app.appearance) {
-                        ForEach(Appearance.allCases) { Text($0.rawValue.capitalized).tag($0) }
-                    }
-                }
-                Section {
-                    Link("Privacy policy", destination: Configuration.web.appending(path: "legal/privacy"))
-                    Link("Terms of service", destination: Configuration.web.appending(path: "legal/terms"))
-                }
-                Section {
-                    LabeledContent("Version", value: Self.version)
-                    LabeledContent("Assistant", value: "\(app.content.pack.version)")
-                    if TauService.current == .staging { LabeledContent("Service", value: "Tau staging") }
-                    NavigationLink("Speed") { SpeedPage() }
-                    NavigationLink("Licences") { LicencesScreen() }
-                } footer: {
-                    Text("Projects stay on this device. The assistant updates by itself.")
+            } else {
+                NavigationStack {
+                    list.navigationDestination(item: $app.settingsPage) { $0.content.page($0.title) }
                 }
             }
-            .scrollContentBackground(.hidden)
-            .background(Theme.canvas)
-            .navigationTitle("Settings")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         }
+        .background(Theme.canvas)
+        .presentationSizing(TwoColumns())
+        .problemAlert()
     }
 
-    private static let accountDeletion = Configuration.web.appending(queryItems: [
-        URLQueryItem(name: "settings", value: "data-controls"), URLQueryItem(name: "setting", value: "close-account"),
-    ])
+    /// Something is always open beside the list.
+    private var open: SettingsPage { app.settingsPage ?? .account }
 
-    private static var version: String {
-        let info = Bundle.main.infoDictionary ?? [:]
-        return "\(info["CFBundleShortVersionString"] as? String ?? "?") (\(info["CFBundleVersion"] as? String ?? "?"))"
+    // MARK: - On a phone
+
+    private var list: some View {
+        List { // NATIVE
+            Section {
+                Button { app.settingsPage = .account } label: { chevron { AccountLabel() } }
+            }
+            ForEach(SettingsPage.groups, id: \.self) { group in
+                Section {
+                    ForEach(group) { page in
+                        Button { app.settingsPage = page } label: { chevron { PageLabel(page: page) } }
+                    }
+                }
+            }
+        }
+        .buttonStyle(.plain)
+        .page("Settings")
+        .toolbar { close }
+    }
+
+    private func chevron(@ViewBuilder _ label: () -> some View) -> some View {
+        HStack(spacing: Theme.gap) {
+            label()
+            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary).accessibilityHidden(true)
+        }
+        .contentShape(.rect)
+    }
+
+    // MARK: - On an iPad
+
+    private var column: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 2) {
+                pill(.account) { AccountLabel() }
+                ForEach(SettingsPage.groups, id: \.self) { group in
+                    Color.clear.frame(height: Theme.pad)
+                    ForEach(group) { page in pill(page) { PageLabel(page: page) } }
+                }
+            }
+            .padding(Theme.gap)
+        }
+        .page("Settings")
+        .toolbar { close }
+    }
+
+    private func pill(_ page: SettingsPage, @ViewBuilder label: () -> some View) -> some View {
+        Button { app.settingsPage = page } label: {
+            label()
+                .padding(.horizontal, Theme.gap)
+                .padding(.vertical, 6)
+                .frame(minHeight: Theme.target)
+                .background(page == open ? Theme.fill : .clear, in: .rect(cornerRadius: 22))
+                .contentShape(.rect(cornerRadius: 22))
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(page == open ? .isSelected : [])
+    }
+
+    private var close: some ToolbarContent {
+        ToolbarItem(placement: .topBarLeading) { Button("Close", systemImage: "xmark") { dismiss() } }
+    }
+}
+
+/// Room for the list and a page. On a phone a sheet has the whole width whatever is asked for.
+private nonisolated struct TwoColumns: PresentationSizing {
+    func proposedSize(for root: PresentationSizingRoot, context: PresentationSizingContext) -> ProposedViewSize {
+        ProposedViewSize(width: 860, height: 760)
+    }
+}
+
+private struct PageLabel: View {
+    let page: SettingsPage
+    @Environment(AppModel.self) private var app
+    @Environment(\.dynamicTypeSize) private var textSize
+    @ScaledMetric private var symbolWidth: CGFloat = 28
+
+    var body: some View {
+        // Large words have no room beside each other, so the value goes under the title.
+        let isLarge = textSize.isAccessibilitySize
+        let words = isLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(spacing: Theme.gap))
+        HStack(spacing: Theme.gap) {
+            Image(systemName: page.symbol).frame(width: symbolWidth)
+            words {
+                Text(page.title)
+                if !isLarge { Spacer(minLength: 0) }
+                if let value = page.value(in: app) { Text(value).foregroundStyle(.secondary).lineLimit(isLarge ? nil : 1) }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// Who is signed in.
+struct AccountLabel: View {
+    @Environment(AppModel.self) private var app
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    var body: some View {
+        let account = app.account
+        HStack(spacing: Theme.gap) {
+            Group {
+                if let initials = account.initials { Text(initials).font(.system(size: 15, weight: .semibold)) } else { Image(systemName: "person").font(.system(size: 17)) }
+            }
+            .frame(width: Theme.target, height: Theme.target)
+            .background(Theme.fill, in: .circle)
+            .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(account.isSignedIn ? account.name ?? "Tau account" : "Sign in")
+                Group {
+                    if !account.isSignedIn {
+                        Text("For the assistant")
+                    } else if let email = account.email, email != account.name {
+                        Text(email).truncationMode(.middle)
+                    }
+                }
+                .font(.footnote).foregroundStyle(.secondary).lineLimit(textSize.isAccessibilitySize ? nil : 1)
+            }
+            Spacer(minLength: 0)
+        }
+        .accessibilityElement(children: .combine)
     }
 }

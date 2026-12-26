@@ -25,6 +25,7 @@ enum AgentTool: String, CaseIterable {
     case createProject = "create_project"
     case openProject = "open_project"
     case renameProject = "rename_project"
+    case pinProject = "pin_project"
     case writeModel = "write_model"
     case writeExactModel = "write_exact_model"
     case writeAssembly = "write_assembly"
@@ -37,6 +38,7 @@ enum AgentTool: String, CaseIterable {
     case show
     case setAppearance = "set_appearance"
     case setChoices = "set_choices"
+    case setInstructions = "set_instructions"
 
     /// Shown while it runs.
     var progress: String {
@@ -44,6 +46,7 @@ enum AgentTool: String, CaseIterable {
         case .createProject: "Starting a project"
         case .openProject: "Opening the project"
         case .renameProject: "Renaming"
+        case .pinProject: "Arranging your projects"
         case .writeModel, .writeExactModel: "Building the model"
         case .writeAssembly: "Putting the parts together"
         case .editModel: "Changing the model"
@@ -55,6 +58,7 @@ enum AgentTool: String, CaseIterable {
         case .show: "Moving to another view"
         case .setAppearance: "Changing the appearance"
         case .setChoices: "Changing how it works"
+        case .setInstructions: "Writing that down"
         }
     }
 
@@ -63,6 +67,7 @@ enum AgentTool: String, CaseIterable {
         case .createProject: "Create an empty project and open it. Follow it with write_model."
         case .openProject: "Open a project from the list on the person's screen."
         case .renameProject: "Rename the open project."
+        case .pinProject: "Pin a project, which keeps it at the top of the project list, or unpin it."
         case .writeModel: "Write the open project's whole OpenSCAD model and build it. Use it for a new model or a redesign; use edit_model for anything smaller. The result reports measurements, problems and parameters, with a picture."
         case .writeExactModel: "Write the open project's whole model as exact shapes, in TypeScript with Replicad, and build it. It replaces whatever single model the project had. Use edit_model for anything smaller. The result is the same as for write_model."
         case .writeAssembly: "Write the open project as an OpenUSD assembly of several models, each in a file of its own, and build it. It turns a single model into an assembly, and later adds, replaces or removes whole files; anything not named stays as it is. Use edit_model for smaller changes. The result is the same as for write_model."
@@ -72,9 +77,10 @@ enum AgentTool: String, CaseIterable {
         case .readModel: "Read the open model's current text, parameter values and build result, or one file of an assembly."
         case .lookAtModel: "See the open model from another side, close up on one part, or cut open. Use it for what the picture you already have cannot show: a hidden side, a small feature, a wall or hollow inside."
         case .undo: "Take back the last change to the open model."
-        case .show: "Take the person to a view: the model, its parameters, its parts, the conversation, the room (augmented reality) or the project list."
+        case .show: "Take the person to a view: the model, its parameters, its parts, the conversation, the room (augmented reality), the list of their projects, the app's settings or the settings of the open project."
         case .setAppearance: "Make the app light, dark, or follow the phone."
         case .setChoices: "Change how the app works, only when the person asks for it: the kernel new models are made with, the model that answers from their next request on, how hard it thinks, and whether the viewer draws lines on the model's edges and a grid under it."
+        case .setInstructions: "Write down what the person wants you to keep in mind from now on, only when they ask you to remember something or to always do it. It replaces the instructions for that place, which you have been given if there are any, so repeat what should stay. An empty text clears them."
         }
     }
 
@@ -93,6 +99,11 @@ enum AgentTool: String, CaseIterable {
             return object(["name": ["type": "string", "description": "A short name in sentence case."]], required: ["name"])
         case .openProject:
             return object(["id": ["type": "string", "description": "The id shown beside the project."]], required: ["id"])
+        case .pinProject:
+            return object([
+                "id": ["type": "string", "description": "The id shown beside the project. Leave out for the open project."],
+                "pinned": ["type": "boolean"],
+            ], required: ["pinned"])
         case .writeModel:
             return object(["source": ["type": "string", "description": "The complete OpenSCAD text."], "expect": expect], required: ["source", "expect"])
         case .writeExactModel:
@@ -143,6 +154,11 @@ enum AgentTool: String, CaseIterable {
                 "lines": ["type": "boolean", "description": "Lines on the edges of the model."],
                 "grid": ["type": "boolean", "description": "The grid under the model."],
             ], required: [])
+        case .setInstructions:
+            return object([
+                "place": ["type": "string", "enum": ["project", "everywhere"], "description": "Only the open project, or every project."],
+                "text": ["type": "string", "description": "All of the instructions, in the person's words."],
+            ], required: ["place", "text"])
         case .readModel:
             return object(["file": ["type": "string", "description": "The path of one file of an assembly, for its text alone."]], required: [])
         case .undo:
@@ -183,6 +199,12 @@ extension AppModel {
             guard let document else { return .failure("The project did not open.") }
             work = TurnWork(base: 0)
             return await report(on: document, work: &work, withSource: true)
+        case .pinProject:
+            guard let isPinned = input["pinned"]?.bool else { return .failure("Say whether it is pinned.") }
+            let id = input["id"]?.string.flatMap(UUID.init(uuidString:)) ?? document?.id
+            guard let project = projects.first(where: { $0.id == id }) else { return .failure("No project has that id.") }
+            await pin(project, isPinned)
+            return ToolResult(text: "“\(project.name)” is \(isPinned ? "pinned" : "not pinned").")
         case .show:
             guard let destination = input["view"]?.string.flatMap(Destination.init(rawValue:)) else { return .failure("Unknown view.") }
             return await go(to: destination)
@@ -213,6 +235,17 @@ extension AppModel {
             if let grid = input["grid"]?.bool { showsGrid = grid }
             let answers = models.choice(content.pack) == nil ? "the model Auto picks for it" : models.name(of: model)
             return ToolResult(text: "New models: \(kernel.title). The next request goes to \(answers) with \(models.effort(in: content.pack, for: model).rawValue) effort. Lines are \(showsLines ? "on" : "off") and the grid is \(showsGrid ? "on" : "off").")
+        case .setInstructions:
+            guard let text = input["text"]?.string, text.count <= Self.longestInstructions else {
+                return .failure("Give the text, in at most \(Self.longestInstructions) characters.")
+            }
+            if input["place"]?.string == "everywhere" {
+                instructions = text
+            } else {
+                guard let document else { return .failure("No project is open. Create or open one first, or write it down for every project.") }
+                await note(document.id) { $0.instructions = text.isEmpty ? nil : text }
+            }
+            return ToolResult(text: "Written down.")
         case .lookUpLibrary:
             return ToolResult(text: await reference(for: input["query"]?.string ?? ""))
         default: break
@@ -221,7 +254,7 @@ extension AppModel {
         guard let document else { return .failure("No project is open. Create or open one first.") }
         switch tool {
         case .renameProject:
-            document.rename(input["name"]?.string ?? "")
+            rename(document, to: input["name"]?.string ?? "")
             return ToolResult(text: "The project is now called \(document.project.name).")
         case .readModel:
             guard let named = input["file"]?.string, !named.isEmpty else { return await report(on: document, work: &work, withSource: true) }

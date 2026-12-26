@@ -2,7 +2,7 @@ import Foundation
 import RevZeroCore
 import os
 
-/// Projects on this device: one folder each, holding `project.json`, a thumbnail and the model's files.
+/// Projects on this device: one folder each, holding `project.json`, its pictures and the model's files.
 /// Most models are one file, `main.scad`. An assembly starts in a `.usda` file and has one more for each kind of part.
 ///
 /// Finished geometry is not here. The engine keeps it for every project together (`EngineHost`).
@@ -15,6 +15,14 @@ actor ProjectStore {
     }
 
     nonisolated func thumbnail(of id: UUID) -> URL { root.appending(path: "\(id.uuidString)/thumbnail.png") }
+    /// The model from every side (`Turntable`).
+    nonisolated func turntable(of id: UUID) -> URL { root.appending(path: "\(id.uuidString)/turntable.plist") }
+
+    /// Whether the turning picture shows the model as it is now.
+    nonisolated func isPictured(_ project: Project) -> Bool {
+        let attributes = try? FileManager.default.attributesOfItem(atPath: turntable(of: project.id).path(percentEncoded: false))
+        return (attributes?[.modificationDate] as? Date).map { $0 >= project.updatedAt } ?? false
+    }
 
     func all() -> [Project] {
         let folders = (try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? []
@@ -40,7 +48,7 @@ actor ProjectStore {
         let files: [ProjectFile] = try (found?.compactMap { $0 as? URL } ?? []).compactMap { url in
             guard try url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else { return nil }
             let path = String(url.resolvingSymlinksInPath().path(percentEncoded: false).dropFirst(root.count).drop { $0 == "/" })
-            guard !["project.json", "thumbnail.png"].contains(path) else { return nil }
+            guard !["project.json", "thumbnail.png", "turntable.plist"].contains(path), !path.hasPrefix("\(ContextItem.folder)/") else { return nil }
             return ProjectFile(path: path, bytes: try Data(contentsOf: url))
         }
         // Opened without its text, the model would be saved as an empty one.
@@ -82,6 +90,34 @@ actor ProjectStore {
     func saveThumbnail(_ png: Data, of id: UUID) throws {
         try png.write(to: thumbnail(of: id), options: .atomic)
     }
+
+    func saveTurntable(_ pictures: [Data], of id: UUID) throws {
+        try Turntable.pack(pictures).write(to: turntable(of: id), options: .atomic)
+    }
+
+    // MARK: - What the assistant gets with every request
+
+    func add(_ item: ContextItem, _ data: Data, to id: UUID) throws {
+        let file = place(of: item, in: id)
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try data.write(to: file, options: .atomic)
+    }
+
+    func remove(_ item: ContextItem, from id: UUID) { try? FileManager.default.removeItem(at: place(of: item, in: id)) }
+
+    /// In the form it is sent. One that cannot be read is left out.
+    func blocks(of project: Project) -> [JSONValue] {
+        (project.context ?? []).flatMap { item in
+            do {
+                return item.blocks(try Data(contentsOf: place(of: item, in: project.id)))
+            } catch {
+                log.error("Left out \(item.file, privacy: .public): \(error, privacy: .public)")
+                return []
+            }
+        }
+    }
+
+    private func place(of item: ContextItem, in id: UUID) -> URL { folder(id).appending(path: "\(ContextItem.folder)/\(item.file)") }
 
     func delete(_ id: UUID) throws {
         try FileManager.default.removeItem(at: folder(id))

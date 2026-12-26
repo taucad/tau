@@ -5,7 +5,8 @@ import Foundation
 nonisolated enum PermissionError: LocalizedError {
     case missing
 
-    var errorDescription: String? { "May Rev0 send your requests to an outside AI?" }
+    static let question = "May Rev0 send your requests to an outside AI?"
+    var errorDescription: String? { Self.question }
 }
 
 /// What goes out and to whom, in the same words wherever it is said.

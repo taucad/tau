@@ -1,12 +1,12 @@
 {
   "images": [
     {
-      "filename": "mark.svg",
+      "filename": "wordmark.svg",
       "idiom": "universal"
     },
     {
       "appearances": [{ "appearance": "luminosity", "value": "dark" }],
-      "filename": "mark-dark.svg",
+      "filename": "wordmark-dark.svg",
       "idiom": "universal"
     }
   ],

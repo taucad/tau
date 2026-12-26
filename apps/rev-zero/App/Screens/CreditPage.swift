@@ -94,27 +94,3 @@ struct CreditPage: View {
         }
     }
 }
-
-/// Under a request that there was no credit for: first a way to add some, then a way to ask again.
-struct CreditButton: View {
-    @Environment(AppModel.self) private var app
-    @State private var isOpen = false
-
-    var body: some View {
-        // A stack, because the page must stay open when the button under it changes.
-        VStack {
-            if app.credit.added == nil {
-                Button("Add credit") { isOpen = true }
-            } else {
-                Button("Ask again") { app.agent.askAgain() }
-            }
-        }
-        .buttonStyle(.bordered) // NATIVE
-        .buttonBorderShape(.capsule)
-        .sheet(isPresented: $isOpen) {
-            NavigationStack {
-                CreditPage().page("Credit").toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { isOpen = false } } }
-            }
-        }
-    }
-}

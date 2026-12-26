@@ -4,10 +4,14 @@ name: Rev0
 # rest of the repository. There are no unit tests by design: rules are proved with Kani, TLA+ and Lean, and
 # the app is built and photographed so a person can look at it (apps/rev-zero/AGENTS.md).
 
+# A change lands through the merge queue. Its pull request takes every photograph; the queue then proves and builds
+# the exact commit that will land, on top of the changes ahead of it, and that build is the one uploaded.
 on:
+  # No paths here: the queue requires `Rev0 checks` of every change, and a run that never starts never answers.
   pull_request:
     branches: [rev-zero]
-    paths: [apps/rev-zero/**, tools/formal/**, .github/workflows/rev-zero.yml, .github/actions/rev-zero-core/**]
+  merge_group:
+    types: [checks_requested]
   push:
     branches: [rev-zero]
     paths: [apps/rev-zero/**, tools/formal/**, .github/workflows/rev-zero.yml, .github/actions/rev-zero-core/**]
@@ -20,8 +24,9 @@ concurrency:
 
 permissions:
   contents: read
-  # To fetch what an earlier run built.
+  # To fetch what an earlier run built, and to know the pull request it was built for.
   actions: read
+  pull-requests: read
 
 defaults:
   run:
@@ -83,7 +88,8 @@ jobs:
   # For the eye, and quick to fail: what needs a Mac but no build.
   looks:
     name: Icon and phone code
-    if: github.event_name == 'pull_request'
+    needs: plan
+    if: github.event_name == 'pull_request' && needs.plan.outputs.app == 'true'
     runs-on: xcode-27
     timeout-minutes: 15
     steps:
@@ -129,39 +135,45 @@ jobs:
             -enable-upcoming-feature InferIsolatedConformances -enable-upcoming-feature NonisolatedNonsendingByDefault \
             -target arm64-apple-ios26.0 App/AR/RoomCamera.swift App/Viewer/PictureClock.swift
 
-  # A merge of exactly the files its pull request photographed is not photographed again.
-  seen:
-    name: Photographed already
-    if: github.event_name == 'push'
+  # Whether the change touches the app at all, and whether its pull request already built and photographed exactly
+  # these files: the queue and the trunk then do neither again.
+  plan:
+    name: What to do
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    permissions:
-      contents: read
-      actions: read
-      pull-requests: read
     env:
       # Part of the archive's name.
       RUSTUP_TOOLCHAIN: '1.98'
     outputs:
+      app: ${{ steps.touched.outputs.app }}
       seen: ${{ steps.seen.outputs.seen }}
     steps:
+      # In a pull request and in the queue the commit before is what the change lands on.
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         timeout-minutes: 5
         with:
           persist-credentials: false
+          fetch-depth: 2
           sparse-checkout: |
             apps/rev-zero
             .github/actions/rev-zero-core
+      - id: touched
+        working-directory: .
+        run: |
+          app=true
+          if [[ "$GITHUB_EVENT_NAME" != push ]] && git diff --quiet HEAD^1 HEAD -- \
+            apps/rev-zero tools/formal .github/workflows/rev-zero.yml .github/actions/rev-zero-core; then app=false; fi
+          echo "app=$app" | tee -a "$GITHUB_OUTPUT"
       - id: seen
+        if: github.event_name != 'pull_request' && steps.touched.outputs.app == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: scripts/kept.sh seen archive device
 
   app:
     name: App
-    needs: seen
-    # Skipped for a pull request, and no reason to stop when it fails.
-    if: ${{ !cancelled() && needs.seen.outputs.seen != 'true' }}
+    needs: plan
+    if: needs.plan.outputs.app == 'true' && needs.plan.outputs.seen != 'true'
     runs-on: xcode-27
     timeout-minutes: 60
     # On the trunk this looks at the merged result after the fact. Only the newest merge is worth the Macs.
@@ -237,7 +249,7 @@ jobs:
   screens:
     name: Screens (${{ matrix.part }})
     needs: app
-    if: ${{ !cancelled() && needs.app.result == 'success' }}
+    if: github.event_name != 'merge_group'
     runs-on: xcode-27
     timeout-minutes: 30
     strategy:
@@ -282,10 +294,12 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-  # The very build a merge uploads, made while the pull request is checked. It is unsigned: no key is in reach here.
+  # The very build a merge uploads, made while the change is checked. It is unsigned: no key is in reach here.
   # On the trunk only the core is made, for the branches that start from it.
   phone:
     name: Phone build
+    needs: plan
+    if: needs.plan.outputs.app == 'true' && (github.event_name == 'push' || needs.plan.outputs.seen != 'true')
     runs-on: xcode-27
     timeout-minutes: 90
     env:
@@ -305,27 +319,27 @@ jobs:
           target: device
           token: ${{ github.token }}
       - name: Name the archive
-        if: github.event_name == 'pull_request'
+        if: github.event_name != 'push'
         id: archive
         env:
           GH_TOKEN: ${{ github.token }}
         run: scripts/kept.sh name archive device
       - name: Fetch the kept packages
         id: packages
-        if: github.event_name == 'pull_request'
+        if: github.event_name != 'push'
         env:
           GH_TOKEN: ${{ github.token }}
         run: scripts/kept.sh fetch packages device
       - name: Archive
-        if: github.event_name == 'pull_request'
+        if: github.event_name != 'push'
         run: |
           xcodegen generate
           scripts/testflight.sh archive
       - name: Pack the archive
-        if: github.event_name == 'pull_request'
+        if: github.event_name != 'push'
         run: scripts/kept.sh pack archive device
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: github.event_name == 'pull_request'
+        if: github.event_name != 'push'
         with:
           name: ${{ steps.archive.outputs.name }}
           path: apps/rev-zero/kept.tar.zst
@@ -333,10 +347,10 @@ jobs:
           compression-level: 0
           overwrite: true
       - name: Pack the packages
-        if: github.event_name == 'pull_request' && steps.packages.outputs.found != 'true'
+        if: github.event_name != 'push' && steps.packages.outputs.found != 'true'
         run: scripts/kept.sh pack packages device
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: github.event_name == 'pull_request' && steps.packages.outputs.found != 'true'
+        if: github.event_name != 'push' && steps.packages.outputs.found != 'true'
         with:
           name: ${{ steps.packages.outputs.name }}
           path: apps/rev-zero/kept.tar.zst
@@ -344,8 +358,25 @@ jobs:
           compression-level: 0
           overwrite: true
 
-  # A merge reaches TestFlight without waiting for the photographs: its pull request had them taken already. When the
-  # merged files are exactly the ones that run saw, its build is the one signed here, and nothing is built again.
+  # The one answer the trunk's ruleset asks for (tau-cloud `stacks/repo/tau/rev-zero.tf`). A job with nothing to do is
+  # skipped, and a job skipped because another failed is covered by that one's failure.
+  checks:
+    name: Rev0 checks
+    needs: [plan, proofs, looks, app, screens, phone]
+    if: ${{ always() && github.event_name != 'push' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require every job
+        working-directory: .
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$RESULTS"
+          [[ " $RESULTS " != *" failure "* && " $RESULTS " != *" cancelled "* ]]
+
+  # A merge reaches TestFlight without waiting for the photographs: its pull request had them taken already. The
+  # build signed here is the one the queue checked, or the pull request's when its files are the same.
   # One upload runs at a time and is never cancelled. Of the merges that arrive meanwhile only the newest waits,
   # and its build holds them all, so nobody has to time a merge. The job needs no other, so that merges queue
   # here in the order they were pushed; it waits for its own run's proofs before it uploads.

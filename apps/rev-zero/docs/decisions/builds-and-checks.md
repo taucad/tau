@@ -15,3 +15,9 @@ Several changes at once each added a rule to the end of one file, and every merg
 ## D108: Every specification is checked on every change with tlx, and TLC judges each one that changed
 
 tlx is a checker in Rust that takes TLC's options and speaks its words. It checks all 24 models of syncing in 17 seconds, where TLC needs two and a half minutes, and found the same verdicts. It is young and does not know all of TLA+, so TLC checks a specification again whenever a file of it or a tool changed. A model that tlx cannot read is left to TLC, and a verdict that differs fails.
+
+## D109: Changes land through a merge queue, and the build it checked is the one uploaded
+
+The trunk takes a change only through GitHub's merge queue. A pull request is photographed in full; the queue then puts it on top of the changes ahead of it, proves and builds that exact commit, and lands it when the checks pass. So nobody has to agree on an order, a change need not be brought up to date and checked again because another landed first, and two changes that are good apart but not together do not both land. What the queue built is what goes to TestFlight. When the files are exactly the ones the pull request built and photographed, the queue does not build them again. The queue takes no photographs: the trunk does that afterwards, for the newest change.
+
+The ruleset requires one answer, `Rev0 checks`, together with Tau's own `Validate workspace` and `Run affected tasks`. Two changes to the same lines still conflict, and the later one has to be brought up to date by hand.

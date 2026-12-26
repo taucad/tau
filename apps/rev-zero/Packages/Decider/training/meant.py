@@ -86,8 +86,10 @@ def rows(n, home=(), calls=()):
                 if "assistant" in c: continue
             else:
                 ps = adjust.model()[1]; w = adjust.ask(R.choice(ps))[0]
-            # Someone turns back to the app: any part that is for it makes it the app's.
-            if R.random() < .1: w = other() + R.choice([". ", ", ", ". Okay, ", ". Sorry. ", ". Anyway, "]) + w
+            # Someone turns to the app or away from it: any part that is for it makes it the app's.
+            r = R.random()
+            if r < .08: w = other() + R.choice([". ", ", ", ". Okay, ", ". Sorry. ", ". Anyway, "]) + w
+            elif r < .16: w += R.choice([". ", ", ", " ", ". Hang on. "]) + other()
         else:
             mine = False; r = R.random()
             w = home.pop() if home and r < .2 else calls.pop() if calls and r < .4 else other()

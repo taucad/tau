@@ -14,7 +14,7 @@ Several changes at once each added a rule to the end of one file, and every merg
 
 ## D108: A change to a specification has them all checked with tlx, and TLC judges them again
 
-tlx is a checker in Rust that takes TLC's options and speaks its words. It checks all 24 models of syncing in 17 seconds, where TLC needs two and a half minutes, and found the same verdicts. It is young and does not know all of TLA+, so TLC checks the specifications again whenever a file of them or a tool changed, before the change can land. A change that touches none of them checks none: they passed when they landed, and the models of the live scene alone take four minutes. An upload waits for the core's proofs and not for the judges, which had their say in the pull request. A model that tlx cannot read is left to TLC, and a verdict that differs fails.
+tlx is a checker in Rust that takes TLC's options and speaks its words. It checks all 24 models of syncing in 17 seconds, where TLC needs two and a half minutes, and found the same verdicts. It is young and does not know all of TLA+, so TLC checks the specifications again whenever a file of them or a tool changed, before the change can land. A change that touches none of them checks none: they passed when they landed, and the models of the live scene alone take four minutes. TLC needs twenty minutes for those, so neither the queue nor the trunk asks it again: it had its say in the pull request that changed them. A model that tlx cannot read is left to TLC, and a verdict that differs fails.
 
 ## D109: Changes land through a merge queue, and the build it checked is the one uploaded
 

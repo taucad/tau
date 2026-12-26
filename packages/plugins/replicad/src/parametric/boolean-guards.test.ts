@@ -304,6 +304,7 @@ const moved: Record<string, string> = {
   'large-hollow.ts': `draw([0, 0]).hLine(800).line(p.x + 12, p.x + 12).line(-60, 400).hLineTo(0).close().sketchOnPlane()
     .extrude(200).shell(12, (f) => f.inPlane('XY', 200))`,
   'large-hole.ts': `drawRectangle(600, 500).cut(drawCircle(4 - p.x)).sketchOnPlane().extrude(20)`,
+  'thin-pin.ts': `makeCylinder(300, 20).fuse(makeCylinder(4 - p.x, 40))`,
   'large-notch.ts': `makeCylinder(20, 600).cut(makeBaseBox(90, 90, 50).translate([55, 0, 598 + p.x]))`,
   // On a line 0.02 mm long the kernel tells less of a slope than on a long one.
   'short-lean.ts': `draw([0, 0]).hLine(10).vLine(5).line(0.01 - p.x, 0.02).line(2, 3).hLineTo(0).close()
@@ -612,6 +613,7 @@ describe('boolean guards', () => {
     ['hexagon.ts', 'a cylinder reaches the sides of a hexagon', -4.3],
     ['large-hollow.ts', 'a side of a hollow gets too short for its face in the table', -4.17],
     ['large-hole.ts', 'a hole gets too small for its face in the table', 3.98],
+    ['thin-pin.ts', 'a pin gets too thin for the face it stands on', 3.98],
     ['large-notch.ts', 'a notch gets too low for its cylinder in the table', 1.98],
     ['short-lean.ts', 'a short line leans too little for the kernel to tell', 0.00996],
     ['cone-point.ts', 'a cone gets a radius under zero where its table says it', -12.2],
@@ -626,6 +628,7 @@ describe('boolean guards', () => {
     ['thin-shell.ts', 0.5],
     ['large-hollow.ts', -4.13],
     ['large-hole.ts', 3.9],
+    ['thin-pin.ts', 3.9],
     ['large-notch.ts', 1.92],
     ['short-lean.ts', 0.0098],
     ['cone-point.ts', -11.9],

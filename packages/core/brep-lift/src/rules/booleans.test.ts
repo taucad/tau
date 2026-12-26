@@ -540,6 +540,17 @@ describe('guardBooleans', () => {
       'a shell that opens no end of an extrusion',
       [...solid(op('drawing.rectangle', 40, 40), 15), op('solid.shell', 2), op('faces.inPlane', 'XZ', 20)],
     ],
+    [
+      'a shell that is open at the end with a fillet',
+      'a shell open at an end with a fillet',
+      [
+        ...solid(op('drawing.rectangle', 40, 40), 15),
+        op('solid.fillet', 2),
+        op('edges.inPlane', 'XY', 15),
+        op('solid.shell', 1),
+        op('faces.inPlane', 'XY', 15),
+      ],
+    ],
   ])('should certify no boolean of %s', (_name, why, made) => {
     const { marks } = guard({ r: 3 }, (p) => [...made, ...solid(op('drawing.circle', p['r']), 5, [0, 0, 40]), fuse]);
     expect(marks.map(({ detail }) => detail)).toContain(`boolean:solid.fuse: an operand with no guard: ${why}`);

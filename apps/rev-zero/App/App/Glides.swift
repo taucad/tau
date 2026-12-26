@@ -12,7 +12,7 @@ enum Glides {
         (example: "bearing-block", name: "width", values: ["150", "120"]),
         (example: "grab-handle", name: "reach", values: ["75", "35"]),
         (example: "copper-lamp", name: "height", values: ["", ""]),
-        (example: "keepsake-box", name: "Opening.position", values: ["90", "20"]),
+        (example: "keepsake-box", name: "Opening.position", values: ["-90", "-20"]),
         (example: "twisted-vase", name: "sidesCount", values: ["8", "10"]),
     ]
     private static let size = 512

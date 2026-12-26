@@ -49,7 +49,7 @@ nonisolated struct Arrival: Sendable {
     /// None for two meshes that have too little in common.
     var passages: [Pair: GPUPassage] = [:]
 
-    /// The longest that matching may keep a finished build from the screen.
+    /// Once matching has kept a finished build from the screen this long, no further part is begun.
     private static let patience = Duration.milliseconds(25)
 
     init(of scene: ModelScene, after last: ModelScene, device: any MTLDevice) {

@@ -26,6 +26,12 @@ const ROUNDS: usize = 8;
 const SETTLINGS: usize = 3;
 /// No fold worth looking for.
 const GOOD: f32 = 0.004;
+/// The share of the difference that settling must leave at most, or another time is not worth the wait.
+const WORTH: f32 = 0.7;
+/// Points below which one thread is as fast as several.
+const FEW: usize = 2_000;
+/// More would take the cores that draw.
+const MAXIMUM_THREADS: usize = 4;
 const NONE: u32 = u32::MAX;
 
 fn sub(a: V3, b: V3) -> V3 {
@@ -48,6 +54,27 @@ fn length(a: V3) -> f32 {
     dot(&a, &a).sqrt()
 }
 
+/// What `work` gives for every number below `count`, in order, worked out on a few threads.
+fn spread<T: Send>(count: usize, work: impl Fn(u32) -> T + Sync) -> Vec<T> {
+    let threads = std::thread::available_parallelism().map_or(1, usize::from).min(MAXIMUM_THREADS);
+    if count < FEW || threads < 2 {
+        return (0..count as u32).map(work).collect();
+    }
+    let size = count.div_ceil(threads);
+    let run = |from: usize| (from as u32..(from + size).min(count) as u32).map(&work).collect::<Vec<T>>();
+    std::thread::scope(|scope| {
+        let others: Vec<_> = (size..count).step_by(size).map(|from| scope.spawn(move || run(from))).collect();
+        let mut all = run(0);
+        for other in others {
+            match other.join() {
+                Ok(part) => all.extend(part),
+                Err(panic) => std::panic::resume_unwind(panic),
+            }
+        }
+        all
+    })
+}
+
 /// How a mesh came out of the one it takes the place of.
 #[derive(uniffi::Record, Clone, Debug, PartialEq)]
 pub struct Passage {
@@ -65,7 +92,11 @@ const MOST_UNLIKE: [f32; 2] = [0.06, 0.12];
 /// look like the change it stands for.
 #[uniffi::export]
 pub fn trace_passage(new: PartMesh, old: PartMesh) -> Option<Passage> {
-    let (to, from) = (Surface::new(&new)?, Surface::new(&old)?);
+    let (to, from) = std::thread::scope(|scope| {
+        let from = scope.spawn(|| Surface::new(&old));
+        (Surface::new(&new), from.join().ok().flatten())
+    });
+    let (to, from) = (to?, from?);
     let found = origins(&to, &from);
     if found.unlike.iter().zip(MOST_UNLIKE).any(|(is, most)| !(*is <= most)) {
         return None;
@@ -521,11 +552,7 @@ pub fn origins(new: &Surface, old: &Surface) -> Origins {
     let to_old = partners(new, old);
     let mut matched = Matcher { turn: TURN, new, old, to_old: &to_old, insides: BTreeMap::new(), curves: BTreeMap::new(), corners: BTreeMap::new() };
     matched.index();
-    let count = new.points.len();
-    let mut found: Vec<Option<Found>> = Vec::with_capacity(count);
-    for point in 0..count as u32 {
-        found.push(matched.point(point));
-    }
+    let mut found = spread(new.points.len(), |point| matched.point(point));
     let before = size(old, |v| old.position(v));
     let mut best: Option<(Vec<Place>, [f32; 2])> = None;
     for round in 0..=SETTLINGS {
@@ -543,11 +570,12 @@ pub fn origins(new: &Surface, old: &Surface) -> Origins {
             .collect();
         let after = size(new, |v| old.place(&places[v as usize]));
         let unlike: [f32; 2] = std::array::from_fn(|i| ((after[i] - before[i]) / before[i].abs().max(1e-12)).abs() as f32);
-        let is_better = best.as_ref().is_none_or(|b| unlike[0] + unlike[1] < b.1[0] + b.1[1]);
-        if is_better {
+        let is_done = unlike.iter().all(|u| *u < GOOD);
+        let (left, last) = (unlike[0] + unlike[1], best.as_ref().map_or(f32::INFINITY, |b| b.1[0] + b.1[1]));
+        if left < last {
             best = Some((places, unlike));
         }
-        if !is_better || unlike.iter().all(|u| *u < GOOD) {
+        if is_done || !(left < last * WORTH) {
             break;
         }
     }
@@ -729,19 +757,23 @@ impl Matcher<'_> {
         }
         self.turn = NEAR_TURN;
         self.index();
-        for p in 0..found.len() {
+        let near = &*self;
+        let again = spread(found.len(), |point| {
+            let p = point as usize;
             if found[p].is_none() || faces[p].len() > 2 {
-                continue;
+                return None;
             }
             let guess = add(new.points[p], moves[p], 1.0);
-            let mut both: Vec<(u32, u32)> = faces[p].iter().map(|f| (self.to_old[*f as usize], *f)).collect();
+            let mut both: Vec<(u32, u32)> = faces[p].iter().map(|f| (near.to_old[*f as usize], *f)).collect();
             both.sort_unstable();
-            let again = match both[..] {
-                [one] => self.inside(guess, new.normal(p as u32, one.1), one.0),
-                [one, other] => self.along(p as u32, guess, [one, other]).map(|f| f.1),
+            match both[..] {
+                [one] => near.inside(guess, new.normal(point, one.1), one.0),
+                [one, other] => near.along(point, guess, [one, other]).map(|f| f.1),
                 _ => None,
-            };
-            found[p] = again.or(found[p]);
+            }
+        });
+        for (found, again) in found.iter_mut().zip(again) {
+            *found = again.or(*found);
         }
     }
 

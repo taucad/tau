@@ -152,6 +152,7 @@ In Rev0:
 - Going from one panel to another is one tap.
 - On a phone a panel covers the lower half and the model stays usable above it. On an iPad it stands beside the model.
 - What changes in a panel changes in the model at the same moment, and in the room.
+- What acts on everything in a panel is a button at its top right, before the one that closes it, such as "Reset all" for the parameters. It asks first, and is pale while there is nothing to do.
 - Touching a part in the model and touching it in the list select the same thing.
 
 ### Rows of buttons
@@ -159,6 +160,10 @@ In Rev0:
 - A screen has one row of buttons at the top and one at the bottom, at the same heights everywhere. A button never moves up or down from one screen to the next.
 - The system places the buttons of a navigation bar. A row of our own takes the same measures from `topRow` and `bottomRow` in `App/DesignSystem/Rows.swift`, and adds none of its own above or below.
 - Every button in them is `Theme.target` high.
+- Between the two rows there is only the model. Nothing is stacked below the top row or above the bottom one: no hint, no second row of buttons, no card.
+- What a row holds follows what is going on. Over the drawn model the top row has the name and what was done, in the room the size and "Place again". The bottom row has the composer, and in its place what is heard, what is being done, what the assistant answered or what went wrong.
+- What does not fit goes into the title's menu (`ProjectTitle`). The buttons that stay are those that are pressed often, and the way out.
+- Words in a row are two lines at most, and a tap shows all of them.
 
 ### The name
 
@@ -206,6 +211,7 @@ In Rev0:
 - The object stays where it was put. It moves only when a person moves it.
 - It should look as though it stands there: right size, right light, a shadow where it touches.
 - Controls are few, dark and clear of the edges. The picture is the screen.
+- There are no instructions over the picture. When the camera cannot see, the title says so in a few words.
 
 ### Voice
 

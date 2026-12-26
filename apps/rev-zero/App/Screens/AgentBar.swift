@@ -36,6 +36,8 @@ struct AgentBar: View {
     @Environment(\.dynamicTypeSize) private var textSize
     @Environment(\.horizontalSizeClass) private var width
     @State private var draft = ""
+    /// Put away by the person. The title still says that the model is not built.
+    @State private var seenFailure: String?
     @State private var pictures: [Attachment] = []
     @State private var photos: [PhotosPickerItem] = []
     @State private var source: Source?
@@ -49,9 +51,8 @@ struct AgentBar: View {
 
     var body: some View {
         VStack(spacing: Theme.gap) {
-            if let note { AgentNote(text: note.text, isProblem: note.isProblem, open: openNote).padding(.horizontal, Theme.pad) }
             HStack(alignment: isOpen ? .bottom : .center, spacing: 8) {
-                if !isOpen, app.dictation.phase == .idle, !app.conversation.isOn {
+                if !isOpen, !isBusy, note == nil {
                     ForEach(actions) { RoundButton($0.title, symbol: $0.symbol, isOn: $0.isOn, action: $0.run) }
                         .transition(.scale(scale: 0.6).combined(with: .opacity))
                 }
@@ -68,6 +69,7 @@ struct AgentBar: View {
         .animation(Theme.quick, value: app.dictation.phase)
         .animation(Theme.quick, value: app.agent.isWorking)
         .animation(Theme.quick, value: app.conversation.isOn)
+        .animation(Theme.quick, value: note?.text)
         .sensoryFeedback(.start, trigger: app.conversation.isLive) { $1 }
         .sensoryFeedback(.start, trigger: app.dictation.phase) { $1 == .listening }
         .sensoryFeedback(.success, trigger: app.agent.isWorking) { $0 && !$1 && app.agent.problem == nil }
@@ -96,10 +98,13 @@ struct AgentBar: View {
             draft = new.trimmingCharacters(in: .whitespacesAndNewlines)
             send()
         }
+        .onChange(of: app.document?.failure) { if $1 == nil { seenFailure = nil } }
         .onChange(of: app.isDrawerOpen) { if $1 { isTyping = false } }
         .onChange(of: app.wantsRequest, initial: true) {
             guard app.wantsRequest, app.document == nil else { return }
             app.wantsRequest = false
+            // The field is not there while a note has its place.
+            if note != nil { dismissNote() }
             isTyping = true
         }
         #if DEBUG
@@ -119,21 +124,28 @@ struct AgentBar: View {
     /// A list or a picker takes the keyboard away and must not close the card beneath it.
     private var isOpen: Bool { !isBusy && (isTyping || source != nil || next != nil || chooser != nil || !pictures.isEmpty) }
 
-    private var note: (text: String, isProblem: Bool)? {
-        if let problem = app.dictation.problem ?? app.conversation.problem ?? app.agent.problem { return (problem, true) }
-        return app.agent.reply.isEmpty || app.panel == .conversation || app.conversation.isOn ? nil : (app.agent.reply, false)
+    /// What there is to say. At rest it takes the place of the hint, because a card above the bar would cover the model.
+    private var note: AgentNote.Content? {
+        // Only what is in the conversation can be found there.
+        let open: (() -> Void)? = app.document == nil ? nil : { [app] in app.showReply() }
+        if let problem = app.dictation.problem ?? app.conversation.problem { return .init(text: problem, isProblem: true) }
+        if let problem = app.agent.problem { return .init(text: problem, isProblem: true, open: open) }
+        if let failure = app.document?.failure, failure != seenFailure { return .init(text: failure, isProblem: true) }
+        guard !app.agent.reply.isEmpty, app.panel != .conversation else { return nil }
+        return .init(text: app.agent.reply, isProblem: false, open: open)
     }
 
-    /// Only what is in the conversation can be found there.
-    private var openNote: (() -> Void)? {
-        guard app.dictation.problem == nil, app.conversation.problem == nil, app.document != nil else { return nil }
-        return { [app] in app.showReply() }
+    private func dismissNote() {
+        seenFailure = app.document?.failure
+        app.agent.dismiss()
+        app.dictation.problem = nil
+        app.conversation.problem = nil
     }
 
     private var card: some View {
         let shape = RoundedRectangle(cornerRadius: isOpen ? Theme.cardRadius : Theme.target / 2)
         return Group {
-            if app.conversation.isOn { TalkRow() } else if app.dictation.phase != .idle { listening } else if app.agent.isWorking { working } else { composer }
+            if app.conversation.isOn { TalkRow() } else if app.dictation.phase != .idle { listening } else if app.agent.isWorking { working } else if let note, !isOpen { AgentNote(content: note, dismiss: dismissNote) } else { composer }
         }
         .frame(maxWidth: .infinity, minHeight: Theme.target)
         // CUSTOM: paper and a hairline, not glass, because it holds words to read and write.
@@ -146,6 +158,8 @@ struct AgentBar: View {
 
     private var composer: some View {
         VStack(alignment: .leading, spacing: 0) {
+            // Over the words that are being written only a problem is worth the room.
+            if isOpen, let note, note.isProblem { AgentNote(content: note, dismiss: dismissNote) }
             if !pictures.isEmpty { strip }
             HStack(spacing: 0) {
                 TextField(hint, text: $draft, prompt: isOpen ? nil : Text(verbatim: " "), axis: .vertical)
@@ -382,8 +396,6 @@ struct AgentBar: View {
                 selection: $photos, maxSelectionCount: max(1, room), selectionBehavior: .continuousAndOrdered, matching: .images
             ) { Text("Photos") }
                 .photosPickerStyle(.inline)
-                // Its OK button would be white on white in dark.
-                .tint(Theme.photosAccent)
                 .photosPickerDisabledCapabilities([.search, .collectionNavigation, .stagingArea, .selectionActions])
                 .photosPickerAccessoryVisibility(.hidden, edges: .all)
                 .frame(height: libraryHeight)
@@ -533,8 +545,9 @@ struct AgentBar: View {
             Text(app.dictation.transcript.isEmpty ? (app.dictation.phase == .preparing ? "One moment" : "Listening") : app.dictation.transcript)
                 .font(.subheadline)
                 .foregroundStyle(app.dictation.transcript.isEmpty ? .secondary : .primary)
-                .lineLimit(4)
-                .padding(.vertical, 10)
+                .lineLimit(2)
+                .truncationMode(.head)
+                .padding(.vertical, 4)
                 .frame(maxWidth: .infinity, alignment: .leading)
             VoiceBars(level: app.dictation.level)
             Button { app.dictation.finish() } label: { Chip(symbol: "arrow.up", isMain: true) }
@@ -582,74 +595,73 @@ struct Chip: View {
     }
 }
 
-/// What the assistant just said, until it is dismissed.
+/// What the assistant just said or what went wrong, in the row of the bar, until it is dismissed.
+///
+/// Two lines and one button at most. All of it is a tap away.
 private struct AgentNote: View {
-    let text: String
-    let isProblem: Bool
-    /// Go to it in the conversation.
-    let open: (() -> Void)?
-    @Environment(AppModel.self) private var app
-
-    var body: some View {
-        HStack(alignment: .top, spacing: Theme.gap) {
-            VStack(alignment: .leading, spacing: Theme.gap) {
-                Text(LocalizedStringKey(text))
-                    .font(.callout)
-                    // Over a panel it leaves room for what is in the panel. All of it is a tap away.
-                    .lineLimit(app.panel == nil || open == nil ? 6 : 2)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .accessibilityAddTraits(open == nil ? [] : .isButton)
-                    .accessibilityHint(open == nil ? "" : "Opens the conversation")
-                    .accessibilityAction { open?() }
-                if app.agent.needsSignIn { SignInButton() }
-                if app.agent.canTakeBack {
-                    // Side by side, the largest text sizes leave no room for either.
-                    ViewThatFits(in: .horizontal) {
-                        HStack(spacing: 8) { quickButtons }
-                        VStack(alignment: .leading, spacing: 8) { quickButtons }
-                    }
-                    .buttonStyle(.bordered) // NATIVE
-                    .buttonBorderShape(.capsule)
-                }
-                if let other = app.agent.alternative {
-                    Button("Try with \(app.models.name(of: other))") { app.agent.retry() }
-                        .buttonStyle(.bordered) // NATIVE
-                        .buttonBorderShape(.capsule)
-                }
-            }
-            if !app.agent.isWorking {
-                Button {
-                    app.agent.dismiss()
-                    app.dictation.problem = nil
-                    app.conversation.problem = nil
-                } label: {
-                    Image(systemName: "xmark")
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                        .frame(width: Theme.target, height: Theme.target)
-                        .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Dismiss")
-                // Its mark stays in line with the words, and the finger has the corner of the card.
-                .padding(-14)
-            }
-        }
-        .padding(Theme.pad)
-        .background(Theme.card, in: .rect(cornerRadius: Theme.cardRadius))
-        .contentShape(.rect(cornerRadius: Theme.cardRadius))
-        .onTapGesture { open?() }
-        .overlay(alignment: .leading) {
-            if isProblem { Capsule().fill(Theme.warning).frame(width: 3).padding(.vertical, 18).padding(.leading, 6) }
-        }
-        .shadow(color: .black.opacity(0.08), radius: 16, y: 6)
-        .transition(.move(edge: .bottom).combined(with: .opacity))
+    struct Content {
+        let text: String
+        let isProblem: Bool
+        /// Go to it in the conversation.
+        var open: (() -> Void)?
     }
 
-    /// For a change made without the assistant, which can have read the words wrongly.
-    @ViewBuilder private var quickButtons: some View {
-        Button("Undo") { app.agent.takeBack() }
-        Button("Ask the assistant") { app.agent.askInstead() }
+    let content: Content
+    let dismiss: () -> Void
+    @Environment(AppModel.self) private var app
+    @State private var isWhole = false
+    @State private var isSigningIn = false
+
+    var body: some View {
+        HStack(spacing: 0) {
+            if content.isProblem {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .font(.footnote).foregroundStyle(Theme.warning).padding(.trailing, 8)
+                    .accessibilityLabel("Problem")
+            }
+            Text(LocalizedStringKey(content.text.replacing(/\s*\n\s*/, with: " ")))
+                .font(.footnote)
+                .lineLimit(2)
+                .padding(.vertical, 4)
+                .frame(maxWidth: .infinity, minHeight: Theme.target, alignment: .leading)
+                .contentShape(.rect)
+                .onTapGesture(perform: open)
+                .accessibilityAddTraits(.isButton)
+                .accessibilityHint(content.open == nil ? "Shows all of it" : "Opens the conversation")
+                .accessibilityAction(.default, open)
+            help
+                .font(.footnote.weight(.medium))
+                .buttonStyle(.bordered) // NATIVE
+                .buttonBorderShape(.capsule)
+                .padding(.leading, 8)
+                .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+            Button(action: dismiss) { Chip(symbol: "xmark", isQuiet: true) }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Dismiss")
+                .accessibilityShowsLargeContentViewer { Label("Dismiss", systemImage: "xmark") }
+        }
+        .padding(.leading, Theme.pad)
+        .alert(content.isProblem ? "What went wrong" : "Answer", isPresented: $isWhole) {} message: { Text(content.text) }
+        .sheet(isPresented: Binding(get: { isSigningIn && app.agent.needsSignIn }, set: { isSigningIn = $0 })) { // NATIVE
+            SignInButton().padding(Theme.pad * 2).presentationDetents([.medium])
+        }
+    }
+
+    private func open() { if let open = content.open { open() } else { isWhole = true } }
+
+    /// The one thing to do about it.
+    @ViewBuilder private var help: some View {
+        if app.agent.needsSignIn {
+            Button("Sign in") { isSigningIn = true }
+        } else if app.agent.canTakeBack, !content.isProblem {
+            // For a change made without the assistant, which can have read the words wrongly.
+            Menu("Undo") {
+                Button("Undo", systemImage: "arrow.uturn.backward") { app.agent.takeBack() }
+                Button("Ask the assistant instead", systemImage: "text.bubble") { app.agent.askInstead() }
+            }
+        } else if let other = app.agent.alternative {
+            Menu("Try again") { Button("With \(app.models.name(of: other))") { app.agent.retry() } }
+        }
     }
 }
 

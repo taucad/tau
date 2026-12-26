@@ -24,6 +24,7 @@ mod builds;
 mod choice;
 mod context;
 mod cubes_proofs;
+mod glide;
 mod install;
 mod measure_proofs;
 mod memory;

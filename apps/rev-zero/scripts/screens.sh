@@ -172,6 +172,11 @@ if wants use; then
   grep -E "leaks for|^Physical" "$out/leaks.txt" || true
 fi
 if wants work; then
+  # One build turns into the next: pictures on the way, and how far each is from the one before it.
+  shoot glide light || failed=1
+  mkdir -p "$out/glides"
+  cp "$(xcrun simctl get_app_container "$device" "$bundle" data)"/Documents/glide-*.jpg "$out/glides/" || failed=1
+  grep '^glide' "$out/glide-light.log" || failed=1
   # The assistant puts an assembly together from files. The app's own words say whether undo and saving kept up.
   shoot build light || failed=1
   cp "$(xcrun simctl get_app_container "$device" "$bundle" data)"/Documents/build-*.jpg "$out/" || failed=1

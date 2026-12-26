@@ -106,6 +106,7 @@ From D105 on, a decision goes in a file for its subject under [decisions/](decis
 - A language model and the model that measures requests are never in memory together. A language model loads only when it fits, and none is held in the background.
 - What is sent to a model on the device, with room for the answer, fits the window it was planned for, and no more is left out than has to be.
 - A request for a model the person chose on the device never goes to Tau instead.
+- A glide between two builds starts where the picture was, never turns back, and ends exactly on the build, within 320 ms.
 
 ## Specifications
 
@@ -150,6 +151,7 @@ What Kani cannot see, such as several devices with requests in flight, is specif
 - A scanned PDF has no words to read. The app asks for a picture of the page instead.
 - The model list has no Gemini, Kimi or other models of Tau that need its chat-completions wire.
 - The report times the model's own view by when each picture reached the screen. The room is timed by RealityKit's updates, which come before that. Heat is the system's four steps, not degrees.
+- Strongly twisted shapes, a changed number of flutes or teeth, and lattices dissolve instead of gliding. In the room a new build is still shown at once.
 
 ## Next
 

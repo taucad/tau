@@ -79,22 +79,29 @@ enum Demo {
                 return print("demo \(passed ? "ready" : "failed"): stress") // lint: allow read by CI
             }
             if view == "build" { return try await buildAssembly(in: app) }
-            if view.hasPrefix("projects") || view.hasPrefix("sidebar") || view == "slide" { try await fillList(in: app) }
+            if view.hasPrefix("projects") || view.hasPrefix("sidebar") { try await fillList(in: app) }
             if view == "room-check" { return try await standInRoom(in: app) }
+            if ["room", "room-entering", "room-left"].contains(view), let example = Example.with(id: "robot-arm") {
+                try await app.open(example)
+                await app.document?.settled()
+                guard try await enterRoom(in: app) else { return }
+                if view == "room-left" {
+                    _ = await app.go(to: .model)
+                    try await Task.sleep(for: .seconds(2))
+                }
+                return print("demo ready: \(view)") // lint: allow read by CI
+            }
             if view == "room-house" {
                 try await app.create(named: "Dollhouse")
                 app.document?.write(house)
                 await app.document?.settled()
-                _ = await app.go(to: .room)
-                try await Task.sleep(for: .seconds(4))
+                guard try await enterRoom(in: app) else { return }
                 return print("demo ready: room-house in the room: \(app.isInRoom)") // lint: allow read by CI
             }
             if view.hasPrefix("room-"), let example = Example.with(id: "robot-arm") {
                 try await app.open(example)
                 await app.document?.settled()
-                _ = await app.go(to: .room)
-                // The screen slides in, and the model finds the floor.
-                try await Task.sleep(for: .seconds(4))
+                guard try await enterRoom(in: app) else { return }
                 if view == "room-parts" { app.document?.select(app.document?.scene?.build.instances.last) }
                 _ = await app.go(to: view == "room-parts" ? .parts : .parameters)
                 try await Task.sleep(for: .seconds(1))
@@ -118,7 +125,6 @@ enum Demo {
                 // Its own row turns once the model has been left alone.
                 try await Task.sleep(for: .seconds(5))
             case "sidebar-conversation": app.panel = .conversation
-            case "slide": try await slide(in: app)
             case "models", "effort", "kernels", "context":
                 await app.close()
                 await app.models.refresh()
@@ -140,8 +146,9 @@ enum Demo {
                 try await play("How do I print it?", in: app)
                 if view == "reply-parameters" { app.panel = .parameters }
                 if view == "reply-conversation" { app.showReply() }
+            case "talk", "talk-working": try await talk(in: app)
             case "quick": try await change(in: app)
-            case "settings", "settings-usage", "settings-assistant", "settings-account":
+            case "settings", "settings-usage", "settings-assistant", "settings-account", "settings-privacy":
                 await app.close()
                 app.settingsPage = SettingsPage(rawValue: String(view.dropFirst("settings-".count)))
                 app.showsSettings = true
@@ -160,6 +167,9 @@ enum Demo {
                 print("instructions: \(app.standingInstructions.replacing("\n", with: " "))") // lint: allow read by CI
                 app.projectInSettings = app.project(id)
                 try await Task.sleep(for: .seconds(1))
+            case "speed":
+                try await measure(in: app)
+                present(UIHostingController(rootView: NavigationStack { SettingsPage.speed.content.page("Speed") }.environment(app)))
             case "licences":
                 await app.close()
                 present(UIHostingController(rootView: NavigationStack { LicencesScreen() }.environment(app)))
@@ -167,12 +177,6 @@ enum Demo {
                 app.document?.selection = app.document?.scene?.build.instances.first.flatMap { part in
                     part.sourceStart.flatMap { start in part.sourceEnd.map { start..<$0 } }
                 }
-            case "room":
-                _ = await app.go(to: .room)
-                // The first room of a run starts RealityKit, which takes a stalled machine a while.
-                for _ in 0..<120 where app.roomPicture == nil { try await Task.sleep(for: .milliseconds(500)) }
-                guard app.roomPicture != nil else { return print("demo failed: the room never opened") } // lint: allow read by CI
-                try await Task.sleep(for: .seconds(3))
             default: _ = await app.go(to: Destination(rawValue: view) ?? .model)
             }
             print("demo ready: \(view) \(app.document?.summary(withSource: false) ?? "")") // lint: allow read by CI
@@ -200,28 +204,6 @@ enum Demo {
         }
     }
 
-    /// The screen moves aside and back three times, while CI films it.
-    private static func slide(in app: AppModel) async throws {
-        // Which views carry the drags, for when a swipe does nothing. SwiftUI may keep some to itself until a touch.
-        func pans(in view: UIView) -> [String] {
-            let own = (view.gestureRecognizers ?? []).filter { $0 is UIPanGestureRecognizer }
-            return own.map { "\(type(of: $0)) on \(type(of: view)), \($0.isEnabled ? "on" : "off")" } + view.subviews.flatMap(pans)
-        }
-        let window = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first?.keyWindow
-        window.map(pans)?.forEach { print("slide: \($0)") } // lint: allow read by CI
-        print("slide: start") // lint: allow read by CI
-        try await Task.sleep(for: .seconds(4))
-        for _ in 0..<6 {
-            app.isDrawerOpen.toggle()
-            try await Task.sleep(for: .seconds(1.2))
-        }
-        // Caught on its way out and sent back.
-        app.isDrawerOpen = true
-        try await Task.sleep(for: .milliseconds(150))
-        app.isDrawerOpen = false
-        try await Task.sleep(for: .seconds(1.5))
-    }
-
     /// What it costs to have every row turning.
     private static func measureList() async {
         func processorTime() -> Double {
@@ -233,6 +215,19 @@ enum Demo {
         let (before, memory) = (processorTime(), Stress.megabytes())
         try? await Task.sleep(for: .seconds(8))
         print("turning: \(Int((processorTime() - before) / 8 * 100)) % of one core, \(memory) MB, then \(Stress.megabytes()) MB") // lint: allow read by CI
+    }
+
+    /// The first room of a run starts RealityKit, which takes a stalled machine a while.
+    private static func enterRoom(in app: AppModel) async throws -> Bool {
+        _ = await app.go(to: .room)
+        for _ in 0..<120 where app.roomPicture == nil { try await Task.sleep(for: .milliseconds(500)) }
+        guard app.roomPicture != nil else {
+            print("demo failed: the room never opened") // lint: allow read by CI
+            return false
+        }
+        // Long enough for the viewer to fade and the model to come down.
+        try await Task.sleep(for: .seconds(4))
+        return true
     }
 
     /// Share the open model as USDZ, and show the file as RealityKit draws it. That is the renderer behind Apple's own
@@ -376,6 +371,22 @@ enum Demo {
         print("demo ready: room-check") // lint: allow read by CI
     }
 
+    /// Move a slider, time the examples, and print the report for CI to read.
+    private static func measure(in app: AppModel) async throws {
+        guard let renderer = app.renderer, let parameter = app.document?.parameters.first(where: { $0.name == "cup_height" }) else { return }
+        for step in 0..<20 {
+            app.document?.set(parameter, to: "\(60 + step)", gesture: "drag")
+            try await Task.sleep(for: .milliseconds(30))
+        }
+        await app.document?.settled()
+        await app.close()
+        app.measurements.startTrial(renderer: renderer)
+        while app.measurements.trial != nil { try await Task.sleep(for: .milliseconds(100)) }
+        let failed = app.measurements.log.trial?.rows.filter { $0.problem != nil }.map(\.example) ?? []
+        print(Report(log: app.measurements.log).text) // lint: allow read by CI
+        print("speed: \(app.measurements.log.trial?.rows.count ?? 0) of \(Trial.count) timed, \(failed.count) failed") // lint: allow read by CI
+    }
+
     /// Open every example, and keep a picture, the time and the memory of each.
     private static func openEach(in app: AppModel) async throws {
         var broken: [String] = []
@@ -469,6 +480,23 @@ enum Demo {
         ]
         try await play("Make a mug", in: app)
         print("demo ready: check") // lint: allow read by CI
+    }
+
+    /// A conversation as Tau would send it: a request with a question in between, and a correction right after it.
+    private static func talk(in app: AppModel) async throws {
+        func event(_ type: String, _ text: String) -> JSONValue { ["type": .string(type), "text": .string(text)] }
+        script = [Reply(content: [["type": "text", "text": "The cup is 110 mm tall now."]], text: "The cup is 110 mm tall now.", stopReason: "end_turn")]
+        let spoken = app.document?.project.chat.count ?? 0
+        app.conversation.play([
+            event("heard", "Make the cup"), event("heard", " taller."), event("said", "How tall?"), event("heard", "Ten centimetres."),
+            ["type": "task", "task": "first"], event("said", "Ten centimetres, one moment."),
+            event("heard", "No, eleven."), ["type": "task", "task": "second"],
+            event("said", "Eleven then. I’m making the cup eleven centimetres tall."),
+        ])
+        try await Task.sleep(for: .seconds(4))
+        if view == "talk" { app.conversation.play([["type": "said", "text": "The cup is eleven centimetres tall now.", "from": 9_000, "to": 11_000]]) }
+        let kept = (app.document?.project.chat ?? []).dropFirst(spoken).map { "\($0.role.rawValue): \($0.text)" }.joined(separator: " / ")
+        print("talk: kept \(kept)") // lint: allow read by CI
     }
 
     private static func play(_ words: String, in app: AppModel) async throws {

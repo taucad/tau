@@ -136,7 +136,7 @@ final class AgentSession {
             progress = isDone ? "" : "Thinking"
             let pack = app.content.pack
             let isAuto = app.models.choice(pack) == nil
-            let demand = isAuto && !isDone ? await Router.demand(of: request.words, pictures: request.pictures.count, in: app.document) : .standard
+            let demand = isAuto && !isDone ? await Router.demand(of: request.words, pictures: request.pictures.count, in: app.document, measurements: app.measurements) : .standard
             var pick = app.models.pick(for: demand, pack)
             do {
                 while !isDone {
@@ -188,6 +188,9 @@ final class AgentSession {
         }
         dismiss()
     }
+
+    /// Returns when nothing is being worked on.
+    func finished() async { await task?.value }
 
     /// Whether the model or the way to it failed, so that another one may do better.
     private static func isFailure(of error: any Error) -> Bool {
@@ -305,6 +308,7 @@ final class AgentSession {
 
     private func ask(_ pack: ContentPack, _ pick: ModelPick, _ messages: [JSONValue]) async throws -> Reply {
         #if DEBUG
+        if Demo.view == "talk-working" { try await Task.sleep(for: .seconds(60)) }
         if let scripted = Demo.nextReply(to: messages) {
             reply = scripted.text
             return scripted

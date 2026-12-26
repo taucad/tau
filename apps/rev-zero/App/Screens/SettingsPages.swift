@@ -126,10 +126,11 @@ struct PrivacyPage: View {
         Form { // NATIVE
             Section("On this device") {
                 Text("Your projects and conversations are kept here and nowhere else. If you delete the app, they go with it.")
-                Text("What you say is turned into words on the device.")
+                Text("What you dictate is turned into words on the device. A change to a size is made here too when Rev0 is sure of it, and then nothing is sent.")
             }
             Section("With a request") {
                 Text("Your words, your instructions, any pictures and files you add, your model and pictures of it go to Tau and to the AI service behind it, such as Anthropic or OpenAI.")
+                Text("When you talk with the assistant, your voice goes to Tau and to OpenAI, until you end the conversation.")
             }
             Section {
                 Link("Privacy policy", destination: Configuration.web.appending(path: "legal/privacy"))

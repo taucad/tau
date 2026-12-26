@@ -4,6 +4,8 @@
 #
 # Usage: scripts/kept.sh fetch <what> <device|simulator>   writes `name` and `found` for later steps
 #        scripts/kept.sh name <what> <device|simulator>    writes `name` alone
+#        scripts/kept.sh seen archive device               writes `seen` when the merged pull request's run took every
+#                                                          photograph of exactly these files
 #        scripts/kept.sh pack <what> <device|simulator>    writes kept.tar.zst, to upload under `name`
 #
 #   opencascade  the OpenCascade libraries (25 minutes)
@@ -96,6 +98,12 @@ done <<< "$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$name&per_pa
   --jq ".artifacts[] | select($filter) | \"\(.id) \(.workflow_run.id)\"")"
 if [[ -z "$found" ]]; then
   echo "No kept build called $name"
+  exit 0
+fi
+if [[ "$action" == seen ]]; then
+  gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs?per_page=100" \
+    --jq '[.jobs[] | select(.name | startswith("Screens")) | .conclusion] | "seen=\(length > 0 and all(. == "success"))"' \
+    | tee -a "$GITHUB_OUTPUT"
   exit 0
 fi
 kept="$(mktemp -d)"

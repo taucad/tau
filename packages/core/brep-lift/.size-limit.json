@@ -5,7 +5,7 @@
     "limit": "19 kB"
   },
   {
-    "name": "rule families (`/rules`): the interpreter, finder guards and boolean guards — measured 18.05 kB brotli on 2026-12-26, up from 14.99 kB with outlines cut in 2D, more arcs, and the guards for booleans of turned, shelled and filleted solids; raised from 15 kB, as approved by the operator on 2026-12-26",
+    "name": "rule families (`/rules`): the interpreter, finder guards and boolean guards — measured 18.08 kB brotli on 2026-12-26, up from 14.99 kB with outlines cut in 2D, more arcs, and the guards for booleans of turned, shelled and filleted solids; raised from 15 kB, as approved by the operator on 2026-12-26",
     "path": "dist/rules/**/*.mjs",
     "limit": "19.8 kB"
   }

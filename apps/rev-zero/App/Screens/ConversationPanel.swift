@@ -85,8 +85,9 @@ private struct Answer: View {
                     Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = entry.text }
                 }
             } preview: {
-                // The words have nothing behind them here, and would be lifted without a card.
-                words.frame(width: width).padding(Theme.gap).background(Theme.card)
+                // The words have nothing behind them here, and would be lifted without a card. The system makes the card
+                // narrower when it is too tall for the screen, so the width is no more than a wish.
+                words.frame(idealWidth: width, maxWidth: width).padding(Theme.gap).background(Theme.card)
             }
     }
 

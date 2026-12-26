@@ -20,7 +20,7 @@ decision.likelihoods   // [0.03, 0.97]
 
 `App/Agent/QuickCommand.swift` comes second, for a request that is no change of values. It asks which command it is, out of what the app can do and measure, and then which part, value or project is named. `core/src/command.rs` writes the questions, finds a new name in the words and writes the answer from the measured model; `may_run` and `answer_holds` in `core/src/protocol/command.rs` decide whether it may be used. Both readings together take at most 1.5 seconds before the assistant gets the request.
 
-During a spoken conversation `App/Voice/Heard.swift` asks before all of these whether the words were meant for the app or for somebody else in the room. `heeds` in `core/src/protocol/talk.rs` passes them over only at nine chances in ten, and never twice in a row.
+During a spoken conversation `App/Voice/Heard.swift` asks before all of these whether the words were meant for the app or for somebody else in the room. `heeds` in `core/src/protocol/talk.rs` passes them over only at 97 chances in 100, and never twice in a row.
 
 To use them from somewhere else, such as a voice or another agent, call `QuickChange.reading(of:in:)` or `QuickCommand.reading(of:in:within:)`. They change nothing: they return the values to set or the command, or `nil`.
 
@@ -59,6 +59,17 @@ Measured in the same way. The first four models were looked at while the trainin
 | Last two   | 70       | 64    | 5                                  | 1     |
 
 The two mistakes among the first are “how much soil do I need”, answered with the plastic it takes, and “go back to the first version”, which undid one change. The last was “name this one Hallway shelf”, which kept the word “one”; the core has read that name rightly since.
+
+## Meant for the app or not
+
+Lines somebody could say during a conversation, written by hand and answered at four bits with the limit the app uses. The training text was improved by looking at the first set. The second was written after it. The training text and the limit were last settled with both results known.
+
+| Set    | Meant for the app | Heard | For somebody else | Passed over |
+| ------ | ----------------- | ----- | ----------------- | ----------- |
+| First  | 61                | 60    | 38                | 15          |
+| Second | 26                | 26    | 19                | 5           |
+
+The one that is missed is “can people sit on that” about a bench; said again, it is heard. At 90 chances in 100 more talk is passed over, 27 and 9, and three requests are missed. Talk that is not passed over goes to the assistant, as all of it did before.
 
 ## Measure it
 

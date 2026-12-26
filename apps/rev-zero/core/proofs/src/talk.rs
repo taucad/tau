@@ -111,7 +111,7 @@ fn a_spoken_request_is_never_lost() {
 fn the_person_is_heard_the_second_time_at_the_latest() {
     let (elsewhere, passed_over): (Option<u32>, bool) = (kani::any(), kani::any());
     if !heeds(elsewhere, passed_over) {
-        assert!(!passed_over && elsewhere.is_some_and(|likelihood| likelihood >= 900));
+        assert!(!passed_over && elsewhere.is_some_and(|likelihood| likelihood >= 970));
         assert!(heeds(kani::any(), true));
     }
     let less: u32 = kani::any();

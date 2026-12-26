@@ -1,0 +1,86 @@
+name: Rev0 trial
+
+# Not to be merged: measures what makes a simulator slow to start and to answer.
+on:
+  pull_request:
+    branches: [rev-zero]
+    paths: [.github/workflows/rev-zero-trial.yml]
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  trial:
+    name: ${{ matrix.how }} ${{ matrix.try }}
+    runs-on: xcode-27
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        how: [stock, quiet, slim]
+        try: [1, 2]
+    defaults:
+      run:
+        working-directory: apps/rev-zero
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+          sparse-checkout: apps/rev-zero
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          HOW: ${{ matrix.how }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17898661922/zip" > app.zip && unzip -qo app.zip && tar -xzf app.tar.gz
+          sysctl -n hw.ncpu hw.memsize
+          if [[ "$HOW" != stock ]]; then
+            sudo launchctl unload -w /System/Library/LaunchDaemons/com.apple.diagnosticd.plist || true
+          fi
+          phone="$(xcrun simctl list devices available --json | python3 -c '
+          import json, sys
+          found = [(r, d) for r, ds in json.load(sys.stdin)["devices"].items() if "iOS" in r for d in ds if d["name"].startswith("iPhone") and "Pro" in d["name"]]
+          print(sorted(found, key=lambda p: (p[0], "Max" not in p[1]["name"], p[1]["name"]))[-1][1]["udid"])')"
+          echo "phone $phone"
+          if [[ "$HOW" == slim ]]; then
+            store="/private/var/tmp/com.apple.CoreSimulator.SimDevice.$phone"
+            ls -la "$store" || true
+            mkdir -p "$store"
+            python3 - "$store/disabled.plist" <<'LIST'
+          import plistlib, sys
+          names = """chronod healthd healthappd healthrecordsd healthcontentd siriactionsd siriinferenced assistantd assistant_service
+          sirittsd siriknowledged corespeechd searchd spotlightknowledged spotlight.IndexAgent duetexpertd suggestd proactived
+          knowledge-agent knowledgeconstructiond amsengagementd amsaccountsd apsd photoanalysisd mediaanalysisd calaccessd remindd
+          newsd weatherd itunescloudd gamed passd triald parsecd parsec-fbf feedbackd tipsd financed homed ap.adprivacyd
+          adattributiond managedappdistributiond appstored modelcatalogd generativeexperiencesd intelligenceplatformd biomesyncd
+          BiomeAgent linkd sportsd videosubscriptionsd familycircled ScreenTimeAgent findmydeviced fmfd cloudd bird ckdiscretionaryd
+          backupd protectedcloudstorage.protectedcloudkeysyncing diagnosticd""".split()
+          plistlib.dump({"com.apple." + name: True for name in names}, open(sys.argv[1], "wb"))
+          LIST
+          fi
+          began=$SECONDS
+          xcrun simctl boot "$phone"; xcrun simctl bootstatus "$phone" > /dev/null
+          echo "TRIAL $HOW up after $((SECONDS - began)) s"
+          root="$(xcrun simctl getenv "$phone" SIMULATOR_ROOT)" || true
+          xcrun simctl spawn "$phone" launchctl list | awk '$1 != "-"' | wc -l
+          xcrun simctl spawn "$phone" launchctl print-disabled system | head -5 || true
+          xcrun simctl shutdown "$phone"
+          # The same again: what a phone that was started before needs.
+          began=$SECONDS
+          xcrun simctl boot "$phone"; xcrun simctl bootstatus "$phone" > /dev/null
+          echo "TRIAL $HOW up again after $((SECONDS - began)) s"
+          xcrun simctl shutdown "$phone"
+          du -sh ~/Library/Developer/CoreSimulator/Devices/"$phone" || true
+          began=$SECONDS
+          tar --zstd -cf /tmp/phone.tar.zst -C ~/Library/Developer/CoreSimulator/Devices/"$phone" data; ls -lh /tmp/phone.tar.zst
+          echo "TRIAL $HOW packed after $((SECONDS - began)) s"
+          began=$SECONDS
+          scripts/screens.sh RevZero.app screens dark || echo "TRIAL $HOW: views failed"
+          echo "TRIAL $HOW 18 views after $((SECONDS - began)) s"
+          ps -Aro %cpu,comm | sed -n 1,25p | sed 's|/.*/||'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: trial-${{ matrix.how }}-${{ matrix.try }}
+          path: apps/rev-zero/screens
+          retention-days: 3

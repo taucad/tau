@@ -1,10 +1,5 @@
 {
   "alphabet": [],
-  "sources": {
-    "src/billing-apple.service.ts#accountFor": "6143ee27354467541296eb812c23397d35d8dfcdef9c61f350f9628fe14da4da",
-    "src/billing-apple.service.ts#receiveNotification": "320be2eee421095db6b58cf6fdd18b476f19fa9620e760e767e8085775284018",
-    "src/credit-ledger.service.ts#applyApplePurchase": "84c656822505ad6a868c14b45bf6dd379b21ce4d58724db7da3980db212aa6ac"
-  },
   "specs": {
     "ApplePurchase.tla": "d89c0d4ff53406c94733388c2deeebdcc6de9f97a90e0fd0ce9cda10e9407a03"
   },

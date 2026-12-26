@@ -107,13 +107,13 @@ export class BillingAppleService {
   public async redeem(userId: UserId, signedTransaction: string): Promise<WireApplePurchase> {
     const environment = this.requireEnvironment();
     const transaction = this.readTransaction(signedTransaction);
-    const callerAccountId = await this.ledger.ensureAccountBinding({ environment, authUserId: userId });
-    return this.apply(transaction, callerAccountId);
+    return this.apply(transaction, async () => this.ledger.ensureAccountBinding({ environment, authUserId: userId }));
   }
 
   /**
    * Takes one App Store server notification. A refusal that a repeat cannot change is logged and acknowledged; any
-   * other failure is thrown, so Apple sends the notification again.
+   * other failure is thrown, so Apple sends the notification again. That includes news of a purchase that names no
+   * account until someone redeems it.
    */
   public async receiveNotification(signedPayload: string): Promise<void> {
     this.requireEnvironment();
@@ -166,15 +166,21 @@ export class BillingAppleService {
     return parsed.data;
   }
 
-  private async apply(transaction: AppleTransaction, callerAccountId?: string): Promise<WireApplePurchase> {
+  private async apply(
+    transaction: AppleTransaction,
+    callerAccount?: () => Promise<Recorded<BillingSubjectId>>,
+  ): Promise<WireApplePurchase> {
     const environment = this.requireEnvironment();
     const productAtoms = appleProducts.get(transaction.productId);
     if (productAtoms === undefined) {
       this.logger.error({ productId: transaction.productId }, 'Apple sold a product Tau does not know');
       throw new ConflictException({ code: 'apple_product_unknown' });
     }
-    const accountId = await this.accountFor(transaction, environment, callerAccountId);
-    this.assertMoneyMatches(transaction.environment, environment, accountId);
+    const { accountId, recorded } = await this.accountFor(transaction, environment, callerAccount);
+    // A purchase already credited still takes its refund after its account leaves the Sandbox list.
+    if (!recorded) {
+      this.assertMoneyMatches(transaction.environment, environment, accountId);
+    }
     const creditAtoms = productAtoms * BigInt(transaction.quantity);
     const revoked = transaction.revocationDate !== undefined;
     const revokedAtoms = revoked
@@ -204,8 +210,8 @@ export class BillingAppleService {
   private async accountFor(
     transaction: AppleTransaction,
     environment: FinancialEnvironment,
-    callerAccountId: string | undefined,
-  ): Promise<Recorded<BillingSubjectId>> {
+    callerAccount: (() => Promise<Recorded<BillingSubjectId>>) | undefined,
+  ): Promise<{ readonly accountId: Recorded<BillingSubjectId>; readonly recorded: boolean }> {
     // A purchase Tau has already recorded keeps its account, so a purchase that names none is credited once.
     const [recorded] = await this.databaseService.database
       .select({ accountId: billingApplePurchase.accountId })
@@ -216,18 +222,19 @@ export class BillingAppleService {
           eq(billingApplePurchase.transactionId, transaction.transactionId),
         ),
       );
-    const named = recorded?.accountId ?? transaction.appAccountToken ?? callerAccountId;
-    const [account] =
-      named === undefined
-        ? []
-        : await this.databaseService.database
-            .select({ id: creditAccount.id })
-            .from(creditAccount)
-            .where(and(eq(creditAccount.id, named), eq(creditAccount.environment, environment)));
+    const named = recorded?.accountId ?? transaction.appAccountToken ?? (await callerAccount?.());
+    if (named === undefined) {
+      // Only Apple has spoken, and only the phone can say whose purchase this is. Apple repeats itself for days.
+      throw new ServiceUnavailableException({ code: 'apple_purchase_unclaimed' });
+    }
+    const [account] = await this.databaseService.database
+      .select({ id: creditAccount.id })
+      .from(creditAccount)
+      .where(and(eq(creditAccount.id, named), eq(creditAccount.environment, environment)));
     if (account === undefined) {
       throw new ConflictException({ code: 'apple_account_unknown' });
     }
-    return recordedBillingId(billingSubjectIdSchema, account.id);
+    return { accountId: recordedBillingId(billingSubjectIdSchema, account.id), recorded: recorded !== undefined };
   }
 
   /** Sandbox purchases are free, so production credits them for the review account alone; elsewhere nothing is real. */

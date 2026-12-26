@@ -213,6 +213,51 @@ describe('BillingAppleService', () => {
     expect(await accountState(other.accountToken)).toMatchObject({ purchased: 0n, movements: [] });
   });
 
+  it('should open no account for a caller who brings a purchase that names another', async () => {
+    const buyer = await createBuyer();
+    const signed = await signer.sign(transactionOf(buyer.accountToken));
+    const service = new BillingAppleService(
+      { database: runtime },
+      {
+        ensureAccountBinding: async () => {
+          throw new Error('the caller needs no account');
+        },
+        applyApplePurchase: async () => ({ netAtoms: fiveHundred }),
+      },
+      { environment: 'staging', sandboxAccountIds: [], trustedRoot: signer.root },
+    );
+    await expect(service.redeem(buyer.userId, signed)).resolves.toMatchObject({ netCreditAtoms: '5000000' });
+  });
+
+  it('should have Apple repeat a refund that names no account until its purchase is redeemed', async () => {
+    const service = serviceFor('staging');
+    const { userId, accountToken } = await createBuyer();
+    const purchase = transactionOf(undefined);
+    const refund = await notificationOf('REFUND', {
+      ...purchase,
+      signedDate: boughtAt + day,
+      revocationDate: boughtAt + day,
+    });
+    await expect(service.receiveNotification(refund)).rejects.toMatchObject({
+      status: 503,
+      response: { code: 'apple_purchase_unclaimed' },
+    });
+    await service.redeem(userId, await signer.sign(purchase));
+    await service.receiveNotification(refund);
+    expect(await accountState(accountToken)).toMatchObject({ purchased: 0n, debt: 0n });
+  });
+
+  it('should take the refund of a Sandbox purchase whose account has left the review list', async () => {
+    const { userId, accountToken } = await createBuyer('prod-us');
+    const purchase = transactionOf(accountToken);
+    const listed = serviceFor('prod-us', [recordedBillingId(billingSubjectIdSchema, accountToken)]);
+    await listed.redeem(userId, await signer.sign(purchase));
+    await serviceFor('prod-us').receiveNotification(
+      await notificationOf('REFUND', { ...purchase, signedDate: boughtAt + day, revocationDate: boughtAt + day }),
+    );
+    expect(await accountState(accountToken)).toMatchObject({ purchased: 0n, debt: 0n });
+  });
+
   it('should credit free Sandbox purchases in production for the review account alone', async () => {
     const reviewer = await createBuyer('prod-us');
     const stranger = await createBuyer('prod-us');

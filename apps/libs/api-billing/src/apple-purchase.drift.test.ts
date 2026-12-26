@@ -1,6 +1,6 @@
 /*
- * `specs/apple-purchase/ApplePurchase.tla` models how an Apple purchase becomes credit. The manifest hashes the code
- * its Tau actions describe, so a change to that rule forces a look at the model. `billing-apple.foundation.test.ts`
+ * `specs/apple-purchase/ApplePurchase.tla` models how an Apple purchase becomes credit. The code its Tau actions
+ * describe is reviewed under `ApplePurchase/reviews/`, so a change to that rule forces a look at the model. `billing-apple.foundation.test.ts`
  * drives the same rule through every order of delivery against PostgreSQL.
  */
 
@@ -30,7 +30,7 @@ describe('ApplePurchase.tla drift', () => {
       driftManifestProblems(path.join(specs, 'ApplePurchase/drift.json'), {
         alphabet: [],
         tables: {},
-        sources: {
+        reviewed: {
           // Applies, Apply.
           [`${ledger}#applyApplePurchase`]: methodHash(ledger, '  public async applyApplePurchase('),
           // CreditNamedAccount: whose credit it is.

@@ -60,6 +60,8 @@ pub struct Inspection {
     pub findings: Vec<Finding>,
     pub parts: Vec<InspectedPart>,
     pub bodies: u32,
+    /// Of all bodies, without sealed hollows, in cubic millimetres. `None` when it was not measured.
+    pub volume: Option<f64>,
     /// The measurements, one a line.
     pub summary: String,
 }
@@ -143,7 +145,7 @@ impl Inspection {
             Verdict::Unchecked | Verdict::Sound => 2,
         });
         let verdict = findings.first().map_or(Verdict::Sound, |f| f.weight);
-        Self { verdict, findings, parts, bodies, summary }
+        Self { verdict, findings, parts, bodies, volume: None, summary }
     }
 }
 
@@ -564,7 +566,9 @@ pub(crate) fn inspect(measured: Measured, expected: Option<&Expectation>) -> Ins
         rows.push(format!("- and {} more", solids.len() - MAXIMUM_ROWS));
     }
     let count = solids.len() as u32;
-    Inspection::new(findings, inspected, count, rows.join("\n"))
+    // A hollow is wound inwards, so its volume is negative.
+    let volume = solids.iter().chain(&hollows).map(|body| body.volume).sum();
+    Inspection { volume: Some(volume), ..Inspection::new(findings, inspected, count, rows.join("\n")) }
 }
 
 /// Four parts called `leg` become `leg 1` to `leg 4`.

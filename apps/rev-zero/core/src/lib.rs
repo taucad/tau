@@ -19,6 +19,7 @@
 mod adjust;
 mod circuit;
 mod codec;
+mod command;
 mod cubes;
 mod engine;
 mod features;
@@ -45,6 +46,7 @@ mod store;
 mod usd;
 
 pub use adjust::*;
+pub use command::*;
 pub use engine::*;
 pub use features::*;
 pub use inspect::*;

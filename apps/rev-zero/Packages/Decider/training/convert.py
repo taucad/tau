@@ -1,12 +1,15 @@
-"""PyTorch cross-encoder to one quantised MLX file with its tokenizer inside. usage: convert.py <folder> <out.safetensors> <bits>"""
+"""PyTorch cross-encoder to one quantised MLX file with its tokenizer inside. usage: convert.py <folder>[,<folder>...] <out.safetensors> <bits>
+Several folders are runs from the same start, and their weights are averaged."""
 import sys,json,numpy as np,mlx.core as mx
 from safetensors import safe_open
 src,out,bits=sys.argv[1],sys.argv[2],int(sys.argv[3])
-w={}
+srcs=src.split(",");src=srcs[0];w={}
 for f,p in (("model","") ,("2_Dense/model","head.dense."),("3_LayerNorm/model","head.norm."),("4_Dense/model","head.out.")):
-    with safe_open(f"{src}/{f}.safetensors","np") as s:
-        for k in s.keys(): w[p+k.replace("model.","",1) if p=="" else p+k.split(".")[-1]]=s.get_tensor(k)
-pass
+    for one in srcs:
+        with safe_open(f"{one}/{f}.safetensors","np") as s:
+            for k in s.keys():
+                n=k.replace("model.","",1) if p=="" else p+k.split(".")[-1]
+                w[n]=w.get(n,0)+s.get_tensor(k).astype(np.float32)/len(srcs)
 a={}
 for k,v in w.items():
     x=mx.array(v.astype(np.float32));n=k.removesuffix(".weight")

@@ -574,11 +574,21 @@ struct AgentBar: View {
                 .minimumScaleFactor(0.8)
                 .contentTransition(.opacity)
                 .frame(maxWidth: .infinity, alignment: .leading)
+            if let example = app.agent.example {
+                Button { app.agent.openExample() } label: { Label(example.name, systemImage: example.symbol).lineLimit(1) }
+                    .font(.footnote.weight(.medium))
+                    .buttonStyle(.bordered) // NATIVE
+                    .buttonBorderShape(.capsule)
+                    .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+                    .accessibilityLabel("Open the example \(example.name) instead")
+                    .transition(.opacity)
+            }
             Button { app.agent.stop() } label: { Chip(symbol: "stop.fill", isMain: true) }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Stop")
         }
         .animation(Theme.quick, value: app.agent.progress)
+        .animation(Theme.quick, value: app.agent.example?.id)
         .animation(Theme.quick, value: app.language.isLoading)
         .accessibilityElement(children: .contain)
     }

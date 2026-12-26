@@ -77,6 +77,17 @@ enum Demo {
             }
             if view.hasPrefix("device-models") { return try await showDeviceModels(in: app) }
             if view == "check" { return try await check(in: app) }
+            if view == "offer" {
+                // Taken once, and offered again for the photograph.
+                try await ask(for: "Twisted vase", in: app)
+                app.agent.openExample()
+                while app.document == nil { try await Task.sleep(for: .milliseconds(50)) }
+                await app.document?.settled()
+                print("offer: opened \(app.document?.project.name ?? "nothing"), \(app.agent.isWorking ? "still working" : "nothing else goes on")") // lint: allow read by CI
+                await app.startNew()
+                try await ask(for: "Twisted vase", in: app)
+                return print("demo ready: offer") // lint: allow read by CI
+            }
             if view == "device" { return try await makeFromList(in: app) }
             if view == "stress" {
                 let passed = try await Stress.run(in: app)
@@ -500,6 +511,14 @@ enum Demo {
         await document.settled()
     }
 
+    /// Ask for something that is among the examples, and wait until it is offered.
+    private static func ask(for example: String, in app: AppModel) async throws {
+        picks = ["None of these", example]
+        app.agent.send("Make me a vase with a twist")
+        while app.agent.example == nil, app.agent.isWorking { try await Task.sleep(for: .milliseconds(50)) }
+        print("offer: \(app.agent.example?.name ?? "nothing")") // lint: allow read by CI
+    }
+
     /// Requests the app answers by itself: a question, a command, a step back, and one part brought closer.
     private static func command(in app: AppModel) async throws {
         guard let document = app.document else { return }
@@ -542,7 +561,10 @@ enum Demo {
                 text: "The mug is ready, with its handle joined on.", stopReason: "end_turn"
             ),
         ]
+        // It is no command, and then the kernel is asked about.
+        picks = ["None of these", "From simple solids"]
         try await play("Make a mug", in: app)
+        print("kernel: \(app.agent.making)") // lint: allow read by CI
         print("demo ready: check") // lint: allow read by CI
     }
 

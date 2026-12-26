@@ -411,6 +411,36 @@ final class Renderer {
         return picture(drawing, camera: camera, size: size, isOpaque: false)?.pngData()
     }
 
+    /// The model from every side, one picture after another, so that the main thread and the screen keep their pace.
+    /// `nil` when it could not be drawn whole, as when the app has left the screen.
+    func turntable(of scene: ModelScene) async -> [Data]? {
+        let drawing = drawing(of: scene, selection: nil, palette: .light)
+        let size = Turntable.size
+        guard !drawing.isEmpty, let targets = Targets(device: device, width: size, height: size), let texture = canvas(size) else { return nil }
+        // Framed by the ball around the model, so no side of it leaves the picture.
+        var camera = Camera().facing(.corner).framing(low: drawing.low, high: drawing.high, aspect: 1)
+        var pictures: [Data] = []
+        for _ in 0..<Turntable.count {
+            guard !Task.isCancelled else { return nil }
+            var commands: (any MTLCommandBuffer)?
+            await withCheckedContinuation { done in
+                commands = draw(
+                    drawing, camera: camera, palette: .light, scale: 1, targets: targets, into: texture, isOpaque: false, grid: false,
+                    onFinish: { done.resume() }
+                )
+                if commands == nil { done.resume() }
+            }
+            guard commands?.status == .completed, let picture = await Self.png(pixels(of: texture), size: size) else { return nil }
+            pictures.append(picture)
+            camera.yaw += 2 * .pi / Float(Turntable.count)
+        }
+        return pictures
+    }
+
+    @concurrent private nonisolated static func png(_ pixels: Data, size: Int) async -> Data? {
+        image(of: pixels, size: size, isOpaque: false).flatMap { UIImage(cgImage: $0).pngData() }
+    }
+
     /// What the assistant sees: a square JPEG, which uploads several times faster than a PNG, and the width it covers.
     func closeUp(of scene: ModelScene, from direction: ViewDirection, part: InspectedPart?, size: Int) -> (data: Data, width: Float)? {
         let drawing = drawing(of: scene, selection: nil, palette: .light, focus: part)
@@ -423,26 +453,37 @@ final class Renderer {
     }
 
     func picture(_ drawing: Drawing, leaving: Drawing? = nil, camera: Camera, size: Int, isOpaque: Bool, cut: SIMD4<Float>? = nil) -> UIImage? {
-        guard !drawing.isEmpty, let targets = Targets(device: device, width: size, height: size) else { return nil }
+        guard !drawing.isEmpty, let targets = Targets(device: device, width: size, height: size), let texture = canvas(size) else { return nil }
+        // Waiting takes a few milliseconds, and only when a picture is asked for.
+        draw(drawing, leaving: leaving, camera: camera, palette: .light, scale: 2, targets: targets, into: texture, isOpaque: isOpaque, cut: cut)?.waitUntilCompleted()
+        return Self.image(of: pixels(of: texture), size: size, isOpaque: isOpaque).map { UIImage(cgImage: $0) }
+    }
+
+    /// A square to draw a picture on.
+    private func canvas(_ size: Int) -> (any MTLTexture)? {
         let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: Self.pixelFormat, width: size, height: size, mipmapped: false)
         descriptor.usage = .renderTarget
         descriptor.storageMode = .shared
-        guard let texture = device.makeTexture(descriptor: descriptor) else { return nil }
-        // Waiting takes a few milliseconds, and only when a picture is asked for.
-        draw(drawing, leaving: leaving, camera: camera, palette: .light, scale: 2, targets: targets, into: texture, isOpaque: isOpaque, cut: cut)?.waitUntilCompleted()
+        return device.makeTexture(descriptor: descriptor)
+    }
 
+    private func pixels(of texture: any MTLTexture) -> Data {
+        let size = texture.width
         var pixels = Data(count: size * size * 4)
         pixels.withUnsafeMutableBytes { bytes in
             guard let base = bytes.baseAddress else { return }
             texture.getBytes(base, bytesPerRow: size * 4, from: MTLRegionMake2D(0, 0, size, size), mipmapLevel: 0)
         }
-        guard let provider = CGDataProvider(data: pixels as CFData), let space = CGColorSpace(name: CGColorSpace.sRGB),
-              let image = CGImage(
-                  width: size, height: size, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: size * 4, space: space,
-                  bitmapInfo: CGBitmapInfo(rawValue: (isOpaque ? CGImageAlphaInfo.noneSkipFirst : .premultipliedFirst).rawValue | CGBitmapInfo.byteOrder32Little.rawValue),
-                  provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent
-              ) else { return nil }
-        return UIImage(cgImage: image)
+        return pixels
+    }
+
+    private nonisolated static func image(of pixels: Data, size: Int, isOpaque: Bool) -> CGImage? {
+        guard let provider = CGDataProvider(data: pixels as CFData), let space = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
+        return CGImage(
+            width: size, height: size, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: size * 4, space: space,
+            bitmapInfo: CGBitmapInfo(rawValue: (isOpaque ? CGImageAlphaInfo.noneSkipFirst : .premultipliedFirst).rawValue | CGBitmapInfo.byteOrder32Little.rawValue),
+            provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent
+        )
     }
 
     private static func linear(_ value: Float) -> Double {

@@ -11,7 +11,7 @@ struct ModelChooser: View {
     let done: () -> Void
     @Environment(AppModel.self) private var app
     #if DEBUG
-    @State private var path: [Page] = Demo.view == "effort" ? [.effort] : []
+    @State private var path: [Page] = Demo.view == "effort" ? [.effort] : Demo.view == "more-models" ? [.more] : []
     #else
     @State private var path: [Page] = []
     #endif

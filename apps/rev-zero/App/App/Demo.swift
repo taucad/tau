@@ -26,7 +26,7 @@ enum Demo {
     private static var prepared: Composer?
 
     static func composer() async -> Composer? {
-        guard let view, ["composer", "photos", "models", "effort", "kernels", "context"].contains(view) else { return nil }
+        guard let view, ["composer", "photos", "models", "more-models", "effort", "kernels", "context"].contains(view) else { return nil }
         while prepared == nil {
             do { try await Task.sleep(for: .milliseconds(200)) } catch { return nil }
         }
@@ -39,6 +39,7 @@ enum Demo {
         (app.showsLines, app.showsGrid) = (view != "plain", view != "plain")
         app.instructions = view.hasPrefix("settings") || view.hasPrefix("project-") ? "My printer has a 0.4 mm nozzle. I use M3 screws." : ""
         for project in app.projects where project.name == name || Example.all.contains(where: { $0.name == project.name }) { await app.delete(project) }
+        app.models.allowed = view == "permission" ? [] : ["Anthropic", "OpenAI"]
         // Written straight away, so CI sees it even if the app then stops.
         setvbuf(stdout, nil, _IONBF, 0)
         print("button shapes: \(UIAccessibility.buttonShapesEnabled ? "on" : "off")") // lint: allow read by CI
@@ -102,6 +103,16 @@ enum Demo {
                 guard try await enterRoom(in: app) else { return }
                 return print("demo ready: room-house in the room: \(app.isInRoom)") // lint: allow read by CI
             }
+            if ["room-gliding", "room-glided"].contains(view), let example = Example.with(id: "bearing-block") {
+                try await app.open(example)
+                await app.document?.settled()
+                guard try await enterRoom(in: app) else { return }
+                try await Task.sleep(for: .seconds(2))
+                _ = app.document?.set(["axis": "62", "width": "150"])
+                await app.document?.settled()
+                try await Task.sleep(for: .seconds(1))
+                return print("demo ready: \(view) in the room: \(app.isInRoom)") // lint: allow read by CI
+            }
             if view.hasPrefix("room-"), let example = Example.with(id: "robot-arm") {
                 try await app.open(example)
                 await app.document?.settled()
@@ -137,7 +148,7 @@ enum Demo {
                 try await Task.sleep(for: .seconds(5))
                 await measureList()
             case "sidebar-conversation": app.panel = .conversation
-            case "models", "effort", "kernels", "context":
+            case "models", "more-models", "effort", "kernels", "context":
                 await app.close()
                 await app.models.refresh()
                 try await Task.sleep(for: .seconds(1))
@@ -160,7 +171,7 @@ enum Demo {
                 if view == "reply-conversation" { app.showReply() }
             case "talk", "talk-working": try await talk(in: app)
             case "quick": try await change(in: app)
-            case "settings", "settings-usage", "settings-assistant", "settings-models", "settings-account", "settings-privacy":
+            case "settings", "settings-usage", "settings-assistant", "settings-models", "settings-account", "settings-privacy", "settings-about":
                 await app.close()
                 app.settingsPage = SettingsPage(rawValue: String(view.dropFirst("settings-".count)))
                 app.showsSettings = true
@@ -192,6 +203,11 @@ enum Demo {
             case "speed":
                 try await measure(in: app)
                 present(UIHostingController(rootView: NavigationStack { SettingsPage.speed.content.page("Speed") }.environment(app)))
+            case "credit":
+                await app.close()
+                present(UIHostingController(rootView: NavigationStack { SettingsPage.credit.content.page("Credit") }.environment(app)))
+            case "no-credit", "permission":
+                try await play("Make the cup taller", in: app)
             case "licences":
                 await app.close()
                 present(UIHostingController(rootView: NavigationStack { LicencesScreen() }.environment(app)))
@@ -620,6 +636,12 @@ enum Demo {
         default: return nil
         }
     }
+
+    /// What the App Store would offer. The simulator has no products.
+    static let packs = [
+        CreditStore.Pack(id: "500", credits: 500, price: "$5.99"), CreditStore.Pack(id: "1000", credits: 1000, price: "$10.99"),
+        CreditStore.Pack(id: "2500", credits: 2500, price: "$27.99"),
+    ]
 
     /// The next scripted reply. Prints what the assistant was sent and keeps the pictures for CI.
     static func nextReply(to messages: [JSONValue]) -> Reply? {

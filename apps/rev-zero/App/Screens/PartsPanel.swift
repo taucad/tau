@@ -56,12 +56,24 @@ struct PartsPanel: View {
                     .labelStyle(.iconOnly).buttonStyle(.plain)
                     .font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
                     .rotationEffect(.degrees(folded.contains(index) ? 0 : 90))
-                    .frame(width: 32, height: 32)
+                    .frame(width: Theme.target, height: Theme.target)
+                    .contentShape(.rect)
+                    // A finger has all of it, and the row keeps its height.
+                    .padding(.vertical, -6)
                 }
             }
             .contentShape(.rect)
             .onTapGesture { withAnimation(Theme.quick) { tap(index, node) } }
-            .accessibilityAddTraits(.isButton)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(naming.title)
+            .accessibilityValue(digest(of: node) ?? "")
+            .accessibilityAddTraits(opened == index ? [.isButton, .isSelected] : .isButton)
+            .accessibilityAction { tap(index, node) }
+            .accessibilityActions {
+                if hasChildren(index) {
+                    Button(folded.contains(index) ? "Show inside" : "Hide inside") { folded.formSymmetricDifference([index]) }
+                }
+            }
             if opened == index {
                 ForEach(node.arguments.indices, id: \.self) { value(node: index, argument: $0, node.arguments[$0]) }
                     .padding(.leading, symbolWidth + Theme.gap)

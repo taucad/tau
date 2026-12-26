@@ -35,13 +35,16 @@ struct AgentBar: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dynamicTypeSize) private var textSize
     @Environment(\.horizontalSizeClass) private var width
+    @Environment(\.window) private var window
+    @Environment(\.isLow) private var isLow
     @State private var draft = ""
     /// Put away by the person. The title still says that the model is not built.
     @State private var seenFailure: String?
     @State private var pictures: [Attachment] = []
     @State private var photos: [PhotosPickerItem] = []
     @State private var source: Source?
-    @State private var libraryHeight = AgentBar.libraryShort
+    /// None before the handle was moved.
+    @State private var libraryPulled: CGFloat?
     /// Its height when the finger took hold of the handle.
     @State private var libraryStart: CGFloat?
     @State private var chooser: Chooser?
@@ -172,15 +175,18 @@ struct AgentBar: View {
         VStack(alignment: .leading, spacing: 0) {
             // Over the words that are being written only a problem is worth the room.
             if isOpen, let note, note.isProblem { AgentNote(content: note, dismiss: dismissNote) }
-            if !pictures.isEmpty { strip }
+            if !pictures.isEmpty, !isLow { strip }
             HStack(spacing: 0) {
+                if !pictures.isEmpty, isLow { smallStrip }
                 TextField(hint, text: $draft, prompt: isOpen ? nil : Text(verbatim: " "), axis: .vertical)
                     .foregroundStyle(isOpen ? Color.primary : .clear)
-                    .lineLimit(1...(isOpen ? 6 : 1))
+                    .lineLimit(1...(isOpen ? isLow ? 2 : 6 : 1))
                     // CUSTOM: a field of several lines sets its words almost 2 points too high for the buttons beside it.
                     .overlay(alignment: .leading) { if !isOpen { restingWords } }
                     .font(isOpen ? .callout : .subheadline)
                     .focused($isTyping)
+                    // At rest its prompt is empty, and VoiceOver would have nothing to call it by.
+                    .accessibilityLabel(hint)
                     .submitLabel(.send)
                     .onSubmit(send)
                     .padding(.leading, Theme.pad)
@@ -443,29 +449,33 @@ struct AgentBar: View {
                     .onChanged { drag in
                         let start = libraryStart ?? libraryHeight
                         libraryStart = start
-                        libraryHeight = min(max(start - drag.translation.height, 120), Self.libraryTall)
+                        libraryPulled = min(max(start - drag.translation.height, 120), libraryTall)
                     }
                     .onEnded { drag in
                         let end = (libraryStart ?? libraryHeight) - drag.predictedEndTranslation.height
                         libraryStart = nil
                         withAnimation(Theme.quick) {
-                            if end < Self.libraryShort * 0.6 { closeLibrary() }
-                            libraryHeight = end > (Self.libraryShort + Self.libraryTall) / 2 ? Self.libraryTall : Self.libraryShort
+                            if end < libraryShort * 0.6 { closeLibrary() }
+                            libraryPulled = end > (libraryShort + libraryTall) / 2 ? libraryTall : nil
                         }
                     }
             )
             .accessibilityElement()
             .accessibilityLabel("Height of the photos")
-            .accessibilityValue(libraryHeight > Self.libraryShort ? "Tall" : "Short")
+            .accessibilityValue(libraryHeight > libraryShort ? "Tall" : "Short")
             .accessibilityAdjustableAction { direction in
-                withAnimation(Theme.quick) { libraryHeight = direction == .increment ? Self.libraryTall : Self.libraryShort }
+                withAnimation(Theme.quick) { libraryPulled = direction == .increment ? libraryTall : nil }
             }
     }
 
     /// The row with the handle and the way to close it.
     private static let libraryHead: CGFloat = 52
-    /// With the row above, about the keyboard it stands in for, and most of a phone.
-    private static let (libraryShort, libraryTall): (CGFloat, CGFloat) = (290, 470)
+    /// With the row above, about the keyboard it stands in for, and most of a phone. A low window keeps its top row and
+    /// the words in sight.
+    private var libraryRoom: CGFloat { window.height > 0 ? max(window.height - 250, 110) : 470 }
+    private var libraryShort: CGFloat { min(290, libraryRoom) }
+    private var libraryTall: CGFloat { min(470, libraryRoom) }
+    private var libraryHeight: CGFloat { min(libraryPulled ?? libraryShort, libraryTall) }
 
     private func closeLibrary() {
         photos = []
@@ -510,6 +520,40 @@ struct AgentBar: View {
         }
         .scrollIndicators(.hidden)
         .padding(.top, 12)
+    }
+
+    /// Beside the words, because over a keyboard a low window has no height for a strip above them. A tap takes one out.
+    private var smallStrip: some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: 6) {
+                ForEach(pictures) { picture in
+                    if let image = UIImage(data: picture.preview) {
+                        Button { pictures.removeAll { $0.id == picture.id } } label: {
+                            Image(uiImage: image).resizable().scaledToFill()
+                                .frame(width: Theme.target, height: Theme.target)
+                                .clipShape(.rect(cornerRadius: 10))
+                                .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.line) }
+                                .overlay(alignment: .topTrailing) {
+                                    Image(systemName: "xmark")
+                                        .font(.system(size: 8, weight: .bold))
+                                        .foregroundStyle(Theme.onAccent)
+                                        .frame(width: 16, height: 16)
+                                        .background(Theme.accent, in: .circle)
+                                        .padding(2)
+                                }
+                                .contentShape(.rect)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Remove the picture")
+                    }
+                }
+            }
+        }
+        .scrollIndicators(.hidden)
+        // Three side by side, and the rest a pull away.
+        .frame(width: CGFloat(min(pictures.count, 3)) * (Theme.target + 6))
+        .padding(.leading, 12)
+        .padding(.top, 8)
     }
 
     private func isShowing(_ picker: Source) -> Binding<Bool> {

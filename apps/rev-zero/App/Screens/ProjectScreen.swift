@@ -10,7 +10,7 @@ struct ProjectScreen: View {
     @State private var exported: ExportedFile?
     @State private var isExporting = false
     @State private var size = CGSize.zero
-    @Environment(\.horizontalSizeClass) private var width
+    @Environment(\.isPanelBeside) private var isPanelBeside
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var isStill
     @Environment(\.openURL) private var openURL
@@ -24,7 +24,7 @@ struct ProjectScreen: View {
         HStack(spacing: 0) {
             model
             // CUSTOM: the system's inspector dims the model and lies over it when an iPad is upright.
-            if isWide, !isTalking, let panel = app.panel {
+            if isPanelBeside, !isTalking, let panel = app.panel {
                 Divider().ignoresSafeArea()
                 VStack(spacing: 0) {
                     HStack {
@@ -40,9 +40,11 @@ struct ProjectScreen: View {
                     .padding(.horizontal, Theme.pad).padding(.top, 8).padding(.bottom, Theme.gap)
                     PanelContent(panel: panel, document: document)
                 }
-                .frame(width: 360)
+                .frame(width: Theme.panelWidth)
                 .background(Theme.canvas)
                 .environment(\.colorScheme, scheme)
+                .accessibilityElement(children: .contain)
+                .accessibilityAction(.escape) { app.panel = nil }
                 .transition(.move(edge: .trailing))
             }
         }
@@ -147,14 +149,16 @@ struct ProjectScreen: View {
         return isRoomOpen ? 0 : 1
     }
 
-    /// Room for a panel beside the model, as on an iPad. Elsewhere it is a sheet over the lower half.
-    private var isWide: Bool { width == .regular }
-    private var isCovered: Bool { app.panel != nil && !isTalking && !isWide }
+    private var isCovered: Bool { app.panel != nil && !isTalking && !isPanelBeside }
     /// The conversation lies over the model on every screen.
     private var isTalking: Bool { app.panel == .conversation }
 
     /// What the buttons on both sides leave: one on the left, and two or three on the right.
-    private var titleWidth: CGFloat { min(max(size.width - (isRoomOpen ? 200 : 250), 90), 360) }
+    private var titleWidth: CGFloat {
+        // The bar goes on over a panel.
+        let bar = size.width + (isPanelBeside && app.panel != nil && !isTalking ? Theme.panelWidth : 0)
+        return min(max(bar - (isRoomOpen ? 200 : 250), 90), 360)
+    }
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
         ToolbarItem(placement: .principal) {

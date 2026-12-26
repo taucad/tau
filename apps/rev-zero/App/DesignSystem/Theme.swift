@@ -25,8 +25,10 @@ enum Theme {
     static let cardRadius: CGFloat = 26
     /// The assistant's bar on a wide screen, where the whole width would be a long way to look.
     static let barWidth: CGFloat = 640
-    /// The project list beside a model.
+    /// The project list beside a model. `columns` in the core counts on it.
     static let sideWidth: CGFloat = 320
+    /// The parameters or the parts beside a model. `columns` counts on it too.
+    static let panelWidth: CGFloat = 360
     /// The model in a row of the project list.
     static let picture: CGFloat = 48
     /// Every round button, and the smallest thing a finger is asked to hit.
@@ -37,4 +39,15 @@ enum Theme {
     static let quick = Animation.snappy(duration: 0.28)
     /// For a whole screen. It keeps the speed a finger gave it and comes to rest without a bounce.
     static let slide = Animation.spring(duration: 0.42, bounce: 0)
+}
+
+extension EnvironmentValues {
+    /// Too low for the keyboard and a card of the usual height: a phone on its side, or a low window on an iPad.
+    var isLow: Bool { window.height > 0 && window.height < 500 }
+    /// The room for a whole screen, without the margins of the device.
+    @Entry var window = CGSize.zero
+    /// The window reaches the top of the screen with nothing above it, as on a phone on its side.
+    @Entry var isAtTop = false
+    /// A panel stands beside the model. Otherwise it is a sheet over the lower half.
+    @Entry var isPanelBeside = false
 }

@@ -55,6 +55,8 @@ trap 'xcrun simctl shutdown "$device"' EXIT
 downloads=(device-models device-models-arriving device-models-waiting device-models-offline device-models-ready device-models-chooser)
 # Goes before the names of the files.
 prefix=
+# The shape to stand in, when it is not the device's own: `sideways` for a phone, a window such as 507x900 for an iPad.
+shape=
 [[ "$part" == ipad ]] || start iPhone Pro
 
 # Fails with 2 when the simulator gave up, and with 1 when the app did.
@@ -63,7 +65,7 @@ take() {
   # Only a change is worth the second it takes.
   [[ "$look" == "$shown" ]] || xcrun simctl ui "$device" appearance "$look" || return 2
   shown="$look"
-  started="$(xcrun simctl launch --terminate-running-process --stdout="$PWD/$log" --stderr="$PWD/$log" "$device" "$bundle" --demo "$view")" || return 2
+  started="$(xcrun simctl launch --terminate-running-process --stdout="$PWD/$log" --stderr="$PWD/$log" "$device" "$bundle" --demo "$view" ${shape:+--shape "$shape"})" || return 2
   # The app says when the view is ready, which takes a stalled machine over half a minute. The wait after it is for
   # the transition.
   for _ in $(seq "$patience"); do grep -q '^demo ' "$log" 2> /dev/null && break; sleep 0.5; done
@@ -169,8 +171,12 @@ fi
 # A project picked up from the list, and its picture where the viewer takes over.
 if wants phone; then views light preview-list preview-landed tapped; fi
 if wants dark; then views dark preview-list preview-landed; fi
-# The second page of the model list.
-if wants phone; then views light more-models; fi
+if wants phone; then
+  # A phone on its side, where there is hardly any height.
+  shape=sideways prefix=sideways-
+  views light welcome composer photos parameters sidebar-conversation
+  shape= prefix=
+fi
 if wants text; then
   # One of the sizes for people who need large text.
   xcrun simctl ui "$device" content_size accessibility-extra-large
@@ -214,6 +220,8 @@ if wants speed; then
   cat "$out/speed-light.log"
   grep -Eq '^speed: ([0-9]+) of \1 timed, 0 failed' "$out/speed-light.log" || failed=1
 fi
+# The second page of the model list.
+if wants phone; then views light more-models; fi
 if wants hard; then
   # Hard use, for memory that only grows (App/App/Stress.swift). Then the system's own search for lost memory, for the eye.
   running() { xcrun simctl spawn "$device" launchctl list | awk -v app="$bundle" 'index($3, app) { print $1; exit }'; }
@@ -274,6 +282,11 @@ if wants ipad; then
   views light welcome projects examples model composer photos models context
   views light kernels reply-parameters parameters parts conversation settings settings-usage settings-assistant settings-models project-setup permission credit "${downloads[@]}" assembly-parts room room-parameters sidebar sidebar-conversation
   views dark projects sidebar
+  # Beside another app: with room for one column, and as narrow as a phone.
+  shape=678x900 prefix=ipad-678-
+  views light parameters sidebar
+  shape=507x900 prefix=ipad-507-
+  views light composer parameters
   xcrun simctl terminate "$device" "$bundle" || true
 fi
 if [[ "$part" == store ]]; then

@@ -28,6 +28,8 @@ export type RecordedPurposeDecision = Readonly<{
  * Absent means an account-wide question with no project in scope.
  */
 export type ProjectAuthority = Readonly<{
+  /** The project was made in a client whose work is never recorded. */
+  unrecordedClient?: boolean | undefined;
   /** The deletion/erasure fence has been admitted for this project. */
   fenced: boolean;
   /** The principal owns the project row. */
@@ -35,6 +37,20 @@ export type ProjectAuthority = Readonly<{
   /** The project carries material whose protection is another account's (a fork, an import). */
   mixedSource: boolean;
 }>;
+
+/** What Rev0 puts before the id of each project it names to the gateway (`Gateway.swift` in `apps/rev-zero`). */
+const rev0ProjectPrefix = 'rz_';
+
+/**
+ * Whether a project belongs to a client whose work is never recorded. Rev0 tells its users that their work
+ * stays on the device, so no purpose applies to it, whatever the account chose for Tau's other apps and whether or not
+ * a project row exists. The id decides, because a settlement and stored evidence name only the project.
+ *
+ * @param projectId - The project a purpose question names.
+ * @returns `true` for a project made in Rev0.
+ */
+export const isUnrecordedClientProject = (projectId: PurposeProject): boolean =>
+  projectId.startsWith(rev0ProjectPrefix);
 
 /** Everything the authority decision is allowed to depend on. */
 export type PurposeAuthorityInput = Readonly<{
@@ -161,11 +177,15 @@ const freeDefaultRefusal = (
 };
 
 /**
- * The refusals that precede the account's own answer. The project fence and ownership come first: a grant cannot reach
- * into a project the principal may not capture from. The capture mode follows, ahead of the account's answer and the
- * Free default: content is built, not activated, until the deployment's mode permits the account (LF-39).
+ * The refusals that precede the account's own answer. A client that is never recorded comes first, then the project
+ * fence and ownership: a grant cannot reach into a project the principal may not capture from. The capture mode
+ * follows, ahead of the account's answer and the Free default: content is built, not activated, until the deployment's
+ * mode permits the account (LF-39).
  */
 const precedingRefusal = (purpose: TelemetryPurpose, input: PurposeAuthorityInput): PurposeRefusal | undefined => {
+  if (input.project?.unrecordedClient === true) {
+    return 'client-unrecorded';
+  }
   if (input.project?.fenced === true) {
     return 'project-fenced';
   }

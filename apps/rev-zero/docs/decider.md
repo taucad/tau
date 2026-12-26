@@ -18,6 +18,8 @@ decision.likelihoods   // [0.03, 0.97]
 
 `App/Agent/QuickChange.swift` goes first. It asks which parameter each part of a request means, or none, and then which way that parameter goes. `core/src/adjust.rs` writes both questions, reads the numbers and units from the words, and works the value out; `is_sure`, `fit` and `quick_step` in `core/src/protocol.rs` decide whether it may be used. When any part is unclear the assistant gets the whole request, and `Router` picks its model.
 
+`App/Agent/KernelChoice.swift` asks, while the kernel is on Auto and no model is open, whether a new model is best made from simple solids or as an exact shape. `making` in `core/src/protocol.rs` wants eight chances in ten; otherwise the assistant chooses. `making_to_explain` says whose guide goes along with the request.
+
 To use it from somewhere else, such as a voice or another agent, call `QuickChange.reading(of:in:)`. It changes nothing: it returns the values to set, or `nil`.
 
 ## The model

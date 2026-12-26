@@ -72,8 +72,10 @@ final class AppModel {
     /// The kernel at work, as Tau's records name it. The open model's own comes before the choice for new ones.
     var kernelLabel: String {
         let open = document.flatMap { $0.isEmpty ? nil : $0.project.kernel }
-        return (open ?? kernel) == .replicad ? "replicad" : "openscad"
+        return (open ?? (kernel == .auto && agent.making == .exact ? .replicad : kernel)) == .replicad ? "replicad" : "openscad"
     }
+    /// Whether the next model is a new one, for which a kernel has still to be chosen.
+    var awaitsKernel: Bool { kernel == .auto && document?.isEmpty != false }
 
     let content = ContentLibrary()
     let models = ModelCatalog()
@@ -234,7 +236,7 @@ final class AppModel {
                 lines.append("Their projects, newest first:\n" + projects.prefix(30).map { "\($0.id.uuidString) \($0.name)" }.joined(separator: "\n"))
             }
         }
-        if let brief = kernel.brief { lines.append(brief) }
+        if let brief = kernel.brief ?? agent.making.brief { lines.append(brief) }
         lines.append("The assistant's model is \(models.name(of: pick.model))\(models.choice(content.pack) == nil ? ", which Auto picked for this request" : ""), with \(pick.effort.title.lowercased()) effort.")
         if showsSettings { lines.append("The settings are open on top: account, appearance and licences.") }
         if showsExamples { lines.append("The list of examples is open on top: finished models they can open a copy of.") }

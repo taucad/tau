@@ -83,11 +83,12 @@ extension AppModel {
         case .conversation: return await go(to: .conversation) ? "Here is the conversation." : nil
         case .room: return await go(to: .room) ? "Point the camera at the floor or a table." : nil
         case .projects: return await go(to: .projects) ? "Here are your projects." : nil
-        case .settings, .examples:
-            // Both open over the project's screen, which a panel or the room would be in the way of.
-            (panel, isInRoom) = (nil, false)
-            (showsSettings, showsExamples) = (settled.command == .settings, settled.command == .examples)
-            return showsSettings ? "The settings are open." : "Here are the examples."
+        case .settings: return await go(to: .settings) ? "The settings are open." : nil
+        case .examples:
+            // They open over the project's screen, which a panel, the room or another sheet would be in the way of.
+            (panel, isInRoom, isDrawerOpen) = (nil, false, false)
+            (showsSettings, projectInSettings, showsExamples) = (false, nil, true)
+            return "Here are the examples."
         case .dark, .light, .system:
             appearance = settled.command == .dark ? .dark : settled.command == .light ? .light : .system
             return appearance == .system ? "The app is light or dark as your phone is." : "The app is \(appearance.rawValue) now."
@@ -119,7 +120,7 @@ extension AppModel {
             document.redo()
             return "Made the change again."
         case .rename:
-            document.rename(settled.name ?? "")
+            rename(document, to: settled.name ?? "")
             return "It is called \(document.project.name) now."
         case .value:
             return settled.name.flatMap { commandValue(name: $0, parameters: document.parameters, overrides: document.overrideList) }

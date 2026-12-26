@@ -30,6 +30,28 @@ nonisolated struct InstanceUniforms {
     var laid: SIMD4<Float>
 }
 
+/// Laid out like `Move` in Shaders.metal: how far a batch is on its way.
+nonisolated struct MoveUniforms {
+    var offset: Float = 0
+    var speed: Float = 0
+    var opacity: Float = 1
+    var isBent: UInt32 = 0
+    /// The share of the picture's samples this is drawn on, from one end of their order to the other.
+    var from: Float = 0
+    var to: Float = 1
+}
+
+/// Laid out like `Earlier` in Shaders.metal.
+nonisolated struct EarlierUniforms {
+    var offset: Float = 0
+    var speed: Float = 0
+    var offsetChange: Float = 0
+    var speedChange: Float = 0
+    var count: UInt32 = 0
+    var hasOrigins: UInt32 = 0
+    var wasBent: UInt32 = 0
+}
+
 /// Draws a model: lit surfaces, feature edges and a ground grid.
 ///
 /// Buffers never change once made. A new scene gets a new instance buffer, so a frame still on the GPU
@@ -48,7 +70,11 @@ final class Renderer {
     let device: any MTLDevice
     private let queue: any MTLCommandQueue
     private let surface: any MTLRenderPipelineState
+    /// Surfaces that come or go, on a share of the samples of each pixel.
+    private let fading: any MTLRenderPipelineState
     private let edge: any MTLRenderPipelineState
+    /// Finds how far each point of a new mesh is from where it was drawn.
+    private let bend: any MTLComputePipelineState
     private let ground: any MTLRenderPipelineState
     private let writesDepth: any MTLDepthStencilState
     private let readsDepth: any MTLDepthStencilState
@@ -66,12 +92,18 @@ final class Renderer {
         var first: Int
         var count: Int
         var isClear: Bool
+        var bend: Bend?
+        var isArriving = false
     }
 
     /// A scene ready to draw.
     struct Drawing {
         fileprivate var batches: [Batch] = []
         fileprivate var instances: (any MTLBuffer)?
+        fileprivate var uniforms: [InstanceUniforms] = []
+        /// Parts on their way, by their place in `uniforms`.
+        fileprivate var paths: [(place: Int, path: GlidePath)] = []
+        fileprivate var motion: Motion?
         var low = SIMD3<Float>(-50, -50, 0)
         var high = SIMD3<Float>(50, 50, 0)
         var isEmpty: Bool { batches.isEmpty }
@@ -82,11 +114,11 @@ final class Renderer {
         self.device = device
         self.queue = queue
 
-        func pipeline(_ name: String) -> (any MTLRenderPipelineState)? {
+        func pipeline(_ name: String, fragment: String? = nil) -> (any MTLRenderPipelineState)? {
             let descriptor = MTLRenderPipelineDescriptor()
             descriptor.label = name
             descriptor.vertexFunction = library.makeFunction(name: "\(name)_vertex")
-            descriptor.fragmentFunction = library.makeFunction(name: "\(name)_fragment")
+            descriptor.fragmentFunction = library.makeFunction(name: fragment ?? "\(name)_fragment")
             descriptor.rasterSampleCount = Self.samples
             descriptor.depthAttachmentPixelFormat = Self.depthFormat
             if let color = descriptor.colorAttachments[0] {
@@ -105,11 +137,14 @@ final class Renderer {
             descriptor.isDepthWriteEnabled = writes
             return device.makeDepthStencilState(descriptor: descriptor)
         }
-        guard let surface = pipeline("surface"), let edge = pipeline("edge"), let ground = pipeline("ground"),
+        guard let surface = pipeline("surface"), let fading = pipeline("surface", fragment: "fading_fragment"),
+              let bend = library.makeFunction(name: "bend").flatMap({ try? device.makeComputePipelineState(function: $0) }), let edge = pipeline("edge"), let ground = pipeline("ground"),
               let writesDepth = depth(writes: true), let readsDepth = depth(writes: false),
               let blank = device.makeTexture(descriptor: .texture2DDescriptor(pixelFormat: .bgra8Unorm_srgb, width: 1, height: 1, mipmapped: false))
         else { return nil }
         self.surface = surface
+        self.fading = fading
+        self.bend = bend
         self.edge = edge
         self.ground = ground
         self.writesDepth = writesDepth
@@ -123,16 +158,21 @@ final class Renderer {
     private nonisolated struct Kind: Hashable, Comparable {
         var mesh: UInt64
         var picture: UInt64
+        var bend: ObjectIdentifier?
+        var isArriving = false
         static func < (one: Kind, other: Kind) -> Bool { (one.mesh, one.picture) < (other.mesh, other.picture) }
     }
 
-    /// `held` are the names of parts in a hand. `focus` keeps one part solid and fades the others.
+    /// `held` are the names of parts in a hand. `focus` keeps one part solid and fades the others. With `motion` the
+    /// parts are on their way, and `only` leaves out the rest.
     func drawing(
-        of scene: ModelScene?, selection: Range<UInt32>?, part: String? = nil, held: Set<String> = [], palette: Palette, focus: InspectedPart? = nil
+        of scene: ModelScene?, selection: Range<UInt32>?, part: String? = nil, held: Set<String> = [], palette: Palette, focus: InspectedPart? = nil,
+        motion: Motion? = nil, only: Set<Int>? = nil
     ) -> Drawing {
         guard let scene else { return Drawing() }
-        var groups: [Kind: (mesh: GPUMesh, solid: [InstanceUniforms], clear: [InstanceUniforms])] = [:]
-        for instance in scene.build.instances {
+        typealias Placed = (index: Int, uniforms: InstanceUniforms)
+        var groups: [Kind: (mesh: GPUMesh, bend: Bend?, solid: [Placed], clear: [Placed])] = [:]
+        for (index, instance) in scene.build.instances.enumerated() where only?.contains(index) != false {
             guard let mesh = scene.meshes[instance.meshKey] else { continue }
             // One that could not be read counts as none.
             let texture = instance.finish.texture.flatMap { scene.pictures[$0.key] == nil ? nil : $0 }
@@ -143,28 +183,34 @@ final class Renderer {
                 look: [isMarked ? 1 : 0, instance.finish.metalness, instance.finish.roughness, texture == nil ? 0 : 1],
                 laid: texture.map { SIMD4($0.acrossS, $0.acrossT, $0.upS, $0.upT) } ?? .zero
             )
-            let kind = Kind(mesh: instance.meshKey, picture: texture?.key ?? 0)
+            let bend = motion?.bends[index]
+            let kind = Kind(
+                mesh: instance.meshKey, picture: texture?.key ?? 0, bend: bend.map(ObjectIdentifier.init),
+                isArriving: motion?.arriving.contains(index) == true
+            )
             if let focus, !instance.belongs(to: focus) { uniforms.color.w = min(uniforms.color.w, 0.1) }
             if uniforms.color.w < 1 {
-                groups[kind, default: (mesh, [], [])].clear.append(uniforms)
+                groups[kind, default: (mesh, bend, [], [])].clear.append((index, uniforms))
             } else {
-                groups[kind, default: (mesh, [], [])].solid.append(uniforms)
+                groups[kind, default: (mesh, bend, [], [])].solid.append((index, uniforms))
             }
         }
         var drawing = Drawing()
-        var instances: [InstanceUniforms] = []
         // Sorted, so the same scene always draws the same way.
         for (kind, group) in groups.sorted(by: { $0.key < $1.key }) {
             for (list, isClear) in [(group.solid, false), (group.clear, true)] where !list.isEmpty {
                 drawing.batches.append(Batch(
-                    mesh: group.mesh, picture: scene.pictures[kind.picture], first: instances.count, count: list.count, isClear: isClear
+                    mesh: group.mesh, picture: scene.pictures[kind.picture], first: drawing.uniforms.count, count: list.count, isClear: isClear,
+                    bend: group.bend, isArriving: kind.isArriving
                 ))
-                instances += list
+                for (index, uniforms) in list {
+                    if let path = motion?.paths[index] { drawing.paths.append((drawing.uniforms.count, path)) }
+                    drawing.uniforms.append(uniforms)
+                }
             }
         }
-        drawing.instances = instances.withUnsafeBytes { bytes in
-            bytes.baseAddress.flatMap { device.makeBuffer(bytes: $0, length: bytes.count, options: .storageModeShared) }
-        }
+        drawing.motion = motion
+        drawing.instances = buffer(drawing.uniforms)
         if let bounds = scene.build.bounds, let low = SIMD3<Float>(bounds.min), let high = SIMD3<Float>(bounds.max) {
             drawing.low = low
             drawing.high = high
@@ -172,7 +218,24 @@ final class Renderer {
         return drawing
     }
 
-    private static func color(of instance: Instance, palette: Palette) -> SIMD4<Float> {
+    private func buffer(_ uniforms: [InstanceUniforms]) -> (any MTLBuffer)? {
+        uniforms.withUnsafeBytes { bytes in
+            bytes.baseAddress.flatMap { device.makeBuffer(bytes: $0, length: bytes.count, options: .storageModeShared) }
+        }
+    }
+
+    /// The instances where they are now. A new buffer for each frame that moves one, for the reason above.
+    private func placed(_ drawing: Drawing) -> (any MTLBuffer)? {
+        guard !drawing.paths.isEmpty, let shares = drawing.motion?.shares else { return drawing.instances }
+        var uniforms = drawing.uniforms
+        for (place, path) in drawing.paths {
+            uniforms[place].transform = path.transform(offset: shares.offset, speed: shares.speed)
+            uniforms[place].color = path.color(uniforms[place].color, offset: shares.offset)
+        }
+        return buffer(uniforms)
+    }
+
+    static func color(of instance: Instance, palette: Palette) -> SIMD4<Float> {
         switch instance.mode {
         case .solid: instance.color.flatMap(SIMD4<Float>.init) ?? palette.part
         case .highlight: [0.95, 0.35, 0.30, 0.55]
@@ -208,7 +271,7 @@ final class Renderer {
 
     @discardableResult
     func draw(
-        _ drawing: Drawing, camera: Camera, palette: Palette, scale: Float, targets: Targets,
+        _ drawing: Drawing, leaving: Drawing? = nil, camera: Camera, palette: Palette, scale: Float, targets: Targets,
         into texture: any MTLTexture, presenting drawable: (any MTLDrawable)? = nil, isOpaque: Bool = true, cut: SIMD4<Float>? = nil,
         lines: Bool = true, grid: Bool = true, onFinish: (@MainActor @Sendable () -> Void)? = nil
     ) -> (any MTLCommandBuffer)? {
@@ -225,52 +288,87 @@ final class Renderer {
         pass.depthAttachment.loadAction = .clear
         pass.depthAttachment.storeAction = .dontCare
         pass.depthAttachment.clearDepth = 0
-        guard let commands = queue.makeCommandBuffer(), let encoder = commands.makeRenderCommandEncoder(descriptor: pass) else { return nil }
+        guard let commands = queue.makeCommandBuffer() else { return nil }
+        if let motion = drawing.motion, !motion.steps.isEmpty {
+            // Asked for again with the next frame when this one is lost.
+            guard take(motion.steps, in: commands) else { return nil }
+            motion.steps = []
+        }
+        guard let encoder = commands.makeRenderCommandEncoder(descriptor: pass) else { return nil }
 
         let size = SIMD2<Float>(Float(targets.width), Float(targets.height))
-        let extent = max(length(drawing.high - drawing.low), 20)
-        let center = (drawing.low + drawing.high) / 2
+        let (low, high) = drawing.motion?.box(low: drawing.low, high: drawing.high) ?? (drawing.low, drawing.high)
+        let extent = max(length(high - low), 20)
+        let center = (low + high) / 2
         var frame = FrameUniforms(
             viewProjection: camera.viewProjection(aspect: size.x / size.y), eye: SIMD4(camera.position, 1),
             background: palette.background, ink: palette.ink, accent: palette.accent, viewport: size,
             edgeWidth: 0.55 * scale,
             // Ten millimetre squares for something hand-sized, scaled in tens from there.
             gridStep: pow(10, (log10(extent) - 0.8).rounded(.down)),
-            grid: SIMD4(center.x, center.y, min(drawing.low.z, 0), extent * 1.6)
+            grid: SIMD4(center.x, center.y, min(low.z, 0), extent * 1.6)
         )
         if let cut { frame.cut = cut }
         encoder.setVertexBytes(&frame, length: MemoryLayout<FrameUniforms>.stride, index: 2)
         encoder.setFragmentBytes(&frame, length: MemoryLayout<FrameUniforms>.stride, index: 2)
-        encoder.setVertexBuffer(drawing.instances, offset: 0, index: 1)
+        let layers: [(Drawing, (any MTLBuffer)?, Bool)] = [(drawing, placed(drawing), false)] + (leaving.map { [($0, placed($0), true)] } ?? [])
+        let arrived = drawing.motion?.arrived ?? 1
 
         for isClear in [false, true] {
-            if isClear {
+            if isClear, grid {
                 encoder.setDepthStencilState(readsDepth)
-                if grid {
-                    encoder.setRenderPipelineState(ground)
-                    encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
+                encoder.setRenderPipelineState(ground)
+                encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
+            }
+            for (drawing, instances, isLeaving) in layers {
+                encoder.setVertexBuffer(instances, offset: 0, index: 1)
+                let shares = drawing.motion?.shares
+                let batches = drawing.batches.filter { $0.isClear == isClear }
+                func uniforms(_ batch: Batch) -> MoveUniforms {
+                    var move = MoveUniforms(offset: shares?.offset ?? 0, speed: shares?.speed ?? 0, isBent: batch.bend == nil ? 0 : 1)
+                    if isLeaving {
+                        (move.opacity, move.from) = (1 - arrived, arrived)
+                    } else if batch.isArriving {
+                        (move.opacity, move.to) = (arrived, arrived)
+                    }
+                    return move
                 }
-            }
-            let batches = drawing.batches.filter { $0.isClear == isClear }
-            encoder.setDepthStencilState(isClear ? readsDepth : writesDepth)
-            encoder.setRenderPipelineState(surface)
-            for batch in batches {
-                encoder.setVertexBuffer(batch.mesh.vertices, offset: 0, index: 0)
-                encoder.setFragmentTexture(batch.picture?.texture ?? blank, index: 0)
-                encoder.drawIndexedPrimitives(
-                    type: .triangle, indexCount: batch.mesh.indexCount, indexType: .uint32, indexBuffer: batch.mesh.indices,
-                    indexBufferOffset: 0, instanceCount: batch.count, baseVertex: 0, baseInstance: batch.first
-                )
-            }
-            guard lines else { continue }
-            encoder.setDepthStencilState(readsDepth)
-            encoder.setRenderPipelineState(edge)
-            for batch in batches where batch.mesh.edgeCount > 0 {
-                encoder.setVertexBuffer(batch.mesh.edges, offset: 0, index: 0)
-                encoder.drawPrimitives(
-                    type: .triangle, vertexStart: 0, vertexCount: batch.mesh.edgeCount * 6,
-                    instanceCount: batch.count, baseInstance: batch.first
-                )
+                func bind(_ batch: Batch, _ move: MoveUniforms) {
+                    var move = move
+                    encoder.setVertexBytes(&move, length: MemoryLayout<MoveUniforms>.stride, index: 4)
+                    encoder.setFragmentBytes(&move, length: MemoryLayout<MoveUniforms>.stride, index: 4)
+                    // Bound even where nothing is read, which Metal asks for.
+                    encoder.setVertexBuffer(batch.bend?.offsets ?? batch.mesh.vertices, offset: 0, index: 3)
+                }
+                encoder.setDepthStencilState(isClear ? readsDepth : writesDepth)
+                for batch in batches {
+                    var move = uniforms(batch)
+                    // A solid part keeps its samples whole, so that what is behind it stays hidden.
+                    let isFading = !isClear && (isLeaving || batch.isArriving)
+                    if !isClear { move.opacity = 1 }
+                    encoder.setRenderPipelineState(isFading ? fading : surface)
+                    bind(batch, move)
+                    encoder.setVertexBuffer(batch.mesh.vertices, offset: 0, index: 0)
+                    encoder.setFragmentTexture(batch.picture?.texture ?? blank, index: 0)
+                    encoder.drawIndexedPrimitives(
+                        type: .triangle, indexCount: batch.mesh.indexCount, indexType: .uint32, indexBuffer: batch.mesh.indices,
+                        indexBufferOffset: 0, instanceCount: batch.count, baseVertex: 0, baseInstance: batch.first
+                    )
+                }
+                guard lines else { continue }
+                encoder.setDepthStencilState(readsDepth)
+                encoder.setRenderPipelineState(edge)
+                for batch in batches where batch.mesh.edgeCount > 0 {
+                    var move = uniforms(batch)
+                    if batch.bend?.edges == nil { move.isBent = 0 }
+                    bind(batch, move)
+                    encoder.setVertexBuffer(batch.mesh.edges, offset: 0, index: 0)
+                    encoder.setVertexBuffer(batch.bend?.edges ?? batch.mesh.edges, offset: 0, index: 5)
+                    encoder.drawPrimitives(
+                        type: .triangle, vertexStart: 0, vertexCount: batch.mesh.edgeCount * 6,
+                        instanceCount: batch.count, baseInstance: batch.first
+                    )
+                }
             }
         }
         encoder.endEncoding()
@@ -280,11 +378,67 @@ final class Renderer {
         return commands
     }
 
+    /// Work out where the points of new meshes start from. It takes the place and speed they are drawn with now.
+    private func take(_ steps: [Motion.Step], in commands: any MTLCommandBuffer) -> Bool {
+        guard let encoder = commands.makeComputeCommandEncoder() else { return false }
+        encoder.setComputePipelineState(bend)
+        for step in steps {
+            let count = step.new.vertices.length / GPUMesh.vertexStride
+            var earlier = EarlierUniforms(
+                offset: step.shares.offset, speed: step.shares.speed, offsetChange: step.shares.offsetChange,
+                speedChange: step.shares.speedChange, count: UInt32(count),
+                hasOrigins: step.bend.passage == nil ? 0 : 1, wasBent: step.earlier == nil ? 0 : 1
+            )
+            encoder.setBuffer(step.bend.passage?.origins ?? step.new.vertices, offset: 0, index: 0)
+            encoder.setBuffer(step.new.vertices, offset: 0, index: 1)
+            encoder.setBuffer(step.old.vertices, offset: 0, index: 2)
+            encoder.setBuffer(step.earlier?.offsets ?? step.old.vertices, offset: 0, index: 3)
+            encoder.setBytes(&earlier, length: MemoryLayout<EarlierUniforms>.stride, index: 4)
+            encoder.setBuffer(step.bend.offsets, offset: 0, index: 5)
+            let width = bend.threadExecutionWidth
+            encoder.dispatchThreadgroups(
+                MTLSize(width: (count + width - 1) / width, height: 1, depth: 1), threadsPerThreadgroup: MTLSize(width: width, height: 1, depth: 1)
+            )
+        }
+        encoder.endEncoding()
+        return true
+    }
+
     /// A square PNG that is see-through where there is no model, so it suits a light and a dark project list.
     func thumbnail(of scene: ModelScene, size: Int) -> Data? {
         let drawing = drawing(of: scene, selection: nil, palette: .light)
         let camera = Camera().facing(.corner).framing(low: drawing.low, high: drawing.high, aspect: 1)
         return picture(drawing, camera: camera, size: size, isOpaque: false)?.pngData()
+    }
+
+    /// The model from every side, one picture after another, so that the main thread and the screen keep their pace.
+    /// `nil` when it could not be drawn whole, as when the app has left the screen.
+    func turntable(of scene: ModelScene) async -> [Data]? {
+        let drawing = drawing(of: scene, selection: nil, palette: .light)
+        let size = Turntable.size
+        guard !drawing.isEmpty, let targets = Targets(device: device, width: size, height: size), let texture = canvas(size) else { return nil }
+        // Framed by the ball around the model, so no side of it leaves the picture.
+        var camera = Camera().facing(.corner).framing(low: drawing.low, high: drawing.high, aspect: 1)
+        var pictures: [Data] = []
+        for _ in 0..<Turntable.count {
+            guard !Task.isCancelled else { return nil }
+            var commands: (any MTLCommandBuffer)?
+            await withCheckedContinuation { done in
+                commands = draw(
+                    drawing, camera: camera, palette: .light, scale: 1, targets: targets, into: texture, isOpaque: false, grid: false,
+                    onFinish: { done.resume() }
+                )
+                if commands == nil { done.resume() }
+            }
+            guard commands?.status == .completed, let picture = await Self.png(pixels(of: texture), size: size) else { return nil }
+            pictures.append(picture)
+            camera.yaw += 2 * .pi / Float(Turntable.count)
+        }
+        return pictures
+    }
+
+    @concurrent private nonisolated static func png(_ pixels: Data, size: Int) async -> Data? {
+        image(of: pixels, size: size, isOpaque: false).flatMap { UIImage(cgImage: $0).pngData() }
     }
 
     /// What the assistant sees: a square JPEG, which uploads several times faster than a PNG, and the width it covers.
@@ -298,27 +452,38 @@ final class Renderer {
         return (data, 2 * camera.distance * tan(Camera.fieldOfView / 2))
     }
 
-    private func picture(_ drawing: Drawing, camera: Camera, size: Int, isOpaque: Bool, cut: SIMD4<Float>? = nil) -> UIImage? {
-        guard !drawing.isEmpty, let targets = Targets(device: device, width: size, height: size) else { return nil }
+    func picture(_ drawing: Drawing, leaving: Drawing? = nil, camera: Camera, size: Int, isOpaque: Bool, cut: SIMD4<Float>? = nil) -> UIImage? {
+        guard !drawing.isEmpty, let targets = Targets(device: device, width: size, height: size), let texture = canvas(size) else { return nil }
+        // Waiting takes a few milliseconds, and only when a picture is asked for.
+        draw(drawing, leaving: leaving, camera: camera, palette: .light, scale: 2, targets: targets, into: texture, isOpaque: isOpaque, cut: cut)?.waitUntilCompleted()
+        return Self.image(of: pixels(of: texture), size: size, isOpaque: isOpaque).map { UIImage(cgImage: $0) }
+    }
+
+    /// A square to draw a picture on.
+    private func canvas(_ size: Int) -> (any MTLTexture)? {
         let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: Self.pixelFormat, width: size, height: size, mipmapped: false)
         descriptor.usage = .renderTarget
         descriptor.storageMode = .shared
-        guard let texture = device.makeTexture(descriptor: descriptor) else { return nil }
-        // Waiting takes a few milliseconds, and only when a picture is asked for.
-        draw(drawing, camera: camera, palette: .light, scale: 2, targets: targets, into: texture, isOpaque: isOpaque, cut: cut)?.waitUntilCompleted()
+        return device.makeTexture(descriptor: descriptor)
+    }
 
+    private func pixels(of texture: any MTLTexture) -> Data {
+        let size = texture.width
         var pixels = Data(count: size * size * 4)
         pixels.withUnsafeMutableBytes { bytes in
             guard let base = bytes.baseAddress else { return }
             texture.getBytes(base, bytesPerRow: size * 4, from: MTLRegionMake2D(0, 0, size, size), mipmapLevel: 0)
         }
-        guard let provider = CGDataProvider(data: pixels as CFData), let space = CGColorSpace(name: CGColorSpace.sRGB),
-              let image = CGImage(
-                  width: size, height: size, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: size * 4, space: space,
-                  bitmapInfo: CGBitmapInfo(rawValue: (isOpaque ? CGImageAlphaInfo.noneSkipFirst : .premultipliedFirst).rawValue | CGBitmapInfo.byteOrder32Little.rawValue),
-                  provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent
-              ) else { return nil }
-        return UIImage(cgImage: image)
+        return pixels
+    }
+
+    private nonisolated static func image(of pixels: Data, size: Int, isOpaque: Bool) -> CGImage? {
+        guard let provider = CGDataProvider(data: pixels as CFData), let space = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
+        return CGImage(
+            width: size, height: size, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: size * 4, space: space,
+            bitmapInfo: CGBitmapInfo(rawValue: (isOpaque ? CGImageAlphaInfo.noneSkipFirst : .premultipliedFirst).rawValue | CGBitmapInfo.byteOrder32Little.rawValue),
+            provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent
+        )
     }
 
     private static func linear(_ value: Float) -> Double {

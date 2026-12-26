@@ -44,10 +44,6 @@ struct SpeedPage: View {
                 Text("Forgets these figures and counts from now.")
             }
         }
-        .scrollContentBackground(.hidden)
-        .background(Theme.canvas)
-        .navigationTitle("Speed")
-        .navigationBarTitleDisplayMode(.inline)
         .onAppear { measurements.noteHeat() }
         // A long run, and nobody touches the screen meanwhile.
         .onChange(of: measurements.trial != nil, initial: true) { UIApplication.shared.isIdleTimerDisabled = $1 }

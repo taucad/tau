@@ -2,7 +2,8 @@ name: Rev0 Agents
 
 # Proves the rules of the tree of agents (apps/rev-zero/core/src/protocol/agents.rs). These proofs take minutes where
 # the app's other proofs take seconds, and they read few files, so they run only when one of those changed: the same
-# files always give the same verdict. Three runners share them, to end in less than ten minutes.
+# files always give the same verdict. Three runners share them. The slowest single proof takes about 26 minutes on
+# four cores, so a run ends in about half an hour and more runners would not shorten it.
 
 on:
   pull_request:
@@ -43,7 +44,7 @@ jobs:
   agents:
     name: Agents (${{ matrix.part }} of 3)
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:

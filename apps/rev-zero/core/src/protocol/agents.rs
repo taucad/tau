@@ -585,6 +585,8 @@ pub fn tree_restart(births: u32, confined: bool) -> Tree {
     }
     board.confined = confined;
     board.agents[ROOT].local = confined;
+    // What was known of the model went with the old tree. It is measured before the next "done".
+    board.agents[ROOT].turn.verdict = Verdict::Unchecked;
     board.tree()
 }
 
@@ -726,6 +728,9 @@ pub enum Refusal {
     Busy,
     /// Words or a report arrived that its model has not read. It reads them first.
     Unread,
+    /// It, or a thread below it, is at work with words that its model has not answered yet. No
+    /// agent stops it before that.
+    Answering,
 }
 
 /// What the machine says to the event.
@@ -1033,22 +1038,12 @@ struct Ends {
     /// Whether the agent that started it is told, when it is to hear of it, and whether it is
     /// woken from rest for that.
     tell: Option<bool>,
-    /// What a thread is owed before its work ends.
-    reads: Reads,
-}
-
-/// What a thread is owed before its work ends.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Reads {
-    /// Nothing: the person's own stop ends it over anything.
-    Nothing,
-    /// The words no request of its has carried: it reads them in a new turn. So it is when its
-    /// model declined, gave up or failed for good; a request that failed for good did carry the
-    /// words it carried, and the thread shows that it failed.
-    Unread,
-    /// Those, and an answer to the words its request carries. So it is when another agent stops
-    /// it: only the person ends a thread over words nobody answered.
-    Unanswered,
+    /// Whether a thread reads the words that no request of its has carried before its work
+    /// ends, in a new turn. So it is when its model declined, gave up or failed for good. A
+    /// request that failed for good did carry the words it carried, and the thread shows that
+    /// it failed. A stop ends a thread over anything: the person's own always, and an agent's
+    /// only when no thread it would end has words that nobody answered.
+    reads: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -1129,24 +1124,17 @@ fn conclude(tree: &mut Board, ends: Ends) -> Option<Hears> {
     }
 }
 
-/// The work of an agent ends, unless it is a thread that is owed something first (`reads`).
-/// Then a request of its that carries words nobody answered stays as it is, and words no
-/// request has carried are read in a new turn. Returns whether its work ended.
-fn leave(agent: &mut Agent, outcome: Outcome, reads: Reads) -> bool {
-    let answer = reads == Reads::Unanswered && agent.carries > 0;
-    let stays = agent.durable && reads != Reads::Nothing && (agent.inbox > 0 || answer);
-    if !stays {
-        end(agent, outcome);
-        return true;
-    }
-    if outcome == Outcome::Stopped {
-        // The agent that stopped it does not wait for it any more.
-        agent.reports = false;
-    }
-    if !answer {
+/// The work of an agent ends, unless it is a thread with words that no request of its has
+/// carried and they come first (`reads`): then it reads them in a new turn. Returns whether its
+/// work ended.
+fn leave(agent: &mut Agent, outcome: Outcome, reads: bool) -> bool {
+    if reads && agent.durable && agent.inbox > 0 {
         begin_turn(agent);
+        false
+    } else {
+        end(agent, outcome);
+        true
     }
-    false
 }
 
 /// A report or a message arrives. A waiting agent wakes; a busy one reads it at its next step;
@@ -1328,7 +1316,7 @@ pub fn board_step(rules: &Rules, tree: &mut Board, event: TreeEvent) -> Answer {
     };
     if let Some((slot, checked)) = then.finish {
         if let Some(outcome) = finish_turn(tree, slot, checked) {
-            then.ends = Some(Ends { slot, outcome, below: false, tell: Some(true), reads: Reads::Unread });
+            then.ends = Some(Ends { slot, outcome, below: false, tell: Some(true), reads: true });
         }
     }
     if let Some(ends) = then.ends {
@@ -1401,7 +1389,7 @@ fn outside(rules: &Rules, tree: &mut Board, event: TreeEvent, named: Option<usiz
                 return Answer::Ignored;
             }
             // Whoever waits for it has to hear of it. Nobody is woken from rest for it.
-            then.ends = Some(Ends { slot, outcome: Outcome::Stopped, below: true, tell: Some(false), reads: Reads::Nothing });
+            then.ends = Some(Ends { slot, outcome: Outcome::Stopped, below: true, tell: Some(false), reads: false });
             Answer::Stopped
         }
         TreeEvent::Reopen { parent, role, own, local, outcome, reports } => {
@@ -1499,6 +1487,33 @@ fn works_at_or_below(tree: &Board, slot: usize) -> bool {
     busy
 }
 
+/// Whether the thread in `slot`, or a thread below it, is at work with words that no answer of
+/// its model was given to: those no request has carried, and those its request carries.
+fn unanswered_at_or_below(tree: &Board, slot: usize) -> bool {
+    let mut found = false;
+    let mut other = 1;
+    while other < MAXIMUM_AGENTS {
+        let agent = tree.agents[other];
+        let here = other == slot || lies_below(&agent, slot, other);
+        found |= here && agent.durable && at_work(agent.phase) && (agent.inbox > 0 || agent.carries > 0);
+        other += 1;
+    }
+    found
+}
+
+/// Whether the thread in `slot`, or a thread below it, rests on a question to the person.
+fn asks_at_or_below(tree: &Board, slot: usize) -> bool {
+    let mut found = false;
+    let mut other = 1;
+    while other < MAXIMUM_AGENTS {
+        let agent = tree.agents[other];
+        let here = other == slot || lies_below(&agent, slot, other);
+        found |= here && agent.phase == Phase::Resting && agent.outcome == Outcome::Asked;
+        other += 1;
+    }
+    found
+}
+
 /// An answer the host owed the agent in seat `slot`, or a tool of that agent. `this` is the
 /// agent, which the caller puts back; `named` is the seat of the agent the event names.
 fn inside(rules: &Rules, tree: &mut Board, this: &mut Agent, slot: usize, event: TreeEvent, named: Option<usize>, then: &mut Then) -> Answer {
@@ -1532,7 +1547,7 @@ fn inside(rules: &Rules, tree: &mut Board, this: &mut Agent, slot: usize, event:
             if let Some(outcome) = outcome {
                 // A thread with words its model has not read reads them in a new turn before it
                 // rests, whatever became of the old one.
-                then.ends = Some(Ends { slot, outcome, below: false, tell: Some(true), reads: Reads::Unread });
+                then.ends = Some(Ends { slot, outcome, below: false, tell: Some(true), reads: true });
             }
             // One go is used up: ask before spending more, if anything is left to do.
             if tree.spent >= limits.budget {
@@ -1558,7 +1573,7 @@ fn inside(rules: &Rules, tree: &mut Board, this: &mut Agent, slot: usize, event:
                 Failure::Transient | Failure::Rejected => {
                     // If words wait for it, the request that carries them is a new one.
                     this.retries = 0;
-                    then.ends = Some(Ends { slot, outcome: Outcome::Failed, below: false, tell: Some(true), reads: Reads::Unread });
+                    then.ends = Some(Ends { slot, outcome: Outcome::Failed, below: false, tell: Some(true), reads: true });
                 }
             }
             if tree.calls >= limits.calls {
@@ -1651,9 +1666,9 @@ fn inside(rules: &Rules, tree: &mut Board, this: &mut Agent, slot: usize, event:
                 return refused(Refusal::NotAllowed);
             }
             if matches!(event, TreeEvent::Resolve { .. }) {
-                // A thread that rests on a question to the person is theirs to answer or to put
-                // away. No agent takes the question out of their sight.
-                if tree.agents[target].phase == Phase::Resting && tree.agents[target].outcome == Outcome::Asked {
+                // A question to the person is theirs to answer or to put away. No agent frees
+                // the seat of a thread that rests on one, or of a thread above it.
+                if asks_at_or_below(tree, target) {
                     return refused(Refusal::Busy);
                 }
                 return release(tree, target);
@@ -1661,9 +1676,13 @@ fn inside(rules: &Rules, tree: &mut Board, this: &mut Agent, slot: usize, event:
             if !works_at_or_below(tree, target) {
                 return Answer::Ignored;
             }
-            // The agent that asked is told by its tool. A thread with words that nobody has
-            // answered gets its answer first: only the person ends a thread over those.
-            then.ends = Some(Ends { slot: target, outcome: Outcome::Stopped, below: true, tell: None, reads: Reads::Unanswered });
+            // Only the person ends a thread over words that nobody has answered. The agent tries
+            // again once the thread has taken its model's answer to them.
+            if unanswered_at_or_below(tree, target) {
+                return refused(Refusal::Answering);
+            }
+            // The agent that asked is told by its tool.
+            then.ends = Some(Ends { slot: target, outcome: Outcome::Stopped, below: true, tell: None, reads: false });
             Answer::Stopped
         }
 
@@ -1681,7 +1700,7 @@ fn inside(rules: &Rules, tree: &mut Board, this: &mut Agent, slot: usize, event:
             if has_reporting_child(tree, slot) {
                 return refused(Refusal::Busy);
             }
-            then.ends = Some(Ends { slot, outcome: Outcome::Asked, below: false, tell: Some(true), reads: Reads::Unread });
+            then.ends = Some(Ends { slot, outcome: Outcome::Asked, below: false, tell: Some(true), reads: true });
             Answer::Accepted
         }
 

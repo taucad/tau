@@ -245,8 +245,8 @@ if wants ipad; then
   xcrun simctl terminate "$device" "$bundle" || true
 fi
 if [[ "$part" == store ]]; then
-  # More than Apple shows, to choose from.
-  store=(welcome projects conversation reply-parameters parameters parts arm-hand arm-parameters assembly-parts box examples settings-models)
+  # A few more than the App Store page needs. A new iPad starts slowly, so the list stays short.
+  store=(welcome projects conversation parameters arm-hand assembly-parts settings-models)
   prefix=store-iphone-
   views light "${store[@]}"
   xcrun simctl shutdown "$device"

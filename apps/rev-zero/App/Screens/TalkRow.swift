@@ -3,6 +3,7 @@ import SwiftUI
 /// The bar while the person and the assistant talk: what is being said, and what is being done about it.
 struct TalkRow: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
         HStack(spacing: 0) {
@@ -42,6 +43,7 @@ struct TalkRow: View {
         let caption = app.conversation.caption.trimmingCharacters(in: .whitespacesAndNewlines)
         if caption.isEmpty { return "Go ahead, I’m listening" }
         // The newest words matter, so a long sentence loses its beginning.
-        return caption.count > 90 ? "…" + caption.suffix(90).drop { !$0.isWhitespace } : caption
+        let room = textSize.isAccessibilitySize ? 32 : 90
+        return caption.count > room ? "… " + caption.suffix(room).drop { !$0.isWhitespace }.drop(while: \.isWhitespace) : caption
     }
 }

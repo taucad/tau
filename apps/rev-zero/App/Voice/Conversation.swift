@@ -31,6 +31,8 @@ final class Conversation {
     /// Said since the last request, and not yet in the project's conversation.
     @ObservationIgnored private var lines: [Line] = []
     @ObservationIgnored private var speaker: ChatEntry.Role?
+    /// Milliseconds into the conversation.
+    @ObservationIgnored private var spokenUntil = 0.0
     /// The voice is saying what the project's conversation has already.
     @ObservationIgnored private var isRepeating = false
     /// The request being worked on, and the voice's name for it.
@@ -94,7 +96,7 @@ final class Conversation {
         app.agent.dismiss()
         problem = nil
         caption = ""
-        speaker = nil
+        (speaker, spokenUntil) = (nil, 0)
         UIApplication.shared.isIdleTimerDisabled = true
         let earlier = call
         call = Task {
@@ -170,9 +172,9 @@ final class Conversation {
         case "ready": step(.opened(epoch: epoch))
         case "heard":
             isRepeating = false
-            hear(words, from: .person)
+            hear(words, from: .person, event)
             Task { [audio] in await audio?.giveWay() }
-        case "said": hear(words, from: .assistant)
+        case "said": hear(words, from: .assistant, event)
         case "task":
             if let replaced = errand, state.working {
                 send(["type": "note", "task": .string(replaced), "text": "Replaced by what they asked after it."])
@@ -184,11 +186,14 @@ final class Conversation {
         }
     }
 
-    private func hear(_ words: String, from role: ChatEntry.Role) {
-        caption = speaker == role ? caption + words : words
+    private func hear(_ words: String, from role: ChatEntry.Role, _ event: JSONValue) {
+        // A second of quiet ends what was being said. The next words stand by themselves, with a space before them.
+        let isNew = speaker != role || (event["from"]?.number ?? 0) - spokenUntil > 1_000
+        spokenUntil = event["to"]?.number ?? spokenUntil
+        caption = isNew ? words : caption + words
         speaker = role
         guard role == .person || !isRepeating else { return }
-        if lines.last?.role == role { lines[lines.count - 1].text += words } else { lines.append(Line(role: role, text: words)) }
+        if lines.last?.role == role { lines[lines.count - 1].text += (isNew ? " " : "") + words } else { lines.append(Line(role: role, text: words)) }
     }
 
     private func listen() {

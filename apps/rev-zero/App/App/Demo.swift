@@ -359,7 +359,7 @@ enum Demo {
             event("said", "Eleven then. I’m making the cup eleven centimetres tall."),
         ])
         try await Task.sleep(for: .seconds(4))
-        if view == "talk" { app.conversation.play([event("said", "The cup is eleven centimetres tall now.")]) }
+        if view == "talk" { app.conversation.play([["type": "said", "text": "The cup is eleven centimetres tall now.", "from": 9_000, "to": 11_000]]) }
         let kept = (app.document?.project.chat ?? []).dropFirst(spoken).map { "\($0.role.rawValue): \($0.text)" }.joined(separator: " / ")
         print("talk: kept \(kept)") // lint: allow read by CI
     }

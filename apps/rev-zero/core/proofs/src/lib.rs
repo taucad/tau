@@ -4,6 +4,8 @@
 //! there is no second copy to fall out of date. Each machine is proved by
 //! induction: the invariant holds at the start, and one step from *any* state that
 //! satisfies it leads to another that does. That covers runs of every length.
+//!
+//! Three proofs name MiniSat, which answers them in less than half the time of Kani's usual solver.
 
 #![cfg(kani)]
 #![allow(dead_code)]
@@ -596,6 +598,7 @@ fn run(program: &AnyProgram, files: &[Option<bool>; FILES], asked: &mut Vec<(usi
 /// A plan that is used again is the plan that running the program would give, whichever files
 /// changed, appeared or went.
 #[kani::proof]
+#[kani::solver(minisat)]
 #[kani::unwind(6)]
 fn a_reused_plan_is_the_plan_it_replaces() {
     let program = any_program();
@@ -609,6 +612,7 @@ fn a_reused_plan_is_the_plan_it_replaces() {
 
 /// A change to a file the plan never asked for does not run it again.
 #[kani::proof]
+#[kani::solver(minisat)]
 #[kani::unwind(6)]
 fn an_unread_file_changes_nothing() {
     let program = any_program();
@@ -632,6 +636,7 @@ fn any_below(limit: usize) -> usize {
 /// Two cubes side by side draw the same lines on the face they share, the opposite way round, so
 /// the surface has no hole between any two cubes of any grid.
 #[kani::proof]
+#[kani::solver(minisat)]
 #[kani::unwind(9)]
 fn neighbouring_cubes_agree() {
     let (axis, near, far): (usize, u8, u8) = (any_below(3), kani::any(), kani::any());

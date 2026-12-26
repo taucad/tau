@@ -63,6 +63,7 @@ final class AppModel {
     private(set) var peek: Peek?
     @ObservationIgnored let places = ProjectPlaces()
     var showsExamples = false
+    var showsCredit = false
     var problem: String?
     var appearance = Appearance(rawValue: UserDefaults.standard.string(forKey: "appearance") ?? "") ?? .system {
         didSet { UserDefaults.standard.set(appearance.rawValue, forKey: "appearance") }
@@ -120,6 +121,7 @@ final class AppModel {
     let account = Account()
     let dictation = Dictation()
     let measurements = Measurements()
+    @ObservationIgnored private(set) lazy var credit = CreditStore(account: account)
     @ObservationIgnored let store = ProjectStore()
     /// `nil` only where Metal is missing, which no supported device is.
     @ObservationIgnored let renderer = MTLCreateSystemDefaultDevice().flatMap { Renderer(device: $0) }
@@ -142,6 +144,7 @@ final class AppModel {
         language.app = self
         await measurements.start()
         await reload()
+        credit.start()
         #if DEBUG
         await Demo.run(in: self)
         #endif
@@ -506,6 +509,7 @@ final class AppModel {
             lines.append("The settings are open on top\(settingsPage.map { ", at “\($0.title)”" } ?? ""). They hold: \(SettingsPage.allCases.map(\.title).joined(separator: ", ")).")
         }
         if let projectInSettings { lines.append("The settings of the project “\(projectInSettings.name)” are open on top: its name, your instructions and context for it, and what it has used.") }
+        if showsCredit { lines.append("The page where they buy credit is open on top. Only they can buy; you cannot do it for them.") }
         if showsExamples { lines.append("The list of examples is open on top: finished models they can open a copy of.") }
         return "<screen>\n\(lines.joined(separator: "\n"))\n</screen>"
     }

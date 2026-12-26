@@ -71,6 +71,7 @@ const transactionOf = (accountToken: string | undefined, fields: Record<string, 
 const notificationOf = async (notificationType: string, transaction: Record<string, unknown>): Promise<string> =>
   signer.sign({
     notificationType,
+    // eslint-disable-next-line @typescript-eslint/naming-convention -- Apple owns this field name.
     notificationUUID: randomUUID(),
     signedDate: transaction['signedDate'],
     data: { bundleId: 'com.taucad.revzero', signedTransactionInfo: await signer.sign(transaction) },

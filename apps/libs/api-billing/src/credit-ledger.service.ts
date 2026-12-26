@@ -2183,12 +2183,10 @@ export class CreditLedgerService {
     const amount = increase
       ? input.targetReversedAtoms - reversal.netAppliedAtoms
       : reversal.netAppliedAtoms - input.targetReversedAtoms;
-    const { revision, ...movement } = await this.moveSourceCredit(
-      tx,
-      account,
-      input.source,
-      increase ? -amount : amount,
-    );
+    const { revision, ...movement } = await this.moveSourceCredit(tx, account, {
+      source: input.source,
+      atoms: increase ? -amount : amount,
+    });
     await tx
       .update(billingReversalCase)
       .set({ netAppliedAtoms: input.targetReversedAtoms })
@@ -2273,7 +2271,10 @@ export class CreditLedgerService {
           .select({ id: creditTransaction.id })
           .from(creditTransaction)
           .where(and(eq(creditTransaction.applePurchaseId, purchaseId), eq(creditTransaction.kind, 'purchase_grant')));
-        const { revision, ...movement } = await this.moveSourceCredit(tx, account, 'purchased', change);
+        const { revision, ...movement } = await this.moveSourceCredit(tx, account, {
+          source: 'purchased',
+          atoms: change,
+        });
         await tx.insert(creditTransaction).values({
           id: randomUUID(),
           accountId: account.id,
@@ -3102,8 +3103,7 @@ export class CreditLedgerService {
   private async moveSourceCredit(
     tx: Tx,
     account: Account,
-    source: 'plan' | 'purchased',
-    atoms: bigint,
+    { source, atoms }: { readonly source: 'plan' | 'purchased'; readonly atoms: bigint },
   ): Promise<{
     revision: bigint;
     promoDeltaAtoms: bigint;

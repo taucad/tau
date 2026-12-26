@@ -55,6 +55,7 @@ type AppleTransaction = z.infer<typeof transactionSchema>;
 
 const notificationSchema = z.object({
   notificationType: z.string(),
+  // eslint-disable-next-line @typescript-eslint/naming-convention -- Apple owns this field name.
   notificationUUID: z.string(),
   data: z.object({ signedTransactionInfo: z.string().optional() }).optional(),
 });
@@ -120,7 +121,7 @@ export class BillingAppleService {
     if (!parsed.success) {
       throw new ConflictException({ code: 'apple_notification_unreadable' });
     }
-    const { notificationType, notificationUUID, data } = parsed.data;
+    const { notificationType, notificationUUID: notificationId, data } = parsed.data;
     if (!purchaseNotifications.has(notificationType) || data?.signedTransactionInfo === undefined) {
       return;
     }
@@ -131,7 +132,7 @@ export class BillingAppleService {
         throw error;
       }
       this.logger.error(
-        { notificationType, notificationUUID, reason: error.getResponse() },
+        { notificationType, notificationId, reason: error.getResponse() },
         'Apple notification refused for good',
       );
     }

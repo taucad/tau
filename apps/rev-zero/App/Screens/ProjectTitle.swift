@@ -10,6 +10,7 @@ struct ProjectTitle: View {
     let document: ModelDocument
     /// The room, while it is what is seen.
     var visit: RoomVisit?
+    /// Nothing can be shared while a build or an export runs.
     var isBusy = false
     /// Room between the buttons on both sides. A longer name ends in dots, before the system puts buttons away for it.
     let width: CGFloat
@@ -19,16 +20,14 @@ struct ProjectTitle: View {
     @Environment(AppModel.self) private var app
 
     var body: some View {
-        // CUSTOM: the system's own title menu can show neither the size nor that something is being built.
+        // CUSTOM: the system's own title menu can show neither the size nor that a build failed.
         Menu {
             if let failure = document.failure { Section("Not built") { Text(failure) } }
             if let visit { roomItems(visit.room) } else { viewerItems }
             projectItems
         } label: {
             HStack(spacing: 6) {
-                if isBusy {
-                    ProgressView().controlSize(.small).accessibilityLabel("Building")
-                } else if document.failure != nil {
+                if document.failure != nil {
                     Image(systemName: "exclamationmark.triangle.fill").font(.footnote).foregroundStyle(Theme.warning).accessibilityLabel("Not built")
                 } else if visit?.room.holdsSize == true {
                     Image(systemName: "lock.fill").font(.footnote).accessibilityLabel("Size locked")

@@ -1,17 +1,15 @@
-// Checks every TLA+ model under specs/ with tlx, a checker in Rust that reads TLC's options and speaks its words. It
-// takes seconds for what takes TLC minutes, so nothing has to be left out of a check. TLC stays the judge: it checks
-// each specification again whenever one changed (scripts/specs.sh, .github/workflows/rev-zero.yml).
+// Checks every TLA+ model of a project with tlx, a checker in Rust that reads TLC's options and speaks its words. It
+// takes seconds for what takes TLC minutes. TLC stays the judge: whoever runs this has TLC check a specification
+// again whenever it changes.
 //
-// Usage: node scripts/specs-fast.ts [folder for the checker]
+// Usage: node tools/formal/src/fast.ts <project> [folder for the checker]
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-// oxlint-disable-next-line no-restricted-imports -- Runs before the repository is installed, so no package name resolves.
-import { compareOutcome, findExpectedFiles } from '../../../tools/formal/src/expected.ts';
-// oxlint-disable-next-line no-restricted-imports -- As above.
-import { parseTlcOutput } from '../../../tools/formal/src/tlc.ts';
+import { compareOutcome, findExpectedFiles } from '#expected.js';
+import { parseTlcOutput } from '#tlc.js';
 
 const version = 'v0.3.3';
 const builds: Readonly<Record<string, readonly [name: string, sha256: string] | undefined>> = {
@@ -19,12 +17,16 @@ const builds: Readonly<Record<string, readonly [name: string, sha256: string] | 
   'linux-arm64': ['aarch64-unknown-linux-gnu', '5978c40729e151b88e8caa03f36270f75e523dd2ebc67a6c37863be9d3451f3b'],
   'darwin-arm64': ['aarch64-apple-darwin', '99032b7daf8165cc19ec6a231c7fa208b3ff05710426ec6b525232826e5b39f8'],
 };
+const [project, folder] = process.argv.slice(2);
+if (!project) {
+  throw new Error('usage: node tools/formal/src/fast.ts <project> [folder for the checker]');
+}
 const build = builds[`${process.platform}-${process.arch}`];
 if (!build) {
   throw new Error(`tlx has no build for ${process.platform}-${process.arch}`);
 }
 
-const cache = path.resolve(process.argv[2] ?? path.join(tmpdir(), 'rev-zero-tlx'));
+const cache = path.resolve(folder ?? path.join(tmpdir(), 'tau-formal-tlx'));
 const packed = path.join(cache, `tlx-${build[0]}-${version}.tar.gz`);
 const tlx = path.join(cache, `tlx-${build[0]}-${version}`, 'tlx');
 if (!existsSync(packed)) {
@@ -45,7 +47,7 @@ execFileSync('tar', ['-xzf', packed, '-C', cache]);
 
 const seconds = 120;
 let wrong = 0;
-for (const { directory, file } of findExpectedFiles(path.resolve(import.meta.dirname, '..'))) {
+for (const { directory, file } of findExpectedFiles(path.resolve(project))) {
   for (const [config, expectation] of Object.entries(file.configs ?? {})) {
     const began = performance.now();
     const module = `${config.split('.')[0]}.tla`;

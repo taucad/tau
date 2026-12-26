@@ -3,7 +3,7 @@
 # tools and compares each run with the verdict its expected.json records.
 #
 #   scripts/specs.sh         everything, with TLC and Lean, the judges
-#   scripts/specs.sh fast    every model with tlx, a much faster checker, in seconds (scripts/specs-fast.ts)
+#   scripts/specs.sh fast    every model with tlx, a much faster checker, in seconds (tools/formal/src/fast.ts)
 #   scripts/specs.sh quick   the small models and every Lean proof
 #   scripts/specs.sh wide    the larger models, in minutes
 #
@@ -37,7 +37,7 @@ while IFS= read -r file; do
   fi
 done < <(find . \( -name target -o -name node_modules -o -name build \) -prune -o \( -name '*.tla' -o -name '*.lean' \) -print | sort)
 [[ "$failed" == 0 ]] || exit 1
-[[ "$part" != fast ]] || exec node scripts/specs-fast.ts
+[[ "$part" != fast ]] || exec node ../../tools/formal/src/fast.ts .
 
 holds() { find specs -name expected.json -exec cat {} + | jq -es "any(.[]; $1)" > /dev/null; }
 tools=()

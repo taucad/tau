@@ -550,7 +550,8 @@ export const replicadKernel = defineKernel({
   // 1.11.0: in the face table a left-handed plane keeps its `reversed` flag and opacity follows `alphaMode`; tables and
   // programs made before age out together, so an old program never meets a new table.
   // 1.12.0: replicad measures volumes and areas accurately, so a script that builds on one gives another shape.
-  // 1.13.0: no operation changes the shapes it is given, so results saved from a session that kept shapes can differ.
+  // 1.13.0: operations no longer raise tolerances on the shapes they are given, so results saved from a session that
+  // kept shapes can differ.
   version: replicadKernelVersion,
   optionsSchema: replicadOptionsSchema,
   views: {

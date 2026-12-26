@@ -439,8 +439,6 @@ describe('replicad live tier', () => {
             setTimeout(resolve, 1500);
           });
           written.push(current);
-          // What the next build writes while it runs is the library's own (a fillet copies its input this way).
-          current = [];
         }
       } finally {
         for (const undo of restore) {

@@ -2,7 +2,7 @@
 /* oxlint-disable eslint/no-await-in-loop -- builds run in order: each one replaces the last. */
 /**
  * A session keeps shapes from earlier builds. A later build must get from them what a new session makes, so no
- * operation may change the shapes it is given: OpenCascade raises tolerances on its input in place by default.
+ * operation may raise the tolerances of the shapes it is given, which OpenCascade does in place by default.
  */
 import { describe, expect, it } from 'vitest';
 import { closeClientsAfterEachTest, renderTimeout, session } from '#replicad-handle-epochs.test-utils.js';

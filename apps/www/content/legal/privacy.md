@@ -1,13 +1,13 @@
 # Privacy Policy
 
-*Effective date: December 25, 2026*
+*Effective date: December 26, 2026*
 
-This policy explains what TAUCAD LIMITED ("Tau", "we", "us") collects when you use tau.new, the Tau web and desktop apps, the Tau command line and the Tau API, why we collect it, who sees it and what you can do about it. TAUCAD LIMITED, a New Zealand company, is the controller of your personal information.
+This policy explains what TAUCAD LIMITED ("Tau", "we", "us") collects when you use tau.new, the Tau web and desktop apps, Rev0 (our iPhone and iPad app), the Tau command line and the Tau API, why we collect it, who sees it and what you can do about it. TAUCAD LIMITED, a New Zealand company, is the controller of your personal information.
 
 **In short**
 
 - Your projects live in your browser or on your device unless you use Tau Cloud, share them, or use AI features.
-- On the free plan your agent chats are recorded to improve Tau unless you turn **Improve Tau for everyone** off. On paid plans they are not, unless you turn it on.
+- On the free plan your agent chats are recorded to improve Tau unless you turn **Improve Tau for everyone** off. On paid plans they are not, unless you turn it on. What you make in Rev0 is never recorded.
 - We never sell your data and never let our AI providers train on it.
 - Analytics on the web only run after you accept them.
 - You can export your work and delete your account at any time.
@@ -24,7 +24,7 @@ This policy explains what TAUCAD LIMITED ("Tau", "we", "us") collects when you u
 - When you use AI features, the prompt and the design context the agent needs are sent to the AI provider behind the model you chose (see [Who we share it with](#4-who-we-share-it-with)).
 - If you connect GitHub, we store the access token GitHub gives us and use it only for the repositories and gists you choose.
 
-**Payment.** Stripe handles payments. We never see your full card number; we receive the card brand, last four digits, country and the invoices Stripe issues.
+**Payment.** Stripe handles payments, except for credits you buy in Rev0. With Stripe, we never see your full card number; we receive the card brand, last four digits, country and the invoices Stripe issues. Credits you buy in Rev0 are sold through Apple's App Store: Apple takes the payment and sends us no card or billing details. We receive a signed record of the purchase (the product, price, time, store country and transaction number, and a refund if there is one) and keep it with your Tau account.
 
 **Usage and diagnostics.** The apps send Tau counts and timings about how Tau runs: which kernels run, how long operations take, how often they fail, memory use, export formats, sync outcomes and agent turn counts, token counts and error codes. They never include prompts, code, file names or geometry, and are not stored against your account. Operational metrics are always sent; you can switch the optional usage metrics off under **Settings → Data controls → Share usage and diagnostics**. The command line uses `tau telemetry off`.
 
@@ -32,7 +32,9 @@ This policy explains what TAUCAD LIMITED ("Tau", "we", "us") collects when you u
 
 **Error and crash reports.** When Tau hits an error, it sends Sentry the error message and stack trace, the app version and route, your browser, operating system and device, and recent technical events; desktop crash reports may include a memory snapshot of the crashed process. Reports may carry your internal account id so we can tell how many people a fault affects, never your name or email, and cookies, tokens and authorization headers are stripped first. If the browser stops a Tau page (for example because it ran out of memory), the next load sends a short diagnostic report: which kernel was running, which step it had reached, memory and geometry sizes and recent technical events, never your code, parameter values, file names or geometry. That report is usage and diagnostics data: it is sent only while **Share usage and diagnostics** is on and never carries your account id. Tau does not ask you about it.
 
-**Voice.** If you dictate a prompt, the audio is sent to OpenAI for transcription and is not kept.
+**Voice.** If you dictate a prompt in the web or desktop app, the audio is sent to OpenAI for transcription and is not kept. When you dictate in Rev0, your device turns speech into text, and the audio is not sent to us or to OpenAI. When you start a spoken conversation with the assistant in Rev0, your voice goes through Tau to OpenAI until you end the conversation, and Tau does not keep it.
+
+**Rev0.** Your projects and conversations in Rev0 are kept on your device and are not stored in Tau Cloud. When you ask the assistant for something, your request, the pictures and files you add, your model and pictures of it go through Tau to the AI provider. Tau does not keep them; it keeps when each request was made, the model used and the token counts, to charge your credits. Rev0 fetches updates to the assistant's instructions from GitHub, which sees your IP address. Rev0 sends no usage metrics, product analytics or crash reports to Tau; a speed report leaves your device only when you share it yourself. What the camera sees while you view a model in your room stays on the device.
 
 **Messages to us.** Emails and support requests you send us.
 
@@ -42,6 +44,7 @@ This policy explains what TAUCAD LIMITED ("Tau", "we", "us") collects when you u
 
 Tau records agent tasks to find and fix failures, evaluate changes and improve the agent. A recording contains a task summary (counts, timings, models and outcomes) and the full task: your prompts, the designs Tau generated, tool calls and replies.
 
+- **Rev0:** nothing you make in Rev0 is recorded, on any plan and whatever the switch says.
 - **Free plan:** recording is on unless you turn it off. It is the price of free usage.
 - **Paid plans:** recording is off unless the account owner turns it on.
 - **The switch:** **Settings → Data controls → Improve Tau for everyone**. Turning it off stops new recordings and withdraws the permission your ratings gave; it does not delete existing recordings, which expire under the 180-day limit below. If you want them deleted sooner, email privacy@tau.new. Turning it off never affects your access to AI features.
@@ -71,7 +74,7 @@ Providing account and payment details is a condition of having an account or a p
 ## 4. Who we share it with
 
 - **Service providers** that host and run Tau for us, listed with their purpose and location on our [Sub-processors page](/legal/subprocessors). They may use your data only to provide their service to us. Under our agreements with them, our AI providers do not use your prompts to train their models; most keep requests for a short period, usually up to 30 days, to monitor abuse.
-- **Services you choose to connect**, such as Apple, GitHub or Google for sign-in, or GitHub for repositories and gists. They handle your data under their own terms.
+- **Services you choose to connect**, such as Apple, GitHub or Google for sign-in, Apple for purchases in Rev0, or GitHub for repositories and gists. They handle your data under their own terms.
 - **People you share with**, when you share or publish a project.
 - **Authorities**, when the law requires it or to protect people, Tau or our users.
 - **A buyer or successor**, if Tau is acquired or restructured; we will tell you before your data is transferred.

@@ -1,13 +1,13 @@
 # Terms of Service
 
-*Effective date: November 8, 2026*
+*Effective date: December 26, 2026*
 
-These terms are an agreement between you and TAUCAD LIMITED ("Tau", "we", "us"). They cover tau.new, the Tau web and desktop apps, the Tau command line, the Tau API and everything else we provide under the Tau name (together, "Tau"). By using Tau you agree to them, together with our [Privacy Policy](/legal/privacy) and [Acceptable Use Policy](/legal/acceptable-use).
+These terms are an agreement between you and TAUCAD LIMITED ("Tau", "we", "us"). They cover tau.new, the Tau web and desktop apps, Rev0 (our iPhone and iPad app), the Tau command line, the Tau API and everything else we provide under the Tau name (together, "Tau"). By using Tau you agree to them, together with our [Privacy Policy](/legal/privacy) and [Acceptable Use Policy](/legal/acceptable-use).
 
 **In short**
 
 - Your designs, code and prompts are yours. So is what Tau's AI generates for you.
-- Pro renews monthly until you cancel. Top-up credits do not expire, and you can get the unused part of a top-up refunded within 14 days.
+- Pro renews monthly until you cancel. Top-up credits do not expire, and you can get the unused part of a top-up refunded within 14 days. For credits bought in Rev0, Apple handles refunds.
 - Tau is provided as is. Check designs yourself before you make or rely on anything.
 - Tau's own code is open source under Apache-2.0; these terms never take away rights an open-source license gives you.
 - New Zealand law applies. If you are a consumer, your local consumer rights still apply.
@@ -28,9 +28,10 @@ Use Tau lawfully and within our [Acceptable Use Policy](/legal/acceptable-use). 
 
 - **Pro** is billed monthly in advance at the price shown at checkout and renews automatically until you cancel. It includes a monthly credit allowance that rolls over, up to the cap shown for the plan, while you stay subscribed. Included credits expire when your subscription ends.
 - **Top-ups** are credits you buy in the amounts shown at checkout. They do not expire while your account is open.
+- **Credits bought in Rev0** are top-ups sold through Apple's App Store. They are added to your Tau account, work everywhere Tau credits do and do not expire while your account is open.
 - **Enterprise** plans are available by agreement: sales@tau.new.
 
-You authorise us, through Stripe, our payment processor, to charge your payment method at the start of each billing period.
+Except for purchases in Rev0, you authorise us, through Stripe, our payment processor, to charge your payment method at the start of each billing period.
 
 **Prices and tax.** Prices are in US dollars and exclude VAT, GST, sales and similar taxes, which we add at checkout based on your billing address. Your bank may add currency conversion fees. Credits pay for usage at the rates in effect when you use Tau. If you stop a response, it uses credits for the work done until you stopped; a response that fails on our side or our AI provider's uses none. Rates vary by model and may change, including when our AI providers change their prices, but a rate change never reduces the credits you already have. If we increase the Pro price, we will email you at least 30 days before your first renewal at the new price, so you can cancel first.
 
@@ -39,6 +40,8 @@ You authorise us, through Stripe, our payment processor, to charge your payment 
 **Cancelling Pro.** Cancel any time in Settings → Billing or by emailing help@tau.new. Pro runs to the end of the period you have paid for and does not renew. We do not refund part-used periods unless the law requires it (see [Consumer rights](#9-consumer-rights)).
 
 **Refunds of top-ups.** Within 14 days of buying a top-up you can ask help@tau.new to refund the part you have not used. Used credits, included credits and promotional credits are not refundable. We may also refund to correct a billing error. Refunds go to the payment method you paid with, and the refunded credits are removed from your balance.
+
+**Purchases in Rev0.** Apple charges your Apple Account at the price shown in the app, which may differ from the price on tau.new, and handles tax and receipts. Refunds are decided and paid by Apple: ask at [reportaproblem.apple.com](https://reportaproblem.apple.com). The paragraphs above on prices, tax and refunds of top-ups do not apply to them, except that credits pay for usage at the same rates. If Apple refunds a purchase, we remove its credits; if you have already used them, your balance can fall below zero and paid features pause until it is settled. This does not limit your [consumer rights](#9-consumer-rights).
 
 **Failed payments and disputes.** If a renewal payment fails we will tell you and retry it. We do not add that month's included credits until it is paid. If it is still unpaid after 7 days, we may suspend Pro and end your subscription; any included credits you still hold expire then, and your top-up credits are not affected. If you think a charge is wrong, contact us before disputing it with your bank. If a chargeback succeeds, we may remove the credits that payment funded and pause paid features until any negative balance is settled.
 
@@ -76,7 +79,7 @@ Tau changes often. We may add, change or remove features. For material changes t
 
 ## 7. Ending this agreement
 
-You can stop using Tau at any time and delete your account in Settings → Data controls. We may suspend or close your account if you breach these terms, if we must by law, if your payment is overdue, or if we stop offering Tau; where we can, we will warn you first so you can export your content. When the agreement ends your right to use the hosted service ends. Deleting your account cancels Pro straight away without a part refund and forfeits any remaining credits, so cancel Pro first if you want to keep it to the end of the period; deleting does not affect the 14-day top-up refund or your consumer rights. If we close your account because you breached these terms, we do not refund fees already paid and remaining credits are forfeited, unless the law requires otherwise. Sections 3, 4, 8, 10 and 11 keep applying.
+You can stop using Tau at any time and delete your account in Settings → Data controls. We may suspend or close your account if you breach these terms, if we must by law, if your payment is overdue, or if we stop offering Tau; where we can, we will warn you first so you can export your content. When the agreement ends your right to use the hosted service ends. Deleting your account cancels Pro straight away without a part refund and forfeits any remaining credits, so cancel Pro first if you want to keep it to the end of the period; deleting does not affect the 14-day top-up refund, a refund from Apple or your consumer rights. If we close your account because you breached these terms, we do not refund fees already paid and remaining credits are forfeited, unless the law requires otherwise. Sections 3, 4, 8, 10 and 11 keep applying.
 
 ## 8. Disclaimers and liability
 
@@ -95,7 +98,7 @@ You can stop using Tau at any time and delete your account in Settings → Data 
 If you are a consumer, nothing in these terms takes away rights the law gives you that cannot be excluded, and where that law gives you a bigger refund or remedy, the law wins.
 
 - **New Zealand.** The Consumer Guarantees Act 1993 and the Fair Trading Act 1986 apply to consumers. If you use Tau for business purposes, you agree that the Consumer Guarantees Act does not apply to our supply to you, and that this is fair and reasonable.
-- **European Union and United Kingdom.** You may cancel Pro or a top-up within 14 days of buying it, without giving a reason, by emailing help@tau.new from your account email. Tau starts straight away, so we refund what you paid less what you have already had: the part of the month that has passed for Pro, or the credits you have used for a top-up. We refund within 14 days of your notice, to the payment method you used. You may also bring a dispute in the courts of your home country.
+- **European Union and United Kingdom.** You may cancel Pro or a top-up within 14 days of buying it, without giving a reason, by emailing help@tau.new from your account email. Tau starts straight away, so we refund what you paid less what you have already had: the part of the month that has passed for Pro, or the credits you have used for a top-up. We refund within 14 days of your notice, to the payment method you used. For credits bought in Rev0, ask Apple, which took the payment. You may also bring a dispute in the courts of your home country.
 - **Australia.** Our services come with guarantees that cannot be excluded under the Australian Consumer Law. For a major failure you can cancel and get a refund for the unused part, or compensation for its reduced value, plus compensation for other reasonably foreseeable loss. For other failures you are entitled to have the problem fixed in a reasonable time.
 
 ## 10. Law and disputes

@@ -1,0 +1,12 @@
+{
+  "name": "Coaster",
+  "size": [95, 95, 6],
+  "bodies": [
+    {
+      "name": "coaster",
+      "colour": "grey",
+      "solids": [{ "shape": "cylinder", "d": 95, "h": 6, "at": [0, 0, 0] }],
+      "cuts": [{ "cut": "hole", "at": [0, 0], "d": 85, "depth": 2.5 }]
+    }
+  ]
+}

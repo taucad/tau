@@ -1,0 +1,15 @@
+{
+  "name": "Pen pot with a divider",
+  "size": [80, 80, 100],
+  "bodies": [
+    {
+      "name": "pot",
+      "colour": "green",
+      "solids": [
+        { "shape": "box", "size": [80, 80, 100], "at": [0, 0, 0] },
+        { "shape": "box", "size": [2, 76, 70], "at": [0, 0, 3] }
+      ],
+      "cuts": [{ "cut": "shell", "wall": 2, "open": "top" }]
+    }
+  ]
+}

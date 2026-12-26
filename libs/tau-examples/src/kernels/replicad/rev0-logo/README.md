@@ -20,7 +20,8 @@ The letters come first, because the runtime's 2D preview strokes the first drawi
 | Datum                   | Value                                                             |
 | ----------------------- | ----------------------------------------------------------------- |
 | Brand coordinate system | `512 × 512` SVG view box, shared with the Tau logo                |
-| Fine pixel              | `5`, so every edge is a whole pixel of a 1024 px app icon         |
+| Fine pixel              | `4.8`, so the letters are `360` wide                              |
+| Placement               | Letters alone centred across, `76` each side; depth counted down  |
 | Cell                    | `3` fine pixels                                                   |
 | Letter grid             | `25 × 15` cells, two of them the gap                              |
 | Stroke                  | `3` cells                                                         |
@@ -35,6 +36,7 @@ The letters come first, because the runtime's 2D preview strokes the first drawi
 - **Filled, heavy shapes.** A stroke is a fifth of the letter's height, so the mark holds at the 20-point size of a notification. Thin lines and fine detail do not.
 - **The slash is part of the zero.** It runs from corner to corner of the counter and joins the ring at both ends, so the zero is one shape and the two slots beside it are its only openings.
 - **Two versions.** The raised mark is for the icon and large uses. The flat mark, `depth` 0, is for small sizes and for one colour.
+- **The letters are centred, not the letters and their sides.** The white part is what the eye reads as the mark, so it has the same space on its left and right. The sides stand in the space on the right.
 - **Black and white only.** The greys are there to tell the sides apart. A tinted Home Screen colours all of it.
 
 The letterforms are Rev0's own. They follow no font, and no font file is included here.

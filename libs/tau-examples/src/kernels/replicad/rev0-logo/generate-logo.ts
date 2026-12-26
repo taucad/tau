@@ -16,6 +16,7 @@ import {
   defaultParams,
   extent,
   faceNames,
+  origin,
   palette,
   paletteOnLight,
   type Face,
@@ -144,7 +145,9 @@ if (appFlag === -1) {
     const [width, height] = extent(depth).map(
       (count) => count * defaultParams.pixel,
     ) as [number, number];
-    const crop = `${(brandBox - width) / 2} ${(brandBox - height) / 2} ${width} ${height}`;
+    const crop = [...origin(depth, defaultParams.pixel), width, height]
+      .map((value) => formatPath(String(value)))
+      .join(' ');
     const points = (side: number): number => (side / defaultParams.pixel) * 2;
     return document(
       markPaths(tones, depth),

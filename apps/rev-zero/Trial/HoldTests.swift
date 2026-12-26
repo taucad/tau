@@ -2,7 +2,7 @@ import XCTest
 
 final class HoldTests: XCTestCase {
     private func start(_ demo: String) -> XCUIApplication {
-        continueAfterFailure = true
+        continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["--demo", demo]
         app.launch()
@@ -27,12 +27,13 @@ final class HoldTests: XCTestCase {
         sleep(settle)
         let card = app.buttons["Open Fluted vase"]
 
+        if demo == "projects" { app.swipeUp(); sleep(2) }
         place.press(forDuration: 1)
         XCTAssertTrue(card.waitForExistence(timeout: 5), "\(demo): a hold shows the card")
         sleep(1)
         keep("\(demo)-1-card")
 
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.06)).tap()
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.88)).tap()
         XCTAssertTrue(card.waitForNonExistence(timeout: 5), "\(demo): a touch beside it closes it")
         sleep(1)
         keep("\(demo)-2-back")
@@ -52,13 +53,13 @@ final class HoldTests: XCTestCase {
     }
 
     func testList() { walk("sidebar", settle: 18) }
-    func testPage() { walk("projects", settle: 4) }
+    func testPage() { walk("projects", settle: 25) }
 
     func testScrollAndTap() {
         let app = start("projects")
         let place = thing(app, "Robot arm")
         XCTAssertTrue(place.waitForExistence(timeout: 180))
-        sleep(4)
+        sleep(25)
         let before = place.frame.minY
         app.swipeUp()
         sleep(1)

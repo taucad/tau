@@ -209,21 +209,23 @@ export type BrepTableMoved = Readonly<{
  * Creates the preview of a traced artifact's program on a presenter that shows its table.
  *
  * @param presenter - The presenter. Its pack holds the artifact's table, or one of equal words.
- * @param outputs - The artifact's outputs.
- * @param onMoved - Called after each write with what it changed, for what is drawn beside the faces.
+ * @param outputs - The artifact's outputs, or the words of an estimate between builds.
+ * @param options - `onMoved` is called after each write with what it changed, for what is drawn beside the faces.
+ *   `isEstimate` draws a net that bends or grows on the grid it was split for: the chord that adds is small beside what
+ *   an estimate may be off, and the next build's table is split afresh.
  * @returns The preview; drop it when the presenter shows another pack.
  * @public
  */
 export const createBrepTablePreview = (
   presenter: BrepTablePresenter,
   outputs: readonly ArtifactOutput[],
-  onMoved?: (moved: BrepTableMoved) => void,
+  { onMoved, isEstimate = false }: Readonly<{ onMoved?: (moved: BrepTableMoved) => void; isEstimate?: boolean }> = {},
 ): BrepTablePreview => {
   const pack = presenter.pack();
   const committed = pack.table;
   const table = drawnBrepTable(pack);
   const boundsOf = worldBoundsOf(table);
-  const doGridsHold = gridCheckOf(pack, outputs);
+  const doGridsHold = isEstimate ? () => true : gridCheckOf(pack, outputs);
   // Where every output goes is worked out by the first call: here, with the words there are, and not in the first step.
   applyOutputs(table, outputs, {
     lane: 'program',

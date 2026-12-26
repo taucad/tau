@@ -46,8 +46,10 @@ import {
   awaitedByStep,
   currentLevels,
   emptyParameterLane,
+  isBetweenAnswers,
   isProgramOfBuild,
   leaveTable,
+  noteSample,
   planTableStep,
   setTablePane,
   showTable,
@@ -129,6 +131,8 @@ export type CadContext = {
    * GLB edges while any of them does, or while none has said (captures and previews).
    */
   edgeViewers: Readonly<Record<string, boolean>>;
+  /** The evaluation whose BRep table each pane on such a view has on screen, by viewer id. */
+  shownTables: Readonly<Record<string, Evaluation['id']>>;
   capabilities?: AppCapabilitiesManifest;
   activeKernelId?: string;
   eventCleanups: Array<() => void>;
@@ -169,6 +173,8 @@ type CadEvent =
   | { type: 'commitParameters'; stage: Record<string, Uint8Array<ArrayBuffer>> }
   | { type: 'setPreviewParameters'; parameters: Record<string, unknown> }
   | ({ type: 'scrubParameters' } & TableSample)
+  /** Where the pointer is while the kernel answers an earlier sample; without a sample, the drag has none any more. */
+  | { type: 'estimateParameters'; sample: TableSample | undefined }
   /** The pane could not draw this preview step, so the kernel answers it. */
   | { type: 'previewRefused'; preview: TablePreview }
   /** A BRep table came on screen in a pane. It leaves when `setViewerEdges` reports the pane without one. */
@@ -222,7 +228,14 @@ type CadEvent =
   | { type: 'setEvaluateOptions'; evaluateOptions: Record<string, unknown> }
   /** A viewer shows or hides lines; `undefined` when it stops presenting this unit. */
   /** `isTable`: the pane shows a BRep table and reports what it has on screen. */
-  | { type: 'setViewerEdges'; viewerId: WorkbenchViewId; shown: boolean | undefined; isTable?: boolean }
+  /** `shownTable`: the evaluation whose table is on the pane's screen. The next sample of a drag waits for it. */
+  | {
+      type: 'setViewerEdges';
+      viewerId: WorkbenchViewId;
+      shown: boolean | undefined;
+      isTable?: boolean;
+      shownTable?: Evaluation['id'];
+    }
   | { type: 'capabilitiesUpdated'; capabilities: AppCapabilitiesManifest }
   | { type: 'activeKernelChanged'; kernelId: string | undefined }
   | { type: 'parkRuntime' }
@@ -458,6 +471,40 @@ const planScrub = (
 const isTablePreview = (preview: CadContext['preview']): preview is TablePreview =>
   preview !== undefined && 'plan' in preview;
 
+/** Whether a preview is an estimate between two of the kernel's answers, whose words no program computed. */
+const isEstimate = (
+  preview: CadContext['preview'],
+): preview is TablePreview & Required<Pick<TablePreview, 'outputs'>> =>
+  isTablePreview(preview) && preview.outputs !== undefined;
+
+/**
+ * The picture of a sample of the kernel's own drag until the kernel has answered it, where the answers so far make one.
+ * Nothing here asks the kernel for anything. An estimate that no longer holds gives way to the last answer.
+ */
+const estimatePatch = (context: CadContext, sample: TableSample): CadPatch => {
+  const { parameterLane: lane, preview, parameterRender } = context;
+  if (lane.anchors.builds.length === 0) {
+    return {};
+  }
+  const parameterLane = { ...lane, anchors: { ...lane.anchors, wanted: sample } };
+  const viewers = Object.keys(context.edgeViewers);
+  // A step of a program stays until its own end, and an estimate while the next answer is on its way to a pane.
+  if (isTablePreview(preview) && (!isEstimate(preview) || isBetweenAnswers(lane, viewers))) {
+    return { parameterLane };
+  }
+  const planned = lane.engine?.planEstimate(lane, sample, {
+    viewers,
+    defaults: context.parameterManifest?.defaults ?? {},
+  });
+  if (planned === undefined) {
+    return { parameterLane, ...(isEstimate(preview) ? { preview: undefined } : {}) };
+  }
+  return {
+    parameterLane,
+    preview: parameterRender?.kind === 'scrub' ? planned : { ...planned, isReleased: true },
+  };
+};
+
 /** What a change of the panes' tables leaves of the preview: it ends in each pane alone, and with the last of them. */
 const tablesPatch = ({ preview }: CadContext, parameterLane: ParameterLane): CadPatch => ({
   parameterLane,
@@ -470,7 +517,12 @@ const tablesPatch = ({ preview }: CadContext, parameterLane: ParameterLane): Cad
  */
 const cancelledPreview = (context: CadContext): TablePreview | undefined => {
   const { parameterRender, preview } = context;
-  if (!isTablePreview(preview) || parameterRender?.kind !== 'scrub' || parameterRender.record === undefined) {
+  if (
+    !isTablePreview(preview) ||
+    isEstimate(preview) ||
+    parameterRender?.kind !== 'scrub' ||
+    parameterRender.record === undefined
+  ) {
     return undefined;
   }
   const planned = planTableStep(
@@ -1444,7 +1496,8 @@ const scrubRequest =
       planned.step === undefined
         ? unplannedPatch(context, args.event)
         : withLaneStep({ ...context, ...requested.context }, planned.step);
-    return { ...requested, context: { ...requested.context, ...patch } };
+    const next = { ...requested.context, ...patch };
+    return { ...requested, context: { ...next, ...estimatePatch({ ...context, ...next }, args.event) } };
   };
 
 /** The step a pane refused, rendered by the kernel instead; dropped when only a kernel-free sample was allowed. */
@@ -1454,6 +1507,18 @@ const refusedPreview =
     { context, event }: Readonly<{ context: CadContext; event: Extract<CadEvent, { type: 'previewRefused' }> }>,
     enq: CadEnqueue,
   ) => {
+    if (isEstimate(event.preview)) {
+      const { parameterLane } = context;
+      // The kernel has the drag already, and its last answer is what there is to show.
+      return context.preview === event.preview
+        ? {
+            context: {
+              preview: undefined,
+              parameterLane: { ...parameterLane, anchors: { ...parameterLane.anchors, isRefused: true } },
+            },
+          }
+        : {};
+    }
     // A pane beside this one may have refused it first, or a newer sample replaced it.
     if (context.preview !== event.preview || context.parameterLane.step?.lane === 'kernel') {
       return {};
@@ -1610,8 +1675,19 @@ const resultSignals = {
     return { context: patch };
   },
   documentEvaluated: ({ context, event }: CadArgs<'documentEvaluated'>) => {
+    const { document, parameterRender } = context;
     const patch: CadPatch = {
       evaluation: event.evaluation,
+      // The document tells only of its last update, which this sample was.
+      ...(event.evaluation.transient && document !== undefined && parameterRender?.kind === 'scrub'
+        ? {
+            parameterLane: noteSample(
+              context.parameterLane,
+              { documentId: document.id, evaluationId: event.evaluation.id },
+              parameterRender,
+            ),
+          }
+        : {}),
       ...(event.evaluation.success && event.evaluation.views.length === 0
         ? {
             rendering: undefined,
@@ -1730,6 +1806,7 @@ export const cadMachine = setup({
     document: undefined,
     defaultView: undefined,
     edgeViewers: {},
+    shownTables: {},
     capabilities: undefined,
     activeKernelId: undefined,
     eventCleanups: [],
@@ -1815,8 +1892,32 @@ export const cadMachine = setup({
       if (event.shown.documentId !== context.document?.id) {
         return {};
       }
-      const parameterLane = showTable(context.parameterLane, event, buildFacts(context));
-      return { context: tablesPatch(context, parameterLane) };
+      const patch = tablesPatch(context, showTable(context.parameterLane, event, buildFacts(context)));
+      const next = { ...context, ...patch };
+      const { wanted } = next.parameterLane.anchors;
+      if (wanted !== undefined) {
+        // The answer is of an earlier sample than the picture was at: from it, the picture goes on where it was.
+        return { context: { ...patch, ...estimatePatch(next, wanted) } };
+      }
+      // A commit can bring the very bytes the drag ended on.
+      const { rendering, content } = event.shown;
+      const isEnded = isEstimate(next.preview) && !rendering.transient && next.preview.content === content;
+      return { context: { ...patch, ...(isEnded ? { preview: undefined } : {}) } };
+    },
+    estimateParameters: ({ context, event }) => {
+      if (context.parameterRender?.kind !== 'scrub') {
+        return {};
+      }
+      if (event.sample !== undefined) {
+        return { context: estimatePatch(context, event.sample) };
+      }
+      const { parameterLane, preview } = context;
+      return {
+        context: {
+          parameterLane: { ...parameterLane, anchors: { ...parameterLane.anchors, wanted: undefined } },
+          ...(isEstimate(preview) ? { preview: undefined } : {}),
+        },
+      };
     },
     /* The pane may still draw the table before, but it is not this build's: the kernel answers until one comes. */
     tableUnavailable: ({ context, event }) => ({
@@ -1840,6 +1941,12 @@ export const cadMachine = setup({
               supersededEvaluationId: context.evaluation?.id,
               preview: cancelledPreview(context),
               latestRenderingOutcome: undefined,
+              ...(isEstimate(context.preview)
+                ? estimatePatch(
+                    { ...context, parameterRender: undefined },
+                    { parameters: {}, record: context.parameterRender.record ?? {} },
+                  )
+                : {}),
             },
           }
         : { context: { preview: undefined } },
@@ -1861,7 +1968,10 @@ export const cadMachine = setup({
         });
       }
       const parameterLane = setTablePane(context.parameterLane, event.viewerId, event.isTable === true);
-      return { context: { edgeViewers, ...tablesPatch(context, parameterLane) } };
+      const { [event.viewerId]: _shown, ...otherTables } = context.shownTables;
+      const shownTables =
+        event.shownTable === undefined ? otherTables : { ...otherTables, [event.viewerId]: event.shownTable };
+      return { context: { edgeViewers, shownTables, ...tablesPatch(context, parameterLane) } };
     },
     setOperationTimeout: ({ context, event }, enq) => {
       const client = context.kernelClient;
@@ -2328,20 +2438,39 @@ export const selectCadFieldPreview = ({ context }: CadSnapshot): FieldPreview | 
   isTablePreview(context.preview) ? undefined : context.preview;
 /** The words a table's program computed for the drag in hand: an unconfirmed picture, never the model. */
 export const selectCadTablePreview = ({ context }: CadSnapshot): TablePreview | undefined =>
-  isTablePreview(context.preview) ? context.preview : undefined;
+  isTablePreview(context.preview) && !isEstimate(context.preview) ? context.preview : undefined;
+/** Whether the drag in hand can have a picture between the kernel's answers, so the unit wants every sample of it. */
+export const selectCadHasAnchors = ({ context }: CadSnapshot): boolean =>
+  context.parameterLane.anchors.builds.length > 0;
 /** The preview one pane draws: none once its own next table is on screen, whatever the panes beside it still show. */
 export const selectCadPanePreview = (snapshot: CadSnapshot, viewer: string): TablePreview | undefined => {
-  const preview = selectCadTablePreview(snapshot);
-  return preview !== undefined && panesOfPreview(snapshot.context.parameterLane, preview).includes(viewer)
+  const { preview } = snapshot.context;
+  return isTablePreview(preview) && panesOfPreview(snapshot.context.parameterLane, preview).includes(viewer)
     ? preview
     : undefined;
 };
-/** Whether a preview is a drag no one has committed: a capture taken now would pass it off as the model (I3). */
+/**
+ * Whether a preview is a drag no one has committed: a capture taken now would pass it off as the model (I3). An estimate
+ * is no model even once its value is committed.
+ */
 export const isUncommittedPreview = (preview: TablePreview | undefined): boolean =>
-  preview !== undefined && preview.isReleased !== true;
+  preview !== undefined && (preview.isReleased !== true || isEstimate(preview));
 /** Whether a pane has reported a BRep table, so a drag sample carries what the program lane reads. */
 export const selectCadHasTable = ({ context }: CadSnapshot): boolean =>
   Object.keys(context.parameterLane.shown).length > 0;
+/**
+ * Whether a pane has yet to show the table of the drag's last sample. The unit is idle once its default view is drawn, and
+ * another kernel run would end the pane's own view of this one: a pointer that keeps moving would seldom give it a table.
+ */
+export const selectIsTableOwed = ({ context }: CadSnapshot): boolean => {
+  const { evaluation, parameterRender, shownTables } = context;
+  return (
+    parameterRender?.kind === 'scrub' &&
+    evaluation?.success === true &&
+    evaluation.transient &&
+    Object.values(shownTables).some((evaluationId) => evaluationId !== evaluation.id)
+  );
+};
 /** What the second request answered for a pane's table, if anything yet. */
 export const selectCadTableAnswer =
   (request: TableRequest) =>

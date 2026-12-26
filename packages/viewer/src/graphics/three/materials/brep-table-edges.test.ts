@@ -252,7 +252,7 @@ describe('createBrepTableEdges', () => {
     const pack = packOf(bytesOf(table));
     const presenter = createBrepTablePresenter(pack);
     const edges = preparedEdges(pack);
-    const preview: BrepTablePreview = createBrepTablePreview(presenter, artifact.outputs, edges.follow);
+    const preview: BrepTablePreview = createBrepTablePreview(presenter, artifact.outputs, { onMoved: edges.follow });
     const manifest = JSON.parse(readFileSync(pathOf('brep-table-fixtures/manifest.json'), 'utf8')) as Record<
       string,
       ReadonlyArray<Readonly<{ values: Readonly<Record<string, number>> }>>

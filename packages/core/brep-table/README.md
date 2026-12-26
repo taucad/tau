@@ -114,6 +114,26 @@ if (plan.lane === 'program') {
 
 Any other lane needs the kernel, and `applyOutputs` refuses it: a parameter demoted by a failed check plans `anchors` with the outputs that failed. A step it cannot draw (a value or box that is not finite, a radius or weight that is not positive) throws a `RangeError` and leaves the table as it was.
 
+Where a parameter has no program, `combineAnchors` estimates the words between the kernel tables a drag was already
+given, newest first, and `applyOutputs` writes them into a copy of the newest one. It answers `undefined` where nothing can be
+combined: another structure, another order of the faces, a picture that falls apart. Mark what it draws as approximate,
+and never commit or export it:
+
+```typescript
+import { applyOutputs, combineAnchors, readFaceTable } from '@taucad/brep-table-core';
+
+const words = combineAnchors([
+  { value: 40, table: newest },
+  { value: 30, table: before },
+]);
+const outputs = words?.valuesAt(43);
+// Into a copy: the answers stay as they are, to be combined again.
+const drawn = readFaceTable(Uint8Array.from(newest.bytes));
+if (words !== undefined && outputs !== undefined && drawn.ok) {
+  applyOutputs(drawn.value, words.outputs, { lane: 'program', slots: new Float64Array(0), outputs, moved: [] });
+}
+```
+
 A host that writes words itself recomputes the derived boxes of the faces it wrote:
 
 ```typescript
@@ -136,6 +156,7 @@ recomputeDerived(table, [[part, face]]);
 | `writeParametricArtifact`, `readParametricArtifact`, `artifactIssueCodes`  | The `TPA0` parametric artifact (`TracedArtifact` and kin)  |
 | `writeParametricArtifactSteps`                                             | The same writer in small steps                             |
 | `applyOutputs`                                                             | One drag step: words, transforms, boxes and what to upload |
+| `combineAnchors`                                                           | An estimate between a drag's kernel answers, or none       |
 | `compareOutputs`                                                           | A program's faces against those of a kernel's table, a set |
 | `recomputeDerived`                                                         | Face and loop boxes after a host wrote a face              |
 | `buildHierarchy`, `buildFaceHierarchy`, `buildInstanceHierarchy`           | Skip-linked bounding-volume hierarchies from derived boxes |

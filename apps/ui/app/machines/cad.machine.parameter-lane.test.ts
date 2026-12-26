@@ -5,15 +5,16 @@ import { describe, expect, it, vi } from 'vitest';
 import { createActor, waitFor } from 'xstate';
 import { mock } from 'vitest-mock-extended';
 import type { AnyRuntimeDefinition, Evaluation, Rendering, ViewSubscription, ViewUpdateOutcome } from '@taucad/runtime';
-import { readFaceTable, readParametricArtifact } from '@taucad/brep-table-core';
-import type { TracedArtifact } from '@taucad/brep-table-core';
+import { combineAnchors, applyOutputs, readFaceTable, readParametricArtifact } from '@taucad/brep-table-core';
+import type * as BrepTableCore from '@taucad/brep-table-core';
+import type { FaceTable, TracedArtifact } from '@taucad/brep-table-core';
 import type {
   BrepTablePreviewOutcome,
   BrepTablePreviewStep,
 } from '@taucad/viewer/graphics/three/materials/brep-table-preview-source';
 import { applyDemotions, checkArrivedTable } from '@taucad/brep-lift-core/check';
 import type { TableCheck } from '@taucad/brep-lift-core/check';
-import { scalarOpArity, scalarOps } from '@taucad/scalar-core';
+import { planPreview, scalarOpArity, scalarOps } from '@taucad/scalar-core';
 import { createRuntimeClient, defineRuntime } from '@taucad/runtime';
 import { createKernelSuccess, defineKernel } from '@taucad/runtime/kernel';
 import { sha256BytesSync } from '@taucad/utils/hash';
@@ -29,11 +30,14 @@ import {
   disposeCadRuntime,
   isKernelFreeSample,
   isSampleAwaitingProgram,
+  isUncommittedPreview,
+  selectCadHasAnchors,
   selectCadHasKernelFreeLane,
   selectCadPanePreview,
   selectCadParameterLaneStep,
   selectCadParameterLevels,
   selectCadTablePreview,
+  selectIsTableOwed,
 } from '#machines/cad.machine.js';
 import type { CadContext } from '#machines/cad.machine.js';
 import { parametricTableLimit } from '#machines/parameter-lane.js';
@@ -124,6 +128,12 @@ vi.mock(import('@taucad/viewer/graphics/three/materials/brep-table-check'), asyn
       return checkArrivedTable(applyDemotions(previous, input.demotions), input.changed, table);
     },
   };
+});
+
+/** The real one, whose calls can be counted. */
+vi.mock('@taucad/brep-table-core', async (importOriginal) => {
+  const original = await importOriginal<typeof BrepTableCore>();
+  return { ...original, combineAnchors: vi.fn(original.combineAnchors) };
 });
 
 // The suite's stand-in for a worker never answers; without one the comparison runs here.
@@ -279,8 +289,9 @@ async function tableUnit({
       content = table.bytes,
       transient,
       sources,
+      isAnchor,
     }: Readonly<
-      Pick<ShownTable, 'table' | 'artifact'> & {
+      Pick<ShownTable, 'table' | 'artifact' | 'isAnchor'> & {
         preview?: ShownTable['preview'];
         record: Record<string, unknown>;
         /** The record the build read, when the one on disk has changed since. */
@@ -311,6 +322,7 @@ async function tableUnit({
         recordBytes: recordBytesOf(record),
         preview,
         ...(artifact === undefined ? {} : { artifact }),
+        ...(isAnchor === undefined ? {} : { isAnchor }),
       },
     });
   };
@@ -1545,6 +1557,394 @@ function bracketRuntime({ isRenewed = false }: Readonly<{ isRenewed?: boolean }>
   actor.start();
   return { actor, counts, hold, source };
 }
+
+/** The kernel's table of the bracket at some values: its program stands in for the kernel. */
+const builtAt = (values: Readonly<Record<string, number>>): FaceTable => {
+  const { table, outputs, ...subject } = tracedArtifact();
+  const changes = Object.fromEntries(Object.entries(values).map(([name, value]) => [`/${name}`, value]));
+  const plan = planPreview({ outputs, ...subject }, changes);
+  if (plan.lane !== 'program') {
+    throw new Error('the bracket is outside its guards');
+  }
+  applyOutputs(table, outputs, plan);
+  return table;
+};
+
+describe('the picture between two kernel answers', () => {
+  /** The bracket with a width no program can follow on screen in each pane, and the kernel's answers to a drag of it. */
+  const anchoredUnit = async ({
+    viewers = ['pane'],
+    isAnchor = true,
+    level = 'first-order' as 'first-order' | 'structural',
+  } = {}) => {
+    const unit = await tableUnit({ viewers });
+    const traced = tracedArtifact();
+    const slots = traced.slots.map((slot): TracedArtifact['slots'][number] =>
+      slot.pointer === '/w' ? { ...slot, level, reason: 'no-rule' } : slot,
+    );
+    const artifact = { ...traced, slots };
+    const views = new Map(
+      viewers.map((viewer) => [
+        viewer,
+        {
+          show: vi.fn((_step: BrepTablePreviewStep): BrepTablePreviewOutcome => 'drawn'),
+          clear: vi.fn<() => void>(),
+        },
+      ]),
+    );
+    const showIn = (viewer: string, id: string, options: Omit<Parameters<typeof unit.show>[1], 'record'>): void => {
+      unit.show(id, { record: base, viewer, preview: views.get(viewer)!, isAnchor, ...options });
+    };
+    unit.evaluate('base');
+    for (const viewer of viewers) {
+      showIn(viewer, 'base', { table: artifact.table, artifact });
+    }
+    await vi.waitFor(() => {
+      expect(unit.actor.getSnapshot().context.parameterLane.engine).toBeDefined();
+    });
+    expect(selectCadParameterLevels(unit.actor.getSnapshot(), base)['/w']?.level).toBe(level);
+    /** The pump sends a sample to the kernel, which evaluates it; its table is not on screen yet. */
+    const runKernel = async (w: number): Promise<FaceTable> => {
+      unit.actor.send({ type: 'scrubParameters', parameters: { w }, record: base });
+      await waitFor(unit.actor, (snapshot) => snapshot.value === 'idle');
+      unit.evaluate(`w-${w}`, true);
+      return builtAt({ w });
+    };
+    const answer = async (w: number): Promise<FaceTable> => {
+      const table = await runKernel(w);
+      for (const viewer of viewers) {
+        showIn(viewer, `w-${w}`, { table, transient: true });
+      }
+      return table;
+    };
+    const point = (w: number): void => {
+      unit.actor.send({ type: 'estimateParameters', sample: { parameters: { w }, record: base } });
+    };
+    const previewIn = (viewer = viewers[0]!) => selectCadPanePreview(unit.actor.getSnapshot(), viewer);
+    return { ...unit, views, showIn, runKernel, answer, point, previewIn };
+  };
+  type Unit = Awaited<ReturnType<typeof anchoredUnit>>;
+  const wordsAt = (w: number): Uint32Array => builtAt({ w }).surfaceBlock;
+  /** The words a pane has on screen. */
+  const drawnWords = (
+    { actor, previewIn }: Pick<Unit, 'actor' | 'previewIn'>,
+    viewer?: string,
+  ): Uint32Array | undefined => {
+    const preview = previewIn(viewer);
+    if (preview?.outputs === undefined) {
+      return undefined;
+    }
+    // A fresh copy of the table the pane shows, as its view keeps one of its own.
+    const { table, ...rest } = actor.getSnapshot().context.parameterLane.shown[viewer ?? 'pane']!;
+    expect(rest.content).toBe(preview.content);
+    const block = Uint32Array.from(table.surfaceBlock);
+    const copyOf = (view: Uint32Array | Float32Array): readonly [ArrayBuffer, number, number] => [
+      block.buffer,
+      view.byteOffset - table.surfaceBlock.byteOffset,
+      view.length,
+    ];
+    const copy: FaceTable = {
+      ...table,
+      surfaceBlock: block,
+      words: (part, section) => new Uint32Array(...copyOf(table.words(part, section))),
+      floats: (part, section) => new Float32Array(...copyOf(table.floats(part, section))),
+    };
+    applyOutputs(copy, preview.outputs, preview.plan);
+    return block;
+  };
+
+  it('should follow the pointer from the second table on, and be sent no sample the kernel is not sent without it', async () => {
+    const runs: unknown[][] = [];
+    for (const isAnchor of [false, true]) {
+      // oxlint-disable-next-line no-await-in-loop -- one unit after the other.
+      const unit = await anchoredUnit({ isAnchor });
+      expect(selectCadHasAnchors(unit.actor.getSnapshot())).toBe(isAnchor);
+      unit.point(41);
+      expect(unit.previewIn()).toBeUndefined();
+      for (const w of [42, 45, 48]) {
+        // oxlint-disable-next-line no-await-in-loop -- the kernel answers one sample at a time.
+        await unit.answer(w);
+        for (const ahead of [w + 0.5, w + 1]) {
+          unit.point(ahead);
+          expect(drawnWords(unit)).toEqual(isAnchor ? wordsAt(ahead) : undefined);
+        }
+      }
+      runs.push(unit.update.mock.calls);
+      unit.actor.stop();
+    }
+    expect(runs[1]).toEqual(runs[0]);
+    expect(runs[1]).toHaveLength(3);
+  });
+
+  it('should go on where the picture was when the next answer comes, which is of an earlier sample', async () => {
+    const unit = await anchoredUnit();
+    await unit.answer(42);
+    unit.point(43);
+    const table = await unit.runKernel(44);
+    unit.point(47);
+    unit.showIn('pane', 'w-44', { table, transient: true });
+    expect(unit.previewIn()?.content).toBe(table.bytes);
+    expect(drawnWords(unit)).toEqual(wordsAt(47));
+    unit.actor.stop();
+  });
+
+  it('should be an estimate and no program step: never one to capture, nor one the pump keeps sending', async () => {
+    const unit = await anchoredUnit();
+    await unit.answer(42);
+    unit.point(43);
+    expect(unit.previewIn()).toBeDefined();
+    expect(selectCadTablePreview(unit.actor.getSnapshot())).toBeUndefined();
+    expect(isKernelFreeSample(unit.actor.getSnapshot(), { parameters: { w: 43 }, record: base })).toBe(false);
+    expect(isUncommittedPreview(unit.previewIn())).toBe(true);
+    unit.actor.send({ type: 'commitParameters', stage });
+    expect(unit.previewIn()).toMatchObject({ isReleased: true });
+    expect(isUncommittedPreview(unit.previewIn())).toBe(true);
+    unit.actor.stop();
+  });
+
+  it('should keep the picture on release until the committed table is on screen, also when that is the last answer', async () => {
+    for (const isSame of [false, true]) {
+      // oxlint-disable-next-line no-await-in-loop -- one unit after the other.
+      const unit = await anchoredUnit();
+      // oxlint-disable-next-line no-await-in-loop -- as above.
+      const last = await unit.answer(42);
+      unit.point(43);
+      unit.actor.send({ type: 'commitParameters', stage });
+      // oxlint-disable-next-line no-await-in-loop -- as above.
+      await waitFor(unit.actor, (snapshot) => snapshot.value === 'idle');
+      const record = { ...base, w: isSame ? 42 : 43 };
+      unit.evaluate('committed');
+      expect(drawnWords(unit)).toEqual(wordsAt(43));
+      const view = unit.views.get('pane')!;
+      expect(view.clear).not.toHaveBeenCalled();
+      unit.showIn('pane', 'committed', { table: isSame ? last : builtAt({ w: 43 }), record } as Parameters<
+        Unit['showIn']
+      >[2]);
+      expect(unit.previewIn()).toBeUndefined();
+      expect(view.clear).toHaveBeenCalledOnce();
+      // The next drag begins from this table alone.
+      expect(unit.actor.getSnapshot().context.parameterLane.anchors).toMatchObject({
+        builds: [{ values: record }],
+        samples: [],
+        wanted: undefined,
+      });
+      unit.actor.stop();
+    }
+  });
+
+  it('should show the committed values at a cancel until their own table is there, with the one run a cancel takes', async () => {
+    const unit = await anchoredUnit();
+    await unit.answer(42);
+    await unit.answer(45);
+    unit.point(47);
+    unit.update.mockClear();
+    unit.actor.send({ type: 'restoreParameters' });
+    expect(drawnWords(unit)).toEqual(wordsAt(40));
+    await waitFor(unit.actor, (snapshot) => snapshot.value === 'idle');
+    expect(unit.update.mock.calls).toEqual([[{}]]);
+    unit.evaluate('restored');
+    unit.showIn('pane', 'restored', { table: tracedArtifact().table });
+    expect(unit.previewIn()).toBeUndefined();
+    unit.actor.stop();
+  });
+
+  it('should end with a drag that ends on the committed value, whose commit writes nothing', async () => {
+    const unit = await anchoredUnit();
+    await unit.answer(42);
+    unit.point(41);
+    unit.update.mockClear();
+    unit.actor.send({ type: 'estimateParameters', sample: undefined });
+    expect(unit.previewIn()).toBeUndefined();
+    expect(unit.actor.getSnapshot().value).toBe('idle');
+    expect(unit.update).not.toHaveBeenCalled();
+    unit.actor.stop();
+  });
+
+  it('should blend no two structures, and draw nothing past a value where the kernel gave another one', async () => {
+    const unit = await anchoredUnit();
+    const broken = (w: number): FaceTable => {
+      const table = builtAt({ w });
+      return { ...table, header: { ...table.header, structure: 'sha256:another' } };
+    };
+    await unit.answer(42);
+    unit.point(43);
+    expect(drawnWords(unit)).toEqual(wordsAt(43));
+    await unit.runKernel(50);
+    unit.showIn('pane', 'w-50', { table: broken(50), transient: true });
+    // One answer of the new structure is no pair: the pointer stands still with the kernel.
+    expect(unit.previewIn()).toBeUndefined();
+    unit.point(52);
+    expect(unit.previewIn()).toBeUndefined();
+    await unit.runKernel(54);
+    unit.showIn('pane', 'w-54', { table: broken(54), transient: true });
+    unit.point(56);
+    expect(drawnWords(unit)).toEqual(wordsAt(56));
+    unit.point(46);
+    expect(drawnWords(unit)).toEqual(wordsAt(46));
+    // The other structure was seen at 42.
+    unit.point(41);
+    expect(unit.previewIn()).toBeUndefined();
+    unit.actor.stop();
+  });
+
+  it('should draw in every pane, and in each until its own next table; and in none beside a pane that shows no table', async () => {
+    const unit = await anchoredUnit({ viewers: ['pane', 'second'] });
+    await unit.answer(42);
+    unit.point(43);
+    expect([drawnWords(unit), drawnWords(unit, 'second')]).toEqual([wordsAt(43), wordsAt(43)]);
+    const table = await unit.runKernel(44);
+    unit.showIn('pane', 'w-44', { table, transient: true });
+    unit.point(45);
+    // One has the answer itself; the other goes on until it has it too.
+    expect(unit.previewIn()).toBeUndefined();
+    expect(drawnWords(unit, 'second')).toEqual(wordsAt(44));
+    expect(unit.views.get('second')!.clear).not.toHaveBeenCalled();
+    unit.showIn('second', 'w-44', { table, transient: true });
+    expect([drawnWords(unit), drawnWords(unit, 'second')]).toEqual([wordsAt(45), wordsAt(45)]);
+
+    unit.actor.send({ type: 'setViewerEdges', viewerId: workbenchViewIdSchema.parse('mesh'), shown: true });
+    unit.point(46);
+    expect(unit.previewIn()).toBeUndefined();
+    unit.actor.stop();
+  });
+
+  it('should stay with the last answer once a pane refuses an estimate, with no kernel run of its own', async () => {
+    const unit = await anchoredUnit();
+    await unit.answer(42);
+    unit.update.mockClear();
+    const view = unit.views.get('pane')!;
+    view.show.mockReset().mockReturnValue('refused');
+    unit.point(43);
+    expect(unit.previewIn()).toBeUndefined();
+    unit.point(44);
+    expect(view.show).toHaveBeenCalledOnce();
+    expect(unit.actor.getSnapshot().value).toBe('idle');
+    expect(unit.update).not.toHaveBeenCalled();
+    unit.actor.stop();
+  });
+
+  it('should not draw from the answers of an older source', async () => {
+    const unit = await anchoredUnit();
+    await unit.answer(42);
+    unit.point(43);
+    expect(unit.previewIn()).toBeDefined();
+    const sources = { 'main.ts': digestOf(new Uint8Array([1])) };
+    const table = await unit.runKernel(44);
+    unit.showIn('pane', 'w-44', { table, transient: true, sources });
+    expect(unit.previewIn()).toBeUndefined();
+    unit.point(45);
+    expect(unit.previewIn()).toBeUndefined();
+    // Two of the new one make a picture again.
+    const next = await unit.runKernel(46);
+    unit.showIn('pane', 'w-46', { table: next, transient: true, sources });
+    unit.point(47);
+    expect(drawnWords(unit)).toEqual(wordsAt(47));
+    unit.actor.stop();
+  });
+
+  it('should draw nothing from an answer whose value was text with a unit', async () => {
+    const unit = await anchoredUnit();
+    await unit.answer(42);
+    unit.actor.send({ type: 'scrubParameters', parameters: { w: '4.4 cm' }, record: base });
+    await waitFor(unit.actor, (snapshot) => snapshot.value === 'idle');
+    unit.evaluate('text', true);
+    unit.showIn('pane', 'text', { table: builtAt({ w: 44 }), transient: true });
+    unit.point(45);
+    expect(unit.previewIn()).toBeUndefined();
+    unit.actor.stop();
+  });
+
+  it('should let the answers go with the last pane on a table view, and not before', async () => {
+    const unit = await anchoredUnit({ viewers: ['pane', 'second'] });
+    await unit.answer(42);
+    await unit.answer(44);
+    const held = (): number => unit.actor.getSnapshot().context.parameterLane.anchors.builds.length;
+    const leave = (viewer: string): void => {
+      unit.actor.send({ type: 'setViewerEdges', viewerId: workbenchViewIdSchema.parse(viewer), shown: undefined });
+    };
+    leave('second');
+    expect(held()).toBe(3);
+    unit.point(45);
+    expect(drawnWords(unit)).toEqual(wordsAt(45));
+    leave('pane');
+    expect(held()).toBe(0);
+    expect(unit.previewIn()).toBeUndefined();
+    unit.actor.stop();
+  });
+
+  it('should estimate nothing for a structural parameter, or once another parameter has changed too', async () => {
+    vi.mocked(combineAnchors).mockClear();
+    const structural = await anchoredUnit({ level: 'structural' });
+    await structural.answer(42);
+    structural.point(43);
+    expect(structural.previewIn()).toBeUndefined();
+    // Nor does it spend the time to combine the answers.
+    expect(combineAnchors).not.toHaveBeenCalled();
+    structural.actor.stop();
+
+    const unit = await anchoredUnit();
+    await unit.answer(42);
+    unit.actor.send({ type: 'estimateParameters', sample: { parameters: { w: 43 }, record: { ...base, h: 31 } } });
+    expect(unit.previewIn()).toBeUndefined();
+    unit.actor.stop();
+  });
+});
+
+describe('the table a pane owes a drag', () => {
+  it('should be owed from the answer to a sample until every pane that shows a table has it, and never for a mesh', async () => {
+    const unit = await tableUnit({ viewers: ['one', 'two'] });
+    const present = (viewer: string, evaluationId?: string): void => {
+      unit.actor.send({
+        type: 'setViewerEdges',
+        viewerId: workbenchViewIdSchema.parse(viewer),
+        shown: true,
+        ...(evaluationId === undefined ? {} : { shownTable: runtimeEvaluationIdSchema.parse(evaluationId) }),
+      });
+    };
+    const isOwed = (): boolean => selectIsTableOwed(unit.actor.getSnapshot());
+    const answer = async (id: string): Promise<void> => {
+      unit.actor.send({ type: 'scrubParameters', parameters: { w: 41 } });
+      await waitFor(unit.actor, (snapshot) => snapshot.value === 'idle');
+      unit.evaluate(id, true);
+    };
+    unit.evaluate('base');
+    // No pane has said that it shows a table.
+    await answer('first');
+    expect(isOwed()).toBe(false);
+
+    present('one', 'first');
+    present('two', 'first');
+    expect(isOwed()).toBe(false);
+    await answer('second');
+    expect(isOwed()).toBe(true);
+    present('one', 'second');
+    expect(isOwed()).toBe(true);
+    present('two', 'second');
+    expect(isOwed()).toBe(false);
+
+    // A pane that fails or changes view is waited for no more, nor one that closes or hides.
+    await answer('third');
+    present('one', 'third');
+    expect(isOwed()).toBe(true);
+    present('two');
+    expect(isOwed()).toBe(false);
+    present('two', 'second');
+    expect(isOwed()).toBe(true);
+    unit.actor.send({ type: 'setViewerEdges', viewerId: workbenchViewIdSchema.parse('two'), shown: undefined });
+    expect(isOwed()).toBe(false);
+
+    // The release goes to the kernel at once although a table is owed, and what it builds holds nothing back.
+    await answer('fourth');
+    expect(isOwed()).toBe(true);
+    unit.update.mockClear();
+    unit.actor.send({ type: 'commitParameters', stage });
+    await waitFor(unit.actor, (snapshot) => snapshot.value === 'idle');
+    expect(unit.update).toHaveBeenCalledOnce();
+    unit.evaluate('committed');
+    expect(isOwed()).toBe(false);
+    unit.actor.stop();
+  });
+});
 
 describe('the program lane over a real runtime', () => {
   /** Open the bracket as a pane does: its own view, whose table it reports once drawn. */

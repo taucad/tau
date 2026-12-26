@@ -49,6 +49,7 @@ import type { ViewCameraSeed } from '@taucad/viewer/graphics/graphics-camera';
 import { ViewerIssues } from '#routes/w.$workspace.$project/chat-stack-trace.js';
 import { ChatViewerStatus } from '#routes/w.$workspace.$project/chat-viewer-status.js';
 import { ChatViewerControls } from '#routes/w.$workspace.$project/chat-viewer-controls.js';
+import { useShownTable } from '#routes/w.$workspace.$project/use-shown-table.js';
 import { useTableLane } from '#routes/w.$workspace.$project/use-table-lane.js';
 import { useViewerCameraInput } from '#routes/w.$workspace.$project/use-viewer-camera-input.js';
 import { useBoardFlip, ViewerKernelSettings } from '#routes/w.$workspace.$project/chat-viewer-kernel-settings.js';
@@ -951,13 +952,15 @@ function GeometryStatus({ isEmpty = false }: { readonly isEmpty?: boolean }): Re
 
 /**
  * The preview a pane's table shows, a word and not the step, so a drag renders the pane once. A pane has it until the
- * kernel's table is on its own screen. It is never `approximate`: the program computes every word it draws.
+ * kernel's table is on its own screen. A program computes every word it draws; words of the step's own are an estimate.
  */
 const selectPreviewKind = (
   snapshot: SnapshotFrom<typeof cadMachine>,
   viewer: string,
-): ParameterPreviewKind | undefined =>
-  selectCadPanePreview(snapshot, viewer) === undefined ? undefined : 'unconfirmed';
+): ParameterPreviewKind | undefined => {
+  const preview = selectCadPanePreview(snapshot, viewer);
+  return preview === undefined ? undefined : preview.outputs === undefined ? 'unconfirmed' : 'approximate';
+};
 
 /**
  * Inner content of a viewer panel with an active file.
@@ -1081,6 +1084,7 @@ const ViewerContent = memo(function ({
     onRefused: onTableRefused,
   } = useTableLane({
     isEnabled: useFeature('parameterLane'),
+    isAnchor: useFeature('parameterAnchors'),
     viewer: viewId,
     cadRef,
     // A closed document's picture stays on screen until its successor's; it is no table of this one.
@@ -1096,16 +1100,23 @@ const ViewerContent = memo(function ({
       };
     }, [entryPath, parameterService]),
   });
+  const shownTable = useShownTable({
+    // A closed document's picture, or the unit's own, is none this pane's view drew.
+    rendering: paneRendering === undefined ? undefined : rendering,
+    view: offeredViewId,
+    isFailed: unavailable !== undefined,
+  });
   // The unit's default view computes edges only while some pane shows them, and a pane that shows no table takes no
-  // part in the unit's program lane.
+  // part in the unit's program lane and holds back no sample of a drag.
   useEffect(() => {
     cadRef?.send({
       type: 'setViewerEdges',
       viewerId: viewId,
       shown: enableLines,
       ...(isTable ? { isTable } : {}),
+      ...(shownTable === undefined ? {} : { shownTable }),
     });
-  }, [cadRef, viewId, enableLines, isTable]);
+  }, [cadRef, viewId, enableLines, isTable, shownTable]);
   const previewKind = useCadSelector(
     useCallback((snapshot: SnapshotFrom<typeof cadMachine>) => selectPreviewKind(snapshot, viewId), [viewId]),
     undefined,

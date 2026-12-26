@@ -183,6 +183,7 @@ const holdFrames = () => {
  * is live whatever its budget.
  */
 function createTableCadRef({ isCooperative = false }: Readonly<{ isCooperative?: boolean }> = {}) {
+  const noTables: Readonly<Record<string, string>> = {};
   const plan: TablePreview['plan'] = {
     lane: 'program',
     slots: new Float64Array(),
@@ -204,6 +205,8 @@ function createTableCadRef({ isCooperative = false }: Readonly<{ isCooperative?:
     edgeViewers: { pane: false },
     document: { id: 'document' },
     evaluation: { id: 'build', success: true, transient: false },
+    parameterRender: undefined as unknown,
+    shownTables: noTables,
     ...(isCooperative ? { capabilities: cooperative } : {}),
   };
   const listeners = new Set<(snapshot: unknown) => void>();
@@ -261,13 +264,87 @@ function createTableCadRef({ isCooperative = false }: Readonly<{ isCooperative?:
     isLoading = next;
     set({});
   };
+  /** The table on screen is the kernel's answer to a drag no program can follow. */
+  const showAnchor = (): void => {
+    const { parameterLane } = context;
+    const build: unknown = { build: 'build' };
+    const anchors = { ...parameterLane.anchors, builds: [build as ParameterLane['anchors']['builds'][number]] };
+    set({ parameterLane: { ...parameterLane, program: undefined, step: { lane: 'kernel', causes: [] }, anchors } });
+    set({ parameterRender: { kind: 'scrub', parameters: {}, record: undefined } });
+  };
   return {
     ref,
     set,
     showTable,
+    showAnchor,
     setLoading,
+    estimates: () => send.mock.calls.filter(([event]) => event.type === 'estimateParameters'),
     scrubs: () => send.mock.calls.filter(([event]) => event.type === 'scrubParameters'),
   };
+}
+
+/**
+ * A drag that moves on every frame of 16 ms, on a unit whose kernel takes 80 ms a sample up to its default mesh view. A
+ * pane on a BRep view has its table `tableDelay` later, unless the next sample ends its view first. With no `tableDelay`
+ * every pane shows the mesh.
+ */
+function createDrag({ tableDelay }: Readonly<{ tableDelay?: number }>) {
+  let now = 0;
+  let isLoading = false;
+  let answers: ReadonlyArray<Readonly<{ at: number; land: () => void }>> = [];
+  let tables = 0;
+  const sentAt: number[] = [];
+  const base = mockCadRef.getSnapshot();
+  let context: Record<string, unknown> = {
+    ...base.context,
+    shownTables: tableDelay === undefined ? {} : { pane: 'committed' },
+  };
+  const send = vi.fn((event: Readonly<{ type: string }>): void => {
+    if (event.type !== 'scrubParameters') {
+      return;
+    }
+    sentAt.push(now);
+    const id = `sample-${sentAt.length}`;
+    isLoading = true;
+    context = { ...context, parameterRender: { kind: 'scrub' } };
+    const view = {
+      at: now + 80,
+      land: (): void => {
+        isLoading = false;
+        context = { ...context, evaluation: { id, success: true, transient: true } };
+      },
+    };
+    const table = {
+      at: now + 80 + (tableDelay ?? 0),
+      land: (): void => {
+        tables += 1;
+        context = { ...context, shownTables: { pane: id } };
+      },
+    };
+    answers = tableDelay === undefined ? [view] : [view, table];
+  });
+  const ref = {
+    getSnapshot: () => ({ ...base, context, hasTag: (tag: string) => isLoading && tag === 'cad-loading' }),
+    subscribe: () => ({ unsubscribe: noop }),
+    send,
+  } as unknown as ActorRefFrom<typeof cadMachine>;
+  const land = (): void => {
+    const landed = answers.filter(({ at }) => at <= now);
+    answers = answers.filter(({ at }) => at > now);
+    for (const answer of landed) {
+      answer.land();
+    }
+  };
+  /** Drag until `end`, in milliseconds. */
+  const dragUntil = (end: number, runFrame: (now: number) => void): void => {
+    while (now + 16 <= end) {
+      now += 16;
+      land();
+      fireEvent.click(screen.getByTestId('scrub-param-number'));
+      runFrame(now);
+    }
+  };
+  return { ref, send, sentAt, dragUntil, tables: () => tables };
 }
 
 /** A row with no levels has nothing to observe. */
@@ -1464,6 +1541,151 @@ describe('ChatParameters', () => {
       expect(unit.scrubs()).toEqual([]);
       runFrame(1650);
       expect(unit.scrubs()).toHaveLength(1);
+    } finally {
+      requestFrame.mockRestore();
+    }
+  });
+
+  it('should tell a unit with anchors where the pointer is while the kernel works, and send the kernel nothing more', async () => {
+    const { requestFrame, runFrame } = holdFrames();
+    try {
+      mockScrubFinal = Promise.resolve(true);
+      const scrubs: unknown[] = [];
+      for (const hasAnchors of [false, true]) {
+        const unit = createTableCadRef({ isCooperative: true });
+        const setLoading = (isLoading: boolean): void => {
+          act(() => {
+            unit.setLoading(isLoading);
+          });
+        };
+        unit.showTable({ hasProgram: true });
+        if (hasAnchors) {
+          unit.showAnchor();
+        }
+        mockGeometryUnits.set('main.ts', unit.ref);
+        const pane = render(<ChatParameters isExpanded setIsExpanded={vi.fn()} />);
+        fireEvent.click(screen.getByTestId('scrub-param-number'));
+        // With no program on its way the kernel has the sample at the end of the wait.
+        runFrame(1000);
+        runFrame(1250);
+        expect(unit.scrubs()).toHaveLength(1);
+
+        setLoading(true);
+        fireEvent.click(screen.getByTestId('scrub-param-number'));
+        for (let frame = 0; frame < 3; frame++) {
+          runFrame(1500);
+        }
+        // Once for the sample, however many frames it waits; it is still the kernel's next one.
+        const parameters = { width: 21 };
+        const sample = { parameters, record: { width: 15 }, isKernelFree: false };
+        expect(unit.estimates()).toEqual(hasAnchors ? [[{ type: 'estimateParameters', sample }]] : []);
+        expect(unit.scrubs()).toHaveLength(1);
+        setLoading(false);
+        runFrame(2000);
+        runFrame(2250);
+        scrubs.push(unit.scrubs());
+
+        act(() => {
+          unit.set({ preview: undefined });
+        });
+        // oxlint-disable-next-line no-await-in-loop -- one unit after the other.
+        await act(async () => {
+          fireEvent.click(screen.getByTestId('release-scrub'));
+        });
+        // A final with nothing to write brings no build to end an estimate with.
+        expect(unit.estimates().at(-1)).toEqual(
+          hasAnchors ? [{ type: 'estimateParameters', sample: undefined }] : undefined,
+        );
+        expect(unit.ref.send).not.toHaveBeenCalledWith({ type: 'restoreParameters' });
+        pane.unmount();
+      }
+      expect(scrubs[1]).toEqual(scrubs[0]);
+      expect(scrubs[1]).toHaveLength(2);
+    } finally {
+      requestFrame.mockRestore();
+    }
+  });
+
+  it('should go on telling where the pointer is while the next sample waits for a table', () => {
+    const { requestFrame, runFrame } = holdFrames();
+    try {
+      const unit = createTableCadRef({ isCooperative: true });
+      unit.showAnchor();
+      mockGeometryUnits.set('main.ts', unit.ref);
+      render(<ChatParameters isExpanded setIsExpanded={vi.fn()} />);
+      fireEvent.click(screen.getByTestId('scrub-param-number'));
+      runFrame(1000);
+      runFrame(1250);
+      expect(unit.scrubs()).toHaveLength(1);
+
+      // The kernel has evaluated it, and the pane still shows the table before.
+      act(() => {
+        unit.set({
+          evaluation: { id: 'next', success: true, transient: true },
+          shownTables: { pane: 'build' },
+        });
+      });
+      for (const [index, now] of [2000, 2100, 2200].entries()) {
+        fireEvent.click(screen.getByTestId('scrub-param-number'));
+        runFrame(now);
+        expect(unit.estimates()).toHaveLength(index + 1);
+      }
+      expect(unit.scrubs()).toHaveLength(1);
+      act(() => {
+        unit.set({ shownTables: { pane: 'next' } });
+      });
+      runFrame(2300);
+      expect(unit.scrubs()).toHaveLength(2);
+    } finally {
+      requestFrame.mockRestore();
+    }
+  });
+
+  it('should give the kernel the next sample of a drag once the panes show the table of the last one', () => {
+    const { requestFrame, runFrame } = holdFrames();
+    try {
+      const drag = createDrag({ tableDelay: 48 });
+      mockGeometryUnits.set('main.ts', drag.ref);
+      render(<ChatParameters isExpanded setIsExpanded={vi.fn()} />);
+      drag.dragUntil(1000, runFrame);
+      expect(drag.sentAt).toEqual([16, 144, 272, 400, 528, 656, 784, 912]);
+      expect(drag.tables()).toBe(7);
+    } finally {
+      requestFrame.mockRestore();
+    }
+  });
+
+  it('should send a drag beside mesh panes alone as soon as the last sample is drawn', () => {
+    const { requestFrame, runFrame } = holdFrames();
+    try {
+      const drag = createDrag({});
+      mockGeometryUnits.set('main.ts', drag.ref);
+      render(<ChatParameters isExpanded setIsExpanded={vi.fn()} />);
+      drag.dragUntil(1000, runFrame);
+      // The same samples at the same times as with no wait for a table at all.
+      expect(drag.sentAt).toEqual([16, 96, 176, 256, 336, 416, 496, 576, 656, 736, 816, 896, 976]);
+    } finally {
+      requestFrame.mockRestore();
+    }
+  });
+
+  it('should wait 2 s for a table at most, and send nothing it held after the release', async () => {
+    const { requestFrame, runFrame } = holdFrames();
+    try {
+      mockScrubFinal = Promise.resolve(true);
+      const drag = createDrag({ tableDelay: 60_000 });
+      mockGeometryUnits.set('main.ts', drag.ref);
+      render(<ChatParameters isExpanded setIsExpanded={vi.fn()} />);
+      drag.dragUntil(4400, runFrame);
+      // Drawn at 96, and again at 2176: each time the pane owes a table from then on.
+      expect(drag.sentAt).toEqual([16, 2096, 4176]);
+      // The release is written by its own path at once, and nothing the drag still held follows it.
+      drag.send.mockClear();
+      await act(async () => {
+        fireEvent.click(screen.getByTestId('release-scrub'));
+      });
+      runFrame(9000);
+      expect(drag.send).not.toHaveBeenCalled();
     } finally {
       requestFrame.mockRestore();
     }

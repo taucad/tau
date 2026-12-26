@@ -1,3 +1,5 @@
+export { combineAnchors } from '#anchors.js';
+export type { AnchoredWords, TableAnchor } from '#anchors.js';
 export { applyOutputs } from '#apply.js';
 export type { AppliedOutputs, OutputValues, WordRange } from '#apply.js';
 export { artifactIssueCodes } from '#artifact.js';

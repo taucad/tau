@@ -27,7 +27,9 @@ import {
   isSampleAwaitingProgram,
   isUncommittedPreview,
   selectCadHasKernelFreeLane,
+  selectCadHasAnchors,
   selectCadHasTable,
+  selectIsTableOwed,
   selectCadParameterLevels,
   selectCadTablePreview,
 } from '#machines/cad.machine.js';
@@ -188,6 +190,12 @@ const selectIsTablePreviewed = (unit: GeometryUnit): boolean => selectCadTablePr
 const selectIsPreviewUncommitted = (unit: GeometryUnit): boolean =>
   isUncommittedPreview(selectCadTablePreview(unit.getSnapshot()));
 
+/** Whether a unit has kernel answers to estimate from. */
+const selectHasAnchors = (unit: GeometryUnit): boolean => selectCadHasAnchors(unit.getSnapshot());
+
+/** How long the next sample of a drag waits for the panes to show the last one's BRep table. Milliseconds. */
+const tableWaitLimit = 2000;
+
 /**
  * Drag-time dispatch for one geometry unit (D2).
  *
@@ -196,6 +204,9 @@ const selectIsPreviewUncommitted = (unit: GeometryUnit): boolean =>
  * every dispatch supersedes the render before it can settle (S2). Samples in between are dropped,
  * which is what latest-wins means. Nothing here is persisted; the released value is committed
  * through the ordinary checked write.
+ *
+ * A pane on a BRep view draws after the unit's own view has, so a sample that runs the kernel also waits until each such
+ * pane shows the table of the one before, for at most {@link tableWaitLimit}. The released value waits for nothing.
  *
  * Cancellation only matters at release, when the commit supersedes the last sample, so a kernel
  * that cannot cancel stays live while its last render fits the budget. A field on screen stays live
@@ -212,6 +223,9 @@ const selectIsPreviewUncommitted = (unit: GeometryUnit): boolean =>
  * A drag that began while the table is being checked against the last program, or before its own program is there, waits
  * for at most {@link liveDragRenderBudget}. The kernel then answers one sample, and the next waits as long for the program
  * of that sample's build, which takes the drag over. The unit ends these waits after a few that bring no program.
+ *
+ * While the kernel is at work on a sample, a unit with answers to draw from is also told where the pointer has got to:
+ * it may show an estimate there. That is no request, and the kernel is sent the same samples as without it.
  */
 function useScrubDispatch(
   cadRef: ActorRefFrom<typeof cadMachine> | undefined,
@@ -238,6 +252,10 @@ function useScrubDispatch(
   const frame = useRef<number | undefined>(undefined);
   /** The frame time at which the sample in hand began to wait for a table's program or check. Milliseconds. */
   const programAwaitedSince = useRef<number | undefined>(undefined);
+  /** The frame time at which the sample in hand began to wait for the last one's table. Milliseconds. */
+  const tableOwedSince = useRef<number | undefined>(undefined);
+  /** The sample last shown ahead of the kernel. */
+  const estimated = useRef<HeldSample | undefined>(undefined);
   /** Counts the gestures that sent a sample; the held one has its number from its first sample on. */
   const latestGeneration = useRef(0);
   const activeGeneration = useRef<number | undefined>(undefined);
@@ -247,6 +265,7 @@ function useScrubDispatch(
     const clearPending = (): void => {
       pending.current = undefined;
       programAwaitedSince.current = undefined;
+      tableOwedSince.current = undefined;
       if (frame.current !== undefined) {
         cancelAnimationFrame(frame.current);
         frame.current = undefined;
@@ -281,6 +300,17 @@ function useScrubDispatch(
         },
       };
     };
+    /** The sample stays for the kernel, and the picture need not wait for that where the unit has answers to draw from. */
+    const showAhead = (shownUnit: GeometryUnit, next: HeldSample): void => {
+      if (estimated.current === next || activeGeneration.current === undefined) {
+        return;
+      }
+      estimated.current = next;
+      const sample = selectHasAnchors(shownUnit) ? selectSampleToSend(shownUnit, next, readRecord) : undefined;
+      if (sample !== undefined) {
+        shownUnit.send({ type: 'estimateParameters', sample });
+      }
+    };
     function pump(now: DOMHighResTimeStamp): void {
       frame.current = undefined;
       if (pending.current === undefined || unit === undefined) {
@@ -290,11 +320,21 @@ function useScrubDispatch(
       if (snapshot.hasTag('cad-loading')) {
         // A load is no part of the wait: the table it ends with has a program and a check of its own.
         programAwaitedSince.current = undefined;
+        tableOwedSince.current = undefined;
+        showAhead(unit, pending.current);
         frame.current = requestAnimationFrame(pump);
         return;
       }
       const next = pending.current;
       const sample = selectSampleToSend(unit, next, readRecord);
+      if (sample !== undefined && selectIsTableOwed(snapshot) && !isKernelFreeSample(snapshot, sample)) {
+        tableOwedSince.current ??= now;
+        if (now - tableOwedSince.current < tableWaitLimit) {
+          showAhead(unit, next);
+          frame.current = requestAnimationFrame(pump);
+          return;
+        }
+      }
       if (sample !== undefined && isSampleAwaitingProgram(snapshot, sample)) {
         programAwaitedSince.current ??= now;
         if (now - programAwaitedSince.current < liveDragRenderBudget) {
@@ -303,6 +343,7 @@ function useScrubDispatch(
         }
       }
       programAwaitedSince.current = undefined;
+      tableOwedSince.current = undefined;
       pending.current = undefined;
       // A sample granted only without a kernel is checked again against what it reaches: a rebuild while it waited may
       // have changed the slots or the program, and a sample they no longer hold would run the kernel.
@@ -354,6 +395,9 @@ function useScrubDispatch(
         // A final that found its value already in the record writes nothing, so no build ends the preview.
         if (!committed || (unit !== undefined && selectIsPreviewUncommitted(unit))) {
           unit?.send({ type: 'restoreParameters' });
+        } else if (unit !== undefined && selectHasAnchors(unit)) {
+          // Nor does one end an estimate then. A commit has ended the drag already, and this says nothing to it.
+          unit.send({ type: 'estimateParameters', sample: undefined });
         }
       },
       dispose(): void {

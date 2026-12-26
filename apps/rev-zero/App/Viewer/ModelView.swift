@@ -11,10 +11,13 @@ struct ModelView: UIViewRepresentable {
     var grid = true
     /// Out of sight behind the room: nothing is drawn.
     var isAway = false
+    /// The picture from the list stands in for the model, which is drawn as deep as the picture until it takes over.
+    var isPictured = false
     let viewpoint: Viewpoint
     /// Points covered by floating controls, so the model is centred in what is left.
     var bottomInset: CGFloat = 0
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var isCalm
 
     func makeUIView(context: Context) -> ModelCanvas {
         let canvas = ModelCanvas(
@@ -34,6 +37,7 @@ struct ModelView: UIViewRepresentable {
     func updateUIView(_ canvas: ModelCanvas, context: Context) {
         canvas.isAway = isAway
         guard !isAway else { return }
+        canvas.isPictured = isPictured && !isCalm
         canvas.show(document.scene, selection: document.selection, part: document.part, palette: colorScheme == .dark ? .dark : .light, lines: lines, grid: grid)
         canvas.bottomInset = bottomInset
     }
@@ -94,12 +98,20 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     var wide: Float? {
         didSet { if wide != oldValue { wake() } }
     }
+    /// As deep as a square picture of the model, which is taken from nearer by than a tall view looks from.
+    var isPictured = false {
+        didSet { if isPictured != oldValue { wake() } }
+    }
     var isWidened: Bool { rise == goalRise }
     private var goalRise: Float {
         let usual = Camera().rise
         // As near as that, but never inside the model.
         let radius = max(length(drawing.high - drawing.low) / 2, 0.5)
-        return max(usual, min(wide ?? usual, goal.distance * usual / (radius * 1.2)))
+        return max(usual, min(isPictured ? pictureRise : wide ?? usual, goal.distance * usual / (radius * 1.2)))
+    }
+    private var pictureRise: Float {
+        let half = Camera.fieldOfView / 2
+        return tan(half) * sin(half) / sin(atan(tan(half) * min(aspect, 1)))
     }
     private var spin = SIMD2<Float>.zero
     private var isTouched = false
@@ -249,7 +261,7 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
 
     private func frameModel(animated: Bool) {
         goal = shownCamera.framing(low: drawing.low, high: drawing.high, aspect: aspect)
-        if !animated { shownCamera = goal }
+        if !animated { (shownCamera, rise) = (goal, goalRise) }
         hasFramed = bounds.width > 0
         wake()
     }

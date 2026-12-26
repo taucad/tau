@@ -35,6 +35,8 @@ private struct Flight: View {
     @State private var stage = Stage.held
     /// The screen beneath is there, and only the picture still stands in for the model.
     @State private var isThere = false
+    /// The viewer has the model, and the picture goes.
+    @State private var isOver = false
     /// The small picture from the list, which turns to the side that the viewer begins with.
     @State private var turning: UIImage?
     @State private var still: UIImage?
@@ -89,6 +91,7 @@ private struct Flight: View {
             if let still { Image(uiImage: still).resizable().transition(.opacity) }
             if turning == nil, still == nil { Image(systemName: "cube").font(.largeTitle).foregroundStyle(.tertiary) }
         }
+        .opacity(isOver ? 0 : 1)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
@@ -220,7 +223,8 @@ private struct Flight: View {
             // For the photograph that is laid over the one of the viewer.
             if Demo.view == "preview-landed" { return }
             #endif
-            withAnimation(Theme.quick) { app.putDown(peek) }
+            // The viewer keeps the depth of the picture until the picture is gone, and then takes its own.
+            withAnimation(Theme.quick) { isOver = true } completion: { app.putDown(peek) }
         }
     }
 

@@ -11,8 +11,9 @@ struct DeviceModelsPage: View {
 
     /// What they are for, and what is true of all of them.
     static let about = """
-    These run on this \(ThisDevice.name). What you ask and what you make stay here, and they cost nothing. They are \
-    smaller than Tau’s models: good for simple shapes and for changing sizes.
+    These run on this \(ThisDevice.name) and cost nothing. What you ask them stays here. If you pick one of Tau’s models \
+    later, it gets the model you made, but not what you said. They are smaller than Tau’s models: good for simple shapes \
+    and for changing sizes.
     """
 
     var body: some View {

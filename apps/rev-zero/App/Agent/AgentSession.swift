@@ -25,6 +25,24 @@ final class AgentSession {
         var pictures: [Attachment]
         /// Whether the conversation has it already.
         var isSaid = false
+        /// Whether the person wants the assistant for it, and not a quick change.
+        var isForAssistant = false
+    }
+
+    /// Values changed on the device, without the assistant.
+    private struct Quick {
+        var project: UUID
+        /// The change itself. Anything done to the model after it has a later one.
+        var revision: UInt64
+        var values: [Adjustment]
+        var request: Request
+    }
+    private var quick: Quick?
+
+    /// Whether the last request was answered by a quick change that is still the newest one.
+    var canTakeBack: Bool {
+        guard let quick, let document = app.document, document.id == quick.project else { return false }
+        return editIsCurrent(base: quick.revision, current: document.revision)
     }
 
     /// Whether the model has answered anything to this request. From then on another one cannot take over unseen.
@@ -53,6 +71,52 @@ final class AgentSession {
         start(unanswered)
     }
 
+    /// Take the quick change back.
+    func takeBack() {
+        guard canTakeBack, !isWorking else { return }
+        app.document?.undo()
+        quick = nil
+        dismiss()
+    }
+
+    /// It was read wrongly: take it back, and let the assistant have the same words.
+    func askInstead() {
+        guard canTakeBack, !isWorking, var request = quick?.request else { return }
+        takeBack()
+        (request.isSaid, request.isForAssistant) = (true, true)
+        start(request)
+    }
+
+    /// Change the values a request asks for, when it asks for nothing else. Returns whether it is dealt with.
+    private func change(_ request: Request) async -> Bool {
+        let last = canTakeBack ? quick?.values ?? [] : []
+        quick = nil
+        guard !request.isForAssistant, request.pictures.isEmpty, let document = app.document, !document.isEmpty else { return false }
+        let base = document.revision
+        let values = await QuickChange.reading(of: request.words, in: document, last: last)
+        // Stopped, or the project was closed: there is nothing left to answer.
+        guard !Task.isCancelled, app.document === document else { return true }
+        var step = quickStep(phase: .reading, event: .read(understood: values != nil, base: base, current: document.revision))
+        guard step.effect == .change, let values else { return false }
+        progress = "Adjusting sizes"
+        _ = document.set(Dictionary(values.map { ($0.parameter, $0.literal) }) { first, _ in first })
+        step = quickStep(phase: step.next, event: .changed(revision: document.revision))
+        let revision = document.revision
+        await document.settled()
+        guard app.document === document else { return true }
+        step = quickStep(phase: step.next, event: .built(succeeded: document.failure == nil, current: document.revision))
+        switch step.effect {
+        case .answer:
+            quick = Quick(project: document.id, revision: revision, values: values, request: request)
+            reply = values.sentence
+            return true
+        case .takeBackAndHand:
+            document.undo()
+            return Task.isCancelled
+        default: return Task.isCancelled
+        }
+    }
+
     private func start(_ request: Request) {
         guard !isWorking else { return }
         isWorking = true
@@ -68,16 +132,18 @@ final class AgentSession {
             let place = app.document?.id
             // A request made on the project list belongs to the project it ends up in.
             if place != nil, !request.isSaid { app.document?.say(entry) }
+            let isDone = await change(request)
+            progress = isDone ? "" : "Thinking"
             let pack = app.content.pack
             let isAuto = app.models.choice(pack) == nil
-            let demand = isAuto ? await Router.demand(of: request.words, pictures: request.pictures.count, in: app.document) : .standard
+            let demand = isAuto && !isDone ? await Router.demand(of: request.words, pictures: request.pictures.count, in: app.document) : .standard
             var pick = app.models.pick(for: demand, pack)
             do {
-                if app.models.destination(of: pick, pack) == .nowhere {
+                if !isDone, app.models.destination(of: pick, pack) == .nowhere {
                     let trouble = app.models.trouble(with: pick.model, pack) ?? "\(app.models.name(of: pick.model)) cannot answer now."
                     throw DeviceModelError.cannotAnswer("\(trouble) Pick another model to go on.")
                 }
-                while true {
+                while !isDone {
                     do {
                         try await turn(request, with: pick)
                         break

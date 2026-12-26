@@ -1,0 +1,485 @@
+# Requests about models, written by hand before the training text, with what each should do.
+#
+#   words => name=value, name>, name<      the values it sets. > and < are for a size the person left open.
+#   words => -                             it is not only a change of values, so the assistant gets it.
+#   words => ? name=value                  either is right: this change, or the assistant.
+#   (context) words => …                   what the app says before the request.
+#
+# A model starts at == with the OpenSCAD text of its parameters.
+
+== mug
+/* [Mug] */
+// How tall the mug is
+height = 95; // [60:1:140]
+// Width across the outside
+diameter = 82; // [60:1:110]
+// How thick the wall is
+wall_thickness = 4; // [2:0.5:8]
+/* [Handle] */
+// Whether it has a handle
+has_handle = true;
+// How far the handle sticks out
+handle_reach = 28; // [18:1:45]
+// Thickness of the grip
+handle_thickness = 10; // [6:1:16]
+--
+make it taller => height>
+a little shorter please => height<
+make the mug 110 mm tall => height=110
+can you make the walls thicker? => wall_thickness>
+thicker walls and a thinner handle => wall_thickness>, handle_thickness<
+walls 5 mm => wall_thickness=5
+lose the handle => has_handle=false
+I don't want a handle => has_handle=false
+I need more room for my fingers => ? handle_reach>
+10 cm high and 9 cm wide => height=100, diameter=90
+make the handle square => -
+how tall is it? => -
+make it blue => -
+add a lid => -
+put my name on it => -
+make it 200 mm tall => -
+will it hold hot tea => -
+undo that => -
+make it hold 400 ml => -
+make the handle look like a heart => -
+increase the diameter by 5 => diameter=87
+reduce the wall thickness by half a millimetre => wall_thickness=3.5
+(Changed last: height.) a bit more => height>
+(Changed last: wall thickness.) no, thinner => wall_thickness<
+(Changed last: handle reach.) that's too much => handle_reach<
+the mug should be 10% taller => height=104.5
+make it look nicer => -
+two handles => -
+
+== shelf bracket
+/* [Size] */
+// Length of the arm that carries the shelf
+arm_length = 180; // [80:5:300]
+// Height of the part on the wall
+back_height = 120; // [60:5:200]
+// Width of the bracket
+width = 28; // [15:1:60]
+// How thick the material is
+thickness = 6; // [3:0.5:12]
+/* [Screws] */
+// How many screws hold it
+screw_count = 3; // [1:1:6]
+// Diameter of the screw holes
+hole_diameter = 5; // [3:0.1:8]
+// Sink the heads into the surface
+countersunk = true;
+--
+one more screw => screw_count=4
+use 4 screws => screw_count=4
+fewer screws => screw_count<
+make the holes 6 mm => hole_diameter=6
+the screw holes are too small => hole_diameter>
+bigger holes => hole_diameter>
+make it stronger => ? thickness>
+make the arm 20 cm long => arm_length=200
+arm 250, back 160 => arm_length=250, back_height=160
+no countersinks => countersunk=false
+flat holes instead of countersunk => ? countersunk=false
+double the thickness => thickness=12
+make it twice as wide => width=56
+three times as thick => -
+move the lower hole down a bit => -
+add a diagonal brace => -
+use M4 screws => -
+round the corners => -
+what does the countersink do? => -
+is 6 mm thick enough for 20 kg? => -
+make it 30 wide and 8 thick => width=30, thickness=8
+set the width to 32 millimetres and add a hook at the end => -
+make the bracket narrower => width<
+the part on the wall should be higher => back_height>
+make a second one => -
+open the parts list => -
+the shelf is 220 deep => -
+make everything bigger => -
+
+== plant pot
+/* [Pot] */
+// Width at the top
+top_diameter = 140; // [60:5:260]
+// Width at the bottom
+bottom_diameter = 100; // [40:5:220]
+// Height of the pot
+pot_height = 130; // [50:5:260]
+// How thick the wall is
+wall = 3; // [1.6:0.2:8]
+// Number of drainage holes
+drainage_holes = 5; // [0:1:12]
+// Pattern on the outside
+pattern = "ribs"; // [smooth:Smooth, ribs:Ribs, waves:Waves, facets:Facets]
+/* [Saucer] */
+// Print a saucer with it
+saucer = true;
+// Height of the saucer
+saucer_height = 18; // [8:1:40]
+--
+make it smooth => pattern="smooth"
+I'd like waves on the outside => pattern="waves"
+change the ribs to facets => pattern="facets"
+no saucer => saucer=false
+leave out the plate underneath => saucer=false
+the saucer should be deeper => saucer_height>
+7 drainage holes => drainage_holes=7
+two more holes => drainage_holes=7
+no holes => ? drainage_holes=0
+wider at the top => top_diameter>
+narrower at the bottom => bottom_diameter<
+make the pot taller and the saucer lower => pot_height>, saucer_height<
+make it 15 cm tall => pot_height=150
+half as tall => pot_height=65
+wall 2.4 => wall=2.4
+wall 2,4 mm => wall=2.4
+make it for a cactus => -
+add feet => -
+put stars on it => -
+make it square => -
+the holes should be bigger => -
+can I grow basil in it => -
+make it terracotta coloured => -
+smaller => -
+turn the saucer upside down => -
+wavy sides, 160 mm wide at the top and no saucer please => pattern="waves", top_diameter=160, saucer=false
+which pattern prints best? => -
+
+== name sign
+/* [Text] */
+// What the sign says
+label = "Workshop";
+// Height of the letters
+letter_height = 24; // [8:1:60]
+// How far the letters stand out
+letter_depth = 2; // [0.6:0.2:6]
+/* [Plate] */
+// Length of the plate
+plate_length = 180; // [60:5:300]
+// Height of the plate
+plate_height = 50; // [20:5:120]
+// Rounding of the corners
+corner_radius = 6; // [0:1:25]
+// Holes to hang it up
+mounting_holes = true;
+--
+change the text to Garage => label="Garage"
+make it say "Tom and Ada" => label="Tom and Ada"
+it should read “Room 12” => label="Room 12"
+bigger letters => letter_height>
+the letters should stick out more => letter_depth>
+make the letters 30 mm high => letter_height=30
+sharper corners => corner_radius<
+rounder corners => corner_radius>
+no holes => mounting_holes=false
+longer plate => plate_length>
+shorten the plate to 150 => plate_length=150
+use a different font => -
+write it on two lines => -
+add a picture of a hammer => -
+engrave the letters instead => -
+make the plate wooden => -
+what font is that => -
+remove the plate => -
+letters 20 high, plate 40 high => letter_height=20, plate_height=40
+centre the text => -
+put a star after the name => -
+a plate twice as long => -
+half as long => plate_length=90
+the corners should be 10 => corner_radius=10
+smaller text please => letter_height<
+
+== phone stand
+width = 78; // [50:1:120]
+// Lean of the phone from upright
+lean_angle = 22; // [5:1:45]
+lip_height = 12; // [5:1:25]
+cable_slot = true;
+slot_width = 14; // [8:1:30]
+base_depth = 85; // [50:1:140]
+phone_thickness = 11; // [7:0.5:18]
+style = "solid"; // [solid:Solid, open:Open frame, holes:Round holes]
+--
+my phone is 13 mm thick with its case => phone_thickness=13
+lean it back a little more => lean_angle>
+more upright => lean_angle<
+set the angle to 30 degrees => lean_angle=30
+I don't need the slot for the cable => cable_slot=false
+make the cable slot wider => slot_width>
+open frame please => style="open"
+deeper base => base_depth>
+the front lip should be 3 mm higher => lip_height=15
+taller lip => lip_height>
+make it for an iPad => -
+make it wider and more stable => ? width>
+hey could you make it like 90 wide => width=90
+make one for my watch too => -
+does it fit an iPhone 17 Pro Max? => -
+flip it => -
+make it fold => -
+tilt it 90 degrees => -
+the slot is too narrow => slot_width>
+the phone falls forward => ? lean_angle>
+between 80 and 90 wide => -
+make the width 70, the depth 90 and the lip 10 => width=70, base_depth=90, lip_height=10
+show me the inside => -
+rename it to Kitchen stand => -
+delete it => -
+
+== gear
+/* [Gear] */
+// Number of teeth
+teeth = 24; // [8:1:80]
+// Size of each tooth
+module_size = 2; // [0.5:0.25:5]
+// How thick the gear is
+gear_thickness = 8; // [3:0.5:25]
+/* [Shaft] */
+// Diameter of the hole for the shaft
+bore = 6; // [2:0.1:20]
+// Flat side for a D shaft
+flat = false;
+// Spokes instead of a full disc
+spokes = 0; // [0:1:8]
+--
+32 teeth => teeth=32
+give it 40 teeth => teeth=40
+four fewer teeth => teeth=20
+more teeth => teeth>
+5 mm shaft => bore=5
+the hole should be 8 mm => bore=8
+half an inch thick => gear_thickness=12.7
+make it an inch thick => -
+make it 1 cm thick => gear_thickness=10
+add a flat for a D shaft => flat=true
+five spokes => spokes=5
+make it a helical gear => -
+make a matching gear with 12 teeth => -
+make a pair => -
+the teeth look wrong => -
+what ratio do I get with a 12 tooth gear? => -
+bigger teeth => module_size>
+thinner => gear_thickness<
+teeth 30 bore 5 => -
+make it turn smoothly => -
+100 teeth => -
+why are there 24 teeth => -
+12.5 teeth => -
+
+== desk box
+/* [Box] */
+// Outside size
+size = [120, 80, 45];
+wall = 2;
+/* [Inside] */
+// Columns of compartments
+columns = 3;
+// Rows of compartments
+rows = 2;
+/* [Lid] */
+lid = true;
+lid_height = 10;
+// Gap between lid and box
+clearance = 0.3;
+--
+make it 150 wide => size=[150, 80, 45]
+make the box 60 tall => size=[120, 80, 60]
+deeper by 2 cm => size=[120, 100, 45]
+4 columns => columns=4
+one row less => rows=1
+add a column => columns=4
+the lid is too tight => clearance>
+the lid is loose => clearance<
+without the lid => lid=false
+thicker walls => wall>
+walls 1.6 mm => wall=1.6
+make the lid slide => -
+add a lock => -
+make one compartment bigger => -
+the first column should be wider => -
+make it hexagonal => -
+3 by 3 compartments => -
+taller lid => lid_height>
+0.2 mm of clearance => clearance=0.2
+make the lid see-through => -
+200 by 100 by 60 => -
+12 rows of 3 mm holes in the bottom => -
+a million columns => -
+
+== robot arm
+/* [Arm] */
+shoulder_angle = 35; // [-90:1:90]
+elbow_angle = -20; // [-120:1:120]
+upper_length = 140; // [80:5:220]
+forearm_length = 120; // [60:5:200]
+/* [Grip] */
+grip_opening = 30; // [0:1:60]
+grip_angle = 0; // [-180:5:180]
+--
+open the gripper => grip_opening>
+close the gripper a bit => grip_opening<
+set the elbow to 45 degrees => elbow_angle=45
+raise the shoulder by 10 => shoulder_angle=45
+longer forearm => forearm_length>
+turn the grip 90 degrees => grip_angle=90
+make the arms longer => ? upper_length>
+make both arms 150 long => -
+pick up the ball => -
+add another joint => -
+wave => -
+make the gripper have three fingers => -
+elbow 30, shoulder 60 => elbow_angle=30, shoulder_angle=60
+the upper arm and the forearm longer => upper_length>, forearm_length>
+open the grip all the way => ? grip_opening=60
+how far can it reach => -
+
+== lamp with parts that share names
+/* [Base] */
+// How tall the base is
+base_height = 25; // [10:1:60]
+base_diameter = 130; // [80:5:220]
+/* [Shade] */
+// How tall the shade is
+shade_height = 160; // [80:5:300]
+// How wide the shade is
+shade_diameter = 200; // [100:5:350]
+// Openings that let light out
+shade_slots = 24; // [0:1:60]
+/* [Look] */
+finish = "Matte black"; // [Matte black, Brushed steel, White, Oak]
+light_on = true;
+--
+make it taller => -
+taller shade => shade_height>
+make the shade 18 cm tall => shade_height=180
+the base should be wider and flatter => base_diameter>, base_height<
+make it white => finish="White"
+could I have it in oak => finish="Oak"
+turn off the light => light_on=false
+turn the light on => -
+paint the shade red => -
+more light should come out => ? shade_slots>
+30 slots in the shade => shade_slots=30
+(Selected: Shade.) make this taller => shade_height>
+(Selected: Base.) wider => base_diameter>
+(Selected: Shade.) delete this => -
+(Changed last: shade diameter.) more => shade_diameter>
+(Changed last: finish.) a bit more => -
+(Changed last: shade height.) perfect, thanks => -
+(Changed last: base diameter.) and the shade too => ? shade_diameter>
+make it hang from the ceiling => -
+which bulb fits => -
+add a cable => -
+put it in my room => -
+thanks => -
+what else could I change? => -
+hello => -
+stop => -
+make the shade narrower by a third => -
+
+# The three models below were written after the training text was finished, and are asked once.
+
+== bird feeder
+/* [Roof] */
+// How far the roof hangs over
+overhang = 25; // [5:1:60]
+// Slope of the roof
+roof_angle = 30; // [10:1:60]
+/* [House] */
+// Width of the house
+house_width = 160; // [100:5:260]
+// Depth of the house
+house_depth = 140; // [80:5:240]
+// Height of the walls
+wall_height = 120; // [60:5:200]
+/* [Details] */
+// Little rods for the birds to sit on
+perches = 2; // [0:1:6]
+// Size of the opening
+entrance_diameter = 32; // [20:1:60]
+// A loop on top for a string
+hanging_loop = true;
+--
+a steeper roof => roof_angle>
+the roof should stick out further => overhang>
+make the door for the birds 28 mm => ? entrance_diameter=28
+the opening should be 40 millimetres => entrance_diameter=40
+smaller entrance => entrance_diameter<
+three perches => perches=3
+add another perch => perches=3
+take off the loop => hanging_loop=false
+I'll stand it on a post so no hanging loop => ? hanging_loop=false
+make the house 20 cm wide => house_width=200
+make it look like a church => -
+which birds will use it? => -
+make the roof red => -
+put it on a pole => -
+add a second floor => -
+raise the walls to 150 => wall_height=150
+can the roof come off for cleaning? => -
+make the house wider and less deep => house_width>, house_depth<
+is 32 mm big enough for a great tit => -
+make the perches longer => -
+
+== handrail bracket
+length = 90; // [50:1:160]
+// Diameter of the rail that lies in it
+rail_diameter = 42; // [20:1:60]
+wall = 5; // [3:0.5:10]
+// Distance between the two screws
+screw_distance = 60; // [30:1:120]
+screw_diameter = 6; // [3:0.5:10]
+/* [Look] */
+edge_radius = 3; // [0:0.5:8]
+finish = "Black"; // [Black, Zinc, White]
+cover_cap = false;
+--
+my rail is 38 mm => rail_diameter=38
+screws further apart => screw_distance>
+the screws should be 80 apart => screw_distance=80
+8 mm screws => screw_diameter=8
+sharp edges => ? edge_radius=0
+rounder edges => edge_radius>
+in white => finish="White"
+zinc finish please => finish="Zinc"
+give it a cover cap => cover_cap=true
+two centimetres longer => length=110
+thicker => wall>
+how do I mount it? => -
+use three screws => -
+make a left and a right one => -
+make it twice as thick => wall=10
+it bends when I lean on it => -
+make it black => -
+make the rail oval => -
+
+== spiral vase
+height = 200; // [80:5:320]
+// Width at the widest place
+width = 110; // [50:5:200]
+// How many times the ribs go round
+turns = 0.5; // [0:0.05:2]
+ribs = 16; // [6:1:40]
+// How deep the ribs are
+rib_depth = 4; // [0:0.5:12]
+// Size of the opening on top
+neck_width = 60; // [20:5:180]
+--
+more ribs => ribs>
+deeper ribs => rib_depth>
+make the ribs 6 mm deep => rib_depth=6
+a slimmer neck => neck_width<
+twenty ribs => ribs=20
+a full turn => ? turns=1
+make it a quarter taller => -
+25% taller => height=250
+make it 5 cm shorter => height=150
+fatter => width>
+make it hold a single rose => -
+pour water in it => -
+no ribs at all => -
+smooth it out => -
+wide neck and narrow body => ? neck_width>, width<
+make another one that is smaller => -

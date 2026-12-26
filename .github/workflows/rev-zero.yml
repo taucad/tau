@@ -351,13 +351,16 @@ jobs:
       fail-fast: false
       matrix:
         part:
-          - phone-1-of-3
-          - phone-2-of-3
-          - phone-3-of-3
-          - dark-1-of-2
-          - dark-2-of-2
-          - text-1-of-2
-          - text-2-of-2
+          - phone-1-of-4
+          - phone-2-of-4
+          - phone-3-of-4
+          - phone-4-of-4
+          - dark-1-of-3
+          - dark-2-of-3
+          - dark-3-of-3
+          - text-1-of-3
+          - text-2-of-3
+          - text-3-of-3
           - ipad-1-of-3
           - ipad-2-of-3
           - ipad-3-of-3

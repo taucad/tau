@@ -303,7 +303,7 @@ struct AgentBar: View {
     /// Whatever will be decided on the device about the words is decided sooner this way.
     private func prepare() {
         guard app.models.choice(app.content.pack) == nil || app.document?.parameters.isEmpty == false else { return }
-        Router.prepare()
+        Router.prepare(measurements: app.measurements)
     }
 
     private func listen() {

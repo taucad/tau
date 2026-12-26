@@ -12,6 +12,8 @@ import UIKit
 enum QuickChange {
     /// What a request may wait for the reading. After that the assistant gets it.
     private static let patience = Duration.milliseconds(1_500)
+    /// Its name in the speed report.
+    private static let model = "Quick change"
     private static let log = Logger(subsystem: "com.taucad.revzero", category: "quick")
 
     /// The values to set, or `nil` when the assistant should have the request.
@@ -29,13 +31,20 @@ enum QuickChange {
         do {
             guard let answers = try await Router.answer(within: patience, { try await answers(to: request) }) else {
                 log.notice("No reading in time")
+                document.measurements.failed(model)
                 return nil
             }
+            let time = clock.now - start
+            document.measurements.answered(model, in: time)
             let found = adjustSettle(request: request, answers: answers, parameters: parameters, overrides: values)
             let sure = answers.map { "\($0.likelihood)/\($0.wayLikelihood)" }.joined(separator: " ")
-            log.info("\(found?.count ?? 0) values, \(sure, privacy: .public) in \(clock.now - start, privacy: .public)")
+            log.info("\(found?.count ?? 0) values, \(sure, privacy: .public) in \(time, privacy: .public)")
             return found
+        } catch DeciderError.away {
+            // A language model has the memory, which is no failure.
+            return nil
         } catch {
+            document.measurements.failed(model)
             log.notice("No reading: \(error, privacy: .public)")
             return nil
         }

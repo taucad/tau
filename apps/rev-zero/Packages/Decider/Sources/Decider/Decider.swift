@@ -85,9 +85,16 @@ public actor Decider {
     }
 
     /// Read the model in and let the graphics processor get ready, so that the first decision is quick too.
-    public func prepare() {
-        guard encoder == nil else { return stayAwhile() }
-        _ = try? choose("", about: "", among: [Option("ready", "Ready.")])
+    /// Returns how long that took, or `nil` when the model was there already or cannot be read.
+    @discardableResult
+    public func prepare() -> Duration? {
+        guard encoder == nil else {
+            stayAwhile()
+            return nil
+        }
+        let start = ContinuousClock.now
+        guard (try? choose("", about: "", among: [Option("ready", "Ready.")])) != nil else { return nil }
+        return ContinuousClock.now - start
     }
 
     /// Give the memory back now.

@@ -147,12 +147,12 @@ jobs:
               xcrun --sdk "$sdk" metal -target "air64-apple-ios26.0$suffix" -Wall -c "$file" -o /dev/null
             done
           done
-      # The simulator has no camera, so its build leaves this file's code out.
-      - name: Check the camera for a phone
+      # The simulator has no camera and does not say when a picture was shown, so its build leaves that code out.
+      - name: Check for a phone what the simulator lacks
         run: |
           xcrun --sdk iphoneos swiftc -typecheck -swift-version 6 -default-isolation MainActor \
             -enable-upcoming-feature InferIsolatedConformances -enable-upcoming-feature NonisolatedNonsendingByDefault \
-            -target arm64-apple-ios26.0 App/AR/RoomCamera.swift
+            -target arm64-apple-ios26.0 App/AR/RoomCamera.swift App/Viewer/PictureClock.swift
 
   app:
     name: App

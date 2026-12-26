@@ -17,16 +17,18 @@ enum Router {
     ]
     /// What a request may wait for the decision.
     private static let patience = Duration.milliseconds(600)
+    /// Its name in the speed report.
+    private static let model = "Decision model"
     private static let log = Logger(subsystem: "com.taucad.revzero", category: "router")
 
     /// While the person types, so that sending does not wait for it.
-    static func prepare() {
+    static func prepare(measurements: Measurements) {
         guard UIApplication.shared.applicationState == .active else { return }
-        LanguageHost.shared.prepareDecision()
+        LanguageHost.shared.prepareDecision { measurements.loaded(model, in: $0) }
     }
 
     /// `standard` when the device cannot say. A decision never stands in the way of a request.
-    static func demand(of words: String, pictures: Int, in document: ModelDocument?) async -> Demand {
+    static func demand(of words: String, pictures: Int, in document: ModelDocument?, measurements: Measurements) async -> Demand {
         // iOS ends an app that uses the graphics processor from the background.
         guard UIApplication.shared.applicationState == .active else { return .standard }
         let clock = ContinuousClock()
@@ -35,15 +37,22 @@ enum Router {
             let text = "\(place(document)) The person says: \(words)"
             guard let decision = try await answer(within: patience, { try await LanguageHost.shared.decide(question, about: text, among: options) }) else {
                 log.notice("No decision in time")
+                measurements.failed(model)
                 return .standard
             }
+            let time = clock.now - start
+            measurements.answered(model, in: time)
             let parts = decision.likelihoods.map { UInt32($0 * 1_000) }
             guard let quick = parts.first, let demanding = parts.last else { return .standard }
             let answer = RevZeroCore.demand(quick: quick, demanding: demanding)
-            log.info("\(parts, privacy: .public) in \(clock.now - start, privacy: .public)")
+            log.info("\(parts, privacy: .public) in \(time, privacy: .public)")
             // A picture has to be understood, which the words do not show.
             return pictures > 0 && answer == .quick ? .standard : answer
+        } catch DeciderError.away {
+            // A language model has the memory, which is no failure.
+            return .standard
         } catch {
+            measurements.failed(model)
             log.notice("No decision: \(error, privacy: .public)")
             return .standard
         }

@@ -1,5 +1,4 @@
 #if DEBUG
-import Darwin
 import RealityKit
 import RevZeroCore
 import SwiftUI
@@ -190,14 +189,7 @@ enum Stress {
 
     /// What the system counts against the app's limit.
     static func megabytes() -> Double {
-        var info = task_vm_info_data_t()
-        var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<integer_t>.size)
-        let result = withUnsafeMutablePointer(to: &info) { pointer in
-            pointer.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
-                task_info(task_self_trap(), task_flavor_t(TASK_VM_INFO), $0, &count)
-            }
-        }
-        return result == KERN_SUCCESS ? rounded(Double(info.phys_footprint) / 1_048_576) : -1
+        Footprint.read().map { rounded($0.now) } ?? -1
     }
 
     private static func rounded(_ value: Double) -> Double { (value * 10).rounded() / 10 }

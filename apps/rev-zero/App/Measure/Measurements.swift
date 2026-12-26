@@ -1,0 +1,263 @@
+import Foundation
+import Observation
+import os
+import RevZeroCore
+
+/// How fast this device really is: a tally of builds, pictures, memory, heat and models on the device.
+///
+/// It holds times and sizes, and no names, words or models. It stays on the device until the person shares the
+/// report from Settings. It goes on from one start of the app to the next, and begins again with a new version.
+@Observable
+final class Measurements {
+    private(set) var log = MeasurementLog()
+    /// Where the timing of the examples is, while it runs.
+    private(set) var trial: Trial?
+
+    /// Builds that are running now, because pictures come later while one does.
+    @ObservationIgnored private var building = 0
+    @ObservationIgnored private var lastPicture: (run: UUID, time: Double)?
+    /// The heat since when. `nil` while the app is away.
+    @ObservationIgnored private var warmth: (state: ProcessInfo.ThermalState, since: ContinuousClock.Instant)?
+    /// The system's own figure for the most memory cannot be set back, so after starting again only a higher one counts.
+    @ObservationIgnored private var earlierMost = 0.0
+    @ObservationIgnored private var isLoaded = false
+    @ObservationIgnored private var saving: Task<Void, Never>?
+    @ObservationIgnored private var trialTask: Task<Void, Never>?
+
+    // MARK: - Life cycle
+
+    func start() async {
+        guard !isLoaded else { return }
+        if let old = await Self.read(), old.version == log.version {
+            log = old
+            // It was in use when it was last written, so it did not end by being put away.
+            if old.isInUse { log.endings += 1 }
+        }
+        log.starts += 1
+        isLoaded = true
+        resume()
+    }
+
+    func resume() {
+        guard isLoaded else { return }
+        log.isInUse = true
+        noteHeat()
+        save()
+    }
+
+    func pause() async {
+        guard isLoaded else { return }
+        // Work in the background is slower and would be ended by the system.
+        stopTrial()
+        noteHeat()
+        warmth = nil
+        // Nothing is drawn while the app is away, and that is no delay.
+        lastPicture = nil
+        noteMemory()
+        log.isInUse = false
+        saving?.cancel()
+        await Self.write(log)
+    }
+
+    func startAgain() {
+        log = MeasurementLog()
+        log.starts = 1
+        earlierMost = Footprint.read()?.most ?? 0
+        lastPicture = nil
+        warmth = nil
+        resume()
+    }
+
+    /// Two seconds after the last thing that was counted.
+    private func save() {
+        guard isLoaded else { return }
+        saving?.cancel()
+        saving = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(2)) } catch { return }
+            guard let log = self?.log else { return }
+            await Self.write(log)
+        }
+    }
+
+    // MARK: - What is counted
+
+    func buildBegan() { building += 1 }
+
+    /// `time` is from asking for the model to having it ready to draw.
+    func buildEnded(_ result: Result<ModelScene, any Error>, startingIn start: String, source: String, in time: Duration) {
+        building -= 1
+        switch result {
+        case .success(let scene):
+            log.builds["\(Self.kernel(of: scene.build, startingIn: start, source: source)), \(Self.extent(of: scene.build))", default: Tally()]
+                .add(time / .milliseconds(1))
+        case .failure(EngineError.Cancelled): break
+        case .failure: log.builds["\(Self.kernel(startingIn: start, source: source)), failed", default: Tally()].fail()
+        }
+        noteMemory()
+        noteHeat()
+        save()
+    }
+
+    /// A picture of the model reached the screen. `run` tells one movement from the next: between them nothing is
+    /// drawn, and that is no delay.
+    func showed(at time: Double, run: UUID, rate: Int) {
+        // The system says 0 for a picture it dropped. The next one's gap then shows it.
+        guard time > 0 else { return }
+        if let lastPicture, lastPicture.run == run {
+            log.pictures[building > 0 ? "Model, while it is built" : "Model", default: Pictures()].add(after: time - lastPicture.time, rate: rate)
+        }
+        lastPicture = (run, time)
+    }
+
+    /// The room was drawn again, `gap` seconds after the last time. It follows the camera, which gives 60 pictures a second.
+    func showedRoom(after gap: Double) {
+        log.pictures[building > 0 ? "Room, while the model is built" : "Room", default: Pictures()].add(after: gap, rate: 60)
+    }
+
+    /// A model on the device, such as the one that picks the assistant's model, was read into memory.
+    func loaded(_ model: String, in time: Duration) {
+        log.models["\(model), loading", default: Tally()].add(time / .milliseconds(1))
+        noteMemory()
+        save()
+    }
+
+    /// It answered. `tokens` is how many it wrote, if it writes.
+    func answered(_ model: String, in time: Duration, tokens: Int? = nil) {
+        log.models["\(model), answering", default: Tally()].add(time / .milliseconds(1))
+        if let tokens, tokens > 0, time > .zero {
+            let seconds: Double = time / .seconds(1)
+            log.tokensPerSecond[model, default: Tally()].add(Double(tokens) / seconds)
+        }
+        noteMemory()
+        noteHeat()
+        save()
+    }
+
+    func failed(_ model: String) {
+        log.models["\(model), answering", default: Tally()].fail()
+        save()
+    }
+
+    func warnedOfMemory() {
+        log.memoryWarnings += 1
+        noteMemory()
+        save()
+    }
+
+    private func noteMemory() {
+        guard let memory = Footprint.read() else { return }
+        log.mostMemory = max(log.mostMemory, memory.most > earlierMost ? memory.most : memory.now)
+    }
+
+    /// Add the time since the last look to the state the device was in then.
+    func noteHeat() {
+        let now = ContinuousClock.now
+        if let warmth { log.heat[Self.name(of: warmth.state), default: 0] += (now - warmth.since) / .seconds(1) }
+        warmth = (ProcessInfo.processInfo.thermalState, now)
+    }
+
+    // MARK: - Names
+
+    nonisolated static func name(of heat: ProcessInfo.ThermalState) -> String {
+        switch heat {
+        case .nominal: "cool"
+        case .fair: "warm"
+        case .serious: "hot"
+        case .critical: "too hot"
+        @unknown default: "unknown"
+        }
+    }
+
+    nonisolated static func kernel(of build: Build? = nil, startingIn start: String, source: String) -> String {
+        guard start.hasSuffix(".usda") else { return kernel(of: start, uses: source) }
+        let parts = Set((build?.readFiles ?? []).filter { !$0.hasSuffix(".usda") }.compactMap(kernelName)).sorted()
+        return parts.isEmpty ? "Assembly" : "Assembly of \(parts.joined(separator: " and "))"
+    }
+
+    private nonisolated static func kernel(of path: String, uses source: String) -> String {
+        let name = kernelName(path) ?? "Other"
+        // The library is read whole at every change, so it has times of its own.
+        return name == "OpenSCAD" && source.contains("BOSL2/") ? "OpenSCAD with BOSL2" : name
+    }
+
+    private nonisolated static func kernelName(_ path: String) -> String? {
+        if path.hasSuffix(".scad") { return "OpenSCAD" }
+        if path.hasSuffix(".ts") { return "Replicad" }
+        if path.hasSuffix(".field") { return "Lattice" }
+        if path.hasSuffix(".circuit.json") { return "Circuit board" }
+        return nil
+    }
+
+    private static func extent(of build: Build) -> String {
+        if build.rebuiltParts == 0 { return "nothing to make" }
+        return build.reusedParts == 0 ? "all made" : "some made"
+    }
+
+    // MARK: - The examples
+
+    func startTrial(renderer: Renderer) {
+        guard trialTask == nil else { return }
+        trial = Trial(done: 0)
+        log.trial = TrialLog(heatBefore: Self.name(of: ProcessInfo.processInfo.thermalState))
+        trialTask = Task { [weak self] in
+            for await row in Trial.rows(device: renderer.device) {
+                guard let self, trialTask != nil else { return }
+                log.trial?.rows.append(row)
+                trial?.done += 1
+                noteMemory()
+                noteHeat()
+            }
+            guard let self else { return }
+            if log.trial?.rows.count == Trial.count { log.trial?.heatAfter = Self.name(of: ProcessInfo.processInfo.thermalState) }
+            trial = nil
+            trialTask = nil
+            save()
+        }
+    }
+
+    /// What was timed so far is kept.
+    func stopTrial() { trialTask?.cancel() }
+
+    // MARK: - On disk
+
+    private nonisolated static let file = URL.applicationSupportDirectory.appending(path: "measurements.json")
+
+    @concurrent private nonisolated static func read() async -> MeasurementLog? {
+        try? JSONDecoder.project.decode(MeasurementLog.self, from: Data(contentsOf: file))
+    }
+
+    @concurrent private nonisolated static func write(_ log: MeasurementLog) async {
+        do {
+            try FileManager.default.createDirectory(at: .applicationSupportDirectory, withIntermediateDirectories: true)
+            try JSONEncoder.project.encode(log).write(to: file, options: .atomic)
+        } catch {
+            Logger(subsystem: "com.taucad.revzero", category: "measure").error("Not kept: \(error, privacy: .public)")
+        }
+    }
+}
+
+/// Everything that was counted.
+nonisolated struct MeasurementLog: Codable, Sendable {
+    var version = MeasurementLog.currentVersion
+    var since = Date.now
+    var starts = 0
+    /// Times the app ended while it was in use, as when it runs out of memory.
+    var endings = 0
+    var isInUse = false
+    /// By kernel and by how much had to be made.
+    var builds: [String: Tally] = [:]
+    var pictures: [String: Pictures] = [:]
+    var models: [String: Tally] = [:]
+    var tokensPerSecond: [String: Tally] = [:]
+    /// In megabytes.
+    var mostMemory = 0.0
+    var memoryWarnings = 0
+    /// Seconds in each state while the app was in use.
+    var heat: [String: Double] = [:]
+    var trial: TrialLog?
+
+    static var currentVersion: String {
+        let info = Bundle.main.infoDictionary ?? [:]
+        return "\(info["CFBundleShortVersionString"] as? String ?? "?") (\(info["CFBundleVersion"] as? String ?? "?"))"
+    }
+}

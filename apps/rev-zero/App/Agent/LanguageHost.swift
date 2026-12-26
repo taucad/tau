@@ -104,9 +104,10 @@ final class LanguageHost {
     }
 
     /// Get ready for one, so that the first is quick too.
-    func prepareDecision() {
+    /// - Parameter onLoad: Hears how long it took, when there was something to load.
+    func prepareDecision(onLoad: @escaping (Duration) -> Void) {
         guard step(.decisionAsked) == .decide else { return }
-        Task { await Decider.shared.prepare() }
+        Task { if let time = await Decider.shared.prepare() { onLoad(time) } }
     }
 
     // MARK: - Answers
@@ -149,6 +150,7 @@ final class LanguageHost {
             \(entry.id, privacy: .public): \(answer.promptTokens) tokens read in \(answer.promptSeconds) s, \
             \(answer.replyTokens) written, \(answer.seconds) s in all, \(self.measure() >> 20) MB left
             """)
+            app?.measurements.answered(entry.name, in: .seconds(answer.seconds), tokens: answer.replyTokens)
             return answer
         }
         throw CancellationError()
@@ -190,8 +192,11 @@ final class LanguageHost {
             guard step(.measured(fits: modelFits(available: free, need: need))) == .load else {
                 throw DeviceModelError.noRoom(noRoom(for: entry.name))
             }
+            let (clock, name) = (ContinuousClock(), entry.name)
+            let start = clock.now
             do {
                 try await runtime.load(from: folder, chat: entry.chat, cache: Int(modelCache(available: free - need)))
+                app?.measurements.loaded(name, in: clock.now - start)
             } catch {
                 guard mine == hold else { throw CancellationError() }
                 _ = step(.loadFailed)
@@ -286,6 +291,7 @@ final class LanguageHost {
         case LanguageError.damaged: return DeviceModelError.cannotAnswer(DeviceModels.updateWords(entry.name))
         default:
             log.error("\(entry.id, privacy: .public) failed: \(error, privacy: .public)")
+            app?.measurements.failed(entry.name)
             return DeviceModelError.stopped("\(entry.name) stopped part way. Ask again, or pick another model.")
         }
     }

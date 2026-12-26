@@ -136,7 +136,7 @@ final class AgentSession {
             progress = isDone ? "" : "Thinking"
             let pack = app.content.pack
             let isAuto = app.models.choice(pack) == nil
-            let demand = isAuto && !isDone ? await Router.demand(of: request.words, pictures: request.pictures.count, in: app.document) : .standard
+            let demand = isAuto && !isDone ? await Router.demand(of: request.words, pictures: request.pictures.count, in: app.document, measurements: app.measurements) : .standard
             var pick = app.models.pick(for: demand, pack)
             do {
                 if !isDone, app.models.destination(of: pick, pack) == .nowhere {

@@ -26,7 +26,7 @@ struct ModelView: UIViewRepresentable {
     }
 
     func updateUIView(_ canvas: ModelCanvas, context: Context) {
-        canvas.show(document.scene, selection: document.selection, part: document.part, palette: colorScheme == .dark ? .dark : .light, lines: lines, grid: grid)
+        canvas.show(document.scene, selection: document.selection, part: document.part, look: document.look, palette: colorScheme == .dark ? .dark : .light, lines: lines, grid: grid)
         canvas.bottomInset = bottomInset
     }
 
@@ -42,6 +42,7 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     private var scene: ModelScene?
     private var selection: Range<UInt32>?
     private var part: String?
+    private var look: Int?
     private var palette = Renderer.Palette.light
     private var (lines, grid) = (true, true)
     private var drawing = Renderer.Drawing()
@@ -118,7 +119,7 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         releaseDrawables()
     }
 
-    func show(_ scene: ModelScene?, selection: Range<UInt32>?, part: String?, palette: Renderer.Palette, lines: Bool, grid: Bool) {
+    func show(_ scene: ModelScene?, selection: Range<UInt32>?, part: String?, look: Int, palette: Renderer.Palette, lines: Bool, grid: Bool) {
         let wasEmpty = drawing.isEmpty
         self.scene = scene
         self.selection = selection
@@ -128,6 +129,8 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         compose()
         // The view follows a model that appears; after that the person holds the camera.
         if wasEmpty, !drawing.isEmpty { frameModel(animated: hasFramed) }
+        else if let last = self.look, last != look, !drawing.isEmpty { frame(scene?.box(of: selection, part: part)) }
+        self.look = look
         redraw()
     }
 
@@ -136,6 +139,14 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     }
 
     private var aspect: Float { Float(bounds.width / max(bounds.height, 1)) }
+
+    /// Move to a part, with some of what is around it, or to the whole model.
+    private func frame(_ box: (low: SIMD3<Float>, high: SIMD3<Float>)?) {
+        guard let box else { return frameModel(animated: true) }
+        goal = shownCamera.framing(low: box.low, high: box.high, aspect: aspect)
+        goal.distance *= 1.3
+        wake()
+    }
 
     private func frameModel(animated: Bool) {
         goal = shownCamera.framing(low: drawing.low, high: drawing.high, aspect: aspect)

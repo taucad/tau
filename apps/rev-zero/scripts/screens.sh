@@ -84,12 +84,17 @@ shoot() {
 
 failed=0
 if wants phone; then
-  for view in welcome projects examples model plain composer photos models effort kernels selection quick reply reply-parameters reply-conversation parameters parts conversation settings licences; do
+  for view in welcome projects examples model plain composer photos models effort kernels selection quick command reply reply-parameters reply-conversation parameters parts conversation settings licences; do
     shoot "$view" light || failed=1
   done
   # Two values changed by words, taken back in one step, and a request that is more than values handed on.
   grep -q '^quick: 100 and 2.8, one undo is as written and as written$' "$out/quick-light.log" || failed=1
   grep -q '^quick: the assistant was asked, cup as written$' "$out/quick-light.log" || failed=1
+  # What the app answers and does by itself.
+  for line in 'It is 80 mm tall.' 'The tray is 120 mm wide, 70 mm deep and 22 mm tall.' 'Wall: 2.4' 'It is called Pencil pot now.' \
+    'Took back the last change.' 'cup as written' 'grid off' 'Here is the tray.'; do
+    grep -Fxq "command: $line" "$out/command-light.log" || { echo "command: not said: $line"; failed=1; }
+  done
 fi
 if wants work; then
   for view in assembly assembly-parameters assembly-parts assembly-shared arm arm-moved arm-parameters arm-hand box box-shared vase-shared; do shoot "$view" light || failed=1; done
@@ -102,7 +107,7 @@ if wants work; then
   usdchecker --arkit "$out/shared.usdz" 2>&1 | tee "$out/shared-check.txt" || true
 fi
 if wants dark; then
-  for view in welcome projects model composer photos models effort kernels quick reply parameters parts conversation settings; do shoot "$view" dark || failed=1; done
+  for view in welcome projects model composer photos models effort kernels quick command reply parameters parts conversation settings; do shoot "$view" dark || failed=1; done
 fi
 if wants text; then
   # One of the sizes for people who need large text.

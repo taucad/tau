@@ -302,7 +302,6 @@ struct AgentBar: View {
 
     /// Whatever will be decided on the device about the words is decided sooner this way.
     private func prepare() {
-        guard app.models.choice(app.content.pack) == nil || app.document?.parameters.isEmpty == false else { return }
         Router.prepare()
     }
 
@@ -562,7 +561,7 @@ private struct AgentNote: View {
                     .accessibilityHint(open == nil ? "" : "Opens the conversation")
                     .accessibilityAction { open?() }
                 if app.agent.needsSignIn { SignInButton() }
-                if app.agent.canTakeBack {
+                if app.agent.canAskInstead, !app.agent.isWorking {
                     // Side by side, the largest text sizes leave no room for either.
                     ViewThatFits(in: .horizontal) {
                         HStack(spacing: 8) { quickButtons }
@@ -605,9 +604,9 @@ private struct AgentNote: View {
         .transition(.move(edge: .bottom).combined(with: .opacity))
     }
 
-    /// For a change made without the assistant, which can have read the words wrongly.
+    /// For what was done without the assistant, which can have read the words wrongly.
     @ViewBuilder private var quickButtons: some View {
-        Button("Undo") { app.agent.takeBack() }
+        if app.agent.canTakeBack { Button("Undo") { app.agent.takeBack() } }
         Button("Ask the assistant") { app.agent.askInstead() }
     }
 }

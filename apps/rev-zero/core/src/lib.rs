@@ -19,6 +19,7 @@
 mod adjust;
 mod circuit;
 mod codec;
+mod command;
 mod cubes;
 mod engine;
 mod field;
@@ -42,6 +43,7 @@ mod store;
 mod usd;
 
 pub use adjust::*;
+pub use command::*;
 pub use engine::*;
 pub use inspect::*;
 pub use libraries::library_reference;

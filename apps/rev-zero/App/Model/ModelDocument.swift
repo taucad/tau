@@ -24,6 +24,8 @@ final class ModelDocument: Identifiable {
     var selection: Range<UInt32>?
     /// The name of the assembly part the person tapped, which has no statement of its own.
     var part: String?
+    /// Counts the requests to bring what is selected into view, or the whole model when nothing is.
+    var look = 0
 
     @ObservationIgnored let engine: EngineHost
     @ObservationIgnored private let store: ProjectStore

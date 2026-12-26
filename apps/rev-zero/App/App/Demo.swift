@@ -129,6 +129,7 @@ enum Demo {
                 if view == "reply-parameters" { app.panel = .parameters }
                 if view == "reply-conversation" { app.showReply() }
             case "quick": try await change(in: app)
+            case "command": try await command(in: app)
             case "settings":
                 await app.close()
                 app.showsSettings = true
@@ -366,6 +367,31 @@ enum Demo {
         picks = ["pen cup", "exactly", "Wall thickness", "goes up"]
         try await play("Make the cup 100 tall and the walls thicker", in: app)
         await document.settled()
+    }
+
+    /// Requests the app answers by itself: a question, a command, a step back, and one part brought closer.
+    private static func command(in app: AppModel) async throws {
+        guard let document = app.document else { return }
+        func ask(_ words: String, _ answers: String...) async throws {
+            // The first question is about parameters, and none is meant.
+            (picks, script) = (["None of these"] + answers, [])
+            try await play(words, in: app)
+            print("command: \(app.agent.reply)") // lint: allow read by CI
+        }
+        try await ask("How tall is it?", "how tall", "The whole model")
+        try await ask("How big is the tray?", "how big", "Tray")
+        try await ask("What is the wall set to?", "one of its values", "Wall thickness")
+        try await ask("Call it Pencil pot", "name that is said")
+        document.rename(name)
+        _ = document.set(["cup_height": "100"])
+        try await ask("Undo", "Take back")
+        print("command: cup \(document.project.overrides["cup_height"] ?? "as written")") // lint: allow read by CI
+        try await ask("Hide the grid", "Hide the grid")
+        print("command: grid \(app.showsGrid ? "on" : "off")") // lint: allow read by CI
+        app.showsGrid = true
+        try await ask("Show me the tray", "closer at one part", "Tray")
+        // The camera takes a moment to get there.
+        try await Task.sleep(for: .seconds(2))
     }
 
     private static var pictures = 0

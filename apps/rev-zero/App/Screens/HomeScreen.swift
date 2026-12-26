@@ -103,6 +103,7 @@ struct NewProject: View {
             // One column in the middle of a wide screen.
             .frame(maxWidth: .infinity)
         }
+        .scrollDismissesKeyboard(.interactively)
         .background(Theme.canvas)
         .navigationTitle("")
         .toolbarTitleDisplayMode(.inline)

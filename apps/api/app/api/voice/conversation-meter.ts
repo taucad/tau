@@ -45,7 +45,9 @@ export class ConversationMeter {
 
   /** Holds the first block. False when the conversation may not start; it has then ended. */
   public async open(): Promise<boolean> {
-    await this.#hold();
+    const held = this.#hold();
+    this.port.track(held);
+    await held;
     if (this.#isOver) {
       return false;
     }
@@ -143,6 +145,10 @@ export class ConversationMeter {
         await this.port.charge.settle(hold, seconds);
       } catch (error) {
         this.port.onError(error);
+        // Talk that cannot be charged stops here, so a failing ledger loses blocks at hand and no more.
+        if (!this.#isOver) {
+          this.port.end('failed');
+        }
       }
     };
     this.port.track(work());

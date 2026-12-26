@@ -13,8 +13,8 @@ import { describe, expect, it } from 'vitest';
 const specs = path.resolve(import.meta.dirname, '../../../specs/voice-minutes');
 const root = path.resolve(import.meta.dirname, '../../../../..');
 
-/** The hash of a class from its declaration to the end of the file. */
-const classHash = (file: string, declaration: string): string => {
+/** The hash of a file from a declaration to its end. */
+const hashFrom = (file: string, declaration: string): string => {
   const text = readFileSync(path.join(root, file), 'utf8');
   const from = text.indexOf(declaration);
   if (from === -1) {
@@ -32,10 +32,10 @@ describe('VoiceMinutes.tla drift', () => {
         alphabet: [],
         tables: {},
         reviewed: {
-          // Ask, Enter, End, and which blocks are settled.
-          [`${meter}#ConversationMeter`]: classHash(meter, 'export class ConversationMeter'),
+          // The block's length and lead, then Ask, Enter, End, and which blocks are settled.
+          [`${meter}#blockSeconds`]: hashFrom(meter, 'const blockSeconds'),
           // Admit, Record, Settle.
-          [`${ledger}#VoiceMinutesService`]: classHash(ledger, 'export class VoiceMinutesService'),
+          [`${ledger}#VoiceMinutesService`]: hashFrom(ledger, 'export class VoiceMinutesService'),
         },
         specs: hashFiles(specs, ['VoiceMinutes.tla']),
       }),

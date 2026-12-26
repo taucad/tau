@@ -23,7 +23,7 @@ open RevZero.xcodeproj
 | Check the house rules             | `scripts/lint.sh`                                                                |
 | Build the core for Xcode (Mac)    | `scripts/build-core.sh`                                                          |
 | Make the Xcode project (Mac)      | `xcodegen generate`                                                              |
-| Photograph every screen (Mac)     | `scripts/screens.sh <RevZero.app> <folder>`                                      |
+| Photograph the screens (Mac)      | `scripts/screens.sh <RevZero.app> <folder>`, and a part such as `dark` for a few |
 | Build a folder and watch it       | `cd core && cargo run --release --example project -- <folder> <entry> --watch`   |
 | List the licences                 | `scripts/licences.sh`, which `build-core.sh` runs                                |
 | Prepare OpenCascade, Replicad     | `scripts/build-replicad.sh linux`, or `device` or `simulator`                    |

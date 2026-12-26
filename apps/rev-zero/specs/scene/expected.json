@@ -135,10 +135,26 @@
       "kind": "witness",
       "ref": "README.md, Mistakes it catches"
     },
+    "SceneCommit.mistake-adopt-forgets-reads.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "CarefulIsFresh"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
     "SceneCommit.mistake-adopt-ignores-reads.cfg": {
       "tier": "pr",
       "expect": {
         "violated": "CarefulIsFresh"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "SceneCommit.mistake-agents-insist.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "AgentsTakeInWithCare"
       },
       "kind": "witness",
       "ref": "README.md, Mistakes it catches"
@@ -171,6 +187,14 @@
       "tier": "pr",
       "expect": {
         "violated": "NoStaleRead"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "SceneCommit.mistake-rights-when-proposed.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "OnlyPermitted"
       },
       "kind": "witness",
       "ref": "README.md, Mistakes it catches"
@@ -216,6 +240,21 @@
       "expect": "pass",
       "ref": "A person, a builder and a viewer, four events"
     },
+    "SceneCommit.target-nested.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "A builder and three views, four events, the person staying on the main view: an alternative taken into another alternative, and that one into the main view"
+    },
+    "SceneCommit.target-rights.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "Rights given and taken back twice while a proposal waits (admin and builder, one event)"
+    },
+    "SceneCommit.target-rights-wide.cfg": {
+      "tier": "nightly",
+      "expect": "pass",
+      "ref": "Rights given and taken back twice, two events and two proposals in flight"
+    },
     "SceneCommit.target-roles.cfg": {
       "tier": "nightly",
       "expect": "pass",
@@ -224,7 +263,20 @@
     "SceneCommit.target-two-builders.cfg": {
       "tier": "nightly",
       "expect": "pass",
-      "ref": "Two builders and three views"
+      "ref": "Two builders and three views, three events, the person staying on the main view"
+    },
+    "SceneCommit.target-two-builders-short.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "Two builders and three views, two events, the person looking at any view"
+    },
+    "SceneDisplay.mistake-camera-morphs.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "PictureIsExact"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
     },
     "SceneDisplay.mistake-camera-turns.cfg": {
       "tier": "pr",

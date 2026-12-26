@@ -88,14 +88,65 @@ G 10 8
 G 12 4
 X -
 T adopt
-Y 10=5,11=6 conflicts=-
+Y 10=5,11=6 conflicts=- reads=-
 G 10 5
 G 11 6
 G 12 9
-Y - conflicts=-
+Y - conflicts=- reads=-
 U 5:1
-Y 10=5,11=6 conflicts=11
-Y 10=5 conflicts=-
+Y 10=5,11=6 conflicts=11 reads=-
+Y 10=5 conflicts=- reads=-
+T adopt-with-reads
+Y 10=5,11=6 conflicts=12 reads=10,12,13
+Y 10=5,11=6 conflicts=- reads=10,12,13
+Y 10=5,11=6 conflicts=11,12 reads=10,12,13
+T adopt-into-another-alternative
+I 1
+I 1,2,4
+I 1,2,3
+OK 1
+OK 1
+Y 11=8 conflicts=12 reads=12
+I 1,2,5
+Y 10=4,11=8 conflicts=- reads=12
+I 1,6
+Y 10=4,11=8 conflicts=12 reads=12
+T decide
+Q lands
+Q lands
+Q out-of-date 11
+Q out-of-date 11
+Q out-of-date 11,12
+Q lands
+Q out-of-date 11
+Q lands
+Q lands
+Q lands
+Q out-of-date 13
+Q not-allowed
+Q not-allowed
+Q closed
+Q closed
+Q lands
+K -
+K 11
+K 11,12
+K 11,12
+K 11
+K 11,12
+T views-between-devices
+I 1,2,3
+I 1,2,3
+I 1,4
+I 1,4
+G 10 3
+G 10 3
+G 10 9
+G 10 9
+G 11 0
+OK 1
+I 1
+G 10 1
 T marks-read-first-entry
 L 1 1
 S 1 0

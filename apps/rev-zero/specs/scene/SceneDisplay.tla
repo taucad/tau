@@ -24,7 +24,9 @@
 (* a surface of its own, a CAMERA. A camera wants exactly the scene that   *)
 (* was asked for and does not turn until the picture is taken. The picture *)
 (* is taken only when every lane draws what the camera wants, so it shows  *)
-(* exactly the scene on its label, whatever the person does meanwhile.     *)
+(* exactly the scene on its label, whatever the person does meanwhile. A   *)
+(* camera's lanes never morph: a picture never shows a shape in between    *)
+(* two builds.                                                             *)
 (*                                                                         *)
 (* A build that fails is a result like any other here: the mesh an item    *)
 (* wants then names the failure. How a lane draws that (the last good      *)
@@ -52,12 +54,15 @@
 (*            "loose":     it may turn, as the person's screen does        *)
 (*   Serve    "all":       jobs are started for every surface              *)
 (*            "front":     only for the person's screen                    *)
+(*   Morph    "screens":   a camera's lane takes its mesh at once; only    *)
+(*                         the other surfaces morph from the mesh before   *)
+(*            "all":       a camera's lanes morph too                      *)
 (***************************************************************************)
 EXTENDS Naturals, FiniteSets, TLC
 
 CONSTANTS Surfaces, Front, Cameras, Items, Keys, Places, Workers,
           MaxTurns, MaxShots, MaxEvictions,
-          Match, Place, Deliver, Jobs, Free, Shoot, Pin, Serve
+          Match, Place, Deliver, Jobs, Free, Shoot, Pin, Serve, Morph
 
 VARIABLES want,     \* the scene each surface wants: item -> mesh and placement
           lane,     \* what each surface draws: lane -> mesh, the mesh it morphs from, placement
@@ -147,7 +152,10 @@ Show(v, i) ==
          id == LaneOf(v, i)
      IN /\ lane[v][id].mesh # m
         /\ m \in store \/ m \in held[v]
-        /\ lane' = [lane EXCEPT ![v][id] = [mesh |-> m, from |-> @.mesh, place |-> want[v][i].place]]
+        /\ lane' = [lane EXCEPT ![v][id] =
+                       [mesh |-> m,
+                        from |-> IF Morph = "screens" /\ v \in Cameras THEN 0 ELSE @.mesh,
+                        place |-> want[v][i].place]]
         /\ held' = [held EXCEPT ![v] = @ \cup {m}]
   /\ UNCHANGED <<want, store, running, asks, left, had, runs, evicted, shots>>
 
@@ -182,7 +190,8 @@ Ask(v) ==
 Take(a) ==
   /\ a \in asks
   /\ Shoot = "settled" => Settled(a.surface)
-  /\ shots' = shots \cup {[label |-> a.scene, pixels |-> Pixels(a.surface)]}
+  /\ shots' = shots \cup {[label |-> a.scene, pixels |-> Pixels(a.surface),
+                           morphing |-> \E id \in DOMAIN lane[a.surface] : lane[a.surface][id].from # 0]}
   /\ asks' = asks \ {a}
   /\ UNCHANGED <<want, lane, store, running, held, left, had, runs, evicted>>
 
@@ -242,8 +251,9 @@ DrawnIsHeld ==
 \* A mesh is built once, however many surfaces want it, unless it was thrown out in between.
 BuiltOnce == \A k \in Keys : runs[k] <= 1 + evicted[k]
 
-\* A picture shows exactly the scene that was asked for, which is the scene on its label.
-PictureIsExact == \A s \in shots : s.pixels = s.label
+\* A picture shows exactly the scene that was asked for, which is the scene on its label, and no shape
+\* in between two builds.
+PictureIsExact == \A s \in shots : s.pixels = s.label /\ ~s.morphing
 
 \* A lane that draws what its item wants keeps drawing it until the item wants something else.
 NoStepBack ==

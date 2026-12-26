@@ -1,5 +1,6 @@
 # The recorded history: last visible writer wins, causality before id, undo, redo, restore.
 # One press of Undo or Redo is one mark (M) that lists every change it flips. Going back and taking in are changes.
+# A proposal is answered from the registers it read.
 T lww
 C 20 1 0 1 - 10=5,11=1
 C 3 2 0 2 20 10=7
@@ -168,6 +169,120 @@ ADOPT main2 alt start
 C 7 3 0 5 4 11=6
 SET main3 1,4,7
 ADOPT main3 alt start
+T adopt-with-reads
+# Care covers what the alternative was worked out from. Its changes read 12 and 13 and changed neither. The
+# target has since changed 12, so care stops on 12, although the two sides wrote different registers.
+C 1 1 0 1 - 10=1,11=1,12=1
+C 2 2 5 1 1 10=5 reads=10,12
+C 3 3 5 2 2 11=6 reads=13
+C 4 2 0 2 1 12=9
+C 5 2 0 2 1 14=2
+C 6 3 0 3 4 11=3
+SET start 1
+SET alt 1,2,3
+SET moved 1,4
+SET aside 1,5
+SET both 1,4,6
+ADOPT moved alt start
+ADOPT aside alt start
+# A register that the alternative read and changed, and that the target changed to another value, is listed
+# once, with the register that was only read.
+ADOPT both alt start
+T adopt-into-another-alternative
+# The target need not be the main view. The inner alternative (view 2) started from the outer one (view 1) and
+# was worked out from 12, which it did not change. The outer one has since changed 12, so care stops there.
+C 1 1 0 1 - 10=1,11=1,12=1
+C 2 2 5 1 1 10=4 view=1
+C 3 3 6 1 2 11=8 reads=12 view=2
+C 4 3 5 2 2 12=6 view=1
+SET held 1,2,3,4
+SET none -
+VIEW main held none 0
+SET outerstart 1
+VIEW outer held outerstart 1
+SET innerstart 1,2
+VIEW inner held innerstart 2
+VALID outer
+VALID inner
+ADOPT outer inner innerstart
+# Without that change to 12 the inner alternative is taken in, as change 5, which keeps what the inner one read.
+# So when the outer one is taken into the main view, care still asks for 12, although no event that the outer
+# alternative holds besides change 5 ever read it, and the main view's change to 12 stops it.
+C 5 3 5 3 2 11=8 reads=12 view=1
+SET held2 1,2,3,5
+VIEW outer2 held2 outerstart 1
+ADOPT main outer2 outerstart
+C 6 2 0 2 1 12=7
+SET held3 1,2,3,5,6
+VIEW main3 held3 none 0
+ADOPT main3 outer2 outerstart
+T decide
+# The answer to a proposal, from the value each register had when it was read. At the start 10, 11 and 12 all
+# read 1.
+C 1 1 0 1 - 10=1,11=1,12=1
+C 2 2 0 2 1 11=5
+C 3 3 0 3 2 12=7
+C 4 4 0 4 3 12=1
+M 5 5 0 5 4 2:1
+SET base 1
+SET now 1,2
+SET later 1,2,3
+SET back 1,2,3,4
+SET undone 1,2,3,4,5
+DECIDE base 10=1,11=1 1 0
+DECIDE now 10=1 1 0
+DECIDE now 10=1,11=1 1 0
+DECIDE now 11=1,12=1,10=1 1 0
+DECIDE later 12=1,11=1 1 0
+# A register that changed and changed back reads as it did, so the proposal lands.
+DECIDE back 12=1 1 0
+DECIDE back 12=1,11=1 1 0
+# So does one whose change was undone.
+DECIDE undone 11=1 1 0
+# A read taken after the change holds.
+DECIDE now 11=5 1 0
+# A register nobody wrote reads as unset, which is 0.
+DECIDE now 13=0 1 0
+DECIDE now 13=4 1 0
+# The order of refusals: not allowed, then closed, then out of date.
+DECIDE now 11=1 0 1
+DECIDE now 11=1 0 0
+DECIDE now 11=1 1 1
+DECIDE now - 1 1
+DECIDE now - 1 0
+# Every answer carries the registers touched since the version its author saw: none is missed, and one that
+# changed and changed back, or whose change was undone, is among them.
+TOUCHED base base
+TOUCHED now base
+TOUCHED later base
+TOUCHED back base
+TOUCHED undone back
+TOUCHED undone now
+T views-between-devices
+# Two devices hold the same events, taken in in different orders. Each works out the same version for every
+# view. Event 4 landed in view 1, which started from event 1; event 3 landed in the main view after that.
+C 1 1 0 1 - 10=1
+C 2 2 0 2 1 11=2
+C 3 3 0 3 2 10=3
+C 4 2 7 1 1 10=9 view=1
+SET one 1,2,3,4
+SET two 4,3,1,2
+SET none -
+SET altstart 1
+VIEW main1 one none 0
+VIEW main2 two none 0
+VIEW alt1 one altstart 1
+VIEW alt2 two altstart 1
+READ main1 10
+READ main2 10
+READ alt1 10
+READ alt2 10
+READ alt1 11
+VALID alt1
+# A device that does not hold event 4 yet shows the alternative as it started.
+SET early 1,2,3
+VIEW alt3 early altstart 1
+READ alt3 10
 T marks-read-first-entry
 C 1 1 0 1 - 10=1
 M 2 2 0 2 1 1:1,1:2

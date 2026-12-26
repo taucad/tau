@@ -15,7 +15,7 @@ Ids are content addresses: `U : Id → Event` is the universe of every event tha
 two events. That is the model's form of the assumption that the hash has no collisions among the events of a
 project. A replica holds a finite set of ids (a list read up to membership).
 
-The theorems of this file are the laws the blueprint cites as H1–H26 (history) and are stated for every universe
+The theorems of this file are the laws the blueprint cites as H1–H34 (history) and are stated for every universe
 and every set, so they hold for any number of devices, agents, branches and any order of arrival.
 -/
 namespace Scene
@@ -43,6 +43,11 @@ structure Event where
   depth : Nat
   origin : Origin
   body : Body
+  /-- The view the event landed in. A view is a name for a version; `viewVersion` says which. -/
+  view : Nat := 0
+  /-- The registers a change was worked out from. They stay with the event, so that taking an alternative in
+  with care can ask for them later, on this device or another. A mark has none. -/
+  reads : List Key := []
   deriving DecidableEq, Repr
 
 section
@@ -849,9 +854,16 @@ alternative changed and that does not already read the same in `M` gets what it 
 def adoptWrites (M A F : List Id) (ks : List Key) : List (Key × Val) :=
   (ks.filter (fun k => read U A k != read U F k && read U M k != read U A k)).map (fun k => (k, read U A k))
 
-/-- The registers both sides changed, to different values. Taking in with care is refused when there is one. -/
-def adoptConflicts (M A F : List Id) (ks : List Key) : List Key :=
-  ks.filter (fun k => read U A k != read U F k && read U M k != read U F k && read U M k != read U A k)
+/-- The registers an adoption depends on: those of `ks` that the alternative changed, and the registers `rs` that
+its changes were worked out from (the reads its changes carried when they landed). -/
+def adoptDepends (A F : List Id) (ks rs : List Key) : List Key :=
+  ks.filter (fun k => read U A k != read U F k) ++ rs
+
+/-- The registers that stop taking in with care: the alternative changed them or was worked out from them, and the
+target now reads as neither the value the alternative started from nor the alternative's own. Taking in with care
+is refused when there is one. -/
+def adoptConflicts (M A F : List Id) (ks rs : List Key) : List Key :=
+  (adoptDepends U A F ks rs).filter (fun k => read U M k != read U F k && read U M k != read U A k)
 
 /-- **H26 Taking an alternative in is exact.** After the one change, every listed register that the alternative
 changed reads as in the alternative, and every other register reads as it did. One Undo takes the step back
@@ -875,23 +887,226 @@ theorem adopt_exact {M A F : List Id} {ks : List Key} (hC : Closed U M) {c : Id}
       · simp [hk, hAF, hMA]
   · simp [hk]
 
-/-- Taking in with care loses nothing: when there is no conflict, a register that the main scene changed since
-the alternative started still reads as the main scene had it. -/
-theorem adopt_careful_keeps {M A F : List Id} {ks : List Key} (hC : Closed U M) {c : Id} (hc : c ∉ M)
+/-- Taking in with care loses nothing: when there is no conflict, a register that the target changed since the
+alternative started still reads as the target had it. -/
+theorem adopt_careful_keeps {M A F : List Id} {ks rs : List Key} (hC : Closed U M) {c : Id} (hc : c ∉ M)
     (hd : ∀ i ∈ M, (U i).depth < (U c).depth) (hb : (U c).body = .change (adoptWrites U M A F ks))
-    (hno : adoptConflicts U M A F ks = []) {k : Key} (hk : read U M k ≠ read U F k) :
+    (hno : adoptConflicts U M A F ks rs = []) {k : Key} (hk : read U M k ≠ read U F k) :
     read U (c :: M) k = read U M k := by
   rw [adopt_exact U hC hc hd hb k]
   split
   · rename_i h
     apply Classical.byContradiction
     intro hne
-    have hmem : k ∈ adoptConflicts U M A F ks := by
-      simp only [adoptConflicts, List.mem_filter, Bool.and_eq_true, bne_iff_ne, ne_eq]
-      exact ⟨h.1, ⟨h.2, hk⟩, fun e => hne e.symm⟩
+    have hmem : k ∈ adoptConflicts U M A F ks rs := by
+      simp only [adoptConflicts, adoptDepends, List.mem_filter, List.mem_append, Bool.and_eq_true, bne_iff_ne,
+        ne_eq]
+      exact ⟨Or.inl ⟨h.1, h.2⟩, hk, fun e => hne e.symm⟩
     rw [hno] at hmem
     simp at hmem
   · rfl
+
+/-- With no conflict, the target reads every register the adoption depends on as the alternative's start or as
+the alternative. -/
+theorem adopt_careful_fresh {M A F : List Id} {ks rs : List Key} (hno : adoptConflicts U M A F ks rs = [])
+    {k : Key} (hk : k ∈ adoptDepends U A F ks rs) : read U M k = read U F k ∨ read U M k = read U A k := by
+  apply Classical.byContradiction
+  intro hn
+  have hmem : k ∈ adoptConflicts U M A F ks rs := by
+    simp only [adoptConflicts, List.mem_filter, Bool.and_eq_true, bne_iff_ne, ne_eq]
+    exact ⟨hk, fun e => hn (Or.inl e), fun e => hn (Or.inr e)⟩
+  rw [hno] at hmem
+  simp at hmem
+
+/-- **H27 Care covers what the alternative was worked out from.** When there is no conflict and `ks` lists every
+register the alternative changed, then after the one change every register the adoption depends on, changed or
+only read, reads in the target as it does in the alternative. The values taken in sit among the values they were
+worked out from. -/
+theorem adopt_careful_surroundings {M A F : List Id} {ks rs : List Key} (hC : Closed U M) {c : Id} (hc : c ∉ M)
+    (hd : ∀ i ∈ M, (U i).depth < (U c).depth) (hb : (U c).body = .change (adoptWrites U M A F ks))
+    (hno : adoptConflicts U M A F ks rs = []) {k : Key} (hk : k ∈ adoptDepends U A F ks rs)
+    (hks : read U A k ≠ read U F k → k ∈ ks) : read U (c :: M) k = read U A k := by
+  rw [adopt_exact U hC hc hd hb k]
+  split
+  · rfl
+  · rename_i h
+    have hAF : read U A k = read U F k := by
+      apply Classical.byContradiction
+      intro hne
+      exact h ⟨hks hne, hne⟩
+    rcases adopt_careful_fresh U hno hk with e | e
+    · rw [e, hAF]
+    · exact e
+
+/-- What an alternative was worked out from: the reads of the events it holds beyond the version it started
+from. -/
+def readsSince (A F : List Id) : List Key :=
+  (A.filter (fun i => !F.contains i)).flatMap (fun i => (U i).reads)
+
+theorem mem_readsSince {A F : List Id} {k : Key} :
+    k ∈ readsSince U A F ↔ ∃ i, i ∈ A ∧ i ∉ F ∧ k ∈ (U i).reads := by
+  simp [readsSince, List.mem_flatMap, List.mem_filter, and_assoc]
+
+/-- **H31 Care carries through an alternative taken into another.** The one change that takes an alternative in
+keeps, as its own reads, what that alternative was worked out from. When the target is itself taken in later,
+care asks for those registers too: nothing is forgotten because the first alternative's events stayed behind. -/
+theorem adopt_reads_carry {X F Y G : List Id} {c : Id} (hc : c ∈ X) (hF : c ∉ F)
+    (hr : (U c).reads = readsSince U Y G) {k : Key} (hk : k ∈ readsSince U Y G) : k ∈ readsSince U X F :=
+  (mem_readsSince U).mpr ⟨c, hc, hF, by rw [hr]; exact hk⟩
+
+/-- The registers that the events of the alternative write, with those of its start, list every register the
+alternative changed. So the device can take `ks` from the events themselves. -/
+theorem adopt_keys_cover {A F : List Id} {k : Key} (h : read U A k ≠ read U F k) :
+    k ∈ keysOf U A ++ keysOf U F := by
+  apply Classical.byContradiction
+  intro hn
+  apply h
+  rw [read_unwritten U (fun h' => hn (List.mem_append.mpr (Or.inl h'))),
+    read_unwritten U (fun h' => hn (List.mem_append.mpr (Or.inr h')))]
+
+/-! ## The answer to a proposal
+
+An agent's change is a proposal: the registers to write and what the change was worked out from, `rs`, as pairs
+of a thing that was read and the value it had when it was read. The device answers later, when the view is at
+`S`. A person's own edit is the same proposal answered at once.
+
+`rd` is what a version gives for each thing that can be read. For a register it is `read`. The device may offer
+values worked out from registers too, such as the list of the items that are there; H28 and H29 hold for whatever
+it offers. The device needs no earlier version to answer: it compares what the proposal recorded with what the
+view gives now, as the builder does with a stored fact. -/
+
+/-- The things a proposal read that read differently now. -/
+def staleReads (rd : List Id → Key → Val) (S : List Id) (rs : List (Key × Val)) : List Key :=
+  (rs.filter (fun p => rd S p.1 != p.2)).map Prod.fst
+
+/-- The device's answer to a proposal. -/
+inductive Verdict where
+  | lands
+  | notAllowed
+  | closed
+  | outOfDate (changed : List Key)
+
+/-- The answer: refused when its author may not write in the view now, then when the view is closed, then when
+something it read reads differently now. Otherwise it lands. `allowed` is what the device's table of rights says
+at this moment, whatever it said when the proposal was made. -/
+def verdict (rd : List Id → Key → Val) (allowed closed : Bool) (S : List Id) (rs : List (Key × Val)) : Verdict :=
+  if allowed = false then .notAllowed
+  else if closed = true then .closed
+  else if staleReads rd S rs = [] then .lands
+  else .outOfDate (staleReads rd S rs)
+
+theorem staleReads_nil {rd : List Id → Key → Val} {S : List Id} {rs : List (Key × Val)} :
+    staleReads rd S rs = [] ↔ ∀ p ∈ rs, rd S p.1 = p.2 := by
+  simp [staleReads, List.filter_eq_nil_iff]
+
+/-- **H28 A proposal lands exactly when it may.** It lands if and only if its author may write in the view now,
+the view is open, and everything it read still reads as the value it recorded. -/
+theorem verdict_lands {rd : List Id → Key → Val} {allowed closed : Bool} {S : List Id} {rs : List (Key × Val)} :
+    verdict rd allowed closed S rs = .lands ↔ allowed = true ∧ closed = false ∧ ∀ p ∈ rs, rd S p.1 = p.2 := by
+  rw [← staleReads_nil]
+  unfold verdict
+  cases allowed <;> cases closed <;> simp
+
+/-- **H29 No false refusal.** A proposal is refused as out of date only with the things it read that really read
+differently now, and there is at least one. A change to something it did not read never refuses it. -/
+theorem verdict_outOfDate {rd : List Id → Key → Val} {allowed closed : Bool} {S : List Id}
+    {rs : List (Key × Val)} {changed : List Key} (h : verdict rd allowed closed S rs = .outOfDate changed) :
+    changed ≠ [] ∧ ∀ k, k ∈ changed ↔ ∃ v, (k, v) ∈ rs ∧ rd S k ≠ v := by
+  unfold verdict at h
+  split at h
+  · cases h
+  · split at h
+    · cases h
+    · split at h
+      · cases h
+      · rename_i hne
+        injection h with h
+        subst h
+        refine ⟨hne, ?_⟩
+        intro k
+        simp only [staleReads, List.mem_map, List.mem_filter, bne_iff_ne, ne_eq]
+        constructor
+        · rintro ⟨⟨k', v⟩, ⟨hm, hd⟩, rfl⟩
+          exact ⟨v, hm, hd⟩
+        · rintro ⟨v, hm, hd⟩
+          exact ⟨(k, v), ⟨hm, hd⟩, rfl⟩
+
+/-- What reading the registers `ks` in version `B` gives: each with the value it has there. -/
+def readAt (B : List Id) (ks : List Key) : List (Key × Val) := ks.map (fun k => (k, read U B k))
+
+/-- **H30 No lost update.** A proposal read the registers `ks` in version `B`. When it lands, as one change on top
+of the view, every one of them still reads as it did in `B`, unless the change itself writes it, and then it
+reads as written. What the change was worked out from is what it lands on. -/
+theorem landed_reads_hold {allowed closed : Bool} {S B : List Id} {ks : List Key}
+    (hv : verdict (read U) allowed closed S (readAt U B ks) = .lands) (hC : Closed U S) {c : Id} (hc : c ∉ S)
+    (hch : isChange U c = true) (hd : ∀ i ∈ S, (U i).depth < (U c).depth) {k : Key} (hk : k ∈ ks) :
+    read U (c :: S) k = (writeAt U c k).getD (read U B k) := by
+  have h := (verdict_lands.mp hv).2.2 (k, read U B k) (by simp only [readAt, List.mem_map]; exact ⟨k, hk, rfl⟩)
+  rw [read_after_change U hC hc hch hd k, h]
+
+/-- The registers that read differently in `S` than in `B`. -/
+def changedSince (S B : List Id) : List Key :=
+  (keysOf U S ++ keysOf U B).filter (fun k => read U S k != read U B k)
+
+theorem mem_changedSince {S B : List Id} {k : Key} : k ∈ changedSince U S B ↔ read U S k ≠ read U B k := by
+  simp only [changedSince, List.mem_filter, bne_iff_ne, ne_eq]
+  constructor
+  · exact fun h => h.2
+  · intro h
+    refine ⟨?_, h⟩
+    apply Classical.byContradiction
+    intro hn
+    apply h
+    rw [read_unwritten U (fun h' => hn (List.mem_append.mpr (Or.inl h'))),
+      read_unwritten U (fun h' => hn (List.mem_append.mpr (Or.inr h')))]
+
+/-! ## Views
+
+A view is a name for a version: the main scene or an alternative. Its record is its name and the version it
+started from, and never changes. Every event names the view it landed in. So what a view shows is worked out from
+the events a device holds, and views need no merging of their own when events are shared. -/
+
+/-- The version of view `v` on a device that holds the events `held`, where `start` is the version the view
+started from. -/
+def viewVersion (held start : List Id) (v : Nat) : List Id :=
+  start ++ held.filter (fun i => (U i).view == v)
+
+theorem mem_viewVersion {held start : List Id} {v : Nat} {i : Id} :
+    i ∈ viewVersion U held start v ↔ i ∈ start ∨ (i ∈ held ∧ (U i).view = v) := by
+  simp [viewVersion, List.mem_append, List.mem_filter]
+
+/-- **H32 What is shared decides what a view shows.** Two devices that hold the same events and the same record
+of a view give every register of that view the same value. -/
+theorem view_converges {held held' start start' : List Id} {v : Nat} (hh : ∀ i, i ∈ held ↔ i ∈ held')
+    (hs : ∀ i, i ∈ start ↔ i ∈ start') (k : Key) :
+    value U (viewVersion U held start v) k = value U (viewVersion U held' start' v) k := by
+  apply value_ext
+  intro i
+  rw [mem_viewVersion, mem_viewVersion, hh i, hs i]
+
+/-- **H33 A view always shows a version.** If a device holds a valid set of events and the valid version a view
+started from, and every event that names the view follows only events of the view, then what the device works out
+for the view is valid, whatever arrived and in whatever order. The last condition is one a device can check
+before it takes an event in. -/
+theorem view_valid {held start : List Id} {v : Nat} (hH : Valid U held) (hS : Valid U start)
+    (hwf : ∀ i ∈ held, (U i).view = v → ∀ p ∈ deps U i, p ∈ start ∨ (U p).view = v) :
+    Valid U (viewVersion U held start v) := by
+  refine ⟨?_, ?_, ?_⟩
+  · intro i hi p hp
+    rw [mem_viewVersion] at hi ⊢
+    rcases hi with h | ⟨h, hv⟩
+    · exact Or.inl (hS.closed i h p hp)
+    · rcases hwf i h hv p hp with h' | h'
+      · exact Or.inl h'
+      · exact Or.inr ⟨hH.closed i h p hp, h'⟩
+  · intro i hi p hp
+    rcases (mem_viewVersion U).mp hi with h | ⟨h, _⟩
+    · exact hS.deeper i h p hp
+    · exact hH.deeper i h p hp
+  · intro i hi t ht
+    rcases (mem_viewVersion U).mp hi with h | ⟨h, _⟩
+    · exact hS.marks i h t ht
+    · exact hH.marks i h t ht
 
 /-! ## Nothing changes without a recorded reason -/
 
@@ -920,6 +1135,43 @@ theorem no_silent_change {S S' : List Id} (hsub : ∀ i ∈ S, i ∈ S') {k : Ke
     exact h i hi hn (Or.inr ⟨c, markLen_pos_target U h0, hc⟩)
   · intro i hi _
     exact hsub i hi
+
+/-- The registers an event touches, as a list. -/
+def touched (i : Id) : List Key :=
+  (writesOf U i).map Prod.fst ++ (targets U i).flatMap (fun t => (writesOf U t).map Prod.fst)
+
+theorem mem_touched {k : Key} {i : Id} (h : touches U k i) : k ∈ touched U i := by
+  simp only [touched, List.mem_append, List.mem_flatMap]
+  rcases h with h | ⟨t, ht, h⟩
+  · left
+    cases hl : writeAt U i k with
+    | none => simp [hl] at h
+    | some v => exact mem_keys_of_lookup hl
+  · right
+    refine ⟨t, ht, ?_⟩
+    cases hl : writeAt U t k with
+    | none => simp [hl] at h
+    | some v => exact mem_keys_of_lookup hl
+
+/-- The registers touched by the events that `S` holds beyond `B`. Every answer to a proposal carries them for
+the version `B` its author saw. The device finds them from the events alone, without reading `B`. -/
+def touchedSince (S B : List Id) : List Key :=
+  (S.filter (fun i => !B.contains i)).flatMap (touched U)
+
+/-- **H34 The answer misses no change.** Every register that reads differently than in the version the author saw
+is among the registers the answer carries. (A register that was changed and changed back is among them too.) -/
+theorem changed_sub_touched {S B : List Id} (hsub : ∀ i ∈ B, i ∈ S) {k : Key}
+    (h : read U S k ≠ read U B k) : k ∈ touchedSince U S B := by
+  apply Classical.byContradiction
+  intro hn
+  apply h
+  have hv : value U S k = value U B k := by
+    apply no_silent_change U hsub
+    intro i hi hiB ht
+    apply hn
+    simp only [touchedSince, List.mem_flatMap, List.mem_filter]
+    exact ⟨i, ⟨hi, by simpa using hiB⟩, mem_touched U ht⟩
+  simp [read, hv]
 
 /-! ## Conflicts: more than one newest writer -/
 
@@ -1115,7 +1367,7 @@ theorem mem_tips {S : List Id} (hV : Valid U S) {k : Key} {c : Id} : c ∈ tips 
 
 /-! ## Which step the Undo and Redo buttons pick
 
-These are selection rules. Whatever they pick, H9–H21 say what the mark does. H24–H26 say that the two buttons
+These are selection rules. Whatever they pick, H9–H21 say what the mark does. H23–H25 say that the two buttons
 behave as a pair: Redo straight after Undo picks what Undo hid and returns the scene, and a new change turns Redo
 off. -/
 
@@ -1457,7 +1709,22 @@ end Scene
 #print axioms Scene.read_unwritten
 #print axioms Scene.adopt_exact
 #print axioms Scene.adopt_careful_keeps
+#print axioms Scene.adopt_careful_fresh
+#print axioms Scene.adopt_careful_surroundings
+#print axioms Scene.mem_readsSince
+#print axioms Scene.adopt_reads_carry
+#print axioms Scene.adopt_keys_cover
+#print axioms Scene.staleReads_nil
+#print axioms Scene.verdict_lands
+#print axioms Scene.verdict_outOfDate
+#print axioms Scene.landed_reads_hold
+#print axioms Scene.mem_changedSince
+#print axioms Scene.mem_viewVersion
+#print axioms Scene.view_converges
+#print axioms Scene.view_valid
 #print axioms Scene.no_silent_change
+#print axioms Scene.mem_touched
+#print axioms Scene.changed_sub_touched
 #print axioms Scene.winner_tip
 #print axioms Scene.resolve
 #print axioms Scene.depth_bound

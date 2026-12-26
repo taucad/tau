@@ -14,14 +14,16 @@ final class RoomVisit {
     private(set) var needsViewer = true
     @ObservationIgnored private let viewpoint: Viewpoint
     @ObservationIgnored private let isStill: Bool
+    @ObservationIgnored private let measurements: Measurements
     /// Pictures drawn since the model took the viewer's place. The first may still lack its meshes.
     @ObservationIgnored private var drawn = 0
     @ObservationIgnored private var resting: Task<Void, Never>?
 
     /// `isStill` is for people who asked for less motion: the pictures fade, and the model does not travel.
-    init(viewpoint: Viewpoint, isStill: Bool) {
+    init(viewpoint: Viewpoint, isStill: Bool, measurements: Measurements) {
         self.viewpoint = viewpoint
         self.isStill = isStill
+        self.measurements = measurements
     }
 
     func start() {
@@ -39,6 +41,8 @@ final class RoomVisit {
         guard camera.isSeeing, let sight = camera.sight else { return }
         // Nothing moves on before the viewer begins to fade.
         room.update(with: camera, after: isOpen ? time : 0)
+        // Before that the viewer is what is seen, and it counts its own.
+        if isOpen { measurements.showedRoom(after: time) }
         guard !isOpen, !isLeaving else { return }
         drawn += 1
         // Seen from as near as the phone will show it. ARKit's focus changes the angle a hair, which is not worth a move.

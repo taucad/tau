@@ -392,15 +392,13 @@ struct AgentBar: View {
                     .padding(.horizontal, 6)
             }
             .frame(height: Self.libraryHead)
-            Tinted(color: Theme.photosAccent) {
-                PhotosPicker( // NATIVE: runs outside the app, which sees only what is chosen
-                    selection: $photos, maxSelectionCount: max(1, room), selectionBehavior: .continuousAndOrdered, matching: .images
-                ) { Text("Photos") }
-                    .photosPickerStyle(.inline)
-                    .photosPickerDisabledCapabilities([.search, .collectionNavigation, .stagingArea, .selectionActions])
-                    .photosPickerAccessoryVisibility(.hidden, edges: .all)
-            }
-            .frame(height: libraryHeight)
+            PhotosPicker( // NATIVE: runs outside the app, which sees only what is chosen
+                selection: $photos, maxSelectionCount: max(1, room), selectionBehavior: .continuousAndOrdered, matching: .images
+            ) { Text("Photos") }
+                .photosPickerStyle(.inline)
+                .photosPickerDisabledCapabilities([.search, .collectionNavigation, .stagingArea, .selectionActions])
+                .photosPickerAccessoryVisibility(.hidden, edges: .all)
+                .frame(height: libraryHeight)
         }
         .background(Theme.card)
         .clipShape(.rect(cornerRadius: Theme.cardRadius))
@@ -575,23 +573,6 @@ struct AgentBar: View {
         .animation(Theme.quick, value: app.agent.progress)
         .accessibilityElement(children: .contain)
     }
-}
-
-/// Gives the system's photo picker its accent, which its OK button writes white on.
-// CUSTOM: the picker is drawn outside the app and takes the tint of the view it stands in, not the one of SwiftUI.
-private struct Tinted<Content: View>: UIViewControllerRepresentable {
-    let color: UIColor
-    @ViewBuilder let content: Content
-
-    func makeUIViewController(context: Context) -> UIHostingController<Content> {
-        let host = UIHostingController(rootView: content)
-        host.view.backgroundColor = .clear
-        host.view.tintColor = color
-        host.safeAreaRegions = []
-        return host
-    }
-
-    func updateUIViewController(_ host: UIHostingController<Content>, context: Context) { host.rootView = content }
 }
 
 /// A small round button face inside the bar, with room for a finger around it.

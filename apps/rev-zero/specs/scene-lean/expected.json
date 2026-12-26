@@ -1,0 +1,7 @@
+{
+  "lean": {
+    "modules": ["Scene", "SceneSaved", "SceneBuild", "SceneReconcile", "SceneMachine"],
+    "axioms": ["propext", "Quot.sound", "Classical.choice"],
+    "oracle": "SceneOracle.lean"
+  }
+}

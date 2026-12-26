@@ -1,0 +1,45 @@
+# The builder: runs only what has no matching fact, dynamic dependencies, early cutoff, one store for all versions.
+T dynamic
+INPUT 1 4
+INPUT 2 10
+INPUT 3 20
+TASK 5 SEL 1 2 3
+TASK 6 SUM 5,2
+TASK 7 CONST 9
+BUILD 6
+BUILD 6
+INPUT 3 99
+BUILD 6
+INPUT 1 5
+BUILD 6
+INPUT 1 4
+BUILD 6
+EVICT 0
+BUILD 6
+BUILD 7
+T cutoff
+INPUT 1 2
+INPUT 2 3
+TASK 4 SUM 1,2
+TASK 5 SUM 4
+BUILD 5
+INPUT 1 3
+INPUT 2 2
+BUILD 5
+T shared-between-versions
+C 1 1 0 1 - 1=4,2=10
+C 2 2 0 2 1 3=7
+C 3 2 9 1 1 2=11
+SET main 1,2
+SET alt 1,3
+TASK 5 SUM 1,2
+TASK 6 SUM 5,3
+TASK 8 SUM 1
+INPUTS main
+BUILD 6
+BUILD 8
+INPUTS alt
+BUILD 8
+BUILD 6
+INPUTS main
+BUILD 6

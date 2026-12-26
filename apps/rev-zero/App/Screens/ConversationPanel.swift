@@ -14,7 +14,7 @@ struct ConversationPanel: View {
                 LazyVStack(alignment: .leading, spacing: Theme.gap) {
                     ForEach(document.project.chat) { entry in
                         VStack(spacing: 6) {
-                            bubble(entry.role, entry.text)
+                            if entry.role == .assistant { Answer(entry: entry) } else { bubble(entry.role, entry.text) }
                             if entry.id == newestAnswer { ReportButton(answer: entry.text) }
                             if let count = entry.pictures {
                                 Label(count == 1 ? "1 picture" : "\(count) pictures", systemImage: "photo")
@@ -61,9 +61,41 @@ struct ConversationPanel: View {
                 .frame(maxWidth: .infinity, alignment: .trailing)
                 .padding(.leading, 48)
         case .assistant:
-            Text(LocalizedStringKey(text)).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+            Text(LocalizedStringKey(text)).frame(maxWidth: .infinity, alignment: .leading)
         case .problem:
             Label(text, systemImage: "exclamationmark.triangle").font(.callout).foregroundStyle(Theme.warning)
+        }
+    }
+}
+
+/// A finished answer. A long hold on it says what wrote it, and copies it.
+private struct Answer: View {
+    let entry: ChatEntry
+    @Environment(AppModel.self) private var app
+
+    /// Between the words and the edge of the card that a hold lifts them on.
+    private static let margin: CGFloat = 12
+
+    var body: some View {
+        Text(LocalizedStringKey(entry.text))
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(Self.margin)
+            .contentShape(.contextMenuPreview, .rect(cornerRadius: 20))
+            .contextMenu { // NATIVE
+                Section(author) {
+                    Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = entry.text }
+                }
+            }
+            // The words stay where they are without the card.
+            .padding(-Self.margin)
+    }
+
+    private var author: String {
+        switch entry.author {
+        case nil: "Model not recorded"
+        case ChatEntry.app: "Answered by Rev0 itself"
+        case ChatEntry.voice: "Spoken by \(Sending.voiceRecipient)’s voice model"
+        case let model?: "Answered by \(app.models.name(of: model))"
         }
     }
 }

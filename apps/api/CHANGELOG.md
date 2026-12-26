@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.22.0 (2026-12-26)
+
+### Features
+
+- feat(api): Charge spoken conversations to Tau credits (#4093) (2271c558b)
+- feat(api-billing): Credit purchases made through Apple (#4071) (11015b803)
+- feat(api): List the language models a device can download and publish their files (#4068) (2df3e8207)
+- feat(api): Carry spoken conversations for Rev0 through a guarded voice socket (#4052) (65d0a9a11)
+- feat(ui): Give the app's ids their own types and make plain ids an error (#4041) (e2da8969f)
+- feat(ui): Repair a stored wasm that fails its integrity (OW11) (#4042) (be249993d)
+- feat(api-llm-gateway): Add Opus 5.6 and Sonnet 5.6 as recommended models (#3941) (0f6c3c312)
+
+### Fixes
+
+- fix(api-agent-observability): Never record what is made in Rev0 (#4074) (8e2528ef9)
+
+### Other changes
+
+- chore(api): Turn on Rev0's spoken conversation on staging, 30 minutes a day (#4079) (74faee47e)
+
 ## 0.21.0 (2026-12-25)
 
 ### Features

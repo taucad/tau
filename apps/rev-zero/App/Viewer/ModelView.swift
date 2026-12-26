@@ -44,8 +44,8 @@ struct ModelView: UIViewRepresentable {
 final class Viewpoint {
     fileprivate(set) weak var canvas: ModelCanvas?
     var camera: Camera { canvas?.camera ?? Camera() }
-    /// The viewer sees as much at once as it was last asked to.
-    var isSettled: Bool { canvas?.isWidened ?? true }
+    /// The viewer sees as much at once as it was last asked to, and shows the newest build itself.
+    var isSettled: Bool { canvas.map { $0.isWidened && !$0.isGliding } ?? true }
 
     /// See as much at once as another camera, or as usual again. The model keeps its size, and only its depth changes.
     func widen(to rise: Float?) { canvas?.wide = rise }
@@ -110,6 +110,7 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
             guard isAway != oldValue else { return }
             if isAway {
                 isPaused = true
+                arrive()
                 targets = nil
                 releaseDrawables()
             } else {
@@ -209,6 +210,17 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         leaving = motion?.leaving.map { renderer.drawing(of: $0.scene, selection: nil, palette: palette, motion: $0.motion, only: $0.parts) }
         lastScene = now
         self.scene = scene
+    }
+
+    /// The picture is not the newest build yet.
+    var isGliding: Bool { motion != nil }
+
+    /// Nobody sees the rest of the way.
+    private func arrive() {
+        guard isGliding else { return }
+        scene = waiting?.scene ?? scene
+        (motion, leaving, waiting) = (nil, nil, nil)
+        compose()
     }
 
     private func compose() {

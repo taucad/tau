@@ -60,4 +60,5 @@ build/Build/Products/Release/tell bench /tmp/qwen --requests bench/requests.json
 ## Known limits
 
 - XGrammar 0.1.30, the version inside `mlx-swift-lm`, lets a bound such as 0.1 also be written `0,1`, and does not let a number between -1 and 0 be written. The schema therefore has whole bounds only, and a place such as -0.5 cannot be asked for by a downloaded model.
+- A spoken conversation (D55) runs on Tau’s servers, so the app does not offer one while a model on the device is chosen, and ends one when such a model is picked. Dictation stays on the device and works.
 - A model and the quick decider are never in memory together, so while one is loaded every request counts as ordinary work, and a changed size is not read by the quick decider (D165) but goes to the model.

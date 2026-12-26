@@ -184,6 +184,9 @@ final class AgentSession {
 
     func stop() { task?.cancel() }
 
+    /// Returns when nothing is being worked on.
+    func finished() async { await task?.value }
+
     /// Whether the model or the way to it failed, so that another one may do better.
     private static func isFailure(of error: any Error) -> Bool {
         guard case GatewayError.status(let code, _) = error else { return false }
@@ -302,6 +305,7 @@ final class AgentSession {
         _ pack: ContentPack, _ pick: ModelPick, _ messages: [JSONValue], _ request: Request, after earlier: Int
     ) async throws -> Reply {
         #if DEBUG
+        if Demo.view == "talk-working" { try await Task.sleep(for: .seconds(60)) }
         if let scripted = Demo.nextReply(to: messages) {
             reply = scripted.text
             return scripted

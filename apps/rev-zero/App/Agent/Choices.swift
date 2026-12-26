@@ -124,11 +124,13 @@ final class ModelCatalog {
         chosen.flatMap { Self.isOnDevice($0) || absence(of: $0, pack) == nil ? $0 : nil }
     }
 
+    /// Whether the person chose a model on this device, and so was told that nothing leaves it.
+    func isPrivate(_ pack: ContentPack) -> Bool { choice(pack).map(Self.isOnDevice) ?? false }
+
     /// Where a request with this pick goes. `nowhere` when the person chose a model on this device that cannot answer.
     func destination(of pick: ModelPick, _ pack: ContentPack) -> RevZeroCore.Route {
         let isOnDevice = Self.isOnDevice(pick.model)
-        let isChosen = choice(pack).map(Self.isOnDevice) ?? false
-        return route(chosen: isChosen, named: isOnDevice, ready: isOnDevice && trouble(with: pick.model, pack) == nil)
+        return route(chosen: isPrivate(pack), named: isOnDevice, ready: isOnDevice && trouble(with: pick.model, pack) == nil)
     }
 
     /// The choice, or what Auto takes for ordinary work.

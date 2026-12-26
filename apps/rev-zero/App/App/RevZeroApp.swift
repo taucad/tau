@@ -12,6 +12,9 @@ struct RevZeroApp: App {
                 .tint(Theme.accent)
                 .preferredColorScheme(app.appearance.scheme)
                 .task { await app.start() }
+                .task(id: app.account.isSignedIn) { await app.conversation.refresh() }
+                // A model on this device was chosen, and the voice of a conversation is Tau's.
+                .onChange(of: app.models.isPrivate(app.content.pack)) { if $1 { app.conversation.leave() } }
                 .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in
                     app.releaseMemory()
                 }
@@ -28,6 +31,7 @@ struct RevZeroApp: App {
                             await app.content.refresh()
                             await app.models.refresh()
                             await app.deviceModels.refresh()
+                            if !app.conversation.isOn { await app.conversation.refresh() }
                         }
                     case .background: Task { await app.enterBackground() }
                     default: break

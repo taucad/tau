@@ -89,6 +89,7 @@ final class AppModel {
     @ObservationIgnored private(set) lazy var providers = Providers(
         hosted: HostedProvider(account: account), apple: AppleProvider(), downloaded: DownloadedProvider(library: deviceModels, host: language)
     )
+    @ObservationIgnored private(set) lazy var conversation = Conversation(app: self)
 
     init() { models.join(providers, content) }
 
@@ -107,10 +108,11 @@ final class AppModel {
     }
 
     func enterBackground() async {
-        // A few seconds are enough to write the project and its geometry.
-        let task = UIApplication.shared.beginBackgroundTask()
         // Before anything else: iOS ends an app that uses the graphics processor from the background.
         language.enterBackground()
+        conversation.leave()
+        // A few seconds are enough to write the project and its geometry.
+        let task = UIApplication.shared.beginBackgroundTask()
         await measurements.pause()
         await keep()
         await language.settled()

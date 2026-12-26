@@ -138,6 +138,7 @@ enum Demo {
                 try await play("How do I print it?", in: app)
                 if view == "reply-parameters" { app.panel = .parameters }
                 if view == "reply-conversation" { app.showReply() }
+            case "talk", "talk-working": try await talk(in: app)
             case "quick": try await change(in: app)
             case "settings":
                 await app.close()
@@ -459,6 +460,23 @@ enum Demo {
         document.write(list)
         await document.settled()
         print("demo ready: device \(document.summary(.features))") // lint: allow read by CI
+    }
+
+    /// A conversation as Tau would send it: a request with a question in between, and a correction right after it.
+    private static func talk(in app: AppModel) async throws {
+        func event(_ type: String, _ text: String) -> JSONValue { ["type": .string(type), "text": .string(text)] }
+        script = [Reply(content: [["type": "text", "text": "The cup is 110 mm tall now."]], text: "The cup is 110 mm tall now.", stopReason: "end_turn")]
+        let spoken = app.document?.project.chat.count ?? 0
+        app.conversation.play([
+            event("heard", "Make the cup"), event("heard", " taller."), event("said", "How tall?"), event("heard", "Ten centimetres."),
+            ["type": "task", "task": "first"], event("said", "Ten centimetres, one moment."),
+            event("heard", "No, eleven."), ["type": "task", "task": "second"],
+            event("said", "Eleven then. I’m making the cup eleven centimetres tall."),
+        ])
+        try await Task.sleep(for: .seconds(4))
+        if view == "talk" { app.conversation.play([["type": "said", "text": "The cup is eleven centimetres tall now.", "from": 9_000, "to": 11_000]]) }
+        let kept = (app.document?.project.chat ?? []).dropFirst(spoken).map { "\($0.role.rawValue): \($0.text)" }.joined(separator: " / ")
+        print("talk: kept \(kept)") // lint: allow read by CI
     }
 
     private static func play(_ words: String, in app: AppModel) async throws {

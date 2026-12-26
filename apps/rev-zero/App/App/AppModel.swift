@@ -190,19 +190,26 @@ final class AppModel {
         try await open(project, files: store.files(of: project))
     }
 
-    /// A long hold on a project shows it larger, starting from its picture.
-    func pickUp(_ project: UUID, from place: ProjectPlace) {
+    /// A long hold on a project shows it larger, starting from its picture. A tap takes the picture on to the viewer.
+    func pickUp(_ project: UUID, from place: ProjectPlace, opens: Bool = false) {
         guard peek == nil, opening == nil, let spot = places.spot(of: project, in: place) else { return }
         _ = UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-        withAnimation(UIAccessibility.isReduceMotionEnabled ? Theme.quick : nil) { peek = Peek(project: project, place: place, spot: spot) }
+        withAnimation(UIAccessibility.isReduceMotionEnabled ? Theme.quick : nil) {
+            peek = Peek(project: project, place: place, spot: spot, opens: opens, window: place == .page ? places.page : nil)
+        }
     }
 
     /// It is back in its place, or the viewer has it.
     func putDown(_ peek: Peek) { if self.peek?.id == peek.id { self.peek = nil } }
 
     /// A tap on a project. The finger that lets go of one it has picked up does not mean one.
-    func choose(_ project: Project) {
+    func choose(_ project: Project, from place: ProjectPlace? = nil) {
         guard peek == nil else { return }
+        // Without a picture there is nothing to take there, and with Reduce Motion nothing travels.
+        if let place, places.spot(of: project.id, in: place)?.image != nil, !UIAccessibility.isReduceMotionEnabled {
+            pickUp(project.id, from: place, opens: true)
+            if peek != nil { return }
+        }
         Task { await visit(project) }
     }
 

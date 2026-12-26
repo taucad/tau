@@ -191,6 +191,13 @@ final class ModelDocument: Identifiable {
         save()
     }
 
+    /// The newest request goes to a model on this device after all.
+    func keepRequestHere() {
+        guard let place = project.chat.lastIndex(where: { $0.role == .person }) else { return }
+        project.chat[place].staysHere = true
+        save()
+    }
+
     /// The end of a drag: the next change starts a new undo step.
     func endGesture() { gesture = nil }
 

@@ -180,6 +180,12 @@ if wants use; then
   cat "$out/check-light.log"
   grep -q '^check: 0 replies left, problem: none' "$out/check-light.log" || failed=1
   grep -q '^kernel: solids$' "$out/check-light.log" || failed=1
+  # The same loop with a list of features, as a model on the device gives it, and what such a model is sent.
+  shoot device light || failed=1
+  grep '^device: ' "$out/device-light.log" || failed=1
+  grep -q '^check: 0 replies left, problem: none' "$out/device-light.log" || failed=1
+  grep -q '^device: what was said here goes to Tau: false, to a model here: true$' "$out/device-light.log" || failed=1
+  grep -q '^device: without Tau: Sign in' "$out/device-light.log" || failed=1
   # Every example opens, builds without a complaint and has its picture taken; an exact one is written as STEP too.
   shoot samples light 1200 || failed=1
   mkdir -p "$out/samples"

@@ -582,6 +582,16 @@ enum Demo {
         }
         document.write(list)
         await document.settled()
+        // What was said to a model here must not be in what a later request sends to Tau.
+        document.say(ChatEntry(role: .person, text: "Make it for my secret cup", staysHere: true))
+        document.say(ChatEntry(role: .assistant, text: "It fits the secret cup.", staysHere: true))
+        document.say(ChatEntry(role: .person, text: "Make it blue"))
+        let sent = [true, false].map { toTau in app.agent.history(toTau: toTau).contains { $0.text.contains("secret") } }
+        print("device: what was said here goes to Tau: \(sent[0]), to a model here: \(sent[1])") // lint: allow read by CI
+        // Nobody is signed in, so Tau cannot answer. A model here is offered, and does not take over.
+        app.agent.send("Make it thicker")
+        await app.agent.finished()
+        print("device: without Tau: \(app.agent.problem ?? "no problem"), offered: \(app.agent.standIn ?? "nothing")") // lint: allow read by CI
         print("demo ready: device \(document.summary(.features))") // lint: allow read by CI
     }
 

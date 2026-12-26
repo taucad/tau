@@ -62,6 +62,8 @@ const cachedReadAllowlist: Readonly<Record<string, string>> = {
     'Purpose grants read; no credential',
   '../libs/api-billing/src/billing-attempt.controller.ts#GET attempts/:surface/:attemptKey':
     'Billing attempt state read',
+  '../libs/api-billing/src/billing-apple.controller.ts#GET products':
+    "Product list and the caller's own credit account id, which lets a purchase pay into it and nothing else",
   '../libs/api-billing/src/billing.controller.ts#GET entitlements': 'Entitlements, read from the database on use',
   '../libs/api-billing/src/billing.controller.ts#GET credits': 'Credit balance read',
   '../libs/api-billing/src/billing.controller.ts#GET model-estimates': 'Price estimates read',

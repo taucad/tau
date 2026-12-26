@@ -96,7 +96,10 @@ struct RoomScreen: View {
                 .gesture(DragGesture(minimumDistance: 8).updating($isDragging) { _, isOn, _ in isOn = true }.onChanged { drag($0, camera) })
                 .simultaneousGesture(RotateGesture().updating($isTurning) { _, isOn, _ in isOn = true }.onChanged { room.turn(by: Float($0.rotation.radians)) })
                 .simultaneousGesture(MagnifyGesture().updating($isPinching) { _, isOn, _ in isOn = true }.onChanged { room.zoom(by: Float($0.magnification)) })
-                .simultaneousGesture(SpatialTapGesture().onEnded { tap($0.location, camera) })
+                .simultaneousGesture(SpatialTapGesture().onEnded {
+                    UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+                    tap($0.location, camera)
+                })
                 .onChange(of: isDragging) { if !isDragging { letGo(camera) } }
                 .onChange(of: isTurning) { if !isTurning { room.endTurn() } }
                 .onChange(of: isPinching) { if !isPinching { room.endZoom() } }

@@ -9,8 +9,8 @@ import UIKit
 /// The words below were used to train the model in `Packages/Decider`. Changing them changes how well it answers;
 /// measure with `docs/decider.md`.
 enum Router {
-    private static let question = "How much work is this request for a 3D modelling assistant?"
-    private static let options = [
+    private nonisolated static let question = "How much work is this request for a 3D modelling assistant?"
+    private nonisolated static let options = [
         Option("quick", "A small change, a question or a command. One value, colour, name or view."),
         Option("standard", "Making or reshaping one ordinary object."),
         Option("demanding", "A complicated design. Many parts that fit or move together, engineering precision, or a hard fault to find."),
@@ -32,7 +32,8 @@ enum Router {
         let clock = ContinuousClock()
         let start = clock.now
         do {
-            guard let decision = try await decision(about: "\(place(document)) The person says: \(words)") else {
+            let text = "\(place(document)) The person says: \(words)"
+            guard let decision = try await answer(within: patience, { try await Decider.shared.choose(question, about: text, among: options) }) else {
                 log.notice("No decision in time")
                 return .standard
             }
@@ -50,10 +51,10 @@ enum Router {
 
     /// `nil` when it takes too long. The first one after an update waits while the system compiles for the graphics
     /// processor, which took seconds on a Mac. It goes on by itself, so the next one is quick.
-    private static func decision(about text: String) async throws -> Decision? {
-        let (answers, answer) = AsyncThrowingStream.makeStream(of: Decision?.self)
+    static func answer<Answer: Sendable>(within patience: Duration, _ decide: @escaping @Sendable () async throws -> Answer) async throws -> Answer? {
+        let (answers, answer) = AsyncThrowingStream.makeStream(of: Answer?.self)
         Task {
-            do { answer.yield(try await Decider.shared.choose(question, about: text, among: options)) } catch { answer.finish(throwing: error) }
+            do { answer.yield(try await decide()) } catch { answer.finish(throwing: error) }
         }
         let deadline = Task {
             try await Task.sleep(for: patience)

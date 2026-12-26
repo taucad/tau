@@ -31,7 +31,23 @@ final class HoldTests: XCTestCase {
         copy.tap()
         sleep(2)
         XCTAssertFalse(copy.exists, "Copy closes the menu")
-        keep("\(name)-after")
+        XCTAssertFalse(any(app, "Report this answer").exists, "the line under the answer is gone")
+        guard size == nil else { return }
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: seen.midX, dy: seen.midY)).press(forDuration: 1)
+        app.buttons["Report"].firstMatch.tap()
+        sleep(3)
+        keep("\(name)-reported")
+        // The simulator has no mail app, and the app says so.
+        XCTAssertTrue(any(app, "No mail app is set up here").exists, "Report asks for a mail")
+    }
+
+    func testAbout() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--demo", "settings-about"]
+        app.launch()
+        XCTAssertTrue(any(app, "Report an answer").waitForExistence(timeout: 180))
+        sleep(3)
+        keep("about-held")
     }
 
     func testShort() { hold("Here is a desk tidy", "short") }

@@ -108,6 +108,9 @@ const moved: Record<string, string> = {
   // The hollow's arc hardly rises over the opened face, 8 above its centre: by 0.0005 at 0.7995.
   'arc-top.ts': `draw([0, -5]).hLine(20).vLine(5).tangentArc(Math.sqrt(17) - 9, 8).hLineTo(0).close().sketchOnPlane('XZ')
     .extrude(9).shell(p.x + 0.2, (f) => f.inPlane('XY', 8))`,
+  // The hollow's arc meets the opened face at 0.05 radians, and the kernel puts the corner there 2e-5 mm off.
+  'arc-top-turned.ts': `draw([5.6326, 0]).hLine(16.478).tangentArc(3.3171, p.x + 22).hLineTo(5.6326).close().sketchOnPlane('XZ')
+    .revolve().shell(0.39033, (f) => f.inPlane('XY', p.x + 22))`,
   // The corner of its arc and the opened face moves along the arc by less than a wall that moves too would have it.
   'arc-flare.ts': `draw([0, 0]).hLine(p.x + 12).vLine(5).tangentArc(4.5, 6.5).hLineTo(0).close().sketchOnPlane('XZ').extrude(9)
     .shell(2.4, (f) => f.inPlane('XY', 11.5))`,
@@ -442,6 +445,7 @@ describe('boolean guards', () => {
     ['arc-rim-turned.ts', 'a turned arc does not reach the opened face', 1.5],
     ['arc-rim-below.ts', 'an arc of an outline drawn clockwise does not reach the opened face', 1.15],
     ['arc-top.ts', 'an arc hardly reaches the opened face', 0.7995],
+    ['arc-top-turned.ts', 'an arc meets the opened face at a slight angle', 4.93],
     ['no-face.ts', 'a shell opens no face', 3],
     ['slight-plane.ts', 'a corner between flat walls turns too little for the kernel', 0.14],
     ['thin-cup.ts', 'a wall gets thinner than the tolerance of the kernel', 0.9995],
@@ -513,7 +517,8 @@ describe('boolean guards', () => {
     ['arc-rim-turned.ts', 0.7],
     ['arc-rim-below.ts', 1],
     ['short-edge.ts', 5],
-    ['arc-top.ts', 0.79],
+    ['arc-top.ts', 0.755],
+    ['arc-top-turned.ts', 1],
     ['arc-flare.ts', -3],
     ['arc-flare.ts', 1],
     ['slight-plane.ts', 0.05],
@@ -559,9 +564,11 @@ describe('boolean guards', () => {
 
   it('should call no parameter exact that a guard fails for at the base already', async () => {
     const base = { level: 'first-order', reason: 'no-guard' };
-    const [x] = (await artifactOf('arc-rim-base.ts')).slots;
+    const rim = await artifactOf('arc-rim-base.ts');
+    const [x] = rim.slots;
     expect(x).toMatchObject({ ...base, detail: 'shell: arc reaches the opened face' });
-    const [depth, edge] = (await artifactOf('short-edge.ts')).slots;
+    const short = await artifactOf('short-edge.ts');
+    const [depth, edge] = short.slots;
     expect(depth).toMatchObject({ level: 'exact' });
     expect(edge).toMatchObject({ ...base, detail: expect.stringContaining('edge keeps its direction') as string });
   });

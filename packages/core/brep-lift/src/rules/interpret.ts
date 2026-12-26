@@ -606,17 +606,16 @@ export function* interpret(
           return along2(segment.c, arm, div(radius, segment.r));
         }
         // To where its circle meets the face that stays. The kernel lengthens an arc by a tenth of what it leaves of
-        // its circle (`BRepOffset_Tool::EnLargeFace`), and is off by up to 1e-4 mm where the two hardly cross.
+        // its circle (`BRepOffset_Tool::EnLargeFace`), and puts the corner over 1e-5 mm off where the two
+        // cross at less than about 0.1 radians.
         const past = dot2(across, arm);
-        const half2 = add(sub(mul(radius, radius), mul(segment.r, segment.r)), mul(past, past));
+        const square = mul(radius, radius);
+        const half2 = add(sub(square, mul(segment.r, segment.r)), mul(past, past));
         const half = mul(sqrt(math.max(half2, term(0))), Math.sign(past.v));
         const end = along2(q, across, sub(half, past));
         guard(
           'shell: arc reaches the opened face',
-          math.min(
-            sub(restOf({ ...segment, [at]: end }), mul(restOf(segment), 0.9)),
-            sub(half2, mul(radius, 2 * shellTolerance)),
-          ),
+          math.min(sub(restOf({ ...segment, [at]: end }), mul(restOf(segment), 0.9)), sub(half2, mul(square, 0.01))),
         );
         return end;
       }

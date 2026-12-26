@@ -49,7 +49,8 @@ numbers; it never predicts topology.
 - **The hollow of a shell does not cross itself.** It is an outline too, with every wall but an opened one moved in by the
   thickness, and its sides stay apart as those of any outline do. Its arcs keep a sweep, and a side beside a corner of
   less than about 11 degrees keeps a length: the kernel joins the corners of a shorter one. An arc of the hollow that
-  ends on the opened face is lengthened to it by no more than a tenth of the rest of its circle, or the kernel loses it.
+  ends on the opened face is lengthened to it by no more than a tenth of the rest of its circle, or the kernel loses it. It
+  also crosses that face at more than 0.1 radians: below, the kernel's own corner is off.
 - **Booleans keep their topology or say they cannot.** A fuse or a cut is guarded pair by pair: every face of each
   extrusion in one operand against every face of each in the other, faces an earlier boolean hid included. Two faces
   may lie on one surface by an identity of the program, cross at a right angle, keep their order as parallel planes, or

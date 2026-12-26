@@ -45,7 +45,7 @@ Typing, speaking, pictures, files and the choice of model all live in one card, 
 
 In Rev0:
 
-- `AgentBar` is that card, the same on every screen and in the room. Never add a second box to ask in.
+- `AgentBar` is that card, the same on every screen and in the room. Never show two: a sheet over a screen that has one goes without.
 - What a person can do by hand, they can ask for, and the other way round. Both take the same path, so one Undo covers both.
 - Dictation and conversation are two things with two symbols. A microphone turns speech into words you can read before they go. A waveform starts a spoken conversation.
 

@@ -78,6 +78,7 @@ final class AppModel {
     let models = ModelCatalog()
     let account = Account()
     let dictation = Dictation()
+    let measurements = Measurements()
     @ObservationIgnored let store = ProjectStore()
     /// `nil` only where Metal is missing, which no supported device is.
     @ObservationIgnored let renderer = MTLCreateSystemDefaultDevice().flatMap { Renderer(device: $0) }
@@ -86,6 +87,7 @@ final class AppModel {
     // MARK: - Life cycle
 
     func start() async {
+        await measurements.start()
         await reload()
         #if DEBUG
         await Demo.run(in: self)
@@ -97,11 +99,13 @@ final class AppModel {
     func enterBackground() async {
         // A few seconds are enough to write the project and its geometry.
         let task = UIApplication.shared.beginBackgroundTask()
+        await measurements.pause()
         await keep()
         UIApplication.shared.endBackgroundTask(task)
     }
 
     func releaseMemory() {
+        measurements.warnedOfMemory()
         guard let engine = document?.engine else { return }
         Task { await engine.releaseMemory() }
     }
@@ -132,7 +136,7 @@ final class AppModel {
     private func open(_ project: Project, files: [ProjectFile]) async throws {
         guard let renderer else { throw AppError.noGraphics }
         await close()
-        let document = ModelDocument(project: project, files: files, store: store, device: renderer.device)
+        let document = ModelDocument(project: project, files: files, store: store, device: renderer.device, measurements: measurements)
         await document.saveNow()
         self.document = document
         document.open()
@@ -235,7 +239,7 @@ final class AppModel {
         if let brief = kernel.brief { lines.append(brief) }
         let model = models.inUse(content.pack)
         lines.append("The assistant's model is \(models.name(of: model)), with \(models.effort(in: content.pack, for: model).title.lowercased()) effort.")
-        if showsSettings { lines.append("The settings are open on top: account, appearance and licences.") }
+        if showsSettings { lines.append("The settings are open on top: account, appearance, licences, and Speed, which times Rev0 on this device and makes a report to share.") }
         if showsExamples { lines.append("The list of examples is open on top: finished models they can open a copy of.") }
         return "<screen>\n\(lines.joined(separator: "\n"))\n</screen>"
     }

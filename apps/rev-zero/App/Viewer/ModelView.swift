@@ -16,6 +16,7 @@ struct ModelView: UIViewRepresentable {
     func makeUIView(context: Context) -> ModelCanvas {
         ModelCanvas(
             renderer: renderer,
+            onShow: { [measurements = document.measurements] in measurements.showed(at: $0, run: $1, rate: $2) },
             onSelect: { [document] in document.select($0) },
             onWork: { [document] control, position in
                 guard let parameter = document.parameters.first(where: { $0.name == control }) else { return }
@@ -36,6 +37,8 @@ struct ModelView: UIViewRepresentable {
 /// Draws only when something changed: a still model uses no GPU and no battery.
 final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     private let renderer: Renderer
+    /// A picture reached the screen: when, in which movement, and how many the screen can show in a second.
+    private let onShow: @MainActor @Sendable (Double, UUID, Int) -> Void
     private let onSelect: (Instance?) -> Void
     private let onWork: (String, Double) -> Void
     private let onLetGo: () -> Void
@@ -60,16 +63,19 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     private var lastFrame = CACurrentMediaTime()
     /// The GPU has a frame of ours that it has not finished.
     private var isDrawing = false
+    /// A new one each time drawing starts after a rest.
+    private var run = UUID()
 
     var bottomInset: CGFloat = 0 {
         didSet { if bottomInset != oldValue { redraw() } }
     }
 
     init(
-        renderer: Renderer, onSelect: @escaping (Instance?) -> Void,
+        renderer: Renderer, onShow: @escaping @MainActor @Sendable (Double, UUID, Int) -> Void, onSelect: @escaping (Instance?) -> Void,
         onWork: @escaping (String, Double) -> Void, onLetGo: @escaping () -> Void
     ) {
         self.renderer = renderer
+        self.onShow = onShow
         self.onSelect = onSelect
         self.onWork = onWork
         self.onLetGo = onLetGo
@@ -148,6 +154,7 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     private func wake() {
         guard isPaused else { return }
         lastFrame = CACurrentMediaTime()
+        run = UUID()
         isPaused = false
     }
 
@@ -189,6 +196,10 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
             targets = Renderer.Targets(device: renderer.device, width: width, height: height)
         }
         guard let targets else { return }
+        drawable.addPresentedHandler { @Sendable [onShow, run, rate = preferredFramesPerSecond] shown in
+            let time = shown.presentedTime
+            Task { @MainActor in onShow(time, run, rate) }
+        }
         let commands = renderer.draw(
             drawing, camera: camera, palette: palette, scale: Float(contentScaleFactor), targets: targets,
             into: drawable.texture, presenting: drawable, lines: lines, grid: grid, onFinish: { [weak self] in self?.isDrawing = false }

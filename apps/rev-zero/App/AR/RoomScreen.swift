@@ -47,7 +47,10 @@ struct RoomScreen: View {
         .task {
             guard camera == nil else { return }
             guard await RoomCamera.isAllowed() else { return isRefused = true }
-            let camera = RoomCamera(showing: room.anchor) { [room] camera, time in room.update(with: camera, after: time) }
+            let camera = RoomCamera(showing: room.anchor) { [room, measurements = document.measurements] camera, time in
+                room.update(with: camera, after: time)
+                measurements.showedRoom(after: time)
+            }
             self.camera = camera
             app.roomPicture = { [weak camera] in await camera?.picture() }
         }

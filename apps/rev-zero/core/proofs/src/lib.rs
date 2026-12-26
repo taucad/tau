@@ -10,6 +10,9 @@
 
 #[path = "../../src/cubes.rs"]
 mod cubes;
+#[path = "../../src/measure.rs"]
+mod measure;
+mod measure_proofs;
 #[path = "../../src/protocol.rs"]
 mod protocol;
 #[path = "../../src/reuse.rs"]

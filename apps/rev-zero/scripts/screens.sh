@@ -96,6 +96,10 @@ shoot samples light 1200 || failed=1
 mkdir -p "$out/samples"
 cp "$(xcrun simctl get_app_container "$device" "$bundle" data)"/Documents/sample-*.jpg "$out/samples/" || failed=1
 cat "$out/samples-light.log"
+# The Speed page: a slider is moved, every example is timed, and the report is the one a person would share.
+shoot speed light 1200 || failed=1
+cat "$out/speed-light.log"
+grep -Eq '^speed: ([0-9]+) of \1 timed, 0 failed' "$out/speed-light.log" || failed=1
 # Hard use, for memory that only grows (App/App/Stress.swift). Then the system's own search for lost memory, for the eye.
 running() { xcrun simctl spawn "$device" launchctl list | awk -v app="$bundle" 'index($3, app) { print $1; exit }'; }
 # Where the time goes while a slider is dragged.

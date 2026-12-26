@@ -641,12 +641,13 @@ export function* guardBooleans({
     }
     if (!best) {
       // The ends and tips of an arc bound it closely where it is short, and its circle does where it is long.
+      // Seen along the axis, that is: an arc about another one keeps its length.
+      const n = f.r ? f.n : g.n;
       const around = [f, g].map((side) =>
-        side.p && side.r && side.hull.length > 1
+        side.p && side.r && side.hull.length > 1 && sameDirection(side.n!, n!)
           ? { ...side, hull: [{ p: side.p, circle: { axis: side.n!, r: side.r } }] }
           : side,
       );
-      const n = f.r ? f.n : g.n;
       return (around[0] !== f || around[1] !== g) && (!across || sameDirection(n!, across))
         ? apart(around[0]!, around[1]!, name, n, room)
         : false;

@@ -404,6 +404,18 @@ describe('guardBooleans', () => {
     expect(failed({ w: 3.1 })).toContainEqual(expect.stringContaining('walls keep crossing'));
   });
 
+  it('should not take two cylinders that cross for apart', () => {
+    const { marks } = guard({ r: 2 }, (p) => [
+      ...solid(op('drawing.circle', 2), 10),
+      op('drawing.circle', p['r']),
+      op('sketch.onPlane', 'YZ'),
+      op('solid.extrude', 20),
+      op('solid.translate', [-10, 0, 5]),
+      fuse,
+    ]);
+    expect(marks.map(({ detail }) => detail)).toEqual([expect.stringContaining('cylinder of radius 2 mm')]);
+  });
+
   it('should let a side turn between the walls it crosses', () => {
     // Its slope ends at the height `y` on the plane of a side of the plate; the hole is under it.
     const failed = failing({ x: 12, y: 9 }, (p) => [

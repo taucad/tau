@@ -1,0 +1,18 @@
+{
+  "name": "Cog",
+  "size": [60, 60, 8],
+  "bodies": [
+    {
+      "name": "cog",
+      "colour": "yellow",
+      "solids": [
+        { "shape": "cylinder", "d": 52, "h": 8, "at": [0, 0, 0] },
+        { "shape": "box", "size": [6, 6, 8], "at": [0, 0, 0], "circle": { "count": 12, "radius": 27 } }
+      ],
+      "cuts": [
+        { "cut": "hole", "at": [0, 0], "d": 8 },
+        { "cut": "hole", "at": [0, 0], "d": 9, "circle": { "count": 6, "radius": 16, "start_deg": 30 } }
+      ]
+    }
+  ]
+}

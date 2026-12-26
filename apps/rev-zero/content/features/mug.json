@@ -1,0 +1,30 @@
+{
+  "name": "Mug",
+  "size": [112, 80, 95],
+  "bodies": [
+    {
+      "name": "mug",
+      "colour": "blue",
+      "solids": [
+        { "shape": "cylinder", "d": 80, "h": 95, "at": [0, 0, 0] },
+        {
+          "shape": "extrude",
+          "outline": [
+            [36, 20],
+            [72, 20],
+            [72, 75],
+            [36, 75],
+            [36, 65],
+            [62, 65],
+            [62, 30],
+            [36, 30]
+          ],
+          "h": 12,
+          "at": [0, 6, 0],
+          "rotate": [90, 0, 0]
+        }
+      ],
+      "cuts": [{ "cut": "shell", "wall": 4, "open": "top" }]
+    }
+  ]
+}

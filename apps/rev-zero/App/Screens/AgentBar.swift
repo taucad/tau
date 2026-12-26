@@ -568,7 +568,7 @@ struct AgentBar: View {
     private var working: some View {
         HStack(spacing: 8) {
             ProgressView().padding(.leading, 14)
-            Text(app.agent.progress)
+            Text(app.language.isLoading ? "Getting the model ready" : app.agent.progress)
                 .font(.footnote)
                 .foregroundStyle(.secondary)
                 .lineLimit(2)
@@ -580,6 +580,7 @@ struct AgentBar: View {
                 .accessibilityLabel("Stop")
         }
         .animation(Theme.quick, value: app.agent.progress)
+        .animation(Theme.quick, value: app.language.isLoading)
         .accessibilityElement(children: .contain)
     }
 }

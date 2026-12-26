@@ -1,16 +1,26 @@
 import SwiftUI
 
-/// The work of others inside the app, and the terms it comes under. The list is made by `scripts/licences.sh`.
+/// The work of others inside the app and on this device, and the terms it comes under. The first list is made by `scripts/licences.sh`.
 struct LicencesScreen: View {
+    @Environment(AppModel.self) private var app
     @State private var licences: [Licence] = []
     @State private var problem: String?
 
     var body: some View {
-        List(licences) { licence in // NATIVE
-            NavigationLink {
-                LicenceText(licence: licence)
-            } label: {
-                LabeledContent(licence.name, value: licence.version)
+        List { // NATIVE
+            ForEach(licences) { licence in
+                NavigationLink {
+                    LicenceText(licence: licence)
+                } label: {
+                    LabeledContent(licence.name, value: licence.version)
+                }
+            }
+            if !app.deviceModels.installed.isEmpty {
+                Section("Downloaded models") {
+                    ForEach(app.deviceModels.installed) { entry in
+                        NavigationLink(entry.name) { ModelLicence(entry: entry) }
+                    }
+                }
             }
         }
         .overlay {

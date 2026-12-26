@@ -175,6 +175,10 @@ final class AgentSession {
             let demand = isAuto && !isDone ? await Router.demand(of: request.words, pictures: request.pictures.count, in: app.document, measurements: app.measurements) : .standard
             var pick = app.models.pick(for: demand, pack)
             do {
+                if !isDone, app.models.destination(of: pick, pack) == .nowhere {
+                    let trouble = app.models.trouble(with: pick.model, pack) ?? "\(app.models.name(of: pick.model)) cannot answer now."
+                    throw DeviceModelError.cannotAnswer("\(trouble) Pick another model to go on.")
+                }
                 while !isDone {
                     do {
                         try await turn(request, with: pick)
@@ -292,9 +296,11 @@ final class AgentSession {
     private func turn(_ request: Request, with pick: ModelPick) async throws {
         let pack = app.content.pack
         var messages = history()
+        let earlier = messages.count
         let words: JSONValue = ["type": "text", "text": .string(app.screenDescription(for: pick) + "\n\n" + request.words)]
         messages.append(["role": "user", "content": .array([words] + request.pictures.map(\.block))])
-        var work = TurnWork(base: app.document?.revision ?? 0)
+        let isBrief = ModelCatalog.isOnDevice(pick.model) && pack.profile(for: pick.model)?.pictures == false
+        var work = TurnWork(base: app.document?.revision ?? 0, isBrief: isBrief)
         var state = turnInitial()
         var check = ModelCheck.sound
         var added = await context(of: app.document?.project)
@@ -302,7 +308,7 @@ final class AgentSession {
         while true {
             // The request may have opened another project, which brings its own.
             if app.document?.id != added.project { added = await context(of: app.document?.project) }
-            let answer = try await ask(pack, pick, Self.with(added.blocks, messages))
+            let answer = try await ask(pack, pick, messages, request, after: earlier, with: added.blocks)
             hasAnswer = true
             app.models.answered(pick.model)
             try Task.checkCancellation()
@@ -350,7 +356,10 @@ final class AgentSession {
         }
     }
 
-    private func ask(_ pack: ContentPack, _ pick: ModelPick, _ messages: [JSONValue]) async throws -> Reply {
+    /// `messages` has `request` after the `earlier` ones. `added` is what the person gave the project.
+    private func ask(
+        _ pack: ContentPack, _ pick: ModelPick, _ messages: [JSONValue], _ request: Request, after earlier: Int, with added: [JSONValue]
+    ) async throws -> Reply {
         #if DEBUG
         if Demo.view == "talk-working" { try await Task.sleep(for: .seconds(60)) }
         if let scripted = Demo.nextReply(to: messages) {
@@ -359,7 +368,16 @@ final class AgentSession {
         }
         if Demo.view == "no-credit" { throw GatewayError.status(402, nil) }
         #endif
-        // Every request passes here, so none goes out unasked.
+        // Only the newest reply is shown; what came before a tool call was a step, not the answer.
+        clearReply()
+        if ModelCatalog.isOnDevice(pick.model) {
+            let ask = DeviceAsk(
+                words: request.words, pictures: request.pictures.count, added: added,
+                earlier: Array(messages.prefix(earlier)), steps: Array(messages.dropFirst(earlier + 1))
+            )
+            return try await app.reply(to: ask, from: pick, pack) { [weak self] text in self?.write(text) }
+        }
+        // Every request that leaves the device passes here, so none goes out unasked.
         guard let company = app.models.recipient(of: pick.model) else { throw PermissionError.unnamed }
         guard app.models.allowed.contains(company) else { throw PermissionError.missing(company) }
         let body: JSONValue = [
@@ -370,22 +388,10 @@ final class AgentSession {
             "output_config": ["effort": .string(pick.effort.rawValue)],
             "system": .array(system(pack)),
             "tools": AgentTool.definitions,
-            "messages": .array(Self.marked(messages)),
+            "messages": .array(Self.marked(Self.with(added, messages))),
         ]
-        // One retry, for an access token that ended early.
-        for attempt in 0... {
-            let token = try await app.account.accessToken()
-            // Only the newest reply is shown; what came before a tool call was a step, not the answer.
-            clearReply()
-            do {
-                return try await Gateway.reply(to: body, token: token, project: app.document?.id, kernel: app.kernelLabel) { [weak self] text in
-                    self?.write(text)
-                }
-            } catch GatewayError.status(401, _) where attempt == 0 {
-                app.account.reject(token)
-            }
-        }
-        throw AccountError.signedOut
+        let origin = RequestOrigin(project: app.document?.id, kernel: app.kernelLabel)
+        return try await app.providers.provider(for: pick.model).reply(to: body, for: origin) { [weak self] text in self?.write(text) }
     }
 
     /// What the person added to a project, as it is sent.

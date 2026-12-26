@@ -128,7 +128,7 @@ final class Renderer {
 
     /// `held` are the names of parts in a hand. `focus` keeps one part solid and fades the others.
     func drawing(
-        of scene: ModelScene?, selection: Range<UInt32>?, held: Set<String> = [], palette: Palette, focus: InspectedPart? = nil
+        of scene: ModelScene?, selection: Range<UInt32>?, part: String? = nil, held: Set<String> = [], palette: Palette, focus: InspectedPart? = nil
     ) -> Drawing {
         guard let scene else { return Drawing() }
         var groups: [Kind: (mesh: GPUMesh, solid: [InstanceUniforms], clear: [InstanceUniforms])] = [:]
@@ -136,7 +136,7 @@ final class Renderer {
             guard let mesh = scene.meshes[instance.meshKey] else { continue }
             // One that could not be read counts as none.
             let texture = instance.finish.texture.flatMap { scene.pictures[$0.key] == nil ? nil : $0 }
-            let isMarked = instance.isSelected(by: selection) || instance.name.map(held.contains) == true
+            let isMarked = instance.isSelected(by: selection, part: part) || instance.name.map(held.contains) == true
             var uniforms = InstanceUniforms(
                 transform: simd_float4x4(columnMajor: instance.transform),
                 color: Self.color(of: instance, palette: palette),
@@ -376,8 +376,10 @@ nonisolated extension Instance {
         return sourceStart == part.sourceStart && sourceEnd == part.sourceEnd
     }
 
-    /// A tapped statement selects the parts it makes, and a part is selected from any row inside it.
-    func isSelected(by selection: Range<UInt32>?) -> Bool {
+    /// A tapped statement selects the parts it makes, and a part is selected from any row inside it. A part of an
+    /// assembly is selected by its name.
+    func isSelected(by selection: Range<UInt32>?, part: String? = nil) -> Bool {
+        if let name { return name == part }
         guard let selection, let start = sourceStart, let end = sourceEnd else { return false }
         return (selection.lowerBound <= start && end <= selection.upperBound) || (start <= selection.lowerBound && selection.upperBound <= end)
     }

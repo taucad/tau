@@ -16,7 +16,7 @@ struct ModelView: UIViewRepresentable {
     func makeUIView(context: Context) -> ModelCanvas {
         ModelCanvas(
             renderer: renderer,
-            onSelect: { [document] in document.selection = $0 },
+            onSelect: { [document] in document.select($0) },
             onWork: { [document] control, position in
                 guard let parameter = document.parameters.first(where: { $0.name == control }) else { return }
                 document.set(parameter, to: Literal.format(position), gesture: "hand on \(control)")
@@ -26,7 +26,7 @@ struct ModelView: UIViewRepresentable {
     }
 
     func updateUIView(_ canvas: ModelCanvas, context: Context) {
-        canvas.show(document.scene, selection: document.selection, palette: colorScheme == .dark ? .dark : .light, lines: lines, grid: grid)
+        canvas.show(document.scene, selection: document.selection, part: document.part, palette: colorScheme == .dark ? .dark : .light, lines: lines, grid: grid)
         canvas.bottomInset = bottomInset
     }
 
@@ -36,11 +36,12 @@ struct ModelView: UIViewRepresentable {
 /// Draws only when something changed: a still model uses no GPU and no battery.
 final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     private let renderer: Renderer
-    private let onSelect: (Range<UInt32>?) -> Void
+    private let onSelect: (Instance?) -> Void
     private let onWork: (String, Double) -> Void
     private let onLetGo: () -> Void
     private var scene: ModelScene?
     private var selection: Range<UInt32>?
+    private var part: String?
     private var palette = Renderer.Palette.light
     private var (lines, grid) = (true, true)
     private var drawing = Renderer.Drawing()
@@ -65,7 +66,7 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     }
 
     init(
-        renderer: Renderer, onSelect: @escaping (Range<UInt32>?) -> Void,
+        renderer: Renderer, onSelect: @escaping (Instance?) -> Void,
         onWork: @escaping (String, Double) -> Void, onLetGo: @escaping () -> Void
     ) {
         self.renderer = renderer
@@ -117,10 +118,11 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         releaseDrawables()
     }
 
-    func show(_ scene: ModelScene?, selection: Range<UInt32>?, palette: Renderer.Palette, lines: Bool, grid: Bool) {
+    func show(_ scene: ModelScene?, selection: Range<UInt32>?, part: String?, palette: Renderer.Palette, lines: Bool, grid: Bool) {
         let wasEmpty = drawing.isEmpty
         self.scene = scene
         self.selection = selection
+        self.part = part
         self.palette = palette
         (self.lines, self.grid) = (lines, grid)
         compose()
@@ -130,7 +132,7 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     }
 
     private func compose() {
-        drawing = renderer.drawing(of: scene, selection: selection, held: Set(grasp?.handle.parts ?? []), palette: palette)
+        drawing = renderer.drawing(of: scene, selection: selection, part: part, held: Set(grasp?.handle.parts ?? []), palette: palette)
     }
 
     private var aspect: Float { Float(bounds.width / max(bounds.height, 1)) }
@@ -259,7 +261,7 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     @objc private func pick(_ recognizer: UITapGestureRecognizer) {
         window?.endEditing(true)
         let ray = ray(at: recognizer.location(in: self))
-        let hit = scene?.hit(origin: ray.origin, direction: ray.direction)
+        let hit = scene?.nearest(origin: ray.origin, direction: ray.direction)?.instance
         if hit != nil { UISelectionFeedbackGenerator().selectionChanged() }
         onSelect(hit)
     }
@@ -317,13 +319,6 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
 }
 
 nonisolated extension ModelScene {
-    /// The statement behind the part a ray meets first.
-    func hit(origin: SIMD3<Float>, direction: SIMD3<Float>) -> Range<UInt32>? {
-        guard let instance = nearest(origin: origin, direction: direction)?.instance,
-              let start = instance.sourceStart, let end = instance.sourceEnd, start < end else { return nil }
-        return start..<end
-    }
-
     /// The part a ray meets first, and how far along.
     func nearest(origin: SIMD3<Float>, direction: SIMD3<Float>) -> (instance: Instance, distance: Float)? {
         var nearest: (instance: Instance, distance: Float)?

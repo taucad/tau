@@ -20,6 +20,7 @@ mod protocol;
 mod reuse;
 
 mod adjust;
+mod away;
 mod builds;
 mod choice;
 mod command;

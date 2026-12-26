@@ -18,6 +18,8 @@ final class ProjectPlaces {
     }
 
     private var spots: [Key: Spot] = [:]
+    /// What the bars leave of the page of projects.
+    var page: CGRect?
 
     func spot(of project: UUID, in place: ProjectPlace) -> Spot? { spots[Key(project: project, place: place)] }
     func leave(_ project: UUID, in place: ProjectPlace) { spots[Key(project: project, place: place)] = nil }
@@ -29,12 +31,16 @@ final class ProjectPlaces {
     }
 }
 
-/// A project that a finger has picked up, and where it was.
+/// A project that a finger has picked up or tapped, and where it was.
 struct Peek: Identifiable {
     let id = UUID()
     let project: UUID
     let place: ProjectPlace
     let spot: ProjectPlaces.Spot
+    /// It goes straight to the viewer, without a card on the way.
+    let opens: Bool
+    /// What could be seen of the place it was in. A picture half under a bar comes out from under it.
+    let window: CGRect?
 }
 
 /// The picture of a project, as large as the place it is in.

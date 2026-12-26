@@ -95,7 +95,7 @@ enum Demo {
             }
             if view == "glide" { return try await Glides.run(in: app) }
             if view == "build" { return try await buildAssembly(in: app) }
-            if ["projects", "sidebar", "preview"].contains(where: view.hasPrefix) { try await fillList(in: app) }
+            if ["projects", "sidebar", "preview", "tapped"].contains(where: view.hasPrefix) { try await fillList(in: app) }
             if view == "room-check" { return try await standInRoom(in: app) }
             if ["room", "room-entering", "room-left"].contains(view), let example = Example.with(id: "robot-arm") {
                 try await app.open(example)
@@ -145,7 +145,7 @@ enum Demo {
                 await app.close()
                 await app.pictured()
                 _ = await app.go(to: .projects)
-            case "preview", "preview-landed":
+            case "preview", "preview-landed", "tapped":
                 await app.close()
                 await app.pictured()
                 _ = await app.go(to: .projects)
@@ -189,6 +189,7 @@ enum Demo {
                 try await Task.sleep(for: .seconds(2))
                 print("working: \(app.agent.isWorking), over the model: \(app.panel?.rawValue ?? "nothing")") // lint: allow read by CI
             case "quick": try await change(in: app)
+            case "away": try await goAway(in: app)
             case "command": try await command(in: app)
             case "settings", "settings-usage", "settings-assistant", "settings-models", "settings-account", "settings-privacy", "settings-about":
                 await app.close()
@@ -266,6 +267,13 @@ enum Demo {
         guard let project = app.projects.first(where: { $0.name == name }) else { return }
         // Until its picture is on the screen, and then until it has arrived where it goes.
         for _ in 0..<40 where app.places.spot(of: project.id, in: place)?.image == nil { try await Task.sleep(for: .milliseconds(100)) }
+        if view == "tapped" {
+            app.choose(project, from: place)
+            let flew = app.peek != nil
+            try await Task.sleep(for: .seconds(4))
+            if !flew || app.peek != nil || app.document?.id != project.id { print("demo failed: \(name) did not fly to the viewer") } // lint: allow read by CI
+            return
+        }
         app.pickUp(project.id, from: place)
         try await Task.sleep(for: .seconds(view == "preview-landed" ? 6 : 2))
         if app.peek == nil { print("demo failed: \(name) was not picked up") } // lint: allow read by CI
@@ -535,6 +543,36 @@ enum Demo {
         app.agent.send("Make me a vase with a twist")
         while app.agent.example == nil, app.agent.isWorking { try await Task.sleep(for: .milliseconds(50)) }
         print("offer: \(app.agent.example?.name ?? "nothing")") // lint: allow read by CI
+    }
+
+    /// How often the connection still breaks, as it does when the system suspends an app that has left the screen.
+    private static var breaks = 0
+    static func breakLine(of away: AwayWork) throws {
+        guard breaks > 0 else { return }
+        breaks -= 1
+        away.left()
+        Task {
+            try? await Task.sleep(for: .milliseconds(400))
+            away.returned()
+        }
+        throw URLError(.networkConnectionLost)
+    }
+
+    /// The app is left while a request is under way: once, which nobody notices, and then too often, which asks the person.
+    private static func goAway(in app: AppModel) async throws {
+        func ready(_ text: String) -> [Reply] { [Reply(content: [["type": "text", "text": .string(text)]], text: text, stopReason: "end_turn")] }
+        // Each request is first taken for one the app could answer by itself.
+        (picks, script, breaks) = (["None of these", "None of these"], ready("It has a lid now."), 1)
+        try await play("Put a lid on the cup", in: app)
+        print("away: left once: \(app.agent.reply)") // lint: allow read by CI
+        (picks, script, breaks) = (["None of these", "None of these"], ready("It has a handle now."), 4)
+        try await play("Put a handle on the cup", in: app)
+        print("away: left too often: \(app.agent.problem ?? "no problem")") // lint: allow read by CI
+        app.agent.goOn()
+        await app.agent.finished()
+        print("away: went on: \(app.agent.reply)") // lint: allow read by CI
+        (picks, breaks) = (["None of these", "None of these"], 4)
+        try await play("Put a foot under the cup", in: app)
     }
 
     /// Requests the app answers by itself: a question, a command, a step back, and one part brought closer.

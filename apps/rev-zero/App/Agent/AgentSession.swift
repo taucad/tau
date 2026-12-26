@@ -10,7 +10,9 @@ import RevZeroCore
 final class AgentSession {
     private(set) var isWorking = false
     /// What it is doing, in a few words.
-    private(set) var progress = ""
+    private(set) var progress = "" {
+        didSet { if progress != oldValue { away.say(progress) } }
+    }
     /// The reply as it arrives, and the last one until it is dismissed.
     private(set) var reply = ""
     private(set) var problem: String?
@@ -22,6 +24,8 @@ final class AgentSession {
     private(set) var needsPermission = false
     /// The companies that question names.
     private(set) var recipients: [String] = []
+    /// True when `problem` is that the request ended while the person was in another app.
+    private(set) var canGoOn = false
     /// How the device would make what this request asks for. `either` when it is no new model, or is not clear.
     private(set) var making = Making.either
 
@@ -39,6 +43,8 @@ final class AgentSession {
         var isForAssistant = false
         /// The model on this device the person wants for this request alone.
         var standIn: String?
+        /// Whether some of it may be done already.
+        var isResumed = false
     }
 
     /// Values changed on the device, without the assistant.
@@ -83,7 +89,10 @@ final class AgentSession {
 
     /// Whether the model has answered anything to this request. From then on another one cannot take over unseen.
     @ObservationIgnored private var hasAnswer = false
-    /// What to ask again with `alternative` or `standIn`, or once there is credit or permission.
+    /// Whether the system ended the request while the app was away.
+    @ObservationIgnored private var wasCutShort = false
+    @ObservationIgnored let away = AwayWork()
+    /// What to ask again with `alternative` or `standIn`, after it was cut short, or once there is credit or permission.
     @ObservationIgnored private var unanswered: Request?
     @ObservationIgnored private var task: Task<Void, Never>?
     /// Words that arrived and are not on the screen yet.
@@ -228,12 +237,22 @@ final class AgentSession {
         start(unanswered)
     }
 
+    /// Go on with a request that ended while the person was away.
+    func goOn() {
+        guard canGoOn, var request = unanswered, !isWorking else { return }
+        // Not a quick change: that could be made twice.
+        (request.isForAssistant, request.isResumed) = (true, true)
+        start(request)
+    }
+
     private func start(_ request: Request) {
         guard !isWorking else { return }
         isWorking = true
         needsSignIn = false
         needsCredit = false
         needsPermission = false
+        canGoOn = false
+        wasCutShort = false
         alternative = nil
         standIn = nil
         unanswered = nil
@@ -283,6 +302,9 @@ final class AgentSession {
                         if pick.model == failed { throw error }
                     }
                 }
+            } catch let error where wasCutShort || error is AwayError {
+                problem = message(for: AwayError.stopped)
+                canGoOn = true
             } catch is CancellationError {
             } catch let error as URLError where error.code == .cancelled {
             } catch {
@@ -305,13 +327,16 @@ final class AgentSession {
             // The conversation keeps all of it, also after a stop.
             finishWriting()
             if place == nil, !request.isSaid { app.document?.say(entry) }
-            if alternative != nil || standIn != nil || needsCredit || needsPermission {
+            if alternative != nil || standIn != nil || needsCredit || needsPermission || canGoOn {
                 unanswered = request
                 unanswered?.isSaid = request.isSaid || app.document != nil
             }
             if !reply.isEmpty { app.document?.say(ChatEntry(role: .assistant, text: reply, staysHere: staysHere)) }
             // A question is no part of what was said.
             if let problem, !needsPermission { app.document?.say(ChatEntry(role: .problem, text: problem)) }
+            // The app may be suspended as soon as the system hears that this is over.
+            if away.isAway { await app.document?.saveNow() }
+            away.end(succeeded: problem == nil && !Task.isCancelled)
             isWorking = false
             progress = ""
         }
@@ -388,6 +413,7 @@ final class AgentSession {
         needsSignIn = false
         needsCredit = false
         needsPermission = false
+        canGoOn = false
         alternative = nil
         standIn = nil
         unanswered = nil
@@ -398,7 +424,8 @@ final class AgentSession {
         let pack = app.content.pack
         var messages = history(toTau: !ModelCatalog.isOnDevice(pick.model))
         let earlier = messages.count
-        let words: JSONValue = ["type": "text", "text": .string(app.screenDescription(for: pick) + "\n\n" + request.words)]
+        let resumed = request.isResumed ? "\n\n(You were stopped while you worked on this, so some of it may be done. Look at the model before you change it.)" : ""
+        let words: JSONValue = ["type": "text", "text": .string(app.screenDescription(for: pick) + "\n\n" + request.words + resumed)]
         messages.append(["role": "user", "content": .array([words] + request.pictures.map(\.block))])
         let isBrief = ModelCatalog.isOnDevice(pick.model) && pack.profile(for: pick.model)?.pictures == false
         var work = TurnWork(base: app.document?.revision ?? 0, isBrief: isBrief)
@@ -409,7 +436,7 @@ final class AgentSession {
         while true {
             // The request may have opened another project, which brings its own.
             if app.document?.id != added.project { added = await context(of: app.document?.project) }
-            let answer = try await ask(pack, pick, messages, request, after: earlier, with: added.blocks)
+            let answer = try await askThrough(pack, pick, messages, request, after: earlier, with: added.blocks)
             hasAnswer = true
             app.models.answered(pick.model)
             try Task.checkCancellation()
@@ -457,12 +484,58 @@ final class AgentSession {
         }
     }
 
+    /// Ask, and ask again when the connection broke only because the app was away.
+    private func askThrough(
+        _ pack: ContentPack, _ pick: ModelPick, _ messages: [JSONValue], _ request: Request, after earlier: Int, with added: [JSONValue]
+    ) async throws -> Reply {
+        var pickUps: UInt32 = 0
+        while true {
+            // A model on this device needs the graphics processor, which an app in the background may not use.
+            if !ModelCatalog.isOnDevice(pick.model) { away.begin { [weak self] in await self?.cutShort() } }
+            let (wasAway, departures) = (away.isAway, away.departures)
+            do {
+                return try await ask(pack, pick, messages, request, after: earlier, with: added)
+            } catch let error where Self.isBrokenLine(error) {
+                switch lineBroke(left: wasAway || away.departures != departures, isAway: away.isAway, pickUps: pickUps) {
+                case .tell: throw error
+                case .offer: throw AwayError.stopped
+                case .wait:
+                    away.end(succeeded: false)
+                    try await away.untilBack()
+                case .askAgain: break
+                }
+                try Task.checkCancellation()
+                pickUps += 1
+                progress = "Going on"
+            }
+        }
+    }
+
+    /// The system ended the time in the background, or the person did on the Lock Screen.
+    private func cutShort() async {
+        guard isWorking else { return }
+        wasCutShort = true
+        task?.cancel()
+        // The app is suspended right after this, perhaps before the request has come to its end.
+        await app.document?.saveNow()
+    }
+
+    /// Whether the connection ended before the reply did.
+    private static func isBrokenLine(_ error: any Error) -> Bool {
+        switch error {
+        case let error as URLError: error.code != .cancelled
+        case GatewayError.unfinished, AccountError.unreachable: true
+        default: false
+        }
+    }
+
     /// `messages` has `request` after the `earlier` ones. `added` is what the person gave the project.
     private func ask(
         _ pack: ContentPack, _ pick: ModelPick, _ messages: [JSONValue], _ request: Request, after earlier: Int, with added: [JSONValue]
     ) async throws -> Reply {
         #if DEBUG
         if ["talk-working", "offer", "working", "working-conversation"].contains(Demo.view) { try await Task.sleep(for: .seconds(60)) }
+        try Demo.breakLine(of: away)
         if let scripted = Demo.nextReply(to: messages) {
             reply = scripted.text
             return scripted

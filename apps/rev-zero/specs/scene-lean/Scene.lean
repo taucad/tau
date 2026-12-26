@@ -15,7 +15,7 @@ Ids are content addresses: `U : Id → Event` is the universe of every event tha
 two events. That is the model's form of the assumption that the hash has no collisions among the events of a
 project. A replica holds a finite set of ids (a list read up to membership).
 
-The theorems of this file are the laws the blueprint cites as H1–H34 (history) and are stated for every universe
+The theorems of this file are the laws the blueprint cites as H1–H43 (history) and are stated for every universe
 and every set, so they hold for any number of devices, agents, branches and any order of arrival.
 -/
 namespace Scene
@@ -24,10 +24,14 @@ abbrev Id := Nat
 abbrev Key := Nat
 abbrev Val := Nat
 
-/-- Who made an event and which step (gesture, request, restore, adoption) it belongs to. Used for grouping only. -/
+/-- Who made an event and what it belongs to. `request` is the gesture, or the request to an assistant, that the
+event serves, and `task` the piece of work it is part of; its author gives both. `step` is what Undo groups by,
+and the device gives it when the event lands (`stepFor`). Used for grouping and for scope only. -/
 structure Origin where
   actor : Nat
   step : Nat
+  request : Nat := 0
+  task : Nat := 0
   deriving DecidableEq, Repr
 
 inductive Body where
@@ -321,6 +325,35 @@ theorem top_ext {l l' : List Id} (h : ∀ x, x ∈ l ↔ x ∈ l') : top U l = t
     have ht' : IsTop U l' m := ⟨(h m).mp ht.1, fun x hx => ht.2 x ((h x).mpr hx)⟩
     exact (top_eq_of_isTop U ht').symm
 
+/-! ## A list without repeats -/
+
+def dedup : List Id → List Id
+  | [] => []
+  | a :: l => if a ∈ dedup l then dedup l else a :: dedup l
+
+theorem mem_dedup {l : List Id} {x : Id} : x ∈ dedup l ↔ x ∈ l := by
+  induction l with
+  | nil => simp [dedup]
+  | cons a l ih =>
+    simp only [dedup]
+    by_cases h : a ∈ dedup l
+    · simp only [h, ↓reduceIte, List.mem_cons, ih]
+      constructor
+      · intro hx; exact Or.inr hx
+      · rintro (e | e)
+        · subst e; exact ih.mp h
+        · exact e
+    · simp [h, ih]
+
+theorem nodup_dedup (l : List Id) : (dedup l).Nodup := by
+  induction l with
+  | nil => simp [dedup]
+  | cons a l ih =>
+    simp only [dedup]
+    by_cases h : a ∈ dedup l
+    · simp [h, ih]
+    · simp [h, ih]
+
 /-! ## The state: last visible writer wins -/
 
 /-- The visible changes of `S` that write register `k`. -/
@@ -460,6 +493,12 @@ theorem anc_trans {a b c : Id} (h1 : Anc U a b) (h2 : Anc U b c) : Anc U a c := 
   induction h2 with
   | base hb => exact Anc.step h1 hb
   | step _ hp ih => exact Anc.step ih hp
+
+/-- What a held event follows is held, in a closed set. -/
+theorem anc_mem {S : List Id} (hC : Closed U S) {a b : Id} (h : Anc U a b) (hb : b ∈ S) : a ∈ S := by
+  induction h with
+  | base hd => exact hC _ hb _ hd
+  | step _ hp ih => exact ih (hC _ hb _ hp)
 
 theorem anc_in {S : List Id} (hV : Valid U S) {a b : Id} (h : Anc U a b) (hb : b ∈ S) :
     a ∈ S ∧ (U a).depth < (U b).depth := by
@@ -612,20 +651,33 @@ theorem flips_visible {S ms : List Id} {F : Id → Prop} (h : Flips U S ms F) (x
       rw [Nat.max_eq_right this]
       exact hl.mpr hF
 
-/-- `m` is the mark one press makes on top of `S` for the changes `ts`: each gets one more than its undo length
-in `S`. -/
+/-- `m` is the mark one press makes on top of `S` for the changes `ts`: it is a mark, each of them gets one more
+than its undo length in `S`, and no other change gets a length. Only what the mark says counts: the order of
+its list, and of `ts`, and repeats in either do not matter. -/
 def MarkFor (S : List Id) (m : Id) (ts : List Id) : Prop :=
-  (U m).body = .mark (ts.map (fun t => (t, undoLen U S t + 1)))
+  isChange U m = false ∧ ∀ c, markLen U c m = if c ∈ ts then undoLen U S c + 1 else 0
 
-theorem markFor_isMark {S ts : List Id} {m : Id} (h : MarkFor U S m ts) : isChange U m = false :=
-  isChange_mark U h
+theorem markFor_isMark {S ts : List Id} {m : Id} (h : MarkFor U S m ts) : isChange U m = false := h.1
 
 theorem markFor_len {S ts : List Id} {m : Id} (h : MarkFor U S m ts) (c : Id) :
-    markLen U c m = if c ∈ ts then undoLen U S c + 1 else 0 :=
-  markLen_graph U h c
+    markLen U c m = if c ∈ ts then undoLen U S c + 1 else 0 := h.2 c
 
-theorem markFor_targets {S ts : List Id} {m : Id} (h : MarkFor U S m ts) : targets U m = ts :=
-  targets_graph U h
+/-- The mark the app writes, a list with one entry for each change, is such a mark. -/
+theorem markFor_of_body {S ts : List Id} {m : Id}
+    (h : (U m).body = .mark (ts.map (fun t => (t, undoLen U S t + 1)))) : MarkFor U S m ts :=
+  ⟨isChange_mark U h, fun c => markLen_graph U h c⟩
+
+/-- The same press on the same set, held in another order, is the same mark. -/
+theorem markFor_congr {S S' ts ts' : List Id} {m : Id} (h : MarkFor U S m ts) (hS : ∀ i, i ∈ S ↔ i ∈ S')
+    (ht : ∀ c, c ∈ ts ↔ c ∈ ts') : MarkFor U S' m ts' := by
+  refine ⟨h.1, fun c => ?_⟩
+  have hl : undoLen U S' c = undoLen U S c :=
+    undoLen_congr U (fun i hi _ => (hS i).mpr hi) (fun i hi _ => (hS i).mp hi)
+  rw [h.2 c, hl]
+  by_cases hc : c ∈ ts
+  · simp [hc, (ht c).mp hc]
+  · have : c ∉ ts' := fun h' => hc ((ht c).mpr h')
+    simp [hc, this]
 
 /-- One press flips exactly the changes it names, however many. -/
 theorem flips_mark {S ts : List Id} {m : Id} (h : MarkFor U S m ts) : Flips U S [m] (fun x => x ∈ ts) := by
@@ -744,16 +796,15 @@ theorem undo_redo_neutral {S ts : List Id} {m1 m2 : Id} (h1 : MarkFor U S m1 ts)
 
 /-- **H14 Two devices that press the same button at once press it once.** Two marks with the same lengths count
 as one, so two concurrent undos of one step are one undo. -/
-theorem undo_idempotent {S : List Id} {m1 m2 : Id} {ls : List (Id × Nat)}
-    (h1 : (U m1).body = .mark ls) (h2 : (U m2).body = .mark ls) (k : Key) :
+theorem undo_idempotent {S : List Id} {m1 m2 : Id} (h2 : isChange U m2 = false)
+    (he : ∀ c, markLen U c m2 = markLen U c m1) (k : Key) :
     value U (m2 :: m1 :: S) k = value U (m1 :: S) k := by
   apply value_congr
   intro x hx
   have hch := writeAt_some_change U hx
-  have hn2 : x ≠ m2 := by intro h; subst h; simp [isChange_mark U h2] at hch
+  have hn2 : x ≠ m2 := by intro h; subst h; simp [h2] at hch
   apply visible_congr U (by simp [hn2])
-  have e : markLen U x m2 = markLen U x m1 := by simp [markLen, lensOf, h1, h2]
-  simp only [undoLen, e]
+  simp only [undoLen, he x]
   rw [← Nat.max_assoc, Nat.max_self]
 
 /-- Undoing the newest change of a sequential history returns exactly the earlier state. -/
@@ -796,6 +847,15 @@ theorem read_after_change {S : List Id} (hC : Closed U S) {c : Id} (hc : c ∉ S
   | some v => simp [read, read_your_writes U hC hc hch hd hw]
   | none => simp [read, frame_change U hch hw]
 
+/-- Change `c` writes what the list `ws` gives: the same value for each register that `ws` lists, and nothing
+else. Only what the change writes counts: the order of its own list, and repeats in it, do not matter. -/
+def WritesAs (c : Id) (ws : List (Key × Val)) : Prop :=
+  isChange U c = true ∧ ∀ k, writeAt U c k = ws.lookup k
+
+/-- The change the app writes, with exactly that list, is such a change. -/
+theorem writesAs_of_body {c : Id} {ws : List (Key × Val)} (h : (U c).body = .change ws) : WritesAs U c ws :=
+  ⟨by simp [isChange, h], fun k => by simp [writeAt, writesOf, h]⟩
+
 /-- The writes of going back to version `V`, over the registers `ks`: each register that reads differently now
 gets what it reads as in `V`. -/
 def restoreWrites (S V : List Id) (ks : List Key) : List (Key × Val) :=
@@ -806,12 +866,13 @@ register read as it does in `V`, and a register that already read the same still
 an earlier one of this view, or one of another view or device. History grows and nothing is rewritten. One Undo
 takes the step back (`undo_last_exact`). -/
 theorem restore_exact {S V : List Id} {ks : List Key} (hC : Closed U S) {c : Id} (hc : c ∉ S)
-    (hd : ∀ i ∈ S, (U i).depth < (U c).depth) (hb : (U c).body = .change (restoreWrites U S V ks))
+    (hd : ∀ i ∈ S, (U i).depth < (U c).depth) (hb : WritesAs U c (restoreWrites U S V ks))
     {k : Key} (hk : k ∈ ks ∨ read U S k = read U V k) : read U (c :: S) k = read U V k := by
-  have hch : isChange U c = true := by simp [isChange, hb]
+  have hch : isChange U c = true := hb.1
   have hw : writeAt U c k =
       if k ∈ ks ∧ (read U S k != read U V k) = true then some (read U V k) else none := by
-    simp only [writeAt, writesOf, hb, restoreWrites]
+    rw [hb.2 k]
+    simp only [restoreWrites]
     exact lookup_filter_graph (fun k => read U S k != read U V k) (fun k => read U V k) ks k
   rw [read_after_change U hC hc hch hd k, hw]
   by_cases h : k ∈ ks ∧ (read U S k != read U V k) = true
@@ -829,6 +890,25 @@ theorem restoreWrites_differ {S V : List Id} {ks : List Key} {k : Key} {v : Val}
   obtain ⟨j, ⟨_, hne⟩, hj, hv⟩ := h
   subst hj
   exact ⟨by simpa using hne, hv.symm⟩
+
+/-- What going back to `V` is worked out from: for each register it writes, the reads of the change that gave
+that register its value in `V`. The one change keeps them as its own reads. -/
+def restoreReads (S V : List Id) (ks : List Key) : List Key :=
+  ((restoreWrites U S V ks).map Prod.fst).flatMap
+    (fun k => match winner U V k with
+      | some w => (U w).reads
+      | none => [])
+
+/-- **H36 Going back keeps what the old values were worked out from.** When going back writes a register, whatever
+the change that gave it its old value had read is among the reads the one change keeps. So care still asks for
+those registers when the view is taken into another later (`reads_carry`). -/
+theorem restore_reads_carry {S V : List Id} {ks : List Key} {k r : Key} {w : Id} (hk : k ∈ ks)
+    (hne : read U S k ≠ read U V k) (hw : winner U V k = some w) (hr : r ∈ (U w).reads) :
+    r ∈ restoreReads U S V ks := by
+  simp only [restoreReads, List.mem_flatMap, List.mem_map]
+  refine ⟨k, ⟨(k, read U V k), ?_, rfl⟩, by simp [hw, hr]⟩
+  simp only [restoreWrites, List.mem_map, List.mem_filter, bne_iff_ne, ne_eq]
+  exact ⟨k, ⟨hk, hne⟩, rfl⟩
 
 /-- The registers that some event of `S` writes. -/
 def keysOf (S : List Id) : List Key := S.flatMap (fun i => (writesOf U i).map Prod.fst)
@@ -869,13 +949,14 @@ def adoptConflicts (M A F : List Id) (ks rs : List Key) : List Key :=
 changed reads as in the alternative, and every other register reads as it did. One Undo takes the step back
 (`undo_last_exact`). -/
 theorem adopt_exact {M A F : List Id} {ks : List Key} (hC : Closed U M) {c : Id} (hc : c ∉ M)
-    (hd : ∀ i ∈ M, (U i).depth < (U c).depth) (hb : (U c).body = .change (adoptWrites U M A F ks)) (k : Key) :
+    (hd : ∀ i ∈ M, (U i).depth < (U c).depth) (hb : WritesAs U c (adoptWrites U M A F ks)) (k : Key) :
     read U (c :: M) k = if k ∈ ks ∧ read U A k ≠ read U F k then read U A k else read U M k := by
-  have hch : isChange U c = true := by simp [isChange, hb]
+  have hch : isChange U c = true := hb.1
   have hw : writeAt U c k =
       if k ∈ ks ∧ (read U A k != read U F k && read U M k != read U A k) = true
       then some (read U A k) else none := by
-    simp only [writeAt, writesOf, hb, adoptWrites]
+    rw [hb.2 k]
+    simp only [adoptWrites]
     exact lookup_filter_graph (fun k => read U A k != read U F k && read U M k != read U A k)
       (fun k => read U A k) ks k
   rw [read_after_change U hC hc hch hd k, hw]
@@ -890,7 +971,7 @@ theorem adopt_exact {M A F : List Id} {ks : List Key} (hC : Closed U M) {c : Id}
 /-- Taking in with care loses nothing: when there is no conflict, a register that the target changed since the
 alternative started still reads as the target had it. -/
 theorem adopt_careful_keeps {M A F : List Id} {ks rs : List Key} (hC : Closed U M) {c : Id} (hc : c ∉ M)
-    (hd : ∀ i ∈ M, (U i).depth < (U c).depth) (hb : (U c).body = .change (adoptWrites U M A F ks))
+    (hd : ∀ i ∈ M, (U i).depth < (U c).depth) (hb : WritesAs U c (adoptWrites U M A F ks))
     (hno : adoptConflicts U M A F ks rs = []) {k : Key} (hk : read U M k ≠ read U F k) :
     read U (c :: M) k = read U M k := by
   rw [adopt_exact U hC hc hd hb k]
@@ -923,7 +1004,7 @@ register the alternative changed, then after the one change every register the a
 only read, reads in the target as it does in the alternative. The values taken in sit among the values they were
 worked out from. -/
 theorem adopt_careful_surroundings {M A F : List Id} {ks rs : List Key} (hC : Closed U M) {c : Id} (hc : c ∉ M)
-    (hd : ∀ i ∈ M, (U i).depth < (U c).depth) (hb : (U c).body = .change (adoptWrites U M A F ks))
+    (hd : ∀ i ∈ M, (U i).depth < (U c).depth) (hb : WritesAs U c (adoptWrites U M A F ks))
     (hno : adoptConflicts U M A F ks rs = []) {k : Key} (hk : k ∈ adoptDepends U A F ks rs)
     (hks : read U A k ≠ read U F k → k ∈ ks) : read U (c :: M) k = read U A k := by
   rw [adopt_exact U hC hc hd hb k]
@@ -964,6 +1045,82 @@ theorem adopt_keys_cover {A F : List Id} {k : Key} (h : read U A k ≠ read U F 
   rw [read_unwritten U (fun h' => hn (List.mem_append.mpr (Or.inl h'))),
     read_unwritten U (fun h' => hn (List.mem_append.mpr (Or.inr h')))]
 
+/-- Whatever an event of an alternative kept as its reads is among what the alternative was worked out from. -/
+theorem reads_carry {X F : List Id} {c : Id} (hc : c ∈ X) (hF : c ∉ F) {k : Key} (hk : k ∈ (U c).reads) :
+    k ∈ readsSince U X F :=
+  (mem_readsSince U).mpr ⟨c, hc, hF, hk⟩
+
+/-! ## Taking a step back is taking its past in
+
+An agent does not press Undo. It takes a step back with one change, worked out as an alternative is taken in with
+care: the "alternative" is the version from before the step (`P`) and its "start" is the version just after the
+step (`Q`). So the laws of taking in are the laws of taking back. -/
+
+/-- The events of `S` that `e` follows, directly or not: the version from just before `e`. -/
+def pastOf (S : List Id) (e : Id) : List Id := S.filter (fun i => ancB U (U e).depth i e)
+
+theorem mem_pastOf {S : List Id} (hV : Valid U S) {e : Id} (he : e ∈ S) {i : Id} :
+    i ∈ pastOf U S e ↔ Anc U i e := by
+  simp only [pastOf, List.mem_filter, ancB_iff U hV he]
+  exact ⟨fun h => h.2, fun h => ⟨(anc_in U hV h he).1, h⟩⟩
+
+/-- The past of an event is a version. -/
+theorem pastOf_valid {S : List Id} (hV : Valid U S) {e : Id} (he : e ∈ S) : Valid U (pastOf U S e) := by
+  refine ⟨?_, ?_, ?_⟩
+  · intro i hi p hp
+    exact (mem_pastOf U hV he).mpr (anc_trans U (Anc.base hp) ((mem_pastOf U hV he).mp hi))
+  · intro i hi p hp
+    exact hV.deeper i (List.mem_filter.mp hi).1 p hp
+  · intro i hi t ht
+    exact hV.marks i (List.mem_filter.mp hi).1 t ht
+
+/-- The version just after `e`: `e` and its past. -/
+def upTo (S : List Id) (e : Id) : List Id := e :: pastOf U S e
+
+theorem upTo_valid {S : List Id} (hV : Valid U S) {e : Id} (he : e ∈ S) : Valid U (upTo U S e) :=
+  valid_cons U (pastOf_valid U hV he)
+    (fun p hp => ⟨(mem_pastOf U hV he).mpr (Anc.base hp), hV.deeper e he p hp⟩)
+    (fun t ht => hV.marks e he t ht)
+
+/-- The writes that take back what happened between version `P` (before a step) and version `Q` (after it), in a
+view that is now at `M`: each listed register that differs between the two, and does not already read as before,
+gets what it read as before. -/
+def revertWrites (M P Q : List Id) (ks : List Key) : List (Key × Val) := adoptWrites U M P Q ks
+
+/-- The registers that stop taking a step back: the step changed them, and the view now reads them as neither what
+the step left nor what was there before. Somebody has written them since. -/
+def revertConflicts (M P Q : List Id) (ks : List Key) : List Key := adoptConflicts U M P Q ks []
+
+/-- **H37 Taking a step back is exact.** After the one change, each listed register that the step changed reads
+as it did before the step, and every other register reads as it did. -/
+theorem revert_exact {M P Q : List Id} {ks : List Key} (hC : Closed U M) {c : Id} (hc : c ∉ M)
+    (hd : ∀ i ∈ M, (U i).depth < (U c).depth) (hb : WritesAs U c (revertWrites U M P Q ks)) (k : Key) :
+    read U (c :: M) k = if k ∈ ks ∧ read U P k ≠ read U Q k then read U P k else read U M k :=
+  adopt_exact U hC hc hd hb k
+
+/-- **H37** With no conflict, a register that somebody gave another value since the step keeps that value:
+taking a step back loses nothing of what came after it. -/
+theorem revert_keeps_later {M P Q : List Id} {ks : List Key} (hC : Closed U M) {c : Id} (hc : c ∉ M)
+    (hd : ∀ i ∈ M, (U i).depth < (U c).depth) (hb : WritesAs U c (revertWrites U M P Q ks))
+    (hno : revertConflicts U M P Q ks = []) {k : Key} (hk : read U M k ≠ read U Q k) :
+    read U (c :: M) k = read U M k :=
+  adopt_careful_keeps U hC hc hd hb hno hk
+
+/-- **H37** When nothing has changed since the step, taking it back gives the whole scene from before it, as
+Undo does. -/
+theorem revert_newest {M P Q : List Id} {ks : List Key} (hC : Closed U M) {c : Id} (hc : c ∉ M)
+    (hd : ∀ i ∈ M, (U i).depth < (U c).depth) (hb : WritesAs U c (revertWrites U M P Q ks))
+    (hsame : ∀ k, read U M k = read U Q k) (hks : ∀ k, read U P k ≠ read U Q k → k ∈ ks) (k : Key) :
+    read U (c :: M) k = read U P k := by
+  rw [revert_exact U hC hc hd hb k]
+  split
+  · rfl
+  · rename_i h
+    rw [hsame k]
+    apply Classical.byContradiction
+    intro hne
+    exact h ⟨hks k (fun e => hne e.symm), fun e => hne e.symm⟩
+
 /-! ## The answer to a proposal
 
 An agent's change is a proposal: the registers to write and what the change was worked out from, `rs`, as pairs
@@ -979,18 +1136,29 @@ view gives now, as the builder does with a stored fact. -/
 def staleReads (rd : List Id → Key → Val) (S : List Id) (rs : List (Key × Val)) : List Key :=
   (rs.filter (fun p => rd S p.1 != p.2)).map Prod.fst
 
-/-- The device's answer to a proposal. -/
+/-- The device's answer to a proposal, and to going back, taking an alternative in or taking a step back. -/
 inductive Verdict where
   | lands
+  /-- Allowed, and nothing needed writing: no event is made. Only what the device works out itself can end so
+  (going back, taking in, taking a step back); a proposal that writes nothing is malformed. -/
+  | unchanged
+  | malformed
   | notAllowed
   | closed
+  /-- The person's hand is on registers this would read or write. Nothing it read has changed, so its author
+  waits for the view's next version instead of looking again. -/
+  | held (registers : List Key)
   | outOfDate (changed : List Key)
+  | conflict (registers : List Key)
 
-/-- The answer: refused when its author may not write in the view now, then when the view is closed, then when
-something it read reads differently now. Otherwise it lands. `allowed` is what the device's table of rights says
-at this moment, whatever it said when the proposal was made. -/
-def verdict (rd : List Id → Key → Val) (allowed closed : Bool) (S : List Id) (rs : List (Key × Val)) : Verdict :=
-  if allowed = false then .notAllowed
+/-- The answer to a proposal: refused when it is not well formed (`wellFormed` below), then when its author may not
+write in the view now, then when the view is closed, then when something it read reads differently now. Otherwise
+it lands. `allowed` is what the device's table of rights says at this moment, whatever it said when the proposal
+was made. -/
+def verdict (rd : List Id → Key → Val) (formed allowed closed : Bool) (S : List Id) (rs : List (Key × Val)) :
+    Verdict :=
+  if formed = false then .malformed
+  else if allowed = false then .notAllowed
   else if closed = true then .closed
   else if staleReads rd S rs = [] then .lands
   else .outOfDate (staleReads rd S rs)
@@ -999,18 +1167,21 @@ theorem staleReads_nil {rd : List Id → Key → Val} {S : List Id} {rs : List (
     staleReads rd S rs = [] ↔ ∀ p ∈ rs, rd S p.1 = p.2 := by
   simp [staleReads, List.filter_eq_nil_iff]
 
-/-- **H28 A proposal lands exactly when it may.** It lands if and only if its author may write in the view now,
-the view is open, and everything it read still reads as the value it recorded. -/
-theorem verdict_lands {rd : List Id → Key → Val} {allowed closed : Bool} {S : List Id} {rs : List (Key × Val)} :
-    verdict rd allowed closed S rs = .lands ↔ allowed = true ∧ closed = false ∧ ∀ p ∈ rs, rd S p.1 = p.2 := by
+/-- **H28 A proposal lands exactly when it may.** It lands if and only if it is well formed, its author may write
+in the view now, the view is open, and everything it read still reads as the value it recorded. -/
+theorem verdict_lands {rd : List Id → Key → Val} {formed allowed closed : Bool} {S : List Id}
+    {rs : List (Key × Val)} :
+    verdict rd formed allowed closed S rs = .lands ↔
+      formed = true ∧ allowed = true ∧ closed = false ∧ ∀ p ∈ rs, rd S p.1 = p.2 := by
   rw [← staleReads_nil]
   unfold verdict
-  cases allowed <;> cases closed <;> simp
+  cases formed <;> cases allowed <;> cases closed <;> simp
 
 /-- **H29 No false refusal.** A proposal is refused as out of date only with the things it read that really read
 differently now, and there is at least one. A change to something it did not read never refuses it. -/
-theorem verdict_outOfDate {rd : List Id → Key → Val} {allowed closed : Bool} {S : List Id}
-    {rs : List (Key × Val)} {changed : List Key} (h : verdict rd allowed closed S rs = .outOfDate changed) :
+theorem verdict_outOfDate {rd : List Id → Key → Val} {formed allowed closed : Bool} {S : List Id}
+    {rs : List (Key × Val)} {changed : List Key}
+    (h : verdict rd formed allowed closed S rs = .outOfDate changed) :
     changed ≠ [] ∧ ∀ k, k ∈ changed ↔ ∃ v, (k, v) ∈ rs ∧ rd S k ≠ v := by
   unfold verdict at h
   split at h
@@ -1019,17 +1190,30 @@ theorem verdict_outOfDate {rd : List Id → Key → Val} {allowed closed : Bool}
     · cases h
     · split at h
       · cases h
-      · rename_i hne
-        injection h with h
-        subst h
-        refine ⟨hne, ?_⟩
-        intro k
-        simp only [staleReads, List.mem_map, List.mem_filter, bne_iff_ne, ne_eq]
-        constructor
-        · rintro ⟨⟨k', v⟩, ⟨hm, hd⟩, rfl⟩
-          exact ⟨v, hm, hd⟩
-        · rintro ⟨v, hm, hd⟩
-          exact ⟨(k, v), ⟨hm, hd⟩, rfl⟩
+      · split at h
+        · cases h
+        · rename_i hne
+          injection h with h
+          subst h
+          refine ⟨hne, ?_⟩
+          intro k
+          simp only [staleReads, List.mem_map, List.mem_filter, bne_iff_ne, ne_eq]
+          constructor
+          · rintro ⟨⟨k', v⟩, ⟨hm, hd⟩, rfl⟩
+            exact ⟨v, hm, hd⟩
+          · rintro ⟨v, hm, hd⟩
+            exact ⟨(k, v), ⟨hm, hd⟩, rfl⟩
+
+/-- The answers come in one order: a proposal that is not well formed is told so whatever else holds; one from an
+author who may not write is told that before anything about the view; and a closed view is said to be closed before
+anything is compared. -/
+theorem verdict_order {rd : List Id → Key → Val} {formed allowed closed : Bool} {S : List Id}
+    {rs : List (Key × Val)} :
+    (formed = false → verdict rd formed allowed closed S rs = .malformed) ∧
+    (formed = true → allowed = false → verdict rd formed allowed closed S rs = .notAllowed) ∧
+    (formed = true → allowed = true → closed = true → verdict rd formed allowed closed S rs = .closed) := by
+  unfold verdict
+  cases formed <;> cases allowed <;> cases closed <;> simp
 
 /-- What reading the registers `ks` in version `B` gives: each with the value it has there. -/
 def readAt (B : List Id) (ks : List Key) : List (Key × Val) := ks.map (fun k => (k, read U B k))
@@ -1037,11 +1221,11 @@ def readAt (B : List Id) (ks : List Key) : List (Key × Val) := ks.map (fun k =>
 /-- **H30 No lost update.** A proposal read the registers `ks` in version `B`. When it lands, as one change on top
 of the view, every one of them still reads as it did in `B`, unless the change itself writes it, and then it
 reads as written. What the change was worked out from is what it lands on. -/
-theorem landed_reads_hold {allowed closed : Bool} {S B : List Id} {ks : List Key}
-    (hv : verdict (read U) allowed closed S (readAt U B ks) = .lands) (hC : Closed U S) {c : Id} (hc : c ∉ S)
-    (hch : isChange U c = true) (hd : ∀ i ∈ S, (U i).depth < (U c).depth) {k : Key} (hk : k ∈ ks) :
+theorem landed_reads_hold {formed allowed closed : Bool} {S B : List Id} {ks : List Key}
+    (hv : verdict (read U) formed allowed closed S (readAt U B ks) = .lands) (hC : Closed U S) {c : Id}
+    (hc : c ∉ S) (hch : isChange U c = true) (hd : ∀ i ∈ S, (U i).depth < (U c).depth) {k : Key} (hk : k ∈ ks) :
     read U (c :: S) k = (writeAt U c k).getD (read U B k) := by
-  have h := (verdict_lands.mp hv).2.2 (k, read U B k) (by simp only [readAt, List.mem_map]; exact ⟨k, hk, rfl⟩)
+  have h := (verdict_lands.mp hv).2.2.2 (k, read U B k) (by simp only [readAt, List.mem_map]; exact ⟨k, hk, rfl⟩)
   rw [read_after_change U hC hc hch hd k, h]
 
 /-- The registers that read differently in `S` than in `B`. -/
@@ -1173,6 +1357,160 @@ theorem changed_sub_touched {S B : List Id} (hsub : ∀ i ∈ B, i ∈ S) {k : K
     exact ⟨i, ⟨hi, by simpa using hiB⟩, mem_touched U ht⟩
   simp [read, hv]
 
+/-- **H34 between any two versions.** A register that reads differently in two versions is touched by an event
+that only one of them has. So the registers to look at again, when a surface turns from one version to another,
+are found from the events alone, whichever way it turns: forward, back, or to another branch. -/
+theorem changed_sub_touched_either {A B : List Id} {k : Key} (h : read U A k ≠ read U B k) :
+    k ∈ touchedSince U A B ++ touchedSince U B A := by
+  have hCA : ∀ i ∈ A.filter (fun i => B.contains i), i ∈ A := fun i hi => (List.mem_filter.mp hi).1
+  have hCB : ∀ i ∈ A.filter (fun i => B.contains i), i ∈ B := fun i hi => by
+    simpa using (List.mem_filter.mp hi).2
+  by_cases hA : read U A k = read U (A.filter (fun i => B.contains i)) k
+  · have hB : read U B k ≠ read U (A.filter (fun i => B.contains i)) k := fun e => h (hA.trans e.symm)
+    have ht := changed_sub_touched U hCB hB
+    apply List.mem_append_right
+    simp only [touchedSince, List.mem_flatMap, List.mem_filter] at ht ⊢
+    obtain ⟨i, ⟨hiB, hiC⟩, hk⟩ := ht
+    have hnA : i ∉ A := fun hA' => by
+      have hc : (A.filter (fun i => B.contains i)).contains i = true :=
+        List.contains_iff_mem.mpr (List.mem_filter.mpr ⟨hA', List.contains_iff_mem.mpr hiB⟩)
+      rw [hc] at hiC
+      exact Bool.noConfusion hiC
+    exact ⟨i, ⟨hiB, by simpa using hnA⟩, hk⟩
+  · have ht := changed_sub_touched U hCA hA
+    apply List.mem_append_left
+    simp only [touchedSince, List.mem_flatMap, List.mem_filter] at ht ⊢
+    obtain ⟨i, ⟨hiA, hiC⟩, hk⟩ := ht
+    have hnB : i ∉ B := fun hB' => by
+      have hc : (A.filter (fun i => B.contains i)).contains i = true :=
+        List.contains_iff_mem.mpr (List.mem_filter.mpr ⟨hiA, List.contains_iff_mem.mpr hB'⟩)
+      rw [hc] at hiC
+      exact Bool.noConfusion hiC
+    exact ⟨i, ⟨hiA, by simpa using hnB⟩, hk⟩
+
+/-! ## The step an agent takes back
+
+`revertWrites` takes back whatever lies between two versions. This section says which two the device uses for a
+step, from the events alone, and restates H37 for them. -/
+
+/-- The events of `S` that are not in `T` and follow none of `T`: the largest version inside `S` that has nothing
+of the step `T`. -/
+def apart (S T : List Id) : List Id :=
+  S.filter (fun i => !T.contains i && !T.any (fun t => ancB U (U i).depth t i))
+
+theorem mem_apart {S T : List Id} (hV : Valid U S) {i : Id} :
+    i ∈ apart U S T ↔ i ∈ S ∧ i ∉ T ∧ ∀ t ∈ T, ¬ Anc U t i := by
+  constructor
+  · intro h
+    obtain ⟨hi, hb⟩ := List.mem_filter.mp h
+    simp only [Bool.and_eq_true, Bool.not_eq_true'] at hb
+    refine ⟨hi, ?_, ?_⟩
+    · intro hT
+      have := List.contains_iff_mem.mpr hT
+      rw [hb.1] at this
+      cases this
+    · intro t ht ha
+      have : T.any (fun t => ancB U (U i).depth t i) = true :=
+        List.any_eq_true.mpr ⟨t, ht, (ancB_iff U hV hi).mpr ha⟩
+      rw [hb.2] at this
+      cases this
+  · rintro ⟨hi, hnT, hna⟩
+    apply List.mem_filter.mpr
+    refine ⟨hi, ?_⟩
+    have h1 : T.contains i = false := by
+      cases hc : T.contains i with
+      | false => rfl
+      | true => exact absurd (List.contains_iff_mem.mp hc) hnT
+    have h2 : T.any (fun t => ancB U (U i).depth t i) = false := by
+      cases hc : T.any (fun t => ancB U (U i).depth t i) with
+      | false => rfl
+      | true =>
+        obtain ⟨t, ht, hb⟩ := List.any_eq_true.mp hc
+        exact absurd ((ancB_iff U hV hi).mp hb) (hna t ht)
+    rw [h1, h2]
+    rfl
+
+theorem apart_sub {S T : List Id} : ∀ i ∈ apart U S T, i ∈ S := fun _ h => (List.mem_filter.mp h).1
+
+/-- A version without a step is a version. -/
+theorem apart_valid {S T : List Id} (hV : Valid U S) : Valid U (apart U S T) := by
+  refine ⟨?_, ?_, ?_⟩
+  · intro i hi p hp
+    obtain ⟨hiS, _, hna⟩ := (mem_apart U hV).mp hi
+    refine (mem_apart U hV).mpr ⟨hV.closed i hiS p hp, ?_, ?_⟩
+    · intro hpT; exact hna p hpT (Anc.base hp)
+    · intro t ht ha; exact hna t ht (Anc.step ha hp)
+  · intro i hi p hp
+    exact hV.deeper i (apart_sub U i hi) p hp
+  · intro i hi t ht
+    exact hV.marks i (apart_sub U i hi) t ht
+
+/-- Taking back the step whose changes are `T`, in a view at `M`: the writes of the one change, and the registers
+that stop it. `Q` is the version just after the step's newest change and `P` is `Q` without the step; the registers
+looked at are the ones touched between the two. With no step there is nothing to do. -/
+def stepBack (M T : List Id) : List (Key × Val) × List Key :=
+  match top U T with
+  | none => ([], [])
+  | some last =>
+    (revertWrites U M (apart U (upTo U M last) T) (upTo U M last)
+        (dedup (touchedSince U (upTo U M last) (apart U (upTo U M last) T))),
+      revertConflicts U M (apart U (upTo U M last) T) (upTo U M last)
+        (dedup (touchedSince U (upTo U M last) (apart U (upTo U M last) T))))
+
+/-- The registers a step changed: those that read differently just after its newest change than without it. -/
+def stepKeys (M T : List Id) : List Key :=
+  match top U T with
+  | none => []
+  | some last =>
+    adoptDepends U (apart U (upTo U M last) T) (upTo U M last)
+      (dedup (touchedSince U (upTo U M last) (apart U (upTo U M last) T))) []
+
+/-- **H37 as the device works it out.** After the one change, each register that read differently just after the
+step than without it reads as without it, and every other register reads as it did. -/
+theorem stepBack_exact {M T : List Id} (hV : Valid U M) {last : Id} (ht : top U T = some last) {c : Id}
+    (hc : c ∉ M) (hd : ∀ i ∈ M, (U i).depth < (U c).depth) (hb : WritesAs U c (stepBack U M T).1) (k : Key) :
+    read U (c :: M) k =
+      if read U (apart U (upTo U M last) T) k ≠ read U (upTo U M last) k
+      then read U (apart U (upTo U M last) T) k else read U M k := by
+  have hb' : WritesAs U c (revertWrites U M (apart U (upTo U M last) T) (upTo U M last)
+      (dedup (touchedSince U (upTo U M last) (apart U (upTo U M last) T)))) := by
+    simpa only [stepBack, ht] using hb
+  rw [revert_exact U hV.closed hc hd hb' k]
+  by_cases h : read U (apart U (upTo U M last) T) k = read U (upTo U M last) k
+  · simp [h]
+  · have hm : k ∈ dedup (touchedSince U (upTo U M last) (apart U (upTo U M last) T)) := by
+      rw [mem_dedup]
+      exact changed_sub_touched U (apart_sub U) (fun e => h e.symm)
+    simp [h, hm]
+
+/-- **H37** When the view still reads as it did just after the step, the one change gives the whole scene of the
+version without the step, as Undo does. -/
+theorem stepBack_newest {M T : List Id} (hV : Valid U M) {last : Id} (ht : top U T = some last) {c : Id}
+    (hc : c ∉ M) (hd : ∀ i ∈ M, (U i).depth < (U c).depth) (hb : WritesAs U c (stepBack U M T).1)
+    (hsame : ∀ k, read U M k = read U (upTo U M last) k) (k : Key) :
+    read U (c :: M) k = read U (apart U (upTo U M last) T) k := by
+  rw [stepBack_exact U hV ht hc hd hb k]
+  split
+  · rfl
+  · rename_i h
+    rw [hsame k]
+    apply Classical.byContradiction
+    intro hne
+    exact h (fun e => hne e.symm)
+
+/-- **H37** With nothing to stop it, a register that somebody gave another value since the step keeps that value. -/
+theorem stepBack_keeps_later {M T : List Id} (hV : Valid U M) {last : Id} (ht : top U T = some last) {c : Id}
+    (hc : c ∉ M) (hd : ∀ i ∈ M, (U i).depth < (U c).depth) (hb : WritesAs U c (stepBack U M T).1)
+    (hno : (stepBack U M T).2 = []) {k : Key} (hk : read U M k ≠ read U (upTo U M last) k) :
+    read U (c :: M) k = read U M k := by
+  have hb' : WritesAs U c (revertWrites U M (apart U (upTo U M last) T) (upTo U M last)
+      (dedup (touchedSince U (upTo U M last) (apart U (upTo U M last) T)))) := by
+    simpa only [stepBack, ht] using hb
+  have hno' : revertConflicts U M (apart U (upTo U M last) T) (upTo U M last)
+      (dedup (touchedSince U (upTo U M last) (apart U (upTo U M last) T))) = [] := by
+    simpa only [stepBack, ht] using hno
+  exact revert_keeps_later U hV.closed hc hd hb' hno' hk
+
 /-! ## Conflicts: more than one newest writer -/
 
 /-- A tip of register `k`: a visible writer with no visible writer after it in causal order. A register with two
@@ -1297,13 +1635,32 @@ theorem heads_name_version {V V' : List Id} (hV : Valid U V) (hV' : Valid U V')
     · exact (anc_in U hB a hhB).1
   exact ⟨one hV hV' (fun h => (hh h).mp), one hV' hV (fun h => (hh h).mpr)⟩
 
+/-- **H35 An event made on top of a version is after all of it.** If an event follows the newest events of a valid
+version `S` (every head of `S` is among its parents) and is deeper than each of its parents, then it is deeper than
+every event of `S`, later than every one in the order, and every one is in its past. These are the conditions that
+the laws about a new event ask for (H8, H15, H18, H20, H23 to H27, H30), so they hold for every event a device makes
+as the design says: on top of what the view shows, one deeper than its deepest parent. -/
+theorem on_top {S : List Id} (hV : Valid U S) {c : Id} (hp : ∀ h ∈ heads U S, h ∈ (U c).parents)
+    (hdp : ∀ p ∈ (U c).parents, (U p).depth < (U c).depth) :
+    (∀ i ∈ S, (U i).depth < (U c).depth) ∧ (∀ i ∈ S, before U i c) ∧ (∀ i ∈ S, Anc U i c) := by
+  have key : ∀ i ∈ S, (U i).depth < (U c).depth ∧ Anc U i c := by
+    intro i hi
+    obtain ⟨h, hh, hih⟩ := below_head U hV i hi
+    have hpar : h ∈ (U c).parents := hp h hh
+    have hdep : h ∈ deps U c := List.mem_append.mpr (Or.inr hpar)
+    have hhS : h ∈ S := (List.mem_filter.mp hh).1
+    rcases hih with e | a
+    · subst e; exact ⟨hdp _ hpar, Anc.base hdep⟩
+    · exact ⟨Nat.lt_trans (anc_in U hV a hhS).2 (hdp _ hpar), Anc.step a hdep⟩
+  exact ⟨fun i hi => (key i hi).1, fun i hi => before_of_depth U (key i hi).1, fun i hi => (key i hi).2⟩
+
 /-! ## The steps the app computes -/
 
 /-- **H20 The computed step back is exact for every register.** Over every register that an event of either
 version writes, the change of `restoreWrites` makes the whole scene read as `V`. -/
 theorem restore_plan_exact {S V : List Id} (hC : Closed U S) {c : Id} (hc : c ∉ S)
     (hd : ∀ i ∈ S, (U i).depth < (U c).depth)
-    (hb : (U c).body = .change (restoreWrites U S V (keysOf U S ++ keysOf U V))) (k : Key) :
+    (hb : WritesAs U c (restoreWrites U S V (keysOf U S ++ keysOf U V))) (k : Key) :
     read U (c :: S) k = read U V k := by
   apply restore_exact U hC hc hd hb
   by_cases h : k ∈ keysOf U S ++ keysOf U V
@@ -1365,38 +1722,339 @@ theorem mem_tips {S : List Id} (hV : Valid U S) {k : Key} {c : Id} : c ∈ tips 
     | false => rfl
     | true => exact absurd ((ancB_iff U hV hdS).mp hb) (hmax d hd)
 
+/-- A register is flagged when one of its tips gives another value than the one shown: it was written apart and
+the writes disagree. Tips that agree need no word. -/
+def flagged (S : List Id) (k : Key) : Bool := (tips U S k).any (fun c => writeAt U c k != value U S k)
+
+/-- **H40 A flag means a disagreement.** A register is not flagged exactly when every one of its tips wrote the
+value that is shown. -/
+theorem flagged_false_iff {S : List Id} (hV : Valid U S) {k : Key} :
+    flagged U S k = false ↔ ∀ c, Tip U S k c → writeAt U c k = value U S k := by
+  simp only [flagged, List.any_eq_false, bne_iff_ne, ne_eq, Decidable.not_not]
+  constructor
+  · intro h c hc; exact h c ((mem_tips U hV).mpr hc)
+  · intro h c hc; exact h c ((mem_tips U hV).mp hc)
+
+/-! ## The other answers: well formed, taking in and taking back with care, an agent going back -/
+
+/-- A proposal is well formed when it writes something, writes no register twice, and names as its base a version
+its view has had: a valid set of events that the view holds. -/
+def wellFormed (S B : List Id) (ws : List (Key × Val)) : Bool :=
+  !ws.isEmpty && decide ((ws.map Prod.fst).Nodup) && validB U B && B.all (fun i => S.contains i)
+
+theorem wellFormed_iff {S B : List Id} {ws : List (Key × Val)} :
+    wellFormed U S B ws = true ↔ ws ≠ [] ∧ (ws.map Prod.fst).Nodup ∧ Valid U B ∧ ∀ i ∈ B, i ∈ S := by
+  simp only [wellFormed, Bool.and_eq_true, Bool.not_eq_true', List.isEmpty_eq_false_iff, decide_eq_true_eq,
+    validB_iff, List.all_eq_true, List.contains_iff_mem, and_assoc]
+
+/-- What a proposal was worked out from: what it says it read, and each register it writes, as the version it was
+made on has it. A write reads what it overwrites. The proposer cannot leave that out, because the device adds it
+from the version the proposal names. -/
+def proposalReads (B : List Id) (rs ws : List (Key × Val)) : List (Key × Val) :=
+  rs ++ readAt U B (ws.map Prod.fst)
+
+/-- The device's answer to a proposal made on version `B` of a view that is at `S` now, which says it read `rs`
+and writes `ws`. -/
+def decideProposal (allowed closed : Bool) (S B : List Id) (rs ws : List (Key × Val)) : Verdict :=
+  verdict (read U) (wellFormed U S B ws) allowed closed S (proposalReads U B rs ws)
+
+/-- **H42 Nothing is overwritten unseen.** A proposal lands exactly when it is well formed, its author may write in
+the view now, the view is open, everything it says it read still reads as that value, and every register it writes
+still reads as it did in the version the proposal was made on. So a value that somebody changed after the proposer
+looked is never replaced by a change worked out without it, whatever the proposal says it read. -/
+theorem decideProposal_lands {allowed closed : Bool} {S B : List Id} {rs ws : List (Key × Val)} :
+    decideProposal U allowed closed S B rs ws = .lands ↔
+      wellFormed U S B ws = true ∧ allowed = true ∧ closed = false ∧
+        (∀ p ∈ rs, read U S p.1 = p.2) ∧ ∀ p ∈ ws, read U S p.1 = read U B p.1 := by
+  unfold decideProposal
+  rw [verdict_lands]
+  constructor
+  · rintro ⟨hf, ha, hc, hr⟩
+    refine ⟨hf, ha, hc, fun p hp => hr p (List.mem_append.mpr (Or.inl hp)), fun p hp => ?_⟩
+    exact hr (p.1, read U B p.1) (List.mem_append.mpr (Or.inr (by
+      simp only [readAt, List.mem_map]
+      exact ⟨p.1, ⟨p, hp, rfl⟩, rfl⟩)))
+  · rintro ⟨hf, ha, hc, hr, hw⟩
+    refine ⟨hf, ha, hc, fun p hp => ?_⟩
+    rcases List.mem_append.mp hp with h | h
+    · exact hr p h
+    · simp only [readAt] at h
+      obtain ⟨k, hk, rfl⟩ := List.mem_map.mp h
+      obtain ⟨q, hq, rfl⟩ := List.mem_map.mp hk
+      exact hw q hq
+
+/-- **H42** A proposal is refused as out of date only for something it read, or would overwrite, that really reads
+differently now. -/
+theorem decideProposal_outOfDate {allowed closed : Bool} {S B : List Id} {rs ws : List (Key × Val)}
+    {changed : List Key} (h : decideProposal U allowed closed S B rs ws = .outOfDate changed) :
+    changed ≠ [] ∧ ∀ k ∈ changed,
+      (∃ v, (k, v) ∈ rs ∧ read U S k ≠ v) ∨ (k ∈ ws.map Prod.fst ∧ read U S k ≠ read U B k) := by
+  obtain ⟨hne, hk⟩ := verdict_outOfDate h
+  refine ⟨hne, fun k hkc => ?_⟩
+  obtain ⟨v, hm, hd⟩ := (hk k).mp hkc
+  rcases List.mem_append.mp hm with h1 | h1
+  · exact Or.inl ⟨v, h1, hd⟩
+  · simp only [readAt] at h1
+    obtain ⟨k', hk', he⟩ := List.mem_map.mp h1
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj he
+    exact Or.inr ⟨hk', hd⟩
+
+/-- The answer to taking an alternative in, or to taking a step back, with care. Malformed when the ask could
+never be right, whoever made it: `formed` is false for taking a view into itself and for taking the main view in.
+Then refused when its author may not, then when the target view is closed, then when care finds a conflict, with
+the registers. Otherwise it lands, as one change with the writes `ws`; when there is nothing to write, no event is
+made and the answer says so. The order is the one of `verdict`. -/
+def careVerdict (formed allowed closed : Bool) (conflicts : List Key) (ws : List (Key × Val)) : Verdict :=
+  if formed = false then .malformed
+  else if allowed = false then .notAllowed
+  else if closed = true then .closed
+  else if conflicts.isEmpty = false then .conflict conflicts
+  else if ws.isEmpty = true then .unchanged
+  else .lands
+
+/-- **H38 With care, it lands exactly when nothing conflicts** and there is something to write. -/
+theorem careVerdict_lands {formed allowed closed : Bool} {conflicts : List Key} {ws : List (Key × Val)} :
+    careVerdict formed allowed closed conflicts ws = .lands ↔
+      formed = true ∧ allowed = true ∧ closed = false ∧ conflicts = [] ∧ ws ≠ [] := by
+  unfold careVerdict
+  cases formed <;> cases allowed <;> cases closed <;> cases conflicts <;> cases ws <;> simp
+
+/-- **H38** No event is made exactly when it was allowed, nothing conflicts and there is nothing to write. -/
+theorem careVerdict_unchanged {formed allowed closed : Bool} {conflicts : List Key} {ws : List (Key × Val)} :
+    careVerdict formed allowed closed conflicts ws = .unchanged ↔
+      formed = true ∧ allowed = true ∧ closed = false ∧ conflicts = [] ∧ ws = [] := by
+  unfold careVerdict
+  cases formed <;> cases allowed <;> cases closed <;> cases conflicts <;> cases ws <;> simp
+
+/-- **H38** A refusal for a conflict names exactly the registers care found, and there is at least one. -/
+theorem careVerdict_conflict {formed allowed closed : Bool} {conflicts registers : List Key}
+    {ws : List (Key × Val)} (h : careVerdict formed allowed closed conflicts ws = .conflict registers) :
+    registers = conflicts ∧ conflicts ≠ [] := by
+  unfold careVerdict at h
+  cases formed with
+  | false => simp at h
+  | true =>
+    cases allowed with
+    | false => simp at h
+    | true =>
+      cases closed with
+      | true => simp at h
+      | false =>
+        cases conflicts with
+        | nil => cases ws <;> simp at h
+        | cons x xs =>
+          simp at h
+          exact ⟨h.symm, by simp⟩
+
+/-- The writes of going back from `S` to `V`, over every register that `S` writes. For a version `V` that `S`
+holds, these are all the registers that can read differently. -/
+def backWrites (S V : List Id) : List (Key × Val) := restoreWrites U S V (dedup (keysOf U S))
+
+/-- Whether an agent's going back names what it could mean: `V`, where it goes back to, and `B`, what it saw, are
+each a version of this same view: a valid set of events that the view, at `S`, holds. -/
+def backFormed (S B V : List Id) : Bool :=
+  (validB U V && V.all (fun i => S.contains i)) && (validB U B && B.all (fun i => S.contains i))
+
+/-- The answer to an agent's going back to version `V` in a view that is at `S`, when the agent saw the view at
+`B`. Malformed unless `V` and `B` are versions of this same view. Then rights and closing. Then out of date, with
+what was touched since, when the view holds an event the agent did not see. Then it lands as one change, or makes
+no event when the view already reads as `V`. -/
+def backVerdict (allowed closed : Bool) (S B V : List Id) : Verdict :=
+  if backFormed U S B V = false then .malformed
+  else if allowed = false then .notAllowed
+  else if closed = true then .closed
+  else if S.all (fun i => B.contains i) = false then .outOfDate (touchedSince U S B)
+  else if (backWrites U S V).isEmpty = true then .unchanged
+  else .lands
+
+/-- What every answer of an agent's going back other than a refusal means: the version it names and the version
+it saw are each one the view has had, it may write there now, the view is open, and the view holds no event beyond
+the version the agent saw. -/
+def BackMay (allowed closed : Bool) (S B V : List Id) : Prop :=
+  (Valid U V ∧ ∀ i ∈ V, i ∈ S) ∧ (Valid U B ∧ ∀ i ∈ B, i ∈ S) ∧ allowed = true ∧ closed = false ∧ ∀ i ∈ S, i ∈ B
+
+theorem backVerdict_cases {allowed closed : Bool} {S B V : List Id} :
+    (backVerdict U allowed closed S B V = .lands ↔ BackMay U allowed closed S B V ∧ backWrites U S V ≠ []) ∧
+    (backVerdict U allowed closed S B V = .unchanged ↔ BackMay U allowed closed S B V ∧ backWrites U S V = [])
+    := by
+  have hVb : backFormed U S B V = true ↔ (Valid U V ∧ ∀ i ∈ V, i ∈ S) ∧ (Valid U B ∧ ∀ i ∈ B, i ∈ S) := by
+    simp only [backFormed, Bool.and_eq_true, validB_iff, List.all_eq_true, List.contains_iff_mem]
+  have hSb : S.all (fun i => B.contains i) = true ↔ ∀ i ∈ S, i ∈ B := by
+    simp only [List.all_eq_true, List.contains_iff_mem]
+  unfold backVerdict BackMay
+  cases hV : backFormed U S B V with
+  | false =>
+    have hno : ¬ ((Valid U V ∧ ∀ i ∈ V, i ∈ S) ∧ (Valid U B ∧ ∀ i ∈ B, i ∈ S)) := fun h => by
+      rw [hVb.mpr h] at hV
+      cases hV
+    constructor
+    · constructor
+      · intro h; simp at h
+      · intro h; exact absurd ⟨h.1.1, h.1.2.1⟩ hno
+    · constructor
+      · intro h; simp at h
+      · intro h; exact absurd ⟨h.1.1, h.1.2.1⟩ hno
+  | true =>
+    have hVV := hVb.mp hV
+    cases allowed with
+    | false =>
+      constructor
+      · constructor
+        · intro h; simp at h
+        · intro h; exact absurd h.1.2.2.1 (by simp)
+      · constructor
+        · intro h; simp at h
+        · intro h; exact absurd h.1.2.2.1 (by simp)
+    | true =>
+      cases closed with
+      | true =>
+        constructor
+        · constructor
+          · intro h; simp at h
+          · intro h; exact absurd h.1.2.2.2.1 (by simp)
+        · constructor
+          · intro h; simp at h
+          · intro h; exact absurd h.1.2.2.2.1 (by simp)
+      | false =>
+        cases hall : S.all (fun i => B.contains i) with
+        | false =>
+          have hno : ¬ ∀ i ∈ S, i ∈ B := fun h => by
+            rw [hSb.mpr h] at hall
+            cases hall
+          constructor
+          · constructor
+            · intro h; simp at h
+            · intro h; exact absurd h.1.2.2.2.2 hno
+          · constructor
+            · intro h; simp at h
+            · intro h; exact absurd h.1.2.2.2.2 hno
+        | true =>
+          have hsub := hSb.mp hall
+          have hmay : (Valid U V ∧ ∀ i ∈ V, i ∈ S) ∧ (Valid U B ∧ ∀ i ∈ B, i ∈ S) ∧ true = true ∧
+              false = false ∧ ∀ i ∈ S, i ∈ B :=
+            ⟨hVV.1, hVV.2, rfl, rfl, hsub⟩
+          cases hw : backWrites U S V with
+          | nil =>
+            constructor
+            · constructor
+              · intro h; simp at h
+              · intro h; exact absurd rfl h.2
+            · constructor
+              · intro _; exact ⟨hmay, rfl⟩
+              · intro _; simp
+          | cons x xs =>
+            constructor
+            · constructor
+              · intro _; exact ⟨hmay, by simp⟩
+              · intro _; simp
+            · constructor
+              · intro h; simp at h
+              · intro h; simp at h
+
+/-- **H38 An agent goes back only within its view, and only from what it saw.** Its going back lands exactly
+when the version it names and the version it saw are each one the view has had, it may write there now, the view
+is open, the view holds no event beyond the version the agent saw, and some register reads differently there. -/
+theorem backVerdict_lands {allowed closed : Bool} {S B V : List Id} :
+    backVerdict U allowed closed S B V = .lands ↔ BackMay U allowed closed S B V ∧ backWrites U S V ≠ [] :=
+  (backVerdict_cases U).1
+
+/-- **H38** It makes no event exactly when all of that holds and the view already reads as the version named. -/
+theorem backVerdict_unchanged {allowed closed : Bool} {S B V : List Id} :
+    backVerdict U allowed closed S B V = .unchanged ↔ BackMay U allowed closed S B V ∧ backWrites U S V = [] :=
+  (backVerdict_cases U).2
+
+/-- **H38** When an agent's going back lands, the view reads exactly as in the version the agent saw, so the one
+change is worked out from the scene its author looked at. -/
+theorem back_lands_on_seen {allowed closed : Bool} {S B V : List Id}
+    (h : backVerdict U allowed closed S B V = .lands) (k : Key) :
+    read U S k = read U B k := by
+  have hall := ((backVerdict_lands U).mp h).1
+  have : value U S k = value U B k := value_ext U (fun i => ⟨hall.2.2.2.2 i, hall.2.1.2 i⟩) k
+  simp [read, this]
+
+/-- **H38** With no event made, the view already reads as the version named, in every register. -/
+theorem back_unchanged_reads {allowed closed : Bool} {S B V : List Id}
+    (h : backVerdict U allowed closed S B V = .unchanged) (k : Key) : read U S k = read U V k := by
+  obtain ⟨hm, hw⟩ := (backVerdict_unchanged U).mp h
+  apply Classical.byContradiction
+  intro hne
+  have hk : k ∈ keysOf U S := by
+    apply Classical.byContradiction
+    intro hnk
+    have hnV : k ∉ keysOf U V := by
+      intro hkV
+      simp only [keysOf, List.mem_flatMap] at hkV hnk
+      obtain ⟨i, hi, hik⟩ := hkV
+      exact hnk ⟨i, hm.1.2 i hi, hik⟩
+    exact hne ((read_unwritten U hnk).trans (read_unwritten U hnV).symm)
+  have : (k, read U V k) ∈ backWrites U S V := by
+    simp only [backWrites, restoreWrites, List.mem_map, List.mem_filter, mem_dedup, bne_iff_ne, ne_eq]
+    exact ⟨k, ⟨hk, hne⟩, rfl⟩
+  rw [hw] at this
+  simp at this
+
+/-! ## Steps are named by the device -/
+
+/-- The step the device gives a change of `request` that lands on top of `S`: the step of the newest event of `S`
+when that event is a change of the same request, and the unused name `fresh` otherwise. So the changes of one
+request share a step exactly while nothing else lands between them, and the device needs to remember nothing to
+name a step. -/
+def stepFor (S : List Id) (request fresh : Nat) : Nat :=
+  match top U S with
+  | some n => if isChange U n && (U n).origin.request == request then (U n).origin.step else fresh
+  | none => fresh
+
+/-- The steps of `S` are unbroken runs: between two events of one step, in the order, every event of `S` belongs
+to that step. -/
+def Runs (S : List Id) : Prop :=
+  ∀ a ∈ S, ∀ b ∈ S, (U a).origin.step = (U b).origin.step →
+    ∀ x ∈ S, before U a x → before U x b → (U x).origin.step = (U a).origin.step
+
+theorem runs_nil : Runs U [] := by
+  intro a ha; simp at ha
+
+/-- **H39 A step is an unbroken run.** If the steps of `S` are unbroken, the new event is later than every event
+of `S`, and it carries the step that `stepFor` gives, with a fresh name that no event of `S` carries, then the
+steps are unbroken afterwards too. So on one device, whatever lands in between, Undo's step is the newest run of
+changes and never part of an older one. -/
+theorem runs_cons {S : List Id} (hR : Runs U S) {c : Id} {request fresh : Nat} (hnew : ∀ i ∈ S, before U i c)
+    (hf : ∀ i ∈ S, (U i).origin.step ≠ fresh) (hs : (U c).origin.step = stepFor U S request fresh) :
+    Runs U (c :: S) := by
+  intro a ha b hb hab x hx hax hxb
+  rcases List.mem_cons.mp hx with hxc | hxS
+  · -- nothing of `S` is after the new event
+    subst hxc
+    rcases List.mem_cons.mp hb with hbc | hbS
+    · subst hbc; exact absurd hxb (before_irrefl U _)
+    · exact absurd hxb (before_asymm U (hnew b hbS))
+  · rcases List.mem_cons.mp ha with hac | haS
+    · subst hac; exact absurd hax (before_asymm U (hnew x hxS))
+    · rcases List.mem_cons.mp hb with hbc | hbS
+      · subst hbc
+        -- `a` shares the new event's step, so the new event joined the step of the newest event of `S`
+        unfold stepFor at hs
+        cases ht : top U S with
+        | none => rw [ht] at hs; exact absurd (hab.trans hs) (hf a haS)
+        | some n =>
+          rw [ht] at hs
+          simp only at hs
+          cases hj : (isChange U n && (U n).origin.request == request) with
+          | true =>
+            simp only [hj, ↓reduceIte] at hs
+            have hn := top_isTop U ht
+            rcases hn.2 x hxS with e | e
+            · rw [e, ← hs, hab]
+            · exact hR a haS n hn.1 (hab.trans hs) x hxS hax e
+          | false =>
+            simp only [hj, Bool.false_eq_true, ↓reduceIte] at hs
+            exact absurd (hab.trans hs) (hf a haS)
+      · exact hR a haS b hbS hab x hxS hax hxb
+
 /-! ## Which step the Undo and Redo buttons pick
 
 These are selection rules. Whatever they pick, H9–H21 say what the mark does. H23–H25 say that the two buttons
 behave as a pair: Redo straight after Undo picks what Undo hid and returns the scene, and a new change turns Redo
 off. -/
-
-def dedup : List Id → List Id
-  | [] => []
-  | a :: l => if a ∈ dedup l then dedup l else a :: dedup l
-
-theorem mem_dedup {l : List Id} {x : Id} : x ∈ dedup l ↔ x ∈ l := by
-  induction l with
-  | nil => simp [dedup]
-  | cons a l ih =>
-    simp only [dedup]
-    by_cases h : a ∈ dedup l
-    · simp only [h, ↓reduceIte, List.mem_cons, ih]
-      constructor
-      · intro hx; exact Or.inr hx
-      · rintro (e | e)
-        · subst e; exact ih.mp h
-        · exact e
-    · simp [h, ih]
-
-theorem nodup_dedup (l : List Id) : (dedup l).Nodup := by
-  induction l with
-  | nil => simp [dedup]
-  | cons a l ih =>
-    simp only [dedup]
-    by_cases h : a ∈ dedup l
-    · simp [h, ih]
-    · simp [h, ih]
 
 /-- The visible changes in scope. -/
 def visibleInScope (S : List Id) (scope : Origin → Bool) : List Id :=
@@ -1409,11 +2067,12 @@ theorem mem_visibleInScope {S : List Id} {scope : Origin → Bool} {c : Id} :
   · intro h; exact h.2
   · intro h; exact ⟨((visible_iff U).mp h.1).1, h⟩
 
-/-- The changes the Undo button hides: the visible changes in scope made by the step of the newest one. -/
+/-- The changes the Undo button hides: the visible changes in scope of the step of the newest one. A step is
+named by its token alone, whoever made its changes. -/
 def undoTargets (S : List Id) (scope : Origin → Bool) : List Id :=
   match top U (visibleInScope U S scope) with
   | none => []
-  | some n => (visibleInScope U S scope).filter (fun c => (U c).origin == (U n).origin)
+  | some n => (visibleInScope U S scope).filter (fun c => (U c).origin.step == (U n).origin.step)
 
 theorem undoTargets_sub {S : List Id} {scope : Origin → Bool} {c : Id}
     (h : c ∈ undoTargets U S scope) : c ∈ visibleInScope U S scope := by
@@ -1433,6 +2092,21 @@ theorem undoTargets_nodup (S : List Id) (scope : Origin → Bool) : (undoTargets
   cases ht : top U (visibleInScope U S scope) with
   | none => simp
   | some n => exact List.Pairwise.filter _ (List.Pairwise.filter _ (nodup_dedup S))
+
+/-- The changes of the step named `n` that count now. An assistant that takes a step back names the step, so what
+it takes back does not depend on what else landed while its call was on the way. -/
+def stepChanges (S : List Id) (n : Nat) : List Id := visibleInScope U S (fun o => o.step == n)
+
+/-- The Undo button over everything takes back exactly the step of the newest change that counts: the same
+changes an assistant names by that step. -/
+theorem undoTargets_all {S : List Id} {n : Id} (h : top U (visibleInScope U S (fun _ => true)) = some n) :
+    undoTargets U S (fun _ => true) = stepChanges U S (U n).origin.step := by
+  unfold undoTargets stepChanges
+  rw [h]
+  simp only [visibleInScope, List.filter_filter, Bool.and_true]
+  congr 1
+  funext c
+  exact Bool.and_comm _ _
 
 /-- Mark `m` is what hides change `t` in `S` now: it records the greatest length for `t`, and that length is
 odd. -/
@@ -1481,47 +2155,70 @@ theorem mem_hidingMarks {S : List Id} {scope : Origin → Bool} {m : Id} :
     | nil => simp [hh] at ht
     | cons a l => simp
 
-/-- Mark `m` is newer than every visible change in scope. -/
+/-- The press that made mark `m` had seen every change in scope that counts now: each is in the mark's past. This
+asks what the press followed and never which of two addresses is greater, so every device that holds the same
+events answers alike. -/
 def redoFresh (S : List Id) (scope : Origin → Bool) (m : Id) : Bool :=
-  match top U (visibleInScope U S scope) with
-  | none => true
-  | some n => decide (before U n m)
+  (visibleInScope U S scope).all (fun c => ancB U (U m).depth c m)
 
-/-- The changes the Redo button shows again: what the newest hiding mark hides, if that mark is newer than every
-visible change in scope. A new change in scope therefore turns Redo off. -/
+/-- The presses that Redo can take back: the hiding marks whose press had seen every change in scope that counts
+now. -/
+def freshMarks (S : List Id) (scope : Origin → Bool) : List Id :=
+  (hidingMarks U S scope).filter (fun m => redoFresh U S scope m)
+
+theorem mem_freshMarks {S : List Id} {scope : Origin → Bool} {m : Id} :
+    m ∈ freshMarks U S scope ↔ m ∈ hidingMarks U S scope ∧ redoFresh U S scope m = true := by
+  simp [freshMarks, List.mem_filter]
+
+/-- The changes the Redo button shows again: what the newest of those presses hides. A new change in scope
+therefore turns Redo off, wherever it was made. The order of two events is asked only to choose which of several
+such presses is taken back first, never to say whether the button is on (`redo_on_iff`). -/
 def redoTargets (S : List Id) (scope : Origin → Bool) : List Id :=
-  match top U (hidingMarks U S scope) with
+  match top U (freshMarks U S scope) with
   | none => []
-  | some m => if redoFresh U S scope m then hiddenBy U S scope m else []
+  | some m => hiddenBy U S scope m
 
 theorem redoTargets_hidden {S : List Id} {scope : Origin → Bool} {c : Id}
     (h : c ∈ redoTargets U S scope) : c ∈ S ∧ isChange U c = true ∧ undoLen U S c % 2 = 1 := by
   unfold redoTargets at h
-  cases ht : top U (hidingMarks U S scope) with
+  cases ht : top U (freshMarks U S scope) with
   | none => simp [ht] at h
   | some m =>
     simp only [ht] at h
-    by_cases hf : redoFresh U S scope m = true
-    · simp only [hf, ↓reduceIte] at h
-      have h' := (hides_iff U).mp ((mem_hiddenBy U).mp h).1
-      exact ⟨h'.2.1, h'.2.2.1, h'.2.2.2.2⟩
-    · simp [hf] at h
+    have h' := (hides_iff U).mp ((mem_hiddenBy U).mp h).1
+    exact ⟨h'.2.1, h'.2.2.1, h'.2.2.2.2⟩
 
 theorem redoTargets_nodup (S : List Id) (scope : Origin → Bool) : (redoTargets U S scope).Nodup := by
   unfold redoTargets
-  cases ht : top U (hidingMarks U S scope) with
+  cases ht : top U (freshMarks U S scope) with
   | none => simp
-  | some m =>
-    simp only
-    by_cases hf : redoFresh U S scope m = true
-    · simp only [hf, ↓reduceIte]; exact List.Pairwise.filter _ (nodup_dedup _)
-    · simp [hf]
+  | some m => exact List.Pairwise.filter _ (nodup_dedup _)
+
+/-- **H41 Whether Redo is on does not ask which of two addresses is greater.** Redo picks something exactly when
+some press that still hides a change in scope had seen every change in scope that counts now. Neither side of
+that sentence compares two events, so every device that holds the same events has the button on or off alike,
+whatever their addresses. -/
+theorem redo_on_iff {S : List Id} {scope : Origin → Bool} :
+    redoTargets U S scope ≠ [] ↔ ∃ m ∈ hidingMarks U S scope, redoFresh U S scope m = true := by
+  unfold redoTargets
+  constructor
+  · intro h
+    cases ht : top U (freshMarks U S scope) with
+    | none => simp [ht] at h
+    | some m => exact ⟨m, ((mem_freshMarks U).mp (top_isTop U ht).1).1, ((mem_freshMarks U).mp (top_isTop U ht).1).2⟩
+  · rintro ⟨m, hm, hf⟩
+    obtain ⟨n, hn⟩ := top_some_of_mem U ((mem_freshMarks U).mpr ⟨hm, hf⟩)
+    simp only [hn]
+    obtain ⟨_, t, ht⟩ := (mem_hidingMarks U).mp ((mem_freshMarks U).mp (top_isTop U hn).1).1
+    intro h0
+    rw [h0] at ht
+    simp at ht
 
 /-- **H23 Redo straight after Undo picks what Undo hid.** `m` is the mark an Undo press makes on top of `S`; it is
 newer than everything in `S`, as any event made on top of `S` is. -/
 theorem redo_after_undo {S : List Id} {scope : Origin → Bool} {m : Id}
     (hm : MarkFor U S m (undoTargets U S scope)) (hne : undoTargets U S scope ≠ [])
-    (hnew : ∀ i ∈ S, before U i m) (c : Id) :
+    (hnew : ∀ i ∈ S, before U i m) (hV : Valid U (m :: S)) (hpast : ∀ i ∈ S, Anc U i m) (c : Id) :
     c ∈ redoTargets U (m :: S) scope ↔ c ∈ undoTargets U S scope := by
   have hmark : isChange U m = false := markFor_isMark U hm
   have hhid : ∀ t, t ∈ hiddenBy U (m :: S) scope m ↔ t ∈ undoTargets U S scope := by
@@ -1550,79 +2247,146 @@ theorem redo_after_undo {S : List Id} {scope : Origin → Bool} {m : Id}
   obtain ⟨t0, ht0⟩ := List.exists_mem_of_ne_nil _ hne
   have hmem : m ∈ hidingMarks U (m :: S) scope :=
     (mem_hidingMarks U).mpr ⟨by simp, t0, (hhid t0).mpr ht0⟩
-  have htop : top U (hidingMarks U (m :: S) scope) = some m := by
-    apply top_eq_of_isTop
-    refine ⟨hmem, ?_⟩
-    intro x hx
-    rcases List.mem_cons.mp ((mem_hidingMarks U).mp hx).1 with e | e
-    · exact Or.inl e
-    · exact Or.inr (hnew x e)
   have hfresh : redoFresh U (m :: S) scope m = true := by
     unfold redoFresh
-    cases hn : top U (visibleInScope U (m :: S) scope) with
-    | none => rfl
-    | some n =>
-      have hn' := (visible_iff U).mp ((mem_visibleInScope U).mp (top_isTop U hn).1).1
-      rcases List.mem_cons.mp hn'.1 with e | e
-      · subst e
-        rw [hmark] at hn'
-        exact absurd hn'.2.1 (by simp)
-      · simp [hnew n e]
+    rw [List.all_eq_true]
+    intro n hn
+    have hn' := (visible_iff U).mp ((mem_visibleInScope U).mp hn).1
+    rcases List.mem_cons.mp hn'.1 with e | e
+    · subst e
+      rw [hmark] at hn'
+      exact absurd hn'.2.1 (by simp)
+    · exact (ancB_iff U hV (by simp)).mpr (hpast n e)
+  have htop : top U (freshMarks U (m :: S) scope) = some m := by
+    apply top_eq_of_isTop
+    refine ⟨(mem_freshMarks U).mpr ⟨hmem, hfresh⟩, ?_⟩
+    intro x hx
+    rcases List.mem_cons.mp ((mem_hidingMarks U).mp ((mem_freshMarks U).mp hx).1).1 with e | e
+    · exact Or.inl e
+    · exact Or.inr (hnew x e)
   unfold redoTargets
-  simp only [htop, hfresh, ↓reduceIte]
+  simp only [htop]
   exact hhid c
 
 /-- **H24 Undo then Redo returns the scene.** The two presses, each as the app makes it, leave every register
 as it was. -/
 theorem undo_redo_round_trip {S : List Id} {scope : Origin → Bool} {m1 m2 : Id}
     (h1 : MarkFor U S m1 (undoTargets U S scope)) (hne : undoTargets U S scope ≠ [])
-    (hnew : ∀ i ∈ S, before U i m1) (h2 : MarkFor U (m1 :: S) m2 (redoTargets U (m1 :: S) scope))
+    (hnew : ∀ i ∈ S, before U i m1) (hV : Valid U (m1 :: S)) (hpast : ∀ i ∈ S, Anc U i m1)
+    (h2 : MarkFor U (m1 :: S) m2 (redoTargets U (m1 :: S) scope))
     (k : Key) : value U (m2 :: m1 :: S) k = value U S k := by
   have f1 := flips_mark U h1
   have f2 : Flips U ([m1] ++ S) [m2] (fun x => x ∈ undoTargets U S scope) :=
-    flips_congr U (flips_mark U h2) (fun x => redo_after_undo U h1 hne hnew x)
+    flips_congr U (flips_mark U h2) (fun x => redo_after_undo U h1 hne hnew hV hpast x)
   exact flips_twice U f1 f2 k
 
-/-- **H25 A new change turns Redo off.** After a change in scope made on top of `S`, Redo picks nothing. -/
+/-- **H25 A new change turns Redo off.** After a change in scope that the device did not hold, whether it was made
+here on top of `S` or arrives from another device, Redo picks nothing. -/
 theorem change_clears_redo {S : List Id} {scope : Origin → Bool} {c : Id} (hC : Closed U S) (hc : c ∉ S)
-    (hch : isChange U c = true) (hs : scope (U c).origin = true) (hnew : ∀ i ∈ S, before U i c) :
+    (hch : isChange U c = true) (hs : scope (U c).origin = true) :
     redoTargets U (c :: S) scope = [] := by
-  unfold redoTargets
-  cases ht : top U (hidingMarks U (c :: S) scope) with
-  | none => rfl
-  | some m =>
-    simp only
-    obtain ⟨hmm, t, htm⟩ := (mem_hidingMarks U).mp (top_isTop U ht).1
-    have hh := (hides_iff U).mp ((mem_hiddenBy U).mp htm).1
-    have hmc : m ≠ c := by
-      intro e
-      subst e
-      have h0 := markLen_change U hch t
-      have h1 := hh.2.2.2.1
-      have h2 := hh.2.2.2.2
-      omega
-    have hmS : m ∈ S := by
-      rcases List.mem_cons.mp hmm with e | e
-      · exact absurd e hmc
-      · exact e
-    have hcv : c ∈ visibleInScope U (c :: S) scope := by
-      rw [mem_visibleInScope, visible_iff]
-      exact ⟨⟨by simp, hch, by rw [undoLen_cons_change U hch, undoLen_fresh U hC hc]⟩, hs⟩
-    have hfresh : redoFresh U (c :: S) scope m = false := by
-      unfold redoFresh
-      obtain ⟨n, hn⟩ := top_some_of_mem U hcv
-      rw [hn]
-      have hnt := top_isTop U hn
-      have hnc : n = c := by
-        have hn' := ((visible_iff U).mp ((mem_visibleInScope U).mp hnt.1).1).1
-        rcases List.mem_cons.mp hn' with e | e
-        · exact e
-        · rcases hnt.2 c hcv with e2 | e2
-          · exact e2.symm
-          · exact absurd (hnew n e) (before_asymm U e2)
-      subst hnc
-      simp [before_asymm U (hnew m hmS)]
-    simp [hfresh]
+  apply Classical.byContradiction
+  intro hne
+  obtain ⟨m, hm, hf⟩ := (redo_on_iff U).mp hne
+  obtain ⟨hmm, t, htm⟩ := (mem_hidingMarks U).mp hm
+  have hh := (hides_iff U).mp ((mem_hiddenBy U).mp htm).1
+  have hmc : m ≠ c := by
+    intro e
+    subst e
+    have h0 := markLen_change U hch t
+    have h1 := hh.2.2.2.1
+    have h2 := hh.2.2.2.2
+    omega
+  have hmS : m ∈ S := by
+    rcases List.mem_cons.mp hmm with e | e
+    · exact absurd e hmc
+    · exact e
+  have hcv : c ∈ visibleInScope U (c :: S) scope := by
+    rw [mem_visibleInScope, visible_iff]
+    exact ⟨⟨by simp, hch, by rw [undoLen_cons_change U hch, undoLen_fresh U hC hc]⟩, hs⟩
+  unfold redoFresh at hf
+  rw [List.all_eq_true] at hf
+  exact hc (anc_mem U hC (ancB_sound U (hf c hcv)) hmS)
+
+/-! ## What the person's hand is on
+
+A draft is the person's unfinished edit: registers of the view on their screen that show a value which is not an
+event yet. While it lasts, an ask of an assistant that would read or write one of those registers in that view is
+not decided against the view. It is answered `held`, with the registers. That is another answer than out of date:
+nothing the assistant read has changed, so looking again would show it the same, and what it should do is wait for
+the view's next version. No model need run for that.
+
+`touched` is all that the ask would read or write. For a proposal that is what it read, which holds what it writes
+(`proposalReads`). For taking an alternative in it is what the alternative changed and what it was worked out from
+(`adoptDepends`). For taking a step back it is what the step changed (`stepKeys`). For what concerns a whole view
+(going back in it, closing it, taking it into another) it is every register, so any hand in the view holds it. -/
+
+/-- The registers of `touched` that the hand is on. -/
+def underHand (hand touched : List Key) : List Key := touched.filter (fun k => hand.contains k)
+
+theorem mem_underHand {hand touched : List Key} {k : Key} :
+    k ∈ underHand hand touched ↔ k ∈ touched ∧ k ∈ hand := by
+  simp [underHand, List.mem_filter]
+
+theorem underHand_nil {hand touched : List Key} :
+    underHand hand touched = [] ↔ ∀ k ∈ touched, k ∉ hand := by
+  constructor
+  · intro he k hk hh
+    have hm : k ∈ underHand hand touched := mem_underHand.mpr ⟨hk, hh⟩
+    rw [he] at hm
+    cases hm
+  · intro h
+    apply List.filter_eq_nil_iff.mpr
+    intro k hk
+    simpa using h k hk
+
+/-- The device's answer while the person's hand is on `hand`, to an ask that would read or write `touched` and
+would be answered `v` without the hand. What does not depend on the values in the view is said first, as ever. -/
+def withHand (hand touched : List Key) (v : Verdict) : Verdict :=
+  match v with
+  | .malformed => .malformed
+  | .notAllowed => .notAllowed
+  | .closed => .closed
+  | v => if underHand hand touched = [] then v else .held (underHand hand touched)
+
+/-- **H43 Nothing lands under the hand.** An ask that makes an event, or that ends without one because nothing
+needed writing, touches no register the person's hand is on. -/
+theorem withHand_lands {hand touched : List Key} {v : Verdict}
+    (h : withHand hand touched v = .lands ∨ withHand hand touched v = .unchanged) :
+    (v = .lands ∨ v = .unchanged) ∧ ∀ k ∈ touched, k ∉ hand := by
+  by_cases he : underHand hand touched = []
+  · refine ⟨?_, underHand_nil.mp he⟩
+    cases v <;> simp [withHand, he] at h ⊢
+  · exfalso
+    cases v <;> simp [withHand, he] at h
+
+/-- **H43** With no hand on anything it touches, an ask gets the answer it would get anyway. So a draft holds up
+only what touches it, and with no draft nothing changes. -/
+theorem withHand_apart {hand touched : List Key} {v : Verdict} (h : ∀ k ∈ touched, k ∉ hand) :
+    withHand hand touched v = v := by
+  have he := underHand_nil.mpr h
+  cases v <;> simp [withHand, he]
+
+/-- **H43** The answer `held` names exactly the registers the ask touches that the hand is on, and there is at
+least one. It is given only where the ask would otherwise have been decided against the view: an ask that could
+never be right, one whose author may not write there and one of a closed view get the answer they would get with
+no hand anywhere. -/
+theorem withHand_held {hand touched ks : List Key} {v : Verdict} (hv : ∀ r, v ≠ .held r)
+    (h : withHand hand touched v = .held ks) :
+    ks = underHand hand touched ∧ ks ≠ [] ∧ v ≠ .malformed ∧ v ≠ .notAllowed ∧ v ≠ .closed := by
+  by_cases he : underHand hand touched = []
+  · cases v with
+    | held r => exact absurd rfl (hv r)
+    | _ => simp [withHand, he] at h
+  · cases v <;> simp [withHand, he] at h <;> (subst h; exact ⟨rfl, he, by simp, by simp, by simp⟩)
+
+/-- **H43** The hand comes before what is compared: an ask that touches a register under the hand is answered
+`held` whether or not something it read has changed. Its author waits until the hand lifts and asks again, and
+learns then whether anything it read has changed. -/
+theorem withHand_first {hand touched : List Key} {v : Verdict} (hne : underHand hand touched ≠ [])
+    (h1 : v ≠ .malformed) (h2 : v ≠ .notAllowed) (h3 : v ≠ .closed) :
+    withHand hand touched v = .held (underHand hand touched) := by
+  cases v <;> simp [withHand, hne] at h1 h2 h3 ⊢
 
 end
 end Scene
@@ -1661,6 +2425,8 @@ end Scene
 #print axioms Scene.isTop_unique
 #print axioms Scene.top_eq_of_isTop
 #print axioms Scene.top_ext
+#print axioms Scene.mem_dedup
+#print axioms Scene.nodup_dedup
 #print axioms Scene.mem_cands
 #print axioms Scene.winner_congr
 #print axioms Scene.value_congr
@@ -1677,6 +2443,7 @@ end Scene
 #print axioms Scene.valid_append
 #print axioms Scene.valid_cons
 #print axioms Scene.anc_trans
+#print axioms Scene.anc_mem
 #print axioms Scene.anc_in
 #print axioms Scene.later_wins
 #print axioms Scene.ancB_sound
@@ -1690,7 +2457,8 @@ end Scene
 #print axioms Scene.flips_visible
 #print axioms Scene.markFor_isMark
 #print axioms Scene.markFor_len
-#print axioms Scene.markFor_targets
+#print axioms Scene.markFor_of_body
+#print axioms Scene.markFor_congr
 #print axioms Scene.flips_mark
 #print axioms Scene.flips_single
 #print axioms Scene.undo_hides
@@ -1704,8 +2472,10 @@ end Scene
 #print axioms Scene.undo_last_exact
 #print axioms Scene.lookup_filter_graph
 #print axioms Scene.read_after_change
+#print axioms Scene.writesAs_of_body
 #print axioms Scene.restore_exact
 #print axioms Scene.restoreWrites_differ
+#print axioms Scene.restore_reads_carry
 #print axioms Scene.read_unwritten
 #print axioms Scene.adopt_exact
 #print axioms Scene.adopt_careful_keeps
@@ -1714,9 +2484,17 @@ end Scene
 #print axioms Scene.mem_readsSince
 #print axioms Scene.adopt_reads_carry
 #print axioms Scene.adopt_keys_cover
+#print axioms Scene.reads_carry
+#print axioms Scene.mem_pastOf
+#print axioms Scene.pastOf_valid
+#print axioms Scene.upTo_valid
+#print axioms Scene.revert_exact
+#print axioms Scene.revert_keeps_later
+#print axioms Scene.revert_newest
 #print axioms Scene.staleReads_nil
 #print axioms Scene.verdict_lands
 #print axioms Scene.verdict_outOfDate
+#print axioms Scene.verdict_order
 #print axioms Scene.landed_reads_hold
 #print axioms Scene.mem_changedSince
 #print axioms Scene.mem_viewVersion
@@ -1725,27 +2503,56 @@ end Scene
 #print axioms Scene.no_silent_change
 #print axioms Scene.mem_touched
 #print axioms Scene.changed_sub_touched
+#print axioms Scene.changed_sub_touched_either
+#print axioms Scene.mem_apart
+#print axioms Scene.apart_sub
+#print axioms Scene.apart_valid
+#print axioms Scene.stepBack_exact
+#print axioms Scene.stepBack_newest
+#print axioms Scene.stepBack_keeps_later
 #print axioms Scene.winner_tip
 #print axioms Scene.resolve
 #print axioms Scene.depth_bound
 #print axioms Scene.not_head
 #print axioms Scene.below_head
 #print axioms Scene.heads_name_version
+#print axioms Scene.on_top
 #print axioms Scene.restore_plan_exact
 #print axioms Scene.undo_plan_keeps
 #print axioms Scene.validB_iff
 #print axioms Scene.mem_tips
-#print axioms Scene.mem_dedup
-#print axioms Scene.nodup_dedup
+#print axioms Scene.flagged_false_iff
+#print axioms Scene.wellFormed_iff
+#print axioms Scene.decideProposal_lands
+#print axioms Scene.decideProposal_outOfDate
+#print axioms Scene.careVerdict_lands
+#print axioms Scene.careVerdict_unchanged
+#print axioms Scene.careVerdict_conflict
+#print axioms Scene.backVerdict_cases
+#print axioms Scene.backVerdict_lands
+#print axioms Scene.backVerdict_unchanged
+#print axioms Scene.back_lands_on_seen
+#print axioms Scene.back_unchanged_reads
+#print axioms Scene.runs_nil
+#print axioms Scene.runs_cons
 #print axioms Scene.mem_visibleInScope
 #print axioms Scene.undoTargets_sub
 #print axioms Scene.undoTargets_visible
 #print axioms Scene.undoTargets_nodup
+#print axioms Scene.undoTargets_all
 #print axioms Scene.hides_iff
 #print axioms Scene.mem_hiddenBy
 #print axioms Scene.mem_hidingMarks
+#print axioms Scene.mem_freshMarks
 #print axioms Scene.redoTargets_hidden
 #print axioms Scene.redoTargets_nodup
+#print axioms Scene.redo_on_iff
 #print axioms Scene.redo_after_undo
 #print axioms Scene.undo_redo_round_trip
 #print axioms Scene.change_clears_redo
+#print axioms Scene.mem_underHand
+#print axioms Scene.underHand_nil
+#print axioms Scene.withHand_lands
+#print axioms Scene.withHand_apart
+#print axioms Scene.withHand_held
+#print axioms Scene.withHand_first

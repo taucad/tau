@@ -16,7 +16,9 @@ of any size and any order of arrival that respects what each event follows.
   everything else on the device can be left as it is;
 * S4 `applyEvent_saves`    the step as the app runs it gives the saved scene of the larger set;
 * S5 `catch_up`            working in any number of events, in any order in which each comes after what it
-  follows, gives the saved scene of all of them. Starting the app again and receiving events are this.
+  follows, and with any event coming more than once, gives the saved scene of all of them. Starting the app
+  again and receiving events are this;
+* S6 `applyEvent_again`    an event that was worked in already changes nothing.
 -/
 namespace Scene
 
@@ -225,9 +227,10 @@ structure Saves (m : Saved) (S : List Id) : Prop where
   len : ∀ c, m.len c = undoLen U S c
   win : ∀ k, m.win k = winner U S k
 
-/-- Work one event into a saved scene. Only `m` and the event itself are read, except for a register whose
-winner the event hides: that register is worked out again from the changes that write it. -/
-def applyEvent (m : Saved) (e : Id) : Saved :=
+/-- Work one new event into a saved scene. For a change, only `m` and the change are read. For a mark, each
+register written by a change it hides or shows again is worked out from the changes already worked in that write
+that register. -/
+def applyNew (m : Saved) (e : Id) : Saved :=
   let len' : Id → Nat := fun c => max (markLen U c e) (m.len c)
   let shows : Id → Bool := fun c => isChange U c && (len' c % 2 == 0)
   { of := e :: m.of,
@@ -243,6 +246,10 @@ def applyEvent (m : Saved) (e : Id) : Saved :=
           if shows w then top U (w :: again)
           else top U (m.of.filter (fun c => shows c && (writeAt U c k).isSome)) }
 
+/-- Work one event into a saved scene. An event that was worked in already changes nothing: the same event may
+arrive any number of times. -/
+def applyEvent (m : Saved) (e : Id) : Saved := if m.of.contains e then m else applyNew U m e
+
 /-- The empty saved scene. -/
 def emptySaved : Saved := { of := [], len := fun _ => 0, win := fun _ => none }
 
@@ -254,18 +261,16 @@ theorem visible_after_mark {S : List Id} {e : Id} {c : Id} (hc : c ∈ S) :
     visible U (e :: S) c = (isChange U c && (max (markLen U c e) (undoLen U S c) % 2 == 0)) := by
   simp [visible, undoLen, hc]
 
-/-- **S4 The step is exact.** Working a new event into the saved scene of a closed set gives the saved scene of
-the larger set. -/
-theorem applyEvent_saves {m : Saved} {S : List Id} {e : Id} (h : Saves U m S) (hC : Closed U S) (he : e ∉ S) :
-    Saves U (applyEvent U m e) (e :: S) := by
+theorem applyNew_saves {m : Saved} {S : List Id} {e : Id} (h : Saves U m S) (hC : Closed U S) (he : e ∉ S) :
+    Saves U (applyNew U m e) (e :: S) := by
   refine ⟨?_, ?_, ?_⟩
   · intro i
-    simp [applyEvent, h.of i]
+    simp [applyNew, h.of i]
   · intro c
-    simp [applyEvent, undoLen, h.len c]
+    simp [applyNew, undoLen, h.len c]
   · intro k
     by_cases hch : isChange U e = true
-    · simp only [applyEvent, hch, ↓reduceIte]
+    · simp only [applyNew, hch, ↓reduceIte]
       rw [winner_step_change U hC he hch k, h.win k]
     · have hm : isChange U e = false := by simpa using hch
       have hmem : ∀ c, c ∈ m.of ↔ c ∈ S := h.of
@@ -305,7 +310,7 @@ theorem applyEvent_saves {m : Saved} {S : List Id} {e : Id} (h : Saves U m S) (h
             simpa [Bool.and_eq_true] using hv2
           simp only [Bool.and_eq_true]
           exact ⟨⟨⟨hchx, by simpa using hodd⟩, hv2'⟩, hx.2.2.2⟩
-      simp only [applyEvent, hm, Bool.false_eq_true, ↓reduceIte]
+      simp only [applyNew, hm, Bool.false_eq_true, ↓reduceIte]
       cases hw : m.win k with
       | none =>
         have hwS : winner U S k = none := by rw [← h.win k]; exact hw
@@ -353,6 +358,35 @@ theorem applyEvent_saves {m : Saved} {S : List Id} {e : Id} (h : Saves U m S) (h
             rw [← hshow x hxS] at this
             simpa using this
 
+/-- **S4 The step is exact.** Working a new event into the saved scene of a closed set gives the saved scene of
+the larger set. -/
+theorem applyEvent_saves {m : Saved} {S : List Id} {e : Id} (h : Saves U m S) (hC : Closed U S) (he : e ∉ S) :
+    Saves U (applyEvent U m e) (e :: S) := by
+  have hn : m.of.contains e = false := by
+    cases hc : m.of.contains e with
+    | false => rfl
+    | true => exact absurd ((h.of e).mp (List.contains_iff_mem.mp hc)) he
+  simp only [applyEvent, hn, Bool.false_eq_true, ↓reduceIte]
+  exact applyNew_saves U h hC he
+
+/-- **S6 An event worked in twice counts once.** An event that the saved scene already holds changes nothing. -/
+theorem applyEvent_again {m : Saved} {S : List Id} {e : Id} (h : Saves U m S) (he : e ∈ S) :
+    applyEvent U m e = m := by
+  have hc : m.of.contains e = true := List.contains_iff_mem.mpr ((h.of e).mpr he)
+  unfold applyEvent
+  rw [hc]
+  rfl
+
+/-- A saved scene belongs to a set of events, however the set is listed. -/
+theorem saves_ext {m : Saved} {S S' : List Id} (h : Saves U m S) (hS : ∀ i, i ∈ S ↔ i ∈ S') : Saves U m S' := by
+  refine ⟨fun i => (h.of i).trans (hS i), ?_, ?_⟩
+  · intro c
+    rw [h.len c]
+    exact undoLen_congr U (fun i hi _ => (hS i).mp hi) (fun i hi _ => (hS i).mpr hi)
+  · intro k
+    rw [h.win k]
+    exact winner_congr U (fun c _ => visible_ext U hS c)
+
 /-! ## Any order that respects what each event follows -/
 
 theorem closed_cons {S : List Id} {e : Id} (hC : Closed U S) (hd : ∀ p ∈ deps U e, p ∈ S) :
@@ -362,14 +396,15 @@ theorem closed_cons {S : List Id} {e : Id} (hC : Closed U S) (hd : ∀ p ∈ dep
   · subst h; exact List.mem_cons_of_mem _ (hd p hp)
   · exact List.mem_cons_of_mem _ (hC j h p hp)
 
-/-- `es` can be worked in on top of `S` in this order: each event is new and what it follows is already there. -/
+/-- `es` can be worked in on top of `S` in this order: what each event follows is already there. An event may be
+one that is there already, or come more than once. -/
 def InOrder : List Id → List Id → Prop
   | _, [] => True
-  | S, e :: es => e ∉ S ∧ (∀ p ∈ deps U e, p ∈ S) ∧ InOrder (e :: S) es
+  | S, e :: es => (∀ p ∈ deps U e, p ∈ S) ∧ InOrder (e :: S) es
 
 /-- **S5 Catching up is exact.** Working in events one at a time, in any order in which each comes after what it
-follows, gives the saved scene of all of them. With H1 this is why two devices, or one device before and after
-it is started again, show the same scene for the same events. -/
+follows, and with repeats, gives the saved scene of all of them. With H1 this is why two devices, or one device
+before and after it is started again, show the same scene for the same events. -/
 theorem catch_up : ∀ (es : List Id) {m : Saved} {S : List Id}, Saves U m S → Closed U S → InOrder U S es →
     Saves U (es.foldl (applyEvent U) m) (es.reverse ++ S) := by
   intro es
@@ -377,9 +412,13 @@ theorem catch_up : ∀ (es : List Id) {m : Saved} {S : List Id}, Saves U m S →
   | nil => intro m S h _ _; simpa using h
   | cons e es ih =>
     intro m S h hC ho
-    obtain ⟨he, hd, hrest⟩ := ho
-    have h1 := applyEvent_saves U h hC he
+    obtain ⟨hd, hrest⟩ := ho
     have hC1 := closed_cons U hC hd
+    have h1 : Saves U (applyEvent U m e) (e :: S) := by
+      by_cases he : e ∈ S
+      · rw [applyEvent_again U h he]
+        exact saves_ext U h (fun i => by simp only [List.mem_cons]; exact ⟨Or.inr, fun hi => hi.elim (fun e' => e' ▸ he) id⟩)
+      · exact applyEvent_saves U h hC he
     have := ih h1 hC1 hrest
     simpa [List.foldl_cons, List.reverse_cons, List.append_assoc] using this
 
@@ -400,7 +439,10 @@ end Scene
 #print axioms Scene.winner_frame
 #print axioms Scene.emptySaved_saves
 #print axioms Scene.visible_after_mark
+#print axioms Scene.applyNew_saves
 #print axioms Scene.applyEvent_saves
+#print axioms Scene.applyEvent_again
+#print axioms Scene.saves_ext
 #print axioms Scene.closed_cons
 #print axioms Scene.catch_up
 #print axioms Scene.saves_value

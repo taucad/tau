@@ -56,6 +56,14 @@
       "kind": "witness",
       "ref": "README.md, Mistakes it catches"
     },
+    "SceneHistory.mistake-step-is-the-request.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "LinearUndo"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
     "SceneHistory.mistake-trust-saved-scene.cfg": {
       "tier": "pr",
       "expect": {
@@ -80,7 +88,7 @@
     "SceneHistory.target-back-line.cfg": {
       "tier": "pr",
       "expect": "pass",
-      "ref": "One device alone, seven events, Undo, Redo and going back to a version twice: one line"
+      "ref": "One device alone, six events, Undo, Redo and going back to a version twice, inside a request or on its own: one line"
     },
     "SceneHistory.target-buttons.cfg": {
       "tier": "pr",
@@ -91,6 +99,11 @@
       "tier": "pr",
       "expect": "pass",
       "ref": "Undo and Redo scoped to the presser's own changes"
+    },
+    "SceneHistory.target-presses-after-backup.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "One device presses Undo and Redo after a backup that lost its presses was put back, and the lost presses come back later"
     },
     "SceneHistory.target-restore.cfg": {
       "tier": "pr",
@@ -159,6 +172,14 @@
       "kind": "witness",
       "ref": "README.md, Mistakes it catches"
     },
+    "SceneCommit.mistake-go-back-unseen.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "BackSawEverything"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
     "SceneCommit.mistake-hold-stale.cfg": {
       "tier": "pr",
       "expect": {
@@ -184,6 +205,14 @@
       "ref": "README.md, Mistakes it catches"
     },
     "SceneCommit.mistake-land-unchecked.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NoStaleRead"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "SceneCommit.mistake-land-under-the-hand.cfg": {
       "tier": "pr",
       "expect": {
         "violated": "NoStaleRead"
@@ -235,10 +264,25 @@
       "expect": "pass",
       "ref": "Liveness with an admin and a builder, two events"
     },
+    "SceneCommit.target-drafts.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "The person's hand is on a register twice while an admin and a builder propose, go back, take in and close"
+    },
     "SceneCommit.target-four.cfg": {
       "tier": "nightly",
       "expect": "pass",
       "ref": "A person, a builder and a viewer, four events"
+    },
+    "SceneCommit.target-go-back.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "An admin asks to go back to an earlier version of the main view while the person edits it, a second proposal waits and a right is taken away"
+    },
+    "SceneCommit.target-go-back-in-alternative.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "A builder goes back to an earlier version of its alternative, and the alternative is then taken into the main view with care"
     },
     "SceneCommit.target-nested.cfg": {
       "tier": "pr",
@@ -258,17 +302,17 @@
     "SceneCommit.target-roles.cfg": {
       "tier": "nightly",
       "expect": "pass",
-      "ref": "A person, an admin, a builder and a viewer, three events"
+      "ref": "A person, an admin, a builder and a viewer, four events"
     },
     "SceneCommit.target-two-builders.cfg": {
       "tier": "nightly",
       "expect": "pass",
-      "ref": "Two builders and three views, three events, the person staying on the main view"
+      "ref": "Two builders and three views, three events, the person looking at and editing any view"
     },
     "SceneCommit.target-two-builders-short.cfg": {
       "tier": "pr",
       "expect": "pass",
-      "ref": "Two builders and three views, two events, the person looking at any view"
+      "ref": "Two builders and three views, two events"
     },
     "SceneDisplay.mistake-camera-morphs.cfg": {
       "tier": "pr",
@@ -282,6 +326,14 @@
       "tier": "pr",
       "expect": {
         "violated": "PictureIsExact"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "SceneDisplay.mistake-forward-without-order.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "ForwardOnly"
       },
       "kind": "witness",
       "ref": "README.md, Mistakes it catches"
@@ -322,6 +374,14 @@
       "tier": "pr",
       "expect": {
         "violated": "NoStepBack"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "SceneDisplay.mistake-only-what-is-wanted-now.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "EveryBuildShows"
       },
       "kind": "witness",
       "ref": "README.md, Mistakes it catches"

@@ -39,7 +39,7 @@ SET s 1,2,3
 VALUE s 20
 VALUE s 21
 VALUE s 22
-UNDO s 7
+UNDO s actor=7
 UNDO s *
 M 4 3 0 3 3 1:1,2:1
 SET u 1,2,3,4
@@ -49,7 +49,7 @@ VALUE u 21
 VALUE u 22
 VISIBLE u 1
 HEADS u
-REDO u 7
+REDO u actor=7
 REDO u *
 M 5 4 0 4 4 1:2,2:2
 SET r 1,2,3,4,5
@@ -218,7 +218,7 @@ VIEW main3 held3 none 0
 ADOPT main3 outer2 outerstart
 T decide
 # The answer to a proposal, from the value each register had when it was read. At the start 10, 11 and 12 all
-# read 1.
+# read 1. Every proposal here was made on the first version and writes register 20.
 C 1 1 0 1 - 10=1,11=1,12=1
 C 2 2 0 2 1 11=5
 C 3 3 0 3 2 12=7
@@ -229,27 +229,28 @@ SET now 1,2
 SET later 1,2,3
 SET back 1,2,3,4
 SET undone 1,2,3,4,5
-DECIDE base 10=1,11=1 1 0
-DECIDE now 10=1 1 0
-DECIDE now 10=1,11=1 1 0
-DECIDE now 11=1,12=1,10=1 1 0
-DECIDE later 12=1,11=1 1 0
+DECIDE base base 20=1 10=1,11=1 1 0
+DECIDE now base 20=1 10=1 1 0
+DECIDE now base 20=1 10=1,11=1 1 0
+DECIDE now base 20=1 11=1,12=1,10=1 1 0
+DECIDE later base 20=1 12=1,11=1 1 0
 # A register that changed and changed back reads as it did, so the proposal lands.
-DECIDE back 12=1 1 0
-DECIDE back 12=1,11=1 1 0
+DECIDE back base 20=1 12=1 1 0
+DECIDE back base 20=1 12=1,11=1 1 0
 # So does one whose change was undone.
-DECIDE undone 11=1 1 0
+DECIDE undone base 20=1 11=1 1 0
 # A read taken after the change holds.
-DECIDE now 11=5 1 0
+DECIDE now base 20=1 11=5 1 0
 # A register nobody wrote reads as unset, which is 0.
-DECIDE now 13=0 1 0
-DECIDE now 13=4 1 0
-# The order of refusals: not allowed, then closed, then out of date.
-DECIDE now 11=1 0 1
-DECIDE now 11=1 0 0
-DECIDE now 11=1 1 1
-DECIDE now - 1 1
-DECIDE now - 1 0
+DECIDE now base 20=1 13=0 1 0
+DECIDE now base 20=1 13=4 1 0
+# The order of refusals: malformed, then not allowed, then closed, then out of date.
+DECIDE now base - 11=1 0 1
+DECIDE now base 20=1 11=1 0 1
+DECIDE now base 20=1 11=1 0 0
+DECIDE now base 20=1 11=1 1 1
+DECIDE now base 20=1 - 1 1
+DECIDE now base 20=1 - 1 0
 # Every answer carries the registers touched since the version its author saw: none is missed, and one that
 # changed and changed back, or whose change was undone, is among them.
 TOUCHED base base
@@ -296,3 +297,428 @@ VALID t
 M 4 3 0 4 2 2:1
 SET bad 1,2,4
 VALID bad
+T decide-form
+# A proposal is well formed when it writes something, writes no register twice, and was made on a version its
+# view has had. Event 3 does not exist here, and event 2 without event 1 is not a version.
+C 1 1 0 100 - 10=1
+C 2 2 0 101 1 11=5
+SET base 1
+SET now 1,2
+SET ahead 1,2,3
+SET broken 2
+DECIDE now base 20=1 10=1 1 0
+DECIDE now base - 10=1 1 0
+DECIDE now base 20=1,20=2 10=1 1 0
+DECIDE now ahead 20=1 10=1 1 0
+DECIDE now broken 20=1 10=1 1 0
+# Malformed is said first, whatever else holds.
+DECIDE now base - 10=9 0 1
+T undo-during-a-turn
+# One device names every step. A request to an assistant (request 9) lands its first change. The person presses
+# Undo. The request's second change then lands. It starts a new step, because the newest event is no longer a
+# change of the same request. So no press ever takes back part of a step.
+SET s0 -
+STEP s0 9 100
+C 1 1 5 100 - 10=1 request=9
+SET s1 1
+STEP s1 9 101
+STEP s1 8 101
+UNDO s1 *
+M 2 2 0 101 1 1:1 request=50
+SET s2 1,2
+# If the second change is about what the first one placed, it is refused: it read that the item was there.
+DECIDE s2 s1 11=2 10=1 1 0
+# If it is about something else, it lands, as a new step.
+DECIDE s2 s1 11=2 12=0 1 0
+STEP s2 9 102
+C 3 3 5 102 2 11=2 request=9
+SET s 1,2,3
+VALID s
+READ s 10
+READ s 11
+UNDO s *
+REDO s *
+M 4 4 0 103 3 3:1 request=51
+SET t 1,2,3,4
+READ t 11
+REDO t *
+T a-turn-takes-a-step-back
+# The person: 10=1. Request 7 of an assistant: 11=2, which the device named step 101. Request 8 of the same
+# assistant takes step 101 back with one change, then changes 12. Both changes land in one step, so one Undo takes
+# the turn back and one Redo brings it again.
+C 1 1 0 100 - 10=1 request=1
+C 2 2 5 101 1 11=2 request=7
+SET before 1,2
+REVERT before 101
+TAKEBACK before 101 1 0
+STEP before 8 102
+C 3 3 5 102 2 11=0 request=8
+SET mid 1,2,3
+STEP mid 8 103
+C 4 4 5 102 3 12=3 request=8
+SET after 1,2,3,4
+READ after 11
+READ after 12
+UNDO after *
+M 5 5 0 103 4 3:1,4:1 request=51
+SET undone 1,2,3,4,5
+READ undone 11
+READ undone 12
+REDO undone *
+T taking-a-step-back-with-care
+# An assistant's step 101 wrote 10 and 11. Taking it back writes both as they were.
+C 1 1 0 100 - 10=1,11=1
+C 2 2 5 101 1 10=5 request=7
+C 3 3 5 101 2 11=6 request=7
+SET s 1,2,3
+REVERT s 101
+TAKEBACK s 101 1 0
+# The person has since written 11. Taking the step back would lose that, so it is refused with the register.
+C 4 4 0 102 3 11=9 request=2
+SET t 1,2,3,4
+REVERT t 101
+TAKEBACK t 101 1 0
+TAKEBACK t 101 0 0
+TAKEBACK t 101 0 1
+TAKEBACK t 101 1 1
+# A change by the person to another register stops nothing.
+C 5 4 0 103 3 12=4 request=3
+SET v 1,2,3,5
+REVERT v 101
+TAKEBACK v 101 1 0
+# A name that no change carries: no event is made.
+REVERT v 999
+TAKEBACK v 999 1 0
+# After the step was taken back, taking it back again has nothing left to write.
+C 6 5 5 104 5 10=1,11=1 request=8
+SET w 1,2,3,5,6
+READ w 10
+READ w 11
+READ w 12
+REVERT w 101
+TAKEBACK w 101 1 0
+# The taking back was a step of its own (104), so taking that back brings the step's values again.
+REVERT w 104
+TAKEBACK w 104 1 0
+T a-step-back-inside-its-own-turn
+# Request 7 of an assistant wrote 10=5, which the device named step 101, and then took step 101 back in the same
+# request. Nothing else had landed, so the taking back joined step 101. Naming step 101 again finds nothing left
+# to write: the step as a whole leaves 10 as it was. To have 10=5 again the assistant goes back to the version from
+# before its taking back.
+C 1 1 0 100 - 10=1 request=1
+C 2 2 5 101 1 10=5 request=7
+SET a 1,2
+STEP a 7 102
+REVERT a 101
+C 3 3 5 101 2 10=1 request=7
+SET b 1,2,3
+REVERT b 101
+TAKEBACK b 101 1 0
+RESTORE b a
+BACK b b a 1 0
+T the-buttons-after-an-assistant-took-a-step-back
+# An assistant never presses the buttons. Its taking back is a change like any other, so the person's Undo takes
+# it back and the person's Redo brings it again.
+C 1 1 5 100 - 10=1 request=7
+C 2 2 0 101 1 11=2 request=1
+SET s 1,2
+REVERT s 100
+C 3 3 5 102 2 10=0 request=8
+SET t 1,2,3
+REDO t *
+UNDO t *
+M 4 4 0 103 3 3:1 request=50
+SET u 1,2,3,4
+READ u 10
+REDO u *
+UNDO u *
+T an-agent-cannot-bring-back-what-care-would-stop
+# Main is view 0. The alternative is view 1 and started from event 1. The assistant (actor 5) worked 10=5 out from
+# register 12 and took it in with care: change 3, which keeps the read. The person pressed Undo, then moved 12.
+C 1 1 0 100 - 10=1,11=1,12=1 request=1
+C 2 2 5 101 1 10=5 reads=12 view=1 request=7
+SET held 1,2
+SET none -
+SET start 1
+VIEW main held none 0
+VIEW alt held start 1
+TAKEIN main alt start 1 0
+C 3 2 5 102 1 10=5 reads=12 request=7
+SET m1 1,3
+UNDO m1 *
+M 4 3 0 103 3 3:1 request=50
+C 5 4 0 104 4 12=9 request=2
+SET m2 1,3,4,5
+READ m2 10
+READ m2 12
+# The screen's Redo is off. The assistant's step 102 does not count in this view, so there is nothing to take back.
+REDO m2 *
+REVERT m2 102
+TAKEBACK m2 102 1 0
+# Taking the alternative in again is stopped by care, and a proposal that read 12 as 1 is out of date.
+TAKEIN m2 alt start 1 0
+DECIDE m2 start 10=5 12=1 1 0
+T an-agent-goes-back-only-within-its-view
+C 1 1 0 100 - 10=1,11=1,12=1 request=1
+C 2 2 5 101 1 10=5,11=6 view=1 request=7
+C 3 2 0 102 1 11=3,12=9 request=2
+SET start 1
+SET alt 1,2
+SET main 1,3
+# The alternative's version is not one the main view has had.
+BACK main main alt 1 0
+# An earlier version of the same view, from the view as the assistant saw it.
+BACK main main start 1 0
+RESTORE main start
+# The view moved since the assistant looked: it is told what was touched.
+C 4 3 0 103 3 10=2 request=3
+SET main2 1,3,4
+BACK main2 main start 1 0
+# Malformed first, then rights, then closing.
+BACK main2 main alt 0 1
+BACK main2 main start 0 1
+BACK main2 main start 1 1
+# The version the view already reads as: no event is made.
+BACK main main main 1 0
+# Not a version at all: event 3 without event 1.
+SET bad 3
+BACK main main bad 1 0
+# What the agent says it saw must be a version of this view too. Here it names more than the view holds, and
+# without that check the going back would land. Then a version of another view.
+BACK main main2 start 1 0
+BACK main alt start 1 0
+T going-back-keeps-what-was-read
+# The inner alternative (view 2) was worked out from 12. The person brings it into the outer one (view 1) by going
+# back to its version. The one change keeps that read, so care still asks for 12 when the outer one is taken in.
+C 1 1 0 100 - 10=1,11=1,12=1
+C 2 2 5 101 1 10=4 view=1
+C 3 3 6 102 2 11=8 reads=12 view=2
+SET held 1,2,3
+SET none -
+SET outerstart 1
+SET innerstart 1,2
+VIEW outer held outerstart 1
+VIEW inner held innerstart 2
+RESTORE outer inner
+C 5 3 0 103 2 11=8 reads=12 view=1
+C 6 2 0 104 1 12=7
+SET held3 1,2,3,5,6
+VIEW main3 held3 none 0
+VIEW outer2 held3 outerstart 1
+ADOPT main3 outer2 outerstart
+TAKEIN main3 outer2 outerstart 1 0
+T taking-in-answers
+C 1 1 0 100 - 10=1,11=1,12=1
+C 2 2 5 101 1 10=5 view=1 request=7
+C 3 2 0 102 1 11=9 request=2
+SET start 1
+SET alt 1,2
+SET main 1,3
+TAKEIN main alt start 1 0
+TAKEIN main alt start 0 0
+TAKEIN main alt start 0 1
+TAKEIN main alt start 1 1
+# The target already reads as the alternative: no event is made.
+C 4 3 0 103 3 10=5 request=3
+SET same 1,3,4
+TAKEIN same alt start 1 0
+# The target gave the register another value: care stops it, after rights and closing.
+C 5 3 0 104 3 10=6 request=4
+SET moved 1,3,5
+TAKEIN moved alt start 1 0
+TAKEIN moved alt start 0 0
+TAKEIN moved alt start 1 1
+T flagged-only-when-the-values-differ
+# Registers 10 and 11 were each written apart by two devices. The writes to 10 agree, as two imports of one
+# outside file do. The writes to 11 differ.
+C 1 1 0 100 - 10=1
+C 2 2 1 101 1 10=5
+C 3 2 2 102 1 10=5
+C 4 2 3 103 1 11=7
+C 5 2 4 104 1 11=8
+SET s 1,2,3,4,5
+TIPS s 10
+FLAGGED s 10
+TIPS s 11
+FLAGGED s 11
+VALUE s 11
+FLAGGED s 12
+T between-two-versions
+# The registers that can read differently between two versions are the ones touched by an event only one has,
+# whichever way a surface turns.
+C 1 1 0 100 - 10=1,11=1
+C 2 2 0 101 1 11=2
+C 3 2 5 102 1 12=3 view=1
+C 4 3 0 103 2 13=4
+SET a 1,2,4
+SET b 1,3
+SET c 1,2
+BETWEEN a b
+BETWEEN b a
+BETWEEN a a
+BETWEEN a c
+TOUCHED a c
+T limit-half-a-step-between-devices
+# Sharing is designed and not built. Device A makes one step of two changes (1, 2). Device B holds only the first
+# when its person presses Undo: the mark names the changes it saw, so the step is half hidden when all arrives.
+C 1 1 0 100 - 10=1 request=1
+C 2 2 0 100 1 11=2 request=1
+SET b1 1
+UNDO b1 *
+M 3 2 7 101 1 1:1 request=50
+SET all 1,2,3
+VALID all
+READ all 10
+READ all 11
+UNDO all *
+REDO all *
+T redo-does-not-depend-on-addresses-one
+# Device A: change 1, then Undo (the mark). Device B, without the mark: a change to another register. Both follow 1
+# and have depth 2. Redo is off on every device, whichever of the two addresses is greater: the press had not seen
+# that change.
+C 1 1 0 100 - 10=1
+C 2 2 7 101 1 11=5
+M 3 2 0 102 1 1:1
+SET s 1,2,3
+VALID s
+REDO s *
+T redo-does-not-depend-on-addresses-two
+C 1 1 0 100 - 10=1
+M 2 2 0 102 1 1:1
+C 3 2 7 101 1 11=5
+SET s 1,2,3
+VALID s
+REDO s *
+T redo-is-on-whichever-address-is-greater-one
+# Two devices start from change 1. Device B: change 2, Undo, Redo, Undo (marks 6, 7 and the last one). Device A:
+# changes 3, 4 and 5, then Undo. The two last marks both have depth 5. A's press had seen every change that counts
+# now (1, 3 and 4). B's had not seen 3 and 4. Redo is on and brings back 5 on every device, whichever of the two
+# marks has the greater address.
+C 1 1 0 100 - 10=1
+C 2 2 7 101 1 11=2
+C 3 2 0 102 1 12=3
+C 4 3 0 103 3 13=4
+C 5 4 0 104 4 14=5
+M 6 3 7 105 2 2:1
+M 7 4 7 106 6 2:2
+M 8 5 7 107 7 2:3
+M 9 5 0 108 5 5:1
+SET s 1,2,3,4,5,6,7,8,9
+VALID s
+VISIBLE s 2
+VISIBLE s 5
+REDO s *
+T redo-is-on-whichever-address-is-greater-two
+C 1 1 0 100 - 10=1
+C 2 2 7 101 1 11=2
+C 3 2 0 102 1 12=3
+C 4 3 0 103 3 13=4
+C 5 4 0 104 4 14=5
+M 6 3 7 105 2 2:1
+M 7 4 7 106 6 2:2
+M 8 5 0 108 5 5:1
+M 9 5 7 107 7 2:3
+SET s 1,2,3,4,5,6,7,8,9
+VALID s
+VISIBLE s 2
+VISIBLE s 5
+REDO s *
+T limit-which-of-two-presses-redo-takes-first-one
+# Two devices start from change 1. Device A: change 2, then Undo. Device B: change 3, then Undo. Each press had seen
+# all that counts now (change 1), so Redo is on everywhere. Which of the two it takes back first is the order's
+# choice, as for any two events made apart: the mark with the greater address at the same depth.
+C 1 1 0 100 - 10=1
+C 2 2 0 101 1 11=2
+C 3 2 7 102 1 12=3
+M 4 3 0 103 2 2:1
+M 5 3 7 104 3 3:1
+SET s 1,2,3,4,5
+VALID s
+REDO s *
+T limit-which-of-two-presses-redo-takes-first-two
+C 1 1 0 100 - 10=1
+C 2 2 0 101 1 11=2
+C 3 2 7 102 1 12=3
+M 4 3 7 104 3 3:1
+M 5 3 0 103 2 2:1
+SET s 1,2,3,4,5
+VALID s
+REDO s *
+T a-write-reads-what-it-overwrites
+# A proposal writes register 10 and says it read nothing. The device adds the read itself: 10 as the version the
+# proposal was made on has it.
+C 1 1 0 100 - 10=1,11=1
+C 2 2 0 101 1 10=2 request=2
+C 3 3 0 102 2 10=1 request=3
+SET base 1
+SET now 1,2
+SET back 1,2,3
+DECIDE base base 10=5 - 1 0
+# Somebody has changed 10 since. The proposal would replace a value its author never saw.
+DECIDE now base 10=5 - 1 0
+# A register that changed and changed back reads as it did.
+DECIDE back base 10=5 - 1 0
+# What it says it read is compared as well, and both are named.
+DECIDE now base 10=5 11=4 1 0
+# So is what it says it read of the register it writes.
+DECIDE now now 10=5 10=1 1 0
+T the-hand-holds-a-proposal
+# The person's hand is on register 11: it shows a value on their screen that is not an event yet. A proposal that
+# read the register, or would write it, is held. One that touches neither is answered as ever.
+C 1 1 0 100 - 10=1,11=1,12=1
+C 2 2 0 101 1 12=7 request=2
+SET base 1
+SET now 1,2
+DECIDE now base 20=1 11=1 1 0 hand=11
+DECIDE now base 11=5 10=1 1 0 hand=11
+DECIDE now base 20=1 10=1 1 0 hand=11
+DECIDE now base 20=1 12=1 1 0 hand=11
+# The hand comes before what is compared: a proposal that is out of date as well is told to wait, once.
+DECIDE now base 20=1 11=1,12=1 1 0 hand=11
+# Malformed, rights and closing come first and say nothing of the hand.
+DECIDE now base - 11=1 1 0 hand=11
+DECIDE now base 20=1 11=1 0 0 hand=11
+DECIDE now base 20=1 11=1 1 1 hand=11
+# Two registers under the hand.
+DECIDE now base 10=3 11=1 1 0 hand=10,11
+# An assistant's going back replaces everything, so any hand in the view holds it.
+BACK now now base 1 0
+BACK now now base 1 0 hand=11
+BACK now base base 1 0
+BACK now base base 1 0 hand=11
+BACK now now base 0 0 hand=11
+T the-hand-holds-taking-in
+# The alternative wrote 10 and was worked out from 12. A hand on either holds taking it in. A hand on 11, which
+# the alternative neither changed nor read, holds nothing.
+C 1 1 0 100 - 10=1,11=1,12=1
+C 2 2 5 101 1 10=5 reads=12 view=1 request=7
+SET start 1
+SET alt 1,2
+SET main 1
+ADOPT main alt start
+TAKEIN main alt start 1 0
+TAKEIN main alt start 1 0 hand=10
+TAKEIN main alt start 1 0 hand=12
+TAKEIN main alt start 1 0 hand=11
+TAKEIN main alt start 0 0 hand=10
+# An ask that could never be right, such as a view taken into itself, is told so first, hand or no hand.
+TAKEIN main alt start 1 0 formed=0
+TAKEIN main alt start 1 0 hand=10 formed=0
+T the-hand-holds-a-step-back
+# Step 101 changed 10 and 11. A hand on either holds taking it back, also when care would stop it anyway.
+C 1 1 0 100 - 10=1,11=1
+C 2 2 5 101 1 10=5 request=7
+C 3 3 5 101 2 11=6 request=7
+SET s 1,2,3
+TAKEBACK s 101 1 0
+TAKEBACK s 101 1 0 hand=11
+TAKEBACK s 101 1 0 hand=12
+C 4 4 0 102 3 11=9 request=2
+SET t 1,2,3,4
+TAKEBACK t 101 1 0
+TAKEBACK t 101 1 0 hand=10
+# A step the view does not hold has nothing to take back, hand or no hand, and rights still come first.
+TAKEBACK t 999 1 0
+TAKEBACK t 999 1 0 hand=10
+TAKEBACK t 999 0 0
+TAKEBACK t 101 1 0 hand=10 formed=0

@@ -326,7 +326,8 @@ jobs:
           BRING_APP: scripts/bring-app.sh
         run: scripts/screens.sh RevZero.app screens ${{ matrix.part }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
+        # Not when cancelled: a Mac that is starting a simulator needs minutes for it, and the newer run waits.
+        if: ${{ !cancelled() }}
         with:
           name: screens-${{ matrix.part }}
           path: apps/rev-zero/screens

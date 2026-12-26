@@ -241,8 +241,14 @@ private struct Flight: View {
             // For the photograph that is laid over the one of the viewer.
             if Demo.view == "preview-landed" { return }
             #endif
-            // The viewer keeps the depth of the picture until the picture is gone, and then takes its own.
-            withAnimation(Theme.quick) { isOver = true } completion: { app.putDown(peek) }
+            // The viewer keeps the depth of the picture until the picture is gone, and then takes its own. The fade can
+            // reach the screen later than the viewer's own frames, and an early change would show the model twice.
+            withAnimation(Theme.quick, completionCriteria: .removed) { isOver = true } completion: {
+                Task {
+                    try? await Task.sleep(for: .milliseconds(150))
+                    app.putDown(peek)
+                }
+            }
         }
     }
 

@@ -11,3 +11,7 @@ A small model misreads now and then. Being wrong costs one tap, so it may act wh
 ## D167: New features look for a decision before they ask a language model (`Decider`, and rules in the core)
 
 It answers at once, works offline, costs nothing and keeps what was said on the device. A language model is for what must be designed, written or explained.
+
+## D168: Commands to the app, and questions it has measured the answer to, are answered on the phone in the same way. The decision model says which of 25 commands is meant and which part, value or project it names. The core finds a new name in the words and writes the sentence
+
+"Undo", "dark mode", "how tall is the tray?" and "show me the handle" need nobody to think. A number in an answer always comes from the model on the screen. What cannot be reversed, such as deleting a project, is not among the commands, and the reply offers "Ask the assistant" for words that were read wrongly.

@@ -122,6 +122,14 @@ said() {
       grep -q '^quick: 100 and 2.8, one undo is as written and as written$' "$log" \
         && grep -q '^quick: the assistant was asked, cup as written$' "$log"
       ;;
+    # What the app answers and does by itself.
+    command)
+      local line
+      for line in 'It is 80 mm tall.' 'The tray is 120 mm wide, 70 mm deep and 22 mm tall.' 'Wall: 2.4' 'It is called Pencil pot now.' \
+        'Took back the last change.' 'cup as written' 'grid off' 'Here is the tray.'; do
+        grep -Fxq "command: $line" "$log" || { echo "command: not said: $line"; return 1; }
+      done
+      ;;
     # What was said reaches the assistant once, corrected, and the voice hears how it ended.
     talk)
       grep '^talk: ' "$log" || true
@@ -132,7 +140,7 @@ said() {
 }
 
 if wants phone; then
-  views light welcome projects preview sidebar examples model plain composer photos models effort kernels selection quick reply reply-parameters reply-conversation talk talk-working parameters parts conversation settings settings-usage settings-assistant settings-models settings-account settings-privacy project-general project-setup project-usage licences "${downloads[@]}"
+  views light welcome projects preview sidebar examples model plain composer photos models effort kernels selection quick command reply reply-parameters reply-conversation talk talk-working parameters parts conversation settings settings-usage settings-assistant settings-models settings-account settings-privacy project-general project-setup project-usage licences "${downloads[@]}"
 fi
 if wants work; then
   views light assembly assembly-parameters assembly-parts assembly-shared arm arm-moved arm-parameters arm-hand box box-shared vase-shared
@@ -145,13 +153,13 @@ if wants work; then
   usdchecker --arkit "$out/shared.usdz" 2>&1 | tee "$out/shared-check.txt" || true
 fi
 if wants dark; then
-  views dark welcome projects preview sidebar model composer photos models effort kernels quick reply talk parameters parts conversation settings settings-usage project-setup "${downloads[@]}"
+  views dark welcome projects preview sidebar model composer photos models effort kernels quick command reply talk parameters parts conversation settings settings-usage project-setup "${downloads[@]}"
 fi
 if wants text; then
   # One of the sizes for people who need large text.
   xcrun simctl ui "$device" content_size accessibility-extra-large
   prefix=large-text-
-  views light welcome projects model composer models quick reply-parameters talk-working parameters parts conversation settings settings-usage project-setup "${downloads[@]}"
+  views light welcome projects model composer models quick command reply-parameters talk-working parameters parts conversation settings settings-usage project-setup "${downloads[@]}"
   prefix=
   xcrun simctl ui "$device" content_size large
   # Button Shapes, where the system draws a shape of its own behind a button that has no style.

@@ -509,6 +509,24 @@ nonisolated extension Instance {
     }
 }
 
+nonisolated extension ModelScene {
+    /// The box around what is selected, or `nil` when nothing is.
+    func box(of selection: Range<UInt32>?, part: String?) -> (low: SIMD3<Float>, high: SIMD3<Float>)? {
+        var box: (low: SIMD3<Float>, high: SIMD3<Float>)?
+        for instance in build.instances where instance.isSelected(by: selection, part: part) {
+            guard let mesh = meshes[instance.meshKey] else { continue }
+            let place = simd_float4x4(columnMajor: instance.transform)
+            for corner in 0..<8 {
+                let side = SIMD3<Float>(corner & 1 == 0 ? 0 : 1, corner & 2 == 0 ? 0 : 1, corner & 4 == 0 ? 0 : 1)
+                let point = place * SIMD4(mesh.low + (mesh.high - mesh.low) * side, 1)
+                let spot = SIMD3(point.x, point.y, point.z)
+                box = box.map { (simd_min($0.low, spot), simd_max($0.high, spot)) } ?? (spot, spot)
+            }
+        }
+        return box
+    }
+}
+
 nonisolated extension simd_float4x4 {
     init(columnMajor v: [Float]) {
         guard v.count == 16 else { self = matrix_identity_float4x4; return }

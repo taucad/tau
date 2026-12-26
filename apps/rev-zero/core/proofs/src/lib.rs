@@ -22,6 +22,7 @@ mod reuse;
 mod adjust;
 mod builds;
 mod choice;
+mod command;
 mod context;
 mod cubes_proofs;
 mod glide;

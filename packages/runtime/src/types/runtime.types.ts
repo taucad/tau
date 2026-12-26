@@ -9,7 +9,6 @@
  */
 
 import type { ContentDigest } from '@taucad/cache-core';
-import type { backendProviders, kernelProviders } from '@taucad/types/constants';
 import type { ExportFidelity, ExportFile } from '@taucad/types';
 import type { ExportOffer, ViewOffer } from '#client/runtime-document.types.js';
 import type { JSONSchema7 } from '@taucad/json-schema';
@@ -252,37 +251,6 @@ export type KernelErrorResult = {
  */
 export type KernelResult<T> = KernelSuccessResult<T> | KernelErrorResult;
 
-// =============================================================================
-// Provider Types
-// =============================================================================
-
-/**
- * Application-recognized first-party CAD kernel identifier.
- * @public
- */
-export type KernelProvider = (typeof kernelProviders)[number];
-/**
- * Backend provider identifier for geometry export and processing pipelines.
- * @public
- */
-export type BackendProvider = (typeof backendProviders)[number];
-
-/**
- * All recognized first-party kernel IDs.
- * @public
- */
-export type KnownKernelProvider = KernelProvider;
-
-/**
- * A kernel's name, which its author chooses in `defineKernel`, so it is not an id kind.
- * Provides intellisense for first-party kernels while accepting arbitrary
- * third-party IDs (e.g. `'manifold'`, `'cadquery'`) without type errors.
- * @public
- */
-export type KernelProviderName = KnownKernelProvider | (string & {});
-/** @deprecated Use {@link KernelProviderName}. @public */
-export type { KernelProviderName as KernelProviderId };
-
 /**
  * A single runtime worker registration.
  * Bundles the kernel module URL and initialization options together.
@@ -290,7 +258,7 @@ export type { KernelProviderName as KernelProviderId };
  * @public
  */
 export type KernelRegistration = {
-  id: KernelProviderName;
+  id: string;
   options?: Record<string, unknown>;
   /** File extensions this kernel handles (e.g. ['scad'], ['ts', 'js']). '*' is a catch-all. */
   extensions?: string[];

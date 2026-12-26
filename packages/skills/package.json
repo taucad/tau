@@ -77,6 +77,7 @@
     "@taucad/replicad": "workspace:*",
     "@taucad/smlib": "workspace:*",
     "@taucad/smlibpy": "workspace:*",
+    "@taucad/solidcraft": "workspace:*",
     "@taucad/tscircuit": "workspace:*",
     "@taucad/wgsl": "workspace:*",
     "@taucad/workbench": "workspace:*",

@@ -7,12 +7,15 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import {
   installedEngines,
+  installedSolidcraftEngine,
   prepareServeEngines,
   readServedEnginesManifest,
   servedEnginesManifestName,
   serveEngines,
+  serveEnginesStatus,
   sha256OfResponse,
   smokeTestEngine,
+  solidcraftEngineSource,
 } from '#serve-engines.js';
 import type { InstalledEngines, ServedEnginesManifest } from '#serve-engines.js';
 
@@ -46,6 +49,7 @@ describe('serveEngines (EQ1 option A)', () => {
   it('mounts the installed engine directory at the path the UI names when version and digests agree', () => {
     expect(serveEngines(manifest(), installed)).toEqual({
       status: 'mounted',
+      package: 'cadmpeg-ts',
       version: '0.1.0-beta.5',
       mount: { path: '/cadmpeg-engines/', root: installed.directory },
       modules: installed.modules,
@@ -166,6 +170,58 @@ describe('installedEngines', () => {
     const bytes = await readFile(join(engines.directory, `${smallest.id}_bg.wasm`));
     expect(bytes.byteLength).toBe(smallest.byteLength);
     expect(createHash('sha256').update(bytes).digest('hex')).toBe(smallest.sha256);
+  });
+});
+
+describe('the SolidCraft engine', () => {
+  const engine: InstalledEngines = {
+    version: '0.1.0-beta.0',
+    directory: '/opt/tau/node_modules/@taucad/solidcraft-wasm/dist',
+    modules: { engine: digest('engine', 150_000_000) },
+  };
+  const served: ServedEnginesManifest = {
+    schemaVersion: 1,
+    package: '@taucad/solidcraft-wasm',
+    version: engine.version,
+    path: '/solidcraft-engine/',
+    modules: engine.modules,
+  };
+
+  it('mounts beside the cadmpeg engines when version and digest agree', () => {
+    expect(serveEngines(served, engine, solidcraftEngineSource)).toMatchObject({
+      status: 'mounted',
+      package: '@taucad/solidcraft-wasm',
+      mount: { path: '/solidcraft-engine/', root: engine.directory },
+    });
+  });
+
+  it('refuses a skew, naming what the page lacks', () => {
+    const outcome = serveEngines({ ...served, version: '0.1.0-beta.1' }, engine, solidcraftEngineSource);
+    expect(outcome.status).toBe('skew');
+    const { message } = outcome as { message: string };
+    expect(message).toContain('built against @taucad/solidcraft-wasm 0.1.0-beta.1 engines');
+    expect(message).toContain('SolidCraft Code models do not open');
+  });
+
+  it('refuses the manifest of another package', () => {
+    expect(() => readServedEnginesManifest(manifest(), solidcraftEngineSource)).toThrow(TypeError);
+  });
+
+  it('resolves the installed package, whose file is the one its digest names', async () => {
+    const installedEngine = await installedSolidcraftEngine();
+    const bytes = await readFile(join(installedEngine.directory, 'engine_bg.wasm'));
+    expect(installedEngine.modules).toEqual({
+      engine: { sha256: createHash('sha256').update(bytes).digest('hex'), byteLength: bytes.byteLength },
+    });
+  });
+});
+
+describe('serveEnginesStatus', () => {
+  it('reports a refusal over a mount, and a mount over nothing', () => {
+    const mounted = serveEngines(manifest(), installed);
+    expect(serveEnginesStatus([mounted, { status: 'skew', message: '' }])).toBe('skew');
+    expect(serveEnginesStatus([{ status: 'none' }, mounted])).toBe('mounted');
+    expect(serveEnginesStatus([])).toBe('none');
   });
 });
 

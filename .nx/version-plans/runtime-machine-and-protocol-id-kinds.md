@@ -18,7 +18,7 @@ carvera: minor
 
 **Electron and preparation**: `ElectronRuntimeHostId` and `ElectronRuntimeRequestId` (`@taucad/runtime/electron/renderer`), and `PreparationAttemptId` (`@taucad/runtime/preparation/node`).
 
-**Renamed**: `machineTypeIdSchema` (`@taucad/runtime/machine/settings`) is `machineTypeSchema`, its type `MachineTypeId` is `MachineType`, and `KernelProviderId` is `KernelProviderName`. A package's or a kernel's author chooses these names, so they are not id kinds. What they accept is unchanged. `MachineTypeId` and `KernelProviderId` stay as deprecated aliases; **breaking:** `machineTypeIdSchema` does not.
+**Renamed**: `machineTypeIdSchema` (`@taucad/runtime/machine/settings`) is `machineTypeSchema`, and its type `MachineTypeId` is `MachineType`. A package's author chooses this name, so it is not an id kind. What it accepts is unchanged. `MachineTypeId` stays as a deprecated alias; **breaking:** `machineTypeIdSchema` does not.
 
 Code that writes one of these ids as a plain string parses it first:
 

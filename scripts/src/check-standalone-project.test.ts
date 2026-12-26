@@ -29,10 +29,10 @@ describe('standalone-project oracle', () => {
   });
 
   it('should defer only a catalogue kernel without a row, with its reason', () => {
-    expect(Object.keys(deferredKernels)).toEqual(['wgsl']);
+    expect(Object.keys(deferredKernels)).toEqual(['solidcraft', 'wgsl']);
     for (const [id, reason] of Object.entries(deferredKernels)) {
       expect(standaloneRows[id], id).toBeUndefined();
-      expect(reason, id).toMatch(/exports no geometry/u);
+      expect(reason, id).toMatch(id === 'solidcraft' ? /beta/u : /exports no geometry/u);
     }
   });
 

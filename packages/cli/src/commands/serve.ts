@@ -40,7 +40,13 @@ import { createConsola } from 'consola';
 import { acquisitionOf } from '#acquisition.js';
 import type { Acquisition } from '#acquisition.js';
 import { prepareServeUi } from '#serve-ui.js';
-import { prepareServeEngines, sha256OfResponse, smokeTestEngine } from '#serve-engines.js';
+import {
+  engineSources,
+  prepareServeEngines,
+  serveEnginesStatus,
+  sha256OfResponse,
+  smokeTestEngine,
+} from '#serve-engines.js';
 import type { ServeEngines } from '#serve-engines.js';
 import type { ServeUi } from '#serve-ui.js';
 import { stageUiEnvironment } from '#ui-environment.js';
@@ -748,7 +754,7 @@ const announceServed = async (served: {
   readonly workspace: string;
   readonly relay: string | undefined;
   readonly ui: boolean;
-  /** What the daemon serves beside the UI: the installed cadmpeg engines, nothing on a skew, or nothing to serve. */
+  /** What the daemon serves beside the UI: the installed engines, not all of them on a skew, or nothing to serve. */
   readonly engines: ServeEngines['status'];
   readonly print: boolean;
   readonly json: boolean;
@@ -868,17 +874,17 @@ const mintHandOffCode = async (served: string, token: string): Promise<string> =
 
 /**
  * `--smoke-test`, for mounted engines: one engine, fetched as the served page fetches it, must answer as
- * `application/wasm` with the isolation headers and carry exactly the bytes `cadmpeg-ts/digests` states.
+ * `application/wasm` with the isolation headers and carry exactly the bytes its package states.
  *
  * @param engineUrl - The engine's URL on the served origin.
  * @param engine - What its bytes must be.
- * @param version - The `cadmpeg-ts` version that states them.
+ * @param stated - The package and version that state them.
  * @throws {Error} When the engine does not answer, or its bytes differ.
  */
 const smokeTestEngines = async (
   engineUrl: URL,
   engine: { readonly sha256: string; readonly byteLength: number },
-  version: string,
+  stated: string,
 ): Promise<void> => {
   const response = await fetch(engineUrl, { redirect: 'error', signal: AbortSignal.timeout(smokeTestTimeout) });
   if (
@@ -893,14 +899,14 @@ const smokeTestEngines = async (
   const actual = await sha256OfResponse(response);
   if (actual.sha256 !== engine.sha256 || actual.byteLength !== engine.byteLength) {
     throw new Error(
-      `answered ${String(actual.byteLength)} bytes with sha256 ${actual.sha256}; cadmpeg-ts ${version} states ${String(engine.byteLength)} and ${engine.sha256}`,
+      `answered ${String(actual.byteLength)} bytes with sha256 ${actual.sha256}; ${stated} states ${String(engine.byteLength)} and ${engine.sha256}`,
     );
   }
 };
 
 /**
  * `--smoke-test`: the daemon's descriptor must answer, as a page or client would ask it, and so must the UI's document
- * when one is served, and one engine when engines are mounted.
+ * when one is served, and one engine of each package whose engines are mounted.
  *
  * @param url - The served origin.
  * @param ui - Whether a UI is served.
@@ -908,10 +914,11 @@ const smokeTestEngines = async (
  * @throws {CliError} `SMOKE_TEST_FAILED` (exit 1) when it does not answer 200 with a descriptor, or with a document, or
  *   a mounted engine does not answer with its stated bytes.
  */
-const smokeTest = async (url: string, ui: boolean, engines: ServeEngines): Promise<void> => {
+const smokeTest = async (url: string, ui: boolean, engines: readonly ServeEngines[]): Promise<void> => {
   const descriptorUrl = new URL('/.well-known/tau-host', url);
   const documentUrl = new URL('/', url);
   let checked = descriptorUrl;
+  const verified: string[] = [];
   try {
     const response = await fetch(descriptorUrl, { signal: AbortSignal.timeout(smokeTestTimeout) });
     const body: unknown = await response.json();
@@ -925,10 +932,12 @@ const smokeTest = async (url: string, ui: boolean, engines: ServeEngines): Promi
       if (!document.ok || !(document.headers.get('content-type') ?? '').includes('text/html')) {
         throw new Error(`answered ${String(document.status)} ${document.headers.get('content-type') ?? ''}`.trim());
       }
-      if (engines.status === 'mounted') {
-        const engine = smokeTestEngine(engines.modules);
-        checked = new URL(`${engines.mount.path}${engine.id}_bg.wasm`, url);
-        await smokeTestEngines(checked, engine, engines.version);
+      for (const mounted of engines.filter((entry) => entry.status === 'mounted')) {
+        const engine = smokeTestEngine(mounted.modules);
+        checked = new URL(`${mounted.mount.path}${engine.id}_bg.wasm`, url);
+        // oxlint-disable-next-line no-await-in-loop -- `checked` names the one request that failed.
+        await smokeTestEngines(checked, engine, `${mounted.package} ${mounted.version}`);
+        verified.push(` and ${checked.href} (verified against ${mounted.package})`);
       }
     }
   } catch (error) {
@@ -939,7 +948,7 @@ const smokeTest = async (url: string, ui: boolean, engines: ServeEngines): Promi
     );
   }
   consola.success(
-    `Smoke test passed: ${descriptorUrl.href}${ui ? ` and ${documentUrl.href}` : ''}${engines.status === 'mounted' ? ` and ${checked.href} (verified against cadmpeg-ts/digests)` : ''} answer.`,
+    `Smoke test passed: ${descriptorUrl.href}${ui ? ` and ${documentUrl.href}` : ''}${verified.join('')} answer.`,
   );
 };
 
@@ -1198,26 +1207,35 @@ export const serveCommand = defineCommand({
                   ? undefined
                   : acquisitionOf(acquisitionValue),
             });
-      /* The served UI's cadmpeg engines, from this CLI's own cadmpeg-ts and only when the UI was built against the same
-       * version and digests (engine delivery charter W6, EQ1 option A): a skew mounts nothing and says why. */
-      const engines: ServeEngines =
-        configured?.uiRoot === undefined
-          ? { status: 'none' }
-          : await prepareServeEngines(configured.uiRoot).catch(
-              (error: unknown): ServeEngines => ({
-                status: 'skew',
-                message: `The Tau UI's engine manifest could not be read (${error instanceof Error ? error.message : String(error)}), so tau serve serves no cadmpeg engines; native CAD import is unavailable in the served UI.`,
-              }),
+      /* The engines the served UI leaves to this daemon, from this CLI's own packages and only when the UI was built
+       * against the same version and digests (engine delivery charter W6, EQ1 option A): a skew mounts nothing of that
+       * package and says why. */
+      const { uiRoot } = configured ?? {};
+      const engines: readonly ServeEngines[] =
+        uiRoot === undefined
+          ? []
+          : await Promise.all(
+              engineSources.map(async (source) =>
+                prepareServeEngines(uiRoot, source.installed, source).catch(
+                  (error: unknown): ServeEngines => ({
+                    status: 'skew',
+                    message: `The Tau UI's ${source.manifestName} could not be read (${error instanceof Error ? error.message : String(error)}), so tau serve serves no ${source.package} engines. ${source.unavailable}`,
+                  }),
+                ),
+              ),
             );
-      if (engines.status === 'skew') {
-        consola.warn(engines.message);
+      for (const entry of engines) {
+        if (entry.status === 'skew') {
+          consola.warn(entry.message);
+        }
       }
+      const uiWasmMounts = engines.flatMap((entry) => (entry.status === 'mounted' ? [entry.mount] : []));
       const agent =
         configured && stagedUi
           ? {
               ...configured,
               uiRoot: stagedUi.root,
-              ...(engines.status === 'mounted' ? { uiWasmMounts: [engines.mount] } : {}),
+              ...(uiWasmMounts.length > 0 ? { uiWasmMounts } : {}),
             }
           : configured;
       const computeWorkspaceRoot = agent?.workspaceRoot;
@@ -1355,7 +1373,7 @@ export const serveCommand = defineCommand({
             workspace: configuredAgent.workspaceRoot,
             relay,
             ui: configuredAgent.uiRoot !== undefined,
-            engines: engines.status,
+            engines: serveEnginesStatus(engines),
             print: args.print,
             json: args.json,
             /* A hand-off is the point of the run: it opens unless printed for a script or refused with --no-open. */

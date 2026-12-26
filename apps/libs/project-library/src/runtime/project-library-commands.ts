@@ -16,8 +16,7 @@ import type { PartialDeep } from 'type-fest';
 import deepmerge from 'deepmerge';
 import { projectIdSchema, projectToManifest, readProjectManifestBytes, serializeProjectManifest } from '@taucad/types';
 import type { Project, ProjectManifest, ProjectManifestReadResult } from '@taucad/types';
-import type { KernelProvider } from '@taucad/runtime';
-import type { KernelConfiguration } from '@taucad/types/constants';
+import type { KernelConfiguration, KernelId } from '@taucad/types/constants';
 import type { ProjectLocator, ProjectProbeLocation, StorageRootConfig } from '@taucad/filesystem';
 import type { CadAgentExecution, Chat, MyUIMessage } from '@taucad/chat';
 import { uint8ArrayToBase64 } from 'uint8array-extras';
@@ -169,7 +168,7 @@ type CreateProjectChatOptions = {
    * Seed `Chat.activeKernel`. Defaults to the project's `kernel` field when
    * the project is created from a kernel template, otherwise undefined.
    */
-  activeKernel?: KernelProvider;
+  activeKernel?: KernelId;
 };
 
 /**
@@ -182,7 +181,7 @@ type CreateProjectFromKernel = CreateProjectChatOptions & {
    * with a name and a manifest and no model file, whose first chat starts on Auto; the first model the agent writes
    * and evaluates becomes main.
    */
-  kernel: KernelProvider | 'auto';
+  kernel: KernelId | 'auto';
   /** Override default project name; a promise is awaited only where the name is needed, so the create overlaps it. */
   projectName?: string | Promise<string>;
 };
@@ -333,9 +332,9 @@ export type ProjectTemplates = Readonly<{
     projectData: Omit<ProjectManifest, '$schema'>;
     files: Record<string, { content: Uint8Array<ArrayBuffer> }>;
   }>;
-  getKernelOption: (kernel: KernelProvider) => Pick<KernelConfiguration, 'mainFile' | 'emptyCode' | 'ecosystem'>;
-  getKernelDependencies: (kernel: KernelProvider) => Promise<Record<string, string>>;
-  getKernelProjectTemplate: (kernel: KernelProvider) => Promise<Record<string, string> | undefined>;
+  getKernelOption: (kernel: KernelId) => Pick<KernelConfiguration, 'mainFile' | 'emptyCode' | 'ecosystem'>;
+  getKernelDependencies: (kernel: KernelId) => Promise<Record<string, string>>;
+  getKernelProjectTemplate: (kernel: KernelId) => Promise<Record<string, string> | undefined>;
 }>;
 
 /**
@@ -1374,7 +1373,7 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
     Readonly<{
       projectData: Omit<ProjectManifest, '$schema'>;
       files: Record<string, { content: Uint8Array<ArrayBuffer>; mode?: '100644' | '100755' }>;
-      kernel: KernelProvider | undefined;
+      kernel: KernelId | undefined;
     }>
   > {
     if (!('kernel' in options)) {

@@ -1,10 +1,9 @@
-import type { KernelProvider } from '@taucad/runtime';
 import { kernelConfigurations } from '@taucad/types/constants';
-import type { KernelConfiguration } from '@taucad/types/constants';
+import type { KernelConfiguration, KernelId } from '@taucad/types/constants';
 import { loadCode } from '@taucad/ui-core/lib/code-loading';
 
 // Helper function to get kernel option by id
-export function getKernelOption(kernelId: KernelProvider): KernelConfiguration {
+export function getKernelOption(kernelId: KernelId): KernelConfiguration {
   const option = kernelConfigurations.find((option) => option.id === kernelId);
 
   if (!option) {
@@ -15,14 +14,14 @@ export function getKernelOption(kernelId: KernelProvider): KernelConfiguration {
 }
 
 // Helper function to get main file for a kernel
-export function getMainFile(kernelId: KernelProvider): string {
+export function getMainFile(kernelId: KernelId): string {
   const option = getKernelOption(kernelId);
 
   return option.mainFile;
 }
 
 // Helper function to get empty code for a kernel
-export function getEmptyCode(kernelId: KernelProvider): string {
+export function getEmptyCode(kernelId: KernelId): string {
   const option = getKernelOption(kernelId);
   return option.emptyCode;
 }
@@ -31,7 +30,7 @@ export function getEmptyCode(kernelId: KernelProvider): string {
  * Kernels whose project manifests declare npm libraries (`kernel-libraries.ts`).
  * ponytail: hand-kept beside `kernelLibraries`; `kernel.utils.test.ts` fails when the two differ.
  */
-export const kernelsWithLibraries: ReadonlySet<KernelProvider> = new Set([
+export const kernelsWithLibraries: ReadonlySet<KernelId> = new Set([
   'replicad',
   'opencascadejs',
   'jscad',
@@ -46,7 +45,7 @@ export const kernelsWithLibraries: ReadonlySet<KernelProvider> = new Set([
  * (`{ replicad: 'npm:@taulabs/replicad@…' }`); empty for a kernel without npm libraries. Only dependency
  * metadata loads; executable plugins and WASM stay out of the renderer.
  */
-export async function getKernelDependencies(kernelId: KernelProvider): Promise<Record<string, string>> {
+export async function getKernelDependencies(kernelId: KernelId): Promise<Record<string, string>> {
   if (!kernelsWithLibraries.has(kernelId)) {
     return {};
   }
@@ -63,7 +62,7 @@ export async function getKernelDependencies(kernelId: KernelProvider): Promise<R
  * pinned to the kernel's own closure (`@taucad/build123d/project/*`, `@taucad/smlibpy/project/*`, `@taucad/picogk/project/*`); undefined for a
  * kernel whose project files Tau writes itself. Only the text files load, never the plugin.
  */
-export async function getKernelProjectTemplate(kernelId: KernelProvider): Promise<Record<string, string> | undefined> {
+export async function getKernelProjectTemplate(kernelId: KernelId): Promise<Record<string, string> | undefined> {
   switch (kernelId) {
     case 'build123d': {
       const [pyproject, pylock, uvLock] = await Promise.all([

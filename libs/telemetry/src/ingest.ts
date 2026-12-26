@@ -120,6 +120,7 @@ export const kernelIds = [
   'opencascadejs',
   'smlib',
   'tscircuit',
+  'solidcraft',
   'wgsl',
 ] as const;
 
@@ -139,6 +140,7 @@ export const builtInSkillSlugs = [
   'cad-replicad',
   'cad-smlib',
   'cad-smlibpy',
+  'cad-solidcraft',
   'cad-tscircuit',
   'cad-wgsl',
   'cad-zoo',

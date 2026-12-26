@@ -1,5 +1,6 @@
+import type { KernelId } from '@taucad/types/constants';
 import { useCallback, useLayoutEffect, useMemo, useRef } from 'react';
-import type { KernelProvider, KernelIssue, IssueSeverity } from '@taucad/runtime';
+import type { KernelIssue, IssueSeverity } from '@taucad/runtime';
 import { generateChatStartupRequestId } from '@taucad/project-core/chat-id';
 import { languageFromKernel } from '@taucad/types/constants';
 import { formatViewerIssue, ViewerIssues as ViewerIssuesBar } from '@taucad/workbench-panes/shell/viewer-issues';
@@ -33,7 +34,7 @@ type FormatErrorPromptOptions = {
   filePath: string;
   code: string;
   /** The kernel the file is written for; absent under Auto while no kernel has bound the entry. */
-  kernel: KernelProvider | undefined;
+  kernel: KernelId | undefined;
 };
 
 /**

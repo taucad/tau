@@ -105,6 +105,7 @@
     "@taucad/slicer": "workspace:*",
     "@taucad/smlib": "workspace:*",
     "@taucad/smlibpy": "workspace:*",
+    "@taucad/solidcraft-wasm": "catalog:",
     "@taucad/tscircuit": "workspace:*",
     "@taucad/zoo": "workspace:*",
     "citty": "catalog:",

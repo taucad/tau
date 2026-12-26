@@ -125,6 +125,7 @@ const importOwners: ReadonlyArray<readonly [RegExp, string]> = [
   [/^(?:picovoxel|@taucad\/picovoxel[\w-]*)(?:\/|$)/u, 'cad-picovoxel'],
   [/^(?:@classcad\/smlibwasm|@taucad\/smlib)(?:\/|$)/u, 'cad-smlib'],
   [/^(?:tscircuit|@tscircuit\/[\w.-]+)(?:\/|$)/u, 'cad-tscircuit'],
+  [/^(?:solidcraft|@taucad\/solidcraft)(?:\/|$)/u, 'cad-solidcraft'],
 ];
 
 const importSpecifier = /(?:\bfrom\s*|\bimport\s*\(?\s*|\brequire\s*\(\s*)(["'])([^"'\n]+)\1/gu;

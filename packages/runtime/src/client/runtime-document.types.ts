@@ -1,6 +1,7 @@
 import type { JSONSchema7 } from '@taucad/json-schema';
 import type { ParameterManifest } from '@taucad/parameters';
 import type {
+  CollectKernelIds,
   CollectTranscodeRoutes,
   KernelPlugin,
   MiddlewarePlugin,
@@ -71,10 +72,14 @@ export type Evaluation<ViewId extends string = string, ExportId extends string =
   }
 >;
 
-/** Kernel and parameter metadata found without evaluating. @public */
-export type Description = Readonly<
+/**
+ * Kernel and parameter metadata found without evaluating.
+ * @template KernelId - IDs of the runtime's kernels; any string for a runtime whose kernels are not known.
+ * @public
+ */
+export type Description<KernelId extends string = string> = Readonly<
   ({ success: true; parameters: ParameterManifest } | { success: false }) & {
-    kernelId: string | undefined;
+    kernelId: KernelId | undefined;
     issues: readonly KernelIssue[];
   }
 >;
@@ -448,7 +453,11 @@ export type RuntimeDocument<
   update(
     update: DocumentUpdate & EvaluateOptionsUpdateField<Kernels>,
   ): Promise<UpdateOutcome<Evaluation<ViewIds<Kernels>, ExportIds<Kernels>>>>;
-  on(event: 'described', handler: (description: Description) => void, options?: { signal?: AbortSignal }): () => void;
+  on(
+    event: 'described',
+    handler: (description: Description<CollectKernelIds<Kernels>>) => void,
+    options?: { signal?: AbortSignal },
+  ): () => void;
   on(
     event: 'evaluated',
     handler: (evaluation: Evaluation<ViewIds<Kernels>, ExportIds<Kernels>>) => void,

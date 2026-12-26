@@ -1,0 +1,7 @@
+[
+  {
+    "name": "total (ESM JS) — measured 4.63 kB brotlied on 2026-12-21",
+    "path": "dist/**/*.mjs",
+    "limit": "5.1 kB"
+  }
+]

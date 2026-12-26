@@ -17,6 +17,7 @@ import { replicad } from '@taucad/replicad';
 import { tscircuit } from '@taucad/tscircuit';
 import { wgsl } from '@taucad/wgsl';
 import { slicer } from '@taucad/slicer';
+import { solidcraft } from '@taucad/solidcraft';
 import { smlib } from '@taucad/smlib';
 import { zoo } from '@taucad/zoo';
 import { zooCloseErrors } from '#cloud/zoo-close-errors.js';
@@ -103,6 +104,8 @@ const createUiRuntimeOptions = (config: UiRuntimeConfig, options: UiRuntimeOptio
         },
       },
     }),
+    // SolidCraft Code (beta) claims `.tsx` files that import `solidcraft`, so it precedes tscircuit, which claims the rest.
+    solidcraft(),
     // The acquisition profile governs 3D models too: a locked page downloads none into the project's asset store.
     tscircuit({ kernels: { default: { parts: config.acquisition === 'locked' ? 'local' : 'online' } } }),
     /*

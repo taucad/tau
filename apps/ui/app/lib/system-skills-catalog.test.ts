@@ -17,6 +17,7 @@ const progressiveDisclosureSkillNames = [
   'cad-zoo',
   'cad-jscad',
   'cad-opencascadejs',
+  'cad-solidcraft',
   'cad-tscircuit',
   'cad-wgsl',
   'geospec-authoring',

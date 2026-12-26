@@ -56,6 +56,7 @@ describe('kernel-worker constants', () => {
       'assimp',
       'replicad',
       'zoo',
+      'solidcraft',
       'tscircuit',
       'wgsl',
     ]);

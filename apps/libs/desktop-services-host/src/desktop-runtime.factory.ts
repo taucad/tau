@@ -20,6 +20,7 @@ import { replicad } from '@taucad/replicad';
 import { smlib } from '@taucad/smlib';
 import { smlibpy } from '@taucad/smlibpy';
 import { slicer } from '@taucad/slicer';
+import { solidcraft } from '@taucad/solidcraft';
 import { tscircuit } from '@taucad/tscircuit';
 import { createWgslKernel } from '@taucad/wgsl';
 import { zoo } from '@taucad/zoo';
@@ -155,6 +156,8 @@ const createDesktopRuntimeImplementation = (options: DesktopRuntimeOptions = {})
               },
             },
           }),
+          /* SolidCraft Code (beta) claims `.tsx` files that import `solidcraft`, so it precedes tscircuit. */
+          solidcraft(),
           /* The acquisition profile governs 3D models too: locked downloads none into the project's asset store. */
           tscircuit(
             desktopBundlerAcquisition() === 'locked' ? { kernels: { default: { parts: 'local' } } } : undefined,

@@ -1,4 +1,3 @@
-import Decider
 import Metal
 import Observation
 import os
@@ -112,6 +111,9 @@ final class AppModel {
     /// Whether the next model is a new one, for which a kernel has still to be chosen.
     var awaitsKernel: Bool { kernel == .auto && document?.isEmpty != false }
 
+    /// First, because it reads how much memory there is before anything takes some.
+    let language = LanguageHost.shared
+    let deviceModels = DeviceModels()
     let content = ContentLibrary()
     let models = ModelCatalog()
     let account = Account()
@@ -121,6 +123,9 @@ final class AppModel {
     /// `nil` only where Metal is missing, which no supported device is.
     @ObservationIgnored let renderer = MTLCreateSystemDefaultDevice().flatMap { Renderer(device: $0) }
     @ObservationIgnored private(set) lazy var agent = AgentSession(app: self)
+    @ObservationIgnored private(set) lazy var providers = Providers(
+        hosted: HostedProvider(account: account), apple: AppleProvider(), downloaded: DownloadedProvider(library: deviceModels, host: language)
+    )
     @ObservationIgnored private(set) lazy var conversation = Conversation(app: self)
     /// Draws the turning picture of a project that was closed too soon for it.
     @ObservationIgnored private var picturing: Task<Void, Never>?
@@ -128,9 +133,12 @@ final class AppModel {
     @ObservationIgnored private var filling: Task<Void, Never>?
     @ObservationIgnored private var fillingEngine: EngineHost?
 
+    init() { models.join(providers, content) }
+
     // MARK: - Life cycle
 
     func start() async {
+        language.app = self
         await measurements.start()
         await reload()
         #if DEBUG
@@ -139,20 +147,24 @@ final class AppModel {
         await content.refresh()
         await models.refresh()
         fillIn()
+        await deviceModels.refresh()
     }
 
     func enterBackground() async {
+        // Before anything else: iOS ends an app that uses the graphics processor from the background.
+        language.enterBackground()
         conversation.leave()
         // A few seconds are enough to write the project and its geometry.
         let task = UIApplication.shared.beginBackgroundTask()
         await measurements.pause()
         await keep()
+        await language.settled()
         UIApplication.shared.endBackgroundTask(task)
     }
 
     func releaseMemory() {
         measurements.warnedOfMemory()
-        Task { await Decider.shared.release() }
+        language.warn()
         guard let engine = document?.engine else { return }
         Task { await engine.releaseMemory() }
     }

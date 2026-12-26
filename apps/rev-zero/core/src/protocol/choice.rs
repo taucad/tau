@@ -51,3 +51,26 @@ pub fn pick_model(offers: &[ModelOffer], demand: Demand) -> Option<usize> {
 fn pick_model_exported(offers: Vec<ModelOffer>, demand: Demand) -> Option<u32> {
     pick_model(&offers, demand).and_then(|place| u32::try_from(place).ok())
 }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(kani), derive(uniffi::Enum))]
+pub enum Route {
+    Device,
+    Tau,
+    /// Nothing is sent, and the person is told why.
+    Nowhere,
+}
+
+/// Where a request goes. `chosen`: the person picked a model on this device. `named`: Auto would
+/// use one. `ready`: it can answer now.
+///
+/// A person who chose a model on the device was told that nothing leaves it, so a hosted model
+/// never stands in for it.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn route(chosen: bool, named: bool, ready: bool) -> Route {
+    match (chosen, named, ready) {
+        (true, _, true) | (false, true, true) => Route::Device,
+        (true, _, false) => Route::Nowhere,
+        (false, _, _) => Route::Tau,
+    }
+}

@@ -5,6 +5,8 @@ public enum DeciderError: Error {
     /// The simulator has no graphics processor MLX can use.
     case unavailable
     case damaged
+    /// A larger model has the memory.
+    case away
 }
 
 /// One possible answer, and what it means. The model reads the meaning, not the name.
@@ -40,8 +42,12 @@ public actor Decider {
     private static let patience = Duration.seconds(30)
     /// What one text may take, in tokens. The end of a longer text is not read.
     private static let limit = 192
+    /// What MLX may keep for reuse, in bytes. A decision needs about this much.
+    private static let cache = 8 << 20
 
     private var encoder: Encoder?
+    /// A larger model has the memory, and MLX's cache with it.
+    private var isAway = false
     private var leaving: Task<Void, Never>?
 
     /// Which option fits. Give the options of a scale in order, and read `level`.
@@ -51,6 +57,7 @@ public actor Decider {
         #if targetEnvironment(simulator)
         throw DeciderError.unavailable
         #else
+        guard !isAway else { throw DeciderError.away }
         guard !options.isEmpty else { return Decision(options: [], likelihoods: []) }
         let scores = try withError {
             let encoder = try loaded()
@@ -99,10 +106,27 @@ public actor Decider {
         Memory.clearCache()
     }
 
+    /// Give the memory to a larger model. Every question fails at once until `comeBack`, also one that was asked before
+    /// and waited its turn. Asked again, it empties MLX's cache again.
+    public func makeWay() {
+        isAway = true
+        release()
+        #if !targetEnvironment(simulator)
+        Memory.clearCache()
+        #endif
+    }
+
+    /// The larger model is gone.
+    public func comeBack() {
+        isAway = false
+        #if !targetEnvironment(simulator)
+        Memory.cacheLimit = Self.cache
+        #endif
+    }
+
     private func loaded() throws -> Encoder {
         if let encoder { return encoder }
-        // What MLX may keep for reuse. A decision needs about this much.
-        Memory.cacheLimit = 8 << 20
+        Memory.cacheLimit = Self.cache
         guard let url = Bundle.module.url(forResource: "decider", withExtension: "safetensors") else { throw DeciderError.damaged }
         let fresh = try Encoder(contentsOf: url)
         encoder = fresh

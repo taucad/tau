@@ -34,17 +34,28 @@ Raise `revision` whenever a file changes. To withdraw a model, set `listed: fals
 
 On the build machine, a virtual Mac with 7 GB, with the app's own runtime and greedy replies on 26 December 2026:
 
-| Qwen 3.5 2B, four bits                   |                                             |
-| ---------------------------------------- | ------------------------------------------- |
-| Loading                                  | 6.9 s                                       |
-| Reading and writing                      | about 430 and 37 tokens a second            |
-| The first reply after loading            | 14 s more, while the shaders are compiled   |
-| Memory                                   | 1.0 GB at rest, 1.6 GB at most, 10 MB after |
-| Right size and bodies at the first reply | 10 of 20 requests                           |
+| Qwen 3.5 2B, four bits                                |                                             |
+| ----------------------------------------------------- | ------------------------------------------- |
+| Loading                                               | 6.9 s                                       |
+| Reading and writing                                   | about 430 and 37 tokens a second            |
+| The first reply after loading                         | 14 s more, while the shaders are compiled   |
+| Memory                                                | 1.0 GB at rest, 1.6 GB at most, 10 MB after |
+| Right at the first reply, with the first instructions | 2 of 20 requests                            |
 
-The 20 requests are `bench/requests.json`. They ask for whole models, once, without the round in which the app reports faults and the model corrects them. "Right" looks at the outside size and the number of bodies only: some of the ten miss a hollow or a hole. So this is a model for simple shapes and changed sizes, as the app says.
+The 20 requests are `bench/requests.json`. They ask for whole models, once, without the round in which the app reports faults and the model corrects them. "Right" means that it builds, with the bodies, the outside size and the volume such a part has, so a cup that is not hollow is wrong. 15 of the 20 built and 10 had the right size and bodies.
 
-Not measured: Qwen 3.5 4B, Apple's model, and anything on an iPhone or iPad.
+The instructions and examples in the pack are newer than that. With the same weights in llama.cpp on a processor they gave:
+
+| Model, four bits, one try                | Builds   | Right   |
+| ---------------------------------------- | -------- | ------- |
+| Qwen 3.5 2B, first instructions          | 17 of 20 | 3 of 20 |
+| Qwen 3.5 2B                              | 17 of 20 | 5 of 20 |
+| Qwen 3.5 4B                              | 18 of 20 | 8 of 20 |
+| Qwen 3.5 4B, writing OpenSCAD of its own | 5 of 8   | 0 of 8  |
+
+These are single runs: an order, not percentages. So these are models for simple shapes and changed sizes, as the app says.
+
+Not measured: Apple's model, Qwen 3.5 4B with the app's own runtime, and anything on an iPhone or iPad.
 
 ## Measure it
 

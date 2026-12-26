@@ -12,25 +12,25 @@ extension Demo {
         // Another list of states for each photograph, because a page holds about four rows.
         switch view {
         case "device-models-arriving":
-            app.deviceModels.pose([
+            await app.deviceModels.pose([
                 record("a", .fetching, received: 420_000_000), record("b", .checking, received: 1_700_000_000),
                 record("c", .paused, .asked, received: 420_000_000), record("d", .paused, .failed, received: 420_000_000),
             ], listed: [])
         case "device-models-waiting":
-            app.deviceModels.pose([
+            await app.deviceModels.pose([
                 record("a", .paused, .mobileData), record("b", .fetching, received: 420_000_000), record("c", .paused, .space, received: giga),
             ], listed: [], connection: .costly)
         case "device-models-offline":
-            app.deviceModels.pose([record("a", .fetching, received: 420_000_000)], listed: [], connection: .none)
+            await app.deviceModels.pose([record("a", .fetching, received: 420_000_000)], listed: [], connection: .none)
         case "device-models-ready":
-            app.deviceModels.pose(
+            await app.deviceModels.pose(
                 [record("a", .ready), record("b", .ready), record("c", .damaged), record("d", .removing)], listed: [entry("b", revision: 2)]
             )
         case "device-models-chooser":
-            app.deviceModels.pose([record("b", .fetching, received: 420_000_000), record("c", .ready)], listed: [entry("a")])
+            await app.deviceModels.pose([record("b", .fetching, received: 420_000_000), record("c", .ready)], listed: [entry("a")])
             return await show(List { DeviceModelGroup(done: {}, open: { _ in }) }.navigationTitle("Select model"), in: app) // NATIVE
         default:
-            app.deviceModels.pose([], listed: [
+            await app.deviceModels.pose([], listed: [
                 entry("a"), entry("b") { $0.needs.memory = 64 << 30 }, entry("c") { $0.needs.build = .max }, entry("d") { $0.needs.system = "99.0" },
             ])
         }

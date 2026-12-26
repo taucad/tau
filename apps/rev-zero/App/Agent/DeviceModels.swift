@@ -548,9 +548,11 @@ final class DeviceModels {
 
     #if DEBUG
     /// Show models in given states, for the photographs. Nothing is fetched or written.
-    func pose(_ poses: [ModelRecord], listed: [DeviceModelEntry], connection: Connection = .wifi) {
-        line?.cancel()
+    func pose(_ poses: [ModelRecord], listed: [DeviceModelEntry], connection: Connection = .wifi) async {
         monitor.cancel()
+        line?.cancel()
+        // What it began would go on with the posed models, and find no files.
+        await line?.value
         checkedAt = .distantFuture
         (records, self.listed, self.connection, hasList) = (poses, listed, connection, true)
     }

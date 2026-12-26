@@ -47,6 +47,8 @@ final class Room {
     @ObservationIgnored private var sinceGlance: TimeInterval = 0
     /// Life size, in metres.
     @ObservationIgnored private var size = SIMD3<Float>(repeating: 0.1)
+    /// The middle of the foot, in the model's millimetres.
+    @ObservationIgnored private var base = SIMD3<Float>.zero
     /// The place of the model's plan that stands on `stand`, in the model's millimetres.
     @ObservationIgnored private var middle: SIMD2<Float>?
     /// Where the foot is going, on the ground.
@@ -81,7 +83,7 @@ final class Room {
 
     /// Glide from what is seen to a new scene. The first one is simply there.
     private func change(to scene: ModelScene?) {
-        let (last, position, extent) = (gliding, model.position, size)
+        let (last, position, extent, under) = (gliding, model.position, size, base)
         last?.leaving.forEach { $0.removeFromParent() }
         gliding = nil
         if let scene, let old = self.scene {
@@ -101,6 +103,7 @@ final class Room {
         fill()
         gliding?.lean = position - model.position
         gliding?.growth = extent - size
+        gliding?.drift = under - base
         glideOn(after: 0)
     }
 
@@ -129,7 +132,11 @@ final class Room {
         gliding.leaving.forEach { $0.components.set(OpacityComponent(opacity: 1 - motion.arrived)) }
         measure()
         model.position += gliding.lean * shares.offset
+        let whole = simd_max(size, .init(repeating: 0.000_1))
         size += gliding.growth * shares.offset
+        base += gliding.drift * shares.offset
+        light?.stretch = [size.x / whole.x, size.z / whole.z]
+        light?.shift = gliding.drift * shares.offset
     }
 
     /// From here on it is the build itself.
@@ -145,6 +152,8 @@ final class Room {
 
     /// Every part whole and where it belongs.
     private func settle() {
+        light?.stretch = .init(repeating: 1)
+        light?.shift = .zero
         for part in shown {
             part.entity.components.remove(OpacityComponent.self)
             part.entity.transform = Transform(matrix: simd_float4x4(columnMajor: part.instance.transform))
@@ -212,6 +221,7 @@ final class Room {
     private func measure() {
         guard let bounds = scene?.build.bounds, let low = SIMD3<Float>(bounds.min), let high = SIMD3<Float>(bounds.max) else { return }
         size = SIMD3(high.x - low.x, high.z - low.z, high.y - low.y) * 0.001
+        base = [(low.x + high.x) / 2, (low.y + high.y) / 2, low.z]
         rest(on: low.z)
     }
 

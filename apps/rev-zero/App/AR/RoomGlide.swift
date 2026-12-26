@@ -13,6 +13,8 @@ final class RoomGlide {
     /// How far the model's origin was from its new place, and its size from its new one.
     var lean = SIMD3<Float>.zero
     var growth = SIMD3<Float>.zero
+    /// How far the middle of its foot was from its new place, in the model's millimetres.
+    var drift = SIMD3<Float>.zero
 
     private struct Bent {
         var source: GPUMesh

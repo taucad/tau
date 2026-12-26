@@ -58,6 +58,8 @@ nonisolated struct Camera: Equatable, Sendable {
     static let fieldOfView: Float = 32 * .pi / 180
     /// The tangent of half the angle that the view's height covers.
     var rise = tan(Camera.fieldOfView / 2)
+    /// How far up the picture is moved, from 0 to 1 for half its height. Unlike `pan`, it shows the model from no other side.
+    var lift: Float = 0
 
     var forward: SIMD3<Float> { SIMD3(-sin(yaw) * cos(pitch), cos(yaw) * cos(pitch), -sin(pitch)) }
     var right: SIMD3<Float> { SIMD3(cos(yaw), sin(yaw), 0) }
@@ -110,7 +112,7 @@ nonisolated struct Camera: Equatable, Sendable {
         let scale = 1 / rise
         let near = max(distance * 0.01, 0.01)
         let projection = simd_float4x4(rows: [
-            SIMD4(scale / aspect, 0, 0, 0), SIMD4(0, scale, 0, 0), SIMD4(0, 0, 0, near), SIMD4(0, 0, -1, 0),
+            SIMD4(scale / aspect, 0, 0, 0), SIMD4(0, scale, -lift, 0), SIMD4(0, 0, 0, near), SIMD4(0, 0, -1, 0),
         ])
         return projection * view
     }
@@ -118,7 +120,7 @@ nonisolated struct Camera: Equatable, Sendable {
     /// The ray through a point of the view, from -1 to 1 on both axes.
     func ray(through point: SIMD2<Float>, aspect: Float) -> (origin: SIMD3<Float>, direction: SIMD3<Float>) {
         let scale = rise
-        return (position, normalize(forward + right * (point.x * scale * aspect) + up * (point.y * scale)))
+        return (position, normalize(forward + right * (point.x * scale * aspect) + up * ((point.y - lift) * scale)))
     }
 
     /// Part of the way to another camera, turning the short way round.

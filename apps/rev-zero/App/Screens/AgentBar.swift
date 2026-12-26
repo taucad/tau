@@ -688,6 +688,8 @@ private struct AgentNote: View {
     @ViewBuilder private var help: some View {
         if app.agent.needsSignIn {
             goOn("Sign in", symbol: "person") { isSigningIn = true }
+        } else if app.agent.canGoOn {
+            Button("Go on") { app.agent.goOn() }
         } else if app.agent.needsCredit {
             // First a way to add some, then a way to ask again.
             if app.credit.added == nil {
@@ -695,6 +697,8 @@ private struct AgentNote: View {
             } else {
                 goOn("Ask again", symbol: "arrow.clockwise") { app.agent.askAgain() }
             }
+        } else if app.conversation.needsCredit {
+            goOn("Add credit", symbol: "plus") { isAddingCredit = true }
         } else if app.agent.canTakeBack, !content.isProblem {
             // For a change made without the assistant, which can have read the words wrongly.
             Menu("Undo") {

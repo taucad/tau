@@ -455,7 +455,10 @@ final class Renderer {
     func picture(_ drawing: Drawing, leaving: Drawing? = nil, camera: Camera, size: Int, isOpaque: Bool, cut: SIMD4<Float>? = nil) -> UIImage? {
         guard !drawing.isEmpty, let targets = Targets(device: device, width: size, height: size), let texture = canvas(size) else { return nil }
         // Waiting takes a few milliseconds, and only when a picture is asked for.
-        draw(drawing, leaving: leaving, camera: camera, palette: .light, scale: 2, targets: targets, into: texture, isOpaque: isOpaque, cut: cut)?.waitUntilCompleted()
+        let commands = draw(drawing, leaving: leaving, camera: camera, palette: .light, scale: 2, targets: targets, into: texture, isOpaque: isOpaque, cut: cut)
+        commands?.waitUntilCompleted()
+        // Not drawn when the app has just left the screen. What the texture holds then is no picture.
+        guard commands?.status == .completed else { return nil }
         return Self.image(of: pixels(of: texture), size: size, isOpaque: isOpaque).map { UIImage(cgImage: $0) }
     }
 

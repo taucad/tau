@@ -1,5 +1,6 @@
 import Foundation
 import RevZeroCore
+import UIKit
 
 /// What a tool gives back to the model.
 struct ToolResult {
@@ -394,7 +395,12 @@ extension AppModel {
     /// A model tends to approve of its own work. Its expectation was written before it saw the picture, and the
     /// words beside the picture ask for the differences first.
     func look(at document: ModelDocument, from direction: ViewDirection, part: InspectedPart?, expecting: String) -> ToolResult? {
-        guard let scene = document.scene, let picture = renderer?.closeUp(of: scene, from: direction, part: part, size: 768) else { return nil }
+        guard let scene = document.scene else { return nil }
+        // The system takes the GPU away from an app that has left the screen.
+        guard UIApplication.shared.applicationState != .background else {
+            return ToolResult(text: "There is no picture, because the person is in another app and the model cannot be drawn until they are back. Go by the measurements.")
+        }
+        guard let picture = renderer?.closeUp(of: scene, from: direction, part: part, size: 768) else { return nil }
         let subject = part.map { "\($0.name), with the rest faded," } ?? "The whole model"
         var text = "\(subject) \(direction.caption). The picture is \(Literal.format(Double(picture.width.rounded()))) mm wide at its middle."
         if !expecting.isEmpty { text += " You expected: \(expecting)" }

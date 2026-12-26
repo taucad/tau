@@ -71,6 +71,8 @@ targets:
             UIInterfaceOrientationLandscapeLeft,
             UIInterfaceOrientationLandscapeRight,
           ]
+        # A request goes on while the person is in another app: App/Agent/AwayWork.swift.
+        BGTaskSchedulerPermittedIdentifiers: [com.taucad.revzero.request.*]
         # How the assistant's instructions, model choice and starters change without a new build; see
         # docs/charter.md. Which Tau the app talks to is in App/Agent/Configuration.swift.
         RevZeroContentPack: https://raw.githubusercontent.com/taucad/tau/rev-zero/apps/rev-zero/content/pack.json

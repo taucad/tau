@@ -285,7 +285,7 @@ struct ProjectList: View {
 
     private func row(_ project: Project) -> some View {
         let isOpen = project.id == (app.opening ?? app.document?.id)
-        return Button { Task { await app.visit(project) } } label: {
+        return Button { app.choose(project) } label: {
             HStack(spacing: Theme.gap) {
                 TurningPicture(project: project.id, store: app.store, version: app.pictures[project.id, default: 0], open: app.document?.id)
                 Text(project.name).lineLimit(2)
@@ -306,7 +306,7 @@ struct ProjectList: View {
             // Not marked destructive, or the row would leave before the question is answered.
             Button("Delete", systemImage: "trash") { doomed = project }.tint(Theme.warning)
         }
-        .projectMenu(project, doomed: $doomed)
+        .holdsProject(project.id, in: .list)
         .plainRow()
     }
 }

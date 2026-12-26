@@ -31,6 +31,7 @@ struct HomeScreen: View {
             }
         }
         .animation(isCalm ? nil : Theme.quick, value: showsList)
+        .overlay { ProjectFlight(side: isWide && showsList ? Theme.sideWidth + 1 : 0) }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { room = $0 }
         .onChange(of: isWide ? showsList : app.isDrawerOpen, initial: true) { app.isListShown = $1 }
         // On a phone a panel is a sheet, which would cover the list.

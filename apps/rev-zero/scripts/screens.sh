@@ -6,7 +6,7 @@
 # A part is one of phone, dark, text (large text), room, use, speed, hard (hard use), work and ipad. CI takes them side
 # by side, each on its own Mac, where BRING_APP names a command that brings the app. A part that is mostly a list of
 # views can be shared out: phone-2-of-3 is every third view of phone, from the second. A new view needs only a place in
-# a list.
+# a list. `store` is not in `all`: it takes the App Store's pictures, in the two sizes that Apple asks for.
 set -euo pipefail
 
 app="$1"
@@ -16,7 +16,7 @@ share=1 shares=1
 if [[ "$part" =~ ^(phone|dark|text|ipad)-([1-9])-of-([1-9])$ ]] && ((BASH_REMATCH[2] <= BASH_REMATCH[3])); then
   part="${BASH_REMATCH[1]}" share="${BASH_REMATCH[2]}" shares="${BASH_REMATCH[3]}"
 fi
-[[ "$part" =~ ^(all|phone|dark|text|room|use|speed|hard|work|ipad)$ ]] || { echo "There is no part called $part" >&2; exit 2; }
+[[ "$part" =~ ^(all|phone|dark|text|room|use|speed|hard|work|ipad|store)$ ]] || { echo "There is no part called $part" >&2; exit 2; }
 wants() { [[ "$part" == all || "$part" == "$1" ]]; }
 bundle=com.taucad.revzero
 mkdir -p "$out"
@@ -259,6 +259,22 @@ if wants ipad; then
   views light welcome projects examples model composer photos models context
   views light kernels reply-parameters parameters parts conversation settings settings-usage settings-assistant settings-models project-setup permission credit "${downloads[@]}" assembly-parts room room-parameters sidebar sidebar-conversation
   views dark projects sidebar
+  xcrun simctl terminate "$device" "$bundle" || true
+fi
+if [[ "$part" == store ]]; then
+  # A few more than the App Store page needs. A new iPad starts slowly, so the list stays short.
+  store=(welcome projects conversation parameters arm-hand assembly-parts settings-models)
+  prefix=store-iphone-
+  views light "${store[@]}"
+  xcrun simctl shutdown "$device"
+  # No Mac comes with every size, and the smaller iPad Pro is not taken.
+  type="$(xcrun simctl list devicetypes | grep -E '^iPad (Pro|Air).*13-inch' | tail -1 | sed -E 's/.*\((com[^)]*)\).*/\1/')"
+  device="$(xcrun simctl create 'Store iPad' "$type")"
+  boot
+  xcrun simctl install "$device" "$app"
+  shown=
+  prefix=store-ipad-
+  views light "${store[@]}"
   xcrun simctl terminate "$device" "$bundle" || true
 fi
 cat "$out"/*.log | grep -E "^(demo|shared|turntable|turning)" | sort -u || true

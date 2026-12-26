@@ -366,6 +366,11 @@ jobs:
           - use
           - speed
           - hard
+          - store
+        # The pictures for the App Store are wanted now and then: only a pull request with "store pictures" in its
+        # title takes them.
+        exclude:
+          - part: ${{ contains(github.event.pull_request.title, 'store pictures') && 'nothing' || 'store' }}
     steps:
       # Only the app's own folder: all of Tau takes four times as long.
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2

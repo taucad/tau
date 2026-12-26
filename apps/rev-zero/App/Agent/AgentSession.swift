@@ -65,6 +65,16 @@ final class AgentSession {
     }
     private var obeyed: Obeyed?
 
+    /// An example that already is what was asked for, and the request it was found for.
+    private var offer: (example: Example, request: UInt64)?
+    /// Counts the requests.
+    private var count: UInt64 = 0
+
+    /// The example to show beside the work, while the work goes on.
+    var example: Example? {
+        offer.flatMap { offerStands(offeredFor: $0.request, current: count, isWorking: isWorking) ? $0.example : nil }
+    }
+
     /// Whether the assistant can still have the last request, which the app answered by itself.
     var canAskInstead: Bool { canTakeBack || obeyed != nil }
 
@@ -174,6 +184,22 @@ final class AgentSession {
         return true
     }
 
+    /// Look for an example beside the assistant's work, which does not wait for it.
+    private func findExample(for words: String) {
+        let request = count
+        Task {
+            guard let example = await ExampleOffer.example(for: words, measurements: app.measurements) else { return }
+            if offerStands(offeredFor: request, current: count, isWorking: isWorking) { offer = (example, request) }
+        }
+    }
+
+    /// Open a copy of the example that was offered, in place of the assistant's work.
+    func openExample() {
+        guard let example else { return }
+        offer = nil
+        Task { do { try await app.open(example) } catch { app.problem = message(for: error) } }
+    }
+
     /// Nothing has gone out yet. What was asked goes now; a conversation is started by its own button.
     func allow() {
         guard needsPermission, !isWorking else { return }
@@ -216,10 +242,13 @@ final class AgentSession {
         problem = nil
         hasAnswer = false
         obeyed = nil
+        offer = nil
+        count += 1
         let staysHere = request.standIn != nil || app.models.isPrivate(app.content.pack) ? true : nil
         let entry = ChatEntry(role: .person, text: request.words, pictures: request.pictures.isEmpty ? nil : request.pictures.count, staysHere: staysHere)
         task = Task {
             let place = app.document?.id
+            let isNew = app.document?.isEmpty ?? true
             // A request made on the project list belongs to the project it ends up in.
             if place != nil, !request.isSaid { app.document?.say(entry) }
             let end = ContinuousClock.now + Self.patience
@@ -234,6 +263,8 @@ final class AgentSession {
             let demand = isAuto && !isDone ? await Router.demand(of: request.words, pictures: request.pictures.count, in: app.document, measurements: app.measurements) : .standard
             var pick = request.standIn.map { ModelPick(model: $0, effort: app.models.effort(in: pack, for: $0)) } ?? app.models.pick(for: demand, pack)
             making = await kernel?.value ?? .either
+            // After what the assistant waits for, so that this does not hold it up.
+            if !isDone, isNew, !request.isForAssistant, request.pictures.isEmpty { findExample(for: request.words) }
             do {
                 if !isDone, app.models.destination(of: pick, pack) == .nowhere {
                     let trouble = app.models.trouble(with: pick.model, pack) ?? "\(app.models.name(of: pick.model)) cannot answer now."
@@ -431,7 +462,7 @@ final class AgentSession {
         _ pack: ContentPack, _ pick: ModelPick, _ messages: [JSONValue], _ request: Request, after earlier: Int, with added: [JSONValue]
     ) async throws -> Reply {
         #if DEBUG
-        if Demo.view == "talk-working" { try await Task.sleep(for: .seconds(60)) }
+        if Demo.view == "talk-working" || Demo.view == "offer" { try await Task.sleep(for: .seconds(60)) }
         if let scripted = Demo.nextReply(to: messages) {
             reply = scripted.text
             return scripted

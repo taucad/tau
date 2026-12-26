@@ -31,6 +31,7 @@ mod install;
 mod kernel;
 mod measure_proofs;
 mod memory;
+mod offer;
 mod model_memory;
 mod reuse_proofs;
 mod room;

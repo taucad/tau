@@ -570,18 +570,35 @@ struct AgentBar: View {
     private var working: some View {
         HStack(spacing: 8) {
             ProgressView().padding(.leading, 14)
-            Text(app.language.isLoading ? "Getting the model ready" : app.agent.progress)
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-                .lineLimit(2)
-                .minimumScaleFactor(0.8)
-                .contentTransition(.opacity)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            if app.agent.example != nil, textSize.isAccessibilitySize {
+                // Both would be cut short, and the wheel still shows that the work goes on.
+                Spacer(minLength: 0)
+            } else {
+                Text(app.language.isLoading ? "Getting the model ready" : app.agent.progress)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.8)
+                    .contentTransition(.opacity)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            if let example = app.agent.example {
+                Button { app.agent.openExample() } label: { Label("Open \(example.name)", systemImage: example.symbol).lineLimit(1) }
+                    .font(.footnote.weight(.medium))
+                    .buttonStyle(.bordered) // NATIVE
+                    .buttonBorderShape(.capsule)
+                    .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+                    .accessibilityLabel("Open the example \(example.name) instead")
+                    // The name is never cut short; what the work is at can take two lines.
+                    .layoutPriority(1)
+                    .transition(.opacity)
+            }
             Button { app.agent.stop() } label: { Chip(symbol: "stop.fill", isMain: true) }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Stop")
         }
         .animation(Theme.quick, value: app.agent.progress)
+        .animation(Theme.quick, value: app.agent.example?.id)
         .animation(Theme.quick, value: app.language.isLoading)
         .accessibilityElement(children: .contain)
     }

@@ -22,54 +22,59 @@ decision.likelihoods   // [0.03, 0.97]
 
 `App/Agent/KernelChoice.swift` asks, while the kernel is on Auto and no model is open, whether a new model is best made from simple solids or as an exact shape. `making` in `core/src/protocol/kernel.rs` wants 85 chances in a hundred; otherwise the assistant chooses, as it does when the person names a kernel. `making_to_explain` says whose guide goes along with the request.
 
+`App/Agent/ExampleOffer.swift` works beside the assistant and never delays it. When nothing is made yet, it asks whether one of the examples already is what the person wants. If so, a button in the working row opens a copy of it in place of the assistant's work. The examples' meanings are in `App/Model/Example.swift`; `may_offer` and `offer_stands` in `core/src/protocol/offer.rs` decide whether it is shown.
+
 To use them from somewhere else, such as a voice or another agent, call `QuickChange.reading(of:in:)` or `QuickCommand.reading(of:in:within:)`. They change nothing: they return the values to set or the command, or `nil`.
 
 ## The model
 
-|                               |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Starts from                   | [ettin-reranker-32m-v1](https://huggingface.co/cross-encoder/ettin-reranker-32m-v1) (Apache 2.0), on [ettin-encoder-32m](https://huggingface.co/jhu-clsp/ettin-encoder-32m) (MIT)                                                                                                                                                                                                                                                                                                                                                                                                       |
-| Trained on                    | 12,000 Rev0 requests put together from lists in `training/data.py`, 13,000 parameter requests from `training/adjust.py`, 12,000 commands and questions about the model from `training/commands.py`, 4,500 requests for new models from `training/kernel_choice.py`, and 6,000 questions from MASSIVE (CC BY 4.0), Banking77 (CC BY 4.0) and MultiNLI, so that it stays a general decider. No request of a real person. Two runs without the new models were averaged; a third went on from there with all of it in smaller shares, and the weights are the average of two of its states |
-| Size                          | 32 million weights at four bits, 18.3 MB with its tokenizer                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| Rev0 requests                 | 110 written by hand before the training text: 102 right at four bits                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| Parameters, commands, kernels | See below                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| Other questions               | 86% right on 300 public questions it did not see, in full precision                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+|                     |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Starts from         | [ettin-reranker-32m-v1](https://huggingface.co/cross-encoder/ettin-reranker-32m-v1) (Apache 2.0), on [ettin-encoder-32m](https://huggingface.co/jhu-clsp/ettin-encoder-32m) (MIT)                                                                                                                                                                                                                                                                                                                                     |
+| Trained on          | Text put together from lists: Rev0 requests (`training/data.py`), changes of parameters (`adjust.py`), commands and questions about the model (`commands.py`), requests for new models (`kernel_choice.py`), requests that an example answers (`examples.py`) and words heard in a spoken conversation (`meant.py`). Also questions from MASSIVE (CC BY 4.0), Banking77 (CC BY 4.0) and MultiNLI, so that it stays a general decider. No request of a real person. `training/README.md` has the runs and their shares |
+| Size                | 32 million weights at four bits, 18.3 MB with its tokenizer                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| Rev0 requests       | 110 written by hand before the training text: 103 right at four bits                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| The other questions | See below                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| Other questions     | 86% right on 300 public questions it did not see, in full precision                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 
 Before training it was right on a third of the requests. Laya and THX-01, the open models closest to Jev, are 843 MB and 644 MB as published and were left out for their size; how well they answer here was not measured.
 
 ## Changes to parameters
 
-These were written by hand, for twelve models, and answered at four bits with the core's reader and the limits the app uses. Only the first five models were looked at while the training text was improved. The last three were written after it was finished and asked once.
+These were written by hand, for twelve models, and answered at four bits with the core's reader and the limits the app uses. Only the first five models were looked at while the training text was improved. The others were looked at when the weights were chosen among averages, so new requests will do a little worse.
 
 | Models     | Requests | Right | Left to the assistant without need | Wrong |
 | ---------- | -------- | ----- | ---------------------------------- | ----- |
-| First five | 131      | 114   | 17                                 | 0     |
-| Next four  | 91       | 82    | 8                                  | 1     |
-| Last three | 54       | 48    | 6                                  | 0     |
+| First five | 131      | 111   | 20                                 | 0     |
+| Last seven | 145      | 129   | 16                                 | 0     |
 
-A request that only the assistant can do counts as right when it is left to the assistant. Of the 145 that are only a change of values, 31 were left to it. The mistake is “make it taller” for a lamp, which grew its shade. All are in English and by one writer.
+A request that only the assistant can do counts as right when it is left to the assistant. Of the 145 that are only a change of values, 35 were left to it. All are in English and by one writer.
 
 ## Commands and questions about the model
 
-Measured in the same way. The first four models were looked at while the training text was improved. The last two were written after it was finished and asked once.
+Measured in the same way, on 301 requests about six models: 285 right, 15 left to the assistant without need and 1 wrong. The mistake is “open the drawer”, which opened the project “Drawer knob”.
 
-| Models     | Requests | Right | Left to the assistant without need | Wrong |
-| ---------- | -------- | ----- | ---------------------------------- | ----- |
-| First four | 231      | 218   | 11                                 | 2     |
-| Last two   | 70       | 62    | 8                                  | 0     |
+## An example that already is it
 
-The two mistakes are “how much water does it hold?”, answered with the plastic it takes, and “rename the tray to box”, which renamed the project.
+Measured in the same way, with all 28 examples to choose from. The training text was improved by looking at the first set. The second was written before the weights were final and asked once.
+
+| Set    | Requests | Right | Not offered though it is one | Offered wrongly |
+| ------ | -------- | ----- | ---------------------------- | --------------- |
+| First  | 120      | 118   | 1                            | 1               |
+| Second | 56       | 42    | 13                           | 1               |
+
+The second row is what to expect of new requests. Not offering costs nothing: the assistant is at work already. The wrong offer in the second set is a grab handle for “a tap handle”.
 
 ## Which kernel makes a new model
 
-Two sets were written by hand. The first was looked at while the training text was improved, the second was kept for measuring. The limit of 85 in a hundred was chosen from these scores, and so were the weights, among six averages of saved states. Both sets are therefore a little kinder than new requests would be.
+Two sets were written by hand. The first was looked at while the training text was improved, the second was kept for measuring. The limit of 85 in a hundred was chosen from these scores, and so were the weights, among averages of saved states. Both sets are therefore a little kinder than new requests would be.
 
 | Set    | Requests | Right by the likeliest answer | Decided by the rule | Decided wrongly |
 | ------ | -------- | ----------------------------- | ------------------- | --------------- |
-| First  | 90       | 82                            | 47                  | 0               |
-| Second | 80       | 65                            | 33                  | 3               |
+| First  | 90       | 83                            | 50                  | 2               |
+| Second | 80       | 68                            | 37                  | 2               |
 
-130 of the 170 ask for a new model. The phone decides six in ten of these, and the assistant chooses for the rest as before. The three mistakes are a tiny house with a removable roof, made as an exact shape; a gearbox shaft with bearing seats, made in OpenSCAD; and “could a machine shop work with your files?”, which asks for no model, so it only costs one guide. That exact shapes come out better for the requests counted as exact was not measured.
+130 of the 170 ask for a new model. The phone decides two in three of these, and the assistant chooses for the rest as before. Three of the four mistakes make as an exact shape what was counted as simple solids: a box for a deck of cards, a lampshade of little triangles and a tiny house with a removable roof. The fourth is “could a machine shop work with your files?”, which asks for no model, so it only costs one guide. That exact shapes come out better for the requests counted as exact was not measured.
 
 ## Measure it
 
@@ -82,6 +87,7 @@ build/Build/Products/Release/decide --least 102 < training/requests.jsonl
 build/Build/Products/Release/decide --least 280 < training/adjustments.jsonl   # its likeliest answers alone, 325 questions
 build/Build/Products/Release/decide --least 320 < training/commands.jsonl      # the same, 350 questions
 build/Build/Products/Release/decide --least 140 < training/kernel_choice.jsonl # the same, 170 questions
+build/Build/Products/Release/decide --least 145 < training/examples.jsonl      # the same, 166 questions
 ```
 
 On the build machine half of the decisions took under 39 ms. The tool took 122 MB at its peak, MLX included. Getting ready the first time took 7 seconds, while the shaders were compiled, so a request waits at most 0.6 seconds and then counts as ordinary work.

@@ -42,3 +42,4 @@ jobs:
           build/Build/Products/Release/decide --least 280 < training/adjustments.jsonl | tail -3
           build/Build/Products/Release/decide --least 320 < training/commands.jsonl | tail -3
           build/Build/Products/Release/decide --least 140 < training/kernel_choice.jsonl | tail -3
+          build/Build/Products/Release/decide --least 145 < training/examples.jsonl | tail -3

@@ -95,7 +95,7 @@ struct ProjectScreen: View {
 
     private func enterRoom() {
         if let visit { return visit.comeBack() }
-        let visit = RoomVisit(viewpoint: viewpoint, isStill: isStill)
+        let visit = RoomVisit(viewpoint: viewpoint, isStill: isStill, measurements: document.measurements)
         self.visit = visit
         Task {
             let isAllowed = await RoomCamera.isAllowed()

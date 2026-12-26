@@ -1,6 +1,6 @@
 # Syncing between devices
 
-`DeviceSync.tla` specifies how one Rev0 project stays the same on several devices through one Git branch on Tau Cloud. **No app code implements it, and none is planned for now.** When code starts, the rules a device follows go in `core/src/protocol.rs` and are proved with Kani, as every other rule is. This specification covers what Kani cannot see, which is several devices, a cloud and requests in flight.
+`DeviceSync.tla` specifies how one Rev0 project stays the same on several devices through one Git branch on Tau Cloud. **No app code implements it, and none is planned for now.** When code starts, the rules a device follows go in a file of their own in `core/src/protocol/` and are proved with Kani, as every other rule is. This specification covers what Kani cannot see, which is several devices, a cloud and requests in flight.
 
 ## Run it
 

@@ -92,10 +92,12 @@ final class AppModel {
     let models = ModelCatalog()
     let account = Account()
     let dictation = Dictation()
+    let measurements = Measurements()
     @ObservationIgnored let store = ProjectStore()
     /// `nil` only where Metal is missing, which no supported device is.
     @ObservationIgnored let renderer = MTLCreateSystemDefaultDevice().flatMap { Renderer(device: $0) }
     @ObservationIgnored private(set) lazy var agent = AgentSession(app: self)
+    @ObservationIgnored private(set) lazy var conversation = Conversation(app: self)
     /// Draws the turning picture of a project that was closed too soon for it.
     @ObservationIgnored private var picturing: Task<Void, Never>?
     /// Draws those of older projects, while none is open.
@@ -105,6 +107,7 @@ final class AppModel {
     // MARK: - Life cycle
 
     func start() async {
+        await measurements.start()
         await reload()
         #if DEBUG
         await Demo.run(in: self)
@@ -115,13 +118,16 @@ final class AppModel {
     }
 
     func enterBackground() async {
+        conversation.leave()
         // A few seconds are enough to write the project and its geometry.
         let task = UIApplication.shared.beginBackgroundTask()
+        await measurements.pause()
         await keep()
         UIApplication.shared.endBackgroundTask(task)
     }
 
     func releaseMemory() {
+        measurements.warnedOfMemory()
         Task { await Decider.shared.release() }
         guard let engine = document?.engine else { return }
         Task { await engine.releaseMemory() }
@@ -164,6 +170,7 @@ final class AppModel {
     private func settle() async {
         // A long build would keep it waiting.
         if agent.isWorking { document?.stop() }
+        await conversation.end()
         await agent.leave()
     }
 
@@ -183,7 +190,7 @@ final class AppModel {
         defer { opening = nil }
         stopFilling()
         await putAway()
-        let document = ModelDocument(project: project, files: files, store: store, device: renderer.device)
+        let document = ModelDocument(project: project, files: files, store: store, device: renderer.device, measurements: measurements)
         await document.saveNow()
         document.onRest = { [weak self] document in
             guard let scene = document.scene, await self?.picture(scene, of: document.id) == true else { return }
@@ -384,7 +391,7 @@ final class AppModel {
         }
         if let brief = kernel.brief { lines.append(brief) }
         lines.append("The assistant's model is \(models.name(of: pick.model))\(models.choice(content.pack) == nil ? ", which Auto picked for this request" : ""), with \(pick.effort.title.lowercased()) effort.")
-        if showsSettings { lines.append("The settings are open on top: account, appearance and licences.") }
+        if showsSettings { lines.append("The settings are open on top: account, appearance, licences, and Speed, which times Rev0 on this device and makes a report to share.") }
         if showsExamples { lines.append("The list of examples is open on top: finished models they can open a copy of.") }
         return "<screen>\n\(lines.joined(separator: "\n"))\n</screen>"
     }

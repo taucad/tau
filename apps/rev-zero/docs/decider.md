@@ -14,9 +14,9 @@ decision.likelihoods   // [0.03, 0.97]
 
 ## What uses it
 
-`App/Agent/Router.swift` asks how much work a request is: quick, standard or demanding. `demand` and `pick_model` in `core/src/protocol.rs` turn that into a model, from the `routes` in `content/pack.json`.
+`App/Agent/Router.swift` asks how much work a request is: quick, standard or demanding. `demand` and `pick_model` in `core/src/protocol/choice.rs` turn that into a model, from the `routes` in `content/pack.json`.
 
-`App/Agent/QuickChange.swift` goes first. It asks which parameter each part of a request means, or none, and then which way that parameter goes. `core/src/adjust.rs` writes both questions, reads the numbers and units from the words, and works the value out; `is_sure`, `fit` and `quick_step` in `core/src/protocol.rs` decide whether it may be used. When any part is unclear the assistant gets the whole request, and `Router` picks its model.
+`App/Agent/QuickChange.swift` goes first. It asks which parameter each part of a request means, or none, and then which way that parameter goes. `core/src/adjust.rs` writes both questions, reads the numbers and units from the words, and works the value out; `is_sure`, `fit` and `quick_step` in `core/src/protocol/adjust.rs` decide whether it may be used. When any part is unclear the assistant gets the whole request, and `Router` picks its model.
 
 To use it from somewhere else, such as a voice or another agent, call `QuickChange.reading(of:in:)`. It changes nothing: it returns the values to set, or `nil`.
 

@@ -7,7 +7,7 @@ These rules apply here only and win over the repository's.
 ## How work is checked
 
 - **No unit tests, of any kind.** Do not add XCTest, Swift Testing, `#[test]`, snapshot suites or a test target.
-- **Whatever needs testing is formally verified.** Write the rule as a pure function from a state and an event to a new state and an effect in `core/src/protocol.rs`. The app runs that function. Prove it with Kani in `core/proofs`, which includes the same file.
+- **Whatever needs testing is formally verified.** Write the rule as a pure function from a state and an event to a new state and an effect in `core/src/protocol/`, a file for each family. The app runs it. Prove it with Kani in `core/proofs`, which includes the same files.
 - Prove invariants by induction: they hold at the start, and one step from any state that satisfies them leads to another that does. Never narrow an assumption to make a proof pass, or delete one that fails.
 - TLA+ or Lean in `specs/` is for rules across processes or devices, or unbounded sets.
 - **The owner checks the app by hand before any production push or publication.** Nothing goes to the App Store, or beyond the internal TestFlight group, without their word for that build.

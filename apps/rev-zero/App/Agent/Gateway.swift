@@ -36,6 +36,9 @@ nonisolated enum Gateway {
     /// Whether the app can put a request in the form this model takes.
     static func speaks(to model: String) -> Bool { model.hasPrefix("anthropic-") || OpenAIWire.speaks(model) }
 
+    /// A project's name in Tau's books, which hold nothing else about it.
+    static func label(of project: UUID) -> String { "rz_\(project.uuidString.lowercased())" }
+
     static func reply(
         to body: JSONValue, token: String, project: UUID?, kernel: String, onText: @MainActor @Sendable (String) -> Void
     ) async throws -> Reply {
@@ -49,7 +52,7 @@ nonisolated enum Gateway {
         if !isOpenAI { request.setValue("2023-06-01", forHTTPHeaderField: "anthropic-version") }
         request.setValue(UUID().uuidString, forHTTPHeaderField: "x-tau-attempt-id")
         request.setValue(kernel, forHTTPHeaderField: "x-tau-kernel")
-        if let project { request.setValue("rz_\(project.uuidString.lowercased())", forHTTPHeaderField: "x-tau-project-id") }
+        if let project { request.setValue(label(of: project), forHTTPHeaderField: "x-tau-project-id") }
         // Sorted, so that what was sent before is sent the same way again and the provider's cache holds.
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys

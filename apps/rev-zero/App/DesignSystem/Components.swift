@@ -49,3 +49,31 @@ struct VoiceBars: View {
         .accessibilityHidden(true)
     }
 }
+
+private struct ProblemAlert: ViewModifier {
+    let isOn: Bool
+    @Environment(AppModel.self) private var app
+
+    func body(content: Content) -> some View {
+        content.alert(
+            "Something went wrong", isPresented: Binding(get: { isOn && app.problem != nil }, set: { if !$0 { app.problem = nil } })
+        ) {
+        } message: {
+            Text(app.problem ?? "")
+        }
+    }
+}
+
+extension View {
+    /// Says what went wrong with the whole app. A sheet needs one of its own, because the screen beneath cannot speak
+    /// through it.
+    func problemAlert(isOn: Bool = true) -> some View { modifier(ProblemAlert(isOn: isOn)) }
+
+    /// A page of rows on the app's own paper.
+    func page(_ title: String) -> some View {
+        scrollContentBackground(.hidden)
+            .background(Theme.canvas)
+            .navigationTitle(title)
+            .navigationBarTitleDisplayMode(.inline)
+    }
+}

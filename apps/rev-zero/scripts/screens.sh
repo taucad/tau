@@ -88,9 +88,12 @@ shoot() {
 
 failed=0
 if wants phone; then
-  for view in welcome projects sidebar examples model plain composer photos models effort kernels selection quick reply reply-parameters reply-conversation talk talk-working parameters parts conversation settings licences; do
+  for view in welcome projects sidebar examples model plain composer photos models effort kernels selection quick reply reply-parameters reply-conversation talk talk-working parameters parts conversation settings settings-usage settings-assistant settings-account settings-privacy project-general project-setup project-usage licences; do
     shoot "$view" light || failed=1
   done
+  # What a project's settings add to every request.
+  grep -Eq '^context: 3 blocks, .*90 mm deep and 240 mm wide' "$out/project-setup-light.log" || failed=1
+  grep -Eq '^instructions: .*0\.4 mm nozzle.*keep it shallow' "$out/project-setup-light.log" || failed=1
   # Two values changed by words, taken back in one step, and a request that is more than values handed on.
   grep -q '^quick: 100 and 2.8, one undo is as written and as written$' "$out/quick-light.log" || failed=1
   grep -q '^quick: the assistant was asked, cup as written$' "$out/quick-light.log" || failed=1
@@ -110,13 +113,13 @@ if wants work; then
   usdchecker --arkit "$out/shared.usdz" 2>&1 | tee "$out/shared-check.txt" || true
 fi
 if wants dark; then
-  for view in welcome projects sidebar model composer photos models effort kernels quick reply talk parameters parts conversation settings; do shoot "$view" dark || failed=1; done
+  for view in welcome projects sidebar model composer photos models effort kernels quick reply talk parameters parts conversation settings settings-usage project-setup; do shoot "$view" dark || failed=1; done
 fi
 if wants text; then
   # One of the sizes for people who need large text.
   xcrun simctl ui "$device" content_size accessibility-extra-large
   prefix=large-text-
-  for view in welcome projects model composer models quick reply-parameters talk-working parameters parts conversation settings; do shoot "$view" light || failed=1; done
+  for view in welcome projects model composer models quick reply-parameters talk-working parameters parts conversation settings settings-usage project-setup; do shoot "$view" light || failed=1; done
   prefix=
   xcrun simctl ui "$device" content_size large
   # Button Shapes, where the system draws a shape of its own behind a button that has no style.
@@ -200,7 +203,7 @@ if wants ipad || wants ipad-more; then
     for view in welcome projects examples model composer photos models context; do shoot "$view" light || failed=1; done
   fi
   if wants ipad-more; then
-    for view in kernels reply-parameters parameters parts conversation settings assembly-parts room room-parameters sidebar sidebar-conversation; do shoot "$view" light || failed=1; done
+    for view in kernels reply-parameters parameters parts conversation settings settings-usage settings-assistant project-setup assembly-parts room room-parameters sidebar sidebar-conversation; do shoot "$view" light || failed=1; done
     for view in projects sidebar; do shoot "$view" dark || failed=1; done
   fi
   xcrun simctl terminate "$device" "$bundle" || true

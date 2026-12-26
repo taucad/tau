@@ -399,10 +399,15 @@ export function* guardBooleans({
       before.neighbours.add(wall);
       // The kernel makes one face of two that come to one circle, or to one plane.
       const between = vsub(wall.p, before.p);
-      if (!leaf.loose && wall.turn && wall.turn === before.turn && !between.every((value) => vanishes(value, one))) {
-        const gap = math.vlen(between);
-        demand(gap.v > leastGap, one);
-        push(turn, gap);
+      if (!leaf.loose && wall !== before && wall.turn && wall.turn === before.turn) {
+        if (between.every((value) => vanishes(value, one))) {
+          // It joins the walls of one circle each time (1,000 tried), but not their blends (18 of 500 stayed apart).
+          demand(!leaf.rounds?.length, 'a blend in pieces');
+        } else {
+          const gap = math.vlen(between);
+          demand(gap.v > leastGap, one);
+          push(turn, gap);
+        }
       }
       if (!leaf.loose && (wall.turns ?? before.turns) && !wall.turn && !before.turn) {
         const [u, v] = [before, wall].map(({ ends }) => math.vunit(vsub(ends[1], ends[0]))) as [Vec, Vec];

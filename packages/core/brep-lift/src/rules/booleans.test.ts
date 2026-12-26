@@ -574,6 +574,18 @@ describe('guardBooleans', () => {
     expect(shelled({ x: 16 })).not.toEqual([]);
   });
 
+  it('should certify no solid with a blend in pieces, which the kernel joins or does not', () => {
+    const slot = (p: Scalars, ...made: readonly TracedOperation[]) => [
+      ...solid(op('drawing.roundedRectangle', 50, 20, 10), 15),
+      ...made,
+      ...solid(op('drawing.circle', p['r']), 30, [0, 0, -5]),
+      cut,
+    ];
+    expect(guard({ r: 3 }, (p) => slot(p)).marks).toEqual([]);
+    const { marks } = guard({ r: 3 }, (p) => slot(p, op('solid.fillet', 2), op('edges.inPlane', 'XY', 15)));
+    expect(marks.map(({ detail }) => detail)).toEqual(['boolean:solid.cut: a blend in pieces']);
+  });
+
   it('should know the hollow of a shell', () => {
     // The hollow has a corner of 2 and a blend of 2 from its end at 14.
     const cup = (p: Scalars) => [

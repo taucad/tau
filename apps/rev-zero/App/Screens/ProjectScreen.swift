@@ -113,7 +113,8 @@ struct ProjectScreen: View {
             if let renderer = app.renderer {
                 ModelView(
                     document: document, renderer: renderer, lines: app.showsLines, grid: app.showsGrid,
-                    isAway: visit?.needsViewer == false, viewpoint: viewpoint, bottomInset: covered
+                    isAway: visit?.needsViewer == false, isPictured: app.peek?.project == document.project.id,
+                    viewpoint: viewpoint, bottomInset: covered
                 )
                 .ignoresSafeArea()
                 .opacity(viewerOpacity)

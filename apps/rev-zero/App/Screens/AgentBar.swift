@@ -152,12 +152,22 @@ struct AgentBar: View {
                     .padding(.trailing, isOpen ? Theme.pad : 0)
                     .padding(.top, isOpen ? 14 : 12)
                     .padding(.bottom, isOpen ? 6 : 12)
+                    // Longer words scroll, and there the same drag goes back to their start.
+                    .simultaneousGesture(pullDown, isEnabled: isTyping && draft.count < 150)
                 if !isOpen { if isReady { sendButton } else { talk } }
             }
-            if isOpen { controls }
+            if isOpen { controls.simultaneousGesture(pullDown, isEnabled: isTyping) }
         }
         .contentShape(.rect)
         .onTapGesture { isTyping = true }
+    }
+
+    /// Puts the keyboard away, for a screen that has no list to pull down.
+    // CUSTOM: the system follows the finger only from inside something that scrolls.
+    private var pullDown: some Gesture {
+        DragGesture(minimumDistance: 16).onChanged { drag in
+            if drag.translation.height > 24, drag.translation.height > abs(drag.translation.width) { isTyping = false }
+        }
     }
 
     private var hint: String { textSize.isAccessibilitySize && !isOpen ? "Ask" : placeholder }

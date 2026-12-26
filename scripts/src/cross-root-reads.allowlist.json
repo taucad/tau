@@ -340,6 +340,11 @@
     "reason": "reads another project's build output"
   },
   {
+    "file": "apps/libs/api-billing/src/voice-minutes.foundation.test.ts",
+    "target": "infra/billing/development.commercial.json",
+    "reason": "reads the checked-in billing policy under infra/billing; infra/ is not an Nx project"
+  },
+  {
     "file": "apps/libs/api-email/scripts/generate-email-palette.mts",
     "target": "packages/ui/src/styles/tokens.css",
     "reason": "reads the design-system stylesheets from packages/ui"

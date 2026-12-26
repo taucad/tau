@@ -116,7 +116,7 @@ Each `mistake-*` configuration turns one rule off and must fail, so the properti
 
 ## Actions and the code to come
 
-Every function named here is planned in `core/src/scene`, and none exists yet.
+Every function named here is planned in `core/src/protocol/scene/`, and none exists yet.
 
 | Action                       | What will perform it                                                                                                                       |
 | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |

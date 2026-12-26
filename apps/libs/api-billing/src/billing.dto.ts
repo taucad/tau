@@ -1,6 +1,7 @@
 import { createZodDto } from 'nestjs-zod';
 import { z } from 'zod';
 import {
+  appleTransactionRequestSchema,
   reloadConsentRequestSchema,
   accountClosureRequestSchema,
   enterpriseInvoiceRequestSchema,
@@ -22,3 +23,5 @@ export class ReloadConsentIdDto extends createZodDto(z.object({ consentId: reloa
 export class AccountClosureRequestDto extends createZodDto(accountClosureRequestSchema) {}
 export class AccountClosureIdDto extends createZodDto(z.object({ closureId: accountClosureIdSchema }).strict()) {}
 export class EnterpriseInvoiceRequestDto extends createZodDto(enterpriseInvoiceRequestSchema) {}
+export class AppleTransactionDto extends createZodDto(appleTransactionRequestSchema) {}
+export class AppleNotificationDto extends createZodDto(z.object({ signedPayload: z.string().max(65_536) })) {}

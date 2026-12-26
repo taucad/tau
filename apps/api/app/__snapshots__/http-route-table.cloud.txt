@@ -14,6 +14,7 @@ GET /agents/:id/runs | v1 | AuthGuard,AuthGuard | required | HostsController.lis
 GET /agents/worker-affinity | v1 | AuthGuard | public | HostsController.getWorkerAffinity
 GET /billing/account-closure | v1 | AuthGuard | required | BillingController.getCurrentClosure
 GET /billing/account-closure/:closureId | v1 | AuthGuard | required | BillingController.getClosure
+GET /billing/apple/products | v1 | AuthGuard | required | BillingAppleController.getProducts
 GET /billing/attempts/:surface/:attemptKey | v1 | LlmGatewayAuthGuard | required | BillingAttemptController.getAttemptReceipt
 GET /billing/credits | v1 | AuthGuard | required | BillingController.getCredits
 GET /billing/entitlements | v1 | AuthGuard | required | BillingController.getEntitlements
@@ -80,6 +81,8 @@ POST /agents/pairings | v1 | AuthGuard | public | HostsController.createPairing
 POST /agents/pairings/approve | v1 | AuthGuard,AuthGuard | required | HostsController.approvePairing
 POST /agents/pairings/token | v1 | AuthGuard | public | HostsController.exchangePairing
 POST /billing/account-closure | v1 | AuthGuard | required | BillingController.prepareClosure
+POST /billing/apple/notifications | v1 | - | required | BillingAppleNotificationController.receive
+POST /billing/apple/transactions | v1 | AuthGuard | required | BillingAppleController.redeem
 POST /billing/enterprise-invoice | v1 | AuthGuard | required | BillingController.requestEnterpriseInvoice
 POST /billing/payment-actions/:actionId/cancel | v1 | AuthGuard | required | BillingController.cancelPayment
 POST /billing/payment-actions/:actionId/confirm | v1 | AuthGuard | required | BillingController.confirmPayment

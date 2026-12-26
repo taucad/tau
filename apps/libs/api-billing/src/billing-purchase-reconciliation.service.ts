@@ -7,6 +7,7 @@ import type { Stripe } from 'stripe';
 import type { FinancialEnvironment } from '#billing-policy.js';
 import type { DatabaseService } from '@taucad/api-database';
 import {
+  billingApplePurchase,
   billingCashFact,
   billingCashScan,
   billingFinancialCase,
@@ -307,6 +308,7 @@ export class BillingPurchaseReconciliationService {
           grantKind: grant.kind,
           reason,
           purchaseId: grant.purchaseId,
+          applePurchaseId: grant.applePurchaseId,
           periodId: grant.periodId,
           promotionIssuanceId: grant.promotionIssuanceId,
           accountDeltaAtoms: grant.accountDeltaAtoms.toString(),
@@ -340,6 +342,7 @@ export class BillingPurchaseReconciliationService {
       }
       return disqualifyReceipt(period, grant);
     }
+    if (grant.applePurchaseId !== null) return this.disqualifyAppleCause(grant, grant.applePurchaseId);
     const [purchase] = await this.databaseService.database
       .select()
       .from(billingPurchase)
@@ -355,6 +358,18 @@ export class BillingPurchaseReconciliationService {
       return 'purchase_cause_payment_mismatch';
     }
     return disqualifyReceipt(purchase, grant);
+  }
+
+  private async disqualifyAppleCause(grant: Grant, applePurchaseId: string): Promise<string | undefined> {
+    const [purchase] = await this.databaseService.database
+      .select()
+      .from(billingApplePurchase)
+      .where(eq(billingApplePurchase.id, applePurchaseId));
+    if (purchase === undefined) return 'purchase_cause_missing';
+    if (purchase.accountId !== grant.accountId) return 'purchase_cause_owner_mismatch';
+    // Later refunds are movements of their own; the grant itself never exceeds what was paid for.
+    if (grant.accountDeltaAtoms > purchase.creditAtoms) return 'purchase_cause_atoms_mismatch';
+    return undefined;
   }
 
   /**

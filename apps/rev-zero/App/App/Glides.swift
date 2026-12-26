@@ -75,8 +75,16 @@ enum Glides {
         for _ in 0..<8 where motion.advance(by: 1 / 60) {
             if let frame = moving(scenes[1], motion) { frames.append(frame) }
         }
-        // Another build arrives half way, as under a finger.
-        guard let second = glide(to: scenes[2], from: scenes[1], last: motion) else { return false }
+        // Another build arrives half way, as under a finger. It waits for a fade to end, as in the view.
+        var current: Motion? = motion
+        while let fading = current, fading.isFading {
+            if !fading.advance(by: 1 / 60) {
+                current = nil
+            } else if let frame = moving(scenes[1], fading) {
+                frames.append(frame)
+            }
+        }
+        guard let second = glide(to: scenes[2], from: scenes[1], last: current) else { return false }
         let turned = moving(scenes[2], second).flatMap { frame in frames.last.map { difference($0, frame) } } ?? .infinity
         while second.advance(by: 1 / 60) {
             if let frame = moving(scenes[2], second) { frames.append(frame) }

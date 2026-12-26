@@ -50,6 +50,8 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     /// Parts that the scene no longer has, while they fade.
     private var leaving: Renderer.Drawing?
     private var lastScene = -Double.infinity
+    /// The newest scene, while a fade to the one before it still runs.
+    private var waiting: (scene: ModelScene, arrival: Arrival?)?
     private var targets: Renderer.Targets?
     private var shownCamera = Camera()
     private var goal = Camera()
@@ -122,6 +124,7 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         scene = nil
         motion = nil
         leaving = nil
+        waiting = nil
         drawing = Renderer.Drawing()
         targets = nil
         releaseDrawables()
@@ -129,7 +132,14 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
 
     func show(_ scene: ModelScene?, selection: Range<UInt32>?, part: String?, palette: Renderer.Palette, lines: Bool, grid: Bool) {
         let wasEmpty = drawing.isEmpty
-        if scene?.id != self.scene?.id { set(scene, palette: palette) }
+        if scene?.id != (waiting?.scene ?? self.scene)?.id {
+            waiting = nil
+            if let scene, motion?.isFading == true {
+                waiting = (scene, scene.handover.take())
+            } else {
+                set(scene, arrival: scene?.handover.take(), palette: palette)
+            }
+        }
         self.selection = selection
         self.part = part
         self.palette = palette
@@ -141,9 +151,10 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     }
 
     /// Glide from what is on screen to a new scene. From one with too little in common, or none, it is simply shown.
-    private func set(_ scene: ModelScene?, palette: Renderer.Palette) {
+    private func set(_ scene: ModelScene?, arrival: Arrival?, palette: Renderer.Palette) {
         let now = CACurrentMediaTime()
-        if let scene, let old = self.scene, let arrival = scene.handover.take() {
+        if let scene, let old = self.scene, let arrival {
+            let arrival = arrival.from == old.id ? arrival : Arrival(scene, instead: old)
             motion = Motion(
                 to: scene, from: old, arrival: arrival, last: motion, gap: now - lastScene,
                 fadesOnly: UIAccessibility.isReduceMotionEnabled, palette: palette, device: renderer.device
@@ -219,6 +230,10 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
             // From here on it is the scene itself, with nothing added.
             self.motion = nil
             leaving = nil
+            if let next = waiting {
+                waiting = nil
+                set(next.scene, arrival: next.arrival, palette: palette)
+            }
             compose()
             isStale = true
         }

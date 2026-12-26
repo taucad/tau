@@ -57,13 +57,23 @@ nonisolated struct Arrival: Sendable {
         partners = Self.partners(scene.build.instances, last.build.instances)
         let clock = ContinuousClock()
         let start = clock.now
-        for (index, partner) in partners.enumerated() {
-            guard let partner else { continue }
-            let pair = Pair(new: scene.build.instances[index].meshKey, old: last.build.instances[partner].meshKey)
-            guard pair.new != pair.old, passages[pair] == nil, let new = scene.meshes[pair.new], let old = last.meshes[pair.old] else { continue }
-            guard clock.now - start < Self.patience else { return }
-            passages[pair] = GPUPassage(from: old, to: new, device: device)
+        let pairs = Set(partners.enumerated().compactMap { index, partner in
+            partner.map { Pair(new: scene.build.instances[index].meshKey, old: last.build.instances[$0].meshKey) }
+        })
+        let changed = pairs.filter { $0.new != $0.old }.compactMap { pair in
+            scene.meshes[pair.new].flatMap { new in last.meshes[pair.old].map { (pair: pair, new: new, old: $0) } }
         }
+        // The small ones first, so a large one does not use up the time of all the others.
+        for change in changed.sorted(by: { ($0.new.indexCount, $0.pair.new, $0.pair.old) < ($1.new.indexCount, $1.pair.new, $1.pair.old) }) {
+            guard clock.now - start < Self.patience else { return }
+            passages[change.pair] = GPUPassage(from: change.old, to: change.new, device: device)
+        }
+    }
+
+    /// Without looking at the meshes, for a scene that was built after another one than is shown.
+    init(_ scene: ModelScene, instead last: ModelScene) {
+        from = last.id
+        partners = Self.partners(scene.build.instances, last.build.instances)
     }
 
     /// The same number of parts are the same parts. Otherwise each is known by its name, or by the statement that made
@@ -272,9 +282,7 @@ final class Motion {
                 )
             }
         }
-        // What was already leaving is let go: two fading pictures are enough.
         if !gone.isEmpty { leaving = Leaving(scene: old, motion: last, parts: gone) }
-        last?.leaving = nil
         guard !paths.isEmpty || !bends.isEmpty || !arriving.isEmpty || leaving != nil else { return nil }
         if let box = Self.box(of: old), let new = Self.box(of: scene) {
             low = box.low + (last?.low ?? .zero) * now.offset - new.low
@@ -289,6 +297,9 @@ final class Motion {
         shares = glideShares(glide: next)
         return true
     }
+
+    /// Something is fading. A third picture in it would make a jump, so a new scene waits until this is over.
+    var isFading: Bool { leaving != nil || !arriving.isEmpty }
 
     /// How much of what arrives is there. The rest is still what leaves.
     var arrived: Float { 1 - shares.offset }

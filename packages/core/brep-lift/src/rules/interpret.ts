@@ -127,8 +127,8 @@ export type Leaf = Readonly<{
   /** Whether it turns about the line `x` = 0 of its plane, and has no depth. */
   isTurned?: boolean;
   /**
-   * The fillets of its solid: a point of the plane across the depth that their edges are in, and the radius. The hollow
-   * of a shell has them, if none; undefined says that the kernel's vertices are exact here.
+   * The fillets of its solid: a point of the plane across the depth that their edges are in, and the radius. None, but
+   * not undefined, for the hollow of a shell: either says that the kernel's vertices are less exact here.
    */
   rounds?: ReadonlyArray<Readonly<{ at: Vec; radius: Term }>>;
   /** Of the hollow of a shell, whose sides need not meet: how far apart the kernel tells two of them. */
@@ -785,9 +785,8 @@ export function* interpret(
       plane: { ...plane, origin: isFirst ? at : ends[0]! },
       depth,
       moves: [],
-      rounds: rounds
-        .filter(({ radius }) => radius.v > thickness.v)
-        .map(({ radius }) => ({ at, radius: sub(radius, thickness) })),
+      // Its blends are inside the room of the solid's own.
+      rounds: [],
     };
     return { cut: true, parts: [region, hollow] };
   };

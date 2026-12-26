@@ -697,24 +697,24 @@ export function* guardBooleans({
   let contacts: Contact[] = [];
   /** Pairs of extrusions, one from each operand, that a direction keeps apart as wholes. */
   let separate = new Map<Body, Set<Body>>();
-  /** Whether a point at the base, on no face, is in a region. */
+  /** Whether a point at the base, on no face, is in a region: no solid of revolution, which `bury` finds by its walls. */
   const contains = (region: Region, q: Vec3): boolean => {
     if ('parts' in region) {
       const [left, right] = region.parts;
       return region.cut ? contains(left, q) && !contains(right, q) : contains(left, q) || contains(right, q);
     }
-    const { plane, outline, isTurned } = region;
+    const { plane, outline } = region;
     let origin = valuesOf(plane.origin);
     for (const move of region.moves) {
       origin = add3(origin, valuesOf(move));
     }
     const d = sub3(q, origin);
     const height = dot3(d, valuesOf(plane.n));
-    if (!isTurned && (Math.sign(height) !== Math.sign(region.depth.v) || Math.abs(height) > Math.abs(region.depth.v))) {
+    if (Math.sign(height) !== Math.sign(region.depth.v) || Math.abs(height) > Math.abs(region.depth.v)) {
       return false;
     }
     const y = dot3(d, valuesOf(plane.y));
-    const x = isTurned ? length3(sub3(d, scale3(valuesOf(plane.y), y))) : dot3(d, valuesOf(plane.x));
+    const x = dot3(d, valuesOf(plane.x));
     let winding = 0;
     for (const segment of outline.segments) {
       const [ax, ay] = [segment.a[0].v - x, segment.a[1].v - y];
@@ -749,6 +749,7 @@ export function* guardBooleans({
       if (separate.get(body)?.has(other)) {
         continue;
       }
+      // A solid of revolution that the end is in has a wall over it, or under it.
       if (
         !other.caps.every((end) => sameDirection(end.n, n)) ||
         !other.sides.every((wall) => apart(wall, g, `${name}: a wall stays off an end`, n))

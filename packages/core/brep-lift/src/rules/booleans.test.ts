@@ -528,6 +528,10 @@ describe('guardBooleans', () => {
       'a shell that is open at both ends',
       [...solid(op('drawing.circle', 20), 15), op('solid.shell', 2), op('faces.parallelTo', 'XY')],
     ],
+    [
+      'a shell that is open at a side',
+      [...solid(op('drawing.rectangle', 40, 40), 15), op('solid.shell', 2), op('faces.inPlane', 'XZ', 20)],
+    ],
   ])('should certify no boolean of %s', (_name, made) => {
     const { marks } = guard({ r: 3 }, (p) => [...made, ...solid(op('drawing.circle', p['r']), 5, [0, 0, 40]), fuse]);
     expect(marks.map(({ detail }) => detail)).toContain('boolean:solid.fuse: a solid with no guard');
@@ -547,7 +551,7 @@ describe('guardBooleans', () => {
   it('should know that an end on a plane is under a turned solid', () => {
     const { coincidences, buried } = guard({ h: 10 }, (p) => [
       ...solid(op('drawing.rectangle', 40, 40), 10),
-      ...turned([0, 10], [10, 10], [8, 20], [0, 20]),
+      ...turned([0, 4], [10, 4], [8, 20], [0, 20]),
       fuse,
       ...solid(op('drawing.circle', 3), p['h']!, [0, 2, 0]),
       cut,

@@ -210,7 +210,8 @@ struct SidewaysPull: UIGestureRecognizerRepresentable {
         let distance = recognizer.translation(in: window).x
         switch recognizer.state {
         case .began:
-            window?.endEditing(true)
+            // Whatever has the keyboard, in any part of the screen.
+            _ = UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
             action(.began)
             action(.moved(by: distance))
         case .changed: action(.moved(by: distance))

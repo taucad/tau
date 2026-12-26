@@ -39,3 +39,4 @@ jobs:
         run: |
           system_profiler SPDisplaysDataType | head -20
           /usr/bin/time -l build/Build/Products/Release/decide --least 100 < training/requests.jsonl
+          build/Build/Products/Release/decide --least 280 < training/adjustments.jsonl | tail -3

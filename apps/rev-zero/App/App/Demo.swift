@@ -1,4 +1,5 @@
 #if DEBUG
+import Decider
 import Foundation
 import RealityKit
 import SwiftUI
@@ -39,6 +40,7 @@ enum Demo {
         for project in app.projects where project.name == name || Example.all.contains(where: { $0.name == project.name }) { await app.delete(project) }
         // Written straight away, so CI sees it even if the app then stops.
         setvbuf(stdout, nil, _IONBF, 0)
+        print("button shapes: \(UIAccessibility.buttonShapesEnabled ? "on" : "off")") // lint: allow read by CI
         if view == "welcome" { return print("demo ready: welcome") } // lint: allow read by CI
         do {
             if view.hasPrefix("assembly"), let example = Example.with(id: "heat-exchanger") {
@@ -138,6 +140,7 @@ enum Demo {
                 try await play("How do I print it?", in: app)
                 if view == "reply-parameters" { app.panel = .parameters }
                 if view == "reply-conversation" { app.showReply() }
+            case "quick": try await change(in: app)
             case "settings", "settings-usage", "settings-assistant", "settings-account":
                 await app.close()
                 app.settingsPage = SettingsPage(rawValue: String(view.dropFirst("settings-".count)))
@@ -199,11 +202,13 @@ enum Demo {
 
     /// The screen moves aside and back three times, while CI films it.
     private static func slide(in app: AppModel) async throws {
-        func recognizers(in view: UIView) -> [UIGestureRecognizer] { (view.gestureRecognizers ?? []) + view.subviews.flatMap(recognizers) }
-        func holdsModel(_ view: UIView?) -> Bool { view.map { $0 is ModelCanvas || $0.subviews.contains(where: holdsModel) } ?? false }
-        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
-        let edges = scene?.keyWindow.map { recognizers(in: $0) }?.filter { type(of: $0) == UIScreenEdgePanGestureRecognizer.self && $0.isEnabled }
-        print("slide: \(edges?.filter { holdsModel($0.view) }.count ?? 0) drags from the edge lie over the model") // lint: allow read by CI
+        // Which views carry the drags, for when a swipe does nothing. SwiftUI may keep some to itself until a touch.
+        func pans(in view: UIView) -> [String] {
+            let own = (view.gestureRecognizers ?? []).filter { $0 is UIPanGestureRecognizer }
+            return own.map { "\(type(of: $0)) on \(type(of: view)), \($0.isEnabled ? "on" : "off")" } + view.subviews.flatMap(pans)
+        }
+        let window = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first?.keyWindow
+        window.map(pans)?.forEach { print("slide: \($0)") } // lint: allow read by CI
         print("slide: start") // lint: allow read by CI
         try await Task.sleep(for: .seconds(4))
         for _ in 0..<6 {
@@ -419,6 +424,32 @@ enum Demo {
 
     PLA is fine for a desk. Take PETG where the sun reaches it, because PLA goes soft in a hot window.
     """
+    /// Which option the decision model is taken to choose, by a word in it, because the simulator cannot run it.
+    private static var picks: [String] = []
+    static func nextPick(among options: [Option]) -> Int? {
+        guard !picks.isEmpty else { return nil }
+        let word = picks.removeFirst()
+        return options.firstIndex { $0.meaning.contains(word) }
+    }
+
+    /// Values changed by words alone: taken back, asked again, and one that is not only values, which the assistant gets.
+    private static func change(in app: AppModel) async throws {
+        guard let document = app.document else { return }
+        func value(_ name: String) -> String { document.project.overrides[name] ?? "as written" }
+        (picks, script) = (["pen cup", "exactly", "Wall thickness", "goes up"], [])
+        try await play("Make the cup 100 tall and the walls thicker", in: app)
+        let (cup, wall) = (value("cup_height"), value("wall"))
+        app.agent.takeBack()
+        print("quick: \(cup) and \(wall), one undo is \(value("cup_height")) and \(value("wall"))") // lint: allow read by CI
+        picks = ["None of these"]
+        script = [Reply(content: [["type": "text", "text": "It has a lid now."]], text: "It has a lid now.", stopReason: "end_turn")]
+        try await play("Put a lid on the cup", in: app)
+        print("quick: \(script.isEmpty ? "the assistant was asked" : "nobody was asked"), cup \(value("cup_height"))") // lint: allow read by CI
+        picks = ["pen cup", "exactly", "Wall thickness", "goes up"]
+        try await play("Make the cup 100 tall and the walls thicker", in: app)
+        await document.settled()
+    }
+
     private static var pictures = 0
     private static var album = "check"
 

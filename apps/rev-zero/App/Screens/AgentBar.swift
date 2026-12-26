@@ -86,7 +86,7 @@ struct AgentBar: View {
         .onChange(of: isTyping) {
             // The keyboard and the photos take the same place.
             if isTyping, source == .photos { closeLibrary() }
-            if isTyping, app.models.choice(app.content.pack) == nil { Router.prepare() }
+            if isTyping { prepare() }
             // Blank lines alone would hide the hint and offer to send nothing.
             if !isTyping, !isReady { draft = "" }
         }
@@ -158,12 +158,22 @@ struct AgentBar: View {
                     .padding(.trailing, isOpen ? Theme.pad : 0)
                     .padding(.top, isOpen ? 14 : 12)
                     .padding(.bottom, isOpen ? 6 : 12)
+                    // Longer words scroll, and there the same drag goes back to their start.
+                    .simultaneousGesture(pullDown, isEnabled: isTyping && draft.count < 150)
                 if !isOpen { if isReady { sendButton } else { talk } }
             }
-            if isOpen { controls }
+            if isOpen { controls.simultaneousGesture(pullDown, isEnabled: isTyping) }
         }
         .contentShape(.rect)
         .onTapGesture { isTyping = true }
+    }
+
+    /// Puts the keyboard away, for a screen that has no list to pull down.
+    // CUSTOM: the system follows the finger only from inside something that scrolls.
+    private var pullDown: some Gesture {
+        DragGesture(minimumDistance: 16).onChanged { drag in
+            if drag.translation.height > 24, drag.translation.height > abs(drag.translation.width) { isTyping = false }
+        }
     }
 
     private var hint: String { textSize.isAccessibilitySize && !isOpen ? "Ask" : placeholder }
@@ -244,6 +254,8 @@ struct AgentBar: View {
             Chip(symbol: "plus")
         }
         .menuOrder(.fixed)
+        // With Button Shapes on, the system puts a grey shape of its own behind a menu that has no style.
+        .buttonStyle(.plain)
         .popover(isPresented: isShowing(.kernel)) { KernelChooser(done: closeChooser) }
         .accessibilityLabel("Add pictures and choose how it works")
         .accessibilityShowsLargeContentViewer { Label("Add", systemImage: "plus") }
@@ -294,7 +306,14 @@ struct AgentBar: View {
         return before.count == after.count && before.dropLast() == after.dropLast()
     }
 
+    /// Whatever will be decided on the device about the words is decided sooner this way.
+    private func prepare() {
+        guard app.models.choice(app.content.pack) == nil || app.document?.parameters.isEmpty == false else { return }
+        Router.prepare()
+    }
+
     private func listen() {
+        prepare()
         app.agent.dismiss()
         app.dictation.start { [app] words in
             // Words said on top of a written request join it. Alone they are the request.
@@ -549,6 +568,15 @@ private struct AgentNote: View {
                     .accessibilityHint(open == nil ? "" : "Opens the conversation")
                     .accessibilityAction { open?() }
                 if app.agent.needsSignIn { SignInButton() }
+                if app.agent.canTakeBack {
+                    // Side by side, the largest text sizes leave no room for either.
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 8) { quickButtons }
+                        VStack(alignment: .leading, spacing: 8) { quickButtons }
+                    }
+                    .buttonStyle(.bordered) // NATIVE
+                    .buttonBorderShape(.capsule)
+                }
                 if let other = app.agent.alternative {
                     Button("Try with \(app.models.name(of: other))") { app.agent.retry() }
                         .buttonStyle(.bordered) // NATIVE
@@ -556,13 +584,20 @@ private struct AgentNote: View {
                 }
             }
             if !app.agent.isWorking {
-                Button("Dismiss", systemImage: "xmark") {
+                Button {
                     app.agent.dismiss()
                     app.dictation.problem = nil
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .frame(width: Theme.target, height: Theme.target)
+                        .contentShape(.rect)
                 }
-                .labelStyle(.iconOnly)
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(.secondary)
+                .buttonStyle(.plain)
+                .accessibilityLabel("Dismiss")
+                // Its mark stays in line with the words, and the finger has the corner of the card.
+                .padding(-14)
             }
         }
         .padding(Theme.pad)
@@ -574,6 +609,12 @@ private struct AgentNote: View {
         }
         .shadow(color: .black.opacity(0.08), radius: 16, y: 6)
         .transition(.move(edge: .bottom).combined(with: .opacity))
+    }
+
+    /// For a change made without the assistant, which can have read the words wrongly.
+    @ViewBuilder private var quickButtons: some View {
+        Button("Undo") { app.agent.takeBack() }
+        Button("Ask the assistant") { app.agent.askInstead() }
     }
 }
 

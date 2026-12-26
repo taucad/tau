@@ -45,22 +45,19 @@ trap 'xcrun simctl shutdown "$device"' EXIT
 prefix=
 [[ "$part" == ipad* ]] || start iPhone Pro
 
-# A lost simulator service can also leave a command waiting for ever, so each gets two minutes.
-simctl() { perl -e 'alarm 120; exec @ARGV' xcrun simctl "$@"; }
-
 # Fails with 2 when the simulator gave up, and with 1 when the app did.
 take() {
   local view="$1" look="$2" log="$out/$prefix$1-$2.log" patience="${3:-240}" started began=$SECONDS ready
   # Only a change is worth the second it takes.
-  [[ "$look" == "$shown" ]] || simctl ui "$device" appearance "$look" || return 2
+  [[ "$look" == "$shown" ]] || xcrun simctl ui "$device" appearance "$look" || return 2
   shown="$look"
-  started="$(simctl launch --terminate-running-process --stdout="$PWD/$log" --stderr="$PWD/$log" "$device" "$bundle" --demo "$view")" || return 2
+  started="$(xcrun simctl launch --terminate-running-process --stdout="$PWD/$log" --stderr="$PWD/$log" "$device" "$bundle" --demo "$view")" || return 2
   # The app says when the view is ready, which takes a stalled machine over half a minute. The wait after it is for
   # the transition.
   for _ in $(seq "$patience"); do grep -q '^demo ' "$log" 2> /dev/null && break; sleep 0.5; done
   ready=$((SECONDS - began))
   sleep 2
-  simctl io "$device" screenshot "$out/$prefix$view-$look.png" > /dev/null || return 2
+  xcrun simctl io "$device" screenshot "$out/$prefix$view-$look.png" > /dev/null || return 2
   echo "$prefix$view ($look): ready after $ready s, photographed after $((SECONDS - began)) s"
   # A view takes about ten seconds. When it took far longer, this says what the Mac was busy with.
   ((SECONDS - began < 25)) || ps -Aro %cpu,comm | head -8 | sed 's|/.*/||'
@@ -76,7 +73,7 @@ shoot() {
   take "$@" || result=$?
   if [[ "$result" == 2 ]]; then
     echo "$1 ($2): starting the simulator again"
-    simctl shutdown "$device" || true
+    xcrun simctl shutdown "$device" || true
     boot
     shown=
     result=0
@@ -87,12 +84,15 @@ shoot() {
 
 failed=0
 if wants phone; then
-  for view in welcome projects sidebar examples model plain composer photos models effort kernels selection reply reply-parameters reply-conversation parameters parts conversation settings settings-usage settings-assistant settings-account project-general project-setup project-usage licences; do
+  for view in welcome projects sidebar examples model plain composer photos models effort kernels selection quick reply reply-parameters reply-conversation parameters parts conversation settings settings-usage settings-assistant settings-account project-general project-setup project-usage licences; do
     shoot "$view" light || failed=1
   done
   # What a project's settings add to every request.
   grep -Eq '^context: 3 blocks, .*90 mm deep and 240 mm wide' "$out/project-setup-light.log" || failed=1
   grep -Eq '^instructions: .*0\.4 mm nozzle.*keep it shallow' "$out/project-setup-light.log" || failed=1
+  # Two values changed by words, taken back in one step, and a request that is more than values handed on.
+  grep -q '^quick: 100 and 2.8, one undo is as written and as written$' "$out/quick-light.log" || failed=1
+  grep -q '^quick: the assistant was asked, cup as written$' "$out/quick-light.log" || failed=1
 fi
 if wants work; then
   for view in assembly assembly-parameters assembly-parts assembly-shared arm arm-moved arm-parameters arm-hand box box-shared vase-shared; do shoot "$view" light || failed=1; done
@@ -105,10 +105,10 @@ if wants work; then
   usdchecker --arkit "$out/shared.usdz" 2>&1 | tee "$out/shared-check.txt" || true
 fi
 if wants dark; then
-  for view in welcome projects sidebar model composer photos models effort kernels reply parameters parts conversation settings settings-usage project-setup; do shoot "$view" dark || failed=1; done
+  for view in welcome projects sidebar model composer photos models effort kernels quick reply parameters parts conversation settings settings-usage project-setup; do shoot "$view" dark || failed=1; done
   # The screen moves aside and back, filmed for the eye.
   (
-    for _ in $(seq 240); do grep -q '^slide: start' "$out/slide-light.log" 2> /dev/null && break; sleep 0.5; done
+    for _ in $(seq 240); do grep -q '^slide: start' "$out/slide-dark.log" 2> /dev/null && break; sleep 0.5; done
     xcrun simctl io "$device" recordVideo --codec h264 --force "$out/slide.mp4" > /dev/null 2>&1 &
     film=$!
     sleep 14
@@ -116,17 +116,24 @@ if wants dark; then
     wait "$film" || true
   ) &
   filming=$!
-  shoot slide light || failed=1
+  shoot slide dark || failed=1
   wait "$filming" || true
-  grep '^slide: ' "$out/slide-light.log" || true
+  grep '^slide: ' "$out/slide-dark.log" || true
 fi
 if wants text; then
   # One of the sizes for people who need large text.
   xcrun simctl ui "$device" content_size accessibility-extra-large
   prefix=large-text-
-  for view in welcome projects model composer models reply-parameters parameters parts conversation settings settings-usage project-setup; do shoot "$view" light || failed=1; done
+  for view in welcome projects model composer models quick reply-parameters parameters parts conversation settings settings-usage project-setup; do shoot "$view" light || failed=1; done
   prefix=
   xcrun simctl ui "$device" content_size large
+  # Button Shapes, where the system draws a shape of its own behind a button that has no style.
+  xcrun simctl spawn "$device" defaults write com.apple.Accessibility ButtonShapesEnabled -bool true
+  prefix=button-shapes-
+  for view in projects model composer photos kernels reply parameters parts settings; do shoot "$view" light || failed=1; done
+  grep -h '^button shapes:' "$out/button-shapes-model-light.log" || true
+  prefix=
+  xcrun simctl spawn "$device" defaults delete com.apple.Accessibility ButtonShapesEnabled || true
 fi
 if wants use; then
   # A model made with a library from inside the app, and what the assistant reads about one of its modules.

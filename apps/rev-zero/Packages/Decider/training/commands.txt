@@ -1,0 +1,391 @@
+# Requests that are commands or questions about the open model, written by hand. The first four models were written
+# before the training text and looked at while it was improved.
+#
+#   words => command           what the app does, or `-` when the assistant gets it.
+#   words => command: name     the part, the value, the project or the new name it is about.
+#   words => ? command         either is right: this, or the assistant.
+#   (context) words => …       what the app says before the request.
+#
+# A model starts at == with its parts, the names of the projects and the OpenSCAD text of its parameters.
+
+== desk tidy
+parts: Cup, Tray, Divider
+projects: Desk tidy, Phone stand, Gear pump, Birdhouse for Ada
+/* [Cup] */
+// How tall the pen cup is
+cup_height = 80; // [40:1:120]
+// Across the outside of the cup
+cup_width = 64; // [40:1:90]
+// Thickness of every wall
+wall = 2.4; // [1.2:0.4:5]
+/* [Tray] */
+// From end to end
+tray_length = 120; // [80:1:200]
+// Holes in the cup
+holes = 6; // [0:1:12]
+--
+undo => undo
+undo that => undo
+oops, go back => undo
+take that back please => undo
+no wait, put it back how it was => undo
+redo => redo
+actually bring that change back => redo
+show me the sliders => parameters
+where can I change the sizes? => parameters
+open the parameters => parameters
+list the parts => parts
+what is it made of, show me the tree => ? parts
+can I see our chat => conversation
+what did we say before? => ? conversation
+put it on my desk => room
+show it in my room => room
+AR please => room
+I want to see it for real through the camera => room
+back to my projects => projects
+close this and show everything I've made => projects
+open settings => settings
+where do I sign out? => ? settings
+show me some examples => examples
+dark mode => dark
+it's too bright, make the app dark => dark
+switch to the light theme => light
+use whatever my phone uses, light or dark => system
+turn the lines off => lines off
+get rid of the black outlines => ? lines off
+I want the edge lines back => lines on
+hide the grid => grid off
+show the grid under it again => grid on
+open the phone stand => open: Phone stand
+go to my gear pump => open: Gear pump
+switch to Ada's birdhouse => open: Birdhouse for Ada
+call it Pen holder => rename: Pen holder
+rename this to Office desk => rename: Office desk
+change the project's name to Lena's tidy => rename: Lena's tidy
+how tall is it? => height
+what's the height? => height
+how high does it go => height
+how big is it? => size
+what are the dimensions => size
+how wide is the whole thing? => size
+will you tell me its measurements => size
+how many parts does it have => count
+how many pieces is this => count
+how much plastic does it need? => material
+what does it weigh => material
+how heavy will it be? => material
+what's the volume => material
+how tall is the cup? => height: Cup
+how big is the tray => size: Tray
+how long is the divider? => size: Divider
+how thick are the walls? => value: wall
+what's the wall thickness right now => value: wall
+how many holes are there? => value: holes
+show me the divider => part: Divider
+where is the tray? => part: Tray
+zoom in on the cup => part: Cup
+select the cup => part: Cup
+I want a closer look at the divider => part: Divider
+highlight the tray => part: Tray
+show the whole model again => whole
+zoom out => whole
+make it blue => -
+add a lid => -
+is it strong enough? => -
+will it fit an A4 sheet => -
+how long does it take to print? => -
+how do I print it? => -
+what material should I use? => -
+why is there a divider => -
+make a phone stand => -
+make it look like the birdhouse => -
+make a bigger one => -
+remove the divider => -
+hide the tray => -
+undo the holes but keep the walls => -
+draw lines on the cup => -
+put a grid of holes on the tray => -
+give the tray a dark colour => -
+write "dark mode" on the cup => -
+is the cup tall enough for scissors? => -
+how many pens fit in it? => -
+delete this project => -
+share it => -
+thanks => -
+what can you do => -
+make the parts fit together => -
+what would it weigh in steel? => -
+how tall should a pen cup be? => -
+open the front of the tray => -
+rename the tray to box => -
+show me how it would look with a handle => -
+turn it upside down => -
+what did you change? => -
+add a small room for paper clips => -
+make a second tray => -
+can you open it up on the left side => -
+
+== planter
+parts: Pot, Saucer, Feet
+projects: Planter, Vase, Toy car, House number 12, Lamp shade
+/* [Pot] */
+// Height of the pot
+height = 110; // [60:1:200]
+// Across the rim
+top_diameter = 130; // [60:1:220]
+// How thick the pot is
+thickness = 3.2; // [1.6:0.4:6]
+// Drain holes in the bottom
+drain_holes = 5; // [0:1:9]
+// How far it twists from bottom to top
+twist = 45; // [0:5:180]
+/* [Saucer] */
+has_saucer = true;
+--
+Undo the last thing you did. => undo
+that was better before => ? undo
+revert => undo
+redo that => redo
+let me see the settings of the app => settings
+let me change numbers myself => ? parameters
+parts list please => parts
+show the conversation => conversation
+view it in augmented reality => room
+how would it look on my windowsill, use the camera => ? room
+take me home => ? projects
+my other models => projects
+is there an example of a gearbox => ? examples
+night mode please => dark
+make the background white again => ? light
+lines on => lines on
+no lines => lines off
+without the grid please => grid off
+open house number 12 => open: House number 12
+I want to work on the vase => open: Vase
+open the lamp => open: Lamp shade
+name it Basil pot => rename: Basil pot
+this should be called Balcony => rename: Balcony
+what size is it => size
+how wide and how tall is it => size
+how high is the pot => height: Pot
+how tall are the feet? => height: Feet
+size of the saucer? => size: Saucer
+how many grams of filament => material
+how much would it weigh when printed => material
+how many separate parts are there => count
+how many drain holes does it have? => value: drain_holes
+what is the twist set to => value: twist
+how thick is the pot? => value: thickness
+let me see the feet => part: Feet
+go closer to the saucer => part: Saucer
+which one is the saucer? => ? part: Saucer
+fit it all on the screen => whole
+(Selected: Saucer.) how big is this? => size: Saucer
+(Selected: Feet.) how tall is it => height: Feet
+(Selected: Pot.) zoom in on this => part: Pot
+(Selected: Pot.) make this green => -
+lift the pot off the saucer => -
+make it taller than the vase => -
+make a vase => -
+make the lines on the pot deeper => -
+how much water does it hold? => -
+how much soil do I need => -
+does it need supports? => -
+how big should the drain holes be? => -
+show me a different style => -
+show me what it looks like in terracotta => -
+add a room divider => -
+make an example for my class => -
+turn off the light in the lamp => -
+light green please => -
+make it darker => -
+make it lighter => -
+open it at the top => -
+call me when it's done => -
+what is a planter? => -
+how do I undo something? => ? undo
+go back to the first version => -
+undo everything => -
+undo and make it blue => -
+how tall is it and can it be 20 taller => -
+can I sell this? => -
+make the pot half as heavy => -
+hello => -
+split it into parts => -
+number the parts => -
+
+== projects list
+parts:
+projects: Desk tidy, Vase, Wall hook, Vase for Mia, Robot arm, Spare key hanger
+nothing open
+--
+open the robot arm => open: Robot arm
+show me the wall hook => open: Wall hook
+open Vase for Mia => open: Vase for Mia
+continue with the desk tidy => open: Desk tidy
+where's my key hanger => ? open: Spare key hanger
+examples => examples
+what can I start from? => ? examples
+settings please => settings
+sign me out => ? settings
+dark => ? dark
+make it light => ? light
+follow the system appearance => system
+make a robot arm => -
+a vase for flowers => -
+wall hook for heavy coats => -
+I need a key hanger => -
+undo => -
+how tall is it => -
+rename the vase to Bottle => -
+delete the robot arm => -
+copy the vase and make it taller => -
+hi => -
+a dark grey bowl => -
+a grid for my drawer => -
+a dollhouse with four rooms => -
+something with lines on it => -
+what do you suggest => -
+combine the vase and the hook => -
+
+== toy car
+parts: Body, Wheel front left, Wheel front right, Wheel back left, Wheel back right, Axle, Steering wheel
+projects: Toy car, Toy car 2, Garage
+/* [Body] */
+// From bumper to bumper
+body_length = 140; // [80:1:220]
+body_height = 48; // [30:1:90]
+/* [Wheels] */
+wheel_diameter = 32; // [16:1:60]
+// Gap so that the wheels turn
+clearance = 0.4; // [0.2:0.05:0.8]
+--
+show me the steering wheel => part: Steering wheel
+zoom to the body => part: Body
+where's the axle => part: Axle
+how high is the body => height: Body
+how long is the car => size
+how much clearance is there => value: clearance
+what's the diameter of the wheels => value: wheel_diameter
+how big are the wheels? => ? value: wheel_diameter
+open toy car 2 => open: Toy car 2
+open the garage => open: Garage
+take me to the parts => parts
+sliders => parameters
+measurements please => size
+its weight? => material
+can you turn off the squares on the floor => grid off
+make it dark => ? dark
+put the car in my living room => room
+steer the wheels to the left => -
+make the car drive => -
+spin the wheels => -
+give it a garage => -
+how fast can it go => -
+add headlights => -
+is the clearance enough? => -
+why are the wheels so small => -
+take the wheels off => -
+put it back together => -
+show the inside => -
+make the lines smoother => -
+paint the body red => -
+what scale is it? => -
+which wheel is wrong? => -
+
+# From here on: written after the training text was finished, and asked once.
+
+== bookshelf
+parts: Left side, Right side, Shelf board, Back panel, Plinth
+projects: Bookshelf, Nightstand, Coat rack, Desk lamp, Marble run
+/* [Case] */
+// From floor to top
+case_height = 1800; // [600:10:2400]
+// How thick the boards are
+board_thickness = 18; // [12:1:30]
+// Shelves between top and bottom
+shelves = 5; // [1:1:9]
+/* [Back] */
+has_back = true;
+--
+undo please => undo
+I liked it better a minute ago => ? undo
+bring back what I just undid => redo
+let me play with the sliders => parameters
+what's in the parts list => parts
+open our conversation again => conversation
+see it standing in the hallway through my camera => room
+leave this and go to my designs => projects
+preferences please => settings
+any samples I can look at => examples
+switch the app to night mode => dark
+bright mode please => light
+stop drawing those edges => lines off
+draw the edges again => lines on
+I don't want the grid => grid off
+grid back on => grid on
+let's work on the nightstand => open: Nightstand
+pull up my marble run => open: Marble run
+name this one Hallway shelf => rename: Hallway shelf
+how high is it all together => height
+overall dimensions? => size
+how big is the plinth => size: Plinth
+how tall is the back panel? => height: Back panel
+how many shelves are in it? => value: shelves
+how thick are the boards? => value: board_thickness
+is it all one piece? => count
+roughly how heavy is this => material
+let me look at the plinth => part: Plinth
+take me closer to the back panel => part: Back panel
+back to seeing everything => whole
+how many books fit on it? => -
+should I screw it to the wall? => -
+add a sixth shelf and make it oak => -
+make a nightstand to match => -
+dark oak please => -
+light the shelves from behind => -
+open shelves without a back => -
+how much would the wood cost => -
+where do the screws go? => -
+what's the most weight a shelf can take => -
+draw a line where to drill => -
+undo the last four things => -
+show me a nicer version => -
+
+== coffee grinder
+parts: Hopper, Burr, Crank, Drawer, Housing
+projects: Coffee grinder, Pepper mill, Kettle stand, Crank handle, Drawer knob
+/* [Burr] */
+burr_diameter = 42; // [30:1:60]
+// Gap between the burrs
+grind_gap = 0.6; // [0.2:0.05:2]
+/* [Crank] */
+crank_length = 130; // [80:5:200]
+--
+reverse the last edit => undo
+put that change back in => redo
+show all the components => parts
+AR view => room
+I'm finished, back to the list => projects
+use the phone's own appearance => system
+go to the pepper mill => open: Pepper mill
+open crank handle => open: Crank handle
+can you change its name to Morning grinder => rename: Morning grinder
+how wide is the housing? => size: Housing
+what's the gap between the burrs? => value: grind_gap
+how long is the crank set to be => ? value: crank_length
+how many grams does it weigh => material
+show the burr up close => part: Burr
+where's the hopper => part: Hopper
+find the drawer => part: Drawer
+(Selected: Hopper.) how high is this part => height: Hopper
+open the drawer => -
+how many beans fit in the hopper? => -
+turn the crank once => -
+what grind is right for espresso? => -
+make the hopper see-through => -
+is the gap too big => -
+make it quieter => -
+put the crank on the left => -
+black and white please => -
+write the settings on the side => -

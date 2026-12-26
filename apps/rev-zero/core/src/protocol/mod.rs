@@ -11,6 +11,7 @@
 mod adjust;
 mod builds;
 mod choice;
+mod command;
 mod context;
 mod credit;
 mod glide;
@@ -26,6 +27,7 @@ mod turns;
 pub use adjust::*;
 pub use builds::*;
 pub use choice::*;
+pub use command::*;
 pub use context::*;
 pub use credit::*;
 pub use glide::*;

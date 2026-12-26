@@ -6,8 +6,18 @@ The merged files were built minutes before, and building them again took longer 
 
 ## D106: What was compiled is kept as a file of the run, named by what went into it
 
-The shared cache belongs to all of Tau and drops an entry within the hour. The name holds everything that goes into the result, so a file is reused only when a new one would be the same.
+The shared cache belongs to all of Tau and drops an entry within the hour. The name holds everything that goes into the result, so a file is reused only when a new one would be the same. The trunk fetches what a merged change kept and does not keep it a second time, so a new change takes files from the runs of merged changes as well as from the trunk's own.
 
 ## D107: Every family of rules has its own file, and its proofs a file of the same name
 
 Several changes at once each added a rule to the end of one file, and every merge then waited for the next to be put right by hand.
+
+## D108: Every specification is checked on every change with tlx, and TLC judges each one that changed
+
+tlx is a checker in Rust that takes TLC's options and speaks its words. It checks all 24 models of syncing in 17 seconds, where TLC needs two and a half minutes, and found the same verdicts. It is young and does not know all of TLA+, so TLC checks a specification again whenever a file of it or a tool changed. A model that tlx cannot read is left to TLC, and a verdict that differs fails.
+
+## D109: Changes land through a merge queue, and the build it checked is the one uploaded
+
+The trunk takes a change only through GitHub's merge queue. A pull request is photographed in full; the queue then puts it on top of the changes ahead of it, proves and builds that exact commit, and lands it when the checks pass. So nobody has to agree on an order, a change need not be brought up to date and checked again because another landed first, and two changes that are good apart but not together do not both land. What the queue built is what goes to TestFlight. When the files are exactly the ones the pull request built and photographed, the queue does not build them again. The queue takes no photographs: the trunk does that afterwards, for the newest change.
+
+The ruleset requires one answer, `Rev0 checks`, together with Tau's own `Validate workspace` and `Run affected tasks`. Two changes to the same lines still conflict, and the later one has to be brought up to date by hand.

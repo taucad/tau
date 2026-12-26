@@ -248,8 +248,9 @@ final class AgentSession {
             let isAuto = app.models.choice(pack) == nil
             let demand = isAuto && !isDone ? await Router.demand(of: request.words, pictures: request.pictures.count, in: app.document, measurements: app.measurements) : .standard
             var pick = app.models.pick(for: demand, pack)
-            if !isDone, isNew, !request.isForAssistant, request.pictures.isEmpty { findExample(for: request.words) }
             making = await kernel?.value ?? .either
+            // After what the assistant waits for, so that this does not hold it up.
+            if !isDone, isNew, !request.isForAssistant, request.pictures.isEmpty { findExample(for: request.words) }
             do {
                 if !isDone, app.models.destination(of: pick, pack) == .nowhere {
                     let trouble = app.models.trouble(with: pick.model, pack) ?? "\(app.models.name(of: pick.model)) cannot answer now."

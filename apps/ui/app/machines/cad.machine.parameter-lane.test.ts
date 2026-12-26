@@ -6,6 +6,7 @@ import { createActor, waitFor } from 'xstate';
 import { mock } from 'vitest-mock-extended';
 import type { AnyRuntimeDefinition, Evaluation, Rendering, ViewSubscription, ViewUpdateOutcome } from '@taucad/runtime';
 import { combineAnchors, applyOutputs, readFaceTable, readParametricArtifact } from '@taucad/brep-table-core';
+import type * as BrepTableCore from '@taucad/brep-table-core';
 import type { FaceTable, TracedArtifact } from '@taucad/brep-table-core';
 import type {
   BrepTablePreviewOutcome,
@@ -130,8 +131,8 @@ vi.mock(import('@taucad/viewer/graphics/three/materials/brep-table-check'), asyn
 });
 
 /** The real one, whose calls can be counted. */
-vi.mock(import('@taucad/brep-table-core'), async (importOriginal) => {
-  const original = await importOriginal();
+vi.mock('@taucad/brep-table-core', async (importOriginal) => {
+  const original = await importOriginal<typeof BrepTableCore>();
   return { ...original, combineAnchors: vi.fn(original.combineAnchors) };
 });
 

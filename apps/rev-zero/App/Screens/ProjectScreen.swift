@@ -30,6 +30,11 @@ struct ProjectScreen: View {
                     HStack {
                         Text(panel.title).font(.headline).accessibilityAddTraits(.isHeader)
                         Spacer()
+                        if panel == .parameters, !document.parameters.isEmpty {
+                            RoundButton("Reset all", symbol: "arrow.counterclockwise", action: document.resetParameters)
+                                .disabled(!document.hasChangedParameters)
+                                .opacity(document.hasChangedParameters ? 1 : 0.4)
+                        }
                         RoundButton("Done", symbol: "xmark") { app.panel = nil }
                     }
                     .padding(.horizontal, Theme.pad).padding(.top, 8).padding(.bottom, Theme.gap)
@@ -243,7 +248,17 @@ struct PanelSheet: View {
             PanelContent(panel: panel, document: document)
                 .navigationTitle(panel.title)
                 .navigationBarTitleDisplayMode(.inline)
-                .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Done", systemImage: "xmark") { dismiss() } } }
+                .toolbar {
+                    if panel == .parameters, !document.parameters.isEmpty {
+                        // Undo takes it back, so it does not ask first.
+                        ToolbarItem(placement: .topBarTrailing) {
+                            Button("Reset all", systemImage: "arrow.counterclockwise", action: document.resetParameters)
+                                .disabled(!document.hasChangedParameters)
+                        }
+                        ToolbarSpacer(.fixed, placement: .topBarTrailing)
+                    }
+                    ToolbarItem(placement: .topBarTrailing) { Button("Done", systemImage: "xmark") { dismiss() } }
+                }
                 .safeAreaBar(edge: .bottom) { AgentBar(actions: AgentBar.panels(of: app)) } // NATIVE: blurs what scrolls beneath
         }
         .onChange(of: app.panel, initial: true) { last = panel }

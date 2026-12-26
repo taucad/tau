@@ -152,6 +152,7 @@ In Rev0:
 - Going from one panel to another is one tap.
 - On a phone a panel covers the lower half and the model stays usable above it. On an iPad it stands beside the model.
 - What changes in a panel changes in the model at the same moment, and in the room.
+- What acts on everything in a panel is a button at its top right, before the one that closes it, such as "Reset all" for the parameters. It is pale while there is nothing to do.
 - Touching a part in the model and touching it in the list select the same thing.
 
 ### Rows of buttons

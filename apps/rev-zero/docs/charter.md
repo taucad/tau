@@ -133,7 +133,7 @@ What Kani cannot see, such as several devices with requests in flight, is specif
 - Which work a request is was measured on 110 requests written by hand by the maker of the model, in English. Other languages were not measured. It does not run in the simulator, where every request counts as ordinary work.
 - The simulator checks the rules of the room on a still floor. How steady ARKit itself is, and how the picture keeps up, only a phone or an iPad can show. Jointed parts are moved with their parameters there, not by hand.
 - The model list has no Gemini, Kimi or other models of Tau that need its chat-completions wire.
-- Strongly twisted shapes, a changed number of flutes or teeth, and lattices dissolve instead of gliding. In the room a new build is still shown at once.
+- Strongly twisted shapes, a changed number of flutes or teeth, and lattices dissolve instead of gliding.
 
 ## Next
 

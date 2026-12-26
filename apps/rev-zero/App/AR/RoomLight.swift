@@ -169,17 +169,18 @@ final class RoomLight {
 
     // MARK: - Materials
 
-    /// How the part at `index` looks. The parts are handed over in the same order by `light`.
-    func material(at index: Int, color: UIColor, alpha: Float, finish: Finish, picture: GPUPicture?) -> any RealityKit.Material {
+    /// How the part at `index` looks. The parts are handed over in the same order by `light`. One that is `bent` says in
+    /// its mesh where each point belongs (RoomGlide.swift).
+    func material(at index: Int, color: UIColor, alpha: Float, finish: Finish, picture: GPUPicture?, isBent: Bool) -> any RealityKit.Material {
         var material = surface
         material.baseColor.tint = color
         material.roughness.scale = finish.roughness
         material.metallic.scale = finish.metalness
         if let key = finish.texture?.key, let picture, let resource = resource(for: picture, key: key) {
             material.baseColor.texture = .init(resource)
-            material.custom.value = [Float(index + 1), 1, 0, 0]
+            material.custom.value = [Float(index + 1), 1, isBent ? 1 : 0, 0]
         } else {
-            material.custom.value = [Float(index + 1), 0, 0, 0]
+            material.custom.value = [Float(index + 1), 0, isBent ? 1 : 0, 0]
         }
         if alpha < 1 { material.blending = .transparent(opacity: .init(floatLiteral: alpha)) }
         return material

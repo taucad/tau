@@ -97,6 +97,16 @@ enum Demo {
                 guard try await enterRoom(in: app) else { return }
                 return print("demo ready: room-house in the room: \(app.isInRoom)") // lint: allow read by CI
             }
+            if ["room-gliding", "room-glided"].contains(view), let example = Example.with(id: "bearing-block") {
+                try await app.open(example)
+                await app.document?.settled()
+                guard try await enterRoom(in: app) else { return }
+                try await Task.sleep(for: .seconds(2))
+                _ = app.document?.set(["axis": "62", "width": "150"])
+                await app.document?.settled()
+                try await Task.sleep(for: .seconds(1))
+                return print("demo ready: \(view) in the room: \(app.isInRoom)") // lint: allow read by CI
+            }
             if view.hasPrefix("room-"), let example = Example.with(id: "robot-arm") {
                 try await app.open(example)
                 await app.document?.settled()

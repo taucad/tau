@@ -1,0 +1,41 @@
+{
+  "name": "Doll's table with two stools",
+  "size": [190, 60, 50],
+  "bodies": [
+    {
+      "name": "table",
+      "colour": "orange",
+      "solids": [
+        { "shape": "box", "size": [90, 60, 5], "at": [0, 0, 45] },
+        {
+          "shape": "cylinder",
+          "d": 6,
+          "h": 45,
+          "at": [0, 0, 0],
+          "grid": { "nx": 2, "ny": 2, "pitch_x": 76, "pitch_y": 46 }
+        }
+      ],
+      "cuts": []
+    },
+    {
+      "name": "stool",
+      "colour": "blue",
+      "solids": [
+        { "shape": "cylinder", "d": 30, "h": 4, "at": [80, 0, 26] },
+        { "shape": "cone", "d_bottom": 12, "d_top": 8, "h": 26, "at": [80, 0, 0] },
+        { "shape": "cylinder", "d": 24, "h": 3, "at": [80, 0, 0] }
+      ],
+      "cuts": []
+    },
+    {
+      "name": "stool",
+      "colour": "blue",
+      "solids": [
+        { "shape": "cylinder", "d": 30, "h": 4, "at": [130, 0, 26] },
+        { "shape": "cone", "d_bottom": 12, "d_top": 8, "h": 26, "at": [130, 0, 0] },
+        { "shape": "cylinder", "d": 24, "h": 3, "at": [130, 0, 0] }
+      ],
+      "cuts": []
+    }
+  ]
+}

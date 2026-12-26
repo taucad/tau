@@ -78,6 +78,33 @@ jobs:
           path: out/reports/formal/apps/rev-zero/nightly
           key: ${{ steps.wide.outputs.cache-primary-key }}
 
+  features:
+    name: Feature lists
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      RUSTUP_TOOLCHAIN: '1.98'
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            apps/rev-zero/core/target
+          key: rev-zero-features-${{ runner.os }}-${{ hashFiles('apps/rev-zero/core/**') }}
+          restore-keys: rev-zero-features-${{ runner.os }}-
+      - run: rustup toolchain install 1.98 --profile minimal
+      # What a model on the device lists has to build to the size it asks for, and nonsense has to be refused.
+      - name: Build what the lists describe
+        working-directory: apps/rev-zero/core
+        run: cargo run --release --example features -- --check ../content/features/*.json
+      - name: Refuse the broken ones
+        working-directory: apps/rev-zero/core
+        run: cargo run --release --example features -- --refused ../content/features/refused.jsonl
+
   # For the eye, and quick to fail: what needs a Mac but no build.
   looks:
     name: Icon and phone code

@@ -13,7 +13,9 @@ import UIKit
 final class Conversation {
     private var state = talkInitial()
     /// Whether Tau offers it to this person just now. Off everywhere until it is switched on in the API.
-    private(set) var isAvailable = false
+    private var isOffered = false
+    /// Never beside a model that runs on this device: the voice is Tau's, and hears everything.
+    var isAvailable: Bool { isOffered && !app.models.isPrivate(app.content.pack) }
     /// What is being said, by either side.
     private(set) var caption = ""
     /// Loudness from 0 to 1, for the moving bars.
@@ -72,15 +74,15 @@ final class Conversation {
 
     /// Ask whether the button has anything behind it.
     func refresh() async {
-        guard app.account.isSignedIn, app.content.pack.conversation != nil else { return isAvailable = false }
+        guard app.account.isSignedIn, app.content.pack.conversation != nil else { return isOffered = false }
         do {
             var request = URLRequest(url: Self.address)
             request.setValue("Bearer \(try await app.account.accessToken())", forHTTPHeaderField: "Authorization")
             let (data, _) = try await URLSession.shared.data(for: request)
-            isAvailable = try JSONDecoder().decode(JSONValue.self, from: data)["available"]?.bool ?? false
+            isOffered = try JSONDecoder().decode(JSONValue.self, from: data)["available"]?.bool ?? false
         } catch {
             log.notice("Conversation not offered: \(error, privacy: .public)")
-            isAvailable = false
+            isOffered = false
         }
     }
 

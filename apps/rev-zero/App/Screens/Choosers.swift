@@ -6,7 +6,7 @@ enum Chooser { case model, kernel, context }
 
 /// The models that can answer, how hard they think, and the older models a page further.
 struct ModelChooser: View {
-    private enum Page { case effort, more }
+    private enum Page: Hashable { case effort, more, device(String) }
 
     let done: () -> Void
     @Environment(AppModel.self) private var app
@@ -27,7 +27,7 @@ struct ModelChooser: View {
                     .listRowInsets(EdgeInsets())
                 } footer: {
                     // Offline since the app was installed.
-                    if app.models.models.isEmpty { Text("The models appear when you are online.") }
+                    if app.models.models.isEmpty { Text("Tau’s models appear when you are online.") }
                 }
                 ModelRows(models: app.models.models.filter { $0.recommended == true || $0.id == inUse }, done: done)
                 if !app.models.levels(of: inUse).isEmpty {
@@ -45,6 +45,7 @@ struct ModelChooser: View {
                 if !others.isEmpty {
                     Section { NavigationLink("More models", value: Page.more) }
                 }
+                DeviceModelGroup(done: done) { path.append(.device($0)) }
             }
             .choices("Select model")
             .toolbar {
@@ -54,10 +55,14 @@ struct ModelChooser: View {
                 switch page {
                 case .effort: EffortChooser()
                 case .more: List { ModelRows(models: others, done: done) }.choices("More models") // NATIVE
+                case .device(let id): DeviceModelsPage(focus: id)
                 }
             }
         }
-        .task { await app.models.refresh() }
+        .task {
+            await app.models.refresh()
+            await app.deviceModels.refresh()
+        }
     }
 
     private var automatic: String {
@@ -276,12 +281,14 @@ private struct ChoiceHeader: View {
     }
 }
 
-private struct ChoiceRow: View {
+struct ChoiceRow: View {
     let title: String
     var detail: String?
     var symbol: String?
     let isOn: Bool
     var isPaused = false
+    /// It can be tapped while it cannot be used, and goes to where that is put right.
+    var leads = false
     let action: () -> Void
 
     var body: some View {
@@ -290,17 +297,19 @@ private struct ChoiceRow: View {
                 if let symbol { Image(systemName: symbol).frame(width: 24) }
                 VStack(alignment: .leading, spacing: 1) {
                     Text(title).foregroundStyle(isPaused ? .secondary : .primary)
-                    if let detail { Text(detail).font(.footnote).foregroundStyle(.secondary).lineLimit(3) }
+                    // A reason is never cut short.
+                    if let detail { Text(detail).font(.footnote).foregroundStyle(.secondary).lineLimit(isPaused ? nil : 3) }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 if isOn { Image(systemName: "checkmark").font(.footnote.weight(.semibold)) }
+                if leads { Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary) }
             }
             .padding(.horizontal, Theme.pad).padding(.vertical, 7)
             .frame(minHeight: Theme.target)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .disabled(isPaused)
+        .disabled(isPaused && !leads)
         .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 }

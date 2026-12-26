@@ -118,7 +118,8 @@ static float4 whole(texture2d<half> table, uint column, uint row) {
     float2 pixel = geometry.screen_position().xy;
     float noise = fract(52.9829189 * fract(dot(pixel, float2(0.06711056, 0.00583715))));
     float share = sky_share(params.textures().ambient_occlusion(), sky, point, normal, point.z + sky.box.z, noise, 3);
-    share = mix(1.0, share, float(table.read(uint2(2, 0)).x));
+    // The far corner of a hollow is never black: light finds its way in round the parts beside it.
+    share = mix(1.0, mix(0.12, 1.0, share), float(table.read(uint2(2, 0)).x));
     // Light that bounces between the walls of a hollow fills it again, the more the paler it is (Jimenez and others, 2016).
     float3 a = 2.0404 * color - 0.3324, b = -4.7951 * color + 0.6417, c = 2.7552 * color + 0.6903;
     float3 filled = max(float3(share), ((share * a + b) * share + c) * share);

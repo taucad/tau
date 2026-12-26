@@ -1,9 +1,9 @@
 import sys,time,random,json,numpy as np,torch,torch.nn.functional as F
-from evalset import *;import data
+from evalset import *;import data,adjust
 from sentence_transformers import CrossEncoder
-name,out,nr,npub,ep,th,lr=sys.argv[1],sys.argv[2],int(sys.argv[3]),int(sys.argv[4]),int(sys.argv[5]),int(sys.argv[6]),float(sys.argv[7])
+name,out,nr,npub,na,ep,th,lr=sys.argv[1],sys.argv[2],*map(int,sys.argv[3:8]),float(sys.argv[8])
 torch.set_num_threads(th);torch.manual_seed(1)
-rows=data.rev(nr);pub=data.public(npub) if npub else [];random.Random(3).shuffle(pub);hold=pub[:300];rows=rows+pub[300:];held=data.rev(300)
+rows=data.rev(nr);pub=data.public(npub) if npub else [];random.Random(3).shuffle(pub);hold=pub[:300];rows=rows+pub[300:];held=data.rev(300);rows+=adjust.questions(na)
 m=CrossEncoder(name,device="cpu");net=m;tok=m.tokenizer
 def score(rows):
     P=[(q,o) for q,os,_ in rows for o in os]
@@ -15,6 +15,16 @@ def acc(rows):
         for i in range(0,len(rows),32):
             for r,s in zip(rows[i:i+32],score(rows[i:i+32])):h.append((s.argmax().item()==r[2],F.log_softmax(s,0)[r[2]].item()))
     net.train();h=np.array(h);return round(h[:,0].mean(),3),round(-h[:,1].mean(),3)
+def choose(pairs):
+    out=[None]*len(pairs);order=sorted(range(len(pairs)),key=lambda i:len(pairs[i][0]))
+    with torch.no_grad():
+        for i in range(0,len(order),16):
+            for k,s in zip(order[i:i+16],score([(*pairs[k],0) for k in order[i:i+16]])):out[k]=s.softmax(0).tolist()
+    return out
+# Written by hand. The training text was improved by looking at the first five models only.
+cs=adjust.cases();look=[c for c in cs if c["model"] in ("mug","shelf bracket","plant pot","name sign","gear")];rest=[c for c in cs if c not in look]
+def adj(show=False):
+    net.eval();r=(adjust.measure(choose,look,show),adjust.measure(choose,rest));net.train();return r
 ev=[(Q+" "+c+" The person says: "+r,list(OPT.values()),"qsd".index(l)) for c,r,l in E]
 print("params",sum(p.numel() for p in net.parameters()),"start",acc(ev),acc(hold) if hold else"",flush=True)
 opt=torch.optim.AdamW(net.parameters(),lr=lr,weight_decay=.01)
@@ -26,5 +36,5 @@ for e in range(ep):
     for b in bs:
         loss=sum(F.cross_entropy(s[None],torch.tensor([r[2]]),label_smoothing=.03) for r,s in zip(b,score(b)))/len(b)
         loss.backward();torch.nn.utils.clip_grad_norm_(net.parameters(),1.);opt.step();sch.step();opt.zero_grad();st+=1
-        if st%200==0:print(st,steps,round(loss.item(),3),round(time.time()-t),"eval",acc(ev),flush=True)
-m.save_pretrained(out);print("done",name,"eval",acc(ev),"template",acc(held),"public",acc(hold) if hold else"",round(time.time()-t))
+        if st%200==0:print(st,steps,round(loss.item(),3),round(time.time()-t),"eval",acc(ev),adj() if st%1000==0 else "",flush=True)
+m.save_pretrained(out);print(adj(True));print("done",name,"eval",acc(ev),"template",acc(held),"public",acc(hold) if hold else"",round(time.time()-t))

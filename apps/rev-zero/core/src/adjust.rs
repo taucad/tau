@@ -178,7 +178,7 @@ pub fn adjust_settle(
 // ---------------------------------------------------------------- targets ----
 
 /// `Core.wall_thickness` reads “wall thickness”, as it does on the screen.
-fn plain_name(identifier: &str) -> String {
+pub(crate) fn plain_name(identifier: &str) -> String {
     let last = identifier.rsplit('.').next().unwrap_or(identifier);
     let mut words = String::new();
     let mut before = ' ';
@@ -196,7 +196,7 @@ fn plain_name(identifier: &str) -> String {
     words
 }
 
-fn targets(parameter: &Parameter) -> Vec<AdjustTarget> {
+pub(crate) fn targets(parameter: &Parameter) -> Vec<AdjustTarget> {
     let mut title = plain_name(&parameter.name);
     // `has_handle` switches the handle.
     if parameter.control == ParameterControl::Toggle
@@ -267,6 +267,13 @@ fn shown(literal: &str, target: &AdjustTarget, parameter: &Parameter) -> String 
         (_, Some(place)) => list(literal).and_then(|v| v.get(place as usize).map(f64::to_string)).unwrap_or_default(),
         _ => literal.trim_matches('"').replace("\\\"", "\"").replace("\\\\", "\\"),
     }
+}
+
+/// What a parameter is now, in words for a person.
+pub(crate) fn current_value(parameter: &Parameter, overrides: &[ParameterOverride]) -> String {
+    let now = overrides.iter().find(|o| o.name == parameter.name).map_or(&parameter.literal, |o| &o.literal);
+    // A list is shown whole.
+    targets(parameter).first().filter(|t| t.place.is_none()).map_or_else(|| now.clone(), |target| shown(now, target, parameter))
 }
 
 fn value(target: &AdjustTarget, parameter: &Parameter, now: &str, way: usize, words: &str) -> Option<String> {
@@ -407,7 +414,7 @@ enum Amount {
 }
 
 /// The words between quotation marks, or after the last word that announces them.
-fn quoted(words: &str) -> Option<String> {
+pub(crate) fn quoted(words: &str) -> Option<String> {
     let marks: Vec<_> = words.char_indices().filter(|(_, c)| matches!(c, '"' | '“' | '”' | '„')).collect();
     let text = if let [(start, open), (end, _)] = marks[..] {
         words.get(start + open.len_utf8()..end)?

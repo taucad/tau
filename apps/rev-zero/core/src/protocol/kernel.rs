@@ -16,9 +16,9 @@ pub enum Making {
 /// object costs the person a model made again, so whatever is not nearly certain is left open.
 #[cfg_attr(not(kani), uniffi::export)]
 pub fn making(solids: u32, exact: u32) -> Making {
-    if solids >= 800 && exact < 200 {
+    if solids >= 850 && exact < 150 {
         Making::Solids
-    } else if exact >= 800 && solids < 200 {
+    } else if exact >= 850 && solids < 150 {
         Making::Exact
     } else {
         Making::Either

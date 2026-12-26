@@ -24,6 +24,8 @@ final class ModelDocument: Identifiable {
     var selection: Range<UInt32>?
     /// The name of the assembly part the person tapped, which has no statement of its own.
     var part: String?
+    /// Counts the requests to bring what is selected into view, or the whole model when nothing is.
+    var look = 0
 
     @ObservationIgnored let engine: EngineHost
     @ObservationIgnored let measurements: Measurements
@@ -128,6 +130,11 @@ final class ModelDocument: Identifiable {
     }
 
     func reset(_ parameter: Parameter) { set(parameter, to: parameter.literal) }
+
+    var hasChangedParameters: Bool { parameters.contains(where: isChanged) }
+
+    /// Every value as the model was written, in one undo step.
+    func resetParameters() { change(overrides: [:]) }
 
     /// Change one value in the tree.
     func set(_ argument: OutlineArgument, to literal: String, gesture: String? = nil) throws {

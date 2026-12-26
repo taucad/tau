@@ -74,6 +74,8 @@ final class AppModel {
     var isDrawerOpen = false
     /// Whether the person sees the list now, in either way.
     var isListShown = false
+    /// The start of a new project is on screen, and not the page of all of them.
+    private(set) var isStartingNew = false
     /// The bar for a new project takes the keyboard as soon as it is there.
     var wantsRequest = false
 
@@ -184,8 +186,24 @@ final class AppModel {
     func startNew() async {
         isDrawerOpen = false
         await settle()
+        // First, so that the page of all projects is not seen in between.
+        isStartingNew = true
         await close()
         wantsRequest = true
+    }
+
+    /// The page of all projects is on screen. Without any, the start of the first one is there instead.
+    var isAtProjects: Bool { document == nil && opening == nil && !isStartingNew && !projects.isEmpty }
+
+    /// Leave the open project for the page of all of them.
+    func showProjects() async {
+        isDrawerOpen = false
+        // Nothing to leave: what the assistant was asked there goes on.
+        if document != nil {
+            await settle()
+            await close()
+        }
+        isStartingNew = false
     }
 
     /// The assistant works on the project it was asked in, never on the one that comes after it.
@@ -219,6 +237,7 @@ final class AppModel {
             document.isPictured = true
         }
         self.document = document
+        isStartingNew = false
         document.open()
         await reload()
     }
@@ -386,6 +405,11 @@ final class AppModel {
             return destination == .settings || document != nil
         }
         if destination == .projects {
+            // The page of them, or the list where a project is open: leaving it would stop the assistant that was asked.
+            guard document != nil else {
+                await showProjects()
+                return true
+            }
             isInRoom = false
             if panel != .conversation { panel = nil }
             showsProjects = true
@@ -437,6 +461,8 @@ final class AppModel {
             if let selected = document.selectedText {
                 lines.append("They have selected the part made by this statement, and “this” or “it” most likely means it:\n\(selected)")
             }
+        } else if isAtProjects {
+            lines.append("The person is on the page of all their projects, each with its picture; none is open. To make something new, create a project first.")
         } else {
             lines.append("The person is at the start of something new; no project is open. To make something new, create a project first.")
         }

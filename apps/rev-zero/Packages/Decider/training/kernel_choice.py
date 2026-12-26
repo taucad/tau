@@ -72,5 +72,14 @@ def questions(n):
         t, k = one()
         if t.lower().strip(". ") not in held: out.append(row(t, k))
     return out
+def measure(choose, path):
+    """How many are right, how many the app decides by its rule (`making` in core/src/protocol/kernel.rs), and which of those wrongly."""
+    asked = list(cases(path)); right = decided = 0; wrong = []
+    for (words, k), p in zip(asked, choose([row(w, k)[:2] for w, k in asked])):
+        right += max(range(3), key=p.__getitem__) == k
+        kernel = 0 if p[0] >= .85 and p[1] < .15 else 1 if p[1] >= .85 and p[0] < .15 else None
+        decided += kernel is not None
+        if kernel is not None and kernel != k: wrong.append((KINDS[k], words, [round(x, 2) for x in p]))
+    return dict(right=right, of=len(asked), decided=decided, wrong=wrong)
 if __name__ == "__main__":
     for words, k in (c for path in SETS for c in cases(path)): print(json.dumps(dict(question=QUESTION, text="The person says: " + words, options=OPTIONS, answer=k), ensure_ascii=False))

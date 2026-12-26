@@ -14,7 +14,7 @@ fn any_making() -> Making {
 fn a_kernel_is_decided_only_when_nearly_certain() {
     let (solids, exact): (u32, u32) = (kani::any(), kani::any());
     let decided = making(solids, exact);
-    assert!(decided != Making::Solids || solids >= 800 && solids > exact);
+    assert!(decided != Making::Solids || solids >= 850 && solids > exact);
     assert_eq!(decided == Making::Solids, making(exact, solids) == Making::Exact);
     let (more, less): (u32, u32) = (kani::any(), kani::any());
     kani::assume(more >= solids && less <= exact);

@@ -73,21 +73,25 @@ private struct Answer: View {
     let entry: ChatEntry
     @Environment(AppModel.self) private var app
 
-    /// Between the words and the edge of the card that a hold lifts them on.
-    private static let margin: CGFloat = 12
+    /// As wide as the words are here, so that they do not break differently on the card.
+    @State private var width: CGFloat = 0
 
     var body: some View {
-        Text(LocalizedStringKey(entry.text))
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(Self.margin)
-            .contentShape(.contextMenuPreview, .rect(cornerRadius: 20))
+        words
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+            .contentShape(.rect)
             .contextMenu { // NATIVE
                 Section(author) {
                     Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = entry.text }
                 }
+            } preview: {
+                // The words have nothing behind them here, and would be lifted without a card.
+                words.frame(width: width).padding(Theme.gap).background(Theme.card)
             }
-            // The words stay where they are without the card.
-            .padding(-Self.margin)
+    }
+
+    private var words: some View {
+        Text(LocalizedStringKey(entry.text)).frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var author: String {

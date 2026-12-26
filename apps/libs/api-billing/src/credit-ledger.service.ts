@@ -57,6 +57,7 @@ import {
   billingStripeCustomer,
   billingStripeSource,
   subscription,
+  billingApplePurchase,
   billingRoutePause,
   billingReversalCase,
   creditAccount,
@@ -69,6 +70,7 @@ import type {
   AccountSnapshot,
   AdmissionResult,
   AdmissionDenial,
+  ApplePurchaseInput,
   CompensationInput,
   CashDispositionInput,
   FundedLlmCapacityPool,
@@ -2181,41 +2183,10 @@ export class CreditLedgerService {
     const amount = increase
       ? input.targetReversedAtoms - reversal.netAppliedAtoms
       : reversal.netAppliedAtoms - input.targetReversedAtoms;
-    const asset = input.source === 'plan' ? account.planAtoms : account.purchasedAtoms;
-    const held = input.source === 'plan' ? account.planHeldAtoms : account.purchasedHeldAtoms;
-    const available = asset - held;
-    const assetDelta = increase
-      ? -(available < amount ? available : amount)
-      : creditDebtFirst(account.debtAtoms, amount).assetAtoms;
-    const debtDelta = increase ? amount + assetDelta : creditDebtFirst(account.debtAtoms, amount).debtDeltaAtoms;
-    const normalized = this.normalizeDebt(
-      {
-        promoAtoms: account.promoAtoms,
-        planAtoms: account.planAtoms + (input.source === 'plan' ? assetDelta : 0n),
-        purchasedAtoms: account.purchasedAtoms + (input.source === 'purchased' ? assetDelta : 0n),
-      },
-      {
-        promoAtoms: account.promoHeldAtoms,
-        planAtoms: account.planHeldAtoms,
-        purchasedAtoms: account.purchasedHeldAtoms,
-      },
-      account.debtAtoms + debtDelta,
-    );
-    const revision = account.revision + 1n;
-    const promoDeltaAtoms = normalized.assets.promoAtoms - account.promoAtoms;
-    const planDeltaAtoms = normalized.assets.planAtoms - account.planAtoms;
-    const purchasedDeltaAtoms = normalized.assets.purchasedAtoms - account.purchasedAtoms;
-    const normalizedDebtDelta = normalized.debtAtoms - account.debtAtoms;
-    await tx
-      .update(creditAccount)
-      .set({
-        promoAtoms: normalized.assets.promoAtoms,
-        planAtoms: normalized.assets.planAtoms,
-        purchasedAtoms: normalized.assets.purchasedAtoms,
-        debtAtoms: normalized.debtAtoms,
-        revision,
-      })
-      .where(eq(creditAccount.id, account.id));
+    const { revision, ...movement } = await this.moveSourceCredit(tx, account, {
+      source: input.source,
+      atoms: increase ? -amount : amount,
+    });
     await tx
       .update(billingReversalCase)
       .set({ netAppliedAtoms: input.targetReversedAtoms })
@@ -2226,20 +2197,96 @@ export class CreditLedgerService {
       revision,
       kind: 'reversal',
       reversalCaseId: reversal.id,
-      promoDeltaAtoms,
-      planDeltaAtoms,
-      purchasedDeltaAtoms,
-      debtDeltaAtoms: normalizedDebtDelta,
-      accountDeltaAtoms: increase ? -amount : amount,
-      balanceAfterAtoms:
-        account.promoAtoms +
-        account.planAtoms +
-        account.purchasedAtoms -
-        account.debtAtoms +
-        (increase ? -amount : amount),
+      ...movement,
       occurredAt: input.occurredAt,
     });
     return true;
+  }
+
+  /**
+   * Makes an Apple purchase stand for what the newest observation says, and moves the difference.
+   *
+   * Repeated and late observations change nothing, so the phone and Apple's notifications may bring them in any order
+   * and any number of times. A refund that overtakes its purchase is recorded with no credit
+   * (`specs/apple-purchase/ApplePurchase.tla`, action `Apply`).
+   *
+   * @param input - One verified observation.
+   * @returns What the purchase stands for after it.
+   */
+  public async applyApplePurchase(input: ApplePurchaseInput): Promise<{ netAtoms: bigint }> {
+    if (input.creditAtoms <= 0n || input.netAtoms < 0n || input.netAtoms > input.creditAtoms) {
+      throw new RangeError('Apple purchase must stand for between nothing and what was paid for');
+    }
+    return this.databaseService.database.transaction(async (tx) => {
+      const account = await this.lockAccount(tx, input.accountId);
+      if (account.environment !== input.environment) {
+        throw new Error('Apple purchase account belongs to another environment');
+      }
+      const [record] = await tx
+        .select()
+        .from(billingApplePurchase)
+        .where(
+          and(
+            eq(billingApplePurchase.appleEnvironment, input.appleEnvironment),
+            eq(billingApplePurchase.transactionId, input.transactionId),
+          ),
+        )
+        .for('update');
+      if (record !== undefined && record.accountId !== account.id) {
+        throw new Error('Apple purchase is recorded for another account');
+      }
+      if (record !== undefined && input.signedAt <= record.signedAt) {
+        return { netAtoms: record.netAtoms };
+      }
+      if (record === undefined && ['closing', 'closed'].includes(account.status)) {
+        throw new ConflictException({ code: 'billing_account_closed' });
+      }
+      const observed = {
+        netAtoms: input.netAtoms,
+        signedAt: input.signedAt,
+        revokedAt: input.revokedAt ?? null,
+        evidence: input.evidence,
+      };
+      const purchaseId = record?.id ?? randomUUID();
+      await (record === undefined
+        ? tx.insert(billingApplePurchase).values({
+            id: purchaseId,
+            environment: input.environment,
+            accountId: account.id,
+            appleEnvironment: input.appleEnvironment,
+            transactionId: input.transactionId,
+            productId: input.productId,
+            quantity: input.quantity,
+            creditAtoms: input.creditAtoms,
+            purchasedAt: input.purchasedAt,
+            ...observed,
+          })
+        : tx
+            .update(billingApplePurchase)
+            .set({ ...observed, updatedAt: new Date() })
+            .where(eq(billingApplePurchase.id, purchaseId)));
+      const change = input.netAtoms - (record?.netAtoms ?? 0n);
+      if (change !== 0n) {
+        const [grant] = await tx
+          .select({ id: creditTransaction.id })
+          .from(creditTransaction)
+          .where(and(eq(creditTransaction.applePurchaseId, purchaseId), eq(creditTransaction.kind, 'purchase_grant')));
+        const { revision, ...movement } = await this.moveSourceCredit(tx, account, {
+          source: 'purchased',
+          atoms: change,
+        });
+        await tx.insert(creditTransaction).values({
+          id: randomUUID(),
+          accountId: account.id,
+          revision,
+          kind: grant === undefined ? 'purchase_grant' : 'reversal',
+          applePurchaseId: purchaseId,
+          ...movement,
+          occurredAt: grant === undefined ? input.purchasedAt : (input.revokedAt ?? input.signedAt),
+        });
+      }
+      return { netAtoms: input.netAtoms };
+    });
   }
 
   /**
@@ -3047,6 +3094,57 @@ export class CreditLedgerService {
       throw new Error('Operation source holds do not cover charge');
     }
     return { promoAtoms, planAtoms, purchasedAtoms: left };
+  }
+
+  /**
+   * Adds credit to one source, or takes it back, on the locked account. Added credit repays debt first. Credit taken
+   * back that is spent or held becomes debt, which any other unheld credit then repays.
+   */
+  private async moveSourceCredit(
+    tx: Tx,
+    account: Account,
+    { source, atoms }: { readonly source: 'plan' | 'purchased'; readonly atoms: bigint },
+  ): Promise<{
+    revision: bigint;
+    promoDeltaAtoms: bigint;
+    planDeltaAtoms: bigint;
+    purchasedDeltaAtoms: bigint;
+    debtDeltaAtoms: bigint;
+    accountDeltaAtoms: bigint;
+    balanceAfterAtoms: bigint;
+  }> {
+    const asset = source === 'plan' ? account.planAtoms : account.purchasedAtoms;
+    const held = source === 'plan' ? account.planHeldAtoms : account.purchasedHeldAtoms;
+    const added = atoms >= 0n ? creditDebtFirst(account.debtAtoms, atoms) : undefined;
+    const assetDelta = added?.assetAtoms ?? -min(asset - held, -atoms);
+    const debtDelta = added?.debtDeltaAtoms ?? assetDelta - atoms;
+    const normalized = this.normalizeDebt(
+      {
+        promoAtoms: account.promoAtoms,
+        planAtoms: account.planAtoms + (source === 'plan' ? assetDelta : 0n),
+        purchasedAtoms: account.purchasedAtoms + (source === 'purchased' ? assetDelta : 0n),
+      },
+      {
+        promoAtoms: account.promoHeldAtoms,
+        planAtoms: account.planHeldAtoms,
+        purchasedAtoms: account.purchasedHeldAtoms,
+      },
+      account.debtAtoms + debtDelta,
+    );
+    const revision = account.revision + 1n;
+    await tx
+      .update(creditAccount)
+      .set({ ...normalized.assets, debtAtoms: normalized.debtAtoms, revision })
+      .where(eq(creditAccount.id, account.id));
+    return {
+      revision,
+      promoDeltaAtoms: normalized.assets.promoAtoms - account.promoAtoms,
+      planDeltaAtoms: normalized.assets.planAtoms - account.planAtoms,
+      purchasedDeltaAtoms: normalized.assets.purchasedAtoms - account.purchasedAtoms,
+      debtDeltaAtoms: normalized.debtAtoms - account.debtAtoms,
+      accountDeltaAtoms: atoms,
+      balanceAfterAtoms: account.promoAtoms + account.planAtoms + account.purchasedAtoms - account.debtAtoms + atoms,
+    };
   }
 
   private normalizeDebt(

@@ -15,6 +15,8 @@
     "**/__email-snapshots__/**",
     "**/__evidence-snapshots__/**",
     "**/__shader-snapshots__/**",
+    // Mirrored by digest: device-models.json pins these bytes.
+    "/apps/libs/api-llm-gateway/src/models/*.tokens.check.json",
     // Generated license inventory preserves the dependency-license source text.
     "/docs/licensing/third-party-licenses.md",
     // Legal documents keep their reviewed bytes; open-source.md must equal its generator's output.

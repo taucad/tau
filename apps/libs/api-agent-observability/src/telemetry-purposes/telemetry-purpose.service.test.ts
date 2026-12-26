@@ -212,6 +212,23 @@ describe('TelemetryPurposeService', () => {
       expect(effective.purposes.every((state) => state.refusal === 'project-not-owned')).toBe(true);
     });
 
+    it('refuses a project made in Rev0, even once a row names the principal as its owner', async () => {
+      const { service, database } = createService({
+        noticeVersion: notice,
+        decisions: [row(1, 'summary', true), row(2, 'content', true)],
+      });
+      database.database.query.project.findFirst.mockResolvedValue(
+        mock<typeof project.$inferSelect>({ ownerId: 'user-a', forkedFrom: null }),
+      );
+      database.database.query.projectDeletion.findFirst.mockResolvedValue(undefined);
+      database.database.query.projectInvitation.findFirst.mockResolvedValue(undefined);
+
+      const { effective } = await service.getAdmissionAuthority('user-a', 'rz_6f1c0a52-7d0e-4b7e-9a43-0c2f5b1d8e90');
+
+      expect(allowedPurposes(effective.purposes)).toEqual([]);
+      expect(effective.purposes.every((state) => state.refusal === 'client-unrecorded')).toBe(true);
+    });
+
     it('refuses a deletion-fenced project', async () => {
       const { service, database } = createService({
         noticeVersion: notice,

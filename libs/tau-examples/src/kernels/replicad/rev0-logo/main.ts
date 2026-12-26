@@ -13,10 +13,10 @@ import { draw, type Drawing, type Point2D } from 'replicad';
 
 export const defaultParams = {
   /**
-   * Side of one fine pixel, in brand units. A cell is three of them. At 5
-   * every edge lands on a whole pixel of a 1024 px app icon.
+   * Side of one fine pixel, in brand units. A cell is three of them. At 4.8
+   * the letters are 360 wide, which leaves 76 on each side of them.
    */
-  pixel: 5,
+  pixel: 4.8,
   /** How far the letters stand out of the page, in cells. 0 is the flat mark. */
   depth: 1,
   /**
@@ -108,6 +108,19 @@ const depthSteps = (depth: number): number =>
 export const extent = (depth: number): readonly [number, number] => [
   cells[0]!.length * fine + depthSteps(depth),
   cells.length * fine + depthSteps(depth),
+];
+
+/**
+ * The top left corner of the mark in the brand box. The letters alone are
+ * centred from left to right: the eye reads them as the mark, and a side
+ * counted in would push them to the left. Top to bottom, the depth counts.
+ */
+export const origin = (
+  depth: number,
+  pixel: number,
+): readonly [number, number] => [
+  (brandBox - cells[0]!.length * fine * pixel) / 2,
+  (brandBox - extent(depth)[1] * pixel) / 2,
 ];
 
 /**
@@ -291,9 +304,7 @@ export type LogoTile = {
 export const createRev0Logo = (p = defaultParams): LogoTile[] => {
   const { pixel, depth } = p;
   const grid = fineGrid(depth);
-  const [width, height] = extent(depth);
-  const left = (brandBox - width * pixel) / 2;
-  const top = (brandBox - height * pixel) / 2;
+  const [left, top] = origin(depth, pixel);
 
   const trace = (face: Face): Drawing | undefined => {
     const loops = outlines(grid, marks[face]);

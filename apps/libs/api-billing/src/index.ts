@@ -9,6 +9,8 @@ export * from '#billable-model-provider.js';
 export * from '#billable-model-qualification.js';
 export * from '#billing-account-closure-stripe.js';
 export * from '#billing-account-closure.service.js';
+export * from '#billing-apple.controller.js';
+export * from '#billing-apple.service.js';
 export * from '#billing-attempt.controller.js';
 export * from '#billing-cash-reconciliation.service.js';
 export * from '#billing-cash-stripe.js';

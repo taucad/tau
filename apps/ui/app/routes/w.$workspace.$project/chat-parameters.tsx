@@ -24,6 +24,7 @@ import {
   isUncommittedPreview,
   selectCadHasKernelFreeLane,
   selectCadHasTable,
+  selectIsTableOwed,
   selectCadParameterLevels,
   selectCadTablePreview,
 } from '#machines/cad.machine.js';
@@ -202,6 +203,9 @@ const selectIsTablePreviewed = (unit: GeometryUnit): boolean => selectCadTablePr
 const selectIsPreviewUncommitted = (unit: GeometryUnit): boolean =>
   isUncommittedPreview(selectCadTablePreview(unit.getSnapshot()));
 
+/** How long the next sample of a drag waits for the panes to show the last one's BRep table. Milliseconds. */
+const tableWaitLimit = 2000;
+
 /**
  * Drag-time dispatch for one geometry unit (D2).
  *
@@ -210,6 +214,9 @@ const selectIsPreviewUncommitted = (unit: GeometryUnit): boolean =>
  * every dispatch supersedes the render before it can settle (S2). Samples in between are dropped,
  * which is what latest-wins means. Nothing here is persisted; the released value is committed
  * through the ordinary checked write.
+ *
+ * A pane on a BRep view draws after the unit's own view has, so a sample that runs the kernel also waits until each such
+ * pane shows the table of the one before, for at most {@link tableWaitLimit}. The released value waits for nothing.
  *
  * Cancellation only matters at release, when the commit supersedes the last sample, so a kernel
  * that cannot cancel stays live while its last render fits the budget. A field on screen stays live
@@ -252,6 +259,8 @@ function useScrubDispatch(
   const frame = useRef<number | undefined>(undefined);
   /** The frame time at which the sample in hand began to wait for a table's program or check. Milliseconds. */
   const programAwaitedSince = useRef<number | undefined>(undefined);
+  /** The frame time at which the sample in hand began to wait for the last one's table. Milliseconds. */
+  const tableOwedSince = useRef<number | undefined>(undefined);
   /** The held gesture's number, which it has from the first sample it sent on. */
   const activeGeneration = useRef<number | undefined>(undefined);
 
@@ -263,6 +272,7 @@ function useScrubDispatch(
     const clearPending = (): void => {
       pending.current = undefined;
       programAwaitedSince.current = undefined;
+      tableOwedSince.current = undefined;
       if (frame.current !== undefined) {
         cancelAnimationFrame(frame.current);
         frame.current = undefined;
@@ -306,11 +316,19 @@ function useScrubDispatch(
       if (snapshot.hasTag('cad-loading')) {
         // A load is no part of the wait: the table it ends with has a program and a check of its own.
         programAwaitedSince.current = undefined;
+        tableOwedSince.current = undefined;
         frame.current = requestAnimationFrame(pump);
         return;
       }
       const next = pending.current;
       const sample = selectSampleToSend(unit, next, readRecord);
+      if (sample !== undefined && selectIsTableOwed(snapshot) && !isKernelFreeSample(snapshot, sample)) {
+        tableOwedSince.current ??= now;
+        if (now - tableOwedSince.current < tableWaitLimit) {
+          frame.current = requestAnimationFrame(pump);
+          return;
+        }
+      }
       if (sample !== undefined && isSampleAwaitingProgram(snapshot, sample)) {
         programAwaitedSince.current ??= now;
         if (now - programAwaitedSince.current < liveDragRenderBudget) {
@@ -319,6 +337,7 @@ function useScrubDispatch(
         }
       }
       programAwaitedSince.current = undefined;
+      tableOwedSince.current = undefined;
       pending.current = undefined;
       // A sample granted only without a kernel is checked again against what it reaches: a rebuild while it waited may
       // have changed the slots or the program, and a sample they no longer hold would run the kernel.

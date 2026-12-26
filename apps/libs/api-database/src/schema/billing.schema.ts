@@ -1183,6 +1183,48 @@ export const billingReversalCase = billing.table(
   ],
 );
 
+/**
+ * One Apple purchase of credit, keyed by Apple's transaction id. It holds the newest observation Apple signed and the
+ * credit the transaction now stands for; the ledger moves the difference (`specs/apple-purchase/ApplePurchase.tla`).
+ */
+export const billingApplePurchase = billing.table(
+  'billing_apple_purchase',
+  {
+    id: text('id').primaryKey(),
+    environment: text('environment').notNull(),
+    accountId: text('account_id').notNull(),
+    /** Apple's environment, apart from Tau's: `Sandbox` purchases take no money. */
+    appleEnvironment: text('apple_environment').notNull(),
+    transactionId: text('transaction_id').notNull(),
+    productId: text('product_id').notNull(),
+    quantity: integer('quantity').notNull(),
+    /** What was paid for. */
+    creditAtoms: bigint('credit_atoms', { mode: 'bigint' }).notNull(),
+    /** What the transaction stands for now: less than `credit_atoms` once Apple has refunded it. */
+    netAtoms: bigint('net_atoms', { mode: 'bigint' }).notNull(),
+    purchasedAt: timestamp('purchased_at', { withTimezone: true }).notNull(),
+    /** When Apple signed the applied observation. An observation signed earlier never changes the record. */
+    signedAt: timestamp('signed_at', { withTimezone: true }).notNull(),
+    revokedAt: timestamp('revoked_at', { withTimezone: true }),
+    evidence: jsonb('evidence').$type<Record<string, unknown>>().notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    foreignKey({
+      columns: [table.environment, table.accountId],
+      foreignColumns: [creditAccount.environment, creditAccount.id],
+    }).onDelete('restrict'),
+    unique('billing_apple_purchase_transaction').on(table.appleEnvironment, table.transactionId),
+    unique('billing_apple_purchase_account_id').on(table.accountId, table.id),
+    check('billing_apple_purchase_environment', sql`${table.appleEnvironment} IN ('Production','Sandbox')`),
+    check(
+      'billing_apple_purchase_amount',
+      sql`${table.quantity} > 0 AND ${table.creditAtoms} > 0 AND ${table.netAtoms} BETWEEN 0 AND ${table.creditAtoms} AND (${table.revokedAt} IS NOT NULL OR ${table.netAtoms} = ${table.creditAtoms})`,
+    ),
+  ],
+);
+
 export const creditTransaction = billing.table(
   'credit_transaction',
   {
@@ -1201,6 +1243,7 @@ export const creditTransaction = billing.table(
     chargeId: text('charge_id'),
     reversalCaseId: text('reversal_case_id'),
     promotionIssuanceId: text('promotion_issuance_id'),
+    applePurchaseId: text('apple_purchase_id'),
     correctionOf: text('correction_of'),
     cashEvidence: jsonb('cash_evidence').$type<Record<string, unknown>>(),
     promoDeltaAtoms: bigint('promo_delta_atoms', { mode: 'bigint' }).notNull(),
@@ -1236,6 +1279,12 @@ export const creditTransaction = billing.table(
     uniqueIndex('credit_transaction_purchase')
       .on(table.purchaseId)
       .where(sql`${table.kind} = 'purchase_grant'`),
+    uniqueIndex('credit_transaction_apple_purchase')
+      .on(table.applePurchaseId)
+      .where(sql`${table.kind} = 'purchase_grant'`),
+    index('credit_transaction_apple_movements')
+      .on(table.applePurchaseId)
+      .where(sql`${table.applePurchaseId} IS NOT NULL`),
     uniqueIndex('credit_transaction_period')
       .on(table.periodId)
       .where(sql`${table.kind} = 'period_grant'`),
@@ -1260,13 +1309,17 @@ export const creditTransaction = billing.table(
       columns: [table.accountId, table.promotionIssuanceId],
       foreignColumns: [billingPromotionIssuance.accountId, billingPromotionIssuance.id],
     }).onDelete('restrict'),
+    foreignKey({
+      columns: [table.accountId, table.applePurchaseId],
+      foreignColumns: [billingApplePurchase.accountId, billingApplePurchase.id],
+    }).onDelete('restrict'),
     check(
       'credit_transaction_sum',
       sql`${table.accountDeltaAtoms}::numeric = ${table.promoDeltaAtoms}::numeric + ${table.planDeltaAtoms} + ${table.purchasedDeltaAtoms} - ${table.debtDeltaAtoms} AND ${table.revision} > 0`,
     ),
     check(
       'credit_transaction_cause',
-      sql`(${table.kind} = 'operation_resolution' AND ${table.operationId} IS NOT NULL AND num_nonnulls(${table.purchaseId},${table.periodId},${table.reversalCaseId},${table.promotionIssuanceId},${table.correctionOf}) = 0) OR (${table.kind} = 'purchase_grant' AND ${table.purchaseId} IS NOT NULL AND num_nonnulls(${table.operationId},${table.periodId},${table.reversalCaseId},${table.promotionIssuanceId},${table.correctionOf}) = 0) OR (${table.kind} = 'period_grant' AND ${table.periodId} IS NOT NULL AND num_nonnulls(${table.operationId},${table.purchaseId},${table.reversalCaseId},${table.promotionIssuanceId},${table.correctionOf}) = 0) OR (${table.kind} = 'promotion_grant' AND ${table.promotionIssuanceId} IS NOT NULL AND num_nonnulls(${table.operationId},${table.purchaseId},${table.periodId},${table.reversalCaseId},${table.correctionOf}) = 0) OR (${table.kind} = 'reversal' AND ${table.reversalCaseId} IS NOT NULL AND num_nonnulls(${table.operationId},${table.purchaseId},${table.periodId},${table.promotionIssuanceId},${table.correctionOf}) = 0) OR (${table.kind} = 'deferred_grant' AND ${table.reversalCaseId} IS NOT NULL AND ${table.correctionOf} IS NOT NULL AND ${table.cashEvidence} IS NOT NULL AND num_nonnulls(${table.operationId},${table.purchaseId},${table.periodId},${table.promotionIssuanceId}) = 0) OR (${table.kind} = 'compensation' AND ${table.correctionOf} IS NOT NULL AND num_nonnulls(${table.purchaseId},${table.periodId},${table.reversalCaseId},${table.promotionIssuanceId}) = 0) OR (${table.kind} = 'plan_expiry' AND ${table.periodId} IS NOT NULL AND num_nonnulls(${table.operationId},${table.purchaseId},${table.reversalCaseId},${table.promotionIssuanceId},${table.correctionOf}) = 0)`,
+      sql`(${table.applePurchaseId} IS NOT NULL AND ${table.kind} IN ('purchase_grant','reversal') AND num_nonnulls(${table.operationId},${table.purchaseId},${table.periodId},${table.reversalCaseId},${table.promotionIssuanceId},${table.correctionOf}) = 0) OR (${table.applePurchaseId} IS NULL AND ((${table.kind} = 'operation_resolution' AND ${table.operationId} IS NOT NULL AND num_nonnulls(${table.purchaseId},${table.periodId},${table.reversalCaseId},${table.promotionIssuanceId},${table.correctionOf}) = 0) OR (${table.kind} = 'purchase_grant' AND ${table.purchaseId} IS NOT NULL AND num_nonnulls(${table.operationId},${table.periodId},${table.reversalCaseId},${table.promotionIssuanceId},${table.correctionOf}) = 0) OR (${table.kind} = 'period_grant' AND ${table.periodId} IS NOT NULL AND num_nonnulls(${table.operationId},${table.purchaseId},${table.reversalCaseId},${table.promotionIssuanceId},${table.correctionOf}) = 0) OR (${table.kind} = 'promotion_grant' AND ${table.promotionIssuanceId} IS NOT NULL AND num_nonnulls(${table.operationId},${table.purchaseId},${table.periodId},${table.reversalCaseId},${table.correctionOf}) = 0) OR (${table.kind} = 'reversal' AND ${table.reversalCaseId} IS NOT NULL AND num_nonnulls(${table.operationId},${table.purchaseId},${table.periodId},${table.promotionIssuanceId},${table.correctionOf}) = 0) OR (${table.kind} = 'deferred_grant' AND ${table.reversalCaseId} IS NOT NULL AND ${table.correctionOf} IS NOT NULL AND ${table.cashEvidence} IS NOT NULL AND num_nonnulls(${table.operationId},${table.purchaseId},${table.periodId},${table.promotionIssuanceId}) = 0) OR (${table.kind} = 'compensation' AND ${table.correctionOf} IS NOT NULL AND num_nonnulls(${table.purchaseId},${table.periodId},${table.reversalCaseId},${table.promotionIssuanceId}) = 0) OR (${table.kind} = 'plan_expiry' AND ${table.periodId} IS NOT NULL AND num_nonnulls(${table.operationId},${table.purchaseId},${table.reversalCaseId},${table.promotionIssuanceId},${table.correctionOf}) = 0)))`,
     ),
   ],
 );

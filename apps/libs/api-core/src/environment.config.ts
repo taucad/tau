@@ -357,6 +357,15 @@ export const environmentSchemaBase = z.object({
     .describe(
       'Development-only dictation upstream origin. OpenAI transcription keeps its path and is sent to this origin, and dictation is offered without OPENAI_API_KEY, so an e2e run can drive the real voice route against a local stub. Refused under NODE_ENV=production.',
     ),
+  TAU_VOICE_CONVERSATION_MINUTES_PER_DAY: z.coerce
+    .number()
+    .int()
+    .min(0)
+    .max(240)
+    .default(0)
+    .describe(
+      'Minutes each person may hold a spoken conversation in a UTC day; 0 turns the feature off. Each minute costs Tau $0.05 at OpenAI and is not charged to Tau credits, so production stays at 0 until it is.',
+    ),
   BILLING_INVOCATION_DEADLINE: z.coerce
     .number()
     .int()
@@ -406,6 +415,18 @@ export const environmentSchemaBase = z.object({
     .default('')
     .describe(
       'Terraform-provisioned Customer Portal configuration (bpc_...) every portal session uses, so cancellation ends at the period end; unset uses the account default',
+    ),
+  BILLING_APPLE_SANDBOX_ACCOUNT_IDS: z
+    .string()
+    .default('')
+    .transform((value) =>
+      value
+        .split(',')
+        .map((id) => id.trim())
+        .filter((id) => id !== ''),
+    )
+    .describe(
+      'Comma-separated credit account ids whose free Sandbox purchases a prod-* environment credits: the account Apple reviews the app with. Every other Sandbox purchase is refused there.',
     ),
 
   REDIS_URL: z.string().describe('Redis connection URL (e.g., redis://localhost:6379 or rediss://... for TLS)'),

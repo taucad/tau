@@ -20,6 +20,7 @@ import type { ResolvedGraphicsBackend } from '#graphics/graphics-settings.js';
 import { isSameSectionHalfSpace, resolveSectionFaces, resolveSectionTrimmingPieces } from '#graphics/section-cuts.js';
 import type { SectionFace, SectionHalfSpace, SectionPiece } from '#graphics/section-cuts.js';
 import { createSectionCapOutlineNodeMaterial } from '#graphics/three/materials/section-cap-outline.node.js';
+import { boxCrossesSectionRegion, boxDistanceRange } from '#graphics/three/utils/section-regions.js';
 import { createSectionOutlineGeometryCache } from '#graphics/three/utils/section-outline-geometry.js';
 import {
   createSectionCapOutlineFaces,
@@ -37,6 +38,7 @@ import {
 import type { SectionClip } from '#graphics/three/materials/section-clip.js';
 import {
   applySectionCapStencilPass,
+  applySectionCountPass,
   createSectionStencilMaterial,
 } from '#graphics/three/materials/section-stencil.material.js';
 import type { SectionStencilPass } from '#graphics/three/materials/section-stencil.material.js';
@@ -55,6 +57,12 @@ import {
 import { applySectionCapDepthState } from '#graphics/three/materials/section-cap-depth-state.js';
 import type { FieldSectionCap } from '#graphics/three/materials/field-presenter.node.js';
 import { sectionCapOpenChainColor, sectionCapOpenChainWidthScale } from '#graphics/three/overlay-colors.constants.js';
+import { getModelOwnMaterials, sectionRegionKey } from '#graphics/three/materials/model-own-materials.js';
+import type {
+  SectionCountPass,
+  SectionOutlineSurface,
+  SectionRegion,
+} from '#graphics/three/materials/model-own-materials.js';
 import { getBvhGeometryBounds } from '#graphics/three/utils/bvh-cache.js';
 import { resolveSectionCapStyle } from '#graphics/three/utils/section-cap-style.js';
 import type { SectionCapHatch } from '#graphics/three/utils/section-cap-stripe-angles.js';
@@ -119,12 +127,22 @@ export type SectionStencilCapSource = Readonly<{
    * fragment where the field's zero contour is within the outline width; a field takes no part in overlap marks.
    */
   field?: FieldSectionCap;
+  /**
+   * Set for a source whose surface is traced on its meshes (WebGPU only; each has {@link SectionOwnMaterials}). Its cap is
+   * where the ray crosses that surface an odd number of times both past the cut and between it and the eye.
+   */
+  traced?: Readonly<{
+    /** Whether the solid holds a point of the world: asked of an eye within its bounds. */
+    holds: (point: THREE.Vector3) => boolean;
+  }>;
 }>;
 
 export type SectionStencilCapFrame = Readonly<{
   camera: THREE.Camera;
   /** The removed pieces, in render space. */
   pieces: readonly SectionPiece[];
+  /** How far past their planes the model's clip removes the pieces, in render units: the counts start there too. */
+  reach?: number;
   sources: readonly SectionStencilCapSource[];
   stripes: StripedCapStripes;
   /** The outline width, and the height of the viewport it is drawn into, in device pixels. */
@@ -220,37 +238,6 @@ export const writeSectionPlaneAxes = (
   const arbitrary = Math.abs(normal[2]) < 0.9 ? _scratch.set(0, 0, 1) : _scratch.set(0, 1, 0);
   u.crossVectors(_normal, arbitrary).normalize();
   v.crossVectors(_normal, u);
-};
-
-/** The smallest and largest signed distance of `box` from `halfSpace`'s plane. */
-const boxDistanceRange = (box: THREE.Box3, halfSpace: SectionHalfSpace): readonly [number, number] => {
-  const [nx, ny, nz] = halfSpace.normal;
-  const centre = (nx * (box.min.x + box.max.x) + ny * (box.min.y + box.max.y) + nz * (box.min.z + box.max.z)) / 2;
-  const radius =
-    (Math.abs(nx) * (box.max.x - box.min.x) +
-      Math.abs(ny) * (box.max.y - box.min.y) +
-      Math.abs(nz) * (box.max.z - box.min.z)) /
-    2;
-  return [centre - radius - halfSpace.constant, centre + radius - halfSpace.constant];
-};
-
-/**
- * Whether a closed solid inside `box` can show a cap of the region removed where every half-space holds a point:
- * only when the box meets the region and is not wholly inside it. A solid wholly kept or wholly removed counts zero
- * at every pixel. Conservative for two half-spaces.
- */
-export const boxCrossesSectionRegion = (box: THREE.Box3, region: readonly SectionHalfSpace[]): boolean => {
-  let isInside = true;
-  for (const halfSpace of region) {
-    const [low, high] = boxDistanceRange(box, halfSpace);
-    if (high <= 0) {
-      return false;
-    }
-    if (low <= 0) {
-      isInside = false;
-    }
-  }
-  return !isInside;
 };
 
 /**
@@ -560,6 +547,16 @@ const outsideFaceBounds = (face: SectionFace): SectionPiece[] =>
     faces: [],
   }));
 
+/**
+ * Whether the eye is inside the solid of a traced source, where the section opened it: a ray then crosses its surface an
+ * odd number of times in all. An orthographic ray is a whole line, from outside everything.
+ */
+const isEyeInside = (camera: THREE.Camera, { traced }: SectionStencilCapSource, box: THREE.Box3): boolean =>
+  traced !== undefined &&
+  !isOrthographic(camera) &&
+  box.containsPoint(_scratch.setFromMatrixPosition(camera.matrixWorld)) &&
+  traced.holds(_scratch);
+
 const isOrthographic = (camera: THREE.Camera): boolean =>
   (camera as Partial<THREE.OrthographicCamera>).isOrthographicCamera === true;
 
@@ -610,7 +607,12 @@ export const createSectionStencilCaps = (backend: ResolvedGraphicsBackend): Sect
   const openChainFaces = createSectionCapOutlineFaces();
   const outlineClip = createSectionClip(backend);
   const outlineMask = outlineClip.backend === 'webgpu' ? createSectionClipMask(outlineClip, 0.5) : undefined;
-  const outlineMaterials = new Map<number, THREE.Material>();
+  /** By the surface drawn, `undefined` for the triangles of a mesh, then by colour. */
+  const outlineMaterials = new Map<SectionOutlineSurface | undefined, Map<number, THREE.Material>>();
+  /** The count materials of traced sources that are turned into stencil passes. */
+  const countPasses = new WeakSet<THREE.Material>();
+  /** Per piece, the region between its exit and the eye. */
+  const regions: SectionRegion[] = [];
   const outlineGeometry = backend === 'webgpu' ? createSectionOutlineGeometryCache() : undefined;
   let openChainMaterial: THREE.Material | undefined;
   const stencilMaterials = new Map<SectionStencilPass, THREE.Material>();
@@ -634,7 +636,10 @@ export const createSectionStencilCaps = (backend: ResolvedGraphicsBackend): Sect
   };
 
   const stencilMaterial = (
-    pass: Exclude<SectionStencilPass, 'cap' | 'overlap-cap' | 'count-back' | 'count-front' | 'count-parity'>,
+    pass: Exclude<
+      SectionStencilPass,
+      'cap' | 'overlap-cap' | 'count-back' | 'count-front' | 'count-parity' | SectionCountPass
+    >,
   ) => {
     let material = stencilMaterials.get(pass);
     if (!material) {
@@ -755,17 +760,54 @@ export const createSectionStencilCaps = (backend: ResolvedGraphicsBackend): Sect
     return material;
   };
 
-  const outlineMaterial = (color: number): THREE.Material => {
-    let material = outlineMaterials.get(color);
+  const outlineMaterial = (color: number, surface?: SectionOutlineSurface): THREE.Material => {
+    const byColor = outlineMaterials.get(surface) ?? new Map<number, THREE.Material>();
+    outlineMaterials.set(surface, byColor);
+    let material = byColor.get(color);
     if (!material) {
-      material = createOutlineMaterial(outlineFaces, color);
-      outlineMaterials.set(color, material);
+      // A traced surface is cut in its own mask.
+      material =
+        surface === undefined
+          ? createOutlineMaterial(outlineFaces, color)
+          : createSectionCapOutlineNodeMaterial(outlineFaces, color, surface);
+      byColor.set(color, material);
     }
     return material;
   };
 
+  const disposeOutline = (surface: SectionOutlineSurface): void => {
+    for (const material of outlineMaterials.get(surface)?.values() ?? []) {
+      material.dispose();
+    }
+    outlineMaterials.delete(surface);
+  };
+
+  /** The material that counts a traced mesh's crossings, as a stencil pass. */
+  const crossingsMaterial = (mesh: THREE.Mesh, pass: SectionCountPass): THREE.Material => {
+    const material = getModelOwnMaterials(mesh)!.section!.count(pass);
+    if (!countPasses.has(material)) {
+      countPasses.add(material);
+      applySectionCountPass(material, pass);
+    }
+    return material;
+  };
+
+  const regionOf = (index: number, [first, second = first]: readonly SectionHalfSpace[]): SectionRegion => {
+    regions[index] ??= [new THREE.Vector4(), new THREE.Vector4()];
+    const region = regions[index];
+    region[0].set(...first!.normal, first!.constant);
+    region[1].set(...second!.normal, second!.constant);
+    return region;
+  };
+
   // oxlint-disable-next-line max-params -- Each pooled draw names its geometry, material, matrix and order.
-  const takeMesh = (geometry: THREE.BufferGeometry, material: THREE.Material, matrix: THREE.Matrix4, order: number) => {
+  const takeMesh = (
+    geometry: THREE.BufferGeometry,
+    material: THREE.Material,
+    matrix: THREE.Matrix4,
+    order: number,
+    region?: SectionRegion,
+  ) => {
     let mesh = meshPool[meshesUsed];
     if (!mesh) {
       mesh = createDrawObject(emptyGeometry);
@@ -779,6 +821,7 @@ export const createSectionStencilCaps = (backend: ResolvedGraphicsBackend): Sect
     mesh.matrixWorld.copy(matrix);
     mesh.renderOrder = order;
     mesh.visible = true;
+    mesh.userData[sectionRegionKey] = region;
   };
 
   const polygonPoints: THREE.Vector3[] = Array.from({ length: maxPolygonVertices }, () => new THREE.Vector3());
@@ -864,6 +907,7 @@ export const createSectionStencilCaps = (backend: ResolvedGraphicsBackend): Sect
     signatureMatches = signatureLength >= 0;
     // The committed pieces are one array until a cut commits, so their identity carries every plane and bound.
     feed(frame.pieces);
+    feed(frame.reach);
     feed(frame.stripes.stripeFrequency);
     feed(frame.stripes.stripeWidth);
     feed(frame.outlineWidthPixels);
@@ -883,6 +927,15 @@ export const createSectionStencilCaps = (backend: ResolvedGraphicsBackend): Sect
       feed(source.hatch?.angle);
       feed(source.hatch?.spacingScale);
       feed(source.field);
+      feed(source.traced === undefined);
+      if (source.traced !== undefined) {
+        const box = writeSourceBox(source, unionBox, boxScratch);
+        feed(isEyeInside(frame.camera, source, box));
+        // A traced surface moves with its geometry unchanged: its bounds are all the build reads of it.
+        for (const value of [...box.min, ...box.max]) {
+          feed(value);
+        }
+      }
       feed(source.meshes.length);
       for (const mesh of source.meshes) {
         feed(mesh.geometry);
@@ -993,11 +1046,13 @@ export const createSectionStencilCaps = (backend: ResolvedGraphicsBackend): Sect
       }
     }
 
+    const { reach = 0 } = frame;
     // A field needs the node renderer: its inside test is a WGSL evaluation of the module.
     const drawnSources = frame.sources.filter((source) => source.field === undefined || backend === 'webgpu');
     const boxes: SourceBox[] = drawnSources.flatMap((source, index) => {
       const box = writeSourceBox(source, (sourceBoxes[index] ??= new THREE.Box3()), boxScratch);
-      return box.isEmpty() ? [] : [{ source, box }];
+      // A face as far from the plane as the clip reaches is removed, and its solid capped, however small the solid is.
+      return box.isEmpty() ? [] : [{ source, box: box.expandByScalar(reach) }];
     });
     let order = 0;
 
@@ -1030,7 +1085,9 @@ export const createSectionStencilCaps = (backend: ResolvedGraphicsBackend): Sect
       }
 
       const counts = countSlot(pieceIndex);
-      writeSectionClip(counts.clip, [{ cutId: piece.cutId, halfSpaces: exit, faces: [] }]);
+      const counted = exit.map(({ normal, constant }) => ({ normal, constant: constant - reach }));
+      writeSectionClip(counts.clip, [{ cutId: piece.cutId, halfSpaces: counted, faces: [] }]);
+      const region = regionOf(pieceIndex, counted);
       for (const { face, slot } of faces) {
         writeSectionClip(
           capSlot(slot).clip,
@@ -1079,7 +1136,30 @@ export const createSectionStencilCaps = (backend: ResolvedGraphicsBackend): Sect
         // owners' nth.
         const rounds = Math.max(...layer.map((groupIndex) => groups[groupIndex]!.length));
         for (let round = 0; round < rounds; round++) {
+          // At most one solid of a round holds the eye: their bounds do not meet. It is crossed before the cut on every ray,
+          // the other sources' too, so the count is put right over all of them.
+          const isInside = layer.some((groupIndex) => {
+            const entry = groups[groupIndex]![round];
+            return entry !== undefined && isEyeInside(frame.camera, entry.source, entry.box);
+          });
+          const settleEverywhere = (pass: Parameters<typeof stencilMaterial>[0], passOrder: number): void => {
+            for (const halfSpace of exit) {
+              takePolygon(halfSpace, unionBox, [], stencilMaterial(pass), passOrder);
+            }
+          };
+          if (isInside) {
+            settleEverywhere('eye-inside', order++);
+          }
           const countOrder = order++;
+          const agreeOrders = [order++, order++] as const;
+          if (isInside) {
+            settleEverywhere('eye-inside-again', order++);
+          }
+          const secondOrders = [order++, order++, order++, order++] as const;
+          if (isInside) {
+            settleEverywhere('eye-inside-again', order++);
+          }
+          const thirdOrders = [order++, order++, order++] as const;
           const markOrder = order++;
           const capOrder = order++;
           const clearCountOrder = order++;
@@ -1120,11 +1200,39 @@ export const createSectionStencilCaps = (backend: ResolvedGraphicsBackend): Sect
                   takeMesh(geometry.fill, fillSlot(slot).material, loops.matrix, countOrder);
                 }
               }
-            } else {
+            } else if (entry.source.traced === undefined) {
               for (const mesh of entry.source.meshes) {
                 takeMesh(mesh.geometry, counts.back, mesh.matrixWorld, countOrder);
                 takeMesh(mesh.geometry, counts.front, mesh.matrixWorld, countOrder);
               }
+            } else {
+              const { meshes } = entry.source;
+              const countInto = (pass: SectionCountPass, passOrder: number): void => {
+                for (const mesh of meshes) {
+                  takeMesh(mesh.geometry, crossingsMaterial(mesh, pass), mesh.matrixWorld, passOrder, region);
+                }
+              };
+              const settle = (pass: Parameters<typeof stencilMaterial>[0], passOrder: number): void => {
+                for (const halfSpace of exit) {
+                  takePolygon(halfSpace, entry.box, [], stencilMaterial(pass), passOrder);
+                }
+              };
+              const [raiseOrder, lowerOrder] = agreeOrders;
+              const [recountOrder, oddOrder, evenOrder, clearOrder] = secondOrders;
+              const [thirdOrder, tieOrder, settleOrder] = thirdOrders;
+              countInto('count-past', countOrder);
+              countInto('count-before', countOrder);
+              settle('agree-raise', raiseOrder);
+              settle('agree-lower', lowerOrder);
+              countInto('recount-past', recountOrder);
+              countInto('recount-before', recountOrder);
+              settle('second-odd', oddOrder);
+              settle('second-even', evenOrder);
+              settle('second-clear', clearOrder);
+              countInto('third-past', thirdOrder);
+              countInto('third-before', thirdOrder);
+              settle('settle-tie', tieOrder);
+              settle('settle-both', settleOrder);
             }
             if (meetsAny(entry, groups.slice(0, groupIndex))) {
               stats.overlapCandidateSourceCount++;
@@ -1149,7 +1257,9 @@ export const createSectionStencilCaps = (backend: ResolvedGraphicsBackend): Sect
               });
             }
             for (const halfSpace of exit) {
-              takePolygon(halfSpace, entry.box, [], stencilMaterial('clear-count'), clearCountOrder);
+              // A ray that slips through a joint of a traced surface leaves its count outside the source's own polygon.
+              const cleared = entry.source.traced === undefined ? entry.box : unionBox;
+              takePolygon(halfSpace, cleared, [], stencilMaterial('clear-count'), clearCountOrder);
             }
           }
         }
@@ -1207,9 +1317,25 @@ export const createSectionStencilCaps = (backend: ResolvedGraphicsBackend): Sect
           continue;
         }
         stats.outlineSourceCount++;
+        if (source.meshes.some((mesh) => getModelOwnMaterials(mesh)?.section !== undefined)) {
+          for (const mesh of source.meshes) {
+            const { outline } = getModelOwnMaterials(mesh)!.section!;
+            takeMesh(mesh.geometry, outlineMaterial(source.edgeHex, outline), mesh.matrixWorld, outlineOrder);
+          }
+          continue;
+        }
         const material = outlineMaterial(source.edgeHex);
         for (const mesh of source.meshes) {
           takeMesh(outlineGeometry?.get(mesh.geometry) ?? mesh.geometry, material, mesh.matrixWorld, outlineOrder);
+        }
+      }
+      // A surface no source has any more is a presenter that left. One the cut only misses is kept: it comes back.
+      const surfaces = new Set(
+        boxes.flatMap(({ source }) => source.meshes.map((mesh) => getModelOwnMaterials(mesh)?.section?.outline)),
+      );
+      for (const surface of outlineMaterials.keys()) {
+        if (surface !== undefined && !surfaces.has(surface)) {
+          disposeOutline(surface);
         }
       }
       // Open chains over the ordinary outline, in one colour on every theme and emphasis: the cut there bounds no cap.
@@ -1274,6 +1400,11 @@ export const createSectionStencilCaps = (backend: ResolvedGraphicsBackend): Sect
       countSlots.length = 0;
       fillSlots.length = 0;
       capSlots.length = 0;
+      for (const surface of outlineMaterials.keys()) {
+        if (surface !== undefined) {
+          disposeOutline(surface);
+        }
+      }
       outlineMaterials.clear();
       fieldCapsUsed.clear();
       retireFieldCaps();

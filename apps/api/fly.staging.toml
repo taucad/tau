@@ -133,6 +133,8 @@ TAU_S3_FORCE_PATH_STYLE = 'false'
 TAU_FILES_BASE_URL = 'https://files.taucad.dev'
 # Runtime Observability PR-2: staging records runtime telemetry entries (on | off | paused-until:<ISO>).
 TAU_RUNTIME_TELEMETRY = 'on'
+# Rev0's spoken conversation: the switch and its spending bound in one. Minutes per person per day; 0 is off.
+TAU_VOICE_CONVERSATION_MINUTES_PER_DAY = '30'
 
 # No `[[mounts]]`. Charter S3/D1: the durable state of the Hosted Remote is the
 # object store, leases are ephemeral working copies under the Machine's own

@@ -86,6 +86,8 @@ const presentPreviewSource = (artifact: Artifact, key: string): void => {
     listener();
   }
 };
+/** What the view's graphics say of the BRep table on screen. */
+let mockTableGraphics: Readonly<Record<string, unknown>> = {};
 let mockCaptureRendering: (() => Promise<Rendering>) | undefined;
 /** The per-view commands the controls were last given. */
 let mockViewFields: unknown;
@@ -643,6 +645,7 @@ vi.mock('@taucad/viewer/hooks/use-graphics', async () => {
               artifactKey: mockGraphicsProjection.artifactKey,
               gltfPresentation: mockGltfPresentation,
               displayUnits,
+              ...mockTableGraphics,
             },
           })
         : fallback;
@@ -942,6 +945,43 @@ describe('ChatViewer reopen-renderer overlay', () => {
       act(() => {
         setFlag.current('parameterLane', false);
       });
+    }
+  });
+
+  it('should tell its unit which table is on screen, and of a mesh what it always did', () => {
+    const table: Rendering = {
+      ...mockRendering,
+      success: true,
+      artifact: {
+        mimeType: 'model/vnd.tau.brep-table',
+        content: new Uint8Array([...new TextEncoder().encode('TFT1'), 1, ...Array.from({ length: 11 }, () => 0)]),
+      },
+      hash: 'table',
+    };
+    const snapshot = { hasTag: () => true, context: { backend: 'webgpu' } };
+    mockTableGraphics = {
+      brepTablePresentedKey: 'table',
+      brepTablePresentedModel: {},
+      canvas: { ref: { getSnapshot: () => snapshot, subscribe: () => ({ unsubscribe: () => undefined }) } },
+    };
+    const sentOf = (rendering: Rendering): unknown[] => {
+      const runtime = createMockRuntimeDocument();
+      const actor = createMockCadActor({ rendering, runtime });
+      mockGeometryUnits.set(helperEntryPath, actor);
+      const viewer = renderViewer(<ChatViewer viewId={view1} entryPath={helperEntryPath} panelApi={mockPanelApi} />);
+      act(() => {
+        runtime.emitRendered(rendering);
+      });
+      viewer.unmount();
+      return vi.mocked(actor.send).mock.calls.map(([event]) => event);
+    };
+    const lines = { type: 'setViewerEdges', viewerId: view1, shown: true };
+    const closed = { ...lines, shown: undefined };
+    try {
+      expect(sentOf(table)).toEqual([lines, { ...lines, shownTable: 'test-evaluation' }, closed]);
+      expect(sentOf(mockRendering)).toEqual([lines, closed]);
+    } finally {
+      mockTableGraphics = {};
     }
   });
 

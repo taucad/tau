@@ -9,6 +9,11 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   blobsKey,
   cadmpegEngineCaps,
+  checkModelsServed,
+  dependencyHosts,
+  deviceModelFileCap,
+  modelOfTag,
+  modelPins,
   picogkLayerCap,
   checkServed,
   fetchPinned,
@@ -172,6 +177,28 @@ const io = () => {
     io: { out: (line: string) => out.push(line), err: (line: string) => diagnostics.push(line) },
   };
 };
+
+// A device model catalogue of one model: one file from this repository and one from Hugging Face.
+const modelId = 'device-small-1.5b';
+const modelCheck = encode('known answers');
+const modelWeights = encode('weights of a small model');
+const modelUrl = `https://huggingface.co/maker/small/resolve/${'a'.repeat(40)}/model.safetensors`;
+const modelSources = { [modelId]: { 'tokens.check.json': 'models/tokens.check.json', 'model.safetensors': modelUrl } };
+const modelCatalogue = (overrides: Readonly<Record<string, unknown>> = {}) => ({
+  schema: 1,
+  models: [
+    {
+      id: modelId,
+      revision: 3,
+      files: [
+        { path: 'tokens.check.json', bytes: modelCheck.byteLength, sha256: hex(modelCheck) },
+        { path: 'model.safetensors', bytes: modelWeights.byteLength, sha256: hex(modelWeights) },
+      ],
+      listed: true,
+      ...overrides,
+    },
+  ],
+});
 
 describe('mirror-dependency-files', () => {
   const roots: string[] = [];
@@ -386,6 +413,83 @@ describe('mirror-dependency-files', () => {
       expect(() => layerOfTag('dependency@cadmpeg-engines-0.1.0-0123456789abcdef')).toThrow(
         'is not a dependency@picogk-layer-',
       );
+    });
+  });
+
+  describe('modelPins and modelOfTag', () => {
+    it('pins each file by the digest and length the catalogue states, from its own source', () => {
+      expect(modelPins(modelCatalogue(), modelSources, modelId)).toEqual({
+        tagName: 'rev0-model-small-1.5b-3',
+        pins: [
+          {
+            label: `${modelId}/tokens.check.json`,
+            integrity: sri('sha256', modelCheck),
+            byteLength: modelCheck.byteLength,
+            urls: [],
+            path: 'models/tokens.check.json',
+          },
+          {
+            label: `${modelId}/model.safetensors`,
+            integrity: sri('sha256', modelWeights),
+            byteLength: modelWeights.byteLength,
+            urls: [modelUrl],
+          },
+        ],
+      });
+    });
+
+    it('refuses an unknown model, a file with no fixed source and a file over the cap', () => {
+      expect(() => modelPins(modelCatalogue(), modelSources, 'device-other')).toThrow('does not list "device-other"');
+      expect(() => modelPins(modelCatalogue({ revision: 0 }), modelSources, modelId)).toThrow('no positive revision');
+      for (const source of [
+        'https://huggingface.co/maker/small/resolve/main/model.safetensors',
+        `https://example.test/maker/small/resolve/${'a'.repeat(40)}/model.safetensors`,
+        '../outside',
+        undefined,
+      ]) {
+        const sources = { [modelId]: { ...modelSources[modelId], 'model.safetensors': source } };
+        expect(() => modelPins(modelCatalogue(), sources, modelId)).toThrow('model.safetensors has no source');
+      }
+      const large = modelCatalogue({
+        files: [{ path: 'model.safetensors', bytes: deviceModelFileCap + 1, sha256: hex(modelWeights) }],
+      });
+      expect(() => modelPins(large, modelSources, modelId)).toThrow('-byte cap per model file');
+    });
+
+    it('recovers the model from a tag by stripping the prefix, the revision and the key', () => {
+      expect(modelOfTag('dependency@rev0-model-small-1.5b-3-0123456789abcdef')).toBe(modelId);
+      expect(() => modelOfTag('dependency@rev0-model-small-0123456789abcdef')).toThrow('is not a');
+      expect(() => modelOfTag('dependency@dotnet-runtime-0123456789abcdef')).toThrow('is not a');
+    });
+  });
+
+  describe('checkModelsServed', () => {
+    const ranged =
+      (total: (url: string) => number): typeof fetch =>
+      async (input) => {
+        const url = input instanceof Request ? input.url : input instanceof URL ? input.href : input;
+        return new Response('x', { status: 206, headers: { 'content-range': `bytes 0-0/${String(total(url))}` } });
+      };
+    const lengths = (url: string) => (url.endsWith(hex(modelWeights)) ? modelWeights : modelCheck).byteLength;
+
+    it('passes when both hosts serve a range of every file at its length', async () => {
+      expect(await checkModelsServed(modelCatalogue(), ranged(lengths))).toEqual([]);
+    });
+
+    it('names each file and host that does not, and skips an unlisted model', async () => {
+      const absent: typeof fetch = async () => new Response(undefined, { status: 404 });
+      const failures = await checkModelsServed(modelCatalogue(), absent);
+      expect(failures).toHaveLength(4);
+      expect(failures[0]).toBe(
+        `${modelId}/tokens.check.json: ${dependencyHosts[0]}blobs/sha256/${hex(modelCheck)} answered HTTP 404, range none`,
+      );
+      expect(
+        await checkModelsServed(
+          modelCatalogue(),
+          ranged((url) => lengths(url) + 1),
+        ),
+      ).toHaveLength(4);
+      expect(await checkModelsServed(modelCatalogue({ listed: false }), absent)).toEqual([]);
     });
   });
 
@@ -862,6 +966,78 @@ describe('mirror-dependency-files', () => {
       });
     });
 
+    describe('--model', () => {
+      const modelTransport = serve(new Map([[modelUrl, modelWeights]]));
+
+      const writeCatalogue = async (value: unknown, sources: unknown): Promise<string> => {
+        const directory = await temporary();
+        await writeFile(join(directory, 'models.json'), JSON.stringify(value));
+        await writeFile(join(directory, 'models.sources.json'), JSON.stringify(sources));
+        return join(directory, 'models.json');
+      };
+
+      // A repository file is read from the working directory, where a run starts; any file there will do.
+      const writeWithRepositoryFile = async (change: Readonly<Record<string, unknown>> = {}) => {
+        const bytes = new Uint8Array(await readFile('package.json'));
+        const files = [
+          { path: 'tokens.check.json', bytes: bytes.byteLength, sha256: hex(bytes), ...change },
+          { path: 'model.safetensors', bytes: modelWeights.byteLength, sha256: hex(modelWeights) },
+        ];
+        const sources = { [modelId]: { ...modelSources[modelId], 'tokens.check.json': 'package.json' } };
+        const tag = `dependency@rev0-model-small-1.5b-3-${blobsKey([hex(bytes), hex(modelWeights)])}`;
+        return { bytes, catalogue: await writeCatalogue(modelCatalogue({ files }), sources), tag };
+      };
+
+      it('fetches every file, plans them under their sha256, and accepts only its own tag', async () => {
+        const { bytes, catalogue, tag } = await writeWithRepositoryFile();
+        const out = await temporary();
+        const result = io();
+        const command = ['fetch', '--model', modelId, '--catalogue', catalogue, '--out', out];
+        expect(await run(command, result.io, { transport: modelTransport, retry: noWait })).toBe(0);
+        expect(result.out.at(-1)).toBe(`tag=${tag}`);
+        expect(parsePlan(await readFile(join(out, 'plan.tsv'), 'utf8'))).toEqual([
+          { sha256: hex(bytes), byteLength: bytes.byteLength, label: `${modelId}/tokens.check.json` },
+          { sha256: hex(modelWeights), byteLength: modelWeights.byteLength, label: `${modelId}/model.safetensors` },
+        ]);
+        expect(await readFile(join(out, hex(bytes)))).toEqual(Buffer.from(bytes));
+
+        const network = { transport: modelTransport, retry: noWait };
+        expect(await run([...command, '--tag', tag], io().io, network)).toBe(0);
+        // The same bytes under another revision are another tag.
+        expect(await run([...command, '--tag', tag.replace('-3-', '-4-')], io().io, network)).toBe(1);
+      });
+
+      it('refuses a repository file whose bytes do not match the catalogue, writing no plan', async () => {
+        const { catalogue } = await writeWithRepositoryFile({ sha256: '0'.repeat(64) });
+        const out = await temporary();
+        const result = io();
+        expect(
+          await run(['fetch', '--model', modelId, '--catalogue', catalogue, '--out', out], result.io, {
+            transport: modelTransport,
+            retry: noWait,
+          }),
+        ).toBe(1);
+        expect(result.diagnostics.at(-1)).toContain('does not match sha256-');
+        expect(await readdir(out)).not.toContain('plan.tsv');
+      });
+
+      it('recovers the model from a tag and checks the listed models', async () => {
+        const recovered = io();
+        expect(
+          await run(['model-of', '--tag', 'dependency@rev0-model-small-1.5b-3-0123456789abcdef'], recovered.io),
+        ).toBe(0);
+        expect(recovered.out).toEqual([`model=${modelId}`]);
+
+        const catalogue = await writeCatalogue(modelCatalogue(), modelSources);
+        const absent = io();
+        const transport: typeof fetch = async () => new Response(undefined, { status: 404 });
+        expect(await run(['check-models', '--catalogue', catalogue], absent.io, { transport, retry: noWait })).toBe(1);
+        expect(absent.diagnostics.at(-1)).toContain('a dependency host does not serve');
+        const unlisted = await writeCatalogue(modelCatalogue({ listed: false }), modelSources);
+        expect(await run(['check-models', '--catalogue', unlisted], io().io, { transport, retry: noWait })).toBe(0);
+      });
+    });
+
     it('rejects usage errors', async () => {
       const result = io();
       expect(await run(['fetch', '--manifest', 'x'], result.io)).toBe(2);
@@ -883,6 +1059,8 @@ describe('mirror-dependency-files', () => {
         ),
       ).toBe(2);
       expect(await run(['layer-of'], result.io)).toBe(2);
+      expect(await run(['fetch', '--model', modelId, '--out', 'o'], result.io)).toBe(2);
+      expect(await run(['check-models'], result.io)).toBe(2);
     });
   });
 });

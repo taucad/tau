@@ -25,6 +25,14 @@
  * its pin lands. The tag name is the release's own, so the tag is `dependency@picogk-layer-<16 hex>-<key>`, and a tag
  * run recovers the release from it (`layer-of`).
  *
+ * A fourth source mirrors one downloadable model that `GET /v1/device-models` lists: `--model <id> --catalogue
+ * <device-models.json>` pins each of the model's files by the `sha256` and `bytes` the catalogue states, so the list and
+ * the buckets cannot disagree. Where each file comes from is in `<catalogue>.sources.json` beside it (`modelPins`): a
+ * Hugging Face address at a full commit, or a file of this repository. A file is at most {@link deviceModelFileCap}. The
+ * tag name is `rev0-model-<name>-<revision>` for the id `device-<name>`, so the tag is
+ * `dependency@rev0-model-<name>-<revision>-<key>`, and a tag run recovers the id from it (`model-of`). `check-models`
+ * proves, by a one-byte range request, that both hosts serve every file of every model with `listed: true` at its length.
+ *
  * `fetch` downloads every file of the given name from its pinned URLs, in order, and keeps the first download whose bytes
  * match the pinned integrity (sha256, sha384 or sha512) and byte length; a file no URL serves refuses the whole run. Each
  * verified file is written as `<out>/<sha256 hex>`, and `<out>/plan.tsv` lists `<sha256>\t<byteLength>\t<label>` rows.
@@ -41,10 +49,16 @@
  *                                         `key=` and `tag=` lines for $GITHUB_OUTPUT
  *   fetch --layer taucad/tau@picogk-layer-<16 hex> --out <dir> [--tag <tag>]
  *                                         `key=` and `tag=` lines for $GITHUB_OUTPUT
+ *   fetch --model <device model id> --catalogue <device-models.json> --out <dir> [--tag <tag>]
+ *                                         `key=` and `tag=` lines for $GITHUB_OUTPUT
  *   release-of --tag <dependency@cadmpeg-engines-<version>-<key>>
  *                                         `release=taucad/cadmpeg-ts@<version>` for $GITHUB_OUTPUT
  *   layer-of --tag <dependency@picogk-layer-<16 hex>-<key>>
  *                                         `layer=taucad/tau@picogk-layer-<16 hex>` for $GITHUB_OUTPUT
+ *   model-of --tag <dependency@rev0-model-<name>-<revision>-<key>>
+ *                                         `model=device-<name>` for $GITHUB_OUTPUT
+ *   check-models --catalogue <device-models.json>
+ *                                         prove both hosts answer a range of every listed model's files
  *   check --plan <plan.tsv> --base <url>  prove `<url>blobs/sha256/<hex>` serves every planned blob
  * Environment: GITHUB_TOKEN, optional; sent as a bearer token to the GitHub API only, never to a download URL.
  * Exit codes: 0 success; 1 a refusal or failed check; 2 usage.
@@ -95,6 +109,16 @@ export const layerPublisher = 'tau-release-bot[bot]';
 
 /** The byte ceiling of one layer archive: about 2.5 times the largest measured today (24.5 MB, darwin-arm64). */
 export const picogkLayerCap = 64 * 1024 * 1024;
+
+/** The byte ceiling of one device model file: one `put-object` carries at most 5 GiB. */
+export const deviceModelFileCap = 4 * 1024 * 1024 * 1024;
+
+/** The dependency hosts a listed device model must be served from: staging's and production's. */
+export const dependencyHosts = ['https://dependencies.taucad.dev/', 'https://dependencies.tau.new/'] as const;
+
+const deviceModelIdPattern = /^device-[a-z\d]+(?:[.-][a-z\d]+)*$/u;
+const huggingFacePattern = /^https:\/\/huggingface\.co\/[\w.-]+\/[\w.-]+\/resolve\/[\da-f]{40}\/[\w.-]+$/u;
+const repositoryPathPattern = /^[\w-][\w.-]*(?:\/[\w-][\w.-]*)*$/u;
 
 const layerReleasePattern = /^picogk-layer-(?<prefix>[\da-f]{16})$/u;
 const layerAssetPattern = /^tau-picogk-layer-[a-z\d]+-[a-z\d]+\.tar\.gz$/u;
@@ -403,6 +427,126 @@ export const layerPins = (release: unknown, releaseTag: string): UrlPin[] => {
   return [layerAssetPin(layers[0]!, releaseTag, prefixHex)];
 };
 
+/** One device model file: pinned like any other, and read from this repository when `path` is set. */
+export type ModelPin = UrlPin & { readonly path?: string };
+
+// One model file's digest and length, with its label; refused unless both are stated and within the cap.
+const modelFile = (file: unknown, id: string): PlanRow & { readonly name: string } => {
+  const name: unknown = isRecord(file) ? file['path'] : undefined;
+  const label = `${id}/${String(name)}`;
+  const sha256: unknown = isRecord(file) ? file['sha256'] : undefined;
+  const byteLength = isRecord(file) ? Number(file['bytes']) : 0;
+  const valid = typeof name === 'string' && typeof sha256 === 'string' && hex64.test(sha256);
+  if (!valid || !Number.isSafeInteger(byteLength) || byteLength <= 0) {
+    throw new Error(`${label} is not pinned by a sha256 and a byte length.`);
+  }
+  if (byteLength > deviceModelFileCap) {
+    throw new Error(
+      `${label} is ${String(byteLength)} bytes, over the ${String(deviceModelFileCap)}-byte cap per model file.`,
+    );
+  }
+  return { name, sha256, byteLength, label };
+};
+
+const catalogueModels = (catalogue: unknown): ReadonlyArray<Readonly<Record<string, unknown>>> => {
+  const models: unknown = isRecord(catalogue) && catalogue['schema'] === 1 ? catalogue['models'] : undefined;
+  if (!Array.isArray(models) || !models.every((model) => isRecord(model))) {
+    throw new Error('Not a device model catalogue of schema 1.');
+  }
+  return models;
+};
+
+const modelRows = (model: Readonly<Record<string, unknown>>) => {
+  const files: unknown = model['files'];
+  if (!Array.isArray(files) || files.length === 0) {
+    throw new Error(`${String(model['id'])} lists no file.`);
+  }
+  return files.map((file) => modelFile(file, String(model['id'])));
+};
+
+/**
+ * The pins of one device model: the digests and lengths the catalogue states, and the source of each file.
+ * @param catalogue - The parsed `device-models.json`.
+ * @param sources - The parsed `device-models.sources.json`: a source per file path, per model id.
+ * @param id - The model id, `device-<name>`.
+ * @returns The pins in catalogue order and the tag name, `rev0-model-<name>-<revision>`.
+ * @throws When the catalogue is not schema 1 or does not list the model once, its revision is not a positive integer, a
+ * file is not pinned or is over {@link deviceModelFileCap}, or a source is neither a Hugging Face address at a full
+ * commit nor a path in this repository.
+ */
+export const modelPins = (
+  catalogue: unknown,
+  sources: unknown,
+  id: string,
+): { readonly pins: ModelPin[]; readonly tagName: string } => {
+  const [model, ...others] = catalogueModels(catalogue).filter((entry) => entry['id'] === id);
+  if (!deviceModelIdPattern.test(id) || model === undefined || others.length > 0) {
+    throw new Error(`The catalogue does not list ${JSON.stringify(id)} once.`);
+  }
+  const { revision } = model;
+  if (!Number.isSafeInteger(revision) || Number(revision) <= 0) {
+    throw new Error(`${id} has no positive revision.`);
+  }
+  const from: unknown = isRecord(sources) ? sources[id] : undefined;
+  const pins = modelRows(model).map(({ name, sha256, byteLength, label }): ModelPin => {
+    const source: unknown = isRecord(from) ? from[name] : undefined;
+    const pin = { label, integrity: `sha256-${Buffer.from(sha256, 'hex').toString('base64')}`, byteLength };
+    if (typeof source === 'string' && huggingFacePattern.test(source)) {
+      return { ...pin, urls: [source] };
+    }
+    if (typeof source === 'string' && repositoryPathPattern.test(source)) {
+      return { ...pin, urls: [], path: source };
+    }
+    throw new Error(`${label} has no source at a full Hugging Face commit or in this repository.`);
+  });
+  return { pins, tagName: `rev0-model-${id.slice('device-'.length)}-${String(revision)}` };
+};
+
+/**
+ * Recover the device model a `dependency@rev0-model-<name>-<revision>-<key>` tag publishes. The revision and the key
+ * are checked by `fetch --tag`, which recomputes the whole tag from the catalogue and the downloaded bytes.
+ * @param tag - The tag.
+ * @returns `device-<name>`.
+ * @throws When the tag is not of that form.
+ */
+export const modelOfTag = (tag: string): string => {
+  const id = `device-${/^dependency@rev0-model-(?<name>.+)-\d+-[\da-f]{16}$/u.exec(tag)?.groups?.['name'] ?? ''}`;
+  if (!deviceModelIdPattern.test(id)) {
+    throw new Error(`${tag} is not a dependency@rev0-model-<name>-<revision>-<16 hex> tag.`);
+  }
+  return id;
+};
+
+/**
+ * Prove that both dependency hosts answer a one-byte range of every file of every listed model, at its byte length.
+ * The bytes themselves are proven by the publish run, which reads each blob back whole; the hosts never replace one.
+ * @param catalogue - The parsed `device-models.json`.
+ * @param transport - The `fetch` to use.
+ * @returns One line per file a host does not serve so. A model with `listed: false` is not checked.
+ */
+export const checkModelsServed = async (catalogue: unknown, transport: typeof fetch): Promise<string[]> => {
+  const rows = catalogueModels(catalogue)
+    .filter((model) => model['listed'] !== false)
+    .flatMap((model) => modelRows(model));
+  const checks = rows.flatMap((row) =>
+    dependencyHosts.map(async (host) => {
+      const url = `${host}blobs/sha256/${row.sha256}`;
+      try {
+        const response = await transport(url, { headers: { range: 'bytes=0-0' }, redirect: 'error' });
+        await response.body?.cancel();
+        const range = response.headers.get('content-range');
+        return response.status === 206 && range === `bytes 0-0/${String(row.byteLength)}`
+          ? []
+          : [`${row.label}: ${url} answered HTTP ${String(response.status)}, range ${range ?? 'none'}`];
+      } catch (error) {
+        return [`${row.label}: ${url} could not be fetched: ${describeError(error)}`];
+      }
+    }),
+  );
+  const failures = await Promise.all(checks);
+  return failures.flat();
+};
+
 /**
  * The key that names a set of blobs: the first 16 hex of the SHA-256 of their sorted, newline-terminated hexes.
  * @param digests - SHA-256 hexes.
@@ -512,6 +656,27 @@ export const fetchPinned = async (options: {
   throw new Error(`${pin.label}: no pinned URL serves ${pin.integrity} (${failures.join('; ')}).`);
 };
 
+// Copy one pinned file of this repository into the plan's directory, refused unless its bytes match.
+const copyPinned = async (pin: UrlPin, path: string, out: string): Promise<PlanRow> => {
+  const bytes = await readFile(path);
+  const digest = createHash('sha256').update(bytes).digest();
+  if (bytes.byteLength !== pin.byteLength || `sha256-${digest.toString('base64')}` !== pin.integrity) {
+    throw new Error(`${pin.label}: ${path} (${String(bytes.byteLength)} bytes) does not match ${pin.integrity}.`);
+  }
+  const sha256 = digest.toString('hex');
+  await writeFile(join(out, sha256), bytes);
+  return { sha256, byteLength: pin.byteLength, label: pin.label };
+};
+
+// One pinned file, from this repository or from its URLs.
+const obtainPinned = async (options: {
+  readonly pin: ModelPin;
+  readonly out: string;
+  readonly transport: typeof fetch;
+  readonly retry: RetryPolicy;
+}): Promise<PlanRow> =>
+  options.pin.path === undefined ? fetchPinned(options) : copyPinned(options.pin, options.pin.path, options.out);
+
 /**
  * Parse a plan written by `fetch`.
  * @param text - The `plan.tsv` contents.
@@ -614,10 +779,17 @@ export const checkServed = async (options: {
 export type Io = { readonly out: (line: string) => void; readonly err: (line: string) => void };
 
 const usage =
-  'Usage: node scripts/src/mirror-dependency-files.ts fetch --manifest <tau-plugin.json> --name <file name> --tag-name <name> --out <dir> [--tag <tag>] | fetch --release taucad/cadmpeg-ts@<version> --out <dir> [--tag <tag>] | fetch --layer taucad/tau@picogk-layer-<16 hex> --out <dir> [--tag <tag>] | release-of --tag <tag> | layer-of --tag <tag> | check --plan <plan.tsv> --base <url>';
+  'Usage: node scripts/src/mirror-dependency-files.ts fetch --manifest <tau-plugin.json> --name <file name> --tag-name <name> --out <dir> [--tag <tag>] | fetch --release taucad/cadmpeg-ts@<version> --out <dir> [--tag <tag>] | fetch --layer taucad/tau@picogk-layer-<16 hex> --out <dir> [--tag <tag>] | fetch --model <device model id> --catalogue <device-models.json> --out <dir> [--tag <tag>] | release-of --tag <tag> | layer-of --tag <tag> | model-of --tag <tag> | check-models --catalogue <device-models.json> | check --plan <plan.tsv> --base <url>';
 
-/** Where `fetch` reads its pins: a manifest, a `cadmpeg-ts` release or a Tau PicoGK layer release. */
-type Source = 'manifest' | 'release' | 'layer';
+/** Where `fetch` reads its pins: a manifest, a `cadmpeg-ts` release, a Tau PicoGK layer release or a device model. */
+type Source = 'manifest' | 'release' | 'layer' | 'model';
+
+// The commands that recover what a tag publishes, each as one line for $GITHUB_OUTPUT.
+const tagReaders: ReadonlyMap<string, (tag: string) => string> = new Map([
+  ['release-of', (tag: string) => `release=${releaseOfTag(tag)}`],
+  ['layer-of', (tag: string) => `layer=${layerOfTag(tag)}`],
+  ['model-of', (tag: string) => `model=${modelOfTag(tag)}`],
+]);
 
 const flags = (args: readonly string[], names: readonly string[], optional: readonly string[] = []) => {
   const values = new Map<string, string>();
@@ -637,6 +809,9 @@ const sourceOf = (command: string | undefined, args: readonly string[]): Source 
   if (command === 'fetch' && args.includes('--release')) {
     return 'release';
   }
+  if (command === 'fetch' && args.includes('--model')) {
+    return 'model';
+  }
   return command === 'fetch' && args.includes('--layer') ? 'layer' : 'manifest';
 };
 
@@ -650,6 +825,9 @@ const commandFlags = (command: string | undefined, args: readonly string[], sour
       case 'layer': {
         return flags(args, ['layer', 'out'], ['tag']);
       }
+      case 'model': {
+        return flags(args, ['model', 'catalogue', 'out'], ['tag']);
+      }
       default: {
         return flags(args, ['manifest', 'name', 'tag-name', 'out'], ['tag']);
       }
@@ -658,15 +836,18 @@ const commandFlags = (command: string | undefined, args: readonly string[], sour
   if (command === 'check') {
     return flags(args, ['plan', 'base']);
   }
-  return command === 'release-of' || command === 'layer-of' ? flags(args, ['tag']) : undefined;
+  if (command === 'check-models') {
+    return flags(args, ['catalogue']);
+  }
+  return tagReaders.has(command ?? '') ? flags(args, ['tag']) : undefined;
 };
 
-// The pins `fetch` downloads and the tag name they publish under, from a manifest, a release or a layer release.
+// The pins `fetch` downloads and the tag name they publish under, from a manifest, a release, a layer release or a device model.
 const selectPins = async (
   options: ReadonlyMap<string, string>,
   source: Source,
   api: { readonly transport: typeof fetch; readonly token: string | undefined },
-): Promise<{ readonly pins: UrlPin[]; readonly tagName: string }> => {
+): Promise<{ readonly pins: ModelPin[]; readonly tagName: string }> => {
   if (source === 'release') {
     const version = parseRelease(options.get('release')!);
     return {
@@ -678,10 +859,30 @@ const selectPins = async (
     const releaseTag = parseLayer(options.get('layer')!);
     return { pins: layerPins(await fetchRelease(layerRepository, releaseTag, api), releaseTag), tagName: releaseTag };
   }
+  if (source === 'model') {
+    const path = options.get('catalogue')!;
+    const [catalogue, sources] = await Promise.all(
+      [path, path.replace(/\.json$/u, '.sources.json')].map(
+        async (file): Promise<unknown> => JSON.parse(await readFile(file, 'utf8')),
+      ),
+    );
+    return modelPins(catalogue, sources, options.get('model')!);
+  }
   return {
     pins: urlPins(JSON.parse(await readFile(options.get('manifest')!, 'utf8')), options.get('name')!),
     tagName: options.get('tag-name')!,
   };
+};
+
+// `check-models`: one line per listed model file that a host does not serve, or one line that all are served.
+const reportModelsServed = async (path: string, io: Io, transport: typeof fetch): Promise<number> => {
+  const failures = await checkModelsServed(JSON.parse(await readFile(path, 'utf8')), transport);
+  if (failures.length > 0) {
+    io.err(`Listed device model files a dependency host does not serve:\n  ${failures.join('\n  ')}`);
+    return 1;
+  }
+  io.out(`Both dependency hosts serve every file of every listed device model (${path}).`);
+  return 0;
 };
 
 /**
@@ -725,20 +926,20 @@ export const run = async (
       io.out(`Every planned blob (${String(rows.length)}) is served with its digest at ${value('base')}blobs/sha256/.`);
       return 0;
     }
-    if (command === 'release-of') {
-      io.out(`release=${releaseOfTag(value('tag'))}`);
+    const readTag = tagReaders.get(command ?? '');
+    if (readTag !== undefined) {
+      io.out(readTag(value('tag')));
       return 0;
     }
-    if (command === 'layer-of') {
-      io.out(`layer=${layerOfTag(value('tag'))}`);
-      return 0;
+    if (command === 'check-models') {
+      return await reportModelsServed(value('catalogue'), io, transport);
     }
     const { pins, tagName } = await selectPins(options, source, { transport, token });
     await mkdir(value('out'), { recursive: true });
     const rows: PlanRow[] = [];
     for (const pin of pins) {
-      // oxlint-disable-next-line no-await-in-loop -- archives are downloaded one at a time
-      const row = await fetchPinned({ pin, out: value('out'), transport, retry });
+      // oxlint-disable-next-line no-await-in-loop -- files are downloaded one at a time
+      const row = await obtainPinned({ pin, out: value('out'), transport, retry });
       io.err(`${row.label}: ${String(row.byteLength)} bytes match ${pin.integrity}; sha256 ${row.sha256}.`);
       rows.push(row);
     }

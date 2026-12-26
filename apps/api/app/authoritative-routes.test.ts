@@ -56,11 +56,14 @@ const cachedReadAllowlist: Readonly<Record<string, string>> = {
     'Job list read; presigned URLs are only on POST routes and the marked artifact GET',
   'app/api/jobs/jobs.controller.ts#GET :jobId': 'Job state read; no presigned URL',
   'app/api/privacy/privacy.controller.ts#GET ': 'Privacy preferences, read from the database by user id',
+  'app/api/voice/voice.controller.ts#GET conversation': 'Spoken conversation allowance read; no credential',
   'app/api/voice/voice.controller.ts#GET status': 'Voice availability read',
   '../libs/api-agent-observability/src/telemetry-purposes/telemetry-purpose.controller.ts#GET ':
     'Purpose grants read; no credential',
   '../libs/api-billing/src/billing-attempt.controller.ts#GET attempts/:surface/:attemptKey':
     'Billing attempt state read',
+  '../libs/api-billing/src/billing-apple.controller.ts#GET products':
+    "Product list and the caller's own credit account id, which lets a purchase pay into it and nothing else",
   '../libs/api-billing/src/billing.controller.ts#GET entitlements': 'Entitlements, read from the database on use',
   '../libs/api-billing/src/billing.controller.ts#GET credits': 'Credit balance read',
   '../libs/api-billing/src/billing.controller.ts#GET model-estimates': 'Price estimates read',

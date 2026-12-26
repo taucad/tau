@@ -13,6 +13,7 @@ GET /agents | v1 | AuthGuard | optional | HostsController.listDevices
 GET /agents/:id/runs | v1 | AuthGuard,AuthGuard | required | HostsController.listRuns
 GET /agents/worker-affinity | v1 | AuthGuard | public | HostsController.getWorkerAffinity
 GET /deployment | v1 | AuthGuard | public | DeploymentController.deployment
+GET /device-models | v1 | - | required | DeviceModelController.getDeviceModels
 GET /email/deliverability | v1 | AuthGuard | required | EmailDeliverabilityController.getOwnDeliverability
 GET /git/:repo/info/refs | v1 | AuthGuard | required | GitController.infoRefs
 GET /git/lfs/:handle | v1 | AuthGuard | required | GitProxyController.relayGet
@@ -53,6 +54,7 @@ GET /shares/:shareId/card/:fileName | v1 | AuthGuard | public | SharesController
 GET /streams/:streamId/events | v1 | AuthGuard,AuthGuard | required | DurableEventsController.readEvents
 GET /telemetry-purposes | v1 | CloudHostEvidenceGuard | required | TelemetryPurposeController.getEffectivePurposes
 GET /telemetry/policy | v1 | AuthGuard | public | TelemetryController.policy
+GET /voice/conversation | v1 | AuthGuard | required | VoiceController.conversation
 GET /voice/status | v1 | AuthGuard | optional | VoiceController.status
 PATCH /agents/:id | v1 | AuthGuard,AuthGuard | required | HostsController.renameDevice
 PATCH /privacy | v1 | AuthGuard | required | PrivacyController.updatePrivacyPreferences

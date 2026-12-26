@@ -13,11 +13,17 @@
 (*                                                                         *)
 (* An event follows `par`, the newest events its author had on screen. One *)
 (* press of Undo or Redo is one mark, so it lands whole or not at all.     *)
-(* Several changes made in one step (one request to the assistant) share   *)
-(* `by` and `step` and are undone together. Going back to an earlier       *)
-(* version (REWIND) is one change that writes that version's values to     *)
-(* the registers that differ, so it is a step like any other and one Undo  *)
-(* takes it back.                                                          *)
+(*                                                                         *)
+(* A change serves a REQUEST: one turn of an assistant, or one thing the   *)
+(* person did. The device that lands a change names its STEP: the step of  *)
+(* the newest event on its screen when that event is a change of the same  *)
+(* request made here, and a name nobody used before otherwise. So the      *)
+(* changes of a request are one step while nothing else lands between      *)
+(* them, two requests may take turns, and a device remembers nothing to    *)
+(* name a step. Undo takes back a step. Going back to an earlier version   *)
+(* (REWIND) is one change that writes that version's values to the         *)
+(* registers that differ, so it is named like any other change and one     *)
+(* Undo takes back the step it is in.                                      *)
 (*                                                                         *)
 (* A device keeps the events it holds (`log`), the scene it has worked out *)
 (* from some of them (`mat`, which is saved), and the events it holds but  *)
@@ -37,14 +43,16 @@
 (*                        the events held, then catch up or work it out    *)
 (*                        again                                            *)
 (*             "trust":   use the saved scene as it is                     *)
-(*   Steps     "fresh":   a step gets a name nobody used before            *)
-(*             "counter": a step gets the device's next number             *)
+(*   Steps     "fresh":   a new step gets a name nobody used before        *)
+(*             "counter": a new step gets the device's next number         *)
+(*             "request": a step is a request, whatever landed in between  *)
 (*   Parents   "shown":   an event follows what its author had on screen   *)
 (*             "held":    an event follows everything the device holds     *)
 (*   Early     "retry":   an event that came too early can come again      *)
 (*             "forget":  it is remembered as refused                      *)
-(*   Fresh     "checked": Redo is off once a newer change is on screen     *)
-(*             "ignored": Redo stays on                                    *)
+(*   Fresh     "checked": Redo takes back a press only if that press had   *)
+(*                        seen every change that counts now                *)
+(*             "ignored": Redo is on whenever something is hidden          *)
 (*   Back      "change":  going back is one change with the old values     *)
 (*             "mark":    it is one mark that flips the changes that       *)
 (*                        differ                                           *)
@@ -54,7 +62,7 @@
 (***************************************************************************)
 EXTENDS Naturals, Sequences, FiniteSets, TLC
 
-CONSTANTS Devices, Regs,
+CONSTANTS Devices, Regs, MaxReqs,
           MaxEvents, MaxUndo, MaxRedo, MaxRewind, MaxCrashes, MaxRestores,
           Admission, Winner, Marks, Restart, Steps, Parents, Early, Fresh, Back,
           Scope, HashOrder
@@ -64,7 +72,6 @@ VARIABLES ev,       \* every event ever made, by id
           mat,      \* the scene each device has worked out, and from which events
           queue,    \* events held but not worked in yet
           refused,  \* events a device will not take (only with Early = "forget")
-          open,     \* the first event of the step a device is in the middle of, or 0
           ctr,      \* a saved counter (only with Steps = "counter")
           left,     \* how many of each button press and misfortune may still happen
           \* The rest only records what happened, so that the properties can speak of it.
@@ -72,10 +79,10 @@ VARIABLES ev,       \* every event ever made, by id
           pos,      \* and where it stands among them
           alone,
           armed,    \* what a device did last, and the scene before it
-          okRedo, okRewind, okFrame, okBack
+          okRedo, okRewind, okFrame, okBack, okArrive
 
-vars == <<ev, log, mat, queue, refused, open, ctr, left,
-          line, pos, alone, armed, okRedo, okRewind, okFrame, okBack>>
+vars == <<ev, log, mat, queue, refused, ctr, left,
+          line, pos, alone, armed, okRedo, okRewind, okFrame, okBack, okArrive>>
 
 Ids == 1..Len(ev)
 NewId == Len(ev) + 1
@@ -83,12 +90,16 @@ Max(S) == IF S = {} THEN 0 ELSE CHOOSE x \in S : \A y \in S : y <= x
 Zero == [r \in Regs |-> 0]
 None == [kind |-> "none", win |-> Zero]
 Alike == Permutations(Devices) \cup Permutations(Regs)
-
 IsChange(i) == ev[i].kind = "change"
 IsMark(i) == ev[i].kind = "mark"
 Targets(i) == IF IsMark(i) THEN DOMAIN ev[i].tg ELSE {}
 Deps(i) == ev[i].par \cup Targets(i)
-SameStep(a, b) == ev[a].by = ev[b].by /\ ev[a].step = ev[b].step
+\* A step is named by its token alone, whoever made its changes.
+SameStep(a, b) == ev[a].step = ev[b].step
+\* Requests are numbered by each device for itself: a change joins only a change made on the same
+\* device. So it loses nothing to say that the first change a device ever makes serves request 1.
+Reqs == 1..MaxReqs
+FirstIsOne(d, q) == q = 1 \/ \E c \in Ids : IsChange(c) /\ ev[c].by = d
 
 \* The stamp order. It is total, so `Top` is well defined on a set that is not empty.
 Rank(i) == IF HashOrder = "same" THEN i ELSE MaxEvents + 1 - i
@@ -154,86 +165,99 @@ UndoTargets(d, S) ==
 Hides(S, m, t) == /\ m \in S /\ IsMark(m) /\ t \in DOMAIN ev[m].tg /\ t \in S
                   /\ ev[m].tg[t] = UndoLen(S, t) /\ UndoLen(S, t) % 2 = 1
 Hiding(d, S) == {m \in S : IsMark(m) /\ \E t \in DOMAIN ev[m].tg : Hides(S, m, t) /\ InScope(d, t)}
-\* Redo shows again what the newest hiding mark hides, unless a newer change is on screen.
+\* The press that made mark `m` had seen every change in scope that counts now. This asks what the
+\* press followed and never which of two events is later, so devices that hold the same events agree.
+SawAll(d, S, m) == \A c \in VisIn(d, S) : c \in ev[m].anc
+Redoable(d, S) == {m \in Hiding(d, S) : Fresh = "ignored" \/ SawAll(d, S, m)}
+\* Redo shows again what the newest of those presses hides.
 RedoTargets(d, S) ==
-  IF Hiding(d, S) = {} THEN {}
-  ELSE LET m == Top(Hiding(d, S))
-       IN IF Fresh = "ignored" \/ VisIn(d, S) = {} \/ Before(Top(VisIn(d, S)), m)
-          THEN {t \in DOMAIN ev[m].tg : Hides(S, m, t) /\ InScope(d, t)}
-          ELSE {}
+  IF Redoable(d, S) = {} THEN {}
+  ELSE LET m == Top(Redoable(d, S)) IN {t \in DOMAIN ev[m].tg : Hides(S, m, t) /\ InScope(d, t)}
 
 (***************************************************************************)
 (* Making an event. It follows the newest events on the author's screen,   *)
 (* is saved and is worked into the scene in one step.                      *)
 (***************************************************************************)
-Common(d, first, extra) ==
+Common(d, extra) ==
   LET par == Heads(IF Parents = "shown" THEN mat[d].of ELSE log[d])
       deps == par \cup extra
   IN [by |-> d,
-      step |-> IF first # NewId THEN ev[first].step
-               ELSE IF Steps = "fresh" THEN NewId ELSE ctr[d] + 1,
-      gest |-> IF first # NewId THEN ev[first].gest ELSE NewId,  \* the true step, for the properties
       par |-> par,
       depth |-> 1 + Max({ev[p].depth : p \in par}),
       anc |-> deps \cup UNION {ev[p].anc : p \in deps},
       saw |-> mat[d].of]
 
-Create(d, first, rec) ==
+\* The newest event on a device's screen, or 0.
+Newest(d) == Best(mat[d].of)
+\* A change of request `q` joins the step of the newest event when that is a change of `q` made here.
+Joins(d, q) == LET n == Newest(d) IN n # 0 /\ IsChange(n) /\ ev[n].by = d /\ ev[n].req = q
+Unused(d) == [dev |-> d, n |-> IF Steps = "counter" THEN ctr[d] + 1 ELSE NewId]
+\* What the device writes on a change of request `q`. `gest` is the true step, for the properties.
+Named(d, q) ==
+  [req |-> q,
+   step |-> IF Steps = "request" THEN [dev |-> d, n |-> q]
+            ELSE IF Joins(d, q) THEN ev[Newest(d)].step ELSE Unused(d),
+   gest |-> IF Joins(d, q) THEN ev[Newest(d)].gest ELSE NewId]
+
+Create(d, rec) ==
   /\ ev' = Append(ev, rec)
   /\ log' = [log EXCEPT ![d] = @ \cup {NewId}]
   \* The new event is read from ev'; the scene before it is the bound value m.
   /\ \E m \in {mat[d]}, e \in {NewId} : mat' = [mat EXCEPT ![d] = ApplyTo(m, e)']
-  /\ ctr' = IF first = NewId /\ Steps = "counter" THEN [ctr EXCEPT ![d] = @ + 1] ELSE ctr
 
-Change(d, r, cont) ==
-  /\ Len(ev) < MaxEvents
-  /\ cont => open[d] # 0
-  /\ LET first == IF cont THEN open[d] ELSE NewId
-     IN /\ Create(d, first, [kind |-> "change", regs |-> {r}, val |-> [x \in {r} |-> NewId]]
-                              @@ Common(d, first, {}))
-        /\ open' = [open EXCEPT ![d] = first]
-  /\ armed' = [armed EXCEPT ![d] = [kind |-> "change", win |-> Zero]]
+\* A new step's name uses up a number (only with Steps = "counter").
+Counted(d, joined) == IF Steps = "counter" /\ ~joined THEN [ctr EXCEPT ![d] = @ + 1] ELSE ctr
+\* What landing a step does to what the properties speak of: the line of a device that worked alone
+\* gets one more scene, or a new last scene when the change joined a step.
+Landed(d, joined, kind) ==
+  /\ armed' = [armed EXCEPT ![d] = [kind |-> kind, win |-> IF kind = "back" THEN mat[d].win ELSE Zero]]
   /\ line' = [line EXCEPT ![d] =
                 IF ~alone[d] THEN @
-                ELSE SubSeq(@, 1, IF cont THEN pos[d] - 1 ELSE pos[d]) \o <<mat'[d].win>>]
-  /\ pos' = [pos EXCEPT ![d] = IF alone[d] /\ ~cont THEN @ + 1 ELSE @]
-  /\ UNCHANGED <<queue, refused, left, alone, okRedo, okRewind, okFrame, okBack>>
+                ELSE SubSeq(@, 1, IF joined THEN pos[d] - 1 ELSE pos[d]) \o <<mat'[d].win>>]
+  /\ pos' = [pos EXCEPT ![d] = IF alone[d] /\ ~joined THEN @ + 1 ELSE @]
+
+Change(d, r, q) ==
+  /\ Len(ev) < MaxEvents /\ FirstIsOne(d, q)
+  /\ Create(d, [kind |-> "change", regs |-> {r}, val |-> [x \in {r} |-> NewId]]
+                 @@ Named(d, q) @@ Common(d, {}))
+  /\ ctr' = Counted(d, Joins(d, q))
+  /\ Landed(d, Joins(d, q), "change")
+  /\ UNCHANGED <<queue, refused, left, alone, okRedo, okRewind, okFrame, okBack, okArrive>>
 
 Undo(d) ==
   /\ left.undo > 0 /\ Len(ev) < MaxEvents
   /\ LET base == mat[d].of
          T == UndoTargets(d, base)
      IN /\ T # {}
-        /\ Create(d, NewId, [kind |-> "mark", tg |-> [c \in T |-> UndoLen(base, c) + 1], hid |-> T]
-                             @@ Common(d, NewId, T))
+        /\ Create(d, [kind |-> "mark", tg |-> [c \in T |-> UndoLen(base, c) + 1], hid |-> T]
+                       @@ Common(d, T))
         \* A register whose value is not one of the hidden changes keeps its value.
         /\ okFrame' = (okFrame /\ \A r \in Regs : mat[d].win[r] \notin T => mat'[d].win[r] = mat[d].win[r])
-  \* Undo straight after going back gives back the scene from before it.
+  \* Undo straight after going back in a step of its own gives back the scene from before it.
   /\ okBack' = (okBack /\ (armed[d].kind = "back" => mat'[d].win = armed[d].win))
   /\ left' = [left EXCEPT !.undo = @ - 1]
-  /\ open' = [open EXCEPT ![d] = 0]
   /\ armed' = [armed EXCEPT ![d] = [kind |-> "undo", win |-> mat[d].win]]
   /\ pos' = [pos EXCEPT ![d] = IF alone[d] THEN @ - 1 ELSE @]
-  /\ UNCHANGED <<queue, refused, line, alone, okRedo, okRewind>>
+  /\ UNCHANGED <<queue, refused, ctr, line, alone, okRedo, okRewind, okArrive>>
 
 Redo(d) ==
   /\ left.redo > 0 /\ Len(ev) < MaxEvents
   /\ LET base == mat[d].of
          T == RedoTargets(d, base)
      IN /\ T # {}
-        /\ Create(d, NewId, [kind |-> "mark", tg |-> [c \in T |-> UndoLen(base, c) + 1], hid |-> {}]
-                             @@ Common(d, NewId, T))
+        /\ Create(d, [kind |-> "mark", tg |-> [c \in T |-> UndoLen(base, c) + 1], hid |-> {}]
+                       @@ Common(d, T))
   \* Redo straight after Undo gives back the scene from before the Undo.
   /\ okRedo' = (okRedo /\ (armed[d].kind = "undo" => mat'[d].win = armed[d].win))
   /\ left' = [left EXCEPT !.redo = @ - 1]
-  /\ open' = [open EXCEPT ![d] = 0]
   /\ armed' = [armed EXCEPT ![d] = None]
   /\ pos' = [pos EXCEPT ![d] = IF alone[d] THEN @ + 1 ELSE @]
-  /\ UNCHANGED <<queue, refused, line, alone, okRewind, okFrame, okBack>>
+  /\ UNCHANGED <<queue, refused, ctr, line, alone, okRewind, okFrame, okBack, okArrive>>
 
-\* Go back to an earlier version V: one change writes V's values to the registers that differ.
-Rewind(d) ==
-  /\ left.rewind > 0 /\ Len(ev) < MaxEvents
+\* Go back to an earlier version V within request `q`: one change writes V's values to the registers
+\* that differ. The person's going back is a request of its own; an assistant's is part of its turn.
+Rewind(d, q) ==
+  /\ left.rewind > 0 /\ Len(ev) < MaxEvents /\ FirstIsOne(d, q)
   /\ \E V \in SUBSET mat[d].of :
        LET base == mat[d].of
            then == SceneOf(Shown(V))
@@ -242,19 +266,18 @@ Rewind(d) ==
        IN /\ Closed(V)
           /\ IF Back = "change"
              THEN /\ W # {}
-                  /\ Create(d, NewId, [kind |-> "change", regs |-> W, val |-> [r \in W |-> then[r]]]
-                                        @@ Common(d, NewId, {}))
+                  /\ Create(d, [kind |-> "change", regs |-> W, val |-> [r \in W |-> then[r]]]
+                                 @@ Named(d, q) @@ Common(d, {}))
+                  /\ ctr' = Counted(d, Joins(d, q))
+                  /\ Landed(d, Joins(d, q), IF Joins(d, q) THEN "change" ELSE "back")
              ELSE /\ T # {}
-                  /\ Create(d, NewId, [kind |-> "mark", tg |-> [c \in T |-> UndoLen(base, c) + 1],
-                                        hid |-> {c \in T : Visible(base, c)}] @@ Common(d, NewId, T))
+                  /\ Create(d, [kind |-> "mark", tg |-> [c \in T |-> UndoLen(base, c) + 1],
+                                 hid |-> {c \in T : Visible(base, c)}] @@ Common(d, T))
+                  /\ UNCHANGED ctr
+                  /\ Landed(d, FALSE, "back")
           /\ okRewind' = (okRewind /\ SceneOf(mat[d].win)' = then)
   /\ left' = [left EXCEPT !.rewind = @ - 1]
-  /\ open' = [open EXCEPT ![d] = 0]
-  /\ armed' = [armed EXCEPT ![d] = [kind |-> "back", win |-> mat[d].win]]
-  \* For a device that worked alone, going back is one more step on its line.
-  /\ line' = [line EXCEPT ![d] = IF ~alone[d] THEN @ ELSE SubSeq(@, 1, pos[d]) \o <<mat'[d].win>>]
-  /\ pos' = [pos EXCEPT ![d] = IF alone[d] THEN @ + 1 ELSE @]
-  /\ UNCHANGED <<queue, refused, alone, okRedo, okFrame, okBack>>
+  /\ UNCHANGED <<queue, refused, alone, okRedo, okFrame, okBack, okArrive>>
 
 \* An event made anywhere arrives.
 Admit(d, e) ==
@@ -266,7 +289,7 @@ Admit(d, e) ==
      ELSE /\ Early = "forget"
           /\ refused' = [refused EXCEPT ![d] = @ \cup {e}]
           /\ UNCHANGED <<log, queue>>
-  /\ UNCHANGED <<ev, mat, open, ctr, left, line, pos, alone, armed, okRedo, okRewind, okFrame, okBack>>
+  /\ UNCHANGED <<ev, mat, ctr, left, line, pos, alone, armed, okRedo, okRewind, okFrame, okBack, okArrive>>
 
 \* A held event is worked into the scene, after the events it follows.
 Apply(d, e) ==
@@ -276,7 +299,9 @@ Apply(d, e) ==
   /\ queue' = [queue EXCEPT ![d] = @ \ {e}]
   /\ alone' = [alone EXCEPT ![d] = FALSE]
   /\ armed' = [armed EXCEPT ![d] = None]
-  /\ UNCHANGED <<ev, log, refused, open, ctr, left, line, pos, okRedo, okRewind, okFrame, okBack>>
+  \* A change in scope that arrives turns Redo off, like one made here.
+  /\ okArrive' = (okArrive /\ (IsChange(e) /\ InScope(d, e) => RedoTargets(d, mat'[d].of) = {}))
+  /\ UNCHANGED <<ev, log, refused, ctr, left, line, pos, okRedo, okRewind, okFrame, okBack>>
 
 \* The app starts with events L and saved scene m.
 Restarted(d, L, m) ==
@@ -294,9 +319,8 @@ Crash(d) ==
   /\ left.crashes > 0
   /\ Restarted(d, log[d], mat[d])
   /\ left' = [left EXCEPT !.crashes = @ - 1]
-  /\ open' = [open EXCEPT ![d] = 0]
   /\ armed' = [armed EXCEPT ![d] = None]
-  /\ UNCHANGED <<ev, log, refused, ctr, line, pos, alone, okRedo, okRewind, okFrame, okBack>>
+  /\ UNCHANGED <<ev, log, refused, ctr, line, pos, alone, okRedo, okRewind, okFrame, okBack, okArrive>>
 
 \* A backup is put back. The events and the saved scene may come from different moments.
 Restore(d) ==
@@ -307,11 +331,10 @@ Restore(d) ==
        /\ Restarted(d, L, Rebuild(M))
        /\ ctr' = [ctr EXCEPT ![d] = k]
   /\ left' = [left EXCEPT !.restores = @ - 1]
-  /\ open' = [open EXCEPT ![d] = 0]
   /\ armed' = [armed EXCEPT ![d] = None]
   /\ alone' = [alone EXCEPT ![d] = FALSE]
   /\ refused' = [refused EXCEPT ![d] = {}]
-  /\ UNCHANGED <<ev, line, pos, okRedo, okRewind, okFrame, okBack>>
+  /\ UNCHANGED <<ev, line, pos, okRedo, okRewind, okFrame, okBack, okArrive>>
 
 Init ==
   /\ ev = <<>>
@@ -319,7 +342,6 @@ Init ==
   /\ mat = [d \in Devices |-> [of |-> {}, len |-> [c \in 1..MaxEvents |-> 0], win |-> Zero]]
   /\ queue = [d \in Devices |-> {}]
   /\ refused = [d \in Devices |-> {}]
-  /\ open = [d \in Devices |-> 0]
   /\ ctr = [d \in Devices |-> 0]
   /\ left = [undo |-> MaxUndo, redo |-> MaxRedo, rewind |-> MaxRewind,
              crashes |-> MaxCrashes, restores |-> MaxRestores]
@@ -327,12 +349,12 @@ Init ==
   /\ pos = [d \in Devices |-> 1]
   /\ alone = [d \in Devices |-> TRUE]
   /\ armed = [d \in Devices |-> None]
-  /\ okRedo = TRUE /\ okRewind = TRUE /\ okFrame = TRUE /\ okBack = TRUE
+  /\ okRedo = TRUE /\ okRewind = TRUE /\ okFrame = TRUE /\ okBack = TRUE /\ okArrive = TRUE
 
 Next ==
   \E d \in Devices :
-    \/ \E r \in Regs, cont \in BOOLEAN : Change(d, r, cont)
-    \/ Undo(d) \/ Redo(d) \/ Rewind(d)
+    \/ \E q \in Reqs : (\E r \in Regs : Change(d, r, q)) \/ Rewind(d, q)
+    \/ Undo(d) \/ Redo(d)
     \/ \E e \in 1..MaxEvents : Admit(d, e) \/ Apply(d, e)
     \/ Crash(d) \/ Restore(d)
 
@@ -350,7 +372,7 @@ TypeOK ==
   /\ \A d \in Devices :
        /\ log[d] \subseteq Ids /\ queue[d] \subseteq log[d] /\ refused[d] \subseteq Ids
        /\ mat[d].of \subseteq Ids
-       /\ open[d] \in 0..MaxEvents /\ ctr[d] \in 0..MaxEvents
+       /\ ctr[d] \in 0..MaxEvents
        /\ pos[d] \in 1..Len(line[d])
 
 \* A device never holds an event without the events it follows.
@@ -377,8 +399,9 @@ UnanimousIntent ==
       IN on # {} => /\ (\A m \in last : c \in ev[m].hid) => ~Visible(S, c)
                     /\ (\A m \in last : c \notin ev[m].hid) => Visible(S, c)
 
-\* Events that carry one step's name were made in one step.
-StepsAreGestures == \A a, b \in Ids : SameStep(a, b) => ev[a].gest = ev[b].gest
+\* Changes that carry one step's name were made in one step.
+StepsAreGestures ==
+  \A a, b \in Ids : IsChange(a) /\ IsChange(b) /\ SameStep(a, b) => ev[a].gest = ev[b].gest
 
 \* An event follows only what its author had on screen.
 FollowsOnlyShown == \A e \in Ids : ev[e].anc \subseteq ev[e].saw
@@ -388,9 +411,11 @@ RewindIsExact == okRewind
 UndoKeepsTheRest == okFrame
 UndoUndoesGoingBack == okBack
 
-\* Straight after a change, and straight after going back, Redo is off.
+\* Straight after a change in scope, made here or arriving from elsewhere, and straight after going
+\* back, Redo is off.
 ChangeClearsRedo ==
-  \A d \in Devices : armed[d].kind \in {"change", "back"} => RedoTargets(d, mat[d].of) = {}
+  /\ okArrive
+  /\ \A d \in Devices : armed[d].kind \in {"change", "back"} => RedoTargets(d, mat[d].of) = {}
 
 \* A device working alone sees Undo and Redo walk back and forth through the scenes its steps led
 \* through, and the buttons are on exactly when there is somewhere to go.

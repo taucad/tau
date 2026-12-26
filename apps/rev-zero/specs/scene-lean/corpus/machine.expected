@@ -1,0 +1,44 @@
+T look-only-at-what-changed
+PA build=21,22 ran=21,22,30 hit=-
+D +21=9,+22=13
+N 21=9,22=13
+PC look=21 build=21 ran=21 hit=-
+D +21=11
+N 21=11,22=13
+PC look=- build=- ran=- hit=-
+D -
+N 21=11,22=13
+PC look=23 build=23 ran=23 hit=30
+D +23=7
+N 21=11,22=13,23=7
+PC look=22,23 build=22,23 ran=22,23,30 hit=30
+D +22=14,+23=8
+N 21=11,22=14,23=8
+PC look=22 build=- ran=- hit=-
+D -22
+N 21=11,23=8
+PC look=22,23 build=22 ran=- hit=22,30
+D +22=13,-23
+N 21=11,22=13
+PC look=21 build=21 ran=- hit=21
+D +21=9
+N 21=9,22=13
+PC look=21 build=21 ran=- hit=21
+D +21=11
+N 21=11,22=13
+PC look=- build=- ran=- hit=-
+D -
+N 21=11,22=13
+PA build=21,22 ran=- hit=21,22,30
+D -
+N 21=11,22=13
+T an-alternative-shares-the-store
+PA build=21,22 ran=21,22 hit=-
+D +21=9,+22=6
+N 21=9,22=6
+PC look=22 build=22 ran=22 hit=-
+D +22=9
+N 21=9,22=9
+PC look=22 build=22 ran=- hit=22
+D +22=6
+N 21=9,22=6

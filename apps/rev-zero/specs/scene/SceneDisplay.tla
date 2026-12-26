@@ -20,6 +20,16 @@
 (* queue of work: what to build next is worked out from what the surfaces  *)
 (* want now, so nothing waits for a scene that nobody wants any more.      *)
 (*                                                                         *)
+(* A lane changes its mesh at two moments only, each in the same step as   *)
+(* its cause. When its surface TURNS, it takes the mesh its item now wants *)
+(* if that mesh is built already. When a build ENDS, the mesh goes to      *)
+(* every lane whose item wants it now, and also to every lane whose item   *)
+(* wanted it when the build started and which still draws something older: *)
+(* a finished build is drawn on the way, or a shape that keeps changing    *)
+(* faster than it can be built would never be drawn at all. "Older" is     *)
+(* told by the turn at which the item wanted the mesh, which each lane and *)
+(* each build remembers, so a lane only ever moves forward.                *)
+(*                                                                         *)
 (* A picture (for the person's conversation, or for an agent) is taken on  *)
 (* a surface of its own, a CAMERA. A camera wants exactly the scene that   *)
 (* was asked for and does not turn until the picture is taken. The picture *)
@@ -39,9 +49,14 @@
 (*            "position":  a lane belongs to a place in the list of items  *)
 (*   Place    "now":       a placement is drawn as soon as it is wanted    *)
 (*            "with-mesh": it waits for the item's mesh                    *)
-(*   Deliver  "wanted":    a finished mesh goes to the lanes that want it  *)
-(*            "asked":     it goes to the lanes that wanted it when the    *)
-(*                         job started                                     *)
+(*   Deliver  "forward":   a finished mesh goes to the lanes that want it  *)
+(*                         and to those it was started for that still draw *)
+(*                         something older                                 *)
+(*            "wanted":    only to the lanes that want it now              *)
+(*            "asked":     to the lanes it was started for, whatever they  *)
+(*                         draw                                            *)
+(*            "waiting":   to the lanes it was started for that do not     *)
+(*                         draw what they want, older or not               *)
 (*   Jobs     "shared":    one job for a mesh, whoever wants it            *)
 (*            "per-view":  each surface starts its own                     *)
 (*   Free     "after":     a mesh is freed when no lane draws it or morphs *)
@@ -65,7 +80,9 @@ CONSTANTS Surfaces, Front, Cameras, Items, Keys, Places, Workers,
           Match, Place, Deliver, Jobs, Free, Shoot, Pin, Serve, Morph
 
 VARIABLES want,     \* the scene each surface wants: item -> mesh and placement
-          lane,     \* what each surface draws: lane -> mesh, the mesh it morphs from, placement
+          age,      \* how many times each surface has turned
+          lane,     \* what each surface draws: lane -> mesh, the mesh it morphs from, placement, and the
+                    \* turn at which its item wanted that mesh
           store,    \* the built meshes, shared by every surface
           running,  \* the jobs in progress
           held,     \* the meshes each surface has on the graphics card
@@ -77,7 +94,7 @@ VARIABLES want,     \* the scene each surface wants: item -> mesh and placement
           evicted,  \* how often each mesh was thrown out of the store
           shots     \* the pictures taken
 
-vars == <<want, lane, store, running, held, asks, left, had, runs, evicted, shots>>
+vars == <<want, age, lane, store, running, held, asks, left, had, runs, evicted, shots>>
 
 Alike == Permutations(Keys) \cup Permutations(Places) \cup Permutations(Cameras)
            \cup Permutations(Surfaces \ (Cameras \cup {Front}))
@@ -89,6 +106,12 @@ Scenes == UNION {[D -> [mesh : Keys, place : Places]] : D \in SUBSET Items}
 Rank(i, D) == Cardinality({j \in D : j <= i})
 LaneOf(v, i) == IF Match = "key" THEN i ELSE Rank(i, DOMAIN want[v])
 Drawn(v, i) == lane[v][LaneOf(v, i)]
+Max(S) == CHOOSE x \in S : \A y \in S : y <= x
+\* Mesh m is built and within reach of surface v: in the store, or still on its graphics card.
+Ready(v, m) == m \in store \/ m \in held[v]
+\* A lane that takes mesh m morphs from the mesh it drew, unless it belongs to a camera.
+Taking(v, l, m, place, at) ==
+  [mesh |-> m, from |-> IF Morph = "screens" /\ v \in Cameras THEN 0 ELSE l.mesh, place |-> place, at |-> at]
 
 \* Item i of surface v cannot be drawn as wanted until its mesh is built.
 Needs(v, i) == LET m == want[v][i].mesh
@@ -98,24 +121,32 @@ Settled(v) == \A i \in DOMAIN want[v] :
                 Drawn(v, i).mesh = want[v][i].mesh /\ Drawn(v, i).place = want[v][i].place
 Pixels(v) == [i \in DOMAIN want[v] |-> [mesh |-> Drawn(v, i).mesh, place |-> Drawn(v, i).place]]
 
-\* The surface turns to another scene: a new version, an undo, an alternative.
+\* The surface turns to another scene: a new version, an undo, an alternative. A lane whose item now
+\* wants a mesh that is built already takes it in the same step.
 Turn(v, S) ==
   /\ left.turns > 0 /\ S # want[v]
   /\ Pin = "held" => \A a \in asks : a.surface # v
   /\ LET D == DOMAIN S
          ids == IF Match = "key" THEN D ELSE 1..Cardinality(D)
          ItemAt(id) == IF Match = "key" THEN id ELSE CHOOSE i \in D : Rank(i, D) = id
-     IN lane' = [lane EXCEPT ![v] =
-                   [id \in ids |->
-                      IF id \in DOMAIN lane[v]
-                      THEN [lane[v][id] EXCEPT !.place = IF Place = "now" THEN S[ItemAt(id)].place ELSE @]
-                      ELSE [mesh |-> 0, from |-> 0, place |-> S[ItemAt(id)].place]]]
+         Old(id) == IF id \in DOMAIN lane[v] THEN lane[v][id]
+                    ELSE [mesh |-> 0, from |-> 0, place |-> S[ItemAt(id)].place, at |-> 0]
+         New(id) == LET w == S[ItemAt(id)]
+                        l == Old(id)
+                    IN IF l.mesh # w.mesh /\ Ready(v, w.mesh)
+                       THEN Taking(v, l, w.mesh, w.place, age[v] + 1)
+                       ELSE [l EXCEPT !.place = IF Place = "now" THEN w.place ELSE @,
+                                      !.at = IF l.mesh = w.mesh THEN age[v] + 1 ELSE @]
+     IN /\ lane' = [lane EXCEPT ![v] = [id \in ids |-> New(id)]]
+        /\ held' = [held EXCEPT ![v] = @ \cup ({New(id).mesh : id \in ids} \ {0})]
   /\ want' = [want EXCEPT ![v] = S]
+  /\ age' = [age EXCEPT ![v] = @ + 1]
   /\ had' = [had EXCEPT ![v] = [i \in Items |-> IF i \in DOMAIN S THEN @[i] \cup {S[i].mesh} ELSE @[i]]]
   /\ left' = [left EXCEPT !.turns = @ - 1]
-  /\ UNCHANGED <<store, running, held, asks, runs, evicted, shots>>
+  /\ UNCHANGED <<store, running, asks, runs, evicted, shots>>
 
-\* A free worker starts building a mesh that surface v needs.
+\* A free worker starts building a mesh that surface v needs. The job remembers every lane whose item
+\* wants the mesh now, and at which turn of its surface.
 Start(v, k) ==
   /\ k \in NeededBy(v)
   /\ Serve = "front" => v = Front
@@ -123,54 +154,48 @@ Start(v, k) ==
   /\ \A j \in running : j.key = k => Jobs = "per-view" /\ j.by # v
   /\ running' = running \cup
        {[by |-> v, key |-> k,
-         for |-> IF Deliver = "asked"
-                 THEN {<<u, i>> \in Surfaces \X Items : i \in DOMAIN want[u] /\ want[u][i].mesh = k}
-                 ELSE {}]}
+         for |-> {<<x[1], x[2], age[x[1]]>> :
+                    x \in {y \in Surfaces \X Items : y[2] \in DOMAIN want[y[1]] /\ want[y[1]][y[2]].mesh = k}}]}
   /\ runs' = [runs EXCEPT ![k] = @ + 1]
-  /\ UNCHANGED <<want, lane, store, held, asks, left, had, evicted, shots>>
+  /\ UNCHANGED <<want, age, lane, store, held, asks, left, had, evicted, shots>>
 
-\* A job ends. Its mesh is stored whether or not anyone still wants it.
+\* A job ends. Its mesh is stored whether or not anyone still wants it, and goes to its lanes.
 Finish(j) ==
   /\ j \in running
   /\ running' = running \ {j}
   /\ store' = store \cup {j.key}
-  /\ IF Deliver = "wanted"
-     THEN UNCHANGED <<lane, held>>
-     ELSE /\ lane' = [v \in Surfaces |->
-                        [id \in DOMAIN lane[v] |->
-                           IF \E i \in DOMAIN want[v] : <<v, i>> \in j.for /\ LaneOf(v, i) = id
-                           THEN [lane[v][id] EXCEPT !.mesh = j.key, !.from = lane[v][id].mesh]
-                           ELSE lane[v][id]]]
-          /\ held' = [v \in Surfaces |->
-                        IF \E i \in DOMAIN want[v] : <<v, i>> \in j.for THEN held[v] \cup {j.key} ELSE held[v]]
-  /\ UNCHANGED <<want, asks, left, had, runs, evicted, shots>>
-
-\* A lane takes the mesh its item wants, from the store or from what the surface already has on the card.
-Show(v, i) ==
-  /\ i \in DOMAIN want[v]
-  /\ LET m == want[v][i].mesh
-         id == LaneOf(v, i)
-     IN /\ lane[v][id].mesh # m
-        /\ m \in store \/ m \in held[v]
-        /\ lane' = [lane EXCEPT ![v][id] =
-                       [mesh |-> m,
-                        from |-> IF Morph = "screens" /\ v \in Cameras THEN 0 ELSE @.mesh,
-                        place |-> want[v][i].place]]
-        /\ held' = [held EXCEPT ![v] = @ \cup {m}]
-  /\ UNCHANGED <<want, store, running, asks, left, had, runs, evicted, shots>>
+  /\ LET k == j.key
+         ItemOf(v, id) == CHOOSE i \in DOMAIN want[v] : LaneOf(v, i) = id
+         Wants(v, id) == want[v][ItemOf(v, id)].mesh = k
+         \* The turn at which the job was started for this lane, if it was.
+         Asked(v, id) == {t[3] : t \in {u \in j.for : u[1] = v /\ u[2] \in DOMAIN want[v] /\ LaneOf(v, u[2]) = id}}
+         Gets(v, id) ==
+           LET l == lane[v][id]
+           IN CASE Deliver = "forward" -> l.mesh # k /\ (Wants(v, id) \/ \E n \in Asked(v, id) : l.at < n)
+                [] Deliver = "wanted" -> l.mesh # k /\ Wants(v, id)
+                [] Deliver = "asked" -> Asked(v, id) # {}
+                [] OTHER -> l.mesh # k /\ (Wants(v, id) \/ (Asked(v, id) # {} /\ l.mesh # want[v][ItemOf(v, id)].mesh))
+     IN /\ lane' = [v \in Surfaces |->
+                      [id \in DOMAIN lane[v] |->
+                         IF Gets(v, id)
+                         THEN Taking(v, lane[v][id], k, want[v][ItemOf(v, id)].place,
+                                     IF Wants(v, id) THEN age[v] ELSE Max(Asked(v, id)))
+                         ELSE lane[v][id]]]
+        /\ held' = [v \in Surfaces |-> IF \E id \in DOMAIN lane[v] : Gets(v, id) THEN held[v] \cup {k} ELSE held[v]]
+  /\ UNCHANGED <<want, age, asks, left, had, runs, evicted, shots>>
 
 \* A lane has finished morphing from its earlier mesh.
 Morphed(v, id) ==
   /\ id \in DOMAIN lane[v] /\ lane[v][id].from # 0
   /\ lane' = [lane EXCEPT ![v][id].from = 0]
-  /\ UNCHANGED <<want, store, running, held, asks, left, had, runs, evicted, shots>>
+  /\ UNCHANGED <<want, age, store, running, held, asks, left, had, runs, evicted, shots>>
 
 \* A mesh nobody draws is taken off the graphics card.
 Release(v, k) ==
   /\ k \in held[v]
   /\ \A id \in DOMAIN lane[v] : lane[v][id].mesh # k /\ (Free = "after" => lane[v][id].from # k)
   /\ held' = [held EXCEPT ![v] = @ \ {k}]
-  /\ UNCHANGED <<want, lane, store, running, asks, left, had, runs, evicted, shots>>
+  /\ UNCHANGED <<want, age, lane, store, running, asks, left, had, runs, evicted, shots>>
 
 \* Memory runs short and a built mesh is thrown out of the store.
 Evict(k) ==
@@ -178,14 +203,14 @@ Evict(k) ==
   /\ store' = store \ {k}
   /\ evicted' = [evicted EXCEPT ![k] = @ + 1]
   /\ left' = [left EXCEPT !.evictions = @ - 1]
-  /\ UNCHANGED <<want, lane, running, held, asks, had, runs, shots>>
+  /\ UNCHANGED <<want, age, lane, running, held, asks, had, runs, shots>>
 
 \* Someone asks for a picture of what camera v wants now.
 Ask(v) ==
   /\ v \in Cameras /\ left.shots > 0
   /\ asks' = asks \cup {[surface |-> v, scene |-> want[v]]}
   /\ left' = [left EXCEPT !.shots = @ - 1]
-  /\ UNCHANGED <<want, lane, store, running, held, had, runs, evicted, shots>>
+  /\ UNCHANGED <<want, age, lane, store, running, held, had, runs, evicted, shots>>
 
 Take(a) ==
   /\ a \in asks
@@ -193,10 +218,11 @@ Take(a) ==
   /\ shots' = shots \cup {[label |-> a.scene, pixels |-> Pixels(a.surface),
                            morphing |-> \E id \in DOMAIN lane[a.surface] : lane[a.surface][id].from # 0]}
   /\ asks' = asks \ {a}
-  /\ UNCHANGED <<want, lane, store, running, held, left, had, runs, evicted>>
+  /\ UNCHANGED <<want, age, lane, store, running, held, left, had, runs, evicted>>
 
 Init ==
   /\ want = [v \in Surfaces |-> <<>>]
+  /\ age = [v \in Surfaces |-> 0]
   /\ lane = [v \in Surfaces |-> <<>>]
   /\ store = {} /\ running = {} /\ asks = {} /\ shots = {}
   /\ held = [v \in Surfaces |-> {}]
@@ -209,7 +235,7 @@ Next ==
   \/ \E v \in Surfaces, S \in Scenes : Turn(v, S)
   \/ \E v \in Surfaces, k \in Keys : Start(v, k) \/ Release(v, k)
   \/ \E j \in running : Finish(j)
-  \/ \E v \in Surfaces, i \in Items : Show(v, i) \/ Morphed(v, i)
+  \/ \E v \in Surfaces, i \in Items : Morphed(v, i)
   \/ \E k \in Keys : Evict(k)
   \/ \E v \in Surfaces : Ask(v)
   \/ \E a \in asks : Take(a)
@@ -219,7 +245,7 @@ Spec == Init /\ [][Next]_vars
 Fairness ==
   /\ \A v \in Surfaces, k \in Keys : WF_vars(Start(v, k)) /\ WF_vars(Release(v, k))
   /\ WF_vars(\E j \in running : Finish(j))
-  /\ \A v \in Surfaces, i \in Items : WF_vars(Show(v, i)) /\ WF_vars(Morphed(v, i))
+  /\ \A v \in Surfaces, i \in Items : WF_vars(Morphed(v, i))
   /\ WF_vars(\E a \in asks : Take(a))
 FairSpec == Spec /\ Fairness
 
@@ -231,8 +257,9 @@ TypeOK ==
   /\ \A j \in running : j.key \in Keys /\ j.by \in Surfaces
   /\ Cardinality(running) <= Workers
   /\ Cameras \subseteq Surfaces /\ \A a \in asks : a.surface \in Cameras
-  /\ \A v \in Surfaces : /\ want[v] \in Scenes /\ held[v] \subseteq Keys
+  /\ \A v \in Surfaces : /\ want[v] \in Scenes /\ held[v] \subseteq Keys /\ age[v] \in 0..MaxTurns
                          /\ \A i \in DOMAIN want[v] : LaneOf(v, i) \in DOMAIN lane[v]
+                         /\ \A id \in DOMAIN lane[v] : lane[v][id].at \in 0..age[v]
 
 \* A placement is on screen as soon as it is wanted, whatever is still being built.
 PlacementIsCurrent ==
@@ -254,6 +281,22 @@ BuiltOnce == \A k \in Keys : runs[k] <= 1 + evicted[k]
 \* A picture shows exactly the scene that was asked for, which is the scene on its label, and no shape
 \* in between two builds.
 PictureIsExact == \A s \in shots : s.pixels = s.label /\ ~s.morphing
+
+\* A lane draws the mesh its item wants as soon as that mesh is built: nothing built waits to be shown.
+ShowsWhatIsBuilt ==
+  \A v \in Surfaces : \A i \in DOMAIN want[v] :
+    Ready(v, want[v][i].mesh) => Drawn(v, i).mesh = want[v][i].mesh
+
+\* A build that ends is drawn by every lane it was started for that still draws something older, even
+\* when the item wants something newer by then. So a shape that keeps changing is still seen to change.
+EveryBuildShows ==
+  [][\A j \in running \ running' : \A t \in j.for :
+       (t[2] \in DOMAIN want[t[1]] /\ Drawn(t[1], t[2]).at < t[3]) => Drawn(t[1], t[2])'.mesh = j.key]_vars
+
+\* A lane never goes from a mesh its item wanted later to one it wanted earlier.
+ForwardOnly ==
+  [][\A v \in Surfaces : \A id \in DOMAIN lane[v] \cap DOMAIN lane'[v] :
+       lane'[v][id].at >= lane[v][id].at]_vars
 
 \* A lane that draws what its item wants keeps drawing it until the item wants something else.
 NoStepBack ==

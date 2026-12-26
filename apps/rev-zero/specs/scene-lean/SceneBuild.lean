@@ -22,7 +22,14 @@ version and every alternative explored side by side.
 * B9 `second_build_free`  building the same state again runs nothing;
 * B10 `share`             one store serves every version;
 * B11 `reask_free`        asking for a built key again is free, so remembering it within a build changes nothing;
-* B12 `eval_transfer`     a key keeps its value in any version that agrees on the inputs it reads.
+* B12 `eval_transfer`     a key keeps its value in any version that agrees on the inputs it reads;
+* B13 `log_covers_needs`  the log of a look lists every key the target reads, hit or run, and with B5 exactly those;
+* B14 `needs_transfer`    a key reads nothing new in any version that agrees on the inputs it reads.
+
+B4, B6 and B7 are stated for a *ranked* table: every key has a rank, and a task only ever asks for keys of lower
+rank, whatever it is told. The engine makes its tables ranked by construction (a task's name carries how deep it
+may still nest). A table that is not ranked can still have a value for every key; those three laws say nothing
+about it, and the others hold for it as for any table.
 -/
 namespace Scene
 
@@ -860,6 +867,143 @@ theorem asks_only_needed {σ σ' : List Fact} {k : Key} {log : Log} {v : Val}
   have := needed inp T h hσ
   simpa only [NeededBy] using this
 
+/-! ## The log of a build lists everything the target reads -/
+
+def CoversOf (log : Log) : Job → Out → Prop
+  | .key k, _ => ∀ j, Needs inp T k j → ∃ kind, (j, kind) ∈ log
+  | .exec _, .ran rs _ => ∀ p ∈ rs, ∀ j, Needs inp T p.1 j → ∃ kind, (j, kind) ∈ log
+  | .reads rs, .ok true => ∀ p ∈ rs, ∀ j, Needs inp T p.1 j → ∃ kind, (j, kind) ∈ log
+  | .facts k fs, .hit _ => (∀ f ∈ fs, f.key = k ∧ TrueFact T f) →
+      ∃ f ∈ fs, Current inp T f ∧ ∀ p ∈ f.reads, ∀ j, Needs inp T p.1 j → ∃ kind, (j, kind) ∈ log
+  | _, _ => True
+
+theorem covers {σ σ' : List Fact} {job : Job} {log : Log} {out : Out} (h : B inp T σ job σ' log out) :
+    TrueStore T σ → CoversOf inp T log job out := by
+  induction h with
+  | @keyInput σ k hk =>
+    intro _
+    simp only [CoversOf]
+    intro j hn
+    cases hn with
+    | refl => exact ⟨.input, by simp⟩
+    | step hk' _ _ _ => rw [hk] at hk'; cases hk'
+  | @keyHit σ σ' k t log v hk hb ih =>
+    intro hσ
+    have hall : ∀ f ∈ σ.filter (fun f => f.key == k), f.key = k ∧ TrueFact T f := by
+      intro f hf
+      have := List.mem_filter.mp hf
+      exact ⟨by simpa using this.2, hσ f this.1⟩
+    have i := ih hσ
+    simp only [CoversOf] at i ⊢
+    obtain ⟨f, hf, hcur, hreads⟩ := i hall
+    have hfk := (hall f hf).1
+    obtain ⟨t', ht', hrep⟩ := (hall f hf).2
+    rw [hfk, hk] at ht'
+    cases ht'
+    have hrunf : Run inp T t f.reads f.result := replay_run inp T hrep hcur
+    intro j hn
+    cases hn with
+    | refl => exact ⟨.hit, by simp⟩
+    | step hk' hrun' hp hn' =>
+      rw [hk] at hk'
+      cases hk'
+      obtain ⟨e, _⟩ := run_det inp T hrun' hrunf
+      rw [e] at hp
+      obtain ⟨kind, hm⟩ := hreads _ hp j hn'
+      exact ⟨kind, List.mem_append.mpr (Or.inl hm)⟩
+  | @keyRun σ σ1 σ2 k t log1 log2 rs v hk hb1 hb2 ih1 ih2 =>
+    intro hσ
+    obtain ⟨_, hσ1, _⟩ := sound inp T hb1 hσ
+    obtain ⟨hrun, _, _⟩ := sound inp T hb2 hσ1
+    simp only [Good] at hrun
+    have i2 := ih2 hσ1
+    simp only [CoversOf] at i2 ⊢
+    intro j hn
+    cases hn with
+    | refl => exact ⟨.ran, by simp⟩
+    | step hk' hrun' hp hn' =>
+      rw [hk] at hk'
+      cases hk'
+      obtain ⟨e, _⟩ := run_det inp T hrun' hrun
+      rw [e] at hp
+      obtain ⟨kind, hm⟩ := i2 _ hp j hn'
+      exact ⟨kind, by simp [hm]⟩
+  | factsNil => intro _; simp [CoversOf]
+  | @factsHit σ σ' k f fs log hb ih =>
+    intro hσ
+    obtain ⟨hg, _, _⟩ := sound inp T hb hσ
+    simp only [Good] at hg
+    have i := ih hσ
+    simp only [CoversOf] at i ⊢
+    intro _
+    exact ⟨f, by simp, hg, i⟩
+  | @factsNext σ σ1 σ2 k f fs log1 log2 out hb1 hb2 ih1 ih2 =>
+    intro hσ
+    obtain ⟨_, hσ1, _⟩ := sound inp T hb1 hσ
+    have i2 := ih2 hσ1
+    cases out with
+    | hit v =>
+      simp only [CoversOf] at i2 ⊢
+      intro hall
+      obtain ⟨g, hg, hc, hr⟩ := i2 (fun g hg => hall g (List.mem_cons_of_mem _ hg))
+      refine ⟨g, List.mem_cons_of_mem _ hg, hc, ?_⟩
+      intro p hp j hn
+      obtain ⟨kind, hm⟩ := hr p hp j hn
+      exact ⟨kind, List.mem_append.mpr (Or.inr hm)⟩
+    | miss => simp [CoversOf]
+    | val v => simp [CoversOf]
+    | ok b => simp [CoversOf]
+    | ran rs v => simp [CoversOf]
+  | readsNil => intro _; simp [CoversOf]
+  | @readsSame σ σ1 σ2 d x rs log1 log2 b hb1 hb2 ih1 ih2 =>
+    intro hσ
+    obtain ⟨_, hσ1, _⟩ := sound inp T hb1 hσ
+    have i1 := ih1 hσ
+    have i2 := ih2 hσ1
+    cases b with
+    | true =>
+      simp only [CoversOf] at i1 i2 ⊢
+      intro p hp j hn
+      rcases List.mem_cons.mp hp with e | e
+      · subst e
+        obtain ⟨kind, hm⟩ := i1 j hn
+        exact ⟨kind, List.mem_append.mpr (Or.inl hm)⟩
+      · obtain ⟨kind, hm⟩ := i2 p e j hn
+        exact ⟨kind, List.mem_append.mpr (Or.inr hm)⟩
+    | false => simp [CoversOf]
+  | readsDiffer _ _ _ => intro _; simp [CoversOf]
+  | execDone => intro _; simp [CoversOf]
+  | @execNeed σ σ1 σ2 d next x rs v log1 log2 hb1 hb2 ih1 ih2 =>
+    intro hσ
+    obtain ⟨_, hσ1, _⟩ := sound inp T hb1 hσ
+    have i1 := ih1 hσ
+    have i2 := ih2 hσ1
+    simp only [CoversOf] at i1 i2 ⊢
+    intro p hp j hn
+    rcases List.mem_cons.mp hp with e | e
+    · subst e
+      obtain ⟨kind, hm⟩ := i1 j hn
+      exact ⟨kind, List.mem_append.mpr (Or.inl hm)⟩
+    · obtain ⟨kind, hm⟩ := i2 p e j hn
+      exact ⟨kind, List.mem_append.mpr (Or.inr hm)⟩
+
+/-- **B13 The log of a look lists every key the target reads**, whether the target was a hit or ran. With B5 the
+keys of the log are exactly the keys the target reads now. So the registers under an item can be taken from the
+log of its last look, and an item that was a hit has its registers refreshed like one that ran. -/
+theorem log_covers_needs {σ σ' : List Fact} {k : Key} {log : Log} {v : Val}
+    (h : B inp T σ (.key k) σ' log (.val v)) (hσ : TrueStore T σ) {j : Key} (hn : Needs inp T k j) :
+    ∃ kind, (j, kind) ∈ log := by
+  have := covers inp T h hσ
+  simp only [CoversOf] at this
+  exact this j hn
+
+/-- **B13** For every key, being under the target (read by it, directly or through what it reads) and being in
+the log of its look are the same. -/
+theorem log_registers_exact {σ σ' : List Fact} {k : Key} {log : Log} {v : Val}
+    (h : B inp T σ (.key k) σ' log (.val v)) (hσ : TrueStore T σ) (i : Key) :
+    Needs inp T k i ↔ ∃ kind, (i, kind) ∈ log :=
+  ⟨log_covers_needs inp T h hσ, fun ⟨kind, hm⟩ => asks_only_needed inp T h hσ (i, kind) hm⟩
+
 /-! ## After a build, everything the target reads has a matching fact -/
 
 def FullOf (σ' : List Fact) : Job → Out → Prop
@@ -1173,6 +1317,18 @@ theorem necessity {rank : Key → Nat} (hR : Ranked T rank) {σ : List Fact} (h�
     have : j ≠ k := by intro e; subst e; omega
     simp [this]
 
+/-- **B7 for the runs of a build.** Every task that a build ran was forced in that sense: no stored fact matched,
+and another acyclic task table that agrees on every other task and keeps every stored fact true gives it any
+value at all. This says that the task's own answer could not be known without running it. It does not say that
+the answer mattered to what was asked for: a task that asks for a value and then ignores it still has it built. -/
+theorem each_run_forced {rank : Key → Nat} (hR : Ranked T rank) {σ σ' : List Fact} {job : Job} {log : Log}
+    {out : Out} (h : B inp T σ job σ' log out) (hσ : TrueStore T σ) {j : Key} (hj : (j, Kind.ran) ∈ log)
+    (w : Val) : ∃ T' : Tasks, (∀ i, i ≠ j → T' i = T i) ∧ Ranked T' rank ∧ TrueStore T' σ ∧ Eval inp T' j w := by
+  obtain ⟨hno, f, hf, hfk, hcur⟩ := runs_only_without_fact inp T h hσ hj
+  obtain ⟨t, ht, hrep⟩ := (store_only_grows_true inp T h hσ).1 f hf
+  rw [hfk] at ht
+  exact necessity inp T hR hσ ht (replay_run inp T hrep hcur) hno w
+
 /-! ## One store for every version: an unchanged key is not rebuilt -/
 
 /-- A run under one assignment of the inputs is a run under another that agrees on the inputs it reads. -/
@@ -1203,6 +1359,26 @@ theorem eval_transfer {inp2 : Key → Val} {d : Key} {x : Val} (h : Eval inp T d
   · exact Or.inl ⟨hk, by rw [hv, H d (Needs.refl d) hk]⟩
   · exact Or.inr ⟨t, rs, hk, transfer inp T hr (fun p hp i hn hi =>
       H i (Needs.step (x := p.2) hk hr hp hn) hi)⟩
+
+/-- **B14 A key keeps what it reads while what it reads keeps its value.** In any version that agrees on the inputs
+a key reads, the key reads nothing it did not read before. So the registers recorded under an item that was not
+looked at again are still the registers under it. -/
+theorem needs_transfer {inp2 : Key → Val} {k j : Key} (h2 : Needs inp2 T k j) :
+    ∀ {v : Val}, Eval inp T k v → (∀ i, Needs inp T k i → T i = none → inp2 i = inp i) → Needs inp T k j := by
+  induction h2 with
+  | refl k => intro _ _ _; exact Needs.refl k
+  | @step k d j t rs v2 x hk hr2 hp _ ih =>
+    intro v hev H
+    rcases hev with ⟨hk', _⟩ | ⟨t', rs', hk', hr⟩
+    · rw [hk] at hk'; cases hk'
+    · rw [hk] at hk'
+      cases hk'
+      have hr' : Run inp2 T t rs' v :=
+        transfer inp T hr (fun p hp' i hn hi => H i (Needs.step (x := p.2) hk hr hp' hn) hi)
+      obtain ⟨e, _⟩ := run_det inp2 T hr2 hr'
+      rw [e] at hp
+      have hd : Eval inp T d x := run_reads inp T hr (d, x) hp
+      exact Needs.step hk hr hp (ih hd (fun i hn hi => H i (Needs.step hk hr hp hn) hi))
 
 /-- A matching fact still matches in any version that agrees on the inputs the key reads. -/
 theorem unchanged_keeps_fact {inp2 : Key → Val} {σ : List Fact} (hσ : TrueStore T σ) {j : Key}
@@ -1276,6 +1452,9 @@ end Scene
 #print axioms Scene.facts_step
 #print axioms Scene.needed
 #print axioms Scene.asks_only_needed
+#print axioms Scene.covers
+#print axioms Scene.log_covers_needs
+#print axioms Scene.log_registers_exact
 #print axioms Scene.full
 #print axioms Scene.ran_is_derived
 #print axioms Scene.second_build_free
@@ -1286,8 +1465,10 @@ end Scene
 #print axioms Scene.run_agree
 #print axioms Scene.run_setLeaf
 #print axioms Scene.necessity
+#print axioms Scene.each_run_forced
 #print axioms Scene.transfer
 #print axioms Scene.eval_transfer
+#print axioms Scene.needs_transfer
 #print axioms Scene.unchanged_keeps_fact
 #print axioms Scene.dirty_only
 #print axioms Scene.share

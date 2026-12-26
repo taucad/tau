@@ -13,6 +13,8 @@ use crate::source::{Parameter, ParameterOverride};
 const MOST_WORDS: usize = 16;
 /// Scoring grows with every option.
 const MOST_OPTIONS: usize = 40;
+/// Names listed in one option of the first question.
+const MOST_NAMES: usize = 6;
 const LONGEST_NAME: usize = 60;
 /// Grams in a cubic centimetre of PLA.
 const PLA: f64 = 1.24;
@@ -71,14 +73,14 @@ const MEANINGS: [(Command, &str); 25] = [
     (Command::LinesOff, "Hide the lines on the edges of the model."),
     (Command::GridOn, "Show the grid on the ground."),
     (Command::GridOff, "Hide the grid on the ground."),
-    (Command::Open, "Open another project, said by its name."),
+    (Command::Open, "Open another project"),
     (Command::Rename, "Give this project the name that is said."),
     (Command::Height, "Say how tall it is, or a part of it."),
     (Command::Size, "Say how big, wide or long it is, or a part of it."),
     (Command::Count, "Say how many separate pieces it has."),
     (Command::Material, "Say what it weighs, its volume or how much material it takes."),
-    (Command::Value, "Say what one of its values is now, such as a thickness, a gap or a number of holes."),
-    (Command::Part, "Show, select or look closer at one part."),
+    (Command::Value, "Say what one of its values is now"),
+    (Command::Part, "Show, select or look closer at one part"),
     (Command::Whole, "Show the whole model again."),
 ];
 
@@ -109,12 +111,33 @@ pub fn command_request(words: String, context: String, place: CommandPlace) -> O
         Command::Projects | Command::Settings | Command::Examples | Command::Dark | Command::Light | Command::System => true,
         _ => place.has_model,
     };
+    let words = words.join(" ");
+    let meaning = |command: Command, meaning: &str| match command {
+        Command::Open | Command::Part => with_names(meaning, names(command, &place), &words),
+        Command::Value => with_names(meaning, place.parameters.iter().map(|p| plain_name(&p.name)).collect(), &words),
+        _ => meaning.to_owned(),
+    };
     let options = MEANINGS.iter().filter(|(command, _)| is_there(*command));
     let context = if context.is_empty() { context } else { format!("{context} ") };
     Some(CommandRequest {
-        text: format!("{context}The person says: {}", words.join(" ")),
-        options: options.map(|(command, meaning)| CommandOption { command: *command, meaning: (*meaning).into() }).collect(),
+        text: format!("{context}The person says: {words}"),
+        options: options.map(|(command, text)| CommandOption { command: *command, meaning: meaning(*command, text) }).collect(),
     })
+}
+
+/// “Show one part: Tray, Cup.” Only with the names can a request for “the divider” be told from any other. Those that share
+/// a word with the request come first, because there is not room for all.
+fn with_names(meaning: &str, mut names: Vec<String>, words: &str) -> String {
+    let said: Vec<String> = words.to_lowercase().split(|c: char| !c.is_alphanumeric()).filter(|w| w.len() > 2).map(stem).collect();
+    let is_said = |name: &String| name.to_lowercase().split(|c: char| !c.is_alphanumeric()).any(|w| said.contains(&stem(w)));
+    names.sort_by_key(|name| !is_said(name));
+    names.truncate(MOST_NAMES);
+    format!("{meaning}: {}.", names.join(", "))
+}
+
+/// “walls” and “wall” are the same word here.
+fn stem(word: &str) -> String {
+    word.strip_suffix('s').unwrap_or(word).to_owned()
 }
 
 fn names(command: Command, place: &CommandPlace) -> Vec<String> {

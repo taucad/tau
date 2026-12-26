@@ -1,4 +1,5 @@
-# Requests that are commands or questions about the open model, written by hand before the training text.
+# Requests that are commands or questions about the open model, written by hand. The first four models were written
+# before the training text and looked at while it was improved.
 #
 #   words => command           what the app does, or `-` when the assistant gets it.
 #   words => command: name     the part, the value, the project or the new name it is about.
@@ -291,3 +292,100 @@ make the lines smoother => -
 paint the body red => -
 what scale is it? => -
 which wheel is wrong? => -
+
+# From here on: written after the training text was finished, and asked once.
+
+== bookshelf
+parts: Left side, Right side, Shelf board, Back panel, Plinth
+projects: Bookshelf, Nightstand, Coat rack, Desk lamp, Marble run
+/* [Case] */
+// From floor to top
+case_height = 1800; // [600:10:2400]
+// How thick the boards are
+board_thickness = 18; // [12:1:30]
+// Shelves between top and bottom
+shelves = 5; // [1:1:9]
+/* [Back] */
+has_back = true;
+--
+undo please => undo
+I liked it better a minute ago => ? undo
+bring back what I just undid => redo
+let me play with the sliders => parameters
+what's in the parts list => parts
+open our conversation again => conversation
+see it standing in the hallway through my camera => room
+leave this and go to my designs => projects
+preferences please => settings
+any samples I can look at => examples
+switch the app to night mode => dark
+bright mode please => light
+stop drawing those edges => lines off
+draw the edges again => lines on
+I don't want the grid => grid off
+grid back on => grid on
+let's work on the nightstand => open: Nightstand
+pull up my marble run => open: Marble run
+name this one Hallway shelf => rename: Hallway shelf
+how high is it all together => height
+overall dimensions? => size
+how big is the plinth => size: Plinth
+how tall is the back panel? => height: Back panel
+how many shelves are in it? => value: shelves
+how thick are the boards? => value: board_thickness
+is it all one piece? => count
+roughly how heavy is this => material
+let me look at the plinth => part: Plinth
+take me closer to the back panel => part: Back panel
+back to seeing everything => whole
+how many books fit on it? => -
+should I screw it to the wall? => -
+add a sixth shelf and make it oak => -
+make a nightstand to match => -
+dark oak please => -
+light the shelves from behind => -
+open shelves without a back => -
+how much would the wood cost => -
+where do the screws go? => -
+what's the most weight a shelf can take => -
+draw a line where to drill => -
+undo the last four things => -
+show me a nicer version => -
+
+== coffee grinder
+parts: Hopper, Burr, Crank, Drawer, Housing
+projects: Coffee grinder, Pepper mill, Kettle stand, Crank handle, Drawer knob
+/* [Burr] */
+burr_diameter = 42; // [30:1:60]
+// Gap between the burrs
+grind_gap = 0.6; // [0.2:0.05:2]
+/* [Crank] */
+crank_length = 130; // [80:5:200]
+--
+reverse the last edit => undo
+put that change back in => redo
+show all the components => parts
+AR view => room
+I'm finished, back to the list => projects
+use the phone's own appearance => system
+go to the pepper mill => open: Pepper mill
+open crank handle => open: Crank handle
+can you change its name to Morning grinder => rename: Morning grinder
+how wide is the housing? => size: Housing
+what's the gap between the burrs? => value: grind_gap
+how long is the crank set to be => ? value: crank_length
+how many grams does it weigh => material
+show the burr up close => part: Burr
+where's the hopper => part: Hopper
+find the drawer => part: Drawer
+(Selected: Hopper.) how high is this part => height: Hopper
+open the drawer => -
+how many beans fit in the hopper? => -
+turn the crank once => -
+what grind is right for espresso? => -
+make the hopper see-through => -
+is the gap too big => -
+make it quieter => -
+put the crank on the left => -
+black and white please => -
+write the settings on the side => -

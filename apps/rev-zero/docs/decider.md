@@ -18,7 +18,9 @@ decision.likelihoods   // [0.03, 0.97]
 
 `App/Agent/QuickChange.swift` goes first. It asks which parameter each part of a request means, or none, and then which way that parameter goes. `core/src/adjust.rs` writes both questions, reads the numbers and units from the words, and works the value out; `is_sure`, `fit` and `quick_step` in `core/src/protocol.rs` decide whether it may be used. When any part is unclear the assistant gets the whole request, and `Router` picks its model.
 
-To use it from somewhere else, such as a voice or another agent, call `QuickChange.reading(of:in:)`. It changes nothing: it returns the values to set, or `nil`.
+`App/Agent/QuickCommand.swift` comes second, for a request that is no change of values. It asks which command it is, out of what the app can do and measure, and then which part, value or project is named. `core/src/command.rs` writes the questions, finds a new name in the words and writes the answer from the measured model; `may_run` and `answer_holds` in `core/src/protocol.rs` decide whether it may be used. Both readings together take at most 1.5 seconds before the assistant gets the request.
+
+To use them from somewhere else, such as a voice or another agent, call `QuickChange.reading(of:in:)` or `QuickCommand.reading(of:in:within:)`. They change nothing: they return the values to set or the command, or `nil`.
 
 ## The model
 

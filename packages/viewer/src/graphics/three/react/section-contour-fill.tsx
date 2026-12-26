@@ -3,7 +3,8 @@ import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
 import { isSameSectionHalfSpace, sectionPiecesKey } from '#graphics/section-cuts.js';
 import type { SectionCut, SectionPiece } from '#graphics/section-cuts.js';
-import { gltfEdgeLineWidth } from '#graphics/three/materials/gltf-edges.js';
+import { getModelOwnMaterials } from '#graphics/three/materials/model-own-materials.js';
+import { collectGltfFatLineMaterials, gltfEdgeLineWidth } from '#graphics/three/materials/gltf-edges.js';
 import {
   mixModelEmphasisTint,
   resolveModelEmphasisTintMix,
@@ -14,6 +15,9 @@ import type { ModelComponentEmphasis } from '#graphics/three/materials/model-com
 import { resolveSectionCapOutlineColor } from '#graphics/three/materials/section-cap-outline.material.js';
 import { gltfEdgeColorDarkMode, gltfEdgeColorLightMode } from '#graphics/three/overlay-colors.constants.js';
 import { useOverlayDepthRestorer } from '#graphics/three/scene-overlay.jsx';
+import { setSectionOpenSurfaces } from '#graphics/three/materials/section-clip.js';
+import { useSectionClip } from '#graphics/three/react/section-clipping-group.jsx';
+import { isLineTarget } from '#graphics/three/react/section-view.utils.js';
 import { useThreeGraphicsBackend } from '#graphics/three/three-graphics-backend-context.jsx';
 import { sceneTag, sceneTagData } from '#graphics/three/utils/scene-tags.js';
 import {
@@ -50,6 +54,11 @@ import { useViewerEnvironment, useViewerFeature } from '#environment/viewer-envi
 import { useGraphicsSelector, useModelInteractionRef, useModelInteractionSelector } from '#hooks/use-graphics.jsx';
 import { getSectionFieldCap } from '#graphics/three/utils/section-field-caps.js';
 import type { SectionFieldCapSource } from '#graphics/three/utils/section-field-caps.js';
+import { getSectionTableCaps } from '#graphics/three/utils/section-table-caps.js';
+import type { SectionTablePart } from '#graphics/three/utils/section-table-caps.js';
+import { createTableCapPace } from '#graphics/three/utils/section-table-cap-pace.js';
+import { createFieldFrameClock } from '#graphics/three/materials/field-frame-timing.js';
+import type { FieldFrameClock } from '#graphics/three/materials/field-frame-timing.js';
 import { recordRendererSpan } from '#lib/renderer-telemetry.js';
 import { getModelInteractionUnitState } from '#machines/model-interaction.machine.js';
 import type { ModelInteractionContext } from '#machines/model-interaction.machine.js';
@@ -60,6 +69,8 @@ export type SectionContourFillsProperties = Readonly<{
   enabled: boolean;
   /** The hatch spacing, in render units. */
   stripeFrequency: number;
+  /** How far past its planes the clip around the model reaches, in render units. Default 0. */
+  reach?: number;
   // oxlint-disable-next-line @typescript-eslint/no-restricted-types -- React refs use null
   innerRef: React.RefObject<THREE.Group | null>;
   snapshotRef: React.RefObject<SectionViewSafeSnapshotStore>;
@@ -147,6 +158,31 @@ const collectSectionFieldRecords = (root: THREE.Object3D): SectionFieldRecord[] 
   return records;
 };
 
+/** A part of a BRep table the caps draw. */
+type SectionTableRecord = SectionTablePart & Readonly<{ key: string; ownerKey: string; unitId: string }>;
+
+/** The table under `root`, and the parts of it in view. */
+const collectSectionTable = (
+  root: THREE.Object3D,
+): Readonly<{ presenter: THREE.Object3D | undefined; records: readonly SectionTableRecord[] }> => {
+  let presenter: THREE.Object3D | undefined;
+  const records: SectionTableRecord[] = [];
+  root.traverse((object) => {
+    const source = getSectionTableCaps(object);
+    if (source !== undefined && isSectionObjectVisible(object)) {
+      presenter = object;
+      for (const part of source.parts) {
+        const ownerKey = `${source.unitId}:${part.componentId}`;
+        records.push({ ...part, key: `table:${ownerKey}`, ownerKey, unitId: source.unitId });
+      }
+    }
+  });
+  return { presenter, records };
+};
+
+/** After the frame's last pass (`post-processing-webgpu.tsx` encodes at 3.5): its GPU time is asked for then. */
+const frameTimingPriority = 4;
+
 /** The faces a per-loop source is sliced through this frame: the exit faces of every piece seen from its removed side. */
 const resolveLoopCapFaces = (camera: THREE.Camera, pieces: readonly SectionPiece[]): SectionLoopCapFace[] =>
   pieces.flatMap((piece, pieceIndex) => {
@@ -186,6 +222,7 @@ export function SectionContourFills({
   enabled,
   innerRef,
   stripeFrequency,
+  reach = 0,
   snapshotRef,
   onCommit,
 }: SectionContourFillsProperties): React.JSX.Element {
@@ -208,6 +245,16 @@ export function SectionContourFills({
   const committedRecordsRef = React.useRef<readonly SectionSourceRecord[]>([]);
   /** The fields of the committed cut list, capped with the field as the inside test. */
   const committedFieldsRef = React.useRef<readonly SectionFieldRecord[]>([]);
+  /** The table parts of the committed cut list, capped from the crossings of their traced surfaces. */
+  const committedTablesRef = React.useRef<readonly SectionTableRecord[]>([]);
+  const tablePace = React.useMemo(() => createTableCapPace(), []);
+  /** What the frames of the table on screen are timed by, and whether the last one drew its caps. */
+  const tableClockRef = React.useRef<
+    Readonly<{ presenter: THREE.Object3D; clock: FieldFrameClock; size: string }> | undefined
+  >(undefined);
+  const hasDrawnTableCapsRef = React.useRef(false);
+  /** The wait for the view's rest. */
+  const restTimerRef = React.useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   /**
    * Each part's hatch, assigned once per set of sources so that moving a cut never re-hatches a part; emphasis changes
    * only the tint, so a highlighted part keeps its hatch.
@@ -222,6 +269,23 @@ export function SectionContourFills({
   const drawingBufferSize = React.useMemo(() => new THREE.Vector2(), []);
   const loopCaps = React.useMemo(() => createSectionLoopCaps({ onLanded: invalidate }), [invalidate]);
   const backFaces = React.useMemo(() => createSectionOpenBackFaces(), []);
+  const clip = useSectionClip();
+  /**
+   * Shows the insides of uncapped sources, and leaves what of them lies on a cut face: no cap takes its place. Every part's
+   * lines wear the same materials, so they stay on a face while any part has no cap.
+   */
+  const showUncapped = (meshes: readonly THREE.Mesh[], hasOpenTablePart = false): void => {
+    backFaces.show(meshes);
+    const materials = meshes.flatMap(({ material }) => material);
+    if (meshes.length > 0 || hasOpenTablePart) {
+      innerRef.current?.traverse((object) => {
+        if (isLineTarget(object)) {
+          materials.push(...[object.material].flat(), ...collectGltfFatLineMaterials(object));
+        }
+      });
+    }
+    setSectionOpenSurfaces(clip, materials);
+  };
 
   React.useEffect(
     () => () => {
@@ -238,8 +302,17 @@ export function SectionContourFills({
   React.useEffect(
     () => () => {
       backFaces.dispose();
+      setSectionOpenSurfaces(clip, []);
     },
-    [backFaces],
+    [backFaces, clip],
+  );
+  React.useEffect(
+    () => () => {
+      clearTimeout(restTimerRef.current);
+      tableClockRef.current?.clock.dispose();
+      tableClockRef.current = undefined;
+    },
+    [],
   );
   // The stage's store outlives these caps, which unmount while the section view is off. Left committed, it would match
   // the same cut when they mount again, so they would never commit and so never draw.
@@ -255,7 +328,7 @@ export function SectionContourFills({
     if (enabled) {
       invalidate();
     }
-  }, [cutSet, edgeColor, enabled, invalidate, modelInteractionUnitState, stripeFrequency]);
+  }, [cutSet, edgeColor, enabled, invalidate, modelInteractionUnitState, reach, stripeFrequency]);
 
   /** Records a source's grade and what its per-loop slices found, once per change, as telemetry. */
   const reportGrade = (record: SectionSourceRecord, closedLoopCount: number, openChainCount: number): void => {
@@ -291,8 +364,9 @@ export function SectionContourFills({
       reportedGradesRef.current.clear();
       committedRecordsRef.current = [];
       committedFieldsRef.current = [];
+      committedTablesRef.current = [];
       loopCaps.retain(new Set());
-      backFaces.show([]);
+      showUncapped([]);
       resetSectionViewSafeSnapshot(store);
       root.userData[sectionViewSafeSnapshotDebugUserDataKey] = getSectionViewSafeSnapshotDebugState(store);
       return;
@@ -322,6 +396,10 @@ export function SectionContourFills({
     for (const { key, source } of fields) {
       sourceIdentity += `${key}|${source.owner?.unitId ?? ''}|${source.owner?.componentId ?? ''};`;
     }
+    const { records: tables } = collectSectionTable(inner);
+    for (const { key, meshes, isClosed, tintHex } of tables) {
+      sourceIdentity += `${key}|${meshes[0]!.uuid}|${isClosed}|${tintHex};`;
+    }
     const candidateIdentity = `${sectionPiecesKey(cutSet.pieces)}#${sourceIdentity}`;
     if (store.committed?.identity !== candidateIdentity) {
       const records = visibleSources.map((visibleSource) => toSourceRecord(visibleSource));
@@ -333,22 +411,39 @@ export function SectionContourFills({
       });
       committedRecordsRef.current = records;
       committedFieldsRef.current = fields;
+      committedTablesRef.current = tables;
       if (hatchesRef.current.sourceIdentity !== sourceIdentity) {
-        hatchesRef.current = { sourceIdentity, byOwnerKey: assignSectionCapStripeAnglesForSources(records) };
+        tablePace.reset();
+        hatchesRef.current = {
+          sourceIdentity,
+          byOwnerKey: assignSectionCapStripeAnglesForSources([...records, ...tables]),
+        };
       }
       const perLoop = records.filter(({ grade }) => grade === 'per-loop');
       loopCaps.retain(new Set(perLoop.map(({ key }) => key)));
       // Uncapped sources show their insides: per-loop ones where their loops leave the cut open, pending ones until
       // their census lands. Closed solids draw one side, so a pending one would otherwise show a hole while it waits.
       const uncapped = records.filter(({ grade }) => grade !== 'exact');
-      backFaces.show(cutSet.pieces.length > 0 ? uncapped.flatMap(({ meshes }) => meshes) : []);
+      const isCut = cutSet.pieces.length > 0;
+      showUncapped(
+        isCut ? uncapped.flatMap(({ meshes }) => meshes) : [],
+        isCut && tables.some(({ isClosed }) => !isClosed),
+      );
       root.userData['sectionCapCompleteness'] = {
         status: 'complete',
-        admittedSourceCount: records.length,
-        exactSourceCount: records.filter(({ grade }) => grade === 'exact').length,
+        admittedSourceCount: records.length + tables.length,
+        exactSourceCount:
+          records.filter(({ grade }) => grade === 'exact').length + tables.filter(({ isClosed }) => isClosed).length,
         perLoopSourceCount: perLoop.length,
         pendingSourceCount: records.filter(({ grade }) => grade === 'pending').length,
-        sources: records.map(({ key, grade, reason }) => ({ sourceKey: key, grade, reason })),
+        sources: [
+          ...records.map(({ key, grade, reason }) => ({ sourceKey: key, grade, reason })),
+          ...tables.map(({ key, name, isClosed }) =>
+            isClosed
+              ? { sourceKey: key, grade: 'exact', reason: undefined }
+              : { sourceKey: key, grade: 'refused', reason: 'open-surface', name },
+          ),
+        ],
       };
       root.userData[sectionViewSafeSnapshotDebugUserDataKey] = getSectionViewSafeSnapshotDebugState(store);
     }
@@ -361,18 +456,36 @@ export function SectionContourFills({
     }
   }, -1);
 
+  /**
+   * Whether a table's caps are drawn in this frame: in every one while its frames hold 60 Hz with them, otherwise only at
+   * rest, for which a frame is asked for once the view has not changed for a while.
+   */
+  const isTableCappedNow = (camera: THREE.Camera, identity: string): boolean => {
+    const { presenter } = collectSectionTable(innerRef.current!);
+    const revision = presenter === undefined ? 0 : getModelOwnMaterials(presenter)?.revision();
+    const view = [identity, revision, ...camera.matrixWorld.elements, ...camera.projectionMatrix.elements].join(',');
+    const wait = tablePace.waitFor(view, performance.now());
+    clearTimeout(restTimerRef.current);
+    if (wait > 0) {
+      restTimerRef.current = setTimeout(invalidate, wait);
+    }
+    return wait === 0;
+  };
+
   // The caps: after the model's pass, on the canvas, against the frame's depth.
   useFrame((state) => {
     const root = rootRef.current;
     const { committed } = snapshotRef.current;
     const records = committedRecordsRef.current;
     const fields = committedFieldsRef.current;
+    const tables = committedTablesRef.current;
+    hasDrawnTableCapsRef.current = false;
     if (
       !root ||
       !enabled ||
       !committed ||
       committed.cutSet.pieces.length === 0 ||
-      (records.length === 0 && fields.length === 0)
+      (records.length === 0 && fields.length === 0 && tables.length === 0)
     ) {
       return;
     }
@@ -420,6 +533,23 @@ export function SectionContourFills({
       });
     }
     gl.getDrawingBufferSize(drawingBufferSize);
+    const isTableCapped = tables.length > 0 && isTableCappedNow(camera, committed.identity);
+    hasDrawnTableCapsRef.current = isTableCapped;
+    for (const { key, ownerKey, unitId, componentId, meshes, tintHex, isClosed, holds } of tables) {
+      const emphasis = resolveModelComponentEmphasis(
+        getModelInteractionUnitState(modelInteractionContext, unitId),
+        componentId,
+      );
+      sources.push({
+        key,
+        ownerKey,
+        meshes,
+        tintHex: mixModelEmphasisTint(tintHex, emphasis),
+        hatch: hatchesRef.current.byOwnerKey.get(ownerKey),
+        edgeHex: resolveSectionCapOutlineColor(emphasis, edgeColor),
+        ...(isClosed && isTableCapped ? { traced: { holds } } : { loops: uncappedLoops }),
+      });
+    }
     const outlineControl = isTauDebugEnabled
       ? (root.userData[sectionCapOutlineDebugUserDataKey] as SectionCapOutlineDebugControl | undefined)
       : undefined;
@@ -428,6 +558,7 @@ export function SectionContourFills({
     const stats = caps.render(gl, {
       camera,
       pieces: committed.cutSet.pieces,
+      reach,
       sources,
       stripes: { stripeFrequency, stripeWidth: sectionCapLineWidthCssPixels * gl.getPixelRatio() },
       outlineWidthPixels: outlineControl?.hidden === true ? 0 : gltfEdgeLineWidth * gl.getPixelRatio(),
@@ -448,6 +579,33 @@ export function SectionContourFills({
       root.userData[sectionCapStencilDebugUserDataKey] = diagnostics;
     }
   }, sectionCapRenderPriority);
+
+  // What a table's frames cost with its caps, for the pace above.
+  useFrame(({ gl }) => {
+    const { presenter } = hasDrawnTableCapsRef.current
+      ? collectSectionTable(innerRef.current!)
+      : { presenter: undefined };
+    if (presenter === undefined) {
+      return;
+    }
+    const size = drawingBufferSize.toArray().join('x');
+    let timed = tableClockRef.current;
+    if (timed?.presenter !== presenter || timed.size !== size) {
+      timed?.clock.dispose();
+      timed = { presenter, clock: createFieldFrameClock(gl, presenter), size };
+      tableClockRef.current = timed;
+      tablePace.reset();
+      return;
+    }
+    const { clock } = timed;
+    // async-iife: bootstrap -- A frame cannot await its own GPU time.
+    void (async () => {
+      const timing = await clock.measure().catch(() => undefined);
+      if (timing !== undefined && tableClockRef.current?.clock === clock) {
+        tablePace.add(timing.frameMilliseconds);
+      }
+    })();
+  }, frameTimingPriority);
 
   // One object per instance: R3F replaces `userData` when the prop changes identity, which would wipe the diagnostics
   // the frames publish on it.

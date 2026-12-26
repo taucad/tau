@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { gunzipSync } from 'node:zlib';
 import { Profiler } from 'react';
 import { act, waitFor } from '@testing-library/react';
 import { createRoot, events as createPointerEvents, extend } from '@react-three/fiber';
@@ -8,6 +11,9 @@ import { createActor, createAsyncLogic } from 'xstate';
 import type { Actor } from 'xstate';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
+import { readFaceTable } from '@taucad/brep-table-core';
+import { createBrepTableComponents } from '#graphics/metadata/brep-table-component-manifest.js';
+import { createBrepTableMeasure } from '#graphics/three/materials/brep-table-measure.js';
 import { GraphicsProvider } from '#hooks/use-graphics.jsx';
 import { graphicsMachine } from '#machines/graphics.machine.js';
 import type { AddSectionCutPayload } from '#machines/graphics.machine.js';
@@ -16,7 +22,7 @@ import { MeasureTool } from '#graphics/three/react/measure-tool.jsx';
 import { SectionHandles } from '#graphics/three/react/section-handles.jsx';
 import type { SectionPlanePicker } from '#graphics/three/controls/section-plane-picker.js';
 import { hasSceneTag, sceneTag } from '#graphics/three/utils/scene-tags.js';
-import { getMeshMeasurementFeatures } from '#graphics/three/utils/measurement-features.js';
+import { getMeasurementSource, getMeshMeasurementFeatures } from '#graphics/three/utils/measurement-features.js';
 
 // The handles draw in their own overlay; a press picks their objects directly, which need no scene.
 vi.mock('#graphics/three/scene-overlay.jsx', () => ({ SceneOverlay: () => null }));
@@ -244,6 +250,46 @@ describe('MeasureTool with section cuts', () => {
     expect(start?.[0]).toBeCloseTo(0.6, 3);
     expect(start?.[1]).toBeCloseTo(-0.5, 3);
     expect(start?.[2]).toBeCloseTo(cutHeight, 5);
+  });
+
+  it('should place a point on the cut face of a BRep table, which no mesh holds', async () => {
+    const fixture = join(import.meta.dirname, '../materials/fixtures/measured-shapes.table.bin.gz');
+    const read = readFaceTable(new Uint8Array(gunzipSync(readFileSync(fixture))));
+    if (!read.ok) {
+      throw new Error(read.issues[0].message);
+    }
+    const table = read.value;
+    const measure = createBrepTableMeasure(
+      table,
+      createBrepTableComponents(table, { sourceFile: 'main.ts' }).componentIds,
+    );
+    const block = table.header.parts.findIndex(({ name }) => name === 'block');
+    const isBlock = (instance: number): boolean => table.header.instances[instance]!.part === block;
+    measure.present(isBlock, true);
+    // The block stands 20 mm high on z = 0; here it is a cube's height about the origin, in place of the cube.
+    const group = new THREE.Group();
+    group.scale.setScalar(0.1);
+    group.position.z = -1;
+    group.add(...measure.carriers.values());
+    const carrier = measure.carriers.get(table.header.instances.findIndex((_, instance) => isBlock(instance)))!;
+    await getMeasurementSource(carrier)!.prepare(carrier);
+    camera.position.set(0, -6, 6);
+    camera.lookAt(0, 0, 0);
+    camera.updateMatrixWorld();
+    act(() => {
+      model.visible = false;
+      getState().scene.add(group);
+      group.updateMatrixWorld(true);
+      actor.send({ type: 'selectSectionCut', payload: undefined });
+      getState().advance(0);
+    });
+    click(pixelOf(1.2, -0.1, cutHeight));
+
+    const start = actor.getSnapshot().context.currentMeasurementStart;
+    expect(start?.[0]).toBeCloseTo(1.2, 3);
+    expect(start?.[1]).toBeCloseTo(-0.1, 3);
+    expect(start?.[2]).toBeCloseTo(cutHeight, 5);
+    measure.dispose();
   });
 
   it('should leave a press on a section handle to the handle while Measure is on', () => {

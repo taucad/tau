@@ -12,7 +12,7 @@ import {
   MeshStandardMaterial,
   ShaderLib,
 } from 'three';
-import type { WebGLProgramParametersWithUniforms, WebGLRenderer } from 'three';
+import type { Vector4, WebGLProgramParametersWithUniforms, WebGLRenderer } from 'three';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import {
   applyModelMaterialAppearance,
@@ -35,6 +35,9 @@ import {
   createSectionClip,
   getSectionClip,
   installSectionClip,
+  removedSectionSpans,
+  sectionReachOf,
+  setSectionOpenSurfaces,
   transferSectionClip,
   writeSectionClip,
 } from '#graphics/three/materials/section-clip.js';
@@ -80,22 +83,14 @@ const webGpuMaterialCacheKey = (material: Material): number =>
     getGeometryCacheKey: () => '',
   });
 
-/** The fragment test `tauSectionRemoved` runs, over the packed uniforms, line for line. */
-const isRemovedByClip = (clip: SectionClip, [x, y, z]: SectionVector): boolean => {
-  for (let index = 0; index < maxSectionPieces; index++) {
-    if (index >= clip.settings.x) {
-      break;
-    }
-    const first = clip.first[index]!;
-    const second = clip.second[index]!;
-    if (
-      x * first.x + y * first.y + z * first.z - first.w > clip.settings.y &&
-      x * second.x + y * second.y + z * second.z - second.w > clip.settings.y
-    ) {
-      return true;
-    }
-  }
-  return false;
+/** Whether the clip removes a point of the render frame, as its shaders decide it. */
+const isRemovedByClip = (
+  { settings, first, second }: Pick<SectionClip, 'settings' | 'first' | 'second'>,
+  [x, y, z]: SectionVector,
+): boolean => {
+  const isBeyond = (halfSpace: Vector4): boolean =>
+    x * halfSpace.x + y * halfSpace.y + z * halfSpace.z - halfSpace.w > settings.y;
+  return first.slice(0, settings.x).some((halfSpace, piece) => isBeyond(halfSpace) && isBeyond(second[piece]!));
 };
 
 const narrowCutawaysAndPlane: readonly SectionCut[] = [
@@ -159,6 +154,67 @@ describe('section clip regions', () => {
     expect(clip.second[0]!.toArray()).toEqual(clip.first[0]!.toArray());
     expect(isRemovedByClip(clip, [0.1, 0, 0])).toBe(true);
     expect(isRemovedByClip(clip, [0.1995, 0, 0])).toBe(false);
+  });
+
+  it('should tell the spans of a segment it removes, in order and joined, as it removes the points on it', () => {
+    const clip = createSectionClip('webgl');
+    writeSectionClip(clip, resolveSectionPieces(narrowCutawaysAndPlane));
+    const at = (point: SectionVector): Readonly<{ x: number; y: number; z: number }> => ({
+      x: point[0],
+      y: point[1],
+      z: point[2],
+    });
+    let [inSpans, segments] = [0, 0];
+    for (let index = 0; index + 37 < samplePoints.length; index += 37) {
+      const [from, to] = [samplePoints[index]!, samplePoints[samplePoints.length - 1 - index]!];
+      const spans = removedSectionSpans(clip, [at(from), at(to)]);
+      expect(spans.every(([low, high], span) => low < high && (span === 0 || spans[span - 1]![1] < low))).toBe(true);
+      segments += 1;
+      for (let step = 0; step <= 20; step++) {
+        const share = step / 20;
+        const point = from.map((value, axis) => value + (to[axis]! - value) * share) as unknown as SectionVector;
+        const isInSpan = spans.some(([low, high]) => share > low && share < high);
+        expect(isInSpan, `${from.join(', ')} to ${to.join(', ')} at ${share}`).toBe(isRemovedByClip(clip, point));
+        inSpans += isInSpan ? 1 : 0;
+      }
+    }
+    expect(inSpans).toBeGreaterThan(20);
+    expect(segments * 21 - inSpans).toBeGreaterThan(20);
+  });
+
+  it('should remove a face on the plane from what a cap closes, and leave it where none does', () => {
+    const clip = createSectionClip('webgl');
+    const [plane] = resolveSectionPieces([{ id: 'p', kind: 'plane', plane: 'xy', offset: 0.2, isFlipped: false }]);
+    writeSectionClip(clip, [plane!], -0.001);
+    const open = { ...clip, settings: clip.openSettings };
+
+    expect(isRemovedByClip(clip, [0, 0, 0.2])).toBe(true);
+    expect(isRemovedByClip(open, [0, 0, 0.2])).toBe(false);
+    expect(isRemovedByClip(open, [0, 0, 0.202])).toBe(true);
+  });
+
+  it.each(['settings', 'openSettings'] as const)(
+    'should leave no band where the two halves of a wide cutaway meet, by the %s',
+    (key) => {
+      const clip = createSectionClip('webgl');
+      const pieces = resolveSectionPieces(wideCutaways.slice(0, 1));
+      expect(pieces).toHaveLength(2);
+      writeSectionClip(clip, pieces, -0.001);
+
+      // Half of the 190° cutaway's sweep, on the plane its halves share, and beside it.
+      for (const turn of [-0.001, 0, 0.001]) {
+        const angle = (95 * Math.PI) / 180 + turn;
+        const point: SectionVector = [Math.cos(angle), Math.sin(angle), 0];
+        expect(isRemovedByClip({ ...clip, settings: clip[key] }, point), `${turn}`).toBe(true);
+      }
+    },
+  );
+
+  it('should reach further in a larger model, and in one further from its origin', () => {
+    expect(sectionReachOf(0, [0, 0, 0])).toBe(0);
+    // Past the rounding of an f32 as large as the model, and as its place.
+    expect(sectionReachOf(1, [0, 0, 0])).toBeGreaterThan(8 * 2 ** -24);
+    expect(sectionReachOf(0.001, [0, 5, 0]) - sectionReachOf(0.001, [0, 0, 0])).toBeGreaterThan(5 * 4 * 2 ** -24);
   });
 
   it('should refuse more pieces than the arrays hold rather than drop one', () => {
@@ -345,6 +401,31 @@ describe('section clip installation', () => {
 
     expect(compile(replacement, programSources.matcap).fragmentShader).toContain('tauSectionRemoved');
     expect(unrelated.onBeforeCompile).toBe(Material.prototype.onBeforeCompile);
+  });
+
+  it('should let a WebGL surface no cap closes read the settings that keep a face, until it is closed', () => {
+    const clip = createSectionClip('webgl');
+    const [material, other] = [new MeshStandardMaterial(), new MeshStandardMaterial()];
+    installSectionClip(material, clip);
+    installSectionClip(other, clip);
+    const [{ uniforms }, { uniforms: others }] = [material, other].map((each) =>
+      compile(each, programSources.standard),
+    ) as [WebGLProgramParametersWithUniforms, WebGLProgramParametersWithUniforms];
+    const { version } = material;
+
+    setSectionOpenSurfaces(clip, [material]);
+    expect(uniforms['tauSectionClip']!.value).toBe(clip.openSettings);
+    expect(others['tauSectionClip']!.value).toBe(clip.settings);
+    // A material that takes its place takes this with it.
+    const replacement = new MeshMatcapMaterial();
+    transferSectionClip(material, replacement);
+    const replaced = compile(replacement, programSources.matcap).uniforms;
+    expect(replaced['tauSectionClip']!.value).toBe(clip.openSettings);
+
+    setSectionOpenSurfaces(clip, []);
+    expect(uniforms['tauSectionClip']!.value).toBe(clip.settings);
+    expect(replaced['tauSectionClip']!.value).toBe(clip.settings);
+    expect(material.version).toBe(version);
   });
 
   it('should give each viewer its own clip and refuse to share a material between them', () => {

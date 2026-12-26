@@ -55,14 +55,22 @@ numbers; it never predicts topology.
   ends on the opened face is lengthened to it by no more than a tenth of the rest of its circle, or the kernel loses it. It
   also crosses that face at more than 0.1 radians: below, the kernel's own corner is off.
 - **Booleans keep their topology or say they cannot.** A fuse or a cut is guarded pair by pair: every face of each
-  extrusion in one operand against every face of each in the other, faces an earlier boolean hid included. Two faces
-  may lie on one surface by an identity of the program, cross at a right angle, keep their order as parallel planes, or
-  stay apart by one direction or inside a cylinder. An end that touches a plane at the base alone may grow into the
-  other operand, where nothing shows it. Any other pair (a cylinder through a wall, a side that turns, a solid of
-  revolution, a shell) makes every parameter of both operands `no-guard`. The guards are conservative: they may send a
-  drag that keeps the topology to the kernel, and `src/rules/booleans.ts` says why they pass none that changes it.
-  A separation that other guards imply has none of its own (a row of holes is kept apart by neighbours), and past a
-  fixed count of face pairs both operands are `program-too-large`.
+  extrusion or solid of revolution in one operand against every face of each in the other, faces an earlier boolean hid
+  included. Two faces may lie on one surface by an identity of the program, cross at a right angle, keep their order as
+  parallel planes, or stay apart by one direction or inside a cylinder. A wall may also cross a plane at an angle, or a
+  whole circle, while each end of its side stays on its side of that and no third face comes to where they meet. An end
+  that touches a plane at the base alone may grow into the other operand, where nothing shows it. Any other pair (two
+  cylinders that cross, a face about an axis that something cuts through) makes every parameter of both operands
+  `no-guard`. The guards are conservative: they may send a drag that keeps the topology to the kernel, and
+  `src/rules/booleans.ts` says why they pass none that changes it.
+- **What the kernel does after a boolean is guarded too.** It makes one face of two that come to one plane or one circle,
+  joins a cut circle across its seam only where the gap is wide enough, and may lose a ring that is in two halves: a
+  solid with a whole ring has no `exact` parameters in a boolean.
+- **A shell or a fillet may take part in a boolean** where the shell opens one end of an extrusion and nothing else, and
+  the fillet is on the edges in the plane of an end. What comes near one stays 0.003 mm farther off, for the kernel's
+  vertices are less exact there, and out of the space of the blends.
+- **Guards grow with the faces.** A separation that other guards imply has none of its own (a row of holes is kept apart
+  by neighbours), and past a fixed count of face pairs both operands are `program-too-large`.
 - **A finder on extrusions finds the same edges.** Each clause of a finder of edges is decided for every wall and every
   end of the extrusions, along one axis, that a solid or a boolean is made of, and each keeps its side of what the
   clause names. A fillet there also keeps room for its blends. A box that takes part of a wall, a plane across a circle,

@@ -79,20 +79,27 @@ enum Demo {
             }
             if view == "build" { return try await buildAssembly(in: app) }
             if view == "room-check" { return try await standInRoom(in: app) }
+            if ["room", "room-entering", "room-left"].contains(view), let example = Example.with(id: "robot-arm") {
+                try await app.open(example)
+                await app.document?.settled()
+                guard try await enterRoom(in: app) else { return }
+                if view == "room-left" {
+                    _ = await app.go(to: .model)
+                    try await Task.sleep(for: .seconds(2))
+                }
+                return print("demo ready: \(view)") // lint: allow read by CI
+            }
             if view == "room-house" {
                 try await app.create(named: "Dollhouse")
                 app.document?.write(house)
                 await app.document?.settled()
-                _ = await app.go(to: .room)
-                try await Task.sleep(for: .seconds(4))
+                guard try await enterRoom(in: app) else { return }
                 return print("demo ready: room-house in the room: \(app.isInRoom)") // lint: allow read by CI
             }
             if view.hasPrefix("room-"), let example = Example.with(id: "robot-arm") {
                 try await app.open(example)
                 await app.document?.settled()
-                _ = await app.go(to: .room)
-                // The screen slides in, and the model finds the floor.
-                try await Task.sleep(for: .seconds(4))
+                guard try await enterRoom(in: app) else { return }
                 if view == "room-parts" { app.document?.select(app.document?.scene?.build.instances.last) }
                 _ = await app.go(to: view == "room-parts" ? .parts : .parameters)
                 try await Task.sleep(for: .seconds(1))
@@ -140,18 +147,25 @@ enum Demo {
                 app.document?.selection = app.document?.scene?.build.instances.first.flatMap { part in
                     part.sourceStart.flatMap { start in part.sourceEnd.map { start..<$0 } }
                 }
-            case "room":
-                _ = await app.go(to: .room)
-                // The first room of a run starts RealityKit, which takes a stalled machine a while.
-                for _ in 0..<120 where app.roomPicture == nil { try await Task.sleep(for: .milliseconds(500)) }
-                guard app.roomPicture != nil else { return print("demo failed: the room never opened") } // lint: allow read by CI
-                try await Task.sleep(for: .seconds(3))
             default: _ = await app.go(to: Destination(rawValue: view) ?? .model)
             }
             print("demo ready: \(view) \(app.document?.summary(withSource: false) ?? "")") // lint: allow read by CI
         } catch {
             print("demo failed: \(error)") // lint: allow read by CI
         }
+    }
+
+    /// The first room of a run starts RealityKit, which takes a stalled machine a while.
+    private static func enterRoom(in app: AppModel) async throws -> Bool {
+        _ = await app.go(to: .room)
+        for _ in 0..<120 where app.roomPicture == nil { try await Task.sleep(for: .milliseconds(500)) }
+        guard app.roomPicture != nil else {
+            print("demo failed: the room never opened") // lint: allow read by CI
+            return false
+        }
+        // Long enough for the viewer to fade and the model to come down.
+        try await Task.sleep(for: .seconds(4))
+        return true
     }
 
     /// Share the open model as USDZ, and show the file as RealityKit draws it. That is the renderer behind Apple's own

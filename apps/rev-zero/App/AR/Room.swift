@@ -33,16 +33,27 @@ final class Room {
     @ObservationIgnored private let stand = Entity()
     /// Millimetres and Z up, as the model is.
     @ObservationIgnored private let model = Entity()
-    @ObservationIgnored private var scene: ModelScene?
-    @ObservationIgnored private var shown: [(instance: Instance, isSelected: Bool, entity: ModelEntity)] = []
+    /// Without `light` there is nothing to draw a glide with, and a new model is shown at once.
+    @ObservationIgnored private let glider: Glider?
+    @ObservationIgnored private var plain: ModelScene?
+    private var scene: ModelScene? { glider?.scene ?? plain }
+    private var motion: Motion? { glider?.motion }
+    @ObservationIgnored private var selection: (range: Range<UInt32>?, part: String?) = (nil, nil)
+    @ObservationIgnored private var shown: [Shown] = []
+    /// Parts that the model no longer has, as they were seen last, while they fade.
+    @ObservationIgnored private var leaving: [Shown] = []
+    /// Meshes on their way to the ones in `meshes`, which stay as they were built.
+    @ObservationIgnored private var bends: [ObjectIdentifier: RoomBend] = [:]
     @ObservationIgnored private var meshes: [UInt64: MeshResource] = [:]
     /// Nothing without it but plain light and no shadow.
-    @ObservationIgnored private let light = RoomLight()
+    @ObservationIgnored private let light: RoomLight?
     @ObservationIgnored private var sinceGlance: TimeInterval = 0
     /// Life size, in metres.
     @ObservationIgnored private var size = SIMD3<Float>(repeating: 0.1)
     /// The place of the model's plan that stands on `stand`, in the model's millimetres.
     @ObservationIgnored private var middle: SIMD2<Float>?
+    /// From `middle` to the one before, which is on its way too.
+    @ObservationIgnored private var aside = SIMD2<Float>.zero
     /// Where the foot is going, on the ground.
     @ObservationIgnored private var goal = SIMD3<Float>.zero
     @ObservationIgnored private var sinceLook: TimeInterval = 0
@@ -54,7 +65,22 @@ final class Room {
     /// On the way between the viewer and the room.
     @ObservationIgnored private var passage: Passage?
 
+    private struct Shown {
+        /// Its place among all the parts of the scene.
+        var index: Int
+        var instance: Instance
+        var isSelected: Bool
+        var entity: ModelEntity
+        var mesh: GPUMesh
+        /// It is, or was, on its way.
+        var isMoving = false
+        var bent: RoomBend?
+    }
+
     init() {
+        let light = RoomLight()
+        self.light = light
+        glider = light.map { Glider(device: $0.device) }
         model.transform = Transform(scale: .init(repeating: 0.001), rotation: simd_quatf(angle: -.pi / 2, axis: [1, 0, 0]))
         stand.addChild(model)
         if let light { model.addChild(light.floor) }
@@ -65,54 +91,178 @@ final class Room {
     // MARK: - Contents
 
     func show(_ scene: ModelScene?, selection: Range<UInt32>?, part: String? = nil) {
-        self.scene = scene
-        let instances = scene?.build.instances.filter { $0.mode != .background } ?? []
+        self.selection = (selection, part)
+        if let glider {
+            if glider.show(scene, palette: .light) { depart() }
+        } else {
+            plain = scene
+        }
+        compose()
+    }
+
+    /// Keep what the new model has no match for, exactly as it was seen last.
+    private func depart() {
+        leaving.forEach { $0.entity.removeFromParent() }
+        leaving = []
+        guard let parts = motion?.leaving?.parts else { return }
+        for part in shown where parts.contains(part.index) {
+            var part = part
+            part.entity = part.entity.clone(recursive: false)
+            model.addChild(part.entity)
+            leaving.append(part)
+        }
+    }
+
+    private func compose() {
+        let instances = scene?.build.instances.enumerated().filter { $0.element.mode != .background } ?? []
         meshes = meshes.filter { key, _ in scene?.meshes[key] != nil }
+        let wanted = Set(motion?.bends.values.map(ObjectIdentifier.init) ?? [])
+        bends = bends.filter { wanted.contains($0.key) }
         while shown.count > instances.count { shown.removeLast().entity.removeFromParent() }
         if problem != nil { problem = nil }
-        let looksAnew = light?.prepare(for: instances.count, keeping: scene?.pictures ?? [:]) ?? false
+        let looksAnew = light?.prepare(for: instances.count + leaving.count, keeping: scene?.pictures ?? [:]) ?? false
         var isChanged = shown.count != instances.count
-        for (index, instance) in instances.enumerated() {
+        for (place, (index, instance)) in instances.enumerated() {
             guard let source = scene?.meshes[instance.meshKey] else { continue }
-            let isSelected = instance.isSelected(by: selection, part: part)
-            let old = index < shown.count ? shown[index] : nil
-            if let old, old.instance == instance, old.isSelected == isSelected, !looksAnew { continue }
-            if old?.instance != instance { isChanged = true }
+            let isSelected = instance.isSelected(by: selection.range, part: selection.part)
+            let old = place < shown.count ? shown[place] : nil
+            let bend = motion?.bends[index]
+            let isMoving = bend != nil || motion?.paths[index] != nil || motion?.arriving.contains(index) == true
+            if let old, old.index == index, old.instance == instance, old.isSelected == isSelected, !looksAnew, !isMoving, !old.isMoving { continue }
+            if old?.instance != instance || isMoving || old?.isMoving == true { isChanged = true }
             do {
                 let entity = old?.entity ?? ModelEntity()
-                if old?.instance.meshKey != instance.meshKey {
-                    let mesh = try meshes[instance.meshKey] ?? MeshResource(from: Self.mesh(source))
-                    meshes[instance.meshKey] = mesh
+                let bent = try bend.map { try mesh(of: source, on: $0) }
+                if old?.instance.meshKey != instance.meshKey || old?.bent !== bent {
+                    let mesh = try bent?.resource ?? meshes[instance.meshKey] ?? MeshResource(from: Self.mesh(source))
+                    if bent == nil { meshes[instance.meshKey] = mesh }
                     entity.model = ModelComponent(mesh: mesh, materials: [])
                 }
-                entity.model?.materials = [material(instance, at: index, isSelected: isSelected)]
+                entity.model?.materials = [material(instance, at: place, isSelected: isSelected)]
                 entity.transform = Transform(matrix: simd_float4x4(columnMajor: instance.transform))
+                entity.components.remove(OpacityComponent.self)
+                let now = Shown(index: index, instance: instance, isSelected: isSelected, entity: entity, mesh: source, isMoving: isMoving, bent: bent)
                 if old == nil {
                     model.addChild(entity)
-                    shown.append((instance, isSelected, entity))
+                    shown.append(now)
                 } else {
-                    shown[index] = (instance, isSelected, entity)
+                    shown[place] = now
                 }
             } catch {
                 problem = "This model is too large to show in the room."
                 return
             }
         }
-        guard let bounds = scene?.build.bounds, let low = SIMD3<Float>(bounds.min), let high = SIMD3<Float>(bounds.max) else { return }
-        if isChanged || looksAnew {
-            light?.light(shown.compactMap { part in scene?.meshes[part.instance.meshKey].map { (part.instance, $0) } }, low: low, high: high)
+        for (place, part) in leaving.enumerated() {
+            part.entity.model?.materials = [material(part.instance, at: shown.count + place, isSelected: part.isSelected)]
         }
-        size = SIMD3(high.x - low.x, high.z - low.z, high.y - low.y) * 0.001
+        guard let (low, high) = bounds else { return }
         // Centred when it is put down. After that a part that grows or swings out must not push the rest aside, so the
         // same place stays put for as long as the model is still over it.
         let holds = isPlaced && middle.map { low.x <= $0.x && $0.x <= high.x && low.y <= $0.y && $0.y <= high.y } == true
-        if !holds { middle = [(low.x + high.x) / 2, (low.y + high.y) / 2] }
+        if !holds {
+            let next: SIMD2<Float> = [(low.x + high.x) / 2, (low.y + high.y) / 2]
+            if motion != nil, let middle, middle != next { aside = middle + aside - next }
+            middle = next
+        }
+        if motion != nil {
+            move()
+        } else {
+            aside = .zero
+            settle()
+            if isChanged || looksAnew {
+                let parts = shown.map { RoomLight.Part(instance: $0.instance, mesh: $0.mesh, transform: simd_float4x4(columnMajor: $0.instance.transform)) }
+                light?.light(parts, low: low, high: high, ground: low.z)
+            }
+        }
+    }
+
+    // MARK: - From one build to the next
+
+    /// The exact model's box.
+    private var bounds: (low: SIMD3<Float>, high: SIMD3<Float>)? {
+        guard let bounds = scene?.build.bounds, let low = SIMD3<Float>(bounds.min), let high = SIMD3<Float>(bounds.max) else { return nil }
+        return (low, high)
+    }
+
+    /// A mesh of its own for the way, so the one that was built is never written to.
+    private func mesh(of source: GPUMesh, on bend: Bend) throws -> RoomBend {
+        let key = ObjectIdentifier(bend)
+        if let known = bends[key] { return known }
+        let old = motion?.steps.first { $0.bend === bend }?.old
+        let low = simd_min(source.low, old?.low ?? source.low), high = simd_max(source.high, old?.high ?? source.high)
+        // A point that was moving fast goes a little past both.
+        let slack = (high - low) * 0.15
+        let mesh = try Self.mesh(source, low: low - slack, high: high + slack)
+        let made = RoomBend(bend: bend, mesh: mesh, resource: try MeshResource(from: mesh), low: low, high: high)
+        bends[key] = made
+        return made
+    }
+
+    private func glideOn(after time: TimeInterval) {
+        guard let glider, let motion = glider.motion else { return }
+        #if DEBUG
+        // Held half way, for the photograph.
+        let time = Demo.view == "room-glide" && motion.arrived > 0.5 ? 0 : time
+        #endif
+        if glider.advance(by: time, palette: .light) {
+            depart()
+            compose()
+        } else {
+            move()
+        }
+    }
+
+    /// Put every part where it is on its way.
+    private func move() {
+        guard let motion else { return }
+        let shares = motion.shares
+        var parts: [RoomLight.Part] = []
+        for part in shown {
+            let exact = simd_float4x4(columnMajor: part.instance.transform)
+            let transform = motion.paths[part.index]?.transform(offset: shares.offset, speed: shares.speed) ?? exact
+            let isArriving = motion.arriving.contains(part.index)
+            if part.isMoving {
+                part.entity.transform = Transform(matrix: transform)
+                if isArriving { part.entity.components.set(OpacityComponent(opacity: motion.arrived)) }
+            }
+            parts.append(.init(instance: part.instance, mesh: part.mesh, transform: transform, bent: part.bent, isFaint: isArriving && motion.arrived < 0.5))
+        }
+        for part in leaving {
+            part.entity.components.set(OpacityComponent(opacity: 1 - motion.arrived))
+            parts.append(.init(instance: part.instance, mesh: part.mesh, transform: part.entity.transform.matrix, isFaint: motion.arrived >= 0.5))
+        }
+        settle()
+        // A part that swings goes outside the boxes of both ends.
+        var low = SIMD3<Float>(repeating: .infinity), high = -low
+        for part in parts {
+            let (near, far) = (part.bent?.low ?? part.mesh.low, part.bent?.high ?? part.mesh.high)
+            for corner in 0..<8 {
+                let at = SIMD4(corner & 1 == 0 ? near.x : far.x, corner & 2 == 0 ? near.y : far.y, corner & 4 == 0 ? near.z : far.z, 1)
+                let point = (part.transform * at).direction
+                (low, high) = (simd_min(low, point), simd_max(high, point))
+            }
+        }
+        guard !parts.isEmpty else { return }
+        light?.light(parts, low: low, high: high, ground: box?.low.z ?? low.z, motion: motion)
+    }
+
+    /// The model's box at this moment.
+    private var box: (low: SIMD3<Float>, high: SIMD3<Float>)? {
+        bounds.map { motion?.box(low: $0.low, high: $0.high) ?? $0 }
+    }
+
+    /// Stand as this moment's box asks for.
+    private func settle() {
+        guard let (low, high) = box else { return }
+        size = SIMD3(high.x - low.x, high.z - low.z, high.y - low.y) * 0.001
         rest(on: low.z)
     }
 
     /// Stand on the lowest point, over the middle, whatever the model's own origin is.
     private func rest(on low: Float) {
-        guard let middle else { return }
+        guard var middle else { return }
+        middle += aside * (motion?.shares.offset ?? 0)
         model.position = -(model.orientation.act([middle.x, middle.y, low]) * 0.001)
     }
 
@@ -121,7 +271,7 @@ final class Room {
         scene?.nearest(origin: model.convert(position: origin, from: nil), direction: model.convert(direction: direction, from: nil))?.instance
     }
 
-    private static func mesh(_ source: GPUMesh) throws -> LowLevelMesh {
+    private static func mesh(_ source: GPUMesh, low: SIMD3<Float>? = nil, high: SIMD3<Float>? = nil) throws -> LowLevelMesh {
         let vertexCount = source.vertices.length / GPUMesh.vertexStride
         let mesh = try LowLevelMesh(descriptor: .init(
             vertexCapacity: vertexCount,
@@ -140,7 +290,7 @@ final class Room {
             $0.copyMemory(from: UnsafeRawBufferPointer(start: source.indices.contents(), count: source.indices.length))
         }
         mesh.parts.replaceAll([
-            .init(indexCount: source.indexCount, topology: .triangle, bounds: BoundingBox(min: source.low, max: source.high)),
+            .init(indexCount: source.indexCount, topology: .triangle, bounds: BoundingBox(min: low ?? source.low, max: high ?? source.high)),
         ])
         return mesh
     }
@@ -173,6 +323,7 @@ final class Room {
 
     /// Before every picture.
     func update(with camera: RoomCamera, after time: TimeInterval) {
+        glideOn(after: time)
         // Until ARKit knows where the phone is again, the model would be drawn in a wrong place.
         let isKnown = !isPlaced || camera.sense != .lost
         if stand.isEnabled != isKnown { stand.isEnabled = isKnown }
@@ -412,9 +563,10 @@ final class Room {
         step(.placeAgain, camera)
         ground.transform = .identity
         // Centre it again: the model may have changed since it was put down.
-        if let bounds = scene?.build.bounds, let low = SIMD3<Float>(bounds.min), let high = SIMD3<Float>(bounds.max) {
+        if let (low, high) = bounds {
             middle = [(low.x + high.x) / 2, (low.y + high.y) / 2]
-            rest(on: low.z)
+            aside = .zero
+            settle()
         }
         camera.search()
     }
@@ -488,5 +640,23 @@ final class Room {
         guard scale != self.scale else { return }
         self.scale = scale
         stand.scale = .init(repeating: scale)
+    }
+}
+
+/// A mesh on its way in the room. RealityKit draws `resource`, which shows whatever `mesh` holds.
+final class RoomBend {
+    let bend: Bend
+    let mesh: LowLevelMesh
+    let resource: MeshResource
+    /// Around where it starts and where it ends.
+    let low: SIMD3<Float>
+    let high: SIMD3<Float>
+
+    init(bend: Bend, mesh: LowLevelMesh, resource: MeshResource, low: SIMD3<Float>, high: SIMD3<Float>) {
+        self.bend = bend
+        self.mesh = mesh
+        self.resource = resource
+        self.low = low
+        self.high = high
     }
 }

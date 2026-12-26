@@ -25,8 +25,9 @@ final class RoomLight {
         }
     }
 
-    private let device: any MTLDevice
+    let device: any MTLDevice
     private let queue: any MTLCommandQueue
+    private let bender: Bender
     private let drawing: any MTLRenderPipelineState
     private let shading: any MTLComputePipelineState
     private let glancing: any MTLComputePipelineState
@@ -40,6 +41,9 @@ final class RoomLight {
     private var parts: [Part] = []
     private var sky = Sky()
     private var middle = SIMD3<Float>.zero
+    /// The lowest point of the model.
+    private var ground: Float = 0
+    private var motion: Motion?
     private var settling: Task<Void, Never>?
 
     /// Where the room's light comes from, in the room, and how much of it comes from there.
@@ -59,9 +63,15 @@ final class RoomLight {
         var count: Int32 = 0
     }
 
-    private struct Part {
+    /// A part where it is now.
+    struct Part {
         var instance: Instance
         var mesh: GPUMesh
+        var transform: simd_float4x4
+        /// Its mesh as it is on its way.
+        var bent: RoomBend?
+        /// One that is hardly there casts no shadow.
+        var isFaint = false
     }
 
     // Laid out as in Sky.h.
@@ -79,12 +89,14 @@ final class RoomLight {
         let drawing: any MTLRenderPipelineState
         let shading: any MTLComputePipelineState
         let glancing: any MTLComputePipelineState
+        let bender: Bender
         let surface: CustomMaterial
         let ground: CustomMaterial
 
         init?() {
             guard let device = MTLCreateSystemDefaultDevice(), let queue = device.makeCommandQueue(), let library = device.makeDefaultLibrary(),
-                  let shade = library.makeFunction(name: "sky_shadow"), let glance = library.makeFunction(name: "room_glance")
+                  let shade = library.makeFunction(name: "sky_shadow"), let glance = library.makeFunction(name: "room_glance"),
+                  let bender = Bender(library: library, device: device)
             else { return nil }
             let pipeline = MTLRenderPipelineDescriptor()
             pipeline.label = "sky"
@@ -109,11 +121,11 @@ final class RoomLight {
                 self.surface = surface
                 var ground = try CustomMaterial(surfaceShader: .init(named: "room_floor", in: library), lightingModel: .unlit)
                 ground.blending = .transparent(opacity: .init(floatLiteral: 1))
-                self.ground = ground
-            } catch {
+                    } catch {
                 return nil
             }
             self.device = device
+            self.bender = bender
             self.queue = queue
         }
     }
@@ -146,6 +158,7 @@ final class RoomLight {
         self.glances = glances
         device = tools.device
         queue = tools.queue
+        bender = tools.bender
         drawing = tools.drawing
         shading = tools.shading
         glancing = tools.glancing
@@ -215,19 +228,32 @@ final class RoomLight {
 
     // MARK: - Light
 
-    /// Work out the shade anew for a changed model.
-    func light(_ shown: [(instance: Instance, mesh: GPUMesh)], low: SIMD3<Float>, high: SIMD3<Float>) {
-        parts = shown.map { Part(instance: $0.instance, mesh: $0.mesh) }
+    /// The most triangles whose shade is worked out anew for every picture of a glide. Above it the shade waits for the end.
+    private static let mostGliding = 250_000
+
+    /// Work out the shade anew for a changed model, or for one that `motion` has on its way. `ground` is its lowest point.
+    func light(_ shown: [Part], low: SIMD3<Float>, high: SIMD3<Float>, ground: Float, motion: Motion? = nil) {
+        parts = shown
+        self.ground = ground
+        self.motion = motion
+        let triangles = parts.reduce(0) { $0 + $1.mesh.indexCount / 3 }
+        if motion != nil, triangles > Self.mostGliding, sky.count > 0 {
+            guard let commands = queue.makeCommandBuffer() else { return }
+            _ = bend(in: commands)
+            fillTable(commands)
+            return commands.commit()
+        }
+        self.ground = ground
         middle = (low + high) / 2
         // The shaders read these in half precision. Everyone uses the rounded ones, so nothing is out of step.
         let half = simd_max((high - low) / 2 * 1.002, .init(repeating: 0.05))
         sky.box = SIMD3(Float(Float16(half.x)), Float(Float16(half.y)), Float(Float16(half.z)))
 
         // A finely divided model is drawn from fewer directions while it keeps changing, and from all once it rests.
-        let triangles = parts.reduce(0) { $0 + $1.mesh.indexCount / 3 }
-        let affordable = min(Self.most, max(8, 3_000_000 / max(triangles, 1)))
         settling?.cancel()
         settling = nil
+        if motion != nil { return draw(from: 8) }
+        let affordable = min(Self.most, max(8, 3_000_000 / max(triangles, 1)))
         draw(from: affordable)
         guard affordable < Self.most else { return }
         settling = Task { [weak self] in
@@ -252,8 +278,26 @@ final class RoomLight {
         commands.commit()
     }
 
+    /// Write the meshes that are on their way, and hand them over as they are now.
+    private func bend(in commands: any MTLCommandBuffer) -> [ObjectIdentifier: any MTLBuffer] {
+        guard let motion else { return [:] }
+        if !motion.steps.isEmpty {
+            guard bender.take(motion.steps, in: commands) else { return [:] }
+            motion.steps = []
+        }
+        var written: [ObjectIdentifier: any MTLBuffer] = [:]
+        for part in parts {
+            guard let bent = part.bent, written[ObjectIdentifier(bent)] == nil else { continue }
+            let vertices = bent.mesh.replace(bufferIndex: 0, using: commands)
+            bender.write(part.mesh, bent.bend, at: motion, into: vertices, in: commands)
+            written[ObjectIdentifier(bent)] = vertices
+        }
+        return written
+    }
+
     private func draw(from count: Int) {
         guard let commands = queue.makeCommandBuffer() else { return }
+        let bent = bend(in: commands)
         sky.count = Int32(count)
         let target = atlas.replace(using: commands)
         let pass = MTLRenderPassDescriptor()
@@ -266,9 +310,9 @@ final class RoomLight {
         encoder.setRenderPipelineState(drawing)
         encoder.setVertexBytes(&sky, length: MemoryLayout<Sky>.stride, index: 2)
         // What light passes through casts no shadow.
-        for part in parts where part.instance.mode == .solid && (part.instance.color?.last ?? 1) >= 1 {
-            var placed = rows(of: part.instance)
-            encoder.setVertexBuffer(part.mesh.vertices, offset: 0, index: 0)
+        for part in parts where !part.isFaint && part.instance.mode == .solid && (part.instance.color?.last ?? 1) >= 1 {
+            var placed = rows(of: part)
+            encoder.setVertexBuffer(part.bent.flatMap { bent[ObjectIdentifier($0)] } ?? part.mesh.vertices, offset: 0, index: 0)
             encoder.setVertexBytes(&placed, length: MemoryLayout.size(ofValue: placed), index: 1)
             encoder.drawIndexedPrimitives(
                 type: .triangle, indexCount: part.mesh.indexCount, indexType: .uint32, indexBuffer: part.mesh.indices,
@@ -282,8 +326,8 @@ final class RoomLight {
     }
 
     /// From a part's own space to the middle of the model's box.
-    private func rows(of instance: Instance) -> (SIMD4<Float>, SIMD4<Float>, SIMD4<Float>) {
-        var transform = simd_float4x4(columnMajor: instance.transform)
+    private func rows(of part: Part) -> (SIMD4<Float>, SIMD4<Float>, SIMD4<Float>) {
+        var transform = part.transform
         transform.columns.3 -= SIMD4(middle, 0)
         let turned = transform.transpose
         return (turned.columns.0, turned.columns.1, turned.columns.2)
@@ -297,7 +341,7 @@ final class RoomLight {
         values[2] = SIMD4(presence, 0, 0, 0)
         for (index, part) in parts.prefix(height - 1).enumerated() {
             let start = (index + 1) * Self.tableWidth
-            let placed = rows(of: part.instance)
+            let placed = rows(of: part)
             for (column, row) in [placed.0, placed.1, placed.2].enumerated() {
                 let near = SIMD4<Float>(SIMD4<Float16>(row))
                 values[start + column] = near
@@ -330,7 +374,7 @@ final class RoomLight {
     private func castShadow(_ commands: any MTLCommandBuffer, from drawn: any MTLTexture) {
         // A shadow reaches about as far as the model is tall.
         var size = SIMD2(sky.box.x, sky.box.y) + 2 * sky.box.z + 0.1 * simd_length(sky.box)
-        floor.position = middle - [0, 0, sky.box.z]
+        floor.position = [middle.x, middle.y, ground]
         floor.scale = [2 * size.x, 1, 2 * size.y]
         let target = shadow.replace(using: commands)
         guard let encoder = commands.makeComputeCommandEncoder() else { return }

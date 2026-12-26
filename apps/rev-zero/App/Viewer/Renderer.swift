@@ -73,8 +73,7 @@ final class Renderer {
     /// Surfaces that come or go, on a share of the samples of each pixel.
     private let fading: any MTLRenderPipelineState
     private let edge: any MTLRenderPipelineState
-    /// Finds how far each point of a new mesh is from where it was drawn.
-    private let bend: any MTLComputePipelineState
+    private let bender: Bender
     private let ground: any MTLRenderPipelineState
     private let writesDepth: any MTLDepthStencilState
     private let readsDepth: any MTLDepthStencilState
@@ -138,13 +137,13 @@ final class Renderer {
             return device.makeDepthStencilState(descriptor: descriptor)
         }
         guard let surface = pipeline("surface"), let fading = pipeline("surface", fragment: "fading_fragment"),
-              let bend = library.makeFunction(name: "bend").flatMap({ try? device.makeComputePipelineState(function: $0) }), let edge = pipeline("edge"), let ground = pipeline("ground"),
+              let bender = Bender(library: library, device: device), let edge = pipeline("edge"), let ground = pipeline("ground"),
               let writesDepth = depth(writes: true), let readsDepth = depth(writes: false),
               let blank = device.makeTexture(descriptor: .texture2DDescriptor(pixelFormat: .bgra8Unorm_srgb, width: 1, height: 1, mipmapped: false))
         else { return nil }
         self.surface = surface
         self.fading = fading
-        self.bend = bend
+        self.bender = bender
         self.edge = edge
         self.ground = ground
         self.writesDepth = writesDepth
@@ -291,7 +290,7 @@ final class Renderer {
         guard let commands = queue.makeCommandBuffer() else { return nil }
         if let motion = drawing.motion, !motion.steps.isEmpty {
             // Asked for again with the next frame when this one is lost.
-            guard take(motion.steps, in: commands) else { return nil }
+            guard bender.take(motion.steps, in: commands) else { return nil }
             motion.steps = []
         }
         guard let encoder = commands.makeRenderCommandEncoder(descriptor: pass) else { return nil }
@@ -376,32 +375,6 @@ final class Renderer {
         if let onFinish { commands.addCompletedHandler { @Sendable _ in Task { @MainActor in onFinish() } } }
         commands.commit()
         return commands
-    }
-
-    /// Work out where the points of new meshes start from. It takes the place and speed they are drawn with now.
-    private func take(_ steps: [Motion.Step], in commands: any MTLCommandBuffer) -> Bool {
-        guard let encoder = commands.makeComputeCommandEncoder() else { return false }
-        encoder.setComputePipelineState(bend)
-        for step in steps {
-            let count = step.new.vertices.length / GPUMesh.vertexStride
-            var earlier = EarlierUniforms(
-                offset: step.shares.offset, speed: step.shares.speed, offsetChange: step.shares.offsetChange,
-                speedChange: step.shares.speedChange, count: UInt32(count),
-                hasOrigins: step.bend.passage == nil ? 0 : 1, wasBent: step.earlier == nil ? 0 : 1
-            )
-            encoder.setBuffer(step.bend.passage?.origins ?? step.new.vertices, offset: 0, index: 0)
-            encoder.setBuffer(step.new.vertices, offset: 0, index: 1)
-            encoder.setBuffer(step.old.vertices, offset: 0, index: 2)
-            encoder.setBuffer(step.earlier?.offsets ?? step.old.vertices, offset: 0, index: 3)
-            encoder.setBytes(&earlier, length: MemoryLayout<EarlierUniforms>.stride, index: 4)
-            encoder.setBuffer(step.bend.offsets, offset: 0, index: 5)
-            let width = bend.threadExecutionWidth
-            encoder.dispatchThreadgroups(
-                MTLSize(width: (count + width - 1) / width, height: 1, depth: 1), threadsPerThreadgroup: MTLSize(width: width, height: 1, depth: 1)
-            )
-        }
-        encoder.endEncoding()
-        return true
     }
 
     /// A square PNG that is see-through where there is no model, so it suits a light and a dark project list.

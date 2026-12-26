@@ -57,19 +57,16 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     private let onSelect: (Instance?) -> Void
     private let onWork: (String, Double) -> Void
     private let onLetGo: () -> Void
-    private var scene: ModelScene?
+    private let glider: Glider
+    private var scene: ModelScene? { glider.scene }
+    private var motion: Motion? { glider.motion }
     private var selection: Range<UInt32>?
     private var part: String?
     private var palette = Renderer.Palette.light
     private var (lines, grid) = (true, true)
     private var drawing = Renderer.Drawing()
-    /// The picture is on its way to the scene.
-    private var motion: Motion?
     /// Parts that the scene no longer has, while they fade.
     private var leaving: Renderer.Drawing?
-    private var lastScene = -Double.infinity
-    /// The newest scene, while a fade to the one before it still runs.
-    private var waiting: (scene: ModelScene, arrival: Arrival?)?
     private var targets: Renderer.Targets?
     private var shownCamera = Camera()
     private var goal = Camera()
@@ -123,6 +120,7 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         onWork: @escaping (String, Double) -> Void, onLetGo: @escaping () -> Void
     ) {
         self.renderer = renderer
+        glider = Glider(device: renderer.device)
         self.onSelect = onSelect
         self.onWork = onWork
         self.onLetGo = onLetGo
@@ -165,10 +163,8 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     func stop() {
         isPaused = true
         delegate = nil
-        scene = nil
-        motion = nil
+        glider.stop()
         leaving = nil
-        waiting = nil
         drawing = Renderer.Drawing()
         targets = nil
         releaseDrawables()
@@ -176,14 +172,7 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
 
     func show(_ scene: ModelScene?, selection: Range<UInt32>?, part: String?, palette: Renderer.Palette, lines: Bool, grid: Bool) {
         let wasEmpty = drawing.isEmpty
-        if scene?.id != (waiting?.scene ?? self.scene)?.id {
-            waiting = nil
-            if let scene, motion?.isFading == true {
-                waiting = (scene, scene.handover.take())
-            } else {
-                set(scene, arrival: scene?.handover.take(), palette: palette)
-            }
-        }
+        if glider.show(scene, palette: palette) { depart(palette: palette) }
         self.selection = selection
         self.part = part
         self.palette = palette
@@ -194,21 +183,8 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         redraw()
     }
 
-    /// Glide from what is on screen to a new scene. From one with too little in common, or none, it is simply shown.
-    private func set(_ scene: ModelScene?, arrival: Arrival?, palette: Renderer.Palette) {
-        let now = CACurrentMediaTime()
-        if let scene, let old = self.scene, let arrival {
-            let arrival = arrival.from == old.id ? arrival : Arrival(scene, instead: old)
-            motion = Motion(
-                to: scene, from: old, arrival: arrival, last: motion, gap: now - lastScene,
-                fadesOnly: UIAccessibility.isReduceMotionEnabled, palette: palette, device: renderer.device
-            )
-        } else {
-            motion = nil
-        }
+    private func depart(palette: Renderer.Palette) {
         leaving = motion?.leaving.map { renderer.drawing(of: $0.scene, selection: nil, palette: palette, motion: $0.motion, only: $0.parts) }
-        lastScene = now
-        self.scene = scene
     }
 
     private func compose() {
@@ -271,14 +247,8 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
             targets = Renderer.Targets(device: renderer.device, width: width, height: height)
         }
         guard let targets else { return }
-        if let motion, !motion.advance(by: glided) {
-            // From here on it is the scene itself, with nothing added.
-            self.motion = nil
-            leaving = nil
-            if let next = waiting {
-                waiting = nil
-                set(next.scene, arrival: next.arrival, palette: palette)
-            }
+        if glider.advance(by: glided, palette: palette) {
+            depart(palette: palette)
             compose()
             isStale = true
         }

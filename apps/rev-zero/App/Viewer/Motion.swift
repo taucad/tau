@@ -2,6 +2,7 @@ import Foundation
 import Metal
 import RevZeroCore
 import simd
+import UIKit
 
 // What makes one build glide into the next. The core finds where each point of a new mesh was on the old one
 // (core/src/morph.rs); the GPU keeps, for each point, how far it is from its new place and how fast it moves. The new
@@ -311,6 +312,59 @@ final class Motion {
     private static func box(of scene: ModelScene) -> (low: SIMD3<Float>, high: SIMD3<Float>)? {
         guard let bounds = scene.build.bounds, let low = SIMD3<Float>(bounds.min), let high = SIMD3<Float>(bounds.max) else { return nil }
         return (low, high)
+    }
+}
+
+/// The scene that is shown, and the way there from the one before. The viewer has one and the room another.
+final class Glider {
+    private(set) var scene: ModelScene?
+    private(set) var motion: Motion?
+    /// The newest scene, while a fade to the one before it still runs.
+    private var waiting: (scene: ModelScene, arrival: Arrival?)?
+    private var lastScene = -Double.infinity
+    private let device: any MTLDevice
+
+    init(device: any MTLDevice) { self.device = device }
+
+    /// True when `scene` is another one from now on.
+    func show(_ next: ModelScene?, palette: Renderer.Palette) -> Bool {
+        guard next?.id != (waiting?.scene ?? scene)?.id else { return false }
+        waiting = nil
+        let arrival = next?.handover.take()
+        if let next, motion?.isFading == true {
+            waiting = (next, arrival)
+            return false
+        }
+        set(next, arrival: arrival, palette: palette)
+        return true
+    }
+
+    /// True when a glide ended. From then on it is the scene itself with nothing added, or the next glide.
+    func advance(by seconds: Double, palette: Renderer.Palette) -> Bool {
+        guard let motion, !motion.advance(by: seconds) else { return false }
+        self.motion = nil
+        if let next = waiting {
+            waiting = nil
+            set(next.scene, arrival: next.arrival, palette: palette)
+        }
+        return true
+    }
+
+    func stop() { (scene, motion, waiting) = (nil, nil, nil) }
+
+    /// Glide from what is on screen to a new scene. From one with too little in common, or none, it is simply shown.
+    private func set(_ next: ModelScene?, arrival: Arrival?, palette: Renderer.Palette) {
+        let now = CACurrentMediaTime()
+        if let next, let old = scene, let arrival {
+            motion = Motion(
+                to: next, from: old, arrival: arrival.from == old.id ? arrival : Arrival(next, instead: old), last: motion,
+                gap: now - lastScene, fadesOnly: UIAccessibility.isReduceMotionEnabled, palette: palette, device: device
+            )
+        } else {
+            motion = nil
+        }
+        lastScene = now
+        scene = next
     }
 }
 

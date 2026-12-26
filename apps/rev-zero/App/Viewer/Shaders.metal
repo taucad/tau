@@ -83,6 +83,22 @@ kernel void bend(uint id [[thread_position_in_grid]],
     out[id].turn = normal / max(length(normal), 1e-6) - float3(vertices[id].normal);
 }
 
+// Laid out like `SettleUniforms` in Bender.swift.
+struct Settle { float offset, speed; uint count; };
+
+// A mesh as it is on its way, for the room, where RealityKit draws it.
+kernel void settle(uint id [[thread_position_in_grid]],
+                   const device PackedVertex *vertices [[buffer(0)]],
+                   const device Bend *bends [[buffer(1)]],
+                   constant Settle &now [[buffer(2)]],
+                   device PackedVertex *out [[buffer(3)]]) {
+    if (id >= now.count) return;
+    Bend bend = bends[id];
+    float3 normal = float3(vertices[id].normal) + float3(bend.turn) * now.offset;
+    out[id].position = float3(vertices[id].position) + float3(bend.offset) * now.offset + float3(bend.speed) * now.speed;
+    out[id].normal = normal / max(length(normal), 1e-6);
+}
+
 struct SurfaceOut {
     float4 position [[position]];
     float kept [[clip_distance]] [1];

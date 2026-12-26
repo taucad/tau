@@ -22,6 +22,13 @@ nonisolated enum Naming {
         words(name.split(separator: ".").last.map(String.init) ?? name)
     }
 
+    /// An assembly's part and where it sits, from a name such as `Arm/Wrist/Grip`. The first name is the whole assembly,
+    /// which the title of the screen already says.
+    static func part(_ name: String) -> (title: String?, place: String) {
+        let names = name.split(separator: "/").dropFirst().map { words(String($0)) }
+        return (names.last, names.dropLast().joined(separator: ", "))
+    }
+
     static func operation(_ node: OutlineNode) -> (title: String, symbol: String) {
         switch node.name {
         case "cube": ("Box", "cube")

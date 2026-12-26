@@ -76,6 +76,20 @@ enum Demo {
                 return print("demo \(passed ? "ready" : "failed"): stress") // lint: allow read by CI
             }
             if view == "build" { return try await buildAssembly(in: app) }
+            if view == "room-check" { return try await standInRoom(in: app) }
+            if view.hasPrefix("room-"), let example = Example.with(id: "robot-arm") {
+                try await app.open(example)
+                await app.document?.settled()
+                _ = await app.go(to: .room)
+                // The screen slides in, and the model finds the floor.
+                try await Task.sleep(for: .seconds(4))
+                if view == "room-parts" { app.document?.select(app.document?.scene?.build.instances.last) }
+                _ = await app.go(to: view == "room-parts" ? .parts : .parameters)
+                try await Task.sleep(for: .seconds(1))
+                _ = app.document?.set(["Elbow.position": "-70", "Shoulder.position": "40"])
+                await app.document?.settled()
+                return print("demo ready: \(view) in the room: \(app.isInRoom), \(app.document?.selectedTitle ?? "nothing") selected") // lint: allow read by CI
+            }
             try await app.create(named: name)
             app.document?.write(source)
             app.document?.say(ChatEntry(role: .person, text: "Make a desk tidy with a pen cup and a tray"))
@@ -114,6 +128,12 @@ enum Demo {
                 app.document?.selection = app.document?.scene?.build.instances.first.flatMap { part in
                     part.sourceStart.flatMap { start in part.sourceEnd.map { start..<$0 } }
                 }
+            case "room":
+                _ = await app.go(to: .room)
+                // The first room of a run starts RealityKit, which takes a stalled machine a while.
+                for _ in 0..<120 where app.roomPicture == nil { try await Task.sleep(for: .milliseconds(500)) }
+                guard app.roomPicture != nil else { return print("demo failed: the room never opened") } // lint: allow read by CI
+                try await Task.sleep(for: .seconds(3))
             default: _ = await app.go(to: Destination(rawValue: view) ?? .model)
             }
             print("demo ready: \(view) \(app.document?.summary(withSource: false) ?? "")") // lint: allow read by CI
@@ -198,6 +218,69 @@ enum Demo {
         await document.settled()
         try await pull(from: CGPoint(x: start.x - 48, y: start.y - 84))
         await document.settled()
+    }
+
+    /// Put the arm on the simulator's floor and work it as hands and ARKit would. Its foot has to stay where it is unless
+    /// a finger or the floor moves it.
+    private static func standInRoom(in app: AppModel) async throws {
+        guard let example = Example.with(id: "robot-arm") else { return }
+        try await app.open(example)
+        await app.document?.settled()
+        let room = Room()
+        let camera = RoomCamera(showing: room.anchor) { _, _ in }
+        func pass(_ seconds: Double) { for _ in 0..<Int(seconds * 60) { room.update(with: camera, after: 1 / 60) } }
+        func report(_ what: String) {
+            let foot = room.foot
+            let place = [foot.x, foot.y, foot.z].map { Int(($0 * 1_000).rounded()) }.map(String.init).joined(separator: " ")
+            print("room: \(what): \(room.isPlaced ? "stands" : "hangs") at \(place), \(Int((room.scale * 100).rounded())) %") // lint: allow read by CI
+        }
+        func show() { room.show(app.document?.scene, selection: nil) }
+        show()
+        let floor = camera.floorHeight ?? 0
+        camera.floorHeight = nil
+        pass(1)
+        report("no floor")
+        camera.floorHeight = floor
+        pass(2)
+        report("floor")
+        // ARKit's looks at one floor differ by millimetres.
+        for step in 0..<30 {
+            camera.floorHeight = floor + (step.isMultiple(of: 2) ? 0.003 : -0.003)
+            pass(0.1)
+        }
+        camera.floorHeight = floor
+        report("restless floor")
+        _ = app.document?.set(["Elbow.position": "-70", "Shoulder.position": "40"])
+        await app.document?.settled()
+        show()
+        pass(0.5)
+        report("arm swung out")
+        camera.floorHeight = floor - 0.02
+        pass(2)
+        report("floor found 20 mm lower")
+        camera.onMove?(Transform(translation: room.foot + [0.01, 0, 0]).matrix)
+        pass(0.5)
+        report("anchor corrected by 10 mm")
+        let before = room.foot
+        room.holdsSize = true
+        room.zoom(by: 1.5)
+        room.endZoom()
+        report("pinched with the size locked")
+        room.holdsSize = false
+        room.zoom(by: 1.05)
+        room.endZoom()
+        report("hardly pinched")
+        room.zoom(by: 1.5)
+        room.zoom(by: 3)
+        room.endZoom()
+        report("pinched")
+        room.grasp(with: camera)
+        if let place = camera.place(of: before) { room.slide(to: CGPoint(x: place.x + 40, y: place.y), with: camera) }
+        pass(0.5)
+        room.letGo(with: camera)
+        pass(0.5)
+        report("slid to the right")
+        print("demo ready: room-check") // lint: allow read by CI
     }
 
     /// Open every example, and keep a picture, the time and the memory of each.

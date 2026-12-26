@@ -4,8 +4,10 @@ import SwiftUI
 struct HomeScreen: View {
     @Environment(AppModel.self) private var app
     @State private var doomed: Project?
-    /// The project whose screen last came up.
+    /// The project whose screen last finished sliding in.
     @State private var shown: UUID?
+    /// Counts the reports that closed nothing.
+    @State private var ignored = 0
     @Environment(\.dynamicTypeSize) private var textSize
 
     private let columns = [GridItem(.adaptive(minimum: 156, maximum: 280), spacing: Theme.gap)]
@@ -13,7 +15,7 @@ struct HomeScreen: View {
     var body: some View {
         @Bindable var app = app
         // Read here, so that `leave` can make the stack look again.
-        let _ = shown
+        let _ = ignored
         NavigationStack {
             ScrollView {
                 if isWelcome { welcome } else { grid }
@@ -36,8 +38,7 @@ struct HomeScreen: View {
                 if let document = app.document {
                     ProjectScreen(document: document)
                         .id(document.id)
-                        .background { BackButtonOnly() }
-                        .onAppear { shown = document.id }
+                        .background { BackButtonOnly { shown = document.id } }
                 }
             }
         }
@@ -58,10 +59,10 @@ struct HomeScreen: View {
     }
 
     /// The person went back. The stack also says so when a screen has finished sliding away, and on a slow device the
-    /// next project can be open by then. That one stays.
+    /// next project can be open and on its way in by then. That one stays.
     private func leave() {
         guard app.document?.id == shown else {
-            shown = nil
+            ignored += 1
             return
         }
         Task { await app.close() }
@@ -158,10 +159,20 @@ private struct ProjectTile: View {
 /// close it: the system's swipes back are off, and the zoom transition is not used because a pinch would undo it.
 // CUSTOM: SwiftUI cannot turn the swipes off and keep the button.
 private struct BackButtonOnly: UIViewControllerRepresentable {
-    func makeUIViewController(context: Context) -> Holder { Holder() }
-    func updateUIViewController(_ holder: Holder, context: Context) {}
+    /// The screen is in place, and the one before it is gone.
+    let onArrival: () -> Void
+
+    func makeUIViewController(context: Context) -> Holder {
+        let holder = Holder()
+        holder.onArrival = onArrival
+        return holder
+    }
+
+    func updateUIViewController(_ holder: Holder, context: Context) { holder.onArrival = onArrival }
 
     final class Holder: UIViewController {
+        var onArrival: () -> Void = {}
+
         override func viewIsAppearing(_ animated: Bool) {
             super.viewIsAppearing(animated)
             stopSwipes()
@@ -170,6 +181,7 @@ private struct BackButtonOnly: UIViewControllerRepresentable {
         override func viewDidAppear(_ animated: Bool) {
             super.viewDidAppear(animated)
             stopSwipes()
+            onArrival()
         }
 
         private func stopSwipes() {

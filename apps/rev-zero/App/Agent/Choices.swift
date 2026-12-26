@@ -71,6 +71,10 @@ final class ModelCatalog {
         didSet { UserDefaults.standard.set(chosenEffort?.rawValue, forKey: "effort") }
     }
     @ObservationIgnored private var checkedAt: Date?
+    /// The companies that the person allowed to receive a request.
+    var allowed = Set(UserDefaults.standard.stringArray(forKey: "allowed") ?? []) {
+        didSet { UserDefaults.standard.set(allowed.sorted(), forKey: "allowed") }
+    }
     /// Where the models on this device come from, and what is known of talking to them.
     @ObservationIgnored private var providers: Providers?
     @ObservationIgnored private var content: ContentLibrary?
@@ -117,6 +121,24 @@ final class ModelCatalog {
         try JSONDecoder().decode([AssistantModel].self, from: data).filter { Gateway.speaks(to: $0.id) }
     }
 
+    /// The company that runs a model and so receives the request, which need not be the one that made it. Tau's list says
+    /// so. Before the first list arrives, the id begins with it.
+    func recipient(of id: String) -> String? {
+        if let model = models.first(where: { $0.id == id }) { return model.provider.name }
+        return Self.companies[String(id.prefix { $0 != "-" })]
+    }
+    private static let companies = ["anthropic": "Anthropic", "openai": "OpenAI", "google": "Google", "together": "Together AI", "xai": "xAI"]
+
+    /// Every company that a request can go to now.
+    var recipients: [String] { Set(models.map(\.provider.name)).sorted() }
+
+    /// Auto passes over a company that was not allowed. While none is, the first request asks.
+    private func mayReceive(_ id: String) -> Bool {
+        if Self.isOnDevice(id) { return true }
+        guard let company = recipient(of: id) else { return false }
+        return allowed.isEmpty || allowed.contains(company)
+    }
+
     /// The person's own choice, while it can answer. `nil` is Auto. A choice that is gone or paused gives way to Auto, so
     /// nobody is left on a model that cannot answer. A model on this device stays chosen: whoever picked it was told that
     /// nothing leaves the device.
@@ -156,7 +178,7 @@ final class ModelCatalog {
             if reason == nil { return ModelPick(model: wanted, effort: effort(in: pack, for: wanted)) }
         }
         let routes = (pack.routes ?? []).compactMap { route in Demand(route.suits).map { (route, $0) } }
-        let offers = routes.map { ModelOffer(suits: $1, canAnswer: trouble(with: $0.model, pack) == nil) }
+        let offers = routes.map { ModelOffer(suits: $1, canAnswer: trouble(with: $0.model, pack) == nil && mayReceive($0.model)) }
         guard let place = pickModel(offers: offers, demand: demand) else {
             return ModelPick(model: pack.currentModel, effort: effort(in: pack, for: pack.currentModel), reason: reason)
         }

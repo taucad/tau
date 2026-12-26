@@ -27,6 +27,7 @@ struct RevZeroApp: App {
                     case .active:
                         app.language.enterForeground()
                         app.measurements.resume()
+                        Task { await app.credit.offerOpen() }
                         Task {
                             await app.content.refresh()
                             await app.models.refresh()

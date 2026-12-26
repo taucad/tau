@@ -23,6 +23,7 @@ mod adjust;
 mod builds;
 mod choice;
 mod context;
+mod credit;
 mod cubes_proofs;
 mod glide;
 mod install;

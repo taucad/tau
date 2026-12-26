@@ -9,6 +9,8 @@ nonisolated enum Turntable {
     /// Pixels along a side, which is `Theme.picture` on the sharpest screen.
     static let size = 144
     static let picturesPerSecond = 12.0
+    /// Seconds until a row nobody has asked for anything rests. An iPad can show the list all day.
+    static let patience = 60.0
 
     static func pack(_ pictures: [Data]) throws -> Data {
         let encoder = PropertyListEncoder()
@@ -33,12 +35,15 @@ nonisolated enum Turntable {
     static func step(at time: TimeInterval) -> Int { Int(time * picturesPerSecond) }
 }
 
-/// A project's model, turning slowly. It stands still with Reduce Motion, in Low Power Mode and out of sight.
+/// A project's model, turning slowly. It rests after a minute, and stands still with Reduce Motion, in Low Power
+/// Mode and out of sight.
 struct TurningPicture: View {
     let project: UUID
     let store: ProjectStore
     /// Rises when the pictures are written.
     let version: Int
+    /// The open project. Going to another starts the rows again.
+    let open: UUID?
     @State private var image: UIImage?
     @State private var isSaving = ProcessInfo.processInfo.isLowPowerModeEnabled
     @Environment(\.accessibilityReduceMotion) private var isCalm
@@ -47,6 +52,7 @@ struct TurningPicture: View {
     private struct Play: Equatable {
         var project: UUID
         var version: Int
+        var open: UUID?
         var turns: Bool
     }
 
@@ -63,7 +69,7 @@ struct TurningPicture: View {
         .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange).receive(on: RunLoop.main)) { _ in
             isSaving = ProcessInfo.processInfo.isLowPowerModeEnabled
         }
-        .task(id: Play(project: project, version: version, turns: !isCalm && !isSaving && phase == .active)) { await play() }
+        .task(id: Play(project: project, version: version, open: open, turns: !isCalm && !isSaving && phase == .active)) { await play() }
     }
 
     private func play() async {
@@ -77,7 +83,8 @@ struct TurningPicture: View {
             if image == nil || isCalm { image = await Turntable.unpack(first) }
             return
         }
-        while !Task.isCancelled {
+        let end = Date.timeIntervalSinceReferenceDate + Turntable.patience
+        while !Task.isCancelled, Date.timeIntervalSinceReferenceDate < end {
             let step = Turntable.step(at: Date.timeIntervalSinceReferenceDate)
             if let next = await Turntable.unpack(pictures[step % pictures.count]), !Task.isCancelled { image = next }
             let wait = Double(step + 1) / Turntable.picturesPerSecond - Date.timeIntervalSinceReferenceDate

@@ -5,9 +5,8 @@ set -euo pipefail
 
 for _ in $(seq 240); do
   id="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?name=app" --jq '.artifacts[0].id // empty')" || id=
-  if [[ -n "$id" ]]; then
-    gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > app.zip
-    unzip -qo app.zip
+  # A download that breaks off is tried again.
+  if [[ -n "$id" ]] && gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > app.zip && unzip -qo app.zip; then
     tar -xzf app.tar.gz
     exit 0
   fi

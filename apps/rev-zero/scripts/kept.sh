@@ -2,7 +2,7 @@
 # For CI. Keeps what is slow to build as artifacts of the runs, for later runs to fetch: the repository's cache
 # is shared with all of Tau and drops an entry within the hour.
 #
-# Usage: scripts/kept.sh fetch <what> <device|simulator>   writes `name`, `found` and `run` for later steps
+# Usage: scripts/kept.sh fetch <what> <device|simulator>   writes `name` and `found` for later steps
 #        scripts/kept.sh name <what> <device|simulator>    writes `name` alone
 #        scripts/kept.sh pack <what> <device|simulator>    writes kept.tar.gz, to upload under `name`
 #
@@ -40,7 +40,7 @@ case "$what" in
     paths=(.cargo/registry .cargo/git "$here/core/target" "$here/core/bindgen/target")
     ;;
   archive)
-    key="$(git rev-parse HEAD:./ | short)"
+    key="$({ echo "$compiler"; git rev-parse HEAD:./ HEAD:.github/actions/rev-zero-core; } | short)"
     root=.
     paths=(build/RevZero.xcarchive)
     ;;
@@ -60,21 +60,43 @@ echo "name=$name" >> "$GITHUB_OUTPUT"
 [[ "$action" != name ]] || exit 0
 
 # Anyone can open a pull request here, and its run can keep a file under any name. So only runs of this
-# repository's own branches count. Whoever can push one of those can also merge into the trunk.
-found="$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$name&per_page=100" --jq '[.artifacts[]
-  | select((.expired | not) and .workflow_run.head_repository_id == .workflow_run.repository_id)][0]
-  | select(.) | "\(.id) \(.workflow_run.id)"')" || found=
+# repository's own branches count. What goes to a phone is held to more: it comes from this app's workflow, and from
+# the trunk or the branch of the change at hand. An archive comes from the last run of the pull request merged here.
+filter='(.expired | not) and .workflow_run.head_repository_id == .workflow_run.repository_id'
+if [[ "$target" == device ]]; then
+  branch="${GITHUB_HEAD_REF:-}"
+  if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+    read -r branch head <<< "$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" --jq '[.[]
+      | select(.merged_at and .merge_commit_sha == env.GITHUB_SHA and .head.repo.id == .base.repo.id)][0]
+      | select(.) | "\(.head.ref) \(.head.sha)"')" || true
+  fi
+  export branch head="${head:-}"
+  if [[ "$what" == archive ]]; then
+    filter+=' and env.head != "" and .workflow_run.head_sha == env.head'
+  else
+    filter+=' and (.workflow_run.head_branch == "rev-zero" or .workflow_run.head_branch == env.branch)'
+  fi
+fi
+found=
+while read -r id run; do
+  [[ -n "$id" ]] || continue
+  from="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" --jq .path)" || continue
+  if [[ "$target" == simulator || "$from" == .github/workflows/rev-zero.yml ]]; then
+    found=1
+    break
+  fi
+done <<< "$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$name&per_page=100" \
+  --jq ".artifacts[] | select($filter) | \"\(.id) \(.workflow_run.id)\"")"
 if [[ -z "$found" ]]; then
   echo "No kept build called $name"
   exit 0
 fi
-read -r id run <<< "$found"
 kept="$(mktemp -d)"
 trap 'rm -rf "$kept"' EXIT
 if gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$kept/kept.zip" && unzip -q "$kept/kept.zip" -d "$kept"; then
   mkdir -p "$root"
   # OpenCascade was packed under another name before.
   tar -xzf "$kept"/*.tar.gz -C "$root"
-  { echo "found=true"; echo "run=$run"; } >> "$GITHUB_OUTPUT"
+  echo "found=true" >> "$GITHUB_OUTPUT"
   echo "Fetched $name, kept by run $run"
 fi

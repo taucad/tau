@@ -3,14 +3,14 @@
 #
 # Usage: scripts/screens.sh <RevZero.app> <output directory> [part]
 #
-# A part is one of phone, dark, use, work and ipad. CI takes them side by side, each on its own Mac, and starts the
+# A part is one of phone, dark, text (large text, and the room), use, work and ipad. CI takes them side by side, each on its own Mac, and starts the
 # simulator before the app is built: WAIT_FOR_APP names a command that brings the app and ends when it is there.
 set -euo pipefail
 
 app="$1"
 out="$2"
 part="${3:-all}"
-[[ "$part" =~ ^(all|phone|dark|use|work|ipad)$ ]] || { echo "There is no part called $part" >&2; exit 2; }
+[[ "$part" =~ ^(all|phone|dark|text|use|work|ipad)$ ]] || { echo "There is no part called $part" >&2; exit 2; }
 wants() { [[ "$part" == all || "$part" == "$1" ]]; }
 bundle=com.taucad.revzero
 mkdir -p "$out"
@@ -38,6 +38,7 @@ boot() {
 }
 
 device=
+shown=
 trap 'xcrun simctl shutdown "$device"' EXIT
 # Goes before the names of the files.
 prefix=
@@ -45,19 +46,19 @@ prefix=
 
 # Fails with 2 when the simulator gave up, and with 1 when the app did.
 take() {
-  local view="$1" look="$2" log="$out/$prefix$1-$2.log" patience="${3:-240}"
-  xcrun simctl ui "$device" appearance "$look" || return 2
-  xcrun simctl launch --terminate-running-process --stdout="$PWD/$log" --stderr="$PWD/$log" "$device" "$bundle" --demo "$view" > /dev/null || return 2
+  local view="$1" look="$2" log="$out/$prefix$1-$2.log" patience="${3:-240}" started
+  # Only a change is worth the second it takes.
+  [[ "$look" == "$shown" ]] || xcrun simctl ui "$device" appearance "$look" || return 2
+  shown="$look"
+  started="$(xcrun simctl launch --terminate-running-process --stdout="$PWD/$log" --stderr="$PWD/$log" "$device" "$bundle" --demo "$view")" || return 2
   # The app says when the view is ready, which takes a stalled machine over half a minute. The wait after it is for
   # the transition.
   for _ in $(seq "$patience"); do grep -q '^demo ' "$log" 2> /dev/null && break; sleep 0.5; done
   sleep 2
   xcrun simctl io "$device" screenshot "$out/$prefix$view-$look.png" > /dev/null || return 2
   grep -q '^demo ready' "$log" || { echo "$view ($look) never became ready"; cat "$log"; return 1; }
-  # Read whole before searching: a search that stops early would look like a failure.
-  local running
-  running="$(xcrun simctl spawn "$device" launchctl list)" || return 2
-  [[ "$running" == *"$bundle"* ]] || { echo "$view ($look) is no longer running"; return 1; }
+  # `launch` answers with the process, which is one of the Mac's own.
+  kill -0 "${started##* }" 2> /dev/null || { echo "$view ($look) is no longer running"; return 1; }
 }
 
 # A busy machine can lose its simulator service, and every later view with it. Then the phone is started again,
@@ -69,6 +70,7 @@ shoot() {
     echo "$1 ($2): starting the simulator again"
     xcrun simctl shutdown "$device" || true
     boot
+    shown=
     result=0
     take "$@" || result=$?
   fi
@@ -93,6 +95,8 @@ if wants work; then
 fi
 if wants dark; then
   for view in welcome projects model composer photos models effort kernels reply parameters parts conversation settings; do shoot "$view" dark || failed=1; done
+fi
+if wants text; then
   # One of the sizes for people who need large text.
   xcrun simctl ui "$device" content_size accessibility-extra-large
   prefix=large-text-
@@ -139,6 +143,8 @@ if wants work; then
   cat "$out/build-light.log"
   grep -q '^check: 0 replies left, problem: none' "$out/build-light.log" || failed=1
   grep -q '^build: undo works, files kept' "$out/build-light.log" || failed=1
+fi
+if wants text; then
   # The arm on a floor, worked by hands. Nothing but a finger or the floor may move its foot.
   shoot room-check light || failed=1
   grep '^room: ' "$out/room-check-light.log" || failed=1
@@ -161,6 +167,7 @@ if wants work; then
 fi
 if wants ipad; then
   start iPad Pro
+  shown=
   prefix=ipad-
   for view in welcome projects examples model composer photos models context kernels reply-parameters parameters parts conversation settings assembly-parts room room-parameters; do shoot "$view" light || failed=1; done
   xcrun simctl terminate "$device" "$bundle" || true

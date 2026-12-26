@@ -155,7 +155,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [phone, dark, work, use, ipad]
+        part: [phone, dark, text, work, use, ipad]
     concurrency:
       group: rev-zero-screens-${{ matrix.part }}-${{ github.event_name == 'push' && github.ref || github.run_id }}
       cancel-in-progress: true
@@ -182,9 +182,9 @@ jobs:
           retention-days: 14
 
   # The very build a merge uploads, made while the pull request is checked. It is unsigned: no key is in reach here.
+  # On the trunk only the core is made, for the branches that start from it.
   phone:
     name: Phone build
-    if: github.event_name == 'pull_request'
     runs-on: xcode-27
     timeout-minutes: 90
     env:
@@ -204,19 +204,21 @@ jobs:
           target: device
           token: ${{ github.token }}
       - name: Name the archive
+        if: github.event_name == 'pull_request'
         id: archive
         env:
           GH_TOKEN: ${{ github.token }}
         run: scripts/kept.sh name archive device
       - name: Archive
+        if: github.event_name == 'pull_request'
         run: |
           xcodegen generate
           scripts/testflight.sh archive
       - name: Pack the archive
-        if: success()
+        if: github.event_name == 'pull_request'
         run: scripts/kept.sh pack archive device
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: success()
+        if: github.event_name == 'pull_request'
         with:
           name: ${{ steps.archive.outputs.name }}
           path: apps/rev-zero/kept.tar.gz
@@ -225,7 +227,7 @@ jobs:
           overwrite: true
 
   # A merge reaches TestFlight without waiting for the photographs: its pull request had them taken already. When the
-  # merged files are exactly the ones that run saw, its build and its proofs count too, and only signing is left.
+  # merged files are exactly the ones that run saw, its build is the one signed here, and nothing is built again.
   # One upload runs at a time and is never cancelled. Of the merges that arrive meanwhile only the newest waits,
   # and its build holds them all, so nobody has to time a merge. The job needs no other, so that merges queue
   # here in the order they were pushed; it waits for its own run's proofs before it uploads.
@@ -240,8 +242,9 @@ jobs:
       cancel-in-progress: false
     permissions:
       contents: read
-      # To read how this run's proofs ended.
+      # To read how this run's proofs ended, and which pull request was merged.
       actions: read
+      pull-requests: read
     # Holds the App Store Connect key and admits only the `rev-zero` branch.
     environment: rev-zero
     env:
@@ -276,11 +279,10 @@ jobs:
       - name: Wait for the proofs
         env:
           GH_TOKEN: ${{ github.token }}
-          PROVED_BY: ${{ steps.archive.outputs.run || github.run_id }}
         run: |
           for _ in $(seq 120); do
             ended="$(curl -fsS -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' \
-              "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs/$PROVED_BY/jobs?per_page=100" \
+              "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" \
               | python3 -c 'import json, sys
           found = [job for job in json.load(sys.stdin)["jobs"] if job["name"] == "Proofs"]
           print(found[0]["conclusion"] or "running" if found else "missing")' || echo running)"

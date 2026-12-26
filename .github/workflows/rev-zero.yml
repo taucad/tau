@@ -241,7 +241,20 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [phone, dark, text, room, work, use, ipad, ipad-more]
+        part:
+          - phone-1-of-3
+          - phone-2-of-3
+          - phone-3-of-3
+          - dark-1-of-2
+          - dark-2-of-2
+          - text-1-of-2
+          - text-2-of-2
+          - ipad-1-of-2
+          - ipad-2-of-2
+          - room
+          - work
+          - use
+          - hard
     concurrency:
       group: rev-zero-screens-${{ matrix.part }}-${{ github.event_name == 'push' && github.ref || github.run_id }}
       cancel-in-progress: true

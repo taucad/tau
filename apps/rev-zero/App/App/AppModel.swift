@@ -49,6 +49,8 @@ final class AppModel {
     /// The message the conversation goes to next.
     var messageToShow: ChatEntry.ID?
     var isInRoom = false
+    /// Takes a picture of the room with the model in it, while the room is open.
+    var roomPicture: (() async -> UIImage?)?
     var showsSettings = false
     var showsExamples = false
     var problem: String?
@@ -177,7 +179,8 @@ final class AppModel {
             return true
         }
         guard document != nil else { return false }
-        isInRoom = destination == .room
+        // A panel opens over the room as well as over the model.
+        if destination == .room || destination == .model { isInRoom = destination == .room }
         switch destination {
         case .parameters: panel = .parameters
         case .parts: panel = .parts
@@ -185,6 +188,12 @@ final class AppModel {
         case .model, .room, .projects: panel = nil
         }
         return true
+    }
+
+    func leaveRoom() {
+        // Closed together: a panel's sheet lies on the room, not on the screen beneath.
+        panel = nil
+        isInRoom = false
     }
 
     /// The button of a panel opens it, and closes it again.
@@ -203,16 +212,19 @@ final class AppModel {
         var lines: [String] = []
         if let document {
             let view = switch panel {
-            case _ where isInRoom: "the model standing in their room, through the camera"
             case .parameters: "the model and its parameters, as sliders and switches"
             case .parts: "the model and the tree of its parts"
             case .conversation: "this conversation, with the model behind it"
             case nil: "the model"
             }
             lines.append("The person has the project “\(document.project.name)” open and sees \(view).")
+            if isInRoom { lines.append("The model stands in their room, seen through the camera.") }
             if !showsLines { lines.append("They have turned the lines on its edges off.") }
             if !showsGrid { lines.append("They have turned the grid under it off.") }
             lines.append(document.summary(withSource: true))
+            if let part = document.part, let title = document.selectedTitle {
+                lines.append("They have selected the part “\(title)” (\(part)), and “this” or “it” most likely means it.")
+            }
             if let selected = document.selectedText {
                 lines.append("They have selected the part made by this statement, and “this” or “it” most likely means it:\n\(selected)")
             }

@@ -179,8 +179,12 @@ struct ContextSheet: View {
         NavigationStack {
             List { // NATIVE
                 Section {
-                    // In the room the camera is already at work.
-                    if CameraPicker.isAvailable, !app.isInRoom { row("Camera", "camera", .camera) }
+                    // In the room the camera is already at work, and what it sees is the picture.
+                    if app.roomPicture != nil {
+                        row("What you see now", "camera.viewfinder", .room)
+                    } else if CameraPicker.isAvailable, !app.isInRoom {
+                        row("Camera", "camera", .camera)
+                    }
                     row("Photos", "photo", .photos)
                     row("Add files", "doc.badge.plus", .files)
                 }

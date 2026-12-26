@@ -1,8 +1,13 @@
 /**
- * Capture the README hero (`docs/assets/tau-desktop-{light,dark}.webp`): the Tau desktop app open on the Planetary
- * Gear System example, taken as a native macOS window screenshot with its shadow, once per theme.
+ * Capture a desktop hero: the Tau desktop app open on a showcase project, taken as a native macOS window screenshot
+ * with its shadow, once per theme. `--subject` picks the project:
+ *   - `gear` (default): the README hero (`docs/assets/tau-desktop-{light,dark}.webp`), the Planetary Gear System
+ *     example with its showcase chat, Parameters above Motion and the sun joint posed.
+ *   - `drone`: the homepage's workspace capture (`docs/assets/tau-desktop-wren-85-{light,dark}.webp`), the Wren 85
+ *     Micro Drone example in its own split-pane workbench (assembly beside the board, schematic and PCB views), with
+ *     the chat lane closed.
  *
- * One-time setup (see `scripts/src/readme-hero-chat.ts` for the chat):
+ * One-time setup for `gear` (see `scripts/src/readme-hero-chat.ts` for the chat):
  *   1. Launch the desktop app on a fresh, signed-out userData folder and create the project through the app: Build from
  *      code, name "Planetary Gear System", kernel Replicad, then save (Mod+S) and quit.
  *   2. Copy `main.ts`, `main.geospec.ts` and `DESIGN.md` from
@@ -10,16 +15,26 @@
  *      into the chat the app created ("Initial design"):
  *        node --import @oxc-node/core/register scripts/src/readme-hero-chat.ts --project <dir> --chat-id <chat id>
  *   The script itself puts Parameters above Motion in the project's saved workbench layout before launching.
+ *
+ * One-time setup for `drone`:
+ *   1. In the same kind of profile, create the project through the app: Build from code, name "Wren 85 Micro Drone",
+ *      kernel Replicad, then save (Mod+S) and quit.
+ *   2. Export the assembly parts once: `TAU=<tau CLI> libs/tau-examples/src/kernels/replicad/wren-85-micro-drone/
+ *      assembly/build.sh` (the USDC files are build outputs, not sources).
+ *   The script itself copies the example's sources, the exported parts and its workbench records into the project
+ *   before launching, so the capture always shows the example as it is on this checkout.
+ *
+ * Both:
  *   3. Build the desktop main process (`cd apps/desktop && npx electron-vite build`) and start a desktop renderer dev
  *      server on --renderer-url (from `apps/ui/desktop`, `react-router dev --config vite.config.ts --port 3002` with
  *      the variables in `apps/ui/.env`).
  *
  * Usage:
  *   node scripts/src/readme-hero-capture.ts --profile "$HOME/Library/Application Support/Tau-hero" [--write-assets]
- *     [--renderer-url http://localhost:3002] [--api-url https://api.taucad.dev]
+ *     [--subject gear|drone] [--renderer-url http://localhost:3002] [--api-url https://api.taucad.dev]
  *
- * Writes `out/screenshots/readme-hero/tau-desktop-{light,dark}.png`; `--write-assets` also encodes them into
- * `docs/assets/` with cwebp (alpha kept, so the shadow sits on either README theme).
+ * Writes `out/screenshots/readme-hero/<asset>-{light,dark}.png`; `--write-assets` also encodes them into
+ * `docs/assets/` with cwebp (alpha kept, so the shadow sits on either theme).
  *
  * Constraints learned the hard way:
  *   - Never reload the renderer or call `page.goto`: the desktop services broker quiesces and the viewer hangs on
@@ -38,7 +53,7 @@
  * Exit codes: 0 success, 1 bad arguments or an unexpected app state, 2 network failure, 3 missing dependency.
  */
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
 import process from 'node:process';
@@ -52,8 +67,6 @@ import { heroEffort, latestOpus } from '#readme-hero-model.js';
 const repoRoot = resolve(import.meta.dirname, '../..');
 const desktopDirectory = join(repoRoot, 'apps/desktop');
 const outputDirectory = join(repoRoot, 'out/screenshots/readme-hero');
-const projectName = 'Planetary Gear System';
-const projectSlug = 'planetary-gear-system';
 const chatName = 'Initial design';
 const sunJoint = 'Sun';
 const sunAngle = '30';
@@ -61,7 +74,7 @@ const windowWidth = 1728;
 const windowHeight = 1080;
 const themes = ['light', 'dark'] as const;
 /** Parameters above Motion in the workbench lane (weights are relative). */
-const workbenchLayout = {
+const gearWorkbenchLayout = {
   kind: 'split',
   direction: 'column',
   children: [
@@ -69,10 +82,36 @@ const workbenchLayout = {
     { kind: 'group', size: 0.68, tabs: [{ kind: 'pane', pane: 'motion' }] },
   ],
 };
-/** Chat and workbench lane widths in CSS pixels, as the earlier hero framed them. */
-const laneWidths = { chatWidth: 360, workbenchWidth: 420 };
-/** The viewer tab the capture shows, on `main.ts`. */
+/** The gear capture's viewer tab, on `main.ts`. */
 const heroView = 'hero';
+const droneExample = join(repoRoot, 'libs/tau-examples/src/kernels/replicad/wren-85-micro-drone');
+/** Parts the drone's assembly references; `assembly/build.sh` exports them. */
+const droneParts = [
+  'frame',
+  'canopy',
+  'motor',
+  'propeller-cw',
+  'propeller-ccw',
+  'battery',
+  'screw',
+  'flight-controller',
+] as const;
+
+/** What one capture subject opens and how it stages the window. */
+type Subject = {
+  projectName: string;
+  projectSlug: string;
+  /** Output and asset base name, before `-{theme}`. */
+  asset: string;
+  /** The lanes in the editor's saved desktop layout: widths in CSS pixels and whether the chat lane is open. */
+  laneWidths: { chatWidth: number; workbenchWidth: number; chatOpen: boolean; workbenchOpen: boolean };
+  /** Put the project's files and workbench records in place before launch; may check the profile. */
+  prepare: (projectDirectory: string, catalog: string) => void;
+  /** Zoom in past Fit view, for a model that leaves the viewer half empty when fitted. */
+  zoomIn: boolean;
+  /** Stage the open project before the viewer settings and the capture. */
+  stage: (page: Page) => Promise<void>;
+};
 /** A window capture smaller than this is the frame without contents (no Screen Recording permission). */
 const minimumCaptureBytes = 200_000;
 type Theme = (typeof themes)[number];
@@ -87,6 +126,7 @@ const { values } = parseArgs({
     'renderer-url': { type: 'string', default: 'http://localhost:3002' },
     'api-url': { type: 'string', default: 'https://api.taucad.dev' },
     'write-assets': { type: 'boolean', default: false },
+    subject: { type: 'string', default: 'gear' },
   },
 });
 
@@ -148,19 +188,56 @@ const fetchCatalog = async (apiUrl: string): Promise<string> => {
  *
  * @param projectDirectory - The hero project inside the profile's home.
  */
-const writeWorkbenchLayout = (projectDirectory: string): void => {
+const writeGearWorkbenchLayout = (projectDirectory: string): void => {
   const file = join(projectDirectory, '.tau/workbench/layout.json');
   if (!existsSync(file)) {
     throw new UsageError(`No ${file}; open the project once in the app, then rerun.`);
   }
   const layout = JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>;
-  mkdirSync(join(projectDirectory, '.tau/workbench/views'), { recursive: true });
+  mkdirSync(join(projectDirectory, '.tau/workbench/views'), {
+    recursive: true,
+  });
   writeFileSync(
     join(projectDirectory, `.tau/workbench/views/${heroView}.json`),
     `${JSON.stringify({ version: 1, entryPath: 'main.ts' }, undefined, 2)}\n`,
   );
   const viewer = { kind: 'group', tabs: [{ kind: 'view', view: heroView }] };
-  writeFileSync(file, `${JSON.stringify({ ...layout, viewer, workbench: workbenchLayout }, undefined, 2)}\n`);
+  writeFileSync(file, `${JSON.stringify({ ...layout, viewer, workbench: gearWorkbenchLayout }, undefined, 2)}\n`);
+};
+
+/**
+ * Copy the drone example into the project: its sources, the exported assembly parts and its workbench records, with the
+ * chat and workbench lanes closed so the split-pane viewer takes the window. A lane closes only when both the record's
+ * `lanes` and the editor's saved lanes (`laneWidths`) say so.
+ *
+ * @param projectDirectory - The drone project inside the profile's home.
+ */
+const syncDroneProject = (projectDirectory: string): void => {
+  const missing = droneParts.filter((part) => !existsSync(join(droneExample, 'assembly', `${part}.usdc`)));
+  if (missing.length > 0) {
+    throw new UsageError(
+      `Missing exported parts (${missing.join(', ')}); run the example's assembly/build.sh first (setup step 2).`,
+    );
+  }
+  if (!existsSync(join(projectDirectory, '.tau/workbench'))) {
+    throw new UsageError(`No ${projectDirectory}/.tau/workbench; open the project once in the app, then rerun.`);
+  }
+  for (const entry of readdirSync(droneExample)) {
+    if (entry !== 'workbench' && entry !== 'tau.json' && entry !== 'example.json') {
+      cpSync(join(droneExample, entry), join(projectDirectory, entry), {
+        recursive: true,
+      });
+    }
+  }
+  cpSync(join(droneExample, 'workbench/views'), join(projectDirectory, '.tau/workbench/views'), { recursive: true });
+  const layout = JSON.parse(readFileSync(join(droneExample, 'workbench/layout.json'), 'utf8')) as Record<
+    string,
+    unknown
+  >;
+  writeFileSync(
+    join(projectDirectory, '.tau/workbench/layout.json'),
+    `${JSON.stringify({ ...layout, lanes: { chat: false, workbench: false } }, undefined, 2)}\n`,
+  );
 };
 
 /**
@@ -230,11 +307,11 @@ const setTheme = async (app: ElectronApplication, page: Page, theme: Theme): Pro
 };
 
 /**
- * Pin the lane widths in every saved editor row before the project opens; a resize in an earlier run (a maximized
- * window, say) is saved there and would reframe the capture.
+ * Pin the lane widths and open lanes in every saved editor row before the project opens; a resize in an earlier run
+ * (a maximized window, say) is saved there and would reframe the capture.
  */
 /* oxlint-disable tau-lint/no-direct-indexeddb -- The capture resets its own hero profile from outside the app. */
-const setLaneWidths = async (page: Page): Promise<void> => {
+const setLaneWidths = async (page: Page, laneWidths: Subject['laneWidths']): Promise<void> => {
   const updated = await page.evaluate(async (widths) => {
     const request = async (target: IDBRequest): Promise<unknown> =>
       new Promise((resolve, reject) => {
@@ -262,7 +339,10 @@ const setLaneWidths = async (page: Page): Promise<void> => {
           const panelState = row.panelState ?? {};
           store.put({
             ...row,
-            panelState: { ...panelState, desktopLayout: { ...panelState.desktopLayout, ...widths } },
+            panelState: {
+              ...panelState,
+              desktopLayout: { ...panelState.desktopLayout, ...widths },
+            },
           });
           count += 1;
         }
@@ -276,27 +356,43 @@ const setLaneWidths = async (page: Page): Promise<void> => {
 /* oxlint-enable tau-lint/no-direct-indexeddb -- End of the hero profile reset. */
 
 /** Open the project's chat from the sidebar, expanding the sidebar and the project row when needed. */
-const openProject = async (page: Page): Promise<void> => {
+const openProject = async (page: Page, { projectName, projectSlug }: Subject): Promise<void> => {
   await page.keyboard.press('Escape');
-  const chatLink = page.getByRole('link', { name: chatName, exact: true });
-  if (!(await chatLink.isVisible())) {
-    const expand = page.getByRole('button', { name: `Expand ${projectName}` });
-    if (!(await expand.isVisible())) {
-      await page.locator('[data-sidebar="trigger"]').first().click();
-      await sleep(page, 800);
-    }
-    if (await expand.isVisible()) {
-      await expand.click();
-      await sleep(page, 800);
-    }
+  // The toggle names its project exactly ("Wren 85 Micro Drone" is not "Wren 85 Micro Drone (fork)") and controls
+  // that project's chat list, so the chat link is looked up there: every project has an "Initial design" chat.
+  const toggle = page
+    .getByRole('button', { name: `Expand ${projectName}`, exact: true })
+    .or(page.getByRole('button', { name: `Collapse ${projectName}`, exact: true }));
+  if (!(await toggle.isVisible())) {
+    await page.locator('[data-sidebar="trigger"]').first().click();
+    await sleep(page, 800);
   }
-  // Every project made through Build from code has an "Initial design" chat, so the URL proves which one opened.
+  if ((await toggle.getAttribute('aria-expanded')) !== 'true') {
+    await toggle.click();
+    await sleep(page, 800);
+  }
+  const chatList = page.locator(`[id="${String(await toggle.getAttribute('aria-controls'))}"]`);
+  const chatLink = chatList.getByRole('link', { name: chatName, exact: true });
+  // The URL still proves which project opened.
   await chatLink.first().click({ noWaitAfter: true });
-  await page.waitForURL(new RegExp(`/w/[^/]+/${projectSlug}(?:[/?]|$)`, 'u'), { timeout: 60_000 });
+  await page.waitForURL(new RegExp(`/w/[^/]+/${projectSlug}(?:[/?]|$)`, 'u'), {
+    timeout: 60_000,
+  });
   await sleep(page, 25_000);
   await page.keyboard.press('Escape');
   if (/[?&]settings=/u.test(page.url())) {
     throw new UsageError(`A settings dialog is open: ${page.url()}`);
+  }
+};
+
+/** Collapse the sidebar when the chat link still shows in it. */
+const collapseSidebar = async (page: Page): Promise<void> => {
+  if (await page.getByRole('link', { name: chatName, exact: true }).first().isVisible()) {
+    await page
+      .getByRole('button', { name: /toggle sidebar/iu })
+      .first()
+      .click();
+    await sleep(page, 1500);
   }
 };
 
@@ -310,17 +406,46 @@ const stageMotion = async (page: Page): Promise<void> => {
     await page.getByText('Followers', { exact: true }).first().click();
     await sleep(page, 1200);
   }
-  if (await page.getByRole('link', { name: chatName, exact: true }).isVisible()) {
-    await page
-      .getByRole('button', { name: /toggle sidebar/iu })
-      .first()
-      .click();
-    await sleep(page, 1500);
-  }
+  await collapseSidebar(page);
 };
 
-/** Set Axes off in the viewer menu and verify it. */
-const stageViewer = async (page: Page): Promise<void> => {
+/**
+ * Wait for the drone's four views to draw (the board GLB and the assembly's parts load last), then collapse the
+ * sidebar.
+ */
+const stageDrone = async (page: Page): Promise<void> => {
+  // A view tab shows its file, not the view's name; the PCB view's kernel-view picker names it.
+  await page.getByText('PCB', { exact: true }).first().waitFor({ timeout: 60_000 });
+  await sleep(page, 20_000);
+  await collapseSidebar(page);
+};
+
+const subjects = {
+  gear: {
+    projectName: 'Planetary Gear System',
+    projectSlug: 'planetary-gear-system',
+    asset: 'tau-desktop',
+    laneWidths: { chatWidth: 360, workbenchWidth: 420, chatOpen: true, workbenchOpen: true },
+    prepare: (projectDirectory, catalog) => {
+      assertLatestModel(projectDirectory, catalog);
+      writeGearWorkbenchLayout(projectDirectory);
+    },
+    zoomIn: true,
+    stage: stageMotion,
+  },
+  drone: {
+    projectName: 'Wren 85 Micro Drone',
+    projectSlug: 'wren-85-micro-drone',
+    asset: 'tau-desktop-wren-85',
+    laneWidths: { chatWidth: 360, workbenchWidth: 340, chatOpen: false, workbenchOpen: false },
+    prepare: syncDroneProject,
+    zoomIn: false,
+    stage: stageDrone,
+  },
+} satisfies Record<string, Subject>;
+
+/** Set Axes off in the viewer menu and verify it, then fit every 3D view. */
+const stageViewer = async (page: Page, zoomIn: boolean): Promise<void> => {
   const openMenu = async (): Promise<void> => {
     if (!(await page.getByRole('menuitem').filter({ hasText: 'Axes' }).first().isVisible())) {
       await page.getByRole('button', { name: 'Viewer settings' }).first().focus();
@@ -351,11 +476,14 @@ const stageViewer = async (page: Page): Promise<void> => {
   await ensure('Axes', 'unchecked');
   await page.keyboard.press('Escape');
   await sleep(page, 800);
-  const fitView = page.getByRole('button', { name: 'Fit view' }).first();
-  await fitView.click();
+  const fitViews = await page.getByRole('button', { name: 'Fit view' }).all();
+  for (const fitView of fitViews) {
+    // oxlint-disable-next-line eslint/no-await-in-loop -- one view at a time.
+    await fitView.click();
+  }
   await sleep(page, 3000);
-  const box = await fitView.boundingBox();
-  if (box !== null) {
+  const box = zoomIn ? await fitViews[0]?.boundingBox() : undefined;
+  if (box !== undefined && box !== null) {
     await page.mouse.move(box.x + box.width / 2, 540);
     await page.mouse.wheel(0, -50);
     await sleep(page, 2000);
@@ -370,7 +498,11 @@ const stageViewer = async (page: Page): Promise<void> => {
  *
  * @returns The PNG path.
  */
-const captureWindow = async (app: ElectronApplication, page: Page, theme: Theme): Promise<string> => {
+const captureWindow = async (
+  { app, page }: { app: ElectronApplication; page: Page },
+  theme: Theme,
+  asset: string,
+): Promise<string> => {
   await setTheme(app, page, theme);
   await page.evaluate(() => {
     if (document.activeElement instanceof HTMLElement) {
@@ -392,7 +524,7 @@ const captureWindow = async (app: ElectronApplication, page: Page, theme: Theme)
   if (!/^\d+$/u.test(windowNumber)) {
     throw new UsageError(`Unexpected window source id "${sourceId}".`);
   }
-  const file = join(outputDirectory, `tau-desktop-${theme}.png`);
+  const file = join(outputDirectory, `${asset}-${theme}.png`);
   execFileSync('/usr/sbin/screencapture', ['-x', `-l${windowNumber}`, file]);
   // ponytail: a size floor catches the content-less frame macOS returns without Screen Recording permission.
   if (!existsSync(file) || statSync(file).size < minimumCaptureBytes) {
@@ -410,6 +542,12 @@ const main = async (): Promise<void> => {
   if (process.platform !== 'darwin') {
     throw new MissingDependencyError('The capture uses macOS screencapture.');
   }
+  const subjectName = values.subject;
+  if (subjectName !== 'gear' && subjectName !== 'drone') {
+    throw new UsageError(`--subject must be gear or drone, got "${subjectName}".`);
+  }
+  const subject: Subject = subjects[subjectName];
+  const { projectSlug } = subject;
   const profile = resolve(values.profile);
   const projectDirectory = join(profile, 'home', projectSlug);
   if (!existsSync(join(projectDirectory, 'tau.json'))) {
@@ -420,8 +558,7 @@ const main = async (): Promise<void> => {
   const { origin } = parseUrlFlag('renderer-url', rendererUrl);
   parseUrlFlag('api-url', apiUrl);
   const catalog = await fetchCatalog(apiUrl);
-  assertLatestModel(projectDirectory, catalog);
-  writeWorkbenchLayout(projectDirectory);
+  subject.prepare(projectDirectory, catalog);
   resetWindowState(profile);
   mkdirSync(outputDirectory, { recursive: true });
 
@@ -454,7 +591,10 @@ const main = async (): Promise<void> => {
         status: 200,
         contentType: 'application/json',
         body: catalog,
-        headers: { 'access-control-allow-origin': origin, 'access-control-allow-credentials': 'true' },
+        headers: {
+          'access-control-allow-origin': origin,
+          'access-control-allow-credentials': 'true',
+        },
       }),
     );
     const page = await app.firstWindow({ timeout: 120_000 });
@@ -472,14 +612,14 @@ const main = async (): Promise<void> => {
       { width: windowWidth, height: windowHeight },
     );
     await sleep(page, 6000);
-    await setLaneWidths(page);
+    await setLaneWidths(page, subject.laneWidths);
     console.log('→ opening the project');
-    await openProject(page);
-    await stageMotion(page);
-    await stageViewer(page);
+    await openProject(page, subject);
+    await subject.stage(page);
+    await stageViewer(page, subject.zoomIn);
     for (const theme of themes) {
       // oxlint-disable-next-line eslint/no-await-in-loop -- one window, so the themes are captured one after another.
-      console.log(`✓ ${await captureWindow(app, page, theme)}`);
+      console.log(`✓ ${await captureWindow({ app, page }, theme, subject.asset)}`);
     }
     await app.evaluate(({ BrowserWindow }) => {
       BrowserWindow.getAllWindows()[0]?.setIgnoreMouseEvents(false);
@@ -494,8 +634,8 @@ const main = async (): Promise<void> => {
 
   if (values['write-assets']) {
     for (const theme of themes) {
-      const target = join(repoRoot, 'docs/assets', `tau-desktop-${theme}.webp`);
-      const source = join(outputDirectory, `tau-desktop-${theme}.png`);
+      const target = join(repoRoot, 'docs/assets', `${subject.asset}-${theme}.webp`);
+      const source = join(outputDirectory, `${subject.asset}-${theme}.png`);
       try {
         execFileSync('cwebp', ['-quiet', '-q', '90', '-alpha_q', '100', '-exact', source, '-o', target]);
       } catch (error) {

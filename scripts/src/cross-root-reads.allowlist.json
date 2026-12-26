@@ -1098,6 +1098,11 @@
     "reason": "reads another app's local .env (names only) for its configuration"
   },
   {
+    "file": "scripts/src/readme-hero-capture.ts",
+    "target": "libs/tau-examples/**",
+    "reason": "reads a Tau example from tau-examples as a fixture or source"
+  },
+  {
     "file": "scripts/src/readme-hero-chat.ts",
     "target": ".agents/skills/brep-design/**",
     "reason": "reads an agent skill under .agents; it is not an Nx project"

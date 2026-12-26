@@ -89,6 +89,12 @@ A phone app in which the main action is to say what you want. An assistant write
 - A model at rest in the room lies still: only a run of agreeing looks at a plane ARKit has found moves it, within its reach, and the same surface never moves it twice. A steady surface is found within eight looks, and only the person takes the model up again.
 - The surface of a formula shape has no hole between any two cubes of the grid it is measured on (`core/src/cubes.rs`).
 
+## Specifications
+
+What Kani cannot see, such as several devices with requests in flight, is specified under `specs/`, and `scripts/specs.sh` checks it with Tau's runner in `tools/formal`. The build job "Proofs" runs it on every change, and every TestFlight upload waits for that job. Each run's verdict is recorded in the folder's `expected.json`, including the mistakes that must fail, and any other verdict fails the build.
+
+- [`specs/sync`](../specs/sync/README.md): one project on several devices. No app code implements it yet.
+
 ## The assistant's feedback loop
 
 - A tool that changes the model returns measurements, findings and, for a change of shape, a picture. Keep it one round trip.

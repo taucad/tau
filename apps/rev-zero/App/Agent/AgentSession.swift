@@ -73,6 +73,10 @@ final class AgentSession {
             let demand = isAuto ? await Router.demand(of: request.words, pictures: request.pictures.count, in: app.document) : .standard
             var pick = app.models.pick(for: demand, pack)
             do {
+                if app.models.destination(of: pick, pack) == .nowhere {
+                    let trouble = app.models.trouble(with: pick.model, pack) ?? "\(app.models.name(of: pick.model)) cannot answer now."
+                    throw DeviceModelError.cannotAnswer("\(trouble) Pick another model to go on.")
+                }
                 while true {
                     do {
                         try await turn(request, with: pick)
@@ -170,14 +174,16 @@ final class AgentSession {
     private func turn(_ request: Request, with pick: ModelPick) async throws {
         let pack = app.content.pack
         var messages = history()
+        let earlier = messages.count
         let words: JSONValue = ["type": "text", "text": .string(app.screenDescription(for: pick) + "\n\n" + request.words)]
         messages.append(["role": "user", "content": .array([words] + request.pictures.map(\.block))])
-        var work = TurnWork(base: app.document?.revision ?? 0)
+        let isBrief = ModelCatalog.isOnDevice(pick.model) && pack.profile(for: pick.model)?.pictures == false
+        var work = TurnWork(base: app.document?.revision ?? 0, isBrief: isBrief)
         var state = turnInitial()
         var check = ModelCheck.sound
 
         while true {
-            let answer = try await ask(pack, pick, messages)
+            let answer = try await ask(pack, pick, messages, request, after: earlier)
             hasAnswer = true
             app.models.answered(pick.model)
             try Task.checkCancellation()
@@ -225,13 +231,25 @@ final class AgentSession {
         }
     }
 
-    private func ask(_ pack: ContentPack, _ pick: ModelPick, _ messages: [JSONValue]) async throws -> Reply {
+    /// `messages` has `request` after the `earlier` ones.
+    private func ask(
+        _ pack: ContentPack, _ pick: ModelPick, _ messages: [JSONValue], _ request: Request, after earlier: Int
+    ) async throws -> Reply {
         #if DEBUG
         if let scripted = Demo.nextReply(to: messages) {
             reply = scripted.text
             return scripted
         }
         #endif
+        // Only the newest reply is shown; what came before a tool call was a step, not the answer.
+        clearReply()
+        if ModelCatalog.isOnDevice(pick.model) {
+            let ask = DeviceAsk(
+                words: request.words, pictures: request.pictures.count,
+                earlier: Array(messages.prefix(earlier)), steps: Array(messages.dropFirst(earlier + 1))
+            )
+            return try await app.reply(to: ask, from: pick, pack) { [weak self] text in self?.write(text) }
+        }
         let body: JSONValue = [
             "model": .string(pick.model),
             "max_tokens": .number(Double(pack.maximumTokens)),
@@ -242,20 +260,8 @@ final class AgentSession {
             "tools": AgentTool.definitions,
             "messages": .array(Self.marked(messages)),
         ]
-        // One retry, for an access token that ended early.
-        for attempt in 0... {
-            let token = try await app.account.accessToken()
-            // Only the newest reply is shown; what came before a tool call was a step, not the answer.
-            clearReply()
-            do {
-                return try await Gateway.reply(to: body, token: token, project: app.document?.id, kernel: app.kernelLabel) { [weak self] text in
-                    self?.write(text)
-                }
-            } catch GatewayError.status(401, _) where attempt == 0 {
-                app.account.reject(token)
-            }
-        }
-        throw AccountError.signedOut
+        let origin = RequestOrigin(project: app.document?.id, kernel: app.kernelLabel)
+        return try await app.providers.provider(for: pick.model).reply(to: body, for: origin) { [weak self] text in self?.write(text) }
     }
 
     /// The same text every time, so the provider's prompt cache holds.

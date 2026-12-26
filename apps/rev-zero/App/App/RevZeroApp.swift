@@ -18,14 +18,18 @@ struct RevZeroApp: App {
                 .onChange(of: phase) {
                     switch phase {
                     case .active:
+                        app.language.enterForeground()
                         Task {
                             await app.content.refresh()
                             await app.models.refresh()
+                            await app.deviceModels.refresh()
                         }
                     case .background: Task { await app.enterBackground() }
                     default: break
                     }
                 }
         }
+        // The system starts the app when a file of a model has arrived.
+        .backgroundTask(.urlSession(ModelDownloads.identifier)) { [app] in await app.deviceModels.catchUp() }
     }
 }

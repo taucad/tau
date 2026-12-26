@@ -22,6 +22,8 @@ mkdir -p build
 quiet archive xcodebuild archive -project RevZero.xcodeproj -scheme RevZero -configuration Release \
   -destination 'generic/platform=iOS' -archivePath "$archive" \
   CURRENT_PROJECT_VERSION="$build" CODE_SIGNING_ALLOWED=NO
+# An archive without a signature says nothing of the entitlements, and the export signs only what the archive asks for.
+codesign --force --sign - --entitlements App/RevZero.entitlements "$archive"/Products/Applications/RevZero.app
 echo "Archived build $build"
 
 if [[ -z "${APP_STORE_CONNECT_KEY_P8_BASE64:-}" ]]; then
@@ -48,10 +50,23 @@ cat > "$private/options.plist" <<PLIST
 </dict></plist>
 PLIST
 
-quiet upload xcodebuild -exportArchive -archivePath "$archive" -exportPath build/export \
-  -exportOptionsPlist "$private/options.plist" -allowProvisioningUpdates \
-  -authenticationKeyPath "$key" -authenticationKeyID "$APP_STORE_CONNECT_KEY_ID" \
-  -authenticationKeyIssuerID "$APP_STORE_CONNECT_ISSUER_ID"
+upload() {
+  xcodebuild -exportArchive -archivePath "$archive" -exportPath build/export \
+    -exportOptionsPlist "$private/options.plist" -allowProvisioningUpdates \
+    -authenticationKeyPath "$key" -authenticationKeyID "$APP_STORE_CONNECT_KEY_ID" \
+    -authenticationKeyIssuerID "$APP_STORE_CONNECT_ISSUER_ID"
+}
+# Apple has to allow the app the extra memory. Without that a build still goes out, and large models say they do not fit.
+if ! upload > build/upload-first.log 2>&1 && grep -qi 'increased-memory-limit\|increased memory' build/upload-first.log; then
+  echo "::warning::Apple did not allow the memory entitlement for this app, so build $build goes without it."
+  grep -i 'memory' build/upload-first.log | sort -u | head -5
+  codesign --force --sign - "$archive"/Products/Applications/RevZero.app
+  quiet upload upload
+elif ! grep -q 'EXPORT SUCCEEDED' build/upload-first.log; then
+  grep -E "error:|ERROR" build/upload-first.log | sort -u | head -40
+  tail -20 build/upload-first.log
+  exit 1
+fi
 echo "Uploaded build $build to TestFlight"
 # What it takes on a phone, before the App Store packs it.
 du -sh "$archive"/Products/Applications/*.app "$archive"/Products/Applications/*.app/* | sort -rh | head -6 || true

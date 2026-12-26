@@ -20,6 +20,7 @@ mod circuit;
 mod codec;
 mod cubes;
 mod engine;
+mod features;
 mod field;
 mod inspect;
 mod kernel;
@@ -41,6 +42,7 @@ mod store;
 mod usd;
 
 pub use engine::*;
+pub use features::*;
 pub use inspect::*;
 pub use libraries::library_reference;
 pub use mesh::PartMesh;

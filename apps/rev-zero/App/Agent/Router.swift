@@ -22,7 +22,7 @@ enum Router {
     /// While the person types, so that sending does not wait for it.
     static func prepare() {
         guard UIApplication.shared.applicationState == .active else { return }
-        Task { await Decider.shared.prepare() }
+        LanguageHost.shared.prepareDecision()
     }
 
     /// `standard` when the device cannot say. A decision never stands in the way of a request.
@@ -49,11 +49,12 @@ enum Router {
     }
 
     /// `nil` when it takes too long. The first one after an update waits while the system compiles for the graphics
-    /// processor, which took seconds on a Mac. It goes on by itself, so the next one is quick.
+    /// processor, which took seconds on a Mac. It goes on by itself, so the next one is quick. While a language model
+    /// has the memory it fails at once.
     private static func decision(about text: String) async throws -> Decision? {
         let (answers, answer) = AsyncThrowingStream.makeStream(of: Decision?.self)
         Task {
-            do { answer.yield(try await Decider.shared.choose(question, about: text, among: options)) } catch { answer.finish(throwing: error) }
+            do { answer.yield(try await LanguageHost.shared.decide(question, about: text, among: options)) } catch { answer.finish(throwing: error) }
         }
         let deadline = Task {
             try await Task.sleep(for: patience)

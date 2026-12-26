@@ -592,3 +592,478 @@ pub fn storage_budget(free: u64, ours: u64) -> u64 {
 pub fn keep_stored(total: u64, size: u64, budget: u64) -> Option<u64> {
     total.checked_add(size).filter(|total| *total <= budget)
 }
+
+// ---------------------------------------------------- installing a model ----
+
+pub const MAXIMUM_MODEL_FILES: u32 = 16;
+/// Failures in a row that pause a download.
+pub const MAXIMUM_FETCH_FAILURES: u8 = 3;
+/// Disk space a download never uses.
+pub const STORAGE_RESERVE: u64 = 1 << 30;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(kani), derive(uniffi::Enum))]
+pub enum InstallPhase {
+    Absent,
+    /// One file is on its way.
+    Fetching,
+    /// It arrived, and its length and hash are being compared.
+    Checking,
+    Paused,
+    Ready,
+    /// It was ready, but its files are missing or would not load.
+    Damaged,
+    /// Its folder is being deleted.
+    Removing,
+}
+
+/// Why a download is paused.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(kani), derive(uniffi::Enum))]
+pub enum Hold {
+    None,
+    /// The person paused it.
+    Asked,
+    /// There is too little room for it.
+    Space,
+    /// There is no Wi-Fi, and mobile data was not allowed.
+    MobileData,
+    Failed,
+}
+
+/// A downloaded model, from the first byte to its deletion.
+///
+/// Files come one at a time and in order, and one counts only after its hash matched. `epoch`
+/// numbers a transfer together with the check of what it brought. Abandoning either changes the
+/// number, so an answer that comes too late is ignored.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(kani), derive(uniffi::Record))]
+pub struct InstallState {
+    pub phase: InstallPhase,
+    pub hold: Hold,
+    pub files: u32,
+    /// Files checked and in place. It is also the place in the list of the file in hand.
+    pub kept: u32,
+    pub epoch: u32,
+    /// Failures in a row.
+    pub failures: u8,
+    /// The person allowed mobile data for this model.
+    pub mobile_data: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(kani), derive(uniffi::Enum))]
+pub enum FetchFailure {
+    /// The transfer broke off. It may go on from where it was.
+    Connection,
+    /// The disk is full.
+    Space,
+    /// The server does not have the file. Asking again would not help.
+    Refused,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(kani), derive(uniffi::Enum))]
+pub enum InstallEvent {
+    /// Download, or download again.
+    Start { files: u32, room: bool, wifi: bool },
+    /// Resume, or try again.
+    Resume { room: bool, wifi: bool },
+    AllowMobileData { room: bool },
+    Pause,
+    /// The transfer finished and the file is set aside.
+    Arrived { epoch: u32 },
+    /// Its length and hash were compared.
+    Checked { epoch: u32, matches: bool },
+    Failed { epoch: u32, failure: FetchFailure },
+    /// A ready model's files are missing or would not load.
+    Spoiled,
+    /// The person deleted it, or a newer one replaced it.
+    Remove,
+    /// The folder is gone.
+    Removed,
+}
+
+/// `Fetch`, `Stop` and `Delete` also cancel everything older of this model.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(kani), derive(uniffi::Enum))]
+pub enum InstallEffect {
+    None,
+    /// `fresh` means from the first byte, whatever arrived before.
+    Fetch { file: u32, epoch: u32, mobile_data: bool, fresh: bool },
+    Check { file: u32, epoch: u32 },
+    Stop,
+    /// Every file is in place. Write down that the model is ready.
+    Finish,
+    Delete,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(kani), derive(uniffi::Record))]
+pub struct InstallStep {
+    pub state: InstallState,
+    pub effect: InstallEffect,
+}
+
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn install_initial() -> InstallState {
+    InstallState {
+        phase: InstallPhase::Absent,
+        hold: Hold::None,
+        files: 0,
+        kept: 0,
+        epoch: 0,
+        failures: 0,
+        mobile_data: false,
+    }
+}
+
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn install_step(state: InstallState, event: InstallEvent) -> InstallStep {
+    use InstallPhase::{Absent, Checking, Damaged, Fetching, Paused, Ready, Removing};
+    let unchanged = InstallStep { state, effect: InstallEffect::None };
+    match (state.phase, event) {
+        (Absent | Damaged, InstallEvent::Start { files, room, wifi }) if (1..=MAXIMUM_MODEL_FILES).contains(&files) => {
+            begin(InstallState { files, kept: 0, ..state }, room, wifi, true)
+        }
+        (Paused, InstallEvent::Resume { room, wifi }) => begin(state, room, wifi, false),
+        // A transfer is on its way and has to end with the room.
+        (Fetching, InstallEvent::AllowMobileData { room: false }) => {
+            abandon(InstallState { mobile_data: true, ..state }, Hold::Space)
+        }
+        (Fetching, InstallEvent::AllowMobileData { room }) => {
+            begin(InstallState { mobile_data: true, ..state }, room, true, false)
+        }
+        (Paused, InstallEvent::AllowMobileData { room }) if state.hold == Hold::MobileData => {
+            begin(InstallState { mobile_data: true, ..state }, room, true, false)
+        }
+        (Fetching | Checking, InstallEvent::Pause) => abandon(state, Hold::Asked),
+        (Fetching, InstallEvent::Arrived { epoch }) if epoch == state.epoch => InstallStep {
+            state: InstallState { phase: Checking, ..state },
+            effect: InstallEffect::Check { file: state.kept, epoch },
+        },
+        (Checking, InstallEvent::Checked { epoch, matches: true }) if epoch == state.epoch && state.kept < state.files => {
+            let kept = state.kept + 1;
+            if kept < state.files {
+                fetch(InstallState { kept, failures: 0, ..state }, true)
+            } else {
+                InstallStep { state: InstallState { phase: Ready, kept, ..state }, effect: InstallEffect::Finish }
+            }
+        }
+        // What arrived is wrong, so none of it is used again.
+        (Checking, InstallEvent::Checked { epoch, matches: false }) if epoch == state.epoch => retry(state, true),
+        (Fetching, InstallEvent::Failed { epoch, failure }) if epoch == state.epoch => match failure {
+            FetchFailure::Connection => retry(state, false),
+            FetchFailure::Space => abandon(state, Hold::Space),
+            FetchFailure::Refused => abandon(state, Hold::Failed),
+        },
+        (Ready, InstallEvent::Spoiled) => {
+            InstallStep { state: InstallState { phase: Damaged, kept: 0, ..state }, effect: InstallEffect::None }
+        }
+        (Fetching | Checking | Paused | Ready | Damaged, InstallEvent::Remove) => InstallStep {
+            state: InstallState {
+                phase: Removing,
+                hold: Hold::None,
+                kept: 0,
+                epoch: state.epoch.wrapping_add(1),
+                ..state
+            },
+            effect: InstallEffect::Delete,
+        },
+        (Removing, InstallEvent::Removed) => {
+            InstallStep { state: InstallState { epoch: state.epoch, ..install_initial() }, effect: InstallEffect::None }
+        }
+        _ => unchanged,
+    }
+}
+
+/// Fetch the file in hand if there is room and a network it may use. Nothing is under way.
+fn begin(state: InstallState, room: bool, wifi: bool, fresh: bool) -> InstallStep {
+    let hold = if !room {
+        Hold::Space
+    } else if !wifi && !state.mobile_data {
+        Hold::MobileData
+    } else {
+        return fetch(InstallState { failures: 0, ..state }, fresh);
+    };
+    InstallStep { state: InstallState { phase: InstallPhase::Paused, hold, ..state }, effect: InstallEffect::None }
+}
+
+fn fetch(state: InstallState, fresh: bool) -> InstallStep {
+    let epoch = state.epoch.wrapping_add(1);
+    InstallStep {
+        state: InstallState { phase: InstallPhase::Fetching, hold: Hold::None, epoch, ..state },
+        effect: InstallEffect::Fetch { file: state.kept, epoch, mobile_data: state.mobile_data, fresh },
+    }
+}
+
+/// Pause, and give up the transfer or the check that is under way.
+fn abandon(state: InstallState, hold: Hold) -> InstallStep {
+    let epoch = state.epoch.wrapping_add(1);
+    InstallStep { state: InstallState { phase: InstallPhase::Paused, hold, epoch, ..state }, effect: InstallEffect::Stop }
+}
+
+fn retry(state: InstallState, fresh: bool) -> InstallStep {
+    let next = InstallState { failures: state.failures.saturating_add(1), ..state };
+    if next.failures < MAXIMUM_FETCH_FAILURES { fetch(next, fresh) } else { abandon(next, Hold::Failed) }
+}
+
+/// What must be under way in this state. The app asks at launch and starts what is not.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn install_running(state: InstallState) -> InstallEffect {
+    let InstallState { kept: file, epoch, mobile_data, .. } = state;
+    match state.phase {
+        InstallPhase::Fetching => InstallEffect::Fetch { file, epoch, mobile_data, fresh: false },
+        InstallPhase::Checking => InstallEffect::Check { file, epoch },
+        InstallPhase::Removing => InstallEffect::Delete,
+        _ => InstallEffect::None,
+    }
+}
+
+/// Whether `remaining` more bytes fit on a disk with `free` bytes left, with the reserve untouched.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn has_room(free: u64, remaining: u64) -> bool {
+    remaining.checked_add(STORAGE_RESERVE).is_some_and(|wanted| free >= wanted)
+}
+
+// ---------------------------------------------------------- model memory ----
+
+/// Memory kept free beside a loaded model, for the 3D view.
+pub const MODEL_HEADROOM: u64 = 384 << 20;
+/// What Rev0 itself needs before any model.
+pub const APP_FLOOR: u64 = 512 << 20;
+
+/// Which model may be in memory.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(kani), derive(uniffi::Enum))]
+pub enum Holder {
+    Nobody,
+    /// The small model that says how demanding a request is.
+    Decider,
+    Language,
+}
+
+/// A language model and the decider are never in memory together.
+///
+/// The language model holds the memory from the moment it is asked for, so nothing can take it
+/// while the decider is dropped, the memory is measured or the model loads.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(kani), derive(uniffi::Record))]
+pub struct ModelMemory {
+    pub holder: Holder,
+    /// The language model is in memory, or on its way there.
+    pub loaded: bool,
+    /// Someone waits for its answer.
+    pub answering: bool,
+    /// The system reported pressure during this answer.
+    pub warned: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(kani), derive(uniffi::Enum))]
+pub enum MemoryEvent {
+    DecisionAsked,
+    LanguageAsked,
+    /// The memory left after `Free` was compared with what the model needs.
+    Measured { fits: bool },
+    LoadFailed,
+    /// The answer is there, failed or was stopped.
+    AnswerEnded,
+    /// The system reported memory pressure.
+    Warning,
+    /// The app left the screen.
+    Background,
+    /// The model was idle long enough, or another one is wanted.
+    Rested,
+    /// The model's files are being deleted.
+    Deleted,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(kani), derive(uniffi::Enum))]
+pub enum MemoryEffect {
+    None,
+    /// Run the decider.
+    Decide,
+    /// Say no at once.
+    Refuse,
+    /// Drop the decider and every cache. For a new model, measure next.
+    Free,
+    /// Load the model, then answer.
+    Load,
+    Answer,
+    /// It does not fit now. Say so.
+    Deny,
+    Unload,
+    /// Stop the answer, unload, and say so.
+    Stop,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(kani), derive(uniffi::Record))]
+pub struct MemoryStep {
+    pub state: ModelMemory,
+    pub effect: MemoryEffect,
+}
+
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn model_memory_initial() -> ModelMemory {
+    ModelMemory { holder: Holder::Nobody, loaded: false, answering: false, warned: false }
+}
+
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn model_memory_step(state: ModelMemory, event: MemoryEvent) -> MemoryStep {
+    let initial = model_memory_initial();
+    let (state, effect) = match (state.holder, event) {
+        (Holder::Language, MemoryEvent::DecisionAsked) => (state, MemoryEffect::Refuse),
+        (_, MemoryEvent::DecisionAsked) => (ModelMemory { holder: Holder::Decider, ..initial }, MemoryEffect::Decide),
+
+        (Holder::Language, MemoryEvent::LanguageAsked) if state.answering => (state, MemoryEffect::Refuse),
+        (Holder::Language, MemoryEvent::LanguageAsked) if state.loaded => {
+            (ModelMemory { answering: true, ..state }, MemoryEffect::Answer)
+        }
+        (_, MemoryEvent::LanguageAsked) => {
+            (ModelMemory { holder: Holder::Language, answering: true, ..initial }, MemoryEffect::Free)
+        }
+        (Holder::Language, MemoryEvent::Measured { fits }) if !state.loaded => {
+            if fits { (ModelMemory { loaded: true, ..state }, MemoryEffect::Load) } else { (initial, MemoryEffect::Deny) }
+        }
+        (Holder::Language, MemoryEvent::LoadFailed) => (initial, MemoryEffect::Unload),
+        (Holder::Language, MemoryEvent::AnswerEnded) if state.answering => {
+            // Stopped before anything was loaded, so there is nothing to hold on to.
+            let next = if state.loaded { ModelMemory { answering: false, warned: false, ..state } } else { initial };
+            (next, MemoryEffect::None)
+        }
+
+        (Holder::Language, MemoryEvent::Warning) if state.answering && !state.warned => {
+            (ModelMemory { warned: true, ..state }, MemoryEffect::Free)
+        }
+        (Holder::Language, MemoryEvent::Warning | MemoryEvent::Background | MemoryEvent::Deleted) if state.answering => {
+            (initial, MemoryEffect::Stop)
+        }
+        (Holder::Language, MemoryEvent::Rested) if state.answering => (state, MemoryEffect::None),
+        (
+            Holder::Language,
+            MemoryEvent::Warning | MemoryEvent::Background | MemoryEvent::Deleted | MemoryEvent::Rested,
+        )
+        | (Holder::Decider, MemoryEvent::Warning | MemoryEvent::Background) => (initial, MemoryEffect::Unload),
+        _ => (state, MemoryEffect::None),
+    };
+    MemoryStep { state, effect }
+}
+
+/// Whether a model that needs `need` bytes may be loaded now.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn model_fits(available: u64, need: u64) -> bool {
+    need.checked_add(MODEL_HEADROOM).is_some_and(|wanted| available >= wanted)
+}
+
+/// Whether it could ever be loaded on this device, so whether to offer it at all. `ceiling` is what
+/// the process could use at launch.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn model_could_fit(ceiling: u64, need: u64) -> bool {
+    need.checked_add(APP_FLOOR).is_some_and(|wanted| ceiling >= wanted)
+}
+
+/// Bytes the runtime may keep for reuse between steps of an answer.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn model_cache(available: u64) -> u64 {
+    (available / 16).clamp(16 * MEBIBYTE, 256 * MEBIBYTE)
+}
+
+// ------------------------------------------------------------ the window ----
+
+/// How much of a request is sent, from the richest to nothing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[cfg_attr(not(kani), derive(uniffi::Enum))]
+pub enum Cut {
+    Whole,
+    /// Without earlier requests.
+    NoHistory,
+    /// Without them, and with the open model as its values only.
+    ValuesOnly,
+    /// Nothing is sent, and the person is told.
+    TooLong,
+}
+
+/// Tokens in each part of a request.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(kani), derive(uniffi::Record))]
+pub struct ContextNeed {
+    /// The instruction, the step schema and the examples.
+    pub fixed: u32,
+    pub request: u32,
+    /// The last step and its result.
+    pub last: u32,
+    /// Earlier requests.
+    pub history: u32,
+    /// The open model, whole.
+    pub screen: u32,
+    /// The open model as its values only.
+    pub values: u32,
+    /// Room for the answer.
+    pub reply: u32,
+}
+
+/// The richest request that fits.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn context_plan(window: u32, need: ContextNeed) -> Cut {
+    [Cut::Whole, Cut::NoHistory, Cut::ValuesOnly]
+        .into_iter()
+        .find(|cut| context_size(need, *cut) <= u64::from(window))
+        .unwrap_or(Cut::TooLong)
+}
+
+/// One level down, for a runtime that says the plan was still too long.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn context_shorter(cut: Cut) -> Cut {
+    match cut {
+        Cut::Whole => Cut::NoHistory,
+        Cut::NoHistory => Cut::ValuesOnly,
+        Cut::ValuesOnly | Cut::TooLong => Cut::TooLong,
+    }
+}
+
+/// Tokens a request takes at this level, with room for its answer.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn context_size(need: ContextNeed, cut: Cut) -> u64 {
+    let (history, screen) = match cut {
+        Cut::Whole => (need.history, need.screen),
+        Cut::NoHistory => (0, need.screen),
+        Cut::ValuesOnly => (0, need.values),
+        Cut::TooLong => return 0,
+    };
+    let always = u64::from(need.fixed) + u64::from(need.request) + u64::from(need.last) + u64::from(need.reply);
+    always + u64::from(history) + u64::from(screen)
+}
+
+/// A guess on the safe side, for a runtime that cannot count.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn estimated_tokens(bytes: u32) -> u32 {
+    bytes / 3 + 1
+}
+
+// ------------------------------------------------ where a request may go ----
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(kani), derive(uniffi::Enum))]
+pub enum Route {
+    Device,
+    Tau,
+    /// Nothing is sent, and the person is told why.
+    Nowhere,
+}
+
+/// Where a request goes. `chosen`: the person picked a model on this device. `named`: Auto would
+/// use one. `ready`: it can answer now.
+///
+/// A person who chose a model on the device was told that nothing leaves it, so a hosted model
+/// never stands in for it.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn route(chosen: bool, named: bool, ready: bool) -> Route {
+    match (chosen, named, ready) {
+        (true, _, true) | (false, true, true) => Route::Device,
+        (true, _, false) => Route::Nowhere,
+        (false, _, _) => Route::Tau,
+    }
+}

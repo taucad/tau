@@ -15,11 +15,12 @@ struct SettingsScreen: View {
                         // Tau's own page confirms the deletion and says what goes with it.
                         Link("Delete account", destination: Self.accountDeletion)
                     } else {
-                        Text("The assistant needs a Tau account. Everything else works without one.")
+                        Text("Tau’s models need a Tau account. Models on this device, and everything else, work without one.")
                             .foregroundStyle(.secondary)
                         SignInButton().listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 12, trailing: 16))
                     }
                 }
+                Section { NavigationLink("Models on this device") { DeviceModelsPage() } }
                 Section {
                     Picker("Appearance", selection: $app.appearance) {
                         ForEach(Appearance.allCases) { Text($0.rawValue.capitalized).tag($0) }

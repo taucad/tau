@@ -330,12 +330,16 @@ describe('BillingAppleService', () => {
       { billingLedgerDrift: { record: () => undefined }, billingDriftedAccounts: { record: () => undefined } },
       {
         environment: 'staging',
-        stripeAccountId: exampleId(stripeAccountIdSchema, 'acct_apple_foundation'),
+        // A scope of its own starts its sweep at the first account, whatever ran on this database before.
+        stripeAccountId: exampleId(stripeAccountIdSchema, `acct_${randomUUID().replaceAll('-', '')}`),
         livemode: false,
       },
     );
-    const report = await reconciliation.runSweep({ batchLimit: 100 });
-    expect(report.sweptAccounts).toBeGreaterThan(0);
+    let report = await reconciliation.runSweep({ batchLimit: 500 });
+    while (!report.sweepCycleComplete) {
+      // eslint-disable-next-line no-await-in-loop -- Each sweep goes on where the last one stopped.
+      report = await reconciliation.runSweep({ batchLimit: 500 });
+    }
     expect(
       await admin
         .select({ kind: billingFinancialCase.kind })

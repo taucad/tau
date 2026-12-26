@@ -33,6 +33,7 @@ nonisolated enum AccountError: LocalizedError {
 @Observable
 final class Account {
     private(set) var name: String?
+    private(set) var email: String?
     private(set) var isSigningIn = false
     private var state: SessionState
 
@@ -46,6 +47,7 @@ final class Account {
 
     /// Someone signed in to the other service is signed out here, and signed in again if the app moves back.
     private static let nameKey = TauService.current.key("accountName")
+    private static let emailKey = TauService.current.key("accountEmail")
     private static let client = "rev0"
     /// Only the sign-in sheet this app opened can receive an address with this scheme.
     private static let scheme = "com.taucad.revzero"
@@ -57,6 +59,14 @@ final class Account {
         tokens = stored
         state = SessionState(epoch: 0, signedIn: stored != nil, refreshing: false)
         name = UserDefaults.standard.string(forKey: Self.nameKey)
+        email = UserDefaults.standard.string(forKey: Self.emailKey)
+    }
+
+    /// For the round button that stands for the person.
+    var initials: String? {
+        guard isSignedIn, let name else { return nil }
+        let letters = name.split(separator: " ").prefix(2).compactMap(\.first)
+        return letters.isEmpty ? nil : String(letters).uppercased()
     }
 
     // MARK: - Tokens
@@ -89,8 +99,10 @@ final class Account {
         case .erase:
             tokens = nil
             name = nil
+            email = nil
             Keychain.erase()
             UserDefaults.standard.removeObject(forKey: Self.nameKey)
+            UserDefaults.standard.removeObject(forKey: Self.emailKey)
         case .refresh(let epoch):
             guard let token = tokens?.refresh else { return step(.signedOut) }
             refreshing = Task { await refresh(token, epoch: epoch) }
@@ -168,14 +180,15 @@ final class Account {
         }
     }
 
-    private func loadName() async {
+    func loadName() async {
         do {
-            var request = URLRequest(url: Configuration.api.appending(path: "v1/account/session"))
-            request.setValue("Bearer \(try await accessToken())", forHTTPHeaderField: "Authorization")
-            let (data, _) = try await URLSession.shared.data(for: request)
-            let user = try JSONDecoder().decode(JSONValue.self, from: data)["user"]
-            name = user?["name"]?.string ?? user?["email"]?.string
+            let user = try await answer(to: "v1/account/session")["user"]
+            // Someone may have signed out while it was on its way.
+            guard isSignedIn, let user else { return }
+            email = user["email"]?.string
+            name = user["name"]?.string ?? email
             UserDefaults.standard.set(name, forKey: Self.nameKey)
+            UserDefaults.standard.set(email, forKey: Self.emailKey)
         } catch {
             log.notice("Account name not loaded: \(error, privacy: .public)")
         }
@@ -199,6 +212,29 @@ final class Account {
         case 400, 401: throw AccountError.refused("Your sign-in has ended. Sign in again.")
         default: throw AccountError.unreachable
         }
+    }
+
+    /// Read something of this account's from Tau.
+    func answer(to path: String, _ query: [String: String] = [:]) async throws -> JSONValue {
+        #if DEBUG
+        if let scripted = Demo.answer(to: path, query) { return scripted }
+        #endif
+        let items = query.sorted { $0.key < $1.key }.map { URLQueryItem(name: $0.key, value: $0.value) }
+        let address = Configuration.api.appending(path: path)
+        // One retry, for an access token that ended early.
+        for attempt in 0..<2 {
+            let token = try await accessToken()
+            var request = URLRequest(url: items.isEmpty ? address : address.appending(queryItems: items))
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+            request.cachePolicy = .reloadIgnoringLocalCacheData
+            let (data, response) = try await URLSession.shared.data(for: request)
+            switch (response as? HTTPURLResponse)?.statusCode ?? 0 {
+            case 200: return try JSONDecoder().decode(JSONValue.self, from: data)
+            case 401 where attempt == 0: reject(token)
+            default: throw AccountError.unreachable
+            }
+        }
+        throw AccountError.unreachable
     }
 
     private static func form(_ path: String, _ fields: [String: String]) -> URLRequest {

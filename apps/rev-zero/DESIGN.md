@@ -2,7 +2,7 @@
 
 How Rev0 should look, behave and speak. Read it before you add or change a screen, a control or a sentence.
 
-It applies the approach of Anthropic's Claude apps, the iPhone app above all, to an app whose subject is a 3D model. We take the thinking and not the clothes: Rev0 is not Claude, and does not use its name, marks, typefaces, colours or drawings as its own. Our look is black, white and paper with the R0 mark.
+It applies the approach of Anthropic's Claude apps, the iPhone app above all, to an app whose subject is a 3D model. We take the thinking and not the clothes: Rev0 is not Claude, and does not use its name, marks, typefaces, colours or drawings as its own. Our look is black, white and paper with the R0 mark and the Rev0 wordmark.
 
 [AGENTS.md](AGENTS.md) has the working rules and [the charter](docs/charter.md) the decisions. Exact values are in `App/DesignSystem/Theme.swift`. Where this guide and a charter decision disagree, the decision wins and this guide is corrected.
 
@@ -98,7 +98,7 @@ In Rev0:
 
 Anthropic's identity was designed for warmth, and its component library puts function first without losing character. _Published [5], by the studio that made it._
 
-Rev0 has no warm palette, so its warmth comes from other places: plain words, paper instead of blank white, soft corners, controls that answer the finger, and a model that looks good enough to want. One thing on a screen may be memorable. In Rev0 that is the model, or the R0 mark while there is no model.
+Rev0 has no warm palette, so its warmth comes from other places: plain words, paper instead of blank white, soft corners, controls that answer the finger, and a model that looks good enough to want. One thing on a screen may be memorable. In Rev0 that is the model, or the name while there is no model.
 
 ## The look
 
@@ -117,8 +117,9 @@ Rev0 has no warm palette, so its warmth comes from other places: plain words, pa
 ### Motion
 
 - Motion answers a touch and shows where something came from or went. Use `Theme.quick`.
-- Nothing moves on its own except signs of real work: the voice bars, the progress line, the model changing.
-- A value under a finger follows it with no animation at all.
+- Nothing moves on its own except signs of real work, such as the voice bars, the progress line and the model changing, and the models in the project list, which turn slowly so that every side can be seen. They rest after a minute, and stand still with Reduce Motion and in Low Power Mode.
+- A value under a finger follows it with no animation at all. A whole screen under a finger keeps the finger's speed when it is let go, comes to rest with `Theme.slide`, and can be caught again on its way.
+- A model glides from one build to the next and never jumps. What has no counterpart fades.
 - With Reduce Motion, things fade instead of travelling.
 - A light tap in the hand marks listening and finishing, not every button.
 
@@ -151,7 +152,51 @@ In Rev0:
 - Going from one panel to another is one tap.
 - On a phone a panel covers the lower half and the model stays usable above it. On an iPad it stands beside the model.
 - What changes in a panel changes in the model at the same moment, and in the room.
+- What acts on everything in a panel is a button at its top right, before the one that closes it, such as "Reset all" for the parameters. It asks first, and is pale while there is nothing to do.
 - Touching a part in the model and touching it in the list select the same thing.
+
+### Rows of buttons
+
+- A screen has one row of buttons at the top and one at the bottom, at the same heights everywhere. A button never moves up or down from one screen to the next.
+- The system places the buttons of a navigation bar. A row of our own takes the same measures from `topRow` and `bottomRow` in `App/DesignSystem/Rows.swift`, and adds none of its own above or below.
+- Every button in them is `Theme.target` high.
+- Between the two rows there is only the model. Nothing is stacked below the top row or above the bottom one: no hint, no second row of buttons, no card.
+- What a row holds follows what is going on. Over the drawn model the top row has the name and what was done, in the room the size and "Place again". The bottom row has the composer, and in its place what is heard, what is being done, what the assistant answered or what went wrong.
+- What does not fit goes into the title's menu (`ProjectTitle`). The buttons that stay are those that are pressed often, and the way out.
+- Words in a row are two lines at most, and a tap shows all of them.
+
+### The name
+
+- `Wordmark` writes Rev0 in our raised letters. Use it where the name stands for the app and the place is wide: the list, the page of projects, the first screen, About. In a sentence it is plain text.
+- The R0 mark is for square places, such as the icon.
+- One of them on a screen is enough.
+
+### Something underneath
+
+`SlideOver` in `App/DesignSystem/SlideOver.swift` moves a whole screen aside to show what lies underneath it. Use it for a place to go from the whole app or a whole screen, like the project list, and a panel or a sheet for something about what is open.
+
+- The screen moves as one piece, with its bar and its buttons. Its edge stays in sight, pale and round as the phone's own, with a hairline and a faint shadow.
+- Place, paleness and what lies underneath follow one number, so they never drift apart. The finger holds that number both ways.
+- A button opens it, and so does a drag from the left edge. Where nothing else needs sideways drags, one from any place does (`opensAnywhere`). Over a model only the edge does, because a drag there turns the model.
+- A tap or a drag on the edge that is left closes it. So does the escape gesture of VoiceOver.
+- What lies underneath exists only while it can be seen. On a wide screen it stands beside instead (`isEnabled`).
+
+### Projects
+
+- The app starts on a page with every project as a picture, pinned ones first. Before the first project it starts at a new one.
+- One list, by name, each with its model turning beside it: pinned ones first, then the latest, with "View all" for the rest. "Projects" at its top leads back to the page.
+- A long hold on a project, in the list or on the page, shows it in a bubble with what can be done to it. A touch beside it goes back.
+- On an iPad it stands beside the open project and can be put away. The account is at its lower left and a new project at its lower right.
+- On an iPhone it lies underneath. The open screen [moves aside](#something-underneath) to show it.
+- The open project is marked with a grey field. Changing to another is one tap, with nothing in between.
+
+### Settings
+
+- A list of parts, each with a symbol and one word. A part that holds one choice shows it at the end of its row.
+- On a phone a part opens its page. On an iPad the list stays on the left, and something is always open on the right.
+- Every row does something or says something true. A part with nothing in it is not listed.
+- Changes count at once. There is nothing to save, so closing never loses anything.
+- What belongs to one project is in that project's settings, under its picture and name: General, Setup and Usage.
 
 ### Conversation
 
@@ -166,6 +211,7 @@ In Rev0:
 - The object stays where it was put. It moves only when a person moves it.
 - It should look as though it stands there: right size, right light, a shadow where it touches.
 - Controls are few, dark and clear of the edges. The picture is the screen.
+- There are no instructions over the picture. When the camera cannot see, the title says so in a few words.
 
 ### Voice
 

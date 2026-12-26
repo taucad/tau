@@ -1,4 +1,5 @@
 import Foundation
+import RevZeroCore
 
 /// A project as the app lists and saves it. The model's own text is in files of its own, so a project
 /// folder can later be a Git repository without a change of format.
@@ -12,6 +13,12 @@ nonisolated struct Project: Codable, Identifiable, Hashable, Sendable {
     /// Values the person or the assistant set over the model's own, by parameter name.
     var overrides: [String: String] = [:]
     var chat: [ChatEntry] = []
+    /// Kept at the top of the project list. Missing means no.
+    var pinned: Bool?
+    /// What the person wants the assistant to keep in mind here.
+    var instructions: String?
+    /// What it gets with every request here.
+    var context: [ContextItem]?
 
     init(name: String, entry: String? = nil) {
         id = UUID()
@@ -20,6 +27,13 @@ nonisolated struct Project: Codable, Identifiable, Hashable, Sendable {
         createdAt = .now
         updatedAt = .now
     }
+
+    /// The values set over the model's own, as the engine takes them.
+    var overrideList: [ParameterOverride] {
+        overrides.sorted { $0.key < $1.key }.map { ParameterOverride(name: $0.key, literal: $0.value) }
+    }
+
+    var isPinned: Bool { pinned == true }
 
     static let defaultEntry = "main.scad"
     static let exactEntry = "main.ts"

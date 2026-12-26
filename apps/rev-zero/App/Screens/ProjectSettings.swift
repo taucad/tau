@@ -1,0 +1,233 @@
+import PhotosUI
+import SwiftUI
+
+/// The settings of one project, open or not: what it is, what the assistant should know, and what it has used.
+struct ProjectSettings: View {
+    enum Tab: String, CaseIterable, Identifiable {
+        case general, setup, usage
+        var id: String { rawValue }
+        var title: String { rawValue.capitalized }
+    }
+
+    let id: UUID
+    @Environment(AppModel.self) private var app
+    @Environment(\.dismiss) private var dismiss
+    #if DEBUG
+    @State private var tab = Demo.view.flatMap { Tab(rawValue: String($0.dropFirst("project-".count))) } ?? .general
+    #else
+    @State private var tab = Tab.general
+    #endif
+    @State private var reader = UsageReader()
+
+    private struct Reading: Hashable {
+        var isWanted: Bool
+        var isSignedIn: Bool
+    }
+
+    var body: some View {
+        NavigationStack {
+            if let project = app.project(id) {
+                Form { // NATIVE
+                    Section {
+                        VStack(spacing: Theme.gap) {
+                            ProjectPicture(project: project)
+                            Text(project.name).font(.title3.weight(.semibold)).multilineTextAlignment(.center)
+                            Picker("Part", selection: $tab) { ForEach(Tab.allCases) { Text($0.title).tag($0) } }
+                                .pickerStyle(.segmented) // NATIVE
+                                .labelsHidden()
+                                .padding(.top, 8)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .listRowInsets(EdgeInsets())
+                        .listRowBackground(Color.clear)
+                    }
+                    switch tab {
+                    case .general: ProjectGeneral(project: project, close: { dismiss() })
+                    case .setup: ProjectSetup(project: project)
+                    case .usage: UsageSections(project: id, reader: reader)
+                    }
+                }
+                .scrollDismissesKeyboard(.interactively)
+                .page("Project settings")
+                .toolbar {
+                    ToolbarItem(placement: .topBarLeading) { Button("Close", systemImage: "xmark") { dismiss() } }
+                }
+            }
+        }
+        .task(id: Reading(isWanted: tab == .usage, isSignedIn: app.account.isSignedIn)) {
+            if tab == .usage { await reader.read(of: id, for: app.account) }
+        }
+        .problemAlert()
+    }
+}
+
+private struct ProjectPicture: View {
+    let project: Project
+    @Environment(AppModel.self) private var app
+    @State private var image: UIImage?
+
+    var body: some View {
+        ZStack {
+            if let image {
+                Image(uiImage: image).resizable().scaledToFit().padding(8)
+            } else {
+                Image(systemName: "cube").font(.title).foregroundStyle(.tertiary)
+            }
+        }
+        .frame(width: 96, height: 96)
+        .background(Theme.fill, in: .circle)
+        .clipShape(.circle)
+        .accessibilityHidden(true)
+        .task(id: app.pictures[project.id, default: 0]) {
+            // The file is written when a project closes, so the open one is drawn as it is now.
+            if app.document?.id == project.id, let scene = app.document?.scene, let now = app.renderer?.thumbnail(of: scene, size: 288) {
+                image = UIImage(data: now)
+                return
+            }
+            image = await UIImage(contentsOfFile: app.store.thumbnail(of: project.id).path(percentEncoded: false))?
+                .byPreparingThumbnail(ofSize: CGSize(width: 288, height: 288))
+        }
+    }
+}
+
+private struct ProjectGeneral: View {
+    let project: Project
+    let close: () -> Void
+    @Environment(AppModel.self) private var app
+    @State private var name = ""
+    @State private var isDeleting = false
+    @FocusState private var isNaming: Bool
+
+    var body: some View {
+        Section("Name") {
+            TextField("Name", text: $name)
+                .focused($isNaming)
+                .submitLabel(.done)
+                .onSubmit(rename)
+                .onChange(of: project.name, initial: true) { name = project.name }
+                .onChange(of: isNaming) { if !isNaming { rename() } }
+                .onDisappear(perform: rename)
+        }
+        Section {
+            Toggle("Pinned", isOn: Binding(get: { project.isPinned }, set: { pin in Task { await app.pin(project, pin) } }))
+                .tint(Theme.switchOn)
+        } footer: {
+            Text("Keeps it at the top of your projects.")
+        }
+        Section {
+            LabeledContent("Made with", value: project.isAssembly ? "Several models, put together" : project.kernel?.title ?? "A finished file")
+            LabeledContent("Started") { Text(project.createdAt, format: .dateTime.day().month().year()) }
+            LabeledContent("Last changed") { Text(project.updatedAt, format: .relative(presentation: .named)) }
+        }
+        Section {
+            Button("Delete project", role: .destructive) { isDeleting = true }
+                .confirmationDialog("Delete “\(project.name)”?", isPresented: $isDeleting, titleVisibility: .visible) {
+                    Button("Delete project", role: .destructive) {
+                        close()
+                        Task { await app.delete(project) }
+                    }
+                } message: {
+                    Text("It exists only on this device, so this cannot be undone.")
+                }
+        }
+    }
+
+    private func rename() {
+        let wanted = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        // An empty name is not kept. The last one comes back.
+        guard !wanted.isEmpty else { return name = project.name }
+        guard wanted != project.name else { return }
+        Task { await app.note(project.id) { $0.name = wanted } }
+    }
+}
+
+/// What the assistant gets with every request here.
+private struct ProjectSetup: View {
+    let project: Project
+    @Environment(AppModel.self) private var app
+    @State private var photos: [PhotosPickerItem] = []
+    @State private var picksPhotos = false
+    @State private var picksFiles = false
+    @State private var isAdding = false
+    @State private var problem: String?
+
+    var body: some View {
+        let context = project.context ?? []
+        Section {
+            InstructionsField(hint: "How you’d like the assistant to work in this project", words: project.instructions ?? "") { words in
+                Task { await app.note(project.id) { $0.instructions = words.isEmpty ? nil : words } }
+            }
+        } header: {
+            Text("Instructions")
+        }
+        Section {
+            ForEach(context) { item in
+                HStack(spacing: Theme.gap) {
+                    Image(systemName: item.symbol).frame(width: 28)
+                    Text(item.name).lineLimit(1).truncationMode(.middle)
+                    Spacer(minLength: 0)
+                    Button { Task { await app.remove(item, from: project.id) } } label: {
+                        Image(systemName: "xmark").foregroundStyle(.secondary).frame(width: Theme.target, height: Theme.target).contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Remove \(item.name)")
+                }
+                .listRowInsets(EdgeInsets(top: 0, leading: Theme.pad, bottom: 0, trailing: 4))
+            }
+            Menu { // NATIVE
+                Button("Photos", systemImage: "photo") { picksPhotos = true }
+                Button("Files", systemImage: "doc") { picksFiles = true }
+            } label: {
+                HStack {
+                    Label("Add context", systemImage: "plus")
+                    Spacer()
+                    if isAdding { ProgressView().accessibilityLabel("Adding") }
+                }
+                .contentShape(.rect)
+            }
+            .foregroundStyle(.primary)
+            .disabled(isAdding || context.count >= ContextItem.limit)
+            .photosPicker(isPresented: $picksPhotos, selection: $photos, maxSelectionCount: max(1, ContextItem.limit - context.count), matching: .images)
+            .fileImporter(isPresented: $picksFiles, allowedContentTypes: ContextItem.kinds, allowsMultipleSelection: true) { add($0) }
+            .onChange(of: photos) { addPhotos() }
+            if let problem { Text(problem).font(.footnote).foregroundStyle(.secondary) }
+        } header: {
+            Text("Context")
+        } footer: {
+            Text("Pictures, notes or data sheets. The assistant gets all of them with every request here, so long ones use more credits.")
+        }
+    }
+
+    private func add(_ picked: Result<[URL], any Error>) {
+        switch picked {
+        case .success(let files):
+            work { for file in files { try await keep(ContextItem.read(file)) } }
+        case .failure(let error): problem = message(for: error)
+        }
+    }
+
+    private func addPhotos() {
+        let picked = photos
+        guard !picked.isEmpty else { return }
+        photos = []
+        work {
+            for photo in picked {
+                let name = "Photo \((app.project(project.id)?.context ?? []).filter(\.isPicture).count + 1)"
+                guard let data = try await photo.loadTransferable(type: Data.self) else { throw ContextError.noPicture(name) }
+                try await keep(ContextItem.picture(data, name: name))
+            }
+        }
+    }
+
+    private func keep(_ new: (item: ContextItem, data: Data)) async throws { try await app.add(new.item, new.data, to: project.id) }
+
+    /// One batch at a time. What was added before a fault stays.
+    private func work(_ body: @escaping @MainActor () async throws -> Void) {
+        isAdding = true
+        problem = nil
+        Task {
+            do { try await body() } catch { problem = message(for: error) }
+            isAdding = false
+        }
+    }
+}

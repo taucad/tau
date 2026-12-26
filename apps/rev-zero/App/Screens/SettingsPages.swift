@@ -1,0 +1,167 @@
+import SwiftUI
+
+struct AccountPage: View {
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        let account = app.account
+        Form { // NATIVE
+            if account.isSignedIn {
+                Section {
+                    LabeledContent("Name", value: account.name ?? "Tau")
+                    if let email = account.email { LabeledContent("Email", value: email) }
+                }
+                Section { Button("Sign out") { Task { await account.signOut() } } }
+                Section {
+                    // Tau's own page confirms the deletion and says what goes with it.
+                    Link("Delete account", destination: Self.deletion)
+                } footer: {
+                    Text("Opens Tau’s website, which asks once more. Your projects stay on this device.")
+                }
+            } else {
+                Section {
+                    Text("The assistant needs a Tau account. Everything else works without one.").foregroundStyle(.secondary)
+                    SignInButton().listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 12, trailing: 16))
+                }
+            }
+        }
+        // Those who signed in before the app kept the address.
+        .task { if account.isSignedIn, account.email == nil { await account.loadName() } }
+    }
+
+    private static let deletion = Configuration.web.appending(queryItems: [
+        URLQueryItem(name: "settings", value: "data-controls"), URLQueryItem(name: "setting", value: "close-account"),
+    ])
+}
+
+/// How the assistant works in every project.
+struct AssistantPage: View {
+    @Environment(AppModel.self) private var app
+    @State private var isChoosing = false
+
+    var body: some View {
+        @Bindable var app = app
+        let model = app.models.choice(app.content.pack)
+        Form { // NATIVE
+            Section {
+                Button { isChoosing = true } label: {
+                    LabeledContent("Model") {
+                        HStack(spacing: 6) {
+                            Text(model.map(app.models.name(of:)) ?? "Auto")
+                            // Auto also picks how hard to think, for each request.
+                            if let model, !app.models.levels(of: model).isEmpty { Text(app.models.effort(in: app.content.pack, for: model).title) }
+                        }
+                    }
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                Picker("Kernel for new models", selection: $app.kernel) { ForEach(Kernel.allCases) { Text($0.title).tag($0) } }
+            } footer: {
+                Text("\(app.kernel.detail). A project keeps the kernel it is made with.")
+            }
+            Section {
+                InstructionsField(hint: "For example: my printer has a 0.4 mm nozzle, and I use M3 screws", words: app.instructions) { app.instructions = $0 }
+            } header: {
+                Text("Instructions for every project")
+            } footer: {
+                Text("The assistant reads them with every request.")
+            }
+        }
+        .sheet(isPresented: $isChoosing) { ModelChooser { isChoosing = false } } // NATIVE
+    }
+}
+
+/// Words the assistant keeps in mind. They are saved while they are typed.
+struct InstructionsField: View {
+    let hint: String
+    /// As they are saved.
+    let words: String
+    let save: (String) -> Void
+    @State private var draft: String?
+    /// What this field saved last, to tell it from a change by the assistant.
+    @State private var saved: String?
+
+    var body: some View {
+        TextField(hint, text: Binding(get: { draft ?? words }, set: { draft = String($0.prefix(AppModel.longestInstructions)) }), axis: .vertical)
+            .lineLimit(4...16)
+            .accessibilityLabel("Instructions")
+            .task(id: draft) {
+                // Not at every letter.
+                guard draft != nil, (try? await Task.sleep(for: .milliseconds(500))) != nil else { return }
+                keep()
+            }
+            .onChange(of: words) { if words != saved { draft = nil } }
+            .onDisappear(perform: keep)
+    }
+
+    private func keep() {
+        guard let draft, draft != words, draft != saved else { return }
+        saved = draft
+        save(draft)
+    }
+}
+
+struct AppearancePage: View {
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        @Bindable var app = app
+        Form { // NATIVE
+            Section {
+                Picker("Appearance", selection: $app.appearance) { ForEach(Appearance.allCases) { Text($0.title).tag($0) } }
+                    .pickerStyle(.inline)
+                    .labelsHidden()
+            }
+            Section("Around the model") {
+                Toggle("Lines on edges", isOn: $app.showsLines)
+                Toggle("Grid", isOn: $app.showsGrid)
+            }
+            .tint(Theme.switchOn)
+        }
+    }
+}
+
+struct PrivacyPage: View {
+    var body: some View {
+        Form { // NATIVE
+            Section("On this device") {
+                Text("Your projects and conversations are kept here and nowhere else. If you delete the app, they go with it.")
+                Text("What you dictate is turned into words on the device. A change to a size is made here too when Rev0 is sure of it, and then nothing is sent.")
+            }
+            Section("With a request") {
+                Text("Your words, your instructions, any pictures and files you add, your model and pictures of it go to Tau and to the AI service behind it, such as Anthropic or OpenAI.")
+                Text("When you talk with the assistant, your voice goes to Tau and to OpenAI, until you end the conversation.")
+            }
+            Section {
+                Link("Privacy policy", destination: Configuration.web.appending(path: "legal/privacy"))
+                Link("Terms of service", destination: Configuration.web.appending(path: "legal/terms"))
+            }
+        }
+    }
+}
+
+struct AboutPage: View {
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        Form { // NATIVE
+            Section {
+                Wordmark(height: 64).frame(maxWidth: .infinity)
+            }
+            .listRowBackground(Color.clear)
+            Section {
+                LabeledContent("Version", value: Self.version)
+                LabeledContent("Assistant", value: "\(app.content.pack.version)")
+                if TauService.current == .staging { LabeledContent("Service", value: "Tau staging") }
+            } footer: {
+                Text("The assistant updates by itself.")
+            }
+            Section { NavigationLink("Licences") { LicencesScreen() } }
+        }
+    }
+
+    private static var version: String {
+        let info = Bundle.main.infoDictionary ?? [:]
+        return "\(info["CFBundleShortVersionString"] as? String ?? "?") (\(info["CFBundleVersion"] as? String ?? "?"))"
+    }
+}

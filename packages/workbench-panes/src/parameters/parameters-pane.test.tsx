@@ -18,74 +18,7 @@ import { parameterRequestIdSchema } from '@taucad/project-core/parameter-request
 const testBase = (base: ParameterSetRequestBase): FieldBase => base as FieldBase;
 
 const captured = vi.hoisted(() => ({ edit: undefined as unknown }));
-const mockPaneSetExpanded = vi.fn();
 let mockScrubFinal = Promise.resolve(true);
-
-vi.mock('dockview-react', () => ({
-  PaneviewReact: ({
-    onReady,
-    components,
-    headerComponents,
-  }: {
-    onReady: (event: { api: { addPanel: (options: Record<string, unknown>) => void } }) => void;
-    components: Record<string, React.ComponentType<{ params: Record<string, unknown> }>>;
-    headerComponents?: Record<string, React.ComponentType<{ api: unknown; params: Record<string, unknown> }>>;
-  }) => {
-    type MockPanel = {
-      id: string;
-      title: string;
-      component: string;
-      headerComponent?: string;
-      headerSize: number;
-      isExpanded: boolean;
-      params: Record<string, unknown> & { entryPath: string };
-      api: { updateParameters: (newParams: Record<string, unknown>) => void };
-    };
-    const panels: MockPanel[] = [];
-    const api = {
-      panels,
-      addPanel: (options: Record<string, unknown>) => {
-        const panel = options as unknown as Omit<MockPanel, 'api'>;
-        panels.push({
-          ...panel,
-          api: {
-            updateParameters: (newParams: Record<string, unknown>) => {
-              Object.assign(panel.params, newParams);
-            },
-          },
-        });
-      },
-    };
-    onReady({ api });
-    const noop = () => undefined;
-    const mockPanelApi = {
-      isExpanded: true,
-      onDidExpansionChange: () => ({ dispose: noop }),
-      setExpanded: mockPaneSetExpanded,
-      setSize: noop,
-      updateParameters: noop,
-    };
-    return (
-      <div data-testid='paneview'>
-        {panels.map((p) => {
-          const Component = components[p.component];
-          const HeaderComponent = p.headerComponent && headerComponents?.[p.headerComponent];
-          return (
-            <div
-              key={p.id}
-              data-testid={`param-pane-${p.id}`}
-              data-expanded={p.isExpanded}
-              data-header-size={p.headerSize}
-            >
-              {HeaderComponent ? <HeaderComponent api={mockPanelApi} params={p.params} /> : p.params.entryPath}
-              {Component ? <Component params={p.params} /> : null}
-            </div>
-          );
-        })}
-      </div>
-    );
-  },
-}));
 
 vi.mock('@taucad/viewer/parameters/parameters', () => ({
   Parameters: ({
@@ -96,8 +29,12 @@ vi.mock('@taucad/viewer/parameters/parameters', () => ({
     onParametersChange,
     units,
     parameterEdit,
+    shouldShowDetails,
+    hasFieldPages,
   }: {
     parameters: Record<string, unknown>;
+    shouldShowDetails?: boolean;
+    hasFieldPages?: boolean;
     className?: string;
     enableSearch?: boolean;
     filterTerm?: string;
@@ -119,6 +56,8 @@ vi.mock('@taucad/viewer/parameters/parameters', () => ({
         data-class-name={className}
         data-enable-search={String(enableSearch)}
         data-filter-term={filterTerm}
+        data-details={String(shouldShowDetails ?? false)}
+        data-field-pages={String(hasFieldPages ?? false)}
         data-display-symbol={units.length.displaySymbol}
       >
         <button
@@ -325,6 +264,7 @@ let entries: Map<string, ParametersEntryState>;
 const renderPane = (
   overrides: Partial<ParametersSource> = {},
   units: readonly WorkbenchUnit[] = [{ entryPath: 'main.ts', graphicsRef: undefined }],
+  hostOverrides: Partial<WorkbenchPanesHost> = {},
 ) => {
   const source: ParametersSource = {
     useEntry: (entryPath) => entries.get(entryPath) ?? { manifest: undefined, entry: undefined, failure: undefined },
@@ -333,7 +273,7 @@ const renderPane = (
     replaceValues: vi.fn(),
     ...overrides,
   };
-  const host: WorkbenchPanesHost = { useUnits: () => units, parameters: source };
+  const host: WorkbenchPanesHost = { useUnits: () => units, parameters: source, ...hostOverrides };
   const view = render(
     <WorkbenchPanesHostProvider value={host}>
       <ParametersPane />
@@ -376,10 +316,11 @@ const twoUnits: readonly WorkbenchUnit[] = [
   { entryPath: 'helper.ts', graphicsRef: undefined },
 ];
 
+const contextRow = (): HTMLElement => document.querySelector<HTMLElement>('[data-slot=parameters-context]')!;
+
 const groupOperations = () => ({ select: vi.fn(), create: vi.fn(), rename: vi.fn(), delete: vi.fn() });
 
 beforeEach(() => {
-  mockPaneSetExpanded.mockClear();
   mockScrubFinal = Promise.resolve(true);
   captured.edit = undefined;
   entries = new Map([
@@ -398,7 +339,7 @@ describe('ParametersPane', () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it('filters every entry from one persistent input', async () => {
+  it('filters the shown model from one persistent input', async () => {
     const user = userEvent.setup();
     renderPane({}, twoUnits);
 
@@ -408,17 +349,14 @@ describe('ParametersPane', () => {
 
     await user.type(filter, 'radius');
 
-    for (const parameters of screen.getAllByTestId('parameters-component')) {
-      expect(parameters).toHaveAttribute('data-filter-term', 'radius');
-      expect(parameters).toHaveAttribute('data-enable-search', 'false');
-      expect(parameters.dataset['className']).toContain('rounded-b-xl');
-    }
+    const parameters = screen.getByTestId('parameters-component');
+    expect(parameters).toHaveAttribute('data-filter-term', 'radius');
+    expect(parameters).toHaveAttribute('data-enable-search', 'false');
+    expect(parameters.dataset['className']).toContain('rounded-xl');
 
     await user.click(screen.getByRole('button', { name: 'Clear search' }));
 
-    for (const parameters of screen.getAllByTestId('parameters-component')) {
-      expect(parameters).toHaveAttribute('data-filter-term', '');
-    }
+    expect(screen.getByTestId('parameters-component')).toHaveAttribute('data-filter-term', '');
   });
 
   it('keeps the filter and sidebar surface visible without entries', () => {
@@ -435,44 +373,89 @@ describe('ParametersPane', () => {
     expect(container.querySelector('[data-slot="parameters-filter"]')?.className).not.toContain('border-b');
   });
 
-  it('lists only the entries the source has parameters for, in host order', () => {
+  it('keeps the filter field a person is typing in when the first model arrives', () => {
+    let units: readonly WorkbenchUnit[] = [];
+    const source: ParametersSource = {
+      useEntry: (entryPath) => entries.get(entryPath) ?? { manifest: undefined, entry: undefined, failure: undefined },
+      commitValue: vi.fn(async () => committed),
+      editValues: vi.fn(),
+      replaceValues: vi.fn(),
+    };
+    const pane = () => (
+      <WorkbenchPanesHostProvider value={{ useUnits: () => units, parameters: source }}>
+        <ParametersPane />
+      </WorkbenchPanesHostProvider>
+    );
+    const { rerender } = render(pane());
+    const filter = screen.getByRole('searchbox', { name: 'Filter parameters' });
+    fireEvent.change(filter, { target: { value: 'wid' } });
+
+    units = [{ entryPath: 'main.ts', graphicsRef: undefined }];
+    rerender(pane());
+
+    expect(screen.getByRole('searchbox', { name: 'Filter parameters' })).toBe(filter);
+    expect(screen.getByTestId('parameters-component')).toHaveAttribute('data-filter-term', 'wid');
+  });
+
+  it('offers only the models the source has parameters for', () => {
     renderPane({ useEntryPaths: () => ['helper.ts'] }, twoUnits);
 
-    const panes = screen.getAllByTestId(/^param-pane-/u);
-    expect(panes.map((pane) => pane.dataset['testid'])).toEqual(['param-pane-helper.ts']);
+    expect(screen.getAllByTestId('parameters-component')).toHaveLength(1);
+    expect(within(contextRow()).getByText('helper.ts')).toBeVisible();
+    expect(screen.queryByRole('button', { name: /^Model: /u })).not.toBeInTheDocument();
   });
 
-  it('expands the main entry, sized, and collapses the others by default', () => {
+  it('shows one model, the first, when the host names no stage (Parameter Presentation Policy, rule 1)', () => {
     renderPane({}, twoUnits);
 
-    expect(screen.getByTestId('param-pane-main.ts').dataset['expanded']).toBe('true');
-    expect(screen.getByTestId('param-pane-helper.ts').dataset['expanded']).toBe('false');
-    for (const pane of screen.getAllByTestId(/^param-pane-/u)) {
-      expect(pane).toHaveAttribute('data-header-size', '40');
-    }
+    expect(screen.queryByTestId('paneview')).not.toBeInTheDocument();
+    expect(screen.getAllByTestId('parameters-component')).toHaveLength(1);
+    expect(screen.getByRole('button', { name: 'Model: main.ts' })).toBeVisible();
   });
 
-  it('restores saved expansion and hands the layout to the host', () => {
-    const connectApi = vi.fn();
-    renderPane(
-      { usePaneviewPersistence: () => ({ savedState: { 'helper.ts': { isExpanded: true } }, connectApi }) },
-      twoUnits,
+  it('follows the model on the stage', () => {
+    let stage = 'helper.ts';
+    const { rerender, source } = renderPane({}, twoUnits, { useStageEntryPath: () => stage });
+
+    expect(screen.getByRole('button', { name: 'Model: helper.ts' })).toBeVisible();
+    fireEvent.click(screen.getByTestId('change-params'));
+    expect(source.editValues).toHaveBeenCalledWith('helper.ts', manifest, expect.anything());
+
+    stage = 'main.ts';
+    rerender(
+      <WorkbenchPanesHostProvider
+        value={{ useUnits: () => twoUnits, parameters: source, useStageEntryPath: () => stage }}
+      >
+        <ParametersPane />
+      </WorkbenchPanesHostProvider>,
     );
 
-    expect(screen.getByTestId('param-pane-helper.ts').dataset['expanded']).toBe('true');
-    expect(connectApi).toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Model: main.ts' })).toBeVisible();
+  });
+
+  it('opens a picked model in the viewer, so the pane and the viewer name the same model', () => {
+    const openInViewer = vi.fn();
+    renderPane({ openInViewer }, twoUnits);
+
+    fireEvent.click(screen.getByRole('button', { name: 'helper.ts' }));
+
+    expect(openInViewer).toHaveBeenCalledWith('helper.ts');
+    expect(screen.getByRole('button', { name: 'Model: helper.ts' })).toBeVisible();
   });
 
   it('shows the active group values with the main view display unit', () => {
-    renderPane({}, [
-      { entryPath: 'main.ts', graphicsRef: graphicsWith('in') },
-      { entryPath: 'helper.ts', graphicsRef: graphicsWith('m') },
-    ]);
+    renderPane(
+      {},
+      [
+        { entryPath: 'main.ts', graphicsRef: graphicsWith('in') },
+        { entryPath: 'helper.ts', graphicsRef: graphicsWith('m') },
+      ],
+      { useStageEntryPath: () => 'helper.ts' },
+    );
 
-    const [main, helper] = screen.getAllByTestId('parameters-component');
-    expect(JSON.parse(main!.dataset['params']!)).toEqual({ width: 15 });
-    expect(main).toHaveAttribute('data-display-symbol', 'in');
-    expect(helper).toHaveAttribute('data-display-symbol', 'in');
+    const shown = screen.getByTestId('parameters-component');
+    expect(JSON.parse(shown.dataset['params']!)).toEqual({});
+    expect(shown).toHaveAttribute('data-display-symbol', 'in');
   });
 
   it('waits for the manifest in a busy, named body with the host’s shape and no sentence', () => {
@@ -619,34 +602,28 @@ describe('ParametersPane', () => {
   });
 });
 
-describe('ParametersPane section header', () => {
-  it('shows a group selector for every entry, even one without a record, when the source has groups', () => {
-    entries.set('helper.ts', { manifest, entry: undefined, failure: undefined });
-    renderPane({ groups: groupOperations() }, twoUnits);
+describe('ParametersPane context row', () => {
+  it('names the one model without a picker', () => {
+    renderPane();
 
-    expect(screen.getAllByLabelText('Parameter groups')).toHaveLength(2);
+    expect(within(contextRow()).getByText('main.ts')).toBeVisible();
+    expect(screen.queryByRole('button', { name: /^Model: /u })).not.toBeInTheDocument();
+  });
+
+  it('shows the group selector at rest when the source has groups, even without a record', () => {
+    entries.set('main.ts', { manifest, entry: undefined, failure: undefined });
+    renderPane({ groups: groupOperations() });
+
+    const selector = within(contextRow()).getByLabelText('Parameter groups');
+    expect(selector).toBeVisible();
+    // Visible affordances at rest (Parameter Presentation Policy, rule 2): nothing in the row waits for hover.
+    expect(contextRow().innerHTML).not.toContain('opacity-0');
   });
 
   it('hides the group selector when the source has no group operations', () => {
     renderPane();
 
     expect(screen.queryByLabelText('Parameter groups')).toBeNull();
-  });
-
-  it('reveals the group selector with the other actions and owns its tone (nested-action surfaces R3)', () => {
-    renderPane({ groups: groupOperations() });
-
-    const controls = screen.getByTestId('paneview-header-controls');
-    const actions = screen.getByTestId('paneview-header-actions');
-    const selector = screen.getByLabelText('Parameter groups');
-    expect(controls.className).not.toContain('opacity-0');
-    expect(actions).toContainElement(selector);
-    expect(selector).toHaveClass('hover:bg-nested-action-hover', 'trigger-open:bg-nested-action-hover');
-    expect(actions.className).toContain('opacity-0');
-    expect(actions.className).toContain('group-hover/paneview-header:opacity-100');
-    expect(actions.className).toContain('group-focus-within/paneview-header:opacity-100');
-    expect(actions.className).toContain('[&:has([data-state=open])]:opacity-100');
-    expect(actions.className).toContain('[@media(hover:none)]:opacity-100');
   });
 
   it('displays the active group name', () => {
@@ -660,48 +637,49 @@ describe('ParametersPane section header', () => {
     expect(screen.getByText('my-custom-group')).toBeInTheDocument();
   });
 
-  it('resets the entry to the model defaults from the modified mark', () => {
+  it('resets the model to its defaults from the modified mark', () => {
     const { source } = renderPane();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Reset parameters' }));
+    fireEvent.click(within(contextRow()).getByRole('button', { name: 'Reset parameters' }));
     expect(source.replaceValues).toHaveBeenCalledWith('main.ts', manifest, {});
   });
 
-  it('does not toggle the section from reset, saved-group, collapse or overflow controls', () => {
-    renderPane({ groups: groupOperations(), openInViewer: vi.fn() });
-
-    fireEvent.click(screen.getByRole('button', { name: 'Reset parameters' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Parameter groups' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Collapse all' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Compilation unit actions' }));
-
-    expect(mockPaneSetExpanded).not.toHaveBeenCalled();
-  });
-
-  it('has no entry menu when the source offers no entry actions', () => {
+  it('shows no modified mark while the active group holds no values', () => {
+    entries.set('main.ts', { manifest, entry: entryOf('default', { default: {} }), failure: undefined });
     renderPane();
 
-    expect(screen.queryByRole('button', { name: 'Compilation unit actions' })).toBeNull();
-    expect(screen.queryByTestId('context-menu')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Reset parameters' })).toBeNull();
   });
 
-  it('offers the source entry actions in both menus', () => {
+  it('always offers More, holding the Details switch', () => {
+    renderPane();
+
+    expect(within(contextRow()).getByRole('button', { name: 'More parameter actions' })).toBeVisible();
+    const details = () => screen.getAllByTestId('dropdown-menu-item')[0]!;
+    expect(details()).toHaveTextContent('Show details');
+    expect(screen.getByTestId('parameters-component')).toHaveAttribute('data-details', 'false');
+
+    fireEvent.click(details());
+
+    expect(details()).toHaveTextContent('Hide details');
+    expect(screen.getByTestId('parameters-component')).toHaveAttribute('data-details', 'true');
+  });
+
+  it('offers the source entry actions for the shown model behind More, and no context menu', () => {
     const openInViewer = vi.fn();
     const openInEditor = vi.fn();
     const closeEntry = vi.fn();
-    renderPane({ openInViewer, openInEditor, closeEntry }, twoUnits);
+    renderPane({ openInViewer, openInEditor, closeEntry }, twoUnits, { useStageEntryPath: () => 'helper.ts' });
 
-    const dropdown = (label: string) =>
-      screen.getAllByTestId('dropdown-menu-item').filter((node) => String(node.textContent).includes(label));
-    const context = (label: string) =>
-      screen.getAllByTestId('context-menu-item').filter((node) => String(node.textContent).includes(label));
-    fireEvent.click(dropdown('Open in viewer')[1]!);
+    const item = (label: string) =>
+      screen.getAllByTestId('dropdown-menu-item').find((node) => String(node.textContent).includes(label))!;
+    fireEvent.click(item('Open in viewer'));
     expect(openInViewer).toHaveBeenCalledWith('helper.ts');
-    fireEvent.click(context('Open in editor')[0]!);
-    expect(openInEditor).toHaveBeenCalledWith('main.ts');
-    fireEvent.click(dropdown('Close renderer')[1]!);
+    fireEvent.click(item('Open in editor'));
+    expect(openInEditor).toHaveBeenCalledWith('helper.ts');
+    fireEvent.click(item('Close renderer'));
     expect(closeEntry).toHaveBeenCalledWith('helper.ts');
-    expect(screen.queryByText('Quick export')).toBeNull();
+    expect(screen.queryByTestId('context-menu')).toBeNull();
   });
 
   it('disables Close renderer for the last entry', () => {
@@ -714,6 +692,21 @@ describe('ParametersPane section header', () => {
     expect(closeItem).toHaveAttribute('data-disabled', 'true');
     fireEvent.click(closeItem!);
     expect(closeEntry).not.toHaveBeenCalled();
+  });
+
+  it('reports the dragged value to the source for the shown model and clears it', () => {
+    const reportActivity = vi.fn();
+    renderPane({ reportActivity });
+    const { commit } = captured.edit as ParameterEdit & { kind: 'authoritative' };
+    const activity = { pointer: '/width', label: 'Width', valueText: '21 in', isLive: true };
+
+    commit.announce?.(activity);
+    commit.announce?.(undefined);
+
+    expect(reportActivity.mock.calls).toEqual([
+      ['main.ts', activity],
+      ['main.ts', undefined],
+    ]);
   });
 });
 
@@ -756,10 +749,36 @@ describe('ParametersPane under a host header', () => {
     renderHostedPane({ openInViewer, groups: groupOperations() });
 
     const items = screen.getAllByTestId('dropdown-menu-item').map((node) => node.textContent);
-    expect(items).toEqual(['Reset parameters', 'Collapse all', 'Group: default', 'Open in viewer']);
-    fireEvent.click(screen.getAllByTestId('dropdown-menu-item')[1]!);
+    expect(items).toEqual(['Reset parameters', 'Show details', 'Collapse all', 'Group: default', 'Open in viewer']);
+    fireEvent.click(screen.getAllByTestId('dropdown-menu-item')[2]!);
     expect(screen.getByTestId('parameters-component')).toBeInTheDocument();
-    expect(screen.getAllByTestId('dropdown-menu-item')[1]).toHaveTextContent('Expand all');
+    expect(screen.getAllByTestId('dropdown-menu-item')[2]).toHaveTextContent('Expand all');
+  });
+
+  it('should switch the Details line from More, as the desktop pane does (rule 6)', () => {
+    renderHostedPane();
+    const details = () => screen.getAllByTestId('dropdown-menu-item')[1]!;
+    expect(screen.getByTestId('parameters-component')).toHaveAttribute('data-details', 'false');
+
+    fireEvent.click(details());
+
+    expect(details()).toHaveTextContent('Hide details');
+    expect(screen.getByTestId('parameters-component')).toHaveAttribute('data-details', 'true');
+  });
+
+  it("should ask for each parameter's own page, which a phone drawer pushes (rule 9)", () => {
+    renderHostedPane();
+
+    expect(screen.getByTestId('parameters-component')).toHaveAttribute('data-field-pages', 'true');
+  });
+
+  it('should open a picked model in the viewer too (rule 1)', () => {
+    const openInViewer = vi.fn();
+    renderHostedPane({ openInViewer }, twoUnits);
+
+    fireEvent.click(screen.getByRole('button', { name: 'helper.ts' }));
+
+    expect(openInViewer).toHaveBeenCalledWith('helper.ts');
   });
 
   it('should keep the host title when the pane has one unit', () => {

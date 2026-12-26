@@ -14,11 +14,7 @@ import { useKeybinding } from '@taucad/ui/components/keyboard';
 import { ParametersPane } from '@taucad/workbench-panes/parameters/parameters-pane';
 import { PaneHeaderSlots } from '@taucad/workbench-panes/paneview/pane-header-slots';
 import { renderPaneTitleCapsule } from '#routes/w.$workspace.$project/title-capsule.js';
-import type {
-  ParametersEntryState,
-  ParametersPaneviewPersistence,
-  ParametersSource,
-} from '@taucad/workbench-panes/parameters/parameters-source';
+import type { ParametersEntryState, ParametersSource } from '@taucad/workbench-panes/parameters/parameters-source';
 import { useProject, useParameterSetActor } from '#hooks/use-project.js';
 import type { ParameterCommit, ParameterLevel } from '@taucad/viewer/parameters/rjsf-context';
 import type { cadMachine } from '#machines/cad.machine.js';
@@ -39,7 +35,7 @@ import type { ParameterManifest } from '@taucad/parameters';
 import type { FileParameterEntry, JSONValue } from '@taucad/types';
 import type { ParameterSetService } from '@taucad/ui-core/services/parameter-set-service';
 import { withPointerValue } from '@taucad/ui-core/services/parameter-set-service';
-import { usePaneviewPersistence } from '#routes/w.$workspace.$project/use-chat-interface-state.js';
+import { parameterActivityOf } from '#routes/w.$workspace.$project/parameter-activity.js';
 import { projectWorkspaceKeyCombinations } from '#routes/w.$workspace.$project/project-workspace-context.js';
 import { ProjectWorkbenchPanesHost } from '#routes/w.$workspace.$project/workbench-panes-host.js';
 import type { parameterSetMachine } from '@taucad/parameters/set-machine';
@@ -163,6 +159,24 @@ function useLastRenderWithinBudget(cadRef: ActorRefFrom<typeof cadMachine> | und
   return isWithinBudget;
 }
 
+/** Each model's count of parameter drags, which outlives the lanes that scrub it. */
+const scrubGenerations = new WeakMap<WeakKey, { current: number }>();
+
+/**
+ * A model's count of parameter drags.
+ *
+ * @param unit - The model's CAD unit.
+ * @returns The counter every scrub lane of that model shares.
+ */
+const scrubGenerationOf = (unit: WeakKey): { current: number } => {
+  let generation = scrubGenerations.get(unit);
+  if (generation === undefined) {
+    generation = { current: 0 };
+    scrubGenerations.set(unit, generation);
+  }
+  return generation;
+};
+
 type GeometryUnit = ActorRefFrom<typeof cadMachine>;
 
 /** One sample of a drag; `isKernelFree` when it may not run the kernel. */
@@ -223,7 +237,7 @@ const tableWaitLimit = 2000;
 function useScrubDispatch(
   cadRef: ActorRefFrom<typeof cadMachine> | undefined,
   readRecord: () => Readonly<Record<string, JSONValue>> | undefined,
-): Pick<ParameterCommit, 'scrub' | 'endScrub'> {
+): Pick<ParameterCommit, 'scrub' | 'endScrub' | 'followsScrub'> {
   const isCooperative = useSelector(cadRef, (state) => {
     const kernelId = state?.context.activeKernelId;
     return (
@@ -247,12 +261,14 @@ function useScrubDispatch(
   const programAwaitedSince = useRef<number | undefined>(undefined);
   /** The frame time at which the sample in hand began to wait for the last one's table. Milliseconds. */
   const tableOwedSince = useRef<number | undefined>(undefined);
-  /** Counts the gestures that sent a sample; the held one has its number from its first sample on. */
-  const latestGeneration = useRef(0);
+  /** The held gesture's number, which it has from the first sample it sent on. */
   const activeGeneration = useRef<number | undefined>(undefined);
 
   const lane = useMemo(() => {
     const unit = cadRef;
+    /* The model's own count of drags, shared by every lane it has had: a lane that went with its release still
+       pending must see a later lane's drag as newer, or its late restore would clear that drag's preview. */
+    const latestGeneration = unit === undefined ? { current: 0 } : scrubGenerationOf(unit);
     const clearPending = (): void => {
       pending.current = undefined;
       programAwaitedSince.current = undefined;
@@ -354,6 +370,14 @@ function useScrubDispatch(
         pending.current = sample;
         frame.current ??= requestAnimationFrame(pump);
       },
+      /** Whether a sample would be drawn with no kernel run, so the model follows the drag past the budget. */
+      follows: (field: Readonly<{ pointer: string; value: JSONValue }>): boolean =>
+        unit !== undefined &&
+        selectSampleToSend(
+          unit,
+          { parameters: withPointerValue({}, field.pointer, field.value), isKernelFree: true },
+          readRecord,
+        ) !== undefined,
       async stop(final?: Promise<boolean>): Promise<void> {
         const completed = activeGeneration.current;
         activeGeneration.current = undefined;
@@ -376,9 +400,15 @@ function useScrubDispatch(
         }
       },
       dispose(): void {
+        /* A lane that goes while its drag is live (the pane turned to another model) gets no release: the samples it
+           sent would stay on the model, so it takes them back itself. */
+        const interrupted = activeGeneration.current;
         activeGeneration.current = undefined;
         clearPending();
         stopWatching();
+        if (interrupted !== undefined) {
+          unit?.send({ type: 'restoreParameters' });
+        }
       },
     };
   }, [cadRef, readRecord]);
@@ -403,6 +433,7 @@ function useScrubDispatch(
       scrub(field: Readonly<{ pointer: string; value: JSONValue }>): void {
         lane.scrub(field, { isKernelFree: true });
       },
+      followsScrub: lane.follows,
       endScrub: lane.stop,
     };
   }, [cadRef, hasKernelFreeLane, isKernelLive, lane]);
@@ -477,7 +508,9 @@ const recordValuesOf = (entry: FileParameterEntry): Readonly<Record<string, JSON
   return values;
 };
 
-function useProjectParameterScrub(entryPath: string): Pick<ParameterCommit, 'scrub' | 'endScrub' | 'levels'> {
+function useProjectParameterScrub(
+  entryPath: string,
+): Pick<ParameterCommit, 'scrub' | 'endScrub' | 'followsScrub' | 'levels'> {
   const { geometryUnits, parameterService } = useProject();
   // The whole record: a commit whose table is not on screen yet has already changed it.
   const readRecord = useCallback(() => {
@@ -492,10 +525,6 @@ function useProjectParameterScrub(entryPath: string): Pick<ParameterCommit, 'scr
   return useMemo(() => ({ ...scrub, levels }), [levels, scrub]);
 }
 
-function useParametersPaneviewPersistence(): ParametersPaneviewPersistence {
-  return usePaneviewPersistence('parametersPaneview');
-}
-
 /**
  * The Parameters pane source over the project: its geometry units, their parameter-set actors and the project's
  * parameter, viewer and editor actions.
@@ -507,6 +536,7 @@ function useProjectParametersSource(): ParametersSource {
     parameterService,
     projectRef,
     editorRef,
+    geometryUnits,
     setGeometryUnitParameters,
     editGeometryUnitParameters,
     switchParameterGroup,
@@ -571,10 +601,16 @@ function useProjectParametersSource(): ParametersSource {
       closeEntry: (entryPath) => {
         projectRef.send({ type: 'destroyGeometryUnit', entryPath });
       },
+      reportActivity: (entryPath, activity) => {
+        const unit = geometryUnits.get(entryPath);
+        if (unit !== undefined) {
+          parameterActivityOf(unit).set(activity);
+        }
+      },
       ManifestWait: ParametersManifestWait,
-      usePaneviewPersistence: useParametersPaneviewPersistence,
     }),
     [
+      geometryUnits,
       createParameterGroup,
       deleteParameterGroup,
       editorRef,

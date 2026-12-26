@@ -3,7 +3,7 @@ title: 'Design Policy'
 description: 'Canonical Tau design principles, governance and review guidance.'
 status: active
 created: '2026-10-15'
-updated: '2026-12-14'
+updated: '2026-12-18'
 ---
 
 # Design Policy
@@ -367,6 +367,10 @@ reuse app sidebar/group/search primitives, shadowless section cards with heading
 above them, and flat row separators. Remove redundant section descriptions, not
 help needed to make a decision. Native title-bar drag regions never cover links
 or controls. These are rendered-review defaults, not a new component framework.
+
+Surfaces that show or edit model parameters show the model in the active viewer,
+and draw only what the parameter manifest states; `docs/policy/parameter-presentation-policy.md`
+owns those rules.
 
 Cloud upgrade prompts use one shared neutral banner/action treatment, preserve
 the project and return context, and distinguish missing entitlement from funding

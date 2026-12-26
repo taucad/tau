@@ -543,6 +543,7 @@ vi.mock('@taucad/viewer/parameters/parameters', () => ({
       kind: 'authoritative';
       commit: {
         scrub?: (field: { pointer: string; value: string | number }) => void;
+        followsScrub?: (field: { pointer: string; value: string | number }) => boolean;
         endScrub?: (final?: Promise<boolean>) => Promise<void>;
         levels?: ParameterCommit['levels'];
       };
@@ -550,6 +551,8 @@ vi.mock('@taucad/viewer/parameters/parameters', () => ({
   }) => (
     <div
       data-testid='parameters-component'
+      data-follows-number={String(parameterEdit?.commit.followsScrub?.({ pointer: '/width', value: 21 }))}
+      data-follows-radius={String(parameterEdit?.commit.followsScrub?.({ pointer: '/radius', value: 21 }))}
       data-params={JSON.stringify(parameters)}
       data-class-name={className}
       data-enable-search={String(enableSearch)}
@@ -836,22 +839,24 @@ describe('ChatParameters', () => {
     expect(capsule).toHaveAttribute('data-title-capsule');
   });
 
-  it('should render single geometry unit inside PaneviewReact', async () => {
+  it('should show the model under its context row, in no paneview', async () => {
     mockGeometryUnits.set('main.ts', mockCadRef);
 
     render(<ChatParameters isExpanded setIsExpanded={vi.fn()} />);
 
-    expect(screen.getByTestId('paneview')).toBeInTheDocument();
-    expect(screen.getByTestId('param-pane-main.ts')).toBeInTheDocument();
+    expect(screen.queryByTestId('paneview')).not.toBeInTheDocument();
+    expect(document.querySelector('[data-slot=parameters-context]')).toHaveTextContent('main.ts');
+    expect(screen.getAllByTestId('parameters-component')).toHaveLength(1);
   });
 
-  it('renders PaneviewReact for multiple geometry units', async () => {
-    mockGeometryUnits.set('main.ts', mockCadRef);
+  it('should show one model of several, the main file first (Parameter Presentation Policy, rule 1)', async () => {
     mockGeometryUnits.set('helper.ts', mockCadRef2);
+    mockGeometryUnits.set('main.ts', mockCadRef);
 
     render(<ChatParameters isExpanded setIsExpanded={vi.fn()} />);
 
-    expect(screen.getByTestId('paneview')).toBeInTheDocument();
+    expect(screen.getAllByTestId('parameters-component')).toHaveLength(1);
+    expect(screen.getByRole('button', { name: 'Model: main.ts' })).toBeInTheDocument();
   });
 
   it('passes the shared display unit while each manifest retains its native unit', async () => {
@@ -860,32 +865,7 @@ describe('ChatParameters', () => {
 
     render(<ChatParameters isExpanded setIsExpanded={vi.fn()} />);
 
-    const parameters = screen.getAllByTestId('parameters-component');
-    expect(parameters[0]).toHaveAttribute('data-display-symbol', 'mm');
-    expect(parameters[1]).toHaveAttribute('data-display-symbol', 'mm');
-  });
-
-  it('places mainFile pane first', async () => {
-    mockGeometryUnits.set('helper.ts', mockCadRef2);
-    mockGeometryUnits.set('main.ts', mockCadRef);
-
-    render(<ChatParameters isExpanded setIsExpanded={vi.fn()} />);
-
-    const panes = screen.getAllByTestId(/^param-pane-/);
-    expect(panes[0]!.dataset['testid']).toBe('param-pane-main.ts');
-  });
-
-  it('expands mainFile pane by default', async () => {
-    mockGeometryUnits.set('helper.ts', mockCadRef2);
-    mockGeometryUnits.set('main.ts', mockCadRef);
-
-    render(<ChatParameters isExpanded setIsExpanded={vi.fn()} />);
-
-    const mainPane = screen.getByTestId('param-pane-main.ts');
-    expect(mainPane.dataset['expanded']).toBe('true');
-
-    const helperPane = screen.getByTestId('param-pane-helper.ts');
-    expect(helperPane.dataset['expanded']).toBe('false');
+    expect(screen.getByTestId('parameters-component')).toHaveAttribute('data-display-symbol', 'mm');
   });
 
   it('reads parameter values from the authority actor active group', async () => {
@@ -1023,6 +1003,8 @@ describe('ChatParameters', () => {
       fireEvent.click(screen.getByTestId('scrub-param-number'));
 
       expect(vi.mocked(unit.ref.send).mock.calls.some(([event]) => event.type === 'scrubParameters')).toBe(false);
+      // The row is told so, sample by sample, and the viewer says the model updates on release.
+      expect(screen.getByTestId('parameters-component')).toHaveAttribute('data-follows-number', 'false');
     } finally {
       requestFrame.mockRestore();
     }
@@ -1197,6 +1179,35 @@ describe('ChatParameters', () => {
     }
   });
 
+  it("should leave a newer lane's drag alone when an earlier lane's refused final lands late", async () => {
+    const requestFrame = vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation((callback) => {
+      callback(0);
+      return 1;
+    });
+    try {
+      const final = Promise.withResolvers<boolean>();
+      mockScrubFinal = final.promise;
+      mockGeometryUnits.set('main.ts', mockCadRef);
+
+      const first = render(<ChatParameters isExpanded setIsExpanded={vi.fn()} />);
+      fireEvent.click(screen.getByTestId('scrub-param'));
+      fireEvent.click(screen.getByTestId('release-scrub'));
+      first.unmount();
+
+      /* The pane returns to the model and a new drag begins before the first release is answered. */
+      render(<ChatParameters isExpanded setIsExpanded={vi.fn()} />);
+      fireEvent.click(screen.getByTestId('scrub-param'));
+      await act(async () => {
+        final.resolve(false);
+        await final.promise;
+      });
+
+      expect(mockCadRef.send).not.toHaveBeenCalledWith({ type: 'restoreParameters' });
+    } finally {
+      requestFrame.mockRestore();
+    }
+  });
+
   it('should restore a refused final although a later gesture had every sample dropped', async () => {
     const frames: FrameRequestCallback[] = [];
     const requestFrame = vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation((callback) => {
@@ -1236,6 +1247,27 @@ describe('ChatParameters', () => {
         await final.promise;
       });
       expect(unit.ref.send).toHaveBeenCalledWith({ type: 'restoreParameters' });
+    } finally {
+      requestFrame.mockRestore();
+    }
+  });
+
+  it('should take a live preview back when the pane leaves mid-drag, and nothing when no sample was sent', () => {
+    const requestFrame = vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation((callback) => {
+      callback(0);
+      return 1;
+    });
+    try {
+      mockGeometryUnits.set('main.ts', mockCadRef);
+
+      const idle = render(<ChatParameters isExpanded setIsExpanded={vi.fn()} />);
+      idle.unmount();
+      expect(mockCadRef.send).not.toHaveBeenCalledWith({ type: 'restoreParameters' });
+
+      const dragging = render(<ChatParameters isExpanded setIsExpanded={vi.fn()} />);
+      fireEvent.click(screen.getByTestId('scrub-param'));
+      dragging.unmount();
+      expect(mockCadRef.send).toHaveBeenCalledWith({ type: 'restoreParameters' });
     } finally {
       requestFrame.mockRestore();
     }
@@ -1638,60 +1670,28 @@ describe('ParameterGroupSelector', () => {
     ]);
   });
 
-  it('renders group selector with multiple groups in multi-geometry-unit paneview header', async () => {
+  it('renders the group selector in the context row of a project with several models', async () => {
     mockGeometryUnits.set('main.ts', mockCadRef);
     mockGeometryUnits.set('helper.ts', mockCadRef2);
-    mockParameterEntries = new Map<string, FileParameterEntry>([
-      [
-        'main.ts',
-        {
-          activeGroup: 'default',
-          groups: {
-            default: { values: {} },
-            preset1: { values: { width: 50 } },
-          },
-        },
-      ],
-      [
-        'helper.ts',
-        {
-          activeGroup: 'default',
-          groups: { default: { values: {} } },
-        },
-      ],
-    ]);
 
     render(<ChatParameters isExpanded setIsExpanded={vi.fn()} />);
 
-    expect(screen.getByTestId('paneview')).toBeInTheDocument();
+    const row = document.querySelector<HTMLElement>('[data-slot=parameters-context]')!;
+    expect(within(row).getByLabelText('Parameter groups')).toBeInTheDocument();
   });
 
-  it('renders the group selector for every geometry unit, even those without a parameter entry', async () => {
-    // Two geometry units, but only main.ts has an entry — helper.ts has none, mirroring the
-    // real-world case where lib/* geometry units have not had parameters set yet.
-    mockGeometryUnits.set('main.ts', mockCadRef);
+  it('renders the group selector for a model without a parameter entry', async () => {
+    // A lib/* model whose parameters have not been set yet has no entry, and still offers its value sets.
     mockGeometryUnits.set('helper.ts', mockCadRef2);
-    mockParameterEntries = new Map<string, FileParameterEntry>([
-      [
-        'main.ts',
-        {
-          activeGroup: 'default',
-          groups: { default: { values: {} } },
-        },
-      ],
-    ]);
+    mockParameterEntries = new Map<string, FileParameterEntry>();
 
     render(<ChatParameters isExpanded setIsExpanded={vi.fn()} />);
 
-    // The active group ('default') text appears once per pane via the
-    // selector's trigger — including for the geometry unit with no entry, which
-    // previously rendered nothing. Two panes -> two 'default' triggers.
-    const groupTriggers = screen.getAllByLabelText('Parameter groups');
-    expect(groupTriggers).toHaveLength(2);
+    expect(screen.getAllByLabelText('Parameter groups')).toHaveLength(1);
   });
 });
 
-describe('ParametersPanelHeader context menu', () => {
+describe('Parameters context row menu', () => {
   beforeEach(() => {
     mockGeometryUnits = new Map<string, ActorRefFrom<typeof cadMachine>>();
     mockProjectSend.mockClear();
@@ -1722,15 +1722,13 @@ describe('ParametersPanelHeader context menu', () => {
     expect(screen.queryByText('Quick export')).toBeNull();
   });
 
-  it('renders the same items in the right-click context menu', async () => {
+  it('keeps every model action in the More menu, with no right-click menu', async () => {
     mockGeometryUnits.set('main.ts', mockCadRef);
     mockGeometryUnits.set('helper.ts', mockCadRef2);
 
     render(<ChatParameters isExpanded setIsExpanded={vi.fn()} />);
 
-    const contextItems = screen.getAllByTestId('context-menu-item').map((node) => node.textContent);
-    expect(contextItems).toEqual(expect.arrayContaining([expect.stringContaining('Close renderer')]));
-    expect(screen.queryByTestId('context-menu-sub-content')).toBeNull();
+    expect(screen.queryByTestId('context-menu-item')).not.toBeInTheDocument();
   });
 
   it('dispatches destroyGeometryUnit when "Close" is selected', async () => {
@@ -1778,73 +1776,19 @@ describe('ParametersPanelHeader context menu', () => {
     expect(mockProjectSend).not.toHaveBeenCalled();
   });
 
-  it('renders an "Open in viewer" item in both menus', async () => {
-    mockGeometryUnits.set('main.ts', mockCadRef);
-    mockGeometryUnits.set('helper.ts', mockCadRef2);
-
-    render(<ChatParameters isExpanded setIsExpanded={vi.fn()} />);
-
-    const dropdownOpenItems = screen
-      .getAllByTestId('dropdown-menu-item')
-      .filter((node) => String(node.textContent).includes('Open in viewer'));
-    expect(dropdownOpenItems.length).toBeGreaterThan(0);
-
-    const contextOpenItems = screen
-      .getAllByTestId('context-menu-item')
-      .filter((node) => String(node.textContent).includes('Open in viewer'));
-    expect(contextOpenItems.length).toBeGreaterThan(0);
-  });
-
   it('dispatches openInViewer when "Open in viewer" is selected from the dropdown', async () => {
     mockGeometryUnits.set('main.ts', mockCadRef);
     mockGeometryUnits.set('helper.ts', mockCadRef2);
 
     render(<ChatParameters isExpanded setIsExpanded={vi.fn()} />);
 
-    const helperOpenItem = screen.getAllByTestId('dropdown-menu-item').find(
-      (node) =>
-        String(node.textContent).includes('Open in viewer') &&
-        // The dropdown is per-pane, so target the helper pane's instance.
-        // We assume the second occurrence corresponds to helper.ts (paneview
-        // mock preserves panel order).
-        true,
-    );
-    expect(helperOpenItem).toBeDefined();
-    fireEvent.click(helperOpenItem!);
-
-    expect(mockProjectSend).toHaveBeenCalledWith(expect.objectContaining({ type: 'openInViewer' }));
-  });
-
-  it('dispatches openInViewer when "Open in viewer" is selected from the context menu', async () => {
-    mockGeometryUnits.set('main.ts', mockCadRef);
-    mockGeometryUnits.set('helper.ts', mockCadRef2);
-
-    render(<ChatParameters isExpanded setIsExpanded={vi.fn()} />);
-
-    const contextOpenItem = screen
-      .getAllByTestId('context-menu-item')
-      .find((node) => String(node.textContent).includes('Open in viewer'));
-    expect(contextOpenItem).toBeDefined();
-    fireEvent.click(contextOpenItem!);
-
-    expect(mockProjectSend).toHaveBeenCalledWith(expect.objectContaining({ type: 'openInViewer' }));
-  });
-
-  it('renders an "Open in editor" item in both menus', async () => {
-    mockGeometryUnits.set('main.ts', mockCadRef);
-    mockGeometryUnits.set('helper.ts', mockCadRef2);
-
-    render(<ChatParameters isExpanded setIsExpanded={vi.fn()} />);
-
-    const dropdownEditorItems = screen
+    const openItem = screen
       .getAllByTestId('dropdown-menu-item')
-      .filter((node) => String(node.textContent).includes('Open in editor'));
-    expect(dropdownEditorItems.length).toBeGreaterThan(0);
+      .find((node) => String(node.textContent).includes('Open in viewer'));
+    expect(openItem).toBeDefined();
+    fireEvent.click(openItem!);
 
-    const contextEditorItems = screen
-      .getAllByTestId('context-menu-item')
-      .filter((node) => String(node.textContent).includes('Open in editor'));
-    expect(contextEditorItems.length).toBeGreaterThan(0);
+    expect(mockProjectSend).toHaveBeenCalledWith(expect.objectContaining({ type: 'openInViewer' }));
   });
 
   it('dispatches openFile on editorRef when "Open in editor" is selected from the dropdown', async () => {
@@ -1854,20 +1798,6 @@ describe('ParametersPanelHeader context menu', () => {
 
     const editorItem = screen
       .getAllByTestId('dropdown-menu-item')
-      .find((node) => String(node.textContent).includes('Open in editor'));
-    expect(editorItem).toBeDefined();
-    fireEvent.click(editorItem!);
-
-    expect(mockEditorSend).toHaveBeenCalledWith({ type: 'openFile', path: 'main.ts', source: 'user' });
-  });
-
-  it('dispatches openFile on editorRef when "Open in editor" is selected from the context menu', async () => {
-    mockGeometryUnits.set('main.ts', mockCadRef);
-
-    render(<ChatParameters isExpanded setIsExpanded={vi.fn()} />);
-
-    const editorItem = screen
-      .getAllByTestId('context-menu-item')
       .find((node) => String(node.textContent).includes('Open in editor'));
     expect(editorItem).toBeDefined();
     fireEvent.click(editorItem!);

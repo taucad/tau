@@ -121,6 +121,7 @@ const baseConfig: UserConfig = {
     'src/machines/model-interaction.machine.ts',
     'src/model-viewer.tsx',
     'src/parameters/parameter-edit.ts',
+    'src/parameters/parameter-facts.ts',
     'src/parameters/parameter-group-card.tsx',
     'src/parameters/parameter-preview-mark.tsx',
     'src/parameters/parameter-select.tsx',

@@ -44,6 +44,7 @@ Then follow the [AGENTS policy](../../docs/policy/agents-md-policy.md), the [pro
 - [Workspace project policy](../../docs/policy/workspace-project-policy.md)
 - [Testing policy](../../docs/policy/testing-policy.md)
 - [Library API policy](../../docs/policy/library-api-policy.md)
+- [Parameter presentation policy](../../docs/policy/parameter-presentation-policy.md) for `src/parameters/**` and the viewer's value pill
 
 Keep this file limited to verified local entrypoints, invariants and checks. Put cross-project standards in their policy owner and repeatable procedures in a shared skill.
 

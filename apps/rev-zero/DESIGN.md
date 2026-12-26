@@ -185,7 +185,8 @@ In Rev0:
 
 - The app starts on a page with every project as a picture, pinned ones first. Before the first project it starts at a new one.
 - One list, by name, each with its model turning beside it: pinned ones first, then the latest, with "View all" for the rest. "Projects" at its top leads back to the page.
-- A long hold on a project, in the list or on the page, shows it in a bubble with what can be done to it. A touch beside it goes back.
+- A long hold on a project, in the list or on the page, picks its picture up and shows it on a card with what can be done to it. A tap on the card opens the project, and a touch beside it puts the picture back.
+- It is one picture all the way (`ProjectFlight`): it grows out of the row, turns to its first side, and ends where the viewer draws the same model. Never cut from one picture of a thing to another when one can become the other.
 - On an iPad it stands beside the open project and can be put away. The account is at its lower left and a new project at its lower right.
 - On an iPhone it lies underneath. The open screen [moves aside](#something-underneath) to show it.
 - The open project is marked with a grey field. Changing to another is one tap, with nothing in between.

@@ -6,7 +6,6 @@ struct ProjectsPage: View {
     let isBesideList: Bool
     @Environment(AppModel.self) private var app
     @Environment(\.dynamicTypeSize) private var textSize
-    @State private var doomed: Project?
 
     private let columns = [GridItem(.adaptive(minimum: 156, maximum: 280), spacing: Theme.gap, alignment: .top)]
 
@@ -14,11 +13,11 @@ struct ProjectsPage: View {
         ScrollView {
             LazyVGrid(columns: columns, spacing: Theme.gap) {
                 ForEach(projects) { project in
-                    Button { Task { await app.visit(project) } } label: {
+                    Button { app.choose(project) } label: {
                         ProjectTile(project: project)
                     }
                     .buttonStyle(.plain)
-                    .projectMenu(project, doomed: $doomed)
+                    .holdsProject(project.id, in: .page)
                 }
             }
             .padding(Theme.pad)
@@ -33,7 +32,6 @@ struct ProjectsPage: View {
             }
         }
         .safeAreaBar(edge: .bottom) { AgentBar(placeholder: textSize.isAccessibilitySize ? "Describe it" : "What do you want to make?") }
-        .deletesProject($doomed)
     }
 
     /// Pinned ones first, as in the list. The store lists them by their last change.
@@ -48,7 +46,7 @@ private struct ProjectTile: View {
             RoundedRectangle(cornerRadius: Theme.cardRadius)
                 .fill(Theme.card)
                 .aspectRatio(1, contentMode: .fit)
-                .overlay { StillPicture(project: project.id) }
+                .overlay { StillPicture(project: project.id, place: .page) }
                 .clipShape(.rect(cornerRadius: Theme.cardRadius))
             ProjectCaption(project: project).padding(.horizontal, 6)
         }

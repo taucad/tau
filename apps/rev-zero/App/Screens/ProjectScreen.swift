@@ -113,7 +113,8 @@ struct ProjectScreen: View {
             if let renderer = app.renderer {
                 ModelView(
                     document: document, renderer: renderer, lines: app.showsLines, grid: app.showsGrid,
-                    isAway: visit?.needsViewer == false, viewpoint: viewpoint, bottomInset: covered
+                    isAway: visit?.needsViewer == false, isPictured: app.peek?.project == document.project.id,
+                    viewpoint: viewpoint, bottomInset: covered
                 )
                 .ignoresSafeArea()
                 .opacity(viewerOpacity)
@@ -138,7 +139,7 @@ struct ProjectScreen: View {
 
     /// Controls float over a camera picture in the room, whatever the phone's own appearance.
     private var scheme: ColorScheme { isRoomOpen ? .dark : colorScheme }
-    private var covered: CGFloat { isCovered ? size.height * 0.45 : 60 }
+    private var covered: CGFloat { isCovered ? size.height * 0.45 : ModelView.restInset }
     private var viewerOpacity: Double {
         #if DEBUG
         if isRoomOpen, Demo.view == "room-entering" { return 0.5 }

@@ -1,23 +1,11 @@
 {
   "check": "INVARIANTS TypeOK NoStaleRead LandsWhereAsked OnlyPermitted ClosedIsFinal NoFalseRefusal Isolated ReadYourWrites AdoptIsExact OneUndoRevertsAdoption CarefulIsFresh AgentsTakeInWithCare BackSawEverything BackIsExact EndedLandsNothing",
   "base": {
-    "admins": [
-      "admin"
-    ],
-    "builders": [
-      "builder"
-    ],
-    "viewers": [
-      "viewer"
-    ],
-    "regs": [
-      "a",
-      "b"
-    ],
-    "views": [
-      "main",
-      "alt"
-    ],
+    "admins": ["admin"],
+    "builders": ["builder"],
+    "viewers": ["viewer"],
+    "regs": ["a", "b"],
+    "views": ["main", "alt"],
     "MaxEvents": 4,
     "MaxProposals": 2,
     "MaxGrants": 0,
@@ -62,16 +50,9 @@
       "ref": "Two builders and three views, three events, the person looking at and editing any view",
       "tier": "nightly",
       "admins": [],
-      "builders": [
-        "builder",
-        "second"
-      ],
+      "builders": ["builder", "second"],
       "viewers": [],
-      "views": [
-        "main",
-        "alt",
-        "other"
-      ],
+      "views": ["main", "alt", "other"],
       "MaxEvents": 3,
       "MaxProposals": 2
     },
@@ -141,11 +122,7 @@
       "ref": "A builder and three views, four events, the person staying on the main view: an alternative taken into another alternative, and that one into the main view",
       "admins": [],
       "viewers": [],
-      "views": [
-        "main",
-        "alt",
-        "other"
-      ],
+      "views": ["main", "alt", "other"],
       "MaxEvents": 4,
       "MaxProposals": 1,
       "constraint": "PersonStays"
@@ -172,11 +149,7 @@
       "Adoption": "forgets",
       "admins": [],
       "viewers": [],
-      "views": [
-        "main",
-        "alt",
-        "other"
-      ],
+      "views": ["main", "alt", "other"],
       "MaxEvents": 4,
       "MaxProposals": 1,
       "constraint": "PersonStays"
@@ -184,16 +157,9 @@
     "target-two-builders-short": {
       "ref": "Two builders and three views, two events",
       "admins": [],
-      "builders": [
-        "builder",
-        "second"
-      ],
+      "builders": ["builder", "second"],
       "viewers": [],
-      "views": [
-        "main",
-        "alt",
-        "other"
-      ],
+      "views": ["main", "alt", "other"],
       "MaxEvents": 2,
       "MaxProposals": 2
     },
@@ -201,9 +167,7 @@
       "ref": "An admin asks to go back to an earlier version of the main view while the person edits it, a second proposal waits and a right is taken away",
       "builders": [],
       "viewers": [],
-      "views": [
-        "main"
-      ],
+      "views": ["main"],
       "MaxEvents": 4,
       "MaxProposals": 2,
       "MaxGrants": 1,
@@ -214,9 +178,7 @@
       "Back": "unseen",
       "builders": [],
       "viewers": [],
-      "views": [
-        "main"
-      ],
+      "views": ["main"],
       "MaxEvents": 3,
       "MaxProposals": 1,
       "MaxBacks": 1
@@ -234,9 +196,7 @@
       "Drafts": "ignored",
       "builders": [],
       "viewers": [],
-      "views": [
-        "main"
-      ],
+      "views": ["main"],
       "MaxEvents": 3,
       "MaxProposals": 1,
       "MaxDrafts": 1

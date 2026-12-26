@@ -1,14 +1,8 @@
 {
   "check": "INVARIANTS TypeOK ValidLogs ShownIsFunction SameEventsSameScene UnanimousIntent StepsAreGestures FollowsOnlyShown RedoUndoesUndo RewindIsExact UndoKeepsTheRest UndoUndoesGoingBack ChangeClearsRedo LinearUndo",
   "base": {
-    "devices": [
-      "phone",
-      "tablet"
-    ],
-    "regs": [
-      "a",
-      "b"
-    ],
+    "devices": ["phone", "tablet"],
+    "regs": ["a", "b"],
     "MaxReqs": 2,
     "MaxEvents": 4,
     "MaxUndo": 1,
@@ -35,9 +29,7 @@
     },
     "target-buttons": {
       "ref": "One device alone, eight events, four presses of Undo and of Redo: the buttons walk one line",
-      "devices": [
-        "phone"
-      ],
+      "devices": ["phone"],
       "MaxEvents": 8,
       "MaxUndo": 4,
       "MaxRedo": 4
@@ -159,9 +151,7 @@
     },
     "target-back-line": {
       "ref": "One device alone, six events, Undo, Redo and going back to a version twice, inside a request or on its own: one line",
-      "devices": [
-        "phone"
-      ],
+      "devices": ["phone"],
       "MaxEvents": 6,
       "MaxUndo": 2,
       "MaxRedo": 2,
@@ -173,9 +163,7 @@
     },
     "target-presses-after-backup": {
       "ref": "One device presses Undo and Redo after a backup that lost its presses was put back, and the lost presses come back later",
-      "devices": [
-        "phone"
-      ],
+      "devices": ["phone"],
       "MaxEvents": 5,
       "MaxUndo": 2,
       "MaxRedo": 2,

@@ -2,7 +2,7 @@
 
 Parametric 2D brandmark for Rev0, Tau's native iPhone and iPad app. A heavy pixel "R0" in black and white, pushed one cell out of the page like an extruded solid, which is what the app does to a sentence. The zero carries the slash that tells it from an O. Two greys carry the sides; there is no other colour.
 
-The letters are kept as two small bitmaps in `main.ts`. They are laid on a grid of fine pixels, three to a cell, and every fine pixel is a letter, a side that looks right, a side that looks down, or nothing. Each group of touching pixels of one kind is traced into one outline, so there are no seams between pixels at any size.
+The letters are kept as small bitmaps in `main.ts`: two for the mark, and two more for the wordmark. They are laid on a grid of fine pixels, three to a cell, and every fine pixel is a letter, a side that looks right, a side that looks down, or nothing. Each group of touching pixels of one kind is traced into one outline, so there are no seams between pixels at any size.
 
 ## Part Census
 

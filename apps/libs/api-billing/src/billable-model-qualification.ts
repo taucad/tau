@@ -21,11 +21,12 @@ import type {
   PreviousSettledInput,
   QualifiedBillableInvocation,
 } from '#billable-model-invocation.types.js';
-import type { MeterQuantity } from '#credit-ledger.types.js';
+import type { MeterQuantity, QualifiedAdmissionInput } from '#credit-ledger.types.js';
+import { voiceSecondTier } from '#voice-meter.js';
 import type { JointInputMaximum, SupplierValuation } from '@taucad/api-database/schema/billing.types';
 import type { ModelRouteId } from '@taucad/project-core/model-route-id';
 import type { Recorded } from '@taucad/billing/recorded-billing-id';
-import type { SupplierModelId } from '@taucad/billing/billing-ids';
+import type { MeterContractId, SupplierModelId } from '@taucad/billing/billing-ids';
 import { modelRouteIdSchema } from '@taucad/project-core/model-route-id';
 import { recordedBillingId } from '@taucad/billing/recorded-billing-id';
 import { meterContractIdSchema, supplierModelIdSchema } from '@taucad/billing/billing-ids';
@@ -539,11 +540,14 @@ export type BillableModelQualificationDependencies = {
   executionTimeout: number;
 };
 
-/**
- * Read-only projection of every funded route's meter contract and supplier tariff.
- * The development policy generator reads it; it owns no behaviour of its own.
- */
-export const billableModelRouteMeters = routes.flatMap((entry) => {
+type RouteMeter = {
+  readonly routeId: string;
+  readonly meterContractId: MeterContractId;
+  readonly rates: readonly Rate[];
+  readonly validThrough?: string;
+};
+
+const modelRouteMeters = routes.flatMap((entry): RouteMeter[] => {
   if (entry.rates === undefined) {
     return [];
   }
@@ -558,6 +562,69 @@ export const billableModelRouteMeters = routes.flatMap((entry) => {
   return tiered === undefined
     ? [meter(entry.routeId, entry.rates)]
     : [meter(entry.routeId, tiered.baseRates), meter(contractRouteId(entry.routeId, true), entry.rates)];
+});
+
+/* Spoken conversation is billed by the second and has no request to qualify, so it is no model route: it shares only
+ * the tariff and the ledger with them. OpenAI's price is US$0.05 a minute of an open session, silence included
+ * (https://developers.openai.com/api/docs/pricing). A million seconds is rounded down to a whole pico-dollar, which
+ * leaves a full minute at exactly that price once the ledger rounds. */
+const voiceRoute = {
+  routeId: modelRouteIdSchema.parse('openai-gpt-live-1.2'),
+  modelId: 'gpt-live-1.2',
+  modelDisplayName: 'GPT-Live 1.2',
+  providerId: 'openai',
+  pricingRevision: '2026-12-26',
+  rates: [
+    { dimension: 'output', tier: voiceSecondTier, numeratorPicoUsd: (picoUsd('0.05') * million) / 60n },
+  ] satisfies readonly Rate[],
+};
+const voiceMeter: RouteMeter = {
+  routeId: voiceRoute.routeId,
+  meterContractId: meterContractIdSchema.parse(`model-meter-v1:${voiceRoute.routeId}`),
+  rates: voiceRoute.rates,
+};
+
+/**
+ * Read-only projection of every meter the tariff prices, with its contract and supplier tariff: the funded model
+ * routes and spoken conversation. The development policy generator reads it; it owns no behaviour of its own.
+ */
+export const billableModelRouteMeters = [...modelRouteMeters, voiceMeter];
+
+/* A block is held at most 20 s before it begins (the time a conversation has to open) and ends 60 s later. Its hold
+ * must outlive that, or the recovery sweep could take a block that is still being talked. */
+const voiceHoldLifetime = 120_000;
+
+/**
+ * What the ledger needs to admit one block of spoken conversation.
+ *
+ * @param seconds - The most the block can last.
+ * @returns The voice route's part of an admission.
+ */
+export const qualifiedVoiceBlock = (
+  seconds: number,
+): Pick<
+  QualifiedAdmissionInput,
+  'invocation' | 'maximumQuantities' | 'modelDisplayName' | 'modelId' | 'replica' | 'sku'
+> & { readonly providerId: string } => ({
+  modelId: recordedBillingId(supplierModelIdSchema, voiceRoute.modelId),
+  modelDisplayName: voiceRoute.modelDisplayName,
+  providerId: voiceRoute.providerId,
+  sku: `model:${voiceRoute.routeId}`,
+  maximumQuantities: voiceRoute.rates.map(({ dimension, tier }) => ({ dimension, tier, quantity: BigInt(seconds) })),
+  replica: { schemaVersion: 1, meterContractIds: [...qualifiedMeterContracts.keys()] },
+  invocation: {
+    contractVersion: 'voice-second-v1',
+    supplierRatesValidUntil: null,
+    supplierRates: valuationRates(voiceRoute.rates),
+    supplierValuation: {
+      version: 'supplier-valuation-v1',
+      sourceRevision: sourceRevision(voiceRoute),
+      longContextMinimumInputTokens: null,
+      baseRates: valuationRates(voiceRoute.rates),
+      longContextRates: null,
+    },
+    executionTimeout: voiceHoldLifetime,
+  },
 });
 
 /* The replica declares this process's whole fleet, matching the publisher and payment

@@ -19,7 +19,7 @@ const keyOf = (userId: UserId): string => `voice:conversation:${userId}:${new Da
  * How long each person may talk in a day (UTC), counted in Redis across every Machine.
  *
  * `TAU_VOICE_CONVERSATION_MINUTES_PER_DAY` is the feature's one switch as well as its spending bound: 0 is off.
- * Spoken conversations are not charged to Tau credits yet, so the bound is all that limits their cost.
+ * With Tau Cloud on, the minutes are also charged to the person's Tau credits (`ConversationMeter`).
  */
 @Injectable()
 export class ConversationAllowance {

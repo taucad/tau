@@ -1,6 +1,7 @@
 /* oxlint-disable no-await-in-loop, max-lines, complexity -- financial mutations execute sequentially in one lock order */
 import { isBilledStop } from '#billable-stop-charge.js';
 import { turnStepTokenType } from '#turn-step-telemetry.js';
+import { isTokenMeter } from '#voice-meter.js';
 import { spendBlockingFinancialCaseKinds } from '#billing-cash-reconciliation.service.js';
 import {
   cashProjectionCoversRetained,
@@ -3080,7 +3081,7 @@ export class CreditLedgerService {
     // oxlint-disable-next-line typescript/no-restricted-types -- oversized aggregate is intentionally absent while exact JSON quantities remain persisted
   ): bigint | null {
     const total = items
-      .filter(({ dimension }) => (dimension === 'output') === output)
+      .filter((item) => isTokenMeter(item) && (item.dimension === 'output') === output)
       .reduce((sum, { quantity }) => sum + quantity, 0n);
     return total <= 9_223_372_036_854_775_807n ? total : null;
   }

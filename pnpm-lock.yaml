@@ -1991,6 +1991,9 @@ importers:
       '@taucad/api-testing':
         specifier: workspace:*
         version: link:../libs/api-testing
+      '@taucad/formal':
+        specifier: workspace:*
+        version: link:../../tools/formal
       '@taucad/ids':
         specifier: workspace:*
         version: link:../../libs/ids

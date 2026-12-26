@@ -364,7 +364,7 @@ export const environmentSchemaBase = z.object({
     .max(240)
     .default(0)
     .describe(
-      'Minutes each person may hold a spoken conversation in a UTC day; 0 turns the feature off. Each minute costs Tau $0.05 at OpenAI and is not charged to Tau credits, so production stays at 0 until it is.',
+      "Minutes each person may hold a spoken conversation in a UTC day; 0 turns the feature off. Each minute costs Tau $0.05 at OpenAI, charged to the person's Tau credits where Tau Cloud is on.",
     ),
   BILLING_INVOCATION_DEADLINE: z.coerce
     .number()

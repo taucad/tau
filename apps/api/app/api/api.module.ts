@@ -61,7 +61,7 @@ export class ApiModule {
         RepositoriesModule,
         StorageAccountingModule,
         TelemetryIngestModule,
-        VoiceModule,
+        VoiceModule.forRoot(options),
         ...(import.meta.env.DEV ? [TestApiModule] : []),
         // Browser observability A12: the failure route exists only on a Sentry-reporting staging API.
         ObservabilityDebugModule.forRoot(process.env),

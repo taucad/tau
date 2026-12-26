@@ -1,6 +1,7 @@
 import { llmGatewayProviders } from '@taucad/telemetry';
 import type { promptCacheOutcomes, turnStepTokenTypes } from '@taucad/telemetry';
 import type { NormalizedMeterItem, TerminalEvidence } from '#credit-ledger.types.js';
+import { isTokenMeter } from '#voice-meter.js';
 import type { TurnTelemetry } from '@taucad/api-llm-gateway';
 import type { MetricsService } from '@taucad/api-observability/metrics';
 
@@ -29,6 +30,9 @@ export const gatewayProviderLabel = (providerId: string): GatewayProviderLabel =
 export const turnStepTokenType = (
   item: Pick<NormalizedMeterItem, 'dimension' | 'tier'>,
 ): TurnStepTokenType | undefined => {
+  if (!isTokenMeter(item)) {
+    return undefined;
+  }
   switch (item.dimension) {
     case 'uncached_input': {
       return 'input';

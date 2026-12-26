@@ -1,13 +1,16 @@
 /* eslint-disable @typescript-eslint/naming-convention -- the vendor's field names */
 import { createHash } from 'node:crypto';
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { Environment } from '@taucad/api-core';
+import { ShutdownService } from '@taucad/api-lifecycle/shutdown';
 import type { UserId } from '@taucad/types/user-id';
 import { WebSocket } from 'ws';
 import type { RawData } from 'ws';
 import { z } from 'zod';
 import { ConversationAllowance } from '#api/voice/conversation-allowance.service.js';
+import { conversationChargeKey, ConversationMeter } from '#api/voice/conversation-meter.js';
+import type { ConversationCharge } from '#api/voice/conversation-meter.js';
 import { conversationCommandSchema, conversationSampleRate } from '#api/voice/conversation.types.js';
 import type {
   ConversationCommand,
@@ -85,6 +88,11 @@ export class ConversationService {
     private readonly config: ConfigService<Environment, true>,
     private readonly allowance: ConversationAllowance,
     @Inject(conversationDialKey) private readonly dial: ConversationDial,
+    /** Absent where there are no Tau credits: a self-hosted API pays with its own key. */
+    // oxlint-disable-next-line new-cap -- NestJS parameter decorators are invoked without new
+    @Optional() @Inject(conversationChargeKey) private readonly charge?: ConversationCharge,
+    // oxlint-disable-next-line new-cap -- NestJS parameter decorators are invoked without new
+    @Optional() private readonly shutdown: ShutdownService = new ShutdownService(),
   ) {}
 
   /** Takes over an authenticated socket until the conversation ends. */
@@ -96,6 +104,23 @@ export class ConversationService {
     let left = 0;
     let quiet: NodeJS.Timeout | undefined;
     let meter: NodeJS.Timeout | undefined;
+
+    const credit =
+      this.charge === undefined
+        ? undefined
+        : new ConversationMeter({
+            charge: this.charge,
+            userId,
+            end: (reason) => {
+              end(reason);
+            },
+            track: (work) => {
+              this.shutdown.track(work);
+            },
+            onError: (error) => {
+              this.logger.error(`Conversation credit failed: ${String(error)}`);
+            },
+          });
 
     const tell = (event: ConversationEvent): void => {
       client.send(JSON.stringify(event));
@@ -114,6 +139,7 @@ export class ConversationService {
       clearTimeout(starting);
       clearTimeout(quiet);
       clearInterval(meter);
+      credit?.close();
       const closing = vendor;
       if (closing?.readyState === WebSocket.OPEN) {
         ask({ type: 'session.close' });
@@ -168,6 +194,7 @@ export class ConversationService {
         case 'session.started': {
           clearTimeout(starting);
           isLive = true;
+          credit?.start();
           meter = setInterval(spend, spendStep * 1000);
           stir();
           tell({ type: 'ready', secondsLeft: left });
@@ -208,7 +235,7 @@ export class ConversationService {
     };
 
     const open = async (start: ConversationStart): Promise<void> => {
-      if (!(await spend()) || isOver) {
+      if (!(await spend()) || isOver || (credit !== undefined && !(await credit.open()))) {
         return;
       }
       const socket = this.dial({

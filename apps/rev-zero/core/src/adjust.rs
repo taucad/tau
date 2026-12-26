@@ -196,7 +196,8 @@ fn plain_name(identifier: &str) -> String {
     words
 }
 
-fn targets(parameter: &Parameter) -> Vec<AdjustTarget> {
+/// What people would call a parameter, and what the decision model reads about it, with `detail` in between.
+pub(crate) fn meaning(parameter: &Parameter, detail: &str) -> (String, String) {
     let mut title = plain_name(&parameter.name);
     // `has_handle` switches the handle.
     if parameter.control == ParameterControl::Toggle
@@ -211,23 +212,24 @@ fn targets(parameter: &Parameter) -> Vec<AdjustTarget> {
         None if matches!(parameter.group.to_lowercase().as_str(), "" | "parameters" | "general") => String::new(),
         None => parameter.group.to_lowercase(),
     };
-    let start = if owner.is_empty() { title.clone() } else { format!("{owner}: {title}") };
+    let mut text = if owner.is_empty() { title.clone() } else { format!("{owner}: {title}") };
     let summary: String = parameter.summary.as_deref().unwrap_or_default().trim_end_matches('.').chars().take(90).collect();
-    let meaning = |detail: &str| {
-        let mut text = start.clone();
-        for more in [detail, &summary] {
-            if !more.is_empty() {
-                text.push_str(". ");
-                text.push_str(more);
-            }
+    for more in [detail, &summary] {
+        if !more.is_empty() {
+            text.push_str(". ");
+            text.push_str(more);
         }
-        text.push('.');
-        text
-    };
+    }
+    text.push('.');
+    (title, text)
+}
+
+fn targets(parameter: &Parameter) -> Vec<AdjustTarget> {
+    let (title, _) = meaning(parameter, "");
     let target = |title: String, detail: &str, ways: &[&str], place, choice| AdjustTarget {
         parameter: parameter.name.clone(),
         title,
-        meaning: meaning(detail),
+        meaning: meaning(parameter, detail).1,
         ways: ways.iter().map(ToString::to_string).collect(),
         place,
         choice,

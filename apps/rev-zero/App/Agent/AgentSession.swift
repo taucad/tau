@@ -39,11 +39,23 @@ final class AgentSession {
     }
     private var quick: Quick?
 
+    /// Something the app did or said by itself, without the assistant.
+    private struct Done {
+        var kind: ErrandKind
+        /// The model as it was afterwards.
+        var revision: UInt64?
+        var request: Request
+    }
+    private var done: Done?
+
     /// Whether the last request was answered by a quick change that is still the newest one.
     var canTakeBack: Bool {
         guard let quick, let document = app.document, document.id == quick.project else { return false }
         return editIsCurrent(base: quick.revision, current: document.revision)
     }
+
+    /// Whether the last request was answered on the device, so that the assistant can have it after all.
+    var canAskInstead: Bool { canTakeBack || done != nil }
 
     /// Whether the model has answered anything to this request. From then on another one cannot take over unseen.
     @ObservationIgnored private var hasAnswer = false
@@ -81,8 +93,16 @@ final class AgentSession {
 
     /// It was read wrongly: take it back, and let the assistant have the same words.
     func askInstead() {
-        guard canTakeBack, !isWorking, var request = quick?.request else { return }
-        takeBack()
+        guard canAskInstead, !isWorking, var request = done?.request ?? quick?.request else { return }
+        if let done {
+            if let document = app.document, document.revision == done.revision {
+                if done.kind == .undo { document.redo() }
+                if done.kind == .redo { document.undo() }
+            }
+            dismiss()
+        } else {
+            takeBack()
+        }
         (request.isSaid, request.isForAssistant) = (true, true)
         start(request)
     }
@@ -117,6 +137,22 @@ final class AgentSession {
         }
     }
 
+    /// Do or say what the app can by itself, when the request asks for that and nothing else. Returns whether it is dealt with.
+    private func run(_ request: Request) async -> Bool {
+        guard !request.isForAssistant, request.pictures.isEmpty else { return false }
+        let document = app.document
+        let revision = document?.revision
+        guard let errand = await QuickErrand.reading(of: request.words, in: app) else { return false }
+        // Stopped, or something else was done meanwhile: the reading is of a screen that is gone.
+        guard !Task.isCancelled, app.document === document, document?.revision == revision else { return Task.isCancelled }
+        guard let answer = await app.run(errand) else { return false }
+        // In another project there is nothing to say about this one.
+        guard app.document === document else { return true }
+        done = Done(kind: errand.kind, revision: document?.revision, request: request)
+        reply = answer
+        return true
+    }
+
     private func start(_ request: Request) {
         guard !isWorking else { return }
         isWorking = true
@@ -126,13 +162,15 @@ final class AgentSession {
         progress = "Thinking"
         clearReply()
         problem = nil
+        done = nil
         hasAnswer = false
         let entry = ChatEntry(role: .person, text: request.words, pictures: request.pictures.isEmpty ? nil : request.pictures.count)
         task = Task {
             let place = app.document?.id
             // A request made on the project list belongs to the project it ends up in.
             if place != nil, !request.isSaid { app.document?.say(entry) }
-            let isDone = await change(request)
+            let isChanged = await change(request)
+            let isDone = isChanged ? true : await run(request)
             progress = isDone ? "" : "Thinking"
             let pack = app.content.pack
             let isAuto = app.models.choice(pack) == nil
@@ -166,7 +204,7 @@ final class AgentSession {
             }
             // The conversation keeps all of it, also after a stop.
             finishWriting()
-            if place == nil, !request.isSaid { app.document?.say(entry) }
+            if place == nil, !request.isSaid, !isDone { app.document?.say(entry) }
             if alternative != nil {
                 unanswered = request
                 unanswered?.isSaid = request.isSaid || app.document != nil
@@ -231,6 +269,7 @@ final class AgentSession {
     func dismiss() {
         clearReply()
         problem = nil
+        done = nil
         needsSignIn = false
         alternative = nil
         unanswered = nil

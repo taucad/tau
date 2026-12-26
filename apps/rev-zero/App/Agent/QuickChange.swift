@@ -11,7 +11,7 @@ import UIKit
 /// decides whether the result may be used (`core/src/adjust.rs`). Voice and other agents can ask the same question.
 enum QuickChange {
     /// What a request may wait for the reading. After that the assistant gets it.
-    private static let patience = Duration.milliseconds(1_500)
+    static let patience = Duration.milliseconds(1_500)
     /// Its name in the speed report.
     private static let model = "Quick change"
     private static let log = Logger(subsystem: "com.taucad.revzero", category: "quick")
@@ -48,7 +48,7 @@ enum QuickChange {
     }
 
     /// iOS ends an app that uses the graphics processor from the background.
-    private static var isPossible: Bool { UIApplication.shared.applicationState == .active }
+    static var isPossible: Bool { UIApplication.shared.applicationState == .active }
 
     private nonisolated static func answers(to request: AdjustRequest) async throws -> [AdjustAnswer] {
         let targets = request.targets.enumerated().map { Option(String($0), $1.meaning) } + [Option("nothing", adjustNothing())]
@@ -70,7 +70,7 @@ enum QuickChange {
     }
 
     /// The likeliest option, and how likely it is in thousandths.
-    private nonisolated static func pick(_ question: String, about text: String, among options: [Option]) async throws -> (Int, UInt32) {
+    nonisolated static func pick(_ question: String, about text: String, among options: [Option]) async throws -> (Int, UInt32) {
         #if DEBUG
         if let scripted = await Demo.nextPick(among: options) { return (scripted, 1_000) }
         #endif

@@ -88,7 +88,7 @@ shoot() {
 
 failed=0
 if wants phone; then
-  for view in welcome projects examples model plain composer photos models effort kernels selection quick reply reply-parameters reply-conversation talk talk-working parameters parts conversation settings licences; do
+  for view in welcome projects examples model plain composer photos models effort kernels selection quick errand reply reply-parameters reply-conversation talk talk-working parameters parts conversation settings licences; do
     shoot "$view" light || failed=1
   done
   # Two values changed by words, taken back in one step, and a request that is more than values handed on.
@@ -98,6 +98,12 @@ if wants phone; then
   grep -qF 'talk: kept person: Make the cup taller. / assistant: How tall? / person: Ten centimetres. / assistant: Ten centimetres, one moment. / person: No, eleven. / assistant: The cup is 110 mm tall now.' "$out/talk-light.log" || failed=1
   grep -qF 'talk: {"task":"second","text":"The cup is 110 mm tall now.","type":"say"}' "$out/talk-light.log" || failed=1
   grep '^talk: ' "$out/talk-light.log" || true
+  # What the app does and says by itself.
+  grep '^errand: ' "$out/errand-light.log" || failed=1
+  grep -q '^errand: It is 2 separate pieces.$' "$out/errand-light.log" || failed=1
+  grep -q '^errand: Took back the last change.$' "$out/errand-light.log" || failed=1
+  grep -q '^errand: the wall is as written$' "$out/errand-light.log" || failed=1
+  grep -q '^errand: Tray is selected$' "$out/errand-light.log" || failed=1
 fi
 if wants work; then
   for view in assembly assembly-parameters assembly-parts assembly-shared arm arm-moved arm-parameters arm-hand box box-shared vase-shared; do shoot "$view" light || failed=1; done

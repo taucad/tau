@@ -137,6 +137,7 @@ enum Demo {
                 if view == "reply-conversation" { app.showReply() }
             case "talk", "talk-working": try await talk(in: app)
             case "quick": try await change(in: app)
+            case "errand": try await errands(in: app)
             case "settings":
                 await app.close()
                 app.showsSettings = true
@@ -400,6 +401,29 @@ enum Demo {
         picks = ["pen cup", "exactly", "Wall thickness", "goes up"]
         try await play("Make the cup 100 tall and the walls thicker", in: app)
         await document.settled()
+    }
+
+    /// What the app does and says by itself. The first pick of each is that no value is to change.
+    private static func errands(in app: AppModel) async throws {
+        script = []
+        func ask(_ words: String, _ picked: String...) async throws -> String {
+            picks = ["None of these"] + picked
+            try await play(words, in: app)
+            return app.agent.reply
+        }
+        _ = app.document?.set(["wall": "3"])
+        await app.document?.settled()
+        let answers = [
+            try await ask("How big is it?", "Say how big"),
+            try await ask("How many pieces is it?", "Say how many separate"),
+            try await ask("How much plastic does it take?", "Say how much material"),
+            try await ask("How thick is the wall?", "Say what one size", "all thickness"),
+            try await ask("Undo that", "Undo:"),
+        ]
+        for answer in answers { print("errand: \(answer)") } // lint: allow read by CI
+        _ = try await ask("Which one is the tray?", "Point out one part", "Tray")
+        print("errand: the wall is \(app.document?.project.overrides["wall"] ?? "as written")") // lint: allow read by CI
+        print("errand: \(app.document?.selectedTitle ?? "nothing") is selected") // lint: allow read by CI
     }
 
     private static var pictures = 0

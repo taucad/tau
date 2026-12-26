@@ -1,0 +1,462 @@
+# Requests to the app and questions about what it measured, written by hand before the training text.
+#
+#   words => Kind          one of the things in core/src/errand.rs
+#   words => Kind: item    and which part, project or parameter it is about
+#   words => -             the assistant has to answer it
+#   words => ? Kind        either is right: this, or the assistant
+#
+# A place starts at == with the OpenSCAD text of its parameters; `parts` and `projects` are separated by |.
+# The first four were looked at while the training text was improved, the next three were not. The last two were
+# written with the others and are asked once.
+== mug
+// How tall the mug is
+height = 95; // [60:140]
+// Across the top
+diameter = 82; // [60:110]
+wall_thickness = 3.2; // [2:0.2:6]
+has_handle = true;
+handle_width = 14; // [8:24]
+finish = "matte"; // [matte, gloss]
+parts: Mug body | Handle | Foot ring
+projects: Phone stand | Garden gate latch | Vase with waves
+--
+undo => Undo
+go back one step => Undo
+no, put it back how it was => Undo
+that was better before => Undo
+oops => ? Undo
+undo that please => Undo
+redo => Redo
+actually bring that change back => Redo
+show me the sliders => ShowParameters
+where can I change the sizes => ShowParameters
+open the parameters => ShowParameters
+what parts is it made of => ShowParts
+show the part list => ShowParts
+what did I ask you earlier => ShowConversation
+show our chat => ShowConversation
+I want to see it on my table => ShowRoom
+AR => ShowRoom
+put it in my room => ShowRoom
+back to my projects => ShowProjects
+close this one => ShowProjects
+open the phone stand => OpenProject: Phone stand
+switch to my vase => OpenProject: Vase with waves
+go to the gate latch project => OpenProject: Garden gate latch
+dark mode => DarkAppearance
+it's too bright, can the app be dark => DarkAppearance
+light theme please => LightAppearance
+match my phone's appearance => SystemAppearance
+hide the grid => GridOff
+get rid of those lines on the edges => LinesOff
+show edges again => LinesOn
+turn the grid back on => GridOn
+settings => ShowSettings
+where do I sign out => ShowSettings
+where is the handle => SelectPart: Handle
+highlight the foot ring => SelectPart: Foot ring
+which bit is the body => SelectPart: Mug body
+how tall is it => SayHeight
+what's the height of the mug => ? SayHeight
+how wide is this thing => SayWidth
+what are the dimensions => SaySize
+how big is it => SaySize
+how much plastic does it need => SayVolume
+how heavy will it be => SayVolume
+is it one piece => SayPieces
+how thick is the wall => SayValue: wall_thickness
+what's the handle width right now => SayValue: handle_width
+is the finish matte or gloss => SayValue: finish
+make it taller => -
+dark blue please => -
+a dark green mug => -
+remove the handle => -
+hide the handle => -
+make the handle thicker => -
+how much coffee does it hold => -
+will it survive the dishwasher => -
+how do I print it => -
+why is the handle so thin => -
+undo the last two changes and make it blue => -
+open the top a bit more => -
+add a grid pattern => -
+draw lines around the rim => -
+split it into two pieces => -
+make it lighter => -
+show me a version without the handle => -
+can you make the parts separate => -
+set the height to 100 => -
+thanks => -
+yes => -
+what do you think of it => -
+is it strong enough => -
+make a stand that matches => -
+== shelf bracket
+arm_length = 180; // [80:300]
+arm_height = 140; // [60:260]
+// Material thickness
+thickness = 6; // [3:12]
+screw_holes = 3; // [2:6]
+screw_diameter = 4.5; // [3:0.5:8]
+brace = true;
+parts: Wall plate | Arm | Brace | Screw hole
+projects: Mug | Shelf | Desk organiser
+--
+go back => ? Undo
+revert the last change => Undo
+take that back => Undo
+I didn't mean to undo that => Redo
+let me see just the model => ShowModel
+close this panel => ShowModel
+list the parts => ShowParts
+scroll back to what you said => ShowConversation
+view it in augmented reality => ShowRoom
+how would this look on my wall => ShowRoom
+show me all my projects => ShowProjects
+open desk organiser => OpenProject: Desk organiser
+take me to the mug => OpenProject: Mug
+I'd rather have a white screen => LightAppearance
+night mode on => DarkAppearance
+no outlines => LinesOff
+I don't need the floor grid => GridOff
+can I see the grid => GridOn
+show me some examples => ShowExamples
+open the preferences => ShowSettings
+show me the brace => SelectPart: Brace
+where are the screw holes => SelectPart: Screw hole
+select the wall plate => SelectPart: Wall plate
+how deep is it => SayDepth
+how high does it go => SayHeight
+measurements please => SaySize
+what does it weigh => SayVolume
+how many cubic centimetres is it => SayVolume
+how many loose pieces are there => SayPieces
+how many screw holes are there => SayValue: screw_holes
+what size are the screws => SayValue: screw_diameter
+how long is the arm => SayValue: arm_length
+what's the thickness set to => SayValue: thickness
+does it have a brace => ? SayValue: brace
+how much weight can it carry => -
+which screws should I buy => -
+make the brace red => -
+take the brace out => -
+move the arm up => -
+one more screw hole => -
+show me how to mount it => -
+make a pair of them => -
+is 6 mm thick enough => -
+open up the holes => -
+make the lines on the plate deeper => -
+round the edges => -
+how long will it take to print => -
+export it => -
+send it to my printer => -
+rename it to garage bracket => -
+start a new project => -
+bigger => -
+the wall plate should be wider => -
+turn it around => -
+light it from below => -
+undo the brace => -
+what is a gusset => -
+delete this project => -
+== desk lamp
+// How tall the pole is
+pole_height = 320; // [150:500]
+shade_diameter = 160; // [80:260]
+shade_angle = 30; // [0:60]
+cable_channel = true;
+base_shape = "round"; // [round, square, hexagon]
+base_weight_pocket = 40; // [0:80]
+parts: Base | Pole | Shade | Joint | Switch
+projects: Lamp for Nina | Robot arm | Chess set | Birdhouse
+--
+undo it => Undo
+nope, previous version => Undo
+redo that => Redo
+controls please => ShowParameters
+bring up the sliders => ShowParameters
+show the parts list => ShowParts
+show the history of our conversation => ShowConversation
+let me look at it on my desk => ShowRoom
+camera view => ShowRoom
+go home => ShowProjects
+I want to work on the robot arm => OpenProject: Robot arm
+open Nina's lamp => OpenProject: Lamp for Nina
+birdhouse please, the project => OpenProject: Birdhouse
+switch the app to dark => DarkAppearance
+go light => ? LightAppearance
+follow the system theme => SystemAppearance
+lines off => LinesOff
+grid off => GridOff
+point to the joint => SelectPart: Joint
+which one is the shade => SelectPart: Shade
+where's the switch => SelectPart: Switch
+how tall is the lamp in total => SayHeight
+size? => SaySize
+total width => SayWidth
+how much filament will that use => SayVolume
+does it come apart => SayPieces
+what angle is the shade at => SayValue: shade_angle
+how tall is the pole => SayValue: pole_height
+what shape is the base => SayValue: base_shape
+make the lamp light up => -
+a lighter shade => -
+turn the light on => -
+switch the base to hexagon => -
+the shade should point down more => -
+what bulb fits => -
+make the switch bigger => -
+will it tip over => -
+no cable channel => -
+add a second joint => -
+design a matching lamp => -
+is it safe with a hot bulb => -
+do the chess set in the same style => -
+thicker lines on the shade => -
+put a grid of holes in the shade => -
+why did you make the base round => -
+undo everything => -
+show me the lamp from below => -
+cut it open => -
+does the cable fit => -
+== empty project
+parts:
+projects: Mug | Toy train
+--
+show my projects => ShowProjects
+go back to the list => ShowProjects
+open the train => OpenProject: Toy train
+examples => ShowExamples
+is there something I can start from => ShowExamples
+dark => DarkAppearance
+settings please => ShowSettings
+a mug => -
+make a toy train => -
+a dark wooden box => -
+surprise me => -
+what can you do => -
+a grid shaped tray => -
+how tall is it => -
+a train like the other one but longer => -
+a light for my bike => -
+== project list
+parts:
+projects: Kitchen hook | Phone case | Gearbox | Spice rack | Bookend | Cat figurine
+home
+--
+open the gearbox => OpenProject: Gearbox
+let me continue with the spice rack => OpenProject: Spice rack
+the cat => OpenProject: Cat figurine
+kitchen hook => OpenProject: Kitchen hook
+show me the bookend => OpenProject: Bookend
+turn on dark mode => DarkAppearance
+make the app bright => LightAppearance
+show examples => ShowExamples
+account => ShowSettings
+where are the licences => ShowSettings
+make a phone case => -
+a hook for the kitchen => -
+delete the gearbox => -
+a bigger spice rack => -
+make another bookend => -
+design a cat with wings => -
+which one did I make last => -
+how do I print these => -
+a dark lord figurine => -
+start something new => -
+rename the phone case => -
+hello => -
+== drawer unit
+drawers = 4; // [1:8]
+width = 210; // [100:400]
+drawer_height = 48; // [20:90]
+gap = 0.4; // [0.2:0.1:1]
+// Words on the front
+label = "Screws";
+knob_style = "ball"; // [ball, bar, ring]
+parts: Case | Drawer | Knob | Label plate | Back panel
+projects: Workbench | Clock | Tool wall
+--
+step back => Undo
+cancel that last thing => Undo
+put back what I just undid => Redo
+get me the settings of this model => ? ShowParameters
+clear the screen so I only see the model => ShowModel
+which components are there => ShowParts
+what was your last answer => ShowConversation
+place it on the floor here => ShowRoom
+I'm done with this, show the others => ShowProjects
+load the clock => OpenProject: Clock
+tool wall => ? OpenProject: Tool wall
+make the background dark, my eyes hurt => DarkAppearance
+use the light look => LightAppearance
+remove the outline drawing => LinesOff
+bring the edge lines back => LinesOn
+where did the grid go, I want it => GridOn
+which part is the back panel => SelectPart: Back panel
+show me where the knob is => SelectPart: Knob
+find the label plate => SelectPart: Label plate
+how wide is the whole unit => ? SayWidth
+how far does it stick out from the wall => SayDepth
+give me the outer dimensions => SaySize
+volume => SayVolume
+number of separate bodies => SayPieces
+how many drawers does it have => SayValue: drawers
+how big is the gap => SayValue: gap
+what does the label say => SayValue: label
+which knobs are on it => SayValue: knob_style
+one drawer fewer => -
+label it Nails => -
+ring knobs => -
+do the drawers slide => -
+make the knobs dark => -
+hide the label => -
+make the back panel open => -
+what fits in a drawer => -
+show me a wider one => -
+combine it with the workbench => -
+the drawers are stuck => -
+add an example label => -
+clear the label => -
+take the drawers out and show them next to it => -
+how accurate is the gap => -
+can I print it in parts => -
+settings for my printer => -
+go back to three drawers => -
+== helmet stand
+stand_height = 260; // [180:360]
+dome_radius = 70; // [50:100]
+base_diameter = 190; // [140:260]
+slots = 6; // [0:12]
+twist = 45; // [0:180]
+parts: Dome | Column | Base plate
+projects: Helmet stand 2 | Coat rack
+--
+reverse that => Undo
+that change was wrong, take it away => Undo
+return the change I removed => Redo
+hide the panels => ShowModel
+open up the sliders so I can play with it => ShowParameters
+read back our messages => ShowConversation
+see it for real in my hallway => ShowRoom
+exit the project => ShowProjects
+open helmet stand 2 => OpenProject: Helmet stand 2
+coat rack project => OpenProject: Coat rack
+black theme => DarkAppearance
+use whatever the phone uses for light and dark => SystemAppearance
+stop drawing edges => LinesOff
+the grid is distracting => GridOff
+look at the dome => SelectPart: Dome
+tap the column for me => SelectPart: Column
+tell me the overall height => SayHeight
+how deep front to back => SayDepth
+how large is it overall => SaySize
+grams? => SayVolume
+is anything loose => ? SayPieces
+what's the twist => SayValue: twist
+how many slots => SayValue: slots
+base diameter? => SayValue: base_diameter
+twist it more => -
+what helmet size fits => -
+the dome should be a dark colour => -
+dome like an egg => -
+open the slots => -
+give it edges => -
+base plate on the wall instead => -
+look, it wobbles => -
+can the column be hollow => -
+make it as tall as a chair => -
+too heavy => -
+less plastic please => -
+compare it with the coat rack => -
+fix it => -
+== music box
+// Width of the box
+box_width = 90; // [50:160]
+lid_angle = 0; // [0:110]
+drum_pins = 48; // [12:96]
+crank_length = 35; // [20:60]
+engraving = "Clara";
+wood_look = true;
+parts: Box | Lid | Drum | Crank | Comb | Spring
+projects: Marble run | Night light | Clara's castle
+--
+undo please, that's awful => Undo
+again, bring it back => ? Redo
+show me the knobs I can turn on this model => ? ShowParameters
+all parts => ShowParts
+what were we talking about => ShowConversation
+stand it on my shelf with the camera => ShowRoom
+leave => ShowProjects
+night light project please => OpenProject: Night light
+open clara's castle => OpenProject: Clara's castle
+night theme => DarkAppearance
+day theme => LightAppearance
+I can't see the edges, turn the lines on => LinesOn
+no more grid => GridOff
+where's the comb => SelectPart: Comb
+show me the spring => SelectPart: Spring
+which is the drum => SelectPart: Drum
+how high is it altogether => SayHeight
+length width and height => SaySize
+how much material => SayVolume
+how many pieces do I get => SayPieces
+how many pins are on the drum => SayValue: drum_pins
+what name is engraved => SayValue: engraving
+how far is the lid open => SayValue: lid_angle
+open the lid => -
+close the lid => -
+play it => -
+what tune does it play => -
+longer crank => -
+make a night light => -
+engrave Clara in the lid too => -
+the comb looks wrong => -
+a castle on top => -
+put it all together => -
+show the inside => -
+how do the pins work => -
+dark wood => -
+== garden table
+table_height = 72; // [40:110]
+table_length = 160; // [80:240]
+legs = 4; // [3:8]
+slat_gap = 0.8; // [0:0.1:3]
+umbrella_hole = false;
+parts: Table top | Leg | Crossbar | Foot
+projects: Bench | Greenhouse | Watering can
+--
+never mind that change => Undo
+back to how it looked a moment ago => Undo
+undo the undo => Redo
+let me adjust it myself => ShowParameters
+put it in the garden through my phone => ShowRoom
+other projects => ShowProjects
+greenhouse => OpenProject: Greenhouse
+go on with the watering can => OpenProject: Watering can
+dim the app => DarkAppearance
+switch off the squares under it => GridOff
+without the black lines => LinesOff
+app settings => ShowSettings
+where is the crossbar => SelectPart: Crossbar
+which part is the foot => SelectPart: Foot
+total height please => SayHeight
+how wide => SayWidth
+what size is the table => SaySize
+how much does it weigh => SayVolume
+how many legs does it have => SayValue: legs
+gap between the slats? => SayValue: slat_gap
+is there an umbrella hole => SayValue: umbrella_hole
+six legs => -
+a bench to go with it => -
+how many people can sit at it => -
+umbrella hole please => -
+foldable legs => -
+which wood should I use => -
+lower the table => -
+squares pattern on top => -
+black legs => -
+a table like in the greenhouse => -
+make the feet light => -
+turn the table on its side => -

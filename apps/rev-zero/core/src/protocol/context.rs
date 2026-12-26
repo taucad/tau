@@ -5,7 +5,7 @@
 #[cfg_attr(not(kani), derive(uniffi::Enum))]
 pub enum Cut {
     Whole,
-    /// Without earlier requests.
+    /// Without earlier requests and what the person gave the project.
     NoHistory,
     /// Without them, and with the open model as its values only.
     ValuesOnly,
@@ -17,12 +17,12 @@ pub enum Cut {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(not(kani), derive(uniffi::Record))]
 pub struct ContextNeed {
-    /// The instruction, the step schema and the examples.
+    /// The instructions, the step schema and the examples.
     pub fixed: u32,
     pub request: u32,
     /// The last step and its result.
     pub last: u32,
-    /// Earlier requests.
+    /// Earlier requests, and what the person gave the project.
     pub history: u32,
     /// The open model, whole.
     pub screen: u32,

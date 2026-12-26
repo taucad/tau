@@ -19,6 +19,7 @@ To add another kind, write a provider and put it in `Providers`. An id that begi
 - **It lists features.** The reply is one JSON object: a tool and its input. `core/src/features.rs` checks the list, names each fault in words the model can act on, and writes the OpenSCAD.
 - **The output is held to a schema,** by XGrammar for downloaded models and by Apple's guided generation for Apple's. `StepSchema.swift` makes one schema from the tools on offer.
 - **A profile in `content/pack.json` says how to ask:** instructions, examples, tools, the length of a reply and what of the screen is shown. The longest `for` that begins the id counts. A model without a profile is not offered.
+- **The person's own instructions always go along (D161).** What they gave a project goes along as words when there is room, and its pictures never.
 - **What does not fit is left out** in the order `context_plan` decides: earlier requests first, then the model's list, down to its values.
 
 ## Add a model without a new build

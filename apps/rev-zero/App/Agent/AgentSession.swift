@@ -259,9 +259,12 @@ final class AgentSession {
         var work = TurnWork(base: app.document?.revision ?? 0, isBrief: isBrief)
         var state = turnInitial()
         var check = ModelCheck.sound
+        var added = await context(of: app.document?.project)
 
         while true {
-            let answer = try await ask(pack, pick, messages, request, after: earlier)
+            // The request may have opened another project, which brings its own.
+            if app.document?.id != added.project { added = await context(of: app.document?.project) }
+            let answer = try await ask(pack, pick, messages, request, after: earlier, with: added.blocks)
             hasAnswer = true
             app.models.answered(pick.model)
             try Task.checkCancellation()
@@ -309,9 +312,9 @@ final class AgentSession {
         }
     }
 
-    /// `messages` has `request` after the `earlier` ones.
+    /// `messages` has `request` after the `earlier` ones. `added` is what the person gave the project.
     private func ask(
-        _ pack: ContentPack, _ pick: ModelPick, _ messages: [JSONValue], _ request: Request, after earlier: Int
+        _ pack: ContentPack, _ pick: ModelPick, _ messages: [JSONValue], _ request: Request, after earlier: Int, with added: [JSONValue]
     ) async throws -> Reply {
         #if DEBUG
         if Demo.view == "talk-working" { try await Task.sleep(for: .seconds(60)) }
@@ -324,7 +327,7 @@ final class AgentSession {
         clearReply()
         if ModelCatalog.isOnDevice(pick.model) {
             let ask = DeviceAsk(
-                words: request.words, pictures: request.pictures.count,
+                words: request.words, pictures: request.pictures.count, added: added,
                 earlier: Array(messages.prefix(earlier)), steps: Array(messages.dropFirst(earlier + 1))
             )
             return try await app.reply(to: ask, from: pick, pack) { [weak self] text in self?.write(text) }
@@ -335,12 +338,36 @@ final class AgentSession {
             "stream": true,
             "thinking": ["type": "adaptive", "display": "omitted"],
             "output_config": ["effort": .string(pick.effort.rawValue)],
-            "system": [["type": "text", "text": .string(Self.instructions(pack)), "cache_control": ["type": "ephemeral"]]],
+            "system": .array(system(pack)),
             "tools": AgentTool.definitions,
-            "messages": .array(Self.marked(messages)),
+            "messages": .array(Self.marked(Self.with(added, messages))),
         ]
         let origin = RequestOrigin(project: app.document?.id, kernel: app.kernelLabel)
         return try await app.providers.provider(for: pick.model).reply(to: body, for: origin) { [weak self] text in self?.write(text) }
+    }
+
+    /// What the person added to a project, as it is sent.
+    private func context(of project: Project?) async -> (project: UUID?, blocks: [JSONValue]) {
+        guard let project, project.context != nil else { return (project?.id, []) }
+        return (project.id, await app.store.blocks(of: project))
+    }
+
+    /// It comes before everything that was said, so the provider keeps it from one request to the next.
+    private static func with(_ context: [JSONValue], _ messages: [JSONValue]) -> [JSONValue] {
+        guard !context.isEmpty, case .object(var first) = messages.first, case .array(let said) = first["content"],
+              case .object(var end) = context.last
+        else { return messages }
+        end["cache_control"] = ["type": "ephemeral"]
+        first["content"] = .array(Array(context.dropLast()) + [.object(end)] + said)
+        return [.object(first)] + messages.dropFirst()
+    }
+
+    /// The person's own instructions come last, so that a change to them leaves the rest in the provider's cache.
+    private func system(_ pack: ContentPack) -> [JSONValue] {
+        var blocks: [JSONValue] = [["type": "text", "text": .string(Self.instructions(pack)), "cache_control": ["type": "ephemeral"]]]
+        let own = app.standingInstructions
+        if !own.isEmpty { blocks.append(["type": "text", "text": .string(own)]) }
+        return blocks
     }
 
     /// The same text every time, so the provider's prompt cache holds.

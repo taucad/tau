@@ -35,12 +35,10 @@ struct HomeScreen: View {
         .onChange(of: isWide ? showsList : app.isDrawerOpen, initial: true) { app.isListShown = $1 }
         // On a phone a panel is a sheet, which would cover the list.
         .onChange(of: app.isDrawerOpen) { if $1, !isWide, app.panel != .conversation { app.panel = nil } }
-        .sheet(isPresented: $app.showsSettings) { SettingsScreen() }
+        .sheet(isPresented: $app.showsSettings, onDismiss: { app.settingsPage = nil }) { SettingsScreen(isWide: isWide) }
+        .sheet(item: $app.projectInSettings) { ProjectSettings(id: $0.id) }
         .sheet(isPresented: $app.showsExamples) { ExamplesScreen() }
-        .alert("Something went wrong", isPresented: Binding(get: { app.problem != nil }, set: { if !$0 { app.problem = nil } })) {
-        } message: {
-            Text(app.problem ?? "")
-        }
+        .problemAlert(isOn: !app.showsSettings && app.projectInSettings == nil)
     }
 
     private var screen: some View {

@@ -8,6 +8,8 @@ nonisolated enum ModelDetail: String, Sendable { case source, features, values }
 struct DeviceAsk {
     var words: String
     var pictures: Int
+    /// What the person gave the project, as blocks.
+    var added: [JSONValue]
     /// Earlier requests and their answers, as messages.
     var earlier: [JSONValue]
     /// What this request has led to so far, as messages.
@@ -32,7 +34,7 @@ extension AppModel {
                 cut = contextShorter(cut: cut)
             }
         }
-        throw DeviceModelError.tooLong("That is too much for \(models.name(of: pick.model)) to read at once. Ask for less, or pick one of Tau's models.")
+        throw DeviceModelError.tooLong("That is too much for \(models.name(of: pick.model)) to read at once. Ask for less, shorten your instructions, or pick one of Tau's models.")
     }
 
     /// What the person has open, in as few words as a small model needs.
@@ -57,7 +59,7 @@ struct PlannedRequest {
     private var showsSchema: Bool
     private var system: [JSONValue]
     private var tools: [JSONValue]
-    private var words: String
+    private var words, added: String
     private var whole, values: String
     private var earlier, steps: [JSONValue]
 
@@ -67,10 +69,12 @@ struct PlannedRequest {
         temperature = profile.temperature ?? 0
         showsSchema = profile.schemaInPrompt ?? false
         let instructions = profile.instructions ?? pack.instructions
-        system = [["type": "text", "text": .string(instructions.joined(separator: "\n\n"))]]
+        let own = [app.standingInstructions].filter { !$0.isEmpty }
+        system = [["type": "text", "text": .string((instructions + own).joined(separator: "\n\n"))]]
             + (profile.examples ?? []).map { ["type": "example", "ask": .string($0.ask), "step": .string($0.step)] }
         tools = AgentTool.definitions(for: profile, document: app.document)
         words = ask.words + (ask.pictures > 0 ? "\n(They added pictures here: \(ask.pictures). You cannot see them.)" : "")
+        added = ask.added.map { $0["text"]?.string ?? "(You cannot see it.)" }.joined(separator: "\n")
         whole = app.screen(profile.screen.flatMap(ModelDetail.init(rawValue:)) ?? .source)
         values = app.screen(.values)
         earlier = profile.history == false ? [] : ask.earlier
@@ -90,14 +94,14 @@ struct PlannedRequest {
         let need = ContextNeed(
             fixed: await count([request.instructions] + request.examples.map(\.text) + (showsSchema ? [request.schema] : [])),
             request: await count([words]), last: await count(steps.map { DeviceRequest.turn($0).text }),
-            history: await count(earlier.map { DeviceRequest.turn($0).text }), screen: await count([whole]), values: await count([values]),
+            history: await count([added] + earlier.map { DeviceRequest.turn($0).text }), screen: await count([whole]), values: await count([values]),
             reply: UInt32(clamping: limit)
         )
         return contextPlan(window: UInt32(clamping: window), need: need)
     }
 
     func body(_ cut: Cut) -> JSONValue {
-        let text = (cut == .valuesOnly ? values : whole) + "\n\n" + words
+        let text = [cut == .whole ? added : "", cut == .valuesOnly ? values : whole, words].filter { !$0.isEmpty }.joined(separator: "\n\n")
         let request: JSONValue = ["role": "user", "content": [["type": "text", "text": .string(text)]]]
         return [
             "model": .string(model),

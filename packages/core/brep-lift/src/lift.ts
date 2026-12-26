@@ -417,10 +417,12 @@ export function* liftSteps(input: LiftInput): Generator<undefined, LiftResult> {
       }
       const label = nameOf(face);
       const { record } = recordOf(best.surface, { guard, label });
-      const { turn, way } = best.surface;
-      if (way && record.kind === 'torus') {
-        // An arc turned about an axis is a torus to the kernel while it is a ring, and another kind of surface after.
-        guard(`${label}: torus stays a ring`, math.held(sub(record.major!, record.minor!)), 'topology');
+      const { turn, way, of } = best.surface;
+      if (record.kind === 'torus' && (way ?? of)) {
+        // An arc turned about an axis is a torus to the kernel while it is a ring, and another kind of surface after. So
+        // is the offset of a torus while that one is a ring.
+        const { minor } = (way ? record : of!.shape) as Readonly<{ minor: Term }>;
+        guard(`${label}: torus stays a ring`, math.held(sub(record.major!, minor)), 'topology');
       }
       if (turn) {
         guard(`${label}: corner keeps its turn`, turn, 'topology');

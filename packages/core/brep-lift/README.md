@@ -38,7 +38,8 @@ numbers; it never predicts topology.
 - **A turned face keeps its outside and its kind.** The cone of a sloped line stops where the line comes level, for its
   outside points the other way after, and where it comes upright: the kernel takes a line that leans by less than 0.0005
   for another kind of surface. A drag may pass from one side of upright to the other. The torus of an arc stops where it
-  is no ring any more: there the kernel makes another kind of surface of it. A fillet's torus may pass that point.
+  is no ring any more: there the kernel makes another kind of surface of it. A fillet's torus may pass that point,
+  unless a shell offsets it.
 - **An arc keeps a sweep.** The kernel fails, or loses the hollow of a shell, where an edge of an arc sweeps less than
   about 0.0014 radians. The guards stop at 0.002, and where a radius is over 150 times the narrower side of its face:
   the 32-bit angles of the table would leave the loop open there.

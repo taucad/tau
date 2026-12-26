@@ -1,0 +1,7 @@
+# The screen: one patch per key that differs.
+T present
+SHOWN 1=10,2=20,3=30
+PRESENT 1=10,2=21,4=40
+PRESENT 1=10,2=21,4=40
+PRESENT -
+PRESENT 7=1

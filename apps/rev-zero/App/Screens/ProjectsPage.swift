@@ -48,7 +48,7 @@ private struct ProjectTile: View {
             RoundedRectangle(cornerRadius: Theme.cardRadius)
                 .fill(Theme.card)
                 .aspectRatio(1, contentMode: .fit)
-                .overlay { ProjectPicture(project: project.id) }
+                .overlay { StillPicture(project: project.id) }
                 .clipShape(.rect(cornerRadius: Theme.cardRadius))
             ProjectCaption(project: project).padding(.horizontal, 6)
         }

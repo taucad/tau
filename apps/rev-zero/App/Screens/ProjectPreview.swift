@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// The picture of a project, as large as the place it is in.
-struct ProjectPicture: View {
+struct StillPicture: View {
     let project: UUID
     @Environment(AppModel.self) private var app
     @State private var image: UIImage?
@@ -17,6 +17,11 @@ struct ProjectPicture: View {
         .accessibilityHidden(true)
         // The count rises when the picture is written, which is after the page is already back on screen.
         .task(id: app.pictures[project, default: 0]) {
+            // The file is written when a project closes, so the open one is drawn as it is now.
+            if app.document?.id == project, let scene = app.document?.scene, let now = app.renderer?.thumbnail(of: scene, size: 512) {
+                image = UIImage(data: now)
+                return
+            }
             image = await Self.read(app.store.thumbnail(of: project))
         }
     }
@@ -48,7 +53,7 @@ struct ProjectPreview: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            ProjectPicture(project: project.id)
+            StillPicture(project: project.id)
                 .frame(width: Self.side, height: Self.side)
                 .clipped()
             ProjectCaption(project: project).padding(.horizontal, Theme.pad).padding(.vertical, Theme.gap)

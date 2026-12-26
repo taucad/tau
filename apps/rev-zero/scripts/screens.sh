@@ -46,7 +46,7 @@ prefix=
 
 # Fails with 2 when the simulator gave up, and with 1 when the app did.
 take() {
-  local view="$1" look="$2" log="$out/$prefix$1-$2.log" patience="${3:-240}" started
+  local view="$1" look="$2" log="$out/$prefix$1-$2.log" patience="${3:-240}" started began=$SECONDS ready
   # Only a change is worth the second it takes.
   [[ "$look" == "$shown" ]] || xcrun simctl ui "$device" appearance "$look" || return 2
   shown="$look"
@@ -54,8 +54,12 @@ take() {
   # The app says when the view is ready, which takes a stalled machine over half a minute. The wait after it is for
   # the transition.
   for _ in $(seq "$patience"); do grep -q '^demo ' "$log" 2> /dev/null && break; sleep 0.5; done
+  ready=$((SECONDS - began))
   sleep 2
   xcrun simctl io "$device" screenshot "$out/$prefix$view-$look.png" > /dev/null || return 2
+  echo "$prefix$view ($look): ready after $ready s, photographed after $((SECONDS - began)) s"
+  # A view takes about ten seconds. When it took far longer, this says what the Mac was busy with.
+  ((SECONDS - began < 25)) || ps -Aro %cpu,comm | head -8 | sed 's|/.*/||'
   grep -q '^demo ready' "$log" || { echo "$view ($look) never became ready"; cat "$log"; return 1; }
   # `launch` answers with the process, which is one of the Mac's own.
   kill -0 "${started##* }" 2> /dev/null || { echo "$view ($look) is no longer running"; return 1; }

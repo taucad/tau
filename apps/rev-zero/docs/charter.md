@@ -6,6 +6,8 @@ A phone app in which the main action is to say what you want. An assistant write
 
 ## Decisions
 
+From D105 on, a decision goes in a file for its subject under [decisions/](decisions/), so that two changes do not edit the same table.
+
 | #   | Decision                                                                                                                                                                                                                           | Why                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | D1  | Native Swift and SwiftUI, with a portable Rust core                                                                                                                                                                                | The web app runs out of memory in mobile browsers. A native core has no WebAssembly heap, no worker copies and no tab limit.                                                                                                                                                                                                                                                                                                                                                                                       |
@@ -68,7 +70,7 @@ A phone app in which the main action is to say what you want. An assistant write
 
 ## Rules that are proved
 
-`core/src/protocol.rs` holds them and `core/proofs` proves them.
+`core/src/protocol/` holds them, a file for each family, and `core/proofs` proves them in a file of the same name.
 
 - What is on screen never goes back to an older build, one build runs at a time, and it is always the newest one wanted.
 - When edits stop, at most two more builds settle the screen.

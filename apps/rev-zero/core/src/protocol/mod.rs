@@ -1,0 +1,25 @@
+//! The app's ordering rules, as pure transitions.
+//!
+//! Everything here takes a state and an event and returns the next state and one
+//! effect. The app runs these functions as they are, and `proofs/` checks the same
+//! source with Kani, for every state and event rather than for examples. Put a rule
+//! here when getting its order wrong would show stale geometry, lose an edit or
+//! resurrect a session. The module has no dependencies so the prover can read it.
+//!
+//! Each family of rules has its own file here, and its proofs a file of the same name in `proofs/src/`.
+
+mod builds;
+mod choice;
+mod memory;
+mod room;
+mod sign_in;
+mod storage;
+mod turns;
+
+pub use builds::*;
+pub use choice::*;
+pub use memory::*;
+pub use room::*;
+pub use sign_in::*;
+pub use storage::*;
+pub use turns::*;

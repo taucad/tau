@@ -14,7 +14,7 @@ decision.likelihoods   // [0.03, 0.97]
 
 ## What uses it
 
-`App/Agent/Router.swift` asks how much work a request is: quick, standard or demanding. `demand` and `pick_model` in `core/src/protocol.rs` turn that into a model, from the `routes` in `content/pack.json`.
+`App/Agent/Router.swift` asks how much work a request is: quick, standard or demanding. `demand` and `pick_model` in `core/src/protocol/choice.rs` turn that into a model, from the `routes` in `content/pack.json`.
 
 ## The model
 

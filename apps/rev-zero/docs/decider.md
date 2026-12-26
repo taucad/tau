@@ -20,6 +20,8 @@ decision.likelihoods   // [0.03, 0.97]
 
 `App/Agent/QuickCommand.swift` comes second, for a request that is no change of values. It asks which command it is, out of what the app can do and measure, and then which part, value or project is named. `core/src/command.rs` writes the questions, finds a new name in the words and writes the answer from the measured model; `may_run` and `answer_holds` in `core/src/protocol/command.rs` decide whether it may be used. Both readings together take at most 1.5 seconds before the assistant gets the request.
 
+During a spoken conversation `App/Voice/Heard.swift` asks before all of these whether the words were meant for the app or for somebody else in the room. `heeds` in `core/src/protocol/talk.rs` passes them over only at nine chances in ten, and never twice in a row.
+
 To use them from somewhere else, such as a voice or another agent, call `QuickChange.reading(of:in:)` or `QuickCommand.reading(of:in:within:)`. They change nothing: they return the values to set or the command, or `nil`.
 
 ## The model

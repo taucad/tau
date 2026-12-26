@@ -105,6 +105,7 @@ if wants phone; then
   # What was said reaches the assistant once, corrected, and the voice hears how it ended.
   grep -qF 'talk: kept person: Make the cup taller. / assistant: How tall? / person: Ten centimetres. / assistant: Ten centimetres, one moment. / person: No, eleven. / assistant: The cup is 110 mm tall now.' "$out/talk-light.log" || failed=1
   grep -qF 'talk: {"task":"second","text":"The cup is 110 mm tall now.","type":"say"}' "$out/talk-light.log" || failed=1
+  grep -q 'talk: {"task":"third","text":"That was said to somebody else' "$out/talk-light.log" || failed=1
   grep '^talk: ' "$out/talk-light.log" || true
 fi
 if wants work; then

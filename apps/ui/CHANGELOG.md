@@ -1,5 +1,50 @@
 # Changelog
 
+## 0.19.0 (2026-12-26)
+
+### Features
+
+- feat(tau-examples): the Rev0 wordmark (#4087) (6762b3d00)
+- feat(api-billing): Credit purchases made through Apple (#4071) (11015b803)
+- feat(viewer): section a BRep table view and cap its parts (#4024) (d6127aadc)
+- feat(api): Carry spoken conversations for Rev0 through a guarded voice socket (#4052) (65d0a9a11)
+- feat(ui): Turn the kernel pack store on for first use, a wasm read from the HTTP cache first (KA-ON) (#4043) (a152239cf)
+- feat(ui): Give the app's ids their own types and make plain ids an error (#4041) (e2da8969f)
+- feat(ui): Repair a stored wasm that fails its integrity (OW11) (#4042) (be249993d)
+- feat(ui): Name the worker's pack files and fetch the ones the HTTP cache did not keep (KA5a) (#4039) (35491980d)
+- feat(tau-examples): Redraw the Rev0 logo as a heavy, raised pixel mark (#4037) (253381ebe)
+- feat(ui): Rebuild vanished worker caches and record the fill's lasting skips (OW8) (#4033) (3f19d4a31)
+- feat(viewer): Draw transparent parts and the matcap in the BRep table view (#3975) (86e66f05f)
+- feat(brep-lift-core): Drag fillets on extrusions and the finders that choose their edges (#3990) (25b2f3d0c)
+- feat(api): Give the API and billing ids their own types (#4031) (cfac909a1)
+- feat(ui): Keep posts off a waiting update and report offline state (OW9) (#4012) (17df7438d)
+- feat(ui): Settle a version whose missing files this browser refuses (#4027) (1b1d4744e)
+- feat(root): Give agent host, chat and shared library ids their own types (#4023) (78d23d16d)
+- feat(tau-examples): Add the Rev0 logo (#4019) (5e6efd312)
+- feat(root): Give runtime, revision and workbench ids their own types (#3951) (22c38cac6)
+
+### Fixes
+
+- fix(ui): Give a BRep pane time for each sample's table in a parameter drag (#4065) (6dd7bfb3d)
+- fix(tau-examples): Centre the Rev0 logo on its white letters (#4081) (b9166043f)
+- fix(ui): Hand a BRep parameter drag to the program as soon as it can draw it (#4010) (e237e64b5)
+- fix(viewer): Draw a BRep table that needs larger buffers than the last (#4034) (5fa260341)
+- fix(tau-examples): Trace the Rev0 logo's sides at any depth (#4038) (4e10cfd39)
+- fix(ui): Settle the kernel pack store's fixes owed before the flag (KA5b) (#4013) (e0e5a07f9)
+- fix(ui): Keep the serial pico.wasm in the threaded picovoxel variant (#4021) (fdb248da7)
+- fix(ui): ask again when Netlify refuses a retained asset (#4022) (80858106c)
+
+### Performance
+
+- perf(tscircuit): Rebuild only what an edit touches, and draw pad clearances from their optics (#3945) (7f62404f7)
+
+### Other changes
+
+- test(revisions): Quarantine 1 flaky test (#4029) (93d68bf58)
+- chore(picogk): Pin the PicoGK browser host to manifest 60c2d83f367a (#4028) (14426970f)
+- refactor(ui): Remove the Packages section from the Details pane (#4011) (3bd4f474d)
+- test(ui): Expire 1 quarantined test (#4014) (377aea812)
+
 ## 0.18.0 (2026-12-24)
 
 ### Features

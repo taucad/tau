@@ -21,6 +21,17 @@ DIMS = {
  "offset": (["offset", "position", "shift"], ["How far {p} sits from the middle", "Position of {p}"], "further out|further along", "further in|closer to the middle", "position|offset", "out"),
  "reach": (["reach", "projection"], ["How far {p} sticks out"], "stick out more|reach further|longer", "stick out less|shorter", "reach", "out"),
 }
+# Sizes with words of their own: names, explanation, what asks for more, for less, and for a number.
+OWN = [
+ ("corner radius|rounding|edge radius|corner rounding|fillet radius", "How round the corners are|Rounding of the edges", "rounder corners|round the corners more|softer corners|more rounded|softer edges|bigger rounding|the corners are too sharp", "sharper corners|less rounded|crisper edges|less rounding|the corners are too round|make the corners sharper", "corners {v}|round the corners by {v} mm|a corner radius of {v}|the corners should be {v} mm|{v} mm corners"),
+ ("clearance|fit gap|tolerance|play|slide gap", "Gap so that the parts slide|Space between the parts that fit together", "looser fit|make it looser|it is too tight|more play|it sticks|more clearance|the parts are too tight", "tighter fit|make it tighter|it is too loose|less play|it wobbles|less clearance|it rattles", "{v} mm of clearance|a clearance of {v}|clearance {v} mm|a gap of {v} mm"),
+ ("text size|font size|text height|lettering height|letter size", "Height of the letters|How big the words are", "bigger text|larger letters|make the text bigger|the writing is too small|bigger words|bigger writing", "smaller text|smaller letters|make the text smaller|the writing is too big|smaller writing|tinier letters", "text {v} mm high|letters {v} mm tall|make the letters {v}|the text should be {v} mm"),
+ ("engraving depth|text depth|relief|emboss height", "How far the letters go into the surface|How far the pattern stands out", "deeper engraving|engrave it deeper|make it stand out more|more relief|raise the pattern more", "shallower engraving|less relief|engrave it less deep|make it stand out less", "engrave it {v} mm deep|{v} mm of relief|engraving {v} mm deep"),
+ ("opening|gap width|jaw opening|mouth", "How far it is open|Width of the opening", "open it more|open it further|a wider opening|open it up a bit", "close it a bit|close it more|a narrower opening|close it up a little", "open it to {v}|an opening of {v} mm|open {v} mm"),
+ ("smoothness|resolution|detail|segments per circle", "How smooth round shapes are", "smoother|make it smoother|more detail|finer curves", "coarser|less smooth|less detail|rougher", "smoothness {v}|set the detail to {v}"),
+ ("twist|twist angle|total twist", "How far it twists from bottom to top", "twist it more|more twist|a stronger twist", "twist it less|less twist|a weaker twist", "twist it {v} degrees|a twist of {v}|twist {v} degrees"),
+ ("taper|flare", "How much wider it is at the top", "more taper|flare it more|more flared", "less taper|straighter|flare it less", "a taper of {v}|taper {v}"),
+]
 SINGLE = "wall|base|lid|top|bottom|handle|rim|lip|neck|spout|foot|stem|arm|back|front|shelf|seat|tray|drawer|door|roof|floor|frame|plate|bracket|hook|ring|knob|dial|shade|cap|cover|body|hole|slot|groove|bore|shaft|hub|blade|wing|tail|nose|tower|step|channel|pocket|cable hole|screw hole|mounting hole|finger|jaw|clip|spring|pin|peg|post|rail|bar|rod|tube|pipe|nozzle|flange|rib|gusset|divider|compartment|window|chimney|pedestal|bowl|saucer|cup|text|letter|border|corner|edge|label|insert|sleeve|collar|bezel|visor|strap|loop|notch|ledge|cushion|crown|petal|leaf|branch|panel|backrest|armrest|grip|stand|column|beam|fence|gate|pillar|bridge|ramp|bearing|fillet|thread|weight|magnet".split("|")
 PLURAL = "holes|legs|shelves|drawers|slots|ribs|spokes|teeth|blades|petals|fins|steps|columns|rows|screws|screw holes|magnets|windows|vents|compartments|dividers|hooks|pegs|turns|sides|facets|waves|layers|segments|rings|bars|slats|studs|buttons|fingers|feet|wings|arms|notches|grooves|strands|cells|tiles|panels|pockets|openings|drain holes|beads|leaves|branches|points|links|keys|pins|stripes|knobs|lugs|perforations|ridges|bolts".split("|")
 OBJ = "vase|lamp|desk tidy|birdhouse|planter|speaker stand|napkin holder|tea light holder|bottle rack|wall hook|soap dish|chess piece|chair|stool|table|toy car|rocket|jewellery box|drawer organiser|cable clip|headphone hanger|bookend|coaster|tray|candle holder|clock|picture frame|toothbrush holder|spice rack|key hanger|door stop|funnel|spool|pulley|fan|enclosure|jar|bucket|bowl|basket|stand|mount|clamp|spacer|flange|nozzle|knob|tool rack|pen cup|trophy|lantern|bench|ramp|castle|tower|bridge|boat|house|cutter|puzzle|dice|ring|bracelet|comb|scoop|adapter|gearbox|wheel|coupling|manifold|duct".split("|")
@@ -55,7 +66,11 @@ def model():
     parts = R.sample(SINGLE, 4)
     while len(ps) < n:
         k = R.random()
-        if k < .52:
+        if k < .08:
+            names_, notes, *say = R.choice(OWN); v = R.choice([.3, .5, 1, 2, 3, 4, 6, 8, 10, 15, 20, 30])
+            if any(p["kind"] == "number" and p.get("own") == say for p in ps): continue
+            put(dict(kind="number", dim="own", own=say, part=names_, obj=obj, value=v), A(names_), "{n} = %s;" % slider(v, ""), A(notes), R.choice(["", obj, "details"]))
+        elif k < .52:
             part = R.choice(parts + [R.choice(SINGLE)]); dim = R.choice(["height", "width", "length", "depth", "thickness", "thickness", "diameter", "radius", "angle", "size", "offset", "reach", "spacing"])
             if dim == "spacing": part = R.choice(PLURAL)
             d = DIMS[dim]; v = number(dim)
@@ -97,10 +112,14 @@ def ask(p):
         return s, 0 if on else 1
     if p["kind"] == "choice":
         i = R.randrange(len(p["options"])); o = p["options"][i]; c = p["part"]
-        return R.choice([f"make it {o}", f"{o} please", f"use {o}", f"use the {o} {c}", f"change the {c} to {o}", f"switch to {o}", f"I prefer {o}", f"{c} {o}", f"I'd like it {o}", f"try {o}", f"{o} {c}", f"can it be {o}", f"set the {c} to {o}", f"go for {o}", f"{o} instead", f"how about {o}", f"I want the {o} one"]), ("option", i)
+        return R.choice([f"make it {o}", f"{o} please", f"use {o}", f"use the {o} {c}", f"change the {c} to {o}", f"switch to {o}", f"I prefer {o}", f"{c} {o}", f"I'd like it {o}", f"try {o}", f"{o} {c}", f"can it be {o}", f"set the {c} to {o}", f"go for {o}", f"{o} instead", f"how about {o}", f"I want the {o} one"] + ([f"change the {R.choice([x for x in p['options'] if x != o])} to {o}", f"{o} instead of {R.choice([x for x in p['options'] if x != o])}", f"{o} rather than {R.choice([x for x in p['options'] if x != o])}", f"{o} {R.choice(['sides', 'surface', 'look', 'outside'])}"] if len(p["options"]) > 1 else [])), ("option", i)
     if p["kind"] == "text":
         t = R.choice(WORDS); q = R.choice(['"%s"', "“%s”", "%s"]) % t
         return R.choice([f"change the text to {q}", f"make it say {q}", f"write {q}", f"it should say {q}", f"it should read {q}", f"set the text to {q}", f"put {q} on it", f"the words should be {q}", f"write {q} instead", f"change the label to {q}", f"I want it to say {q}"]), None
+    if p["dim"] == "own":
+        up, down, to = p["own"]; way = R.randrange(3); name = plain(p["name"])
+        if way == 2: return R.choice([A(to).format(v=R.choice([.2, .4, 1, 2, 5, 12, 25, 40])), f"set the {name} to {R.randint(1, 40)}", f"{name} {R.randint(1, 40)}"]), 2
+        return R.choice([A(up if way == 0 else down)] * 4 + [f"{'more' if way == 0 else 'less'} {name}", f"{'increase' if way == 0 else 'reduce'} the {name}", f"{'increase' if way == 0 else 'reduce'} the {name} by {R.randint(1, 9)}"]), way
     d = DIMS[p["dim"]]; own = owner(p); v = number(p["dim"]); k = R.random()
     u = "" if p["dim"] == "count" else R.choice(["", " mm", "mm", " millimetres", " mm"]) if p["dim"] != "angle" else R.choice([" degrees", "", "°"])
     if R.random() < .06 and p["dim"] not in ("count", "angle"): u = R.choice([" cm", " centimetres", " inches"]); v = R.randint(1, 20)
@@ -110,20 +129,28 @@ def ask(p):
         n = said(R.randint(1, 5)); up = R.random() < .5
         if k < .65: return (R.choice([f"{n} more {w}", f"add {n} {w}", f"add {n} more {w}", f"one more {one}", f"another {one}", f"add another {one}", f"{n} extra {w}", f"add one {one}"]) if up else R.choice([f"{n} fewer {w}", f"{n} {w} less", f"remove {n} {w}", f"one {one} less", f"take away {n} {w}", f"take out one {one}"])), 0 if up else 1
         return (R.choice([f"more {w}", f"make more {w}", f"add more {w}", f"it needs more {w}", f"too few {w}", f"I want more {w}", f"there should be more {w}", f"not enough {w}", f"double the {w}", f"twice as many {w}"]) if up else R.choice([f"fewer {w}", f"less {w}", f"too many {w}", f"not so many {w}", f"half the {w}", f"half as many {w}", f"reduce the {w}", f"no {w}"])), 0 if up else 1
+    if d[5] and p["dim"] != "angle" and R.random() < .05:
+        x = A(d[5]).split()[-1]; f = R.choice(["half an inch", "an inch", "a centimetre", "half a centimetre", "a millimetre", "two inches"]); me = R.choice([f"make {own}", own if own not in ("it", "this") else "it should be"])
+        return (f"{me} {f} {x}", 2) if R.random() < .6 else (lambda up: (f"{me} {f} {A(d[2 if up else 3]).split()[0]}", 0 if up else 1))(R.random() < .5)
+    if p["dim"] in ("length", "height") and R.random() < .25:
+        up = R.random() < .5; to = R.choice(["extend", "lengthen", "stretch"] if up else ["shorten", "cut"]) if p["dim"] == "length" else R.choice(["raise", "heighten"] if up else ["lower", "cut"])
+        x = own if own not in ("it", "this") else "it"; return (f"{to} {x} to {v}{u}", 2) if R.random() < .6 else (f"{to} {x} by {R.choice([1, 2, 5, 10])}{u}", 0 if up else 1)
+    if p["part"] in ("text", "letter", "label") and p["dim"] in ("height", "size") and R.random() < .5:
+        up = R.random() < .5; return R.choice(["{c} letters", "{c} text", "make the text {c}", "the letters should be {c}", "{c} writing"]).format(c="bigger" if up else "smaller"), 0 if up else 1
     noun = A(d[4]); adj = A(d[5]) if d[5] else ""; of = noun if p["part"] is None else R.choice([f"{p['part']} {noun}", f"{noun} of the {p['part']}"])
-    be = "are" if p["part"] and p["part"].endswith("s") else "is"; plain = own not in ("it", "this")
+    be = "are" if p["part"] and p["part"].endswith("s") else "is"; named = own not in ("it", "this")
     if p["dim"] == "spacing": noun = "spacing"
     if k < .4:
         s = [f"set the {of} to {v}{u}", f"make the {of} {v}{u}", f"{of} {v}{u}", f"change the {of} to {v}{u}", f"the {of} should be {v}{u}", f"I need {v}{u} of {of}" if p["part"] else f"{noun} should be {v}{u}", f"{of} to {v}{u}", f"the {of} is {v}{u}"]
-        if adj and p["dim"] != "angle": s += [f"make {own} {v}{u} {adj}"] * 3 + [f"{own if plain else 'make it'} {v}{u} {adj}", f"{own} should be {v}{u} {adj}", f"{v}{u} {adj}" if p["part"] is None else f"{p['part']} {v}{u} {adj}", f"{own} {'have' if be == 'are' else 'has'} to be {v}{u} {adj}"]
-        if p["dim"] in ("thickness", "diameter", "angle", "size"): s += [f"make {own} {v}{u}", f"{p['part'] or 'make it'} {v}{u}", f"a {v}{u} {p['part'] or p['obj']}", f"{own} should be {v}{u}"]
+        if adj and p["dim"] != "angle": s += [f"make {own} {v}{u} {adj}"] * 3 + [f"{own if named else 'make it'} {v}{u} {adj}", f"{own} should be {v}{u} {adj}", f"{v}{u} {adj}" if p["part"] is None else f"{p['part']} {v}{u} {adj}", f"{own} {'have' if be == 'are' else 'has'} to be {v}{u} {adj}"]
+        if p["dim"] in ("thickness", "diameter", "angle", "size") and (p["part"] or p["dim"] == "size"): s += [f"make {own} {v}{u}", f"{p['part'] or 'make it'} {v}{u}", f"a {v}{u} {p['part'] or p['obj']}", f"{own} should be {v}{u}"]
         return R.choice(s), 2
     up = R.random() < .5; c = A(d[2 if up else 3]); w = R.choice([1, 2, 3, 5, 10, 15, 0.5]); per = R.choice([5, 10, 15, 20, 25, 30, 50])
     more, less = ("increase|raise", "reduce|decrease|lower|cut")
     if c in ("raise", "extend", "enlarge", "shrink"): return f"{c} {own}{R.choice(['', f' by {w}{u}', ' a bit', f' by {per} percent'])}", 0 if up else 1
     if c.startswith(("tilt", "lean", "stick", "reach")): return R.choice([f"{c.split()[0]} {own} {' '.join(c.split()[1:])}", f"{own} should {c}", f"make {own} {c}"]), 0 if up else 1
     if c == "more space between" or c == "less space between": return f"{c} {own}", 0 if up else 1
-    s = [f"make {own} {c}"] * 4 + [f"{c} {own if plain else ''}", f"{own} should be {c}", f"{own} {be} too {A(d[3 if up else 2]).split()[0]}" if not A(d[3]).startswith("less") else f"make {own} {c}", f"make {own} {w}{u} {c}", f"make {own} {per}% {c}", f"{own} {w}{u} {c}", f"{c} {p['part'] or ''}", f"a {c} {p['part'] or p['obj']}", f"I want {own} {c}", f"make {own} a bit {c}", f"make {own} much {c}", f"slightly {c} {p['part'] or ''}", f"{own} could be {c}", f"{own} {be} not {adj or c} enough" if up and adj and p["dim"] not in ("angle",) else f"{own} needs to be {c}",
+    s = [f"make {own} {c}"] * 4 + [f"{c} {own if named else ''}", f"{own} should be {c}", f"{own} {be} too {A(d[3 if up else 2]).split()[0]}" if not A(d[3]).startswith("less") else f"make {own} {c}", f"make {own} {w}{u} {c}", f"make {own} {per}% {c}", f"{own} {w}{u} {c}", f"{c} {p['part'] or ''}", f"a {c} {p['part'] or p['obj']}", f"I want {own} {c}", f"make {own} a bit {c}", f"make {own} much {c}", f"slightly {c} {p['part'] or ''}", f"{own} could be {c}", f"{own} {be} not {adj or c} enough" if up and adj and p["dim"] not in ("angle",) else f"{own} needs to be {c}",
          f"{A(more if up else less)} the {of}", f"{A(more if up else less)} the {of} by {w}{u}", f"{A(more if up else less)} the {of} by {per} percent", f"{'more' if up else 'less'} {of}", f"{w}{u} {'more' if up else 'less'} {of}", f"{of} {'plus' if up else 'minus'} {w}{u}" if not up else f"add {w}{u} to the {of}", f"{'double' if up else 'halve'} the {of}", f"{'twice' if up else 'half'} the {of}"]
     if adj and p["dim"] != "angle": s += [f"{'twice' if up else 'half'} as {adj}" if p["part"] is None else f"make {own} {'twice' if up else 'half'} as {adj}", f"{own} {be} too {adj}" if not up else f"make {own} {c}"]
     return R.choice(s), 0 if up else 1
@@ -170,6 +197,7 @@ def rows(n):
                 if rival(p, ps): continue
                 w, way = ask(p); w = " ".join(w.split())
                 if p["kind"] == "number" and p["part"] is None and p["dim"] in ("height", "length") and "shorter" in w and any(q["kind"] == "number" and q["part"] is None and q["dim"] in ("height", "length") and q is not p for q in ps): continue
+                if p["kind"] == "number" and p["dim"] == "own" and (any(q["kind"] == "number" and q is not p and (q["dim"] == "own" and q["own"][0].split("|")[0].split()[0] == p["own"][0].split("|")[0].split()[0]) for q in ps) or "text" in p["part"] and any(q["part"] in ("text", "letter", "label") for q in ps if q["kind"] == "number")): continue
                 return w, (p, way)
             return None
         distract = R.random()
@@ -189,7 +217,7 @@ def rows(n):
                 if fair(x, ps) and " and " not in x: whole += R.choice([", ", " and "]) + x; labels.append(None)
             out.append((src, context, speak(whole), labels))
         elif k < .63:
-            nums = [p for p in ps if p["kind"] == "number" and p["part"] and p["dim"] not in ("count", "spacing")]
+            nums = [p for p in ps if p["kind"] == "number" and p["part"] and p["dim"] not in ("count", "spacing", "own")]
             same = [(a, b) for a in nums for b in nums if a is not b and a["dim"] == b["dim"] and a["part"] != b["part"]]
             if not same: continue
             a, b = R.choice(same); d = DIMS[a["dim"]]; up = R.random() < .5; c = A(d[2 if up else 3])
@@ -203,22 +231,28 @@ def rows(n):
             if R.random() < .3: out.append((src, "", w, [None]))
         elif k < .73:
             p = R.choice(ps)
-            if p["kind"] != "number" or not p["part"] or p["dim"] in ("count", "spacing"): continue
+            if p["kind"] != "number" or not p["part"] or p["dim"] in ("count", "spacing", "own"): continue
             w, way = ask(dict(p, part=None, obj="part"))
             if sum(q["kind"] == "number" and q["part"] == p["part"] and q["dim"] == p["dim"] for q in ps) != 1 or rival(p, ps): continue
             out.append((src, f"Selected: {p['part'].capitalize()}.", " ".join(w.replace(" it ", " this ", 1).split()), [(p, way)]))
-        elif k < .83:
+        elif k < .8:
             # The parameter that was meant is not there.
             a = one()
             if not a or len(ps) < 3: continue
             gone = a[1][0]
             if gone["part"] is None and gone["dim"] in ("size", "diameter", "width", "length", "depth", "height") and any(q["kind"] == "number" and q["part"] is None for q in ps if q is not gone) and gone["dim"] in ("size", "diameter"): continue
+            if gone["kind"] == "number" and gone["dim"] == "own" and any(q["kind"] == "number" and q["dim"] in ("radius", "spacing", "angle", "own") or q["part"] in ("text", "letter", "label") for q in ps if q is not gone): continue
             if any(q is not gone and q["part"] == gone["part"] and q["kind"] == "number" and gone["kind"] == "number" and {q["dim"], gone["dim"]} & {"size", "diameter", "radius", "reach"} for q in ps): continue
             if any(q["kind"] == "switch" and q["part"] in a[0] for q in ps if q is not gone): continue
             lines = [l for l in src.split("\n") if l != gone["line"] and l != "// " + (gone["note"] or "-")]
             out.append(("\n".join(lines), context, speak(a[0]), [None]))
         else:
             w = fill(R.choice(GENERAL if R.random() < .4 else ON_PART), ps)
+            counts = [p for p in ps if p["kind"] == "number" and p["dim"] == "count"]
+            if counts and R.random() < .15:
+                q = R.choice(counts)["part"]; m = R.randint(2, 20)
+                w = R.choice([f"make a matching one with {m} {q}", f"make another {obj} with {m} {q}", f"design a second {obj} with {m} {q}", f"make a smaller {obj} with {m} {q} to go with it", f"add a row of {m} {q} on the back", f"move the {q} closer to the edge", f"make every second one of the {q} smaller", f"what if there were {m} {q}?", f"are {m} {q} enough?", f"why {m} {q}?", f"number the {q}", f"make the {q} square", f"I need one {obj} with {m} {q} and one with {m + 2}"])
+            elif R.random() < .04: w = R.choice([f"make a matching {obj}", f"make a second {obj}", f"another {obj} like this", f"make a smaller {obj} to go with it", f"a lid for the {obj}", f"put the {obj} on a stand"])
             if fair(w, ps): out.append((src, context, speak(w) if R.random() < .5 else w, [None]))
     return out[:n]
 def plain(name):
@@ -295,6 +329,15 @@ def measure(choose, cs, show=False, sure=None):
         if show and k != "right": print(k, "|", c["model"], "|", c["context"], c["words"], "| got", g, "want", c["want"], a)
     changes = sum(c["want"] is not None and not c["either"] for c in cs)
     return tally | dict(of=len(cs), changes=changes, made=sum(g is not None for g in got))
+def written(cs):
+    """The hand-written set as single questions with one right answer, for `decide`."""
+    for c, q in zip(cs, reader(cs)):
+        if q is None or c["either"] or (len(q["clauses"]) != len(c["want"] or [0])): continue
+        for t, w in zip(q["clauses"], c["want"] or [None]):
+            options = [x["meaning"] for x in q["targets"]] + [q["nothing"]]; places = [len(options) - 1]
+            if w: places = [i for i, x in enumerate(q["targets"]) if x["parameter"] == w[0] and (len(x["ways"]) or w[2].strip('"').lower().replace("_", " ") in x["meaning"].lower())]
+            if len(places) != 1: continue
+            yield dict(question=q["question"], text=t, options=options, answer=places[0])
+            if w and w[1] != "=": yield dict(question=q["targets"][places[0]]["asks"], text=t, options=q["targets"][places[0]]["ways"], answer=int(w[1] == "<"))
 if __name__ == "__main__":
-    q = questions(400)
-    for t, o, i in q[:60]: print(t, "->", o[i])
+    for x in written(cases()): print(json.dumps(x, ensure_ascii=False))

@@ -102,6 +102,7 @@ A phone app in which the main action is to say what you want. An assistant write
 
 - The assistant has built assemblies only from scripted replies so far, not with a live model.
 - The app shows one colour, metalness and roughness for each part of an assembly, in a room that is worked out and not the person's own. The whole material, in UsdPreviewSurface and MaterialX, is kept in a USDZ. Of a material's pictures only the colour is drawn, laid on from six sides: roughness and bump pictures, and coordinates a file brings itself, are not. When the model is set down in a room, pictures are not shown.
+- Changes read without a language model were measured on English requests written by hand by the maker, on a Mac. Other languages, and time and heat on a phone, are not measured.
 - Joints turn, slide or hold. Loops of joints, such as a four-bar linkage, are not solved, and the app says so. Apple's viewers show the pose that was shared and do not move joints.
 - Parts are checked for running into each other in the pose shown and at both ends of every slider, not on the way between. Pairs with more than 60,000 triangles are not checked, and the assistant is told.
 - USD does not convert between layers with different units. The app warns and does not correct it.

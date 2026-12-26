@@ -331,6 +331,12 @@ fn number(now: f64, course: Course, words: &str, parameter: &Parameter, written:
             step: units(if counts { 1.0 } else { step_near(now) })?,
         },
     };
+    // “Shorten it to 150” names the end, and “by 5” never does.
+    let course = match (amount, before_number(words).as_deref()) {
+        (Amount::Number(_) | Amount::Share(_), Some("to")) => Course::To,
+        (Amount::Number(_) | Amount::Share(_), Some("by")) if course == Course::To => return None,
+        _ => course,
+    };
     let from = units(now)?;
     let (wanted, exact) = match (amount, course) {
         // “Twice as thick” and “half the height” are the same whichever way the model thinks they go.
@@ -510,6 +516,13 @@ fn measure(word: &str) -> Measure {
         | "litres" | "liter" | "liters" | "oz" | "cl" | "ft" | "foot" | "minutes" | "hours" | "years" | "people" => Measure::Foreign,
         _ => Measure::None,
     }
+}
+
+/// The word before the last number in figures.
+fn before_number(words: &str) -> Option<String> {
+    let words: Vec<&str> = words.split(' ').collect();
+    let at = words.iter().rposition(|word| word.starts_with(|c: char| c.is_ascii_digit()))?;
+    Some(words.get(at.checked_sub(1)?)?.to_lowercase())
 }
 
 /// How much the words ask for. `None` when they hold a number that cannot be placed, or more than one.

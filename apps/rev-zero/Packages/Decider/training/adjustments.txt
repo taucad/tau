@@ -378,3 +378,108 @@ what else could I change? => -
 hello => -
 stop => -
 make the shade narrower by a third => -
+
+# The three models below were written after the training text was finished, and are asked once.
+
+== bird feeder
+/* [Roof] */
+// How far the roof hangs over
+overhang = 25; // [5:1:60]
+// Slope of the roof
+roof_angle = 30; // [10:1:60]
+/* [House] */
+// Width of the house
+house_width = 160; // [100:5:260]
+// Depth of the house
+house_depth = 140; // [80:5:240]
+// Height of the walls
+wall_height = 120; // [60:5:200]
+/* [Details] */
+// Little rods for the birds to sit on
+perches = 2; // [0:1:6]
+// Size of the opening
+entrance_diameter = 32; // [20:1:60]
+// A loop on top for a string
+hanging_loop = true;
+--
+a steeper roof => roof_angle>
+the roof should stick out further => overhang>
+make the door for the birds 28 mm => ? entrance_diameter=28
+the opening should be 40 millimetres => entrance_diameter=40
+smaller entrance => entrance_diameter<
+three perches => perches=3
+add another perch => perches=3
+take off the loop => hanging_loop=false
+I'll stand it on a post so no hanging loop => ? hanging_loop=false
+make the house 20 cm wide => house_width=200
+make it look like a church => -
+which birds will use it? => -
+make the roof red => -
+put it on a pole => -
+add a second floor => -
+raise the walls to 150 => wall_height=150
+can the roof come off for cleaning? => -
+make the house wider and less deep => house_width>, house_depth<
+is 32 mm big enough for a great tit => -
+make the perches longer => -
+
+== handrail bracket
+length = 90; // [50:1:160]
+// Diameter of the rail that lies in it
+rail_diameter = 42; // [20:1:60]
+wall = 5; // [3:0.5:10]
+// Distance between the two screws
+screw_distance = 60; // [30:1:120]
+screw_diameter = 6; // [3:0.5:10]
+/* [Look] */
+edge_radius = 3; // [0:0.5:8]
+finish = "Black"; // [Black, Zinc, White]
+cover_cap = false;
+--
+my rail is 38 mm => rail_diameter=38
+screws further apart => screw_distance>
+the screws should be 80 apart => screw_distance=80
+8 mm screws => screw_diameter=8
+sharp edges => ? edge_radius=0
+rounder edges => edge_radius>
+in white => finish="White"
+zinc finish please => finish="Zinc"
+give it a cover cap => cover_cap=true
+two centimetres longer => length=110
+thicker => wall>
+how do I mount it? => -
+use three screws => -
+make a left and a right one => -
+make it twice as thick => wall=10
+it bends when I lean on it => -
+make it black => -
+make the rail oval => -
+
+== spiral vase
+height = 200; // [80:5:320]
+// Width at the widest place
+width = 110; // [50:5:200]
+// How many times the ribs go round
+turns = 0.5; // [0:0.05:2]
+ribs = 16; // [6:1:40]
+// How deep the ribs are
+rib_depth = 4; // [0:0.5:12]
+// Size of the opening on top
+neck_width = 60; // [20:5:180]
+--
+more ribs => ribs>
+deeper ribs => rib_depth>
+make the ribs 6 mm deep => rib_depth=6
+a slimmer neck => neck_width<
+twenty ribs => ribs=20
+a full turn => ? turns=1
+make it a quarter taller => -
+25% taller => height=250
+make it 5 cm shorter => height=150
+fatter => width>
+make it hold a single rose => -
+pour water in it => -
+no ribs at all => -
+smooth it out => -
+wide neck and narrow body => ? neck_width>, width<
+make another one that is smaller => -

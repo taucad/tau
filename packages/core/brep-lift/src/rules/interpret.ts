@@ -585,10 +585,12 @@ export function* interpret(
     }
     // To the left of a side is inside where the outline runs anticlockwise. The hollow of a hollow lies outside it.
     const inward = mul(thickness, Math.sign(area) * (leaf.room ? -1 : 1));
+    // The axis of a turned solid is upright, along x or y of its sketch.
+    const radial = leaf.plane.x[2].v ? 1 : 0;
     const by = drawn.map(({ kind, a, b }) =>
       kind === 'line' &&
       (isOpened(lift2(leaf.plane, a), lift2(leaf.plane, b), vadd(lift2(leaf.plane, a), leaf.plane.n)) ||
-        (leaf.isTurned && [a, b].every(([x]) => !tape.live(x) && !x.v)))
+        (leaf.isTurned && [a, b].every(({ [radial]: x }) => !tape.live(x) && !x.v)))
         ? term(0)
         : inward,
     );
@@ -987,7 +989,7 @@ export function* interpret(
           const rise = dot2(d, normal);
           const s = div(dot2(d, d), mul(rise, 2));
           // The sine of half its sweep: an arc gets flat where its radius grows without end.
-          guard('tangent arc: turning sense held', held(div(rise, math.hypot(...d))));
+          guard('tangent arc: keeps its turn', held(div(rise, math.hypot(...d))));
           const centre = along2(p.current, normal, s);
           const end = along2(p.current, d, term(1));
           const turn = Math.sign(s.v) || 1;

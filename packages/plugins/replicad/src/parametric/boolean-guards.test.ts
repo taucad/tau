@@ -111,6 +111,9 @@ const moved: Record<string, string> = {
   // The hollow's arc meets the opened face at 0.05 radians, and the kernel puts the corner there 2e-5 mm off.
   'arc-top-turned.ts': `draw([5.6326, 0]).hLine(16.478).tangentArc(3.3171, p.x + 22).hLineTo(5.6326).close().sketchOnPlane('XZ')
     .revolve().shell(0.39033, (f) => f.inPlane('XY', p.x + 22))`,
+  // The axis lies along y of this sketch, and is no wall that the shell moves.
+  'turned-zx.ts': `draw([0, 0]).vLine(5).hLine(12).vLineTo(0).close().sketchOnPlane('ZX').revolve()
+    .shell(p.x + 2, (f) => f.inPlane('XY', 12))`,
   // The corner of its arc and the opened face moves along the arc by less than a wall that moves too would have it.
   'arc-flare.ts': `draw([0, 0]).hLine(p.x + 12).vLine(5).tangentArc(4.5, 6.5).hLineTo(0).close().sketchOnPlane('XZ').extrude(9)
     .shell(2.4, (f) => f.inPlane('XY', 11.5))`,
@@ -519,6 +522,7 @@ describe('boolean guards', () => {
     ['short-edge.ts', 5],
     ['arc-top.ts', 0.755],
     ['arc-top-turned.ts', 1],
+    ['turned-zx.ts', 2],
     ['arc-flare.ts', -3],
     ['arc-flare.ts', 1],
     ['slight-plane.ts', 0.05],

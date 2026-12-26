@@ -1,0 +1,154 @@
+{
+  "configs": {
+    "DeviceSync.limit-two-bases.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "OneMergeBase"
+      },
+      "kind": "limit",
+      "ref": "Two merge bases after a backup is restored"
+    },
+    "DeviceSync.mistake-delete-drops-unsent.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NoEditVanishes"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "DeviceSync.mistake-forced-push.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "CloudOnlyGrows"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "DeviceSync.mistake-head-before-files.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NoSilentUndo"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "DeviceSync.mistake-land-over-unsaved.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NoEditVanishes"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "DeviceSync.mistake-missing-is-deleted.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "RemovedOnlyWhenDeleted"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "DeviceSync.mistake-no-landing-note.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NoSilentLoss"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "DeviceSync.mistake-quiet-clash.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NoSilentLoss"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "DeviceSync.mistake-remembered-base.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NoSilentUndo"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "DeviceSync.mistake-resend-without-fetch.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "Settles"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "DeviceSync.target-delete.cfg": {
+      "tier": "nightly",
+      "expect": "pass",
+      "ref": "Deletion, a crash, a lost answer and a \"no such project\""
+    },
+    "DeviceSync.target-edits-all.cfg": {
+      "tier": "nightly",
+      "expect": "pass",
+      "ref": "Three edits with every misfortune of the four runs above"
+    },
+    "DeviceSync.target-edits-answer.cfg": {
+      "tier": "nightly",
+      "expect": "pass",
+      "ref": "Three edits, one of which may answer a question"
+    },
+    "DeviceSync.target-edits-broken.cfg": {
+      "tier": "nightly",
+      "expect": "pass",
+      "ref": "Three edits and a merged model that does not work"
+    },
+    "DeviceSync.target-edits-crash.cfg": {
+      "tier": "nightly",
+      "expect": "pass",
+      "ref": "Three edits and a crash"
+    },
+    "DeviceSync.target-edits-lost.cfg": {
+      "tier": "nightly",
+      "expect": "pass",
+      "ref": "Three edits and a lost answer"
+    },
+    "DeviceSync.target-edits.cfg": {
+      "tier": "nightly",
+      "expect": "pass",
+      "ref": "Three edits on two devices"
+    },
+    "DeviceSync.target-four-edits.cfg": {
+      "tier": "nightly",
+      "expect": "pass",
+      "ref": "Four edits on two devices"
+    },
+    "DeviceSync.target-restore.cfg": {
+      "tier": "nightly",
+      "expect": "pass",
+      "ref": "A device restored from a backup, and a lost answer; needs the merge of two bases"
+    },
+    "DeviceSync.target-settles-delete.cfg": {
+      "tier": "nightly",
+      "expect": "pass",
+      "ref": "A deletion reaches every device"
+    },
+    "DeviceSync.target-settles-restore.cfg": {
+      "tier": "nightly",
+      "expect": "pass",
+      "ref": "Devices agree after a backup is restored"
+    },
+    "DeviceSync.target-settles.cfg": {
+      "tier": "nightly",
+      "expect": "pass",
+      "ref": "Every device comes to agree"
+    },
+    "DeviceSync.target-three.cfg": {
+      "tier": "nightly",
+      "expect": "pass",
+      "ref": "Three devices and a lost answer"
+    },
+    "DeviceSync.target.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "S1-S9: two devices, two edits, a crash and a lost answer"
+    }
+  }
+}

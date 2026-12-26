@@ -12,7 +12,7 @@ on:
       - apps/rev-zero/core/src/kernel.rs
       - apps/rev-zero/core/Cargo.*
       - apps/rev-zero/scripts/build-replicad.sh
-      - apps/rev-zero/scripts/kept-opencascade.sh
+      - apps/rev-zero/scripts/kept.sh
       - .github/workflows/rev-zero-replicad.yml
 
 concurrency:
@@ -51,7 +51,7 @@ jobs:
         id: opencascade
         env:
           GH_TOKEN: ${{ github.token }}
-        run: scripts/kept-opencascade.sh fetch ${{ matrix.target }}
+        run: scripts/kept.sh fetch opencascade ${{ matrix.target }}
       - name: Toolchain
         run: |
           rustup toolchain install 1.98 --profile minimal --target ${{ matrix.triple }}
@@ -61,12 +61,12 @@ jobs:
         run: scripts/build-replicad.sh ${{ matrix.target }}
       - name: Pack OpenCascade
         if: steps.opencascade.outputs.found != 'true'
-        run: scripts/kept-opencascade.sh pack ${{ matrix.target }}
+        run: scripts/kept.sh pack opencascade ${{ matrix.target }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: steps.opencascade.outputs.found != 'true'
         with:
           name: ${{ steps.opencascade.outputs.name }}
-          path: apps/rev-zero/opencascade.tar.gz
+          path: apps/rev-zero/kept.tar.zst
           retention-days: 90
           compression-level: 0
           overwrite: true

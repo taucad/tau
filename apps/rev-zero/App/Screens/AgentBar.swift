@@ -543,6 +543,7 @@ private struct AgentNote: View {
                     .accessibilityHint(open == nil ? "" : "Opens the conversation")
                     .accessibilityAction { open?() }
                 if app.agent.needsSignIn { SignInButton() }
+                if app.agent.needsCredit { CreditButton() }
                 if let other = app.agent.alternative {
                     Button("Try with \(app.models.name(of: other))") { app.agent.retry() }
                         .buttonStyle(.bordered) // NATIVE

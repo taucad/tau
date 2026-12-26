@@ -201,6 +201,31 @@ final class Account {
         }
     }
 
+    /// Ask Tau for something of this account's, or send it something.
+    func answer(to path: String, _ query: [String: String] = [:], sending body: JSONValue? = nil) async throws -> JSONValue {
+        let address = Configuration.api.appending(path: path)
+        let items = query.sorted { $0.key < $1.key }.map { URLQueryItem(name: $0.key, value: $0.value) }
+        var request = URLRequest(url: items.isEmpty ? address : address.appending(queryItems: items))
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        if let body {
+            request.httpMethod = "POST"
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = try JSONEncoder().encode(body)
+        }
+        // One retry, for an access token that ended early.
+        for attempt in 0..<2 {
+            let token = try await accessToken()
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+            let (data, response) = try await URLSession.shared.data(for: request)
+            switch (response as? HTTPURLResponse)?.statusCode ?? 0 {
+            case 200: return try JSONDecoder().decode(JSONValue.self, from: data)
+            case 401 where attempt == 0: reject(token)
+            default: throw AccountError.unreachable
+            }
+        }
+        throw AccountError.unreachable
+    }
+
     private static func form(_ path: String, _ fields: [String: String]) -> URLRequest {
         var request = URLRequest(url: Configuration.api.appending(path: path))
         request.httpMethod = "POST"

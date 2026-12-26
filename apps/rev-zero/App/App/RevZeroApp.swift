@@ -18,6 +18,7 @@ struct RevZeroApp: App {
                 .onChange(of: phase) {
                     switch phase {
                     case .active:
+                        Task { await app.credit.offerOpen() }
                         Task {
                             await app.content.refresh()
                             await app.models.refresh()

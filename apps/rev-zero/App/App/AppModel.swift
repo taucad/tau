@@ -53,6 +53,7 @@ final class AppModel {
     var roomPicture: (() async -> UIImage?)?
     var showsSettings = false
     var showsExamples = false
+    var showsCredit = false
     var problem: String?
     var appearance = Appearance(rawValue: UserDefaults.standard.string(forKey: "appearance") ?? "") ?? .system {
         didSet { UserDefaults.standard.set(appearance.rawValue, forKey: "appearance") }
@@ -79,6 +80,7 @@ final class AppModel {
     let models = ModelCatalog()
     let account = Account()
     let dictation = Dictation()
+    @ObservationIgnored private(set) lazy var credit = CreditStore(account: account)
     @ObservationIgnored let store = ProjectStore()
     /// `nil` only where Metal is missing, which no supported device is.
     @ObservationIgnored let renderer = MTLCreateSystemDefaultDevice().flatMap { Renderer(device: $0) }
@@ -88,6 +90,7 @@ final class AppModel {
 
     func start() async {
         await reload()
+        credit.start()
         #if DEBUG
         await Demo.run(in: self)
         #endif
@@ -237,6 +240,7 @@ final class AppModel {
         if let brief = kernel.brief { lines.append(brief) }
         lines.append("The assistant's model is \(models.name(of: pick.model))\(models.choice(content.pack) == nil ? ", which Auto picked for this request" : ""), with \(pick.effort.title.lowercased()) effort.")
         if showsSettings { lines.append("The settings are open on top: account, appearance and licences.") }
+        if showsCredit { lines.append("The page where they buy credit is open on top. Only they can buy; you cannot do it for them.") }
         if showsExamples { lines.append("The list of examples is open on top: finished models they can open a copy of.") }
         return "<screen>\n\(lines.joined(separator: "\n"))\n</screen>"
     }

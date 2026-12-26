@@ -16,6 +16,8 @@ final class AgentSession {
     private(set) var problem: String?
     /// True when `problem` is that nobody is signed in.
     private(set) var needsSignIn = false
+    /// True when `problem` is that the account has too little credit.
+    private(set) var needsCredit = false
 
     /// Another model to offer, when the one the person chose did not answer.
     private(set) var alternative: String?
@@ -29,7 +31,7 @@ final class AgentSession {
 
     /// Whether the model has answered anything to this request. From then on another one cannot take over unseen.
     @ObservationIgnored private var hasAnswer = false
-    /// What to ask again with `alternative`.
+    /// What to ask again with `alternative`, or once there is credit.
     @ObservationIgnored private var unanswered: Request?
     @ObservationIgnored private var task: Task<Void, Never>?
     /// Words that arrived and are not on the screen yet.
@@ -53,10 +55,17 @@ final class AgentSession {
         start(unanswered)
     }
 
+    /// Ask again after credit was added. It costs some, so only the person's tap does this.
+    func askAgain() {
+        guard needsCredit, let unanswered, !isWorking else { return }
+        start(unanswered)
+    }
+
     private func start(_ request: Request) {
         guard !isWorking else { return }
         isWorking = true
         needsSignIn = false
+        needsCredit = false
         alternative = nil
         unanswered = nil
         progress = "Thinking"
@@ -91,6 +100,10 @@ final class AgentSession {
             } catch {
                 problem = message(for: error)
                 if case AccountError.signedOut = error { needsSignIn = true }
+                if case GatewayError.status(402, _) = error {
+                    needsCredit = true
+                    app.credit.forgetAdded()
+                }
                 if Self.isFailure(of: error) {
                     problem = "\(app.models.name(of: pick.model)) did not answer. \(message(for: error))"
                     app.models.rest(pick.model)
@@ -101,7 +114,7 @@ final class AgentSession {
             // The conversation keeps all of it, also after a stop.
             finishWriting()
             if place == nil, !request.isSaid { app.document?.say(entry) }
-            if alternative != nil {
+            if alternative != nil || needsCredit {
                 unanswered = request
                 unanswered?.isSaid = request.isSaid || app.document != nil
             }
@@ -163,6 +176,7 @@ final class AgentSession {
         clearReply()
         problem = nil
         needsSignIn = false
+        needsCredit = false
         alternative = nil
         unanswered = nil
     }
@@ -231,6 +245,7 @@ final class AgentSession {
             reply = scripted.text
             return scripted
         }
+        if Demo.view == "no-credit" { throw GatewayError.status(402, nil) }
         #endif
         let body: JSONValue = [
             "model": .string(pick.model),

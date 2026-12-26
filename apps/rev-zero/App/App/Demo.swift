@@ -129,6 +129,11 @@ enum Demo {
             case "settings":
                 await app.close()
                 app.showsSettings = true
+            case "credit":
+                await app.close()
+                present(UIHostingController(rootView: NavigationStack { CreditScreen() }.environment(app)))
+            case "no-credit":
+                try await play("Make the cup taller", in: app)
             case "licences":
                 await app.close()
                 present(UIHostingController(rootView: NavigationStack { LicencesScreen() }.environment(app)))
@@ -398,6 +403,12 @@ enum Demo {
         print("build: undo \(undone ? "works" : "fails"), files \(kept ? "kept" : "lost")") // lint: allow read by CI
         print("demo ready: build \(app.document?.summary(withSource: false) ?? "")") // lint: allow read by CI
     }
+
+    /// What the App Store would offer. The simulator has no products.
+    static let packs = [
+        CreditStore.Pack(id: "500", credits: 500, price: "$5.99"), CreditStore.Pack(id: "1000", credits: 1000, price: "$10.99"),
+        CreditStore.Pack(id: "2500", credits: 2500, price: "$27.99"),
+    ]
 
     /// The next scripted reply. Prints what the assistant was sent and keeps the pictures for CI.
     static func nextReply(to messages: [JSONValue]) -> Reply? {

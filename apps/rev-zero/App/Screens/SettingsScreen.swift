@@ -11,6 +11,7 @@ struct SettingsScreen: View {
                 Section("Account") {
                     if app.account.isSignedIn {
                         LabeledContent("Signed in", value: app.account.name ?? "Tau")
+                        NavigationLink("Credit") { CreditScreen() }
                         Button("Sign out", role: .destructive) { Task { await app.account.signOut() } }
                         // Tau's own page confirms the deletion and says what goes with it.
                         Link("Delete account", destination: Self.accountDeletion)

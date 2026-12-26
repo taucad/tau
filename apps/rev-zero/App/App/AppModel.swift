@@ -106,8 +106,10 @@ final class AppModel {
     /// The kernel at work, as Tau's records name it. The open model's own comes before the choice for new ones.
     var kernelLabel: String {
         let open = document.flatMap { $0.isEmpty ? nil : $0.project.kernel }
-        return (open ?? kernel) == .replicad ? "replicad" : "openscad"
+        return (open ?? (kernel == .auto && agent.making == .exact ? .replicad : kernel)) == .replicad ? "replicad" : "openscad"
     }
+    /// Whether the next model is a new one, for which a kernel has still to be chosen.
+    var awaitsKernel: Bool { kernel == .auto && document?.isEmpty != false }
 
     /// First, because it reads how much memory there is before anything takes some.
     let language = LanguageHost.shared
@@ -480,7 +482,7 @@ final class AppModel {
             let list = projects.prefix(30).map { "\($0.id.uuidString) \($0.name)\($0.isPinned ? " (pinned)" : "")" }
             lines.append("Their projects\(document == nil ? "" : ", in the list on their screen"), newest first:\n" + list.joined(separator: "\n"))
         }
-        if let brief = kernel.brief { lines.append(brief) }
+        if let brief = kernel.brief ?? agent.making.brief { lines.append(brief) }
         lines.append("The assistant's model is \(models.name(of: pick.model))\(models.choice(content.pack) == nil ? ", which Auto picked for this request" : ""), with \(pick.effort.title.lowercased()) effort.")
         if showsSettings {
             lines.append("The settings are open on top\(settingsPage.map { ", at “\($0.title)”" } ?? ""). They hold: \(SettingsPage.allCases.map(\.title).joined(separator: ", ")).")

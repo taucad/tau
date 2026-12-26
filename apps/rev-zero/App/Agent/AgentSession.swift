@@ -18,6 +18,8 @@ final class AgentSession {
     private(set) var needsSignIn = false
     /// True when `problem` is that the account has too little credit.
     private(set) var needsCredit = false
+    /// True when `problem` is the question whether requests may go to an outside AI.
+    private(set) var needsPermission = false
 
     /// Another model to offer, when the one the person chose did not answer.
     private(set) var alternative: String?
@@ -49,7 +51,7 @@ final class AgentSession {
 
     /// Whether the model has answered anything to this request. From then on another one cannot take over unseen.
     @ObservationIgnored private var hasAnswer = false
-    /// What to ask again with `alternative`, or once there is credit.
+    /// What to ask again with `alternative`, or once there is credit or permission.
     @ObservationIgnored private var unanswered: Request?
     @ObservationIgnored private var task: Task<Void, Never>?
     /// Words that arrived and are not on the screen yet.
@@ -119,6 +121,20 @@ final class AgentSession {
         }
     }
 
+    /// Nothing has gone out yet. What was asked goes now; a conversation is started by its own button.
+    func allow() {
+        guard needsPermission, !isWorking else { return }
+        app.allowsSending = true
+        if let unanswered { start(unanswered) } else { dismiss() }
+    }
+
+    /// Before a spoken conversation, which has no request to wait with.
+    func askPermission() {
+        guard !isWorking else { return }
+        dismiss()
+        (problem, needsPermission) = (message(for: PermissionError.missing), true)
+    }
+
     /// Ask again after credit was added. It costs some, so only the person's tap does this.
     func askAgain() {
         guard needsCredit, let unanswered, !isWorking else { return }
@@ -130,6 +146,7 @@ final class AgentSession {
         isWorking = true
         needsSignIn = false
         needsCredit = false
+        needsPermission = false
         alternative = nil
         unanswered = nil
         progress = "Thinking"
@@ -166,6 +183,7 @@ final class AgentSession {
             } catch {
                 problem = message(for: error)
                 if case AccountError.signedOut = error { needsSignIn = true }
+                if error is PermissionError { needsPermission = true }
                 if case GatewayError.status(402, _) = error {
                     needsCredit = true
                     app.credit.forgetAdded()
@@ -180,12 +198,13 @@ final class AgentSession {
             // The conversation keeps all of it, also after a stop.
             finishWriting()
             if place == nil, !request.isSaid { app.document?.say(entry) }
-            if alternative != nil || needsCredit {
+            if alternative != nil || needsCredit || needsPermission {
                 unanswered = request
                 unanswered?.isSaid = request.isSaid || app.document != nil
             }
             if !reply.isEmpty { app.document?.say(ChatEntry(role: .assistant, text: reply)) }
-            if let problem { app.document?.say(ChatEntry(role: .problem, text: problem)) }
+            // A question is no part of what was said.
+            if let problem, !needsPermission { app.document?.say(ChatEntry(role: .problem, text: problem)) }
             isWorking = false
             progress = ""
         }
@@ -255,6 +274,7 @@ final class AgentSession {
         problem = nil
         needsSignIn = false
         needsCredit = false
+        needsPermission = false
         alternative = nil
         unanswered = nil
     }
@@ -329,6 +349,8 @@ final class AgentSession {
         }
         if Demo.view == "no-credit" { throw GatewayError.status(402, nil) }
         #endif
+        // Every request passes here, so none goes out unasked.
+        guard app.allowsSending else { throw PermissionError.missing }
         let body: JSONValue = [
             "model": .string(pick.model),
             "max_tokens": .number(Double(pack.maximumTokens)),

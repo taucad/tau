@@ -122,13 +122,13 @@ struct AgentBar: View {
     private var isOpen: Bool { !isBusy && (isTyping || source != nil || next != nil || chooser != nil || !pictures.isEmpty) }
 
     private var note: (text: String, isProblem: Bool)? {
-        if let problem = app.dictation.problem ?? app.conversation.problem ?? app.agent.problem { return (problem, true) }
+        if let problem = app.dictation.problem ?? app.conversation.problem ?? app.agent.problem { return (problem, !app.agent.needsPermission) }
         return app.agent.reply.isEmpty || app.panel == .conversation || app.conversation.isOn ? nil : (app.agent.reply, false)
     }
 
     /// Only what is in the conversation can be found there.
     private var openNote: (() -> Void)? {
-        guard app.dictation.problem == nil, app.conversation.problem == nil, app.document != nil else { return nil }
+        guard app.dictation.problem == nil, app.conversation.problem == nil, !app.agent.needsPermission, app.document != nil else { return nil }
         return { [app] in app.showReply() }
     }
 
@@ -585,6 +585,7 @@ private struct AgentNote: View {
                     .accessibilityAddTraits(open == nil ? [] : .isButton)
                     .accessibilityHint(open == nil ? "" : "Opens the conversation")
                     .accessibilityAction { open?() }
+                if app.agent.needsPermission { PermissionButtons() }
                 if app.agent.needsSignIn { SignInButton() }
                 if app.agent.canTakeBack {
                     // Side by side, the largest text sizes leave no room for either.
@@ -638,20 +639,37 @@ private struct AgentNote: View {
     }
 }
 
-struct SignInButton: View {
+/// What would go out and to whom, and the person's answer. Nothing has been sent when this shows.
+private struct PermissionButtons: View {
     @Environment(AppModel.self) private var app
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.gap) {
-            button
-            // App Review asks for this before anything is sent, and by name (5.1.2).
-            Text("When you ask the assistant, your words, your instructions, any pictures and files you add, your model and pictures of it go to Tau and to the AI service behind it, such as Anthropic or OpenAI.")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
+            Text(Sending.request)
+            if app.conversation.isAvailable { Text(Sending.voice) }
+            Text("You can change this in Settings, under Privacy.")
         }
+        .font(.footnote)
+        .foregroundStyle(.secondary)
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) { buttons }
+            VStack(alignment: .leading, spacing: 8) { buttons }
+        }
+        .buttonBorderShape(.capsule)
     }
 
-    private var button: some View {
+    @ViewBuilder private var buttons: some View {
+        Button { app.agent.allow() } label: { Text("Allow").fontWeight(.semibold).foregroundStyle(Theme.onAccent) }
+            .buttonStyle(.borderedProminent) // NATIVE
+        Button("Not now") { app.agent.dismiss() }
+            .buttonStyle(.bordered) // NATIVE
+    }
+}
+
+struct SignInButton: View {
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
         Button {
             Task {
                 do {

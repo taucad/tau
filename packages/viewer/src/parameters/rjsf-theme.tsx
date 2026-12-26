@@ -456,11 +456,9 @@ function FieldTemplate(props: FieldTemplateProps<Record<string, unknown>, RJSFSc
   const prettyLabel = formatFieldLabel(label, schema.title);
   const authoredDescription = typeof schema.description === 'string' ? schema.description : '';
   /* A description that only repeats the name does no work as a second line (Parameter Presentation Policy, rule 4);
-   * the filter still matches the authored text. The groups above the field name it too: "Blade thickness." says
-   * nothing under Blades, Thickness. */
-  const namedBy = [...(fieldPath?.slice(0, -1).map((segment) => formatDisplayLabel(segment)) ?? []), prettyLabel].join(
-    ' ',
-  );
+   * the filter still matches the authored text. The groups above the field name it too, by the titles they show:
+   * "Blade thickness." says nothing under Blades, Thickness. */
+  const namedBy = [...(renderedField?.labels.slice(0, -1) ?? []), prettyLabel].join(' ');
   const descriptionText = descriptionRestatesName(authoredDescription, namedBy) ? '' : authoredDescription;
 
   // Check if we need to filter this field
@@ -532,6 +530,10 @@ function FieldTemplate(props: FieldTemplateProps<Record<string, unknown>, RJSFSc
 
   const handleReset = () => {
     if (fieldPath !== undefined && canReset) {
+      /* A text the field refused is a draft, not its value: left behind, the row would show it over the default. */
+      if (parameterEdit.kind === 'authoritative' && instancePointer !== undefined) {
+        parameterEdit.commit.setDraft(instancePointer, undefined);
+      }
       formContext.resetSingleParameter({ fieldPath, defaultValue });
     }
   };

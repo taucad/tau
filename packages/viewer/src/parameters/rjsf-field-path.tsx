@@ -3,12 +3,15 @@ import { deepEquals, isObject, useDeepCompareMemo } from '@rjsf/utils';
 import type { FieldPathId, FieldPathList, FieldProps, RegistryFieldsType, RJSFSchema } from '@rjsf/utils';
 import { createContext, createElement, memo, useCallback, useContext, useMemo, useRef } from 'react';
 import type { RefObject } from 'react';
+import { formatFieldLabel } from '@taucad/ui/utils/label';
 import type { RJSFContext } from '#parameters/rjsf-context.js';
 
 type RenderedFieldPath = {
   readonly fieldId: string;
   readonly path: readonly string[];
   readonly isArrayItem: boolean;
+  /** The names shown for the groups above the field and for the field itself, outermost first. */
+  readonly labels: readonly string[];
 };
 
 type RenderedField = RenderedFieldPath & {
@@ -59,6 +62,29 @@ const withEmptyPropertySegment = (
  * sent as an edit of the whole root object instead. */
 const isRootEmptyProperty = (path: FieldPathList): boolean => path.length === 1 && path[0] === '';
 
+/**
+ * The names a field is read under: its parent's, then its own as its row or group shows it.
+ *
+ * @param props - The field's props.
+ * @param path - The field's path.
+ * @param parent - The field above it, if any.
+ * @returns The names; the root has none, and a branch of a choice shares its choice's.
+ */
+const shownLabels = (
+  props: FieldProps<Record<string, unknown>, RJSFSchema, RJSFContext>,
+  path: FieldPathList,
+  parent: RenderedField | undefined,
+): readonly string[] => {
+  const key = path.at(-1);
+  if (key === undefined || path.length === parent?.path.length) {
+    return parent?.labels ?? [];
+  }
+  const { schema, registry, formData } = props;
+  // A referenced group holds its title in the definition.
+  const { title } = schema.$ref === undefined ? schema : registry.schemaUtils.retrieveSchema(schema, formData);
+  return [...(parent?.labels ?? []), formatFieldLabel(title ?? String(key), title)];
+};
+
 /* RJSF 6 already memoizes `SchemaField`; the same comparator keeps this wrapper's provider value stable. */
 const SchemaField = memo(function SchemaField(props: FieldProps<Record<string, unknown>, RJSFSchema, RJSFContext>) {
   const parent = useContext(renderedFieldPathContext);
@@ -67,16 +93,18 @@ const SchemaField = memo(function SchemaField(props: FieldProps<Record<string, u
   formData.current = props.formData;
   const derivedFieldPathId = withEmptyPropertySegment(props, parent);
   const fieldPathId = useDeepCompareMemo(derivedFieldPathId);
+  const labels = useDeepCompareMemo(shownLabels(props, fieldPathId.path, parent));
   const context = useMemo<RenderedField>(
     () => ({
       fieldId: fieldPathId.$id,
       path: fieldPathId.path.map(String),
       isArrayItem: typeof fieldPathId.path.at(-1) === 'number',
+      labels,
       fieldPathId,
       schema,
       formData,
     }),
-    [fieldPathId, schema],
+    [fieldPathId, labels, schema],
   );
   const parentFormData = parent?.formData;
   const handleChange = useCallback<FieldChange>(

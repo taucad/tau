@@ -45,11 +45,13 @@ const emptyManifest = {
 function PhoneDrawer({
   schema,
   defaults = {},
+  parameters = {},
   manifest = emptyManifest,
   commit,
 }: {
   readonly schema: RJSFSchema;
   readonly defaults?: Record<string, unknown>;
+  readonly parameters?: Record<string, unknown>;
   readonly manifest?: ParameterManifest;
   readonly commit?: ParameterCommit;
 }): React.JSX.Element {
@@ -60,7 +62,7 @@ function PhoneDrawer({
         <div data-pushed={pages.isPushed ? '' : undefined} className={pushPageHostClass}>
           <TooltipProvider>
             <Parameters
-              parameters={{}}
+              parameters={parameters}
               defaultParameters={defaults}
               jsonSchema={schema}
               units={{ length: { displaySymbol: 'mm' } }}
@@ -644,6 +646,74 @@ describe('Parameters on a phone: info glyphs and page keys', () => {
     expect(screen.queryByRole('button', { name: /rebuilds the model/u })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'About Holes' }));
     expect(pushedPage('Holes')).toHaveTextContent('Rebuilds the modelIt sets how many of something there are');
+  });
+
+  it('should discard a refused text when the page resets the parameter', () => {
+    const setDraft = vi.fn();
+    render(
+      <PhoneDrawer
+        schema={{ type: 'object', properties: { width: { type: 'number', default: 20 } } }}
+        defaults={{ width: 20 }}
+        parameters={{ width: 30 }}
+        commit={{
+          target: { authority: 'test', root: '/', entry: 'main.ts' },
+          group: 'default',
+          draft: () => undefined,
+          setDraft,
+          subscribeDrafts: () => () => undefined,
+          commit: vi.fn(),
+          setValue: vi.fn(),
+        }}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'About Width' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Reset Width' }));
+    expect(setDraft).toHaveBeenCalledWith('/width', undefined);
+  });
+
+  it.each([
+    [
+      'inline',
+      { title: 'Geometry', type: 'object', properties: { gap: { type: 'number', description: 'Radial gap.' } } },
+    ],
+    ['referenced', { $ref: '#/definitions/geometry' }],
+  ] as const)('should keep a description that only an %s group key, not its shown title, repeats', (_, radial) => {
+    render(
+      <PhoneDrawer
+        schema={
+          {
+            type: 'object',
+            definitions: {
+              geometry: {
+                title: 'Geometry',
+                type: 'object',
+                properties: { gap: { type: 'number', description: 'Radial gap.' } },
+              },
+            },
+            properties: { radial },
+          } as unknown as RJSFSchema
+        }
+      />,
+    );
+    expect(screen.getByText('Radial gap.')).toBeInTheDocument();
+  });
+
+  it('should hide a description that repeats the shown group title and name', () => {
+    render(
+      <PhoneDrawer
+        schema={{
+          type: 'object',
+          properties: {
+            r: {
+              title: 'Radial',
+              type: 'object',
+              properties: { gap: { type: 'number', description: 'Radial gap.' } },
+            },
+          },
+        }}
+      />,
+    );
+    expect(screen.queryByText('Radial gap.')).toBeNull();
   });
 
   it('should render a page of plain fields and groups without a missing-key warning', () => {

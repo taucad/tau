@@ -36,6 +36,8 @@ struct ProjectScreen: View {
                     PanelContent(panel: panel, document: document)
                 }
                 .frame(width: 360)
+                .background(Theme.canvas)
+                .environment(\.colorScheme, scheme)
                 .transition(.move(edge: .trailing))
             }
         }
@@ -66,7 +68,7 @@ struct ProjectScreen: View {
         // One sheet for every panel, so its buttons change what is in it and it stays up.
         .sheet(isPresented: Binding(get: { isCovered }, set: { if !$0, isCovered { app.panel = nil } })) { PanelSheet(document: document).preferredColorScheme(isRoomOpen ? .dark : app.appearance.scheme) }
         .sheet(item: $exported) { ShareSheet(file: $0.url) }
-        .toolbarColorScheme(isRoomOpen ? .dark : nil, for: .navigationBar)
+        .toolbarColorScheme(scheme, for: .navigationBar)
         .onChange(of: app.isInRoom, initial: true) { if app.isInRoom { enterRoom() } else { leaveRoom() } }
         .onChange(of: isRoomOpen && app.isInRoom) { _, isThere in
             app.roomPicture = isThere ? { [weak visit = self.visit] in await visit?.camera?.picture() } : nil

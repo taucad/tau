@@ -36,12 +36,15 @@ final class RoomVisit {
     }
 
     private func update(_ camera: RoomCamera, _ time: TimeInterval) {
-        guard camera.isSeeing, camera.sight != nil else { return }
+        guard camera.isSeeing, let sight = camera.sight else { return }
         // Nothing moves on before the viewer begins to fade.
         room.update(with: camera, after: isOpen ? time : 0)
         guard !isOpen, !isLeaving else { return }
         drawn += 1
-        if drawn > 3 { open() }
+        // Seen from as near as the phone will show it. ARKit's focus changes the angle a hair, which is not worth a move.
+        if !isStill, drawn == 1 { viewpoint.widen(to: sight.rise) }
+        // About a second at most, whatever the viewer is busy with.
+        if drawn > 3, viewpoint.isSettled || drawn > 60 { open() }
     }
 
     private func open() {
@@ -65,6 +68,10 @@ final class RoomVisit {
         resting?.cancel()
         needsViewer = true
         isLeaving = true
+        let onEnd = { [viewpoint] in
+            viewpoint.widen(to: nil)
+            onEnd()
+        }
         guard isOpen else { return onEnd() }
         let fade = { [weak self] in
             guard let self, isLeaving else { return }

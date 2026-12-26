@@ -44,6 +44,11 @@ struct ModelView: UIViewRepresentable {
 final class Viewpoint {
     fileprivate(set) weak var canvas: ModelCanvas?
     var camera: Camera { canvas?.camera ?? Camera() }
+    /// The viewer sees as much at once as it was last asked to.
+    var isSettled: Bool { canvas?.isWidened ?? true }
+
+    /// See as much at once as another camera, or as usual again. The model keeps its size, and only its depth changes.
+    func widen(to rise: Float?) { canvas?.wide = rise }
 }
 
 /// Draws only when something changed: a still model uses no GPU and no battery.
@@ -61,6 +66,19 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     private var targets: Renderer.Targets?
     private var shownCamera = Camera()
     private var goal = Camera()
+    /// How much is seen at once, on its way to what is asked for.
+    private var rise = Camera().rise
+    /// Asked for by the room, so that both pictures show the same depth. `nil` is as usual.
+    var wide: Float? {
+        didSet { if wide != oldValue { wake() } }
+    }
+    var isWidened: Bool { rise == goalRise }
+    private var goalRise: Float {
+        let usual = Camera().rise
+        // As near as that, but never inside the model.
+        let radius = max(length(drawing.high - drawing.low) / 2, 0.5)
+        return max(usual, min(wide ?? usual, goal.distance * usual / (radius * 1.2)))
+    }
     private var spin = SIMD2<Float>.zero
     private var isTouched = false
     /// The hand on a part that a joint moves.
@@ -205,7 +223,8 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
             if length(spin) < 0.02 { spin = .zero }
         }
         shownCamera = shownCamera.isClose(to: goal) ? goal : shownCamera.moved(towards: goal, by: 1 - exp(-18 * elapsed))
-        let isResting = !isTouched && spin == .zero && shownCamera == goal
+        rise = abs(goalRise - rise) < 0.002 ? goalRise : rise + (goalRise - rise) * (1 - exp(-12 * elapsed))
+        let isResting = !isTouched && spin == .zero && shownCamera == goal && isWidened
 
         // Asking for a drawable while the GPU is behind would block every tap and slider until it catches up.
         // The next tick tries again.
@@ -277,6 +296,7 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     var camera: Camera {
         var camera = shownCamera
         camera.pan(by: [0, Float(-bottomInset / 2)], height: Float(bounds.height))
+        camera.widen(to: rise)
         return camera
     }
 

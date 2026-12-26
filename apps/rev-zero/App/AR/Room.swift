@@ -383,7 +383,7 @@ final class Room {
         let away = ((low + high) / 2 - viewer.position) * 0.001
         let across = simd_dot(away, viewer.right), upward = simd_dot(away, viewer.up)
         // The phone's camera sees more at once, so the model has to be nearer to look as large.
-        let depth = simd_dot(away, viewer.forward) * tan(Camera.fieldOfView / 2) / max(sight.rise, 0.01)
+        let depth = simd_dot(away, viewer.forward) * viewer.rise / max(sight.rise, 0.01)
         // Nearer than the eye can draw, a larger model farther away looks the same.
         let growth = max(1, 0.3 / max(depth, 0.001))
         let centre = sight.origin + (sight.right * across + sight.up * upward + sight.forward * depth) * growth

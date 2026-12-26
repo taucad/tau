@@ -29,6 +29,9 @@
         "test:e2e:filesystem-scenarios",
         "test:e2e:journey-chat-2",
         "test:e2e:journey-project-5",
+        "test:e2e:journey-project-7",
+        "test:e2e:journey-viewer-1",
+        "test:e2e:journey-viewer-5",
         "test:e2e:journey-viewer-6",
         "test:e2e:non-isolated"
       ],
@@ -40,11 +43,8 @@
       "executor": "nx:noop",
       "dependsOn": [
         "test:e2e:journey-chat-5",
-        "test:e2e:journey-project-7",
         "test:e2e:journey-shell-1",
-        "test:e2e:journey-viewer-1",
         "test:e2e:journey-viewer-2",
-        "test:e2e:journey-viewer-5",
         "test:e2e:browser-agent-host-3"
       ],
       "metadata": {

@@ -4,7 +4,13 @@
 # Release assets, and upstream archives) and compares the bytes with the pinned integrity and byte
 # length. This is the same check `publish.yml` runs before the npm train, so a pin that does not
 # serve its bytes is refused at review, not on the release run. A fail-closed placeholder pin is
-# skipped with a notice. Read-only: it downloads dependency files and writes nothing.
+# skipped with a notice.
+#
+# It also proves that both dependency hosts serve every file of every model `GET /v1/device-models` lists
+# (`check-models`): one byte of each, at its pinned length, because a model is gigabytes and the publish run
+# (`dependency-files-publish.yml` with `device-model`) already read each one back whole. A model with
+# `listed: false` is not checked, so a new one lands unlisted, is published from `main`, and is listed by a
+# second pull request that this check admits. Read-only: it downloads dependency files and writes nothing.
 name: Check dependency URLs
 
 on:
@@ -12,7 +18,9 @@ on:
   pull_request:
     paths:
       - packages/plugins/*/tau-plugin.json
+      - apps/libs/api-llm-gateway/src/models/device-models*.json
       - scripts/src/check-dependency-urls.ts
+      - scripts/src/mirror-dependency-files.ts
       - .github/workflows/check-dependency-urls.yml
 
 permissions:
@@ -41,3 +49,7 @@ jobs:
 
       - name: Prove every pinned dependency file URL serves its bytes
         run: node scripts/src/check-dependency-urls.ts packages/plugins/*/tau-plugin.json
+
+      - name: Prove both dependency hosts serve every listed device model
+        if: ${{ !cancelled() }}
+        run: node scripts/src/mirror-dependency-files.ts check-models --catalogue apps/libs/api-llm-gateway/src/models/device-models.json

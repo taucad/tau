@@ -78,6 +78,14 @@ enum Demo {
             }
             if view == "build" { return try await buildAssembly(in: app) }
             if view == "room-check" { return try await standInRoom(in: app) }
+            if view == "room-house" {
+                try await app.create(named: "Dollhouse")
+                app.document?.write(house)
+                await app.document?.settled()
+                _ = await app.go(to: .room)
+                try await Task.sleep(for: .seconds(4))
+                return print("demo ready: room-house in the room: \(app.isInRoom)") // lint: allow read by CI
+            }
             if view.hasPrefix("room-"), let example = Example.with(id: "robot-arm") {
                 try await app.open(example)
                 await app.document?.settled()
@@ -528,6 +536,21 @@ enum Demo {
     color("SteelBlue") translate([-12, 0, 7]) wheel(teeth);
     color("Tomato") translate([gear_dist(circ_pitch = 5, teeth1 = teeth, teeth2 = small) - 12, 0, 7]) zrot(180 / small) wheel(small);
     color("DimGray") translate([-12, 0, 6]) screw("M8", head = "hex", length = 12, anchor = BOTTOM);
+    """
+
+    /// Hollow, so its rooms should be dark at the back, and its floors reach the outside of its walls, where two colours
+    /// share one plane.
+    private static let house = """
+    color("#efe2c4") difference() {
+        cube([180, 140, 120]);
+        translate([4, -1, 4]) cube([172, 137, 117]);
+        for (x = [40, 110], z = [20, 78]) translate([x, 130, z]) cube([28, 20, 26]);
+        for (y = [30, 85], z = [20, 78]) translate([-1, y, z]) cube([200, 26, 26]);
+    }
+    color("#efe2c4") translate([100, 0, 0]) cube([4, 90, 120]);
+    color("#8c5a3c") for (z = [0, 58, 116]) translate([0, 0, z]) cube([180, 140, 4]);
+    color("#2f5449") translate([0, -4, 120]) rotate([90, 0, 90]) translate([0, 0, -6]) linear_extrude(192)
+        difference() { polygon([[-4, 0], [74, 52], [152, 0]]); polygon([[4, -1], [74, 46], [144, -1]]); }
     """
 
     static let name = "Desk tidy"

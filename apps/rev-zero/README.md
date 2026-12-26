@@ -19,6 +19,7 @@ open RevZero.xcodeproj
 | Task                              | Command                                                                          |
 | --------------------------------- | -------------------------------------------------------------------------------- |
 | Prove the rules                   | `cd core/proofs && cargo kani`                                                   |
+| Check the specifications          | `scripts/specs.sh`, or `scripts/specs.sh quick` for the small models             |
 | Check the house rules             | `scripts/lint.sh`                                                                |
 | Build the core for Xcode (Mac)    | `scripts/build-core.sh`                                                          |
 | Make the Xcode project (Mac)      | `xcodegen generate`                                                              |

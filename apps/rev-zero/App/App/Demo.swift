@@ -16,6 +16,13 @@ enum Demo {
         return arguments[flag + 1]
     }()
 
+    /// The shape to stand in, from the start: `sideways`, or the size of a window in points, such as `507x900`.
+    private static let shape: String? = {
+        let arguments = ProcessInfo.processInfo.arguments
+        guard let flag = arguments.firstIndex(of: "--shape"), arguments.indices.contains(flag + 1) else { return nil }
+        return arguments[flag + 1]
+    }()
+
     /// What a bar should show by itself, once the view is ready for it.
     struct Composer {
         var chooser: Chooser?
@@ -33,8 +40,23 @@ enum Demo {
         return prepared
     }
 
+    /// Turn the screen, or make the window as small as beside another app. The system tells an app nothing else then.
+    private static func takeShape() async {
+        guard let shape, let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first, let window = scene.keyWindow else { return }
+        let sides = shape.split(separator: "x").compactMap { Double($0) }
+        if sides.count == 2 {
+            window.frame = CGRect(x: 0, y: 0, width: sides[0], height: sides[1])
+            window.traitOverrides.horizontalSizeClass = sides[0] < 600 ? .compact : .regular
+        } else {
+            scene.requestGeometryUpdate(.iOS(interfaceOrientations: .landscapeRight)) { print("shape: \($0)") } // lint: allow read by CI
+        }
+        try? await Task.sleep(for: .seconds(1))
+        print("shape: \(window.bounds.size), \(window.traitCollection.horizontalSizeClass.rawValue), \(scene.effectiveGeometry.interfaceOrientation.rawValue), \(scene.screen.bounds.size)") // lint: allow read by CI
+    }
+
     static func run(in app: AppModel) async {
         guard let view else { return }
+        await takeShape()
         // Kept between runs, so set for each.
         (app.showsLines, app.showsGrid) = (view != "plain", view != "plain")
         app.instructions = view.hasPrefix("settings") || view.hasPrefix("project-") ? "My printer has a 0.4 mm nozzle. I use M3 screws." : ""

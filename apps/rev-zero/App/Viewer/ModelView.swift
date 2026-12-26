@@ -38,6 +38,8 @@ struct ModelView: UIViewRepresentable {
         canvas.isAway = isAway
         guard !isAway else { return }
         canvas.isPictured = isPictured && !isCalm
+        canvas.accessibilityLabel = "Model of \(document.project.name)"
+        canvas.accessibilityValue = document.selectedTitle.map { "\($0) selected" }
         canvas.show(document.scene, selection: document.selection, part: document.part, look: document.look, palette: colorScheme == .dark ? .dark : .light, lines: lines, grid: grid)
         canvas.bottomInset = bottomInset
     }
@@ -47,12 +49,19 @@ struct ModelView: UIViewRepresentable {
     /// What the bar covers at rest.
     static let restInset: CGFloat = 60
 
+    /// How much of the height a model may have: as much as the view is wide, and in a low view no more than the rows of
+    /// buttons above and below leave.
+    static func shape(of size: CGSize) -> CGFloat {
+        let height = max(size.height, 1)
+        return min(size.width / height, max(1 - 2 * restInset / height, 0.4))
+    }
+
     /// Where a square picture of a model lies exactly over the model, when the viewer has just opened in a part of the
     /// window. Both are drawn from the same side and framed by the same rule (`Camera.framing`).
     static func square(in region: CGRect) -> CGRect {
         let rise = CGFloat(tan(Camera.fieldOfView / 2))
-        let shape = min(region.width / max(region.height, 1), 1)
-        let side = min(region.width, region.height) * sqrt((1 + rise * rise) / (1 + rise * rise * shape * shape))
+        let shape = Self.shape(of: region.size)
+        let side = shape * region.height * sqrt((1 + rise * rise) / (1 + rise * rise * shape * shape))
         return CGRect(x: region.midX - side / 2, y: region.midY - restInset / 2 - side / 2, width: side, height: side)
     }
 }
@@ -116,7 +125,7 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     }
     private var pictureRise: Float {
         let half = Camera.fieldOfView / 2
-        return tan(half) * sin(half) / sin(atan(tan(half) * min(aspect, 1)))
+        return tan(half) * sin(half) / sin(atan(tan(half) * shape))
     }
     private var spin = SIMD2<Float>.zero
     private var isTouched = false
@@ -168,9 +177,19 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         isPaused = true
         enableSetNeedsDisplay = false
         isAccessibilityElement = true
-        accessibilityLabel = "Model"
-        accessibilityHint = "Drag to turn, pinch to zoom, tap a part to select it, hold a jointed part to move it"
+        accessibilityHint = "Double-tap to turn it with a finger, or choose an action"
         accessibilityTraits = .allowsDirectInteraction
+        // It fills the screen. Without this a flick to the next button would turn the model, and nobody could leave it.
+        accessibilityDirectTouchOptions = .requiresActivation
+        accessibilityCustomActions = [
+            turn("Turn left", by: [-.pi / 4, 0]), turn("Turn right", by: [.pi / 4, 0]),
+            turn("See more from above", by: [0, .pi / 6]), turn("See more from below", by: [0, -.pi / 6]),
+            UIAccessibilityCustomAction(name: "See all of it") { [weak self] _ in
+                guard let self, !drawing.isEmpty else { return false }
+                frameModel(animated: true)
+                return true
+            },
+        ]
 
         let orbit = UIPanGestureRecognizer(target: self, action: #selector(orbit(_:)))
         orbit.maximumNumberOfTouches = 1
@@ -187,6 +206,15 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         for recognizer in [orbit, pan, pinch, fit, select, work] {
             recognizer.delegate = self
             addGestureRecognizer(recognizer)
+        }
+    }
+
+    private func turn(_ name: String, by angle: SIMD2<Float>) -> UIAccessibilityCustomAction {
+        UIAccessibilityCustomAction(name: name) { [weak self] _ in
+            guard let self else { return false }
+            goal.orbit(by: angle)
+            wake()
+            return true
         }
     }
 
@@ -265,17 +293,18 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     }
 
     private var aspect: Float { Float(bounds.width / max(bounds.height, 1)) }
+    private var shape: Float { Float(ModelView.shape(of: bounds.size)) }
 
     /// Move to a part, with some of what is around it, or to the whole model.
     private func frame(_ box: (low: SIMD3<Float>, high: SIMD3<Float>)?) {
         guard let box else { return frameModel(animated: true) }
-        goal = shownCamera.framing(low: box.low, high: box.high, aspect: aspect)
+        goal = shownCamera.framing(low: box.low, high: box.high, aspect: shape)
         goal.distance *= 1.3
         wake()
     }
 
     private func frameModel(animated: Bool) {
-        goal = shownCamera.framing(low: drawing.low, high: drawing.high, aspect: aspect)
+        goal = shownCamera.framing(low: drawing.low, high: drawing.high, aspect: shape)
         if !animated { (shownCamera, rise, lift) = (goal, goalRise, goalLift) }
         hasFramed = bounds.width > 0
         wake()
@@ -301,7 +330,7 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         targets = nil
         if !hasFramed, !drawing.isEmpty { frameModel(animated: false) }
         // A narrower view would cut off the sides, as when a panel opens beside it.
-        let shape = min(aspect, 1)
+        let shape = self.shape
         if hasFramed, let framedShape, shape != framedShape { goal.zoom(by: shape / framedShape) }
         framedShape = hasFramed ? shape : nil
         redraw()

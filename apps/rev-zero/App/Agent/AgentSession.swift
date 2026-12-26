@@ -462,7 +462,7 @@ final class AgentSession {
         _ pack: ContentPack, _ pick: ModelPick, _ messages: [JSONValue], _ request: Request, after earlier: Int, with added: [JSONValue]
     ) async throws -> Reply {
         #if DEBUG
-        if Demo.view == "talk-working" || Demo.view == "offer" { try await Task.sleep(for: .seconds(60)) }
+        if ["talk-working", "offer", "working", "working-conversation"].contains(Demo.view) { try await Task.sleep(for: .seconds(60)) }
         if let scripted = Demo.nextReply(to: messages) {
             reply = scripted.text
             return scripted

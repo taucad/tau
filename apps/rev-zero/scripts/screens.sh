@@ -65,7 +65,7 @@ shoot() {
 }
 
 failed=0
-for view in welcome projects examples model plain composer photos models effort kernels selection reply reply-parameters reply-conversation parameters parts conversation settings licences; do
+for view in welcome projects examples model plain composer photos models effort kernels selection quick reply reply-parameters reply-conversation parameters parts conversation settings licences; do
   shoot "$view" light || failed=1
 done
 for view in assembly assembly-parameters assembly-parts assembly-shared arm arm-moved arm-parameters arm-hand box box-shared vase-shared; do shoot "$view" light || failed=1; done
@@ -73,14 +73,17 @@ for view in assembly assembly-parameters assembly-parts assembly-shared arm arm-
 grep -Eq '^shared: 1 bodies of 0\.[1-9][0-9]* kg, 1 colliders' "$out/assembly-shared-light.log" || failed=1
 # A hand moves the forearm in one step that undo takes back.
 grep -Eq '^hand: pulled to (-?[0-9.]+), one undo is as written, redo is \1$' "$out/arm-hand-light.log" || failed=1
+# Two values changed by words, taken back in one step, and a request that is more than values handed on.
+grep -q '^quick: 100 and 2.8, one undo is as written and as written$' "$out/quick-light.log" || failed=1
+grep -q '^quick: the assistant was asked, cup as written$' "$out/quick-light.log" || failed=1
 # The shared file, checked by the tool that comes with macOS. For the eye: a runner without it is no failure.
 cp "$(xcrun simctl get_app_container "$device" "$bundle" data)/Documents/shared.usdz" "$out/" || failed=1
 usdchecker --arkit "$out/shared.usdz" 2>&1 | tee "$out/shared-check.txt" || true
-for view in welcome projects model composer photos models effort kernels reply parameters parts conversation settings; do shoot "$view" dark || failed=1; done
+for view in welcome projects model composer photos models effort kernels quick reply parameters parts conversation settings; do shoot "$view" dark || failed=1; done
 # One of the sizes for people who need large text.
 xcrun simctl ui "$device" content_size accessibility-extra-large
 prefix=large-text-
-for view in welcome projects model composer models reply-parameters parameters parts conversation settings; do shoot "$view" light || failed=1; done
+for view in welcome projects model composer models quick reply-parameters parameters parts conversation settings; do shoot "$view" light || failed=1; done
 prefix=
 xcrun simctl ui "$device" content_size large
 # A model made with a library from inside the app, and what the assistant reads about one of its modules.

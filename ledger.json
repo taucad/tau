@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-26T09:29:38.431Z",
+  "updatedAt": "2026-12-26T09:36:28.474Z",
   "ingested": [
     {
       "run": 48950514345,
@@ -16368,6 +16368,31 @@
       "counted": 1,
       "replayed": 0,
       "rejected": 0
+    },
+    {
+      "run": 51927849177,
+      "attempt": 1,
+      "event": "workflow_run",
+      "sha": "6dd7bfb3d1bd8b0a7ffccb3020c2a81c6d37a019",
+      "at": "2026-12-26T09:36:11Z",
+      "conclusion": "cancelled",
+      "artifacts": 0,
+      "counted": 0,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
+      "run": 51928382067,
+      "attempt": 1,
+      "event": "push",
+      "lineage": "push:main",
+      "sha": "6762b3d00f60b4d457a5c57c3de4d880e5e0ccd5",
+      "at": "2026-12-26T09:36:08Z",
+      "conclusion": "success",
+      "artifacts": 1,
+      "counted": 1,
+      "replayed": 0,
+      "rejected": 0
     }
   ],
   "tasks": {
@@ -16714,14 +16739,14 @@
       }
     },
     "apps-runtime-e2e:vitest": {
-      "executions": 877,
-      "tests": 877,
+      "executions": 878,
+      "tests": 878,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:40:19Z",
-      "lastSeen": "2026-12-26T09:24:29Z",
+      "lastSeen": "2026-12-26T09:36:08Z",
       "targets": {
-        "vitest linux-x64 project=suites": 844
+        "vitest linux-x64 project=suites": 845
       }
     },
     "archive-core:test": {

@@ -1,16 +1,16 @@
 name: Rev0
 
 # The native iOS app in apps/rev-zero. It lives on its own trunk, `rev-zero`, and shares no build with the
-# rest of the repository. There are no unit tests by design: rules are proved with Kani, and the app is built and
-# photographed so a person can look at it (apps/rev-zero/AGENTS.md).
+# rest of the repository. There are no unit tests by design: rules are proved with Kani, TLA+ and Lean, and
+# the app is built and photographed so a person can look at it (apps/rev-zero/AGENTS.md).
 
 on:
   pull_request:
     branches: [rev-zero]
-    paths: [apps/rev-zero/**, .github/workflows/rev-zero.yml]
+    paths: [apps/rev-zero/**, tools/formal/**, .github/workflows/rev-zero.yml]
   push:
     branches: [rev-zero]
-    paths: [apps/rev-zero/**, .github/workflows/rev-zero.yml]
+    paths: [apps/rev-zero/**, tools/formal/**, .github/workflows/rev-zero.yml]
 
 # A newer push to a pull request replaces its older run. A run on the trunk is never cancelled as a whole: its
 # upload below waits its turn, and its photographs give way to a newer merge's.
@@ -47,9 +47,35 @@ jobs:
         run: command -v cargo-kani || { cargo install --locked kani-verifier --version 0.69.0 && cargo kani setup; }
       - name: Rules of the house
         run: scripts/lint.sh
+      # The runner of the specifications is plain TypeScript and needs no install of the repository.
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
+        with:
+          distribution: temurin
+          java-version: '25'
+      - name: Check the specifications
+        run: scripts/specs.sh quick
       - name: Prove the core's rules
         working-directory: apps/rev-zero/core/proofs
         run: cargo kani
+      # Minutes instead of seconds. The same specifications and tools always give the same verdict, so these run
+      # again only when one of them changed. What is kept is the record of a run that passed.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: wide
+        with:
+          path: out/reports/formal/apps/rev-zero/nightly
+          key: rev-zero-specs-${{ hashFiles('apps/rev-zero/specs/**', 'apps/rev-zero/scripts/specs.sh', 'tools/formal/src/**', 'tools/formal/toolchain.lock') }}
+      - name: Check the larger specifications
+        if: steps.wide.outputs.cache-hit != 'true'
+        run: scripts/specs.sh wide
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: steps.wide.outputs.cache-hit != 'true'
+        with:
+          path: out/reports/formal/apps/rev-zero/nightly
+          key: ${{ steps.wide.outputs.cache-primary-key }}
 
   app:
     name: App

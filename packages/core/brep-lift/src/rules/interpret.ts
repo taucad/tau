@@ -1208,11 +1208,21 @@ export function* interpret(
             arc,
           ]);
           const kept = r.v > 0 ? segments : segments.filter((segment) => segment.kind === 'line');
-          if (r.v > 0) {
-            guard('rectangle: width > 0', cx);
-            guard('rectangle: length > 0', cy);
+          let isSlot = false;
+          for (const [name, side] of r.v > 0
+            ? ([
+                ['width', cx],
+                ['length', cy],
+              ] as const)
+            : []) {
+            // Two sides may have no length, as those of a slot: such an outline is looked at as one drawn by hand is.
+            if (Math.abs(side.v) < 1e-7) {
+              isSlot = true;
+            } else {
+              guard(`rectangle: ${name} > 0`, side);
+            }
           }
-          finish(kept, true);
+          finish(kept, !isSlot);
           break;
         }
         case 'drawing.circle': {

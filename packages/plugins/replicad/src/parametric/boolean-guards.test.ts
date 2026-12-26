@@ -90,6 +90,10 @@ const moved: Record<string, string> = {
   // Past `x` = 1.6 the fillet's torus is no ring, and the kernel's offset of it is another kind of surface.
   'blend-shell.ts': `drawCircle(11.2).sketchOnPlane().extrude(21).fillet(p.x + 4, (e) => e.inPlane('XY', 21))
     .shell(1.7, (f) => f.inPlane('XY')).fuse(makeBaseBox(8, 4, 1.7).translate([14.3, 0, 0]))`,
+  // A slot as narrow as its round ends, and one that is so at `x` = 0 alone.
+  'slot.ts': `makeBaseBox(60, 60, 5).cut(drawRoundedRectangle(p.x * 1.6 + 14.4, p.x + 9, (p.x + 9) / 2).sketchOnPlane()
+    .extrude(9))`,
+  'nearly-slot.ts': `makeBaseBox(60, 60, 5).cut(drawRoundedRectangle(20, p.x + 9, 4.5).sketchOnPlane().extrude(9))`,
   // The same tab, not in the wall of a hollow, on a lid that was moved after its fillet: it comes to the blend at `x` = 6.
   'moved-lid.ts': `drawCircle(20).sketchOnPlane().extrude(15).fillet(3, (e) => e.inPlane('XY', 15)).translate([0, 0, -10])
     .fuse(makeBaseBox(8, 8, 2).translate([22, 0, p.x - 6]))`,
@@ -586,6 +590,7 @@ describe('boolean guards', () => {
     ['shell-post.ts', 'a post sinks into a wall of a shell', 16],
     ['fillet-tab.ts', 'a tab comes to the blend of a lid', 8.01],
     ['blend-shell.ts', 'the kernel offsets a blend that is no ring', 1.61],
+    ['nearly-slot.ts', 'a slot gets a side at its ends', 0.5],
     ['moved-lid.ts', 'a tab comes to the blend of a lid that was moved', 6.01],
     ['hexagon.ts', 'a cylinder reaches the sides of a hexagon', -4.3],
     ['lying.ts', 'a lying hole reaches a side', 6],
@@ -687,6 +692,8 @@ describe('boolean guards', () => {
     ['shell-post.ts', 14.99],
     ['fillet-tab.ts', 7.9],
     ['blend-shell.ts', 1.59],
+    ['slot.ts', 3],
+    ['slot.ts', -3],
     ['moved-lid.ts', 5.9],
     ['hexagon.ts', -4.2],
     ['hexagon.ts', 20],

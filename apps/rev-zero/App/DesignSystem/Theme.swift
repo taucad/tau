@@ -10,6 +10,8 @@ enum Theme {
     static let switchOn = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 0.62, alpha: 1) : .black })
     static let canvas = Color("Canvas")
     static let card = Color("Card")
+    /// The project list beside a model: a shade below the canvas.
+    static let side = Color.primary.opacity(0.03)
     static let warning = Color.orange
     /// Behind a small button on a card.
     static let fill = Color.primary.opacity(0.06)
@@ -23,10 +25,16 @@ enum Theme {
     static let cardRadius: CGFloat = 26
     /// The assistant's bar on a wide screen, where the whole width would be a long way to look.
     static let barWidth: CGFloat = 640
+    /// The project list beside a model.
+    static let sideWidth: CGFloat = 320
+    /// The model in a row of the project list.
+    static let picture: CGFloat = 48
     /// Every round button, and the smallest thing a finger is asked to hit.
     static let target: CGFloat = 44
     /// What is seen of a small button inside a card. Its target is still the full size.
     static let chip: CGFloat = 36
 
     static let quick = Animation.snappy(duration: 0.28)
+    /// For a whole screen. It keeps the speed a finger gave it and comes to rest without a bounce.
+    static let slide = Animation.spring(duration: 0.42, bounce: 0)
 }

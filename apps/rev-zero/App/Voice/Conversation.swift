@@ -60,6 +60,18 @@ final class Conversation {
     /// Hang up, because the app leaves the screen.
     func leave() { step(.left) }
 
+    /// Hang up and stop what was asked for, because the open project is about to change. Returns once nothing of it is
+    /// left that could reach the next project.
+    func end() async {
+        leave()
+        // A newer request may be waiting for the one that stops.
+        while state.working, let work {
+            work.cancel()
+            if isSent { app.agent.stop() }
+            await work.value
+        }
+    }
+
     /// Ask whether the button has anything behind it.
     func refresh() async {
         guard app.account.isSignedIn, app.content.pack.conversation != nil else { return isOffered = false }
@@ -317,7 +329,7 @@ final class Conversation {
     private var start: JSONValue {
         let chat = (app.document?.project.chat ?? []).filter { $0.role != .problem && !$0.text.isEmpty }.suffix(20)
         let place = app.document.map { "The project “\($0.project.name)” is open.\n\($0.summary(withSource: false).prefix(6_000))" }
-            ?? "The person is on their project list. No project is open."
+            ?? "The person is at the start of something new. No project is open."
         return [
             "type": "start",
             "instructions": .string(((app.content.pack.conversation ?? []) + [place]).joined(separator: "\n\n")),

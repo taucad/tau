@@ -98,10 +98,16 @@ struct AgentBar: View {
             draft = new.trimmingCharacters(in: .whitespacesAndNewlines)
             send()
         }
+        .onChange(of: app.isDrawerOpen) { if $1 { isTyping = false } }
+        .onChange(of: app.wantsRequest, initial: true) {
+            guard app.wantsRequest, app.document == nil else { return }
+            app.wantsRequest = false
+            isTyping = true
+        }
         #if DEBUG
         .task {
             // For the photographs: the open card over a model, and the two lists.
-            guard Demo.view == "composer" || Demo.view == "photos" ? !actions.isEmpty : app.document == nil, let wanted = await Demo.composer() else { return }
+            guard (Demo.view == "composer" || Demo.view == "photos") == (app.document != nil), let wanted = await Demo.composer() else { return }
             chooser = wanted.chooser
             draft = wanted.draft
             if let picture = wanted.picture { keep(await Attachment.make(from: picture)) }

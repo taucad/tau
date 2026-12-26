@@ -25,6 +25,7 @@ struct RevZeroApp: App {
                 .onChange(of: phase) {
                     switch phase {
                     case .active:
+                        app.agent.away.returned()
                         app.language.enterForeground()
                         app.measurements.resume()
                         Task { await app.credit.offerOpen() }
@@ -34,7 +35,9 @@ struct RevZeroApp: App {
                             await app.deviceModels.refresh()
                             if !app.conversation.isOn { await app.conversation.refresh() }
                         }
-                    case .background: Task { await app.enterBackground() }
+                    case .background:
+                        app.agent.away.left()
+                        Task { await app.enterBackground() }
                     default: break
                     }
                 }

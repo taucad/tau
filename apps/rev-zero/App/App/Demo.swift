@@ -183,6 +183,7 @@ enum Demo {
                 if view == "reply-conversation" { app.showReply() }
             case "talk", "talk-working": try await talk(in: app)
             case "quick": try await change(in: app)
+            case "away": try await goAway(in: app)
             case "command": try await command(in: app)
             case "settings", "settings-usage", "settings-assistant", "settings-models", "settings-account", "settings-privacy", "settings-about":
                 await app.close()
@@ -529,6 +530,36 @@ enum Demo {
         app.agent.send("Make me a vase with a twist")
         while app.agent.example == nil, app.agent.isWorking { try await Task.sleep(for: .milliseconds(50)) }
         print("offer: \(app.agent.example?.name ?? "nothing")") // lint: allow read by CI
+    }
+
+    /// How often the connection still breaks, as it does when the system suspends an app that has left the screen.
+    private static var breaks = 0
+    static func breakLine(of away: AwayWork) throws {
+        guard breaks > 0 else { return }
+        breaks -= 1
+        away.left()
+        Task {
+            try? await Task.sleep(for: .milliseconds(400))
+            away.returned()
+        }
+        throw URLError(.networkConnectionLost)
+    }
+
+    /// The app is left while a request is under way: once, which nobody notices, and then too often, which asks the person.
+    private static func goAway(in app: AppModel) async throws {
+        func ready(_ text: String) -> [Reply] { [Reply(content: [["type": "text", "text": .string(text)]], text: text, stopReason: "end_turn")] }
+        // Each request is first taken for one the app could answer by itself.
+        (picks, script, breaks) = (["None of these", "None of these"], ready("It has a lid now."), 1)
+        try await play("Put a lid on the cup", in: app)
+        print("away: left once: \(app.agent.reply)") // lint: allow read by CI
+        (picks, script, breaks) = (["None of these", "None of these"], ready("It has a handle now."), 4)
+        try await play("Put a handle on the cup", in: app)
+        print("away: left too often: \(app.agent.problem ?? "no problem")") // lint: allow read by CI
+        app.agent.goOn()
+        await app.agent.finished()
+        print("away: went on: \(app.agent.reply)") // lint: allow read by CI
+        (picks, breaks) = (["None of these", "None of these"], 4)
+        try await play("Put a foot under the cup", in: app)
     }
 
     /// Requests the app answers by itself: a question, a command, a step back, and one part brought closer.

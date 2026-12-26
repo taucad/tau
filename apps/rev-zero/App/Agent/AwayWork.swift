@@ -1,0 +1,123 @@
+import BackgroundTasks
+import Foundation
+import os
+
+/// Why a request ended while the person was in another app.
+nonisolated enum AwayError: LocalizedError {
+    case stopped
+
+    var errorDescription: String? { "This stopped while you were away. What was done so far is kept." }
+}
+
+/// Lets a request go on while the person is in another app.
+///
+/// iOS suspends an app a few seconds after it leaves the screen and cuts its connections. A continued-processing task
+/// holds that off, and shows on the Lock Screen what is going on, with a way to stop it. The system may refuse the task or
+/// end it early; `line_broke` in the core then decides how the request goes on.
+final class AwayWork {
+    /// Whether the app is off the screen.
+    private(set) var isAway = false
+    /// Counts how often it left.
+    private(set) var departures = 0
+
+    /// What `Info.plist` permits, with a name of its own for every task after it.
+    private static let family = "com.taucad.revzero.request."
+    private static let title = "Rev0 is working"
+    /// Fine enough that a second still shows after an hour.
+    private static let whole: Int64 = 1_000_000
+
+    private var identifier: String?
+    private var task: BGContinuedProcessingTask?
+    private var ticking: Task<Void, Never>?
+    private var words = "Thinking"
+    private var onEnd: (() async -> Void)?
+    private let log = Logger(subsystem: "com.taucad.revzero", category: "away")
+
+    // MARK: - Where the person is
+
+    func left() {
+        isAway = true
+        departures += 1
+    }
+
+    func returned() { isAway = false }
+
+    /// Returns when the app is on the screen again. A suspended app does not run, so looking now and then costs nothing.
+    func untilBack() async throws {
+        while isAway { try await Task.sleep(for: .milliseconds(250)) }
+    }
+
+    // MARK: - The task
+
+    /// Ask the system for time, while the app is still on the screen.
+    /// - Parameter onEnd: The system, or the person on the Lock Screen, ended it while the app was away. The two cannot be
+    ///   told apart. The app is suspended when this returns.
+    func begin(onEnd: @escaping () async -> Void) {
+        guard identifier == nil, !isAway else { return }
+        let identifier = Self.family + UUID().uuidString
+        // The system wants a handler for each name and ends an app that registers one twice.
+        let isRegistered = BGTaskScheduler.shared.register(forTaskWithIdentifier: identifier, using: .main) { [weak self] task in
+            MainActor.assumeIsolated {
+                guard let self, let continued = task as? BGContinuedProcessingTask, self.identifier == identifier else {
+                    // The request was quicker than the system.
+                    return task.setTaskCompleted(success: true)
+                }
+                self.run(continued)
+            }
+        }
+        guard isRegistered else { return log.error("A task for the background is not permitted") }
+        do {
+            try BGTaskScheduler.shared.submit(BGContinuedProcessingTaskRequest(identifier: identifier, title: Self.title, subtitle: words))
+            self.identifier = identifier
+            self.onEnd = onEnd
+        } catch {
+            // The request goes on as long as the app is on the screen, and is picked up again after that.
+            log.notice("No time in the background: \(error, privacy: .public)")
+        }
+    }
+
+    /// What is being done, for the Lock Screen.
+    func say(_ words: String) {
+        guard !words.isEmpty else { return }
+        self.words = words
+        task?.updateTitle(Self.title, subtitle: words)
+    }
+
+    /// The request is over, or cannot go on for now.
+    func end(succeeded: Bool) {
+        ticking?.cancel()
+        ticking = nil
+        if let task {
+            if succeeded { task.progress.completedUnitCount = Self.whole }
+            task.setTaskCompleted(success: succeeded)
+        } else if let identifier {
+            BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: identifier)
+        }
+        (task, identifier, onEnd) = (nil, nil, nil)
+    }
+
+    private func run(_ task: BGContinuedProcessingTask) {
+        self.task = task
+        task.updateTitle(Self.title, subtitle: words)
+        task.expirationHandler = { @Sendable [weak self] in
+            Task { @MainActor [weak self] in await self?.expire() }
+        }
+        task.progress.totalUnitCount = Self.whole
+        // Nobody knows how long an answer takes, and the system ends a task that seems to stand still. So this is half way
+        // after two minutes, and goes on ever more slowly.
+        ticking = Task { [weak self] in
+            var seconds: Int64 = 0
+            while !Task.isCancelled {
+                self?.task?.progress.completedUnitCount = Self.whole * seconds / (seconds + 120)
+                do { try await Task.sleep(for: .seconds(1)) } catch { return }
+                seconds += 1
+            }
+        }
+    }
+
+    private func expire() async {
+        // On the screen the request needs no task.
+        if isAway { await onEnd?() }
+        end(succeeded: false)
+    }
+}

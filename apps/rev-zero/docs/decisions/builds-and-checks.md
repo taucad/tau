@@ -6,7 +6,7 @@ The merged files were built minutes before, and building them again took longer 
 
 ## D106: What was compiled is kept as a file of the run, named by what went into it
 
-The shared cache belongs to all of Tau and drops an entry within the hour. The name holds everything that goes into the result, so a file is reused only when a new one would be the same.
+The shared cache belongs to all of Tau and drops an entry within the hour. The name holds everything that goes into the result, so a file is reused only when a new one would be the same. The trunk fetches what a merged change kept and does not keep it a second time, so a new change takes files from the runs of merged changes as well as from the trunk's own.
 
 ## D107: Every family of rules has its own file, and its proofs a file of the same name
 

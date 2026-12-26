@@ -70,7 +70,7 @@ echo "name=$name" >> "$GITHUB_OUTPUT"
 
 # Anyone can open a pull request here, and its run can keep a file under any name. So only runs of this
 # repository's own branches count. What goes to a phone is held to more: it comes from this app's workflow, and from
-# the trunk or the branch of the change at hand. An archive comes from the last run of the pull request merged here,
+# the trunk, the merge queue, the branch of the change at hand or a change that was merged. An archive comes from the last run of the pull request merged here,
 # or from the merge queue's run of the very commit that landed; nobody can push to a branch of the queue.
 filter='(.expired | not) and .workflow_run.head_repository_id == .workflow_run.repository_id'
 if [[ "$target" == device ]]; then
@@ -88,20 +88,25 @@ if [[ "$target" == device ]]; then
     filter+=' and ((env.head != "" and .workflow_run.head_sha == env.head)
       or (env.GITHUB_EVENT_NAME == "push" and .workflow_run.head_sha == env.GITHUB_SHA
         and (.workflow_run.head_branch | startswith("gh-readonly-queue/rev-zero/"))))'
-  else
-    filter+=' and (.workflow_run.head_branch == "rev-zero" or .workflow_run.head_branch == env.branch)'
   fi
 fi
+# What the trunk fetched from a merged change it does not keep again, so later changes look there too.
+trusted() {
+  [[ "$target" == simulator || "$what" == archive || "$from" == rev-zero || "$from" == "$branch" \
+    || "$from" == gh-readonly-queue/rev-zero/* ]] && return
+  gh api "repos/$GITHUB_REPOSITORY/commits/$sha/pulls" \
+    --jq 'any(.[]; .merged_at and .base.ref == "rev-zero" and .head.repo.id == .base.repo.id)' | grep -qx true
+}
 found=
-while read -r id run; do
+while read -r id run sha from; do
   [[ -n "$id" ]] || continue
-  from="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" --jq .path)" || continue
-  if [[ "$target" == simulator || "$from" == .github/workflows/rev-zero.yml ]]; then
+  workflow="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" --jq .path)" || continue
+  if [[ "$target" == simulator || "$workflow" == .github/workflows/rev-zero.yml ]] && trusted; then
     found=1
     break
   fi
 done <<< "$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$name&per_page=100" \
-  --jq ".artifacts[] | select($filter) | \"\(.id) \(.workflow_run.id)\"")"
+  --jq ".artifacts[] | select($filter) | \"\(.id) \(.workflow_run.id) \(.workflow_run.head_sha) \(.workflow_run.head_branch)\"")"
 if [[ -z "$found" ]]; then
   echo "No kept build called $name"
   exit 0

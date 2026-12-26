@@ -127,7 +127,7 @@ said() {
 }
 
 if wants phone; then
-  views light welcome projects sidebar examples model plain composer photos models effort kernels selection quick reply reply-parameters reply-conversation talk talk-working parameters parts conversation settings settings-usage settings-assistant settings-account settings-privacy project-general project-setup project-usage licences
+  views light welcome projects preview sidebar examples model plain composer photos models effort kernels selection quick reply reply-parameters reply-conversation talk talk-working parameters parts conversation settings settings-usage settings-assistant settings-account settings-privacy project-general project-setup project-usage licences
 fi
 if wants work; then
   views light assembly assembly-parameters assembly-parts assembly-shared arm arm-moved arm-parameters arm-hand box box-shared vase-shared
@@ -140,7 +140,7 @@ if wants work; then
   usdchecker --arkit "$out/shared.usdz" 2>&1 | tee "$out/shared-check.txt" || true
 fi
 if wants dark; then
-  views dark welcome projects sidebar model composer photos models effort kernels quick reply talk parameters parts conversation settings settings-usage project-setup
+  views dark welcome projects preview sidebar model composer photos models effort kernels quick reply talk parameters parts conversation settings settings-usage project-setup
 fi
 if wants text; then
   # One of the sizes for people who need large text.

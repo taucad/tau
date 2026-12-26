@@ -88,7 +88,7 @@ shoot() {
 
 failed=0
 if wants phone; then
-  for view in welcome projects sidebar examples model plain composer photos models effort kernels selection quick command reply reply-parameters reply-conversation talk talk-working parameters parts conversation settings settings-usage settings-assistant settings-account settings-privacy project-general project-setup project-usage licences; do
+  for view in welcome projects preview sidebar examples model plain composer photos models effort kernels selection quick command reply reply-parameters reply-conversation talk talk-working parameters parts conversation settings settings-usage settings-assistant settings-account settings-privacy project-general project-setup project-usage licences; do
     shoot "$view" light || failed=1
   done
   # What a project's settings add to every request.
@@ -118,7 +118,7 @@ if wants work; then
   usdchecker --arkit "$out/shared.usdz" 2>&1 | tee "$out/shared-check.txt" || true
 fi
 if wants dark; then
-  for view in welcome projects sidebar model composer photos models effort kernels quick command reply talk parameters parts conversation settings settings-usage project-setup; do shoot "$view" dark || failed=1; done
+  for view in welcome projects preview sidebar model composer photos models effort kernels quick command reply talk parameters parts conversation settings settings-usage project-setup; do shoot "$view" dark || failed=1; done
 fi
 if wants text; then
   # One of the sizes for people who need large text.

@@ -36,6 +36,7 @@ enum Demo {
         guard let view else { return }
         // Kept between runs, so set for each.
         (app.showsLines, app.showsGrid) = (view != "plain", view != "plain")
+        app.instructions = view.hasPrefix("settings") || view.hasPrefix("project-") ? "My printer has a 0.4 mm nozzle. I use M3 screws." : ""
         for project in app.projects where project.name == name || Example.all.contains(where: { $0.name == project.name }) { await app.delete(project) }
         // Written straight away, so CI sees it even if the app then stops.
         setvbuf(stdout, nil, _IONBF, 0)
@@ -148,12 +149,28 @@ enum Demo {
                 if view == "reply-conversation" { app.showReply() }
             case "talk", "talk-working": try await talk(in: app)
             case "quick": try await change(in: app)
-            case "settings":
+            case "settings", "settings-usage", "settings-assistant", "settings-account", "settings-privacy":
                 await app.close()
+                app.settingsPage = SettingsPage(rawValue: String(view.dropFirst("settings-".count)))
                 app.showsSettings = true
+            case "project-general", "project-setup", "project-usage":
+                guard let id = app.document?.id else { break }
+                await app.note(id) { $0.instructions = "It stands on a shelf 90 mm deep, so keep it shallow. Round every edge that a hand touches." }
+                let note = ContextItem(name: "Shelf sizes.txt", isPicture: false)
+                try await app.add(note, Data("The shelf is 90 mm deep and 240 mm wide.".utf8), to: id)
+                if let picture = app.document?.scene.flatMap({ app.renderer?.closeUp(of: $0, from: .front, part: nil, size: 512)?.data }) {
+                    let new = try await ContextItem.picture(picture, name: "The old one")
+                    try await app.add(new.item, new.data, to: id)
+                }
+                // What the assistant would be sent, for CI to read.
+                let blocks = await app.store.blocks(of: app.project(id) ?? Project(name: name))
+                print("context: \(blocks.count) blocks, \(blocks.compactMap { $0["text"]?.string }.joined(separator: " ").replacing("\n", with: " "))") // lint: allow read by CI
+                print("instructions: \(app.standingInstructions.replacing("\n", with: " "))") // lint: allow read by CI
+                app.projectInSettings = app.project(id)
+                try await Task.sleep(for: .seconds(1))
             case "speed":
                 try await measure(in: app)
-                present(UIHostingController(rootView: NavigationStack { SpeedPage() }.environment(app)))
+                present(UIHostingController(rootView: NavigationStack { SettingsPage.speed.content.page("Speed") }.environment(app)))
             case "licences":
                 await app.close()
                 present(UIHostingController(rootView: NavigationStack { LicencesScreen() }.environment(app)))
@@ -520,6 +537,31 @@ enum Demo {
         let kept = made.count == 3 && app.document?.files == made
         print("build: undo \(undone ? "works" : "fails"), files \(kept ? "kept" : "lost")") // lint: allow read by CI
         print("demo ready: build \(app.document?.summary(withSource: false) ?? "")") // lint: allow read by CI
+    }
+
+    /// Tau's books in the form Tau sends them, for the pages that show them. Nobody is signed in here.
+    static func answer(to path: String, _ query: [String: String]) -> JSONValue? {
+        guard view == "settings-usage" || view == "project-usage" else { return nil }
+        func model(_ id: String, _ name: String, _ atoms: String) -> JSONValue {
+            ["modelId": .string(id), "modelDisplayName": .string(name), "netUsedCreditAtoms": .string(atoms), "eventCount": "9"]
+        }
+        switch path {
+        case "v1/billing/usage":
+            if query["projects"] != nil {
+                let one = model("openai-gpt-6.2-sol", "GPT-6.2 Sol", "384000")
+                return ["totals": ["netUsedCreditAtoms": "384000", "eventCount": "14"], "models": ["items": [one]]]
+            }
+            let most = model("openai-gpt-6.2-sol", "GPT-6.2 Sol", "4210000")
+            let some = model("anthropic-claude-opus-5.5", "Claude Opus 5.5", "1905000")
+            let few = model("openai-gpt-6.2-luna", "GPT-6.2 Luna", "5000")
+            return ["totals": ["netUsedCreditAtoms": "6120000", "eventCount": "231"], "models": ["items": [most, some, few]]]
+        case "v1/billing/credits":
+            return ["balance": [
+                "planGrantCreditAtoms": "13880000", "purchasedCreditAtoms": "2500000", "promoGrantCreditAtoms": "0", "debtCreditAtoms": "0",
+            ]]
+        case "v1/billing/entitlements": return ["tier": "pro"]
+        default: return nil
+        }
     }
 
     /// The next scripted reply. Prints what the assistant was sent and keeps the pictures for CI.

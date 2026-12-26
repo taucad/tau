@@ -237,7 +237,7 @@ private struct Flight: View {
 
 /// The words at the left and the symbol before them, over the whole width.
 private struct ActionLabel: LabelStyle {
-    func makeBody(configuration: Configuration) -> some View {
+    func makeBody(configuration: LabelStyleConfiguration) -> some View {
         HStack(spacing: Theme.gap) {
             configuration.icon.frame(width: 24)
             configuration.title.lineLimit(1)

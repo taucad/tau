@@ -26,6 +26,8 @@ final class Conversation {
     private struct Line {
         var role: ChatEntry.Role
         var text: String
+        /// The voice's “mm-hm” does not end what the person says, but its “how tall?” does.
+        var isWhole: Bool { role == .person || text.count > 12 || text.contains("?") }
     }
 
     /// Said since the last request, and not yet in the project's conversation.
@@ -39,6 +41,9 @@ final class Conversation {
     @ObservationIgnored private var request = ""
     @ObservationIgnored private var errand: String?
     @ObservationIgnored private var isSent = false
+    /// What the voice handed over last, while it is not yet known whether it was meant for the app.
+    @ObservationIgnored private var offered: (task: String?, judging: Task<Void, Never>)?
+    @ObservationIgnored private var passedOver = false
 
     @ObservationIgnored private var call: Task<Void, Never>?
     @ObservationIgnored private var listening: Task<Void, Never>?
@@ -87,6 +92,11 @@ final class Conversation {
     // MARK: - Effects
 
     private func step(_ event: TalkEvent) {
+        // Nobody is left to say it again, so what was not judged yet counts as a request.
+        switch event {
+        case .pressed, .left, .lost: settle(elsewhere: nil)
+        case .opened, .asked, .workEnded: break
+        }
         let result = talkStep(state: state, event: event)
         state = result.next
         switch result.effect {
@@ -187,12 +197,7 @@ final class Conversation {
             hear(words, from: .person, event)
             Task { [audio] in await audio?.giveWay() }
         case "said": hear(words, from: .assistant, event)
-        case "task":
-            if let replaced = errand, state.working {
-                send(["type": "note", "task": .string(replaced), "text": "Replaced by what they asked after it."])
-            }
-            errand = event["task"]?.string
-            step(.asked(epoch: epoch))
+        case "task": consider(event["task"]?.string, epoch)
         case "ended": throw TalkError(event["reason"]?.string)
         default: break
         }
@@ -241,6 +246,62 @@ final class Conversation {
         }
     }
 
+    // MARK: - Meant for the app or not
+
+    /// The voice hands something over. It also hears what is said to others in the room, and that must neither start
+    /// work nor stop the work that goes on.
+    private func consider(_ task: String?, _ epoch: UInt64) {
+        guard isLive, epoch == state.epoch else { return }
+        // The newest one is judged with everything said until then.
+        if let offered {
+            offered.judging.cancel()
+            tell(offered.task, Self.replaced)
+        }
+        offered = (task, Task {
+            // The last words are written down a moment after the voice has understood them.
+            for wait in 0..<8 where wait == 0 || (!state.working && !lines.contains { $0.role == .person }) {
+                try? await Task.sleep(for: .milliseconds(300))
+            }
+            guard !Task.isCancelled else { return }
+            let start = newest
+            let words = lines[start...].filter { $0.role == .person }.map(\.text.trimmed).joined(separator: " ")
+            let last = lines[..<start].last?.text.trimmed
+            let elsewhere = await Heard.elsewhere(words, after: last, project: app.document?.project.name, measurements: app.measurements)
+            guard !Task.isCancelled else { return }
+            settle(elsewhere: elsewhere)
+        })
+    }
+
+    private func settle(elsewhere: UInt32?) {
+        guard let (task, judging) = offered else { return }
+        judging.cancel()
+        offered = nil
+        if heeds(elsewhere: elsewhere, passedOverLast: passedOver) {
+            passedOver = false
+            if errand != nil, state.working { tell(errand, Self.replaced) }
+            errand = task
+            step(.asked(epoch: state.epoch))
+        } else {
+            passedOver = true
+            lines.removeSubrange(newest...)
+            // What the voice says to this is not part of the project's conversation.
+            isRepeating = true
+            tell(task, "That was said to somebody else, so nothing was done. If you said that you would do it, say in a few words that you leave it. Otherwise stay quiet and go on listening.")
+        }
+    }
+
+    /// Where the person's newest words begin.
+    private var newest: Int {
+        let end = lines.lastIndex { $0.role == .person } ?? lines.endIndex
+        return lines[..<end].lastIndex { $0.role == .assistant && $0.isWhole }.map { $0 + 1 } ?? 0
+    }
+
+    private static let replaced = "Replaced by what they asked after it."
+
+    private func tell(_ task: String?, _ words: String) {
+        send(["type": "note", "task": task.map { .string($0) } ?? .null, "text": .string(words)])
+    }
+
     // MARK: - The assistant's part
 
     private func startWork() {
@@ -250,10 +311,6 @@ final class Conversation {
         work = Task {
             await earlier?.value
             request = before
-            // The last words are written down a moment after the voice has understood them.
-            for wait in 0..<8 where wait == 0 || (before.isEmpty && !lines.contains { $0.role == .person }) {
-                try? await Task.sleep(for: .milliseconds(300))
-            }
             // A request that was typed comes first.
             await app.agent.finished()
             request = [before, takeRequest()].filter { !$0.isEmpty }.joined(separator: " ")
@@ -273,9 +330,8 @@ final class Conversation {
     /// The person's newest words. What was said before them goes into the project's conversation, where the assistant
     /// reads it.
     private func takeRequest() -> String {
-        // The voice's “mm-hm” does not end a sentence, but its “how tall?” does.
         var spoken: [Line] = []
-        for next in lines where next.role == .person || next.text.count > 12 || next.text.contains("?") {
+        for next in lines where next.isWhole {
             if next.role == .person, spoken.last?.role == .person { spoken[spoken.count - 1].text += " " + next.text } else { spoken.append(next) }
         }
         lines = []
@@ -298,7 +354,7 @@ final class Conversation {
             try? await Task.sleep(for: .seconds(1))
             guard !Task.isCancelled, app.agent.progress != last else { continue }
             last = app.agent.progress
-            if isLive, !last.isEmpty { send(["type": "note", "task": errandName, "text": .string(last)]) }
+            if isLive, !last.isEmpty { tell(errand, last) }
         }
     }
 
@@ -364,11 +420,12 @@ private nonisolated extension String {
 
 /// Why a conversation ended by itself.
 nonisolated enum TalkError: LocalizedError {
-    case limit, quiet, expired, refused, failed
+    case limit, credit, quiet, expired, refused, failed
 
     init(_ reason: String?) {
         self = switch reason {
         case "limit": .limit
+        case "credit": .credit
         case "quiet": .quiet
         case "expired": .expired
         case "refused": .refused
@@ -379,6 +436,7 @@ nonisolated enum TalkError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .limit: "That was all the talking time for today. You can still dictate or type."
+        case .credit: "There are not enough Tau credits left to talk. You can still dictate."
         case .quiet: "Nobody spoke for two minutes, so the conversation ended. Tap to talk again."
         case .expired: "The conversation reached its longest time. Tap to go on."
         case .refused: "The voice could not go on with this. You can type instead."

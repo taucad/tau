@@ -104,3 +104,19 @@ fn a_spoken_request_is_never_lost() {
         assert!(!ended.next.working && (ended.effect == TalkEffect::Report) == (after.phase == TalkPhase::Live));
     }
 }
+
+/// Words are passed over only on a decision that is nearly certain, never twice in a row, and a
+/// decision that is less sure of it never passes over what a surer one heeds.
+#[kani::proof]
+fn the_person_is_heard_the_second_time_at_the_latest() {
+    let (elsewhere, passed_over): (Option<u32>, bool) = (kani::any(), kani::any());
+    if !heeds(elsewhere, passed_over) {
+        assert!(!passed_over && elsewhere.is_some_and(|likelihood| likelihood >= 900));
+        assert!(heeds(kani::any(), true));
+    }
+    let less: u32 = kani::any();
+    if let Some(likelihood) = elsewhere {
+        kani::assume(less <= likelihood);
+        assert!(heeds(Some(less), passed_over) || !heeds(elsewhere, passed_over));
+    }
+}

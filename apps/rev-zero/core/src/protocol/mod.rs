@@ -11,6 +11,7 @@
 mod adjust;
 mod builds;
 mod choice;
+mod command;
 mod glide;
 mod memory;
 mod room;
@@ -22,6 +23,7 @@ mod turns;
 pub use adjust::*;
 pub use builds::*;
 pub use choice::*;
+pub use command::*;
 pub use glide::*;
 pub use memory::*;
 pub use room::*;

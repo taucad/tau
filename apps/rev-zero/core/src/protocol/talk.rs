@@ -66,6 +66,16 @@ pub struct TalkStep {
     pub effect: TalkEffect,
 }
 
+/// Whether to act on what the voice handed over. `elsewhere` is how likely it was said to somebody
+/// else, in thousandths, and `None` when the device cannot say.
+///
+/// Not listening to the person is worse than working for nothing, so it has to be nearly certain,
+/// and whoever says it again is listened to.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn heeds(elsewhere: Option<u32>, passed_over_last: bool) -> bool {
+    passed_over_last || elsewhere.is_none_or(|likelihood| likelihood < 900)
+}
+
 #[cfg_attr(not(kani), uniffi::export)]
 pub fn talk_initial() -> TalkState {
     TalkState { phase: TalkPhase::Off, epoch: 0, working: false, waiting: false }

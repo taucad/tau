@@ -45,6 +45,20 @@ final class AgentSession {
         return editIsCurrent(base: quick.revision, current: document.revision)
     }
 
+    /// A command done or a question answered on the device, without the assistant.
+    private struct Obeyed {
+        var request: Request
+        /// The change it took back or made again, to be reversed when the words were read wrongly.
+        var step: (command: Command, project: UUID, revision: UInt64)?
+    }
+    private var obeyed: Obeyed?
+
+    /// Whether the assistant can still have the last request, which the app answered by itself.
+    var canAskInstead: Bool { canTakeBack || obeyed != nil }
+
+    /// What a request may wait for the readings on the device, all together. After that the assistant gets it.
+    private static let patience = Duration.milliseconds(1_500)
+
     /// Whether the model has answered anything to this request. From then on another one cannot take over unseen.
     @ObservationIgnored private var hasAnswer = false
     /// What to ask again with `alternative`.
@@ -81,19 +95,24 @@ final class AgentSession {
 
     /// It was read wrongly: take it back, and let the assistant have the same words.
     func askInstead() {
-        guard canTakeBack, !isWorking, var request = quick?.request else { return }
-        takeBack()
+        guard canAskInstead, !isWorking, var request = obeyed?.request ?? quick?.request else { return }
+        if let step = obeyed?.step, let document = app.document, document.id == step.project,
+           editIsCurrent(base: step.revision, current: document.revision) {
+            step.command == .undo ? document.redo() : document.undo()
+        }
+        if obeyed == nil { takeBack() }
+        dismiss()
         (request.isSaid, request.isForAssistant) = (true, true)
         start(request)
     }
 
     /// Change the values a request asks for, when it asks for nothing else. Returns whether it is dealt with.
-    private func change(_ request: Request) async -> Bool {
+    private func change(_ request: Request, within patience: Duration) async -> Bool {
         let last = canTakeBack ? quick?.values ?? [] : []
         quick = nil
         guard !request.isForAssistant, request.pictures.isEmpty, let document = app.document, !document.isEmpty else { return false }
         let base = document.revision
-        let values = await QuickChange.reading(of: request.words, in: document, last: last)
+        let values = await QuickChange.reading(of: request.words, in: document, last: last, within: patience)
         // Stopped, or the project was closed: there is nothing left to answer.
         guard !Task.isCancelled, app.document === document else { return true }
         var step = quickStep(phase: .reading, event: .read(understood: values != nil, base: base, current: document.revision))
@@ -117,6 +136,24 @@ final class AgentSession {
         }
     }
 
+    /// Do what a request commands, or answer it from the model. Returns whether it is dealt with.
+    private func obey(_ request: Request, within patience: Duration) async -> Bool {
+        guard !request.isForAssistant, request.pictures.isEmpty else { return false }
+        let document = app.document
+        let base = document?.revision ?? 0
+        let command = await QuickCommand.reading(of: request.words, in: app, within: patience)
+        guard !Task.isCancelled, app.document === document else { return true }
+        // Something else was changed meanwhile, and “undo” would take that back.
+        guard let command, editIsCurrent(base: base, current: document?.revision ?? 0) else { return false }
+        guard let said = await app.obey(command) else { return Task.isCancelled }
+        reply = said
+        obeyed = Obeyed(request: request)
+        if let document, changesModel(command: command.command) {
+            obeyed?.step = (command.command, document.id, document.revision)
+        }
+        return true
+    }
+
     private func start(_ request: Request) {
         guard !isWorking else { return }
         isWorking = true
@@ -127,12 +164,15 @@ final class AgentSession {
         clearReply()
         problem = nil
         hasAnswer = false
+        obeyed = nil
         let entry = ChatEntry(role: .person, text: request.words, pictures: request.pictures.isEmpty ? nil : request.pictures.count)
         task = Task {
             let place = app.document?.id
             // A request made on the project list belongs to the project it ends up in.
             if place != nil, !request.isSaid { app.document?.say(entry) }
-            let isDone = await change(request)
+            let end = ContinuousClock.now + Self.patience
+            var isDone = await change(request, within: Self.patience)
+            if !isDone { isDone = await obey(request, within: end - .now) }
             progress = isDone ? "" : "Thinking"
             let pack = app.content.pack
             let isAuto = app.models.choice(pack) == nil
@@ -243,6 +283,7 @@ final class AgentSession {
         needsSignIn = false
         alternative = nil
         unanswered = nil
+        obeyed = nil
     }
 
     private func turn(_ request: Request, with pick: ModelPick) async throws {

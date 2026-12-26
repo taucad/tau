@@ -88,7 +88,7 @@ shoot() {
 
 failed=0
 if wants phone; then
-  for view in welcome projects preview sidebar examples model plain composer photos models effort kernels selection quick reply reply-parameters reply-conversation talk talk-working parameters parts conversation settings settings-usage settings-assistant settings-account settings-privacy project-general project-setup project-usage licences; do
+  for view in welcome projects preview sidebar examples model plain composer photos models effort kernels selection quick command reply reply-parameters reply-conversation talk talk-working parameters parts conversation settings settings-usage settings-assistant settings-account settings-privacy project-general project-setup project-usage licences; do
     shoot "$view" light || failed=1
   done
   # What a project's settings add to every request.
@@ -97,9 +97,15 @@ if wants phone; then
   # Two values changed by words, taken back in one step, and a request that is more than values handed on.
   grep -q '^quick: 100 and 2.8, one undo is as written and as written$' "$out/quick-light.log" || failed=1
   grep -q '^quick: the assistant was asked, cup as written$' "$out/quick-light.log" || failed=1
+  # What the app answers and does by itself.
+  for line in 'It is 80 mm tall.' 'The tray is 120 mm wide, 70 mm deep and 22 mm tall.' 'Wall: 2.4' 'It is called Pencil pot now.' \
+    'Took back the last change.' 'cup as written' 'grid off' 'Here is the tray.'; do
+    grep -Fxq "command: $line" "$out/command-light.log" || { echo "command: not said: $line"; failed=1; }
+  done
   # What was said reaches the assistant once, corrected, and the voice hears how it ended.
   grep -qF 'talk: kept person: Make the cup taller. / assistant: How tall? / person: Ten centimetres. / assistant: Ten centimetres, one moment. / person: No, eleven. / assistant: The cup is 110 mm tall now.' "$out/talk-light.log" || failed=1
   grep -qF 'talk: {"task":"second","text":"The cup is 110 mm tall now.","type":"say"}' "$out/talk-light.log" || failed=1
+  grep -q 'talk: {"task":"third","text":"That was said to somebody else' "$out/talk-light.log" || failed=1
   grep '^talk: ' "$out/talk-light.log" || true
 fi
 if wants work; then
@@ -113,7 +119,7 @@ if wants work; then
   usdchecker --arkit "$out/shared.usdz" 2>&1 | tee "$out/shared-check.txt" || true
 fi
 if wants dark; then
-  for view in welcome projects preview sidebar model composer photos models effort kernels quick reply talk parameters parts conversation settings settings-usage project-setup; do shoot "$view" dark || failed=1; done
+  for view in welcome projects preview sidebar model composer photos models effort kernels quick command reply talk parameters parts conversation settings settings-usage project-setup; do shoot "$view" dark || failed=1; done
 fi
 if wants text; then
   # One of the sizes for people who need large text.

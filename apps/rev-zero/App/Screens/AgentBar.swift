@@ -350,7 +350,6 @@ struct AgentBar: View {
 
     /// Whatever will be decided on the device about the words is decided sooner this way.
     private func prepare() {
-        guard app.models.choice(app.content.pack) == nil || app.document?.parameters.isEmpty == false else { return }
         Router.prepare(measurements: app.measurements)
     }
 
@@ -657,6 +656,11 @@ private struct AgentNote: View {
             // For a change made without the assistant, which can have read the words wrongly.
             Menu("Undo") {
                 Button("Undo", systemImage: "arrow.uturn.backward") { app.agent.takeBack() }
+                Button("Ask the assistant instead", systemImage: "text.bubble") { app.agent.askInstead() }
+            }
+        } else if app.agent.canAskInstead, !app.agent.isWorking, !content.isProblem {
+            // For an answer or a command, which can have been read wrongly too.
+            Menu("Wrong?") {
                 Button("Ask the assistant instead", systemImage: "text.bubble") { app.agent.askInstead() }
             }
         } else if let other = app.agent.alternative {

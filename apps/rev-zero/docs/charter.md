@@ -88,6 +88,7 @@ From D105 on, a decision goes in a file for its subject under [decisions/](decis
 - Auto asks a model that can answer whenever there is one, asks a weaker one than the work needs only when nothing stronger is left, and never asks a failed one twice for a request.
 - A value set without the assistant lies inside its range, goes the way that was asked, and is exactly the one the person said, if they said one.
 - A request is answered by a quick change or by the assistant, once, and never by both. A quick change is made only to the model it was read against, and is taken back only while it is the newest change.
+- A command runs without the assistant only when it is likely enough and what it needs is there, and none makes anything new of a model. A measured answer is about the model on the screen, or is not given.
 - The caches leave at least half of the available memory free.
 - A saved build is written only after every shape it names, and saving always ends.
 - Stored geometry stays within a tenth of the disk that is free, and 1 GiB.

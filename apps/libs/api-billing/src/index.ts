@@ -56,3 +56,4 @@ export type * from '#observed-settlement.js';
 export * from '#resolve-default-card.js';
 export * from '#entitlement-lifecycle.js';
 export * from '#subscription-tier.js';
+export * from '#voice-minutes.service.js';

@@ -52,6 +52,7 @@
     "@taucad/agent-host": "workspace:*",
     "@taucad/agent-tools": "workspace:*",
     "@taucad/api-testing": "workspace:*",
+    "@taucad/formal": "workspace:*",
     "@taucad/ids": "workspace:*",
     "@taucad/vite": "workspace:*"
   },

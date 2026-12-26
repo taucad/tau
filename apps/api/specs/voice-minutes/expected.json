@@ -1,0 +1,56 @@
+{
+  "configs": {
+    "VoiceMinutes.keep-unused-NothingStaysHeld.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NothingStaysHeld"
+      },
+      "kind": "witness",
+      "ref": "mutant: a hold that arrives after the end is forgotten"
+    },
+    "VoiceMinutes.no-sweep-NothingStaysHeld.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NothingStaysHeld"
+      },
+      "kind": "witness",
+      "ref": "vacuity: a crash leaves its hold to the sweep"
+    },
+    "VoiceMinutes.talk-first-TalkIsHeld.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "TalkIsHeld"
+      },
+      "kind": "witness",
+      "ref": "mutant: a block is talked while its hold is still being asked for"
+    },
+    "VoiceMinutes.target-NothingStaysHeld.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "also after a lost answer or a crash"
+    },
+    "VoiceMinutes.target-returned.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "without faults the process alone pays and returns everything"
+    },
+    "VoiceMinutes.target-safety-funded.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "credit for every block"
+    },
+    "VoiceMinutes.target-safety.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "credit runs out during the conversation"
+    },
+    "VoiceMinutes.unfenced-ChargedAtMostTalked.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "ChargedAtMostTalked"
+      },
+      "kind": "witness",
+      "ref": "mutant: the process writes a second receipt after the sweep's"
+    }
+  }
+}

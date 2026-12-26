@@ -3,6 +3,7 @@
 
 /* eslint-disable max-params-no-constructor/max-params-no-constructor -- bounded SQL helper arguments */
 /* eslint-disable @typescript-eslint/naming-convention -- raw PostgreSQL aliases use snake case */
+import { isTokenMeter } from '#voice-meter.js';
 import { BadRequestException, Inject, Injectable, Optional, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { createCipheriv, createDecipheriv, createHash, hkdfSync, randomBytes } from 'node:crypto';
@@ -367,7 +368,8 @@ const tokenSummary = (row: EventRow): Record<string, unknown> => {
     return { status, uncachedInput: null, cacheRead: null, cacheWrite: null, inputTotal: null, output: null };
   }
   const quantities = new Map<string, bigint>();
-  for (const item of row.meter_items ?? []) {
+  // Seconds of speech are not tokens: such a receipt reports none, and its meter says what was charged.
+  for (const item of row.meter_items?.filter((meter) => isTokenMeter(meter)) ?? []) {
     quantities.set(item.dimension, (quantities.get(item.dimension) ?? 0n) + BigInt(item.quantity));
   }
   const missing = status === 'complete' ? '0' : null;

@@ -291,7 +291,7 @@ final class Renderer {
         guard let commands = queue.makeCommandBuffer() else { return nil }
         if let motion = drawing.motion, !motion.steps.isEmpty {
             // Asked for again with the next frame when this one is lost.
-            guard take(motion.steps, in: commands) else { return nil }
+            guard Self.take(motion.steps, in: commands, with: bend) else { return nil }
             motion.steps = []
         }
         guard let encoder = commands.makeRenderCommandEncoder(descriptor: pass) else { return nil }
@@ -379,7 +379,7 @@ final class Renderer {
     }
 
     /// Work out where the points of new meshes start from. It takes the place and speed they are drawn with now.
-    private func take(_ steps: [Motion.Step], in commands: any MTLCommandBuffer) -> Bool {
+    static func take(_ steps: [Motion.Step], in commands: any MTLCommandBuffer, with bend: any MTLComputePipelineState) -> Bool {
         guard let encoder = commands.makeComputeCommandEncoder() else { return false }
         encoder.setComputePipelineState(bend)
         for step in steps {

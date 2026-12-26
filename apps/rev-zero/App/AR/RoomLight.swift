@@ -25,6 +25,17 @@ final class RoomLight {
         }
     }
 
+    /// While the model glides: how much larger it is than the shape the shadow was cast for, and how far its foot is from
+    /// there, in millimetres. The shadow is stretched with it.
+    var stretch = SIMD2<Float>(repeating: 1) { didSet { if stretch != oldValue { spread() } } }
+    var shift = SIMD3<Float>.zero { didSet { if shift != oldValue { spread() } } }
+    private var cast = (place: SIMD3<Float>.zero, size: SIMD2<Float>.zero)
+
+    private func spread() {
+        floor.position = cast.place + shift
+        floor.scale = [cast.size.x * stretch.x, 1, cast.size.y * stretch.y]
+    }
+
     private let device: any MTLDevice
     private let queue: any MTLCommandQueue
     private let drawing: any MTLRenderPipelineState
@@ -169,17 +180,18 @@ final class RoomLight {
 
     // MARK: - Materials
 
-    /// How the part at `index` looks. The parts are handed over in the same order by `light`.
-    func material(at index: Int, color: UIColor, alpha: Float, finish: Finish, picture: GPUPicture?) -> any RealityKit.Material {
+    /// How the part at `index` looks. The parts are handed over in the same order by `light`. One that is `bent` says in
+    /// its mesh where each point belongs (RoomGlide.swift).
+    func material(at index: Int, color: UIColor, alpha: Float, finish: Finish, picture: GPUPicture?, isBent: Bool) -> any RealityKit.Material {
         var material = surface
         material.baseColor.tint = color
         material.roughness.scale = finish.roughness
         material.metallic.scale = finish.metalness
         if let key = finish.texture?.key, let picture, let resource = resource(for: picture, key: key) {
             material.baseColor.texture = .init(resource)
-            material.custom.value = [Float(index + 1), 1, 0, 0]
+            material.custom.value = [Float(index + 1), 1, isBent ? 1 : 0, 0]
         } else {
-            material.custom.value = [Float(index + 1), 0, 0, 0]
+            material.custom.value = [Float(index + 1), 0, isBent ? 1 : 0, 0]
         }
         if alpha < 1 { material.blending = .transparent(opacity: .init(floatLiteral: alpha)) }
         return material
@@ -330,8 +342,8 @@ final class RoomLight {
     private func castShadow(_ commands: any MTLCommandBuffer, from drawn: any MTLTexture) {
         // A shadow reaches about as far as the model is tall.
         var size = SIMD2(sky.box.x, sky.box.y) + 2 * sky.box.z + 0.1 * simd_length(sky.box)
-        floor.position = middle - [0, 0, sky.box.z]
-        floor.scale = [2 * size.x, 1, 2 * size.y]
+        cast = (middle - [0, 0, sky.box.z], 2 * size)
+        spread()
         let target = shadow.replace(using: commands)
         guard let encoder = commands.makeComputeCommandEncoder() else { return }
         encoder.setComputePipelineState(shading)

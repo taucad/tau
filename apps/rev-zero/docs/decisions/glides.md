@@ -14,7 +14,7 @@ A wrong match folds and tears. A fade never does.
 
 ## D103: The exact new mesh is what is drawn, plus an offset for each point that the GPU keeps and that ends at zero. Picking, measuring, sharing and the assistant's pictures never see it
 
-The end of a glide is the build itself, not something close to it.
+The end of a glide is the build itself, not something close to it. In the room RealityKit takes meshes and no offsets, so there the GPU writes the points on the way into meshes that last as long as the glide, and the exact ones follow.
 
 ## D104: A glide lasts twice the time between two builds, from 33 to 320 ms, and a build that arrives during one is taken up from the present place and speed; one that arrives during a fade waits for its end. Reduce Motion fades instead
 

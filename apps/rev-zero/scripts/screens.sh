@@ -140,7 +140,7 @@ said() {
 }
 
 if wants phone; then
-  views light welcome projects preview sidebar examples model plain composer photos models effort kernels selection quick command reply reply-parameters reply-conversation talk talk-working parameters parts conversation settings settings-usage settings-assistant settings-models settings-account settings-privacy project-general project-setup project-usage licences "${downloads[@]}"
+  views light welcome projects preview sidebar examples model plain composer photos models effort kernels selection quick command reply reply-parameters reply-conversation talk talk-working parameters parts conversation settings settings-usage settings-assistant settings-models settings-account settings-privacy settings-about project-general project-setup project-usage permission credit no-credit licences "${downloads[@]}"
 fi
 if wants work; then
   views light assembly assembly-parameters assembly-parts assembly-shared arm arm-moved arm-parameters arm-hand box box-shared vase-shared
@@ -153,13 +153,13 @@ if wants work; then
   usdchecker --arkit "$out/shared.usdz" 2>&1 | tee "$out/shared-check.txt" || true
 fi
 if wants dark; then
-  views dark welcome projects preview sidebar model composer photos models effort kernels quick command reply talk parameters parts conversation settings settings-usage project-setup "${downloads[@]}"
+  views dark welcome projects preview sidebar model composer photos models effort kernels quick command reply talk parameters parts conversation settings settings-usage project-setup permission credit no-credit "${downloads[@]}"
 fi
 if wants text; then
   # One of the sizes for people who need large text.
   xcrun simctl ui "$device" content_size accessibility-extra-large
   prefix=large-text-
-  views light welcome projects model composer models quick command reply-parameters talk-working parameters parts conversation settings settings-usage project-setup "${downloads[@]}"
+  views light welcome projects model composer models quick command reply-parameters talk-working parameters parts conversation settings settings-usage project-setup permission credit no-credit "${downloads[@]}"
   prefix=
   xcrun simctl ui "$device" content_size large
   # Button Shapes, where the system draws a shape of its own behind a button that has no style.
@@ -236,7 +236,7 @@ if wants room; then
   stands 'pinched with the size locked' "$((east + 10)) $((up - 20)) $south" 100
   stands 'hardly pinched' "$((east + 10)) $((up - 20)) $south" 100
   stands pinched "$((east + 10)) $((up - 20)) $south" 200
-  views light room room-entering room-left room-parameters room-parts room-house
+  views light room room-entering room-left room-parameters room-parts room-house room-gliding room-glided
   # Stopped first: a simulator that shuts down takes the graphics away while RealityKit draws, then kills the app for
   # not answering and writes that down as a crash.
   xcrun simctl terminate "$device" "$bundle" || true
@@ -247,7 +247,7 @@ if wants ipad; then
   shown=
   prefix=ipad-
   views light welcome projects examples model composer photos models context
-  views light kernels reply-parameters parameters parts conversation settings settings-usage settings-assistant settings-models project-setup "${downloads[@]}" assembly-parts room room-parameters sidebar sidebar-conversation
+  views light kernels reply-parameters parameters parts conversation settings settings-usage settings-assistant settings-models project-setup permission credit "${downloads[@]}" assembly-parts room room-parameters sidebar sidebar-conversation
   views dark projects sidebar
   xcrun simctl terminate "$device" "$bundle" || true
 fi

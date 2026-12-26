@@ -24,6 +24,7 @@ mod builds;
 mod choice;
 mod command;
 mod context;
+mod credit;
 mod cubes_proofs;
 mod glide;
 mod install;

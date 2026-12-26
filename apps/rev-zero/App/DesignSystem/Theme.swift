@@ -8,6 +8,8 @@ enum Theme {
     static let onAccent = Color("OnAccent")
     /// A switch that is on. Its knob is white, so on dark it is grey where the accent would be white.
     static let switchOn = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 0.62, alpha: 1) : .black })
+    /// The accent for the system's photos, which write white on it.
+    static let photosAccent = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 0.42, alpha: 1) : .black })
     static let canvas = Color("Canvas")
     static let card = Color("Card")
     /// The project list beside a model: a shade below the canvas.

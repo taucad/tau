@@ -20,7 +20,7 @@ extension View {
 /// The name as our own raised letters: wherever it stands for the app and there is room for a wide mark.
 ///
 /// It is written by the generator of the R0 mark (`rev0-logo` in Tau's examples) from the same pixels. Its own size is
-/// 306 by 96 points, where a pixel of it is two points.
+/// 312 by 96 points, where a pixel of it is two points.
 struct Wordmark: View {
     /// A third of its own size, which keeps its pixels whole on a phone.
     static let small: CGFloat = 32

@@ -8,7 +8,7 @@ struct ProjectsPage: View {
     @Environment(\.dynamicTypeSize) private var textSize
     @State private var doomed: Project?
 
-    private let columns = [GridItem(.adaptive(minimum: 156, maximum: 280), spacing: Theme.gap)]
+    private let columns = [GridItem(.adaptive(minimum: 156, maximum: 280), spacing: Theme.gap, alignment: .top)]
 
     var body: some View {
         ScrollView {

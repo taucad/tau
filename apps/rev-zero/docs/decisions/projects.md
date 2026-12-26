@@ -16,8 +16,8 @@ The system places the buttons of its bar, and an app cannot move them. The list'
 
 ## D183: The name is written with the wordmark wherever there is room for it: the list, the page of projects, the first screen and About
 
-It is one drawing for all sizes, made from the pixels of the R0 mark. The mark itself stays on the icon, where the place is square.
+It is one drawing for all sizes, made from the pixels of the R0 mark. Its e and v are as tall as the R and the zero, which the owner chose among five styles. The mark itself stays on the icon, where the place is square.
 
 ## D184: The photos stay in Apple's own picker, with nothing of ours over them
 
-The first time, the system lays a card over the photos that says the app sees only what is chosen. It is drawn outside the app, and no documented setting leaves it out. The other way is to ask for the whole photo library and draw the photos ourselves, which would trade a card seen once for a permission nobody needs to give. The way to close the photos and the handle stand above them, so that they cover neither the card nor a photo.
+The first time, the system lays a card over the photos that says the app sees only what is chosen. It is drawn outside the app, and no documented setting leaves it out. The other way is to ask for the whole photo library and draw the photos ourselves, which would trade a card seen once for a permission nobody needs to give. The way to close the photos and the handle stand above them, so that they cover neither the card nor a photo. The system writes white on the accent it is given there, so in dark it gets a grey one (`photosAccent`).

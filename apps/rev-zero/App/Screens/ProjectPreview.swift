@@ -35,11 +35,12 @@ struct StillPicture: View {
 /// Its name, and when it was last changed.
 struct ProjectCaption: View {
     let project: Project
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 4) {
-                Text(project.name).font(.subheadline.weight(.medium)).lineLimit(1)
+                Text(project.name).font(.subheadline.weight(.medium)).lineLimit(textSize.isAccessibilitySize ? 3 : 1)
                 if project.isPinned { Image(systemName: "pin.fill").font(.caption2).foregroundStyle(.secondary).accessibilityLabel("Pinned") }
             }
             Text(project.updatedAt, format: .relative(presentation: .named)).font(.caption).foregroundStyle(.secondary)

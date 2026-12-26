@@ -370,6 +370,8 @@ struct AgentBar: View {
                 selection: $photos, maxSelectionCount: max(1, room), selectionBehavior: .continuousAndOrdered, matching: .images
             ) { Text("Photos") }
                 .photosPickerStyle(.inline)
+                // Its OK button would be white on white in dark.
+                .tint(Theme.photosAccent)
                 .photosPickerDisabledCapabilities([.search, .collectionNavigation, .stagingArea, .selectionActions])
                 .photosPickerAccessoryVisibility(.hidden, edges: .all)
                 .frame(height: libraryHeight)

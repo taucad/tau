@@ -38,6 +38,18 @@ export const mobileDrawerDetentNames: readonly string[] = ['Half', 'Full'];
 /** Default runtime operation timeout. Milliseconds. */
 export const defaultOperationTimeout = 180_000;
 
+/** The render timeouts Settings → Viewer offers, for every project on this device. Milliseconds; 0 disables it. */
+export const renderTimeoutOptions = [0, 15_000, 30_000, 60_000, defaultOperationTimeout, 300_000, 600_000] as const;
+
+/**
+ * The render timeout a stored preference stands for: the stored one when Settings offers it, else the default.
+ *
+ * @param stored - The preference as stored, of any shape.
+ * @returns The timeout. Milliseconds.
+ */
+export const resolveRenderTimeout = (stored: unknown): number =>
+  renderTimeoutOptions.find((option) => option === stored) ?? defaultOperationTimeout;
+
 /**
  * Every phone surface: the model stage (`viewer`), the chat, the editor, and one per desktop Workbench surface, so
  * each registry pane opens on a phone (I1). `model-tree` is the Workbench `model` pane; the stage keeps "Model".

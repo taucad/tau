@@ -15,6 +15,7 @@ import { RemoteComputeSettings } from '#components/settings/remote-compute-setti
 import { ComputeReuseSettings } from '#components/settings/compute-reuse-settings.js';
 import { MachinesSettings } from '#components/settings/machines-settings.js';
 import { ViewerSettings } from '@taucad/settings-ui/components/settings/viewer/viewer-settings';
+import { RenderingSettings } from '#components/settings/viewer/rendering-settings.js';
 import { WorkbenchSettings } from '@taucad/settings-ui/components/settings/workbench/workbench-settings';
 import { PersonSettingsHost } from '#components/settings/person-settings-host.js';
 import type { SettingsSection } from '@taucad/settings-ui/components/settings/settings-section';
@@ -101,6 +102,7 @@ function SectionContent({
       return (
         <PersonSettingsHost>
           <ViewerSettings />
+          <RenderingSettings />
         </PersonSettingsHost>
       );
     }

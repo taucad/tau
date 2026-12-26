@@ -16,7 +16,7 @@ import { rpcName } from '@taucad/chat/constants';
 import type { RpcHandlerDependencies, RpcCallInput } from '#hooks/rpc-handlers.js';
 import { omittedSectionCutsNotice } from '#services/headless-capture.js';
 import type { SectionCut } from '@taucad/viewer/graphics/section-cuts';
-import { workbenchPaths, workbenchRecords } from '@taucad/workbench';
+import { workbenchPaths } from '@taucad/workbench';
 import { buildViewerCaptureImageOptions } from '@taucad/agent-tools/capture';
 import { runtimeEvaluationIdSchema, runtimeRequestIdSchema } from '@taucad/runtime/types';
 
@@ -1847,13 +1847,11 @@ describe('rpc-handlers', () => {
           type: string;
           claimId: string;
           entryPath: string;
-          operationTimeout?: number;
         };
         expect(claim).toEqual({
           type: 'claimGeometryUnit',
           claimId: claim.claimId,
           entryPath: 'parked.scad',
-          operationTimeout: undefined,
         });
         expect(typeof claim.claimId).toBe('string');
         expect(projectRef.send).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'releaseGeometryUnit' }));
@@ -1931,102 +1929,6 @@ describe('rpc-handlers', () => {
             views: { model: { defaults: { detail: 2 } } },
             targets: ['native', 'step'],
           },
-        });
-      });
-
-      /* E1: a unit this adapter spawns for an agent turn is seeded from the entry's durable record,
-       * the same as one a viewer pane spawns. Nothing pushes the value in afterwards. */
-      it('should seed a unit it spawns with the durable render timeout', async () => {
-        const cadUnit = createMockCadUnit({ value: 'idle' });
-        const geometryUnits = new Map<string, unknown>();
-        const projectRef = createMockProjectRef({ geometryUnits });
-        projectRef.send.mockImplementation(() => {
-          geometryUnits.set('main.scad', cadUnit);
-        });
-        const fileManager = createMockFileManager();
-        fileManager.readFile.mockImplementation(async (path) => {
-          expect(path).toBe(workbenchPaths.entries);
-          return new TextEncoder().encode(
-            workbenchRecords.entries.serialize({ version: 1, entries: { 'main.scad': { renderTimeout: 30_000 } } }),
-          );
-        });
-        mockWaitFor.mockResolvedValue(cadUnit.getSnapshot());
-
-        const deps = buildDeps({ projectRef, fileManager });
-        await deps.kernelClient.evaluateModel({ targetFile: 'main.scad' });
-
-        const claim = projectRef.send.mock.calls[0]?.[0] as unknown as {
-          type: string;
-          claimId: string;
-          entryPath: string;
-          operationTimeout?: number;
-        };
-        expect(claim).toEqual({
-          type: 'claimGeometryUnit',
-          claimId: claim.claimId,
-          entryPath: 'main.scad',
-          operationTimeout: 30_000,
-        });
-        expect(typeof claim.claimId).toBe('string');
-        expect(projectRef.send).toHaveBeenCalledWith({
-          type: 'releaseGeometryUnit',
-          claimId: claim.claimId,
-        });
-      });
-
-      describe('render timeout lookup', () => {
-        const evaluateWithEntries = async (entriesText: string, targetFile = 'main.scad') => {
-          const geometryUnits = new Map<string, unknown>();
-          const projectRef = createMockProjectRef({ geometryUnits });
-          const fileManager = createMockFileManager();
-          fileManager.readFile.mockResolvedValue(new TextEncoder().encode(entriesText));
-          const result = await buildDeps({ projectRef, fileManager }).kernelClient.evaluateModel({ targetFile });
-          return { result, projectRef };
-        };
-
-        /* A short-lived Tau wrote `operationTimeout`; the strict codec refuses it, and rendering
-         * must not silently fall back to the default timeout. */
-        it.each(['main.scad', 'sibling.scad'])(
-          'should refuse to render %s with the path, reason and recovery when entries are invalid',
-          async (targetFile) => {
-            const stale = '{"version":1,"entries":{"main.scad":{"operationTimeout":5000}}}';
-            const { result, projectRef } = await evaluateWithEntries(stale, targetFile);
-
-            expect(result).toEqual({
-              success: false,
-              errorCode: 'UNKNOWN',
-              message:
-                '`.tau/workbench/entries.json` is not valid, so rendering stopped rather than assume a default render timeout. The person can review it from the project\'s Settings not applied action; do not rewrite it to work around this. The entries record is invalid: entries.main.scad: Unrecognized key: "operationTimeout"',
-            });
-            expect(projectRef.send).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'claimGeometryUnit' }));
-          },
-        );
-
-        it('should refuse to render with a distinct newer-format message when entries are newer', async () => {
-          const { result, projectRef } = await evaluateWithEntries('{"version":2}');
-
-          expect(result).toEqual({
-            success: false,
-            errorCode: 'UNKNOWN',
-            message:
-              '`.tau/workbench/entries.json` was written by a newer Tau, so rendering stopped rather than assume a default render timeout. Update Tau to use it; do not rewrite it to work around this.',
-          });
-          expect(projectRef.send).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'claimGeometryUnit' }));
-        });
-
-        it('should propagate an entries read failure other than a missing file', async () => {
-          const projectRef = createMockProjectRef({ geometryUnits: new Map<string, unknown>() });
-          const fileManager = createMockFileManager();
-          fileManager.readFile.mockRejectedValue(
-            Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' }),
-          );
-
-          const result = await buildDeps({ projectRef, fileManager }).kernelClient.evaluateModel({
-            targetFile: 'main.scad',
-          });
-
-          expect(result).toEqual({ success: false, errorCode: 'UNKNOWN', message: 'EACCES: permission denied' });
-          expect(projectRef.send).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'claimGeometryUnit' }));
         });
       });
 
@@ -2113,13 +2015,11 @@ describe('rpc-handlers', () => {
           type: string;
           claimId: string;
           entryPath: string;
-          operationTimeout?: number;
         };
         expect(claim).toEqual({
           type: 'claimGeometryUnit',
           claimId: claim.claimId,
           entryPath: 'new-file.scad',
-          operationTimeout: undefined,
         });
         expect(typeof claim.claimId).toBe('string');
         expect(result.success).toBe(true);

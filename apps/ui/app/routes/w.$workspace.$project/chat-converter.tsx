@@ -693,7 +693,7 @@ function useProjectExportPreferences(): ReturnType<typeof useExportPreferences> 
  * @returns The source.
  */
 function useProjectExportSource({ downloadOnly }: { readonly downloadOnly: boolean }): ExportSource {
-  const { geometryUnits, parameterService, projectRef, entriesRecord } = useProject();
+  const { geometryUnits, parameterService, projectRef } = useProject();
   const fileManager = useFileManager();
   const projectName = useSelector(projectRef, (state) => state.context.project?.name) ?? 'model';
   const optionStore = useMemo(() => createParameterOptionStore(parameterService), [parameterService]);
@@ -711,7 +711,6 @@ function useProjectExportSource({ downloadOnly }: { readonly downloadOnly: boole
         type: 'claimGeometryUnit',
         claimId,
         entryPath,
-        operationTimeout: entriesRecord?.entries[entryPath]?.renderTimeout,
       });
 
       const succeeded: ExportTarget[] = [];
@@ -803,7 +802,7 @@ function useProjectExportSource({ downloadOnly }: { readonly downloadOnly: boole
         projectRef.send({ type: 'releaseGeometryUnit', claimId });
       }
     },
-    [entriesRecord, fileManager, geometryUnits, parameterService, projectName, projectRef],
+    [fileManager, geometryUnits, parameterService, projectName, projectRef],
   );
 
   return useMemo(

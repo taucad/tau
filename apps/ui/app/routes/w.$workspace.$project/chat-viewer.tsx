@@ -559,8 +559,7 @@ const ChatViewerContent = memo(function ({
   profile = 'editor',
   wait,
 }: ChatViewerContentProps): React.JSX.Element {
-  const { projectRef, viewGraphics, viewRecords, entriesRecord, geometryUnits, mainEntryPath, setViewEntryPath } =
-    useProject();
+  const { projectRef, viewGraphics, viewRecords, geometryUnits, mainEntryPath, setViewEntryPath } = useProject();
   const viewCommands = useWorkbenchViewCommands();
   // Get the per-view graphics machine
   const graphicsActor = viewGraphics.get(viewId);
@@ -669,7 +668,6 @@ const ChatViewerContent = memo(function ({
         projectRef.send({
           type: 'createGeometryUnit',
           entryPath: path,
-          operationTimeout: entriesRecord?.entries[path]?.renderTimeout,
         });
       }
 
@@ -709,7 +707,6 @@ const ChatViewerContent = memo(function ({
       );
     },
     [
-      entriesRecord,
       projectRef,
       geometryUnits,
       graphicsActor,
@@ -978,7 +975,7 @@ const ViewerContent = memo(function ({
   readonly profile: 'editor' | 'shared';
   readonly wait: ViewerWait | undefined;
 }): React.JSX.Element {
-  const { projectRef, entriesRecord, viewRecords, viewGraphics, parameterService } = useProject();
+  const { projectRef, viewRecords, viewGraphics, parameterService } = useProject();
   const viewCommands = useWorkbenchViewCommands();
   /* The view's graphics, `undefined` while its project is still loading here: the stage is laid out with the wait's
      status and failure, and draws no canvas and no controls until they arrive (cloud open loading states, option C). */
@@ -1164,9 +1161,8 @@ const ViewerContent = memo(function ({
     projectRef.send({
       type: 'createGeometryUnit',
       entryPath,
-      operationTimeout: entriesRecord?.entries[entryPath]?.renderTimeout,
     });
-  }, [entriesRecord, projectRef, entryPath]);
+  }, [projectRef, entryPath]);
 
   // Bridge this pane's projection to its graphics owner. Other panes may show
   // different views of the same evaluated document without changing this one.

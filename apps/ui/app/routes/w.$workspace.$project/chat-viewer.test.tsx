@@ -102,7 +102,6 @@ let mockViewSettings: Record<
 let mockCameraSeed: unknown;
 /** A mounted provider is what acquires the view's camera session (R8). */
 let mockGraphicsProviderMounts = 0;
-let mockUnitSettings: Record<string, { renderTimeout: number }> = {};
 let mockFileTree: Map<string, { type: 'file' | 'dir'; name: string }>;
 let mockFileContent: { kind: string; text?: string };
 let mockMainEntryPath = 'main.scad';
@@ -394,7 +393,7 @@ vi.mock('#hooks/use-project.js', () => ({
       send: mockProjectSend,
     },
     editorRef: {
-      getSnapshot: vi.fn(() => ({ context: { viewSettings: mockViewSettings, unitSettings: mockUnitSettings } })),
+      getSnapshot: vi.fn(() => ({ context: { viewSettings: mockViewSettings, unitSettings: {} } })),
       subscribe: vi.fn(() => ({ unsubscribe: vi.fn() })),
       on: vi.fn(() => ({ unsubscribe: vi.fn() })),
       send: mockEditorSend,
@@ -415,7 +414,6 @@ vi.mock('#hooks/use-project.js', () => ({
         }),
       ]),
     ),
-    entriesRecord: { version: 1, entries: mockUnitSettings },
     setViewEntryPath: vi.fn(),
     geometryUnits: mockGeometryUnits,
     mainEntryPath: mockMainEntryPath,
@@ -742,7 +740,6 @@ describe('ChatViewer reopen-renderer overlay', () => {
     mockSyncListeners.clear();
     mockSessionAvailability = 'settled';
     mockRevisionClientSend.mockClear();
-    mockUnitSettings = {};
     mockHoveredComponentId = undefined;
     mockPreviewService = undefined;
     mockPreviewEnabled = false;
@@ -1523,33 +1520,11 @@ describe('ChatViewer reopen-renderer overlay', () => {
     expect(screen.getByRole('button', { name: /reopen renderer/i })).toBeInTheDocument();
   });
 
-  /* Finding 4 / E1: the render timeout is owned per file by the entry's CAD actor and seeded at
-   * spawn. A mount-scoped push would rewrite a live owner from a stale record on every revisit. */
-  it('sends no render timeout from a mount effect and seeds a reopened unit instead', () => {
-    mockViewSettings = {
-      'view-1': {
-        entryPath: helperEntryPath,
-        graphicsSettings: { ...defaultGraphicsSettings },
-      },
-    };
-    mockUnitSettings = { [helperEntryPath]: { renderTimeout: 30_000 } };
-    const cadActor = createMockCadActor();
-    mockGeometryUnits.set(helperEntryPath, cadActor);
-
+  it('recreates a closed unit from Reopen renderer', () => {
     renderViewer(<ChatViewer viewId={view1} entryPath={helperEntryPath} panelApi={mockPanelApi} />);
+    fireEvent.click(screen.getByRole('button', { name: /reopen renderer/i }));
 
-    expect(cadActor.send).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'setOperationTimeout' }));
-
-    mockGeometryUnits.delete(helperEntryPath);
-    mockProjectSend.mockClear();
-    renderViewer(<ChatViewer viewId={view1} entryPath={helperEntryPath} panelApi={mockPanelApi} />);
-    fireEvent.click(screen.getAllByRole('button', { name: /reopen renderer/i })[0]!);
-
-    expect(mockProjectSend).toHaveBeenCalledWith({
-      type: 'createGeometryUnit',
-      entryPath: helperEntryPath,
-      operationTimeout: 30_000,
-    });
+    expect(mockProjectSend).toHaveBeenCalledWith({ type: 'createGeometryUnit', entryPath: helperEntryPath });
   });
 
   it('should switch a shared preview file without writing an editor view record', () => {

@@ -14,7 +14,7 @@ wordBudgetOverride: 500
 | -------------------------------- | ----------------------------------------------------------------------------------------------------- |
 | `.tau/workbench/layout.json`     | Chat and workbench lane intent, viewer groups, and workbench tabs.                                    |
 | `.tau/workbench/views/<id>.json` | One named viewer view: entry file, camera, display, grid unit, section cuts, and pinned measurements. |
-| `.tau/workbench/entries.json`    | Render timeout and component visibility shared by every view of each entry file.                      |
+| `.tau/workbench/entries.json`    | Component visibility shared by every view of each entry file.                                         |
 
 These version-1 records belong to the **live project root**, including when an agent's code turn works in a candidate checkout. The layout records group weights, not window pixel widths or keyboard focus. Device choices stay local to the window. Named-layout and device schemas are exported for future file shapes; neither has a runtime writer in this release.
 

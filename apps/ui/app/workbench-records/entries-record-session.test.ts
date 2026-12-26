@@ -7,7 +7,6 @@
  * | Old row (entries-sync-host.test.tsx) | New row (this file) |
  * | --- | --- |
  * | should bound the registered project-close flush without discarding a pending entries write | the same name |
- * | should map durable renderTimeout %i to the runtime operation event (`EntryOwner`) | the same name, on `createEntryApplier` |
  * | re-registers a closed entries watch on retry and applies later external edits | the same name |
  * | retains and observes live entry settings after code selects a checkout | reads and writes the project's own record whatever the code checkout |
  * | returns every model to default settings when the entries record is deleted, without writing | the same name |
@@ -154,12 +153,7 @@ const createActorDouble = <Context extends Record<string, unknown>>(
   };
 };
 
-const createCad = (operationTimeout: number) =>
-  createActorDouble({ operationTimeout }, (context, event) => {
-    if (event.type === 'setOperationTimeout') {
-      context.operationTimeout = event['operationTimeout'] as number;
-    }
-  });
+const createCad = () => createActorDouble({}, () => undefined);
 
 type UnitDisplay = {
   hiddenComponentIds: string[];
@@ -177,6 +171,18 @@ const createModel = (unitsById: Record<string, UnitDisplay> = {}) =>
 
 type CadDouble = ReturnType<typeof createCad>;
 type ModelDouble = ReturnType<typeof createModel>;
+
+/** A person hides components of one entry's unit. */
+const hide = (model: ModelDouble, path: string, hiddenComponentIds: string[]): void => {
+  model.change({
+    unitsById: {
+      ...model.state.context.unitsById,
+      [`file:${path}`]: { hiddenComponentIds, isolatedComponentIds: [], opacityByComponentId: {} },
+    },
+  });
+};
+const hiddenOf = (model: ModelDouble, path: string): string[] | undefined =>
+  model.state.context.unitsById[`file:${path}`]?.hiddenComponentIds;
 
 /**
  * The doubles implement only the snapshot and subscription surface the session reads, so each stands in for its
@@ -362,18 +368,18 @@ describe('the entries record session', () => {
   it("reads and writes the project's own record whatever the code checkout", async () => {
     liveRootOnly = true;
     hostFiles.set(recordBytes({ 'a.ts': { renderTimeout: 30_000 } }));
-    const cad = createCad(30_000);
-    const { records } = startSession(createProject([['a.ts', cad]]));
+    const model = createModel();
+    const { records } = startSession(createProject([['a.ts', createCad()]], model));
     await vi.waitFor(() => {
       expect(records.length).toBeGreaterThan(0);
     });
-    hostFiles.set(recordBytes({ 'a.ts': { renderTimeout: 45_000 } }));
+    hostFiles.set(recordBytes({ 'a.ts': { components: { hidden: ['x'], isolated: [], opacity: [] } } }));
     liveWatchEntries?.();
     await vi.waitFor(() => {
-      expect(records.at(-1)).toMatchObject({ entries: { 'a.ts': { renderTimeout: 45_000 } } });
+      expect(records.at(-1)).toMatchObject({ entries: { 'a.ts': { components: { hidden: ['x'] } } } });
     });
-    expect(cad.state.context.operationTimeout).toBe(45_000);
-    cad.change({ operationTimeout: 60_000 });
+    expect(hiddenOf(model, 'a.ts')).toEqual(['x']);
+    hide(model, 'a.ts', ['y']);
     await vi.waitFor(
       () => {
         expect(hostFiles.writeFileChecked).toHaveBeenCalledWith(
@@ -398,19 +404,19 @@ describe('the entries record session', () => {
     expect(hostFiles.writeFileChecked).not.toHaveBeenCalled();
   });
 
-  it('persists an entry owner edit after the first acknowledgement, once', async () => {
+  it('persists an entry owner edit after the first acknowledgement, once, keeping the timeout an older record holds', async () => {
     hostFiles.set(recordBytes({ 'a.ts': { renderTimeout: 30_000 } }));
-    const cad = createCad(30_000);
-    const { session } = startSession(createProject([['a.ts', cad]]));
+    const model = createModel();
+    const { session } = startSession(createProject([['a.ts', createCad()]], model));
     await vi.waitFor(() => {
       expect(session.getSnapshot().appliedEntryRevisions.has('a.ts')).toBe(true);
     });
-    cad.change({ operationTimeout: 45_000 });
+    hide(model, 'a.ts', ['x']);
     await vi.waitFor(
       () => {
         expect(workbenchRecords.entries.read(hostFiles.get()!)).toMatchObject({
           status: 'current',
-          record: { entries: { 'a.ts': { renderTimeout: 45_000 } } },
+          record: { entries: { 'a.ts': { renderTimeout: 30_000, components: { hidden: ['x'] } } } },
         });
       },
       { timeout: 1500 },
@@ -420,7 +426,7 @@ describe('the entries record session', () => {
 
   it('does not reacknowledge stale entry bytes after a read failure and a new geometry unit', async () => {
     hostFiles.set(recordBytes({ 'a.ts': { renderTimeout: 30_000 } }));
-    const cad = createCad(30_000);
+    const cad = createCad();
     const project = createProject([['a.ts', cad]]);
     const { session } = startSession(project);
     const acknowledged = () => session.getSnapshot().appliedEntryRevisions;
@@ -451,15 +457,17 @@ describe('the entries record session', () => {
     expect(readRecordIssues(copyP)).toEqual([]);
   });
 
-  it('keeps a newer live timeout when an own write of two entries lands with an older one', async () => {
+  it('keeps a newer live visibility when an own write of two entries lands with an older one', async () => {
     hostFiles.set(recordBytes({ 'a.ts': { renderTimeout: 30_000 }, 'b.ts': { renderTimeout: 30_000 } }));
-    const a = createCad(30_000);
-    const b = createCad(30_000);
+    const model = createModel();
     const { records } = startSession(
-      createProject([
-        ['a.ts', a],
-        ['b.ts', b],
-      ]),
+      createProject(
+        [
+          ['a.ts', createCad()],
+          ['b.ts', createCad()],
+        ],
+        model,
+      ),
     );
     await vi.waitFor(() => {
       expect(records.length).toBeGreaterThan(0);
@@ -471,30 +479,32 @@ describe('the entries record session', () => {
       return write(input);
     });
     try {
-      a.change({ operationTimeout: 45_000 });
-      b.change({ operationTimeout: 60_000 });
-      // One checked write carries both entries' timeouts; it is held while the person changes a.ts again.
+      hide(model, 'a.ts', ['a1']);
+      hide(model, 'b.ts', ['b1']);
+      // One checked write carries both entries' visibility; it is held while the person changes a.ts again.
       await vi.waitFor(
         () => {
           expect(hostFiles.writeFileChecked).toHaveBeenCalledOnce();
         },
         { timeout: 1500 },
       );
-      a.change({ operationTimeout: 90_000 });
-      a.send.mockClear();
+      hide(model, 'a.ts', ['a2']);
+      model.send.mockClear();
       authority.resolve();
       await vi.waitFor(
         () => {
           expect(workbenchRecords.entries.read(hostFiles.get()!)).toMatchObject({
             status: 'current',
-            record: { entries: { 'a.ts': { renderTimeout: 90_000 }, 'b.ts': { renderTimeout: 60_000 } } },
+            record: {
+              entries: { 'a.ts': { components: { hidden: ['a2'] } }, 'b.ts': { components: { hidden: ['b1'] } } },
+            },
           });
         },
         { timeout: 1500 },
       );
-      // The own write's patch names a.ts's timeout, so its older value never reaches the live model.
-      expect(a.send).not.toHaveBeenCalledWith({ type: 'setOperationTimeout', operationTimeout: 45_000 });
-      expect(a.state.context.operationTimeout).toBe(90_000);
+      // The own write's patch names a.ts's hidden list, so its older value never reaches the live model.
+      expect(model.send).not.toHaveBeenCalled();
+      expect(hiddenOf(model, 'a.ts')).toEqual(['a2']);
     } finally {
       authority.resolve();
     }
@@ -526,7 +536,7 @@ describe('the entries record session', () => {
       recordBytes({ 'a.ts': { renderTimeout: 30_000, components: { hidden: ['x'], isolated: [], opacity: [] } } }),
     );
     const unit = { hiddenComponentIds: ['x'], isolatedComponentIds: [], opacityByComponentId: {} };
-    const cad = createCad(30_000);
+    const cad = createCad();
     const model = createModel({ 'file:a.ts': unit });
     const project = createProject([['a.ts', cad]], model);
     const { session } = startSession(project);
@@ -578,8 +588,8 @@ describe('the entries record session', () => {
     // once with the person's value; the stop removes it.
     it('should keep one producer whose flush settles an entries write in flight', async () => {
       hostFiles.set(recordBytes({ 'a.ts': { renderTimeout: 30_000 } }));
-      const cad = createCad(30_000);
-      const { producers, records, stop } = startSession(createProject([['a.ts', cad]]));
+      const model = createModel();
+      const { producers, records, stop } = startSession(createProject([['a.ts', createCad()]], model));
       const authority = Promise.withResolvers<void>();
       try {
         await vi.waitFor(() => {
@@ -591,7 +601,7 @@ describe('the entries record session', () => {
           await authority.promise;
           return write(input);
         });
-        cad.change({ operationTimeout: 45_000 });
+        hide(model, 'a.ts', ['x']);
         await vi.waitFor(
           () => {
             expect(hostFiles.writeFileChecked).toHaveBeenCalledOnce();
@@ -610,7 +620,7 @@ describe('the entries record session', () => {
         expect(hostFiles.writeFileChecked).toHaveBeenCalledOnce();
         expect(workbenchRecords.entries.read(hostFiles.get()!)).toMatchObject({
           status: 'current',
-          record: { entries: { 'a.ts': { renderTimeout: 45_000 } } },
+          record: { entries: { 'a.ts': { components: { hidden: ['x'] } } } },
         });
       } finally {
         authority.resolve();
@@ -636,20 +646,19 @@ describe('the entries record session', () => {
 });
 
 describe('the entry applier', () => {
-  it.each([0, 600_000])('should map durable renderTimeout %i to the runtime operation event', (renderTimeout) => {
-    const cad = createCad(180_000);
+  it('sends the kernel nothing for the render timeout an older record holds', () => {
+    const cad = createCad();
     const applier = createEntryApplier({
       path: 'a.ts',
       cad: asActor<CadRef>(cad),
       model: asActor<ModelRef>(createModel()),
     });
-    applier.apply({ renderTimeout }, undefined);
-    expect(cad.send).toHaveBeenCalledOnce();
-    expect(cad.send).toHaveBeenCalledWith({ type: 'setOperationTimeout', operationTimeout: renderTimeout });
+    applier.apply({ renderTimeout: 600_000 }, undefined);
+    expect(cad.send).not.toHaveBeenCalled();
   });
 
   it('persists a human hide without reverting it and adopts a foreign isolation independently', () => {
-    const cad = createCad(180_000);
+    const cad = createCad();
     const model = createModel({
       'file:a.ts': { hiddenComponentIds: [], isolatedComponentIds: [], opacityByComponentId: {} },
     });
@@ -682,7 +691,7 @@ describe('the entry applier', () => {
   });
 
   it('keeps newer local entry settings when an older checked write is received with a foreign sibling field', () => {
-    const cad = createCad(180_000);
+    const cad = createCad();
     const model = createModel({
       'file:a.ts': { hiddenComponentIds: [], isolatedComponentIds: [], opacityByComponentId: {} },
     });
@@ -693,7 +702,7 @@ describe('the entry applier', () => {
     });
     const initial: Entry = { renderTimeout: 180_000, components: { hidden: [], isolated: [], opacity: [] } };
     const write = vi.fn((_next: Entry) => undefined);
-    const draw = (entry: Entry, localPatch?: { renderTimeout?: number; components?: { hidden?: string[] } }): void => {
+    const draw = (entry: Entry, localPatch?: { components?: { hidden?: string[] } }): void => {
       applier.apply(entry, localPatch);
       applier.observe(entry, write);
     };
@@ -704,19 +713,16 @@ describe('the entry applier', () => {
     };
     draw(initial);
     show(['part-a']);
-    cad.change({ operationTimeout: 200_000 });
     draw(initial);
     expect(write).toHaveBeenCalled();
     const olderLocal = write.mock.lastCall![0];
     show(['part-a', 'part-b']);
-    cad.change({ operationTimeout: 300_000 });
     draw(initial);
     draw(
       { ...olderLocal, components: { ...olderLocal.components!, isolated: ['part-c'] } },
-      { renderTimeout: olderLocal.renderTimeout, components: { hidden: olderLocal.components!.hidden } },
+      { components: { hidden: olderLocal.components!.hidden } },
     );
     expect(model.state.context.unitsById['file:a.ts']?.isolatedComponentIds).toEqual(['part-c']);
     expect(model.state.context.unitsById['file:a.ts']?.hiddenComponentIds).toEqual(['part-a', 'part-b']);
-    expect(cad.state.context.operationTimeout).toBe(300_000);
   });
 });

@@ -1,6 +1,5 @@
 import type { ToolCallId } from '@taucad/project-core/chat-history-id';
 import type { ChatId } from '@taucad/project-core/chat-id';
-import { workbenchPaths, workbenchRecords } from '@taucad/workbench';
 /**
  * RPC Handlers Browser Adapter
  *
@@ -445,20 +444,17 @@ async function ensureGeometryUnit(
   projectRef: ActorRefFrom<typeof projectMachine>,
   targetFile: string,
   options: {
-    operationTimeoutForFile: (path: string) => Promise<number | undefined>;
     signal?: AbortSignal;
   },
 ): Promise<EnsureGeometryUnitResult> {
   const claimId = randomUuid();
   let retained = false;
   try {
-    const operationTimeout = await options.operationTimeoutForFile(targetFile);
     options.signal?.throwIfAborted();
     projectRef.send({
       type: 'claimGeometryUnit',
       claimId,
       entryPath: targetFile,
-      operationTimeout,
     });
     const cadUnit = projectRef.getSnapshot().context.geometryUnits.get(targetFile);
 
@@ -486,7 +482,7 @@ async function ensureGeometryUnit(
       return {
         ok: false,
         errorCode: rpcClientErrorCode.operationTimeout,
-        message: `Render for ${targetFile} did not settle in time. Inspect recent model changes, kernel diagnostics, and parameter values; fix the render blocker or increase render timeout for legitimately long operations.`,
+        message: `Render for ${targetFile} did not settle in time. Inspect recent model changes, kernel diagnostics, and parameter values; fix the render blocker.`,
       };
     }
     return {
@@ -624,14 +620,10 @@ async function renderDefaultViewWith(
   }
 }
 
-function createBrowserRuntimeClient(
-  projectRef: ActorRefFrom<typeof projectMachine>,
-  operationTimeoutForFile: (path: string) => Promise<number | undefined>,
-): RpcRuntimeClient {
+function createBrowserRuntimeClient(projectRef: ActorRefFrom<typeof projectMachine>): RpcRuntimeClient {
   return {
     async evaluateModel({ targetFile, includeCapabilities, options }, context): Promise<EvaluateModelRpcResult> {
       const resolved = await ensureGeometryUnit(projectRef, targetFile, {
-        operationTimeoutForFile,
         signal: context?.signal,
       });
       if (!resolved.ok) {
@@ -717,14 +709,10 @@ function createBrowserGeoSpecClient(createGeoSpecClient: (() => RpcGeoSpecClient
   };
 }
 
-function createBrowserGraphicsClient(
-  projectRef: ActorRefFrom<typeof projectMachine>,
-  operationTimeoutForFile: (path: string) => Promise<number | undefined>,
-): RpcGraphicsClient {
+function createBrowserGraphicsClient(projectRef: ActorRefFrom<typeof projectMachine>): RpcGraphicsClient {
   return {
     async exportModel({ targetFile, to, options }, context): Promise<RpcGraphicsExportModelResult> {
       const resolved = await ensureGeometryUnit(projectRef, targetFile, {
-        operationTimeoutForFile,
         signal: context?.signal,
       });
       if (!resolved.ok) {
@@ -782,7 +770,6 @@ function createBrowserGraphicsClient(
 function createBrowserImageClient(
   projectRef: ActorRefFrom<typeof projectMachine>,
   imageService: Pick<HeadlessImageService, 'export'>,
-  operationTimeoutForFile: (path: string) => Promise<number | undefined>,
 ): RpcImageClient {
   const findGraphicsRef = (targetFile: string): ActorRefFrom<typeof graphicsMachine> | undefined => {
     const unitId = createSourceModelInteractionUnitId(targetFile);
@@ -804,7 +791,6 @@ function createBrowserImageClient(
         };
       }
       const resolved = await ensureGeometryUnit(projectRef, input.targetFile, {
-        operationTimeoutForFile,
         signal: context?.signal,
       });
       if (!resolved.ok) {
@@ -870,29 +856,6 @@ function createBrowserImageClient(
 export function createRpcHandlers(deps: RpcHandlerDependencies): RpcHandlers {
   const { chatId, routeKey, fileManager, projectRef, headlessImageService, createGeoSpecClient } = deps;
   const ledgerChat = { routeKey, chatId };
-  const operationTimeoutForFile = async (path: string): Promise<number | undefined> => {
-    let bytes: Uint8Array<ArrayBuffer>;
-    try {
-      bytes = await fileManager.readRawBytes(workbenchPaths.entries);
-    } catch (error) {
-      if (error instanceof FileNotFoundError || getErrno(error) === 'ENOENT') {
-        return undefined;
-      }
-      throw error;
-    }
-    const read = workbenchRecords.entries.read(bytes);
-    // Refuse rather than render with an assumed default timeout the person never chose.
-    if (read.status !== 'current') {
-      const record = `\`${workbenchPaths.entries}\``;
-      const stopped = 'so rendering stopped rather than assume a default render timeout.';
-      throw new Error(
-        read.code === 'NEWER_RECORD'
-          ? `${record} was written by a newer Tau, ${stopped} Update Tau to use it; do not rewrite it to work around this.`
-          : `${record} is not valid, ${stopped} The person can review it from the project's Settings not applied action; do not rewrite it to work around this. ${read.message}`,
-      );
-    }
-    return read.record.entries[path]?.renderTimeout;
-  };
   /* A file still downloading is never read as its pointer or written over. */
   const fileSystem = guardLargeObjectFiles(createBrowserRpcFileSystem(fileManager));
   const skillResolver = createLazySkillResolver({
@@ -909,7 +872,7 @@ export function createRpcHandlers(deps: RpcHandlerDependencies): RpcHandlers {
     kernelClient:
       deps.kernelClient ??
       (projectRef
-        ? createBrowserRuntimeClient(projectRef, operationTimeoutForFile)
+        ? createBrowserRuntimeClient(projectRef)
         : {
             evaluateModel: async () => ({
               success: false,
@@ -918,14 +881,10 @@ export function createRpcHandlers(deps: RpcHandlerDependencies): RpcHandlers {
             }),
           }),
     geospec: deps.geoSpecClient ?? createBrowserGeoSpecClient(createGeoSpecClient),
-    graphics:
-      deps.graphicsClient ??
-      (projectRef ? createBrowserGraphicsClient(projectRef, operationTimeoutForFile) : undefined),
+    graphics: deps.graphicsClient ?? (projectRef ? createBrowserGraphicsClient(projectRef) : undefined),
     images:
       deps.imageClient ??
-      (projectRef && headlessImageService
-        ? createBrowserImageClient(projectRef, headlessImageService, operationTimeoutForFile)
-        : undefined),
+      (projectRef && headlessImageService ? createBrowserImageClient(projectRef, headlessImageService) : undefined),
   };
   const rpcDeps: RpcDependencies = {
     fileSystem,

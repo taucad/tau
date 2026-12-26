@@ -713,6 +713,19 @@ describe('projectMachine', () => {
       actor.stop();
     });
 
+    it('should give every open unit the render timeout, and each unit opened later', async () => {
+      const actor = await startAndLoad();
+      const timeoutOf = (entryPath: string): number | undefined =>
+        actor.getSnapshot().context.geometryUnits.get(entryPath)?.getSnapshot().context.operationTimeout;
+      actor.send({ type: 'createGeometryUnit', entryPath: 'main.ts' });
+      actor.send({ type: 'createGeometryUnit', entryPath: 'lib/cube.ts' });
+      actor.send({ type: 'setOperationTimeout', operationTimeout: 60_000 });
+      expect([timeoutOf('main.ts'), timeoutOf('lib/cube.ts')]).toEqual([60_000, 60_000]);
+      actor.send({ type: 'claimGeometryUnit', claimId: 'claim', entryPath: 'late.ts' });
+      expect(timeoutOf('late.ts')).toBe(60_000);
+      actor.stop();
+    });
+
     it('should carry the input stage onto a spawned unit', async () => {
       const stage = { 'main.ts': new Uint8Array([1]) };
       const actor = await startAndLoad({ stage });

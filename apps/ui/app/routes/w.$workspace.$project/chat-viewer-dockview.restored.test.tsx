@@ -93,7 +93,6 @@ vi.mock('#hooks/use-project.js', () => {
       return fixture.viewRecords;
     },
     setViewEntryPath: fixture.setViewEntryPath,
-    entriesRecord: undefined,
     geometryUnits: new Map(),
   };
   fixture.switchProject = () => {
@@ -496,7 +495,6 @@ describe('restored viewer layout admission', () => {
     expect(fixture.projectSend).toHaveBeenCalledWith({
       type: 'createGeometryUnit',
       entryPath: 'main.ts',
-      operationTimeout: undefined,
     });
     expect(fixture.projectSend).not.toHaveBeenCalledWith(
       expect.objectContaining({ type: 'createGeometryUnit', entryPath: 'other.ts' }),
@@ -509,7 +507,6 @@ describe('restored viewer layout admission', () => {
     expect(fixture.projectSend).toHaveBeenCalledWith({
       type: 'createGeometryUnit',
       entryPath: 'other.ts',
-      operationTimeout: undefined,
     });
 
     act(() => {
@@ -535,7 +532,6 @@ describe('restored viewer layout admission', () => {
     expect(fixture.nextProjectSend).toHaveBeenCalledWith({
       type: 'createGeometryUnit',
       entryPath: 'main.ts',
-      operationTimeout: undefined,
     });
     expect(fixture.nextProjectSend).not.toHaveBeenCalledWith(expect.objectContaining({ entryPath: 'other.ts' }));
   });

@@ -59,13 +59,12 @@ export function useProjectLayerViews(): readonly ModelLayerView[] {
 }
 
 /**
- * Claims the entries' geometry units for as long as a pane shows them, so the project keeps them rendered, each under
- * its entry's render timeout.
+ * Claims the entries' geometry units for as long as a pane shows them, so the project keeps them rendered.
  *
  * @returns The claim function the shared panes call.
  */
 export function useProjectUnitClaims(): NonNullable<WorkbenchPanesHost['claimUnits']> {
-  const { projectRef, entriesRecord } = useProject();
+  const { projectRef } = useProject();
   return useCallback(
     (entryPaths: readonly string[]) => {
       const claims = entryPaths.map((entryPath) => {
@@ -74,7 +73,6 @@ export function useProjectUnitClaims(): NonNullable<WorkbenchPanesHost['claimUni
           type: 'claimGeometryUnit',
           claimId,
           entryPath,
-          operationTimeout: entriesRecord?.entries[entryPath]?.renderTimeout,
         });
         return claimId;
       });
@@ -84,7 +82,7 @@ export function useProjectUnitClaims(): NonNullable<WorkbenchPanesHost['claimUni
         }
       };
     },
-    [entriesRecord, projectRef],
+    [projectRef],
   );
 }
 

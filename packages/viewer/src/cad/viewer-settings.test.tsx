@@ -8,7 +8,6 @@ import { KernelSettings, kernelSettingsGroups } from '#cad/kernel-settings.jsx';
 import { ViewerSettings } from '#cad/viewer-settings.jsx';
 import { ViewerViewFieldsProvider } from '#cad/viewer-view-fields.jsx';
 import type { ViewerViewFieldPath, ViewerViewFieldSource, ViewerViewFields } from '#cad/viewer-view-fields.jsx';
-import type * as DisplayRefreshModule from '#graphics/three/display-refresh.js';
 
 type GraphicsState = {
   readonly context: {
@@ -40,7 +39,6 @@ type CameraState = {
 
 const mocks = vi.hoisted(() => ({
   graphicsSend: vi.fn(),
-  setOperationTimeout: vi.fn(),
   // A camera that shows each angle it is sent, as the real one does at once.
   cameraSend: vi.fn((event: { type: string; verticalFieldOfView?: number }) => {
     if (event.type === 'setVerticalFieldOfView' && event.verticalFieldOfView !== undefined) {
@@ -52,20 +50,6 @@ const mocks = vi.hoisted(() => ({
   smallSize: 0.001,
   isGridSizeLocked: false,
   hasLightSources: false,
-  operationTimeout: 60_000,
-  setFrameRate: vi.fn(),
-  frameRate: 'native' as 'native' | '60',
-  displayHz: 144 as number | undefined,
-}));
-
-vi.mock('#graphics/three/display-refresh.js', async (importOriginal) => ({
-  ...(await importOriginal<typeof DisplayRefreshModule>()),
-  displayRefresh: {
-    hz: () => mocks.displayHz,
-    measure: async () => mocks.displayHz,
-    subscribe: () => () => undefined,
-    observe: () => undefined,
-  },
 }));
 
 vi.mock('#hooks/use-graphics.jsx', () => ({
@@ -120,14 +104,7 @@ const renderViewerSettings = (viewFields?: ViewerViewFields): void => {
   render(
     <TooltipProvider>
       <ViewerViewFieldsProvider value={viewFields}>
-        <ViewerSettings
-          operationTimeout={{
-            value: mocks.operationTimeout,
-            defaultValue: 180_000,
-            onChange: mocks.setOperationTimeout,
-          }}
-          frameRate={{ value: mocks.frameRate, onChange: mocks.setFrameRate }}
-        />
+        <ViewerSettings />
       </ViewerViewFieldsProvider>
     </TooltipProvider>,
   );
@@ -171,8 +148,6 @@ describe('ViewerSettings', () => {
     mocks.fieldOfView = 42;
     mocks.smallSize = 0.001;
     mocks.isGridSizeLocked = false;
-    mocks.operationTimeout = 60_000;
-    mocks.frameRate = 'native';
   });
 
   it('should omit the always-on post-processing switch and removed viewer controls', async () => {
@@ -180,7 +155,11 @@ describe('ViewerSettings', () => {
     await openViewerSettings(user);
 
     expect(screen.queryByText('Post-processing')).not.toBeInTheDocument();
-    expect(await screen.findByText('Timeout')).toBeVisible();
+    expect(await screen.findByText('Grid & units')).toBeVisible();
+    // App-wide settings live in Settings → Viewer, and no heading stands over the rows they left.
+    expect(screen.queryByText('Frame rate')).not.toBeInTheDocument();
+    expect(screen.queryByText('Timeout')).not.toBeInTheDocument();
+    expect(screen.queryByText('Rendering')).not.toBeInTheDocument();
     expect(screen.queryByText('Environment')).not.toBeInTheDocument();
     expect(screen.queryByText('Studio')).not.toBeInTheDocument();
     expect(screen.queryByText('Performance')).not.toBeInTheDocument();
@@ -374,7 +353,7 @@ describe('ViewerSettings', () => {
       expect(screen.getByText('Up Direction').compareDocumentPosition(input)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
       const grid = screen.getByRole('menuitem', { name: 'Grid & units, 1 mm' });
       expect(input.compareDocumentPosition(grid)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
-      expect(grid.compareDocumentPosition(screen.getByText('Rendering'))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      expect(grid.compareDocumentPosition(screen.getByText('Model'))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     });
 
     it('should omit the field of view for 2D geometry', async () => {
@@ -534,57 +513,6 @@ describe('ViewerSettings', () => {
     });
   });
 
-  describe('Frame rate', () => {
-    it('should name the display refresh rate at Native, and what 60 fps gives on this display', async () => {
-      const user = userEvent.setup();
-      await openViewerSettings(user);
-      await user.click(screen.getByRole('menuitem', { name: 'Frame rate, Native (144 Hz)' }));
-
-      const view = screen.getByRole('group', { name: 'Frame rate' });
-      expect(within(view).getByRole('menuitemradio', { name: 'Native (144 Hz)' })).toHaveAttribute(
-        'aria-checked',
-        'true',
-      );
-      await user.click(within(view).getByRole('menuitemradio', { name: '60 fps (72 on this display)' }));
-      expect(mocks.setFrameRate).toHaveBeenCalledWith('60');
-    });
-
-    it('should reset a 60 fps cap to Native with the rest of the viewer settings', async () => {
-      mocks.frameRate = '60';
-      const user = userEvent.setup();
-      await openViewerSettings(user);
-      expect(screen.getByRole('menuitem', { name: 'Frame rate, 60 fps' })).toBeVisible();
-      await user.click(screen.getByRole('menuitem', { name: /Reset viewer settings/u }));
-      expect(mocks.setFrameRate).toHaveBeenCalledWith('native');
-    });
-  });
-
-  describe('Timeout', () => {
-    it('should read the timeout beside its chevron and open its options under Back and a heading', async () => {
-      const user = userEvent.setup();
-      await openViewerSettings(user);
-      const row = screen.getByRole('menuitem', { name: 'Timeout, 1 min' });
-      expect(row).toMatchTextContent(/1 min$/u);
-
-      await user.click(row);
-      const view = screen.getByRole('group', { name: 'Timeout' });
-      expect(within(view).getByRole('menuitem', { name: 'Back to Viewer settings' })).toMatchTextContent(/^Back$/u);
-      expect(within(view).getByText('Timeout')).toBeVisible();
-      expect(within(view).getByRole('menuitemradio', { name: '1 min' })).toHaveAttribute('aria-checked', 'true');
-    });
-
-    it('should step back to the menu on a choice', async () => {
-      const user = userEvent.setup();
-      await openViewerSettings(user);
-      await user.click(screen.getByRole('menuitem', { name: 'Timeout, 1 min' }));
-
-      await user.click(screen.getByRole('menuitemradio', { name: '5 min' }));
-      expect(mocks.setOperationTimeout).toHaveBeenCalledWith(300_000);
-      expect(screen.queryByRole('group', { name: 'Timeout' })).not.toBeInTheDocument();
-      expect(screen.getByRole('menu')).toBeInTheDocument();
-    });
-  });
-
   describe('placement', () => {
     afterEach(() => {
       vi.restoreAllMocks();
@@ -688,11 +616,10 @@ describe('ViewerSettings', () => {
   });
 
   describe('Reset viewer settings (OP17, D12)', () => {
-    /** Every setting at its default: Tau's view defaults, the grid size unlocked, the timeout at its default. */
+    /** Every setting at its default: Tau's view defaults, the grid size unlocked. */
     const atDefaults = (): void => {
       mocks.fieldOfView = 60;
       mocks.isGridSizeLocked = false;
-      mocks.operationTimeout = 180_000;
     };
 
     const resetItem = (): HTMLElement => screen.getByRole('menuitem', { name: 'Reset viewer settings' });
@@ -711,7 +638,6 @@ describe('ViewerSettings', () => {
     it('should enable the same reset, in the same place, once a setting differs, and restore every default', async () => {
       atDefaults();
       mocks.isGridSizeLocked = true;
-      mocks.operationTimeout = 60_000;
       mocks.fieldOfView = 42;
       const user = userEvent.setup();
       await openViewerSettings(user);
@@ -722,7 +648,6 @@ describe('ViewerSettings', () => {
 
       expect(mocks.cameraSend).toHaveBeenCalledWith(setFieldOfView(60));
       expect(mocks.graphicsSend).toHaveBeenCalledWith({ type: 'setGridSizeLocked', payload: false });
-      expect(mocks.setOperationTimeout).toHaveBeenCalledWith(180_000);
       // A setting already at its default is left alone.
       expect(mocks.graphicsSend).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'setSurfaceVisibility' }));
       // The menu stays open, so the reset is seen.
@@ -763,7 +688,6 @@ describe('ViewerSettings', () => {
       render(
         <TooltipProvider>
           <ViewerSettings
-            operationTimeout={{ value: 180_000, defaultValue: 180_000, onChange: mocks.setOperationTimeout }}
             kernelSettings={
               <KernelSettings
                 groups={kernelSettingsGroups(schema, { smooth: false })}
@@ -807,7 +731,6 @@ describe('ViewerSettings on a phone', () => {
       <ResponsiveSurfaceProvider isMobile={isMobile} container={undefined}>
         <TooltipProvider>
           <ViewerSettings
-            operationTimeout={{ value: 60_000, defaultValue: 180_000, onChange: mocks.setOperationTimeout }}
             kernelSettings={
               <KernelSettings
                 groups={kernelSettingsGroups(kernelSchema, kernelDefaults)}
@@ -865,7 +788,6 @@ describe('ViewerSettings on a phone', () => {
       within(drawer).getByRole('switch', { name: 'Surfaces' }),
       within(drawer).getByRole('radio', { name: 'Y-up' }).closest('[data-drawer-row]'),
       within(drawer).getByRole('button', { name: 'Grid & units, 1 mm' }),
-      within(drawer).getByRole('button', { name: 'Timeout, 1 min' }),
       within(drawer).getByRole('button', { name: 'Kernel settings, Defaults' }),
     ]) {
       expect(row).toHaveAttribute('data-drawer-row');
@@ -879,7 +801,7 @@ describe('ViewerSettings on a phone', () => {
     // field, so pressing that field neither lights the row nor hides its dividers.
     expect(fieldOfView).toHaveAttribute('data-drawer-row');
     expect(fieldOfView).toHaveAttribute('data-drawer-row-static');
-    // OP17: one reset, in the drawer header's end slot, not a row; on here, since the timeout is not its default.
+    // OP17: one reset, in the drawer header's end slot, not a row; on here, since the field of view is not its default.
     const reset = within(drawer).getByRole('button', { name: 'Reset viewer settings' });
     expect(within(drawer).getAllByRole('button', { name: /^Reset /u })).toHaveLength(1);
     expect(list).not.toContainElement(reset);
@@ -890,7 +812,6 @@ describe('ViewerSettings on a phone', () => {
     const sections = [...drawer.querySelectorAll<HTMLElement>('[data-slot=dropdown-menu-drawer-section]')];
     expect(sections.map((section) => section.querySelector('[data-slot=dropdown-menu-label]')?.textContent)).toEqual([
       'Viewport',
-      'Rendering',
       'Model',
     ]);
     const cards = sections.map((section) =>
@@ -900,8 +821,8 @@ describe('ViewerSettings on a phone', () => {
       drawer.querySelector('[data-slot=dropdown-menu-drawer-card] [data-slot=dropdown-menu-drawer-card]'),
     ).toBeNull();
     expect(cards[0]).toContainElement(within(drawer).getByRole('switch', { name: 'Grid' }));
-    expect(cards[1]).toContainElement(within(drawer).getByRole('button', { name: 'Kernel settings, Defaults' }));
-    expect(cards[2]).toContainElement(within(drawer).getByRole('switch', { name: 'Surfaces' }));
+    expect(cards[0]).toContainElement(within(drawer).getByRole('button', { name: 'Kernel settings, Defaults' }));
+    expect(cards[1]).toContainElement(within(drawer).getByRole('switch', { name: 'Surfaces' }));
   });
 
   it('should type a field of view and commit it with Enter (OP86)', async () => {
@@ -952,20 +873,6 @@ describe('ViewerSettings on a phone', () => {
     await waitFor(() => {
       expect(within(drawer).getByRole('button', { name: 'Grid & units, 1 mm' })).toHaveFocus();
     });
-  });
-
-  it('should choose a timeout in its sub-view and step back to the settings', async () => {
-    const drawer = await openDrawer();
-
-    fireEvent.click(within(drawer).getByRole('button', { name: 'Timeout, 1 min' }));
-    const view = within(drawer).getByRole('group', { name: 'Timeout' });
-    expect(within(view).getByRole('radio', { name: '1 min' })).toHaveAttribute('aria-checked', 'true');
-    fireEvent.click(within(view).getByRole('radio', { name: '5 min' }));
-
-    expect(mocks.setOperationTimeout).toHaveBeenCalledWith(300_000);
-    // Choosing a timeout steps back to the settings in the same, still open drawer.
-    expect(within(drawer).queryByRole('group', { name: 'Timeout' })).not.toBeInTheDocument();
-    expect(within(drawer).getByRole('switch', { name: 'Surfaces' })).toBeVisible();
   });
 
   it('should open Kernel settings with its switch, slider and preset rows, and step Back', async () => {

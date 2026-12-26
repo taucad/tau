@@ -6,8 +6,9 @@
  *
  * It owns what `EntriesSyncHost` owned in a mounted component: one entries store with its record observation, the
  * record's issue, the applied-revision acknowledgements, and an entry applier per geometry unit. An applier applies its
- * entry's render timeout and component visibility to the unit's kernel and model-interaction actors, and writes a
- * person's change of either back to the record. The session registers its flush in the runtime's producer set when it
+ * entry's component visibility to the unit's model-interaction actor, and writes a person's change of it back to the
+ * record. An entry's `renderTimeout` is kept and not applied: the timeout is the device's setting (Settings → Viewer).
+ * The session registers its flush in the runtime's producer set when it
  * starts, so a leave, close or unload flush reaches it whether or not anything is mounted.
  *
  * `ProjectProvider` builds the session with its runtime, reads its snapshot and hands it a replaced file host, as it
@@ -21,7 +22,6 @@ import type { ObservationLease } from '@taucad/fs-client/observation-service';
 import { workbenchPaths, workbenchRecords } from '@taucad/workbench';
 import type { WorkbenchEntries } from '@taucad/workbench';
 import type { ActorOptions, ActorRefFrom, AnyActorLogic, Subscription } from 'xstate';
-import { defaultOperationTimeout } from '@taucad/ui-core/constants/editor.constants';
 import { digestBytes } from '@taucad/ui-core/utils/crypto.utils';
 import {
   createSourceModelInteractionUnitId,
@@ -169,25 +169,14 @@ export function createEntryApplier(
   const unitId = createSourceModelInteractionUnitId(path);
   /* The entry last applied; absent until the record is first present. */
   let applied: { entry: Entry | undefined } | undefined;
-  /* The actors' values last observed while the record was ready; a change from these is a person's edit. */
-  let observed: { operationTimeout: number; components: Components } | undefined;
+  /* The unit's component display last observed while the record was ready; a change from these is a person's edit. */
+  let observed: Components | undefined;
   type Application = Readonly<{
     first: boolean;
     previous: Entry | undefined;
     entry: Entry | undefined;
     localPatch: EntryRecordPatch['fields'][string] | undefined;
   }>;
-  /* The timeout is set first, then on a change the person's own write did not carry. */
-  const applyTimeout = ({ first, previous, entry, localPatch }: Application): void => {
-    const targetTimeout = entry?.renderTimeout ?? defaultOperationTimeout;
-    if (
-      (first ||
-        (!Object.hasOwn(localPatch ?? {}, 'renderTimeout') && previous?.renderTimeout !== entry?.renderTimeout)) &&
-      applier.cad.getSnapshot().context.operationTimeout !== targetTimeout
-    ) {
-      applier.cad.send({ type: 'setOperationTimeout', operationTimeout: targetTimeout });
-    }
-  };
   /* Each component field independently: a field keeps what the unit shows when the person's own write carried it, or
    * the entry did not change it. */
   const applyComponents = ({ first, previous, entry, localPatch }: Application): void => {
@@ -225,30 +214,19 @@ export function createEntryApplier(
       const previous = applied?.entry;
       const first = applied === undefined;
       applied = { entry };
-      applyTimeout({ first, previous, entry, localPatch });
       applyComponents({ first, previous, entry, localPatch });
     },
     observe: (entry, write) => {
-      const { operationTimeout } = applier.cad.getSnapshot().context;
       const components = componentsOf(applier.model.getSnapshot().context.unitsById[unitId]);
       const previous = observed;
-      const next = { operationTimeout, components };
-      if (same(previous, next)) {
+      if (same(previous, components)) {
         return;
       }
-      observed = next;
-      if (previous === undefined) {
+      observed = components;
+      if (previous === undefined || same(components, entry?.components ?? noComponents)) {
         return;
       }
-      const changedTimeout =
-        previous.operationTimeout !== operationTimeout &&
-        operationTimeout !== (entry?.renderTimeout ?? defaultOperationTimeout);
-      const changedComponents =
-        !same(previous.components, components) && !same(components, entry?.components ?? noComponents);
-      if (!changedTimeout && !changedComponents) {
-        return;
-      }
-      write({ ...entry, renderTimeout: operationTimeout, components });
+      write({ ...entry, components });
     },
   };
   return applier;
@@ -396,7 +374,7 @@ export function createEntriesRecordSession(
       publishRecordIssue(projectId, recordPath, issue);
     };
 
-    /* The entry's render timeout and component visibility reach the unit's actors (row S24). */
+    /* The entry's component visibility reaches the unit's actors (row S24). */
     const apply = ({ applier }: BoundApplier): void => {
       const record = snapshot.entriesRecord;
       if (record === undefined) {
@@ -419,7 +397,7 @@ export function createEntriesRecordSession(
       setAppliedEntryRevision(applier.path, entriesDigest.digest);
     };
 
-    /* A person's change of a unit's timeout or component visibility is written to the record. */
+    /* A person's change of a unit's component visibility is written to the record. */
     /* Whether the applier's actors are still the project's for its path. A rename or delete reaches the
      * model-interaction actor before the project's own observers hear of the moved units; an applier for a unit
      * that has gone reads nothing and writes nothing, as the host's owner unmounted in the same render. */
@@ -606,15 +584,8 @@ export function createEntriesRecordSession(
         const observed = bound;
         const unitId = createSourceModelInteractionUnitId(path);
         /* Only a change of the slices an entry holds is observed, as the owner's selectors re-rendered on those. */
-        let { operationTimeout } = cad.getSnapshot().context;
         let display = modelInteractionRef.getSnapshot().context.unitsById[unitId];
         bound.subscriptions = [
-          cad.subscribe(({ context }) => {
-            if (context.operationTimeout !== operationTimeout) {
-              operationTimeout = context.operationTimeout;
-              observe(observed);
-            }
-          }),
           modelInteractionRef.subscribe(({ context }) => {
             if (context.unitsById[unitId] !== display) {
               display = context.unitsById[unitId];

@@ -8,4 +8,4 @@ The person was told that it stays here, and they can pick one of Tau's models la
 
 ## D97: When Tau cannot answer under Auto, the app offers a model on this device for that one request. It never switches by itself
 
-A model here is clearly simpler, so the person should know which one answers. Tau cannot answer when the app is offline or signed out, the account has no credit, or the service fails. With pictures nothing is offered, because no model here sees them.
+A model here is clearly simpler, so the person should know which one answers. Tau cannot answer when the app is offline or signed out, the account has no credit, the person has not allowed the company behind the model, or the service fails. With pictures nothing is offered, because no model here sees them.

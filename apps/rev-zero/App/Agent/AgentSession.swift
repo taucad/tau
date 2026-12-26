@@ -16,6 +16,12 @@ final class AgentSession {
     private(set) var problem: String?
     /// True when `problem` is that nobody is signed in.
     private(set) var needsSignIn = false
+    /// True when `problem` is that the account has too little credit.
+    private(set) var needsCredit = false
+    /// True when `problem` is the question whether requests may go to an outside AI.
+    private(set) var needsPermission = false
+    /// The companies that question names.
+    private(set) var recipients: [String] = []
 
     /// Another model to offer, when the one the person chose did not answer.
     private(set) var alternative: String?
@@ -51,7 +57,7 @@ final class AgentSession {
 
     /// Whether the model has answered anything to this request. From then on another one cannot take over unseen.
     @ObservationIgnored private var hasAnswer = false
-    /// What to ask again with `alternative` or `standIn`.
+    /// What to ask again with `alternative` or `standIn`, or once there is credit or permission.
     @ObservationIgnored private var unanswered: Request?
     @ObservationIgnored private var task: Task<Void, Never>?
     /// Words that arrived and are not on the screen yet.
@@ -129,10 +135,40 @@ final class AgentSession {
         }
     }
 
+    /// Nothing has gone out yet. What was asked goes now; a conversation is started by its own button.
+    func allow() {
+        guard needsPermission, !isWorking else { return }
+        app.models.allowed.formUnion(recipients)
+        if let unanswered { start(unanswered) } else { dismiss() }
+    }
+
+    /// The question names every company that a request can go to now, so that a yes is asked for once.
+    private func ask(for company: String) {
+        let voice = app.conversation.isAvailable ? [Sending.voiceRecipient] : []
+        recipients = Set(app.models.recipients + voice + [company]).sorted()
+        needsPermission = true
+    }
+
+    /// Before a spoken conversation, which has no request to wait with.
+    func askPermission(for company: String) {
+        guard !isWorking else { return }
+        dismiss()
+        problem = PermissionError.question
+        ask(for: company)
+    }
+
+    /// Ask again after credit was added. It costs some, so only the person's tap does this.
+    func askAgain() {
+        guard needsCredit, let unanswered, !isWorking else { return }
+        start(unanswered)
+    }
+
     private func start(_ request: Request) {
         guard !isWorking else { return }
         isWorking = true
         needsSignIn = false
+        needsCredit = false
+        needsPermission = false
         alternative = nil
         standIn = nil
         unanswered = nil
@@ -175,6 +211,11 @@ final class AgentSession {
             } catch {
                 problem = message(for: error)
                 if case AccountError.signedOut = error { needsSignIn = true }
+                if case PermissionError.missing(let company) = error { ask(for: company) }
+                if case GatewayError.status(402, _) = error {
+                    needsCredit = true
+                    app.credit.forgetAdded()
+                }
                 if Self.isFailure(of: error) {
                     problem = "\(app.models.name(of: pick.model)) did not answer. \(message(for: error))"
                     app.models.rest(pick.model)
@@ -187,12 +228,13 @@ final class AgentSession {
             // The conversation keeps all of it, also after a stop.
             finishWriting()
             if place == nil, !request.isSaid { app.document?.say(entry) }
-            if alternative != nil || standIn != nil {
+            if alternative != nil || standIn != nil || needsCredit || needsPermission {
                 unanswered = request
                 unanswered?.isSaid = request.isSaid || app.document != nil
             }
             if !reply.isEmpty { app.document?.say(ChatEntry(role: .assistant, text: reply, staysHere: staysHere)) }
-            if let problem { app.document?.say(ChatEntry(role: .problem, text: problem)) }
+            // A question is no part of what was said.
+            if let problem, !needsPermission { app.document?.say(ChatEntry(role: .problem, text: problem)) }
             isWorking = false
             progress = ""
         }
@@ -218,10 +260,10 @@ final class AgentSession {
         return code == 404 || code == 429 || code >= 500
     }
 
-    /// Whether Tau could not answer at all: offline, signed out, without credit, or down.
+    /// Whether Tau could not answer at all: offline, signed out, without credit or permission, or down.
     private static func isOutOfReach(_ error: any Error) -> Bool {
         if case GatewayError.status(402, _) = error { return true }
-        return error is URLError || error is AccountError || isFailure(of: error)
+        return error is URLError || error is AccountError || error is PermissionError || isFailure(of: error)
     }
 
     // MARK: - Writing the reply
@@ -267,6 +309,8 @@ final class AgentSession {
         clearReply()
         problem = nil
         needsSignIn = false
+        needsCredit = false
+        needsPermission = false
         alternative = nil
         standIn = nil
         unanswered = nil
@@ -345,6 +389,7 @@ final class AgentSession {
             reply = scripted.text
             return scripted
         }
+        if Demo.view == "no-credit" { throw GatewayError.status(402, nil) }
         #endif
         // Only the newest reply is shown; what came before a tool call was a step, not the answer.
         clearReply()
@@ -355,6 +400,9 @@ final class AgentSession {
             )
             return try await app.reply(to: ask, from: pick, pack) { [weak self] text in self?.write(text) }
         }
+        // Every request that leaves the device passes here, so none goes out unasked.
+        guard let company = app.models.recipient(of: pick.model) else { throw PermissionError.unnamed }
+        guard app.models.allowed.contains(company) else { throw PermissionError.missing(company) }
         let body: JSONValue = [
             "model": .string(pick.model),
             "max_tokens": .number(Double(pack.maximumTokens)),

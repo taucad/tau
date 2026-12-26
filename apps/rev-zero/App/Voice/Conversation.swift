@@ -55,7 +55,10 @@ final class Conversation {
     // MARK: - What the person does
 
     /// Start, or hang up.
-    func press() { step(.pressed) }
+    func press() {
+        guard isOn || app.models.allowed.contains(Sending.voiceRecipient) else { return app.agent.askPermission(for: Sending.voiceRecipient) }
+        step(.pressed)
+    }
 
     /// Hang up, because the app leaves the screen.
     func leave() { step(.left) }

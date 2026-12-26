@@ -55,7 +55,7 @@ nonisolated struct Usage: Hashable, Sendable {
         .sorted { $0.credits > $1.credits }
     }
 
-    fileprivate static func credits(_ atoms: JSONValue?) -> Decimal? { atoms?.string.flatMap { Decimal(string: $0) }.map { $0 / 10_000 } }
+    static func credits(_ atoms: JSONValue?) -> Decimal? { atoms?.string.flatMap { Decimal(string: $0) }.map { $0 / 10_000 } }
 
     /// Whole credits, as Tau's website writes them. A little is never shown as nothing.
     static func words(_ credits: Decimal) -> String {

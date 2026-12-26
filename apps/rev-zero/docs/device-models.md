@@ -21,7 +21,7 @@ To add another kind, write a provider and put it in `Providers`. An id that begi
 - **A profile in `content/pack.json` says how to ask:** instructions, examples, tools, the length of a reply and what of the screen is shown. The longest `for` that begins the id counts. A model without a profile is not offered.
 - **The person's own instructions always go along (D161).** What they gave a project goes along as words when there is room, and its pictures never.
 - **What is said to a model here is marked and never sent to Tau (D96),** also when the person picks one of Tau's models later. The model on the screen is.
-- **When Tau cannot answer under Auto (D97),** offline, signed out or without credit, the app offers a model here for that one request. It does not switch by itself.
+- **When Tau cannot answer under Auto (D97),** offline, signed out, without credit or without permission, the app offers a model here for that one request. It does not switch by itself.
 - **What does not fit is left out** in the order `context_plan` decides: earlier requests first, then the model's list, down to its values.
 
 ## Add a model without a new build

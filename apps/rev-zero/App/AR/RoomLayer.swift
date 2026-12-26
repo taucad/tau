@@ -2,59 +2,28 @@ import RealityKit
 import RevZeroCore
 import SwiftUI
 
-/// The model in the room, with everything the model's own screen has: the assistant, parameters, parts and the
-/// conversation.
-struct RoomScreen: View {
+/// The camera's picture with the model in it, and the hands on the model.
+struct RoomLayer: View {
+    let visit: RoomVisit
     let document: ModelDocument
-    @Environment(AppModel.self) private var app
-    @Environment(\.horizontalSizeClass) private var width
-    @State private var room = Room()
-    @State private var camera: RoomCamera?
-    @State private var isRefused = false
+    /// Points covered by the bar or a panel's sheet.
+    var bottomInset: CGFloat = 0
     /// From the finger to the model's foot on the picture, while it is dragged.
     @State private var grip: CGSize?
-    /// The room the system keeps at the top. An iPad keeps almost none.
-    @State private var top: CGFloat = 0
     // The system can end a gesture without saying so. These fall back by themselves.
     @GestureState private var isDragging = false
     @GestureState private var isTurning = false
     @GestureState private var isPinching = false
+    private var room: Room { visit.room }
 
     var body: some View {
         ZStack {
-            Color.black.ignoresSafeArea()
-            if let camera { picture(camera) } else if isRefused { refusal }
-            if isTalking {
-                ConversationPanel(document: document)
-                    // Below the controls, which stay in reach.
-                    .safeAreaPadding(.top, Theme.target + Theme.pad)
-                    .transition(.opacity)
-                    .accessibilityAction(.escape) { app.panel = nil }
+            Color.black
+            if let camera = visit.camera {
+                picture(camera).onChange(of: bottomInset, initial: true) { camera.bottomInset = bottomInset }
             }
         }
-        .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { top = $0 }
-        .overlay(alignment: .top) { controls }
-        .overlay(alignment: .trailing) { if isWide, !isTalking, let panel = app.panel { side(panel) } }
-        .safeAreaInset(edge: .bottom) { if !isCovered { AgentBar(actions: AgentBar.panels(of: app)) } }
-        .animation(Theme.quick, value: app.panel)
-        // Controls float over a camera picture, whatever the phone's own appearance.
-        .environment(\.colorScheme, .dark)
-        .statusBarHidden()
-        .sheet(isPresented: Binding(get: { isCovered }, set: { if !$0, isCovered { app.panel = nil } })) {
-            // Low enough to watch the model change above it.
-            PanelSheet(document: document, height: .fraction(0.42)).preferredColorScheme(.dark)
-        }
-        .task {
-            guard camera == nil else { return }
-            guard await RoomCamera.isAllowed() else { return isRefused = true }
-            let camera = RoomCamera(showing: room.anchor) { [room, measurements = document.measurements] camera, time in
-                room.update(with: camera, after: time)
-                measurements.showedRoom(after: time)
-            }
-            self.camera = camera
-            app.roomPicture = { [weak camera] in await camera?.picture() }
-        }
-        .onDisappear { app.roomPicture = nil }
+        .ignoresSafeArea()
         .onChange(of: document.schedule.shown, initial: true) { show() }
         .onChange(of: document.selection) { show() }
         .onChange(of: document.part) { show() }
@@ -63,31 +32,6 @@ struct RoomScreen: View {
     }
 
     private func show() { room.show(document.scene, selection: document.selection, part: document.part) }
-
-    private var isWide: Bool { width == .regular }
-    private var isTalking: Bool { app.panel == .conversation }
-    private var isCovered: Bool { app.panel != nil && !isTalking && !isWide }
-
-    /// Beside the model, over the camera picture.
-    private func side(_ panel: Panel) -> some View {
-        VStack(spacing: 0) {
-            HStack {
-                Text(panel.title).font(.headline).accessibilityAddTraits(.isHeader)
-                Spacer()
-                RoundButton("Done", symbol: "xmark") { app.panel = nil }
-            }
-            .padding(Theme.pad)
-            PanelContent(panel: panel, document: document)
-        }
-        .frame(width: 360)
-        // CUSTOM: paper, not glass, because it holds words to read.
-        .background(Theme.canvas, in: .rect(cornerRadius: Theme.cardRadius))
-        .clipShape(.rect(cornerRadius: Theme.cardRadius))
-        .padding(.trailing, Theme.pad)
-        .padding(.top, topPadding + Theme.target + Theme.gap)
-        .padding(.bottom, Theme.pad)
-        .transition(.move(edge: .trailing).combined(with: .opacity))
-    }
 
     // MARK: - Hands
 
@@ -144,22 +88,18 @@ struct RoomScreen: View {
         if part != nil { UISelectionFeedbackGenerator().selectionChanged() }
         document.select(part)
     }
+}
 
-    // MARK: - Controls
+/// What the room adds to the top of the model's screen: the size and its lock, and a hint.
+struct RoomControls: View {
+    let visit: RoomVisit
+    let document: ModelDocument
+    private var room: Room { visit.room }
 
-    /// Clear of the edge, also where the system keeps nothing for itself.
-    private var topPadding: CGFloat { top < 30 ? Theme.pad + 8 : 8 }
-
-    private var controls: some View {
+    var body: some View {
         VStack(spacing: Theme.gap) {
-            HStack(spacing: Theme.gap) {
-                RoundButton("Close", symbol: "xmark") { app.leaveRoom() }
-                Spacer()
-                sizing
-                Spacer()
-                RoundButton("Place again", symbol: "viewfinder") { if let camera { room.placeAgain(with: camera) } }
-            }
-            if let hint, !isTalking {
+            sizing
+            if let hint {
                 Text(hint)
                     .font(.subheadline.weight(.medium))
                     .multilineTextAlignment(.center)
@@ -168,8 +108,6 @@ struct RoomScreen: View {
                     .transition(.opacity)
             }
         }
-        .padding(.horizontal, Theme.pad)
-        .padding(.top, topPadding)
         .animation(Theme.quick, value: room.phase)
         .animation(Theme.quick, value: room.holdsSize)
         .animation(Theme.quick, value: hint)
@@ -209,9 +147,9 @@ struct RoomScreen: View {
     }
 
     private var hint: String? {
-        guard let camera else { return nil }
+        guard visit.isOpen, let camera = visit.camera else { return nil }
         if let problem = room.problem { return problem }
-        if camera.isBlind { return "The camera is not giving a picture. Close this and open it again." }
+        if camera.isBlind { return "The camera is not giving a picture. Go back and try again." }
         switch camera.sense {
         case .lost: return "Point at the place where the model stood, or place it again"
         case .hurried where !room.isPlaced: return "Move more slowly"
@@ -221,15 +159,5 @@ struct RoomScreen: View {
         if !room.isPlaced { return "Move your phone over a surface, or tap to place it here" }
         if room.isFloating { return "Move your phone over the surface under the model" }
         return document.selectedTitle
-    }
-
-    private var refusal: some View {
-        ContentUnavailableView {
-            Label("Camera is off", systemImage: "camera")
-        } description: {
-            Text("Allow the camera in Settings to see your model in the room.")
-        } actions: {
-            if let settings = URL(string: UIApplication.openSettingsURLString) { Link("Open Settings", destination: settings) }
-        }
     }
 }

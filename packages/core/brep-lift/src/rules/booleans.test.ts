@@ -445,6 +445,26 @@ describe('guardBooleans', () => {
     expect(failed({ y: 10.05 })).toEqual(['boolean: a corner keeps its turn']);
   });
 
+  it('should keep two arcs from one circle, where the kernel makes one face of them', () => {
+    const drawing = (p: Scalars) => [
+      op('draw', [0, 0]),
+      op('pen.lineTo', [30, 0]),
+      op('pen.lineTo', [30, 10]),
+      op('pen.tangentArc', -5, 5),
+      op('pen.tangentArc', sub(0, p['r']!), sub(0, p['r']!)),
+      op('pen.lineTo', [12, 8]),
+      op('pen.lineTo', [0, 8]),
+      op('pen.close'),
+    ];
+    const failed = failing({ r: 4 }, (p) => [
+      ...solid(drawing(p), 12),
+      ...solid(op('drawing.circle', 2), 12, [6, 4, 0]),
+      cut,
+    ]);
+    expect(failed({ r: 5 })).toEqual(['boolean: a corner keeps its turn']);
+    expect(failed({ r: 5.001 })).toEqual([]);
+  });
+
   it('should hold a hole in every face of a turned solid', () => {
     // A cone from 20 at a height of 4 to 10 at 12, round a bore of 3.
     const failed = failing({ x: 6.5, r: 2, q: 10 }, (p) => [

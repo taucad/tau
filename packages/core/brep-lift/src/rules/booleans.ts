@@ -385,6 +385,8 @@ export function* guardBooleans({
         ...(segment.kind === 'arc' ? { turn: segment.turn, isWhole } : { along: n }),
       });
     }
+    const one = 'two sides that are nearly one';
+    const turn = 'boolean: a corner keeps its turn';
     // Each segment starts where the one before it ends, for every slot value.
     for (const [index, wall] of walls.entries()) {
       const before = walls.at(index - 1)!;
@@ -395,12 +397,18 @@ export function* guardBooleans({
       );
       wall.neighbours.add(before);
       before.neighbours.add(wall);
+      // The kernel makes one face of two that come to one circle, or to one plane.
+      const between = vsub(wall.p, before.p);
+      if (!leaf.loose && wall.turn && wall.turn === before.turn && !between.every((value) => vanishes(value, one))) {
+        const gap = math.vlen(between);
+        demand(gap.v > leastGap, one);
+        push(turn, gap);
+      }
       if (!leaf.loose && (wall.turns ?? before.turns) && !wall.turn && !before.turn) {
-        // The kernel makes one face of two that come to one plane.
         const [u, v] = [before, wall].map(({ ends }) => math.vunit(vsub(ends[1], ends[0]))) as [Vec, Vec];
         const sine = along(math.vcross(u, v), n);
-        demand(Math.abs(sine.v) > 2 * leastAngle, 'two sides that are nearly one');
-        push('boolean: a corner keeps its turn', sub(math.held(sine), leastAngle));
+        demand(Math.abs(sine.v) > 2 * leastAngle, one);
+        push(turn, sub(math.held(sine), leastAngle));
       }
     }
     if (leaf.isTurned && !leaf.loose) {

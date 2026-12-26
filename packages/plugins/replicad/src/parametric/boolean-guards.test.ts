@@ -67,6 +67,9 @@ const moved: Record<string, string> = {
   // Two of its sides are one at `x` = -4.
   'nearly-one.ts': `draw([-15, 0]).hLine(30).lineTo([14, 10]).lineTo([0, p.x + 14]).lineTo([-14, 10]).close()
     .sketchOnPlane().extrude(8).cut(drawCircle(3).translate(0, 5).sketchOnPlane().extrude(8))`,
+  // Its two arcs are one at `x` = 1.
+  'one-arc.ts': `draw([0, 0]).hLine(30).vLine(10).tangentArc(-5, 5).tangentArc(-4 - p.x, -4 - p.x).lineTo([12, 8])
+    .hLineTo(0).close().sketchOnPlane().extrude(12).cut(drawCircle(2).translate(6, 4).sketchOnPlane().extrude(12))`,
   'half-circle.ts': `draw([-20, 0]).hLineTo(20).lineTo([p.x + 12, 30]).threePointsArcTo([-12 - p.x, 30], [0, 42 + p.x])
     .close().sketchOnPlane('XZ', -5).extrude(10).cut(drawCircle(6).translate(0, 30).sketchOnPlane('XZ', -20).extrude(40))`,
   // The hole comes to where the slope of the solid starts at `x` = 2.
@@ -522,6 +525,7 @@ describe('boolean guards', () => {
     ['rib.ts', 'a rib gets higher than the wall it leans on', 10.01],
     ['slant.ts', 'a slanted side leaves through another side of the plate', 19],
     ['nearly-one.ts', 'the kernel makes one side of two', -4],
+    ['one-arc.ts', 'the kernel makes one arc of two', 1],
     ['half-circle.ts', 'a hole reaches a round end', -6],
     ['turned-bolt.ts', 'a hole comes to the slope of a turned solid', 2.0001],
     ['keyway.ts', 'the kernel does not join a bore across its seam', -2.2],
@@ -608,6 +612,7 @@ describe('boolean guards', () => {
     ['slant.ts', -9],
     ['nearly-one.ts', -3.7],
     ['nearly-one.ts', 9],
+    ['one-arc.ts', 1.001],
     ['half-circle.ts', -5.9],
     ['half-circle.ts', 5],
     ['turned-bolt.ts', 1.99],

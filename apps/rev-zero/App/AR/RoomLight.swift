@@ -121,7 +121,8 @@ final class RoomLight {
                 self.surface = surface
                 var ground = try CustomMaterial(surfaceShader: .init(named: "room_floor", in: library), lightingModel: .unlit)
                 ground.blending = .transparent(opacity: .init(floatLiteral: 1))
-                    } catch {
+                self.ground = ground
+            } catch {
                 return nil
             }
             self.device = device
@@ -234,8 +235,9 @@ final class RoomLight {
     /// Work out the shade anew for a changed model, or for one that `motion` has on its way. `ground` is its lowest point.
     func light(_ shown: [Part], low: SIMD3<Float>, high: SIMD3<Float>, ground: Float, motion: Motion? = nil) {
         parts = shown
-        self.ground = ground
         self.motion = motion
+        settling?.cancel()
+        settling = nil
         let triangles = parts.reduce(0) { $0 + $1.mesh.indexCount / 3 }
         if motion != nil, triangles > Self.mostGliding, sky.count > 0 {
             guard let commands = queue.makeCommandBuffer() else { return }
@@ -250,8 +252,6 @@ final class RoomLight {
         sky.box = SIMD3(Float(Float16(half.x)), Float(Float16(half.y)), Float(Float16(half.z)))
 
         // A finely divided model is drawn from fewer directions while it keeps changing, and from all once it rests.
-        settling?.cancel()
-        settling = nil
         if motion != nil { return draw(from: 8) }
         let affordable = min(Self.most, max(8, 3_000_000 / max(triangles, 1)))
         draw(from: affordable)

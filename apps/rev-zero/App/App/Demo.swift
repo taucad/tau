@@ -80,7 +80,7 @@ enum Demo {
             }
             if view == "glide" { return try await Glides.run(in: app) }
             if view == "build" { return try await buildAssembly(in: app) }
-            if view.hasPrefix("projects") || view.hasPrefix("sidebar") { try await fillList(in: app) }
+            if ["projects", "sidebar", "preview"].contains(where: view.hasPrefix) { try await fillList(in: app) }
             if view == "room-check" { return try await standInRoom(in: app) }
             if ["room", "room-entering", "room-left"].contains(view), let example = Example.with(id: "robot-arm") {
                 try await app.open(example)
@@ -120,14 +120,15 @@ enum Demo {
                 await app.close()
                 await app.pictured()
                 _ = await app.go(to: .projects)
-            case "preview":
+            case "preview", "preview-landed":
                 await app.close()
-                // The simulator has no finger to hold with, so only what the bubble shows is photographed.
-                guard let project = app.projects.first(where: { $0.name == name }) else { break }
-                present(UIHostingController(rootView: ZStack {
-                    Theme.canvas.ignoresSafeArea()
-                    ProjectPreview(project: project).clipShape(.rect(cornerRadius: Theme.cardRadius)).shadow(color: .black.opacity(0.2), radius: 24)
-                }.environment(app)))
+                await app.pictured()
+                _ = await app.go(to: .projects)
+                try await hold(name, from: .page, in: app)
+            case "preview-list":
+                await app.pictured()
+                _ = await app.go(to: .projects)
+                try await hold("Robot arm", from: .list, in: app)
             case "sidebar":
                 _ = await app.go(to: .projects)
                 // Its own row turns once the model has been left alone.
@@ -211,6 +212,16 @@ enum Demo {
             if pictures.count != Turntable.count { throw AppError.noGraphics }
             if ["robot-arm", "gyroid-ball"].contains(id) { await app.pin(project, true) }
         }
+    }
+
+    /// What a long hold on a project does. The simulator has no finger to hold with.
+    private static func hold(_ name: String, from place: ProjectPlace, in app: AppModel) async throws {
+        guard let project = app.projects.first(where: { $0.name == name }) else { return }
+        // Until its picture is on the screen, and then until it has arrived where it goes.
+        for _ in 0..<40 where app.places.spot(of: project.id, in: place)?.image == nil { try await Task.sleep(for: .milliseconds(100)) }
+        app.pickUp(project.id, from: place)
+        try await Task.sleep(for: .seconds(view == "preview-landed" ? 6 : 2))
+        if app.peek == nil { print("demo failed: \(name) was not picked up") } // lint: allow read by CI
     }
 
     /// What it costs to have every row turning.

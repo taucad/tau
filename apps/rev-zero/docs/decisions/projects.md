@@ -8,7 +8,7 @@ The pictures on the page stand still. The turning ones (D66) are 144 pixels wide
 
 ## D181: A long hold on a project shows it in a bubble, the same in the list and on the page
 
-It is the system's context menu with a preview of our own: the picture, the name and when it was last changed, with Open, Pin, Project settings and Delete beside it. A touch anywhere else closes it. `projectMenu` is the one place it is made.
+It was the system's context menu until D186. `holdsProject` is the one place it is made.
 
 ## D182: Our own rows of buttons take the measures of the system's navigation bar, from `topRow` and `bottomRow`
 
@@ -27,3 +27,9 @@ The first time, the system lays a card over the photos that says the app sees on
 The size, its lock, "Place again" and the hints made a second and a third row in the room, the viewer settings a second one outside it, and replies and problems a card of up to six lines above the bar. On a phone that left the model little more than half the height. Now the title says the size in the room and holds the lock, undo, redo and the viewer settings, and a reply takes the place of the composer until it is dismissed. The price is one more tap for each of those. The hints in the room are gone, because the model hangs before the camera and a tap sets it down.
 
 The title is a menu of our own. The system's cannot show the size, and with a long name the system put undo, redo and the way out of the room behind a button with dots.
+
+## D186: What a long hold picks up is one picture, from the row to the card to the viewer
+
+The owner asked for the card to open the project, with the same picture all the way. The system's context menu cannot do that: it draws the preview in a window of its own and takes it away again before the project opens. So the hold is the system's recognizer, and the card, its three actions and the way there are ours (`ProjectFlight`).
+
+The picture of a project and the viewer look at a model from the same side and frame it by the same rule, so the square that lies exactly over the model can be worked out (`ModelView.square`). The picture waits there until the viewer has drawn the model. A picture in the list turns, so on its way to the card it goes the shorter way round to the side that the viewer begins with. With Reduce Motion the card fades in and out and nothing travels.

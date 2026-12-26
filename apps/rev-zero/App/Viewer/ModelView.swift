@@ -39,6 +39,18 @@ struct ModelView: UIViewRepresentable {
     }
 
     static func dismantleUIView(_ canvas: ModelCanvas, coordinator: ()) { canvas.stop() }
+
+    /// What the bar covers at rest.
+    static let restInset: CGFloat = 60
+
+    /// Where a square picture of a model lies exactly over the model, when the viewer has just opened in a part of the
+    /// window. Both are drawn from the same side and framed by the same rule (`Camera.framing`).
+    static func square(in region: CGRect) -> CGRect {
+        let rise = CGFloat(tan(Camera.fieldOfView / 2))
+        let shape = min(region.width / max(region.height, 1), 1)
+        let side = min(region.width, region.height) * sqrt((1 + rise * rise) / (1 + rise * rise * shape * shape))
+        return CGRect(x: region.midX - side / 2, y: region.midY - restInset / 2 - side / 2, width: side, height: side)
+    }
 }
 
 /// Where the viewer looks from, for the room to take the model over from it.

@@ -32,20 +32,23 @@ start iPhone Pro
 # Goes before the names of the files.
 prefix=
 
+# A lost simulator service can also leave a command waiting for ever, so each gets two minutes.
+simctl() { perl -e 'alarm 120; exec @ARGV' xcrun simctl "$@"; }
+
 # Fails with 2 when the simulator gave up, and with 1 when the app did.
 take() {
   local view="$1" look="$2" log="$out/$prefix$1-$2.log" patience="${3:-240}"
-  xcrun simctl ui "$device" appearance "$look" || return 2
-  xcrun simctl launch --terminate-running-process --stdout="$PWD/$log" --stderr="$PWD/$log" "$device" "$bundle" --demo "$view" > /dev/null || return 2
+  simctl ui "$device" appearance "$look" || return 2
+  simctl launch --terminate-running-process --stdout="$PWD/$log" --stderr="$PWD/$log" "$device" "$bundle" --demo "$view" > /dev/null || return 2
   # The app says when the view is ready, which takes a stalled machine over half a minute. The wait after it is for
   # the transition.
   for _ in $(seq "$patience"); do grep -q '^demo ' "$log" 2> /dev/null && break; sleep 0.5; done
   sleep 2
-  xcrun simctl io "$device" screenshot "$out/$prefix$view-$look.png" > /dev/null || return 2
+  simctl io "$device" screenshot "$out/$prefix$view-$look.png" > /dev/null || return 2
   grep -q '^demo ready' "$log" || { echo "$view ($look) never became ready"; cat "$log"; return 1; }
   # Read whole before searching: a search that stops early would look like a failure.
   local running
-  running="$(xcrun simctl spawn "$device" launchctl list)" || return 2
+  running="$(simctl spawn "$device" launchctl list)" || return 2
   [[ "$running" == *"$bundle"* ]] || { echo "$view ($look) is no longer running"; return 1; }
 }
 
@@ -56,7 +59,7 @@ shoot() {
   take "$@" || result=$?
   if [[ "$result" == 2 ]]; then
     echo "$1 ($2): starting the simulator again"
-    xcrun simctl shutdown "$device" || true
+    simctl shutdown "$device" || true
     boot
     result=0
     take "$@" || result=$?

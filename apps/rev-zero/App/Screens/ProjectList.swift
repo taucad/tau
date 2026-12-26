@@ -143,6 +143,8 @@ struct ProjectList: View {
         }
         .padding(.horizontal, Theme.pad)
         .padding(.vertical, 8)
+        // The row has one height. Larger text is held down for a moment to be read.
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
     }
 
     // CUSTOM: the system puts its field at the bottom, where the bar to ask in is.
@@ -281,7 +283,7 @@ struct ProjectList: View {
         let isOpen = project.id == (app.opening ?? app.document?.id)
         return Button { Task { await app.visit(project) } } label: {
             HStack(spacing: Theme.gap) {
-                TurningPicture(project: project.id, store: app.store, version: app.pictures[project.id, default: 0])
+                TurningPicture(project: project.id, store: app.store, version: app.pictures[project.id, default: 0], open: app.document?.id)
                 Text(project.name).lineLimit(2)
                 Spacer(minLength: 0)
                 // The assistant works in the open project only.

@@ -79,6 +79,11 @@ private struct ProjectPicture: View {
         .clipShape(.circle)
         .accessibilityHidden(true)
         .task(id: app.pictures[project.id, default: 0]) {
+            // The file is written when a project closes, so the open one is drawn as it is now.
+            if app.document?.id == project.id, let scene = app.document?.scene, let now = app.renderer?.thumbnail(of: scene, size: 288) {
+                image = UIImage(data: now)
+                return
+            }
             image = await UIImage(contentsOfFile: app.store.thumbnail(of: project.id).path(percentEncoded: false))?
                 .byPreparingThumbnail(ofSize: CGSize(width: 288, height: 288))
         }

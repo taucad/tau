@@ -584,8 +584,8 @@ private struct AgentNote: View {
                     app.dictation.problem = nil
                 } label: {
                     Image(systemName: "xmark")
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(.secondary)
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(.secondary)
                         .frame(width: Theme.target, height: Theme.target)
                         .contentShape(.rect)
                 }

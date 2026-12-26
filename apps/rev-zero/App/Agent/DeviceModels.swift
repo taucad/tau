@@ -53,11 +53,11 @@ nonisolated struct DeviceModelEntry: Codable, Identifiable, Sendable {
 
     /// Whether its names are safe to use as names of files. The list comes from outside.
     var isSound: Bool {
-        id.wholeMatch(of: /device-[a-z0-9][a-z0-9.\-]*/) != nil && revision >= 0
+        id.wholeMatch(of: /device-[a-z0-9][a-z0-9.\-]*/) != nil && id != AppleProvider.id && revision >= 0
             && (1...16).contains(files.count) && Set(files.map(\.path)).count == files.count
             && files.allSatisfy {
                 $0.path.wholeMatch(of: /[A-Za-z0-9_][A-Za-z0-9_.\-]*/) != nil && $0.path != "state.json"
-                    && $0.sha256.wholeMatch(of: /[0-9a-f]{64}/) != nil && $0.bytes > 0
+                    && $0.sha256.wholeMatch(of: /[0-9a-f]{64}/) != nil && (1...1 << 40).contains($0.bytes)
             }
     }
 }

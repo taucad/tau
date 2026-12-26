@@ -135,7 +135,10 @@ final class ModelCatalog {
     func inUse(_ pack: ContentPack) -> String { pick(for: .standard, pack).model }
 
     /// Pass `nil` for Auto.
-    func choose(_ id: String?) { chosen = id }
+    func choose(_ id: String?) {
+        chosen = id
+        if id.map(Self.isOnDevice) != true { LanguageHost.shared.rest() }
+    }
 
     /// The model for a request. The person's choice comes first, then `wanted`, then the routes of the pack.
     func pick(for demand: Demand, _ pack: ContentPack, preferring wanted: String? = nil) -> ModelPick {

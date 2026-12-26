@@ -21,7 +21,7 @@ final class DownloadedProvider: AssistantProvider {
 
     func capacity(of id: String) -> Capacity {
         // Without an entry it cannot answer, and `reply` says so.
-        Capacity(window: library.entry(of: id)?.context ?? 0) { [host] text in await host.count(text, with: id) }
+        Capacity(window: library.entry(of: id)?.context) { [host] text in await host.count(text, with: id) }
     }
 
     func reply(to body: JSONValue, for work: RequestOrigin, onText: @escaping @MainActor @Sendable (String) -> Void) async throws -> Reply {

@@ -327,7 +327,7 @@ fn check_fields(
     problems: &mut Vec<String>,
 ) {
     let before = if place.is_empty() { String::new() } else { format!("{place}: ") };
-        for field in fields {
+    for field in fields {
         match given(value, field.name) {
             Some(value) => {
                 let name = if path.is_empty() { field.name.to_owned() } else { format!("{path} {}", field.name) };

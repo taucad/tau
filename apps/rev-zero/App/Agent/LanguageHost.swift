@@ -178,9 +178,10 @@ final class LanguageHost {
         let mine = hold
         resident = Resident(entry: entry, folder: folder)
         isLoading = true
-        loading = Task {
+        // The one on its way out now. One that leaves later waits for this load.
+        loading = Task { [before = leaving] in
             defer { if mine == hold { isLoading = false } }
-            await leaving?.value
+            await before?.value
             await Decider.shared.makeWay()
             await app?.document?.engine.releaseMemory()
             guard mine == hold else { throw CancellationError() }
@@ -212,6 +213,9 @@ final class LanguageHost {
 
     /// The app leaves the screen.
     func enterBackground() { apply(.background, because: Self.left) }
+
+    /// The person picked a model that does not run here, so quick decisions may have the memory again.
+    func rest() { apply(.rested) }
 
     /// Returns when a model that had to go is out of memory.
     func settled() async { await leaving?.value }

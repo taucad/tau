@@ -11,12 +11,17 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 action="$1"
 archive=build/RevZero.xcarchive
+bundle="$archive/Products/Applications/RevZero.app"
 
 quiet() {
   local log="build/$1.log"
   shift
   "$@" > "$log" 2>&1 || { grep -E "error:|ERROR" "$log" | sort -u | head -40; tail -20 "$log"; exit 1; }
 }
+
+# An archive without a signature says nothing of the entitlements, and the export signs only what the archive asks for.
+# Again after each change to the app's files.
+entitle() { codesign --force --sign - --entitlements App/RevZero.entitlements "$bundle"; }
 
 mkdir -p build
 if [[ "$action" == archive ]]; then
@@ -25,6 +30,9 @@ if [[ "$action" == archive ]]; then
     -destination 'generic/platform=iOS' -archivePath "$archive" CODE_SIGNING_ALLOWED=NO \
     -clonedSourcePackagesDirPath build/packages \
     COMPILATION_CACHE_ENABLE_CACHING=YES COMPILATION_CACHE_CAS_PATH="$PWD/build/compiled"
+  entitle
+  # Seen in every pull request, so that a fault here is not first met by an upload.
+  codesign --display --entitlements - "$bundle" | grep increased-memory-limit > /dev/null
   exit 0
 fi
 
@@ -38,8 +46,7 @@ fi
 # Numbered here, so that one archive serves the pull request that built it and the merge that uploads it.
 /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $build" "$archive/Products/Applications/RevZero.app/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :ApplicationProperties:CFBundleVersion $build" "$archive/Info.plist"
-# An archive without a signature says nothing of the entitlements, and the export signs only what the archive asks for.
-codesign --force --sign - --entitlements App/RevZero.entitlements "$archive/Products/Applications/RevZero.app"
+entitle
 
 private="$(mktemp -d)"
 trap 'rm -rf "$private"' EXIT
@@ -69,13 +76,13 @@ upload() {
 # Apple has to allow the app the extra memory. Without that a build still goes out, and large models say they do not fit.
 if ! upload > build/upload.log 2>&1; then
   if ! grep -qi 'increased-memory-limit\|increased memory' build/upload.log; then
-    grep -E "error:|ERROR" build/upload.log | sort -u | head -40
+    grep -E "error:|ERROR" build/upload.log | sort -u | head -40 || true
     tail -20 build/upload.log
     exit 1
   fi
   echo "::warning::Apple did not allow the memory entitlement for this app, so build $build goes without it."
   grep -i 'memory' build/upload.log | sort -u | head -5
-  codesign --force --sign - "$archive/Products/Applications/RevZero.app"
+  codesign --force --sign - "$bundle"
   quiet upload upload
 fi
 echo "Uploaded build $build to TestFlight"

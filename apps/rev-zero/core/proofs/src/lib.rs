@@ -12,6 +12,8 @@
 
 #[path = "../../src/cubes.rs"]
 mod cubes;
+#[path = "../../src/measure.rs"]
+mod measure;
 #[path = "../../src/protocol/mod.rs"]
 mod protocol;
 #[path = "../../src/reuse.rs"]
@@ -21,6 +23,7 @@ mod adjust;
 mod builds;
 mod choice;
 mod cubes_proofs;
+mod measure_proofs;
 mod memory;
 mod reuse_proofs;
 mod room;

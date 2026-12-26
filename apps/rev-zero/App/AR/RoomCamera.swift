@@ -9,6 +9,10 @@ struct Sight {
     var up: SIMD3<Float>
     /// The sine of the angle from the middle of the picture to its nearest edge.
     var reach: Float
+    /// The tangent of the angle from the middle of the picture to its top.
+    var rise: Float
+
+    var right: SIMD3<Float> { simd_cross(forward, up) }
 }
 
 /// A level place in the room.
@@ -38,6 +42,10 @@ import AVFoundation
 final class RoomCamera {
     /// Seconds have passed and the camera has given no picture.
     private(set) var isBlind = false
+    /// The camera gives a picture.
+    @ObservationIgnored private(set) var isSeeing = false
+    /// Points covered at the bottom, so that "the middle" is the middle of what is left.
+    @ObservationIgnored var bottomInset: CGFloat = 0
     private(set) var sense = Sense.starting
 
     @ObservationIgnored let view = ARView(frame: .zero, cameraMode: .ar, automaticallyConfigureSession: false)
@@ -108,7 +116,8 @@ final class RoomCamera {
     }
 
     private func watch(for time: TimeInterval) {
-        wait = view.session.currentFrame == nil ? wait + time : 0
+        isSeeing = view.session.currentFrame != nil
+        wait = isSeeing ? 0 : wait + time
         if isBlind != (wait > 5) { isBlind = wait > 5 }
     }
 
@@ -133,7 +142,7 @@ final class RoomCamera {
 
     // MARK: - Looking
 
-    var middle: CGPoint { CGPoint(x: view.bounds.midX, y: view.bounds.midY) }
+    var middle: CGPoint { CGPoint(x: view.bounds.midX, y: (view.bounds.height - bottomInset) / 2) }
 
     func ray(at place: CGPoint) -> (origin: SIMD3<Float>, direction: SIMD3<Float>)? {
         view.ray(through: place).map { ($0.origin, simd_normalize($0.direction)) }
@@ -148,10 +157,11 @@ final class RoomCamera {
 
     var sight: Sight? {
         // Rays through the picture hold however the phone is turned.
+        let centre = CGPoint(x: view.bounds.midX, y: view.bounds.midY)
         guard !view.bounds.isEmpty,
-              let ahead = view.ray(through: middle),
-              let side = view.ray(through: CGPoint(x: 0, y: middle.y)),
-              let top = view.ray(through: CGPoint(x: middle.x, y: 0)) else { return nil }
+              let ahead = view.ray(through: centre),
+              let side = view.ray(through: CGPoint(x: 0, y: centre.y)),
+              let top = view.ray(through: CGPoint(x: centre.x, y: 0)) else { return nil }
         let forward = simd_normalize(ahead.direction)
         let edge = simd_normalize(side.direction), above = simd_normalize(top.direction)
         let up = above - forward * simd_dot(above, forward)
@@ -160,7 +170,8 @@ final class RoomCamera {
             origin: ahead.origin,
             forward: forward,
             up: simd_normalize(up),
-            reach: min(simd_length(simd_cross(forward, edge)), simd_length(simd_cross(forward, above)))
+            reach: min(simd_length(simd_cross(forward, edge)), simd_length(simd_cross(forward, above))),
+            rise: simd_length(simd_cross(forward, above)) / max(simd_dot(forward, above), 0.01)
         )
     }
 
@@ -247,6 +258,8 @@ private extension SIMD4<Float> {
 @Observable
 final class RoomCamera {
     let isBlind = false
+    let isSeeing = true
+    @ObservationIgnored var bottomInset: CGFloat = 0
     var sense = Sense.good
     /// Nothing to ask for, and the question would cover the photograph.
     static func isAllowed() async -> Bool { true }
@@ -281,12 +294,12 @@ final class RoomCamera {
     func surroundings(of point: SIMD3<Float>) -> (any MTLTexture)? { nil }
     func brighten(by exposure: Float) {}
 
-    var middle: CGPoint { CGPoint(x: size.width / 2, y: size.height / 2) }
-    var sight: Sight? { Sight(origin: .zero, forward: Self.forward, up: Self.up, reach: 0.24) }
+    var middle: CGPoint { CGPoint(x: size.width / 2, y: (size.height - bottomInset) / 2) }
+    var sight: Sight? { Sight(origin: .zero, forward: Self.forward, up: Self.up, reach: 0.24, rise: tan(Self.angle / 2)) }
 
     func ray(at place: CGPoint) -> (origin: SIMD3<Float>, direction: SIMD3<Float>)? {
         let unit = 2 * tan(Self.angle / 2) / Float(size.height)
-        let across = Float(place.x - middle.x) * unit, upward = Float(middle.y - place.y) * unit
+        let across = Float(place.x - size.width / 2) * unit, upward = Float(size.height / 2 - place.y) * unit
         return (.zero, simd_normalize(Self.forward + SIMD3(across, 0, 0) + Self.up * upward))
     }
 
@@ -294,7 +307,7 @@ final class RoomCamera {
         let depth = simd_dot(point, Self.forward)
         guard depth > 0 else { return nil }
         let unit = depth * 2 * tan(Self.angle / 2) / Float(size.height)
-        return CGPoint(x: middle.x + CGFloat(point.x / unit), y: middle.y - CGFloat(simd_dot(point, Self.up) / unit))
+        return CGPoint(x: size.width / 2 + CGFloat(point.x / unit), y: size.height / 2 - CGFloat(simd_dot(point, Self.up) / unit))
     }
 
     func surface(at place: CGPoint) -> Surface? {

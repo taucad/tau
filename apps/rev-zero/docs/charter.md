@@ -96,6 +96,7 @@ From D105 on, a decision goes in a file for its subject under [decisions/](decis
 - A model at rest in the room lies still: only a run of agreeing looks at a plane ARKit has found moves it, within its reach, and the same surface never moves it twice. A steady surface is found within eight looks, and only the person takes the model up again.
 - A picture that came in time is never counted as late, late ones add up to the time that passed, and a percentile covers the share it names (`core/src/measure.rs`).
 - The surface of a formula shape has no hole between any two cubes of the grid it is measured on (`core/src/cubes.rs`).
+- A glide between two builds starts where the picture was, never turns back, and ends exactly on the build, within 320 ms.
 
 ## Specifications
 
@@ -137,6 +138,7 @@ What Kani cannot see, such as several devices with requests in flight, is specif
 - A scanned PDF has no words to read. The app asks for a picture of the page instead.
 - The model list has no Gemini, Kimi or other models of Tau that need its chat-completions wire.
 - The report times the model's own view by when each picture reached the screen. The room is timed by RealityKit's updates, which come before that. Heat is the system's four steps, not degrees.
+- Strongly twisted shapes, a changed number of flutes or teeth, and lattices dissolve instead of gliding. In the room a new build is still shown at once.
 
 ## Next
 

@@ -16,8 +16,6 @@ type Values = AnchorBuild['values'];
 
 /** What the answers of a drag make together, worked out once for each new one. */
 type Combination = Readonly<{
-  /** The one parameter they differ in. */
-  pointer: string;
   words: AnchoredWords;
   newest: number;
   /** The values at which the kernel gave another structure than the newest answer's. */
@@ -31,15 +29,15 @@ const numberAt = (values: Values, pointer: string): number | undefined => {
   return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
 };
 
-const combine = (builds: readonly AnchorBuild[]): Combination | undefined => {
-  const [newest, ...others] = builds;
-  if (newest === undefined || others.length === 0) {
-    return undefined;
-  }
-  const [pointer, second] = new Set(others.flatMap(({ values }) => Object.keys(changedValues(newest.values, values))));
-  if (pointer === undefined || second !== undefined) {
-    return undefined;
-  }
+/** The one parameter some answers differ in, if it is one. */
+const draggedPointer = ([newest, ...others]: readonly AnchorBuild[]): string | undefined => {
+  const [pointer, second] = new Set(others.flatMap(({ values }) => Object.keys(changedValues(newest!.values, values))));
+  return second === undefined ? pointer : undefined;
+};
+
+/** It can take over 100 ms of the page's thread, so it is for a parameter that may be estimated only. */
+const combine = (builds: readonly AnchorBuild[], pointer: string): Combination | undefined => {
+  const [newest] = builds;
   const anchors = builds.flatMap(({ values, table }) => {
     const value = numberAt(values, pointer);
     return value === undefined ? [] : [{ value, table }];
@@ -48,14 +46,13 @@ const combine = (builds: readonly AnchorBuild[]): Combination | undefined => {
   if (anchors.length < builds.length) {
     return undefined;
   }
-  const { structure } = newest.table.header;
+  const { structure } = newest!.table.header;
   const end = anchors.findIndex(({ table }) => table.header.structure !== structure);
   // Another structure ends the run: what came before it is not drawn from, although the pointer may have turned back.
   const words = combineAnchors(end === -1 ? anchors : anchors.slice(0, end));
   return words === undefined
     ? undefined
     : {
-        pointer,
         words,
         newest: anchors[0]!.value,
         breaks: anchors.filter(({ table }) => table.header.structure !== structure).map(({ value }) => value),
@@ -81,14 +78,18 @@ export function planEstimate(
   if (newest === undefined || isRefused || !viewers.every((viewer) => shown[viewer]?.content === newest.content)) {
     return undefined;
   }
-  if (!combinations.has(builds)) {
-    combinations.set(builds, combine(builds));
-  }
-  const combination = combinations.get(builds);
-  if (combination === undefined || levels[combination.pointer]?.level !== 'first-order') {
+  const pointer = draggedPointer(builds);
+  if (pointer === undefined || levels[pointer]?.level !== 'first-order') {
     return undefined;
   }
-  const { pointer, words, newest: from, breaks } = combination;
+  if (!combinations.has(builds)) {
+    combinations.set(builds, combine(builds, pointer));
+  }
+  const combination = combinations.get(builds);
+  if (combination === undefined) {
+    return undefined;
+  }
+  const { words, newest: from, breaks } = combination;
   const values = merged(merged(defaults, sample.record ?? {}), sample.parameters) as Values;
   const value = numberAt(values, pointer);
   if (

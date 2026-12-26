@@ -197,6 +197,13 @@ describe('combineAnchors', () => {
     expect(curves![4 * 8 + 4]).toBeCloseTo(built![4 * 8 + 4]!, 5);
   });
 
+  it('should refuse an arc that goes round the other way: half way between the two it would be a point', () => {
+    const at = (value: number, sweep: number) => plateAt(value, [hole([50, 50], 0, sweep)]);
+    const [forth, back] = [at(40, 2 * Math.PI), at(30, -2 * Math.PI)];
+    expect(forth.table.header.structure).toBe(back.table.header.structure);
+    expect(combineAnchors([forth, back])).toBeUndefined();
+  });
+
   it('should refuse a picture whose faces come apart, and one far past its anchors', () => {
     // Two faces that meet in an edge: it is a length along the one's turning axis, and the other's origin.
     const torn = (value: number, [y0, y1]: readonly [number, number] = [0, 0]): TableAnchor => {

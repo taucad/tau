@@ -160,7 +160,7 @@ export const flagRegistry = {
     schema: z.boolean().default(false),
     label: 'Estimated parameter drags',
     description:
-      'Between two kernel answers of a drag in the BRep view, draw an estimate combined from the answers so far, marked approximate. Needs Kernel-free parameter drags. Off until it is accepted on a real GPU',
+      'Between two kernel answers of a drag in the BRep view, draw an estimate combined from the answers so far, marked approximate. Needs Kernel-free parameter drags. Off until it is accepted on a real GPU and the answers are combined off the page’s thread or in slices',
   },
   tauDebug: {
     showInExperimental: true,

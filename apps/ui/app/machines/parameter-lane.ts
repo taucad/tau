@@ -650,7 +650,12 @@ export function setTablePane(lane: ParameterLane, viewer: string, isTable: boole
     return isKnown ? lane : { ...lane, tablePanes: [...lane.tablePanes, viewer] };
   }
   const left = leaveTable(lane, viewer);
-  return isKnown ? { ...left, tablePanes: left.tablePanes.filter((pane) => pane !== viewer) } : left;
+  if (!isKnown) {
+    return left;
+  }
+  const tablePanes = left.tablePanes.filter((pane) => pane !== viewer);
+  // With no pane to draw in, the tables of the drag are of no more use.
+  return { ...left, tablePanes, ...(tablePanes.length === 0 ? { anchors: noAnchors } : {}) };
 }
 
 /** Whether every pane has the program's table on screen, and no check of its source is owed: the only time it can plan. */

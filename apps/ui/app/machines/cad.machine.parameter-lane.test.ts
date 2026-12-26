@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { createActor, waitFor } from 'xstate';
 import { mock } from 'vitest-mock-extended';
 import type { AnyRuntimeDefinition, Evaluation, Rendering, ViewSubscription, ViewUpdateOutcome } from '@taucad/runtime';
-import { applyOutputs, readFaceTable, readParametricArtifact } from '@taucad/brep-table-core';
+import { combineAnchors, applyOutputs, readFaceTable, readParametricArtifact } from '@taucad/brep-table-core';
 import type { FaceTable, TracedArtifact } from '@taucad/brep-table-core';
 import type {
   BrepTablePreviewOutcome,
@@ -36,6 +36,7 @@ import {
   selectCadParameterLaneStep,
   selectCadParameterLevels,
   selectCadTablePreview,
+  selectIsTableOwed,
 } from '#machines/cad.machine.js';
 import type { CadContext } from '#machines/cad.machine.js';
 import { parametricTableLimit } from '#machines/parameter-lane.js';
@@ -126,6 +127,12 @@ vi.mock(import('@taucad/viewer/graphics/three/materials/brep-table-check'), asyn
       return checkArrivedTable(applyDemotions(previous, input.demotions), input.changed, table);
     },
   };
+});
+
+/** The real one, whose calls can be counted. */
+vi.mock(import('@taucad/brep-table-core'), async (importOriginal) => {
+  const original = await importOriginal();
+  return { ...original, combineAnchors: vi.fn(original.combineAnchors) };
 });
 
 // The suite's stand-in for a worker never answers; without one the comparison runs here.
@@ -1815,17 +1822,125 @@ describe('the picture between two kernel answers', () => {
     unit.actor.stop();
   });
 
+  it('should not draw from the answers of an older source', async () => {
+    const unit = await anchoredUnit();
+    await unit.answer(42);
+    unit.point(43);
+    expect(unit.previewIn()).toBeDefined();
+    const sources = { 'main.ts': digestOf(new Uint8Array([1])) };
+    const table = await unit.runKernel(44);
+    unit.showIn('pane', 'w-44', { table, transient: true, sources });
+    expect(unit.previewIn()).toBeUndefined();
+    unit.point(45);
+    expect(unit.previewIn()).toBeUndefined();
+    // Two of the new one make a picture again.
+    const next = await unit.runKernel(46);
+    unit.showIn('pane', 'w-46', { table: next, transient: true, sources });
+    unit.point(47);
+    expect(drawnWords(unit)).toEqual(wordsAt(47));
+    unit.actor.stop();
+  });
+
+  it('should draw nothing from an answer whose value was text with a unit', async () => {
+    const unit = await anchoredUnit();
+    await unit.answer(42);
+    unit.actor.send({ type: 'scrubParameters', parameters: { w: '4.4 cm' }, record: base });
+    await waitFor(unit.actor, (snapshot) => snapshot.value === 'idle');
+    unit.evaluate('text', true);
+    unit.showIn('pane', 'text', { table: builtAt({ w: 44 }), transient: true });
+    unit.point(45);
+    expect(unit.previewIn()).toBeUndefined();
+    unit.actor.stop();
+  });
+
+  it('should let the answers go with the last pane on a table view, and not before', async () => {
+    const unit = await anchoredUnit({ viewers: ['pane', 'second'] });
+    await unit.answer(42);
+    await unit.answer(44);
+    const held = (): number => unit.actor.getSnapshot().context.parameterLane.anchors.builds.length;
+    const leave = (viewer: string): void => {
+      unit.actor.send({ type: 'setViewerEdges', viewerId: workbenchViewIdSchema.parse(viewer), shown: undefined });
+    };
+    leave('second');
+    expect(held()).toBe(3);
+    unit.point(45);
+    expect(drawnWords(unit)).toEqual(wordsAt(45));
+    leave('pane');
+    expect(held()).toBe(0);
+    expect(unit.previewIn()).toBeUndefined();
+    unit.actor.stop();
+  });
+
   it('should estimate nothing for a structural parameter, or once another parameter has changed too', async () => {
+    vi.mocked(combineAnchors).mockClear();
     const structural = await anchoredUnit({ level: 'structural' });
     await structural.answer(42);
     structural.point(43);
     expect(structural.previewIn()).toBeUndefined();
+    // Nor does it spend the time to combine the answers.
+    expect(combineAnchors).not.toHaveBeenCalled();
     structural.actor.stop();
 
     const unit = await anchoredUnit();
     await unit.answer(42);
     unit.actor.send({ type: 'estimateParameters', sample: { parameters: { w: 43 }, record: { ...base, h: 31 } } });
     expect(unit.previewIn()).toBeUndefined();
+    unit.actor.stop();
+  });
+});
+
+describe('the table a pane owes a drag', () => {
+  it('should be owed from the answer to a sample until every pane that shows a table has it, and never for a mesh', async () => {
+    const unit = await tableUnit({ viewers: ['one', 'two'] });
+    const present = (viewer: string, evaluationId?: string): void => {
+      unit.actor.send({
+        type: 'setViewerEdges',
+        viewerId: workbenchViewIdSchema.parse(viewer),
+        shown: true,
+        ...(evaluationId === undefined ? {} : { shownTable: runtimeEvaluationIdSchema.parse(evaluationId) }),
+      });
+    };
+    const isOwed = (): boolean => selectIsTableOwed(unit.actor.getSnapshot());
+    const answer = async (id: string): Promise<void> => {
+      unit.actor.send({ type: 'scrubParameters', parameters: { w: 41 } });
+      await waitFor(unit.actor, (snapshot) => snapshot.value === 'idle');
+      unit.evaluate(id, true);
+    };
+    unit.evaluate('base');
+    // No pane has said that it shows a table.
+    await answer('first');
+    expect(isOwed()).toBe(false);
+
+    present('one', 'first');
+    present('two', 'first');
+    expect(isOwed()).toBe(false);
+    await answer('second');
+    expect(isOwed()).toBe(true);
+    present('one', 'second');
+    expect(isOwed()).toBe(true);
+    present('two', 'second');
+    expect(isOwed()).toBe(false);
+
+    // A pane that fails or changes view is waited for no more, nor one that closes or hides.
+    await answer('third');
+    present('one', 'third');
+    expect(isOwed()).toBe(true);
+    present('two');
+    expect(isOwed()).toBe(false);
+    present('two', 'second');
+    expect(isOwed()).toBe(true);
+    unit.actor.send({ type: 'setViewerEdges', viewerId: workbenchViewIdSchema.parse('two'), shown: undefined });
+    expect(isOwed()).toBe(false);
+
+    // The release goes to the kernel at once although a table is owed, and what it builds holds nothing back.
+    await answer('fourth');
+    expect(isOwed()).toBe(true);
+    unit.update.mockClear();
+    unit.actor.send({ type: 'commitParameters', stage });
+    await waitFor(unit.actor, (snapshot) => snapshot.value === 'idle');
+    expect(unit.update).toHaveBeenCalledOnce();
+    unit.evaluate('committed');
+    expect(isOwed()).toBe(false);
     unit.actor.stop();
   });
 });

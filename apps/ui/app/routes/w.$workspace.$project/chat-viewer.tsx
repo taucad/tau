@@ -49,6 +49,7 @@ import type { ViewCameraSeed } from '@taucad/viewer/graphics/graphics-camera';
 import { ViewerIssues } from '#routes/w.$workspace.$project/chat-stack-trace.js';
 import { ChatViewerStatus } from '#routes/w.$workspace.$project/chat-viewer-status.js';
 import { ChatViewerControls } from '#routes/w.$workspace.$project/chat-viewer-controls.js';
+import { useShownTable } from '#routes/w.$workspace.$project/use-shown-table.js';
 import { useTableLane } from '#routes/w.$workspace.$project/use-table-lane.js';
 import { useViewerCameraInput } from '#routes/w.$workspace.$project/use-viewer-camera-input.js';
 import { useBoardFlip, ViewerKernelSettings } from '#routes/w.$workspace.$project/chat-viewer-kernel-settings.js';
@@ -1099,16 +1100,23 @@ const ViewerContent = memo(function ({
       };
     }, [entryPath, parameterService]),
   });
+  const shownTable = useShownTable({
+    // A closed document's picture, or the unit's own, is none this pane's view drew.
+    rendering: paneRendering === undefined ? undefined : rendering,
+    view: offeredViewId,
+    isFailed: unavailable !== undefined,
+  });
   // The unit's default view computes edges only while some pane shows them, and a pane that shows no table takes no
-  // part in the unit's program lane.
+  // part in the unit's program lane and holds back no sample of a drag.
   useEffect(() => {
     cadRef?.send({
       type: 'setViewerEdges',
       viewerId: viewId,
       shown: enableLines,
       ...(isTable ? { isTable } : {}),
+      ...(shownTable === undefined ? {} : { shownTable }),
     });
-  }, [cadRef, viewId, enableLines, isTable]);
+  }, [cadRef, viewId, enableLines, isTable, shownTable]);
   const previewKind = useCadSelector(
     useCallback((snapshot: SnapshotFrom<typeof cadMachine>) => selectPreviewKind(snapshot, viewId), [viewId]),
     undefined,

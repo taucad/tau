@@ -131,6 +131,8 @@ export type CadContext = {
    * GLB edges while any of them does, or while none has said (captures and previews).
    */
   edgeViewers: Readonly<Record<string, boolean>>;
+  /** The evaluation whose BRep table each pane on such a view has on screen, by viewer id. */
+  shownTables: Readonly<Record<string, Evaluation['id']>>;
   capabilities?: AppCapabilitiesManifest;
   activeKernelId?: string;
   eventCleanups: Array<() => void>;
@@ -226,7 +228,14 @@ type CadEvent =
   | { type: 'setEvaluateOptions'; evaluateOptions: Record<string, unknown> }
   /** A viewer shows or hides lines; `undefined` when it stops presenting this unit. */
   /** `isTable`: the pane shows a BRep table and reports what it has on screen. */
-  | { type: 'setViewerEdges'; viewerId: WorkbenchViewId; shown: boolean | undefined; isTable?: boolean }
+  /** `shownTable`: the evaluation whose table is on the pane's screen. The next sample of a drag waits for it. */
+  | {
+      type: 'setViewerEdges';
+      viewerId: WorkbenchViewId;
+      shown: boolean | undefined;
+      isTable?: boolean;
+      shownTable?: Evaluation['id'];
+    }
   | { type: 'capabilitiesUpdated'; capabilities: AppCapabilitiesManifest }
   | { type: 'activeKernelChanged'; kernelId: string | undefined }
   | { type: 'parkRuntime' }
@@ -1797,6 +1806,7 @@ export const cadMachine = setup({
     document: undefined,
     defaultView: undefined,
     edgeViewers: {},
+    shownTables: {},
     capabilities: undefined,
     activeKernelId: undefined,
     eventCleanups: [],
@@ -1958,7 +1968,10 @@ export const cadMachine = setup({
         });
       }
       const parameterLane = setTablePane(context.parameterLane, event.viewerId, event.isTable === true);
-      return { context: { edgeViewers, ...tablesPatch(context, parameterLane) } };
+      const { [event.viewerId]: _shown, ...otherTables } = context.shownTables;
+      const shownTables =
+        event.shownTable === undefined ? otherTables : { ...otherTables, [event.viewerId]: event.shownTable };
+      return { context: { edgeViewers, shownTables, ...tablesPatch(context, parameterLane) } };
     },
     setOperationTimeout: ({ context, event }, enq) => {
       const client = context.kernelClient;
@@ -2429,21 +2442,6 @@ export const selectCadTablePreview = ({ context }: CadSnapshot): TablePreview | 
 /** Whether the drag in hand can have a picture between the kernel's answers, so the unit wants every sample of it. */
 export const selectCadHasAnchors = ({ context }: CadSnapshot): boolean =>
   context.parameterLane.anchors.builds.length > 0;
-/**
- * Whether the kernel's last answer to such a drag is still on its way to a pane. The unit is idle once its default view
- * is drawn, and the next sample would end the pane's own view of this one: a pointer that keeps moving would never give
- * the pane a table.
- */
-export const selectIsAnchorOwed = ({ context }: CadSnapshot): boolean => {
-  const { evaluation, parameterRender, parameterLane } = context;
-  return (
-    parameterLane.anchors.builds.length > 0 &&
-    parameterRender?.kind === 'scrub' &&
-    evaluation?.success === true &&
-    evaluation.transient &&
-    Object.values(parameterLane.shown).some(({ rendering }) => rendering.evaluationId !== evaluation.id)
-  );
-};
 /** The preview one pane draws: none once its own next table is on screen, whatever the panes beside it still show. */
 export const selectCadPanePreview = (snapshot: CadSnapshot, viewer: string): TablePreview | undefined => {
   const { preview } = snapshot.context;
@@ -2460,6 +2458,19 @@ export const isUncommittedPreview = (preview: TablePreview | undefined): boolean
 /** Whether a pane has reported a BRep table, so a drag sample carries what the program lane reads. */
 export const selectCadHasTable = ({ context }: CadSnapshot): boolean =>
   Object.keys(context.parameterLane.shown).length > 0;
+/**
+ * Whether a pane has yet to show the table of the drag's last sample. The unit is idle once its default view is drawn, and
+ * another kernel run would end the pane's own view of this one: a pointer that keeps moving would seldom give it a table.
+ */
+export const selectIsTableOwed = ({ context }: CadSnapshot): boolean => {
+  const { evaluation, parameterRender, shownTables } = context;
+  return (
+    parameterRender?.kind === 'scrub' &&
+    evaluation?.success === true &&
+    evaluation.transient &&
+    Object.values(shownTables).some((evaluationId) => evaluationId !== evaluation.id)
+  );
+};
 /** What the second request answered for a pane's table, if anything yet. */
 export const selectCadTableAnswer =
   (request: TableRequest) =>

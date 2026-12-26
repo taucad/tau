@@ -150,7 +150,7 @@ enum Demo {
                 if view == "reply-conversation" { app.showReply() }
             case "talk", "talk-working": try await talk(in: app)
             case "quick": try await change(in: app)
-            case "settings", "settings-usage", "settings-assistant", "settings-account", "settings-privacy":
+            case "settings", "settings-usage", "settings-assistant", "settings-account", "settings-privacy", "settings-about":
                 await app.close()
                 app.settingsPage = SettingsPage(rawValue: String(view.dropFirst("settings-".count)))
                 app.showsSettings = true

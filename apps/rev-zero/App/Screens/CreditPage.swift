@@ -90,7 +90,7 @@ struct CreditPage: View {
         Section {
             Text("Apple has taken a payment that Tau has not added yet. It is not lost: the app keeps it and tries again.")
             Button("Try now") { Task { await app.credit.offerOpen() } }
-            if let help = URL(string: "mailto:help@tau.new") { Link("Write to Tau", destination: help) }
+            if let help = AboutPage.mail(subject: "A purchase in Rev0", body: "") { Link("Write to Tau", destination: help) }
         }
     }
 }

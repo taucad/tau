@@ -88,7 +88,7 @@ shoot() {
 
 failed=0
 if wants phone; then
-  for view in welcome projects sidebar examples model plain composer photos models effort kernels selection quick reply reply-parameters reply-conversation talk talk-working parameters parts conversation settings settings-usage settings-assistant settings-account settings-privacy project-general project-setup project-usage permission credit no-credit licences; do
+  for view in welcome projects sidebar examples model plain composer photos models effort kernels selection quick reply reply-parameters reply-conversation talk talk-working parameters parts conversation settings settings-usage settings-assistant settings-account settings-privacy settings-about project-general project-setup project-usage permission credit no-credit licences; do
     shoot "$view" light || failed=1
   done
   # What a project's settings add to every request.

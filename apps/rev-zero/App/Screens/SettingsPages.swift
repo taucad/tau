@@ -156,8 +156,26 @@ struct AboutPage: View {
             } footer: {
                 Text("The assistant updates by itself.")
             }
+            if let mail = Self.mail(subject: "Rev0 \(Self.version)", body: "") {
+                Section {
+                    Link("Write to Tau", destination: mail)
+                } footer: {
+                    Text("\(Self.address). To report an answer, use the button under it in the conversation.")
+                }
+            }
             Section { NavigationLink("Licences") { LicencesScreen() } }
         }
+    }
+
+    static let address = "help@tau.new"
+
+    static func mail(subject: String, body: String) -> URL? {
+        var mail = URLComponents()
+        (mail.scheme, mail.path) = ("mailto", address)
+        mail.queryItems = [URLQueryItem(name: "subject", value: subject)] + (body.isEmpty ? [] : [URLQueryItem(name: "body", value: body)])
+        // Left alone, a plus would be read as a space by some mail apps.
+        mail.percentEncodedQuery = mail.percentEncodedQuery?.replacing("+", with: "%2B")
+        return mail.url
     }
 
     private static var version: String {

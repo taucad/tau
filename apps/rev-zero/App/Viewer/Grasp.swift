@@ -42,7 +42,7 @@ nonisolated struct Grasp {
         let arm = point - pivot
         // How far the point moves for each step, in millimetres, and the finger's points for each of those.
         let reach = handle.turns ? max(length(arm - axis * dot(arm, axis)), 3) * .pi / 180 : 1
-        let scale = size.y / (2 * camera.distance * tan(Camera.fieldOfView / 2))
+        let scale = size.y / (2 * camera.distance * camera.rise)
         let most = reach * abs(Float(handle.ratio)) * scale
         let damping = most * most * 0.02
         for _ in 0..<8 {

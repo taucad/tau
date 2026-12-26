@@ -51,6 +51,8 @@ final class Room {
     @ObservationIgnored private var turned: Float = 0
     @ObservationIgnored private var turnStart: Float?
     @ObservationIgnored private var scaleStart: Float?
+    /// On the way between the viewer and the room.
+    @ObservationIgnored private var passage: Passage?
 
     init() {
         model.transform = Transform(scale: .init(repeating: 0.001), rotation: simd_quatf(angle: -.pi / 2, axis: [1, 0, 0]))
@@ -174,8 +176,13 @@ final class Room {
         // Until ARKit knows where the phone is again, the model would be drawn in a wrong place.
         let isKnown = !isPlaced || camera.sense != .lost
         if stand.isEnabled != isKnown { stand.isEnabled = isKnown }
+        if passage != nil {
+            stand.isEnabled = true
+            pass(with: camera, after: Float(min(time, 0.05)))
+            return light(with: camera, after: time)
+        }
         guard camera.sense != .lost else { return }
-        if !isPlaced, let sight = camera.sight { hang(in: sight) }
+        if !isPlaced, let sight = camera.sight { hang(in: sight, at: camera.ray(at: camera.middle)?.direction) }
         sinceLook += time
         if sinceLook >= 0.1 {
             sinceLook = 0
@@ -188,7 +195,8 @@ final class Room {
     /// The room lights the model, and the model shades the floor it stands on.
     private func light(with camera: RoomCamera, after time: TimeInterval) {
         guard let light else { return }
-        let hasFloor = isPlaced && !isFloating
+        // On the way out the shadow goes as the shade does.
+        let hasFloor = isPlaced && !isFloating && (passage == nil || light.presence > 0)
         if light.floor.isEnabled != hasFloor { light.floor.isEnabled = hasFloor }
         light.turn(with: model)
         sinceGlance += time
@@ -282,17 +290,117 @@ final class Room {
     private var radius: Float { simd_length(size) / 2 * scale }
 
     /// Hang in the middle of the picture, whole, upright and facing the camera.
-    private func hang(in sight: Sight) {
+    private func hang(in sight: Sight, at direction: SIMD3<Float>?) {
+        set(hanging(in: sight, at: direction))
+    }
+
+    private func hanging(in sight: Sight, at direction: SIMD3<Float>?) -> Pose {
         let heading = Self.heading(of: sight)
         facing = atan2(-heading.x, -heading.z)
         let distance = max(0.3, 1.15 * radius / max(sight.reach, 0.1))
-        let middle = sight.origin + sight.forward * distance
-        stand.position = middle - [0, size.y / 2 * scale, 0]
-        stand.orientation = orientation
+        return Pose(centre: sight.origin + (direction ?? sight.forward) * distance, rotation: orientation, scale: scale)
+    }
+
+    // MARK: - Coming and going
+
+    /// The model's middle, its turn and its scale, in the room.
+    private struct Pose {
+        var centre: SIMD3<Float>
+        var rotation: simd_quatf
+        var scale: Float
+
+        func moved(towards goal: Pose, by share: Float) -> Pose {
+            Pose(
+                centre: simd_mix(centre, goal.centre, .init(repeating: share)),
+                rotation: simd_slerp(rotation, goal.rotation, share),
+                scale: scale * pow(goal.scale / scale, share)
+            )
+        }
+    }
+
+    private struct Passage {
+        /// Where the viewer looks from.
+        var viewer: () -> Camera
+        /// Where the model stood in the room, on the way back.
+        var from: Pose?
+        var time: Float = 0
+        var onEnd: (() -> Void)?
+    }
+
+    /// While the viewer's picture fades, and then on the way.
+    static let fade: Float = 0.35
+    private static let way: Float = 0.7
+
+    /// Begin exactly where the viewer shows the model, stay there while its picture fades, then come upright and into
+    /// the room.
+    func enter(from viewer: @escaping () -> Camera) {
+        passage = Passage(viewer: viewer)
+        light?.presence = 0
+    }
+
+    /// Go back to where the viewer shows it, and stay there. `onEnd` runs on arrival.
+    func leave(to viewer: @escaping () -> Camera, onEnd: @escaping () -> Void) {
+        let rotation = stand.orientation(relativeTo: nil), scale = stand.scale(relativeTo: nil).x
+        let centre = foot + rotation.act([0, size.y / 2 * scale, 0])
+        passage = Passage(viewer: viewer, from: Pose(centre: centre, rotation: rotation, scale: scale), onEnd: onEnd)
+    }
+
+    private func pass(with camera: RoomCamera, after time: Float) {
+        guard var passage else { return }
+        #if DEBUG
+        let time = Demo.view == "room-entering" ? 0 : time
+        #endif
+        passage.time += time
+        self.passage = passage
+        let sight = camera.sight
+        if let from = passage.from {
+            light?.presence = 1 - Self.ease(2 * passage.time / Self.way)
+            if let sight { set(from.moved(towards: carried(from: passage.viewer(), in: sight), by: Self.ease(passage.time / Self.way))) }
+            guard passage.time >= Self.way, let onEnd = passage.onEnd else { return }
+            self.passage?.onEnd = nil
+            onEnd()
+        } else if let sight {
+            let share = Self.ease((passage.time - Self.fade) / Self.way)
+            let goal = hanging(in: sight, at: camera.ray(at: camera.middle)?.direction)
+            set(carried(from: passage.viewer(), in: sight).moved(towards: goal, by: share))
+            // The viewer shows no shade, so it comes on the way.
+            light?.presence = share
+            if share >= 1 { self.passage = nil }
+        }
+    }
+
+    private static func ease(_ share: Float) -> Float {
+        let share = min(max(share, 0), 1)
+        return share * share * (3 - 2 * share)
+    }
+
+    /// The pose that looks through the phone's camera as the model looks in the viewer: the same side, place and size.
+    private func carried(from viewer: Camera, in sight: Sight) -> Pose {
+        guard let bounds = scene?.build.bounds, let low = SIMD3<Float>(bounds.min), let high = SIMD3<Float>(bounds.max) else {
+            return Pose(centre: sight.origin + sight.forward, rotation: orientation, scale: scale)
+        }
+        // The model's middle and axes as the viewer's eye has them, in metres.
+        let away = ((low + high) / 2 - viewer.position) * 0.001
+        let across = simd_dot(away, viewer.right), upward = simd_dot(away, viewer.up)
+        // The phone's camera sees more at once, so the model has to be nearer to look as large.
+        let depth = simd_dot(away, viewer.forward) * tan(Camera.fieldOfView / 2) / max(sight.rise, 0.01)
+        // Nearer than the eye can draw, a larger model farther away looks the same.
+        let growth = max(1, 0.3 / max(depth, 0.001))
+        let centre = sight.origin + (sight.right * across + sight.up * upward + sight.forward * depth) * growth
+        let room = simd_float3x3(sight.right, sight.up, -sight.forward)
+        let eye = simd_float3x3(viewer.right, viewer.up, -viewer.forward)
+        return Pose(centre: centre, rotation: simd_quatf(room * eye.transpose) * model.orientation.inverse, scale: growth)
+    }
+
+    private func set(_ pose: Pose) {
+        stand.setScale(.init(repeating: pose.scale), relativeTo: nil)
+        stand.setOrientation(pose.rotation, relativeTo: nil)
+        stand.setPosition(pose.centre - pose.rotation.act([0, size.y / 2 * pose.scale, 0]), relativeTo: nil)
     }
 
     /// Stand on the surface in the middle of the picture, or hang there until one is found.
     func setDown(with camera: RoomCamera) {
+        guard passage == nil else { return }
         let surface = camera.surface(at: camera.middle)
         step(.setDown(onSurface: surface != nil), camera, surface?.point)
     }
@@ -328,7 +436,9 @@ final class Room {
 
     /// A finger takes the model along. It slides on the level it stands on, so that what ARKit makes of the surface
     /// from one moment to the next does not shake it.
-    func grasp(with camera: RoomCamera) { step(.grasped, camera) }
+    func grasp(with camera: RoomCamera) {
+        if passage == nil { step(.grasped, camera) }
+    }
 
     func slide(to place: CGPoint, with camera: RoomCamera) {
         guard placement.phase == .held, let ray = camera.ray(at: place) else { return }
@@ -349,6 +459,7 @@ final class Room {
     private var orientation: simd_quatf { simd_quatf(angle: facing + turned, axis: [0, 1, 0]) }
 
     func turn(by angle: Float) {
+        guard passage == nil else { return }
         // From the first angle that was felt, so that it does not start with a jump.
         let start = turnStart ?? turned + angle
         turnStart = start
@@ -360,7 +471,7 @@ final class Room {
 
     /// Fingers that turn are never quite the same distance apart, so a small pinch is no wish for another size.
     func zoom(by factor: Float) {
-        guard !holdsSize, factor > 0 else { return }
+        guard passage == nil, !holdsSize, factor > 0 else { return }
         if scaleStart == nil {
             guard abs(log(factor)) > 0.12 else { return }
             scaleStart = scale / factor

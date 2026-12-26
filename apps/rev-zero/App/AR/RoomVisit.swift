@@ -1,0 +1,91 @@
+import SwiftUI
+
+/// The model's stay in the room, from the moment the camera is asked for until the viewer has it back.
+///
+/// The room is not another screen. It lies behind the viewer, which fades once the camera gives a picture and the model
+/// in the room looks exactly as the viewer shows it. The bar, the buttons and the panels stay where they are.
+@Observable
+final class RoomVisit {
+    let room = Room()
+    private(set) var camera: RoomCamera?
+    /// The room is what is seen, and what takes the touches.
+    private(set) var isOpen = false
+    /// The viewer has to be drawn: always, but for the time that the room covers it.
+    private(set) var needsViewer = true
+    @ObservationIgnored private let viewpoint: Viewpoint
+    @ObservationIgnored private let isStill: Bool
+    /// Pictures drawn since the model took the viewer's place. The first may still lack its meshes.
+    @ObservationIgnored private var drawn = 0
+    @ObservationIgnored private var resting: Task<Void, Never>?
+
+    /// `isStill` is for people who asked for less motion: the pictures fade, and the model does not travel.
+    init(viewpoint: Viewpoint, isStill: Bool) {
+        self.viewpoint = viewpoint
+        self.isStill = isStill
+    }
+
+    func start() {
+        guard camera == nil else { return }
+        come()
+        camera = RoomCamera(showing: room.anchor) { [weak self] camera, time in self?.update(camera, time) }
+    }
+
+    private func come() {
+        drawn = 0
+        if !isStill { room.enter { [viewpoint] in viewpoint.camera } }
+    }
+
+    private func update(_ camera: RoomCamera, _ time: TimeInterval) {
+        guard camera.isSeeing, camera.sight != nil else { return }
+        // Nothing moves on before the viewer begins to fade.
+        room.update(with: camera, after: isOpen ? time : 0)
+        guard !isOpen, !isLeaving else { return }
+        drawn += 1
+        if drawn > 3 { open() }
+    }
+
+    private func open() {
+        withAnimation(.easeInOut(duration: Double(Room.fade))) { isOpen = true }
+        #if DEBUG
+        // For the photograph of both pictures at once.
+        if Demo.view == "room-entering" { return }
+        #endif
+        resting = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(Double(Room.fade) + 0.2)) } catch { return }
+            self?.needsViewer = false
+        }
+    }
+
+    // MARK: - Leaving
+
+    @ObservationIgnored private var isLeaving = false
+
+    /// The model goes back to where the viewer has it, and the viewer's picture comes up over it.
+    func leave(onEnd: @escaping () -> Void) {
+        resting?.cancel()
+        needsViewer = true
+        isLeaving = true
+        guard isOpen else { return onEnd() }
+        let fade = { [weak self] in
+            guard let self, isLeaving else { return }
+            withAnimation(.easeInOut(duration: Double(Room.fade))) { self.isOpen = false }
+            resting = Task {
+                do { try await Task.sleep(for: .seconds(Double(Room.fade) + 0.05)) } catch { return }
+                onEnd()
+            }
+        }
+        // A camera that has lost its place, or gives no picture, cannot take the model along.
+        guard !isStill, let camera, camera.isSeeing, camera.sense != .lost else { return fade() }
+        room.leave(to: { [viewpoint] in viewpoint.camera }, onEnd: fade)
+    }
+
+    /// Asked for again on the way out.
+    func comeBack() {
+        guard isLeaving else { return }
+        resting?.cancel()
+        isLeaving = false
+        if let camera { room.placeAgain(with: camera) }
+        come()
+        if isOpen { open() }
+    }
+}

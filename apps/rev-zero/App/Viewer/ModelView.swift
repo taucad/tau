@@ -9,12 +9,15 @@ struct ModelView: UIViewRepresentable {
     let renderer: Renderer
     var lines = true
     var grid = true
+    /// Out of sight behind the room: nothing is drawn.
+    var isAway = false
+    let viewpoint: Viewpoint
     /// Points covered by floating controls, so the model is centred in what is left.
     var bottomInset: CGFloat = 0
     @Environment(\.colorScheme) private var colorScheme
 
     func makeUIView(context: Context) -> ModelCanvas {
-        ModelCanvas(
+        let canvas = ModelCanvas(
             renderer: renderer,
             onSelect: { [document] in document.select($0) },
             onWork: { [document] control, position in
@@ -23,14 +26,24 @@ struct ModelView: UIViewRepresentable {
             },
             onLetGo: { [document] in document.endGesture() }
         )
+        viewpoint.canvas = canvas
+        return canvas
     }
 
     func updateUIView(_ canvas: ModelCanvas, context: Context) {
+        canvas.isAway = isAway
+        guard !isAway else { return }
         canvas.show(document.scene, selection: document.selection, part: document.part, palette: colorScheme == .dark ? .dark : .light, lines: lines, grid: grid)
         canvas.bottomInset = bottomInset
     }
 
     static func dismantleUIView(_ canvas: ModelCanvas, coordinator: ()) { canvas.stop() }
+}
+
+/// Where the viewer looks from, for the room to take the model over from it.
+final class Viewpoint {
+    fileprivate(set) weak var canvas: ModelCanvas?
+    var camera: Camera { canvas?.camera ?? Camera() }
 }
 
 /// Draws only when something changed: a still model uses no GPU and no battery.
@@ -63,6 +76,19 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
 
     var bottomInset: CGFloat = 0 {
         didSet { if bottomInset != oldValue { redraw() } }
+    }
+
+    var isAway = false {
+        didSet {
+            guard isAway != oldValue else { return }
+            if isAway {
+                isPaused = true
+                targets = nil
+                releaseDrawables()
+            } else {
+                redraw()
+            }
+        }
     }
 
     init(
@@ -146,7 +172,7 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
 
     /// Draw every frame until the camera rests.
     private func wake() {
-        guard isPaused else { return }
+        guard isPaused, !isAway else { return }
         lastFrame = CACurrentMediaTime()
         isPaused = false
     }
@@ -248,7 +274,7 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     }
 
     /// The camera as drawn, with the model centred above the floating controls.
-    private var camera: Camera {
+    var camera: Camera {
         var camera = shownCamera
         camera.pan(by: [0, Float(-bottomInset / 2)], height: Float(bounds.height))
         return camera

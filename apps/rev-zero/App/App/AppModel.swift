@@ -188,12 +188,6 @@ final class AppModel {
         return true
     }
 
-    func leaveRoom() {
-        // Closed together: a panel's sheet lies on the room, not on the screen beneath.
-        panel = nil
-        isInRoom = false
-    }
-
     /// The button of a panel opens it, and closes it again.
     func toggle(_ panel: Panel) { self.panel = self.panel == panel ? nil : panel }
 

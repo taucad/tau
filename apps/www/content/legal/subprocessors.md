@@ -1,6 +1,6 @@
 # Sub-processors
 
-*Effective date: November 26, 2026*
+*Effective date: December 26, 2026*
 
 These are the companies that process personal data on behalf of TAUCAD LIMITED to run Tau. Each may use the data only to provide its service to us and must protect it under a written agreement with us. Our [Privacy Policy](/legal/privacy) explains what we collect and why.
 
@@ -20,7 +20,7 @@ When you use an AI feature, your prompt and the design context the agent needs g
 
 | Provider | What it does for us | Data it handles | Location |
 | --- | --- | --- | --- |
-| OpenAI | GPT models; voice dictation transcription | Prompts, design context, chat history; dictation audio | United States |
+| OpenAI | GPT models; voice dictation transcription; spoken conversations in Rev0 | Prompts, design context, chat history; dictation and conversation audio | United States |
 | Anthropic | Claude models | Prompts, design context, chat history | United States |
 | Google (Vertex AI) | Gemini models | Prompts, design context, chat history | United States |
 | xAI | Grok models | Prompts, design context, chat history | United States |

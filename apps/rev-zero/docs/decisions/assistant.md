@@ -2,9 +2,9 @@
 
 ## D190: A request goes on while the person is in another app
 
-The assistant's loop runs on the phone (D6), and iOS suspends an app a few seconds after it leaves the screen. That cut the connection, and the person came back to “The network connection was lost.” Each request to Tau now holds a continued-processing task of the system (`App/Agent/AwayWork.swift`), so answers arrive and models are built while the app is away. The system shows it on the Lock Screen and in the Dynamic Island, with a way to stop it. It says what is being done, and never the project's name or the person's words, because others can read a Lock Screen.
+The assistant's loop runs on the phone (D6), and iOS suspends an app a few seconds after it leaves the screen. That cut the connection, and the person came back to “The network connection was lost.” Each request to Tau now holds a continued-processing task of the system (`App/Agent/AwayWork.swift`), so answers arrive and models are built while the app is away. The system shows it on the Lock Screen and in the Dynamic Island, with a way to stop it. It says which step this is and what is being done, and at the end that the answer is ready or that the app has to be opened to go on. It never says the project's name or the person's words, because others can read a Lock Screen.
 
-Nobody knows how long an answer takes, so its bar shows time and not work: half way after two minutes, and ever slower. The system ends a task whose bar stands still.
+Nobody knows how long an answer takes, so its bar shows time and not work: half way after two minutes, and ever slower. The words beside it say how far the request really is. The system ends a task whose bar stands still.
 
 A model on this device still stops when the person leaves, because it needs the graphics processor. For the same reason the assistant gets no pictures of the model while the app is away. It is told so, and goes by the measurements.
 

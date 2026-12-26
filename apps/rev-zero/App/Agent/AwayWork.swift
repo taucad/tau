@@ -30,6 +30,9 @@ final class AwayWork {
     private var task: BGContinuedProcessingTask?
     private var ticking: Task<Void, Never>?
     private var words = "Thinking"
+    /// How often the assistant was asked for this request: it says more about how far it is than any bar.
+    private var steps = 0
+    private var line: String { "Step \(max(steps, 1)) · \(words)" }
     private var onEnd: (() async -> Void)?
     private let log = Logger(subsystem: "com.taucad.revzero", category: "away")
 
@@ -53,6 +56,8 @@ final class AwayWork {
     /// - Parameter onEnd: The system, or the person on the Lock Screen, ended it while the app was away. The two cannot be
     ///   told apart. The app is suspended when this returns.
     func begin(onEnd: @escaping () async -> Void) {
+        steps += 1
+        task?.updateTitle(Self.title, subtitle: line)
         guard identifier == nil, !isAway else { return }
         let identifier = Self.family + UUID().uuidString
         // The system wants a handler for each name and ends an app that registers one twice.
@@ -67,7 +72,7 @@ final class AwayWork {
         }
         guard isRegistered else { return log.error("A task for the background is not permitted") }
         do {
-            try BGTaskScheduler.shared.submit(BGContinuedProcessingTaskRequest(identifier: identifier, title: Self.title, subtitle: words))
+            try BGTaskScheduler.shared.submit(BGContinuedProcessingTaskRequest(identifier: identifier, title: Self.title, subtitle: line))
             self.identifier = identifier
             self.onEnd = onEnd
         } catch {
@@ -80,7 +85,7 @@ final class AwayWork {
     func say(_ words: String) {
         guard !words.isEmpty else { return }
         self.words = words
-        task?.updateTitle(Self.title, subtitle: words)
+        task?.updateTitle(Self.title, subtitle: line)
     }
 
     /// The request is over, or cannot go on for now.
@@ -88,17 +93,24 @@ final class AwayWork {
         ticking?.cancel()
         ticking = nil
         if let task {
-            if succeeded { task.progress.completedUnitCount = Self.whole }
+            // The last thing it says is whether to come back now.
+            if succeeded {
+                task.updateTitle("Rev0 is done", subtitle: "Your answer is ready")
+                task.progress.completedUnitCount = Self.whole
+            } else {
+                task.updateTitle("Rev0 has stopped", subtitle: "Open it to go on")
+            }
             task.setTaskCompleted(success: succeeded)
         } else if let identifier {
             BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: identifier)
         }
         (task, identifier, onEnd) = (nil, nil, nil)
+        steps = 0
     }
 
     private func run(_ task: BGContinuedProcessingTask) {
         self.task = task
-        task.updateTitle(Self.title, subtitle: words)
+        task.updateTitle(Self.title, subtitle: line)
         task.expirationHandler = { @Sendable [weak self] in
             Task { @MainActor [weak self] in await self?.expire() }
         }

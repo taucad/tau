@@ -8,6 +8,7 @@ import { billingSubjectIdSchema } from '@taucad/billing/billing-ids';
 import type { BillingSubjectId } from '@taucad/billing/billing-ids';
 import { recordedBillingId } from '@taucad/billing/recorded-billing-id';
 import type { Recorded } from '@taucad/billing/recorded-billing-id';
+import { reportServerError } from '@taucad/api-observability/sentry';
 import type { UserId } from '@taucad/types/user-id';
 import { and, eq } from 'drizzle-orm';
 import { z } from 'zod';
@@ -135,6 +136,8 @@ export class BillingAppleService {
         { notificationType, notificationId, reason: error.getResponse() },
         'Apple notification refused for good',
       );
+      // Money moved and the ledger did not, and Apple will not say it again.
+      reportServerError(error);
     }
   }
 
@@ -173,8 +176,9 @@ export class BillingAppleService {
     const environment = this.requireEnvironment();
     const productAtoms = appleProducts.get(transaction.productId);
     if (productAtoms === undefined) {
+      // Someone paid. A release that knows the product cures it, so the phone and Apple keep trying until then.
       this.logger.error({ productId: transaction.productId }, 'Apple sold a product Tau does not know');
-      throw new ConflictException({ code: 'apple_product_unknown' });
+      throw new ServiceUnavailableException({ code: 'apple_product_unknown' });
     }
     const { accountId, recorded } = await this.accountFor(transaction, environment, callerAccount);
     // A purchase already credited still takes its refund after its account leaves the Sandbox list.

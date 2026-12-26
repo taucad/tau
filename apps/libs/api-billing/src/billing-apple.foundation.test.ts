@@ -316,6 +316,10 @@ describe('BillingAppleService', () => {
       service.receiveNotification(await notificationOf('CONSUMPTION_REQUEST', transactionOf(randomUUID()))),
     ).resolves.toBeUndefined();
     const { accountToken } = await createBuyer();
+    const newProduct = transactionOf(accountToken, { productId: 'com.taucad.revzero.credits.9' });
+    await expect(
+      service.receiveNotification(await notificationOf('ONE_TIME_CHARGE', newProduct)),
+    ).rejects.toMatchObject({ status: 503, response: { code: 'apple_product_unknown' } });
     const unavailable = new BillingAppleService(
       { database: runtime },
       {

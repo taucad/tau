@@ -75,7 +75,10 @@ final class Dictation {
         let (updates, update) = AsyncStream.makeStream(of: Update.self, bufferingPolicy: .bufferingNewest(64))
         let (input, feed) = AsyncStream.makeStream(of: AnalyzerInput.self)
         let engine = AVAudioEngine()
-        try Self.tap(engine, converting: format, into: feed, levels: update)
+        try Microphone.tap(engine, converting: format, every: 4_096) { buffer, loudness in
+            feed.yield(AnalyzerInput(buffer: buffer))
+            update.yield(.level(loudness))
+        }
         defer {
             engine.inputNode.removeTap(onBus: 0)
             engine.stop()
@@ -130,37 +133,6 @@ final class Dictation {
             return .dictation(DictationTranscriber(locale: locale, preset: .progressiveShortDictation))
         }
         throw DictationError.unavailable
-    }
-
-    /// Runs on the audio thread, so it touches nothing but what it is given.
-    private nonisolated static func tap(
-        _ engine: AVAudioEngine, converting format: AVAudioFormat,
-        into feed: AsyncStream<AnalyzerInput>.Continuation, levels: AsyncStream<Update>.Continuation
-    ) throws {
-        let native = engine.inputNode.outputFormat(forBus: 0)
-        guard native.sampleRate > 0, let converter = AVAudioConverter(from: native, to: format) else { throw DictationError.noMicrophone }
-        converter.primeMethod = .none
-        engine.inputNode.installTap(onBus: 0, bufferSize: 4_096, format: native) { @Sendable buffer, _ in
-            let capacity = AVAudioFrameCount((Double(buffer.frameLength) * format.sampleRate / native.sampleRate).rounded(.up)) + 16
-            guard let converted = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: capacity) else { return }
-            nonisolated(unsafe) var pending: AVAudioPCMBuffer? = buffer // lint: allow the block below runs before convert returns
-            var failure: NSError?
-            converter.convert(to: converted, error: &failure) { _, status in
-                status.pointee = pending == nil ? .noDataNow : .haveData
-                defer { pending = nil }
-                return pending
-            }
-            if failure == nil, converted.frameLength > 0 { feed.yield(AnalyzerInput(buffer: converted)) }
-            levels.yield(.level(loudness(of: buffer)))
-        }
-    }
-
-    private nonisolated static func loudness(of buffer: AVAudioPCMBuffer) -> Float {
-        guard let samples = buffer.floatChannelData?[0], buffer.frameLength > 0 else { return 0 }
-        var sum: Float = 0
-        for index in 0..<Int(buffer.frameLength) { sum += samples[index] * samples[index] }
-        let decibels = 10 * log10(max(sum / Float(buffer.frameLength), 1e-7))
-        return min(max((decibels + 50) / 40, 0), 1)
     }
 }
 

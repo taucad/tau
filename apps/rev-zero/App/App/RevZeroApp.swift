@@ -12,6 +12,7 @@ struct RevZeroApp: App {
                 .tint(Theme.accent)
                 .preferredColorScheme(app.appearance.scheme)
                 .task { await app.start() }
+                .task(id: app.account.isSignedIn) { await app.conversation.refresh() }
                 .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in
                     app.releaseMemory()
                 }
@@ -26,6 +27,7 @@ struct RevZeroApp: App {
                         Task {
                             await app.content.refresh()
                             await app.models.refresh()
+                            if !app.conversation.isOn { await app.conversation.refresh() }
                         }
                     case .background: Task { await app.enterBackground() }
                     default: break

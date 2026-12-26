@@ -51,7 +51,7 @@ struct AgentBar: View {
         VStack(spacing: Theme.gap) {
             if let note { AgentNote(text: note.text, isProblem: note.isProblem, open: openNote).padding(.horizontal, Theme.pad) }
             HStack(alignment: isOpen ? .bottom : .center, spacing: 8) {
-                if !isOpen, app.dictation.phase == .idle {
+                if !isOpen, app.dictation.phase == .idle, !app.conversation.isOn {
                     ForEach(actions) { RoundButton($0.title, symbol: $0.symbol, isOn: $0.isOn, action: $0.run) }
                         .transition(.scale(scale: 0.6).combined(with: .opacity))
                 }
@@ -69,6 +69,8 @@ struct AgentBar: View {
         .animation(Theme.quick, value: source)
         .animation(Theme.quick, value: app.dictation.phase)
         .animation(Theme.quick, value: app.agent.isWorking)
+        .animation(Theme.quick, value: app.conversation.isOn)
+        .sensoryFeedback(.start, trigger: app.conversation.isLive) { $1 }
         .sensoryFeedback(.start, trigger: app.dictation.phase) { $1 == .listening }
         .sensoryFeedback(.success, trigger: app.agent.isWorking) { $0 && !$1 && app.agent.problem == nil }
         .sheet(isPresented: isShowing(.model), onDismiss: { isTyping = true }) { ModelChooser(done: closeChooser) } // NATIVE
@@ -109,25 +111,25 @@ struct AgentBar: View {
         #endif
     }
 
-    private var isBusy: Bool { app.agent.isWorking || app.dictation.phase != .idle }
+    private var isBusy: Bool { app.agent.isWorking || app.dictation.phase != .idle || app.conversation.isOn }
     /// A list or a picker takes the keyboard away and must not close the card beneath it.
     private var isOpen: Bool { !isBusy && (isTyping || source != nil || next != nil || chooser != nil || !pictures.isEmpty) }
 
     private var note: (text: String, isProblem: Bool)? {
-        if let problem = app.dictation.problem ?? app.agent.problem { return (problem, true) }
-        return app.agent.reply.isEmpty || app.panel == .conversation ? nil : (app.agent.reply, false)
+        if let problem = app.dictation.problem ?? app.conversation.problem ?? app.agent.problem { return (problem, true) }
+        return app.agent.reply.isEmpty || app.panel == .conversation || app.conversation.isOn ? nil : (app.agent.reply, false)
     }
 
     /// Only what is in the conversation can be found there.
     private var openNote: (() -> Void)? {
-        guard app.dictation.problem == nil, app.document != nil else { return nil }
+        guard app.dictation.problem == nil, app.conversation.problem == nil, app.document != nil else { return nil }
         return { [app] in app.showReply() }
     }
 
     private var card: some View {
         let shape = RoundedRectangle(cornerRadius: isOpen ? Theme.cardRadius : Theme.target / 2)
         return Group {
-            if app.dictation.phase != .idle { listening } else if app.agent.isWorking { working } else { composer }
+            if app.conversation.isOn { TalkRow() } else if app.dictation.phase != .idle { listening } else if app.agent.isWorking { working } else { composer }
         }
         .frame(maxWidth: .infinity, minHeight: Theme.target)
         // CUSTOM: paper and a hairline, not glass, because it holds words to read and write.
@@ -154,7 +156,11 @@ struct AgentBar: View {
                     .padding(.bottom, isOpen ? 6 : 12)
                     // Longer words scroll, and there the same drag goes back to their start.
                     .simultaneousGesture(pullDown, isEnabled: isTyping && draft.count < 150)
-                if !isOpen { if isReady { sendButton } else { talk } }
+                if !isOpen {
+                    if isReady { sendButton } else { talk }
+                    // Where the row is the screen's only one, it has the room.
+                    if !isReady, actions.isEmpty, app.conversation.isAvailable { converse }
+                }
             }
             if isOpen { controls.simultaneousGesture(pullDown, isEnabled: isTyping) }
         }
@@ -183,7 +189,8 @@ struct AgentBar: View {
             }
             Spacer(minLength: 0)
             talk
-            sendButton
+            // With nothing written there is nothing to send, and its place offers to speak instead.
+            if app.conversation.isAvailable, !isReady { converse } else { sendButton }
         }
         .padding(.horizontal, 4)
         .padding(.bottom, 4)
@@ -281,6 +288,17 @@ struct AgentBar: View {
             .buttonStyle(.plain)
             .accessibilityLabel("Talk")
             .accessibilityShowsLargeContentViewer { Label("Talk", systemImage: "mic") }
+    }
+
+    private var converse: some View {
+        Button {
+            isTyping = false
+            closeLibrary()
+            app.conversation.press()
+        } label: { Chip(symbol: "waveform", isMain: true) }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Start a conversation")
+            .accessibilityShowsLargeContentViewer { Label("Start a conversation", systemImage: "waveform") }
     }
 
     private var sendButton: some View {
@@ -524,7 +542,7 @@ struct AgentBar: View {
 
 /// A small round button face inside the bar, with room for a finger around it.
 // CUSTOM: the system's round buttons are glass, or larger than the row.
-private struct Chip: View {
+struct Chip: View {
     let symbol: String
     /// The one main action.
     var isMain = false
@@ -581,6 +599,7 @@ private struct AgentNote: View {
                 Button {
                     app.agent.dismiss()
                     app.dictation.problem = nil
+                    app.conversation.problem = nil
                 } label: {
                     Image(systemName: "xmark")
                         .font(.footnote.weight(.semibold))

@@ -485,7 +485,8 @@ final class AppModel {
             let list = projects.prefix(30).map { "\($0.id.uuidString) \($0.name)\($0.isPinned ? " (pinned)" : "")" }
             lines.append("Their projects\(document == nil ? "" : ", in the list on their screen"), newest first:\n" + list.joined(separator: "\n"))
         }
-        if let brief = kernel.brief ?? agent.making.brief { lines.append(brief) }
+        // A model on the device has steps of its own and no tool for exact shapes.
+        if let brief = kernel.brief ?? (ModelCatalog.isOnDevice(pick.model) ? nil : agent.making.brief) { lines.append(brief) }
         lines.append("The assistant's model is \(models.name(of: pick.model))\(models.choice(content.pack) == nil ? ", which Auto picked for this request" : ""), with \(pick.effort.title.lowercased()) effort.")
         if showsSettings {
             lines.append("The settings are open on top\(settingsPage.map { ", at “\($0.title)”" } ?? ""). They hold: \(SettingsPage.allCases.map(\.title).joined(separator: ", ")).")

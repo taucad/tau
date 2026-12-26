@@ -253,9 +253,12 @@ final class AgentSession {
         var work = TurnWork(base: app.document?.revision ?? 0)
         var state = turnInitial()
         var check = ModelCheck.sound
+        var added = await context(of: app.document?.project)
 
         while true {
-            let answer = try await ask(pack, pick, messages)
+            // The request may have opened another project, which brings its own.
+            if app.document?.id != added.project { added = await context(of: app.document?.project) }
+            let answer = try await ask(pack, pick, Self.with(added.blocks, messages))
             hasAnswer = true
             app.models.answered(pick.model)
             try Task.checkCancellation()
@@ -317,7 +320,7 @@ final class AgentSession {
             "stream": true,
             "thinking": ["type": "adaptive", "display": "omitted"],
             "output_config": ["effort": .string(pick.effort.rawValue)],
-            "system": [["type": "text", "text": .string(Self.instructions(pack)), "cache_control": ["type": "ephemeral"]]],
+            "system": .array(system(pack)),
             "tools": AgentTool.definitions,
             "messages": .array(Self.marked(messages)),
         ]
@@ -335,6 +338,30 @@ final class AgentSession {
             }
         }
         throw AccountError.signedOut
+    }
+
+    /// What the person added to a project, as it is sent.
+    private func context(of project: Project?) async -> (project: UUID?, blocks: [JSONValue]) {
+        guard let project, project.context != nil else { return (project?.id, []) }
+        return (project.id, await app.store.blocks(of: project))
+    }
+
+    /// It comes before everything that was said, so the provider keeps it from one request to the next.
+    private static func with(_ context: [JSONValue], _ messages: [JSONValue]) -> [JSONValue] {
+        guard !context.isEmpty, case .object(var first) = messages.first, case .array(let said) = first["content"],
+              case .object(var end) = context.last
+        else { return messages }
+        end["cache_control"] = ["type": "ephemeral"]
+        first["content"] = .array(Array(context.dropLast()) + [.object(end)] + said)
+        return [.object(first)] + messages.dropFirst()
+    }
+
+    /// The person's own instructions come last, so that a change to them leaves the rest in the provider's cache.
+    private func system(_ pack: ContentPack) -> [JSONValue] {
+        var blocks: [JSONValue] = [["type": "text", "text": .string(Self.instructions(pack)), "cache_control": ["type": "ephemeral"]]]
+        let own = app.standingInstructions
+        if !own.isEmpty { blocks.append(["type": "text", "text": .string(own)]) }
+        return blocks
     }
 
     /// The same text every time, so the provider's prompt cache holds.

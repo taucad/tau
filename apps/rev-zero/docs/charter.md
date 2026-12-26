@@ -133,6 +133,9 @@ What Kani cannot see, such as several devices with requests in flight, is specif
 - A file that is reached with `use` and needs BOSL2 works only if the model's own file includes BOSL2 as well.
 - Which work a request is was measured on 110 requests written by hand by the maker of the model, in English. Other languages were not measured. It does not run in the simulator, where every request counts as ordinary work.
 - The simulator checks the rules of the room on a still floor. How steady ARKit itself is, and how the picture keeps up, only a phone or an iPad can show. Jointed parts are moved with their parameters there, not by hand.
+- Usage was checked against Tau's code and with made-up answers in the same form, not yet with a real account.
+- A request that starts a new project is counted for the account and not for the project, until the project is there.
+- A scanned PDF has no words to read. The app asks for a picture of the page instead.
 - The model list has no Gemini, Kimi or other models of Tau that need its chat-completions wire.
 - The report times the model's own view by when each picture reached the screen. The room is timed by RealityKit's updates, which come before that. Heat is the system's four steps, not degrees.
 - Strongly twisted shapes, a changed number of flutes or teeth, and lattices dissolve instead of gliding.

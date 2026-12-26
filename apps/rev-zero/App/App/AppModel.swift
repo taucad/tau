@@ -7,7 +7,8 @@ import SwiftUI
 
 /// Views the assistant can take the person to.
 enum Destination: String, CaseIterable {
-    case model, parameters, parts, conversation, room, projects
+    case model, parameters, parts, conversation, room, projects, settings
+    case projectSettings = "project_settings"
 }
 
 /// What can be open about a model. The conversation lies over it. The others cover its lower half, or stand beside it on
@@ -28,6 +29,7 @@ enum Panel: String, CaseIterable, Identifiable {
 enum Appearance: String, CaseIterable, Identifiable {
     case system, light, dark
     var id: String { rawValue }
+    var title: String { rawValue.capitalized }
     var scheme: ColorScheme? {
         switch self {
         case .system: nil
@@ -54,6 +56,10 @@ final class AppModel {
     /// Takes a picture of the room with the model in it, while the room is open.
     var roomPicture: (() async -> UIImage?)?
     var showsSettings = false
+    /// The open page of the settings. Without one a phone shows the list of them.
+    var settingsPage: SettingsPage?
+    /// The project whose settings are open. It need not be the open project.
+    var projectInSettings: Project?
     var showsExamples = false
     var problem: String?
     var appearance = Appearance(rawValue: UserDefaults.standard.string(forKey: "appearance") ?? "") ?? .system {
@@ -74,6 +80,20 @@ final class AppModel {
     /// How new models are made.
     var kernel = Kernel(rawValue: UserDefaults.standard.string(forKey: "kernel") ?? "") ?? .auto {
         didSet { UserDefaults.standard.set(kernel.rawValue, forKey: "kernel") }
+    }
+    /// What the person wants the assistant to keep in mind in every project.
+    var instructions = UserDefaults.standard.string(forKey: "instructions") ?? "" {
+        didSet { UserDefaults.standard.set(instructions, forKey: "instructions") }
+    }
+    /// How long each of these may be: they go with every request.
+    static let longestInstructions = 4_000
+    /// The person's own words for every project and for the open one, as any assistant gets them.
+    var standingInstructions: String {
+        [("in every project", instructions), ("in the open project", document?.project.instructions ?? "")].compactMap { place, words -> String? in
+            let words = words.trimmingCharacters(in: .whitespacesAndNewlines)
+            return words.isEmpty ? nil : "What the person wants you to keep in mind \(place), in their own words:\n<instructions>\n\(words)\n</instructions>"
+        }
+        .joined(separator: "\n\n")
     }
     /// The dark lines along the edges of a model, and the squares it stands on.
     var showsLines = UserDefaults.standard.object(forKey: "lines") as? Bool ?? true {
@@ -238,22 +258,48 @@ final class AppModel {
     }
 
     func pin(_ project: Project, _ isPinned: Bool) async {
-        var changed = project
-        if let document, document.id == project.id {
-            document.pin(isPinned)
-            changed = document.project
-        } else {
-            changed.pinned = isPinned ? true : nil
-            do { try await store.save(changed, writing: [:], removing: []) } catch { return problem = message(for: error) }
-        }
-        list(changed)
+        await note(project.id) { $0.pinned = isPinned ? true : nil }
     }
 
-    /// Show a new name or pin without reading every project again.
+    /// Change what is written down about a project, open or not.
+    func note(_ id: UUID, _ change: (inout Project) -> Void) async {
+        if let document, document.id == id {
+            document.note(change)
+            return list(document.project)
+        }
+        guard var project = projects.first(where: { $0.id == id }) else { return }
+        change(&project)
+        // First, so that the next change starts from this one.
+        list(project)
+        do { try await store.save(project, writing: [:], removing: []) } catch { problem = message(for: error) }
+    }
+
+    /// Give the assistant something to have with every request about a project.
+    func add(_ item: ContextItem, _ data: Data, to id: UUID) async throws {
+        guard let project = project(id) else { return }
+        guard (project.context ?? []).count < ContextItem.limit else { throw ContextError.full }
+        try await store.add(item, data, to: id)
+        await note(id) { $0.context = ($0.context ?? []) + [item] }
+    }
+
+    func remove(_ item: ContextItem, from id: UUID) async {
+        await note(id) { project in
+            let rest = (project.context ?? []).filter { $0.id != item.id }
+            project.context = rest.isEmpty ? nil : rest
+        }
+        await store.remove(item, from: id)
+    }
+
+    /// A project as it is now.
+    func project(_ id: UUID) -> Project? { document?.id == id ? document?.project : projects.first { $0.id == id } }
+
+    /// Show what was changed without reading every project again.
     private func list(_ project: Project) {
         guard let index = projects.firstIndex(where: { $0.id == project.id }) else { return }
         projects[index].name = project.name
         projects[index].pinned = project.pinned
+        projects[index].instructions = project.instructions
+        projects[index].context = project.context
     }
 
     func delete(_ project: Project) async {
@@ -329,7 +375,14 @@ final class AppModel {
     /// Returns false when the view needs an open project and there is none.
     func go(to destination: Destination) async -> Bool {
         showsSettings = false
+        projectInSettings = nil
         showsExamples = false
+        if destination == .settings || destination == .projectSettings {
+            // Without its panel: one sheet at a time.
+            if panel != .conversation { panel = nil }
+            if destination == .settings { showsSettings = true } else { projectInSettings = document?.project }
+            return destination == .settings || document != nil
+        }
         if destination == .projects {
             isInRoom = false
             if panel != .conversation { panel = nil }
@@ -345,7 +398,7 @@ final class AppModel {
         case .parameters: panel = .parameters
         case .parts: panel = .parts
         case .conversation: panel = .conversation
-        case .model, .room, .projects: panel = nil
+        case .model, .room, .projects, .settings, .projectSettings: panel = nil
         }
         return true
     }
@@ -391,7 +444,10 @@ final class AppModel {
         }
         if let brief = kernel.brief { lines.append(brief) }
         lines.append("The assistant's model is \(models.name(of: pick.model))\(models.choice(content.pack) == nil ? ", which Auto picked for this request" : ""), with \(pick.effort.title.lowercased()) effort.")
-        if showsSettings { lines.append("The settings are open on top: account, appearance, licences, and Speed, which times Rev0 on this device and makes a report to share.") }
+        if showsSettings {
+            lines.append("The settings are open on top\(settingsPage.map { ", at “\($0.title)”" } ?? ""). They hold: \(SettingsPage.allCases.map(\.title).joined(separator: ", ")).")
+        }
+        if let projectInSettings { lines.append("The settings of the project “\(projectInSettings.name)” are open on top: its name, your instructions and context for it, and what it has used.") }
         if showsExamples { lines.append("The list of examples is open on top: finished models they can open a copy of.") }
         return "<screen>\n\(lines.joined(separator: "\n"))\n</screen>"
     }

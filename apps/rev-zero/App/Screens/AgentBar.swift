@@ -644,7 +644,7 @@ struct SignInButton: View {
         VStack(alignment: .leading, spacing: Theme.gap) {
             button
             // App Review asks for this before anything is sent, and by name (5.1.2).
-            Text("When you ask the assistant, your words, any pictures you add, your model and pictures of it go to Tau and to the AI service behind it, such as Anthropic or OpenAI.")
+            Text("When you ask the assistant, your words, your instructions, any pictures and files you add, your model and pictures of it go to Tau and to the AI service behind it, such as Anthropic or OpenAI.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
         }

@@ -113,7 +113,7 @@ struct ProjectList: View {
         HStack {
             Button { app.showsSettings = true } label: {
                 Group {
-                    if let initials { Text(initials).font(.system(size: 15, weight: .semibold)) } else { Image(systemName: "person") }
+                    if let initials = app.account.initials { Text(initials).font(.system(size: 15, weight: .semibold)) } else { Image(systemName: "person") }
                 }
                 .frame(width: Theme.target, height: Theme.target)
                 .background(Theme.card, in: .circle)
@@ -145,13 +145,6 @@ struct ProjectList: View {
         .padding(.vertical, 8)
         // The row has one height. Larger text is held down for a moment to be read.
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
-    }
-
-    /// Of the person who is signed in.
-    private var initials: String? {
-        guard app.account.isSignedIn, let name = app.account.name else { return nil }
-        let letters = name.split(separator: " ").prefix(2).compactMap(\.first)
-        return letters.isEmpty ? nil : String(letters).uppercased()
     }
 
     // CUSTOM: the system puts its field at the bottom, where the bar to ask in is.
@@ -311,6 +304,7 @@ struct ProjectList: View {
         }
         .contextMenu {
             pinButton(project)
+            Button("Project settings", systemImage: "gearshape") { app.projectInSettings = project }
             Button("Delete", systemImage: "trash", role: .destructive) { doomed = project }
         }
         .plainRow()

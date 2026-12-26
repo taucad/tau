@@ -30,11 +30,54 @@ nonisolated enum GatewayError: LocalizedError {
     }
 }
 
-/// Tau's model gateway, streamed and billed to the signed-in account. `body` is composed for Anthropic's Messages wire;
-/// a model that speaks OpenAI's gets the same request through `OpenAIWire`.
+/// The forms a request can take. Tau has one for each kind of supplier, and a model's id begins with its supplier.
+nonisolated enum Wire {
+    /// Anthropic's Messages, which every request is composed for.
+    case messages
+    /// OpenAI's Responses.
+    case responses
+    /// Chat completions, which everyone else speaks.
+    case completions
+
+    init?(for model: String) {
+        switch model.prefix(while: { $0 != "-" }) {
+        case "anthropic": self = .messages
+        case "openai", "xai": self = .responses
+        case "google", "together", "moonshot", "cerebras", "morph": self = .completions
+        default: return nil
+        }
+    }
+
+    var path: String {
+        switch self {
+        case .messages: "v1/llm/anthropic/v1/messages"
+        case .responses: "v1/llm/openai/v1/responses"
+        case .completions: "v1/llm/openai/v1/chat/completions"
+        }
+    }
+
+    func request(_ body: JSONValue) -> JSONValue {
+        switch self {
+        case .messages: body
+        case .responses: OpenAIWire.request(body)
+        case .completions: CompletionsWire.request(body)
+        }
+    }
+
+    var assembler: any Assembler {
+        switch self {
+        case .messages: ReplyAssembler()
+        case .responses: ResponsesAssembler()
+        case .completions: CompletionsAssembler()
+        }
+    }
+}
+
+/// Tau's model gateway, streamed and billed to the signed-in account. `body` is composed for Anthropic's Messages wire,
+/// and `Wire` puts it in the form the model takes.
 nonisolated enum Gateway {
     /// Whether the app can put a request in the form this model takes.
-    static func speaks(to model: String) -> Bool { model.hasPrefix("anthropic-") || OpenAIWire.speaks(model) }
+    static func speaks(to model: String) -> Bool { Wire(for: model) != nil }
 
     /// A project's name in Tau's books, which hold nothing else about it.
     static func label(of project: UUID) -> String { "rz_\(project.uuidString.lowercased())" }
@@ -42,21 +85,21 @@ nonisolated enum Gateway {
     static func reply(
         to body: JSONValue, token: String, project: UUID?, kernel: String, onText: @MainActor @Sendable (String) -> Void
     ) async throws -> Reply {
-        let isOpenAI = OpenAIWire.speaks(body["model"]?.string ?? "")
-        var request = URLRequest(url: Configuration.api.appending(path: isOpenAI ? "v1/llm/openai/v1/responses" : "v1/llm/anthropic/v1/messages"))
+        let wire = Wire(for: body["model"]?.string ?? "") ?? .messages
+        var request = URLRequest(url: Configuration.api.appending(path: wire.path))
         request.httpMethod = "POST"
         request.timeoutInterval = 300
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
-        if !isOpenAI { request.setValue("2023-06-01", forHTTPHeaderField: "anthropic-version") }
+        if wire == .messages { request.setValue("2023-06-01", forHTTPHeaderField: "anthropic-version") }
         request.setValue(UUID().uuidString, forHTTPHeaderField: "x-tau-attempt-id")
         request.setValue(kernel, forHTTPHeaderField: "x-tau-kernel")
         if let project { request.setValue(label(of: project), forHTTPHeaderField: "x-tau-project-id") }
         // Sorted, so that what was sent before is sent the same way again and the provider's cache holds.
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
-        request.httpBody = try encoder.encode(isOpenAI ? OpenAIWire.request(body) : body)
+        request.httpBody = try encoder.encode(wire.request(body))
 
         let (bytes, response) = try await URLSession.shared.bytes(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
@@ -67,12 +110,17 @@ nonisolated enum Gateway {
             throw GatewayError.status(status, answer?["error"]?["message"]?.string ?? answer?["message"]?.string)
         }
 
-        var assembler: any Assembler = isOpenAI ? ResponsesAssembler() : ReplyAssembler()
+        var assembler = wire.assembler
         for try await line in bytes.lines where line.hasPrefix("data:") {
-            let event = try JSONDecoder().decode(JSONValue.self, from: Data(line.dropFirst(5).utf8))
+            let data = line.dropFirst(5).trimmingCharacters(in: .whitespaces)
+            // How chat completions end.
+            if data == "[DONE]" { break }
+            let event = try JSONDecoder().decode(JSONValue.self, from: Data(data.utf8))
             if let text = try assembler.take(event) { await onText(text) }
             if assembler.isFinished { return assembler.reply }
         }
+        // Chat completions count their tokens after the reason to stop, so they are read to the end.
+        if wire == .completions, assembler.reply.stopReason != nil { return assembler.reply }
         throw GatewayError.unfinished
     }
 }

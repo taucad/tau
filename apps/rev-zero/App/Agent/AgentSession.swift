@@ -332,6 +332,8 @@ final class AgentSession {
             )
             return try await app.reply(to: ask, from: pick, pack) { [weak self] text in self?.write(text) }
         }
+        let canSee = app.models.canSee(pick.model)
+        let sent = Self.with(added, messages)
         let body: JSONValue = [
             "model": .string(pick.model),
             "max_tokens": .number(Double(pack.maximumTokens)),
@@ -339,8 +341,8 @@ final class AgentSession {
             "thinking": ["type": "adaptive", "display": "omitted"],
             "output_config": ["effort": .string(pick.effort.rawValue)],
             "system": .array(system(pack)),
-            "tools": AgentTool.definitions,
-            "messages": .array(Self.marked(Self.with(added, messages))),
+            "tools": canSee ? AgentTool.definitions : AgentTool.definitionsWithoutPictures,
+            "messages": .array(Self.marked(canSee ? sent : sent.map(\.withoutPictures))),
         ]
         let origin = RequestOrigin(project: app.document?.id, kernel: app.kernelLabel)
         return try await app.providers.provider(for: pick.model).reply(to: body, for: origin) { [weak self] text in self?.write(text) }

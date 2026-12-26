@@ -7,7 +7,9 @@ nonisolated struct AssistantModel: Codable, Hashable, Identifiable, Sendable {
     struct Maker: Codable, Hashable, Sendable { var name: String }
     struct Support: Codable, Hashable, Sendable {
         struct Reasoning: Codable, Hashable, Sendable { var levels: [String]? }
+        struct Kinds: Codable, Hashable, Sendable { var input: [String]? }
         var reasoning: Reasoning?
+        var modalities: Kinds?
     }
 
     var id: String
@@ -20,9 +22,12 @@ nonisolated struct AssistantModel: Codable, Hashable, Identifiable, Sendable {
     /// How hard it can be asked to think, least first. Only what this app has a name for.
     var levels: [Effort] { (support?.reasoning?.levels ?? []).compactMap(Effort.init(rawValue:)).sorted() }
 
+    /// Whether it takes pictures. Tau says so of each model; one it says nothing about does.
+    var canSee: Bool { support?.modalities?.input?.contains("image") ?? true }
+
     /// One short line, as in a list of a few. A family that is new here has Tau's own words.
     var line: String? {
-        for (family, line) in Self.lines where name.localizedCaseInsensitiveContains(family) { return line }
+        for (family, line) in Self.lines where name.localizedCaseInsensitiveContains(family) { return canSee ? line : line + ". Cannot see pictures" }
         return description
     }
     private static let lines = [
@@ -30,6 +35,11 @@ nonisolated struct AssistantModel: Codable, Hashable, Identifiable, Sendable {
         ("Sonnet", "Most efficient for simpler tasks"), ("Haiku", "Fastest for quick changes"),
         ("Astra", "For whole assemblies and the hardest work"), ("Sol", "For complex work at a lower cost"),
         ("Terra", "Fast, and good at reading drawings"), ("Luna", "Fastest for quick changes"),
+        ("Neon", "For complex work at a lower cost"), ("Argon", "Careful with complex shapes"),
+        ("Carbon", "For long projects with many parts"), ("Hydrogen", "Fast, for everyday changes"),
+        ("Kimi", "An open model for complex work"), ("GLM 5.3 Flash", "A fast open model for quick changes"),
+        ("GLM", "An open model for long work"), ("MiniMax", "A low-cost open model for many small steps"),
+        ("DeepSeek", "An open model that plans complex shapes"),
     ]
 }
 
@@ -186,6 +196,8 @@ final class ModelCatalog {
         if !models.isEmpty, !models.contains(where: { $0.id == id }) { return "Tau does not offer it now." }
         return pack.pause(of: id)?.reason
     }
+
+    func canSee(_ id: String) -> Bool { models.first { $0.id == id }?.canSee ?? true }
 
     func levels(of id: String) -> [Effort] { models.first { $0.id == id }?.levels ?? [] }
 

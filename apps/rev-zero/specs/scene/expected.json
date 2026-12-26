@@ -1,0 +1,366 @@
+{
+  "configs": {
+    "SceneHistory.mistake-apply-on-arrival.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "ValidLogs"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "SceneHistory.mistake-follow-unseen.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "FollowsOnlyShown"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "SceneHistory.mistake-forget-early.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "Settles"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "SceneHistory.mistake-go-back-by-mark.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "UndoUndoesGoingBack"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "SceneHistory.mistake-latest-arrival-wins.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "SameEventsSameScene"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "SceneHistory.mistake-redo-after-change.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "ChangeClearsRedo"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "SceneHistory.mistake-step-counter.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "StepsAreGestures"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "SceneHistory.mistake-trust-saved-scene.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "ShownIsFunction"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "SceneHistory.mistake-undo-toggles.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "UnanimousIntent"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "SceneHistory.target.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "Two devices, two registers, four events, one Undo and one Redo, one crash"
+    },
+    "SceneHistory.target-back-line.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "One device alone, seven events, Undo, Redo and going back to a version twice: one line"
+    },
+    "SceneHistory.target-buttons.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "One device alone, eight events, four presses of Undo and of Redo: the buttons walk one line"
+    },
+    "SceneHistory.target-own.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "Undo and Redo scoped to the presser's own changes"
+    },
+    "SceneHistory.target-restore.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "Three events, a crash and a device restored from an older backup"
+    },
+    "SceneHistory.target-restore-four.cfg": {
+      "tier": "nightly",
+      "expect": "pass",
+      "ref": "Four events and a device restored from an older backup"
+    },
+    "SceneHistory.target-reverse.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "The order of content addresses reversed, so no rule leans on it"
+    },
+    "SceneHistory.target-rewind.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "Going back to an earlier version on two devices, with an Undo and a Redo around it"
+    },
+    "SceneHistory.target-settles.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "Liveness: with fair delivery every device comes to show the same scene (crash)"
+    },
+    "SceneHistory.target-settles-restore.cfg": {
+      "tier": "nightly",
+      "expect": "pass",
+      "ref": "Liveness with a crash and a restore from backup"
+    },
+    "SceneHistory.target-two-undo.cfg": {
+      "tier": "nightly",
+      "expect": "pass",
+      "ref": "Five events and two presses of Undo, pressed at once on two devices or one after the other"
+    },
+    "SceneCommit.mistake-adopt-by-union.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "OneUndoRevertsAdoption"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "SceneCommit.mistake-adopt-forgets-reads.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "CarefulIsFresh"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "SceneCommit.mistake-adopt-ignores-reads.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "CarefulIsFresh"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "SceneCommit.mistake-agents-insist.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "AgentsTakeInWithCare"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "SceneCommit.mistake-hold-stale.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "Decided"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "SceneCommit.mistake-land-in-closed.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "ClosedIsFinal"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "SceneCommit.mistake-land-on-screen.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "LandsWhereAsked"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "SceneCommit.mistake-land-unchecked.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NoStaleRead"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "SceneCommit.mistake-rights-when-proposed.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "OnlyPermitted"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "SceneCommit.mistake-trust-the-author.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "OnlyPermitted"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "SceneCommit.mistake-whole-version-check.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NoFalseRefusal"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "SceneCommit.target.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "A person, an admin, a builder and a viewer, two views, two events, two proposals in flight"
+    },
+    "SceneCommit.target-admin.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "A person, an admin and a builder, three events: the person and an agent change the main view at once"
+    },
+    "SceneCommit.target-decided.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "Liveness: every proposal is landed or refused (builder and viewer, three events)"
+    },
+    "SceneCommit.target-decided-admin.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "Liveness with an admin and a builder, two events"
+    },
+    "SceneCommit.target-four.cfg": {
+      "tier": "nightly",
+      "expect": "pass",
+      "ref": "A person, a builder and a viewer, four events"
+    },
+    "SceneCommit.target-nested.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "A builder and three views, four events, the person staying on the main view: an alternative taken into another alternative, and that one into the main view"
+    },
+    "SceneCommit.target-rights.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "Rights given and taken back twice while a proposal waits (admin and builder, one event)"
+    },
+    "SceneCommit.target-rights-wide.cfg": {
+      "tier": "nightly",
+      "expect": "pass",
+      "ref": "Rights given and taken back twice, two events and two proposals in flight"
+    },
+    "SceneCommit.target-roles.cfg": {
+      "tier": "nightly",
+      "expect": "pass",
+      "ref": "A person, an admin, a builder and a viewer, three events"
+    },
+    "SceneCommit.target-two-builders.cfg": {
+      "tier": "nightly",
+      "expect": "pass",
+      "ref": "Two builders and three views, three events, the person staying on the main view"
+    },
+    "SceneCommit.target-two-builders-short.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "Two builders and three views, two events, the person looking at any view"
+    },
+    "SceneDisplay.mistake-camera-morphs.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "PictureIsExact"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "SceneDisplay.mistake-camera-turns.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "PictureIsExact"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "SceneDisplay.mistake-free-while-morphing.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "DrawnIsHeld"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "SceneDisplay.mistake-front-only.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "Settles"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "SceneDisplay.mistake-job-per-view.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "BuiltOnce"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "SceneDisplay.mistake-lanes-by-position.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "LastGoodIsOwn"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "SceneDisplay.mistake-late-delivery.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NoStepBack"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "SceneDisplay.mistake-picture-at-once.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "PictureIsExact"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "SceneDisplay.mistake-placement-waits.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "PlacementIsCurrent"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "SceneDisplay.target.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "A screen and a camera, two items, two meshes, two placements, one worker, two changes of the scene"
+    },
+    "SceneDisplay.target-settles.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "Liveness: every surface comes to show exactly what it wants"
+    },
+    "SceneDisplay.target-three-turns.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "Three changes of the scene, so a mesh can go out of use and come back"
+    },
+    "SceneDisplay.target-two-workers.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "Two workers building at once"
+    }
+  }
+}

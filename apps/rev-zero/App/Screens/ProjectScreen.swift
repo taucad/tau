@@ -9,7 +9,7 @@ struct ProjectScreen: View {
     @State private var name = ""
     @State private var exported: ExportedFile?
     @State private var isExporting = false
-    @State private var height: CGFloat = 0
+    @State private var size = CGSize.zero
     @Environment(\.horizontalSizeClass) private var width
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var isStill
@@ -30,9 +30,14 @@ struct ProjectScreen: View {
                     HStack {
                         Text(panel.title).font(.headline).accessibilityAddTraits(.isHeader)
                         Spacer()
+                        if panel == .parameters, !document.parameters.isEmpty {
+                            ResetAll(document: document) { ask in
+                                RoundButton("Reset all", symbol: "arrow.counterclockwise", action: ask).opacity(document.hasChangedParameters ? 1 : 0.4)
+                            }
+                        }
                         RoundButton("Done", symbol: "xmark") { app.panel = nil }
                     }
-                    .padding(Theme.pad)
+                    .padding(.horizontal, Theme.pad).padding(.top, 8).padding(.bottom, Theme.gap)
                     PanelContent(panel: panel, document: document)
                 }
                 .frame(width: 360)
@@ -46,25 +51,6 @@ struct ProjectScreen: View {
         .navigationTitle(document.project.name)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbar }
-        .toolbarTitleMenu {
-            Button("Rename", systemImage: "pencil") {
-                name = document.project.name
-                isRenaming = true
-            }
-            Button("Project settings", systemImage: "gearshape") {
-                // On a phone the panel is a sheet too, and there is room for one.
-                if isCovered { app.panel = nil }
-                app.projectInSettings = document.project
-            }
-            Menu("Share", systemImage: "square.and.arrow.up") {
-                Button("For 3D printing (3MF)") { export(.threeMf) }
-                Button("For most other apps (STL)") { export(.stl) }
-                if document.project.isExact { Button("For other CAD programs (STEP)") { export(.step) } }
-                Button("For Apple’s viewers and AR (USDZ)") { export(.usdz) }
-                Button("For drawing and animation (OBJ)") { export(.obj) }
-            }
-            .disabled(document.scene == nil || isExporting)
-        }
         .alert("Rename project", isPresented: $isRenaming) {
             TextField("Name", text: $name)
             Button("Cancel", role: .cancel) {}
@@ -83,6 +69,7 @@ struct ProjectScreen: View {
             app.isInRoom = false
             app.problem = "The camera is not giving a picture. Close other apps that use it and try again."
         }
+        .onChange(of: visit?.room.problem) { if let problem = visit?.room.problem { app.problem = problem } }
         .onDisappear { app.roomPicture = nil }
         .alert("The camera is off", isPresented: $isRefused) {
             Button("Not now", role: .cancel) {}
@@ -144,62 +131,19 @@ struct ProjectScreen: View {
                     .accessibilityAction(.escape) { app.panel = nil }
             }
         }
-        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
-        .overlay(alignment: .top) {
-            if let visit, visit.isOpen, !isTalking {
-                RoomControls(visit: visit, document: document)
-                    // Between the buttons on both sides.
-                    .padding(.horizontal, Theme.pad).padding(.top, 8)
-                    .environment(\.colorScheme, scheme)
-                    .transition(.opacity)
-            }
-        }
-        .overlay(alignment: .topTrailing) {
-            HStack(spacing: Theme.gap) {
-                if document.isBuilding || isExporting { ProgressView().transition(.opacity).accessibilityLabel("Building") }
-                if !isTalking {
-                    if let visit, visit.isOpen {
-                        RoundButton("Place again", symbol: "viewfinder") { if let camera = visit.camera { visit.room.placeAgain(with: camera) } }
-                    } else {
-                        viewerSettings
-                    }
-                }
-            }
-            .padding(.horizontal, Theme.pad).padding(.top, 8)
-            .environment(\.colorScheme, scheme)
-        }
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
         // A sheet brings its own bar; a second one would only show through it.
-        .safeAreaBar(edge: .bottom) { if !isCovered { dock.environment(\.colorScheme, scheme) } } // NATIVE: blurs the messages that scroll beneath
+        .safeAreaBar(edge: .bottom) { if !isCovered { AgentBar(actions: AgentBar.panels(of: app)).environment(\.colorScheme, scheme) } } // NATIVE: blurs the messages that scroll beneath
     }
 
     /// Controls float over a camera picture in the room, whatever the phone's own appearance.
     private var scheme: ColorScheme { isRoomOpen ? .dark : colorScheme }
-    private var covered: CGFloat { isCovered ? height * 0.45 : 60 }
+    private var covered: CGFloat { isCovered ? size.height * 0.45 : 60 }
     private var viewerOpacity: Double {
         #if DEBUG
         if isRoomOpen, Demo.view == "room-entering" { return 0.5 }
         #endif
         return isRoomOpen ? 0 : 1
-    }
-
-    /// How the model is drawn.
-    private var viewerSettings: some View {
-        @Bindable var app = app
-        return Menu { // NATIVE
-            Toggle("Lines on edges", systemImage: "cube", isOn: $app.showsLines)
-            Toggle("Grid", systemImage: "grid", isOn: $app.showsGrid)
-        } label: {
-            Image(systemName: "eye")
-                .font(.system(size: 17, weight: .medium))
-                .foregroundStyle(.primary)
-                .frame(width: Theme.target, height: Theme.target)
-                .contentShape(.circle)
-        }
-        .menuActionDismissBehavior(.disabled)
-        .buttonStyle(.plain)
-        .glassEffect(.regular.interactive(), in: .circle) // NATIVE: Liquid Glass
-        .accessibilityLabel("Viewer settings")
-        .accessibilityShowsLargeContentViewer { Label("Viewer settings", systemImage: "eye") }
     }
 
     /// Room for a panel beside the model, as on an iPad. Elsewhere it is a sheet over the lower half.
@@ -208,10 +152,36 @@ struct ProjectScreen: View {
     /// The conversation lies over the model on every screen.
     private var isTalking: Bool { app.panel == .conversation }
 
+    /// What the buttons on both sides leave: one on the left, and two or three on the right.
+    private var titleWidth: CGFloat { min(max(size.width - (isRoomOpen ? 200 : 250), 90), 360) }
+
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
-        ToolbarItemGroup(placement: .topBarTrailing) {
-            Button("Undo", systemImage: "arrow.uturn.backward") { document.undo() }.disabled(!document.canUndo)
-            Button("Redo", systemImage: "arrow.uturn.forward") { document.redo() }.disabled(!document.canRedo)
+        ToolbarItem(placement: .principal) {
+            ProjectTitle(
+                document: document, visit: isRoomOpen && !isTalking ? visit : nil, isBusy: document.isBuilding || isExporting, width: titleWidth,
+                rename: {
+                    name = document.project.name
+                    isRenaming = true
+                },
+                showSettings: {
+                    // On a phone the panel is a sheet too, and there is room for one.
+                    if isCovered { app.panel = nil }
+                    app.projectInSettings = document.project
+                },
+                export: export
+            )
+            .environment(\.colorScheme, scheme)
+        }
+        // In the room its title holds these two, so that the size and the way out never lose their place.
+        if let visit, isRoomOpen {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("Place again", systemImage: "viewfinder") { if let camera = visit.camera { visit.room.placeAgain(with: camera) } }
+            }
+        } else {
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                Button("Undo", systemImage: "arrow.uturn.backward") { document.undo() }.disabled(!document.canUndo)
+                Button("Redo", systemImage: "arrow.uturn.forward") { document.redo() }.disabled(!document.canRedo)
+            }
         }
         ToolbarSpacer(.fixed, placement: .topBarTrailing)
         ToolbarItem(placement: .topBarTrailing) {
@@ -221,21 +191,6 @@ struct ProjectScreen: View {
             .accessibilityLabel("See it in the room")
             .disabled(document.scene == nil && !app.isInRoom)
         }
-    }
-
-    private var dock: some View {
-        VStack(spacing: Theme.gap) {
-            if let failure = document.failure, !app.agent.isWorking {
-                Label(failure, systemImage: "exclamationmark.triangle")
-                    .font(.footnote).foregroundStyle(Theme.warning).lineLimit(3)
-                    .padding(.horizontal, Theme.pad).padding(.vertical, 10)
-                    .background(Theme.card, in: .capsule)
-                    .padding(.horizontal, Theme.pad)
-            }
-            // One row while the bar is at rest.
-            AgentBar(actions: AgentBar.panels(of: app))
-        }
-        .frame(maxWidth: Theme.barWidth)
     }
 
     private func export(_ format: ExportFormat) {
@@ -293,13 +248,39 @@ struct PanelSheet: View {
             PanelContent(panel: panel, document: document)
                 .navigationTitle(panel.title)
                 .navigationBarTitleDisplayMode(.inline)
-                .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Done", systemImage: "xmark") { dismiss() } } }
+                .toolbar {
+                    if panel == .parameters, !document.parameters.isEmpty {
+                        ToolbarItem(placement: .topBarTrailing) {
+                            ResetAll(document: document) { Button("Reset all", systemImage: "arrow.counterclockwise", action: $0) }
+                        }
+                        ToolbarSpacer(.fixed, placement: .topBarTrailing)
+                    }
+                    ToolbarItem(placement: .topBarTrailing) { Button("Done", systemImage: "xmark") { dismiss() } }
+                }
                 .safeAreaBar(edge: .bottom) { AgentBar(actions: AgentBar.panels(of: app)) } // NATIVE: blurs what scrolls beneath
         }
         .onChange(of: app.panel, initial: true) { last = panel }
         .presentationDetents([.medium, .large])
         .presentationBackgroundInteraction(.enabled(upThrough: .medium))
         .presentationContentInteraction(.scrolls)
+    }
+}
+
+/// Puts every parameter back, once the person has said so. The button is the bar's own or a round one.
+private struct ResetAll<Face: View>: View {
+    let document: ModelDocument
+    @ViewBuilder let face: (_ ask: @escaping () -> Void) -> Face
+    @State private var isAsking = false
+
+    var body: some View {
+        face { isAsking = true }
+            .disabled(!document.hasChangedParameters)
+            .confirmationDialog("Reset all parameters?", isPresented: $isAsking, titleVisibility: .visible) { // NATIVE
+                Button("Reset all", role: .destructive, action: document.resetParameters)
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Every value goes back to what the model was made with.")
+            }
     }
 }
 

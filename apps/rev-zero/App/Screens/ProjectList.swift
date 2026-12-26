@@ -47,6 +47,7 @@ struct ProjectList: View {
     var body: some View {
         List { // NATIVE
             if wanted.isEmpty {
+                home
                 examples
                 pinned
                 recents
@@ -59,33 +60,25 @@ struct ProjectList: View {
         .environment(\.defaultMinListRowHeight, Theme.target)
         .scrollDismissesKeyboard(.interactively)
         .safeAreaBar(edge: .top) { // NATIVE: blurs the rows that scroll beneath
-            VStack(spacing: 8) {
+            VStack(spacing: 0) {
                 header
-                if isSearching { searchField }
+                if isSearching { searchField.padding(.bottom, 8) }
             }
             .padding(.horizontal, Theme.pad)
-            .padding(.bottom, 8)
         }
         .safeAreaBar(edge: .bottom) { footer }
         .animation(Theme.quick, value: isSearching)
         .animation(Theme.quick, value: showsPinned)
         .animation(Theme.quick, value: showsAll)
         .animation(Theme.quick, value: showsAllPinned)
-        .confirmationDialog(
-            "Delete “\(doomed?.name ?? "")”?", isPresented: Binding(get: { doomed != nil }, set: { if !$0 { doomed = nil } }),
-            titleVisibility: .visible, presenting: doomed
-        ) { project in
-            Button("Delete project", role: .destructive) { Task { await app.delete(project) } }
-        } message: { _ in
-            Text("It exists only on this device, so this cannot be undone.")
-        }
+        .deletesProject($doomed)
     }
 
     // MARK: - Around the list
 
     private var header: some View {
         HStack(spacing: 0) {
-            Text("Rev0").font(.title2.weight(.bold)).accessibilityAddTraits(.isHeader)
+            Wordmark()
             Spacer()
             HStack(spacing: 0) {
                 iconButton("Search projects", symbol: "magnifyingglass", action: search)
@@ -94,7 +87,7 @@ struct ProjectList: View {
             }
             .glassEffect(.regular.interactive(), in: .capsule) // NATIVE: Liquid Glass
         }
-        .padding(.top, 8)
+        .topRow()
     }
 
     private func iconButton(_ title: String, symbol: String, action: @escaping () -> Void) -> some View {
@@ -133,7 +126,7 @@ struct ProjectList: View {
                     }
                 }
                 .foregroundStyle(Theme.onAccent)
-                .frame(minHeight: isBeside ? Theme.target : 52)
+                .frame(height: Theme.target)
                 .background(Theme.accent, in: .capsule)
                 .contentShape(.capsule)
             }
@@ -142,7 +135,7 @@ struct ProjectList: View {
             .accessibilityShowsLargeContentViewer { Label("New project", systemImage: "square.and.pencil") }
         }
         .padding(.horizontal, Theme.pad)
-        .padding(.vertical, 8)
+        .bottomRow()
         // The row has one height. Larger text is held down for a moment to be read.
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
     }
@@ -174,18 +167,29 @@ struct ProjectList: View {
 
     private var wanted: String { isSearching ? words.trimmingCharacters(in: .whitespacesAndNewlines) : "" }
 
+    /// The page of all of them.
+    private var home: some View {
+        place("Projects", symbol: "square.grid.2x2", isOpen: app.isAtProjects) { Task { await app.showProjects() } }
+    }
+
     private var examples: some View {
-        Button { app.showsExamples = true } label: {
+        place("Examples", symbol: "books.vertical") { app.showsExamples = true }
+    }
+
+    private func place(_ title: String, symbol: String, isOpen: Bool = false, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
             HStack(spacing: Theme.gap) {
-                Image(systemName: "books.vertical").frame(width: Theme.picture)
-                Text("Examples")
+                Image(systemName: symbol).frame(width: Theme.picture)
+                Text(title)
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 8)
             .frame(minHeight: Theme.target)
-            .contentShape(.rect)
+            .background(isOpen ? Theme.fill : .clear, in: .rect(cornerRadius: 14))
+            .contentShape(.rect(cornerRadius: 14))
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(isOpen ? .isSelected : [])
         .plainRow()
     }
 
@@ -297,25 +301,13 @@ struct ProjectList: View {
         .buttonStyle(.plain)
         .accessibilityValue(Text(project.updatedAt, format: .relative(presentation: .named)))
         .accessibilityAddTraits(isOpen ? .isSelected : [])
-        .swipeActions(edge: .leading) { pinButton(project).tint(.gray) }
+        .swipeActions(edge: .leading) { PinButton(project: project).tint(.gray) }
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
             // Not marked destructive, or the row would leave before the question is answered.
             Button("Delete", systemImage: "trash") { doomed = project }.tint(Theme.warning)
         }
-        .contextMenu {
-            pinButton(project)
-            Button("Project settings", systemImage: "gearshape") { app.projectInSettings = project }
-            Button("Delete", systemImage: "trash", role: .destructive) { doomed = project }
-        }
+        .projectMenu(project, doomed: $doomed)
         .plainRow()
-    }
-
-    private func pinButton(_ project: Project) -> some View {
-        Button(project.isPinned ? "Unpin" : "Pin", systemImage: project.isPinned ? "pin.slash" : "pin") {
-            Task {
-                await app.pin(project, !project.isPinned)
-            }
-        }
     }
 }
 

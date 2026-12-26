@@ -147,6 +147,10 @@ struct AboutPage: View {
     var body: some View {
         Form { // NATIVE
             Section {
+                Wordmark(height: 64).frame(maxWidth: .infinity)
+            }
+            .listRowBackground(Color.clear)
+            Section {
                 LabeledContent("Version", value: Self.version)
                 LabeledContent("Assistant", value: "\(app.content.pack.version)")
                 if TauService.current == .staging { LabeledContent("Service", value: "Tau staging") }

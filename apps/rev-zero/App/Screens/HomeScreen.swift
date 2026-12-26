@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// What is open, or the start of something new, with the list of projects at its side. On a wide screen the list stands
-/// beside it. On a phone it lies underneath, and what is open moves aside to show it.
+/// What is open, all projects, or the start of something new, with the list of projects at its side. On a wide screen
+/// the list stands beside it. On a phone it lies underneath, and what is open moves aside to show it.
 struct HomeScreen: View {
     @Environment(AppModel.self) private var app
     @State private var room: CGFloat = 0
@@ -46,8 +46,10 @@ struct HomeScreen: View {
             Group {
                 if let document = app.document {
                     ProjectScreen(document: document).id(document.id)
-                } else if app.opening != nil {
+                } else if app.opening != nil || !app.isLoaded {
                     Theme.canvas.ignoresSafeArea()
+                } else if app.isAtProjects {
+                    ProjectsPage(isBesideList: isWide && showsList)
                 } else {
                     NewProject()
                 }
@@ -78,7 +80,8 @@ struct HomeScreen: View {
     }
 }
 
-/// Nothing open yet: the mark, a few things to ask for and the bar to ask in.
+/// The start of something new, and all there is before the first project: the name, a few things to ask for and the bar
+/// to ask in.
 struct NewProject: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dynamicTypeSize) private var textSize
@@ -86,10 +89,8 @@ struct NewProject: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.gap) {
-                // At its own size, where every pixel of the mark is two points. It is this screen's title.
-                Image("Mark")
-                    .accessibilityLabel("Rev0")
-                    .accessibilityAddTraits(.isHeader)
+                // At its own size, where every pixel of it is two points. It is this screen's title.
+                Wordmark(height: Wordmark.large)
                     .padding(.bottom, Theme.gap)
                 Text("Describe a thing. Get a model you can turn, resize and print.")
                     .font(.title2.weight(.semibold))

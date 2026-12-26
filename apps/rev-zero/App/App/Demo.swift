@@ -123,11 +123,19 @@ enum Demo {
                 await app.close()
                 await app.pictured()
                 _ = await app.go(to: .projects)
-                await measureList()
+            case "preview":
+                await app.close()
+                // The simulator has no finger to hold with, so only what the bubble shows is photographed.
+                guard let project = app.projects.first(where: { $0.name == name }) else { break }
+                present(UIHostingController(rootView: ZStack {
+                    Theme.canvas.ignoresSafeArea()
+                    ProjectPreview(project: project).clipShape(.rect(cornerRadius: Theme.cardRadius)).shadow(color: .black.opacity(0.2), radius: 24)
+                }.environment(app)))
             case "sidebar":
                 _ = await app.go(to: .projects)
                 // Its own row turns once the model has been left alone.
                 try await Task.sleep(for: .seconds(5))
+                await measureList()
             case "sidebar-conversation": app.panel = .conversation
             case "models", "effort", "kernels", "context":
                 await app.close()

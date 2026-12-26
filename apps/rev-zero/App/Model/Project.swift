@@ -59,4 +59,6 @@ nonisolated struct ChatEntry: Codable, Identifiable, Hashable, Sendable {
     var text: String
     /// How many pictures went with it. They are not kept.
     var pictures: Int?
+    /// Set when it was said to a model on this device, or by one. It is never sent to Tau.
+    var staysHere: Bool?
 }

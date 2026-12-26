@@ -86,12 +86,13 @@ jobs:
       - name: Check the specifications
         run: scripts/specs.sh fast
 
-  # TLC and Lean are the judges. The same specifications and tools always give the same verdict, so they run again only
-  # when one of them changed, and not in the queue. What is kept is the record of a run that passed. A pull request sees
-  # only what the trunk kept, so the trunk runs them too, beside the upload and not before it.
+  # TLC and Lean are the judges, and slow: twenty minutes for the live scene. A pull request that changes a specification
+  # has their word before it can join the queue, and nothing else waits for them. The same files always give the same
+  # verdict, so a later push that leaves them alone is not judged again: what is kept is the record of a run that passed.
   judges:
     name: TLC and Lean
-    if: github.event_name != 'merge_group'
+    needs: plan
+    if: github.event_name == 'pull_request' && needs.plan.outputs.specs == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -233,7 +234,7 @@ jobs:
           specs=true
           if git diff --quiet HEAD^1 HEAD -- \
             apps/rev-zero/specs 'apps/rev-zero/*.tla' 'apps/rev-zero/*.lean' apps/rev-zero/scripts/specs.sh \
-            tools/formal .github/workflows/rev-zero.yml; then specs=false; fi
+            tools/formal; then specs=false; fi
           printf '%s\n' "app=$app" "specs=$specs" | tee -a "$GITHUB_OUTPUT"
       - id: seen
         if: github.event_name == 'merge_group' && steps.touched.outputs.app == 'true'
@@ -363,6 +364,7 @@ jobs:
           - room
           - work
           - use
+          - speed
           - hard
           - store
         # The pictures for the App Store are wanted now and then: only a pull request with "store pictures" in its

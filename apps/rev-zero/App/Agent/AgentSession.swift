@@ -25,6 +25,8 @@ final class AgentSession {
 
     /// Another model to offer, when the one the person chose did not answer.
     private(set) var alternative: String?
+    /// A model on this device to offer for one request, when Tau could not answer it. It never takes over by itself.
+    private(set) var standIn: String?
 
     private struct Request {
         var words: String
@@ -33,6 +35,8 @@ final class AgentSession {
         var isSaid = false
         /// Whether the person wants the assistant for it, and not a quick change.
         var isForAssistant = false
+        /// The model on this device the person wants for this request alone.
+        var standIn: String?
     }
 
     /// Values changed on the device, without the assistant.
@@ -67,7 +71,7 @@ final class AgentSession {
 
     /// Whether the model has answered anything to this request. From then on another one cannot take over unseen.
     @ObservationIgnored private var hasAnswer = false
-    /// What to ask again with `alternative`, or once there is credit or permission.
+    /// What to ask again with `alternative` or `standIn`, or once there is credit or permission.
     @ObservationIgnored private var unanswered: Request?
     @ObservationIgnored private var task: Task<Void, Never>?
     /// Words that arrived and are not on the screen yet.
@@ -89,6 +93,14 @@ final class AgentSession {
         // Auto passes over the model that failed by itself.
         if app.models.choice(app.content.pack) != nil { app.models.choose(alternative) }
         start(unanswered)
+    }
+
+    /// Ask again on this device, this once. Auto stays chosen.
+    func askHere() {
+        guard let standIn, var request = unanswered, !isWorking else { return }
+        request.standIn = standIn
+        if request.isSaid { app.document?.keepRequestHere() }
+        start(request)
     }
 
     /// Take the quick change back.
@@ -195,13 +207,15 @@ final class AgentSession {
         needsCredit = false
         needsPermission = false
         alternative = nil
+        standIn = nil
         unanswered = nil
         progress = "Thinking"
         clearReply()
         problem = nil
         hasAnswer = false
         obeyed = nil
-        let entry = ChatEntry(role: .person, text: request.words, pictures: request.pictures.isEmpty ? nil : request.pictures.count)
+        let staysHere = request.standIn != nil || app.models.isPrivate(app.content.pack) ? true : nil
+        let entry = ChatEntry(role: .person, text: request.words, pictures: request.pictures.isEmpty ? nil : request.pictures.count, staysHere: staysHere)
         task = Task {
             let place = app.document?.id
             // A request made on the project list belongs to the project it ends up in.
@@ -211,9 +225,9 @@ final class AgentSession {
             if !isDone { isDone = await obey(request, within: end - .now) }
             progress = isDone ? "" : "Thinking"
             let pack = app.content.pack
-            let isAuto = app.models.choice(pack) == nil
+            let isAuto = app.models.choice(pack) == nil && request.standIn == nil
             let demand = isAuto && !isDone ? await Router.demand(of: request.words, pictures: request.pictures.count, in: app.document, measurements: app.measurements) : .standard
-            var pick = app.models.pick(for: demand, pack)
+            var pick = request.standIn.map { ModelPick(model: $0, effort: app.models.effort(in: pack, for: $0)) } ?? app.models.pick(for: demand, pack)
             do {
                 if !isDone, app.models.destination(of: pick, pack) == .nowhere {
                     let trouble = app.models.trouble(with: pick.model, pack) ?? "\(app.models.name(of: pick.model)) cannot answer now."
@@ -248,15 +262,17 @@ final class AgentSession {
                     let other = app.models.substitute(for: demand, pack).model
                     if other != pick.model { alternative = other }
                 }
+                // Pictures would be lost on a model here, because none of them sees any.
+                if isAuto, !hasAnswer, request.pictures.isEmpty, Self.isOutOfReach(error) { standIn = app.models.standIn(pack) }
             }
             // The conversation keeps all of it, also after a stop.
             finishWriting()
             if place == nil, !request.isSaid { app.document?.say(entry) }
-            if alternative != nil || needsCredit || needsPermission {
+            if alternative != nil || standIn != nil || needsCredit || needsPermission {
                 unanswered = request
                 unanswered?.isSaid = request.isSaid || app.document != nil
             }
-            if !reply.isEmpty { app.document?.say(ChatEntry(role: .assistant, text: reply)) }
+            if !reply.isEmpty { app.document?.say(ChatEntry(role: .assistant, text: reply, staysHere: staysHere)) }
             // A question is no part of what was said.
             if let problem, !needsPermission { app.document?.say(ChatEntry(role: .problem, text: problem)) }
             isWorking = false
@@ -282,6 +298,12 @@ final class AgentSession {
     private static func isFailure(of error: any Error) -> Bool {
         guard case GatewayError.status(let code, _) = error else { return false }
         return code == 404 || code == 429 || code >= 500
+    }
+
+    /// Whether Tau could not answer at all: offline, signed out, without credit or permission, or down.
+    private static func isOutOfReach(_ error: any Error) -> Bool {
+        if case GatewayError.status(402, _) = error { return true }
+        return error is URLError || error is AccountError || error is PermissionError || isFailure(of: error)
     }
 
     // MARK: - Writing the reply
@@ -330,13 +352,14 @@ final class AgentSession {
         needsCredit = false
         needsPermission = false
         alternative = nil
+        standIn = nil
         unanswered = nil
         obeyed = nil
     }
 
     private func turn(_ request: Request, with pick: ModelPick) async throws {
         let pack = app.content.pack
-        var messages = history()
+        var messages = history(toTau: !ModelCatalog.isOnDevice(pick.model))
         let earlier = messages.count
         let words: JSONValue = ["type": "text", "text": .string(app.screenDescription(for: pick) + "\n\n" + request.words)]
         messages.append(["role": "user", "content": .array([words] + request.pictures.map(\.block))])
@@ -475,9 +498,10 @@ final class AgentSession {
     }
 
     /// Earlier turns in words. Neighbouring entries of one role are joined, because the roles must alternate.
-    private func history() -> [JSONValue] {
+    /// What was said to a model on this device stays out of what goes to Tau.
+    func history(toTau: Bool) -> [JSONValue] {
         // The newest entry is the request itself, which is sent with the screen.
-        let entries = (app.document?.project.chat.dropLast() ?? []).filter { $0.role != .problem }.suffix(20)
+        let entries = (app.document?.project.chat.dropLast() ?? []).filter { $0.role != .problem && !(toTau && $0.staysHere == true) }.suffix(20)
         var turns: [(role: String, text: String)] = []
         for entry in entries {
             let role = entry.role == .person ? "user" : "assistant"

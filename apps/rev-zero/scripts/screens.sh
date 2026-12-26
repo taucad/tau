@@ -3,10 +3,10 @@
 #
 # Usage: scripts/screens.sh <RevZero.app> <output directory> [part]
 #
-# A part is one of phone, dark, text (large text), room, use, hard (hard use), work, ipad and store. CI takes them side by side,
-# each on its own Mac, where BRING_APP names a command that brings the app. A part that is mostly a list of views can be
-# shared out: phone-2-of-3 is every third view of phone, from the second. A new view needs only a place in a list.
-# `store` is not in `all`: it takes the App Store's pictures, in the two sizes that Apple asks for.
+# A part is one of phone, dark, text (large text), room, use, speed, hard (hard use), work and ipad. CI takes them side
+# by side, each on its own Mac, where BRING_APP names a command that brings the app. A part that is mostly a list of
+# views can be shared out: phone-2-of-3 is every third view of phone, from the second. A new view needs only a place in
+# a list. `store` is not in `all`: it takes the App Store's pictures, in the two sizes that Apple asks for.
 set -euo pipefail
 
 app="$1"
@@ -16,7 +16,7 @@ share=1 shares=1
 if [[ "$part" =~ ^(phone|dark|text|ipad)-([1-9])-of-([1-9])$ ]] && ((BASH_REMATCH[2] <= BASH_REMATCH[3])); then
   part="${BASH_REMATCH[1]}" share="${BASH_REMATCH[2]}" shares="${BASH_REMATCH[3]}"
 fi
-[[ "$part" =~ ^(all|phone|dark|text|room|use|hard|work|ipad|store)$ ]] || { echo "There is no part called $part" >&2; exit 2; }
+[[ "$part" =~ ^(all|phone|dark|text|room|use|speed|hard|work|ipad|store)$ ]] || { echo "There is no part called $part" >&2; exit 2; }
 wants() { [[ "$part" == all || "$part" == "$1" ]]; }
 bundle=com.taucad.revzero
 mkdir -p "$out"
@@ -180,17 +180,25 @@ if wants use; then
   cp "$(xcrun simctl get_app_container "$device" "$bundle" data)"/Documents/check-*.jpg "$out/" || failed=1
   cat "$out/check-light.log"
   grep -q '^check: 0 replies left, problem: none' "$out/check-light.log" || failed=1
+  # The same loop with a list of features, as a model on the device gives it, and what such a model is sent.
+  shoot device light || failed=1
+  grep '^device: ' "$out/device-light.log" || failed=1
+  grep -q '^check: 0 replies left, problem: none' "$out/device-light.log" || failed=1
+  grep -q '^device: what was said here goes to Tau: false, to a model here: true$' "$out/device-light.log" || failed=1
+  grep -q '^device: without Tau: Sign in' "$out/device-light.log" || failed=1
   # Every example opens, builds without a complaint and has its picture taken; an exact one is written as STEP too.
   shoot samples light 1200 || failed=1
   mkdir -p "$out/samples"
   cp "$(xcrun simctl get_app_container "$device" "$bundle" data)"/Documents/sample-*.jpg "$out/samples/" || failed=1
   cat "$out/samples-light.log"
 fi
-if wants hard; then
+if wants speed; then
   # The Speed page: a slider is moved, every example is timed, and the report is the one a person would share.
   shoot speed light 1200 || failed=1
   cat "$out/speed-light.log"
   grep -Eq '^speed: ([0-9]+) of \1 timed, 0 failed' "$out/speed-light.log" || failed=1
+fi
+if wants hard; then
   # Hard use, for memory that only grows (App/App/Stress.swift). Then the system's own search for lost memory, for the eye.
   running() { xcrun simctl spawn "$device" launchctl list | awk -v app="$bundle" 'index($3, app) { print $1; exit }'; }
   # Where the time goes while a slider is dragged.

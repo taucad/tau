@@ -101,6 +101,9 @@ struct AgentBar: View {
         // All of the question has to be read, and two lines would cut it.
         .alert(PermissionError.question, isPresented: Binding(get: { app.agent.needsPermission }, set: { _ in })) { // NATIVE
             Button("Not now", role: .cancel) { app.agent.dismiss() }
+            if let model = app.agent.standIn {
+                Button("Ask \(app.models.name(of: model)) on this \(ThisDevice.name)") { app.agent.askHere() }
+            }
             Button("Allow") { app.agent.allow() }
         } message: {
             Text(([Sending.request(to: app.agent.recipients)] + (app.conversation.isAvailable ? [Sending.voice] : []) + ["You can change this in Settings, under Privacy."]).joined(separator: "\n\n"))
@@ -667,10 +670,14 @@ private struct AgentNote: View {
     /// The one thing to do about it.
     @ViewBuilder private var help: some View {
         if app.agent.needsSignIn {
-            Button("Sign in") { isSigningIn = true }
+            goOn("Sign in", symbol: "person") { isSigningIn = true }
         } else if app.agent.needsCredit {
             // First a way to add some, then a way to ask again.
-            if app.credit.added == nil { Button("Add credit") { isAddingCredit = true } } else { Button("Ask again") { app.agent.askAgain() } }
+            if app.credit.added == nil {
+                goOn("Add credit", symbol: "plus") { isAddingCredit = true }
+            } else {
+                goOn("Ask again", symbol: "arrow.clockwise") { app.agent.askAgain() }
+            }
         } else if app.agent.canTakeBack, !content.isProblem {
             // For a change made without the assistant, which can have read the words wrongly.
             Menu("Undo") {
@@ -682,8 +689,29 @@ private struct AgentNote: View {
             Menu("Wrong?") {
                 Button("Ask the assistant instead", systemImage: "text.bubble") { app.agent.askInstead() }
             }
-        } else if let other = app.agent.alternative {
-            Menu("Try again") { Button("With \(app.models.name(of: other))") { app.agent.retry() } }
+        } else if app.agent.alternative != nil || app.agent.standIn != nil {
+            Menu("Try again") {
+                if let other = app.agent.alternative { Button("With \(app.models.name(of: other))") { app.agent.retry() } }
+                askHere
+            }
+        }
+    }
+
+    /// What Tau needs first, beside asking a model on this device when there is one.
+    @ViewBuilder private func goOn(_ title: String, symbol: String, action: @escaping () -> Void) -> some View {
+        if app.agent.standIn == nil {
+            Button(title, action: action)
+        } else {
+            Menu("Go on") {
+                Button(title, systemImage: symbol, action: action)
+                askHere
+            }
+        }
+    }
+
+    @ViewBuilder private var askHere: some View {
+        if let model = app.agent.standIn {
+            Button("Ask \(app.models.name(of: model)) on this \(ThisDevice.name)", systemImage: "cpu") { app.agent.askHere() }
         }
     }
 }

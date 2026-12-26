@@ -41,6 +41,12 @@ The letters come first, because the runtime's 2D preview strokes the first drawi
 
 The letterforms are Rev0's own. They follow no font, and no font file is included here.
 
+## Wordmark
+
+`word` spells the whole name, "Rev0", for places with room for it: the head of a list, a first screen, a page about the product. It is not a second style. The R and the zero are the mark's own bitmaps, and between them stand an e, 10 × 11 cells, and a v, 11 × 11 cells, on the same foot, with the same strokes, gap, sides and tones. It is `50 × 15` cells and one more for the depth.
+
+Use the R0 mark where the place is square or small, and the wordmark where it is wide. Under about 20 points of height, use the flat R0 mark.
+
 ## Verification
 
 Regenerate the SVG artifact, then check that it has not drifted:
@@ -55,6 +61,7 @@ pnpm nx check-thumbnails tau-examples
 
 - `icon.png`, `icon-dark.png` and `icon-tinted.png` for the Home Screen. The first and last are opaque; the dark one is clear around the mark, because the system supplies its ground.
 - `layers/letters.svg`, `layers/right.svg` and `layers/under.svg`, one file a layer, for an Icon Composer document.
+- `wordmark.svg` and `wordmark-dark.svg`, the wordmark for the app's own screens.
 - `mark.svg` and `mark-dark.svg` for the app's own screens, and `mark-flat.svg` and `mark-flat-dark.svg` for small sizes.
 
 GeoSpec currently accepts mesh and BRep evidence, not 2D SVG drawings; the generated-asset check and runtime thumbnail drift gate cover this example instead.
@@ -65,5 +72,6 @@ GeoSpec currently accepts mesh and BRep evidence, not 2D SVG drawings; the gener
 
 ## Render Packet
 
+- `wordmark.svg` and `wordmark-dark.svg` - the wordmark on nothing, for a light ground and for a dark one.
 - `rev0.svg` - canonical generated vector render: the tile, the two sides and the letters.
 - `thumbnail.webp` - preview rasterized from the runtime's 2D SVG artifact, which strokes the letters rather than filling them, and verified by the thumbnail drift gate.

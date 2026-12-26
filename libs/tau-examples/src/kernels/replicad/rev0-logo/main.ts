@@ -8,6 +8,9 @@
  *
  * Everything is traced from one grid of fine pixels, three to a cell, so the
  * depth is stepped like the letters and no edge leaves the grid.
+ *
+ * With `word` set it is the wordmark: the same R and zero, with an e and a v
+ * between them drawn on the same grid with the same strokes.
  */
 import { draw, type Drawing, type Point2D } from 'replicad';
 
@@ -24,6 +27,11 @@ export const defaultParams = {
    * strokes drawings shows a dark outline and hides what is inside it.
    */
   ground: false,
+  /**
+   * Spell the whole name, "Rev0", for places with room for it. It is twice as
+   * wide as the mark, so it needs a `pixel` of 3 to stay in the brand box.
+   */
+  word: false,
 };
 
 /** White letters on black. */
@@ -86,9 +94,55 @@ const zero = [
   '...######...',
 ] as const;
 
+/** The small letters of the wordmark: eleven cells tall, on the same foot as the R. */
+const letterE = [
+  '..######..',
+  '.########.',
+  '####..####',
+  '###....###',
+  '##########',
+  '##########',
+  '##########',
+  '###.......',
+  '####...###',
+  '.#########',
+  '..######..',
+] as const;
+
+const letterV = [
+  '###.....###',
+  '###.....###',
+  '####...####',
+  '.###...###.',
+  '.####.####.',
+  '..###.###..',
+  '..#######..',
+  '...#####...',
+  '...#####...',
+  '....###....',
+  '....###....',
+] as const;
+
 /** Blank columns between the letters. */
 const gap = 2;
-const cells = letterR.map((row, index) => row + '.'.repeat(gap) + zero[index]);
+
+/** Letters side by side, standing on one line. */
+const setInLine = (letters: ReadonlyArray<readonly string[]>): string[] => {
+  const height = Math.max(...letters.map((letter) => letter.length));
+  return Array.from({ length: height }, (_, row) =>
+    letters
+      .map(
+        (letter) =>
+          letter[row - (height - letter.length)] ??
+          '.'.repeat(letter[0]!.length),
+      )
+      .join('.'.repeat(gap)),
+  );
+};
+
+const markCells = setInLine([letterR, zero]);
+const wordCells = setInLine([letterR, letterE, letterV, zero]);
+const cellsOf = (word: boolean): string[] => (word ? wordCells : markCells);
 
 /** What a fine pixel shows: a letter, a side that looks right, or one that looks down. */
 export type Face = 'letters' | 'right' | 'under';
@@ -105,10 +159,16 @@ const depthSteps = (depth: number): number =>
   Math.max(0, Math.round(depth * fine));
 
 /** Width and height of the mark in fine pixels, depth included. */
-export const extent = (depth: number): readonly [number, number] => [
-  cells[0]!.length * fine + depthSteps(depth),
-  cells.length * fine + depthSteps(depth),
-];
+export const extent = (
+  depth: number,
+  word = false,
+): readonly [number, number] => {
+  const cells = cellsOf(word);
+  return [
+    cells[0]!.length * fine + depthSteps(depth),
+    cells.length * fine + depthSteps(depth),
+  ];
+};
 
 /**
  * The top left corner of the mark in the brand box. The letters alone are
@@ -118,9 +178,10 @@ export const extent = (depth: number): readonly [number, number] => [
 export const origin = (
   depth: number,
   pixel: number,
+  word = false,
 ): readonly [number, number] => [
-  (brandBox - cells[0]!.length * fine * pixel) / 2,
-  (brandBox - extent(depth)[1] * pixel) / 2,
+  (brandBox - cellsOf(word)[0]!.length * fine * pixel) / 2,
+  (brandBox - extent(depth, word)[1] * pixel) / 2,
 ];
 
 /**
@@ -128,9 +189,10 @@ export const origin = (
  * letter lies up and to the left of it, within the depth; which side depends
  * on whether it lies under that letter or beside it.
  */
-const fineGrid = (depth: number): string[] => {
+const fineGrid = (depth: number, word: boolean): string[] => {
+  const cells = cellsOf(word);
   const steps = depthSteps(depth);
-  const [width, height] = extent(depth);
+  const [width, height] = extent(depth, word);
   const isLetter = (x: number, y: number): boolean =>
     x >= 0 &&
     y >= 0 &&
@@ -302,9 +364,9 @@ export type LogoTile = {
  * first. Paint them last: the sides lie beside them, never under them.
  */
 export const createRev0Logo = (p = defaultParams): LogoTile[] => {
-  const { pixel, depth } = p;
-  const grid = fineGrid(depth);
-  const [left, top] = origin(depth, pixel);
+  const { pixel, depth, word } = p;
+  const grid = fineGrid(depth, word);
+  const [left, top] = origin(depth, pixel, word);
 
   const trace = (face: Face): Drawing | undefined => {
     const loops = outlines(grid, marks[face]);

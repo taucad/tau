@@ -1,14 +1,15 @@
 #!/usr/bin/env bash
-# Archives the app, signs it with Apple's cloud signing and uploads it to TestFlight.
+# Builds the app for a phone, and signs it with Apple's cloud signing and uploads it to TestFlight.
 #
-# Usage: scripts/testflight.sh <build number>
+# Usage: scripts/testflight.sh archive                 builds build/RevZero.xcarchive, unsigned
+#        scripts/testflight.sh upload <build number>   numbers, signs and uploads it
 #
-# Needs APP_STORE_CONNECT_KEY_P8_BASE64, APP_STORE_CONNECT_KEY_ID, APP_STORE_CONNECT_ISSUER_ID and
-# APPLE_TEAM_ID. Without a key it builds the archive and stops, so the release build is still checked.
+# An upload needs APP_STORE_CONNECT_KEY_P8_BASE64, APP_STORE_CONNECT_KEY_ID, APP_STORE_CONNECT_ISSUER_ID and
+# APPLE_TEAM_ID.
 set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
-build="$1"
+action="$1"
 archive=build/RevZero.xcarchive
 
 quiet() {
@@ -18,16 +19,25 @@ quiet() {
 }
 
 mkdir -p build
-# Signed at export: signing the archive too would need a development certificate and a registered phone.
-quiet archive xcodebuild archive -project RevZero.xcodeproj -scheme RevZero -configuration Release \
-  -destination 'generic/platform=iOS' -archivePath "$archive" \
-  CURRENT_PROJECT_VERSION="$build" CODE_SIGNING_ALLOWED=NO
-echo "Archived build $build"
+if [[ "$action" == archive ]]; then
+  # Signed at export: signing the archive too would need a development certificate and a registered phone.
+  quiet archive xcodebuild archive -project RevZero.xcodeproj -scheme RevZero -configuration Release \
+    -destination 'generic/platform=iOS' -archivePath "$archive" CODE_SIGNING_ALLOWED=NO \
+    -clonedSourcePackagesDirPath build/packages \
+    COMPILATION_CACHE_ENABLE_CACHING=YES COMPILATION_CACHE_CAS_PATH="$PWD/build/compiled"
+  exit 0
+fi
 
+[[ "$action" == upload ]] || { echo "usage: $0 archive | upload <build number>" >&2; exit 2; }
+build="$2"
 if [[ -z "${APP_STORE_CONNECT_KEY_P8_BASE64:-}" ]]; then
   echo "::warning::No App Store Connect key is set for the rev-zero environment, so nothing was uploaded."
   exit 0
 fi
+
+# Numbered here, so that one archive serves the pull request that built it and the merge that uploads it.
+/usr/libexec/PlistBuddy -c "Set :CFBundleVersion $build" "$archive/Products/Applications/RevZero.app/Info.plist"
+/usr/libexec/PlistBuddy -c "Set :ApplicationProperties:CFBundleVersion $build" "$archive/Info.plist"
 
 private="$(mktemp -d)"
 trap 'rm -rf "$private"' EXIT

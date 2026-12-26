@@ -26,11 +26,25 @@ generated="$(mktemp -d)"
 trap 'rm -rf "$generated"' EXIT
 export IPHONEOS_DEPLOYMENT_TARGET=26.0
 
+# Cargo goes by a file's time, and a fresh checkout gives every file a new one. So when the kernel's files are the
+# ones that were compiled last time, they get back an old time, and its C++ is not compiled again.
+kernel_files() { find core/replicad \( -path core/replicad/native/\* -not -name replicad.js -not -name font.txt \) -prune -o -type f -print | sort; }
+sums=core/target/kernel-files.sum
+settle() {
+  [[ -f "$sums" ]] && kernel_files | tr '\n' '\0' | xargs -0 shasum -a 256 | cmp -s - "$sums" || return 0
+  echo 'The kernel is as it was compiled last time'
+  find core/replicad -path 'core/replicad/native/*' -not -name replicad.js -not -name font.txt -prune -o -exec touch -t 202001010000 {} +
+}
+
 rustup target add "${targets[@]}"
 for target in "${targets[@]}"; do
-  [[ -z "$kernels" ]] || scripts/build-replicad.sh "$(place "$target")"
+  [[ -z "$kernels" ]] || { scripts/build-replicad.sh "$(place "$target")" && settle; }
+  # Optimising across all crates at once takes minutes after every change. Only a phone needs it.
+  if [[ "$target" == *-sim ]]; then export CARGO_PROFILE_RELEASE_LTO=off CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16; fi
   cargo build --locked --release --lib --manifest-path core/Cargo.toml --target "$target" --features "$kernels"
 done
+
+[[ -z "$kernels" ]] || kernel_files | tr '\n' '\0' | xargs -0 shasum -a 256 > "$sums"
 
 first="core/target/${targets[0]}/release/librev_zero_core.a"
 # The generator reads the crate's metadata from where it runs.

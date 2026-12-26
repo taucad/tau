@@ -517,7 +517,7 @@ enum Demo {
             await document.settled()
             for id in [AppleProvider.id, "device-other"] {
                 guard let profile = app.content.pack.profile(for: id) else { return print("demo failed: no profile for \(id)") } // lint: allow read by CI
-                let ask = DeviceAsk(words: "Make it wider", pictures: 0, earlier: [], steps: [])
+                let ask = DeviceAsk(words: "Make it wider", pictures: 0, added: [], earlier: [], steps: [])
                 let request = PlannedRequest(ask, for: id, profile, app.content.pack, in: app)
                 let cut = await request.plan(for: Capacity(window: 4_096) { Capacity.estimate($0) })
                 let body = DeviceRequest(request.body(cut))

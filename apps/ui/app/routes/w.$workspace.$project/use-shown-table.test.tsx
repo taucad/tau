@@ -37,7 +37,7 @@ const settle = (key: string, isDrawn = true): void => {
   });
 };
 
-const tableOf = (evaluationId: string, hash = evaluationId): Rendering => ({
+const tableOf = (evaluationId: string, hash = evaluationId): Extract<Rendering, { success: true }> => ({
   success: true,
   requestId: runtimeRequestIdSchema.parse(`request-${evaluationId}`),
   evaluationId: runtimeEvaluationIdSchema.parse(evaluationId),
@@ -77,7 +77,6 @@ describe('useShownTable', () => {
   it('should name none for a mesh', () => {
     const mesh: Rendering = {
       ...tableOf('one'),
-      success: true,
       view: 'model',
       artifact: { mimeType: 'model/gltf-binary', content: new Uint8Array([1]) },
     };

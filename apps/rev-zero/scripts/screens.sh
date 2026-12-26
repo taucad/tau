@@ -4,8 +4,7 @@
 # Usage: scripts/screens.sh <RevZero.app> <output directory> [part]
 #
 # A part is one of phone, dark, text (large text), room, use, work, ipad and ipad-more. CI takes them side by side, each
-# on its own Mac, and starts the simulator before the app is built: WAIT_FOR_APP names a command that brings the app
-# and ends when it is there.
+# on its own Mac, where BRING_APP names a command that brings the app.
 set -euo pipefail
 
 app="$1"
@@ -24,10 +23,15 @@ kind, name = sys.argv[1:]
 runtimes = json.load(sys.stdin)["devices"]
 found = [(r, d) for r, ds in runtimes.items() if "iOS" in r for d in ds if d["name"].startswith(kind) and name in d["name"]]
 print(sorted(found, key=lambda p: (p[0], "Max" not in p[1]["name"], p[1]["name"]))[-1][1]["udid"])' "$1" "$2")"
+  # Both at once: a Mac whose simulator has just started is slow to fetch anything.
+  if [[ -n "${BRING_APP:-}" ]]; then
+    $BRING_APP &
+    bringing=$!
+  fi
   boot
   echo "The simulator is up after $SECONDS s"
-  if [[ -n "${WAIT_FOR_APP:-}" ]]; then
-    $WAIT_FOR_APP
+  if [[ -n "${BRING_APP:-}" ]]; then
+    wait "$bringing"
     echo "The app is here after $SECONDS s"
   fi
   xcrun simctl install "$device" "$app"

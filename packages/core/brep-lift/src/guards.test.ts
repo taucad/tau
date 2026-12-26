@@ -71,12 +71,12 @@ describe('the compiler guards on trims and records fail past their break', () =>
     for (const model of models) {
       const names = lifted.get(model)!.artifact.guards.map((guard) => guard.name ?? '');
       const sign = names.filter((name) => name.endsWith('arc sweep keeps its sign')).length;
-      const turn = names.filter((name) => name.endsWith('arc sweep < 2π')).length;
+      const turn = names.filter((name) => name.endsWith('arc sweep stays within a turn')).length;
       expect(turn).toBe(sign);
     }
-    expect(lifted.get('hollow-box')!.artifact.guards.some((guard) => guard.name?.endsWith('arc sweep < 2π'))).toBe(
-      true,
-    );
+    expect(
+      lifted.get('hollow-box')!.artifact.guards.some((guard) => guard.name?.endsWith('arc sweep stays within a turn')),
+    ).toBe(true);
   });
 
   it('a circle that no longer touches the box it was selected by: keeps edges.inBox', () => {
@@ -180,7 +180,7 @@ describe('vertex solves: synthetic constructions past their break', () => {
     expect(has(run.at([5, a]).failing, 'roots stay apart')).toBe(true);
   });
 
-  it('line against a cone: root keeps its nappe when it reaches the apex first', () => {
+  it('line against a cone: the root stays on its nappe when it reaches the apex first', () => {
     // A 45° cone about Z with radius R0 at z = 0 (apex at z = −R0), cut by the line y = 0, x = s (z + c) with s = 1.01:
     // the root near the apex has radius s (R0 − c) / (s + 1) and the other root is far, so the roots stay apart while
     // the near root reaches the apex at c = R0.
@@ -203,7 +203,7 @@ describe('vertex solves: synthetic constructions past their break', () => {
     expect(run.at([1, 0]).failing).toEqual([]);
     // At c = R0 − 1e-4 the near root's radius is about 5e-5 mm.
     const past = run.at([1, 1 - 1e-4]).failing;
-    expect(has(past, 'root keeps its nappe')).toBe(true);
+    expect(has(past, 'the root stays on its nappe')).toBe(true);
     expect(has(past, 'roots stay apart')).toBe(false);
   });
 
@@ -266,7 +266,7 @@ describe('vertex solves: synthetic constructions past their break', () => {
     const { failing: past, point } = run.at([Math.sqrt(25 - 1e-8)]);
     expect(point![0]).toBeCloseTo(1e-4, 5);
     expect(has(past, 'residual')).toBe(false);
-    expect(has(past, 'root stays isolated')).toBe(true);
+    expect(has(past, 'Gauss-Newton root stays isolated')).toBe(true);
   });
 
   it('Gauss-Newton: the root stays isolated, failing when the solve lands on the other crossing of two circles', () => {
@@ -288,7 +288,7 @@ describe('vertex solves: synthetic constructions past their break', () => {
     // The base vertex is then nearer to the lower crossing of the moved circles.
     const { point, failing } = run.at([9]);
     expect(point![1]).toBeCloseTo(5, 9);
-    expect(failing).toEqual(['circles: root stays isolated']);
+    expect(failing).toEqual(['circles: Gauss-Newton root stays isolated']);
   });
 
   it('line against a cylinder: line keeps its direction, which tells its two roots apart', () => {
@@ -302,7 +302,7 @@ describe('vertex solves: synthetic constructions past their break', () => {
       return eqs.lineQuadric(p, q, record, [4, 3, 0], sink, 'turning');
     });
     expect(run.at([1]).failing).toEqual([]);
-    expect(run.at([3]).failing).toEqual(['turning: line keeps its direction']);
+    expect(run.at([3]).failing).toEqual(['turning: the line keeps its direction']);
   });
 });
 

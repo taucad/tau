@@ -94,7 +94,7 @@ describe('lift on stored traces and native tables', () => {
       for (const guard of get(model).result.artifact.guards) {
         const least = scalarGuardMargins[guard.source];
         expect(guard.margin, guard.name).toBeGreaterThanOrEqual(least);
-        const angle = /branch held|arc sweep|extremes held/.test(guard.name ?? '');
+        const angle = /branch held|arc sweep|extremes held|too short for the table/.test(guard.name ?? '');
         if (angle) {
           angles += 1;
         } else {

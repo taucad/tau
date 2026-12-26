@@ -488,7 +488,9 @@ describe('guardBooleans', () => {
       op('solid.revolve'),
       cut,
     ]);
-    expect(marks.map(({ detail }) => detail)).toEqual(['boolean:solid.cut: a ring']);
+    expect(marks.map(({ detail }) => detail)).toEqual([
+      'boolean:solid.cut: a ring about an axis, which the kernel may lose after a boolean',
+    ]);
     const halves = guard({ r: 2 }, (p) => [
       op('draw', [24, 5]),
       op('pen.threePointsArcTo', [16, 5], [20, 9]),
@@ -499,12 +501,15 @@ describe('guardBooleans', () => {
       ...solid(op('drawing.circle', p['r']), 10),
       fuse,
     ]);
-    expect(halves.marks.map(({ detail }) => detail)).toEqual(['boolean:solid.fuse: a ring']);
+    expect(halves.marks.map(({ detail }) => detail)).toEqual([
+      'boolean:solid.fuse: a ring about an axis, which the kernel may lose after a boolean',
+    ]);
   });
 
   it.each([
     [
       'a turned solid of two outlines',
+      'several outlines turned about an axis',
       [
         op('drawing.rectangle', 10, 4),
         op('drawing.translate', [20, 5]),
@@ -517,6 +522,7 @@ describe('guardBooleans', () => {
     ],
     [
       'a fillet of some edges in a plane',
+      'a fillet of other edges than all those in one named plane',
       [
         ...solid(op('drawing.circle', 20), 15),
         op('solid.fillet', 2),
@@ -526,15 +532,17 @@ describe('guardBooleans', () => {
     ],
     [
       'a shell that is open at both ends',
+      'a shell that opens both ends of an extrusion',
       [...solid(op('drawing.circle', 20), 15), op('solid.shell', 2), op('faces.parallelTo', 'XY')],
     ],
     [
       'a shell that is open at a side',
+      'a shell that opens no end of an extrusion',
       [...solid(op('drawing.rectangle', 40, 40), 15), op('solid.shell', 2), op('faces.inPlane', 'XZ', 20)],
     ],
-  ])('should certify no boolean of %s', (_name, made) => {
+  ])('should certify no boolean of %s', (_name, why, made) => {
     const { marks } = guard({ r: 3 }, (p) => [...made, ...solid(op('drawing.circle', p['r']), 5, [0, 0, 40]), fuse]);
-    expect(marks.map(({ detail }) => detail)).toContain('boolean:solid.fuse: a solid with no guard');
+    expect(marks.map(({ detail }) => detail)).toContain(`boolean:solid.fuse: an operand with no guard: ${why}`);
   });
 
   it('should keep a side that turns at an angle to a plane it crosses', () => {
@@ -583,7 +591,9 @@ describe('guardBooleans', () => {
     ];
     expect(guard({ r: 3 }, (p) => slot(p)).marks).toEqual([]);
     const { marks } = guard({ r: 3 }, (p) => slot(p, op('solid.fillet', 2), op('edges.inPlane', 'XY', 15)));
-    expect(marks.map(({ detail }) => detail)).toEqual(['boolean:solid.cut: a blend in pieces']);
+    expect(marks.map(({ detail }) => detail)).toEqual([
+      'boolean:solid.cut: a fillet round two arcs of one circle, which the kernel may leave in pieces',
+    ]);
   });
 
   it('should know the hollow of a shell', () => {
@@ -704,7 +714,7 @@ describe('guardBooleans', () => {
       ...solid(op('drawing.rectangle', 4, 4), 8, [p['x']!, 0, 7]),
       cut,
     ];
-    expect(guard({ x: 3 }, plate(2)).marks[0]?.detail).toContain('turns back');
+    expect(guard({ x: 3 }, plate(2)).marks[0]?.detail).toContain('runs back');
     // Two lines on one plane that go on the same way are one wall.
     expect(guard({ x: 3 }, plate(-2)).marks).toEqual([]);
   });
@@ -769,7 +779,7 @@ describe('guardBooleans', () => {
     it('should have no rule for a tool that has a hole itself', () => {
       const model = (p: Scalars) =>
         plate(op('drawing.circle', 9), op('drawing.circle', p['r']!), op('drawing.cut'), op('drawing.cut'));
-      expect(guard({ r: 4 }, model).lowered.join(' ')).toContain('a tool with a hole');
+      expect(guard({ r: 4 }, model).lowered.join(' ')).toContain('a tool that has a hole itself');
     });
 
     it('should cut a drawing that was mirrored, and leave the first one out', () => {
@@ -1368,9 +1378,15 @@ describe('finders of edges on extrusions', () => {
   });
 
   it.each<[string, Values, Model, Model, RegExp]>([
-    ['a wall in the box in part', {}, block, () => [op('edges.inBox', [0, -50, 5], [50, 50, 50])], /on a side/u],
+    [
+      'a wall in the box in part',
+      {},
+      block,
+      () => [op('edges.inBox', [0, -50, 5], [50, 50, 50])],
+      /crosses the side of a box/u,
+    ],
     ['a wall less inside the box than the kernel sees', { m: w / 2 + 5e-4 }, block, (p) => [box(p, 5, 50)], /nearly/u],
-    ['a length', {}, block, (p) => [op('edges.ofLength', p['h'])], /no rule for this case/u],
+    ['a length', {}, block, (p) => [op('edges.ofLength', p['h'])], /edges\.ofLength has no rule/u],
     ['a plane that nearly touches', {}, block, () => [op('edges.inPlane', 'XY', h - 1e-5)], /nearly touches/u],
     ['a direction that is nearly one of an edge', {}, block, () => [op('edges.inDirection', [1e-5, 0, 1])], /nearly/u],
     ['a direction that turns', { x: 1 }, block, (p) => [op('edges.inDirection', [p['x'], 0, 1])], /that turns/u],
@@ -1379,21 +1395,21 @@ describe('finders of edges on extrusions', () => {
       {},
       (p) => solid(op('drawing.circle', p['w']), p['h']!),
       () => [op('edges.inDirection', 'Z'), op('edges.inPlane', 'YZ', 40)],
-      /no rule for this case/u,
+      /edges\.inPlane has no rule for a plane that cuts a whole circle/u,
     ],
     [
       'a direction across a circle',
       {},
       (p) => solid(op('drawing.circle', p['w']), p['h']!),
       () => [op('edges.parallelTo', 'YZ')],
-      /no rule for this case/u,
+      /no rule beside a circle/u,
     ],
     [
       'a direction across two arcs of one circle',
       {},
       (p) => solid(op('drawing.roundedRectangle', w, l, l / 2), p['h']!),
       () => [op('edges.parallelTo', 'YZ')],
-      /no rule for this case/u,
+      /no rule beside a circle/u,
     ],
     [
       'a wall at an angle to the plane, which another may cut short',
@@ -1444,7 +1460,7 @@ describe('finders of edges on extrusions', () => {
   });
 
   it('should lower the numbers of a fillet for which the kernel has no face', () => {
-    expect(rounded({}, block, () => []).lowered).toContain('a fillet with no face');
+    expect(rounded({}, block, () => []).lowered).toContain('a fillet that made no face');
   });
 
   it('should write no guard beside an operation with no rule', () => {
@@ -1548,12 +1564,12 @@ describe('finders of edges on extrusions', () => {
       const boss: Model = (p) => [...block(p), ...solid(op('drawing.circle', p['q']), 5, [0, 0, p['h']!]), fuse];
       // The side of the block touches the circle of the boss at (20, 0, 10).
       const { finders } = rounded({ q: w / 2, m: 7 }, boss, (p) => [above(p, [[w / 2, 0, h]])]);
-      expect(finders[0]?.refused).toMatch(/an edge that has no rule/u);
+      expect(finders[0]?.refused).toMatch(/more than whole circles/u);
     });
 
     it.each<[string, Values, readonly [number, number, number], RegExp]>([
       ['is on no circle', {}, [20, 0, h], /has no rule/u],
-      ['may be of two edges', { g: 5 }, [w, 0, 5], /one middle/u],
+      ['may be of two edges', { g: 5 }, [w, 0, 5], /may be one of two/u],
       ['is nearly on the limit of a test', { m: h - 1e-4 }, [w, 0, h], /nearly changes/u],
     ])('should leave a middle that %s to the kernel', (...[, changed, point, why]) => {
       const { finders } = rounded({ ...more, ...changed }, cup, (p) => [above(p, [point])]);

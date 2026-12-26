@@ -7,7 +7,7 @@
 import { createLowering, isLiftExpression, pointersOf, Unliftable } from '#expression.js';
 import type { SlotResolver } from '#expression.js';
 import type { BaseRecord } from '#base.js';
-import { arithmetic, cross3, dot3, valuesOf } from '#tape.js';
+import { arithmetic, cross3, dot3, said, valuesOf } from '#tape.js';
 import type { Term, Vec, Vec2, Vec3, Tape } from '#tape.js';
 import { axisOf, leastSweep, meridianIn, offsetSurface, revolvesAbout } from '#surfaces.js';
 import type { Axis, RuleShape, RuleSurface } from '#surfaces.js';
@@ -149,6 +149,8 @@ export type RuleSolid = Readonly<{
   profiles: readonly Leaf[];
   /** The extrusions it is made of; undefined when a rule made it that the separation guards do not describe. */
   region?: Region | undefined;
+  /** Why it has no region. */
+  why?: string | undefined;
   /** The boolean it comes from, when it is no leaf. */
   joined?: string | undefined;
 }>;
@@ -279,6 +281,10 @@ const shellTolerance = 1e-3;
 /** Whether a rule is a clause of a finder. */
 const isClause = (rule?: LiftRuleName): boolean => /^(?:faces|edges)/u.test(rule ?? '');
 
+/** An argument in the text of a refusal, cut short. */
+export const quoted = (value: unknown): string =>
+  typeof value === 'function' ? 'a function' : String(JSON.stringify(value)).slice(0, 60);
+
 /** Raised inside the interpreter for an operation it cannot carry. */
 class NoRule extends Error {}
 
@@ -324,7 +330,7 @@ export function* interpret(
   };
   const scalar = (value: unknown): Term => {
     if (!isLiftExpression(value)) {
-      throw new NoRule('no number');
+      throw new NoRule(`expected a number, got ${quoted(value)}`);
     }
     const out = lower(value);
     reached.push(out);
@@ -332,7 +338,7 @@ export function* interpret(
   };
   const point = (value: unknown, size: number): Term[] => {
     if (!Array.isArray(value) || value.length < size) {
-      throw new NoRule('no point');
+      throw new NoRule(`expected a ${String(size)}D point, got ${quoted(value)}`);
     }
     return value.slice(0, size).map((item) => scalar(item));
   };
@@ -361,7 +367,7 @@ export function* interpret(
   let pen: Pen | undefined;
   const needPen = (): Pen => {
     if (!pen) {
-      throw new NoRule('no pen');
+      throw new NoRule('a pen operation with no pen');
     }
     return pen;
   };
@@ -519,14 +525,16 @@ export function* interpret(
     const z: Vec3 = [0, 0, 1];
     const origin = valuesOf(plane.origin);
     const normal = valuesOf(plane.n);
+    if (!isWhole) {
+      throw new NoRule('a revolve by an angle, or about another axis than Z, has no rule');
+    }
     if (
-      !isWhole ||
       Math.abs(normal[2]) > 1e-12 ||
       Math.hypot(origin[0], origin[1]) > 1e-12 ||
       tape.live(plane.origin[0]) ||
       tape.live(plane.origin[1])
     ) {
-      throw new NoRule('no rule for this axis or angle');
+      throw new NoRule('a revolve of a sketch whose plane does not hold the Z axis has no rule');
     }
     // The in-plane direction perpendicular to the axis is the radial direction of the half-plane.
     const xValues = valuesOf(plane.x);
@@ -577,8 +585,10 @@ export function* interpret(
           const slope = div(sub(rb, ra), rise);
           guard(`${label}: keeps its rise`, held(rise));
           // To the kernel a line that leaning makes up to 1e-7 mm longer is upright, and one that leans less than
-          // 0.00045 is another kind of surface (`GeomAdaptor_SurfaceOfRevolution::GetType`). It may lean either way.
-          guard(`${label}: leans`, mul(abs(slope), 0.05));
+          // 0.00045 is another kind of surface (`GeomAdaptor_SurfaceOfRevolution::GetType`). It may lean either way. The
+          // first counts for a line under 0.1 mm long, the second for others: each is kept twice over or more.
+          const longer = sub(math.hypot(rise, sub(rb, ra)), abs(rise));
+          guard(`${label}: leans`, math.min(mul(abs(slope), 0.05), mul(longer, 500)));
           put({ kind: 'cone', p, a: zAxis, r: ra, slope }, [at(b[1])]);
         }
       }
@@ -610,7 +620,12 @@ export function* interpret(
       moves: [],
       isTurned: true,
     };
-    return { surfaces, aux: [], ...outlineOf(sketch, true), region: others.length === 0 ? region : undefined };
+    return {
+      surfaces,
+      aux: [],
+      ...outlineOf(sketch, true),
+      ...described(others.length === 0 ? region : 'several outlines turned about an axis'),
+    };
   };
 
   /** What an arc leaves of its circle, in radians: from a whole turn down to none. */
@@ -740,7 +755,11 @@ export function* interpret(
           math.min(sub(turned, least), sub(mul(turned, held(thickness)), smoothTurn.offset)),
         );
       } else if (base > 1e-9) {
-        mark([sine, thickness], 'no-guard', 'shell: a slight corner');
+        mark(
+          [sine, thickness],
+          'no-guard',
+          `shell: a corner that turns by a sine of ${said(base)}, which the kernel may take for smooth`,
+        );
       }
     }
     const surfaces: RuleSurface[] = [...operand.surfaces];
@@ -756,7 +775,7 @@ export function* interpret(
     return {
       ...operand,
       surfaces,
-      region: shelled(operand.region, thickness, isKnown && isIn),
+      ...described(shelled(operand, thickness, isKnown && isIn)),
       profiles: [...operand.profiles, ...hollows],
     };
   };
@@ -770,21 +789,36 @@ export function* interpret(
     return [p, vadd(p, vmul(plane.n, depth))];
   };
 
+  /** A region, or why there is none. */
+  const described = (made: Region | string): Pick<RuleSolid, 'region' | 'why'> =>
+    typeof made === 'string' ? { region: undefined, why: made } : { region: made, why: undefined };
+
   /** An extrusion less the hollow a shell makes of it, where that opens one end and nothing else. */
   const shelled = (
-    region: Region | undefined,
+    { region, why }: RuleSolid,
     thickness: Term,
     isIn: false | ((...points: Vec[]) => boolean),
-  ): Region | undefined => {
-    if (!region || 'parts' in region || region.isTurned === true || !isIn || thickness.v <= 0) {
-      return undefined;
+  ): Region | string => {
+    if (!region) {
+      return why ?? 'a shell of such a solid';
+    }
+    if ('parts' in region || region.isTurned) {
+      return `a shell of a ${'parts' in region ? 'boolean' : 'solid of revolution'}`;
+    }
+    if (!isIn || thickness.v <= 0) {
+      return isIn
+        ? `a shell of ${said(thickness.v)} mm, which grows outwards`
+        : 'a shell opened by a clause with no plane';
     }
     const { plane, rounds = [] } = region;
     const ends = endsOf(region);
     const [closed, ...others] = ends.filter((p) => !isIn(p, vadd(p, plane.x), vadd(p, plane.y)));
     const isAt = (p: Vec, q: Vec): boolean => Math.abs(math.vdot(math.vsub(p, q), plane.n).v) < 1e-6;
-    if (!closed || others.length > 0 || !rounds.every(({ at }) => isAt(at, closed))) {
-      return undefined;
+    if (!closed || others.length > 0) {
+      return `a shell that opens ${closed ? 'no end' : 'both ends'} of an extrusion`;
+    }
+    if (!rounds.every(({ at }) => isAt(at, closed))) {
+      return 'a shell open at an end with a fillet';
     }
     const wall = mul(thickness, Math.sign(region.depth.v));
     const depth = sub(region.depth, wall);
@@ -797,19 +831,23 @@ export function* interpret(
       plane: { ...plane, origin: isFirst ? at : ends[0]! },
       depth,
       moves: [],
-      // Its blends are inside the room of the solid's own.
+      // The solid's own blends keep room `F` around their edge, each way. Those of the hollow lie between `t` and `F` from
+      // that edge both along the depth and across it, so inside that room, and need none of their own.
       rounds: [],
     };
     return { cut: true, parts: [region, hollow] };
   };
 
   /** A solid with a fillet on its edges in the plane of an end; undefined for any other choice of edges. */
-  const rounded = (region: Region | undefined, radius: Term, clauses: readonly FinderClause[]): Region | undefined => {
+  const rounded = ({ region, why }: RuleSolid, radius: Term, clauses: readonly FinderClause[]): Region | string => {
     const [clause, ...others] = clauses;
     const [name, by = 0] = clause?.args ?? [];
     const normal = planeNormal(name);
-    if (!region || others.length > 0 || clause?.rule !== 'edges.inPlane' || !normal || !isLiftExpression(by)) {
-      return undefined;
+    if (!region) {
+      return why ?? 'a fillet of such a solid';
+    }
+    if (others.length > 0 || clause?.rule !== 'edges.inPlane' || !normal || !isLiftExpression(by)) {
+      return 'a fillet of other edges than all those in one named plane';
     }
     const leaves = leavesOf(region);
     const at = leaves
@@ -822,7 +860,7 @@ export function* interpret(
       'parts' in part
         ? { ...part, parts: [round(part.parts[0]), round(part.parts[1])] }
         : { ...part, rounds: [...(part.rounds ?? []), { at: at!, radius }] };
-    return at && isAcross ? round(region) : undefined;
+    return at && isAcross ? round(region) : 'a fillet of edges in a plane that is no end of an extrusion';
   };
 
   /**
@@ -914,7 +952,11 @@ export function* interpret(
     for (const { turn } of operand.corners) {
       const [sine] = turn();
       if (Math.abs(sine.v) > 1e-9 && Math.abs(sine.v) < smoothTurn.round) {
-        mark([sine], 'no-guard', 'fillet: a slight corner');
+        mark(
+          [sine],
+          'no-guard',
+          `fillet: a corner that turns by a sine of ${said(Math.abs(sine.v))}, which the kernel may take for smooth`,
+        );
       }
     }
     const tori: RuleSurface[] = [];
@@ -983,7 +1025,7 @@ export function* interpret(
     return {
       ...operand,
       surfaces: [...operand.surfaces, ...tori, ...flat],
-      region: rounded(operand.region, radius, clauses),
+      ...described(rounded(operand, radius, clauses)),
       // No guard says what an offset or a blend of these does.
       joined: flat.length > 0 ? 'fillet' : operand.joined,
     };
@@ -1047,7 +1089,7 @@ export function* interpret(
   const take = <T>(stack: T[]): T => {
     const last = stack.pop();
     if (!last) {
-      throw new NoRule('no operand');
+      throw new NoRule('nothing to act on');
     }
     return last;
   };
@@ -1178,7 +1220,7 @@ export function* interpret(
           const a = take(drawings);
           const isCut = rule === 'drawing.cut';
           if (b.outlines.some((outline) => outline.isCut)) {
-            throw new NoRule('a tool with a hole');
+            throw new NoRule('a tool that has a hole itself');
           }
           drawings.push({
             segments: [...a.segments, ...b.segments],
@@ -1193,7 +1235,7 @@ export function* interpret(
           const hh = div(scalar(args[1]), 2);
           const r = rule === 'drawing.rectangle' ? term(0) : scalar(args[2] ?? 0);
           if (tape.live(r) && r.v <= 0) {
-            throw new NoRule('no radius');
+            throw new NoRule('a radius of 0 at the base has no rule');
           }
           const cx = sub(hw, r);
           const cy = sub(hh, r);
@@ -1240,7 +1282,7 @@ export function* interpret(
           const name = args[0] ?? 'XY';
           const n = planeNormal(name);
           if (!n) {
-            throw new NoRule('a plane that has no rule');
+            throw new NoRule(`plane ${quoted(name)} has no rule`);
           }
           const x = axisNamed((name as string)[0]);
           const y = cross3(n, x);
@@ -1304,7 +1346,7 @@ export function* interpret(
           const made =
             rule === 'solid.shell' ? shell(operand, amount, clauses) : yield* fillet(operand, amount, clauses);
           if (made.surfaces.length === operand.surfaces.length) {
-            mark(offer, 'no-guard', 'a fillet with no face');
+            mark(offer, 'no-guard', 'a fillet that made no face');
           }
           solids.push({
             ...made,
@@ -1340,6 +1382,7 @@ export function* interpret(
               receiver.region && operand.region
                 ? { cut: rule === 'solid.cut', parts: [receiver.region, operand.region] }
                 : undefined,
+            why: receiver.why ?? operand.why,
             joined: operation.op,
           });
           break;

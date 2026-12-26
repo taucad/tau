@@ -106,6 +106,8 @@ const matchChunk = 32;
  * edges out, draws arcs as lines, or fails.
  */
 const leastEdge = 0.01;
+/** The least trim, as a share of its face's box: the table's writer drops one under 1e-4 (V5). */
+const leastTrim = 1.1e-4;
 
 /** Brings 1e-7, the most an identity may be off, to the margin of a topology guard. */
 const identityScale = scalarGuardMargins.topology / 1e-7;
@@ -425,13 +427,14 @@ export function* liftSteps(input: LiftInput): Generator<undefined, LiftResult> {
         guard(`${label}: torus stays a ring`, math.held(sub(record.major!, minor)), 'topology');
       }
       if (turn) {
-        guard(`${label}: corner keeps its turn`, turn, 'topology');
+        guard(`${label}: the corner of a fillet keeps its turn`, turn, 'topology');
       }
       records.push(record);
       plain.push(plainRecord(record));
+      // A table has no radius under zero, nor has a cone at its point of reference, wherever its face is.
       for (const key of ['radius', 'major', 'minor'] as const) {
         const value = record[key];
-        if (value && tape.live(value) && Math.abs(value.v) > 1e-12 && !(record.kind === 'cone' && key === 'radius')) {
+        if (value && tape.live(value) && Math.abs(value.v) > 1e-12) {
           guard(`${label}: ${record.kind} ${key} keeps its sign`, math.held(value), 'rule');
         }
       }
@@ -479,7 +482,7 @@ export function* liftSteps(input: LiftInput): Generator<undefined, LiftResult> {
       }
       const turns = floor(add(div(sub(x, reference), tau), 0.5));
       const y = sub(x, mul(turns, tau));
-      guard(`${label}: branch held`, sub(0.9 * Math.PI, abs(sub(y, reference))), 'topology', radius);
+      guard(`${label}: periodic branch held`, sub(0.9 * Math.PI, abs(sub(y, reference))), 'topology', radius);
       return y;
     };
     // oxlint-disable-next-line max-params -- a record, a point, the base uv and a label for its guards.
@@ -529,6 +532,10 @@ export function* liftSteps(input: LiftInput): Generator<undefined, LiftResult> {
       const periodicU = record.kind !== 'plane';
       const periodicV = record.kind === 'torus';
       const extents: Array<[Term, Term]> = [];
+      /** The lengths of trims that a drag may change, each once. */
+      const lengths = new Map<number, Term>();
+      /** How far trims of a curved face run in `u` or in `v`: the way each runs farther at the base, for its box. */
+      const runs = [new Map<number, Term>(), new Map<number, Term>()] as const;
       const complete = { all: face.loops.length > 0 };
       const radii = new Map<number, Term>();
       for (const [loopIndex, loop] of face.loops.entries()) {
@@ -555,17 +562,23 @@ export function* liftSteps(input: LiftInput): Generator<undefined, LiftResult> {
           const keepDirection = (): void => {
             if (length > 1e-9) {
               const [x, y, z] = direction;
-              guard(
-                `${label}: edge keeps its direction`,
-                sub(vdot(vsub(p1, p0), math.kv([x / length, y / length, z / length])), leastEdge),
-                'topology',
-              );
+              const kept = vdot(vsub(p1, p0), math.kv([x / length, y / length, z / length]));
+              guard(`${label}: edge keeps its direction`, sub(kept, leastEdge), 'topology');
+              lengths.set(kept.r, kept);
             }
           };
           if (curve.type === 'line') {
             const a = uvOf(record, p0, curve.start, label);
             const b = uvOf(record, p1, curve.end, label);
             keepDirection();
+            if (record.kind !== 'plane') {
+              const [first, last] = [curve.start, curve.end];
+              const [u, v] = [sub(b[0], a[0]), sub(b[1], a[1])];
+              const spans = [face.box[1] - face.box[0], face.box[3] - face.box[2]] as const;
+              const isAlong = Math.abs(last[0] - first[0]) / spans[0] < Math.abs(last[1] - first[1]) / spans[1];
+              const run = math.held(isAlong ? v : u);
+              runs[isAlong ? 1 : 0].set(run.r, run);
+            }
             extents.push(a, b);
             const flags = [periodicU, periodicV, periodicU, periodicV];
             put('curves', word + 1, [...a, ...b], (k) => flags[k]!);
@@ -593,6 +606,7 @@ export function* liftSteps(input: LiftInput): Generator<undefined, LiftResult> {
           const sweep = wrap(sub(a1, a0), sweepBase, label, r.v);
           guard(`${label}: arc radius > 0`, sub(r, leastEdge), 'topology');
           radii.set(curve.index, r);
+          lengths.set(r.r, r);
           // A full circle starts and ends on one vertex, so its sweep is ±2π by construction, within the table's
           // `|sweep| ≤ fround(2π)` (V10). A partial arc keeps its sign and stays within one turn (PA-2 § 6).
           if (Math.abs(sweepBase) < tau - 1e-9) {
@@ -602,7 +616,7 @@ export function* liftSteps(input: LiftInput): Generator<undefined, LiftResult> {
               'topology',
               r.v,
             );
-            guard(`${label}: arc sweep < 2π`, sub(tau, abs(sweep)), 'topology', r.v);
+            guard(`${label}: arc sweep stays within a turn`, sub(tau, abs(sweep)), 'topology', r.v);
             keepDirection();
           }
           extents.push(s0, s1);
@@ -624,9 +638,9 @@ export function* liftSteps(input: LiftInput): Generator<undefined, LiftResult> {
           for (const past of [sub(inner * quarter, angleLow), sub(angleHigh, outer * quarter)]) {
             if (Math.abs(past.v) > 1e-9) {
               const held = min(past, sub(quarter, past));
-              guard(`${label}: extremes held`, held, 'topology', r.v);
+              guard(`${label}: parameter-box extremes held`, held, 'topology', r.v);
             } else {
-              coincidences.push({ value: past, detail: `${label}: arc ends off a quarter` });
+              coincidences.push({ value: past, detail: `${label}: arc end on a quarter point` });
             }
           }
           put('curves', word + 1, [...centre, r, a0, sweep], (k) => k === 3);
@@ -653,7 +667,7 @@ export function* liftSteps(input: LiftInput): Generator<undefined, LiftResult> {
           if (Math.hypot(au - bu, av - bv) > 1e-7 || Math.abs(ar - br) < 1e-9) {
             continue;
           }
-          guard(`${nameOf(face)}: loops keep their order`, math.held(sub(a.radius, b.radius)), 'topology');
+          guard(`${nameOf(face)}: concentric loops keep their order`, math.held(sub(a.radius, b.radius)), 'topology');
         }
       }
       if (complete.all && extents.length > 0) {
@@ -669,8 +683,39 @@ export function* liftSteps(input: LiftInput): Generator<undefined, LiftResult> {
         // The table closes a loop within 1e-4 of the face's box, and its 32-bit angles leave the ends of an arc off by up
         // to 6e-7 of the radius, which grows without end as an arc gets flat.
         const room = min(sub(words[1]!, words[0]!), sub(words[3]!, words[2]!));
+        const least = (values: ReadonlyMap<number, Term>): Term | undefined => {
+          let out: Term | undefined;
+          for (const value of values.values()) {
+            out = out ? min(out, value) : value;
+          }
+          return out;
+        };
+        // The table's writer drops a trim that is under 1e-4 of the face's box both ways (V5): 0.01 mm on a face of 100.
+        const sizes = [sub(words[1]!, words[0]!), sub(words[3]!, words[2]!)] as const;
+        const shortest = `${nameOf(face)}: trims not too short for the table`;
+        if (record.kind === 'plane') {
+          const length = least(lengths);
+          if (length) {
+            guard(shortest, sub(length, mul(hypot(...sizes), leastTrim)), 'topology');
+          }
+        } else {
+          for (const [at, own] of runs.entries()) {
+            const run = least(own);
+            if (run) {
+              // An angle in `u`, and in `v` of a torus or a sphere.
+              const isAngle = at === 0 || periodicV || record.kind === 'sphere';
+              const radius = at === 0 ? record.major : record.minor;
+              guard(
+                shortest,
+                sub(run, mul(sizes[at]!, leastTrim)),
+                'topology',
+                isAngle ? (radius ?? record.radius)?.v : undefined,
+              );
+            }
+          }
+        }
         for (const { radius } of arcs) {
-          guard(`${nameOf(face)}: flat arc`, sub(mul(room, 150), radius), 'topology');
+          guard(`${nameOf(face)}: arc not too flat for the table`, sub(mul(room, 150), radius), 'topology');
         }
       }
     }
@@ -682,7 +727,7 @@ export function* liftSteps(input: LiftInput): Generator<undefined, LiftResult> {
       values: interpretation.reached,
       pointers: [],
       reason: 'no-guard',
-      detail: 'an empty part',
+      detail: 'a part with no face at the base',
     });
   }
 
@@ -694,7 +739,7 @@ export function* liftSteps(input: LiftInput): Generator<undefined, LiftResult> {
         values: offer,
         pointers: [],
         reason: 'no-guard',
-        detail: 'no face, or one twice',
+        detail: 'a shell or fillet that made no face, or one face twice',
       });
     }
   }
@@ -885,7 +930,7 @@ export function* liftSteps(input: LiftInput): Generator<undefined, LiftResult> {
       'no-rule',
       notLiftedFaces.length > 0
         ? `${String(notLiftedFaces.length)} faces with no rule`
-        : `${String(unlifted)} words with no rule (${String(statistics.curvesKept)} kept trims, ${String(statistics.unsolved)} unsolved vertices)`,
+        : `${String(unlifted)} table words with no rule (${String(statistics.curvesKept)} kept trims, ${String(statistics.unsolved)} unsolved vertices)`,
     );
   }
 

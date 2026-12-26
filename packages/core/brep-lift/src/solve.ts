@@ -212,12 +212,12 @@ export function equations(math: Arithmetic) {
       return undefined;
     }
     // The root is told by its place along the line, so the line must not turn round.
-    guard(`${label}: line keeps its direction`, vdot(d, math.kv(valuesOf(d))), 'topology');
-    guard(`${label}: roots stay apart`, div(root, abs(mul(a, 2))), 'topology');
+    guard(`${label}: the line keeps its direction`, vdot(d, math.kv(valuesOf(d))), 'topology');
+    guard(`${label}: the two roots stay apart`, div(root, abs(mul(a, 2))), 'topology');
     if (quadric.kind === 'cone') {
       const l = local(quadric, chosen);
       const rho = add(quadric.radius!, mul(l[2], tan(quadric.semiAngle!)));
-      guard(`${label}: root keeps its nappe`, math.held(rho), 'topology');
+      guard(`${label}: the root stays on its nappe`, math.held(rho), 'topology');
     }
     return chosen;
   };
@@ -295,7 +295,7 @@ export function equations(math: Arithmetic) {
         }
       }
     }
-    guard(`${label}: residual < ${String(limit)} mm`, sub(limit, residual), 'solve');
+    guard(`${label}: Gauss-Newton residual < ${String(limit)} mm`, sub(limit, residual), 'solve');
     const minor = (i: number, j: number): Term =>
       sub(mul(normal[i]![i]!, normal[j]![j]!), mul(normal[i]![j]!, normal[j]![i]!));
     const least = div(det3(normal), add(add(minor(0, 1), minor(0, 2)), minor(1, 2)));
@@ -309,7 +309,11 @@ export function equations(math: Arithmetic) {
       }
     }
     const sameSide = math.held(div(side, abs(side)));
-    guard(`${label}: root stays isolated`, mul(mul(sqrt(max(least, term(0))), radius), sameSide), 'topology');
+    guard(
+      `${label}: Gauss-Newton root stays isolated`,
+      mul(mul(sqrt(max(least, term(0))), radius), sameSide),
+      'topology',
+    );
     return x;
   };
 

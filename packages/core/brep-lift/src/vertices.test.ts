@@ -181,9 +181,9 @@ describe('line-against-quadric vertex solves (six-axis-arm)', () => {
       }
       const registers = evaluateScalarProgram(compiled.program, slots);
       const failing = failedScalarGuards(compiled.guards, registers).map((index) => compiled.guards[index]!.name!);
-      expect(failing.filter((name) => !/: (?:residual|root (?:stays isolated|keeps its side))/u.test(name))).toEqual(
-        [],
-      );
+      expect(
+        failing.filter((name) => !/: Gauss-Newton (?:residual|root (?:stays isolated|keeps its side))/u.test(name)),
+      ).toEqual([]);
       for (const part of compiled.parts) {
         for (const vertex of part.newton) {
           const isRefused = failing.some((name) =>

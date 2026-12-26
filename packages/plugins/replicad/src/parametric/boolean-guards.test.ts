@@ -91,7 +91,7 @@ const moved: Record<string, string> = {
   'blend-shell.ts': `drawCircle(11.2).sketchOnPlane().extrude(21).fillet(p.x + 4, (e) => e.inPlane('XY', 21))
     .shell(1.7, (f) => f.inPlane('XY')).fuse(makeBaseBox(8, 4, 1.7).translate([14.3, 0, 0]))`,
   // A slot as narrow as its round ends, and one that is so at `x` = 0 alone.
-  'slot.ts': `makeBaseBox(60, 60, 5).cut(drawRoundedRectangle(p.x * 1.6 + 14.4, p.x + 9, (p.x + 9) / 2).sketchOnPlane()
+  'round-slot.ts': `makeBaseBox(60, 60, 5).cut(drawRoundedRectangle(p.x * 1.6 + 14.4, p.x + 9, (p.x + 9) / 2).sketchOnPlane()
     .extrude(9))`,
   'nearly-slot.ts': `makeBaseBox(60, 60, 5).cut(drawRoundedRectangle(20, p.x + 9, 4.5).sketchOnPlane().extrude(9))`,
   // The same tab, not in the wall of a hollow, on a lid that was moved after its fillet: it comes to the blend at `x` = 6.
@@ -300,6 +300,17 @@ const moved: Record<string, string> = {
   // Nothing says where the middle of a straight edge is.
   'fillet-when-box.ts': `drawRectangle(p.x + 40, 30).sketchOnPlane().extrude(20)
     .fillet(1, (e) => e.when(({ element }) => element.pointAt(0.5).z > p.y + 19))`,
+  // The table's writer leaves out a trim that is short for its face: 0.08 mm on 800, 0.06 on 600.
+  'large-hollow.ts': `draw([0, 0]).hLine(800).line(p.x + 12, p.x + 12).line(-60, 400).hLineTo(0).close().sketchOnPlane()
+    .extrude(200).shell(12, (f) => f.inPlane('XY', 200))`,
+  'large-hole.ts': `drawRectangle(600, 500).cut(drawCircle(4 - p.x)).sketchOnPlane().extrude(20)`,
+  'large-notch.ts': `makeCylinder(20, 600).cut(makeBaseBox(90, 90, 50).translate([55, 0, 598 + p.x]))`,
+  // On a line 0.02 mm long the kernel tells less of a slope than on a long one.
+  'short-lean.ts': `draw([0, 0]).hLine(10).vLine(5).line(0.01 - p.x, 0.02).line(2, 3).hLineTo(0).close()
+    .sketchOnPlane('XZ').revolve()`,
+  // The cone of the hollow has its point of reference past its tip: a radius under zero, which no table has.
+  'cone-point.ts': `draw([0, 0]).hLine(p.x + 14.5).lineTo([10.8, 19.6]).hLineTo(0).close().sketchOnPlane('XZ').revolve()
+    .shell(2.8, (f) => f.inPlane('XY', 19.6))`,
   'nothing-left.ts': `drawRectangle(4, 4).sketchOnPlane().extrude(5)
     .cut(drawRectangle(8, 8).sketchOnPlane().extrude(9).translate([p.x, 0, -2]))`,
 };
@@ -596,6 +607,11 @@ describe('boolean guards', () => {
     ['nearly-slot.ts', 'a slot gets a side at its ends', 0.5],
     ['moved-lid.ts', 'a tab comes to the blend of a lid that was moved', 6.01],
     ['hexagon.ts', 'a cylinder reaches the sides of a hexagon', -4.3],
+    ['large-hollow.ts', 'a side of a hollow gets too short for its face in the table', -4.17],
+    ['large-hole.ts', 'a hole gets too small for its face in the table', 3.98],
+    ['large-notch.ts', 'a notch gets too low for its cylinder in the table', 1.98],
+    ['short-lean.ts', 'a short line leans too little for the kernel to tell', 0.00996],
+    ['cone-point.ts', 'a cone gets a radius under zero where its table says it', -12.2],
     ['lying.ts', 'a lying hole reaches a side', 6],
     ['lying-blind.ts', 'a blind hole breaks through', 5],
   ])('should leave %s to the kernel: %s', async (path, _, x) => {
@@ -604,6 +620,11 @@ describe('boolean guards', () => {
 
   it.each([
     ['thin-shell.ts', 0.5],
+    ['large-hollow.ts', -4.13],
+    ['large-hole.ts', 3.9],
+    ['large-notch.ts', 1.92],
+    ['short-lean.ts', 0.0098],
+    ['cone-point.ts', -11.9],
     ['upright.ts', 1.95],
     ['upright.ts', 2.05],
     ['closed-neck.ts', 0.6994],
@@ -696,8 +717,8 @@ describe('boolean guards', () => {
     ['shell-post.ts', 14.99],
     ['fillet-tab.ts', 7.9],
     ['blend-shell.ts', 1.59],
-    ['slot.ts', 3],
-    ['slot.ts', -3],
+    ['round-slot.ts', 3],
+    ['round-slot.ts', -3],
     ['moved-lid.ts', 5.9],
     ['hexagon.ts', -4.2],
     ['hexagon.ts', 20],

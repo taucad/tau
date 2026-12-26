@@ -9,7 +9,7 @@ import { createLowering, isLiftExpression, pointersOf } from '#expression.js';
 import type { SlotResolver } from '#expression.js';
 import { arithmetic } from '#tape.js';
 import type { Arithmetic, Term, Tape, Vec, Vec2 } from '#tape.js';
-import { axisNamed, numbersOf, planeNormal } from '#rules/interpret.js';
+import { axisNamed, numbersOf, planeNormal, quoted } from '#rules/interpret.js';
 import type { FinderUse, LiftMark } from '#rules/interpret.js';
 import { axisOf, meridianIn, revolvesAbout } from '#surfaces.js';
 import type { Axis, MeridianCircle, MeridianLine, RuleSurface } from '#surfaces.js';
@@ -35,9 +35,6 @@ type Element =
       exists?: Term;
     }>;
 
-/** Why a clause is not certified: its rule, if it has one, does not cover the elements at hand. */
-export const noCase = 'a clause with no rule for this case';
-
 /** Raised for what no guard describes. */
 export class Uncertified extends Error {}
 
@@ -59,7 +56,7 @@ export function clauseReader(math: Arithmetic, resolve: SlotResolver): ClauseRea
   const lower = createLowering(math, resolve);
   const scalar = (value: unknown): Term => {
     if (!isLiftExpression(value)) {
-      throw new Uncertified('no number');
+      throw new Uncertified(`expected a number, got ${quoted(value)}`);
     }
     return lower(value);
   };
@@ -73,14 +70,14 @@ export function clauseReader(math: Arithmetic, resolve: SlotResolver): ClauseRea
         }
       }
       if (!Array.isArray(value) || value.length < 3) {
-        throw new Uncertified('no point');
+        throw new Uncertified(`expected a direction or a point, got ${quoted(value)}`);
       }
       return [scalar(value[0]), scalar(value[1]), scalar(value[2])];
     },
     planeOf(value) {
       const normal = planeNormal(value);
       if (!normal) {
-        throw new Uncertified(noCase);
+        throw new Uncertified(`plane ${quoted(value)} has no clause rule`);
       }
       return math.kv(normal);
     },
@@ -133,7 +130,7 @@ export function* guardFinders(context: FinderContext): Generator<undefined, Find
       .map((surface) => axisOf(math, surface.shape))
       .find((item): item is Axis => item !== undefined);
     if (!axis || !surfaces.every((surface) => revolvesAbout(math, surface.shape, axis))) {
-      throw new Uncertified('a solid of no revolution');
+      throw new Uncertified('a solid that is neither extruded nor turned about one axis has no rule for its edges');
     }
     const meridians = surfaces.map((surface) => ({
       surface,
@@ -241,7 +238,7 @@ export function* guardFinders(context: FinderContext): Generator<undefined, Find
       );
     });
     if (axisIndex === undefined) {
-      throw new Uncertified(noCase);
+      throw new Uncertified('edges.inBox has no rule for a circle about a slanted axis');
     }
     const [i, j] = [0, 1, 2].filter((k) => k !== axisIndex) as [number, number];
     const low = (k: number): Term => math.min(a[k]!, b[k]!);
@@ -282,7 +279,7 @@ export function* guardFinders(context: FinderContext): Generator<undefined, Find
         // circle's own can hold both, unless it is clear of the whole circle.
         const clear = sub(abs(off), abs(element.radius));
         if (name !== 'inPlane' || clear.v <= finderClauseTolerance) {
-          throw new Uncertified(noCase);
+          throw new Uncertified(`${rule} has no rule beside a circle, whose first point the kernel reads`);
         }
         return [{ value: clear, kind: 'le' }];
       }
@@ -303,7 +300,7 @@ export function* guardFinders(context: FinderContext): Generator<undefined, Find
     if (!isFace && name === 'inBox') {
       return touchesBox(element, vector(args[0]), vector(args[1]));
     }
-    throw new Uncertified(noCase);
+    throw new Uncertified(`${rule} has no rule on this solid`);
   };
 
   for (const use of finders) {
@@ -357,12 +354,12 @@ export function* guardFinders(context: FinderContext): Generator<undefined, Find
         isFound ||= isChosen;
         if (element.kind === 'face' && !isChosen && !offset.has(element.surface)) {
           // The kernel lost a side of the hollow, or all of it: nothing says from which shape on it is there.
-          throw new Uncertified('a wall with no offset');
+          throw new Uncertified(`a shell that made no side of ${element.surface.label}`);
         }
       }
       if (!isFound) {
         // A shell that opens no face leaves the hollow alone.
-        throw new Uncertified('no face found');
+        throw new Uncertified('a shell that opens no face');
       }
       guards.push(...pending);
       certified += 1;

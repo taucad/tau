@@ -4,11 +4,12 @@
 #
 # Usage: scripts/kept.sh fetch <what> <device|simulator>   writes `name` and `found` for later steps
 #        scripts/kept.sh name <what> <device|simulator>    writes `name` alone
-#        scripts/kept.sh pack <what> <device|simulator>    writes kept.tar.gz, to upload under `name`
+#        scripts/kept.sh pack <what> <device|simulator>    writes kept.tar.zst, to upload under `name`
 #
 #   opencascade  the OpenCascade libraries (25 minutes)
 #   core         the compiled core as the app links it, for exactly these files (up to 11 minutes)
 #   crates       what the core is compiled from, for exactly these versions; its own files may differ
+#   packages     the app's outside Swift packages, and what Xcode compiled of them and of the app
 #   archive      the whole app for a phone, unsigned, for exactly these files
 set -euo pipefail
 
@@ -16,7 +17,7 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 action="$1"
 what="$2"
 target="$3"
-file=kept.tar.gz
+file=kept.tar.zst
 
 short() { shasum -a 256 | cut -c1-32; }
 # The committed files under these paths, by content.
@@ -39,18 +40,24 @@ case "$what" in
     here="${PWD#"$HOME"/}"
     paths=(.cargo/registry .cargo/git "$here/core/target" "$here/core/bindgen/target")
     ;;
+  packages)
+    key="$({ xcodebuild -version; cat project.yml Packages/*/Package.swift; } | short)"
+    root=.
+    paths=(build/packages build/compiled)
+    ;;
   archive)
     key="$({ echo "$compiler"; git rev-parse HEAD:./ HEAD:.github/actions/rev-zero-core; } | short)"
     root=.
     paths=(build/RevZero.xcarchive)
     ;;
-  *) echo "usage: $0 <fetch|pack> <opencascade|core|crates|archive> <device|simulator>" >&2; exit 2 ;;
+  *) echo "usage: $0 <fetch|pack> <opencascade|core|crates|packages|archive> <device|simulator>" >&2; exit 2 ;;
 esac
 
 if [[ "$action" == pack ]]; then
   # The core's own library is made anew each time.
   [[ "$what" != crates ]] || find core/target -name 'librev_zero_core*' -type f -delete
-  tar -czf "$file" --options gzip:compression-level=3 -C "$root" "${paths[@]}"
+  # Cargo unpacks the sources again by itself.
+  tar --zstd --options zstd:compression-level=3 --exclude .cargo/registry/src -cf "$file" -C "$root" "${paths[@]}"
   ls -lh "$file"
   exit 0
 fi
@@ -95,8 +102,8 @@ kept="$(mktemp -d)"
 trap 'rm -rf "$kept"' EXIT
 if gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$kept/kept.zip" && unzip -q "$kept/kept.zip" -d "$kept"; then
   mkdir -p "$root"
-  # OpenCascade was packed under another name before.
-  tar -xzf "$kept"/*.tar.gz -C "$root"
+  # Older ones have another name and packing.
+  tar -xf "$kept"/*.tar.* -C "$root"
   echo "found=true" >> "$GITHUB_OUTPUT"
   echo "Fetched $name, kept by run $run"
 fi

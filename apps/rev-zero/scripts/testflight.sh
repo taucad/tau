@@ -22,7 +22,9 @@ mkdir -p build
 if [[ "$action" == archive ]]; then
   # Signed at export: signing the archive too would need a development certificate and a registered phone.
   quiet archive xcodebuild archive -project RevZero.xcodeproj -scheme RevZero -configuration Release \
-    -destination 'generic/platform=iOS' -archivePath "$archive" CODE_SIGNING_ALLOWED=NO
+    -destination 'generic/platform=iOS' -archivePath "$archive" CODE_SIGNING_ALLOWED=NO \
+    -clonedSourcePackagesDirPath build/packages \
+    COMPILATION_CACHE_ENABLE_CACHING=YES COMPILATION_CACHE_CAS_PATH="$PWD/build/compiled"
   exit 0
 fi
 

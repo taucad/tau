@@ -60,7 +60,7 @@ runs:
       if: steps.core.outputs.found != 'true' && steps.opencascade.outputs.found != 'true'
       with:
         name: ${{ steps.opencascade.outputs.name }}
-        path: apps/rev-zero/kept.tar.gz
+        path: apps/rev-zero/kept.tar.zst
         retention-days: 90
         compression-level: 0
         overwrite: true
@@ -78,7 +78,7 @@ runs:
       if: steps.core.outputs.found != 'true'
       with:
         name: ${{ steps.core.outputs.name }}
-        path: apps/rev-zero/kept.tar.gz
+        path: apps/rev-zero/kept.tar.zst
         retention-days: 90
         compression-level: 0
         overwrite: true
@@ -91,7 +91,7 @@ runs:
       if: steps.core.outputs.found != 'true' && steps.crates.outputs.found != 'true'
       with:
         name: ${{ steps.crates.outputs.name }}
-        path: apps/rev-zero/kept.tar.gz
+        path: apps/rev-zero/kept.tar.zst
         retention-days: 90
         compression-level: 0
         overwrite: true

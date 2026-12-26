@@ -117,13 +117,19 @@ jobs:
         with:
           target: simulator
           token: ${{ github.token }}
+      - name: Fetch the kept packages
+        id: packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/kept.sh fetch packages simulator
       - name: Build the app
         run: |
           xcodegen generate
           set -o pipefail
           xcodebuild build -project RevZero.xcodeproj -scheme RevZero -configuration Debug \
             -destination 'generic/platform=iOS Simulator' -derivedDataPath build \
-            ARCHS=arm64 CODE_SIGNING_ALLOWED=NO OTHER_SWIFT_FLAGS='-continue-building-after-errors' > build.log 2>&1 \
+            ARCHS=arm64 CODE_SIGNING_ALLOWED=NO -clonedSourcePackagesDirPath build/packages \
+            COMPILATION_CACHE_ENABLE_CACHING=YES COMPILATION_CACHE_CAS_PATH="$PWD/build/compiled" OTHER_SWIFT_FLAGS='-continue-building-after-errors' > build.log 2>&1 \
             || { grep -E "(error|warning):" build.log | sort -u | head -80; tail -20 build.log; exit 1; }
       # Which icon went into the app: the document's layers, or only the pictures.
       - name: List the icon in the app
@@ -146,6 +152,17 @@ jobs:
           path: apps/rev-zero/build.log
           if-no-files-found: ignore
           retention-days: 14
+      - name: Pack the packages
+        if: steps.packages.outputs.found != 'true'
+        run: scripts/kept.sh pack packages simulator
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.packages.outputs.found != 'true'
+        with:
+          name: ${{ steps.packages.outputs.name }}
+          path: apps/rev-zero/kept.tar.zst
+          retention-days: 90
+          compression-level: 0
+          overwrite: true
 
   # Each part on a Mac of its own. They start with the build, not after it: a simulator needs minutes to come up.
   screens:
@@ -209,6 +226,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: scripts/kept.sh name archive device
+      - name: Fetch the kept packages
+        id: packages
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/kept.sh fetch packages device
       - name: Archive
         if: github.event_name == 'pull_request'
         run: |
@@ -221,8 +244,19 @@ jobs:
         if: github.event_name == 'pull_request'
         with:
           name: ${{ steps.archive.outputs.name }}
-          path: apps/rev-zero/kept.tar.gz
+          path: apps/rev-zero/kept.tar.zst
           retention-days: 14
+          compression-level: 0
+          overwrite: true
+      - name: Pack the packages
+        if: github.event_name == 'pull_request' && steps.packages.outputs.found != 'true'
+        run: scripts/kept.sh pack packages device
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name == 'pull_request' && steps.packages.outputs.found != 'true'
+        with:
+          name: ${{ steps.packages.outputs.name }}
+          path: apps/rev-zero/kept.tar.zst
+          retention-days: 90
           compression-level: 0
           overwrite: true
 
@@ -269,6 +303,12 @@ jobs:
         with:
           target: device
           token: ${{ github.token }}
+      - name: Fetch the kept packages
+        id: packages
+        if: steps.archive.outputs.found != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/kept.sh fetch packages device
       - name: Archive
         if: steps.archive.outputs.found != 'true'
         run: |

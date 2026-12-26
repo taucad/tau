@@ -5,7 +5,7 @@
 /Packages/RevZeroCore/RevZeroCoreFFI.xcframework
 /Packages/RevZeroCore/Sources/RevZeroCore/*.swift
 .DS_Store
-/*.tar.gz
+/*.tar.*
 /app.zip
 /RevZero.app
 /screens

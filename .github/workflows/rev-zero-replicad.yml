@@ -66,7 +66,7 @@ jobs:
         if: steps.opencascade.outputs.found != 'true'
         with:
           name: ${{ steps.opencascade.outputs.name }}
-          path: apps/rev-zero/kept.tar.gz
+          path: apps/rev-zero/kept.tar.zst
           retention-days: 90
           compression-level: 0
           overwrite: true

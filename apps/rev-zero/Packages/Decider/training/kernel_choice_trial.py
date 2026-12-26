@@ -14,7 +14,7 @@ def score(rows):
     P=[(q,o) for q,os,_ in rows for o in os]
     e=tok([p[0] for p in P],[p[1] for p in P],padding=True,truncation="only_first",max_length=256,return_tensors="pt")
     return torch.split(m(dict(e))["scores"].view(-1).float(),[len(r[1]) for r in rows])
-hand=[kernels.row(w,k) for w,k in kernels.cases()]
+hand=[kernels.row(w,k) for w,k in kernels.cases()];check=[kernels.row(w,k) for w,k in kernels.cases(kernels.SETS[1])]
 work=[(Q+" "+c+" The person says: "+r,list(OPT.values()),"qsd".index(l)) for c,r,l in E]
 def probs(rows):
     m.eval()
@@ -29,7 +29,8 @@ for st in range(steps):
     loss=sum(F.cross_entropy(s[None],torch.tensor([r[2]]),label_smoothing=.03) for r,s in zip(b,score(b)))/B
     loss.backward();torch.nn.utils.clip_grad_norm_(m.parameters(),1.);opt.step();sch.step();opt.zero_grad()
     if st%50==49: print(st+1,steps,round(loss.item(),3),round(time.time()-t),flush=True)
-print("hand",right(hand),"of",len(hand),"work",right(work),"of",len(work))
+def sure(rows): d=[(0 if p[0]>=.8 and p[1]<.2 else 1 if p[1]>=.8 and p[0]<.2 else None,r[2]) for p,r in zip(probs(rows),rows)];return f"decided {sum(a is not None for a,_ in d)}, wrongly {sum(a is not None and a!=b for a,b in d)}"
+print("hand",right(hand),"of",len(hand),sure(hand),"check",right(check),"of",len(check),sure(check),"work",right(work),"of",len(work))
 for p,r in zip(probs(hand),hand):
     if max(p[:2])<.8 and r[2]<2 or max(range(3),key=p.__getitem__)!=r[2]: print(r[2],[round(x,2) for x in p],r[0][43:])
 m.save_pretrained(out)

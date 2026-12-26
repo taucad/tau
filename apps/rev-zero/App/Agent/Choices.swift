@@ -4,12 +4,43 @@ import Observation
 /// A model that can answer, as Tau's own list describes it.
 nonisolated struct AssistantModel: Codable, Hashable, Identifiable, Sendable {
     struct Maker: Codable, Hashable, Sendable { var name: String }
+    struct Support: Codable, Hashable, Sendable {
+        struct Reasoning: Codable, Hashable, Sendable { var levels: [String]? }
+        var reasoning: Reasoning?
+    }
 
     var id: String
     var name: String
     var description: String?
     var recommended: Bool?
     var provider: Maker
+    var support: Support?
+
+    /// How hard it can be asked to think, least first. Only what this app has a name for.
+    var levels: [Effort] { (support?.reasoning?.levels ?? []).compactMap(Effort.init(rawValue:)).sorted() }
+
+    /// One short line, as in a list of a few. A family that is new here has Tau's own words.
+    var line: String? {
+        for (family, line) in Self.lines where name.localizedCaseInsensitiveContains(family) { return line }
+        return description
+    }
+    private static let lines = [
+        ("Opus", "For complex work and everyday tasks"), ("Fable", "For your toughest challenges"),
+        ("Sonnet", "Most efficient for simpler tasks"), ("Haiku", "Fastest for quick changes"),
+        ("Astra", "For whole assemblies and the hardest work"), ("Sol", "For complex work at a lower cost"),
+        ("Terra", "Fast, and good at reading drawings"), ("Luna", "Fastest for quick changes"),
+    ]
+}
+
+/// How hard a model thinks before it answers, as the services name it.
+nonisolated enum Effort: String, CaseIterable, Comparable, Identifiable, Sendable {
+    case low, medium, high, xhigh, max
+
+    var id: String { rawValue }
+    var title: String { self == .xhigh ? "Extra" : rawValue.capitalized }
+    static func < (one: Effort, other: Effort) -> Bool {
+        (allCases.firstIndex(of: one) ?? 0) < (allCases.firstIndex(of: other) ?? 0)
+    }
 }
 
 /// Which model answers: the content pack's, until the person picks another.
@@ -21,6 +52,10 @@ final class ModelCatalog {
     private(set) var models: [AssistantModel]
     private var chosen = UserDefaults.standard.string(forKey: ModelCatalog.key) {
         didSet { UserDefaults.standard.set(chosen, forKey: Self.key) }
+    }
+    /// `nil` follows the content pack.
+    private var chosenEffort = UserDefaults.standard.string(forKey: "effort").flatMap(Effort.init(rawValue:)) {
+        didSet { UserDefaults.standard.set(chosenEffort?.rawValue, forKey: "effort") }
     }
     @ObservationIgnored private var checkedAt: Date?
 
@@ -57,6 +92,22 @@ final class ModelCatalog {
     }
 
     func choose(_ id: String) { chosen = id }
+
+    func levels(of id: String) -> [Effort] { models.first { $0.id == id }?.levels ?? [] }
+
+    /// What the content pack asks for.
+    func usualEffort(_ pack: ContentPack) -> Effort { Effort(rawValue: pack.effort) ?? .medium }
+
+    /// How hard this model is asked to think: the person's choice, or the most below it that the model accepts.
+    func effort(in pack: ContentPack, for id: String) -> Effort {
+        let wanted = chosenEffort ?? usualEffort(pack)
+        let levels = levels(of: id)
+        // Before the first list arrives, every model takes the usual one.
+        guard !levels.isEmpty else { return min(wanted, usualEffort(pack)) }
+        return levels.last { $0 <= wanted } ?? levels.first ?? wanted
+    }
+
+    func choose(_ effort: Effort, usual: ContentPack) { chosenEffort = effort == usualEffort(usual) ? nil : effort }
 
     func name(of id: String) -> String {
         if let model = models.first(where: { $0.id == id }) { return model.name }

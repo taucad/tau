@@ -137,7 +137,8 @@ said() {
     talk)
       grep '^talk: ' "$log" || true
       grep -qF 'talk: kept person: Make the cup taller. / assistant: How tall? / person: Ten centimetres. / assistant: Ten centimetres, one moment. / person: No, eleven. / assistant: The cup is 110 mm tall now.' "$log" \
-        && grep -qF 'talk: {"task":"second","text":"The cup is 110 mm tall now.","type":"say"}' "$log"
+        && grep -qF 'talk: {"task":"second","text":"The cup is 110 mm tall now.","type":"say"}' "$log" \
+        && grep -qF 'talk: {"task":"third","text":"That was said to somebody else' "$log"
       ;;
   esac
 }

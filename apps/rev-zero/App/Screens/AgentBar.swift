@@ -695,6 +695,8 @@ private struct AgentNote: View {
             } else {
                 goOn("Ask again", symbol: "arrow.clockwise") { app.agent.askAgain() }
             }
+        } else if app.conversation.needsCredit {
+            goOn("Add credit", symbol: "plus") { isAddingCredit = true }
         } else if app.agent.canTakeBack, !content.isProblem {
             // For a change made without the assistant, which can have read the words wrongly.
             Menu("Undo") {

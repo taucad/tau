@@ -122,7 +122,7 @@ def cases(path=SETS[0]):
         said, want = (x.strip() for x in l.rsplit("=>", 1)); place, last, w = (x.strip() for x in said.split("|"))
         out.append(dict(place=None if place == "Nothing" else place, last=last, heard=w, want=want))
     return out
-def measure(choose, cs, show=False, sure=900):
+def measure(choose, cs, show=False, sure=970):
     """Returns counts. `lost` is what matters: words for the app that it would not have listened to."""
     got = choose([(QUESTION + " " + text(c["place"], c["last"], c["heard"]), OPTIONS) for c in cs])
     tally = dict(heeded=0, lost=0, passed=0, kept=0)

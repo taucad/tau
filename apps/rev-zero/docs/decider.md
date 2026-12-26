@@ -20,6 +20,8 @@ decision.likelihoods   // [0.03, 0.97]
 
 `App/Agent/QuickCommand.swift` comes second, for a request that is no change of values. It asks which command it is, out of what the app can do and measure, and then which part, value or project is named. `core/src/command.rs` writes the questions, finds a new name in the words and writes the answer from the measured model; `may_run` and `answer_holds` in `core/src/protocol/command.rs` decide whether it may be used. Both readings together take at most 1.5 seconds before the assistant gets the request.
 
+During a spoken conversation `App/Voice/Heard.swift` asks before all of these whether the words were meant for the app or for somebody else in the room. `heeds` in `core/src/protocol/talk.rs` passes them over only at 97 chances in 100, and never twice in a row.
+
 `App/Agent/KernelChoice.swift` asks, while the kernel is on Auto and no model is open, whether a new model is best made from simple solids or as an exact shape. `making` in `core/src/protocol/kernel.rs` wants 85 chances in a hundred; otherwise the assistant chooses, as it does when the person names a kernel. `making_to_explain` says whose guide goes along with the request.
 
 `App/Agent/ExampleOffer.swift` works beside the assistant and never delays it. When nothing is made yet, it asks whether one of the examples already is what the person wants. If so, a button in the working row opens a copy of it in place of the assistant's work. The examples' meanings are in `App/Model/Example.swift`; `may_offer` and `offer_stands` in `core/src/protocol/offer.rs` decide whether it is shown.
@@ -76,6 +78,17 @@ Two sets were written by hand. The first was looked at while the training text w
 
 130 of the 170 ask for a new model. The phone decides two in three of these, and the assistant chooses for the rest as before. Three of the four mistakes make as an exact shape what was counted as simple solids: a box for a deck of cards, a lampshade of little triangles and a tiny house with a removable roof. The fourth is “could a machine shop work with your files?”, which asks for no model, so it only costs one guide. That exact shapes come out better for the requests counted as exact was not measured.
 
+## Meant for the app or not
+
+Lines somebody could say during a conversation, written by hand and answered at four bits with the limit the app uses. The training text was improved by looking at the first set. The second was written after it. The training text and the limit were last settled with both results known.
+
+| Set    | Meant for the app | Heard | For somebody else | Passed over |
+| ------ | ----------------- | ----- | ----------------- | ----------- |
+| First  | 61                | 60    | 38                | 15          |
+| Second | 26                | 26    | 19                | 5           |
+
+The one that is missed is “add a back rest” for a bench; said again, it is heard. At 90 chances in 100 more talk is passed over, 27 and 9, and three requests are missed. Talk that is not passed over goes to the assistant, as all of it did before.
+
 ## Measure it
 
 The `decide` tool runs the app's own code on a Mac, and CI runs it when the package changes:
@@ -88,6 +101,7 @@ build/Build/Products/Release/decide --least 280 < training/adjustments.jsonl   #
 build/Build/Products/Release/decide --least 320 < training/commands.jsonl      # the same, 350 questions
 build/Build/Products/Release/decide --least 140 < training/kernel_choice.jsonl # the same, 170 questions
 build/Build/Products/Release/decide --least 145 < training/examples.jsonl      # the same, 166 questions
+build/Build/Products/Release/decide --least 118 < training/meant.jsonl         # the same, 144 questions
 ```
 
 On the build machine half of the decisions took under 39 ms. The tool took 122 MB at its peak, MLX included. Getting ready the first time took 7 seconds, while the shaders were compiled, so a request waits at most 0.6 seconds and then counts as ordinary work.

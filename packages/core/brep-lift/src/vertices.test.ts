@@ -181,7 +181,9 @@ describe('line-against-quadric vertex solves (six-axis-arm)', () => {
       }
       const registers = evaluateScalarProgram(compiled.program, slots);
       const failing = failedScalarGuards(compiled.guards, registers).map((index) => compiled.guards[index]!.name!);
-      expect(failing.filter((name) => !name.includes('Gauss-Newton'))).toEqual([]);
+      expect(
+        failing.filter((name) => !/: Gauss-Newton (?:residual|root (?:stays isolated|keeps its side))/u.test(name)),
+      ).toEqual([]);
       for (const part of compiled.parts) {
         for (const vertex of part.newton) {
           const isRefused = failing.some((name) =>
@@ -207,7 +209,7 @@ describe('line-against-quadric vertex solves (six-axis-arm)', () => {
   it('reports the equations an over-determined solve leaves out: zero on every kernel build, not identically', () => {
     // Over the kernel's surface words as independent slots nothing is tangent by construction, so the lift's identity
     // test cannot prove these and would mark them `equality`; on the kernel's own builds they hold.
-    const extra = compiled.coincidences.filter((item) => item.detail.includes('holds at the vertex'));
+    const extra = compiled.coincidences.filter((item) => item.detail.includes('holds'));
     expect(extra.length).toBeGreaterThan(0);
     for (const sample of [{ shadows: fixture.shadows }, ...moved]) {
       const slots = compiled.baseSlots.map((_, slot) => slot);

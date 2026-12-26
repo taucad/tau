@@ -236,7 +236,6 @@ export const replicadRules: ReadonlyMap<string, LiftRuleName> = new Map<string, 
   ['_3DShape.fuse', 'solid.fuse'],
   ['_3DShape.cut', 'solid.cut'],
   ['FaceFinder.inPlane', 'faces.inPlane'],
-  ['FaceFinder.inDirection', 'faces.inDirection'],
   ['FaceFinder.parallelTo', 'faces.parallelTo'],
   ['FaceFinder.inBox', 'faces.inBox'],
   ['EdgeFinder.inPlane', 'edges.inPlane'],
@@ -312,7 +311,7 @@ export function loadTrace(
       }
     }
   };
-  const operations: TracedOperation[] = trace.calls.map((call) => {
+  const calls: TracedOperation[] = trace.calls.map((call) => {
     const args: unknown[] = [];
     for (const text of call.strings ?? []) {
       const [path, value] = text.split('=') as [string, string];
@@ -324,6 +323,10 @@ export function loadTrace(
     }
     return { op: call.name, args, site: `call ${call.seq}` };
   });
+  // A drawing that is fused with its own mirror is used twice, so it is written twice.
+  const operations = calls.flatMap((call, index) =>
+    call.op === 'Drawing.mirror' ? [...calls.slice(0, index), call] : [call],
+  );
   const slots: ScalarSlot[] = [];
   const structural: ScalarStructural[] = [];
   for (const [name, parameter] of Object.entries(trace.params)) {

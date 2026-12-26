@@ -22,7 +22,8 @@ numbers; it never predicts topology.
   roots and their isolation, trim directions, arc sweeps within one turn, loop order, finder clauses). A finder the
   rules cannot guard marks every parameter that moves its candidates or reads its selection `no-guard`; an equality
   that holds only at the base (a finder clause, an over-determined vertex, a tangency, an arc end on a box extreme)
-  marks them `structural`, and so does a script guard the lift cannot compile. Angle guards hold the margin as arc
+  marks them `structural`, and so does a script guard the lift cannot compile. A guard that fails at the base already
+  makes what it reads `first-order`, and leaves the other parameters alone. Angle guards hold the margin as arc
   length at their radius, and a folded `0 · x` never hides a non-finite `x` from the fallback.
 - **Every vertex at its own crossing.** Two arcs cross twice, and so do a line and an arc. A vertex on a corner of a
   profile is computed from that corner, so it is right however far a drag goes. Any other root is refused when it is
@@ -31,23 +32,49 @@ numbers; it never predicts topology.
   revolution. One that crosses or touches itself at the base has no `exact` parameters, and one side coming to another
   in a drag sends the drag to the kernel. Sides are kept apart by one direction each pair, chosen at the base, so an
   outline with no such direction, or a drag that needs another one, goes to the kernel too. A triangle never turns over.
+- **An outline may be cut out of others.** The outlines that a 2D fuse or cut joined are guarded side by side, as the
+  extrusions of a boolean are: a hole that comes to a side, to another hole or out of a larger one sends the drag to the
+  kernel. A tool that has a hole of its own has no rule, and neither have such outlines in a shell or about an axis.
 - **A turned face keeps its outside and its kind.** The cone of a sloped line stops where the line comes level, for its
-  outside points the other way after. The torus of an arc stops where it is no ring any more: there the kernel makes
-  another kind of surface of it. A fillet's torus may pass that point.
+  outside points the other way after, and where it comes upright: the kernel takes a line that leans by less than 0.0005
+  for another kind of surface. A drag may pass from one side of upright to the other. The torus of an arc stops where it
+  is no ring any more: there the kernel makes another kind of surface of it. A fillet's torus may pass that point,
+  unless a shell offsets it.
+- **An arc keeps a sweep.** The kernel fails, or loses the hollow of a shell, where an edge of an arc sweeps less than
+  about 0.0014 radians. The guards stop at 0.002, and where a radius is over 150 times the narrower side of its face:
+  the 32-bit angles of the table would leave the loop open there.
+- **A drag draws nothing the table cannot hold.** The table's writer leaves out a trim under a ten-thousandth of its
+  face's box both ways (0.08 mm on a face of 800), and a cone may have its point of reference past its tip, with a radius
+  under zero. The guards stop before both.
 - **A shell or a fillet that may do something else is not drawn.** The kernel leaves out what it takes for a smooth
-  join: a corner of a shell whose sine times the wall is under 0.01 mm, a corner of a fillet that turns by less than
-  0.1 radians. The guards stop before either, and before a corner turns the other way. A shell that did nothing at the
-  base, or had no room for one of its walls, has no `exact` parameter among all those of the solid it hollows. One case is not guarded: the hollow of a turned
-  shell may come to cross itself in a drag, and is then drawn as the kernel builds it, which is no valid solid.
+  join: a corner that turns by less than 0.1 radians where a face beside it is no plane, or by less than 0.002 between
+  planes, and a corner of a shell whose sine times the wall is under 0.01 mm. The guards stop before each, and before a
+  corner turns the other way. A corner on the opened face is square by construction, or off square by more than the
+  0.001 mm within which the kernel joins two ends, and no wall is thinner than that. A shell that did nothing at the
+  base, whose finder opened no face or which made no offset for one of its walls, has no `exact` parameter among all
+  those of the solid it hollows.
+- **The hollow of a shell does not cross itself.** It is an outline too, with every wall but an opened one moved in by the
+  thickness, and its sides stay apart as those of any outline do. Its arcs keep a sweep, and a side beside a corner of
+  less than about 11 degrees keeps a length: the kernel joins the corners of a shorter one. An arc of the hollow that
+  ends on the opened face is lengthened to it by no more than a tenth of the rest of its circle, or the kernel loses it. It
+  also crosses that face at more than 0.1 radians: below, the kernel's own corner is off.
 - **Booleans keep their topology or say they cannot.** A fuse or a cut is guarded pair by pair: every face of each
-  extrusion in one operand against every face of each in the other, faces an earlier boolean hid included. Two faces
-  may lie on one surface by an identity of the program, cross at a right angle, keep their order as parallel planes, or
-  stay apart by one direction or inside a cylinder. An end that touches a plane at the base alone may grow into the
-  other operand, where nothing shows it. Any other pair (a cylinder through a wall, a side that turns, a solid of
-  revolution, a shell) makes every parameter of both operands `no-guard`. The guards are conservative: they may send a
-  drag that keeps the topology to the kernel, and `src/rules/booleans.ts` says why they pass none that changes it.
-  A separation that other guards imply has none of its own (a row of holes is kept apart by neighbours), and past a
-  fixed count of face pairs both operands are `program-too-large`.
+  extrusion or solid of revolution in one operand against every face of each in the other, faces an earlier boolean hid
+  included. Two faces may lie on one surface by an identity of the program, cross at a right angle, keep their order as
+  parallel planes, or stay apart by one direction or inside a cylinder. A wall may also cross a plane at an angle, or a
+  whole circle, while each end of its side stays on its side of that and no third face comes to where they meet. An end
+  that touches a plane at the base alone may grow into the other operand, where nothing shows it. Any other pair (two
+  cylinders that cross, a face about an axis that something cuts through) makes every parameter of both operands
+  `no-guard`. The guards are conservative: they may send a drag that keeps the topology to the kernel, and
+  `src/rules/booleans.ts` says why they pass none that changes it.
+- **What the kernel does after a boolean is guarded too.** It makes one face of two that come to one plane or one circle,
+  joins a cut circle across its seam only where the gap is wide enough, and may lose a ring that is in two halves: a
+  solid with a whole ring has no `exact` parameters in a boolean.
+- **A shell or a fillet may take part in a boolean** where the shell opens one end of an extrusion and nothing else, and
+  the fillet is on the edges in the plane of an end. What comes near one stays 0.003 mm farther off, for the kernel's
+  vertices are less exact there, and out of the space of the blends.
+- **Guards grow with the faces.** A separation that other guards imply has none of its own (a row of holes is kept apart
+  by neighbours), and past a fixed count of face pairs both operands are `program-too-large`.
 - **A finder on extrusions finds the same edges.** Each clause of a finder of edges is decided for every wall and every
   end of the extrusions, along one axis, that a solid or a boolean is made of, and each keeps its side of what the
   clause names. A fillet there also keeps room for its blends. A box that takes part of a wall, a plane across a circle,

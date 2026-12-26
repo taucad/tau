@@ -7,21 +7,12 @@
 import { createLowering, isLiftExpression, pointersOf, Unliftable } from '#expression.js';
 import type { SlotResolver } from '#expression.js';
 import type { BaseRecord } from '#base.js';
-import { arithmetic, cross3, dot3, valuesOf } from '#tape.js';
+import { arithmetic, cross3, dot3, said, valuesOf } from '#tape.js';
 import type { Term, Vec, Vec2, Vec3, Tape } from '#tape.js';
-import { axisOf, meridianIn, offsetSurface, revolvesAbout } from '#surfaces.js';
+import { axisOf, leastSweep, meridianIn, offsetSurface, revolvesAbout } from '#surfaces.js';
 import type { Axis, RuleShape, RuleSurface } from '#surfaces.js';
 import type { LiftFamilyName, LiftInput, LiftRuleName, TracedOperation } from '#types.js';
 import type { ScalarReason } from '@taucad/scalar-core';
-
-/**
- * Controls that make the lift wrong on purpose, for the tests' negative controls only; not part of the published
- * input. `fillet-revolved` with `meridianOffset: 'horizontal'` offsets the meridian lines horizontally instead of along
- * their normals, which is wrong for any line that is not vertical (X2's wrong-torus control).
- */
-export type LiftControls = Readonly<{
-  'fillet-revolved'?: Readonly<{ meridianOffset: 'normal' | 'horizontal' }>;
-}>;
 
 /**
  * The rule families of version 0 and whether each declares a complete guard set (G2 ruling 9, D27). A family with
@@ -44,10 +35,14 @@ export const liftRuleFamilies: Readonly<
       'pen.hLineTo',
       'pen.vLineTo',
       'pen.tangentArc',
+      'pen.tangentArcTo',
+      'pen.threePointsArcTo',
       'pen.close',
       'pen.closeWithMirror',
       'drawing.mirror',
+      'drawing.translate',
       'drawing.fuse',
+      'drawing.cut',
       'drawing.roundedRectangle',
       'drawing.rectangle',
       'drawing.circle',
@@ -59,8 +54,8 @@ export const liftRuleFamilies: Readonly<
   shell: { guards: 'complete', rules: ['solid.shell'] },
   'fillet-revolved': { guards: 'complete', rules: ['solid.fillet'] },
   translate: { guards: 'complete', rules: ['solid.translate'] },
-  // Every pair of extrusions across a fuse or a cut is guarded; for a pair no guard describes (a cylinder through a
-  // wall, a turning side, a solid of revolution) every number of both operands is `no-guard`.
+  // Every pair of extrusions and solids of revolution across a fuse or a cut is guarded; for a pair no guard describes
+  // (a cylinder that crosses another, a ring, what no rule for regions made) every number of both operands is `no-guard`.
   boolean: { guards: 'complete', rules: ['solid.fuse', 'solid.cut'] },
   // Guarded on faces, on the circle edges of solids of revolution (`edges.inBox` on circles about a coordinate axis),
   // and on the edges of extrusions along one axis and of their booleans (all but `edges.ofLength`); elsewhere a clause is not certified and its finder's parameters are `no-guard`.
@@ -68,7 +63,6 @@ export const liftRuleFamilies: Readonly<
     guards: 'complete',
     rules: [
       'faces.inPlane',
-      'faces.inDirection',
       'faces.parallelTo',
       'edges.inPlane',
       'edges.inDirection',
@@ -90,15 +84,18 @@ export const liftRuleNames: readonly LiftRuleName[] = Object.values(liftRuleFami
 
 type P2 = Vec2;
 /** `turn` is the way an arc runs from `a` to `b`: 1 anticlockwise, −1 clockwise. A whole circle ends where it starts. */
-export type Segment =
-  | Readonly<{ kind: 'line'; a: P2; b: P2 }>
-  | Readonly<{ kind: 'arc'; c: P2; r: Term; a: P2; b: P2; turn: number }>;
-/** One closed outline; `simple` when its own guards keep it from touching itself (a circle, a rectangle). */
-export type Outline = Readonly<{ segments: readonly Segment[]; simple: boolean }>;
+type Arc = Readonly<{ kind: 'arc'; c: P2; r: Term; a: P2; b: P2; turn: number }>;
+/** A side of an outline. */
+export type Segment = Readonly<{ kind: 'line'; a: P2; b: P2 }> | Arc;
+/**
+ * One closed outline; `simple` when its own guards keep it from touching itself (a circle, a rectangle), `isCut` when it
+ * is cut out of those before it.
+ */
+export type Outline = Readonly<{ segments: readonly Segment[]; simple: boolean; isCut?: boolean }>;
 type Drawing = Readonly<{
   segments: readonly Segment[];
   construction: ReadonlyArray<readonly [P2, P2]>;
-  /** The outlines a 2D fuse joined; one for a drawing as the pen left it. */
+  /** The outlines a 2D fuse or cut joined, in order; one for a drawing as the pen left it. */
   outlines: readonly Outline[];
 }>;
 type SketchPlane = Readonly<{ origin: Vec; x: Vec; y: Vec; n: Vec }>;
@@ -116,7 +113,16 @@ export type Leaf = Readonly<{
   /** The leaf before any translation. */
   source?: Leaf;
   /** Whether its sides may turn: it stands for the outline alone, which no boolean uses. */
-  loose?: boolean;
+  loose?: true;
+  /** Whether it turns about the line `x` = 0 of its plane, and has no depth. */
+  isTurned?: boolean;
+  /**
+   * The fillets of its solid: a point of the plane across the depth that their edges are in, and the radius. None, but
+   * not undefined, for the hollow of a shell: either says that the kernel's vertices are less exact here.
+   */
+  rounds?: ReadonlyArray<Readonly<{ at: Vec; radius: Term }>>;
+  /** Of the hollow of a shell, whose sides need not meet: how far apart the kernel tells two of them. */
+  room?: Term;
 }>;
 
 /** The set of points of a solid: an extrusion, or two sets fused or cut. */
@@ -127,10 +133,10 @@ export type Corner = Readonly<{
   p: Vec;
   /** The unit normal of the sketch plane. */
   d: Vec;
-  /** Whether an arc ends there. */
-  isArc: boolean;
-  /** The sine of the turn the outline makes there; asked for by the rules that rest on it. */
-  turn: () => Term;
+  /** Whether a face that is no plane ends there. */
+  isRound: boolean;
+  /** The sine and the cosine of the turn the outline makes there; asked for by the rules that rest on them. */
+  turn: () => Vec2;
 }>;
 
 /** A solid as the rules know it: the surfaces its faces can lie on. */
@@ -143,6 +149,8 @@ export type RuleSolid = Readonly<{
   profiles: readonly Leaf[];
   /** The extrusions it is made of; undefined when a rule made it that the separation guards do not describe. */
   region?: Region | undefined;
+  /** Why it has no region. */
+  why?: string | undefined;
   /** The boolean it comes from, when it is no leaf. */
   joined?: string | undefined;
 }>;
@@ -260,20 +268,22 @@ const drawingNumbers = (drawing: Drawing): Term[] => [
 ];
 
 /**
- * The sine of a turn the kernel's shell may take for a smooth join: it then leaves the solid whole. Measured on walls
- * 0.25 to 3 mm thick: 5 degrees fail and 6 hold where an arc ends, 1 fails and 3 hold between lines. A thinner wall
- * fails at more: 3.5 degrees at 0.1 mm, 7 at 0.05 and 14 at 0.02, where the sine times the thickness is under `offset`.
- * A fillet leaves out a corner that turns under 0.1 radians, whatever its radius.
+ * The sine of a turn the kernel takes for a smooth join: its shell then leaves the solid whole, and its fillet leaves
+ * the corner out. 0.1 radians where a face that is no plane ends (`ChFi3d::IsTangentFaces`), 0.00175 between planes
+ * (`BRepSweep_Trsf::SetContinuity`). A shell takes the angle whose sine times the wall is up to 0.008 mm for one too
+ * (`BRepOffset_MakeOffset`, four times the arc sine of twice its tolerance over the wall).
  */
-const smoothTurn = {
-  arc: Math.sin((8 * Math.PI) / 180),
-  line: Math.sin((3 * Math.PI) / 180),
-  offset: 0.01,
-  fillet: 0.1,
-};
+const smoothTurn = { round: 0.1, plane: 0.002, offset: 0.01 };
+
+/** The tolerance of Replicad's shell, in mm: no wall is thinner, and ends of edges nearer than this are one vertex. */
+const shellTolerance = 1e-3;
 
 /** Whether a rule is a clause of a finder. */
-const isClause = (rule?: LiftRuleName): rule is LiftRuleName => /^(?:faces|edges)/u.test(rule ?? '');
+const isClause = (rule?: LiftRuleName): boolean => /^(?:faces|edges)/u.test(rule ?? '');
+
+/** An argument in the text of a refusal, cut short. */
+export const quoted = (value: unknown): string =>
+  typeof value === 'function' ? 'a function' : String(JSON.stringify(value)).slice(0, 60);
 
 /** Raised inside the interpreter for an operation it cannot carry. */
 class NoRule extends Error {}
@@ -284,17 +294,15 @@ class NoRule extends Error {}
  * @param input - The lift input.
  * @param resolve - The slot of a parameter node.
  * @param faces - The kernel's surfaces at the base.
- * @param controls - Negative controls (tests only).
  * @returns The solids, finders, family guards and marks.
  */
 // oxlint-disable-next-line max-lines-per-function, complexity -- one interpreter over the vocabulary.
-// oxlint-disable-next-line max-params -- the tape, the input, the slot resolver, the kernel's faces and the controls.
+// oxlint-disable-next-line max-params -- the tape, the input, the slot resolver and the kernel's faces.
 export function* interpret(
   tape: Tape,
   input: LiftInput,
   resolve: SlotResolver,
   faces: readonly BaseRecord[],
-  controls: LiftControls = {},
 ): Generator<undefined, Interpretation> {
   const math = arithmetic(tape);
   const { term, add, sub, mul, div, neg, sqrt, abs, vadd, vmul, kv, held, sub2, dot2, cross2, along2 } = math;
@@ -307,7 +315,6 @@ export function* interpret(
   const drawings: Drawing[] = [];
   const sketches: Sketch[] = [];
   const solids: RuleSolid[] = [];
-  const horizontalFillet = controls['fillet-revolved']?.meridianOffset === 'horizontal';
 
   const guard = (name: string, value: Term): void => {
     if (tape.live(value)) {
@@ -323,7 +330,7 @@ export function* interpret(
   };
   const scalar = (value: unknown): Term => {
     if (!isLiftExpression(value)) {
-      throw new NoRule(`expected a number, got ${typeof value}`);
+      throw new NoRule(`expected a number, got ${quoted(value)}`);
     }
     const out = lower(value);
     reached.push(out);
@@ -331,7 +338,7 @@ export function* interpret(
   };
   const point = (value: unknown, size: number): Term[] => {
     if (!Array.isArray(value) || value.length < size) {
-      throw new NoRule(`expected a ${String(size)}D point`);
+      throw new NoRule(`expected a ${String(size)}D point, got ${quoted(value)}`);
     }
     return value.slice(0, size).map((item) => scalar(item));
   };
@@ -345,7 +352,7 @@ export function* interpret(
         const length = Math.hypot(d[0].v, d[1].v);
         if (length > 0) {
           guard(
-            `profile segment ${String(index)}: keeps its direction and length`,
+            `profile segment ${String(index)}: keeps its direction`,
             add(mul(d[0], d[0].v / length), mul(d[1], d[1].v / length)),
           );
         }
@@ -369,6 +376,20 @@ export function* interpret(
     needPen().direction = sub2(target, needPen().current);
     needPen().current = target;
   };
+  /** `sine` is that of half its sweep: an arc gets flat where its radius grows without end. */
+  // oxlint-disable-next-line max-params -- its end, its centre and which way it turns.
+  const arcTo = (end: P2, centre: P2, sine: Term): void => {
+    guard('arc: turning sense held', held(sine));
+    const p = needPen();
+    const turn = Math.sign(sine.v) || 1;
+    const spoke = sub2(end, centre);
+    p.segments.push({ kind: 'arc', c: centre, r: math.hypot(...spoke), a: p.current, b: end, turn });
+    p.direction = [mul(spoke[1], -turn), mul(spoke[0], turn)];
+    p.current = end;
+  };
+  const lineBy = (d: P2): void => {
+    lineTo(along2(needPen().current, d, term(1)));
+  };
   const mirrorAcross = (q: P2, a: P2, b: P2): P2 => {
     const d = sub2(b, a);
     const length2 = dot2(d, d);
@@ -387,6 +408,10 @@ export function* interpret(
     pen = undefined;
   };
 
+  /** The segments that have a length at the base: the kernel makes no face of another. */
+  const drawnOf = ({ segments }: Pick<Outline, 'segments'>): Segment[] =>
+    segments.filter(({ kind, a, b }) => kind === 'arc' || Math.hypot(b[0].v - a[0].v, b[1].v - a[1].v) > 1e-7);
+
   const lift2 = (plane: SketchPlane, q: P2): Vec => vadd(vadd(plane.origin, vmul(plane.x, q[0])), vmul(plane.y, q[1]));
 
   /** The unit direction a segment runs in at its start or its end. */
@@ -396,28 +421,31 @@ export function* interpret(
     const length = math.hypot(...along);
     return [div(along[0], length), div(along[1], length)];
   };
-  const cornersOf = ({ drawing, plane }: Sketch): Corner[] =>
-    drawing.outlines.flatMap(({ segments }) => {
-      const drawn = segments.filter(
-        ({ kind, a, b }) => kind === 'arc' || Math.hypot(b[0].v - a[0].v, b[1].v - a[1].v) > 1e-7,
-      );
-      return drawn.map((segment, index) => ({
-        p: lift2(plane, segment.a),
-        d: plane.n,
-        isArc: segment.kind === 'arc' || drawn.at(index - 1)!.kind === 'arc',
-        turn: () => {
-          const before = directionAt(drawn.at(index - 1)!, 'b');
-          return cross2(before, directionAt(segment, 'a'));
-        },
-      }));
+  /** The sine and the cosine of the turn from the end of one segment to the start of another. */
+  const turnBetween = (before: Segment, after: Segment): Vec2 => {
+    const [u, w] = [directionAt(before, 'b'), directionAt(after, 'a')];
+    return [cross2(u, w), dot2(u, w)];
+  };
+  const cornersOf = ({ drawing, plane }: Sketch, isTurned: boolean): Corner[] =>
+    drawing.outlines.flatMap((outline) => {
+      const drawn = drawnOf(outline);
+      return drawn.map((segment, index) => {
+        const before = drawn.at(index - 1)!;
+        return {
+          p: lift2(plane, segment.a),
+          d: plane.n,
+          isRound: isTurned || segment.kind === 'arc' || before.kind === 'arc',
+          turn: () => turnBetween(before, segment),
+        };
+      });
     });
 
   /** What a sketch gives a solid that is made from it. */
-  const outlineOf = (sketch: Sketch): Pick<RuleSolid, 'corners' | 'profiles'> => ({
-    corners: cornersOf(sketch),
+  const outlineOf = (sketch: Sketch, isTurned = false): Pick<RuleSolid, 'corners' | 'profiles'> => ({
+    corners: cornersOf(sketch, isTurned),
     profiles: sketch.drawing.outlines
       .filter(({ simple }) => !simple)
-      .map((outline) => ({ outline, plane: sketch.plane, depth: term(0), moves: [], loose: true })),
+      .map((outline) => ({ outline, plane: sketch.plane, depth: term(0), moves: [], loose: true, isTurned })),
   });
   const noOutline = { corners: [], profiles: [] };
 
@@ -437,7 +465,7 @@ export function* interpret(
         xdirs: [direction, plane.n],
       };
     };
-    for (const [index, segment] of sketch.drawing.segments.entries()) {
+    for (const [index, segment] of drawnOf(sketch.drawing).entries()) {
       if (segment.kind === 'line') {
         surfaces.push(side(`extrude side ${String(index)}`, lift2(plane, segment.a), lift2(plane, segment.b)));
       } else {
@@ -464,46 +492,49 @@ export function* interpret(
       });
     }
     const aux = sketch.drawing.construction.map(([a, b], index) =>
-      side(`extrude construction ${String(index)}`, lift2(plane, a), lift2(plane, b)),
+      side(`extrude line ${String(index)}`, lift2(plane, a), lift2(plane, b)),
     );
     const caps: Leaf['caps'] = sketch.drawing.outlines.length === 1 ? [surfaces.at(-2)!, surfaces.at(-1)!] : undefined;
     let region: Region | undefined;
     for (const outline of sketch.drawing.outlines) {
       const leaf: Leaf = { outline, plane, depth, moves: [], caps };
+      const cut = outline.isCut === true;
       if (region) {
         booleans.push({
-          operation: 'drawing.fuse',
-          cut: false,
+          operation: 'a 2D boolean',
+          cut,
           operands: [
             { surfaces, aux, ...noOutline, region },
             { surfaces, aux, ...noOutline, region: leaf },
           ],
         });
       }
-      region = region ? { cut: false, parts: [region, leaf] } : leaf;
+      region = region ? { cut, parts: [region, leaf] } : leaf;
     }
     return {
       surfaces,
       aux,
       ...outlineOf(sketch),
       region,
-      joined: sketch.drawing.outlines.length > 1 ? 'drawing.fuse' : undefined,
+      joined: sketch.drawing.outlines.length > 1 ? 'a 2D boolean' : undefined,
     };
   };
 
-  const revolve = (sketch: Sketch): RuleSolid => {
+  const revolve = (sketch: Sketch, isWhole: boolean): RuleSolid => {
     const { plane } = sketch;
-    const axisPoint = kv([0, 0, 0]);
     const z: Vec3 = [0, 0, 1];
     const origin = valuesOf(plane.origin);
     const normal = valuesOf(plane.n);
+    if (!isWhole) {
+      throw new NoRule('a revolve by an angle, or about another axis than Z, has no rule');
+    }
     if (
       Math.abs(normal[2]) > 1e-12 ||
       Math.hypot(origin[0], origin[1]) > 1e-12 ||
       tape.live(plane.origin[0]) ||
       tape.live(plane.origin[1])
     ) {
-      throw new NoRule('revolve in a plane beside the Z axis has no rule');
+      throw new NoRule('a revolve of a sketch whose plane does not hold the Z axis has no rule');
     }
     // The in-plane direction perpendicular to the axis is the radial direction of the half-plane.
     const xValues = valuesOf(plane.x);
@@ -516,23 +547,22 @@ export function* interpret(
     const side = Math.sign(points.reduce((sum, q) => sum + q[0].v, 0)) || 1;
     const rho = (q: P2): Term => mul(q[0], side);
     const zAxis = kv(z);
-    const at = (h: Term): Vec => vadd(axisPoint, vmul(zAxis, h));
+    const at = (h: Term): Vec => vmul(zAxis, h);
     const xdirs = [vmul(radial, side)];
     const surfaces: RuleSurface[] = [];
     const same = (a: Term, b: Term): boolean => a.r === b.r || (!tape.live(a) && !tape.live(b) && a.v === b.v);
-    for (const [index, segment] of sketch.drawing.segments.entries()) {
+    for (const [index, segment] of drawnOf(sketch.drawing).entries()) {
       const label = `revolve ${String(index)}`;
       const a = meridian(segment.a);
       const b = meridian(segment.b);
-      for (const q of [a, b]) {
-        const r = rho(q);
+      const [ra, rb] = [rho(a), rho(b)];
+      for (const r of [ra, rb]) {
         if (tape.live(r) && Math.abs(r.v) > 1e-12) {
           guard(`${label}: profile point keeps its side of the axis`, held(r));
         } else if (tape.live(r)) {
           mark([r], 'equality', `${label}: profile point on the axis`);
         }
       }
-      const [ra, rb] = [rho(a), rho(b)];
       const put = (shape: RuleShape, anchors: readonly Vec[] = []): void => {
         surfaces.push({ family: 'revolve', label, shape, anchors, xdirs, way: [sub(rb, ra), sub(b[1], a[1])] });
       };
@@ -552,34 +582,184 @@ export function* interpret(
           put({ kind: 'cylinder', p, a: zAxis, r: ra }, [at(b[1])]);
         } else {
           const rise = sub(b[1], a[1]);
+          const slope = div(sub(rb, ra), rise);
           guard(`${label}: keeps its rise`, held(rise));
-          put({ kind: 'cone', p, a: zAxis, r: ra, slope: div(sub(rb, ra), rise) }, [at(b[1])]);
+          // To the kernel a line that leaning makes up to 1e-7 mm longer is upright, and one that leans less than
+          // 0.00045 is another kind of surface (`GeomAdaptor_SurfaceOfRevolution::GetType`). It may lean either way. The
+          // first counts for a line under 0.1 mm long, the second for others: each is kept twice over or more.
+          const longer = sub(math.hypot(rise, sub(rb, ra)), abs(rise));
+          guard(`${label}: leans`, math.min(mul(abs(slope), 0.05), mul(longer, 500)));
+          put({ kind: 'cone', p, a: zAxis, r: ra, slope }, [at(b[1])]);
         }
       }
     }
     if (sketch.drawing.outlines.length > 1) {
       // No separation guard is written for outlines about an axis.
       const whole = { surfaces, aux: [], ...noOutline };
-      booleans.push({ operation: 'drawing.fuse', cut: false, operands: [whole, whole] });
+      booleans.push({ operation: 'a 2D boolean', operands: [whole, whole] });
     }
-    return { surfaces, aux: [], ...outlineOf(sketch) };
+    const [outline, ...others] = sketch.drawing.outlines;
+    /** The same half-plane for every sketch: across the axis and along it. */
+    const spun = (q: P2): P2 => {
+      const [r, h] = meridian(q);
+      return [rho([r, h]), h];
+    };
+    const y = kv(z);
+    const n = cross3(valuesOf(xdirs[0]!), z);
+    const isOver = dot3(n, normal) < 0;
+    const region: Leaf = {
+      outline: {
+        ...outline!,
+        segments: outline!.segments.map((segment) => {
+          const moved = mapSegment(segment, spun);
+          return moved.kind === 'arc' && isOver ? { ...moved, turn: -moved.turn } : moved;
+        }),
+      },
+      plane: { origin: kv([0, 0, 0]), x: xdirs[0]!, y, n: kv(n) },
+      depth: term(0),
+      moves: [],
+      isTurned: true,
+    };
+    return {
+      surfaces,
+      aux: [],
+      ...outlineOf(sketch, true),
+      ...described(others.length === 0 ? region : 'several outlines turned about an axis'),
+    };
   };
 
-  const shell = (operand: RuleSolid, thickness: Term): RuleSolid => {
-    guard('shell: thickness keeps its sign', held(thickness));
-    for (const [index, { turn, isArc }] of operand.corners.entries()) {
-      const sine = turn();
+  /** What an arc leaves of its circle, in radians: from a whole turn down to none. */
+  const restOf = ({ a, b, c, turn }: Arc): Term => {
+    const [u, w] = [sub2(a, c), sub2(b, c)];
+    return sub(Math.PI, math.atan2(mul(cross2(w, u), turn), neg(dot2(u, w))));
+  };
+  /** The outline of the hollow of a shell: every side but an opened one moved into the wall, its ends to its corners. */
+  const hollowOf = (leaf: Leaf, thickness: Term, isOpened: (...points: Vec[]) => boolean): Leaf => {
+    const drawn = drawnOf(leaf.outline);
+    let area = 0;
+    for (const segment of drawn) {
+      const { a, b } = segment;
+      // A circle ends where it starts: that is a whole turn, whichever way.
+      area +=
+        segment.kind === 'arc'
+          ? cross2(segment.c, sub2(b, a)).v +
+            segment.turn * segment.r.v ** 2 * (2 * Math.PI - restOf(segment).v || 2 * Math.PI)
+          : cross2(a, b).v;
+    }
+    // To the left of a side is inside where the outline runs anticlockwise. The hollow of a hollow lies outside it.
+    const inward = mul(thickness, Math.sign(area) * (leaf.room ? -1 : 1));
+    // The axis of a turned solid is upright, along x or y of its sketch.
+    const radial = leaf.plane.x[2].v ? 1 : 0;
+    const by = drawn.map(({ kind, a, b }) =>
+      kind === 'line' &&
+      (isOpened(lift2(leaf.plane, a), lift2(leaf.plane, b), vadd(lift2(leaf.plane, a), leaf.plane.n)) ||
+        (leaf.isTurned && [a, b].every(({ [radial]: x }) => !tape.live(x) && !x.v)))
+        ? term(0)
+        : inward,
+    );
+    const radiusOf = (segment: Arc, index: number): Term => sub(segment.r, mul(by[index]!, segment.turn));
+    const moved = (index: number, at: 'a' | 'b'): P2 => {
+      const segment = drawn[index]!;
+      const q = segment[at];
+      const next = (index + (at === 'a' ? drawn.length - 1 : 1)) % drawn.length;
+      const other = drawn[next]!;
+      const across = directionAt(other, at === 'a' ? 'b' : 'a');
+      if (segment.kind === 'arc') {
+        const arm = sub2(q, segment.c);
+        const radius = radiusOf(segment, index);
+        if (by[next]!.v) {
+          return along2(segment.c, arm, div(radius, segment.r));
+        }
+        // To where its circle meets the face that stays. The kernel lengthens an arc by a tenth of what it leaves of
+        // its circle (`BRepOffset_Tool::EnLargeFace`), and puts the corner over 1e-5 mm off where the two
+        // cross at less than about 0.1 radians.
+        const past = dot2(across, arm);
+        const square = mul(radius, radius);
+        const half2 = add(sub(square, mul(segment.r, segment.r)), mul(past, past));
+        const half = mul(sqrt(math.max(half2, term(0))), Math.sign(past.v));
+        const end = along2(q, across, sub(half, past));
+        guard(
+          'shell: arc reaches the opened face',
+          math.min(sub(restOf({ ...segment, [at]: end }), mul(restOf(segment), 0.9)), sub(half2, mul(square, 0.01))),
+        );
+        return end;
+      }
+      const along = directionAt(segment, at);
+      const sine = cross2(along, across);
+      const end = along2(q, [neg(along[1]), along[0]], by[index]!);
+      return other.kind === 'arc' || Math.abs(sine.v) < 1e-6
+        ? end
+        : // Along the side to where the other one moves to.
+          along2(end, along, div(sub(mul(by[index]!, dot2(along, across)), by[next]!), sine));
+    };
+    const segments = drawn.map((segment, index): Segment => {
+      const ends = { a: moved(index, 'a'), b: moved(index, 'b') };
+      return segment.kind === 'arc' ? { ...segment, ...ends, r: radiusOf(segment, index) } : { ...segment, ...ends };
+    });
+    for (const [index, segment] of drawn.entries()) {
+      if (drawn.length === 1) {
+        // A circle has no corner.
+        break;
+      }
+      const [turn, bend] = turnBetween(drawn.at(index - 1)!, segment);
+      const sine = abs(turn);
+      // How far the corner moves along each side.
+      const cut = div(abs(mul(thickness, sine)), add(1, bend));
+      for (const side of [segments.at(index - 1)!, segments[index]!]) {
+        // An arc beside a face that stays ends there already.
+        const isTrimmed = by.at(index - 1)!.v * by[index]!.v;
+        const [trim, least] = side.kind === 'arc' ? [isTrimmed ? cut : 0, mul(side.r, leastSweep)] : [0, 0];
+        const length = sub(math.hypot(...sub2(side.b, side.a)), trim);
+        guard(
+          'shell: hollow keeps sides',
+          math.min(
+            // The kernel joins two corners where the side between them is shorter than that, and leaves the other side
+            // by less than twice the tolerance (measured at 0.6 to 30 degrees).
+            math.max(sub(mul(length, sine), 2 * shellTolerance), sub(length, cut)),
+            // The arcs of a turned solid have no trims to hold their sweep.
+            sub(length, least),
+          ),
+        );
+      }
+    }
+    return { ...leaf, outline: { segments, simple: false }, room: term(shellTolerance) };
+  };
+
+  const shell = (operand: RuleSolid, thickness: Term, clauses: readonly FinderClause[]): RuleSolid => {
+    guard('shell: thickness keeps its sign', sub(held(thickness), shellTolerance));
+    const planes = clauses.map(({ rule, args: [name, by = 0] }) => {
+      // Only `inPlane` and `parallelTo` name one.
+      const normal = planeNormal(name);
+      return normal && isLiftExpression(by) && { normal, offset: rule === 'faces.inPlane' ? lower(by).v : undefined };
+    });
+    /** Whether points are in one plane that the opened faces may lie in. */
+    const isIn = (...points: Vec[]): boolean =>
+      planes.every((plane) => {
+        const heights = plane ? points.map((q) => dot3(valuesOf(q), plane.normal)) : [];
+        return heights.every((height) => plane && Math.abs(height - (plane.offset ?? heights[0]!)) < 1e-6);
+      });
+    for (const { p, d, turn, isRound } of operand.corners) {
+      const [sine, bend] = turn();
+      if (isIn(p, vadd(p, d))) {
+        // The rim stays where it was if squaring a wall with the opened face would move it by less than the tolerance.
+        const shift = mul(abs(bend), held(thickness));
+        guard('shell: a corner keeps its rim', math.max(sub(shift, shellTolerance), sub(2e-4, mul(shift, 1e6))));
+      }
       const base = Math.abs(sine.v);
-      const least = isArc ? smoothTurn.arc : smoothTurn.line;
+      const least = isRound ? smoothTurn.round : smoothTurn.plane;
       if (base > least && base * Math.abs(thickness.v) > smoothTurn.offset) {
         // Turned the other way, the offsets of a corner's walls meet at their other crossing, or not at all.
         const turned = held(sine);
         guard(
-          `shell: corner ${String(index)} keeps its turn`,
+          'shell: a corner keeps its turn',
           math.min(sub(turned, least), sub(mul(turned, held(thickness)), smoothTurn.offset)),
         );
       } else if (base > 1e-9) {
-        mark([sine, thickness], 'no-guard', 'shell: a corner the kernel takes for a smooth join');
+        mark(
+          [sine, thickness],
+          'no-guard',
+          `shell: a corner that turns by a sine of ${said(base)}, which the kernel may take for smooth`,
+        );
       }
     }
     const surfaces: RuleSurface[] = [...operand.surfaces];
@@ -587,7 +767,100 @@ export function* interpret(
       surfaces.push(offsetSurface(math, surface, thickness, `${surface.label} offset +t`));
       surfaces.push(offsetSurface(math, surface, neg(thickness), `${surface.label} offset -t`));
     }
-    return { ...operand, surfaces, region: undefined };
+    // A clause with no plane may leave a wall closed.
+    const isKnown = planes.length > 0 && planes.every(Boolean);
+    const hollows = operand.profiles.map((leaf) =>
+      hollowOf(leaf, thickness, (...points) => isKnown && isIn(...points)),
+    );
+    return {
+      ...operand,
+      surfaces,
+      ...described(shelled(operand, thickness, isKnown && isIn)),
+      profiles: [...operand.profiles, ...hollows],
+    };
+  };
+
+  /** A point of each end of an extrusion. */
+  const endsOf = ({ plane, depth, moves }: Leaf): Vec[] => {
+    let p = plane.origin;
+    for (const move of moves) {
+      p = vadd(p, move);
+    }
+    return [p, vadd(p, vmul(plane.n, depth))];
+  };
+
+  /** A region, or why there is none. */
+  const described = (made: Region | string): Pick<RuleSolid, 'region' | 'why'> =>
+    typeof made === 'string' ? { region: undefined, why: made } : { region: made, why: undefined };
+
+  /** An extrusion less the hollow a shell makes of it, where that opens one end and nothing else. */
+  const shelled = (
+    { region, why }: RuleSolid,
+    thickness: Term,
+    isIn: false | ((...points: Vec[]) => boolean),
+  ): Region | string => {
+    if (!region) {
+      return why ?? 'a shell of such a solid';
+    }
+    if ('parts' in region || region.isTurned) {
+      return `a shell of a ${'parts' in region ? 'boolean' : 'solid of revolution'}`;
+    }
+    if (!isIn || thickness.v <= 0) {
+      return isIn
+        ? `a shell of ${said(thickness.v)} mm, which grows outwards`
+        : 'a shell opened by a clause with no plane';
+    }
+    const { plane, rounds = [] } = region;
+    const ends = endsOf(region);
+    const [closed, ...others] = ends.filter((p) => !isIn(p, vadd(p, plane.x), vadd(p, plane.y)));
+    const isAt = (p: Vec, q: Vec): boolean => Math.abs(math.vdot(math.vsub(p, q), plane.n).v) < 1e-6;
+    if (!closed || others.length > 0) {
+      return `a shell that opens ${closed ? 'no end' : 'both ends'} of an extrusion`;
+    }
+    if (!rounds.every(({ at }) => isAt(at, closed))) {
+      return 'a shell open at an end with a fillet';
+    }
+    const wall = mul(thickness, Math.sign(region.depth.v));
+    const depth = sub(region.depth, wall);
+    guard('shell: hollow keeps its depth', held(depth));
+    const isFirst = closed === ends[0];
+    const at = vadd(closed, vmul(plane.n, isFirst ? wall : neg(wall)));
+    const { outline } = hollowOf(region, thickness, () => false);
+    const hollow: Leaf = {
+      outline,
+      plane: { ...plane, origin: isFirst ? at : ends[0]! },
+      depth,
+      moves: [],
+      // The solid's own blends keep room `F` around their edge, each way. Those of the hollow lie between `t` and `F` from
+      // that edge both along the depth and across it, so inside that room, and need none of their own.
+      rounds: [],
+    };
+    return { cut: true, parts: [region, hollow] };
+  };
+
+  /** A solid with a fillet on its edges in the plane of an end; undefined for any other choice of edges. */
+  const rounded = ({ region, why }: RuleSolid, radius: Term, clauses: readonly FinderClause[]): Region | string => {
+    const [clause, ...others] = clauses;
+    const [name, by = 0] = clause?.args ?? [];
+    const normal = planeNormal(name);
+    if (!region) {
+      return why ?? 'a fillet of such a solid';
+    }
+    if (others.length > 0 || clause?.rule !== 'edges.inPlane' || !normal || !isLiftExpression(by)) {
+      return 'a fillet of other edges than all those in one named plane';
+    }
+    const leaves = leavesOf(region);
+    const at = leaves
+      .flatMap((leaf) => endsOf(leaf))
+      .find((p) => Math.abs(dot3(valuesOf(p), normal) - lower(by).v) < 1e-6);
+    const isAcross = leaves.every(
+      ({ plane, isTurned }) => !isTurned && Math.abs(dot3(valuesOf(plane.n), normal)) > 1 - 1e-12,
+    );
+    const round = (part: Region): Region =>
+      'parts' in part
+        ? { ...part, parts: [round(part.parts[0]), round(part.parts[1])] }
+        : { ...part, rounds: [...(part.rounds ?? []), { at: at!, radius }] };
+    return at && isAcross ? round(region) : 'a fillet of edges in a plane that is no end of an extrusion';
   };
 
   /**
@@ -666,12 +939,24 @@ export function* interpret(
     return out;
   };
 
-  const fillet = function* (operand: RuleSolid, radius: Term): Generator<undefined, RuleSolid> {
+  /** Whether a solid is made of extrusions alone. */
+  const isPrism = ({ region }: RuleSolid): boolean =>
+    region !== undefined && !leavesOf(region).some(({ isTurned }) => isTurned);
+
+  const fillet = function* (
+    operand: RuleSolid,
+    radius: Term,
+    clauses: readonly FinderClause[],
+  ): Generator<undefined, RuleSolid> {
     guard('fillet: radius > 0', radius);
     for (const { turn } of operand.corners) {
-      const sine = turn();
-      if (Math.abs(sine.v) > 1e-9 && Math.abs(sine.v) < smoothTurn.fillet) {
-        mark([sine], 'no-guard', 'fillet: a corner the kernel takes for a smooth join');
+      const [sine] = turn();
+      if (Math.abs(sine.v) > 1e-9 && Math.abs(sine.v) < smoothTurn.round) {
+        mark(
+          [sine],
+          'no-guard',
+          `fillet: a corner that turns by a sine of ${said(Math.abs(sine.v))}, which the kernel may take for smooth`,
+        );
       }
     }
     const tori: RuleSurface[] = [];
@@ -699,18 +984,13 @@ export function* interpret(
           if (Math.abs(across.v) < 1e-12) {
             continue;
           }
-          const lengths = [first, second].map(({ direction }) => sqrt(dot2(direction, direction))) as [Term, Term];
-          const turn = sub(div(held(across), mul(...lengths)), smoothTurn.fillet);
+          const turn = sub(
+            div(held(across), mul(math.hypot(...first.direction), math.hypot(...second.direction))),
+            smoothTurn.round,
+          );
           const offset = (line: typeof first, sign: number): P2 => {
             const [dx, dy] = line.direction;
-            if (horizontalFillet && Math.abs(dy.v) > 1e-12 && Math.abs(dx.v) > 1e-12) {
-              return [add(line.point[0], mul(radius, sign)), line.point[1]];
-            }
-            const length = sqrt(dot2(line.direction, line.direction));
-            return [
-              add(line.point[0], mul(div(dy, length), mul(radius, sign))),
-              sub(line.point[1], mul(div(dx, length), mul(radius, sign))),
-            ];
+            return along2(line.point, [dy, neg(dx)], div(mul(radius, sign), math.hypot(dx, dy)));
           };
           for (const s1 of [1, -1]) {
             for (const s2 of [1, -1]) {
@@ -725,7 +1005,7 @@ export function* interpret(
                 family: 'fillet-revolved',
                 label: `fillet ${members[i]!.label} / ${members[j]!.label} (${String(s1)}, ${String(s2)})`,
                 turn,
-                ...(operand.region ? { isPieced: true } : {}),
+                ...(isPrism(operand) ? { isPieced: true } : {}),
                 shape: {
                   kind: 'torus',
                   c: vadd(axis.point, vmul(axis.direction, centre[1])),
@@ -741,11 +1021,11 @@ export function* interpret(
         }
       }
     }
-    const flat = operand.region ? blends(operand.surfaces, radius) : [];
+    const flat = isPrism(operand) ? blends(operand.surfaces, radius) : [];
     return {
       ...operand,
       surfaces: [...operand.surfaces, ...tori, ...flat],
-      region: undefined,
+      ...described(rounded(operand, radius, clauses)),
       // No guard says what an offset or a blend of these does.
       joined: flat.length > 0 ? 'fillet' : operand.joined,
     };
@@ -772,6 +1052,7 @@ export function* interpret(
         : {
             ...region,
             moves: [...region.moves, d],
+            rounds: region.rounds?.map((round) => ({ ...round, at: vadd(round.at, d) })),
             caps: region.caps && [surfaces.get(region.caps[0])!, surfaces.get(region.caps[1])!],
             source: region.source ?? region,
           };
@@ -780,6 +1061,10 @@ export function* interpret(
       surfaces: [...surfaces.values()],
       aux: operand.aux.map(move),
       corners: operand.corners.map((corner) => ({ ...corner, p: vadd(corner.p, d) })),
+      profiles: operand.profiles.map((leaf) => ({
+        ...leaf,
+        plane: { ...leaf.plane, origin: vadd(leaf.plane.origin, d) },
+      })),
       region: operand.region && moved(operand.region),
     };
   };
@@ -829,9 +1114,6 @@ export function* interpret(
       sketches: [...sketches],
     };
     try {
-      if (rule === undefined) {
-        throw new NoRule(`"${operation.op}" has no rule`);
-      }
       if (isClause(rule)) {
         // A clause with no consuming operation before it: its selection is not consumed by a lifted operation.
         continue;
@@ -852,15 +1134,15 @@ export function* interpret(
           break;
         }
         case 'pen.line': {
-          lineTo([add(needPen().current[0], scalar(args[0])), add(needPen().current[1], scalar(args[1]))]);
+          lineBy(point2(args));
           break;
         }
         case 'pen.hLine': {
-          lineTo([add(needPen().current[0], scalar(args[0])), needPen().current[1]]);
+          lineBy([scalar(args[0]), term(0)]);
           break;
         }
         case 'pen.vLine': {
-          lineTo([needPen().current[0], add(needPen().current[1], scalar(args[0]))]);
+          lineBy([term(0), scalar(args[0])]);
           break;
         }
         case 'pen.hLineTo': {
@@ -871,26 +1153,34 @@ export function* interpret(
           lineTo([needPen().current[0], scalar(args[0])]);
           break;
         }
-        case 'pen.tangentArc': {
+        case 'pen.threePointsArcTo': {
+          const { current } = needPen();
+          const end = point2(args[0]);
+          const [u, v] = [sub2(point2(args[1]), current), sub2(end, current)];
+          const across = cross2(u, v);
+          const [u2, v2] = [dot2(u, u), dot2(v, v)];
+          const twice = mul(across, 2);
+          arcTo(
+            end,
+            [
+              add(current[0], div(sub(mul(v[1], u2), mul(u[1], v2)), twice)),
+              add(current[1], div(sub(mul(u[0], v2), mul(v[0], u2)), twice)),
+            ],
+            // Zero where the three points come to one line, and none where two of them come to one place.
+            div(across, mul(math.hypot(...u), math.hypot(...sub2(v, u)))),
+          );
+          break;
+        }
+        case 'pen.tangentArc':
+        case 'pen.tangentArcTo': {
           const p = needPen();
-          const d = point2(args);
-          const length = sqrt(dot2(p.direction, p.direction));
+          const d = rule === 'pen.tangentArc' ? point2(args) : sub2(point2(args[0]), p.current);
+          const length = math.hypot(...p.direction);
           const normal: P2 = [div(neg(p.direction[1]), length), div(p.direction[0], length)];
-          const s = div(dot2(d, d), mul(dot2(d, normal), 2));
-          guard('tangent arc: turning sense held', held(s));
-          const centre = along2(p.current, normal, s);
-          const end: P2 = [add(p.current[0], d[0]), add(p.current[1], d[1])];
-          p.segments.push({
-            kind: 'arc',
-            c: centre,
-            r: abs(s),
-            a: p.current,
-            b: end,
-            turn: Math.sign(s.v) || 1,
-          });
-          const radiusVector = sub2(end, centre);
-          p.direction = s.v > 0 ? [neg(radiusVector[1]), radiusVector[0]] : [radiusVector[1], neg(radiusVector[0])];
-          p.current = end;
+          const rise = dot2(d, normal);
+          const s = div(dot2(d, d), mul(rise, 2));
+          const end: P2 = along2(p.current, d, term(1));
+          arcTo(end, along2(p.current, normal, s), div(rise, math.hypot(...d)));
           break;
         }
         case 'pen.close': {
@@ -909,27 +1199,33 @@ export function* interpret(
           finish([...p.segments, ...mirrored], false, [[a, b]]);
           break;
         }
-        case 'drawing.mirror': {
+        case 'drawing.mirror':
+        case 'drawing.translate': {
           const top = take(drawings);
-          const centre = point2(args[0]);
-          const f = (q: P2): P2 => across2(q, centre);
-          drawings.push(top, {
+          const by = point2(args[0]);
+          const f = (q: P2): P2 => (rule === 'drawing.mirror' ? across2(q, by) : [add(q[0], by[0]), add(q[1], by[1])]);
+          drawings.push({
             segments: top.segments.map((segment) => mapSegment(segment, f)),
             construction: top.construction.map(([a, b]) => [f(a), f(b)] as const),
-            outlines: top.outlines.map(({ segments, simple }) => ({
+            outlines: top.outlines.map(({ segments, ...outline }) => ({
+              ...outline,
               segments: segments.map((segment) => mapSegment(segment, f)),
-              simple,
             })),
           });
           break;
         }
-        case 'drawing.fuse': {
+        case 'drawing.fuse':
+        case 'drawing.cut': {
           const b = take(drawings);
           const a = take(drawings);
+          const isCut = rule === 'drawing.cut';
+          if (b.outlines.some((outline) => outline.isCut)) {
+            throw new NoRule('a tool that has a hole itself');
+          }
           drawings.push({
             segments: [...a.segments, ...b.segments],
             construction: [...a.construction, ...b.construction],
-            outlines: [...a.outlines, ...b.outlines],
+            outlines: [...a.outlines, ...b.outlines.map((outline) => ({ ...outline, isCut }))],
           });
           break;
         }
@@ -950,29 +1246,35 @@ export function* interpret(
             const [a, b] = sx === sy ? [across, along] : [along, across];
             return { kind: 'arc', c, r, a, b, turn: 1 };
           };
-          const segments: Segment[] = [
-            { kind: 'line', a: [neg(cx), neg(hh)], b: [cx, neg(hh)] },
-            corner(1, -1),
-            { kind: 'line', a: [hw, neg(cy)], b: [hw, cy] },
-            corner(1, 1),
-            { kind: 'line', a: [cx, hh], b: [neg(cx), hh] },
-            corner(-1, 1),
-            { kind: 'line', a: [neg(hw), cy], b: [neg(hw), neg(cy)] },
-            corner(-1, -1),
-          ];
+          const corners = [corner(1, -1), corner(1, 1), corner(-1, 1), corner(-1, -1)];
+          const segments = corners.flatMap((arc, at): Segment[] => [
+            { kind: 'line', a: corners.at(at - 1)!.b, b: arc.a },
+            arc,
+          ]);
           const kept = r.v > 0 ? segments : segments.filter((segment) => segment.kind === 'line');
-          if (r.v > 0) {
-            guard('rounded rectangle: straight width > 0', cx);
-            guard('rounded rectangle: straight length > 0', cy);
+          let isSlot = false;
+          for (const [name, side] of r.v > 0
+            ? ([
+                ['width', cx],
+                ['length', cy],
+              ] as const)
+            : []) {
+            // Two sides may have no length, as those of a slot: such an outline is looked at as one drawn by hand is.
+            if (Math.abs(side.v) < 1e-7) {
+              isSlot = true;
+            } else {
+              guard(`rectangle: ${name} > 0`, side);
+            }
           }
-          finish(kept, true);
+          finish(kept, !isSlot);
           break;
         }
         case 'drawing.circle': {
           const r = scalar(args[0]);
           const centre: P2 = [term(0), term(0)];
           const start: P2 = [r, term(0)];
-          finish([{ kind: 'arc', c: centre, r, a: start, b: start, turn: 1 }], true);
+          // The library draws two halves, which meet on a line through the centre.
+          finish([{ kind: 'arc', c: centre, r, a: start, b: start, turn: 1 }], true, [[centre, start]]);
           break;
         }
         case 'sketch.onPlane': {
@@ -980,7 +1282,7 @@ export function* interpret(
           const name = args[0] ?? 'XY';
           const n = planeNormal(name);
           if (!n) {
-            throw new NoRule(`plane ${JSON.stringify(name)} has no rule`);
+            throw new NoRule(`plane ${quoted(name)} has no rule`);
           }
           const x = axisNamed((name as string)[0]);
           const y = cross3(n, x);
@@ -997,16 +1299,17 @@ export function* interpret(
           break;
         }
         case 'solid.extrude': {
-          const sketch = take(sketches);
-          solids.push(extrude(sketch, scalar(args[0])));
+          solids.push(extrude(take(sketches), scalar(args[0])));
           break;
         }
         case 'solid.revolve': {
-          const sketch = take(sketches);
-          if (args.length > 0 && !(args.length === 1 && isLiftExpression(args[0]) && lower(args[0]).v === 360)) {
-            throw new NoRule('revolve with an angle or axis has no rule');
-          }
-          solids.push(revolve(sketch));
+          const [angle] = args;
+          solids.push(
+            revolve(
+              take(sketches),
+              args.length === 0 || (args.length === 1 && isLiftExpression(angle) && lower(angle).v === 360),
+            ),
+          );
           break;
         }
         case 'solid.shell':
@@ -1016,7 +1319,7 @@ export function* interpret(
           const clauses: FinderClause[] = [];
           let elements: 'faces' | 'edges' | undefined;
           while (index + 1 < operations.length) {
-            const next = input.rules.get(operations[index + 1]!.op);
+            const next = input.rules.get(operations[index + 1]!.op)!;
             if (!isClause(next)) {
               break;
             }
@@ -1024,7 +1327,7 @@ export function* interpret(
             clauses.push({ rule: next, args: operations[index + 1]!.args });
             index += 1;
           }
-          const radius = rule === 'solid.fillet' && operand.region ? amount : undefined;
+          const radius = rule === 'solid.fillet' && isPrism(operand) ? amount : undefined;
           if (elements ?? radius) {
             finders.push({
               operation: operation.op,
@@ -1040,7 +1343,8 @@ export function* interpret(
             // The rules offset and blend what one feature made; over a boolean their guards are not complete.
             mark(offer, 'no-guard', `boolean:${operand.joined}`);
           }
-          const made = rule === 'solid.shell' ? shell(operand, amount) : yield* fillet(operand, amount);
+          const made =
+            rule === 'solid.shell' ? shell(operand, amount, clauses) : yield* fillet(operand, amount, clauses);
           if (made.surfaces.length === operand.surfaces.length) {
             mark(offer, 'no-guard', 'a fillet that made no face');
           }
@@ -1053,8 +1357,7 @@ export function* interpret(
           break;
         }
         case 'solid.translate': {
-          const operand = take(solids);
-          solids.push(translate(operand, point(args[0], 3) as unknown as Vec));
+          solids.push(translate(take(solids), point(args[0], 3) as unknown as Vec));
           break;
         }
         case 'solid.fuse':
@@ -1062,21 +1365,30 @@ export function* interpret(
           const operand = take(solids);
           const receiver = take(solids);
           booleans.push({ operation: operation.op, cut: rule === 'solid.cut', operands: [receiver, operand] });
+          const surfaces = [...receiver.surfaces, ...operand.surfaces];
+          if (receiver.region && operand.region) {
+            for (const surface of surfaces) {
+              // The outline of a hollow has guards of its own: two faces on one side of it are the other solid's doing.
+              (surface as { isPieced?: true }).isPieced = true;
+            }
+          }
           solids.push({
-            surfaces: [...receiver.surfaces, ...operand.surfaces],
+            surfaces,
             aux: [...receiver.aux, ...operand.aux],
             corners: [...receiver.corners, ...operand.corners],
-            profiles: [],
+            // The outline of an extrusion is looked at with its faces.
+            profiles: [...receiver.profiles, ...operand.profiles].filter(({ isTurned }) => isTurned),
             region:
               receiver.region && operand.region
                 ? { cut: rule === 'solid.cut', parts: [receiver.region, operand.region] }
                 : undefined,
+            why: receiver.why ?? operand.why,
             joined: operation.op,
           });
           break;
         }
         default: {
-          throw new NoRule(`"${String(rule)}" has no rule`);
+          throw new NoRule(`"${operation.op}" has no rule`);
         }
       }
     } catch (error) {

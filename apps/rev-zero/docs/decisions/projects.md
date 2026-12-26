@@ -21,3 +21,9 @@ It is one drawing for all sizes, made from the pixels of the R0 mark. Its e and 
 ## D184: The photos stay in Apple's own picker, with nothing of ours over them
 
 The first time, the system lays a card over the photos that says the app sees only what is chosen. It is drawn outside the app, and no documented setting leaves it out. The other way is to ask for the whole photo library and draw the photos ourselves, which would trade a card seen once for a permission nobody needs to give. The way to close the photos and the handle stand above them, so that they cover neither the card nor a photo. The system writes white on the accent it is given there, so in dark it gets a grey one (`photosAccent`).
+
+## D185: Over a model there is one row at the top and one at the bottom, and what they hold follows what is going on
+
+The size, its lock, "Place again" and the hints made a second and a third row in the room, the viewer settings a second one outside it, and replies and problems a card of up to six lines above the bar. On a phone that left the model little more than half the height. Now the title says the size in the room and holds the lock, undo, redo and the viewer settings, and a reply takes the place of the composer until it is dismissed. The price is one more tap for each of those. The hints in the room are gone, because the model hangs before the camera and a tap sets it down.
+
+The title is a menu of our own. The system's cannot show the size, and with a long name the system put undo, redo and the way out of the room behind a button with dots.

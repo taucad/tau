@@ -1,0 +1,99 @@
+import SwiftUI
+
+/// The middle of the top row over a model, which says what matters now and holds what is needed less often.
+///
+/// It is the only place above the model with words in it. Over the drawn model it is the project's name, in the room it
+/// is the size, and while the camera cannot see it says so. Nothing is ever laid out below it, so the model keeps the
+/// height.
+struct ProjectTitle: View {
+    let document: ModelDocument
+    /// The room, while it is what is seen.
+    var visit: RoomVisit?
+    var isBusy = false
+    /// Room between the buttons on both sides. A longer name ends in dots, before the system puts buttons away for it.
+    let width: CGFloat
+    let rename: () -> Void
+    let showSettings: () -> Void
+    let export: (ExportFormat) -> Void
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        // CUSTOM: the system's own title menu can show neither the size nor that something is being built.
+        Menu {
+            if let failure = document.failure { Section("Not built") { Text(failure) } }
+            if let visit { roomItems(visit.room) } else { viewerItems }
+            projectItems
+        } label: {
+            HStack(spacing: 6) {
+                if isBusy {
+                    ProgressView().controlSize(.small).accessibilityLabel("Building")
+                } else if document.failure != nil {
+                    Image(systemName: "exclamationmark.triangle.fill").font(.footnote).foregroundStyle(Theme.warning).accessibilityLabel("Not built")
+                } else if visit?.room.holdsSize == true {
+                    Image(systemName: "lock.fill").font(.footnote).accessibilityLabel("Size locked")
+                }
+                Text(title)
+                    .font(.headline)
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .contentTransition(.numericText())
+                Image(systemName: "chevron.down").font(.caption2.weight(.bold)).foregroundStyle(.secondary).accessibilityHidden(true)
+            }
+            .frame(maxWidth: width, minHeight: Theme.target)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+        .animation(Theme.quick, value: title)
+        .accessibilityHint(visit == nil ? "Project and viewer settings" : "Size and project settings")
+        .accessibilityShowsLargeContentViewer { Text(title) }
+    }
+
+    private var title: String {
+        guard let visit else { return document.project.name }
+        if visit.camera?.isBlind == true { return "No picture" }
+        switch visit.camera?.sense {
+        case .lost: return "Lost its place"
+        case .blank: return "Too dark to see"
+        default: break
+        }
+        return visit.room.scale == 1 ? "Life size" : Double(visit.room.scale).formatted(.percent.precision(.fractionLength(0)))
+    }
+
+    // MARK: - What it holds
+
+    @ViewBuilder private func roomItems(_ room: Room) -> some View {
+        Section {
+            Button("Life size", systemImage: "ruler") { withAnimation(Theme.quick) { room.lifeSize() } }.disabled(room.scale == 1)
+            Toggle("Lock size", systemImage: "lock", isOn: Binding(get: { room.holdsSize }, set: { room.holdsSize = $0 }))
+        }
+        Section {
+            Button("Undo", systemImage: "arrow.uturn.backward") { document.undo() }.disabled(!document.canUndo)
+            Button("Redo", systemImage: "arrow.uturn.forward") { document.redo() }.disabled(!document.canRedo)
+        }
+    }
+
+    @ViewBuilder private var viewerItems: some View {
+        @Bindable var app = app
+        Section {
+            Toggle("Lines on edges", systemImage: "cube", isOn: $app.showsLines)
+            Toggle("Grid", systemImage: "grid", isOn: $app.showsGrid)
+        }
+        .menuActionDismissBehavior(.disabled)
+    }
+
+    private var projectItems: some View {
+        Section(document.project.name) {
+            Button("Rename", systemImage: "pencil", action: rename)
+            Button("Project settings", systemImage: "gearshape", action: showSettings)
+            Menu("Share", systemImage: "square.and.arrow.up") {
+                Button("For 3D printing (3MF)") { export(.threeMf) }
+                Button("For most other apps (STL)") { export(.stl) }
+                if document.project.isExact { Button("For other CAD programs (STEP)") { export(.step) } }
+                Button("For Apple’s viewers and AR (USDZ)") { export(.usdz) }
+                Button("For drawing and animation (OBJ)") { export(.obj) }
+            }
+            .disabled(document.scene == nil || isBusy)
+        }
+    }
+}

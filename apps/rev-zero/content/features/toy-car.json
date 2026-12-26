@@ -1,0 +1,17 @@
+{
+  "name": "Toy car",
+  "size": [80, 44, 34],
+  "bodies": [
+    {
+      "name": "car",
+      "colour": "red",
+      "solids": [
+        { "shape": "box", "size": [80, 34, 16], "at": [0, 0, 6] },
+        { "shape": "box", "size": [40, 30, 14], "at": [-4, 0, 20] },
+        { "shape": "cylinder", "d": 16, "h": 44, "at": [24, 22, 8], "rotate": [90, 0, 0] },
+        { "shape": "cylinder", "d": 16, "h": 44, "at": [-24, 22, 8], "rotate": [90, 0, 0] }
+      ],
+      "cuts": [{ "cut": "box", "at": [-4, 0, 23], "size": [30, 40, 7] }]
+    }
+  ]
+}

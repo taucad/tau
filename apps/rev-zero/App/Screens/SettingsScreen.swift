@@ -147,13 +147,21 @@ private nonisolated struct TwoColumns: PresentationSizing {
 private struct PageLabel: View {
     let page: SettingsPage
     @Environment(AppModel.self) private var app
+    @Environment(\.dynamicTypeSize) private var textSize
+    @ScaledMetric private var symbolWidth: CGFloat = 28
 
     var body: some View {
+        // Large words have no room beside each other, so the value goes under the title.
+        let isLarge = textSize.isAccessibilitySize
+        let words = isLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(spacing: Theme.gap))
         HStack(spacing: Theme.gap) {
-            Image(systemName: page.symbol).frame(width: 28)
-            Text(page.title)
-            Spacer(minLength: 0)
-            if let value = page.value(in: app) { Text(value).foregroundStyle(.secondary).lineLimit(1) }
+            Image(systemName: page.symbol).frame(width: symbolWidth)
+            words {
+                Text(page.title)
+                if !isLarge { Spacer(minLength: 0) }
+                if let value = page.value(in: app) { Text(value).foregroundStyle(.secondary).lineLimit(isLarge ? nil : 1) }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .accessibilityElement(children: .combine)
     }
@@ -162,12 +170,13 @@ private struct PageLabel: View {
 /// Who is signed in.
 struct AccountLabel: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
         let account = app.account
         HStack(spacing: Theme.gap) {
             Group {
-                if let initials = account.initials { Text(initials).font(.system(size: 15, weight: .semibold)) } else { Image(systemName: "person") }
+                if let initials = account.initials { Text(initials).font(.system(size: 15, weight: .semibold)) } else { Image(systemName: "person").font(.system(size: 17)) }
             }
             .frame(width: Theme.target, height: Theme.target)
             .background(Theme.fill, in: .circle)
@@ -181,7 +190,7 @@ struct AccountLabel: View {
                         Text(email).truncationMode(.middle)
                     }
                 }
-                .font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+                .font(.footnote).foregroundStyle(.secondary).lineLimit(textSize.isAccessibilitySize ? nil : 1)
             }
             Spacer(minLength: 0)
         }

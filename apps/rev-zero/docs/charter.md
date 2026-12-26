@@ -82,6 +82,7 @@ From D105 on, a decision goes in a file for its subject under [decisions/](decis
 - When edits stop, at most two more builds settle the screen.
 - A refresh token is never sent twice, signing out is final, and an answer to an earlier sign-in cannot disturb a later one.
 - A sign-in code is used only when it answers the request this app just made.
+- A purchase is finished at Apple only when Tau says its credit is in, is never on its way twice at once, and goes out again until it is.
 - Every request to the assistant ends, and stop always wins.
 - A request never ends quietly on a model that changed since it was measured, that is broken, or that differs from what the assistant meant without it having been told. Findings go back at most three times; then the person is told.
 - An edit made against an older model never lands.
@@ -127,6 +128,7 @@ What Kani cannot see, such as several devices with requests in flight, is specif
 - Sign-in needs an API that knows the client `rev0`.
 - Builds sign in to Tau's staging service, whose accounts and credit are separate from tau.new. Production comes back before the App Store.
 - An account is deleted on Tau's website, which Settings opens.
+- No real purchase was made yet. The products do not exist in App Store Connect, and until they do the page says that there is nothing to buy. The photographs show made-up prices.
 - The check does not try the sliders of a model that takes over 1.2 seconds to build, and does not measure one above 400,000 triangles. The assistant is told in both cases.
 - The check compares whole size and the number of separate bodies with what the assistant said it expected. It knows nothing of strength, wall thickness or whether the shape is what the person had in mind.
 - A model that includes BOSL2 reads the whole library on every change, which takes 0.1 to 0.2 seconds on a server and was not timed on a phone. A model without it takes about a thousandth of a second. Which libraries were left out and why is in [core/libraries](../core/libraries/README.md).

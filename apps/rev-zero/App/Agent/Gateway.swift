@@ -22,6 +22,7 @@ nonisolated enum GatewayError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
+        case .status(402, _): "There is not enough Tau credit left for this request."
         case .status(429, let reason): reason ?? "Too many requests just now. Wait a moment and try again."
         case .status(let code, let reason): reason ?? "Tau answered with an error (\(code)). Try again."
         case .stream(let reason): reason ?? "The assistant stopped part way. Try again."

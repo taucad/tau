@@ -68,6 +68,7 @@ struct UsageSections: View {
             if balance.bought > 0 { row("Bought", balance.bought) }
             if balance.given > 0 { row("Given by Tau", balance.given) }
             if balance.owed > 0 { row("Owed", balance.owed) }
+            Button("Add credit") { app.settingsPage = .credit }
         }
     }
 

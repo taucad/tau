@@ -24,6 +24,7 @@ struct RevZeroApp: App {
                     switch phase {
                     case .active:
                         app.measurements.resume()
+                        Task { await app.credit.offerOpen() }
                         Task {
                             await app.content.refresh()
                             await app.models.refresh()

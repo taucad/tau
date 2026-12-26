@@ -595,6 +595,7 @@ private struct AgentNote: View {
                     .buttonStyle(.bordered) // NATIVE
                     .buttonBorderShape(.capsule)
                 }
+                if app.agent.needsCredit { CreditButton() }
                 if let other = app.agent.alternative {
                     Button("Try with \(app.models.name(of: other))") { app.agent.retry() }
                         .buttonStyle(.bordered) // NATIVE

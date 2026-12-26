@@ -124,6 +124,8 @@ export type ModelBox = Readonly<{
   max: readonly [number, number, number];
   colour: readonly [number, number, number];
   opacity: number;
+  /** The faces it has, by their place in the box's six (+x, -x, +y, -y, +z, -z), when it is not a closed solid. */
+  faces?: readonly number[];
 }>;
 
 /** A box's faces, each with its outside along `x × y`: the axes that `x` and `y` run along, and the side they are on. */
@@ -134,6 +136,7 @@ const boxFaces = ([0, 1, 2] as const).flatMap((axis) => {
     { x: last, y: next, normal: axis, side: -1 },
   ] as const;
 });
+const facesOf = ({ faces }: ModelBox) => (faces === undefined ? boxFaces : faces.map((face) => boxFaces[face]!));
 const unit = (axis: number, length = 1): number[] => [0, 1, 2].map((other) => (other === axis ? length : 0));
 
 /**
@@ -146,11 +149,13 @@ export const boxesModel = (
   const roughness = 0.5;
   const written = writeFaceTable({
     build: { kernel: 'test', kernelVersion: '1', extractor: 'test', extractorVersion: '1' },
-    parts: boxes.map(({ name, min, max }, material) => {
-      const [faces, curves] = [new Uint32Array(6 * 16), new Uint32Array(6 * 4 * 8)];
+    parts: boxes.map((box, material) => {
+      const { name, min, max } = box;
+      const drawn = facesOf(box);
+      const [faces, curves] = [new Uint32Array(drawn.length * 16), new Uint32Array(drawn.length * 4 * 8)];
       const [faceFloats, curveFloats] = [new Float32Array(faces.buffer), new Float32Array(curves.buffer)];
       const surfaces: number[] = [];
-      for (const [face, { x, y, normal, side }] of boxFaces.entries()) {
+      for (const [face, { x, y, normal, side }] of drawn.entries()) {
         faces.set([faceKind.plane, surfaces.length, face, 1, 0, face, material], face * 16);
         faceFloats.set([0, max[x]! - min[x]!, 0, max[y]! - min[y]!], face * 16 + 7);
         const origin = min.map((value, axis) => (axis === normal && side === 1 ? max[axis] : value));
@@ -169,12 +174,12 @@ export const boxesModel = (
         name,
         componentId: `component:${name}`,
         selector: `node/${material}`,
-        closed: true,
+        closed: box.faces === undefined,
         material,
         sections: {
           faces,
           surfaces: new Uint32Array(new Float32Array(surfaces).buffer),
-          loops: Uint32Array.from(boxFaces.flatMap((_, face) => [face * 4, 4, 1, 0])),
+          loops: Uint32Array.from(drawn.flatMap((_, face) => [face * 4, 4, 1, 0])),
           curves,
           trimPoles: new Float32Array(0),
         },
@@ -190,9 +195,10 @@ export const boxesModel = (
   // The glTF is in metres and y-up: the table's (x, y, z) is its (x, z, -y).
   const upright = ([x, y, z]: readonly number[]): number[] => [x!, z!, -y!];
   const mesh = writeGlb({
-    nodes: boxes.map(({ name, min, max, colour, opacity }) => {
+    nodes: boxes.map((box) => {
+      const { name, min, max, colour, opacity } = box;
       const [positions, normals]: [number[], number[]] = [[], []];
-      for (const { x, y, normal, side } of boxFaces) {
+      for (const { x, y, normal, side } of facesOf(box)) {
         for (const [atX, atY] of [
           [min, min],
           [max, min],
@@ -216,7 +222,7 @@ export const boxesModel = (
             positions: new Float32Array(positions),
             normals: new Float32Array(normals),
             indices: Uint32Array.from(
-              boxFaces.flatMap((_, face) => [0, 1, 2, 0, 2, 3].map((corner) => face * 4 + corner)),
+              facesOf(box).flatMap((_, face) => [0, 1, 2, 0, 2, 3].map((corner) => face * 4 + corner)),
             ),
             material: {
               doubleSided: opacity < 1,

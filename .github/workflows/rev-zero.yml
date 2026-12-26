@@ -109,6 +109,15 @@ jobs:
           command -v cmake || brew install cmake
           rustc --version
           command -v xcodegen || brew install xcodegen
+      # Before the long steps: a shader that does not build is known in a minute.
+      - name: Check the shaders
+        run: |
+          for sdk in iphoneos iphonesimulator; do
+            suffix="$([[ "$sdk" == iphonesimulator ]] && echo -simulator || true)"
+            for file in App/Viewer/Shaders.metal App/AR/Room.metal; do
+              xcrun --sdk "$sdk" metal -target "air64-apple-ios26.0$suffix" -Wall -c "$file" -o /dev/null
+            done
+          done
       # The simulator has no camera, so its build leaves this file's code out.
       - name: Check the camera for a phone
         run: |

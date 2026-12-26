@@ -18,13 +18,13 @@ decision.likelihoods   // [0.03, 0.97]
 
 ## The model
 
-|              |                                                                                                                                                                                                                                                                      |
-| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Starts from  | [ettin-reranker-32m-v1](https://huggingface.co/cross-encoder/ettin-reranker-32m-v1) (Apache 2.0), on [ettin-encoder-32m](https://huggingface.co/jhu-clsp/ettin-encoder-32m) (MIT)                                                                                    |
-| Trained on   | 9,000 Rev0 requests put together from lists in `training/data.py`, and 6,000 questions from MASSIVE (CC BY 4.0), Banking77 (CC BY 4.0) and MultiNLI, so that it stays a general decider. No request of a real person                                                  |
-| Size         | 32 million weights at four bits, 18.3 MB with its tokenizer                                                                                                                                                                                                          |
-| Rev0 requests | 110 written by hand before the training text: 96% right in full precision and 94% at four bits. Of the 7 wrong, 2 got a weaker model than they needed                                                                                                                |
-| Other questions | 87% right on 300 public questions it did not see, in full precision                                                                                                                                                                                               |
+|                 |                                                                                                                                                                                                                      |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Starts from     | [ettin-reranker-32m-v1](https://huggingface.co/cross-encoder/ettin-reranker-32m-v1) (Apache 2.0), on [ettin-encoder-32m](https://huggingface.co/jhu-clsp/ettin-encoder-32m) (MIT)                                    |
+| Trained on      | 9,000 Rev0 requests put together from lists in `training/data.py`, and 6,000 questions from MASSIVE (CC BY 4.0), Banking77 (CC BY 4.0) and MultiNLI, so that it stays a general decider. No request of a real person |
+| Size            | 32 million weights at four bits, 18.3 MB with its tokenizer                                                                                                                                                          |
+| Rev0 requests   | 110 written by hand before the training text: 96% right in full precision and 94% at four bits. Of the 7 wrong, 2 got a weaker model than they needed                                                                |
+| Other questions | 87% right on 300 public questions it did not see, in full precision                                                                                                                                                  |
 
 Before training it was right on a third of the requests. Laya and THX-01, the open models closest to Jev, are 843 MB and 644 MB as published and were left out for their size; how well they answer here was not measured.
 

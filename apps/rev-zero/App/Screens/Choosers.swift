@@ -1,3 +1,4 @@
+import RevZeroCore
 import SwiftUI
 
 /// Something the composer can open a list of.
@@ -18,10 +19,15 @@ struct ModelChooser: View {
     var body: some View {
         NavigationStack(path: $path) {
             List { // NATIVE
-                if app.models.models.isEmpty {
+                Section {
+                    ChoiceRow(title: "Auto", detail: automatic, symbol: "sparkles", isOn: app.models.choice(app.content.pack) == nil) {
+                        app.models.choose(nil)
+                        done()
+                    }
+                    .listRowInsets(EdgeInsets())
+                } footer: {
                     // Offline since the app was installed.
-                    ChoiceRow(title: app.models.name(of: inUse), detail: "The other models appear when you are online.", isOn: true, action: done)
-                        .listRowInsets(EdgeInsets())
+                    if app.models.models.isEmpty { Text("The models appear when you are online.") }
                 }
                 ModelRows(models: app.models.models.filter { $0.recommended == true || $0.id == inUse }, done: done)
                 if !app.models.levels(of: inUse).isEmpty {
@@ -54,6 +60,9 @@ struct ModelChooser: View {
         .task { await app.models.refresh() }
     }
 
+    private var automatic: String {
+        "Picks a model for each request" + (app.models.last.map { ". Last: \(app.models.name(of: $0))" } ?? "")
+    }
     private var inUse: String { app.models.inUse(app.content.pack) }
     private var effort: Effort { app.models.effort(in: app.content.pack, for: inUse) }
     private var others: [AssistantModel] { app.models.models.filter { $0.recommended != true && $0.id != inUse } }
@@ -71,7 +80,7 @@ private struct ModelRows: View {
             Section(maker) {
                 ForEach(models.filter { $0.provider.name == maker }) { model in
                     let pause = app.content.pack.pause(of: model.id)
-                    ChoiceRow(title: model.name, detail: pause?.reason ?? model.line, isOn: model.id == inUse, isPaused: pause != nil) {
+                    ChoiceRow(title: model.name, detail: pause?.reason ?? model.line, isOn: model.id == app.models.choice(app.content.pack), isPaused: pause != nil) {
                         app.models.choose(model.id)
                         done()
                     }
@@ -94,6 +103,8 @@ private struct ModelRows: View {
 private struct EffortChooser: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
+
+    private var isAutomatic: Bool { app.models.choice(app.content.pack) == nil }
 
     var body: some View {
         let pack = app.content.pack
@@ -118,7 +129,7 @@ private struct EffortChooser: View {
                     .accessibilityAddTraits(level == app.models.effort(in: pack, for: model) ? .isSelected : [])
                 }
             } footer: {
-                Text("Higher effort means more thorough answers, but takes longer and uses your limits faster.")
+                Text("Higher effort means more thorough answers, but takes longer and uses your limits faster." + (isAutomatic ? " Until you pick another level, Auto asks for less when the work is quick." : ""))
             }
         }
         .choices("Effort")

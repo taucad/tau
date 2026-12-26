@@ -36,6 +36,9 @@ final class Room {
     @ObservationIgnored private var scene: ModelScene?
     @ObservationIgnored private var shown: [(instance: Instance, isSelected: Bool, entity: ModelEntity)] = []
     @ObservationIgnored private var meshes: [UInt64: MeshResource] = [:]
+    /// Nothing without it but plain light and no shadow.
+    @ObservationIgnored private let light = RoomLight()
+    @ObservationIgnored private var sinceGlance: TimeInterval = 0
     /// Life size, in metres.
     @ObservationIgnored private var size = SIMD3<Float>(repeating: 0.1)
     /// The place of the model's plan that stands on `stand`, in the model's millimetres.
@@ -52,6 +55,7 @@ final class Room {
     init() {
         model.transform = Transform(scale: .init(repeating: 0.001), rotation: simd_quatf(angle: -.pi / 2, axis: [1, 0, 0]))
         stand.addChild(model)
+        if let light { model.addChild(light.floor) }
         ground.addChild(stand)
         anchor.addChild(ground)
     }
@@ -64,11 +68,14 @@ final class Room {
         meshes = meshes.filter { key, _ in scene?.meshes[key] != nil }
         while shown.count > instances.count { shown.removeLast().entity.removeFromParent() }
         if problem != nil { problem = nil }
+        let looksAnew = light?.prepare(for: instances.count, keeping: scene?.pictures ?? [:]) ?? false
+        var isChanged = shown.count != instances.count
         for (index, instance) in instances.enumerated() {
             guard let source = scene?.meshes[instance.meshKey] else { continue }
             let isSelected = instance.isSelected(by: selection, part: part)
             let old = index < shown.count ? shown[index] : nil
-            if let old, old.instance == instance, old.isSelected == isSelected { continue }
+            if let old, old.instance == instance, old.isSelected == isSelected, !looksAnew { continue }
+            if old?.instance != instance { isChanged = true }
             do {
                 let entity = old?.entity ?? ModelEntity()
                 if old?.instance.meshKey != instance.meshKey {
@@ -76,10 +83,9 @@ final class Room {
                     meshes[instance.meshKey] = mesh
                     entity.model = ModelComponent(mesh: mesh, materials: [])
                 }
-                entity.model?.materials = [Self.material(instance, isSelected: isSelected)]
+                entity.model?.materials = [material(instance, at: index, isSelected: isSelected)]
                 entity.transform = Transform(matrix: simd_float4x4(columnMajor: instance.transform))
                 if old == nil {
-                    entity.components.set(GroundingShadowComponent(castsShadow: true))
                     model.addChild(entity)
                     shown.append((instance, isSelected, entity))
                 } else {
@@ -91,6 +97,9 @@ final class Room {
             }
         }
         guard let bounds = scene?.build.bounds, let low = SIMD3<Float>(bounds.min), let high = SIMD3<Float>(bounds.max) else { return }
+        if isChanged || looksAnew {
+            light?.light(shown.compactMap { part in scene?.meshes[part.instance.meshKey].map { (part.instance, $0) } }, low: low, high: high)
+        }
         size = SIMD3(high.x - low.x, high.z - low.z, high.y - low.y) * 0.001
         // Centred when it is put down. After that a part that grows or swings out must not push the rest aside, so the
         // same place stays put for as long as the model is still over it.
@@ -134,17 +143,21 @@ final class Room {
         return mesh
     }
 
-    private static func material(_ instance: Instance, isSelected: Bool) -> any RealityKit.Material {
-        var material = PhysicallyBasedMaterial()
-        let color = instance.color.flatMap(SIMD4<Float>.init) ?? [0.83, 0.85, 0.85, 1]
-        material.baseColor.tint = isSelected
+    private func material(_ instance: Instance, at index: Int, isSelected: Bool) -> any RealityKit.Material {
+        let own = instance.color.flatMap(SIMD4<Float>.init) ?? [0.83, 0.85, 0.85, 1]
+        let color = isSelected
             ? UIColor(red: 0, green: 0.6, blue: 0.49, alpha: 1)
-            : UIColor(red: CGFloat(color.x), green: CGFloat(color.y), blue: CGFloat(color.z), alpha: 1)
+            : UIColor(red: CGFloat(own.x), green: CGFloat(own.y), blue: CGFloat(own.z), alpha: 1)
+        let alpha = instance.mode == .highlight ? 0.55 : own.w
+        if let light {
+            let picture = isSelected ? nil : instance.finish.texture.flatMap { scene?.pictures[$0.key] }
+            return light.material(at: index, color: color, alpha: alpha, finish: instance.finish, picture: picture)
+        }
+        var material = PhysicallyBasedMaterial()
+        material.baseColor.tint = color
         material.roughness = .init(floatLiteral: instance.finish.roughness)
         material.metallic = .init(floatLiteral: instance.finish.metalness)
-        // Flat shapes have one side, and a mirrored part is wound the other way.
         material.faceCulling = .none
-        let alpha = instance.mode == .highlight ? 0.55 : color.w
         if alpha < 1 { material.blending = .transparent(opacity: .init(floatLiteral: alpha)) }
         return material
     }
@@ -169,6 +182,20 @@ final class Room {
             look(with: camera)
         }
         glide(for: Float(min(time, 0.05)))
+        light(with: camera, after: time)
+    }
+
+    /// The room lights the model, and the model shades the floor it stands on.
+    private func light(with camera: RoomCamera, after time: TimeInterval) {
+        guard let light else { return }
+        let hasFloor = isPlaced && !isFloating
+        if light.floor.isEnabled != hasFloor { light.floor.isEnabled = hasFloor }
+        light.turn(with: model)
+        sinceGlance += time
+        guard sinceGlance >= 0.5 else { return }
+        sinceGlance = 0
+        if let picture = camera.surroundings(of: foot) { light.look(at: picture) }
+        camera.brighten(by: light.exposure)
     }
 
     /// Is there a surface to stand on, and is it where the model stands?

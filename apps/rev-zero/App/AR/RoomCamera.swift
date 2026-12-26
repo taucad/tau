@@ -54,7 +54,7 @@ final class RoomCamera {
     init(showing content: AnchorEntity, onFrame: @escaping (RoomCamera, TimeInterval) -> Void) {
         view.scene.addAnchor(content)
         // Each costs a pass over the whole picture, and blurs a model that should look crisp.
-        view.renderOptions.formUnion([.disableMotionBlur, .disableDepthOfField, .disableFaceMesh, .disablePersonOcclusion])
+        view.renderOptions.formUnion([.disableMotionBlur, .disableDepthOfField, .disableFaceMesh, .disablePersonOcclusion, .disableGroundingShadows])
         watcher.onSense = { [weak self] sense in
             guard let self, self.sense != sense else { return }
             self.sense = sense
@@ -79,7 +79,6 @@ final class RoomCamera {
         // The depth sensor finds surfaces with nothing on them, such as a white desk.
         if ARWorldTrackingConfiguration.supportsSceneReconstruction(.mesh) {
             if looksHard { configuration.sceneReconstruction = .mesh }
-            view.environment.sceneUnderstanding.options.insert(.receivesLighting)
         }
         view.session.run(configuration, options: options)
     }
@@ -187,6 +186,21 @@ final class RoomCamera {
         return view.session.raycast(query).first?.worldTransform.columns.3.y
     }
 
+    // MARK: - Light
+
+    /// ARKit's picture of everything around a point, pieced together from what the camera has seen.
+    func surroundings(of point: SIMD3<Float>) -> (any MTLTexture)? {
+        let probes = view.session.currentFrame?.anchors.compactMap { $0 as? AREnvironmentProbeAnchor } ?? []
+        func distance(_ probe: AREnvironmentProbeAnchor) -> Float { simd_distance(probe.transform.columns.3.xyz, point) }
+        return probes.filter { $0.environmentTexture != nil }.min { distance($0) < distance($1) }?.environmentTexture
+    }
+
+    /// Light the model more than that picture does, in powers of two.
+    func brighten(by exposure: Float) {
+        guard abs(view.environment.lighting.intensityExponent - exposure) > 0.01 else { return }
+        view.environment.lighting.intensityExponent = exposure
+    }
+
     /// What the person sees, with the model in it.
     func picture() async -> UIImage? {
         await withCheckedContinuation { answer in view.snapshot(saveToHDR: false) { answer.resume(returning: $0) } }
@@ -229,7 +243,7 @@ private extension SIMD4<Float> {
     var xyz: SIMD3<Float> { [x, y, z] }
 }
 #else
-/// The simulator has no camera: a still one looks down at a floor that is not drawn, for the photographs.
+/// The simulator has no camera: a still one looks down at a plain floor, for the photographs.
 @Observable
 final class RoomCamera {
     let isBlind = false
@@ -254,12 +268,18 @@ final class RoomCamera {
         eye.look(at: Self.forward, from: .zero, relativeTo: nil)
         self.content.addChild(eye)
         self.content.addChild(content)
+        // Something for a shadow to fall on.
+        let floor = ModelEntity(mesh: .generatePlane(width: 4, depth: 4), materials: [UnlitMaterial(color: UIColor(white: 0.72, alpha: 1))])
+        floor.position = [0, -0.351, -1]
+        self.content.addChild(floor)
     }
 
     func search() { onMove = nil }
     func rest() {}
     func pin(at point: SIMD3<Float>, onMove: @escaping (simd_float4x4) -> Void) { self.onMove = onMove }
     func picture() async -> UIImage? { nil }
+    func surroundings(of point: SIMD3<Float>) -> (any MTLTexture)? { nil }
+    func brighten(by exposure: Float) {}
 
     var middle: CGPoint { CGPoint(x: size.width / 2, y: size.height / 2) }
     var sight: Sight? { Sight(origin: .zero, forward: Self.forward, up: Self.up, reach: 0.24) }

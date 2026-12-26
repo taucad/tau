@@ -32,7 +32,8 @@ struct ProjectScreen: View {
                         Spacer()
                         RoundButton("Done", symbol: "xmark") { app.panel = nil }
                     }
-                    .padding(Theme.pad)
+                    // Level with the button over the model beside it.
+                    .padding(.horizontal, Theme.pad).padding(.top, 8).padding(.bottom, Theme.gap)
                     PanelContent(panel: panel, document: document)
                 }
                 .frame(width: 360)

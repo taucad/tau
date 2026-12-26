@@ -2,7 +2,7 @@
 
 How Rev0 should look, behave and speak. Read it before you add or change a screen, a control or a sentence.
 
-It applies the approach of Anthropic's Claude apps, the iPhone app above all, to an app whose subject is a 3D model. We take the thinking and not the clothes: Rev0 is not Claude, and does not use its name, marks, typefaces, colours or drawings as its own. Our look is black, white and paper with the R0 mark.
+It applies the approach of Anthropic's Claude apps, the iPhone app above all, to an app whose subject is a 3D model. We take the thinking and not the clothes: Rev0 is not Claude, and does not use its name, marks, typefaces, colours or drawings as its own. Our look is black, white and paper with the R0 mark and the Rev0 wordmark.
 
 [AGENTS.md](AGENTS.md) has the working rules and [the charter](docs/charter.md) the decisions. Exact values are in `App/DesignSystem/Theme.swift`. Where this guide and a charter decision disagree, the decision wins and this guide is corrected.
 
@@ -98,7 +98,7 @@ In Rev0:
 
 Anthropic's identity was designed for warmth, and its component library puts function first without losing character. _Published [5], by the studio that made it._
 
-Rev0 has no warm palette, so its warmth comes from other places: plain words, paper instead of blank white, soft corners, controls that answer the finger, and a model that looks good enough to want. One thing on a screen may be memorable. In Rev0 that is the model, or the R0 mark while there is no model.
+Rev0 has no warm palette, so its warmth comes from other places: plain words, paper instead of blank white, soft corners, controls that answer the finger, and a model that looks good enough to want. One thing on a screen may be memorable. In Rev0 that is the model, or the name while there is no model.
 
 ## The look
 
@@ -154,6 +154,18 @@ In Rev0:
 - What changes in a panel changes in the model at the same moment, and in the room.
 - Touching a part in the model and touching it in the list select the same thing.
 
+### Rows of buttons
+
+- A screen has one row of buttons at the top and one at the bottom, at the same heights everywhere. A button never moves up or down from one screen to the next.
+- The system places the buttons of a navigation bar. A row of our own takes the same measures from `topRow` and `bottomRow` in `App/DesignSystem/Rows.swift`, and adds none of its own above or below.
+- Every button in them is `Theme.target` high.
+
+### The name
+
+- `Wordmark` writes Rev0 in our raised letters. Use it where the name stands for the app and the place is wide: the list, the page of projects, the first screen, About. In a sentence it is plain text.
+- The R0 mark is for square places, such as the icon.
+- One of them on a screen is enough.
+
 ### Something underneath
 
 `SlideOver` in `App/DesignSystem/SlideOver.swift` moves a whole screen aside to show what lies underneath it. Use it for a place to go from the whole app or a whole screen, like the project list, and a panel or a sheet for something about what is open.
@@ -166,9 +178,11 @@ In Rev0:
 
 ### Projects
 
-- One list, by name, each with its model turning beside it: pinned ones first, then the latest, with "View all" for the rest.
+- The app starts on a page with every project as a picture, pinned ones first. Before the first project it starts at a new one.
+- One list, by name, each with its model turning beside it: pinned ones first, then the latest, with "View all" for the rest. "Projects" at its top leads back to the page.
+- A long hold on a project, in the list or on the page, shows it in a bubble with what can be done to it. A touch beside it goes back.
 - On an iPad it stands beside the open project and can be put away. The account is at its lower left and a new project at its lower right.
-- On an iPhone it lies underneath. The open screen [moves aside](#something-underneath) to show it. The app starts at a new project.
+- On an iPhone it lies underneath. The open screen [moves aside](#something-underneath) to show it.
 - The open project is marked with a grey field. Changing to another is one tap, with nothing in between.
 
 ### Settings

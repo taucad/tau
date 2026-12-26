@@ -1,0 +1,23 @@
+# Decisions: projects
+
+## D180: The app opens on a page with every project as a picture, pinned ones first
+
+The list (D65) stays beside or beneath what is open, and "Projects" at its top leads back to the page. A new project is a page of its own, which "New project" opens. Before the first project there is nothing to show, so the app opens there.
+
+The pictures on the page stand still. The turning ones (D66) are 144 pixels wide, made for a row, and larger ones for every project would take room on the device and work to draw.
+
+## D181: A long hold on a project shows it in a bubble, the same in the list and on the page
+
+It is the system's context menu with a preview of our own: the picture, the name and when it was last changed, with Open, Pin, Project settings and Delete beside it. A touch anywhere else closes it. `projectMenu` is the one place it is made.
+
+## D182: Our own rows of buttons take the measures of the system's navigation bar, from `topRow` and `bottomRow`
+
+The system places the buttons of its bar, and an app cannot move them. The list's own header stood 8 points lower and its "New project" was 8 points higher than the buttons beside it, so everything jumped when the screen moved aside.
+
+## D183: The name is written with the wordmark wherever there is room for it: the list, the page of projects, the first screen and About
+
+It is one drawing for all sizes, made from the pixels of the R0 mark. Its e and v are as tall as the R and the zero, which the owner chose among five styles. The mark itself stays on the icon, where the place is square.
+
+## D184: The photos stay in Apple's own picker, with nothing of ours over them
+
+The first time, the system lays a card over the photos that says the app sees only what is chosen. It is drawn outside the app, and no documented setting leaves it out. The other way is to ask for the whole photo library and draw the photos ourselves, which would trade a card seen once for a permission nobody needs to give. The way to close the photos and the handle stand above them, so that they cover neither the card nor a photo. The system writes white on the accent it is given there, so in dark it gets a grey one (`photosAccent`).

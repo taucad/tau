@@ -60,9 +60,7 @@ struct AgentBar: View {
             .padding(.horizontal, isOpen ? 8 : Theme.pad)
             if source == .photos { library.padding(.horizontal, 8).transition(.move(edge: .bottom).combined(with: .opacity)) }
         }
-        // Clear of the line above it as well as the edge below.
-        .padding(.top, Theme.gap)
-        .padding(.bottom, 8)
+        .bottomRow()
         .frame(maxWidth: Theme.barWidth)
         .animation(Theme.quick, value: isOpen)
         .animation(Theme.quick, value: pictures)
@@ -150,9 +148,12 @@ struct AgentBar: View {
         VStack(alignment: .leading, spacing: 0) {
             if !pictures.isEmpty { strip }
             HStack(spacing: 0) {
-                TextField(hint, text: $draft, axis: .vertical)
-                    .font(isOpen ? .callout : .subheadline)
+                TextField(hint, text: $draft, prompt: isOpen ? nil : Text(verbatim: " "), axis: .vertical)
+                    .foregroundStyle(isOpen ? Color.primary : .clear)
                     .lineLimit(1...(isOpen ? 6 : 1))
+                    // CUSTOM: a field of several lines sets its words almost 2 points too high for the buttons beside it.
+                    .overlay(alignment: .leading) { if !isOpen { restingWords } }
+                    .font(isOpen ? .callout : .subheadline)
                     .focused($isTyping)
                     .submitLabel(.send)
                     .onSubmit(send)
@@ -180,6 +181,15 @@ struct AgentBar: View {
         DragGesture(minimumDistance: 16).onChanged { drag in
             if drag.translation.height > 24, drag.translation.height > abs(drag.translation.width) { isTyping = false }
         }
+    }
+
+    /// What the closed card says, in the middle of its height like the buttons. The field itself speaks for VoiceOver.
+    private var restingWords: some View {
+        Text(draft.isEmpty ? hint : draft)
+            .foregroundStyle(draft.isEmpty ? Color(uiColor: .placeholderText) : .primary)
+            .lineLimit(1)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 
     private var hint: String { textSize.isAccessibilitySize && !isOpen ? "Ask" : placeholder }
@@ -356,49 +366,53 @@ struct AgentBar: View {
 
     /// The person's photos where the keyboard was, with the request still in sight.
     private var library: some View {
-        PhotosPicker( // NATIVE: runs outside the app, which sees only what is chosen
-            selection: $photos, maxSelectionCount: max(1, room), selectionBehavior: .continuousAndOrdered, matching: .images
-        ) { Text("Photos") }
-            .photosPickerStyle(.inline)
-            .photosPickerDisabledCapabilities([.search, .collectionNavigation, .stagingArea, .selectionActions])
-            .photosPickerAccessoryVisibility(.hidden, edges: .all)
-            .frame(height: libraryHeight)
-            .clipShape(.rect(cornerRadius: Theme.cardRadius))
-            .overlay { RoundedRectangle(cornerRadius: Theme.cardRadius).strokeBorder(Theme.line).allowsHitTesting(false) }
-            .overlay(alignment: .top) { handle }
-            .overlay(alignment: .topLeading) {
-                Button(action: closeLibrary) {
-                    Image(systemName: "xmark").font(.system(size: 17, weight: .medium)).foregroundStyle(Theme.onAccent)
-                        .frame(width: Theme.target, height: Theme.target)
-                        .background(Theme.accent, in: .circle)
+        VStack(spacing: 0) {
+            // Above the photos and never over them: the system explains there, the first time, that the app sees only
+            // what is chosen. That card is the system's own, and an app can neither move it nor leave it out.
+            ZStack {
+                handle
+                Button(action: closeLibrary) { Chip(symbol: "xmark") }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Close the photos")
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 6)
+            }
+            .frame(height: Self.libraryHead)
+            PhotosPicker( // NATIVE: runs outside the app, which sees only what is chosen
+                selection: $photos, maxSelectionCount: max(1, room), selectionBehavior: .continuousAndOrdered, matching: .images
+            ) { Text("Photos") }
+                .photosPickerStyle(.inline)
+                // Its OK button would be white on white in dark.
+                .tint(Theme.photosAccent)
+                .photosPickerDisabledCapabilities([.search, .collectionNavigation, .stagingArea, .selectionActions])
+                .photosPickerAccessoryVisibility(.hidden, edges: .all)
+                .frame(height: libraryHeight)
+        }
+        .background(Theme.card)
+        .clipShape(.rect(cornerRadius: Theme.cardRadius))
+        .overlay { RoundedRectangle(cornerRadius: Theme.cardRadius).strokeBorder(Theme.line).allowsHitTesting(false) }
+        .overlay(alignment: .bottomTrailing) {
+            if !photos.isEmpty {
+                Button(action: addPhotos) {
+                    Text(photos.count == 1 ? "Attach 1 item" : "Attach \(photos.count) items")
+                        .font(.body.weight(.medium)).foregroundStyle(Theme.onAccent)
+                        .monospacedDigit().contentTransition(.numericText())
+                        .padding(.horizontal, 24).frame(minHeight: 52)
+                        .background(Theme.accent, in: .capsule)
                 }
                 .buttonStyle(.plain)
-                .padding(Theme.gap)
-                .accessibilityLabel("Close the photos")
+                .padding(Theme.pad)
+                .transition(.scale(scale: 0.8).combined(with: .opacity))
             }
-            .overlay(alignment: .bottomTrailing) {
-                if !photos.isEmpty {
-                    Button(action: addPhotos) {
-                        Text(photos.count == 1 ? "Attach 1 item" : "Attach \(photos.count) items")
-                            .font(.body.weight(.medium)).foregroundStyle(Theme.onAccent)
-                            .monospacedDigit().contentTransition(.numericText())
-                            .padding(.horizontal, 24).frame(minHeight: 52)
-                            .background(Theme.accent, in: .capsule)
-                    }
-                    .buttonStyle(.plain)
-                    .padding(Theme.pad)
-                    .transition(.scale(scale: 0.8).combined(with: .opacity))
-                }
-            }
-            .animation(Theme.quick, value: photos.count)
+        }
+        .animation(Theme.quick, value: photos.count)
     }
 
     // CUSTOM: only a sheet has the system's handle, and a sheet would cover the words.
     private var handle: some View {
-        Capsule().fill(.white).frame(width: 52, height: 5)
-            .shadow(color: .black.opacity(0.35), radius: 2)
+        Capsule().fill(.tertiary).frame(width: 40, height: 5)
             .padding(.top, 6)
-            .frame(width: 140, height: Theme.target, alignment: .top)
+            .frame(width: 140, height: Self.libraryHead, alignment: .top)
             .contentShape(.rect)
             .gesture(
                 // Measured on the screen, because the handle moves with the panel.
@@ -425,8 +439,10 @@ struct AgentBar: View {
             }
     }
 
-    /// About the keyboard it stands in for, and most of a phone.
-    private static let (libraryShort, libraryTall): (CGFloat, CGFloat) = (320, 520)
+    /// The row with the handle and the way to close it.
+    private static let libraryHead: CGFloat = 52
+    /// With the row above, about the keyboard it stands in for, and most of a phone.
+    private static let (libraryShort, libraryTall): (CGFloat, CGFloat) = (290, 470)
 
     private func closeLibrary() {
         photos = []

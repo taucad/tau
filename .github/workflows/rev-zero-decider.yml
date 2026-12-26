@@ -1,0 +1,41 @@
+name: Rev0 Decider
+
+# Measures the model that makes quick decisions on the phone (apps/rev-zero/docs/decider.md), with the app's own code on
+# a Mac, because the simulator cannot run it. It ships nothing.
+
+on:
+  pull_request:
+    branches: [rev-zero]
+    paths:
+      - apps/rev-zero/Packages/Decider/**
+      - .github/workflows/rev-zero-decider.yml
+
+concurrency:
+  group: rev-zero-decider-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: apps/rev-zero/Packages/Decider
+
+jobs:
+  decider:
+    name: Decider
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Build
+        run: |
+          set -o pipefail
+          xcodebuild build -scheme decide -destination 'platform=macOS' -configuration Release -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO > build.log 2>&1 || { grep -E "error:" build.log | sort -u | head -40; tail -20 build.log; exit 1; }
+      - name: Answer the requests
+        run: |
+          system_profiler SPDisplaysDataType | head -20
+          /usr/bin/time -l build/Build/Products/Release/decide --least 100 < training/requests.jsonl

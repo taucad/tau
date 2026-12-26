@@ -94,27 +94,35 @@ const zero = [
   '...######...',
 ] as const;
 
-/** The small letters of the wordmark: eleven cells tall, on the same foot as the R. */
+/** The small letters of the wordmark, as tall as the R and the zero, so that the name is one solid block. */
 const letterE = [
-  '..######..',
-  '.########.',
-  '####..####',
-  '###....###',
-  '##########',
-  '##########',
-  '##########',
-  '###.......',
-  '####...###',
-  '.#########',
-  '..######..',
+  '..#######..',
+  '.#########.',
+  '.#########.',
+  '####...####',
+  '###.....###',
+  '###.....###',
+  '###########',
+  '###########',
+  '###########',
+  '###........',
+  '###........',
+  '####....###',
+  '.##########',
+  '.#########.',
+  '..#######..',
 ] as const;
 
 const letterV = [
   '###.....###',
   '###.....###',
+  '###.....###',
+  '###.....###',
   '####...####',
   '.###...###.',
+  '.###...###.',
   '.####.####.',
+  '..###.###..',
   '..###.###..',
   '..#######..',
   '...#####...',
@@ -126,19 +134,11 @@ const letterV = [
 /** Blank columns between the letters. */
 const gap = 2;
 
-/** Letters side by side, standing on one line. */
-const setInLine = (letters: ReadonlyArray<readonly string[]>): string[] => {
-  const height = Math.max(...letters.map((letter) => letter.length));
-  return Array.from({ length: height }, (_, row) =>
-    letters
-      .map(
-        (letter) =>
-          letter[row - (height - letter.length)] ??
-          '.'.repeat(letter[0]!.length),
-      )
-      .join('.'.repeat(gap)),
+/** Letters side by side. All of them are equally tall. */
+const setInLine = (letters: ReadonlyArray<readonly string[]>): string[] =>
+  letters[0]!.map((_, row) =>
+    letters.map((letter) => letter[row]!).join('.'.repeat(gap)),
   );
-};
 
 const markCells = setInLine([letterR, zero]);
 const wordCells = setInLine([letterR, letterE, letterV, zero]);

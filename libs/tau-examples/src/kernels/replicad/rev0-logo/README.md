@@ -43,7 +43,7 @@ The letterforms are Rev0's own. They follow no font, and no font file is include
 
 ## Wordmark
 
-`word` spells the whole name, "Rev0", for places with room for it: the head of a list, a first screen, a page about the product. It is not a second style. The R and the zero are the mark's own bitmaps, and between them stand an e, 10 × 11 cells, and a v, 11 × 11 cells, on the same foot, with the same strokes, gap, sides and tones. It is `50 × 15` cells and one more for the depth.
+`word` spells the whole name, "Rev0", for places with room for it: the head of a list, a first screen, a page about the product. It is not a second style. The R and the zero are the mark's own bitmaps, and between them stand an e and a v of 11 × 15 cells, with the same strokes, gap, sides and tones. They are small letters drawn as tall as the R and the zero, so that the name is one solid block. It is `51 × 15` cells and one more for the depth.
 
 Use the R0 mark where the place is square or small, and the wordmark where it is wide. Under about 20 points of height, use the flat R0 mark.
 

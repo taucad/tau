@@ -363,6 +363,7 @@ jobs:
           - room
           - work
           - use
+          - speed
           - hard
     steps:
       # Only the app's own folder: all of Tau takes four times as long.

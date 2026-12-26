@@ -225,7 +225,7 @@ fn new_name(words: &str) -> Option<String> {
         if lower.len() != words.len() {
             return None;
         }
-        let announced = [" called ", " named ", " to ", "call it ", "name it ", "call this ", "name this ", "rename it ", "rename this ", " as ", "title it "];
+        let announced = [" called ", " named ", " to ", "call it ", "name it ", "call this one ", "name this one ", "rename this one ", "call this ", "name this ", "rename it ", "rename this ", " as ", "title it "];
         let start = announced.iter().find_map(|word| lower.find(word).map(|at| at + word.len()))?;
         let rest = words.get(start..)?;
         let end = [" please", " instead", " thanks", " now"].iter().find_map(|word| rest.to_lowercase().strip_suffix(word).map(str::len));

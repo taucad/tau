@@ -589,6 +589,8 @@ struct AgentBar: View {
                     .buttonBorderShape(.capsule)
                     .dynamicTypeSize(...DynamicTypeSize.xxLarge)
                     .accessibilityLabel("Open the example \(example.name) instead")
+                    // The name is never cut short; what the work is at can take two lines.
+                    .layoutPriority(1)
                     .transition(.opacity)
             }
             Button { app.agent.stop() } label: { Chip(symbol: "stop.fill", isMain: true) }

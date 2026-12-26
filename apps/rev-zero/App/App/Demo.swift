@@ -38,6 +38,7 @@ enum Demo {
         for project in app.projects where project.name == name || Example.all.contains(where: { $0.name == project.name }) { await app.delete(project) }
         // Written straight away, so CI sees it even if the app then stops.
         setvbuf(stdout, nil, _IONBF, 0)
+        print("button shapes: \(UIAccessibility.buttonShapesEnabled ? "on" : "off")") // lint: allow read by CI
         if view == "welcome" { return print("demo ready: welcome") } // lint: allow read by CI
         do {
             if view.hasPrefix("assembly"), let example = Example.with(id: "heat-exchanger") {

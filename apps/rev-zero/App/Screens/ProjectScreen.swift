@@ -304,11 +304,14 @@ struct PanelContent: View {
     let document: ModelDocument
 
     var body: some View {
-        switch panel {
-        case .parameters: ParametersPanel(document: document)
-        case .parts where document.project.isAssembly: AssemblyPanel(document: document)
-        case .parts: PartsPanel(document: document)
-        case .conversation: ConversationPanel(document: document)
+        Group {
+            switch panel {
+            case .parameters: ParametersPanel(document: document)
+            case .parts where document.project.isAssembly: AssemblyPanel(document: document)
+            case .parts: PartsPanel(document: document)
+            case .conversation: ConversationPanel(document: document)
+            }
         }
+        .scrollDismissesKeyboard(.interactively)
     }
 }

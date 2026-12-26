@@ -108,6 +108,13 @@ if wants text; then
   for view in welcome projects model composer models reply-parameters parameters parts conversation settings; do shoot "$view" light || failed=1; done
   prefix=
   xcrun simctl ui "$device" content_size large
+  # Button Shapes, where the system draws a shape of its own behind a button that has no style.
+  xcrun simctl spawn "$device" defaults write com.apple.Accessibility ButtonShapesEnabled -bool true
+  prefix=button-shapes-
+  for view in projects model composer photos kernels reply parameters parts settings; do shoot "$view" light || failed=1; done
+  grep -h '^button shapes:' "$out/button-shapes-model-light.log" || true
+  prefix=
+  xcrun simctl spawn "$device" defaults delete com.apple.Accessibility ButtonShapesEnabled || true
 fi
 if wants use; then
   # A model made with a library from inside the app, and what the assistant reads about one of its modules.

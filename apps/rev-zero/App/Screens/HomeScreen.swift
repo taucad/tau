@@ -20,6 +20,7 @@ struct HomeScreen: View {
             ScrollView {
                 if isWelcome { welcome } else { grid }
             }
+            .scrollDismissesKeyboard(.interactively)
             .background(Theme.canvas)
             // On the welcome the mark is the name, so the bar does not say it a second time. The title is small on
             // both, because a bar that goes from small to large after the first project stays small until pulled.

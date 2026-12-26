@@ -1,6 +1,6 @@
 # The live scene
 
-Three specifications of how one Rev0 scene behaves when several things happen at once. **No app code implements them yet.** When code starts, the rules a device follows go in the core as pure functions and are proved with Kani, as every other rule is. These specifications cover what Kani cannot see: several devices, several agents, proposals in flight and shapes still being built.
+Three specifications of how one Rev0 scene behaves when several things happen at once. **No app code implements them yet, and the design they specify is still under review, so a rule here can change before any code is written.** When code starts, the rules a device follows go in the core as pure functions and are proved with Kani, as every other rule is. These specifications cover what Kani cannot see: several devices, several agents, proposals in flight and shapes still being built.
 
 | File               | What it covers                                                                                                                                                                                                                                    |
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

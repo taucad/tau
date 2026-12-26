@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-26T12:29:31.710Z",
+  "updatedAt": "2026-12-26T12:31:24.782Z",
   "ingested": [
     {
       "run": 48971160869,
@@ -16457,6 +16457,32 @@
       "counted": 6677,
       "replayed": 0,
       "rejected": 0
+    },
+    {
+      "run": 51946296773,
+      "attempt": 1,
+      "event": "push",
+      "lineage": "push:main",
+      "sha": "2271c558bd24c6767300391da418a2106f9ccef6",
+      "at": "2026-12-26T12:29:34Z",
+      "conclusion": "success",
+      "artifacts": 1,
+      "counted": 1,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
+      "run": 51947388502,
+      "attempt": 1,
+      "event": "merge_group",
+      "lineage": "pr-4078",
+      "sha": "18a0e97d07af7b9ec4c5eb44ca15e6cf826c4cc9",
+      "at": "2026-12-26T12:30:04Z",
+      "conclusion": "success",
+      "artifacts": 0,
+      "counted": 0,
+      "replayed": 0,
+      "rejected": 0
     }
   ],
   "tasks": {
@@ -16803,14 +16829,14 @@
       }
     },
     "apps-runtime-e2e:vitest": {
-      "executions": 878,
-      "tests": 878,
+      "executions": 879,
+      "tests": 879,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:40:19Z",
-      "lastSeen": "2026-12-26T09:36:08Z",
+      "lastSeen": "2026-12-26T12:29:34Z",
       "targets": {
-        "vitest linux-x64 project=suites": 845
+        "vitest linux-x64 project=suites": 846
       }
     },
     "archive-core:test": {
@@ -141551,7 +141577,6 @@
     }
   },
   "shadowTimedRuns": [
-    49947707315,
     49948064702,
     49949636069,
     49949866808,
@@ -141950,7 +141975,8 @@
     51927130848,
     51928381996,
     51944500127,
-    51946178372
+    51946178372,
+    51947388502
   ],
   "quarantineTracks": {
     "apps/cli-e2e/quarantine.json [\"src/commands/mcp.integration.test.ts > tau mcp with one thread per project > should stop every thread within the shutdown grace, even one running a model that never returns\",null,null,null] #346 2026-12-25": {

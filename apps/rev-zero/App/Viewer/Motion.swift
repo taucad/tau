@@ -107,7 +107,7 @@ final class Handover {
 }
 
 /// The way of one part from where it was drawn to where it belongs.
-nonisolated struct Path {
+nonisolated struct GlidePath {
     /// Turning and moving, about an axis and along it, so a lid swings on its hinge and does not cut the corner.
     private struct Screw {
         var turn: SIMD3<Float>
@@ -218,7 +218,7 @@ final class Motion {
 
     private(set) var glide: Glide
     private(set) var shares: GlideShares
-    private(set) var paths: [Int: Path] = [:]
+    private(set) var paths: [Int: GlidePath] = [:]
     private(set) var bends: [Int: Bend] = [:]
     /// Parts that come into view where they are.
     private(set) var arriving: Set<Int> = []
@@ -276,7 +276,7 @@ final class Motion {
                 func drawn(_ ago: Float) -> simd_float4x4 {
                     path?.transform(offset: now.offset - now.offsetChange * ago, speed: now.speed - now.speedChange * ago) ?? start
                 }
-                paths[index] = Path(
+                paths[index] = GlidePath(
                     from: drawn(0), before: drawn(moment), seconds: moment, to: end,
                     color: path?.color(wasColor, offset: now.offset) ?? wasColor, endColor: color
                 )

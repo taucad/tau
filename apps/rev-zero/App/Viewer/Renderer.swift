@@ -102,7 +102,7 @@ final class Renderer {
         fileprivate var instances: (any MTLBuffer)?
         fileprivate var uniforms: [InstanceUniforms] = []
         /// Parts on their way, by their place in `uniforms`.
-        fileprivate var paths: [(place: Int, path: Path)] = []
+        fileprivate var paths: [(place: Int, path: GlidePath)] = []
         fileprivate var motion: Motion?
         var low = SIMD3<Float>(-50, -50, 0)
         var high = SIMD3<Float>(50, 50, 0)

@@ -182,11 +182,13 @@ enum Demo {
 
     /// The screen moves aside and back three times, while CI films it.
     private static func slide(in app: AppModel) async throws {
-        func recognizers(in view: UIView) -> [UIGestureRecognizer] { (view.gestureRecognizers ?? []) + view.subviews.flatMap(recognizers) }
-        func holdsModel(_ view: UIView?) -> Bool { view.map { $0 is ModelCanvas || $0.subviews.contains(where: holdsModel) } ?? false }
-        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
-        let edges = scene?.keyWindow.map { recognizers(in: $0) }?.filter { type(of: $0) == UIScreenEdgePanGestureRecognizer.self && $0.isEnabled }
-        print("slide: \(edges?.filter { holdsModel($0.view) }.count ?? 0) drags from the edge lie over the model") // lint: allow read by CI
+        // Which views carry the drags, for when a swipe does nothing. SwiftUI may keep some to itself until a touch.
+        func pans(in view: UIView) -> [String] {
+            let own = (view.gestureRecognizers ?? []).filter { $0 is UIPanGestureRecognizer }
+            return own.map { "\(type(of: $0)) on \(type(of: view)), \($0.isEnabled ? "on" : "off")" } + view.subviews.flatMap(pans)
+        }
+        let window = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first?.keyWindow
+        window.map(pans)?.forEach { print("slide: \($0)") } // lint: allow read by CI
         print("slide: start") // lint: allow read by CI
         try await Task.sleep(for: .seconds(4))
         for _ in 0..<6 {

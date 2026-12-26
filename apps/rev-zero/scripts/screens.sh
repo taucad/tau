@@ -228,7 +228,7 @@ if wants room; then
   stands 'pinched with the size locked' "$((east + 10)) $((up - 20)) $south" 100
   stands 'hardly pinched' "$((east + 10)) $((up - 20)) $south" 100
   stands pinched "$((east + 10)) $((up - 20)) $south" 200
-  views light room room-entering room-left room-parameters room-parts room-house
+  views light room room-entering room-left room-parameters room-parts room-house room-gliding room-glided
   # Stopped first: a simulator that shuts down takes the graphics away while RealityKit draws, then kills the app for
   # not answering and writes that down as a crash.
   xcrun simctl terminate "$device" "$bundle" || true

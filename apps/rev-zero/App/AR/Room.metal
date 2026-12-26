@@ -72,9 +72,11 @@ static float4 whole(texture2d<half> table, uint column, uint row) {
 [[visible]] void room_geometry(realitykit::geometry_parameters params) {
     auto geometry = params.geometry();
     texture2d<half> table = params.textures().custom();
-    uint row = uint(params.uniforms().custom_parameter().x);
+    float4 custom = params.uniforms().custom_parameter();
+    uint row = uint(custom.x);
     float4 rows[3] = {whole(table, 0, row), whole(table, 1, row), whole(table, 2, row)};
-    float4 own = float4(geometry.model_position(), 1);
+    // The shade is worked out for the finished shape. A point on its way there has the shade of where it belongs.
+    float4 own = float4(custom.z > 0 ? float3(geometry.uv0(), geometry.uv1().x) : geometry.model_position(), 1);
     float3 facing = geometry.normal();
     geometry.set_custom_attribute(float4(dot(rows[0], own), dot(rows[1], own), dot(rows[2], own), 1));
 

@@ -53,7 +53,7 @@ Unfinished. It follows #4067, which changes parameters by words and is merged. A
 
 3. Accept it only if the older sets hold: at least 100 of 110 in `requests.jsonl` and 280 of 325 in `adjustments.jsonl`. Wrong errands matter more than those left to the assistant.
 4. Ask the last two places once, at four bits. Add `errands.jsonl` with its `--least` to `rev-zero-decider.yml`.
-5. Update `docs/decider.md`, the command in `training/README.md`, and decisions D168 and D169 in `docs/charter.md`, which are kept free for this.
+5. Update `docs/decider.md`, the command in `training/README.md`, and decisions D168 and D169 in `docs/decisions/small-models.md`, which are kept free for this.
 6. Look at the `errand` screen in light, dark and large text.
 
-Pages to read first: `AGENTS.md`, `docs/decider.md`, `docs/charter.md` (D43, D44 and D165 to D167).
+Pages to read first: `AGENTS.md`, `docs/decider.md`, `docs/decisions/small-models.md` (D165 to D167).

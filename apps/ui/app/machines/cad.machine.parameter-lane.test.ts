@@ -34,6 +34,7 @@ import {
   selectCadParameterLaneStep,
   selectCadParameterLevels,
   selectCadTablePreview,
+  selectIsTableOwed,
 } from '#machines/cad.machine.js';
 import type { CadContext } from '#machines/cad.machine.js';
 import { parametricTableLimit } from '#machines/parameter-lane.js';
@@ -1545,6 +1546,62 @@ function bracketRuntime({ isRenewed = false }: Readonly<{ isRenewed?: boolean }>
   actor.start();
   return { actor, counts, hold, source };
 }
+
+describe('the table a pane owes a drag', () => {
+  it('should be owed from the answer to a sample until every pane that shows a table has it, and never for a mesh', async () => {
+    const unit = await tableUnit({ viewers: ['one', 'two'] });
+    const present = (viewer: string, evaluationId?: string): void => {
+      unit.actor.send({
+        type: 'setViewerEdges',
+        viewerId: workbenchViewIdSchema.parse(viewer),
+        shown: true,
+        ...(evaluationId === undefined ? {} : { shownTable: runtimeEvaluationIdSchema.parse(evaluationId) }),
+      });
+    };
+    const isOwed = (): boolean => selectIsTableOwed(unit.actor.getSnapshot());
+    const answer = async (id: string): Promise<void> => {
+      unit.actor.send({ type: 'scrubParameters', parameters: { w: 41 } });
+      await waitFor(unit.actor, (snapshot) => snapshot.value === 'idle');
+      unit.evaluate(id, true);
+    };
+    unit.evaluate('base');
+    // No pane has said that it shows a table.
+    await answer('first');
+    expect(isOwed()).toBe(false);
+
+    present('one', 'first');
+    present('two', 'first');
+    expect(isOwed()).toBe(false);
+    await answer('second');
+    expect(isOwed()).toBe(true);
+    present('one', 'second');
+    expect(isOwed()).toBe(true);
+    present('two', 'second');
+    expect(isOwed()).toBe(false);
+
+    // A pane that fails or changes view is waited for no more, nor one that closes or hides.
+    await answer('third');
+    present('one', 'third');
+    expect(isOwed()).toBe(true);
+    present('two');
+    expect(isOwed()).toBe(false);
+    present('two', 'second');
+    expect(isOwed()).toBe(true);
+    unit.actor.send({ type: 'setViewerEdges', viewerId: workbenchViewIdSchema.parse('two'), shown: undefined });
+    expect(isOwed()).toBe(false);
+
+    // The release goes to the kernel at once although a table is owed, and what it builds holds nothing back.
+    await answer('fourth');
+    expect(isOwed()).toBe(true);
+    unit.update.mockClear();
+    unit.actor.send({ type: 'commitParameters', stage });
+    await waitFor(unit.actor, (snapshot) => snapshot.value === 'idle');
+    expect(unit.update).toHaveBeenCalledOnce();
+    unit.evaluate('committed');
+    expect(isOwed()).toBe(false);
+    unit.actor.stop();
+  });
+});
 
 describe('the program lane over a real runtime', () => {
   /** Open the bracket as a pane does: its own view, whose table it reports once drawn. */

@@ -211,11 +211,12 @@ private struct Flight: View {
     private func open() {
         guard stage == .card else { return }
         withAnimation(isCalm ? Theme.quick : Theme.slide) { stage = .viewer }
+        // Out of the way by the time that the picture has arrived.
+        app.isDrawerOpen = false
         Task {
-            // The project opens while the picture travels.
-            async let travel: Void? = try? Task.sleep(for: .seconds(0.45))
+            // Opening a project keeps the main thread busy, so it waits until nothing moves.
+            try? await Task.sleep(for: .seconds(0.45))
             await app.visit(project)
-            _ = await travel
             guard app.document?.id == project.id else { return app.putDown(peek) }
             withAnimation(Theme.quick) { isThere = true }
             await seesModel()

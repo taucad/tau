@@ -51,7 +51,7 @@ extension AgentTool {
         let named = profile.tools?.compactMap(AgentTool.init(rawValue:)) ?? allCases.filter { $0 != .writeFeatures }
         let tools = named.filter { $0 != .lookAtModel || profile.pictures != false }
         guard profile.narrow == true else { return tools }
-        // `write_features` makes a project by itself.
+        // `write_features` makes a project by itself; `write_model` needs one.
         guard let document else { return tools.filter { $0 != .setParameters && $0 != .writeModel } }
         let isWritten = document.project.hasOutline || document.isEmpty
         let hasValues = !document.isEmpty && !document.parameters.isEmpty && featuresOf(source: document.source) == nil
@@ -59,6 +59,8 @@ extension AgentTool {
             switch tool {
             case .setParameters: hasValues
             case .writeFeatures, .writeModel: isWritten
+            // It is for the project list, and would lead a small model away from what is open.
+            case .createProject: false
             default: true
             }
         }

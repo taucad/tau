@@ -529,11 +529,13 @@ enum Demo {
             event("said", "Eleven then. I’m making the cup eleven centimetres tall."),
         ])
         try await Task.sleep(for: .seconds(4))
-        // Somebody else is spoken to. Nothing of it may reach the assistant or the project.
-        Heard.scripted = 970
-        app.conversation.play([event("heard", "Leo, dinner is ready."), ["type": "task", "task": "third"]])
-        try await Task.sleep(for: .seconds(1))
-        if view == "talk" { app.conversation.play([["type": "said", "text": "The cup is eleven centimetres tall now.", "from": 9_000, "to": 11_000]]) }
+        if view == "talk" {
+            // Somebody else is spoken to. Nothing of it may reach the assistant or the project.
+            Heard.scripted = 970
+            app.conversation.play([event("heard", "Leo, dinner is ready."), ["type": "task", "task": "third"]])
+            try await Task.sleep(for: .seconds(1))
+            app.conversation.play([["type": "said", "text": "The cup is eleven centimetres tall now.", "from": 9_000, "to": 11_000]])
+        }
         let kept = (app.document?.project.chat ?? []).dropFirst(spoken).map { "\($0.role.rawValue): \($0.text)" }.joined(separator: " / ")
         print("talk: kept \(kept)") // lint: allow read by CI
     }

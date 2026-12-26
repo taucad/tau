@@ -130,6 +130,7 @@ fn any_agent() -> Agent {
         ticket: kani::any(),
         retries: kani::any(),
         inbox: kani::any(),
+        carries: kani::any(),
         outcome: any_outcome(),
         turn: TurnState {
             steps: kani::any(),
@@ -156,13 +157,14 @@ fn any_board() -> Board {
             1 => RunPhase::Running,
             _ => RunPhase::Paused,
         },
-        why: any_pause(),
+        why: kani::any(),
         calls: kani::any(),
         spent: kani::any(),
         started: kani::any(),
         sent: kani::any(),
         births: kani::any(),
         device: kani::any(),
+        confined: kani::any(),
     }
 }
 
@@ -196,7 +198,7 @@ fn any_failure() -> Failure {
 fn any_event() -> TreeEvent {
     let (agent, ticket, id): (u8, u32, u32) = (kani::any(), kani::any(), kani::any());
     let (role, own, local): (u8, bool, bool) = (kani::any(), kani::any(), kani::any());
-    match below(19) {
+    match below(21) {
         0 => TreeEvent::Reply { agent, ticket, ending: any_ending(), cost: kani::any() },
         1 => TreeEvent::Failed { agent, ticket, failure: any_failure() },
         2 => TreeEvent::TimerFired { agent, ticket },
@@ -211,10 +213,12 @@ fn any_event() -> TreeEvent {
         11 => TreeEvent::Said { to: id },
         12 => TreeEvent::Stop,
         13 => TreeEvent::StopOne { agent: id },
-        14 => TreeEvent::Reopen { parent: id, role, own, local },
+        14 => TreeEvent::Reopen { parent: id, role, own, local, outcome: any_outcome(), reports: kani::any() },
         15 => TreeEvent::Release { agent: id },
         16 => TreeEvent::Interrupt { why: any_pause() },
-        17 => TreeEvent::Resume,
+        17 => TreeEvent::Resume { why: any_pause() },
+        18 => TreeEvent::Landed { copy: id },
+        19 => TreeEvent::Confine { on: kani::any() },
         _ => TreeEvent::Route { agent: id, local },
     }
 }
@@ -223,18 +227,25 @@ fn at_work(phase: Phase) -> bool {
     !matches!(phase, Phase::Free | Phase::Resting)
 }
 
-fn asking(why: Pause) -> bool {
-    matches!(why, Pause::Budget | Pause::Steps)
+/// The reasons to pause that ask the person whether to spend more.
+fn asks() -> u16 {
+    pause_bit(Pause::Budget) | pause_bit(Pause::Steps)
 }
 
-/// A pause that only the person can end.
-fn personal(why: Pause) -> bool {
-    asking(why) || matches!(why, Pause::SignedOut | Pause::NoCredit | Pause::Closed | Pause::NoAnswer)
+/// The reasons to pause that only the machine gives.
+fn own() -> u16 {
+    asks() | pause_bit(Pause::NoAnswer)
 }
 
-/// A pause that the person's words end.
-fn ends_on_words(why: Pause) -> bool {
-    asking(why) || why == Pause::NoAnswer
+/// The reasons to pause that the person's words end.
+fn words_end() -> u16 {
+    own() | pause_bit(Pause::Suspended) | pause_bit(Pause::Closed)
+}
+
+/// Whether both roles let their agents write to the agents beside them.
+fn both_peers(rules: &Rules, one: u8, other: u8) -> bool {
+    let says = |role: u8| usize::from(role) < rules.count && usize::from(role) < MAXIMUM_ROLES && rules.roles[usize::from(role)].peers;
+    says(one) && says(other)
 }
 
 /// Whether the agent in this seat asks the model on the device.
@@ -351,6 +362,11 @@ fn still_fits(rules: &Rules, tree: &Board, next: &Board, answer: Answer) {
         assert!(same && placed, "what an agent is never changes while it has its seat");
     }
     assert!(next.births >= tree.births, "numbers only grow");
+    // A seat's ticket goes forward only, also when its agent leaves and another takes the seat,
+    // so no answer meant for one agent of a seat is taken for the next.
+    let moved = after.ticket.wrapping_sub(before.ticket);
+    assert!(moved < 8, "the ticket of a seat only goes forward");
+    assert!(!seated(&after) || (seated(&before) && after.id == before.id) || moved > 0, "a new agent in a seat begins under a ticket that no agent of that seat had");
     assert!(!slot_agrees(rules, tree, slot) || slot_agrees(rules, next, slot), "an agent stays as its role says");
 }
 
@@ -363,12 +379,23 @@ fn keeps_its_word(rules: &Rules, tree: &Board, event: TreeEvent, next: &Board, a
     if owed(next, slot) == Owed::Reply {
         assert!(next.calls < limits.calls && next.spent < limits.budget, "no model is asked once a go is used up");
     }
-    let asked = tree.phase == RunPhase::Paused && asking(tree.why);
+    let asked = tree.why & asks() != 0;
     let words = matches!(event, TreeEvent::Said { .. }) && matches!(answer, Answer::Woke | Answer::Delivered);
-    let consent = asked && (event == TreeEvent::Resume || words);
+    let consent = asked && (words || matches!(event, TreeEvent::Resume { why } if pause_bit(why) & asks() != 0));
     assert!((next.calls >= tree.calls && next.spent >= tree.spent) || next.phase == RunPhase::Idle || consent, "only the person refills a go");
-    assert!(!asked || next.phase != RunPhase::Running || consent, "a pause that asks the person ends only by their word");
-    assert!(!asked || next.phase != RunPhase::Paused || asking(next.why), "a question about spending stays open");
+    assert!(!asked || next.why & asks() != 0 || next.phase == RunPhase::Idle || consent, "a pause that asks the person ends only by their word");
+    // A reason to pause goes only when the host says that it passed, when the person's words
+    // end it, or, for the machine's own, when the work it was about is over.
+    let passed = match event {
+        TreeEvent::Resume { why } if pause_bit(why) & asks() != 0 => asks(),
+        TreeEvent::Resume { why } => pause_bit(why),
+        TreeEvent::Said { .. } if words => words_end(),
+        _ => 0,
+    };
+    let over = if next.phase == RunPhase::Idle { own() } else { 0 };
+    assert!(tree.why & !next.why & !(passed | over) == 0, "no reason to pause is dropped: it passes, the person's words end it, or its work is over");
+    assert!(next.why & !tree.why & !own() == 0 || matches!(event, TreeEvent::Interrupt { .. }), "only the phone gives the phone's reasons to pause");
+    assert!(next.confined == tree.confined || matches!(event, TreeEvent::Confine { .. }), "only the person's choice of model keeps a project on the device, or lets it go");
     if !matches!(event, TreeEvent::Said { .. }) {
         assert!(working(next) <= working(tree) || working(next) <= limits.at_once, "no agent's doing puts more agents to work at once than the topology allows");
     }
@@ -378,8 +405,16 @@ fn keeps_its_word(rules: &Rules, tree: &Board, event: TreeEvent, next: &Board, a
         assert!(after.outcome != Outcome::Done || checked, "a quiet end is a checked model");
         let finished = matches!(after.outcome, Outcome::Done | Outcome::Flawed);
         assert!(!finished || (before.inbox == 0 && !has_reporting_child(tree, slot)), "nothing is reported over unread words or an agent that is still to report");
-        let rests = before.durable && matches!(after.outcome, Outcome::GaveUp | Outcome::Declined | Outcome::Asked);
-        assert!(!rests || before.inbox == 0, "a thread reads what arrived before it gives up, declines or asks");
+        let own_stop = matches!(event, TreeEvent::Stop | TreeEvent::StopOne { .. });
+        // Words that a request carried are answered when its reply is taken. A request that
+        // failed for good did carry them, and the thread shows that it failed.
+        let answered = answers_for(event, slot) && is_owed(tree, event);
+        assert!(!before.durable || own_stop || (before.inbox == 0 && (before.carries == 0 || answered)), "only the person's own stop ends a thread over words that it has not read or that nobody answered");
+    }
+    if at_work(before.phase) && at_work(after.phase) && after.id == before.id && unanswered(&before) < u16::from(u8::MAX) {
+        let replied = matches!(event, TreeEvent::Reply { .. }) && answers_for(event, slot) && is_owed(tree, event);
+        let kept = if replied { u16::from(before.inbox) } else { unanswered(&before) };
+        assert!(unanswered(&after) >= kept, "words that wait for an answer are never dropped while their agent works");
     }
     // Whoever is to hear how an agent's work ended does: at once if it waits, at its next step if
     // it is busy, and woken from rest unless the agent was stopped. Only the starter that stopped
@@ -387,8 +422,11 @@ fn keeps_its_word(rules: &Rules, tree: &Board, event: TreeEvent, next: &Board, a
     if at_work(before.phase) && !at_work(after.phase) && before.reports && slot != ROOT && !matches!(event, TreeEvent::StopAgent { .. }) {
         let parent = usize::from(before.parent);
         let (was, is) = (tree.agents[parent], next.agents[parent]);
-        if at_work(was.phase) && at_work(is.phase) {
-            assert!(is.inbox > was.inbox || was.inbox == u8::MAX || is.ticket != was.ticket, "a report reaches the agent that is to hear it");
+        // An agent that was stopped because its starter's own turn ended is not reported to
+        // the starter that ended it. Every other ending is, also the person's stop of a thread.
+        let told = after.outcome != Outcome::Stopped || matches!(event, TreeEvent::StopOne { agent } if agent == before.id);
+        if at_work(was.phase) && at_work(is.phase) && told {
+            assert!(unanswered(&is) > unanswered(&was) || unanswered(&was) >= u16::from(u8::MAX), "a report reaches the agent that is to hear it");
         }
         if !at_work(was.phase) && after.outcome != Outcome::Stopped {
             assert!(is.phase == Phase::Calling && (parent == ROOT || is.reports), "a report wakes a starter at rest, which then owes its own starter one");
@@ -397,6 +435,11 @@ fn keeps_its_word(rules: &Rules, tree: &Board, event: TreeEvent, next: &Board, a
     // The model on the device goes round: whoever it answers next is the first in line after
     // the one it answered last, under a ticket of its own.
     let (last, turn) = (usize::from(tree.device), usize::from(next.device));
+    if let TreeEvent::Reply { agent, .. } | TreeEvent::Failed { agent, .. } = event {
+        if is_owed(tree, event) && usize::from(agent) == last && turn == last {
+            assert!(slot == last || !asks_device(next, slot), "an agent that asks the model on the device again goes to the back of the line");
+        }
+    }
     if turn < MAXIMUM_AGENTS && turn != last {
         assert!(asks_device(next, turn) && next.agents[turn].ticket != tree.agents[turn].ticket, "the model on the device is asked under a new ticket");
         let first = if last < MAXIMUM_AGENTS { last + 1 } else { 0 };
@@ -409,6 +452,17 @@ fn keeps_its_word(rules: &Rules, tree: &Board, event: TreeEvent, next: &Board, a
     }
 }
 
+/// The words and reports for an agent that no answer of its model was given to: those no
+/// request has carried, and those its request carries.
+fn unanswered(agent: &Agent) -> u16 {
+    u16::from(agent.inbox) + u16::from(agent.carries)
+}
+
+/// Whether the event is a reply, or a failure, of the request of the agent in this seat.
+fn answers_for(event: TreeEvent, slot: usize) -> bool {
+    matches!(event, TreeEvent::Reply { agent, .. } | TreeEvent::Failed { agent, .. } if usize::from(agent) == slot)
+}
+
 /// Every answer the host owes leaves less to do, and nothing but the person's word leaves more.
 fn leaves_less(rules: &Rules, tree: &Board, event: TreeEvent, next: &Board, answer: Answer) {
     let (was, is) = (rank(rules, tree), rank(rules, next));
@@ -418,7 +472,7 @@ fn leaves_less(rules: &Rules, tree: &Board, event: TreeEvent, next: &Board, answ
         } else {
             assert!(answer == Answer::Ignored && *next == *tree, "a stale answer changes nothing");
         }
-    } else if !matches!(event, TreeEvent::Said { .. } | TreeEvent::Resume) {
+    } else if !matches!(event, TreeEvent::Said { .. } | TreeEvent::Resume { .. }) {
         assert!(is <= was, "nothing but the person's words and their word to go on leaves more to do");
     }
 }
@@ -479,6 +533,7 @@ fn a_sound_topology_hands_nothing_down_that_it_lacks() {
     let (first, second, third) = (below(MAXIMUM_ROLES as u8), below(MAXIMUM_ROLES as u8), below(MAXIMUM_ROLES as u8));
     kani::assume(usize::from(first) < rules.count);
     assert!(rules.roles[0].grants == MAY_EVERYTHING && rules.roles[0].layer == 0, "in a sound topology the coordinator has full access");
+    assert!(rules.roles[usize::from(first)].steps >= 2, "in a sound topology every role has steps for a round of tools");
     // A new tree is as every sound topology says, so the app never refuses its own beginning.
     assert!(board_fits(&rules, &board_initial()) && slot_agrees(&rules, &board_initial(), any_seat()), "a new tree is as every sound topology says");
     let starter = rules.roles[usize::from(first)];
@@ -556,6 +611,13 @@ fn what_every_fitting_tree_is_like() {
         other += 1;
     }
     assert!(tree.phase != RunPhase::Running || somebody, "a running tree always owes someone");
+    assert!(tree.phase != RunPhase::Running || tree.why == 0, "a tree runs only while nothing says to pause");
+    assert!(tree.phase != RunPhase::Paused || tree.why != 0, "a paused tree says why");
+    assert!(!tree.agents[ROOT].reports, "the coordinator reports to nobody");
+    if tree.confined {
+        assert!(!seated(&agent) || agent.local, "what the person keeps on the device has no agent that asks a model elsewhere");
+        assert!(owed(&tree, slot) != Owed::Reply || agent.local, "while the person keeps a project on the device, no request goes to a model elsewhere");
+    }
     assert!(answering <= 1, "the model on the device answers one agent at a time");
     if tree.phase == RunPhase::Running && agent.phase == Phase::Calling && agent.local {
         assert!(answering == 1, "whoever is in line for the model on the device has one ahead who is owed its reply");
@@ -630,9 +692,15 @@ fn a_reply() {
     if is_owed(&tree, event) && next.phase != RunPhase::Idle {
         assert!(next.calls == tree.calls + 1, "every answer of a model is counted");
     }
-    if let TreeEvent::Reply { agent, .. } = event {
+    if let TreeEvent::Reply { agent, ending, cost, .. } = event {
         if is_owed(&tree, event) {
-            let after = next.agents[usize::from(agent)];
+            let (before, after) = (tree.agents[usize::from(agent)], next.agents[usize::from(agent)]);
+            assert!(next.phase == RunPhase::Idle || next.spent == tree.spent.saturating_add(cost), "what every answer cost is added to the go");
+            assert!(after.phase != Phase::Tools || (ending != Ending::Done && after.turn.steps == before.turn.steps + 1), "every answer that runs tools is a step of the turn");
+            // What its request carried is answered. If it asks again at once, the new request
+            // carries what arrived meanwhile and nothing else.
+            let carried = if after.phase == Phase::Calling { before.inbox } else { 0 };
+            assert!(after.carries == carried, "an answer is given to everything its request carried");
             let role = usize::from(after.role);
             let allowed = if role < rules.count && role < MAXIMUM_ROLES { rules.roles[role].steps } else { 1 };
             assert!(after.phase != Phase::Tools || after.turn.steps < u32::from(allowed), "an agent runs tools only within the steps of its role");
@@ -647,13 +715,25 @@ fn a_reply() {
 fn a_failure() {
     let (agent, failure) = (kani::any(), any_failure());
     let event = TreeEvent::Failed { agent, ticket: kani::any(), failure };
-    let (_, tree, next, _) = step(event);
+    let (rules, tree, next, _) = step(event);
     if is_owed(&tree, event) {
         let (before, after) = (tree.agents[usize::from(agent)], next.agents[usize::from(agent)]);
+        assert!(next.phase == RunPhase::Idle || next.calls == tree.calls + 1, "a request that failed counts toward the go");
         if failure == Failure::Transient && before.retries < MAXIMUM_RETRIES {
-            assert!(after.phase == Phase::Backoff && after.retries == before.retries + 1, "a model that did not answer is asked again, a limited number of times");
+            assert!(after.retries == before.retries + 1 && after.ticket != before.ticket, "a model that did not answer is asked again, a limited number of times");
+            if next.calls < rules.limits.calls {
+                assert!(next.phase == RunPhase::Running && after.phase == Phase::Backoff, "a model that did not answer is asked again after a wait");
+            } else {
+                // This failure used up the go. The request is sent again when the person says to go on.
+                let asks = next.phase == RunPhase::Paused && next.why == pause_bit(Pause::Steps);
+                assert!(asks && after.phase == Phase::Calling, "when failures use up a go, the person is asked before any model is asked again");
+            }
         } else if failure == Failure::Transient && usize::from(agent) == ROOT {
-            assert!(next.phase == RunPhase::Paused && next.why == Pause::NoAnswer && at_work(after.phase), "when the coordinator's model does not answer, the person is asked");
+            let says = next.why == pause_bit(Pause::NoAnswer) || next.why == pause_bit(Pause::Steps);
+            assert!(next.phase == RunPhase::Paused && says && at_work(after.phase), "when the coordinator's model does not answer, the person is asked");
+        } else if before.durable && before.inbox > 0 {
+            let anew = after.phase == Phase::Calling && after.ticket != before.ticket && after.inbox == 0 && after.carries > 0 && after.retries == 0;
+            assert!(anew, "a thread whose request failed over words it has not read sends a new one that carries them");
         } else {
             assert!(!at_work(after.phase) && after.outcome == Outcome::Failed, "an agent whose model does not answer gives up");
         }
@@ -686,40 +766,58 @@ fn a_check() {
 
 // ------------------------------------------------------ what tools ask for ----
 
-/// A change by any agent leaves the model unmeasured for the agent itself, for every agent above
-/// it that works on the same copy, and for whoever the copy belongs to: the coordinator for what
-/// the person sees, the owner for a variant. A check of any of them that is in flight is asked
-/// for again. A change that arrives late, or while all is paused, reaches the same agents and
-/// the coordinator. A change to a variant leaves the coordinator's measurement alone.
+/// A change leaves its copy unmeasured for every agent that works on that copy and may change
+/// it: its maker, an agent beside it, the agents above them and the thread whose variant it
+/// is. A check of any of them that is in flight is asked for again. Every other agent's
+/// measurement is left alone. `maker` is the seat of the agent whose tool made the change.
+fn reaches(tree: &Board, next: &Board, copy: u32, maker: Option<usize>) {
+    let other = any_seat();
+    let (before, after) = (tree.agents[other], next.agents[other]);
+    if seated(&before) && before.variant == copy && permits(before.grants, MAY_CHANGE) {
+        assert!(after.turn.verdict == Verdict::Unchecked, "a change leaves its copy unmeasured for every agent that works on it and may change it");
+        assert!(before.phase != Phase::Checking || after.ticket != before.ticket, "a check in flight does not clear a later change");
+    } else if maker != Some(other) {
+        assert!(after.turn == before.turn && after.ticket == before.ticket, "a change to one copy leaves every other agent's measurement alone");
+    }
+    assert!(at_work(after.phase) == at_work(before.phase), "a change stops and starts nobody");
+}
+
+/// One tool finished. A change it made is unmeasured for its maker and for everyone who answers
+/// for the copy. A result that comes late changes nothing: the host reports a change that
+/// landed by its copy.
 #[kani::proof]
 #[kani::solver(kissat)]
 #[kani::unwind(13)]
 fn a_tool_result() {
     let (agent, ticket, changed): (u8, u32, bool) = (kani::any(), kani::any(), kani::any());
-    let (_, tree, next, _) = step(TreeEvent::ToolResult { agent, ticket, failed: kani::any(), changed });
+    let (_, tree, next, answer) = step(TreeEvent::ToolResult { agent, ticket, failed: kani::any(), changed });
     let slot = usize::from(agent);
-    if changed && slot < MAXIMUM_AGENTS && seated(&tree.agents[slot]) {
-        let maker = tree.agents[slot];
-        let other = any_seat();
-        let near = other == slot || other == usize::from(maker.parent) || other == usize::from(maker.above);
-        let shares = near && seated(&tree.agents[other]) && tree.agents[other].variant == maker.variant;
-        let owner = seat_of(&tree, maker.variant);
-        let owns = owner == Some(other) || (owner.is_none() && other == ROOT);
-        if shares || owns {
-            let (before, after) = (tree.agents[other], next.agents[other]);
-            assert!(after.turn.verdict == Verdict::Unchecked, "a change reaches its maker, those above it on the same copy and whoever the copy belongs to");
-            assert!(before.phase != Phase::Checking || after.ticket != before.ticket, "a check in flight does not clear a later change");
+    if runs_tools(&tree, agent, ticket) {
+        assert!(answer == Answer::Accepted, "the result of a tool that is running is taken");
+        if changed {
+            let copy = tree.agents[slot].variant;
+            assert!(next.agents[slot].turn.verdict == Verdict::Unchecked, "a change is unmeasured for its maker");
+            reaches(&tree, &next, copy, Some(slot));
+            let owner = seat_of(&tree, copy);
+            assert!(owner.is_some(), "every copy belongs to an agent in its seat");
+            assert!((copy == 0) == (owner == Some(ROOT)), "the coordinator answers for what the person sees, and for nothing else");
         }
+    } else {
+        assert!(answer == Answer::Ignored && next == tree, "the result of a tool that is no longer running changes nothing");
     }
-    if runs_tools(&tree, agent, ticket) && changed {
-        let copy = tree.agents[slot].variant;
-        let owner = seat_of(&tree, copy);
-        assert!(owner.is_some(), "every copy belongs to an agent in its seat");
-        assert!((copy == 0) == (owner == Some(ROOT)), "the coordinator answers for what the person sees, and for nothing else");
-        assert!(copy == 0 || next.agents[ROOT].turn == tree.agents[ROOT].turn, "a change to a variant leaves what the person sees alone");
-    } else if changed {
-        assert!(next.agents[ROOT].turn.verdict == Verdict::Unchecked, "a change that arrives late is still measured");
-    }
+}
+
+/// A change landed that no tool result told of: the person's own, or one whose agent was stopped
+/// or paused before its result came. It is unmeasured for everyone who answers for the copy, in
+/// every state of the tree.
+#[kani::proof]
+#[kani::solver(kissat)]
+#[kani::unwind(13)]
+fn a_change_that_landed() {
+    let copy: u32 = kani::any();
+    let (_, tree, next, _) = step(TreeEvent::Landed { copy });
+    reaches(&tree, &next, copy, None);
+    assert!(next.phase == tree.phase && next.why == tree.why, "a change that landed pauses nothing and starts nothing");
 }
 
 /// An agent is started only by an agent whose tools are running, whose role may start its role
@@ -762,7 +860,7 @@ fn a_start() {
 #[kani::unwind(13)]
 fn a_message() {
     let (from, ticket, to): (u8, u32, u32) = (kani::any(), kani::any(), kani::any());
-    let (_, tree, next, answer) = step(TreeEvent::Message { from, ticket, to });
+    let (rules, tree, next, answer) = step(TreeEvent::Message { from, ticket, to });
     let sender = usize::from(from);
     if matches!(answer, Answer::Delivered | Answer::Woke) {
         let receiver = seat_of(&tree, to).unwrap();
@@ -776,7 +874,7 @@ fn a_message() {
         let down = usize::from(before.parent) == sender && receiver != ROOT;
         let across = this.parent == before.parent && sender != ROOT && receiver != ROOT && sender != receiver;
         assert!(up || down || across, "a message goes up, down or to a peer");
-        assert!(up || down || permits(this.grants, before.grants), "a peer is written to only by one that is allowed everything it is");
+        assert!(up || down || both_peers(&rules, this.role, before.role), "peers write to each other only when both roles say so, so that one can always write back");
         assert!(!down || after.reports, "an agent whose starter wrote to it will report");
         let other = any_seat();
         if other != receiver {
@@ -798,7 +896,8 @@ fn a_message() {
     }
 }
 
-/// An agent stops one it started: that one and everything below it, and nobody else.
+/// An agent stops one it started: that one and everything below it, and nobody else. A thread
+/// among them that has not read something reads it first, and then reports to nobody.
 #[kani::proof]
 #[kani::solver(kissat)]
 #[kani::unwind(13)]
@@ -812,7 +911,22 @@ fn stopping_an_agent() {
         let slot = any_seat();
         let (before, after) = (tree.agents[slot], next.agents[slot]);
         if slot == target || under(&before, target, slot) {
-            assert!(!at_work(after.phase), "a stopped agent and everything below it are no longer at work");
+            // A thread that words wait for is not ended by an agent. Its request that carries
+            // them stays as it is; words no request carried yet go with a new one.
+            let waits = before.durable && unanswered(&before) > 0;
+            // The one way its request moves: the model on the device, which it was in line for,
+            // is free now and takes it.
+            let handed = usize::from(next.device) == slot && usize::from(tree.device) != slot;
+            let stays = if before.carries > 0 {
+                after.phase == before.phase && (after.ticket == before.ticket || handed)
+            } else {
+                after.phase == Phase::Calling && after.ticket != before.ticket
+            };
+            let reads = waits && stays && unanswered(&after) >= unanswered(&before).min(u16::from(u8::MAX)) && after.carries > 0 && !after.reports;
+            assert!(if at_work(before.phase) && waits { reads } else { !at_work(after.phase) }, "a stopped agent and everything below it stop, but for a thread that words wait for: it gets its answer first, for nobody");
+            if !at_work(before.phase) {
+                assert!(after == before, "stopping what lies below a thread at rest leaves how the thread rests");
+            }
         } else {
             assert!(at_work(before.phase) == at_work(after.phase), "stopping an agent stops nobody else");
         }
@@ -838,6 +952,7 @@ fn resolving_a_thread() {
         let target = seat_of(&tree, id).unwrap();
         let caller = tree.agents[usize::from(by)];
         assert!(runs_tools(&tree, by, ticket) && permits(caller.grants, MAY_START) && tree.agents[target].parent == by, "an agent resolves only a thread it started");
+        assert!(tree.agents[target].outcome != Outcome::Asked, "no agent puts away a thread that waits for the person's answer");
         leaving(&tree, &next, id);
     }
     if usize::from(by) < MAXIMUM_AGENTS && !permits(tree.agents[usize::from(by)].grants, MAY_START) {
@@ -893,7 +1008,8 @@ fn a_question() {
 
 /// The person's words reach the coordinator or any thread in its seat, in every state: at rest,
 /// at work, paused, and whether or not the coordinator is at work. No limit refuses them. They
-/// stop nobody, and a thread the person woke owes no agent a report.
+/// stop nobody, and a thread the person woke owes no agent a report unless it rested on a
+/// question. They are a new request, and they end every pause that waits for the person.
 #[kani::proof]
 #[kani::solver(kissat)]
 #[kani::unwind(13)]
@@ -905,15 +1021,17 @@ fn the_persons_words() {
         let (before, after) = (tree.agents[slot], next.agents[slot]);
         assert!(answer == if before.phase == Phase::Resting { Answer::Woke } else { Answer::Delivered }, "the person's words always reach a thread in its seat");
         assert!(at_work(after.phase) && next.phase != RunPhase::Idle, "a thread the person wrote to is at work");
-        let stays = tree.phase == RunPhase::Paused && !ends_on_words(tree.why);
-        assert!((next.phase == RunPhase::Paused) == stays, "the person's words go on from a pause that waits for their word, and from no other");
+        assert!(next.why == tree.why & !words_end(), "the person's words end the reasons that wait for their word or say that they are away");
+        assert!((next.phase == RunPhase::Paused) == (next.why != 0), "the person's words go on unless the phone or the account still says no");
+        assert!(next.started == 0 && next.sent == 0, "the person's words are a new request");
+        let sent_now = tree.phase == RunPhase::Paused && next.phase == RunPhase::Running && after.inbox == 0;
         match before.phase {
             Phase::Resting => {
                 let owes = before.outcome == Outcome::Asked && before.reports;
                 assert!(after.phase == Phase::Calling && after.reports == owes && after.turn.steps == 0, "a thread the person woke begins a turn of its own, and owes a report only if it had asked");
-                assert!(next.started == 0 && next.sent == 0, "the person's words to an agent at rest are a new request");
             }
             Phase::Waiting => assert!(after.phase == Phase::Calling, "a waiting thread reads the person's words at once"),
+            Phase::Calling => assert!(after.inbox == before.inbox.saturating_add(1) || sent_now, "a thread that asks its model reads the person's words at its next step, or in the request that is sent now"),
             _ => assert!(after.inbox == before.inbox.saturating_add(1), "a busy thread reads the person's words at its next step"),
         }
         let other = any_seat();
@@ -936,6 +1054,7 @@ fn stop() {
     assert!(next.phase == RunPhase::Idle && !at_work(after.phase) && owed(&next, slot) == Owed::Nothing, "stop always ends everything");
     assert!(!(seated(&before) && before.durable) || after.phase == Phase::Resting, "a stopped thread keeps its seat");
     assert!(!at_work(before.phase) || after.outcome == Outcome::Stopped, "what was stopped says so");
+    assert!(tree.phase == RunPhase::Idle || next.why == tree.why & !own(), "stop leaves what the phone said, and ends the machine's own reasons");
 }
 
 /// Stop in one thread stops it and everything below it, and nobody else.
@@ -951,6 +1070,9 @@ fn stopping_one_thread() {
         let (before, after) = (tree.agents[slot], next.agents[slot]);
         if slot == target || under(&before, target, slot) {
             assert!(target != ROOT && !at_work(after.phase), "stop in one thread stops it and everything below it");
+            if !at_work(before.phase) {
+                assert!(after == before, "stop in a thread at rest leaves how it rests, and a question it rests on");
+            }
         } else {
             assert!(at_work(before.phase) == at_work(after.phase), "stop in one thread stops nobody else");
         }
@@ -966,12 +1088,16 @@ fn stopping_one_thread() {
 #[kani::unwind(13)]
 fn reopening_a_thread() {
     let (parent, role, own): (u32, u8, bool) = (kani::any(), kani::any(), kani::any());
-    let (rules, tree, next, answer) = step(TreeEvent::Reopen { parent, role, own, local: kani::any() });
+    let outcome = any_outcome();
+    let reports: bool = kani::any();
+    let (rules, tree, next, answer) = step(TreeEvent::Reopen { parent, role, own, local: kani::any(), outcome, reports });
     if let Answer::Started { agent, id } = answer {
         let slot = usize::from(agent);
         let above = seat_of(&tree, parent).unwrap();
         let (starter, started) = (tree.agents[above], next.agents[slot]);
-        assert!(!seated(&tree.agents[slot]) && started.phase == Phase::Resting && started.durable && !started.reports, "a reopened thread is seated at rest");
+        assert!(!seated(&tree.agents[slot]) && started.phase == Phase::Resting && started.durable, "a reopened thread is seated at rest");
+        assert!(started.outcome == outcome && started.reports == (reports && outcome == Outcome::Asked), "a reopened thread rests as it rested when it left, and one that had asked owes its report if it owed one then");
+        assert!(!permits(started.grants, MAY_CHANGE) || started.turn.verdict == Verdict::Unchecked, "a reopened thread that may change its copy measures it before it says done");
         assert!(usize::from(started.parent) == above && starter.durable && started.layer > starter.layer, "a reopened thread sits below a thread");
         assert!(permits(starter.grants, started.grants) && slot_agrees(&rules, &next, slot), "a reopened thread is allowed nothing its parent lacks");
         assert!(started.id == id && id == tree.births && seat_of(&tree, id).is_none(), "a reopened thread gets a number nobody had");
@@ -1010,17 +1136,21 @@ fn releasing_a_thread() {
     }
 }
 
-/// A pause holds everything: nothing is owed, and what was in flight is void.
+/// A reason to pause holds from when it is given: nothing is owed, what was in flight is void,
+/// and a reason that came first stays beside it. Only the machine gives its own reasons.
 #[kani::proof]
 #[kani::solver(kissat)]
 #[kani::unwind(13)]
 fn an_interruption() {
     let why = any_pause();
-    let (_, tree, next, _) = step(TreeEvent::Interrupt { why });
+    let bit = pause_bit(why);
+    let (_, tree, next, answer) = step(TreeEvent::Interrupt { why });
     let slot = any_seat();
-    if tree.phase == RunPhase::Running {
-        // Only the machine asks about spending.
-        assert!((next.phase == RunPhase::Paused) == !asking(why), "an interruption pauses a running tree");
+    if bit & own() != 0 {
+        assert!(answer == Answer::Ignored, "only the machine gives its own reasons to pause");
+    } else {
+        assert!(next.why == tree.why | bit, "a reason to pause holds from when it is given, beside every other, also while nobody is at work");
+        assert!(tree.phase == RunPhase::Idle || next.phase == RunPhase::Paused, "an interruption pauses a tree at work");
     }
     if next.phase == RunPhase::Paused {
         assert!(owed(&next, slot) == Owed::Nothing, "a pause holds everything");
@@ -1028,22 +1158,26 @@ fn an_interruption() {
         assert!(void, "a pause voids what was in flight");
     }
     assert!(at_work(next.agents[slot].phase) == at_work(tree.agents[slot].phase), "a pause ends nobody's work");
-    if tree.phase == RunPhase::Paused && personal(tree.why) {
-        assert!(next.phase == RunPhase::Paused && next.why == tree.why, "a pause that only the person can end is not replaced by one the phone clears");
-    }
 }
 
-/// Going on is one way out of a pause (stop is the other), and it loses nothing.
+/// A reason that has passed is gone, and no other with it. The tree goes on when the last one
+/// has passed, and going on loses nothing. Stop is the other way out.
 #[kani::proof]
 #[kani::solver(kissat)]
 #[kani::unwind(13)]
 fn going_on() {
-    let (_, tree, next, answer) = step(TreeEvent::Resume);
+    let why = any_pause();
+    let bit = pause_bit(why);
+    let (_, tree, next, answer) = step(TreeEvent::Resume { why });
     let slot = any_seat();
-    if tree.phase == RunPhase::Paused {
-        assert!(answer == Answer::Accepted && next.phase == RunPhase::Running, "a pause always ends when the tree is told to go on");
+    if tree.why & bit != 0 {
+        let gone = if bit & asks() != 0 { asks() } else { bit };
+        assert!(answer == Answer::Accepted && next.why == tree.why & !gone, "a reason that passed is gone, and no other with it");
+        assert!((next.phase == RunPhase::Running) == (tree.phase == RunPhase::Paused && next.why == 0), "a pause ends when its last reason has passed");
         assert!(next.agents[slot].phase == tree.agents[slot].phase && next.agents[slot].ticket == tree.agents[slot].ticket, "going on loses nothing");
-        assert!(!at_work(next.agents[slot].phase) || next.agents[slot].retries == 0, "after a pause every model is asked afresh");
+        let (had, has) = (unanswered(&tree.agents[slot]), unanswered(&next.agents[slot]));
+        assert!(has == had.min(u16::from(u8::MAX)) || has == had, "going on keeps every word that waits for an answer");
+        assert!(next.phase != RunPhase::Running || !at_work(next.agents[slot].phase) || next.agents[slot].retries == 0, "after a pause every model is asked afresh");
     } else {
         assert!(answer == Answer::Ignored);
     }
@@ -1058,11 +1192,34 @@ fn a_change_of_model() {
     let (_, tree, next, answer) = step(TreeEvent::Route { agent: id, local });
     if let Some(slot) = seat_of(&tree, id) {
         let (before, after) = (tree.agents[slot], next.agents[slot]);
-        assert!(answer == Answer::Accepted && after.local == local && after.phase == before.phase, "a change of model is taken in any phase");
-        assert!(before.phase != Phase::Calling || after.ticket != before.ticket, "a request in flight goes to the other model under a new ticket");
+        if tree.confined && !local {
+            assert!(answer == Answer::Refused { why: Refusal::NotAllowed }, "no agent is moved off the device while the person keeps the project on it");
+        } else {
+            assert!(answer == Answer::Accepted && after.local == local && after.phase == before.phase, "a change of model is taken in any phase");
+            assert!(before.phase != Phase::Calling || after.ticket != before.ticket, "a request in flight goes to the other model under a new ticket");
+        }
     } else {
         assert!(matches!(answer, Answer::Refused { .. }));
     }
+}
+
+/// The person chose a model on the device for the project: every agent in its seat asks that
+/// model from then on, a request on its way elsewhere is void, and nobody's work ends.
+#[kani::proof]
+#[kani::solver(kissat)]
+#[kani::unwind(13)]
+fn keeping_to_the_device() {
+    let on: bool = kani::any();
+    let (_, tree, next, _) = step(TreeEvent::Confine { on });
+    let slot = any_seat();
+    let (before, after) = (tree.agents[slot], next.agents[slot]);
+    assert!(next.confined == on, "the person's choice of model is taken in every state");
+    assert!(!on || !seated(&after) || after.local, "every agent of a project kept on the device asks the model on the device");
+    assert!(after.phase == before.phase, "keeping a project on the device ends nobody's work");
+    if on && before.phase == Phase::Calling && !before.local {
+        assert!(after.ticket != before.ticket, "a request on its way to a model elsewhere is void");
+    }
+    assert!(on || after.local == before.local, "letting a project go moves nobody by itself");
 }
 
 // --------------------------------------------------------------- changes ----
@@ -1163,8 +1320,8 @@ fn a_topology_crosses_whole() {
     assert!(Rules::of(&topology).is_none() && !topology_is_sound(&topology), "a topology with too many roles is not read");
 }
 
-/// Under a topology the machine cannot count, no agent runs a tool or is started, and stop still
-/// ends everything.
+/// Under a topology the machine cannot count, no agent begins another round of tools or is
+/// started, and stop still ends everything.
 #[kani::proof]
 #[kani::solver(kissat)]
 #[kani::unwind(13)]
@@ -1196,6 +1353,16 @@ fn the_host_asks_the_proved_questions() {
         && tree_adoption_target(&tree, agent, ticket, id) == adoption_target(&board, agent, ticket, id)
         && tree_seat(&tree, id) == seat_of(&board, id).map(|slot| slot as u8);
     assert!(same, "the questions the host asks are the proved ones");
+    // Every reason to pause has a bit of its own, and the host is told exactly the reasons that hold.
+    let (one, other) = (any_pause(), any_pause());
+    assert!(pause_bit(one).count_ones() == 1 && pause_bit(one) < 1 << 10 && (one == other || pause_bit(one) != pause_bit(other)), "every reason to pause has a bit of its own");
+    assert!(tree_pauses(&tree).contains(&one) == (tree.why & pause_bit(one) != 0), "the host is told every reason that holds, and no other");
+    // A tree that starts again gives no number that was given before.
+    let births: u32 = kani::any();
+    let kept: bool = kani::any();
+    let again = tree_restart(births, kept);
+    assert!(again.births >= births && tree_fits(&topology_threaded(), &again), "a tree that starts again fits, and gives no number twice");
+    assert!(again.confined == kept && again.why == 0 && again.phase == RunPhase::Idle, "a tree that starts again is kept on the device when the person's choice says so");
     let fresh = tree_initial();
     assert!(tree_fits(&topology_solo(), &fresh) && tree_fits(&topology_flat(), &fresh) && tree_fits(&topology_threaded(), &fresh), "a new tree is one the app accepts");
 }

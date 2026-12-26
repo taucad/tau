@@ -114,8 +114,10 @@ theorem rank_never_grows (m : Machine State Event) (p : OneStep m) (start : Stat
 host that keeps its deadlines: whenever the tree runs, an answer it owes arrives at that moment or
 later. Then at some moment the tree no longer runs. It is idle, or paused with its reason.
 
-The host can always keep that promise, because a running tree always owes someone
-("a running tree always owes someone" in `what_every_fitting_tree_is_like`). -/
+A running tree always owes someone ("a running tree always owes someone" in
+`what_every_fitting_tree_is_like`), so there is always an answer to give. The promise is still
+the host's to keep: an event that voids what is owed and asks again, such as a change that
+landed, must not come without end. -/
 theorem a_run_comes_to_rest (m : Machine State Event) (p : OneStep m) (start : State) (events : Nat → Event)
     (h : m.fits start) (quiet : ∀ n, m.quiet (events n))
     (answers : ∀ n, m.runs (moment m start events n) →

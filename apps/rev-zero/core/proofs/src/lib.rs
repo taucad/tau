@@ -23,6 +23,7 @@ mod adjust;
 mod builds;
 mod choice;
 mod cubes_proofs;
+mod kernel;
 mod measure_proofs;
 mod memory;
 mod reuse_proofs;

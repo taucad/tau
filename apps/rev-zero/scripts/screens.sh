@@ -136,6 +136,7 @@ if wants use; then
   cp "$(xcrun simctl get_app_container "$device" "$bundle" data)"/Documents/check-*.jpg "$out/" || failed=1
   cat "$out/check-light.log"
   grep -q '^check: 0 replies left, problem: none' "$out/check-light.log" || failed=1
+  grep -q '^kernel: solids$' "$out/check-light.log" || failed=1
   # Every example opens, builds without a complaint and has its picture taken; an exact one is written as STEP too.
   shoot samples light 1200 || failed=1
   mkdir -p "$out/samples"

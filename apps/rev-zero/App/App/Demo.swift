@@ -419,7 +419,9 @@ enum Demo {
                 text: "The mug is ready, with its handle joined on.", stopReason: "end_turn"
             ),
         ]
+        picks = ["From simple solids"]
         try await play("Make a mug", in: app)
+        print("kernel: \(app.agent.making)") // lint: allow read by CI
         print("demo ready: check") // lint: allow read by CI
     }
 

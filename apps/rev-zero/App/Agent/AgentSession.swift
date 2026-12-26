@@ -16,6 +16,8 @@ final class AgentSession {
     private(set) var problem: String?
     /// True when `problem` is that nobody is signed in.
     private(set) var needsSignIn = false
+    /// How the device would make what this request asks for. `either` when it is no new model, or is not clear.
+    private(set) var making = Making.either
 
     /// Another model to offer, when the one the person chose did not answer.
     private(set) var alternative: String?
@@ -135,9 +137,13 @@ final class AgentSession {
             let isDone = await change(request)
             progress = isDone ? "" : "Thinking"
             let pack = app.content.pack
+            // Beside the choice of a model, so that the two wait once. A picture has to be understood, which the words
+            // do not show.
+            let kernel = !isDone && request.pictures.isEmpty && app.awaitsKernel ? Task { await KernelChoice.making(of: request.words, measurements: app.measurements) } : nil
             let isAuto = app.models.choice(pack) == nil
             let demand = isAuto && !isDone ? await Router.demand(of: request.words, pictures: request.pictures.count, in: app.document, measurements: app.measurements) : .standard
             var pick = app.models.pick(for: demand, pack)
+            making = await kernel?.value ?? .either
             do {
                 while !isDone {
                     do {
@@ -308,7 +314,7 @@ final class AgentSession {
             "stream": true,
             "thinking": ["type": "adaptive", "display": "omitted"],
             "output_config": ["effort": .string(pick.effort.rawValue)],
-            "system": [["type": "text", "text": .string(Self.instructions(pack)), "cache_control": ["type": "ephemeral"]]],
+            "system": .array(instructions(pack)),
             "tools": AgentTool.definitions,
             "messages": .array(Self.marked(messages)),
         ]
@@ -328,9 +334,32 @@ final class AgentSession {
         throw AccountError.signedOut
     }
 
-    /// The same text every time, so the provider's prompt cache holds.
-    private static func instructions(_ pack: ContentPack) -> String {
-        (pack.instructions + AgentTool.allCases.compactMap { pack.guides?[$0.rawValue] }).joined(separator: "\n\n")
+    /// First what every request has, in the same words every time, so the provider's prompt cache holds. Then what only
+    /// one kernel needs, without the kernel that was decided against.
+    private func instructions(_ pack: ContentPack) -> [JSONValue] {
+        let open = app.document.flatMap { document -> Making? in
+            guard !document.isEmpty else { return nil }
+            return switch document.project.kernel {
+            case .openscad: .solids
+            case .replicad: .exact
+            default: .either
+            }
+        }
+        let explained = makingToExplain(decided: making, open: open)
+        let unneeded: [AgentTool] = switch explained {
+        case .either: []
+        case .solids: [.writeExactModel]
+        case .exact: [.lookUpLibrary]
+        }
+        let ofOneKernel: [AgentTool] = [.lookUpLibrary, .writeExactModel]
+        func guides(_ tools: [AgentTool]) -> [String] { tools.compactMap { pack.guides?[$0.rawValue] } }
+        let parts = [
+            pack.instructions + guides(AgentTool.allCases.filter { !ofOneKernel.contains($0) }),
+            guides(ofOneKernel.filter { !unneeded.contains($0) }),
+        ]
+        return parts.filter { !$0.isEmpty }.map {
+            ["type": "text", "text": .string($0.joined(separator: "\n\n")), "cache_control": ["type": "ephemeral"]]
+        }
     }
 
     /// Mark the end of the newest message, so each step of a turn reads the one before from cache.

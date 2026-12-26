@@ -11,3 +11,7 @@ A small model misreads now and then. Being wrong costs one tap, so it may act wh
 ## D167: New features look for a decision before they ask a language model (`Decider`, and rules in the core)
 
 It answers at once, works offline, costs nothing and keeps what was said on the device. A language model is for what must be designed, written or explained.
+
+## D175: While the kernel is on Auto, the phone decides whether a new model is best made in OpenSCAD or as exact shapes. The assistant is told which, and gets only that kernel's guide
+
+Choosing between two answers needs no language model (D167). It has to be nearly certain, or the assistant chooses from both guides as before. Nothing is refused: the choice is advice, and the other guide comes back as soon as the open model needs it. A request with pictures is left to the assistant, because the words do not show them.

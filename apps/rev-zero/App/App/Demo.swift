@@ -1,4 +1,5 @@
 #if DEBUG
+import Decider
 import Foundation
 import RealityKit
 import SwiftUI
@@ -127,6 +128,7 @@ enum Demo {
                 try await play("How do I print it?", in: app)
                 if view == "reply-parameters" { app.panel = .parameters }
                 if view == "reply-conversation" { app.showReply() }
+            case "quick": try await change(in: app)
             case "settings":
                 await app.close()
                 app.showsSettings = true
@@ -340,6 +342,32 @@ enum Demo {
 
     PLA is fine for a desk. Take PETG where the sun reaches it, because PLA goes soft in a hot window.
     """
+    /// Which option the decision model is taken to choose, by a word in it, because the simulator cannot run it.
+    private static var picks: [String] = []
+    static func nextPick(among options: [Option]) -> Int? {
+        guard !picks.isEmpty else { return nil }
+        let word = picks.removeFirst()
+        return options.firstIndex { $0.meaning.contains(word) }
+    }
+
+    /// Values changed by words alone: taken back, asked again, and one that is not only values, which the assistant gets.
+    private static func change(in app: AppModel) async throws {
+        guard let document = app.document else { return }
+        func value(_ name: String) -> String { document.project.overrides[name] ?? "as written" }
+        (picks, script) = (["pen cup", "exactly", "Wall thickness", "goes up"], [])
+        try await play("Make the cup 100 tall and the walls thicker", in: app)
+        let (cup, wall) = (value("cup_height"), value("wall"))
+        app.agent.takeBack()
+        print("quick: \(cup) and \(wall), one undo is \(value("cup_height")) and \(value("wall"))") // lint: allow read by CI
+        picks = ["None of these"]
+        script = [Reply(content: [["type": "text", "text": "It has a lid now."]], text: "It has a lid now.", stopReason: "end_turn")]
+        try await play("Put a lid on the cup", in: app)
+        print("quick: \(script.isEmpty ? "the assistant was asked" : "nobody was asked"), cup \(value("cup_height"))") // lint: allow read by CI
+        picks = ["pen cup", "exactly", "Wall thickness", "goes up"]
+        try await play("Make the cup 100 tall and the walls thicker", in: app)
+        await document.settled()
+    }
+
     private static var pictures = 0
     private static var album = "check"
 

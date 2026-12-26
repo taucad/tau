@@ -84,9 +84,12 @@ shoot() {
 
 failed=0
 if wants phone; then
-  for view in welcome projects examples model plain composer photos models effort kernels selection reply reply-parameters reply-conversation parameters parts conversation settings licences; do
+  for view in welcome projects examples model plain composer photos models effort kernels selection quick reply reply-parameters reply-conversation parameters parts conversation settings licences; do
     shoot "$view" light || failed=1
   done
+  # Two values changed by words, taken back in one step, and a request that is more than values handed on.
+  grep -q '^quick: 100 and 2.8, one undo is as written and as written$' "$out/quick-light.log" || failed=1
+  grep -q '^quick: the assistant was asked, cup as written$' "$out/quick-light.log" || failed=1
 fi
 if wants work; then
   for view in assembly assembly-parameters assembly-parts assembly-shared arm arm-moved arm-parameters arm-hand box box-shared vase-shared; do shoot "$view" light || failed=1; done
@@ -99,13 +102,13 @@ if wants work; then
   usdchecker --arkit "$out/shared.usdz" 2>&1 | tee "$out/shared-check.txt" || true
 fi
 if wants dark; then
-  for view in welcome projects model composer photos models effort kernels reply parameters parts conversation settings; do shoot "$view" dark || failed=1; done
+  for view in welcome projects model composer photos models effort kernels quick reply parameters parts conversation settings; do shoot "$view" dark || failed=1; done
 fi
 if wants text; then
   # One of the sizes for people who need large text.
   xcrun simctl ui "$device" content_size accessibility-extra-large
   prefix=large-text-
-  for view in welcome projects model composer models reply-parameters parameters parts conversation settings; do shoot "$view" light || failed=1; done
+  for view in welcome projects model composer models quick reply-parameters parameters parts conversation settings; do shoot "$view" light || failed=1; done
   prefix=
   xcrun simctl ui "$device" content_size large
   # Button Shapes, where the system draws a shape of its own behind a button that has no style.

@@ -59,6 +59,9 @@ final class AppModel {
     var settingsPage: SettingsPage?
     /// The project whose settings are open. It need not be the open project.
     var projectInSettings: Project?
+    /// The project that a long hold has picked up.
+    private(set) var peek: Peek?
+    @ObservationIgnored let places = ProjectPlaces()
     var showsExamples = false
     var problem: String?
     var appearance = Appearance(rawValue: UserDefaults.standard.string(forKey: "appearance") ?? "") ?? .system {
@@ -180,6 +183,22 @@ final class AppModel {
 
     func open(_ project: Project) async throws {
         try await open(project, files: store.files(of: project))
+    }
+
+    /// A long hold on a project shows it larger, starting from its picture.
+    func pickUp(_ project: UUID, from place: ProjectPlace) {
+        guard peek == nil, opening == nil, let spot = places.spot(of: project, in: place) else { return }
+        _ = UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+        withAnimation(UIAccessibility.isReduceMotionEnabled ? Theme.quick : nil) { peek = Peek(project: project, place: place, spot: spot) }
+    }
+
+    /// It is back in its place, or the viewer has it.
+    func putDown(_ peek: Peek) { if self.peek?.id == peek.id { self.peek = nil } }
+
+    /// A tap on a project. The finger that lets go of one it has picked up does not mean one.
+    func choose(_ project: Project) {
+        guard peek == nil else { return }
+        Task { await visit(project) }
     }
 
     /// The person picked a project from the list.
@@ -339,6 +358,7 @@ final class AppModel {
             document?.stop()
             document = nil
         }
+        if peek?.project == project.id { peek = nil }
         do { try await store.delete(project.id) } catch { problem = message(for: error) }
         await reload()
     }

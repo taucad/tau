@@ -45,6 +45,8 @@ struct TurningPicture: View {
     /// The open project. Going to another starts the rows again.
     let open: UUID?
     @State private var image: UIImage?
+    /// The side that it shows, counted from the one the viewer begins with.
+    @State private var side = 0
     @State private var isSaving = ProcessInfo.processInfo.isLowPowerModeEnabled
     @Environment(\.accessibilityReduceMotion) private var isCalm
     @Environment(\.scenePhase) private var phase
@@ -66,6 +68,7 @@ struct TurningPicture: View {
         }
         .frame(width: Theme.picture, height: Theme.picture)
         .accessibilityHidden(true)
+        .modifier(PickedUp(project: project, place: .list, image: image, step: side))
         .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange).receive(on: RunLoop.main)) { _ in
             isSaving = ProcessInfo.processInfo.isLowPowerModeEnabled
         }
@@ -75,18 +78,18 @@ struct TurningPicture: View {
     private func play() async {
         let pictures = await Turntable.read(store.turntable(of: project))
         guard let first = pictures.first else {
-            image = await Turntable.still(store.thumbnail(of: project))
+            (image, side) = (await Turntable.still(store.thumbnail(of: project)), 0)
             return
         }
         guard !isCalm, !isSaving, phase == .active else {
             // The side it stopped at stays, unless there is none yet.
-            if image == nil || isCalm { image = await Turntable.unpack(first) }
+            if image == nil || isCalm { (image, side) = (await Turntable.unpack(first), 0) }
             return
         }
         let end = Date.timeIntervalSinceReferenceDate + Turntable.patience
         while !Task.isCancelled, Date.timeIntervalSinceReferenceDate < end {
             let step = Turntable.step(at: Date.timeIntervalSinceReferenceDate)
-            if let next = await Turntable.unpack(pictures[step % pictures.count]), !Task.isCancelled { image = next }
+            if let next = await Turntable.unpack(pictures[step % pictures.count]), !Task.isCancelled { (image, side) = (next, step % pictures.count) }
             let wait = Double(step + 1) / Turntable.picturesPerSecond - Date.timeIntervalSinceReferenceDate
             do { try await Task.sleep(for: .seconds(max(wait, 0.01))) } catch { return }
         }

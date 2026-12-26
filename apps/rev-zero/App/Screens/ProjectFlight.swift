@@ -1,0 +1,259 @@
+import SwiftUI
+
+/// One picture of a project on its way from the list to a card and on to the viewer, and back again.
+///
+/// The picture is never exchanged for another on the way. It grows from where a finger held it, and ends as large and in
+/// the same place as the viewer draws the same model from the same side. Only then does the viewer take over.
+// CUSTOM: the system's menu under a hold has a preview of its own, and cannot hand it on to the screen it opens.
+struct ProjectFlight: View {
+    /// What the list takes of the window at the left.
+    let side: CGFloat
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        GeometryReader { space in
+            if let peek = app.peek, let project = app.project(peek.project) {
+                Flight(peek: peek, project: project, window: space.size, side: side).id(peek.id).transition(.opacity)
+            }
+        }
+        .ignoresSafeArea()
+        // Beyond this the card has no room for what it is there to show.
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+    }
+}
+
+private struct Flight: View {
+    let peek: Peek
+    let project: Project
+    let window: CGSize
+    let side: CGFloat
+
+    private enum Stage { case held, card, viewer }
+
+    @Environment(AppModel.self) private var app
+    @Environment(\.accessibilityReduceMotion) private var isCalm
+    @State private var stage = Stage.held
+    /// The screen beneath is there, and only the picture still stands in for the model.
+    @State private var isThere = false
+    /// The viewer has the model, and the picture goes.
+    @State private var isOver = false
+    /// The small picture from the list, which turns to the side that the viewer begins with.
+    @State private var turning: UIImage?
+    @State private var still: UIImage?
+    @State private var doomed: Project?
+    @ScaledMetric(relativeTo: .subheadline) private var captionHeight: CGFloat = 60
+    @ScaledMetric private var rowHeight = Theme.target
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            Rectangle().fill(.ultraThinMaterial)
+                .opacity(stage == .card ? 1 : 0)
+                .onTapGesture(perform: close)
+                .accessibilityHidden(true)
+            surface.place(surfaceFrame)
+            picture.place(pictureFrame)
+            ProjectCaption(project: project)
+                .padding(.horizontal, Theme.pad)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                .place(CGRect(x: card.minX, y: card.maxY, width: card.width, height: captionHeight))
+                .opacity(stage == .card ? 1 : 0)
+                .accessibilityHidden(true)
+            if stage == .card {
+                Button(action: open) { Color.clear.contentShape(.rect(cornerRadius: Theme.cardRadius)) }
+                    .buttonStyle(.plain)
+                    .place(surfaceFrame)
+                    .accessibilityLabel("Open \(project.name)")
+                actions
+                    .place(actionsFrame)
+                    .transition(.scale(scale: 0.8, anchor: isFlat ? .leading : .top).combined(with: .opacity))
+            }
+        }
+        .allowsHitTesting(!isThere)
+        .accessibilityElement(children: .contain)
+        .accessibilityAddTraits(.isModal)
+        .accessibilityAction(.escape, close)
+        .task { await arrive() }
+    }
+
+    // MARK: - What is seen
+
+    private var surface: some View {
+        RoundedRectangle(cornerRadius: stage == .viewer && !isCalm ? 0 : Theme.cardRadius, style: .continuous)
+            .fill(stage == .viewer ? Theme.canvas : Theme.card)
+            .shadow(color: .black.opacity(stage == .card ? 0.16 : 0), radius: 24, y: 8)
+            .opacity(isThere || stage == .held && peek.place == .list ? 0 : 1)
+            .allowsHitTesting(false)
+    }
+
+    private var picture: some View {
+        ZStack {
+            if let turning { Image(uiImage: turning).resizable() }
+            if let still { Image(uiImage: still).resizable().transition(.opacity) }
+            if turning == nil, still == nil { Image(systemName: "cube").font(.largeTitle).foregroundStyle(.tertiary) }
+        }
+        .opacity(isOver ? 0 : 1)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    private var actions: some View {
+        VStack(spacing: 0) {
+            Group {
+                PinButton(project: project)
+                Button("Project settings", systemImage: "gearshape") {
+                    close()
+                    app.projectInSettings = project
+                }
+                Button("Delete", systemImage: "trash", role: .destructive) { doomed = project }
+                    .foregroundStyle(.red)
+                    .deletesProject($doomed)
+            }
+            .labelStyle(ActionLabel())
+            .buttonStyle(.plain)
+            .frame(height: rowHeight)
+        }
+        .padding(.vertical, 6)
+        .glassEffect(.regular, in: .rect(cornerRadius: 22)) // NATIVE: Liquid Glass
+    }
+
+    // MARK: - Where it is
+
+    /// A phone on its side has no room beneath the card.
+    private var isFlat: Bool { window.width > window.height && window.height < 560 }
+    private var actionsSize: CGSize { CGSize(width: 240, height: rowHeight * 3 + 12) }
+
+    /// The picture on the card.
+    private var card: CGRect {
+        let side = min(280, window.width - 96, isFlat ? window.height - captionHeight - 96 : .infinity)
+        let size = isFlat
+            ? CGSize(width: side + Theme.gap + actionsSize.width, height: side + captionHeight)
+            : CGSize(width: side, height: side + captionHeight + Theme.gap + actionsSize.height)
+        return CGRect(x: (window.width - size.width) / 2, y: (window.height - size.height) / 2, width: side, height: side)
+    }
+
+    private var actionsFrame: CGRect {
+        CGRect(
+            origin: isFlat ? CGPoint(x: card.maxX + Theme.gap, y: card.minY) : CGPoint(x: card.minX, y: card.maxY + captionHeight + Theme.gap),
+            size: actionsSize
+        )
+    }
+
+    private var region: CGRect { CGRect(x: side, y: 0, width: window.width - side, height: window.height) }
+
+    private var pictureFrame: CGRect {
+        guard !isCalm else { return card }
+        return switch stage {
+        case .held: peek.spot.frame
+        case .card: card
+        case .viewer: ModelView.square(in: region)
+        }
+    }
+
+    private var surfaceFrame: CGRect {
+        let whole = CGRect(x: card.minX, y: card.minY, width: card.width, height: card.height + captionHeight)
+        guard !isCalm else { return whole }
+        return switch stage {
+        case .held: peek.spot.frame
+        case .card: whole
+        case .viewer: region
+        }
+    }
+
+    // MARK: - Its way
+
+    private func arrive() async {
+        // A picture that does not turn is the large one already.
+        if peek.spot.step == nil { still = peek.spot.image } else { turning = peek.spot.image }
+        withAnimation(isCalm ? Theme.quick : .spring(duration: 0.4, bounce: 0.18)) { stage = .card }
+        AccessibilityNotification.ScreenChanged().post()
+        #if DEBUG
+        if Demo.view == "preview-landed" {
+            Task {
+                try? await Task.sleep(for: .seconds(1))
+                open()
+            }
+        }
+        #endif
+        guard let step = peek.spot.step else { return }
+        async let large = StillPicture.picture(of: project.id, in: app)
+        if !isCalm { await turn(from: step) }
+        let picture = await large
+        withAnimation(Theme.quick) { still = picture }
+        // Under the sharp picture the small one would only blur its edges.
+        try? await Task.sleep(for: .seconds(0.4))
+        if still != nil { turning = nil }
+    }
+
+    /// The shorter way round to the first side, in a quarter of a second.
+    private func turn(from step: Int) async {
+        let pictures = await Turntable.read(app.store.turntable(of: project.id))
+        guard pictures.count > 1 else { return }
+        let start = step % pictures.count
+        let way = start > pictures.count / 2 ? pictures.count - start : -start
+        let count = min(abs(way), 12)
+        guard count > 0 else { return }
+        for index in 1...count {
+            let side = (start + way * index / count + pictures.count) % pictures.count
+            guard !Task.isCancelled, let next = await Turntable.unpack(pictures[side]) else { return }
+            turning = next
+            try? await Task.sleep(for: .milliseconds(20))
+        }
+    }
+
+    private func close() {
+        guard stage == .card else { return }
+        guard !isCalm else { return withAnimation(Theme.quick) { app.putDown(peek) } }
+        withAnimation(Theme.slide) { stage = .held } completion: {
+            withAnimation(.easeOut(duration: 0.12)) { app.putDown(peek) }
+        }
+    }
+
+    private func open() {
+        guard stage == .card else { return }
+        withAnimation(isCalm ? Theme.quick : Theme.slide) { stage = .viewer }
+        // Out of the way by the time that the picture has arrived.
+        app.isDrawerOpen = false
+        Task {
+            // Opening a project keeps the main thread busy, so it waits until nothing moves.
+            try? await Task.sleep(for: .seconds(0.45))
+            await app.visit(project)
+            guard app.document?.id == project.id else { return app.putDown(peek) }
+            withAnimation(Theme.quick) { isThere = true }
+            await seesModel()
+            #if DEBUG
+            // For the photograph that is laid over the one of the viewer.
+            if Demo.view == "preview-landed" { return }
+            #endif
+            // The viewer keeps the depth of the picture until the picture is gone, and then takes its own.
+            withAnimation(Theme.quick) { isOver = true } completion: { app.putDown(peek) }
+        }
+    }
+
+    /// Until the viewer has the model, or something else needs the place.
+    private func seesModel() async {
+        while let document = app.document, document.id == project.id, document.scene == nil, document.failure == nil, !document.isEmpty,
+            app.panel == nil, !app.isDrawerOpen {
+            do { try await Task.sleep(for: .milliseconds(50)) } catch { return }
+        }
+        // Its first picture reaches the screen a few frames later.
+        try? await Task.sleep(for: .milliseconds(150))
+    }
+}
+
+/// The words at the left and the symbol before them, over the whole width.
+private struct ActionLabel: LabelStyle {
+    func makeBody(configuration: LabelStyleConfiguration) -> some View {
+        HStack(spacing: Theme.gap) {
+            configuration.icon.frame(width: 24)
+            configuration.title.lineLimit(1)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, Theme.pad)
+        .frame(maxHeight: .infinity)
+        .contentShape(.rect)
+    }
+}
+
+private extension View {
+    func place(_ frame: CGRect) -> some View { self.frame(width: frame.width, height: frame.height).position(x: frame.midX, y: frame.midY) }
+}

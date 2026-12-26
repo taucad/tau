@@ -124,17 +124,27 @@ struct AppearancePage: View {
 struct PrivacyPage: View {
     @Environment(AppModel.self) private var app
 
+    /// With those of a list that has changed since they were allowed.
+    private var companies: [String] { app.models.allowed.union(app.models.recipients + [Sending.voiceRecipient]).sorted() }
+
     var body: some View {
-        @Bindable var app = app
         Form { // NATIVE
             Section("On this device") {
                 Text("Your projects and conversations are kept here and nowhere else. If you delete the app, they go with it.")
                 Text("What you dictate is turned into words on the device. A change to a size is made here too when Rev0 is sure of it, and then nothing is sent.")
             }
             Section("With a request") {
-                Text(Sending.request)
+                Text(Sending.request(to: companies))
                 Text(Sending.voice)
-                Toggle("Allow the assistant to send this", isOn: $app.allowsSending).tint(Theme.switchOn)
+            }
+            Section("May receive it") {
+                ForEach(companies, id: \.self) { company in
+                    Toggle(company, isOn: Binding(
+                        get: { app.models.allowed.contains(company) },
+                        set: { if $0 { app.models.allowed.insert(company) } else { app.models.allowed.remove(company) } }
+                    ))
+                    .tint(Theme.switchOn)
+                }
             }
             Section {
                 Link("Privacy policy", destination: Configuration.web.appending(path: "legal/privacy"))

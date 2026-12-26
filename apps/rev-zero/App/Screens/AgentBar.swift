@@ -103,7 +103,7 @@ struct AgentBar: View {
             Button("Not now", role: .cancel) { app.agent.dismiss() }
             Button("Allow") { app.agent.allow() }
         } message: {
-            Text(([Sending.request] + (app.conversation.isAvailable ? [Sending.voice] : []) + ["You can change this in Settings, under Privacy."]).joined(separator: "\n\n"))
+            Text(([Sending.request(to: app.agent.recipients)] + (app.conversation.isAvailable ? [Sending.voice] : []) + ["You can change this in Settings, under Privacy."]).joined(separator: "\n\n"))
         }
         .onChange(of: app.document?.failure) { if $1 == nil { seenFailure = nil } }
         .onChange(of: app.isDrawerOpen) { if $1 { isTyping = false } }

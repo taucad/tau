@@ -63,10 +63,6 @@ final class AppModel {
     var showsExamples = false
     var showsCredit = false
     var problem: String?
-    /// Whether the person allowed requests to go to an outside AI.
-    var allowsSending = UserDefaults.standard.bool(forKey: "allowsSending") {
-        didSet { UserDefaults.standard.set(allowsSending, forKey: "allowsSending") }
-    }
     var appearance = Appearance(rawValue: UserDefaults.standard.string(forKey: "appearance") ?? "") ?? .system {
         didSet { UserDefaults.standard.set(appearance.rawValue, forKey: "appearance") }
     }

@@ -20,6 +20,8 @@ final class AgentSession {
     private(set) var needsCredit = false
     /// True when `problem` is the question whether requests may go to an outside AI.
     private(set) var needsPermission = false
+    /// The companies that question names.
+    private(set) var recipients: [String] = []
 
     /// Another model to offer, when the one the person chose did not answer.
     private(set) var alternative: String?
@@ -124,15 +126,23 @@ final class AgentSession {
     /// Nothing has gone out yet. What was asked goes now; a conversation is started by its own button.
     func allow() {
         guard needsPermission, !isWorking else { return }
-        app.allowsSending = true
+        app.models.allowed.formUnion(recipients)
         if let unanswered { start(unanswered) } else { dismiss() }
     }
 
+    /// The question names every company that a request can go to now, so that a yes is asked for once.
+    private func ask(for company: String) {
+        let voice = app.conversation.isAvailable ? [Sending.voiceRecipient] : []
+        recipients = Set(app.models.recipients + voice + [company]).sorted()
+        needsPermission = true
+    }
+
     /// Before a spoken conversation, which has no request to wait with.
-    func askPermission() {
+    func askPermission(for company: String) {
         guard !isWorking else { return }
         dismiss()
-        (problem, needsPermission) = (message(for: PermissionError.missing), true)
+        problem = PermissionError.question
+        ask(for: company)
     }
 
     /// Ask again after credit was added. It costs some, so only the person's tap does this.
@@ -183,7 +193,7 @@ final class AgentSession {
             } catch {
                 problem = message(for: error)
                 if case AccountError.signedOut = error { needsSignIn = true }
-                if error is PermissionError { needsPermission = true }
+                if case PermissionError.missing(let company) = error { ask(for: company) }
                 if case GatewayError.status(402, _) = error {
                     needsCredit = true
                     app.credit.forgetAdded()
@@ -350,7 +360,8 @@ final class AgentSession {
         if Demo.view == "no-credit" { throw GatewayError.status(402, nil) }
         #endif
         // Every request passes here, so none goes out unasked.
-        guard app.allowsSending else { throw PermissionError.missing }
+        guard let company = app.models.recipient(of: pick.model) else { throw PermissionError.unnamed }
+        guard app.models.allowed.contains(company) else { throw PermissionError.missing(company) }
         let body: JSONValue = [
             "model": .string(pick.model),
             "max_tokens": .number(Double(pack.maximumTokens)),

@@ -54,7 +54,7 @@ final class Conversation {
 
     /// Start, or hang up.
     func press() {
-        guard isOn || app.allowsSending else { return app.agent.askPermission() }
+        guard isOn || app.models.allowed.contains(Sending.voiceRecipient) else { return app.agent.askPermission(for: Sending.voiceRecipient) }
         step(.pressed)
     }
 

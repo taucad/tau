@@ -167,9 +167,13 @@ enum AgentTool: String, CaseIterable {
     }
 
     /// The same bytes every time, so the provider's prompt cache holds.
-    static let definitions = JSONValue.array(allCases.map { tool in
-        ["name": .string(tool.rawValue), "description": .string(tool.summary), "input_schema": tool.input]
-    })
+    static let definitions = offer(allCases)
+    /// For a model that cannot see.
+    static let definitionsWithoutPictures = offer(allCases.filter { $0 != .lookAtModel })
+
+    private static func offer(_ tools: [AgentTool]) -> JSONValue {
+        .array(tools.map { ["name": .string($0.rawValue), "description": .string($0.summary), "input_schema": $0.input] })
+    }
 }
 
 /// Searches a few megabytes of text, so away from the main actor.

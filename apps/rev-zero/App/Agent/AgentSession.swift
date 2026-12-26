@@ -314,6 +314,7 @@ final class AgentSession {
             return scripted
         }
         #endif
+        let canSee = app.models.canSee(pick.model)
         let body: JSONValue = [
             "model": .string(pick.model),
             "max_tokens": .number(Double(pack.maximumTokens)),
@@ -321,8 +322,8 @@ final class AgentSession {
             "thinking": ["type": "adaptive", "display": "omitted"],
             "output_config": ["effort": .string(pick.effort.rawValue)],
             "system": .array(system(pack)),
-            "tools": AgentTool.definitions,
-            "messages": .array(Self.marked(messages)),
+            "tools": canSee ? AgentTool.definitions : AgentTool.definitionsWithoutPictures,
+            "messages": .array(Self.marked(canSee ? messages : messages.map(\.withoutPictures))),
         ]
         // One retry, for an access token that ended early.
         for attempt in 0... {

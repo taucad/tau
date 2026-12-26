@@ -136,7 +136,7 @@ What Kani cannot see, such as several devices with requests in flight, is specif
 - Usage was checked against Tau's code and with made-up answers in the same form, not yet with a real account.
 - A request that starts a new project is counted for the account and not for the project, until the project is there.
 - A scanned PDF has no words to read. The app asks for a picture of the page instead.
-- The model list has no Gemini, Kimi or other models of Tau that need its chat-completions wire.
+- A new supplier of Tau's needs a new build of the app, because a model's id says which of the three wires it takes. New models of known suppliers appear by themselves.
 - The report times the model's own view by when each picture reached the screen. The room is timed by RealityKit's updates, which come before that. Heat is the system's four steps, not degrees.
 - Strongly twisted shapes, a changed number of flutes or teeth, and lattices dissolve instead of gliding. In the room a new build is still shown at once.
 

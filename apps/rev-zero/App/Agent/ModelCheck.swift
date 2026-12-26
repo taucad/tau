@@ -12,6 +12,8 @@ struct TurnWork {
     var look = ""
     /// The files whose sliders were tried, so an unchanged model is tried once.
     var tried: [String: String]?
+    /// Whether results leave out the model's text and pictures, for a model that has no room for them.
+    var isBrief = false
 
     /// A size only holds for the values it was given for. The number of bodies outlives a slider.
     func expected(at revision: UInt64) -> Expectation? {

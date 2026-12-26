@@ -559,7 +559,7 @@ struct AgentBar: View {
     private var working: some View {
         HStack(spacing: 8) {
             ProgressView().padding(.leading, 14)
-            Text(app.agent.progress)
+            Text(app.language.isLoading ? "Getting the model ready" : app.agent.progress)
                 .font(.footnote)
                 .foregroundStyle(.secondary)
                 .lineLimit(2)
@@ -571,6 +571,7 @@ struct AgentBar: View {
                 .accessibilityLabel("Stop")
         }
         .animation(Theme.quick, value: app.agent.progress)
+        .animation(Theme.quick, value: app.language.isLoading)
         .accessibilityElement(children: .contain)
     }
 }
@@ -672,7 +673,7 @@ struct SignInButton: View {
         VStack(alignment: .leading, spacing: Theme.gap) {
             button
             // App Review asks for this before anything is sent, and by name (5.1.2).
-            Text("When you ask the assistant, your words, your instructions, any pictures and files you add, your model and pictures of it go to Tau and to the AI service behind it, such as Anthropic, OpenAI, Google or Together AI.")
+            Text("When you ask the assistant, your words, your instructions, any pictures and files you add, your model and pictures of it go to Tau and to the AI service behind it, such as Anthropic or OpenAI.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
         }

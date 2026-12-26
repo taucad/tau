@@ -194,7 +194,7 @@ private struct ProjectSetup: View {
         } header: {
             Text("Context")
         } footer: {
-            Text("Pictures, notes or data sheets. The assistant gets all of them with every request here, so long ones use more credits.")
+            Text("Pictures, notes or data sheets. The assistant gets all of them with every request here, so long ones use more credits. Models on this device read the words when there is room, and see no pictures.")
         }
     }
 

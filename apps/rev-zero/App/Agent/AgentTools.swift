@@ -39,6 +39,8 @@ enum AgentTool: String, CaseIterable {
     case setAppearance = "set_appearance"
     case setChoices = "set_choices"
     case setInstructions = "set_instructions"
+    /// For models on the device only: see `definitions(for:document:)`.
+    case writeFeatures = "write_features"
 
     /// Shown while it runs.
     var progress: String {
@@ -47,7 +49,7 @@ enum AgentTool: String, CaseIterable {
         case .openProject: "Opening the project"
         case .renameProject: "Renaming"
         case .pinProject: "Arranging your projects"
-        case .writeModel, .writeExactModel: "Building the model"
+        case .writeModel, .writeExactModel, .writeFeatures: "Building the model"
         case .writeAssembly: "Putting the parts together"
         case .editModel: "Changing the model"
         case .lookUpLibrary: "Looking up how to make it"
@@ -62,7 +64,7 @@ enum AgentTool: String, CaseIterable {
         }
     }
 
-    private var summary: String {
+    var summary: String {
         switch self {
         case .createProject: "Create an empty project and open it. Follow it with write_model."
         case .openProject: "Open a project from the list on the person's screen."
@@ -81,10 +83,11 @@ enum AgentTool: String, CaseIterable {
         case .setAppearance: "Make the app light, dark, or follow the phone."
         case .setChoices: "Change how the app works, only when the person asks for it: the kernel new models are made with, the model that answers from their next request on, how hard it thinks, and whether the viewer draws lines on the model's edges and a grid under it."
         case .setInstructions: "Write down what the person wants you to keep in mind from now on, only when they ask you to remember something or to always do it. It replaces the instructions for that place, which you have been given if there are any, so repeat what should stay. An empty text clears them."
+        case .writeFeatures: "Make or remake the whole model from a list of solids and cuts, and build it. The result reports its size and problems."
         }
     }
 
-    private var input: JSONValue {
+    var input: JSONValue {
         func object(_ properties: JSONValue, required: JSONValue) -> JSONValue {
             ["type": "object", "properties": properties, "required": required, "additionalProperties": false]
         }
@@ -163,13 +166,16 @@ enum AgentTool: String, CaseIterable {
             return object(["file": ["type": "string", "description": "The path of one file of an assembly, for its text alone."]], required: [])
         case .undo:
             return object([:], required: [])
+        case .writeFeatures:
+            // The core has it, as text: see `definitions(for:document:)`.
+            return [:]
         }
     }
 
-    /// The same bytes every time, so the provider's prompt cache holds.
-    static let definitions = offer(allCases)
+    /// What a hosted model is offered. The same bytes every time, so the provider's prompt cache holds.
+    static let definitions = offer(allCases.filter { $0 != .writeFeatures })
     /// For a model that cannot see.
-    static let definitionsWithoutPictures = offer(allCases.filter { $0 != .lookAtModel })
+    static let definitionsWithoutPictures = offer(allCases.filter { $0 != .writeFeatures && $0 != .lookAtModel })
 
     private static func offer(_ tools: [AgentTool]) -> JSONValue {
         .array(tools.map { ["name": .string($0.rawValue), "description": .string($0.summary), "input_schema": $0.input] })
@@ -201,7 +207,7 @@ extension AppModel {
             else { return .failure("No project has that id.") }
             do { try await open(project) } catch { return .failure(message(for: error)) }
             guard let document else { return .failure("The project did not open.") }
-            work = TurnWork(base: 0)
+            work = TurnWork(base: 0, isBrief: work.isBrief)
             return await report(on: document, work: &work, withSource: true)
         case .pinProject:
             guard let isPinned = input["pinned"]?.bool else { return .failure("Say whether it is pinned.") }
@@ -221,10 +227,12 @@ extension AppModel {
             if let named = input["model"]?.string, named.lowercased() == "auto" {
                 models.choose(nil)
             } else if let named = input["model"]?.string, !named.isEmpty {
-                guard let model = models.models.first(where: { $0.name.localizedCaseInsensitiveContains(named) }) else {
-                    return .failure("There is no such model. There are: \(models.models.map(\.name).joined(separator: ", ")).")
+                let all = models.models + models.deviceModels
+                guard let model = all.first(where: { $0.name.localizedCaseInsensitiveContains(named) }) else {
+                    return .failure("There is no such model. There are: \(all.map(\.name).joined(separator: ", ")).")
                 }
-                if let pause = content.pack.pause(of: model.id) { return .failure("\(model.name) cannot answer now. \(pause.reason)") }
+                let reason = ModelCatalog.isOnDevice(model.id) ? models.trouble(with: model.id, content.pack) : content.pack.pause(of: model.id)?.reason
+                if let reason { return .failure("\(model.name) cannot answer now. \(reason)") }
                 models.choose(model.id)
             }
             if let choice = input["kernel"]?.string.flatMap(Kernel.init(rawValue:)) { kernel = choice }
@@ -252,6 +260,7 @@ extension AppModel {
             return ToolResult(text: "Written down.")
         case .lookUpLibrary:
             return ToolResult(text: await reference(for: input["query"]?.string ?? ""))
+        case .writeFeatures: return await writeFeatures(input, work: &work)
         default: break
         }
 
@@ -354,7 +363,7 @@ extension AppModel {
         guard !result.failed else { return result }
         if before == document.scene?.build.instances {
             result.text += "\nNothing visible changed: every shape, place and colour is the same as before."
-        } else if tool != .setParameters, let seen = look(at: document, from: .corner, part: nil, expecting: work.look) {
+        } else if tool != .setParameters, !work.isBrief, let seen = look(at: document, from: .corner, part: nil, expecting: work.look) {
             // Sent along at once: asking for it would cost another round.
             result.text += "\n\n" + seen.text
             result.image = seen.image
@@ -363,10 +372,10 @@ extension AppModel {
     }
 
     /// Wait for the build, measure it and describe it.
-    private func report(on document: ModelDocument, work: inout TurnWork, withSource: Bool) async -> ToolResult {
+    func report(on document: ModelDocument, work: inout TurnWork, withSource: Bool) async -> ToolResult {
         await document.settled()
         work.base = document.revision
-        var result = ToolResult(text: document.summary(withSource: withSource), failed: document.failure != nil)
+        var result = ToolResult(text: document.summary(withSource: withSource && !work.isBrief), failed: document.failure != nil)
         guard !result.failed, !document.isEmpty else { return result }
         do {
             let expected = work.expected(at: document.revision)
@@ -409,8 +418,10 @@ private extension InspectedPart {
 }
 
 extension ModelDocument {
+    func summary(withSource: Bool) -> String { summary(withSource ? .source : .values) }
+
     /// The model as the assistant reads it.
-    func summary(withSource: Bool) -> String {
+    func summary(_ detail: ModelDetail) -> String {
         var lines: [String] = []
         if let failure {
             lines.append("It does not build. \(failure)\nThe person still sees the last version that did.")
@@ -432,9 +443,11 @@ extension ModelDocument {
             lines.append("Parameters: " + parameters.map { "\($0.name) = \(literal(of: $0))\(isChanged($0) ? " (model text says \($0.literal))" : "")" }
                 .joined(separator: "; "))
         }
-        if withSource, project.isAssembly {
+        if detail == .features, let list = featuresOf(source: source) {
+            lines.append("<features>\n\(list)\n</features>")
+        } else if detail != .values, project.isAssembly {
             lines += texts()
-        } else if withSource {
+        } else if detail != .values {
             lines.append("<model>\n\(source)\n</model>")
         }
         return lines.joined(separator: "\n")

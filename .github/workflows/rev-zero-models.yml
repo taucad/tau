@@ -1,0 +1,70 @@
+name: Rev0 Models
+
+# Checks and measures the language models that run on the device (apps/rev-zero/docs/device-models.md), with the app's
+# own code on a Mac, because the simulator cannot run them. It ships nothing.
+
+on:
+  pull_request:
+    branches: [rev-zero]
+    paths:
+      - apps/rev-zero/Packages/DeviceModels/**
+      - .github/workflows/rev-zero-models.yml
+  workflow_dispatch:
+    inputs:
+      model:
+        description: A model of bench/models.json
+        type: choice
+        options: [qwen3.5-2b, qwen3.5-4b]
+        default: qwen3.5-2b
+
+concurrency:
+  group: rev-zero-models-${{ github.ref }}-${{ inputs.model }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  MODEL: ${{ inputs.model || 'qwen3.5-2b' }}
+
+defaults:
+  run:
+    working-directory: apps/rev-zero/Packages/DeviceModels
+
+jobs:
+  models:
+    name: Models
+    runs-on: xcode-27
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Build
+        run: |
+          set -o pipefail
+          xcodebuild build -scheme tell -destination 'platform=macOS' -configuration Release -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO > build.log 2>&1 || { grep -E "error:" build.log | sort -u | head -40; tail -20 build.log; exit 1; }
+      - name: Keep the model between runs
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/models
+          key: rev-zero-models-${{ env.MODEL }}-${{ hashFiles('apps/rev-zero/Packages/DeviceModels/bench/models.json') }}
+      # Files from the cache are checked too.
+      - name: Fetch the model
+        run: ./fetch.sh "$MODEL" "$RUNNER_TEMP/models/$MODEL"
+      - name: Check the tokenizer
+        run: build/Build/Products/Release/tell check "$RUNNER_TEMP/models/$MODEL"
+      - name: Answer the requests
+        run: |
+          system_profiler SPDisplaysDataType | head -20
+          sysctl hw.memsize
+          /usr/bin/time -l build/Build/Products/Release/tell bench "$RUNNER_TEMP/models/$MODEL" \
+            --requests bench/requests.json --profile bench/features.json --cycles 5 --out "$RUNNER_TEMP/results.json"
+      - name: Keep the replies
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: replies-${{ env.MODEL }}
+          path: ${{ runner.temp }}/results.json
+          if-no-files-found: ignore

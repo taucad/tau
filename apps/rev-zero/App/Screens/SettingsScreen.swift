@@ -3,19 +3,20 @@ import SwiftUI
 /// The parts of the settings. To add one, name it here, put it in a group and give it a page in `content`. The list,
 /// the two columns of an iPad and the assistant's knowledge of what is there all follow from it.
 enum SettingsPage: String, CaseIterable, Identifiable {
-    case account, usage, assistant, appearance, privacy, speed, about
+    case account, usage, assistant, models, appearance, privacy, speed, about
 
     /// Parts that belong together stand together. The account has the row at the top.
-    static let groups: [[SettingsPage]] = [[.usage], [.assistant, .appearance], [.privacy, .speed, .about]]
+    static let groups: [[SettingsPage]] = [[.usage], [.assistant, .models, .appearance], [.privacy, .speed, .about]]
 
     var id: String { rawValue }
-    var title: String { rawValue.capitalized }
+    var title: String { self == .models ? "Models on this device" : rawValue.capitalized }
 
     var symbol: String {
         switch self {
         case .account: "person"
         case .usage: "gauge.with.dots.needle.50percent"
         case .assistant: "sparkles"
+        case .models: "cpu"
         case .appearance: "circle.lefthalf.filled"
         case .privacy: "hand.raised"
         case .speed: "stopwatch"
@@ -37,6 +38,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .account: AccountPage()
         case .usage: UsagePage()
         case .assistant: AssistantPage()
+        case .models: DeviceModelsPage()
         case .appearance: AppearancePage()
         case .privacy: PrivacyPage()
         case .speed: SpeedPage()
@@ -187,7 +189,7 @@ struct AccountLabel: View {
                 Text(account.isSignedIn ? account.name ?? "Tau account" : "Sign in")
                 Group {
                     if !account.isSignedIn {
-                        Text("For the assistant")
+                        Text("For Tau’s models")
                     } else if let email = account.email, email != account.name {
                         Text(email).truncationMode(.middle)
                     }

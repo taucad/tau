@@ -403,7 +403,8 @@ jobs:
   checks:
     name: Rev0 checks
     needs: [plan, proofs, features, looks, app, screens, phone]
-    if: ${{ always() && github.event_name != 'push' }}
+    # A run that a newer push replaced says nothing, rather than that something failed.
+    if: ${{ github.event_name == 'merge_group' && always() || github.event_name == 'pull_request' && !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

@@ -111,19 +111,6 @@ if wants work; then
 fi
 if wants dark; then
   for view in welcome projects sidebar model composer photos models effort kernels quick reply talk parameters parts conversation settings; do shoot "$view" dark || failed=1; done
-  # The screen moves aside and back, filmed for the eye.
-  (
-    for _ in $(seq 240); do grep -q '^slide: start' "$out/slide-dark.log" 2> /dev/null && break; sleep 0.5; done
-    xcrun simctl io "$device" recordVideo --codec h264 --force "$out/slide.mp4" > /dev/null 2>&1 &
-    film=$!
-    sleep 14
-    kill -INT "$film" || true
-    wait "$film" || true
-  ) &
-  filming=$!
-  shoot slide dark || failed=1
-  wait "$filming" || true
-  grep '^slide: ' "$out/slide-dark.log" || true
 fi
 if wants text; then
   # One of the sizes for people who need large text.

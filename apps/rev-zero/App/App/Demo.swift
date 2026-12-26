@@ -139,6 +139,9 @@ enum Demo {
             case "settings":
                 await app.close()
                 app.showsSettings = true
+            case "speed":
+                try await measure(in: app)
+                present(UIHostingController(rootView: NavigationStack { SpeedPage() }.environment(app)))
             case "licences":
                 await app.close()
                 present(UIHostingController(rootView: NavigationStack { LicencesScreen() }.environment(app)))
@@ -306,6 +309,22 @@ enum Demo {
         pass(0.5)
         report("slid to the right")
         print("demo ready: room-check") // lint: allow read by CI
+    }
+
+    /// Move a slider, time the examples, and print the report for CI to read.
+    private static func measure(in app: AppModel) async throws {
+        guard let renderer = app.renderer, let parameter = app.document?.parameters.first(where: { $0.name == "cup_height" }) else { return }
+        for step in 0..<20 {
+            app.document?.set(parameter, to: "\(60 + step)", gesture: "drag")
+            try await Task.sleep(for: .milliseconds(30))
+        }
+        await app.document?.settled()
+        await app.close()
+        app.measurements.startTrial(renderer: renderer)
+        while app.measurements.trial != nil { try await Task.sleep(for: .milliseconds(100)) }
+        let failed = app.measurements.log.trial?.rows.filter { $0.problem != nil }.map(\.example) ?? []
+        print(Report(log: app.measurements.log).text) // lint: allow read by CI
+        print("speed: \(app.measurements.log.trial?.rows.count ?? 0) of \(Trial.count) timed, \(failed.count) failed") // lint: allow read by CI
     }
 
     /// Open every example, and keep a picture, the time and the memory of each.

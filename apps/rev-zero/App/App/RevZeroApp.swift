@@ -15,9 +15,14 @@ struct RevZeroApp: App {
                 .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in
                     app.releaseMemory()
                 }
+                // The system says so on a thread of its own.
+                .onReceive(NotificationCenter.default.publisher(for: ProcessInfo.thermalStateDidChangeNotification).receive(on: RunLoop.main)) { _ in
+                    app.measurements.noteHeat()
+                }
                 .onChange(of: phase) {
                     switch phase {
                     case .active:
+                        app.measurements.resume()
                         Task {
                             await app.content.refresh()
                             await app.models.refresh()

@@ -5,10 +5,15 @@
 /Packages/RevZeroCore/RevZeroCoreFFI.xcframework
 /Packages/RevZeroCore/Sources/RevZeroCore/*.swift
 .DS_Store
+/*.tar.*
+/app.zip
+/RevZero.app
+/screens
+/icon
+/build.log
 /Packages/Decider/build
 /Packages/Decider/.build
 /Packages/Decider/Package.resolved
-/opencascade.tar.gz
 /Packages/DeviceModels/build
 /Packages/DeviceModels/.build
 /Packages/DeviceModels/Package.resolved

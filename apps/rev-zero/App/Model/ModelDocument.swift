@@ -28,6 +28,7 @@ final class ModelDocument: Identifiable {
     var look = 0
 
     @ObservationIgnored let engine: EngineHost
+    @ObservationIgnored let measurements: Measurements
     @ObservationIgnored private let store: ProjectStore
     @ObservationIgnored private var undoSteps: [Snapshot] = []
     @ObservationIgnored private var redoSteps: [Snapshot] = []
@@ -53,9 +54,10 @@ final class ModelDocument: Identifiable {
     private(set) var canUndo = false
     private(set) var canRedo = false
 
-    init(project: Project, files: [ProjectFile], store: ProjectStore, device: any MTLDevice) {
+    init(project: Project, files: [ProjectFile], store: ProjectStore, device: any MTLDevice, measurements: Measurements) {
         self.project = project
         self.store = store
+        self.measurements = measurements
         // Anything else in the folder is for the engine to read, and stays as it is.
         let texts: [String: String] = files.reduce(into: [:]) { texts, file in
             guard modelPath(path: file.path) == file.path || file.path == project.start else { return }
@@ -258,13 +260,16 @@ final class ModelDocument: Identifiable {
     }
 
     private func start(_ revision: UInt64) {
-        Task { [engine, source, overrideList] in
+        Task { [engine, source, overrideList, measurements, entry = project.start] in
+            let began = ContinuousClock.now
+            measurements.buildBegan()
             let result: Result<ModelScene, any Error>
             do {
                 result = .success(try await engine.build(source: source, overrides: overrideList))
             } catch {
                 result = .failure(error)
             }
+            measurements.buildEnded(result, startingIn: entry, source: source, in: ContinuousClock.now - began)
             advance(.finished(revision: revision, succeeded: (try? result.get()) != nil), result: result)
         }
     }

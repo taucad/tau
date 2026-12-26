@@ -9,6 +9,8 @@ import RevZeroCore
 /// The decision model picks from what the app can do and measure. The core writes the questions, finds the name in the
 /// words and fills in the answer (`core/src/command.rs`).
 enum QuickCommand {
+    /// Its name in the speed report.
+    private static let model = "Quick command"
     private static let log = Logger(subsystem: "com.taucad.revzero", category: "command")
 
     /// `nil` when the assistant should have the request.
@@ -22,15 +24,19 @@ enum QuickCommand {
         do {
             guard let answer = try await Router.answer(within: patience, { try await answer(to: request, in: place) }) else {
                 log.notice("No reading in time")
+                app.measurements.failed(model)
                 return nil
             }
-            log.info("\(answer.likelihood)/\(answer.nameLikelihood) in \(clock.now - start, privacy: .public)")
+            let time = clock.now - start
+            app.measurements.answered(model, in: time)
+            log.info("\(answer.likelihood)/\(answer.nameLikelihood) in \(time, privacy: .public)")
             guard let command = answer.command else { return nil }
             return commandSettle(
                 words: words, place: place, command: command, likelihood: answer.likelihood,
                 detail: answer.name, detailLikelihood: answer.nameLikelihood
             )
         } catch {
+            app.measurements.failed(model)
             log.notice("No reading: \(error, privacy: .public)")
             return nil
         }

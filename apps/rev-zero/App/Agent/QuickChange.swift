@@ -10,6 +10,8 @@ import UIKit
 /// The decision model says which parameter a few words mean and which way it goes. The core reads the numbers and
 /// decides whether the result may be used (`core/src/adjust.rs`). Voice and other agents can ask the same question.
 enum QuickChange {
+    /// Its name in the speed report.
+    private static let model = "Quick change"
     private static let log = Logger(subsystem: "com.taucad.revzero", category: "quick")
 
     /// The values to set, or `nil` when the assistant should have the request.
@@ -31,13 +33,17 @@ enum QuickChange {
         do {
             guard let answers = try await Router.answer(within: patience, { try await answers(to: request) }) else {
                 log.notice("No reading in time")
+                document.measurements.failed(model)
                 return nil
             }
+            let time = clock.now - start
+            document.measurements.answered(model, in: time)
             let found = adjustSettle(request: request, answers: answers, parameters: parameters, overrides: values)
             let sure = answers.map { "\($0.likelihood)/\($0.wayLikelihood)" }.joined(separator: " ")
-            log.info("\(found?.count ?? 0) values, \(sure, privacy: .public) in \(clock.now - start, privacy: .public)")
+            log.info("\(found?.count ?? 0) values, \(sure, privacy: .public) in \(time, privacy: .public)")
             return found
         } catch {
+            document.measurements.failed(model)
             log.notice("No reading: \(error, privacy: .public)")
             return nil
         }

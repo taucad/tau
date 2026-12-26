@@ -1,0 +1,90 @@
+import SwiftUI
+
+/// How fast Rev0 is on this device, and a report of it to share.
+struct SpeedPage: View {
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        let measurements = app.measurements
+        let log = measurements.log
+        Form { // NATIVE
+            Section {
+                LabeledContent("Changes made", value: "\(log.builds.values.reduce(0) { $0 + $1.count })")
+                if let smooth { LabeledContent("Pictures on time", value: smooth.formatted(.percent.precision(.fractionLength(1)))) }
+                LabeledContent("Most memory", value: Measurement(value: log.mostMemory, unit: UnitInformationStorage.mebibytes).formatted(.byteCount(style: .memory)))
+                LabeledContent("Heat", value: Measurements.name(of: ProcessInfo.processInfo.thermalState).capitalized)
+            } header: {
+                Text("So far")
+            } footer: {
+                Text("Since \(log.since.formatted(date: .abbreviated, time: .shortened)).")
+            }
+            Section {
+                if let trial = measurements.trial {
+                    ProgressView(value: Double(trial.done), total: Double(Trial.count)) { // NATIVE
+                        Text("Example \(min(trial.done + 1, Trial.count)) of \(Trial.count)").monospacedDigit()
+                    }
+                    Button("Stop") { measurements.stopTrial() }
+                } else if let renderer = app.renderer {
+                    Button("Time every example") { measurements.startTrial(renderer: renderer) }
+                }
+            } footer: {
+                Text(trialNote(log.trial))
+            }
+            Section {
+                // NATIVE: the system's own sheet, so it can go to any app.
+                ShareLink("Share report", item: Report(log: log).text)
+                    .disabled(measurements.trial != nil)
+                NavigationLink("Read report") { ReportPage() }
+            } footer: {
+                Text("It holds times and sizes, and nothing you said or made. It leaves this device only when you share it.")
+            }
+            Section {
+                Button("Start again") { measurements.startAgain() }.disabled(measurements.trial != nil)
+            } footer: {
+                Text("Forgets these figures and counts from now.")
+            }
+        }
+        .scrollContentBackground(.hidden)
+        .background(Theme.canvas)
+        .navigationTitle("Speed")
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear { measurements.noteHeat() }
+        // A long run, and nobody touches the screen meanwhile.
+        .onChange(of: measurements.trial != nil, initial: true) { UIApplication.shared.isIdleTimerDisabled = $1 }
+        .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
+    }
+
+    /// `nil` before anything moved.
+    private var smooth: Double? {
+        let all = app.measurements.log.pictures.values
+        let (shown, missed) = all.reduce((0, 0)) { ($0.0 + $1.count, $0.1 + $1.missed) }
+        return shown > 0 ? Double(shown) / Double(shown + missed) : nil
+    }
+
+    private func trialNote(_ trial: TrialLog?) -> String {
+        guard app.measurements.trial == nil, let trial, !trial.rows.isEmpty else {
+            return "Builds each example once, which can take a few minutes. Keep Rev0 open."
+        }
+        let failed = trial.rows.count { $0.problem != nil }
+        let end = failed > 0 ? " \(failed) could not be built." : ""
+        return "Timed \(trial.rows.count) of \(Trial.count). The report has the times.\(end)"
+    }
+}
+
+/// The report as it would be shared.
+private struct ReportPage: View {
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        ScrollView {
+            Text(Report(log: app.measurements.log).text)
+                .font(.footnote)
+                .textSelection(.enabled)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(Theme.pad)
+        }
+        .background(Theme.canvas)
+        .navigationTitle("Report")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}

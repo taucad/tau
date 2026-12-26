@@ -84,7 +84,7 @@ shoot() {
 
 failed=0
 if wants phone; then
-  for view in welcome projects examples model plain composer photos models effort kernels selection quick command reply reply-parameters reply-conversation parameters parts conversation settings licences; do
+  for view in welcome projects examples model plain composer photos models effort kernels selection quick command reply reply-parameters reply-conversation talk talk-working parameters parts conversation settings licences; do
     shoot "$view" light || failed=1
   done
   # Two values changed by words, taken back in one step, and a request that is more than values handed on.
@@ -95,6 +95,10 @@ if wants phone; then
     'Took back the last change.' 'cup as written' 'grid off' 'Here is the tray.'; do
     grep -Fxq "command: $line" "$out/command-light.log" || { echo "command: not said: $line"; failed=1; }
   done
+  # What was said reaches the assistant once, corrected, and the voice hears how it ended.
+  grep -qF 'talk: kept person: Make the cup taller. / assistant: How tall? / person: Ten centimetres. / assistant: Ten centimetres, one moment. / person: No, eleven. / assistant: The cup is 110 mm tall now.' "$out/talk-light.log" || failed=1
+  grep -qF 'talk: {"task":"second","text":"The cup is 110 mm tall now.","type":"say"}' "$out/talk-light.log" || failed=1
+  grep '^talk: ' "$out/talk-light.log" || true
 fi
 if wants work; then
   for view in assembly assembly-parameters assembly-parts assembly-shared arm arm-moved arm-parameters arm-hand box box-shared vase-shared; do shoot "$view" light || failed=1; done
@@ -107,13 +111,13 @@ if wants work; then
   usdchecker --arkit "$out/shared.usdz" 2>&1 | tee "$out/shared-check.txt" || true
 fi
 if wants dark; then
-  for view in welcome projects model composer photos models effort kernels quick command reply parameters parts conversation settings; do shoot "$view" dark || failed=1; done
+  for view in welcome projects model composer photos models effort kernels quick command reply talk parameters parts conversation settings; do shoot "$view" dark || failed=1; done
 fi
 if wants text; then
   # One of the sizes for people who need large text.
   xcrun simctl ui "$device" content_size accessibility-extra-large
   prefix=large-text-
-  for view in welcome projects model composer models quick reply-parameters parameters parts conversation settings; do shoot "$view" light || failed=1; done
+  for view in welcome projects model composer models quick reply-parameters talk-working parameters parts conversation settings; do shoot "$view" light || failed=1; done
   prefix=
   xcrun simctl ui "$device" content_size large
   # Button Shapes, where the system draws a shape of its own behind a button that has no style.
@@ -138,6 +142,10 @@ if wants use; then
   mkdir -p "$out/samples"
   cp "$(xcrun simctl get_app_container "$device" "$bundle" data)"/Documents/sample-*.jpg "$out/samples/" || failed=1
   cat "$out/samples-light.log"
+  # The Speed page: a slider is moved, every example is timed, and the report is the one a person would share.
+  shoot speed light 1200 || failed=1
+  cat "$out/speed-light.log"
+  grep -Eq '^speed: ([0-9]+) of \1 timed, 0 failed' "$out/speed-light.log" || failed=1
   # Hard use, for memory that only grows (App/App/Stress.swift). Then the system's own search for lost memory, for the eye.
   running() { xcrun simctl spawn "$device" launchctl list | awk -v app="$bundle" 'index($3, app) { print $1; exit }'; }
   # Where the time goes while a slider is dragged.

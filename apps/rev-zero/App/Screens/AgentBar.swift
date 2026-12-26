@@ -148,9 +148,12 @@ struct AgentBar: View {
         VStack(alignment: .leading, spacing: 0) {
             if !pictures.isEmpty { strip }
             HStack(spacing: 0) {
-                TextField(hint, text: $draft, axis: .vertical)
-                    .font(isOpen ? .callout : .subheadline)
+                TextField(hint, text: $draft, prompt: isOpen ? nil : Text(verbatim: " "), axis: .vertical)
+                    .foregroundStyle(isOpen ? Color.primary : .clear)
                     .lineLimit(1...(isOpen ? 6 : 1))
+                    // CUSTOM: a field of several lines sets its words almost 2 points too high for the buttons beside it.
+                    .overlay(alignment: .leading) { if !isOpen { restingWords } }
+                    .font(isOpen ? .callout : .subheadline)
                     .focused($isTyping)
                     .submitLabel(.send)
                     .onSubmit(send)
@@ -178,6 +181,15 @@ struct AgentBar: View {
         DragGesture(minimumDistance: 16).onChanged { drag in
             if drag.translation.height > 24, drag.translation.height > abs(drag.translation.width) { isTyping = false }
         }
+    }
+
+    /// What the closed card says, in the middle of its height like the buttons. The field itself speaks for VoiceOver.
+    private var restingWords: some View {
+        Text(draft.isEmpty ? hint : draft)
+            .foregroundStyle(draft.isEmpty ? Color(uiColor: .placeholderText) : .primary)
+            .lineLimit(1)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 
     private var hint: String { textSize.isAccessibilitySize && !isOpen ? "Ask" : placeholder }

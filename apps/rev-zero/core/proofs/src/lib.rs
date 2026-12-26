@@ -15,6 +15,8 @@ mod protocol;
 #[path = "../../src/reuse.rs"]
 mod reuse;
 
+mod agents;
+
 use protocol::*;
 
 // ---------------------------------------------------------------- builds ----

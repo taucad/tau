@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "version": 11,
+  "version": 12,
   "model": "anthropic-claude-opus-5.5",
   "stagingModel": "openai-gpt-6.2-sol",
   "stagingPauses": [
@@ -9,6 +9,16 @@
       "until": "2027-01-01T00:00:00Z",
       "reason": "Back on 1 January. Tau’s test service has reached its spending limit."
     }
+  ],
+  "routes": [
+    { "suits": "quick", "model": "anthropic-claude-sonnet-5.6", "effort": "low" },
+    { "suits": "quick", "model": "anthropic-claude-sonnet-5.5", "effort": "low" },
+    { "suits": "quick", "model": "openai-gpt-6.1-terra", "effort": "low" },
+    { "suits": "standard", "model": "anthropic-claude-opus-5.6" },
+    { "suits": "standard", "model": "anthropic-claude-opus-5.5" },
+    { "suits": "standard", "model": "openai-gpt-6.2-sol" },
+    { "suits": "demanding", "model": "anthropic-claude-fable-5.2" },
+    { "suits": "demanding", "model": "openai-gpt-6.3-astra" }
   ],
   "effort": "medium",
   "maximumTokens": 32000,

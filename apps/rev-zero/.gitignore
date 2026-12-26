@@ -11,3 +11,6 @@
 /screens
 /icon
 /build.log
+/Packages/Decider/build
+/Packages/Decider/.build
+/Packages/Decider/Package.resolved

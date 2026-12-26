@@ -229,7 +229,12 @@ impl Form {
     fn schema(&self, out: &mut String) {
         match self {
             Self::Text => out.push_str(r#"{"type":"string"}"#),
-            Self::Number(min, max) => put(out, format_args!(r#"{{"type":"number","minimum":{min},"maximum":{max}}}"#)),
+            // The grammar downloaded models are held to (XGrammar 0.1.30) lets 0.1 as a bound also be written "0,1", which
+            // is another number in the list. So the bound is whole here, and `check` refuses what is too small.
+            Self::Number(min, max) => {
+                let min = min.floor();
+                put(out, format_args!(r#"{{"type":"number","minimum":{min},"maximum":{max}}}"#));
+            }
             Self::Whole(min, max) => put(out, format_args!(r#"{{"type":"integer","minimum":{min},"maximum":{max}}}"#)),
             Self::OneOf(options) => put(out, format_args!(r#"{{"type":"string","enum":{options:?}}}"#)),
             Self::Many(_, item, least, most) => {

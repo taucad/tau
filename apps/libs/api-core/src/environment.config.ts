@@ -416,6 +416,18 @@ export const environmentSchemaBase = z.object({
     .describe(
       'Terraform-provisioned Customer Portal configuration (bpc_...) every portal session uses, so cancellation ends at the period end; unset uses the account default',
     ),
+  BILLING_APPLE_SANDBOX_ACCOUNT_IDS: z
+    .string()
+    .default('')
+    .transform((value) =>
+      value
+        .split(',')
+        .map((id) => id.trim())
+        .filter((id) => id !== ''),
+    )
+    .describe(
+      'Comma-separated credit account ids whose free Sandbox purchases a prod-* environment credits: the account Apple reviews the app with. Every other Sandbox purchase is refused there.',
+    ),
 
   REDIS_URL: z.string().describe('Redis connection URL (e.g., redis://localhost:6379 or rediss://... for TLS)'),
 

@@ -24,6 +24,8 @@ import { BillingPolicyService } from '#billing-policy.service.js';
 import { BillingPolicyReadiness } from '#billing-policy.readiness.js';
 import { CreditLedgerService } from '#credit-ledger.service.js';
 import { BillingUsageService } from '#billing-usage.service.js';
+import { BillingAppleController, BillingAppleNotificationController } from '#billing-apple.controller.js';
+import { BillingAppleService } from '#billing-apple.service.js';
 import { BillingAttemptController } from '#billing-attempt.controller.js';
 import { HostsModule } from '@taucad/api-hosts';
 import { BillingEstimatesService } from '#billing-estimates.service.js';
@@ -42,6 +44,7 @@ import {
   stripePriceIdSchema,
   stripeProductIdSchema,
 } from '@taucad/billing/stripe-ids';
+import { billingSubjectIdSchema } from '@taucad/billing/billing-ids';
 import { optionalRecordedBillingId, recordedBillingId } from '@taucad/billing/recorded-billing-id';
 
 /**
@@ -71,7 +74,12 @@ const providerUpstreamFetch =
 /** PostgreSQL financial authority; unqualified legacy collection and hosted callers remain closed. */
 @Module({
   imports: [DatabaseModule, EmailModule, HostsModule, ModelModule],
-  controllers: [BillingController, BillingAttemptController],
+  controllers: [
+    BillingController,
+    BillingAttemptController,
+    BillingAppleController,
+    BillingAppleNotificationController,
+  ],
   providers: [
     LlmGatewayAuthGuard,
     {
@@ -271,6 +279,23 @@ const providerUpstreamFetch =
             deliverability: new EmailDeliverabilityService(database),
           }),
         );
+      },
+    },
+    {
+      provide: BillingAppleService,
+      inject: [DatabaseService, CreditLedgerService, ConfigService],
+      useFactory(
+        database: DatabaseService,
+        ledger: CreditLedgerService,
+        config: ConfigService<Environment, true>,
+      ): BillingAppleService {
+        const environment = financialEnvironmentSchema.safeParse(config.get('BILLING_ENVIRONMENT', { infer: true }));
+        return new BillingAppleService(database, ledger, {
+          environment: environment.success ? environment.data : undefined,
+          sandboxAccountIds: config
+            .get('BILLING_APPLE_SANDBOX_ACCOUNT_IDS', { infer: true })
+            .map((id) => recordedBillingId(billingSubjectIdSchema, id)),
+        });
       },
     },
     BillingService,

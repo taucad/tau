@@ -2631,6 +2631,9 @@ importers:
       '@nestjs/config':
         specifier: ^4.0.4
         version: 4.0.4(@nestjs/common@11.2.7(reflect-metadata@0.2.2)(rxjs@7.8.2))(rxjs@7.8.2)
+      '@peculiar/x509':
+        specifier: ^1.14.3
+        version: 1.14.3
       '@taucad/agent-host':
         specifier: workspace:*
         version: link:../../../packages/agent-host

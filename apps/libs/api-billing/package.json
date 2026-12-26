@@ -42,6 +42,7 @@
   "dependencies": {
     "@nestjs/common": "catalog:",
     "@nestjs/config": "^4.0.4",
+    "@peculiar/x509": "^1.14.3",
     "@taucad/agent-host": "workspace:*",
     "@taucad/api-auth": "workspace:*",
     "@taucad/api-core": "workspace:*",

@@ -5,41 +5,36 @@ import SwiftUI
 struct HomeScreen: View {
     @Environment(AppModel.self) private var app
     @State private var room: CGFloat = 0
-    /// How far a finger has pulled the open screen back over the list.
-    @State private var pull: CGFloat = 0
     @Environment(\.horizontalSizeClass) private var width
     @Environment(\.accessibilityReduceMotion) private var isCalm
 
     // CUSTOM: the system's split view lies glass over the model, and its swipes would take the drags that turn it.
     var body: some View {
         @Bindable var app = app
-        HStack(spacing: 0) {
-            if isWide, showsList {
-                ProjectList(isBeside: true)
-                    .frame(width: Theme.sideWidth)
-                    .background(Theme.side)
-                    .transition(.move(edge: .leading))
-                Divider().ignoresSafeArea()
-            }
-            // One view for both, so that turning a large phone does not start it again.
-            screen
-                .accessibilityHidden(isDrawn)
-                .overlay { if isDrawn { edge.transition(.opacity) } }
-                .offset(x: isDrawn ? drawer + pull : 0)
-        }
-        .background(alignment: .leading) {
-            if isDrawn {
-                ProjectList(isBeside: false)
-                    .frame(width: drawer)
-                    .transition(.opacity)
+        // One view for both widths, so that turning a large phone does not start it again.
+        SlideOver(
+            isOpen: $app.isDrawerOpen, isEnabled: !isWide,
+            // Over a model a drag turns it, so there only the edge of the screen opens the list.
+            opensAnywhere: app.document == nil, closeLabel: "Close the list"
+        ) {
+            ProjectList(isBeside: false)
+        } content: {
+            HStack(spacing: 0) {
+                if isWide, showsList {
+                    ProjectList(isBeside: true)
+                        .frame(width: Theme.sideWidth)
+                        .background(Theme.side)
+                        .transition(.move(edge: .leading))
+                    Divider().ignoresSafeArea()
+                }
+                screen
             }
         }
-        .background { Theme.side.opacity(isDrawn ? 1 : 0).ignoresSafeArea() }
-        .background(Theme.canvas)
         .animation(isCalm ? nil : Theme.quick, value: showsList)
-        .animation(isCalm ? nil : Theme.quick, value: isDrawn)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { room = $0 }
         .onChange(of: isWide ? showsList : app.isDrawerOpen, initial: true) { app.isListShown = $1 }
+        // On a phone a panel is a sheet, which would cover the list.
+        .onChange(of: app.isDrawerOpen) { if $1, !isWide, app.panel != .conversation { app.panel = nil } }
         .sheet(isPresented: $app.showsSettings) { SettingsScreen() }
         .sheet(isPresented: $app.showsExamples) { ExamplesScreen() }
         .alert("Something went wrong", isPresented: Binding(get: { app.problem != nil }, set: { if !$0 { app.problem = nil } })) {
@@ -80,62 +75,14 @@ struct HomeScreen: View {
     private var showsList: Bool { app.showsProjects && !isCrowded }
 
     private func showList() {
-        // On a phone a panel is a sheet, which would cover the list.
-        if isWide ? isCrowded : app.panel != .conversation { app.panel = nil }
+        if isWide, isCrowded { app.panel = nil }
         if isWide { app.showsProjects = true } else { app.isDrawerOpen = true }
-    }
-
-    // MARK: - Underneath
-
-    private var isDrawn: Bool { !isWide && app.isDrawerOpen }
-    /// Leaves enough of the open screen in sight to go back to it.
-    private var drawer: CGFloat { min(room * 0.815, 360) }
-
-    /// What is still seen of the open screen: pale, with round corners, and the way back.
-    private var edge: some View {
-        ZStack {
-            Theme.canvas.opacity(0.6)
-            // Drawn over the corners. Cutting them off would redraw the model through a mask, also while nothing moves.
-            Corners().fill(Theme.canvas, style: FillStyle(eoFill: true))
-            Corners().fill(Theme.side, style: FillStyle(eoFill: true))
-            RoundedRectangle(cornerRadius: Corners.radius).strokeBorder(Theme.line)
-        }
-        .ignoresSafeArea()
-        .contentShape(.rect)
-        .onTapGesture { app.isDrawerOpen = false }
-        .gesture(
-            DragGesture(minimumDistance: 5, coordinateSpace: .global)
-                .onChanged { pull = min(max($0.translation.width, -drawer), 0) }
-                .onEnded { drag in
-                    withAnimation(isCalm ? nil : Theme.quick) {
-                        if drag.predictedEndTranslation.width < -drawer / 3 { app.isDrawerOpen = false }
-                        pull = 0
-                    }
-                }
-        )
-        .accessibilityElement()
-        .accessibilityLabel("Close the list")
-        .accessibilityAddTraits(.isButton)
-        .accessibilityAction { app.isDrawerOpen = false }
-        .accessibilityAction(.escape) { app.isDrawerOpen = false }
-    }
-}
-
-/// What lies outside a rounded screen.
-private struct Corners: Shape {
-    static let radius: CGFloat = 50
-
-    nonisolated func path(in rect: CGRect) -> Path {
-        var path = Path(rect)
-        path.addRoundedRect(in: rect, cornerSize: CGSize(width: 50, height: 50), style: .continuous)
-        return path
     }
 }
 
 /// Nothing open yet: the mark, a few things to ask for and the bar to ask in.
 struct NewProject: View {
     @Environment(AppModel.self) private var app
-    @Environment(\.horizontalSizeClass) private var width
     @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
@@ -159,13 +106,6 @@ struct NewProject: View {
         .background(Theme.canvas)
         .navigationTitle("")
         .toolbarTitleDisplayMode(.inline)
-        // Only here: over a model the same drag turns it.
-        .simultaneousGesture(
-            DragGesture(minimumDistance: 30).onEnded { drag in
-                guard width != .regular, drag.translation.width > 80, abs(drag.translation.height) < drag.translation.width / 2 else { return }
-                app.isDrawerOpen = true
-            }
-        )
         .safeAreaBar(edge: .bottom) { AgentBar(placeholder: textSize.isAccessibilitySize ? "Describe it" : "What do you want to make?") }
     }
 

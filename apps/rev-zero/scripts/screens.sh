@@ -77,6 +77,19 @@ grep -Eq '^hand: pulled to (-?[0-9.]+), one undo is as written, redo is \1$' "$o
 cp "$(xcrun simctl get_app_container "$device" "$bundle" data)/Documents/shared.usdz" "$out/" || failed=1
 usdchecker --arkit "$out/shared.usdz" 2>&1 | tee "$out/shared-check.txt" || true
 for view in welcome projects sidebar model composer photos models effort kernels reply parameters parts conversation settings; do shoot "$view" dark || failed=1; done
+# The screen moves aside and back, filmed for the eye.
+(
+  for _ in $(seq 240); do grep -q '^slide: start' "$out/slide-light.log" 2> /dev/null && break; sleep 0.5; done
+  xcrun simctl io "$device" recordVideo --codec h264 --force "$out/slide.mp4" > /dev/null 2>&1 &
+  film=$!
+  sleep 14
+  kill -INT "$film" || true
+  wait "$film" || true
+) &
+filming=$!
+shoot slide light || failed=1
+wait "$filming" || true
+grep '^slide: ' "$out/slide-light.log" || true
 # One of the sizes for people who need large text.
 xcrun simctl ui "$device" content_size accessibility-extra-large
 prefix=large-text-

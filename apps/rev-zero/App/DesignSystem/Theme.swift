@@ -35,4 +35,6 @@ enum Theme {
     static let chip: CGFloat = 36
 
     static let quick = Animation.snappy(duration: 0.28)
+    /// For a whole screen. It keeps the speed a finger gave it and comes to rest without a bounce.
+    static let slide = Animation.spring(duration: 0.42, bounce: 0)
 }

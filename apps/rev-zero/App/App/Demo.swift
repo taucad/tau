@@ -76,7 +76,7 @@ enum Demo {
                 return print("demo \(passed ? "ready" : "failed"): stress") // lint: allow read by CI
             }
             if view == "build" { return try await buildAssembly(in: app) }
-            if view.hasPrefix("projects") || view.hasPrefix("sidebar") { try await fillList(in: app) }
+            if view.hasPrefix("projects") || view.hasPrefix("sidebar") || view == "slide" { try await fillList(in: app) }
             if view == "room-check" { return try await standInRoom(in: app) }
             if view.hasPrefix("room-"), let example = Example.with(id: "robot-arm") {
                 try await app.open(example)
@@ -107,6 +107,7 @@ enum Demo {
                 // Its own row turns once the model has been left alone.
                 try await Task.sleep(for: .seconds(5))
             case "sidebar-conversation": app.panel = .conversation
+            case "slide": try await slide(in: app)
             case "models", "effort", "kernels", "context":
                 await app.close()
                 await app.models.refresh()
@@ -169,6 +170,26 @@ enum Demo {
             if pictures.count != Turntable.count { throw AppError.noGraphics }
             if ["robot-arm", "gyroid-ball"].contains(id) { await app.pin(project, true) }
         }
+    }
+
+    /// The screen moves aside and back three times, while CI films it.
+    private static func slide(in app: AppModel) async throws {
+        func recognizers(in view: UIView) -> [UIGestureRecognizer] { (view.gestureRecognizers ?? []) + view.subviews.flatMap(recognizers) }
+        func holdsModel(_ view: UIView?) -> Bool { view.map { $0 is ModelCanvas || $0.subviews.contains(where: holdsModel) } ?? false }
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        let edges = scene?.keyWindow.map { recognizers(in: $0) }?.filter { type(of: $0) == UIScreenEdgePanGestureRecognizer.self && $0.isEnabled }
+        print("slide: \(edges?.filter { holdsModel($0.view) }.count ?? 0) drags from the edge lie over the model") // lint: allow read by CI
+        print("slide: start") // lint: allow read by CI
+        try await Task.sleep(for: .seconds(4))
+        for _ in 0..<6 {
+            app.isDrawerOpen.toggle()
+            try await Task.sleep(for: .seconds(1.2))
+        }
+        // Caught on its way out and sent back.
+        app.isDrawerOpen = true
+        try await Task.sleep(for: .milliseconds(150))
+        app.isDrawerOpen = false
+        try await Task.sleep(for: .seconds(1.5))
     }
 
     /// What it costs to have every row turning.

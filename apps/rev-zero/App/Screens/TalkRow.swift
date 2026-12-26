@@ -14,7 +14,8 @@ struct TalkRow: View {
                 Text(words)
                     .font(.subheadline)
                     .foregroundStyle(app.conversation.caption.isEmpty ? .secondary : .primary)
-                    .lineLimit(3)
+                    .lineLimit(app.agent.isWorking ? 1 : 2)
+                    .truncationMode(.head)
                 if app.agent.isWorking {
                     Text(app.agent.progress)
                         .font(.footnote)
@@ -24,7 +25,7 @@ struct TalkRow: View {
                         .transition(.opacity)
                 }
             }
-            .padding(.vertical, 10)
+            .padding(.vertical, 4)
             .frame(maxWidth: .infinity, alignment: .leading)
             VoiceBars(level: app.conversation.level)
                 .padding(.trailing, app.agent.isWorking ? 0 : Theme.gap)

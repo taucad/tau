@@ -129,6 +129,11 @@ final class ModelDocument: Identifiable {
 
     func reset(_ parameter: Parameter) { set(parameter, to: parameter.literal) }
 
+    var hasChangedParameters: Bool { parameters.contains(where: isChanged) }
+
+    /// Every value as the model was written, in one undo step.
+    func resetParameters() { change(overrides: [:]) }
+
     /// Change one value in the tree.
     func set(_ argument: OutlineArgument, to literal: String, gesture: String? = nil) throws {
         guard literal != argument.text else { return }

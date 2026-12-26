@@ -162,13 +162,12 @@ enum Stress {
         return false
     }
 
-    /// The first half fills caches. Growth after that is judged on the middle of each quarter, not on one reading.
+    /// The first half fills caches. Growth after that is judged on the lowest of each quarter: what is lost for good raises
+    /// that too, and a picture that is still being let go, about 5 MB in the room, does not.
     private static func isSteady(_ round: String, _ memory: [Double], within allowance: Double) -> Bool {
         let later = memory.suffix(memory.count / 2)
-        let before = later.prefix(later.count / 2).sorted()
-        let after = later.suffix(later.count / 2).sorted()
-        guard !before.isEmpty, !after.isEmpty else { return true }
-        let growth = after[after.count / 2] - before[before.count / 2]
+        guard let before = later.prefix(later.count / 2).min(), let after = later.suffix(later.count / 2).min() else { return true }
+        let growth = after - before
         let steady = growth <= allowance
         report("\(round): \(memory.map { "\($0)" }.joined(separator: " ")) MB\(steady ? "" : " GREW")")
         return steady

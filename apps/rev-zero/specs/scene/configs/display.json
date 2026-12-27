@@ -36,7 +36,9 @@
     "Reuse": "at-turn",
     "Lanes": "item",
     "Queue": "none",
-    "Fail": "keep"
+    "Fail": "keep",
+    "Tell": "turn",
+    "Lens": "exact"
   },
   "configs": {
     "target": {
@@ -200,6 +202,43 @@
       "MaxTurns": 4,
       "MaxShots": 1,
       "MaxEvictions": 0
+    },
+    "mistake-job-not-told": {
+      "check": "PROPERTY EveryBuildShows",
+      "Tell": "start"
+    },
+    "mistake-job-not-told-again": {
+      "check": "PROPERTY ForwardOnly",
+      "Tell": "start",
+      "views": [
+        "screen"
+      ],
+      "cameras": [],
+      "items": [
+        1
+      ],
+      "keys": [
+        "k1",
+        "k2",
+        "k3"
+      ],
+      "places": [
+        "p1"
+      ],
+      "Workers": 2,
+      "MaxTurns": 4,
+      "MaxShots": 0,
+      "MaxEvictions": 0
+    },
+    "mistake-camera-as-screen": {
+      "spec": "FairSpec",
+      "symmetry": false,
+      "check": "PROPERTY Settles",
+      "Lens": "screen",
+      "MaxTurns": 2,
+      "places": [
+        "p1"
+      ]
     }
   }
 }

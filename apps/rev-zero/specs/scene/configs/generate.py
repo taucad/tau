@@ -48,7 +48,7 @@ def display(c):
               f"  Items = {named(c['items'])}", f"  Keys = {named(c['keys'])}", f"  Places = {named(c['places'])}"]
     numbers = ["Workers", "MaxTurns", "MaxShots", "MaxEvictions"]
     switches = ["Match", "Place", "Deliver", "Jobs", "Free", "Shoot", "Pin", "Serve", "Morph", "Reuse", "Lanes",
-                "Queue", "Fail"]
+                "Queue", "Fail", "Tell", "Lens"]
     return lines, numbers, switches
 
 

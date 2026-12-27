@@ -90,12 +90,19 @@
 (*   Fail     "keep":      a lane whose item has no mesh keeps drawing the *)
 (*                         last one it had                                 *)
 (*            "blank":     it draws nothing                                *)
+(*   Tell     "turn":      a running job is told when a surface turns and  *)
+(*                         an item wants its mesh again                    *)
+(*            "start":     the list of a job is fixed when it starts       *)
+(*   Lens     "exact":     a camera's lane takes only the mesh its item    *)
+(*                         wants and draws nothing for an item without one *)
+(*            "screen":    a camera's lanes follow the rules of a screen's *)
 (***************************************************************************)
 EXTENDS Naturals, FiniteSets, TLC
 
 CONSTANTS Surfaces, Front, Cameras, Items, Keys, Places, Workers,
           MaxTurns, MaxShots, MaxEvictions,
-          Match, Place, Deliver, Jobs, Free, Shoot, Pin, Serve, Morph, Reuse, Lanes, Queue, Fail
+          Match, Place, Deliver, Jobs, Free, Shoot, Pin, Serve, Morph, Reuse, Lanes, Queue, Fail,
+          Tell, Lens
 
 VARIABLES want,     \* the scene each surface wants: item -> placement, and mesh or 0 for none
           age,      \* how many times each surface has turned
@@ -167,7 +174,7 @@ Turn(v, S) ==
                     ELSE [mesh |-> 0, from |-> 0, place |-> S[ItemAt(id)].place, at |-> 0]
          New(id) == LET w == S[ItemAt(id)]
                         l == Old(id)
-                    IN CASE w.mesh = 0 /\ (v \in Cameras \/ Fail = "blank") ->
+                    IN CASE w.mesh = 0 /\ ((v \in Cameras /\ Lens = "exact") \/ Fail = "blank") ->
                               [mesh |-> 0, from |-> 0, place |-> w.place, at |-> age[v] + 1]
                          [] w.mesh # 0 /\ l.mesh # w.mesh /\ Ready(v, w.mesh) /\ Reuse = "at-turn" ->
                               Taking(v, l, w.mesh, w.place, age[v] + 1)
@@ -184,9 +191,11 @@ Turn(v, S) ==
   /\ last' = [last EXCEPT ![v] = [i \in Items |->
                  IF i \in DOMAIN S /\ S[i].mesh # 0 THEN [@[i] EXCEPT ![S[i].mesh] = age[v] + 1] ELSE @[i]]]
   /\ left' = [left EXCEPT !.turns = @ - 1]
-  /\ running' = {[j EXCEPT !.for = {t \in @ : ~(t[1] = v /\ t[2] \in DOMAIN S /\ S[t[2]].mesh = j.key)}
-                                   \cup {<<v, i, age[v] + 1>> : i \in {x \in DOMAIN S : S[x].mesh = j.key}}]
-                  : j \in running}
+  /\ running' = IF Tell = "turn"
+                THEN {[j EXCEPT !.for = {t \in @ : ~(t[1] = v /\ t[2] \in DOMAIN S /\ S[t[2]].mesh = j.key)}
+                                        \cup {<<v, i, age[v] + 1>> : i \in {x \in DOMAIN S : S[x].mesh = j.key}}]
+                       : j \in running}
+                ELSE running
   /\ UNCHANGED <<store, asks, runs, evicted, shots>>
 
 \* A free worker starts building a mesh that surface v needs. The job remembers every lane whose item
@@ -219,7 +228,7 @@ Finish(j) ==
          Gets(v, id) ==
            LET l == lane[v][id]
            IN IF ~Owned(v, id) THEN FALSE
-              ELSE IF v \in Cameras THEN l.mesh # k /\ Wants(v, id)
+              ELSE IF v \in Cameras /\ Lens = "exact" THEN l.mesh # k /\ Wants(v, id)
               ELSE CASE Deliver = "forward" -> l.mesh # k /\ (Wants(v, id) \/ \E n \in Asked(v, id) : l.at < n)
                      [] Deliver = "wanted" -> l.mesh # k /\ Wants(v, id)
                      [] Deliver = "asked" -> Asked(v, id) # {}

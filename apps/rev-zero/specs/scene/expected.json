@@ -383,6 +383,14 @@
       "kind": "witness",
       "ref": "README.md, Mistakes it catches"
     },
+    "SceneDisplay.mistake-camera-as-screen.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "Settles"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
     "SceneDisplay.mistake-camera-morphs.cfg": {
       "tier": "pr",
       "expect": {
@@ -427,6 +435,22 @@
       "tier": "pr",
       "expect": {
         "violated": "Settles"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "SceneDisplay.mistake-job-not-told.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "EveryBuildShows"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "SceneDisplay.mistake-job-not-told-again.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "ForwardOnly"
       },
       "kind": "witness",
       "ref": "README.md, Mistakes it catches"

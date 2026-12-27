@@ -41,3 +41,7 @@ Every session but the one at the top keeps a list of tasks with a tool of its ow
 ## D203: The team the person chose decides whether work is shared out, not the assistant's thrift
 
 The roles tell the assistant to do the work itself where it can. With Threads chosen, that read as leave to start none. The content pack now has words for each team, read after those of the role: a request that touches two or more parts, or asks for more detail in the whole model, is shared out. A question, a value or one small change still is not. The team is chosen in the menu behind plus and in the project's settings. The composer has no button for it.
+
+## D204: On an iPad on its side the tree, the model and the open session stand side by side
+
+While a session is open at the right, the column at the left shows the tree of sessions in place of the projects, with the open one marked. It is the same column with the same width, so the core's rule for columns stays as it is, and an iPad held upright still shows one of the two. Closing the session brings the projects back.

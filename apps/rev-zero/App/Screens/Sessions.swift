@@ -50,7 +50,16 @@ struct SessionBranches: View {
         .frame(minHeight: Theme.target)
         .padding(.leading, CGFloat(row.lines.count) * Branch.step + Branch.width + 6)
         .contentShape(.rect)
+        .background {
+            // The tree and the open session are side by side on a wide screen, so the tree says which one it is.
+            if app.session === row.session {
+                Color.primary.opacity(0.07)
+                    .clipShape(.rect(cornerRadius: 10, style: .continuous))
+                    .padding(.leading, CGFloat(row.lines.count) * Branch.step + Branch.width)
+            }
+        }
         .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(app.session === row.session ? .isSelected : [])
     }
 
     private func fold(_ row: Row) -> some View {
@@ -179,7 +188,6 @@ struct SessionsList: View {
             }
         }
         .scrollContentBackground(.hidden)
-        .background(Theme.canvas)
     }
 
     /// The project's own conversation, which all others come from.
@@ -410,6 +418,25 @@ private struct SessionMenu: View {
             Button("Cancel", role: .cancel) {}
             Button("Rename") { team.rename(session, to: name) }
         }
+    }
+}
+
+/// The tree at the left of a wide screen, while one of its sessions is open at the right and the model between them.
+struct SessionsSide: View {
+    let team: Team
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        SessionsList(team: team)
+            .safeAreaBar(edge: .top) { // NATIVE: blurs the rows that scroll beneath
+                HStack {
+                    Text("Sessions").font(.headline).accessibilityAddTraits(.isHeader)
+                    Spacer(minLength: 0)
+                    RoundButton("Back to projects", symbol: "xmark", action: app.closeSessions)
+                }
+                .topRow()
+                .padding(.horizontal, Theme.pad)
+            }
     }
 }
 

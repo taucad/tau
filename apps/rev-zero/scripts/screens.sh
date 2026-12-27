@@ -55,7 +55,7 @@ trap 'xcrun simctl shutdown "$device"' EXIT
 downloads=(device-models device-models-arriving device-models-waiting device-models-offline device-models-ready device-models-chooser)
 # Goes before the names of the files.
 prefix=
-# The shape to stand in, when it is not the device's own: `sideways` for a phone, a window such as 507x900 for an iPad.
+# The shape to stand in, when it is not the device's own: `sideways`, or on an iPad a window such as 507x900.
 shape=
 [[ "$part" == ipad ]] || start iPhone Pro
 
@@ -305,6 +305,9 @@ if wants ipad; then
   # Beside another app: with room for one column, and as narrow as a phone.
   shape=678x900 prefix=ipad-678-
   views light parameters sidebar threads-open
+  # On its side there is room for the sessions, the model and the open session.
+  shape=sideways prefix=ipad-sideways-
+  views light threads-conversation threads-open threads-nested
   shape=507x900 prefix=ipad-507-
   views light composer parameters
   xcrun simctl terminate "$device" "$bundle" || true

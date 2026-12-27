@@ -25,10 +25,17 @@ struct HomeScreen: View {
         } content: {
             HStack(spacing: 0) {
                 if isWide, showsList {
-                    ProjectList(isBeside: true)
-                        .frame(width: Theme.sideWidth)
-                        .background(Theme.side)
-                        .transition(.move(edge: .leading))
+                    Group {
+                        // While a session is open at the right, the tree it belongs to stands here in place of the projects.
+                        if app.session != nil, let team = app.agent.team {
+                            SessionsSide(team: team)
+                        } else {
+                            ProjectList(isBeside: true)
+                        }
+                    }
+                    .frame(width: Theme.sideWidth)
+                    .background(Theme.side)
+                    .transition(.move(edge: .leading))
                     Divider().ignoresSafeArea()
                 }
                 screen

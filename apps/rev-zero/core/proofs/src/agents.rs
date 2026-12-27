@@ -289,8 +289,10 @@ fn is_owed(tree: &Board, event: TreeEvent) -> bool {
 /// other answer the host owes lowers it. So nothing goes round by itself: a request goes on only
 /// as long as its models find something to do.
 ///
-/// It says how far each agent is from its next answer. An agent weighs eight times one of the
-/// layer above, because its report may wake the agent that started it.
+/// It says how far each agent is from its next answer. Words that no request has carried yet count
+/// as one more request with all its retries, because a thread whose request fails over them sends
+/// a new one. An agent weighs eight times one of the layer above, because its report may wake the
+/// agent that started it, or be such words.
 fn rank(tree: &Board) -> u32 {
     if tree.phase == RunPhase::Idle {
         return 0;
@@ -308,6 +310,7 @@ fn rank(tree: &Board) -> u32 {
             Phase::Waiting => 2 * retries + 1,
             Phase::Tools | Phase::Checking => 2 * retries + 2,
         };
+        let steps = if agent.inbox > 0 && at_work(agent.phase) { steps + 2 * retries + 1 } else { steps };
         near += match agent.layer {
             0 => steps,
             1 => steps << 3,

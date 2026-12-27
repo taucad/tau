@@ -33,7 +33,7 @@ enum Demo {
     private static var prepared: Composer?
 
     static func composer() async -> Composer? {
-        guard let view, ["composer", "photos", "models", "effort", "kernels", "context"].contains(view) else { return nil }
+        guard let view, ["composer", "photos", "models", "more-models", "effort", "kernels", "context"].contains(view) else { return nil }
         while prepared == nil {
             do { try await Task.sleep(for: .milliseconds(200)) } catch { return nil }
         }
@@ -182,7 +182,7 @@ enum Demo {
                 try await Task.sleep(for: .seconds(5))
                 await measureList()
             case "sidebar-conversation": app.panel = .conversation
-            case "models", "effort", "kernels", "context":
+            case "models", "more-models", "effort", "kernels", "context":
                 await app.close()
                 await app.models.refresh()
                 try await Task.sleep(for: .seconds(1))

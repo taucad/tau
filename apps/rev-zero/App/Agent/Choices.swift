@@ -188,11 +188,12 @@ final class ModelCatalog {
 
     /// What an answer cost, in millionths of a US dollar. A model without a price counts as the dearest, so that a limit on
     /// spending still holds.
-    func cost(of tokens: Tokens, on id: String) -> UInt32 {
+    func cost(of tokens: TokenUse, on id: String) -> UInt32 {
         func price(_ cost: AssistantModel.Cost) -> Double {
             let fresh = cost.inputTokens ?? 0
-            return tokens.fresh * fresh + tokens.cached * (cost.cacheReadTokens ?? fresh)
-                + tokens.kept * (cost.cacheWriteTokens ?? fresh) + tokens.written * (cost.outputTokens ?? 0)
+            let read = tokens.fresh * fresh + tokens.cached * (cost.cacheReadTokens ?? fresh)
+            let written = tokens.kept * (cost.cacheWriteTokens ?? fresh) + tokens.written * (cost.outputTokens ?? 0)
+            return read + written
         }
         let own = models.first { $0.id == id }?.details?.cost.map(price)
         return UInt32(clamping: Int((own ?? models.compactMap { $0.details?.cost.map(price) }.max() ?? 0).rounded(.up)))

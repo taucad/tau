@@ -13,11 +13,11 @@ nonisolated struct Reply: Sendable {
     var text = ""
     var calls: [ToolCall] = []
     var stopReason: String?
-    var tokens = Tokens()
+    var tokens = TokenUse()
 }
 
 /// What one answer took, as the supplier counts it.
-nonisolated struct Tokens: Sendable {
+nonisolated struct TokenUse: Sendable {
     /// Read afresh, read from the supplier's cache and written to it.
     var fresh = 0.0
     var cached = 0.0
@@ -168,7 +168,7 @@ nonisolated struct ReplyAssembler: Assembler {
     /// Returns new text to show, if the event carries any.
     mutating func take(_ event: JSONValue) throws -> String? {
         switch event["type"]?.string {
-        case "message_start": if let usage = event["message"]?["usage"] { reply.tokens = Tokens(usage) }
+        case "message_start": if let usage = event["message"]?["usage"] { reply.tokens = TokenUse(usage) }
         case "content_block_start":
             if case .object(let members) = event["content_block"] { block = members }
             json = ""

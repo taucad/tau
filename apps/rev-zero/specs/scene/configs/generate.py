@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Writes every configuration of the four scene models, and expected.json, from the tables beside this file.
+"""Writes every configuration of the five scene models, and expected.json, from the tables beside this file.
 
 Usage: python3 specs/scene/configs/generate.py            (from apps/rev-zero; needs nothing but Python 3)
        python3 specs/scene/configs/generate.py --check    writes nothing and fails when a file differs
@@ -59,8 +59,15 @@ def jobs(c):
     return lines, ["MaxMoves"], ["Hand", "First", "Pick", "Failed"]
 
 
+def parts(c):
+    lines = [f"  Lanes = {named(c['lanes'])}", f"  Second = {named(c['second'])}",
+             f"  Shapes = {named(named(s) for s in c['shapes'])}"]
+    return lines, ["MaxTurns", "MaxEvictions"], ["Handout", "Need"]
+
+
 MODULES = {"SceneHistory": ("history.json", history), "SceneCommit": ("commit.json", commit),
-           "SceneDisplay": ("display.json", display), "SceneJobs": ("jobs.json", jobs)}
+           "SceneDisplay": ("display.json", display), "SceneJobs": ("jobs.json", jobs),
+           "SceneParts": ("parts.json", parts)}
 
 CHECK = sys.argv[1:] == ["--check"]
 if sys.argv[1:] and not CHECK:

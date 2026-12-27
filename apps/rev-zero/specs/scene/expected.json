@@ -620,6 +620,40 @@
       "tier": "pr",
       "expect": "pass",
       "ref": "Three lanes, so a lane can be passed over by two others, with two changes of value"
+    },
+    "SceneParts.mistake-build-with-nothing-to-make.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NoEmptyBuild"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "SceneParts.mistake-completed-by-another.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "AllDrawn"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "SceneParts.mistake-own-shape-only.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "ShowsWhatIsHeld"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "SceneParts.target.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "Three lanes on two surfaces, four shapes that share three meshes, two turns and one mesh thrown out: every order"
+    },
+    "SceneParts.target-settles.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "Liveness: every lane comes to draw what its item wants, also where another lane's build completed it"
     }
   }
 }

@@ -39,16 +39,35 @@ struct PartRows: View {
         let pieces: [Instance]
     }
 
-    var body: some View {
-        ForEach(rows) { row in
-            line(row)
-            if row.names.count > 1, shown.opened.contains(row.id) {
-                ForEach(row.names, id: \.self) { copy($0) }
+    /// A line of the list. The list can only go to one that is out of sight by the identity it has in `ForEach`.
+    private enum Line: Identifiable {
+        case part(Row)
+        case copy(String)
+
+        var id: String {
+            switch self {
+            case .part(let row): row.id
+            case .copy(let name): PartRows.place(of: name)
             }
         }
     }
 
-    private func line(_ row: Row) -> some View {
+    var body: some View {
+        ForEach(lines) { line in
+            switch line {
+            case .part(let row): part(row)
+            case .copy(let name): copy(name)
+            }
+        }
+    }
+
+    private var lines: [Line] {
+        rows.flatMap { row in
+            [.part(row)] + (row.names.count > 1 && shown.opened.contains(row.id) ? row.names.map(Line.copy) : [])
+        }
+    }
+
+    private func part(_ row: Row) -> some View {
         let names = Set(row.names), isSelected = document.parts == names
         return HStack(spacing: Theme.gap) {
             if let scene = document.scene { TurningPart(name: row.id, pieces: row.pieces, scene: scene, selected: document.parts) }
@@ -70,7 +89,6 @@ struct PartRows: View {
         .accessibilityActions {
             if row.names.count > 1 { Button(shown.opened.contains(row.id) ? "Hide each" : "Show each") { toggle(row) } }
         }
-        .id(row.id)
     }
 
     /// How many there are, which also opens them.
@@ -103,7 +121,6 @@ struct PartRows: View {
         .listRowBackground(isSelected ? Theme.accent.opacity(0.08) : Color.clear)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
-        .id(Self.place(of: name))
     }
 
     /// The first copy has the name its row goes by.

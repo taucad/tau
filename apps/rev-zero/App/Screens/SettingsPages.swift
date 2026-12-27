@@ -56,13 +56,17 @@ struct AssistantPage: View {
                 }
                 .buttonStyle(.plain)
                 Picker("Kernel for new models", selection: $app.kernel) { ForEach(Kernel.allCases) { Text($0.title).tag($0) } }
+            } footer: {
+                Text("\(app.kernel.detail). A project keeps the kernel it is made with.")
+            }
+            Section {
                 NavigationLink {
                     TeamPage(choice: $app.usualTeam) {}
                 } label: {
                     LabeledContent("Team") { Text(app.usualTeam.title) }
                 }
             } footer: {
-                Text("\(app.kernel.detail). A project keeps the kernel it is made with.")
+                Text("\(app.usualTeam.detail).")
             }
             Section {
                 InstructionsField(hint: "For example: my printer has a 0.4 mm nozzle, and I use M3 screws", words: app.instructions) { app.instructions = $0 }

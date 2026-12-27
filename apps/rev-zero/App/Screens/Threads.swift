@@ -43,12 +43,12 @@ struct ThreadBranches: View {
 /// A line that comes down from the words above and turns to a thread at the right.
 // CUSTOM: the system draws no line between a message and what came of it.
 private struct Branch: Shape {
-    static let width: CGFloat = 26
+    static let width: CGFloat = 38
     /// Another thread follows below.
     let goesOn: Bool
 
     nonisolated func path(in area: CGRect) -> Path {
-        let (left, middle, turn) = (area.minX + 6, area.midY, min(14, area.midY - area.minY))
+        let (left, middle, turn) = (area.minX + 20, area.midY, min(14, area.midY - area.minY))
         return Path { path in
             path.move(to: CGPoint(x: left, y: area.minY))
             path.addLine(to: CGPoint(x: left, y: middle - turn))

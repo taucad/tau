@@ -18,7 +18,7 @@ struct ConversationPanel: View {
                         if !isAnswering || entry.id != document.project.chat.last?.id { threads(branches[entry.id]) }
                     }
                     if isAnswering {
-                        Text(LocalizedStringKey(app.agent.reply)).frame(maxWidth: .infinity, alignment: .leading)
+                        Text(LocalizedStringKey(app.agent.reply)).bubble(Theme.assistantBubble)
                         threads(document.project.chat.last.flatMap { branches[$0.id] })
                     }
                     if let activity = app.agent.activity(in: document.id) { ActivityRow(activity: activity) }
@@ -144,23 +144,29 @@ struct ChatLine: View {
             Text("From the assistant").font(.caption.weight(.medium)).foregroundStyle(.secondary)
             Text(entry.text).font(.callout)
         }
-        .padding(.horizontal, 14).padding(.vertical, 10)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.fill, in: .rect(cornerRadius: 20))
+        .bubble(Theme.assistantBubble)
         .accessibilityElement(children: .combine)
     }
 
     @ViewBuilder private var bubble: some View {
         if entry.role == .person {
-            Text(entry.text)
-                .padding(.horizontal, 14).padding(.vertical, 10)
-                .background(Theme.accent.opacity(0.14), in: .rect(cornerRadius: 20))
-                .frame(maxWidth: .infinity, alignment: .trailing)
-                .padding(.leading, 48)
+            Text(entry.text).bubble(Theme.personBubble, at: .trailing)
         } else {
-            Label(entry.text, systemImage: "exclamationmark.triangle").font(.callout).foregroundStyle(Theme.warning)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            Label { Text(entry.text) } icon: { Image(systemName: "exclamationmark.triangle").foregroundStyle(Theme.warning) }
+                .font(.callout)
+                .bubble(Theme.assistantBubble)
         }
+    }
+}
+
+extension View {
+    /// The shape behind everything that is said. The person's stands at the right, all others at the left.
+    // CUSTOM: the system has no message bubble.
+    fileprivate func bubble(_ colour: Color, at side: Alignment = .leading) -> some View {
+        padding(.horizontal, 14).padding(.vertical, 10)
+            .background(colour, in: .rect(cornerRadius: 20))
+            .frame(maxWidth: .infinity, alignment: side)
+            .padding(side == .trailing ? .leading : .trailing, side == .trailing ? 48 : 16)
     }
 }
 
@@ -176,6 +182,7 @@ private struct Answer: View {
     var body: some View {
         words
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+            .bubble(Theme.assistantBubble)
             .contentShape(.rect)
             .contextMenu { // NATIVE
                 Section(author) {
@@ -183,14 +190,16 @@ private struct Answer: View {
                     Button("Report", systemImage: "flag", action: report)
                 }
             } preview: {
-                // The words have nothing behind them here, and would be lifted without a card. The system makes the card
-                // narrower when it is too tall for the screen, so the width is no more than a wish.
-                words.frame(idealWidth: width, maxWidth: width).padding(Theme.gap).background(Theme.card)
+                // Only the bubble is lifted, not the empty room beside it. The system makes it narrower when it is too tall for
+                // the screen, so the width is no more than a wish.
+                words.frame(idealWidth: width, maxWidth: width, alignment: .leading)
+                    .padding(.horizontal, 14).padding(.vertical, 10)
+                    .background(Theme.assistantBubble)
             }
     }
 
     private var words: some View {
-        Text(LocalizedStringKey(entry.text)).frame(maxWidth: .infinity, alignment: .leading)
+        Text(LocalizedStringKey(entry.text))
     }
 
     /// Tells Tau about an answer that is wrong or offensive, in a mail the person reads and sends. App Review asks for a

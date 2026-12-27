@@ -51,7 +51,6 @@ struct HomeScreen: View {
         // On a Mac a sheet is built before it is given what is around it, so each is handed the app (DESIGN.md).
         .sheet(isPresented: $app.showsSettings, onDismiss: { app.settingsPage = nil }) { SettingsScreen(isWide: isWide).environment(app) }
         .sheet(item: $app.projectInSettings) { ProjectSettings(id: $0.id).environment(app) }
-        .sheet(isPresented: $app.showsExamples) { ExamplesScreen().environment(app) }
         .problemAlert(isOn: !app.showsSettings && app.projectInSettings == nil)
     }
 
@@ -64,6 +63,8 @@ struct HomeScreen: View {
                     Theme.canvas.ignoresSafeArea()
                 } else if app.isAtProjects {
                     ProjectsPage(isBesideList: isWide && showsList)
+                } else if app.isAtExamples {
+                    ExamplesPage()
                 } else {
                     NewProject()
                 }

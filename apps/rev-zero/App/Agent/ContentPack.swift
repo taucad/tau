@@ -98,6 +98,9 @@ nonisolated struct ContentPack: Codable, Hashable, Sendable {
     var starters: [Starter]
     /// By the names of `AgentRole`. Without all of them the assistant works alone.
     var roles: [String: Role]?
+    /// What the one that leads reads besides, by the name of the team the person chose (`AgentTopology`).
+    /// Under `tasks`, what all others read about their list of tasks. An older app has no such list and passes this over.
+    var teams: [String: String]?
     /// Only models on the device have one. Without it such a model is not offered.
     var profiles: [Profile]?
 

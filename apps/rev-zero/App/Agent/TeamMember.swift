@@ -15,10 +15,14 @@ final class TeamMember: Identifiable {
     var starter: UInt32
     var title: String
     var pick: ModelPick
-    /// What was said in a thread, for the person. The coordinator's words are the project's own conversation.
+    /// What was said in it, for the person. The coordinator's words are the project's own conversation.
     var chat: [ChatEntry] = []
     /// What it is doing, in a few words.
     var progress = ""
+    /// What it has done in this turn.
+    var log: WorkLog?
+    /// Its own list of what there is to do.
+    var tasks: [SessionTask] = []
     /// Set while it has no seat.
     var aside: TeamRecord.Aside?
     /// The person's request that a thread was started for. The conversation shows the thread under the answer to it.
@@ -76,9 +80,11 @@ nonisolated struct TeamRecord: Codable, Sendable {
         var aside: Aside?
         var request: ChatEntry.ID?
         var changedAt: Date?
+        var log: WorkLog?
+        var tasks: [SessionTask]?
     }
 
-    /// What is kept of a thread that has left its seat, so that it can be opened again as it was.
+    /// What is kept of an agent that has left its seat. A thread can be opened again as it was.
     struct Aside: Codable, Sendable {
         /// How its work ended.
         var outcome: Outcome
@@ -112,7 +118,7 @@ extension TeamMember {
         TeamRecord.Member(
             id: id, role: role, starter: starter, title: title, model: pick.model, effort: pick.effort.rawValue, chat: chat,
             messages: messages, arrived: arrived, calls: answer?.calls ?? [], results: results.mapValues(\.kept), aside: aside,
-            request: request, changedAt: changedAt
+            request: request, changedAt: changedAt, log: log, tasks: tasks
         )
     }
 
@@ -127,6 +133,8 @@ extension TeamMember {
         aside = record.aside
         request = record.request
         changedAt = record.changedAt ?? .now
+        log = record.log
+        tasks = record.tasks ?? []
         guard !record.calls.isEmpty else { return }
         answer = Reply(calls: record.calls)
         // What was running when the app ended may have changed the model or not. The agent has to look.

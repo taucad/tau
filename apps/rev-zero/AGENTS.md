@@ -47,6 +47,7 @@ Growth is a defect.
 - No file viewer, code or OpenSCAD words, except in the kernel list. `Naming` holds the plain ones.
 - Every screen but a sheet has `AgentBar`. A new screen adds itself to `AppModel.screenDescription` and, if it has something to change, gives the assistant a tool that uses the same path as the person's tap.
 - Use the system's control first, marked `// NATIVE:`. Mark our own `// CUSTOM:` with the reason.
+- **What can be done to a message is in the menu that a long hold on it opens**, each action a word with a symbol (D215). Do not put a button, a row or a line of explanation under a message. Only an exceptional case may stand in the conversation itself, such as a question the work cannot go on without; say why in a `// CUSTOM:` comment.
 - Colours and spacing come from `Theme`.
 - Touch targets are at least 44 points. Everything has an accessibility label and works in light, dark, large text and Reduce Motion.
 

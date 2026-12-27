@@ -18,4 +18,16 @@ This is what Claude Code does: it passes a queued message on [as soon as the too
 
 A message waits for the end of the request when it may not go to the model at work: when that model is on the device, when it sees no pictures and the message has some, or when the person has chosen another model since. Several agents have the same rule in `tree_step`, where the coordinator reads what was said to it before it can end.
 
-Until it goes in, the message stands pale at the end of the conversation with a way to take it back. The proofs say that no message is lost or used twice, that none interrupts, and that none waits while nobody works.
+Until it goes in, the message stands pale at the end of the conversation, and can be taken back (D215). The proofs say that no message is lost or used twice, that none interrupts unless the person says so, and that none waits while nobody works.
+
+## D215: What can be done to a message is under a long hold on it, and a waiting message can be sent now
+
+A waiting message had a line under it, "Goes in at the next step", with an Edit button. The owner found it clumsy and asked for a Send now button under a long hold instead, and for this to be the rule: unless the case is exceptional, an action on a message belongs in the menu a long hold on it opens. The line is gone. The menu has Send now, Edit and Copy. VoiceOver still says that the message waits, and reads the menu as actions.
+
+Send now does not end the request, because what was asked before still counts:
+
+- **An answer is being given.** It is broken off and asked for again with the message, along with everything done so far. The words that were already said stay in the conversation. A tool call that was only half written is lost, and the assistant writes it anew.
+- **Tools are running.** They finish first, which takes moments, so that no change is half made. The message goes in right after them.
+- **The message may not go to the model at work** (D201). The request is stopped, and the message is worked on next, before others that wait.
+
+All that waits goes in together, in the order it was sent. With several agents only the coordinator's answer is broken off and the threads go on. To `tree_step` it is an answer that ended with words still unread, for which it already asks the coordinator again. A message the agents may not have offers no Send now, because it would stop all of them. The proofs say that only the person's word breaks anything off, and that the message then goes in at once.

@@ -636,6 +636,26 @@ enum Demo {
         }]
         try await play("Make it wider", in: app)
         print("follow: after a stop: \(app.agent.reply)") // lint: allow read by CI
+        // The person does not wait for the end of a long answer.
+        let before = app.document?.project.chat.count ?? 0
+        picks = ["None of these", "None of these"]
+        script = [says("The slot is round.")]
+        half = ("First I measure the tray.", {
+            app.agent.send("Make it round")
+            if let last = app.agent.waiting.last { app.agent.hurry(last.id) }
+        })
+        try await play("Cut a slot in the tray", in: app)
+        print("follow: sent now: \((app.document?.project.chat ?? []).dropFirst(before).map { "\($0.role.rawValue): \($0.text)" }.joined(separator: " / "))") // lint: allow read by CI
+    }
+
+    /// An answer that has only begun, and what the person does then. It never comes to its end by itself.
+    static var half: (words: String, then: () -> Void)?
+    static func linger(_ write: (String) -> Void) async throws {
+        guard let begun = half else { return }
+        half = nil
+        write(begun.words)
+        begun.then()
+        try await Task.sleep(for: .seconds(600))
     }
 
     /// How often the connection still breaks, as it does when the system suspends an app that has left the screen.

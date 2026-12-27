@@ -74,3 +74,9 @@ The tree of sessions under an answer said who was started and how far they were,
 One session opens with a tap. Several are a number, and a drawer asks which one. The assistant writes a session's name as a link to its number. A session keeps its former numbers, so an old link still finds it. Conversations from before this show the sessions they started and nothing more. The whole tree stays in the drawer of all sessions.
 
 A resolved session says who resolved it and can be reopened without a message.
+
+## D208: The task list looks like Claude's
+
+A finished task has a blue tick on a pale disc and struck words, and a blue line leads on to the next task. A task at work has dots on the same disc and bold words, and one that waits has an empty ring. The drawer says "2/4 tasks", with its close button at the left as in every drawer of a session. The header of a session holds its state, name and count in one pill, and a tap on it opens the tasks.
+
+The blue is Claude's. It is the one place in the app with it, so that what is done stands out from what is not.

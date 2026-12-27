@@ -393,7 +393,7 @@ struct SessionPage: View {
     }
 }
 
-/// The name of a session and how far its tasks are. A tap shows the tasks.
+/// Where a session stands, its name and how far its tasks are, in one pill. A tap shows the tasks.
 private struct SessionTitle: View {
     let team: Team
     let session: TeamMember
@@ -417,8 +417,10 @@ private struct SessionTitle: View {
                 Text("\(session.tasks.count { $0.state == .done })/\(session.tasks.count)").font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
             }
         }
+        .padding(.horizontal, 12)
         .frame(minHeight: Theme.target)
-        .contentShape(.rect)
+        .contentShape(.capsule)
+        .glassEffect(.regular.interactive(!session.tasks.isEmpty), in: .capsule) // NATIVE
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)
     }

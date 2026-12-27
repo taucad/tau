@@ -1,20 +1,7 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-27T23:18:05.095Z",
+  "updatedAt": "2026-12-27T23:38:35.939Z",
   "ingested": [
-    {
-      "run": 49175555018,
-      "attempt": 1,
-      "event": "push",
-      "lineage": "push:main",
-      "sha": "d32a5e623d78802458e34e8824765500180f4b2a",
-      "at": "2026-12-13T23:20:24Z",
-      "conclusion": "failure",
-      "artifacts": 31,
-      "counted": 9175,
-      "replayed": 0,
-      "rejected": 0
-    },
     {
       "run": 49176141579,
       "attempt": 1,
@@ -37,32 +24,6 @@
       "artifacts": 38,
       "counted": 1545,
       "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 49177226648,
-      "attempt": 1,
-      "event": "merge_group",
-      "lineage": "pr-3664",
-      "sha": "8099ee8654f765ab625dd3f6902994ec666d4158",
-      "at": "2026-12-13T23:30:53Z",
-      "conclusion": "success",
-      "artifacts": 29,
-      "counted": 22156,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 49177264536,
-      "attempt": 1,
-      "event": "merge_group",
-      "lineage": "pr-3667",
-      "sha": "9ea3b6b74f180a99616defd4a5acaac8d88314f4",
-      "at": "2026-12-13T23:30:20Z",
-      "conclusion": "success",
-      "artifacts": 24,
-      "counted": 28618,
-      "replayed": 4724,
       "rejected": 0
     },
     {
@@ -17147,6 +17108,19 @@
       "counted": 0,
       "replayed": 0,
       "rejected": 0
+    },
+    {
+      "run": 52187783218,
+      "attempt": 1,
+      "event": "merge_group",
+      "lineage": "pr-4131",
+      "sha": "26a5833a57937a1faa1747f127b4c5bae233afd7",
+      "at": "2026-12-27T23:38:16Z",
+      "conclusion": "success",
+      "artifacts": 0,
+      "counted": 0,
+      "replayed": 0,
+      "rejected": 0
     }
   ],
   "tasks": {
@@ -26448,19 +26422,6 @@
       "events": [],
       "openFailures": [
         {
-          "run": 49175555018,
-          "attempt": 1,
-          "at": "2026-12-13T23:20:24Z",
-          "hash": "13060636751937920924",
-          "variant": "linux-x64",
-          "sha": "d32a5e623d78802458e34e8824765500180f4b2a",
-          "lineage": "push:main",
-          "execution": 6,
-          "variantExecution": 6,
-          "error": "TimeoutError: locator.waitFor: Timeout 120000ms exceeded.",
-          "shadow": true
-        },
-        {
           "run": 49179217019,
           "attempt": 1,
           "at": "2026-12-13T23:56:41Z",
@@ -29775,19 +29736,6 @@
       "events": [],
       "openFailures": [
         {
-          "run": 49175555018,
-          "attempt": 1,
-          "at": "2026-12-13T23:20:24Z",
-          "hash": "13060636751937920924",
-          "variant": "linux-x64",
-          "sha": "d32a5e623d78802458e34e8824765500180f4b2a",
-          "lineage": "push:main",
-          "execution": 6,
-          "variantExecution": 6,
-          "error": "TimeoutError: locator.textContent: Timeout 60000ms exceeded.",
-          "shadow": true
-        },
-        {
           "run": 49179217019,
           "attempt": 1,
           "at": "2026-12-13T23:56:41Z",
@@ -33101,19 +33049,6 @@
       },
       "events": [],
       "openFailures": [
-        {
-          "run": 49175555018,
-          "attempt": 1,
-          "at": "2026-12-13T23:20:24Z",
-          "hash": "13060636751937920924",
-          "variant": "linux-x64",
-          "sha": "d32a5e623d78802458e34e8824765500180f4b2a",
-          "lineage": "push:main",
-          "execution": 6,
-          "variantExecution": 6,
-          "error": "TimeoutError: locator.waitFor: Timeout 120000ms exceeded.",
-          "shadow": true
-        },
         {
           "run": 49179217019,
           "attempt": 1,
@@ -146068,7 +146003,6 @@
     }
   },
   "shadowTimedRuns": [
-    50113802998,
     50117367819,
     50118981537,
     50119973257,
@@ -146467,7 +146401,8 @@
     52180745907,
     52182568652,
     52184413386,
-    52185181421
+    52185181421,
+    52187783218
   ],
   "quarantineTracks": {
     "apps/cli-e2e/quarantine.json [\"src/commands/mcp.integration.test.ts > tau mcp with one thread per project > should stop every thread within the shutdown grace, even one running a model that never returns\",null,null,null] #346 2026-12-25": {

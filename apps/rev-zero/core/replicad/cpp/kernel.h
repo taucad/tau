@@ -8,8 +8,8 @@ struct RzEngine; struct RzPlan; struct RzShape; struct RzMesh; struct RzFile;
 struct RzStop { bool (*asked)(const void*); const void* who; };
 struct RzText { const char* at; size_t length; };
 struct RzModule { RzText path, code; };
-// Why a call gave no answer.
-enum RzError : uint32_t { RzFine = 0, RzFailed = 1, RzStopped = 2 };
+// Why a call gave no answer. Memory that ran short says nothing about the model: the next call may do better.
+enum RzError : uint32_t { RzFine = 0, RzFailed = 1, RzStopped = 2, RzMemory = 3 };
 
 RzEngine* rz_open(RzText library);
 void rz_close(RzEngine*);

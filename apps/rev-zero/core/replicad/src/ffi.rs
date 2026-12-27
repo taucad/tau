@@ -55,6 +55,7 @@ impl StopCall {
 
 const FINE: u32 = 0;
 const STOPPED: u32 = 2;
+const OUT_OF_MEMORY: u32 = 3;
 
 #[repr(C)]
 struct RawEngine([u8; 0]);
@@ -126,7 +127,7 @@ struct Owned<T>(NonNull<T>, unsafe extern "C" fn(*mut T));
 
 impl<T> Owned<T> {
     fn new(made: *mut T, free: unsafe extern "C" fn(*mut T)) -> Result<Self, Error> {
-        NonNull::new(made).map(|made| Self(made, free)).ok_or_else(|| Error::Failed("Out of memory".to_owned()))
+        NonNull::new(made).map(|made| Self(made, free)).ok_or(Error::OutOfMemory)
     }
 }
 
@@ -156,6 +157,7 @@ fn outcome(code: u32, message: Text) -> Result<(), Error> {
     match code {
         FINE => Ok(()),
         STOPPED => Err(Error::Stopped),
+        OUT_OF_MEMORY => Err(Error::OutOfMemory),
         // SAFETY: the message belongs to the plan or mesh the caller still holds.
         _ => Err(Error::Failed(unsafe { message.read() })),
     }
@@ -168,7 +170,7 @@ impl Engine {
     }
 
     fn raw(&self) -> Result<*mut RawEngine, Error> {
-        self.0.as_ref().map(|engine| engine.0.as_ptr()).ok_or_else(|| Error::Failed("Out of memory".to_owned()))
+        self.0.as_ref().map(|engine| engine.0.as_ptr()).ok_or(Error::OutOfMemory)
     }
 
     pub fn run(&self, program: &Program, values: &str, font: &str, stop: Asked<'_>) -> Result<Model, Error> {
@@ -216,7 +218,11 @@ impl Engine {
         let mut size = 0.0;
         // SAFETY: as in `run`.
         let code = unsafe { rz_size(self.raw()?, shapes.as_ptr(), shapes.len(), &raw mut size) };
-        if code == FINE { Ok(size) } else { Err(Error::Failed("The model could not be measured".to_owned())) }
+        match code {
+            FINE => Ok(size),
+            OUT_OF_MEMORY => Err(Error::OutOfMemory),
+            _ => Err(Error::Failed("The model could not be measured".to_owned())),
+        }
     }
 
     pub fn mesh(&self, shapes: &[&Shape], tolerance: f64, angle: f64, stop: Asked<'_>) -> Result<Mesh, Error> {

@@ -145,7 +145,12 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     private var run = UUID()
 
     var bottomInset: CGFloat = 0 {
-        didSet { if bottomInset != oldValue { redraw() } }
+        didSet {
+            guard bottomInset != oldValue else { return }
+            // A part shown alone goes on filling what a panel leaves when that opens or closes.
+            if hasFramed, newest?.excerpt != nil { goal.zoom(by: fit(over: bottomInset) / fit(over: oldValue)) }
+            redraw()
+        }
     }
 
     var isAway = false {
@@ -301,6 +306,12 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     private var aspect: Float { Float(bounds.width / max(bounds.height, 1)) }
     private var shape: Float { Float(ModelView.shape(of: bounds.size)) }
 
+    /// How much of the height a part shown alone may have: what the row of buttons at the top and a panel leave.
+    private func fit(over inset: CGFloat) -> Float {
+        let height = max(bounds.height, 1), top = (window?.safeAreaInsets.top ?? 0) + Theme.target + 10
+        return min(shape, max(Float((height - inset - 2 * top) / height), 0.2))
+    }
+
     /// Move to a part, with some of what is around it, or to the whole model.
     private func frame(_ box: (low: SIMD3<Float>, high: SIMD3<Float>)?) {
         guard let box else { return frameModel(animated: true) }
@@ -312,7 +323,7 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     private func frameModel(animated: Bool) {
         let bounds = newest?.build.bounds
         let low = bounds.flatMap { SIMD3<Float>($0.min) } ?? drawing.low, high = bounds.flatMap { SIMD3<Float>($0.max) } ?? drawing.high
-        goal = shownCamera.framing(low: low, high: high, aspect: shape)
+        goal = shownCamera.framing(low: low, high: high, aspect: newest?.excerpt == nil ? shape : fit(over: bottomInset))
         if !animated { (shownCamera, rise, lift) = (goal, goalRise, goalLift) }
         hasFramed = self.bounds.width > 0
         wake()

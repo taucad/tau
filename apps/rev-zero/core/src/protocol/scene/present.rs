@@ -26,7 +26,7 @@ pub fn items(set: &List<Register>) -> List<Item> {
 }
 
 /// An item of a surface, as far as looks go.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Watched<I, R, V> {
     pub item: I,
     /// What the last look that was taken read, with the value of each register. `None` before the first.

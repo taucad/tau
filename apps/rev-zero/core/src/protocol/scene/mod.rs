@@ -34,6 +34,7 @@ mod present;
 mod resume;
 mod rights;
 mod step;
+mod surface;
 mod types;
 mod views;
 
@@ -49,5 +50,6 @@ pub use present::*;
 pub use resume::*;
 pub use rights::*;
 pub use step::*;
+pub use surface::*;
 pub use types::*;
 pub use views::*;

@@ -10,6 +10,7 @@ on:
     paths: &paths
       - apps/rev-zero/core/src/protocol/scene/**
       - apps/rev-zero/core/proofs/src/scene/**
+      - apps/rev-zero/core/proofs/reach/**
       - apps/rev-zero/core/proofs/src/lib.rs
       - apps/rev-zero/core/proofs/Cargo.*
       - apps/rev-zero/scripts/scene.sh

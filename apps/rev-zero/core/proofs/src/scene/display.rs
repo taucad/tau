@@ -164,20 +164,15 @@ fn a_build_that_ends_shows() {
     let before = any_lane();
     let shape: u8 = kani::any();
     kani::assume(before.asked.iter().all(|asked| asked.named.shape == shape));
-    let how = match crate::any_below(3) {
-        0 => Ended::Made,
-        1 => Ended::Failed,
-        _ => Ended::Passing,
-    };
     let standing = any_standing();
-    let built: bool = kani::any();
+    let outcome = any_standing();
     let about = match &before.want {
         Want::Shape(named) | Want::GaveUp(named) => Some(named.shape),
         _ => None,
     };
-    kani::assume(about != Some(shape) || built == (standing == Standing::Built));
+    kani::assume(about != Some(shape) || outcome == standing);
     let mut after = before.clone();
-    after.build_ended(&shape, how, standing, built);
+    after.build_ended(&shape, outcome, standing);
 
     assert!(sound(&after));
     keeps(&before, &after);
@@ -188,13 +183,13 @@ fn a_build_that_ends_shows() {
             assert!(after.is_drawn(&about));
         }
     }
-    if standing == Standing::Lost || (how == Ended::Passing && about == Some(shape)) {
+    if standing == Standing::Lost || (outcome == Standing::Missing && about == Some(shape)) {
         assert!(!after.needs_build());
     }
     if let (Some(old), Some(new)) = (&before.draws, &after.draws) {
         assert!(old.turn <= new.turn);
     }
-    if let (Some(asked), true, Kind::Screen) = (before.asked, built, before.kind) {
+    if let (Some(asked), Standing::Built, Kind::Screen) = (before.asked, outcome, before.kind) {
         assert!(after.draws.is_some_and(|drawn| drawn.turn >= asked.turn));
     }
     // A camera never draws what its item does not want.

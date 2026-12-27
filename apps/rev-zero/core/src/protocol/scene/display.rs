@@ -9,7 +9,7 @@
 use super::list::List;
 
 /// A shape as a look named it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Named<S, B> {
     pub shape: S,
     /// What stands beside the shape's list: where the file puts the root, the joints, the statements, the warnings.
@@ -17,7 +17,7 @@ pub struct Named<S, B> {
 }
 
 /// What an item wants to be drawn with.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Want<S, B> {
     /// Its first look has not ended.
     Unknown,
@@ -34,14 +34,14 @@ pub enum Want<S, B> {
 }
 
 /// A shape that a lane draws, or that can still be seen in its picture.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Drawn<S, B> {
     pub named: Named<S, B>,
     /// The last turn at which the item wanted it.
     pub turn: u64,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Kind {
     /// The screen or the room. It shows something as long as there is anything to show.
     Screen,
@@ -53,7 +53,7 @@ pub enum Kind {
 }
 
 /// Whether a shape can be drawn now.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Standing {
     /// Every mesh on its list is in the store or on the graphics card.
     Built,
@@ -62,17 +62,7 @@ pub enum Standing {
     Lost,
 }
 
-/// How a build ended.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Ended {
-    Made,
-    /// A mesh cannot be made, and that is kept.
-    Failed,
-    /// It went wrong in a way that says nothing about the shape.
-    Passing,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Lane<S, B> {
     pub kind: Kind,
     pub want: Want<S, B>,
@@ -108,9 +98,23 @@ impl<S: Clone + PartialEq, B: Clone> Lane<S, B> {
         self.draws.as_ref().is_some_and(|drawn| drawn.named.shape == *shape)
     }
 
-    /// Whether the lane needs a shape on the graphics card.
+    /// The shape that the item waits for: the one it wants, or the one that it gave up.
+    pub fn waits_for(&self) -> Option<&S> {
+        if let Want::Shape(named) | Want::GaveUp(named) = &self.want {
+            Some(&named.shape)
+        } else {
+            None
+        }
+    }
+
+    /// The shapes that the lane needs on the graphics card.
+    pub fn on_card(&self) -> impl Iterator<Item = &S> {
+        let draws = self.draws.iter().filter(|_| self.kind != Kind::Measure);
+        draws.chain(self.seen.iter()).map(|drawn| &drawn.named.shape)
+    }
+
     pub fn holds(&self, shape: &S) -> bool {
-        self.kind != Kind::Measure && (self.is_drawn(shape) || self.seen.iter().any(|seen| seen.named.shape == *shape))
+        self.on_card().any(|held| held == shape)
     }
 
     /// A look was taken. It named a shape, or came to an error. `building` is the shape that a build runs for.
@@ -146,9 +150,9 @@ impl<S: Clone + PartialEq, B: Clone> Lane<S, B> {
         };
     }
 
-    /// The build of `shape` ended. `standing` is how the shape that the item wants, or gave up, stands now, and `built`
-    /// whether the one that the build was for does.
-    pub fn build_ended(&mut self, shape: &S, how: Ended, standing: Standing, built: bool) {
+    /// The build of `shape` ended, and `outcome` is how that shape stands now. When something of it is still missing, the
+    /// build was stopped or ran short of memory. `standing` is how the shape that the item wants, or gave up, stands.
+    pub fn build_ended(&mut self, shape: &S, outcome: Standing, standing: Standing) {
         let asked = self.asked.take();
         if let Want::GaveUp(named) = self.want.clone() {
             if self.standing(&named.shape, standing) == Standing::Built {
@@ -166,14 +170,14 @@ impl<S: Clone + PartialEq, B: Clone> Lane<S, B> {
                 self.want = Want::Lost(named);
                 self.turn += 1;
                 self.blank();
-            } else if how == Ended::Passing && named.shape == *shape {
+            } else if outcome == Standing::Missing && named.shape == *shape {
                 self.want = Want::GaveUp(named);
                 self.turn += 1;
                 self.blank();
             }
         }
         // A shape that keeps changing faster than it can be built is still seen to change.
-        if let (Some(asked), true, Kind::Screen) = (asked, built, self.kind) {
+        if let (Some(asked), Standing::Built, Kind::Screen) = (asked, outcome, self.kind) {
             if self.draws.as_ref().is_none_or(|drawn| drawn.turn < asked.turn) {
                 self.draw(asked);
             }
@@ -242,7 +246,7 @@ impl<S: Clone + PartialEq, B: Clone> Lane<S, B> {
 }
 
 /// What a lane needs the worker for.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Need {
     Nothing,
     Look,

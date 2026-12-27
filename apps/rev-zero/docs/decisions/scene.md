@@ -73,3 +73,19 @@ A file for a printer must not lack a part without a word. STL, 3MF and OBJ join 
 ## D127: Two things of the design are still to come for building
 
 The design has each control say which files it was read from, for an agent that sets it. That comes with the agent's tools. It also has the live scene written into the project as a layer, which comes with the surfaces.
+
+## D128: The step for what the surfaces show is proved by taking it through every state of a small scene
+
+`Surfaces::step` (`core/src/protocol/scene/surface.rs`) is lists of surfaces, items and shapes in each other. Kani did not get as far as solving it in four minutes, even with room for two in each list. So Kani proves the rules it calls, for one item from any state, and `core/proofs/reach` runs the step itself, from the start of a small scene, through every state that it can reach. Counters are compared by their order only, so the states are finite in number and the run covers histories of every length. It says nothing about a scene with more items, surfaces or meshes than the five in it. This is what TLC does for the models, on the source that the app ships.
+
+## D129: The owner's store takes part in the step
+
+The design had the step answer which facts to write, to drop and to put on the graphics card. The order of these matters: a shape that was just taken has to reach the card before the store may throw it away. So the step calls the store in that order (`Owner::hand_over`, `make_room`, `take_off`), and the proof has a store that stops the run when a call comes at the wrong time.
+
+## D130: The graphics card says which meshes it refused
+
+The design had it name a shape. The step would then guess which meshes of that shape are missing, and the store may have thrown them away by then. Now every lane gives back each shape with a refused mesh. A build that was told such a mesh is there ends with its shape incomplete, and is treated as one that was stopped.
+
+## D131: A build that ends without its shape was stopped
+
+The step does not need to be told how a build ended. When a mesh cannot be made, the store says so. When one is still missing, something outside the model went wrong, and the item gives the shape up until its next look or until another build completes it.

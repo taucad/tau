@@ -27,3 +27,7 @@ The names on screen are Auto, Solo, Workers and Threads. The person's choice of 
 ## D199: What one agent learns, the others can read in shared notes
 
 A project has one list of at most 32 notes of 600 characters, saved with the tree. Every turn names their titles, and an agent reads them when it needs one, so they cost little in requests that do not. A note with the same title is replaced. An inspector neither reads nor writes any, because it goes by what it sees. The person finds the notes under the list of threads and can delete them.
+
+## D200: Everything said in a conversation has a bubble, teal for the person and grey for the assistant
+
+The assistant's words used to lie straight on the veil over the model, where they were hard to tell from the model and from the next message. The person's bubble is a light shade of Tau's teal and stands at the right. The assistant's is grey and stands at the left, as are the task a thread was given and what went wrong. Both are solid, so the words keep a contrast of at least 9 to 1 whatever part lies behind them.

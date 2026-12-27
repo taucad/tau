@@ -12,6 +12,7 @@ final class ModelDocument: Identifiable {
     private(set) var project: Project
     /// The text of every file of the model, by path. Most models have one.
     private(set) var files: [String: String]
+    /// While the newest text cannot be read these are the last that could be, like the geometry on screen.
     private(set) var parameters: [Parameter] = []
     private(set) var outline: [OutlineNode] = []
     private(set) var scene: ModelScene?
@@ -171,12 +172,13 @@ final class ModelDocument: Identifiable {
         return (files, start)
     }
 
-    /// Replace the model's files, and say which one it starts in. Values for parameters that no longer exist go with them.
+    /// Replace the model's files, and say which one it starts in. Values for parameters that no longer exist go with them,
+    /// but text that cannot be read says nothing about which exist.
     func write(_ files: [String: String], start: String) {
         // An assembly's parameters depend on its other files, so the engine needs those first.
         engine.setFiles(files, start: start, insteadOf: self.files)
-        let names = Set(engine.controls(source: files[start] ?? "").map(\.name))
-        change(files: files, start: start, overrides: project.overrides.filter { names.contains($0.key) })
+        let names = engine.controls(source: files[start] ?? "").map { Set($0.map(\.name)) }
+        change(files: files, start: start, overrides: project.overrides.filter { names?.contains($0.key) ?? true })
     }
 
     func undo() { restore(from: \.undoSteps, to: \.redoSteps) }
@@ -280,7 +282,7 @@ final class ModelDocument: Identifiable {
     }
 
     private func readSource() {
-        parameters = engine.controls(source: source)
+        if let readable = engine.controls(source: source) { parameters = readable }
         outline = project.hasOutline ? modelOutline(source: source) : []
     }
 

@@ -192,7 +192,8 @@ pub(crate) struct Plan {
     pub echoes: Vec<String>,
 }
 
-/// One placed part.
+/// One placed part. A kernel keeps the place out of the recipe wherever it can: all copies of a shape then have one key, and
+/// its triangles are made once.
 #[derive(Clone)]
 pub(crate) struct Part {
     /// Where it is in an assembly, such as `/HeatExchanger/Core`.

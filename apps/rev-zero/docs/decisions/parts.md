@@ -30,3 +30,14 @@ The language has no word for a part, but whoever writes a model gives each its o
 A shape of a library is called after the module around it, so a `peg` made of a `cyl` is a peg. What is drawn outside every module has no name and is not in the list, and neither is what OpenSCAD's `%` shows. Those are among the steps, which stay below the parts.
 
 A module from another file is one part, whatever it holds. The evaluator says where a call is only in the file the model starts in.
+
+## D215: A kernel says what a part is a copy of, and its triangles are made once
+
+`Part` keeps the shape (`recipe`) apart from where it is (`transform`), and shapes with one `ShapeKey` are built, stored, sent to the GPU and listed as one. That only helps if a kernel takes the place off the shape, so every kernel does what it can before any triangle is made:
+
+- OpenSCAD: moves, turns, scales and mirrors around a part come off it.
+- OpenUSD: a referenced model is planned once for the same values, and a mesh is known by its points.
+- Circuit boards are made of OpenSCAD's operations.
+- Replicad: in OpenCascade a moved shape is another place for the same topology. `cpp/kernel.cpp` follows the steps behind a part back to where its topology was made, through mirrors too. A compound that a script put together is taken apart if one of its shapes is in the model again. Turning the crank of the V8 engine then makes no triangles at all.
+
+A shape that is modelled again in another place has no such link, and its triangles are made again. It is still counted with its like, by measure (D211).

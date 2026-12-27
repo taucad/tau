@@ -42,6 +42,7 @@ mod model_memory;
 mod refusal;
 mod reuse_proofs;
 mod room;
+mod scene;
 mod sign_in;
 mod storage;
 mod talk;

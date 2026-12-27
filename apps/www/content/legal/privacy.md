@@ -1,6 +1,6 @@
 # Privacy Policy
 
-*Effective date: December 26, 2026*
+*Effective date: December 28, 2026*
 
 This policy explains what TAUCAD LIMITED ("Tau", "we", "us") collects when you use tau.new, the Tau web and desktop apps, Rev0 (our iPhone and iPad app), the Tau command line and the Tau API, why we collect it, who sees it and what you can do about it. TAUCAD LIMITED, a New Zealand company, is the controller of your personal information.
 

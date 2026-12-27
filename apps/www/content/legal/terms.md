@@ -1,6 +1,6 @@
 # Terms of Service
 
-*Effective date: December 26, 2026*
+*Effective date: December 28, 2026*
 
 These terms are an agreement between you and TAUCAD LIMITED ("Tau", "we", "us"). They cover tau.new, the Tau web and desktop apps, Rev0 (our iPhone and iPad app), the Tau command line, the Tau API and everything else we provide under the Tau name (together, "Tau"). By using Tau you agree to them, together with our [Privacy Policy](/legal/privacy) and [Acceptable Use Policy](/legal/acceptable-use).
 

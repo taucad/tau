@@ -1,6 +1,6 @@
 # Sub-processors
 
-*Effective date: December 26, 2026*
+*Effective date: December 28, 2026*
 
 These are the companies that process personal data on behalf of TAUCAD LIMITED to run Tau. Each may use the data only to provide its service to us and must protect it under a written agreement with us. Our [Privacy Policy](/legal/privacy) explains what we collect and why.
 

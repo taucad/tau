@@ -1,5 +1,5 @@
 {
-  "check": "INVARIANTS TypeOK PlacementIsCurrent LastGoodIsOwn DrawnIsHeld BuiltOnce PictureIsExact ShowsWhatIsBuilt\nPROPERTIES NoStepBack EveryBuildShows ForwardOnly",
+  "check": "INVARIANTS TypeOK NothingElseIsDrawn PlacementIsCurrent LastGoodIsOwn DrawnIsHeld BuiltOnce PictureIsExact ShowsWhatIsBuilt\nPROPERTIES NoStepBack EveryBuildShows ForwardOnly KeepsLastGood StartedOnlyIfWanted",
   "base": {
     "views": ["screen", "camera"],
     "cameras": ["camera"],
@@ -18,7 +18,15 @@
     "Shoot": "settled",
     "Pin": "held",
     "Serve": "all",
-    "Morph": "screens"
+    "Morph": "screens",
+    "Reuse": "at-turn",
+    "Lanes": "item",
+    "Queue": "none",
+    "Fail": "keep",
+    "Tell": "turn",
+    "Lens": "exact",
+    "fails": [],
+    "Failure": "told"
   },
   "configs": {
     "target": {
@@ -103,6 +111,98 @@
       "Workers": 2,
       "MaxShots": 0,
       "MaxEvictions": 0
+    },
+    "mistake-built-shape-waits": {
+      "check": "INVARIANT ShowsWhatIsBuilt",
+      "Reuse": "at-build"
+    },
+    "mistake-lane-stays": {
+      "check": "INVARIANT NothingElseIsDrawn",
+      "Lanes": "stay"
+    },
+    "mistake-queue-kept": {
+      "check": "PROPERTY StartedOnlyIfWanted",
+      "Queue": "kept"
+    },
+    "mistake-failure-blanks": {
+      "check": "PROPERTY KeepsLastGood",
+      "Fail": "blank"
+    },
+    "target-three-shapes": {
+      "ref": "One item that wants three meshes in turn while two workers build: the bounds at which the order by turn matters",
+      "views": ["screen"],
+      "cameras": [],
+      "items": [1],
+      "keys": ["k1", "k2", "k3"],
+      "places": ["p1"],
+      "Workers": 2,
+      "MaxTurns": 4,
+      "MaxShots": 0,
+      "MaxEvictions": 0
+    },
+    "target-two-screens": {
+      "ref": "The screen and the room, which are not cameras, with a camera beside them",
+      "views": ["screen", "room", "camera"],
+      "cameras": ["camera"],
+      "items": [1],
+      "keys": ["k1", "k2"],
+      "places": ["p1"],
+      "Workers": 2,
+      "MaxTurns": 4,
+      "MaxShots": 1,
+      "MaxEvictions": 0
+    },
+    "mistake-job-not-told": {
+      "check": "PROPERTY EveryBuildShows",
+      "Tell": "start"
+    },
+    "mistake-job-not-told-again": {
+      "check": "PROPERTY ForwardOnly",
+      "Tell": "start",
+      "views": ["screen"],
+      "cameras": [],
+      "items": [1],
+      "keys": ["k1", "k2", "k3"],
+      "places": ["p1"],
+      "Workers": 2,
+      "MaxTurns": 4,
+      "MaxShots": 0,
+      "MaxEvictions": 0
+    },
+    "mistake-camera-as-screen": {
+      "spec": "FairSpec",
+      "symmetry": false,
+      "check": "PROPERTY Settles",
+      "Lens": "screen",
+      "MaxTurns": 2,
+      "places": ["p1"]
+    },
+    "target-build-fails": {
+      "ref": "A shape whose build fails, with a screen and a camera that want it: the failure is none for both, and the picture shows it so",
+      "fails": ["k1"],
+      "MaxTurns": 2
+    },
+    "target-settles-build-fails": {
+      "ref": "Liveness with a shape whose build fails: every surface settles and every picture is taken",
+      "spec": "FairSpec",
+      "symmetry": false,
+      "check": "PROPERTY Settles",
+      "MaxTurns": 2,
+      "places": ["p1"],
+      "MaxShots": 1,
+      "MaxEvictions": 1,
+      "fails": ["k1"]
+    },
+    "mistake-camera-waits-for-failed": {
+      "spec": "FairSpec",
+      "symmetry": false,
+      "check": "PROPERTY Settles",
+      "MaxTurns": 2,
+      "places": ["p1"],
+      "MaxShots": 1,
+      "MaxEvictions": 1,
+      "fails": ["k1"],
+      "Failure": "camera-waits"
     }
   }
 }

@@ -152,6 +152,17 @@ said() {
     # The conversation opens and closes while the assistant works.
     working) grep -q '^working: true, over the model: nothing$' "$log" && grep -q '^activity: Thinking, said in the conversation: false$' "$log" ;;
     working-conversation) grep -q '^working: true, over the model: conversation$' "$log" && grep -q '^activity: Thinking, said in the conversation: true$' "$log" ;;
+    # More can be written while the assistant works, and waits in sight once it is sent.
+    working-typing) grep -Fxq 'working: true, written: And make the cup a little taller' "$log" ;;
+    working-waiting) grep -Fxq 'waiting: And make the cup a little taller' "$log" ;;
+    # It goes in when the tools have finished, or is the next request, and none is lost.
+    follow)
+      grep '^follow: ' "$log" || true
+      grep -Fxq 'check: The person writes while you work: In blue, please' "$log" \
+        && grep -Fxq 'follow: person: Put a lid on the cup / person: In blue, please / assistant: The lid is on, in blue. / person: Say what it weighs / assistant: It weighs 80 g.' "$log" \
+        && grep -Fxq 'follow: waiting 0, written again: Never mind this' "$log" \
+        && grep -Fxq 'follow: after a stop: The cup is taller.' "$log"
+      ;;
     # The project's row in the list says it too.
     working-list) grep -q '^activity: Thinking, said in the conversation: false$' "$log" ;;
     # What was said reaches the assistant once, corrected, and the voice hears how it ended.
@@ -165,7 +176,7 @@ said() {
 }
 
 if wants phone; then
-  views light welcome projects preview sidebar examples examples-held examples-tapped model plain composer photos models effort kernels teams selection quick command away offer reply reply-parameters reply-conversation talk talk-working working working-conversation parameters parts conversation settings settings-usage settings-assistant settings-models settings-account settings-privacy settings-about project-general project-setup project-usage permission credit no-credit refused licences threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-working "${downloads[@]}"
+  views light welcome projects preview sidebar examples examples-held examples-tapped model plain composer photos models effort kernels teams selection quick command away offer reply reply-parameters reply-conversation talk talk-working working working-conversation working-typing working-waiting follow parameters parts conversation settings settings-usage settings-assistant settings-models settings-account settings-privacy settings-about project-general project-setup project-usage permission credit no-credit refused licences threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-working "${downloads[@]}"
   views light working-list
 fi
 if wants work; then
@@ -183,7 +194,7 @@ if wants work; then
 fi
 if wants dark; then
   views dark welcome projects preview sidebar examples examples-held model composer photos models effort kernels quick command away offer reply talk parameters parts assembly-parts conversation settings settings-usage project-setup permission credit no-credit teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work "${downloads[@]}"
-  views dark working-conversation working-list
+  views dark working-conversation working-list working-typing working-waiting
 fi
 # A project picked up from the list, and its picture where the viewer takes over.
 if wants phone; then views light preview-list preview-landed tapped; fi
@@ -198,7 +209,7 @@ if wants text; then
   # One of the sizes for people who need large text.
   xcrun simctl ui "$device" content_size accessibility-extra-large
   prefix=large-text-
-  views light welcome projects examples model composer models quick command away offer reply-parameters talk-working working-conversation parameters parts conversation settings settings-usage project-setup permission credit no-credit teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work "${downloads[@]}"
+  views light welcome projects examples model composer models quick command away offer reply-parameters talk-working working-conversation working-typing working-waiting follow parameters parts conversation settings settings-usage project-setup permission credit no-credit teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work "${downloads[@]}"
   views light working-list
   prefix=
   xcrun simctl ui "$device" content_size large

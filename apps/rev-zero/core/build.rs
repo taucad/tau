@@ -8,10 +8,11 @@ fn main() -> std::io::Result<()> {
     println!("cargo::rerun-if-changed=Cargo.lock");
     println!("cargo::rerun-if-changed=src");
     println!("cargo::rerun-if-changed=libraries");
+    println!("cargo::rerun-if-changed=surfaces");
     let libraries = files_in(vec![PathBuf::from("libraries")])?;
     list(&libraries)?;
     let mut files = vec![PathBuf::from("Cargo.lock")];
-    let mut folders = vec![PathBuf::from("src")];
+    let mut folders = vec![PathBuf::from("src"), PathBuf::from("surfaces")];
     if std::env::var_os("CARGO_FEATURE_REPLICAD").is_some() {
         println!("cargo::rerun-if-changed=replicad");
         folders.extend(["src", "cpp", "js", "occt"].map(|folder| PathBuf::from("replicad").join(folder)));

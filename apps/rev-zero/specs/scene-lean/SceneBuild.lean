@@ -21,7 +21,8 @@ version and every alternative explored side by side.
 * B8 `dirty_only`         a task with a usable fact runs again only if an input it read (transitively) changed;
 * B9 `second_build_free`  building the same state again runs nothing;
 * B10 `share`             one store serves every version;
-* B11 `reask_free`        asking for a built key again is free, so remembering it within a build changes nothing;
+* B11 `reask_free`        asking for a built key again is free and lists nothing new, so a key may be remembered
+                          within one look, and only there;
 * B12 `eval_transfer`     a key keeps its value in any version that agrees on the inputs it reads;
 * B13 `log_covers_needs`  the log of a look lists every key the target reads, hit or run, and with B5 exactly those;
 * B14 `needs_transfer`    a key reads nothing new in any version that agrees on the inputs it reads.
@@ -1161,13 +1162,16 @@ theorem no_run_same_store {σ σ' : List Fact} {job : Job} {log : Log} {out : Ou
     rw [ih2 (fun j hj => hn j (List.mem_append.mpr (Or.inr hj))),
       ih1 (fun j hj => hn j (List.mem_append.mpr (Or.inl hj)))]
 
-/-- **B11 Asking again is free.** Once a key has been built, asking for it again from any later true store gives
-the same value, runs nothing and leaves the store as it is. So an implementation may remember the value for the
-rest of the build instead of asking again: nothing observable changes. -/
+/-- **B11 Asking again is free and lists nothing new.** Once a key has been built, asking for it again from any
+later true store gives the same value, runs nothing, leaves the store as it is, and asks only for keys that the
+first ask already listed. So within one look an implementation may remember the value of a key instead of asking
+again: the value, the store, the tasks that ran and the keys in the look's log are the same. Across two looks it
+may not: the log of the second look would then lack the keys under the remembered one, and that log is what is
+recorded under the second item (B13). -/
 theorem reask_free {σ σ1 σ' σ'' : List Fact} {k : Key} {log1 log2 : Log} {v v' : Val}
     (h1 : B inp T σ (.key k) σ1 log1 (.val v)) (hσ : TrueStore T σ) (hsub : ∀ f ∈ σ1, f ∈ σ')
     (hσ' : TrueStore T σ') (h2 : B inp T σ' (.key k) σ'' log2 (.val v')) :
-    v' = v ∧ σ'' = σ' ∧ ∀ j, (j, Kind.ran) ∉ log2 := by
+    v' = v ∧ σ'' = σ' ∧ (∀ j, (j, Kind.ran) ∉ log2) ∧ ∀ e ∈ log2, ∃ kind, (e.1, kind) ∈ log1 := by
   have hnr : ∀ j, (j, Kind.ran) ∉ log2 := by
     intro j hj
     have hneed := asks_only_needed inp T h2 hσ' (j, Kind.ran) hj
@@ -1176,7 +1180,69 @@ theorem reask_free {σ σ1 σ' σ'' : List Fact} {k : Key} {log1 log2 : Log} {v 
     exact (minimal inp T h2 hσ').1 j hj
       (hasCurrent_mono inp T hsub (hfull j hneed (ran_is_derived inp T h2 hσ' hj)))
   exact ⟨eval_det inp T (build_correct inp T h2 hσ') (build_correct inp T h1 hσ),
-    no_run_same_store inp T h2 hnr, hnr⟩
+    no_run_same_store inp T h2 hnr, hnr,
+    fun e he => log_covers_needs inp T h1 hσ (asks_only_needed inp T h2 hσ' e he)⟩
+
+/-- In the log of any job, a key is marked as an input exactly when it has no task. -/
+theorem log_input_iff {σ σ' : List Fact} {job : Job} {log : Log} {out : Out} (h : B inp T σ job σ' log out) :
+    ∀ e ∈ log, (e.2 = Kind.input ↔ T e.1 = none) := by
+  induction h with
+  | keyInput hk =>
+    intro e he
+    simp only [List.mem_singleton] at he
+    subst he
+    simp [hk]
+  | keyHit hk _ ih =>
+    intro e he
+    rcases List.mem_append.mp he with h | h
+    · exact ih e h
+    · simp only [List.mem_singleton] at h
+      subst h
+      simp [hk]
+  | keyRun hk _ _ ih1 ih2 =>
+    intro e he
+    rcases List.mem_append.mp he with h | h
+    · rcases List.mem_append.mp h with h | h
+      · exact ih1 e h
+      · exact ih2 e h
+    · simp only [List.mem_singleton] at h
+      subst h
+      simp [hk]
+  | factsNil => intro e he; simp at he
+  | factsHit _ ih => exact ih
+  | factsNext _ _ ih1 ih2 =>
+    intro e he
+    rcases List.mem_append.mp he with h | h
+    · exact ih1 e h
+    · exact ih2 e h
+  | readsNil => intro e he; simp at he
+  | readsSame _ _ ih1 ih2 =>
+    intro e he
+    rcases List.mem_append.mp he with h | h
+    · exact ih1 e h
+    · exact ih2 e h
+  | readsDiffer _ _ ih => exact ih
+  | execDone => intro e he; simp at he
+  | execNeed _ _ ih1 ih2 =>
+    intro e he
+    rcases List.mem_append.mp he with h | h
+    · exact ih1 e h
+    · exact ih2 e h
+
+/-- **B13 for the registers.** The registers under a key are exactly the entries of its look's log that are marked
+as inputs. So what is recorded under an item can be read off the log alone, with each register's value. -/
+theorem log_inputs_exact {σ σ' : List Fact} {k : Key} {log : Log} {v : Val}
+    (h : B inp T σ (.key k) σ' log (.val v)) (hσ : TrueStore T σ) (i : Key) :
+    (Needs inp T k i ∧ T i = none) ↔ (i, Kind.input) ∈ log := by
+  constructor
+  · rintro ⟨hn, hT⟩
+    obtain ⟨kind, hk⟩ := (log_registers_exact inp T h hσ i).mp hn
+    have := (log_input_iff inp T h (i, kind) hk).mpr hT
+    simp only at this
+    subst this
+    exact hk
+  · intro hi
+    exact ⟨(log_registers_exact inp T h hσ i).mpr ⟨_, hi⟩, (log_input_iff inp T h (i, Kind.input) hi).mp rfl⟩
 
 /-! ## Each run was forced -/
 
@@ -1460,6 +1526,8 @@ end Scene
 #print axioms Scene.second_build_free
 #print axioms Scene.no_run_same_store
 #print axioms Scene.reask_free
+#print axioms Scene.log_input_iff
+#print axioms Scene.log_inputs_exact
 #print axioms Scene.replay_setLeaf_other
 #print axioms Scene.below_setLeaf
 #print axioms Scene.run_agree

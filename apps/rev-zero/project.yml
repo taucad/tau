@@ -104,7 +104,12 @@ schemes:
   HoldTests:
     build:
       targets:
-        RevZero:
+        RevZero: all
+        HoldTests: all
+    test:
+      config: Debug
+      targets: [HoldTests]
+  RevZero:
     build:
       targets:
         RevZero: all

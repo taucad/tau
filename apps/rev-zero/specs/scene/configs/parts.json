@@ -13,6 +13,7 @@
     "Need": "held",
     "Makes": "lacking",
     "AtFailure": "goes on",
+    "Keeps": "for the job",
     "symmetry": false
   },
   "configs": {
@@ -86,6 +87,14 @@
       "broken": [3],
       "MaxTurns": 0,
       "MaxEvictions": 0
+    },
+    "target-job-shows": {
+      "ref": "Every build that ends well shows its shape where it was asked for, with one mesh thrown out and a lane that lets go of another meanwhile",
+      "check": "PROPERTY JobShows"
+    },
+    "mistake-lets-go-during-a-job": {
+      "check": "PROPERTY JobShows",
+      "Keeps": "what is drawn"
     }
   }
 }

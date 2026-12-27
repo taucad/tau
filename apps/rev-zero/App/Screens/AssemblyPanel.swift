@@ -1,50 +1,127 @@
 import RevZeroCore
 import SwiftUI
 
-/// The parts an assembly is put together from, each turning by itself as the models in the project list do. A tap shows where it is.
+/// The parts a model is put together from, each turning by itself as the models in the project list do. A tap shows where
+/// it is.
+///
+/// A part that the model has several times is one row with their number, and a tap selects all of them. Its copies are
+/// listed below it when they are asked for, or when one is tapped in the model.
 struct AssemblyPanel: View {
     let document: ModelDocument
+    /// Rows whose copies are shown, by the first of them.
+    @State private var opened: Set<String> = []
+    /// What was tapped here, which is in sight already.
+    @State private var touched: Set<String> = []
 
-    private struct Item: Identifiable {
+    private struct Row: Identifiable {
         let id: String
         let title: String
         let place: String
-        var pieces: [Instance]
+        let names: [String]
+        /// What the first of them is drawn in.
+        let pieces: [Instance]
     }
 
     var body: some View {
-        List(items) { item in // NATIVE
-            HStack(spacing: Theme.gap) {
-                if let scene = document.scene { TurningPart(name: item.id, pieces: item.pieces, scene: scene, selected: document.part) }
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(item.title)
-                    if !item.place.isEmpty { Text(item.place).font(.caption).foregroundStyle(.secondary) }
+        ScrollViewReader { reader in
+            List { // NATIVE
+                ForEach(rows) { row in
+                    line(row)
+                    if row.names.count > 1, opened.contains(row.id) {
+                        ForEach(row.names, id: \.self) { copy($0) }
+                    }
                 }
-                Spacer(minLength: 0)
             }
-            .contentShape(.rect)
-            .onTapGesture { document.part = document.part == item.id ? nil : item.id }
-            .listRowBackground(document.part == item.id ? Theme.accent.opacity(0.08) : Color.clear)
-            .accessibilityElement(children: .combine)
-            .accessibilityAddTraits(document.part == item.id ? [.isButton, .isSelected] : .isButton)
+            .listStyle(.plain)
+            .onChange(of: document.parts, initial: true) {
+                guard document.parts != touched, document.parts.count == 1, let name = document.parts.first,
+                      let row = rows.first(where: { $0.names.contains(name) })
+                else { return }
+                withAnimation(Theme.quick) {
+                    if row.names.count > 1 { opened.insert(row.id) }
+                    reader.scrollTo(row.names.count > 1 ? Self.place(of: name) : row.id, anchor: .center)
+                }
+            }
         }
-        .listStyle(.plain)
     }
 
-    /// One row for each part, although a part can be drawn in several pieces.
-    private var items: [Item] {
-        var places: [String: Int] = [:]
-        var items: [Item] = []
-        for instance in document.scene?.build.instances ?? [] {
-            guard let name = instance.name else { continue }
-            if let place = places[name] {
-                items[place].pieces.append(instance)
-            } else {
-                places[name] = items.count
-                let (title, place) = Naming.part(name)
-                items.append(Item(id: name, title: title ?? document.project.name, place: place, pieces: [instance]))
+    private func line(_ row: Row) -> some View {
+        let names = Set(row.names), isSelected = document.parts == names
+        return HStack(spacing: Theme.gap) {
+            if let scene = document.scene { TurningPart(name: row.id, pieces: row.pieces, scene: scene, selected: document.parts) }
+            VStack(alignment: .leading, spacing: 1) {
+                Text(row.title)
+                if !row.place.isEmpty { Text(row.place).font(.caption).foregroundStyle(.secondary) }
             }
+            Spacer(minLength: 0)
+            if row.names.count > 1 { count(row) }
         }
-        return items
+        .contentShape(.rect)
+        .onTapGesture { select(names) }
+        .listRowBackground(isSelected ? Theme.accent.opacity(0.08) : Color.clear)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(row.names.count > 1 ? "\(row.title), \(row.names.count) of them" : row.title)
+        .accessibilityValue(row.place)
+        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAction { select(names) }
+        .accessibilityActions {
+            if row.names.count > 1 { Button(opened.contains(row.id) ? "Hide each" : "Show each") { toggle(row) } }
+        }
+        .id(row.id)
+    }
+
+    /// How many there are, which also opens them.
+    private func count(_ row: Row) -> some View {
+        Button { toggle(row) } label: {
+            HStack(spacing: 6) {
+                Text("× \(row.names.count)").monospacedDigit().foregroundStyle(.secondary)
+                Image(systemName: "chevron.right")
+                    .font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                    .rotationEffect(.degrees(opened.contains(row.id) ? 90 : 0))
+            }
+            .fixedSize()
+            .frame(minWidth: Theme.target, minHeight: Theme.target, alignment: .trailing)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func copy(_ name: String) -> some View {
+        let (title, place) = Naming.part(name)
+        let isSelected = document.parts == [name]
+        return VStack(alignment: .leading, spacing: 1) {
+            Text(title ?? document.project.name)
+            if !place.isEmpty { Text(place).font(.caption).foregroundStyle(.secondary) }
+        }
+        .padding(.leading, Theme.picture + Theme.gap)
+        .frame(maxWidth: .infinity, minHeight: Theme.target, alignment: .leading)
+        .contentShape(.rect)
+        .onTapGesture { select([name]) }
+        .listRowBackground(isSelected ? Theme.accent.opacity(0.08) : Color.clear)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+        .id(Self.place(of: name))
+    }
+
+    /// The first copy has the name its row goes by.
+    private static func place(of name: String) -> String { "copy \(name)" }
+
+    private func select(_ names: Set<String>) {
+        touched = document.parts == names ? [] : names
+        document.parts = touched
+    }
+
+    private func toggle(_ row: Row) {
+        withAnimation(Theme.quick) { opened.formSymmetricDifference([row.id]) }
+    }
+
+    private var rows: [Row] {
+        guard let build = document.scene?.build else { return [] }
+        let pieces = Dictionary(grouping: build.instances) { $0.name ?? "" }
+        return build.parts.compactMap { part in
+            guard let first = part.names.first else { return nil }
+            let title = part.names.count > 1 ? Naming.words(part.title) : Naming.part(first).title ?? document.project.name
+            return Row(id: first, title: title, place: Naming.places(part.names), names: part.names, pieces: pieces[first] ?? [])
+        }
     }
 }

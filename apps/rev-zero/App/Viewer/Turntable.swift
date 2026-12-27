@@ -134,8 +134,8 @@ struct TurningPart: View {
     /// The pieces it is drawn in.
     let pieces: [Instance]
     let scene: ModelScene
-    /// The part the person tapped. Another one starts the rows again.
-    let selected: String?
+    /// The parts the person tapped. Another one starts the rows again.
+    let selected: Set<String>
     @Environment(AppModel.self) private var app
     @State private var sides: [Data] = []
     /// Rises when they are drawn.
@@ -158,7 +158,7 @@ struct TurningPart: View {
 
     private struct Subject: Equatable {
         var version: Int
-        var selected: String?
+        var selected: Set<String>
     }
 
     var body: some View {

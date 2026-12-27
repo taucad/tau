@@ -40,7 +40,7 @@ struct ModelView: UIViewRepresentable {
         canvas.isPictured = isPictured && !isCalm
         canvas.accessibilityLabel = "Model of \(document.project.name)"
         canvas.accessibilityValue = document.selectedTitle.map { "\($0) selected" }
-        canvas.show(document.scene, selection: document.selection, part: document.part, look: document.look, palette: colorScheme == .dark ? .dark : .light, lines: lines, grid: grid)
+        canvas.show(document.scene, selection: document.selection, parts: document.parts, look: document.look, palette: colorScheme == .dark ? .dark : .light, lines: lines, grid: grid)
         canvas.bottomInset = bottomInset
     }
 
@@ -87,7 +87,7 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     private let onLetGo: () -> Void
     private var scene: ModelScene?
     private var selection: Range<UInt32>?
-    private var part: String?
+    private var parts: Set<String> = []
     private var look: Int?
     private var palette = Renderer.Palette.light
     private var (lines, grid) = (true, true)
@@ -238,7 +238,7 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         releaseDrawables()
     }
 
-    func show(_ scene: ModelScene?, selection: Range<UInt32>?, part: String?, look: Int, palette: Renderer.Palette, lines: Bool, grid: Bool) {
+    func show(_ scene: ModelScene?, selection: Range<UInt32>?, parts: Set<String>, look: Int, palette: Renderer.Palette, lines: Bool, grid: Bool) {
         let wasEmpty = drawing.isEmpty
         if scene?.id != (waiting?.scene ?? self.scene)?.id {
             waiting = nil
@@ -249,13 +249,13 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
             }
         }
         self.selection = selection
-        self.part = part
+        self.parts = parts
         self.palette = palette
         (self.lines, self.grid) = (lines, grid)
         compose()
         // The view follows a model that appears; after that the person holds the camera.
         if wasEmpty, !drawing.isEmpty { frameModel(animated: hasFramed) }
-        else if let last = self.look, last != look, !drawing.isEmpty { frame(scene?.box(of: selection, part: part)) }
+        else if let last = self.look, last != look, !drawing.isEmpty { frame(scene?.box(of: selection, parts: parts)) }
         self.look = look
         redraw()
     }
@@ -289,7 +289,7 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     }
 
     private func compose() {
-        drawing = renderer.drawing(of: scene, selection: selection, part: part, held: Set(grasp?.handle.parts ?? []), palette: palette, motion: motion)
+        drawing = renderer.drawing(of: scene, selection: selection, parts: parts, held: Set(grasp?.handle.parts ?? []), palette: palette, motion: motion)
     }
 
     private var aspect: Float { Float(bounds.width / max(bounds.height, 1)) }

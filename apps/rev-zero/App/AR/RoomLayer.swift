@@ -26,12 +26,12 @@ struct RoomLayer: View {
         .ignoresSafeArea()
         .onChange(of: document.schedule.shown, initial: true) { show() }
         .onChange(of: document.selection) { show() }
-        .onChange(of: document.part) { show() }
+        .onChange(of: document.parts) { show() }
         .sensoryFeedback(.impact, trigger: room.phase) { $1 == .standing && $0 != .held }
         .sensoryFeedback(.selection, trigger: room.scale == 1) { $1 && !room.holdsSize }
     }
 
-    private func show() { room.show(document.scene, selection: document.selection, part: document.part) }
+    private func show() { room.show(document.scene, selection: document.selection, parts: document.parts) }
 
     // MARK: - Hands
 

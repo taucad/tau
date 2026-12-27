@@ -10,7 +10,7 @@ use openrscad_geom::Mesh;
 use rev_zero_replicad::{self as replicad, Error, Program};
 
 use crate::engine::{EngineError, ExportFormat, Finish};
-use crate::inspect::{CONTACT, Measured, MeasuredPart, Place, Surface};
+use crate::inspect::{self, CONTACT, Measured, MeasuredPart, Place, Surface};
 use crate::kernel::{
     Identity, Input, Kernel, KeyHasher, Part, Plan, Recipe, Region, Shape, ShapeKey, Stop, no_exact_surfaces,
 };
@@ -90,6 +90,21 @@ fn mesh(
     Ok(Mesh { verts: mesh.points, tris: mesh.triangles })
 }
 
+/// Names for the parts of a script that makes several, as an assembly has them. Each is told from the others, because a
+/// name is how the app finds a part again.
+fn names(parts: &[replicad::Part]) -> Vec<Option<Arc<str>>> {
+    if parts.len() < 2 {
+        return vec![None; parts.len()];
+    }
+    let mut titles: Vec<String> = parts.iter().map(|part| title(part, "Part")).collect();
+    inspect::number_repeats(titles.iter_mut());
+    titles.into_iter().map(|title| Some(format!("/Model/{title}").into())).collect()
+}
+
+fn title(part: &replicad::Part, unnamed: &str) -> String {
+    if part.title.is_empty() { unnamed.to_owned() } else { part.title.clone() }
+}
+
 impl Replicad {
     fn run(&self, input: &Input<'_>, stop: &Stop) -> Result<(replicad::Model, Vec<String>), EngineError> {
         let read = |path: &str| Some(std::str::from_utf8(&input.files.read(path)?).ok()?.to_owned());
@@ -131,15 +146,17 @@ impl Kernel for Replicad {
     fn plan(&self, input: &Input<'_>, stop: &Stop) -> Result<Plan, EngineError> {
         let (model, warnings) = self.run(input, stop)?;
         let fineness = self.fineness(&model)?;
+        let names = names(&model.parts);
         let parts = model
             .parts
             .into_iter()
-            .map(|part| {
+            .zip(names)
+            .map(|(part, name)| {
                 let mut hasher = KeyHasher::new(IDENTITY);
                 hasher.write(&part.name);
                 hasher.write_u64(fineness.stray.to_bits());
                 Part {
-                    name: None,
+                    name,
                     recipe: Arc::new(Solid {
                         key: hasher.key(),
                         shape: part.shape,
@@ -183,8 +200,8 @@ impl Kernel for Replicad {
         let (model, _) = self.run(input, stop)?;
         let mut measured = Measured::default();
         let mut triangles = 0;
-        for (index, part) in model.parts.iter().enumerate() {
-            let name = if part.title.is_empty() { format!("part {}", index + 1) } else { part.title.clone() };
+        for part in &model.parts {
+            let name = title(part, "Part");
             // A script makes a shape over many lines, so there is no one line to point at.
             let place = Place { name, line: 1, span: None };
             let mesh = mesh(&self.engine, &[&part.shape], CHECKED, stop)?;

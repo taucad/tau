@@ -39,7 +39,7 @@ final class Room {
     @ObservationIgnored private var gliding: RoomGlide?
     /// The newest scene, while a fade to the one before it still runs.
     @ObservationIgnored private var waiting: ModelScene?
-    @ObservationIgnored private var chosen: (selection: Range<UInt32>?, part: String?) = (nil, nil)
+    @ObservationIgnored private var chosen: (selection: Range<UInt32>?, parts: Set<String>) = (nil, [])
     @ObservationIgnored private var sinceScene: TimeInterval = 10
     @ObservationIgnored private var meshes: [UInt64: MeshResource] = [:]
     /// Nothing without it but plain light and no shadow.
@@ -72,8 +72,8 @@ final class Room {
 
     // MARK: - Contents
 
-    func show(_ scene: ModelScene?, selection: Range<UInt32>?, part: String? = nil) {
-        chosen = (selection, part)
+    func show(_ scene: ModelScene?, selection: Range<UInt32>?, parts: Set<String> = []) {
+        chosen = (selection, parts)
         if scene?.id != (waiting ?? self.scene)?.id {
             waiting = nil
             if let scene, gliding?.motion.isFading == true { waiting = scene } else { return change(to: scene) }
@@ -161,7 +161,7 @@ final class Room {
     }
 
     private func fill() {
-        let (selection, part) = chosen
+        let (selection, parts) = chosen
         let places = Self.places(in: scene)
         let instances = places.compactMap { scene?.build.instances[$0] }
         meshes = meshes.filter { key, _ in scene?.meshes[key] != nil }
@@ -171,7 +171,7 @@ final class Room {
         var isChanged = shown.count != instances.count
         for (index, instance) in instances.enumerated() {
             guard let source = scene?.meshes[instance.meshKey] else { continue }
-            let isSelected = instance.isSelected(by: selection, part: part)
+            let isSelected = instance.isSelected(by: selection, parts: parts)
             let old = index < shown.count ? shown[index] : nil
             let bend = gliding?.motion.bends[places[index]]
             let bending = bend.map(ObjectIdentifier.init)

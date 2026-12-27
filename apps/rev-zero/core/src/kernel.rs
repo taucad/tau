@@ -16,6 +16,7 @@ use manifold_rust::cancel::CancelToken;
 use openrscad_geom::Mesh;
 use sha2::{Digest, Sha256};
 
+use crate::bulk::Bulk;
 use crate::engine::{EngineError, ExportFormat, Finish, Handle, Picture};
 use crate::inspect::Measured;
 use crate::matrix::Matrix;
@@ -231,6 +232,8 @@ pub(crate) struct Region {
     pub mode: DisplayMode,
     /// The corners of the region's box.
     pub corners: Vec<[f64; 3]>,
+    /// What the parts list knows it by.
+    pub bulk: Option<Bulk>,
 }
 
 /// The eight corners of a box.
@@ -247,6 +250,6 @@ impl Region {
     /// With another angle than the usual between faces that shade as one.
     pub fn creased(mesh: &Mesh, color: Option<[f32; 4]>, mode: DisplayMode, crease_cosine: f64) -> Option<Self> {
         let (lo, hi) = mesh.bbox()?;
-        Some(Self { mesh: PartMesh::new(mesh, crease_cosine), color, mode, corners: corners(lo, hi) })
+        Some(Self { mesh: PartMesh::new(mesh, crease_cosine), color, mode, corners: corners(lo, hi), bulk: Bulk::of(mesh) })
     }
 }

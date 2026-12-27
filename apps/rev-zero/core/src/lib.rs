@@ -17,6 +17,7 @@
 //! UniFFI from the same exports.
 
 mod adjust;
+mod bulk;
 mod circuit;
 mod codec;
 mod command;
@@ -27,6 +28,8 @@ mod field;
 mod inspect;
 mod kernel;
 mod libraries;
+mod lines;
+mod listing;
 mod matrix;
 mod measure;
 mod memo;
@@ -52,6 +55,7 @@ pub use engine::*;
 pub use features::*;
 pub use inspect::*;
 pub use libraries::library_reference;
+pub use listing::ListedPart;
 pub use measure::*;
 pub use mesh::PartMesh;
 pub use morph::{Passage, trace_passage};

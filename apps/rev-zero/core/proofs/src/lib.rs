@@ -14,6 +14,8 @@
 
 #[path = "../../src/cubes.rs"]
 mod cubes;
+#[path = "../../src/lines.rs"]
+mod lines;
 #[path = "../../src/measure.rs"]
 mod measure;
 #[path = "../../src/protocol/mod.rs"]
@@ -35,6 +37,7 @@ mod cubes_proofs;
 mod glide;
 mod install;
 mod kernel;
+mod lines_proofs;
 mod measure_proofs;
 mod memory;
 mod offer;

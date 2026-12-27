@@ -1,20 +1,7 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-27T21:46:42.820Z",
+  "updatedAt": "2026-12-27T22:36:16.193Z",
   "ingested": [
-    {
-      "run": 49166072865,
-      "attempt": 1,
-      "event": "push",
-      "lineage": "push:main",
-      "sha": "530bb308445da9df22e630d7919dfd49d270f901",
-      "at": "2026-12-13T21:52:44Z",
-      "conclusion": "failure",
-      "artifacts": 31,
-      "counted": 9132,
-      "replayed": 0,
-      "rejected": 0
-    },
     {
       "run": 49166723891,
       "attempt": 1,
@@ -17146,6 +17133,19 @@
       "counted": 0,
       "replayed": 0,
       "rejected": 0
+    },
+    {
+      "run": 52180745907,
+      "attempt": 1,
+      "event": "merge_group",
+      "lineage": "pr-4144",
+      "sha": "6c3ebb5dfd1c82943a0aab503ad3857e0b9cfa82",
+      "at": "2026-12-27T22:35:58Z",
+      "conclusion": "success",
+      "artifacts": 0,
+      "counted": 0,
+      "replayed": 0,
+      "rejected": 0
     }
   ],
   "tasks": {
@@ -26447,19 +26447,6 @@
       "events": [],
       "openFailures": [
         {
-          "run": 49166072865,
-          "attempt": 1,
-          "at": "2026-12-13T21:52:44Z",
-          "hash": "1511054934596175476",
-          "variant": "linux-x64",
-          "sha": "530bb308445da9df22e630d7919dfd49d270f901",
-          "lineage": "push:main",
-          "execution": 5,
-          "variantExecution": 5,
-          "error": "TimeoutError: locator.waitFor: Timeout 120000ms exceeded.",
-          "shadow": true
-        },
-        {
           "run": 49175555018,
           "attempt": 1,
           "at": "2026-12-13T23:20:24Z",
@@ -29787,19 +29774,6 @@
       "events": [],
       "openFailures": [
         {
-          "run": 49166072865,
-          "attempt": 1,
-          "at": "2026-12-13T21:52:44Z",
-          "hash": "1511054934596175476",
-          "variant": "linux-x64",
-          "sha": "530bb308445da9df22e630d7919dfd49d270f901",
-          "lineage": "push:main",
-          "execution": 5,
-          "variantExecution": 5,
-          "error": "TimeoutError: locator.textContent: Timeout 60000ms exceeded.",
-          "shadow": true
-        },
-        {
           "run": 49175555018,
           "attempt": 1,
           "at": "2026-12-13T23:20:24Z",
@@ -33126,19 +33100,6 @@
       },
       "events": [],
       "openFailures": [
-        {
-          "run": 49166072865,
-          "attempt": 1,
-          "at": "2026-12-13T21:52:44Z",
-          "hash": "1511054934596175476",
-          "variant": "linux-x64",
-          "sha": "530bb308445da9df22e630d7919dfd49d270f901",
-          "lineage": "push:main",
-          "execution": 5,
-          "variantExecution": 5,
-          "error": "TimeoutError: locator.waitFor: Timeout 120000ms exceeded.",
-          "shadow": true
-        },
         {
           "run": 49175555018,
           "attempt": 1,
@@ -45055,17 +45016,6 @@
       "events": [],
       "openFailures": [
         {
-          "run": 49166072865,
-          "attempt": 1,
-          "at": "2026-12-13T21:52:44Z",
-          "variant": "win32-x64",
-          "sha": "530bb308445da9df22e630d7919dfd49d270f901",
-          "lineage": "push:main",
-          "execution": 106,
-          "variantExecution": 106,
-          "error": "AssertionError: {\"type\":\"refused\",\"refusal\":{\"status\":\"sandbox-unavailable\",\"message\":\"the Windows shell sandbox is not set up for this Windows user (run setup for them)\"}}"
-        },
-        {
           "run": 49473548493,
           "attempt": 1,
           "at": "2026-12-15T07:00:29Z",
@@ -45131,17 +45081,6 @@
       },
       "events": [],
       "openFailures": [
-        {
-          "run": 49166072865,
-          "attempt": 1,
-          "at": "2026-12-13T21:52:44Z",
-          "variant": "win32-x64",
-          "sha": "530bb308445da9df22e630d7919dfd49d270f901",
-          "lineage": "push:main",
-          "execution": 106,
-          "variantExecution": 106,
-          "error": "Error: the provider did not start the launch: {\"status\":\"sandbox-unavailable\",\"message\":\"the Windows shell sandbox is not set up for this Windows user (run setup for them)\"}"
-        },
         {
           "run": 49473548493,
           "attempt": 1,
@@ -146128,7 +146067,6 @@
     }
   },
   "shadowTimedRuns": [
-    50048292994,
     50076236070,
     50080402811,
     50087430513,
@@ -146527,7 +146465,8 @@
     52169304703,
     52169978406,
     52173507894,
-    52175127649
+    52175127649,
+    52180745907
   ],
   "quarantineTracks": {
     "apps/cli-e2e/quarantine.json [\"src/commands/mcp.integration.test.ts > tau mcp with one thread per project > should stop every thread within the shutdown grace, even one running a model that never returns\",null,null,null] #346 2026-12-25": {

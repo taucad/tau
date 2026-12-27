@@ -969,7 +969,7 @@ fn a_message() {
     if seat_of(&tree, to).is_none() {
         assert!(matches!(answer, Answer::Refused { .. }), "a message to an agent that left is refused");
         if runs_tools(&tree, from, ticket) && permits(tree.agents[sender].grants, MAY_MESSAGE) {
-            let why = if to < tree.births { Refusal::Gone } else { Refusal::NoSuchAgent };
+            let why = if to < tree.births { Denial::Gone } else { Denial::NoSuchAgent };
             assert!(answer == Answer::Refused { why }, "whoever writes to an agent that left learns that it left");
         }
     }
@@ -1015,7 +1015,7 @@ fn stopping_an_agent() {
                 waits |= (slot == target || under(&agent, target, slot)) && agent.durable && at_work(agent.phase) && unanswered(&agent) > 0;
                 slot += 1;
             }
-            let expected = if waits { Answer::Refused { why: Refusal::Answering } } else { Answer::Stopped };
+            let expected = if waits { Answer::Refused { why: Denial::Answering } } else { Answer::Stopped };
             assert!(answer == expected, "an agent can stop what it started, also below a thread at rest, unless words wait there for an answer");
         }
     }
@@ -1050,7 +1050,7 @@ fn resolving_a_thread() {
                 asks |= (slot == target || under(&agent, target, slot)) && agent.phase == Phase::Resting && agent.outcome == Outcome::Asked;
                 slot += 1;
             }
-            let expected = if asks || busy_at_or_below(&tree, target) { Answer::Refused { why: Refusal::Busy } } else { Answer::Released };
+            let expected = if asks || busy_at_or_below(&tree, target) { Answer::Refused { why: Denial::Busy } } else { Answer::Released };
             assert!(answer == expected, "an agent can resolve a thread it started, unless something there is at work or waits for the person");
         }
     }
@@ -1232,7 +1232,7 @@ fn releasing_a_thread() {
                 busy |= at_work(tree.agents[other].phase) && under(&tree.agents[other], slot, other);
                 other += 1;
             }
-            let expected = if busy { Answer::Refused { why: Refusal::Busy } } else { Answer::Released };
+            let expected = if busy { Answer::Refused { why: Denial::Busy } } else { Answer::Released };
             assert!(answer == expected, "a thread at rest can always leave, unless something below it is at work");
         }
     }
@@ -1295,7 +1295,7 @@ fn a_change_of_model() {
     if let Some(slot) = seat_of(&tree, id) {
         let (before, after) = (tree.agents[slot], next.agents[slot]);
         if tree.confined && !local {
-            assert!(answer == Answer::Refused { why: Refusal::NotAllowed }, "no agent is moved off the device while the person keeps the project on it");
+            assert!(answer == Answer::Refused { why: Denial::NotAllowed }, "no agent is moved off the device while the person keeps the project on it");
         } else {
             assert!(answer == Answer::Accepted && after.local == local && after.phase == before.phase, "a change of model is taken in any phase");
             assert!(before.phase != Phase::Calling || after.ticket != before.ticket, "a request in flight goes to the other model under a new ticket");

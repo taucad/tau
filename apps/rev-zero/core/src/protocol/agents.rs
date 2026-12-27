@@ -704,7 +704,7 @@ pub enum TreeEvent {
 /// Why the machine said no. Nothing changed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(not(kani), derive(uniffi::Enum))]
-pub enum Refusal {
+pub enum Denial {
     /// Nothing is running, or all is paused.
     NotRunning,
     /// The topology does not let this agent do that to that one, or the call is not from an
@@ -750,7 +750,7 @@ pub enum Answer {
     Stopped,
     /// The thread and every thread below it left their seats.
     Released,
-    Refused { why: Refusal },
+    Refused { why: Denial },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1175,11 +1175,11 @@ fn first_free(tree: &Board) -> Option<usize> {
 
 /// Whether an agent of this role may sit below this one: below a thread, a layer down, and
 /// allowed nothing that the one above lacks. The tree keeps to this whatever the topology says.
-fn fits_below(starter: &Agent, started: RoleRule) -> Option<Refusal> {
+fn fits_below(starter: &Agent, started: RoleRule) -> Option<Denial> {
     if !starter.durable || started.layer <= starter.layer || started.layer >= MAXIMUM_LAYERS {
-        Some(Refusal::NotAllowed)
+        Some(Denial::NotAllowed)
     } else if !permits(starter.grants, started.grants) {
-        Some(Refusal::NotPermitted)
+        Some(Denial::NotPermitted)
     } else {
         None
     }
@@ -1187,7 +1187,7 @@ fn fits_below(starter: &Agent, started: RoleRule) -> Option<Refusal> {
 
 /// Why nobody has this number now: it was never given, or its agent has left.
 fn missing(tree: &Board, id: u32) -> Answer {
-    Answer::Refused { why: if id < tree.births { Refusal::Gone } else { Refusal::NoSuchAgent } }
+    Answer::Refused { why: if id < tree.births { Denial::Gone } else { Denial::NoSuchAgent } }
 }
 
 /// The agent an event names by its number, if it names one.
@@ -1333,7 +1333,7 @@ pub fn board_step(rules: &Rules, tree: &mut Board, event: TreeEvent) -> Answer {
 fn late(tree: &Board, event: TreeEvent) -> Answer {
     match event {
         TreeEvent::Start { .. } | TreeEvent::Message { .. } | TreeEvent::StopAgent { .. } | TreeEvent::Resolve { .. } | TreeEvent::Ask { .. } => {
-            Answer::Refused { why: if tree.phase == RunPhase::Running { Refusal::NotAllowed } else { Refusal::NotRunning } }
+            Answer::Refused { why: if tree.phase == RunPhase::Running { Denial::NotAllowed } else { Denial::NotRunning } }
         }
         _ => Answer::Ignored,
     }
@@ -1347,7 +1347,7 @@ fn outside(rules: &Rules, tree: &mut Board, event: TreeEvent, named: Option<usiz
             let Some(slot) = named else { return missing(tree, to) };
             // A worker has no surface: the person writes to the thread that started it.
             if !tree.agents[slot].durable {
-                return refused(Refusal::NotAllowed);
+                return refused(Denial::NotAllowed);
             }
             // Writing is saying to go on, and whoever writes is here: a question about spending
             // is answered, and the reasons that say the person is away are over.
@@ -1383,7 +1383,7 @@ fn outside(rules: &Rules, tree: &mut Board, event: TreeEvent, named: Option<usiz
         TreeEvent::StopOne { agent } => {
             let Some(slot) = named else { return missing(tree, agent) };
             if slot == ROOT {
-                return refused(Refusal::NotAllowed);
+                return refused(Denial::NotAllowed);
             }
             if !works_at_or_below(tree, slot) {
                 return Answer::Ignored;
@@ -1396,7 +1396,7 @@ fn outside(rules: &Rules, tree: &mut Board, event: TreeEvent, named: Option<usiz
             let Some(above) = named else { return missing(tree, parent) };
             let started = rule(rules, role);
             if usize::from(role) >= rules.count || !started.durable {
-                return refused(Refusal::NotAllowed);
+                return refused(Denial::NotAllowed);
             }
             seat(tree, above, tree.agents[above], role, started, own, local, Some((outcome, reports)))
         }
@@ -1461,7 +1461,7 @@ fn outside(rules: &Rules, tree: &mut Board, event: TreeEvent, named: Option<usiz
             let Some(slot) = named else { return missing(tree, agent) };
             // What the person keeps on the device stays there.
             if tree.confined && !local {
-                return refused(Refusal::NotAllowed);
+                return refused(Denial::NotAllowed);
             }
             tree.agents[slot].local = local;
             if tree.agents[slot].phase == Phase::Calling {
@@ -1611,16 +1611,16 @@ fn inside(rules: &Rules, tree: &mut Board, this: &mut Agent, slot: usize, event:
         TreeEvent::Start { role, own, local, .. } => {
             let started = rule(rules, role);
             if !permits(this.grants, MAY_START) {
-                return refused(Refusal::NotPermitted);
+                return refused(Denial::NotPermitted);
             }
             if !may_start(rule(rules, this.role), role) || usize::from(role) >= rules.count {
-                return refused(Refusal::NotAllowed);
+                return refused(Denial::NotAllowed);
             }
             if tree.started >= limits.in_all {
-                return refused(Refusal::TooManyInAll);
+                return refused(Denial::TooManyInAll);
             }
             if working(tree) >= limits.at_once {
-                return refused(Refusal::TooManyAtOnce);
+                return refused(Denial::TooManyAtOnce);
             }
             let answer = seat(tree, slot, *this, role, started, own, local, None);
             if matches!(answer, Answer::Started { .. }) {
@@ -1631,7 +1631,7 @@ fn inside(rules: &Rules, tree: &mut Board, this: &mut Agent, slot: usize, event:
 
         TreeEvent::Message { to, .. } => {
             if !permits(this.grants, MAY_MESSAGE) {
-                return refused(Refusal::NotPermitted);
+                return refused(Denial::NotPermitted);
             }
             let Some(receiver) = named else { return missing(tree, to) };
             let that = tree.agents[receiver];
@@ -1642,14 +1642,14 @@ fn inside(rules: &Rules, tree: &mut Board, this: &mut Agent, slot: usize, event:
             let peers = rule(rules, this.role).peers && rule(rules, that.role).peers;
             let across = slot != ROOT && receiver != ROOT && this.parent == that.parent && peers;
             if slot == receiver || !(up || down || across) {
-                return refused(Refusal::NotAllowed);
+                return refused(Denial::NotAllowed);
             }
             if tree.sent >= limits.messages {
-                return refused(Refusal::TooManyMessages);
+                return refused(Denial::TooManyMessages);
             }
             let resting = that.phase == Phase::Resting;
             if resting && working(tree) >= limits.at_once {
-                return refused(Refusal::TooManyAtOnce);
+                return refused(Denial::TooManyAtOnce);
             }
             tree.sent += 1;
             // When its starter writes to it, its starter is to hear how it ends.
@@ -1659,17 +1659,17 @@ fn inside(rules: &Rules, tree: &mut Board, this: &mut Agent, slot: usize, event:
 
         TreeEvent::StopAgent { agent, .. } | TreeEvent::Resolve { agent, .. } => {
             if !permits(this.grants, MAY_START) {
-                return refused(Refusal::NotPermitted);
+                return refused(Denial::NotPermitted);
             }
             let Some(target) = named else { return missing(tree, agent) };
             if target == ROOT || usize::from(tree.agents[target].parent) != slot {
-                return refused(Refusal::NotAllowed);
+                return refused(Denial::NotAllowed);
             }
             if matches!(event, TreeEvent::Resolve { .. }) {
                 // A question to the person is theirs to answer or to put away. No agent frees
                 // the seat of a thread that rests on one, or of a thread above it.
                 if asks_at_or_below(tree, target) {
-                    return refused(Refusal::Busy);
+                    return refused(Denial::Busy);
                 }
                 return release(tree, target);
             }
@@ -1679,7 +1679,7 @@ fn inside(rules: &Rules, tree: &mut Board, this: &mut Agent, slot: usize, event:
             // Only the person ends a thread over words that nobody has answered. The agent tries
             // again once the thread has taken its model's answer to them.
             if unanswered_at_or_below(tree, target) {
-                return refused(Refusal::Answering);
+                return refused(Denial::Answering);
             }
             // The agent that asked is told by its tool.
             then.ends = Some(Ends { slot: target, outcome: Outcome::Stopped, below: true, tell: None, reads: false });
@@ -1688,17 +1688,17 @@ fn inside(rules: &Rules, tree: &mut Board, this: &mut Agent, slot: usize, event:
 
         TreeEvent::Ask { .. } => {
             if !permits(this.grants, MAY_ASK) {
-                return refused(Refusal::NotPermitted);
+                return refused(Denial::NotPermitted);
             }
             // The coordinator asks by answering. A worker has no surface to ask on.
             if slot == ROOT || !this.durable {
-                return refused(Refusal::NotAllowed);
+                return refused(Denial::NotAllowed);
             }
             if this.inbox > 0 {
-                return refused(Refusal::Unread);
+                return refused(Denial::Unread);
             }
             if has_reporting_child(tree, slot) {
-                return refused(Refusal::Busy);
+                return refused(Denial::Busy);
             }
             then.ends = Some(Ends { slot, outcome: Outcome::Asked, below: false, tell: Some(true), reads: true });
             Answer::Accepted
@@ -1719,11 +1719,11 @@ fn seat(tree: &mut Board, parent: usize, starter: Agent, role: u8, started: Role
     // Only a thread has a variant of its own: it keeps its seat when its work ends, so the
     // variant can still be chosen then. A worker's would be out of reach the moment it reports.
     if own && !started.durable {
-        return Answer::Refused { why: Refusal::NotAllowed };
+        return Answer::Refused { why: Denial::NotAllowed };
     }
-    let Some(slot) = first_free(tree) else { return Answer::Refused { why: Refusal::NoRoom } };
+    let Some(slot) = first_free(tree) else { return Answer::Refused { why: Denial::NoRoom } };
     if tree.births == u32::MAX {
-        return Answer::Refused { why: Refusal::NoRoom };
+        return Answer::Refused { why: Denial::NoRoom };
     }
     let id = tree.births;
     tree.births += 1;
@@ -1763,10 +1763,10 @@ fn seat(tree: &mut Board, parent: usize, starter: Agent, role: u8, started: Role
 /// The thread in `slot`, which rests, leaves its seat with every thread below it.
 fn release(tree: &mut Board, slot: usize) -> Answer {
     if slot == ROOT || !tree.agents[slot].durable {
-        return Answer::Refused { why: Refusal::NotAllowed };
+        return Answer::Refused { why: Denial::NotAllowed };
     }
     if works_at_or_below(tree, slot) {
-        return Answer::Refused { why: Refusal::Busy };
+        return Answer::Refused { why: Denial::Busy };
     }
     let mut other = 1;
     while other < MAXIMUM_AGENTS {

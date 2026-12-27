@@ -131,6 +131,11 @@ impl Engine {
         self.0.run(program, values, if writes { FONT } else { "" }, stop)
     }
 
+    /// The diagonal of the box around all the shapes, in mm.
+    pub fn size(&self, shapes: &[&Shape]) -> Result<f64, Error> {
+        self.0.size(shapes)
+    }
+
     /// The outer surface of some shapes, fused when there are several. No triangle strays from the
     /// true surface by more than `tolerance` mm, or turns by more than `angle` radians.
     pub fn mesh(&self, shapes: &[&Shape], tolerance: f64, angle: f64, stop: Asked<'_>) -> Result<Mesh, Error> {

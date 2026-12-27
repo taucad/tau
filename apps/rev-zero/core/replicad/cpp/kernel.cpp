@@ -6,6 +6,8 @@
 #include <BRepBuilderAPI_Copy.hxx>
 #include <BRepMesh_IncrementalMesh.hxx>
 #include <BRep_Tool.hxx>
+#include <BRepBndLib.hxx>
+#include <Bnd_Box.hxx>
 #include <Interface_Static.hxx>
 #include <Message.hxx>
 #include <Message_Messenger.hxx>
@@ -16,6 +18,7 @@
 #include <TopExp_Explorer.hxx>
 #include <TopoDS.hxx>
 #include <TopoDS_Face.hxx>
+#include <cmath>
 #include <mutex>
 #include <sstream>
 #ifdef __APPLE__
@@ -239,6 +242,19 @@ RzText rz_plan_echo(const RzPlan* p, size_t i) { return view(p->echoes[i]); }
 void rz_plan_free(RzPlan* p) { std::lock_guard<std::recursive_mutex> l(Turn::lock()); delete p; }
 RzShape* rz_shape_share(const RzShape* s) { return new RzShape(*s); }
 void rz_shape_free(RzShape* s) { std::lock_guard<std::recursive_mutex> l(Turn::lock()); delete s; }
+RzError rz_size(RzEngine* e, const RzShape* const* shapes, size_t count, double* size) {
+  Turn t(e, {}); *size = 0;
+  try {
+    guarded([&] {
+      Bnd_Box box;
+      for (size_t i = 0; i < count; i++) BRepBndLib::Add(shapeOf(shapes[i]), box, false);
+      if (!box.IsVoid()) *size = std::sqrt(box.SquareExtent());
+    });
+    return RzFine;
+  }
+  catch (const Standard_Failure&) { return RzFailed; }
+  catch (const std::exception&) { return RzFailed; }
+}
 RzMesh* rz_mesh(RzEngine* e, const RzShape* const* shapes, size_t count, double tolerance, double angle, RzStop stop) {
   auto* m = new RzMesh; Turn t(e, stop);
   try { guarded([&] { mesh(*m, shapes, count, tolerance, angle); }); }

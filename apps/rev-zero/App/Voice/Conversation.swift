@@ -42,6 +42,8 @@ final class Conversation {
     @ObservationIgnored private var request = ""
     @ObservationIgnored private var errand: String?
     @ObservationIgnored private var isSent = false
+    /// Nobody waits any more for the request that was sent.
+    @ObservationIgnored private var isLetGo = false
     /// What the voice handed over last, while it is not yet known whether it was meant for the app.
     @ObservationIgnored private var offered: (task: String?, judging: Task<Void, Never>)?
     @ObservationIgnored private var passedOver = false
@@ -67,14 +69,17 @@ final class Conversation {
     /// Hang up, because the app leaves the screen.
     func leave() { step(.left) }
 
-    /// Hang up and stop what was asked for, because the open project is about to change. Returns once nothing of it is
-    /// left that could reach the next project.
-    func end() async {
+    /// Hang up, because the open project is about to change. Returns once nothing of it is left that could reach the next
+    /// project.
+    /// - Parameter goesOn: What was asked for goes on without the voice. Otherwise it is stopped.
+    func end(goesOn: Bool) async {
+        isLetGo = goesOn
+        defer { isLetGo = false }
         leave()
         // A newer request may be waiting for the one that stops.
         while state.working, let work {
             work.cancel()
-            if isSent { app.agent.stop() }
+            if isSent, !goesOn { app.agent.stop() }
             await work.value
         }
     }
@@ -319,19 +324,28 @@ final class Conversation {
         work = Task {
             await earlier?.value
             request = before
+            let agent = app.agent
             // A request that was typed comes first.
-            await app.agent.finished()
+            await wait(for: agent)
             request = [before, takeRequest()].filter { !$0.isEmpty }.joined(separator: " ")
             isRepeating = true
             if !Task.isCancelled, !request.isEmpty {
                 isSent = true
-                app.agent.send(request)
+                agent.send(request)
                 let progress = Task { await tellProgress() }
-                await app.agent.finished()
+                await wait(for: agent)
                 progress.cancel()
                 isSent = false
             }
             step(.workEnded)
+        }
+    }
+
+    /// Until its work is over, also after a stop, or until it goes on without the voice.
+    private func wait(for agent: AgentSession) async {
+        while agent.isWorking, !isLetGo {
+            if Task.isCancelled { return await agent.finished() }
+            try? await Task.sleep(for: .milliseconds(100))
         }
     }
 

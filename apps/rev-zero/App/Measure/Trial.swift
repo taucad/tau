@@ -46,7 +46,7 @@ nonisolated struct Trial: Sendable {
             row.kernel = Measurements.kernel(of: first.scene.build, startingIn: project.start, source: source)
             row.memory = Footprint.read()?.now
             await engine.save()
-            if let change = engine.controls(source: source).lazy.compactMap(nudge).first {
+            if let change = engine.controls(source: source)?.lazy.compactMap(nudge).first {
                 row.change = try await time(source, with: [change], in: engine).milliseconds
             }
             // As after a new start of the app: only the disk knows the model.

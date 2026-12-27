@@ -69,9 +69,10 @@ struct PieceTile: View {
     }
 }
 
-/// Its name, and when a project was last changed or what an example shows.
+/// Its name, and what goes on in a project, when it was last changed, or what an example shows.
 struct PieceCaption: View {
     let piece: Piece
+    @Environment(AppModel.self) private var app
     @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
@@ -82,7 +83,18 @@ struct PieceCaption: View {
             }
             Group {
                 switch piece {
-                case .project(let project): Text(project.updatedAt, format: .relative(presentation: .named))
+                case .project(let project):
+                    if let activity = app.activity(in: project.id) {
+                        HStack(spacing: 4) {
+                            ProgressView().controlSize(.mini).accessibilityHidden(true)
+                            Text(activity.words).lineLimit(textSize.isAccessibilitySize ? nil : 1).contentTransition(.opacity)
+                        }
+                        .animation(Theme.quick, value: activity)
+                    } else if let news = app.news(in: project.id) {
+                        Text(news.words)
+                    } else {
+                        Text(project.updatedAt, format: .relative(presentation: .named))
+                    }
                 case .example(let example): Text(example.detail).lineLimit(textSize.isAccessibilitySize ? nil : 2)
                 }
             }

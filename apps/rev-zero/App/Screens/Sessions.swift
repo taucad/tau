@@ -221,6 +221,7 @@ struct SessionPage: View {
     let session: TeamMember
     @Environment(AppModel.self) private var app
     @Environment(\.isPanelBeside) private var isPanelBeside
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var draft = ""
     @FocusState private var isTyping: Bool
 
@@ -322,14 +323,18 @@ struct SessionPage: View {
     private var starter: String { session.starter == 0 ? app.document?.project.name ?? "the main conversation" : team.title(of: session.starter) }
 
     private var closed: some View {
-        HStack(spacing: Theme.gap) {
-            Image(systemName: "checkmark.circle.fill").foregroundStyle(.secondary).accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text("This session is resolved").font(.subheadline.weight(.semibold))
-                Text("Send a message to reopen it.").font(.footnote).foregroundStyle(.secondary)
+        // Beside large words the button would break its own.
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.gap)) : AnyLayout(HStackLayout(spacing: Theme.gap))
+        return layout {
+            HStack(spacing: Theme.gap) {
+                Image(systemName: "checkmark.circle.fill").foregroundStyle(.secondary).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("This session is resolved").font(.subheadline.weight(.semibold))
+                    Text("Send a message to reopen it.").font(.footnote).foregroundStyle(.secondary)
+                }
             }
             .accessibilityElement(children: .combine)
-            Spacer(minLength: 0)
+            .frame(maxWidth: .infinity, alignment: .leading)
             Button("Reopen") { team.reopen(session) }
                 .buttonStyle(.bordered) // NATIVE
                 .buttonBorderShape(.capsule)

@@ -191,8 +191,8 @@ enum AgentTool: String, CaseIterable {
 }
 
 extension AppModel {
-    /// Run one tool. `work` remembers what the assistant last saw of the model.
-    func run(_ call: ToolCall, work: inout TurnWork) async -> ToolResult {
+    /// Run one tool on the project of the assistant that called it. `work` remembers what it last saw of the model.
+    func run(_ call: ToolCall, work: inout TurnWork, in session: AgentSession) async -> ToolResult {
         guard let tool = AgentTool(rawValue: call.name) else { return .failure("There is no tool named \(call.name).") }
         guard let input = call.input else { return .failure("The input was cut off. Send it again, shorter.") }
         if let refusal = await Refusals.reason(forInput: input) { return .failure(refusal.brief) }
@@ -200,27 +200,29 @@ extension AppModel {
         switch tool {
         case .createProject:
             do {
-                try await create(named: input["name"]?.string ?? "Untitled")
+                try await create(named: input["name"]?.string ?? "Untitled", in: session)
             } catch {
                 return .failure(message(for: error))
             }
-            work.base = document?.revision ?? 0
+            work.base = session.document?.revision ?? 0
             return ToolResult(text: "Created and opened. The model is empty.")
         case .openProject:
             guard let id = input["id"]?.string.flatMap(UUID.init(uuidString:)), let project = projects.first(where: { $0.id == id })
             else { return .failure("No project has that id.") }
-            do { try await open(project) } catch { return .failure(message(for: error)) }
-            guard let document else { return .failure("The project did not open.") }
+            do { try await open(project, in: session) } catch { return .failure(message(for: error)) }
+            guard let document = session.document else { return .failure("The project did not open.") }
             work = TurnWork(base: 0, isBrief: work.isBrief, seen: work.seen == nil ? nil : [:])
             return await report(on: document, work: &work, withSource: true)
         case .pinProject:
             guard let isPinned = input["pinned"]?.bool else { return .failure("Say whether it is pinned.") }
-            let id = input["id"]?.string.flatMap(UUID.init(uuidString:)) ?? document?.id
+            let id = input["id"]?.string.flatMap(UUID.init(uuidString:)) ?? session.document?.id
             guard let project = projects.first(where: { $0.id == id }) else { return .failure("No project has that id.") }
             await pin(project, isPinned)
             return ToolResult(text: "“\(project.name)” is \(isPinned ? "pinned" : "not pinned").")
         case .show:
             guard let destination = input["view"]?.string.flatMap(Destination.init(rawValue:)) else { return .failure("Unknown view.") }
+            // The screen is the person's own while they are elsewhere.
+            guard session === agent else { return .failure("The person is in another part of the app, so nothing was shown. Go on without it.") }
             guard destination != .room || RoomCamera.isSupported else { return .failure("This \(ThisDevice.name) cannot show a model in the room. An iPhone or an iPad can.") }
             return await go(to: destination)
                 ? ToolResult(text: "Done.") : .failure("Open or create a project first.")
@@ -230,7 +232,7 @@ extension AppModel {
             return ToolResult(text: "Done.")
         case .setChoices:
             if let named = input["model"]?.string, named.lowercased() == "auto" {
-                choose(nil, for: document?.id)
+                choose(nil, for: session.document?.id)
             } else if let named = input["model"]?.string, !named.isEmpty {
                 let all = models.models + models.deviceModels
                 guard let model = all.first(where: { $0.name.localizedCaseInsensitiveContains(named) }) else {
@@ -238,20 +240,20 @@ extension AppModel {
                 }
                 let reason = ModelCatalog.isOnDevice(model.id) ? models.trouble(with: model.id, content.pack) : content.pack.pause(of: model.id)?.reason
                 if let reason { return .failure("\(model.name) cannot answer now. \(reason)") }
-                choose(model.id, for: document?.id)
+                choose(model.id, for: session.document?.id)
             }
             if let choice = input["kernel"]?.string.flatMap(Kernel.init(rawValue:)) { kernel = choice }
-            let model = models.inUse(content.pack, in: document?.project)
+            let model = models.inUse(content.pack, in: session.document?.project)
             if let effort = input["effort"]?.string.flatMap(Effort.init(rawValue:)) {
                 guard models.levels(of: model).contains(effort) else {
                     return .failure("\(models.name(of: model)) takes \(models.levels(of: model).map(\.rawValue).joined(separator: ", ")).")
                 }
-                choose(effort, for: document?.id)
+                choose(effort, for: session.document?.id)
             }
             if let lines = input["lines"]?.bool { showsLines = lines }
             if let grid = input["grid"]?.bool { showsGrid = grid }
-            let answers = models.choice(content.pack, in: document?.project) == nil ? "the model Auto picks for it" : models.name(of: model)
-            return ToolResult(text: "New models: \(kernel.title). The next request goes to \(answers) with \(models.effort(in: content.pack, for: model, of: document?.project).rawValue) effort. Lines are \(showsLines ? "on" : "off") and the grid is \(showsGrid ? "on" : "off").")
+            let answers = models.choice(content.pack, in: session.document?.project) == nil ? "the model Auto picks for it" : models.name(of: model)
+            return ToolResult(text: "New models: \(kernel.title). The next request goes to \(answers) with \(models.effort(in: content.pack, for: model, of: session.document?.project).rawValue) effort. Lines are \(showsLines ? "on" : "off") and the grid is \(showsGrid ? "on" : "off").")
         case .setInstructions:
             guard let text = input["text"]?.string, text.count <= Self.longestInstructions else {
                 return .failure("Give the text, in at most \(Self.longestInstructions) characters.")
@@ -259,17 +261,17 @@ extension AppModel {
             if input["place"]?.string == "everywhere" {
                 instructions = text
             } else {
-                guard let document else { return .failure("No project is open. Create or open one first, or write it down for every project.") }
+                guard let document = session.document else { return .failure("No project is open. Create or open one first, or write it down for every project.") }
                 await note(document.id) { $0.instructions = text.isEmpty ? nil : text }
             }
             return ToolResult(text: "Written down.")
         case .lookUpLibrary:
             return ToolResult(text: await reference(for: input["query"]?.string ?? ""))
-        case .writeFeatures: return await writeFeatures(input, work: &work)
+        case .writeFeatures: return await writeFeatures(input, work: &work, in: session)
         default: break
         }
 
-        guard let document else { return .failure("No project is open. Create or open one first.") }
+        guard let document = session.document else { return .failure("No project is open. Create or open one first.") }
         switch tool {
         case .renameProject:
             rename(document, to: input["name"]?.string ?? "")

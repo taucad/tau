@@ -111,7 +111,7 @@ enum DemoTeam {
             app.drawer = team.members.first { $0.title == "Base" }?.chat.lazy.compactMap(\.work).first.map(SessionDrawer.work)
         case "threads-base": open("Base")
         case "threads-resolved": open("Feet")
-        case "threads-several": app.drawer = (app.document?.project.chat.last?.work?.passed ?? app.agent.log?.passed).map(SessionDrawer.passed)
+        case "threads-several": app.drawer = (app.document?.project.chat.last?.work?.passed ?? app.agent.log?.passed).flatMap { app.agent.team?.once($0) }.map(SessionDrawer.passed)
         default: break
         }
         try await Task.sleep(for: .seconds(1))

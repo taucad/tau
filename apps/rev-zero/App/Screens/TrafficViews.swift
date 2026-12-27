@@ -149,7 +149,7 @@ struct WorkOnly: View {
         let traffic = team.traffic(work.passed, of: place)
         VStack(alignment: .leading, spacing: 0) {
             if !work.steps.isEmpty { WorkLine(log: work) }
-            if case let all = traffic.from + traffic.to, !all.isEmpty { ArcRow(team: team, passed: all, side: .below) }
+            if case let all = team.once(traffic.from + traffic.to), !all.isEmpty { ArcRow(team: team, passed: all, side: .below) }
             if !traffic.beside.isEmpty { TrafficLine(team: team, passed: traffic.beside) }
         }
     }

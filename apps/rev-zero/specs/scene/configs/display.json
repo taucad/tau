@@ -1,25 +1,11 @@
 {
   "check": "INVARIANTS TypeOK NothingElseIsDrawn PlacementIsCurrent LastGoodIsOwn DrawnIsHeld BuiltOnce PictureIsExact ShowsWhatIsBuilt\nPROPERTIES NoStepBack EveryBuildShows ForwardOnly KeepsLastGood StartedOnlyIfWanted",
   "base": {
-    "views": [
-      "screen",
-      "camera"
-    ],
-    "cameras": [
-      "camera"
-    ],
-    "items": [
-      1,
-      2
-    ],
-    "keys": [
-      "k1",
-      "k2"
-    ],
-    "places": [
-      "p1",
-      "p2"
-    ],
+    "views": ["screen", "camera"],
+    "cameras": ["camera"],
+    "items": [1, 2],
+    "keys": ["k1", "k2"],
+    "places": ["p1", "p2"],
     "Workers": 1,
     "MaxTurns": 3,
     "MaxShots": 1,
@@ -78,16 +64,12 @@
       "check": "PROPERTY Settles",
       "Serve": "front",
       "MaxTurns": 2,
-      "places": [
-        "p1"
-      ]
+      "places": ["p1"]
     },
     "target-three-turns": {
       "ref": "Three changes of the scene, so a mesh can go out of use and come back",
       "MaxTurns": 3,
-      "places": [
-        "p1"
-      ]
+      "places": ["p1"]
     },
     "target-two-workers": {
       "ref": "Two workers building at once",
@@ -102,9 +84,7 @@
       "symmetry": false,
       "check": "PROPERTY Settles",
       "MaxTurns": 2,
-      "places": [
-        "p1"
-      ],
+      "places": ["p1"],
       "MaxShots": 1,
       "MaxEvictions": 1
     },
@@ -123,21 +103,11 @@
     "mistake-forward-without-order": {
       "check": "PROPERTY ForwardOnly",
       "Deliver": "waiting",
-      "views": [
-        "screen"
-      ],
+      "views": ["screen"],
       "cameras": [],
-      "items": [
-        1
-      ],
-      "keys": [
-        "k1",
-        "k2",
-        "k3"
-      ],
-      "places": [
-        "p1"
-      ],
+      "items": [1],
+      "keys": ["k1", "k2", "k3"],
+      "places": ["p1"],
       "Workers": 2,
       "MaxShots": 0,
       "MaxEvictions": 0
@@ -160,21 +130,11 @@
     },
     "target-three-shapes": {
       "ref": "One item that wants three meshes in turn while two workers build: the bounds at which the order by turn matters",
-      "views": [
-        "screen"
-      ],
+      "views": ["screen"],
       "cameras": [],
-      "items": [
-        1
-      ],
-      "keys": [
-        "k1",
-        "k2",
-        "k3"
-      ],
-      "places": [
-        "p1"
-      ],
+      "items": [1],
+      "keys": ["k1", "k2", "k3"],
+      "places": ["p1"],
       "Workers": 2,
       "MaxTurns": 4,
       "MaxShots": 0,
@@ -182,24 +142,11 @@
     },
     "target-two-screens": {
       "ref": "The screen and the room, which are not cameras, with a camera beside them",
-      "views": [
-        "screen",
-        "room",
-        "camera"
-      ],
-      "cameras": [
-        "camera"
-      ],
-      "items": [
-        1
-      ],
-      "keys": [
-        "k1",
-        "k2"
-      ],
-      "places": [
-        "p1"
-      ],
+      "views": ["screen", "room", "camera"],
+      "cameras": ["camera"],
+      "items": [1],
+      "keys": ["k1", "k2"],
+      "places": ["p1"],
       "Workers": 2,
       "MaxTurns": 4,
       "MaxShots": 1,
@@ -212,21 +159,11 @@
     "mistake-job-not-told-again": {
       "check": "PROPERTY ForwardOnly",
       "Tell": "start",
-      "views": [
-        "screen"
-      ],
+      "views": ["screen"],
       "cameras": [],
-      "items": [
-        1
-      ],
-      "keys": [
-        "k1",
-        "k2",
-        "k3"
-      ],
-      "places": [
-        "p1"
-      ],
+      "items": [1],
+      "keys": ["k1", "k2", "k3"],
+      "places": ["p1"],
       "Workers": 2,
       "MaxTurns": 4,
       "MaxShots": 0,
@@ -238,15 +175,11 @@
       "check": "PROPERTY Settles",
       "Lens": "screen",
       "MaxTurns": 2,
-      "places": [
-        "p1"
-      ]
+      "places": ["p1"]
     },
     "target-build-fails": {
       "ref": "A shape whose build fails, with a screen and a camera that want it: the failure is none for both, and the picture shows it so",
-      "fails": [
-        "k1"
-      ],
+      "fails": ["k1"],
       "MaxTurns": 2
     },
     "target-settles-build-fails": {
@@ -255,28 +188,20 @@
       "symmetry": false,
       "check": "PROPERTY Settles",
       "MaxTurns": 2,
-      "places": [
-        "p1"
-      ],
+      "places": ["p1"],
       "MaxShots": 1,
       "MaxEvictions": 1,
-      "fails": [
-        "k1"
-      ]
+      "fails": ["k1"]
     },
     "mistake-camera-waits-for-failed": {
       "spec": "FairSpec",
       "symmetry": false,
       "check": "PROPERTY Settles",
       "MaxTurns": 2,
-      "places": [
-        "p1"
-      ],
+      "places": ["p1"],
       "MaxShots": 1,
       "MaxEvictions": 1,
-      "fails": [
-        "k1"
-      ],
+      "fails": ["k1"],
       "Failure": "camera-waits"
     }
   }

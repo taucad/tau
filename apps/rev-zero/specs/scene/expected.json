@@ -172,10 +172,42 @@
       "kind": "witness",
       "ref": "README.md, Mistakes it catches"
     },
+    "SceneCommit.mistake-close-without-right.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "OnlyPermitted"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "SceneCommit.mistake-fork-without-right.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "OnlyPermitted"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "SceneCommit.mistake-go-back-forgets-reads.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "CarefulIsFresh"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
     "SceneCommit.mistake-go-back-unseen.cfg": {
       "tier": "pr",
       "expect": {
         "violated": "BackSawEverything"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "SceneCommit.mistake-grant-after-end.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "EndedLandsNothing"
       },
       "kind": "witness",
       "ref": "README.md, Mistakes it catches"
@@ -228,6 +260,22 @@
       "kind": "witness",
       "ref": "README.md, Mistakes it catches"
     },
+    "SceneCommit.mistake-take-in-anywhere.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "CareFromSharedPast"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "SceneCommit.mistake-taken-in-stays-open.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "TakenInIsClosed"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
     "SceneCommit.mistake-trust-the-author.cfg": {
       "tier": "pr",
       "expect": {
@@ -240,6 +288,14 @@
       "tier": "pr",
       "expect": {
         "violated": "NoFalseRefusal"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "SceneCommit.mistake-write-read-from-base.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NoStaleRead"
       },
       "kind": "witness",
       "ref": "README.md, Mistakes it catches"
@@ -283,6 +339,11 @@
       "tier": "pr",
       "expect": "pass",
       "ref": "A builder goes back to an earlier version of its alternative, and the alternative is then taken into the main view with care"
+    },
+    "SceneCommit.target-go-back-then-taken-in.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "An admin goes back in an alternative to a version from before its start, the person changes the main view, and the alternative is taken in with care: five events, the person staying on the main view"
     },
     "SceneCommit.target-nested.cfg": {
       "tier": "pr",

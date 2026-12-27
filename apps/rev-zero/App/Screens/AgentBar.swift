@@ -123,6 +123,8 @@ struct AgentBar: View {
             Text(([Sending.request(to: app.agent.recipients)] + (app.conversation.isAvailable ? [Sending.voice] : []) + ["You can change this in Settings, under Privacy."]).joined(separator: "\n\n"))
         }
         .onChange(of: app.document?.failure) { if $1 == nil { seenFailure = nil } }
+        // A request that began with a tap elsewhere, such as on a starter: the keyboard would hide what is being done.
+        .onChange(of: app.agent.isWorking) { if $1, !isReady { isTyping = false } }
         // Something that was sent came back, to be changed or sent again.
         .onChange(of: app.agent.returns) { if !app.agent.needsPermission { isTyping = true } }
         // The closed card has Stop while the assistant works, and no room for this.

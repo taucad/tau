@@ -187,10 +187,14 @@ if wants phone; then
   views light working-list
 fi
 if wants work; then
-  views light assembly assembly-parameters assembly-parts assembly-copies assembly-shared engine-parts chess-parts chess-copies chess-steps quadcopter-parts arm arm-moved arm-parameters arm-broken arm-hand box box-shared vase-shared
+  views light assembly assembly-parameters assembly-parts assembly-copies assembly-shared alone alone-parts alone-copy alone-script engine-parts chess-parts chess-copies chess-steps quadcopter-parts arm arm-moved arm-parameters arm-broken arm-hand box box-shared vase-shared
   # Copies of a part are one row with their number, from an assembly and from a script.
   grep -Fq 'Parts: Cap × 2, Bolt × 8, Housing, Core.' "$out/assembly-parts-light.log" || failed=1
   grep -Fq 'demo ready: engine-parts Piston × 8 selected' "$out/engine-parts-light.log" || failed=1
+  # A tap on a row shows its parts alone, and the button brings the rest back.
+  for line in 'a row: 2, Cap × 2 alone' 'one copy: 1, Cap alone' 'the same again: everything, nothing alone' 'the button: everything, nothing alone'; do
+    grep -Fxq "alone: $line" "$out/alone-light.log" || { echo "alone: not said: $line"; grep '^alone' "$out/alone-light.log" || true; failed=1; }
+  done
   # And from the modules of a single file, whose steps stay below them.
   grep -Fq 'Parts: Board, Rook × 2, Pawn × 8, Knight × 2, Bishop × 2, Queen 1, King 1, Rook × 2, Pawn × 8,' "$out/chess-parts-light.log" || failed=1
   grep -Fq 'demo ready: chess-copies Pawn 3 selected' "$out/chess-copies-light.log" || failed=1
@@ -204,7 +208,7 @@ if wants work; then
   usdchecker --arkit "$out/shared.usdz" 2>&1 | tee "$out/shared-check.txt" || true
 fi
 if wants dark; then
-  views dark welcome projects preview sidebar examples examples-held model composer photos models effort kernels quick command away offer reply talk parameters parts assembly-parts conversation settings settings-usage project-setup permission credit no-credit teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work "${downloads[@]}"
+  views dark welcome projects preview sidebar examples examples-held model composer photos models effort kernels quick command away offer reply talk parameters parts assembly-parts alone conversation settings settings-usage project-setup permission credit no-credit teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work "${downloads[@]}"
   views dark working-conversation working-list working-typing working-waiting
 fi
 # A project picked up from the list, and its picture where the viewer takes over.
@@ -220,7 +224,7 @@ if wants text; then
   # One of the sizes for people who need large text.
   xcrun simctl ui "$device" content_size accessibility-extra-large
   prefix=large-text-
-  views light welcome projects examples model composer models quick command away offer reply-parameters talk-working working-conversation working-typing working-waiting follow parameters parts conversation settings settings-usage project-setup permission credit no-credit teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work "${downloads[@]}"
+  views light welcome projects examples model composer models quick command away offer reply-parameters talk-working working-conversation working-typing working-waiting follow parameters parts alone-parts conversation settings settings-usage project-setup permission credit no-credit teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work "${downloads[@]}"
   views light working-list
   prefix=
   xcrun simctl ui "$device" content_size large
@@ -325,7 +329,7 @@ if wants ipad; then
   shown=
   prefix=ipad-
   views light welcome projects examples model composer photos models context
-  views light kernels reply-parameters parameters parts conversation settings settings-usage settings-assistant settings-models project-setup permission credit "${downloads[@]}" assembly-parts room room-parameters sidebar sidebar-conversation teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-working
+  views light kernels reply-parameters parameters parts conversation settings settings-usage settings-assistant settings-models project-setup permission credit "${downloads[@]}" assembly-parts alone-parts room room-parameters sidebar sidebar-conversation teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-working
   views dark projects sidebar
   # Beside another app: with room for one column, and as narrow as a phone.
   shape=678x900 prefix=ipad-678-

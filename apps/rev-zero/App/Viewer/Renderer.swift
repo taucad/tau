@@ -106,6 +106,8 @@ final class Renderer {
         fileprivate var motion: Motion?
         var low = SIMD3<Float>(-50, -50, 0)
         var high = SIMD3<Float>(50, 50, 0)
+        /// The height of the grid.
+        var foot: Float = 0
         var isEmpty: Bool { batches.isEmpty }
     }
 
@@ -211,6 +213,7 @@ final class Renderer {
         }
         drawing.motion = motion
         drawing.instances = buffer(drawing.uniforms)
+        drawing.foot = scene.foot
         if let bounds = scene.build.bounds, let low = SIMD3<Float>(bounds.min), let high = SIMD3<Float>(bounds.max) {
             drawing.low = low
             drawing.high = high
@@ -306,7 +309,7 @@ final class Renderer {
             edgeWidth: 0.55 * scale,
             // Ten millimetre squares for something hand-sized, scaled in tens from there.
             gridStep: pow(10, (log10(extent) - 0.8).rounded(.down)),
-            grid: SIMD4(center.x, center.y, min(low.z, 0), extent * 1.6)
+            grid: SIMD4(center.x, center.y, drawing.motion?.foot(drawing.foot) ?? drawing.foot, extent * 1.6)
         )
         if let cut { frame.cut = cut }
         encoder.setVertexBytes(&frame, length: MemoryLayout<FrameUniforms>.stride, index: 2)

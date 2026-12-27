@@ -54,7 +54,7 @@ nonisolated struct Arrival: Sendable {
 
     init(of scene: ModelScene, after last: ModelScene, device: any MTLDevice) {
         from = last.id
-        partners = Self.partners(scene.build.instances, last.build.instances)
+        partners = Self.partners(scene, last)
         let clock = ContinuousClock()
         let start = clock.now
         let pairs = Set(partners.enumerated().compactMap { index, partner in
@@ -73,13 +73,18 @@ nonisolated struct Arrival: Sendable {
     /// Without looking at the meshes, for a scene that was built after another one than is shown.
     init(_ scene: ModelScene, instead last: ModelScene) {
         from = last.id
-        partners = Self.partners(scene.build.instances, last.build.instances)
+        partners = Self.partners(scene, last)
     }
 
     /// The same number of parts are the same parts. Otherwise each is known by its name, or by the statement that made
     /// it and its place among those from there.
-    private static func partners(_ new: [Instance], _ old: [Instance]) -> [Int?] {
-        if new.count == old.count { return Array(new.indices) }
+    private static func partners(_ scene: ModelScene, _ last: ModelScene) -> [Int?] {
+        let (new, old) = (scene.build.instances, last.build.instances)
+        // Of parts shown alone it is their place in the whole model that counts.
+        if (scene.excerpt?.count ?? new.count) == (last.excerpt?.count ?? old.count) {
+            let places = Dictionary(uniqueKeysWithValues: (last.excerpt?.places ?? Array(old.indices)).enumerated().map { ($1, $0) })
+            return (scene.excerpt?.places ?? Array(new.indices)).map { places[$0] }
+        }
         func names(_ instances: [Instance]) -> [String] {
             var seen: [String: Int] = [:]
             return instances.map { instance in
@@ -227,6 +232,8 @@ final class Motion {
     /// How far the box around the model is from its new one.
     private var low = SIMD3<Float>.zero
     private var high = SIMD3<Float>.zero
+    /// The same for the height of the grid.
+    private var footing: Float = 0
 
     /// `nil` when nothing would be seen to move. `last` is what the picture was doing, and `gap` the seconds since a scene arrived.
     init?(to scene: ModelScene, from old: ModelScene, arrival: Arrival, last: Motion?, gap: Double, fadesOnly: Bool, palette: Renderer.Palette, device: any MTLDevice) {
@@ -284,6 +291,7 @@ final class Motion {
         }
         if !gone.isEmpty { leaving = Leaving(scene: old, motion: last, parts: gone) }
         guard !paths.isEmpty || !bends.isEmpty || !arriving.isEmpty || leaving != nil else { return nil }
+        footing = old.foot + (last?.footing ?? 0) * now.offset - scene.foot
         if let box = Self.box(of: old), let new = Self.box(of: scene) {
             low = box.low + (last?.low ?? .zero) * now.offset - new.low
             high = box.high + (last?.high ?? .zero) * now.offset - new.high
@@ -307,6 +315,9 @@ final class Motion {
     func box(low: SIMD3<Float>, high: SIMD3<Float>) -> (low: SIMD3<Float>, high: SIMD3<Float>) {
         (low + self.low * shares.offset, high + self.high * shares.offset)
     }
+
+    /// Where the grid is on its way to this height.
+    func foot(_ foot: Float) -> Float { foot + footing * shares.offset }
 
     private static func box(of scene: ModelScene) -> (low: SIMD3<Float>, high: SIMD3<Float>)? {
         guard let bounds = scene.build.bounds, let low = SIMD3<Float>(bounds.min), let high = SIMD3<Float>(bounds.max) else { return nil }

@@ -579,6 +579,7 @@ final class AppModel {
             if !showsLines { lines.append("They have turned the lines on its edges off.") }
             if !showsGrid { lines.append("They have turned the grid under it off.") }
             lines.append(document.summary(withSource: true))
+            if let title = document.isolatedTitle { lines.append("Only the part “\(title)” is shown, without the rest of the model, which is all still there.") }
             if !document.parts.isEmpty, let title = document.selectedTitle {
                 let names = document.parts.sorted().prefix(20).joined(separator: ", ")
                 lines.append("They have selected the part “\(title)” (\(names)), and “this” or “it” most likely means it.")

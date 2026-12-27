@@ -8,7 +8,9 @@ nonisolated struct ModelScene: Sendable {
     var build: Build
     var meshes: [UInt64: GPUMesh]
     var pictures: [UInt64: GPUPicture]
-    let id = UUID()
+    var id = UUID()
+    /// Not all of the model: some parts shown alone.
+    var excerpt: Excerpt?
     /// How it follows from the scene before, for whoever shows it first.
     var handover = Handover(nil)
 }

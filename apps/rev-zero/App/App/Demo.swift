@@ -76,6 +76,14 @@ enum Demo {
                 if view == "assembly-shared" { try await showShared(in: app) }
                 return print("demo ready: \(view) \(app.document?.summary(withSource: false) ?? "")") // lint: allow read by CI
             }
+            // Parts of the list shown without the rest: every copy of one, one copy, and from a script. Then the way back.
+            if view.hasPrefix("alone"), let example = Example.with(id: view == "alone-script" ? "v8-engine" : "heat-exchanger") {
+                try await app.open(example)
+                await app.document?.settled()
+                _ = await app.go(to: .parts)
+                try await showAlone(in: app)
+                return print("demo ready: \(view)") // lint: allow read by CI
+            }
             // A script that names its parts, with every copy of one selected.
             if view == "engine-parts", let example = Example.with(id: "v8-engine") {
                 try await app.open(example)
@@ -420,6 +428,32 @@ enum Demo {
     static func present(_ screen: UIViewController) {
         let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
         scene?.keyWindow?.rootViewController?.present(screen, animated: false)
+    }
+
+    /// What taps on rows of the parts list do, and the button that leads back. The view is left as its name says.
+    private static func showAlone(in app: AppModel) async throws {
+        guard let document = app.document, let whole = document.scene?.build.instances.count,
+              let part = document.scene?.build.parts.first(where: { $0.names.count > 1 }), let one = part.names.first
+        else { return print("demo failed: no part that repeats") } // lint: allow read by CI
+        func report(_ what: String) {
+            let count = document.shown?.build.instances.count ?? 0
+            print("alone: \(what): \(count == whole ? "everything" : "\(count)"), \(document.isolatedTitle ?? "nothing") alone") // lint: allow read by CI
+        }
+        let all = Set(part.names)
+        // Seen before it goes, as by a person.
+        try await Task.sleep(for: .seconds(1))
+        document.toggleAlone(all)
+        report("a row")
+        document.toggleAlone([one])
+        report("one copy")
+        document.toggleAlone([one])
+        report("the same again")
+        document.toggleAlone(all)
+        document.showWhole()
+        report("the button")
+        document.toggleAlone(view == "alone-copy" ? [one] : all)
+        if view == "alone" { app.panel = nil }
+        try await Task.sleep(for: .seconds(2))
     }
 
     /// Take hold of the forearm and pull it, as a finger would, then undo and redo. The hand stays on it for the photograph.

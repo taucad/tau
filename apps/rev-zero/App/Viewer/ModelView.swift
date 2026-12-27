@@ -39,8 +39,8 @@ struct ModelView: UIViewRepresentable {
         guard !isAway else { return }
         canvas.isPictured = isPictured && !isCalm
         canvas.accessibilityLabel = "Model of \(document.project.name)"
-        canvas.accessibilityValue = document.selectedTitle.map { "\($0) selected" }
-        canvas.show(document.scene, selection: document.selection, parts: document.parts, look: document.look, palette: colorScheme == .dark ? .dark : .light, lines: lines, grid: grid)
+        canvas.accessibilityValue = document.isolatedTitle.map { "\($0) shown alone" } ?? document.selectedTitle.map { "\($0) selected" }
+        canvas.show(document.shown, selection: document.marked.selection, parts: document.marked.parts, look: document.look, palette: colorScheme == .dark ? .dark : .light, lines: lines, grid: grid)
         canvas.bottomInset = bottomInset
     }
 
@@ -240,7 +240,8 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
 
     func show(_ scene: ModelScene?, selection: Range<UInt32>?, parts: Set<String>, look: Int, palette: Renderer.Palette, lines: Bool, grid: Bool) {
         let wasEmpty = drawing.isEmpty
-        if scene?.id != (waiting?.scene ?? self.scene)?.id {
+        let showsOthers = scene?.excerpt?.names != newest?.excerpt?.names
+        if scene?.id != newest?.id {
             waiting = nil
             if let scene, motion?.isFading == true {
                 waiting = (scene, scene.handover.take())
@@ -256,6 +257,8 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         // The view follows a model that appears; after that the person holds the camera.
         if wasEmpty, !drawing.isEmpty { frameModel(animated: hasFramed) }
         else if let last = self.look, last != look, !drawing.isEmpty { frame(scene?.box(of: selection, parts: parts)) }
+        // A part shown alone fills the view, and so does the whole model after it.
+        else if showsOthers, !drawing.isEmpty { frameModel(animated: true) }
         self.look = look
         redraw()
     }
@@ -276,6 +279,9 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         lastScene = now
         self.scene = scene
     }
+
+    /// What the picture is, or will be once a fade is over.
+    private var newest: ModelScene? { waiting?.scene ?? scene }
 
     /// The picture is not the newest build yet.
     var isGliding: Bool { motion != nil }
@@ -304,9 +310,11 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     }
 
     private func frameModel(animated: Bool) {
-        goal = shownCamera.framing(low: drawing.low, high: drawing.high, aspect: shape)
+        let bounds = newest?.build.bounds
+        let low = bounds.flatMap { SIMD3<Float>($0.min) } ?? drawing.low, high = bounds.flatMap { SIMD3<Float>($0.max) } ?? drawing.high
+        goal = shownCamera.framing(low: low, high: high, aspect: shape)
         if !animated { (shownCamera, rise, lift) = (goal, goalRise, goalLift) }
-        hasFramed = bounds.width > 0
+        hasFramed = self.bounds.width > 0
         wake()
     }
 

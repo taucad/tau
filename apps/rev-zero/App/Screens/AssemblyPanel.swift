@@ -15,9 +15,10 @@ struct AssemblyPanel: View {
     }
 }
 
-/// The rows of a parts list, each part turning by itself as the models in the project list do. A tap shows where it is.
+/// The rows of a parts list, each part turning by itself as the models in the project list do. A tap shows it alone, and
+/// another one the whole model again.
 ///
-/// A part that the model has several times is one row with their number, and a tap selects all of them. Its copies are
+/// A part that the model has several times is one row with their number, and a tap shows all of them. Its copies are
 /// listed below it when they are asked for, or when one is tapped in the model.
 struct PartRows: View {
     let document: ModelDocument
@@ -127,9 +128,8 @@ struct PartRows: View {
     fileprivate static func place(of name: String) -> String { "copy \(name)" }
 
     private func select(_ names: Set<String>) {
-        shown.touched = document.parts == names ? [] : names
-        document.selection = nil
-        document.parts = shown.touched
+        document.toggleAlone(names)
+        shown.touched = document.parts
     }
 
     private func toggle(_ row: Row) {

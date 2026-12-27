@@ -173,12 +173,14 @@ private extension ModelDocument {
     /// Select a part and bring it closer. Returns false when it is not there.
     func lookAt(partTitled title: String) -> Bool {
         guard let instance = scene?.build.instances.first(where: { self.title(of: $0) == title }) else { return false }
+        showWhole()
         select(instance)
         look += 1
         return true
     }
 
     func lookAtAll() {
+        showWhole()
         select(nil)
         look += 1
     }

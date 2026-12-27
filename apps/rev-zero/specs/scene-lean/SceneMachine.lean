@@ -51,9 +51,9 @@ its beginning to its end. A look that the store can answer without running a tas
 order in which looks begin, and how long they take, is outside this file; so is what a surface draws while a
 shape is being built, which is `SceneDisplay.tla`. A surface of the design, with the version it reads, is a view
 here. The list of items (`roster`) is one function of what a view reads, the same for every view. A camera made
-for an ask of an agent also looks at the landmarks and findings the ask names. This file covers them only when
-the ask is counted among what the camera reads, as a value that no task reads, and states no theorem for that
-case.
+for an ask for findings looks at those findings and not at the items of its version. This file covers it only
+when the ask is counted among what the camera reads, as a value that no task reads, and states no theorem for
+that case.
 -/
 namespace Scene
 

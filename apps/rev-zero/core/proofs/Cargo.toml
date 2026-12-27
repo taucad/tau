@@ -10,8 +10,14 @@ description = "Kani proofs over the exact protocol source the app ships"
 # The tree of agents takes minutes to prove where every other family takes seconds. `scripts/agents.sh` turns it on,
 # and the build runs that only when a file those proofs read has changed.
 agents = []
+# So does the scene: `scripts/scene.sh`.
+scene = []
 
 [workspace]
 
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)'] }
+
+# The scene's step is proved with the rules it calls taken as proved: `src/scene/world.rs`.
+[package.metadata.kani.unstable]
+stubbing = true

@@ -19,7 +19,8 @@
     "Closing": "final",
     "Insist": "person",
     "Back": "checked",
-    "Drafts": "held"
+    "Drafts": "held",
+    "Screen": "one"
   },
   "configs": {
     "target": {
@@ -35,6 +36,7 @@
     },
     "target-roles": {
       "ref": "A person, an admin, a builder and a viewer, four events",
+      "Screen": "any",
       "tier": "nightly",
       "heap": 4,
       "MaxEvents": 4,
@@ -42,6 +44,7 @@
     },
     "target-four": {
       "ref": "A person, a builder and a viewer, four events",
+      "Screen": "any",
       "tier": "nightly",
       "admins": [],
       "MaxEvents": 4,
@@ -49,6 +52,7 @@
     },
     "target-two-builders": {
       "ref": "Two builders and three views, three events, the person looking at and editing any view",
+      "Screen": "any",
       "tier": "nightly",
       "heap": 4,
       "admins": [],
@@ -144,6 +148,7 @@
     },
     "target-rights-wide": {
       "ref": "Rights given and taken back twice, two events and two proposals in flight",
+      "Screen": "any",
       "tier": "nightly",
       "viewers": [],
       "MaxEvents": 2,

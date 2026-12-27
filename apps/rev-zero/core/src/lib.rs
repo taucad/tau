@@ -42,6 +42,7 @@ mod replicad;
 mod refusal;
 mod reuse;
 mod saved;
+mod scene_log;
 mod source;
 mod spoken;
 mod store;
@@ -61,7 +62,8 @@ pub use parts::DisplayMode;
 pub use protocol::*;
 pub use reads::model_path;
 pub use refusal::*;
-pub use spoken::*;
+pub use scene_log::*;
 pub use source::{Parameter, ParameterChoice, ParameterControl, ParameterOverride};
+pub use spoken::*;
 
 uniffi::setup_scaffolding!();

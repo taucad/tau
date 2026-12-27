@@ -191,9 +191,10 @@ In Rev0:
 ### Projects
 
 - The app starts on a page with every project as a picture, pinned ones first. Before the first project it starts at a new one.
-- One list, by name, each with its model turning beside it: pinned ones first, then the latest, with "View all" for the rest. "Projects" at its top leads back to the page.
+- One list, by name, each with its model turning beside it: pinned ones first, then the latest, with "View all" for the rest. "Projects" at its top leads back to the page, and "Examples" to that of the examples.
 - A long hold on a project, in the list or on the page, picks its picture up and shows it on a card with what can be done to it. A tap on the card opens the project, and a touch beside it puts the picture back.
 - A tap on a project on the page takes the same picture straight to the viewer, without the card.
+- The examples are a page of the same parts (`PiecePage`, `PieceTile`), under headings. A tap opens a copy, and a long hold shows the card with that one action. A new page of models uses these parts too.
 - It is one picture all the way (`ProjectFlight`): it grows out of the row, turns to its first side, and ends where the viewer draws the same model. Never cut from one picture of a thing to another when one can become the other.
 - On an iPad it stands beside the open project and can be put away. In a narrow window it makes way while a panel is open. The account is at its lower left and a new project at its lower right.
 - On an iPhone it lies underneath. The open screen [moves aside](#something-underneath) to show it.

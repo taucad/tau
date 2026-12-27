@@ -8,7 +8,7 @@ The pictures on the page stand still. The turning ones (D66) are 144 pixels wide
 
 ## D181: A long hold on a project shows it in a bubble, the same in the list and on the page
 
-It was the system's context menu until D186. `holdsProject` is the one place it is made.
+It was the system's context menu until D186. `picksUp` is the one place it is made.
 
 ## D182: Our own rows of buttons take the measures of the system's navigation bar, from `topRow` and `bottomRow`
 
@@ -37,3 +37,11 @@ The picture of a project and the viewer look at a model from the same side and f
 ## D187: A tap on the page of projects takes the picture to the viewer too
 
 The owner asked for the way from the page to a project to be as seamless as the one from the card. It is the same flight without the stop at the card, so there is one component for both. A tile that is half under a bar comes out from under it rather than jumping in front. The project opens when the picture has arrived, about half a second after the tap, because opening keeps the main thread busy and would hold the picture up. Without a picture, and with Reduce Motion, the project opens as it did before.
+
+## D196: The examples are a page like that of the projects, made of the same parts
+
+The owner asked for it. They were a list of names in a sheet, so what a model looked like was seen only after opening it. Now `PiecePage`, `PieceTile` and `PieceCaption` in `App/DesignSystem/Pieces.swift` draw both pages, and `ProjectFlight` takes a picture from either to the viewer, so a change to one is a change to both. A `Piece` is a project or an example. What differs is only what is true of one of them: an example has headings around it and says what it shows, and its card offers a copy where a project's offers to pin, set up and delete.
+
+Being a page, it takes the place of the open project, as the page of projects does. Leaving a project keeps everything.
+
+The pictures come with the app, about as large as those that it keeps of projects, because building all of the examples on a phone takes minutes. The app draws them itself, so each lies exactly over the model in the viewer. They are `thumbnail.png` in the example's folder, which is also the name of a project's picture, so a copy has its picture from the start.

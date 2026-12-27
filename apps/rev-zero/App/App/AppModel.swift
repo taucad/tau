@@ -59,10 +59,9 @@ final class AppModel {
     var settingsPage: SettingsPage?
     /// The project whose settings are open. It need not be the open project.
     var projectInSettings: Project?
-    /// The project that a long hold has picked up.
+    /// What a long hold has picked up.
     private(set) var peek: Peek?
     @ObservationIgnored let places = ProjectPlaces()
-    var showsExamples = false
     var showsCredit = false
     var problem: String?
     var appearance = Appearance(rawValue: UserDefaults.standard.string(forKey: "appearance") ?? "") ?? .system {
@@ -77,8 +76,9 @@ final class AppModel {
     var isDrawerOpen = false
     /// Whether the person sees the list now, in either way.
     var isListShown = false
-    /// The start of a new project is on screen, and not the page of all of them.
-    private(set) var isStartingNew = false
+    /// What is on screen while no project is open.
+    private enum Page { case projects, examples, new }
+    private var page = Page.projects
     /// The bar for a new project takes the keyboard as soon as it is there.
     var wantsRequest = false
 
@@ -194,27 +194,54 @@ final class AppModel {
         try await open(project, files: store.files(of: project))
     }
 
-    /// A long hold on a project shows it larger, starting from its picture. A tap takes the picture on to the viewer.
-    func pickUp(_ project: UUID, from place: ProjectPlace, opens: Bool = false) {
-        guard peek == nil, opening == nil, let spot = places.spot(of: project, in: place) else { return }
+    /// A long hold on a project or an example shows it larger, starting from its picture. A tap takes the picture on to
+    /// the viewer.
+    func pickUp(_ piece: Piece.ID, from place: ProjectPlace, opens: Bool = false) {
+        guard peek == nil, opening == nil, let spot = places.spot(of: piece, in: place) else { return }
         _ = UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+        let project: UUID? = if case .project(let id) = piece { id } else { nil }
         withAnimation(UIAccessibility.isReduceMotionEnabled ? Theme.quick : nil) {
-            peek = Peek(project: project, place: place, spot: spot, opens: opens, window: place == .page ? places.page : nil)
+            peek = Peek(piece: piece, project: project, place: place, spot: spot, opens: opens, window: place == .page ? places.page : nil)
         }
     }
 
     /// It is back in its place, or the viewer has it.
     func putDown(_ peek: Peek) { if self.peek?.id == peek.id { self.peek = nil } }
 
-    /// A tap on a project. The finger that lets go of one it has picked up does not mean one.
-    func choose(_ project: Project, from place: ProjectPlace? = nil) {
+    /// A tap on a project or an example. The finger that lets go of one it has picked up does not mean one.
+    func choose(_ piece: Piece, from place: ProjectPlace? = nil) {
         guard peek == nil else { return }
         // Without a picture there is nothing to take there, and with Reduce Motion nothing travels.
-        if let place, places.spot(of: project.id, in: place)?.image != nil, !UIAccessibility.isReduceMotionEnabled {
-            pickUp(project.id, from: place, opens: true)
+        if let place, places.spot(of: piece.id, in: place)?.image != nil, !UIAccessibility.isReduceMotionEnabled {
+            pickUp(piece.id, from: place, opens: true)
             if peek != nil { return }
         }
-        Task { await visit(project) }
+        Task { await visit(piece) }
+    }
+
+    /// A project as it is now, or an example.
+    func piece(_ id: Piece.ID) -> Piece? {
+        switch id {
+        case .project(let id): project(id).map(Piece.project)
+        case .example(let id): Example.with(id: id).map(Piece.example)
+        }
+    }
+
+    /// Open a project, or a copy of an example. Returns whether it is open now.
+    @discardableResult func visit(_ piece: Piece) async -> Bool {
+        switch piece {
+        case .project(let project):
+            await visit(project)
+            return document?.id == project.id
+        case .example(let example):
+            // One tap makes one copy.
+            guard opening == nil else { return false }
+            do { try await open(example) } catch {
+                problem = message(for: error)
+                return false
+            }
+            return true
+        }
     }
 
     /// The person picked a project from the list.
@@ -231,24 +258,35 @@ final class AppModel {
     func startNew() async {
         isDrawerOpen = false
         await settle()
-        // First, so that the page of all projects is not seen in between.
-        isStartingNew = true
-        await close()
+        await turn(to: .new)
         wantsRequest = true
     }
 
     /// The page of all projects is on screen. Without any, the start of the first one is there instead.
-    var isAtProjects: Bool { document == nil && opening == nil && !isStartingNew && !projects.isEmpty }
+    var isAtProjects: Bool { document == nil && opening == nil && page == .projects && !projects.isEmpty }
+    /// The page of finished models is on screen.
+    var isAtExamples: Bool { document == nil && opening == nil && page == .examples }
 
     /// Leave the open project for the page of all of them.
     func showProjects() async {
         isDrawerOpen = false
         // Nothing to leave: what the assistant was asked there goes on.
-        if document != nil {
-            await settle()
-            await close()
-        }
-        isStartingNew = false
+        if document != nil { await settle() }
+        await turn(to: .projects)
+    }
+
+    /// Leave the open project for the page of examples. A request that asked for them ends by itself, and would wait
+    /// for its own end here.
+    func showExamples(isAsked: Bool = false) async {
+        isDrawerOpen = false
+        if document != nil, !isAsked { await settle() }
+        await turn(to: .examples)
+    }
+
+    /// The page first, so that no other is seen in between.
+    private func turn(to page: Page) async {
+        self.page = page
+        await close()
     }
 
     /// The assistant works on the project it was asked in, never on the one that comes after it.
@@ -262,8 +300,11 @@ final class AppModel {
     /// Open a copy of an example, so that anything can be changed in it.
     func open(_ example: Example) async throws {
         guard let folder = example.folder else { throw AppError.noExample }
-        await settle()
         let project = Project(name: example.name, entry: example.entry)
+        opening = project.id
+        defer { opening = nil }
+        await settle()
+        if peek?.piece == .example(example.id) { peek?.project = project.id }
         try await store.add(project, from: folder)
         try await open(project)
     }
@@ -282,7 +323,7 @@ final class AppModel {
             document.isPictured = true
         }
         self.document = document
-        isStartingNew = false
+        page = .projects
         document.open()
         await agent.meet(document)
         await reload()
@@ -375,7 +416,7 @@ final class AppModel {
             document?.stop()
             document = nil
         }
-        if peek?.project == project.id { peek = nil }
+        if peek?.piece == .project(project.id) { peek = nil }
         do { try await store.delete(project.id) } catch { problem = message(for: error) }
         await reload()
     }
@@ -444,7 +485,6 @@ final class AppModel {
     func go(to destination: Destination) async -> Bool {
         showsSettings = false
         projectInSettings = nil
-        showsExamples = false
         if destination == .settings || destination == .projectSettings {
             // Without its panel: one sheet at a time.
             if panel != .conversation { panel = nil }
@@ -511,6 +551,8 @@ final class AppModel {
             }
         } else if isAtProjects {
             lines.append("The person is on the page of all their projects, each with its picture; none is open. To make something new, create a project first.")
+        } else if isAtExamples {
+            lines.append("The person is on the page of examples: finished models, each with its picture, of which they can open a copy. No project is open. To make something new, create a project first.")
         } else {
             lines.append("The person is at the start of something new; no project is open. To make something new, create a project first.")
         }
@@ -526,7 +568,6 @@ final class AppModel {
         }
         if let projectInSettings { lines.append("The settings of the project “\(projectInSettings.name)” are open on top: its name, your instructions and context for it, and what it has used.") }
         if showsCredit { lines.append("The page where they buy credit is open on top. Only they can buy; you cannot do it for them.") }
-        if showsExamples { lines.append("The list of examples is open on top: finished models they can open a copy of.") }
         return "<screen>\n\(lines.joined(separator: "\n"))\n</screen>"
     }
 }

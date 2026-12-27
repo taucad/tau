@@ -88,9 +88,8 @@ extension AppModel {
         case .projects: return await go(to: .projects) ? "Here are your projects." : nil
         case .settings: return await go(to: .settings) ? "The settings are open." : nil
         case .examples:
-            // They open over the project's screen, which a panel, the room or another sheet would be in the way of.
-            (panel, isInRoom, isDrawerOpen) = (nil, false, false)
-            (showsSettings, projectInSettings, showsExamples) = (false, nil, true)
+            (showsSettings, projectInSettings) = (false, nil)
+            await showExamples(isAsked: true)
             return "Here are the examples."
         case .dark, .light, .system:
             appearance = settled.command == .dark ? .dark : settled.command == .light ? .light : .system

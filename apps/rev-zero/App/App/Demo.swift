@@ -74,9 +74,11 @@ enum Demo {
                 if view == "assembly-shared" { try await showShared(in: app) }
                 return print("demo ready: \(view) \(app.document?.summary(withSource: false) ?? "")") // lint: allow read by CI
             }
-            if view == "examples" {
-                app.showsExamples = true
-                return print("demo ready: examples") // lint: allow read by CI
+            // One of those in sight without scrolling.
+            if view.hasPrefix("examples"), let example = Example.with(id: "gearbox") {
+                await app.showExamples()
+                try await hold(.example(example), from: .page, in: app)
+                return print("demo ready: \(view)") // lint: allow read by CI
             }
             if view == "vase-shared", let example = Example.with(id: "twisted-vase") {
                 try await app.open(example)
@@ -172,11 +174,11 @@ enum Demo {
                 await app.close()
                 await app.pictured()
                 _ = await app.go(to: .projects)
-                try await hold(name, from: .page, in: app)
+                if let project = app.projects.first(where: { $0.name == name }) { try await hold(.project(project), from: .page, in: app) }
             case "preview-list":
                 await app.pictured()
                 _ = await app.go(to: .projects)
-                try await hold("Robot arm", from: .list, in: app)
+                if let project = app.projects.first(where: { $0.name == "Robot arm" }) { try await hold(.project(project), from: .list, in: app) }
             case "sidebar":
                 _ = await app.go(to: .projects)
                 // Its own row turns once the model has been left alone.
@@ -294,21 +296,21 @@ enum Demo {
         }
     }
 
-    /// What a long hold on a project does. The simulator has no finger to hold with.
-    private static func hold(_ name: String, from place: ProjectPlace, in app: AppModel) async throws {
-        guard let project = app.projects.first(where: { $0.name == name }) else { return }
+    /// What a long hold on a project or an example does, and a tap. The simulator has no finger to hold with.
+    private static func hold(_ piece: Piece, from place: ProjectPlace, in app: AppModel) async throws {
         // Until its picture is on the screen, and then until it has arrived where it goes.
-        for _ in 0..<40 where app.places.spot(of: project.id, in: place)?.image == nil { try await Task.sleep(for: .milliseconds(100)) }
-        if view == "tapped" {
-            app.choose(project, from: place)
+        for _ in 0..<40 where app.places.spot(of: piece.id, in: place)?.image == nil { try await Task.sleep(for: .milliseconds(100)) }
+        if view == "examples" { return }
+        if view?.hasSuffix("tapped") == true {
+            app.choose(piece, from: place)
             let flew = app.peek != nil
             try await Task.sleep(for: .seconds(4))
-            if !flew || app.peek != nil || app.document?.id != project.id { print("demo failed: \(name) did not fly to the viewer") } // lint: allow read by CI
+            if !flew || app.peek != nil || app.document?.project.name != piece.name { print("demo failed: \(piece.name) did not fly to the viewer") } // lint: allow read by CI
             return
         }
-        app.pickUp(project.id, from: place)
+        app.pickUp(piece.id, from: place)
         try await Task.sleep(for: .seconds(view == "preview-landed" ? 6 : 2))
-        if app.peek == nil { print("demo failed: \(name) was not picked up") } // lint: allow read by CI
+        if app.peek == nil { print("demo failed: \(piece.name) was not picked up") } // lint: allow read by CI
     }
 
     /// What it costs to have every row turning.
@@ -504,7 +506,10 @@ enum Demo {
             let build = document.scene?.build
             if let scene = document.scene, let picture = app.renderer?.closeUp(of: scene, from: .corner, part: nil, size: 768) {
                 try picture.data.write(to: .documentsDirectory.appending(path: "sample-\(example.id).jpg"))
+                // What the page of examples shows, to be put in the example's folder when it has changed.
+                try app.renderer?.thumbnail(of: scene, size: 512)?.write(to: .documentsDirectory.appending(path: "sample-\(example.id).png"))
             }
+            if example.picture.flatMap({ UIImage(contentsOfFile: $0.path(percentEncoded: false)) }) == nil { broken.append("\(example.id) without a picture") }
             let problems = [document.failure].compactMap(\.self) + (build?.degradations ?? []) + (build?.warnings ?? [])
             if build == nil || !problems.isEmpty { broken.append(example.id) }
             if document.project.isExact {

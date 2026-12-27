@@ -50,7 +50,6 @@ struct HomeScreen: View {
         .modifier(SaysAnswers())
         .sheet(isPresented: $app.showsSettings, onDismiss: { app.settingsPage = nil }) { SettingsScreen(isWide: isWide) }
         .sheet(item: $app.projectInSettings) { ProjectSettings(id: $0.id) }
-        .sheet(isPresented: $app.showsExamples) { ExamplesScreen() }
         .problemAlert(isOn: !app.showsSettings && app.projectInSettings == nil)
     }
 
@@ -63,6 +62,8 @@ struct HomeScreen: View {
                     Theme.canvas.ignoresSafeArea()
                 } else if app.isAtProjects {
                     ProjectsPage(isBesideList: isWide && showsList)
+                } else if app.isAtExamples {
+                    ExamplesPage()
                 } else {
                     NewProject()
                 }

@@ -16,6 +16,7 @@
 
 mod commit;
 mod drafts;
+mod event;
 mod history;
 #[cfg(not(kani))]
 mod list {
@@ -26,6 +27,7 @@ mod list {
 #[cfg(kani)]
 #[path = "../../../proofs/src/scene/list.rs"]
 mod list;
+mod resume;
 mod rights;
 mod step;
 mod types;
@@ -33,8 +35,10 @@ mod views;
 
 pub use commit::*;
 pub use drafts::*;
+pub use event::*;
 pub use history::*;
 pub use list::List;
+pub use resume::*;
 pub use rights::*;
 pub use step::*;
 pub use types::*;

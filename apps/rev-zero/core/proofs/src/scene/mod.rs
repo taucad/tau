@@ -2,8 +2,10 @@
 //! written out here over a line of events that is short and otherwise arbitrary.
 
 mod commit;
+mod event;
 mod history;
 mod line;
+mod resume;
 mod rights;
 mod step;
 mod world;

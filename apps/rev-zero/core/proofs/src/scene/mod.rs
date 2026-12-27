@@ -4,6 +4,7 @@
 mod commit;
 mod event;
 mod history;
+mod index;
 mod line;
 mod resume;
 mod rights;

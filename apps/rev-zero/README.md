@@ -19,6 +19,7 @@ open RevZero.xcodeproj
 | Task                              | Command                                                                          |
 | --------------------------------- | -------------------------------------------------------------------------------- |
 | Prove the rules                   | `cd core/proofs && cargo kani`                                                   |
+| Prove the live scene's core       | `scripts/scene.sh`                                                               |
 | Check the specifications          | `scripts/specs.sh`, or `scripts/specs.sh fast` for every model in seconds        |
 | Check the house rules             | `scripts/lint.sh`                                                                |
 | Build the core for Xcode (Mac)    | `scripts/build-core.sh`                                                          |

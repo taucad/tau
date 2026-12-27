@@ -17,10 +17,7 @@ pub struct Head {
     pub change: bool,
 }
 
-/// The events a device holds, asked one small question at a time. The owner's looks in memory first and then on disk.
-///
-/// When an event that should be there cannot be read, the owner's answers as if nothing were there and remembers it, and
-/// the owner drops whatever was worked out. So no rule here has a case for a disk that fails.
+/// The events a device holds, asked one small question at a time, always about an event it does hold.
 ///
 /// `writer` and `undone` have to answer what [`find_writer`] and [`count_undone`] answer, which read the line event by
 /// event. They are asked for apart because an index answers them at once.

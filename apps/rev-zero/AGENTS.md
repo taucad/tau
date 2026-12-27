@@ -21,7 +21,8 @@ These rules apply here only and win over the repository's.
 
 Growth is a defect.
 
-- One project is open at a time. Closing it frees all it held.
+- One project is on the screen. Others are open only while the assistant works in them, and never more than `way_to_leave` allows. Closing one frees all it held.
+- What works on a project reads it from its own `AgentSession`, never from `app.document`, which is the one on the screen.
 - Rebuild only what changed. The core keeps no copy of a mesh. Every input of a build is in its key or its recorded reads.
 - Every cache has a byte budget from `memory_plan` and empties on a memory warning.
 - Draw on demand. A model at rest uses no GPU. Anti-aliasing and depth textures are memoryless.

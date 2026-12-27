@@ -115,6 +115,7 @@ From D105 on, a decision goes in a file for its subject under [decisions/](decis
 - A command runs without the assistant only when it is likely enough and what it needs is there, and none makes anything new of a model. A measured answer is about the model on the screen, or is not given.
 - An example is offered only when it is likelier than everything else together, and the offer ends with the request it was made for, so that taking it never stops other work.
 - The caches leave at least half of the available memory free.
+- A project is never open twice. Work off the screen is stopped only for want of room, and there is never more of it than the limit (`behind.rs`).
 - A saved build is written only after every shape it names, and saving always ends.
 - Stored geometry stays within a tenth of the disk that is free, and 1 GiB.
 - A damaged geometry file is refused without a crash.

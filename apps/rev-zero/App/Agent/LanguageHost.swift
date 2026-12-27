@@ -56,7 +56,7 @@ final class LanguageHost {
 
     private static let patience = Duration.seconds(120)
 
-    /// For the engine's caches, and to know whether the room is open.
+    /// For the engines' caches, and to know whether the room is open.
     @ObservationIgnored weak var app: AppModel?
     @ObservationIgnored private let runtime: any LanguageRunning
     @ObservationIgnored private let measure: () -> Int
@@ -185,7 +185,7 @@ final class LanguageHost {
             defer { if mine == hold { isLoading = false } }
             await before?.value
             await Decider.shared.makeWay()
-            await app?.document?.engine.releaseMemory()
+            await app?.releaseEngines()
             guard mine == hold else { throw CancellationError() }
             let (free, need) = (UInt64(max(0, measure())), entry.needs.memory)
             log.info("\(entry.id, privacy: .public) needs \(need >> 20) MB of \(free >> 20) MB")

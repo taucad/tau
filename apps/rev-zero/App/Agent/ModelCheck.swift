@@ -82,8 +82,8 @@ extension AppModel {
     /// A model slower than this to build is not tried at other sizes.
     static let slowBuild = 1_200.0
 
-    /// Measure the open model as it is now, and try its sliders if the text is new.
-    func check(_ work: inout TurnWork) async -> ModelCheck {
+    /// Measure a model as it is now, and try its sliders if the text is new.
+    func check(_ work: inout TurnWork, of document: ModelDocument?) async -> ModelCheck {
         guard let document else { return .sound }
         await document.settled()
         if document.isEmpty { return .sound }

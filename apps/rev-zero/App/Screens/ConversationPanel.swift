@@ -21,7 +21,7 @@ struct ConversationPanel: View {
                         Text(LocalizedStringKey(app.agent.reply)).frame(maxWidth: .infinity, alignment: .leading)
                         threads(document.project.chat.last.flatMap { branches[$0.id] })
                     }
-                    if let activity = app.agent.activity(in: document.id) { ActivityRow(activity: activity) }
+                    if let activity = app.activity(in: document.id) { ActivityRow(activity: activity) }
                     ForEach(app.agent.waiting) { WaitingMessage(message: $0) }
                 }
                 .padding(Theme.pad)

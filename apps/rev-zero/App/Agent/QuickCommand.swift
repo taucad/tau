@@ -103,7 +103,12 @@ extension AppModel {
         case .open:
             guard let place = settled.place.map(Int.init), others.indices.contains(place) else { return nil }
             let project = others[place]
-            do { try await open(project) } catch { return nil }
+            // One that is at work comes with its own assistant, and this one ends behind it.
+            if session(of: project.id)?.document != nil {
+                await visit(project)
+                return document?.id == project.id ? "Opened \(project.name)." : nil
+            }
+            do { try await open(project, in: agent) } catch { return nil }
             return "Opened \(project.name)."
         default:
             guard let document, !document.isEmpty else { return nil }
@@ -156,7 +161,7 @@ private extension ModelDocument {
 
     /// `nil` for a part with no name of its own, such as a plain box.
     func title(of instance: Instance) -> String? {
-        if let name = instance.name { return Naming.part(name).title }
+        if let name = instance.name, instance.sourceStart == nil { return Naming.part(name).title }
         guard let start = instance.sourceStart, let end = instance.sourceEnd else { return nil }
         let own = Set(outline.filter { $0.kind == .definition }.map(\.name))
         return outline.first { $0.kind == .operation && start <= $0.start && $0.end <= end && own.contains($0.name) }.map { Naming.words($0.name) }

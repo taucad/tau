@@ -25,6 +25,7 @@ actor EngineHost {
     private let engine: Engine
     private let device: any MTLDevice
     private let gpuBudget: Int
+    private var isBehind = false
     private var meshes: [UInt64: GPUMesh] = [:]
     /// Those of the last build.
     private var pictures: [UInt64: GPUPicture] = [:]
@@ -136,6 +137,12 @@ actor EngineHost {
         engine.tidy(free: UInt64(max(0, free)))
     }
 
+    /// Whether nobody sees the model now. Then it keeps no older geometry.
+    func stand(behind isBehind: Bool) {
+        self.isBehind = isBehind
+        if isBehind { releaseMemory() }
+    }
+
     /// Give back everything except what is on screen, which the scene itself holds.
     func releaseMemory() {
         // What is waiting for the disk goes there now instead of being lost.
@@ -151,7 +158,7 @@ actor EngineHost {
     private func trim() {
         var held = meshes.values.reduce(0) { $0 + $1.byteCount } + pictures.values.reduce(0) { $0 + $1.byteCount }
         for (key, used) in recent.sorted(by: { $0.value < $1.value }) {
-            guard held > gpuBudget || used + 16 < generation, used < generation else { continue }
+            guard isBehind || held > gpuBudget || used + 16 < generation, used < generation else { continue }
             held -= meshes.removeValue(forKey: key)?.byteCount ?? 0
             recent[key] = nil
         }

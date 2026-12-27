@@ -3,6 +3,8 @@
 //! A Replicad script asks questions about its shapes while it runs, so planning makes geometry. What
 //! one run made is kept by name for the next, and only the triangles are left to `build`.
 
+use std::collections::HashMap;
+use std::collections::hash_map::Entry;
 use std::hash::Hasher as _;
 use std::sync::Arc;
 
@@ -10,7 +12,7 @@ use openrscad_geom::Mesh;
 use rev_zero_replicad::{self as replicad, Error, Program};
 
 use crate::engine::{EngineError, ExportFormat, Finish};
-use crate::inspect::{CONTACT, Measured, MeasuredPart, Place, Surface};
+use crate::inspect::{self, CONTACT, Measured, MeasuredPart, Place, Surface};
 use crate::kernel::{
     Identity, Input, Kernel, KeyHasher, Part, Plan, Recipe, Region, Shape, ShapeKey, Stop, no_exact_surfaces,
 };
@@ -91,6 +93,48 @@ fn mesh(
     Ok(Mesh { verts: mesh.points, tris: mesh.triangles })
 }
 
+/// Names for the parts of a script that makes several, as an assembly has them. Each is told from the others, because a
+/// name is how the app finds a part again.
+fn names(parts: &[replicad::Part]) -> Vec<Option<Arc<str>>> {
+    if parts.len() < 2 {
+        return vec![None; parts.len()];
+    }
+    let mut titles: Vec<String> = parts.iter().map(|part| title(part, "Part")).collect();
+    inspect::number_repeats(titles.iter_mut(), " ");
+    titles.into_iter().map(|title| Some(format!("/Model/{title}").into())).collect()
+}
+
+fn title(part: &replicad::Part, unnamed: &str) -> String {
+    if part.title.is_empty() { unnamed.to_owned() } else { part.title.clone() }
+}
+
+/// Most pieces that compounds are taken apart into. Each is drawn by itself.
+const MOST_PIECES: usize = 2_000;
+
+/// What to make triangles for. A compound is taken apart if any of its pieces is in the model again, so that eight springs
+/// in one part need the triangles of one.
+fn pieces(parts: Vec<replicad::Part>) -> Vec<(Vec<replicad::Piece>, Option<[f64; 4]>)> {
+    let mut uses: HashMap<[u8; 16], usize> = HashMap::new();
+    let mut total = 0;
+    for piece in parts.iter().flat_map(|part| &part.pieces) {
+        *uses.entry(piece.name).or_default() += 1;
+        total += 1;
+    }
+    let repeats = |piece: &replicad::Piece| total <= MOST_PIECES && uses.get(&piece.name).is_some_and(|uses| *uses > 1);
+    parts
+        .into_iter()
+        .map(|part| {
+            let pieces = if part.pieces.iter().any(repeats) { part.pieces } else { vec![part.whole] };
+            (pieces, part.color)
+        })
+        .collect()
+}
+
+fn placed_at(piece: &replicad::Piece) -> Matrix {
+    let [x, y, z] = piece.placed;
+    Matrix([x, y, z, [0.0, 0.0, 0.0, 1.0]])
+}
+
 impl Replicad {
     fn run(&self, input: &Input<'_>, stop: &Stop) -> Result<(replicad::Model, Vec<String>), EngineError> {
         let read = |path: &str| Some(std::str::from_utf8(&input.files.read(path)?).ok()?.to_owned());
@@ -138,29 +182,29 @@ impl Kernel for Replicad {
     fn plan(&self, input: &Input<'_>, stop: &Stop) -> Result<Plan, EngineError> {
         let (model, warnings) = self.run(input, stop)?;
         let fineness = self.fineness(&model)?;
-        let parts = model
-            .parts
-            .into_iter()
-            .map(|part| {
+        let names = names(&model.parts);
+        let mut parts = Vec::new();
+        for ((pieces, color), name) in pieces(model.parts).into_iter().zip(names) {
+            parts.extend(pieces.into_iter().map(|piece| {
                 let mut hasher = KeyHasher::new(IDENTITY);
-                hasher.write(&part.name);
+                hasher.write(&piece.name);
                 hasher.write_u64(fineness.stray.to_bits());
                 Part {
-                    name: None,
+                    name: name.clone(),
+                    transform: placed_at(&piece),
                     recipe: Arc::new(Solid {
                         key: hasher.key(),
-                        shape: part.shape,
+                        shape: piece.shape,
                         fineness,
                         engine: Arc::clone(&self.engine),
                     }),
-                    transform: Matrix::IDENTITY,
-                    color: part.color.map(|color| color.map(|channel| channel as f32)),
+                    color: color.map(|color| color.map(|channel| channel as f32)),
                     finish: Finish::PLAIN,
                     mode: DisplayMode::Solid,
                     span: None,
                 }
-            })
-            .collect();
+            }));
+        }
         Ok(Plan { parts, warnings, echoes: model.echoes, ..Plan::default() })
     }
 
@@ -190,17 +234,24 @@ impl Kernel for Replicad {
         let (model, _) = self.run(input, stop)?;
         let mut measured = Measured::default();
         let mut triangles = 0;
-        for (index, part) in model.parts.iter().enumerate() {
-            let name = if part.title.is_empty() { format!("part {}", index + 1) } else { part.title.clone() };
+        let mut meshes: HashMap<[u8; 16], Mesh> = HashMap::new();
+        for part in &model.parts {
+            let name = title(part, "Part");
             // A script makes a shape over many lines, so there is no one line to point at.
             let place = Place { name, line: 1, span: None };
-            let mesh = mesh(&self.engine, &[&part.shape], CHECKED, stop)?;
+            let origin = &part.whole;
+            let mesh = match meshes.entry(origin.name) {
+                Entry::Occupied(known) => known.into_mut(),
+                Entry::Vacant(new) => new.insert(mesh(&self.engine, &[&origin.shape], CHECKED, stop)?),
+            };
             if mesh.is_empty() {
                 measured.empty.push(place);
                 continue;
             }
             triangles += mesh.tris.len();
-            measured.parts.push(MeasuredPart { place, points: mesh.verts, own: None });
+            let to = placed_at(origin);
+            let points = mesh.verts.iter().map(|point| to.apply(*point)).collect();
+            measured.parts.push(MeasuredPart { place, points, own: None });
         }
         if triangles <= most {
             let shapes: Vec<_> = model.parts.iter().map(|part| &part.shape).collect();

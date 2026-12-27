@@ -18,8 +18,18 @@ The system does not say whether it ended a task or the person did on the Lock Sc
 
 The conversation held only what had been said, so while a request was under way it looked as if nothing happened. Now its last line says what is being done and for how long, as the live line of Tau's chat does. `AgentSession.activity` is the one source: a place that shows it reads that and adds no words of its own, so two places cannot disagree.
 
-The list shows it under the project's name. Only the open project can have it, because leaving a project ends its work.
+The list shows it under the project's name, and so does the page of projects. Every project that is at work has its own (D210).
 
 The bar says it as long as the conversation's line is not in sight. While that line can be read, the bar keeps only what there is to press.
 
 It is not kept with the project. After the work there is an answer or a problem in the conversation, which says more than the last step did.
+
+## D210: Leaving a project does not stop its work. Several projects go on at once
+
+The owner asked for it. The assistant used to work in the open project only, so a look at the page of projects ended a request, and the person came back to “The assistant was still at work here when you left.” Now each project at work has an `AgentSession` of its own, with its model, its conversation, its agents and what waits to be sent. `AppModel.agent` is the one on the screen, and `AppModel.behind` holds the others. An assistant reads and changes only the project of its own session. It cannot move the screen while the person is elsewhere, and is told so.
+
+Every open project holds an engine and a model, so there are at most four behind the one on the screen, and none is added with less than 512 MiB left. Beyond that, leaving stops the work as before, and the app says so at once. Off the screen a project keeps no older geometry. A second after its work ends it is saved and its memory comes back. Only its answer, or what is in its way, stays until the person has been there.
+
+There is one copy of a project in memory, because a second would write over what the first one saved. `way_to_leave` and `way_to_open` in the core hold both rules. An assistant is refused a project that another one works in.
+
+The system gives the app one task in the background for all requests together. It ends with the last of them. A spoken conversation still ends when its project is left, because it is about what is on the screen, but what it asked for goes on. A model on this device answers one request at a time, as before.

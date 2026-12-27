@@ -4,7 +4,7 @@ use std::ffi::c_void;
 use std::ptr::NonNull;
 use std::slice;
 
-use crate::{Asked, Error, Model, Part, Program};
+use crate::{Asked, Error, Model, Part, Piece, Program};
 
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -53,6 +53,22 @@ impl StopCall {
     }
 }
 
+#[repr(C)]
+struct RawPiece {
+    shape: *const RawShape,
+    name: [u8; 16],
+    placed: [[f64; 4]; 3],
+}
+
+impl RawPiece {
+    /// # Safety
+    /// The plan it is from is still there.
+    unsafe fn share(self) -> Result<Piece, Error> {
+        let shape = Shape(Owned::new(unsafe { rz_shape_share(self.shape) }, rz_shape_free)?);
+        Ok(Piece { shape, name: self.name, placed: self.placed })
+    }
+}
+
 const FINE: u32 = 0;
 const STOPPED: u32 = 2;
 const OUT_OF_MEMORY: u32 = 3;
@@ -92,6 +108,9 @@ unsafe extern "C" {
         painted: *mut bool,
         title: *mut Text,
     ) -> *const RawShape;
+    fn rz_plan_whole(plan: *const RawPlan, part: usize) -> RawPiece;
+    fn rz_plan_pieces(plan: *const RawPlan, part: usize) -> usize;
+    fn rz_plan_piece(plan: *const RawPlan, part: usize, index: usize) -> RawPiece;
     fn rz_plan_echoes(plan: *const RawPlan) -> usize;
     fn rz_plan_echo(plan: *const RawPlan, index: usize) -> Text;
     fn rz_plan_free(plan: *mut RawPlan);
@@ -204,7 +223,10 @@ impl Engine {
                     &raw mut title,
                 );
                 let shape = Shape(Owned::new(rz_shape_share(shape), rz_shape_free)?);
-                Ok(Part { shape, name, color: painted.then_some(color), title: title.read() })
+                let whole = rz_plan_whole(raw, index).share()?;
+                let pieces = (0..rz_plan_pieces(raw, index)).map(|piece| rz_plan_piece(raw, index, piece).share());
+                let pieces = pieces.collect::<Result<_, Error>>()?;
+                Ok(Part { shape, name, color: painted.then_some(color), title: title.read(), whole, pieces })
             });
             Ok(Model {
                 parts: parts.collect::<Result<_, Error>>()?,

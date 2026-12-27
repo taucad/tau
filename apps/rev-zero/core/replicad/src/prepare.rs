@@ -257,10 +257,13 @@ pub struct Value {
 }
 
 /// The plain values in a module's `export const defaultParams = { … }`. A value that has to be worked
-/// out is left out, because nothing runs here.
-pub fn defaults(source: &str) -> Vec<Value> {
+/// out is left out, because nothing runs here. `None` when the text is not a whole script.
+pub fn defaults(source: &str) -> Option<Vec<Value>> {
     let allocator = Allocator::default();
     let parsed = Parser::new(&allocator, source, SourceType::ts()).parse();
+    if !parsed.diagnostics.is_empty() {
+        return None;
+    }
     let exported = parsed.program.body.iter().filter_map(|statement| match statement {
         Statement::ExportDeclaration(it) => match &it.declaration {
             Declaration::VariableDeclaration(it) => Some(&it.declarations),
@@ -270,8 +273,8 @@ pub fn defaults(source: &str) -> Vec<Value> {
         _ => None,
     });
     let named = |it: &&VariableDeclarator<'_>| it.id.get_identifier_name().is_some_and(|name| name == "defaultParams");
-    let Some(found) = exported.flatten().find(named).and_then(|it| it.init.as_ref()) else { return Vec::new() };
-    let Expression::ObjectExpression(object) = found.get_inner_expression() else { return Vec::new() };
+    let Some(found) = exported.flatten().find(named).and_then(|it| it.init.as_ref()) else { return Some(Vec::new()) };
+    let Expression::ObjectExpression(object) = found.get_inner_expression() else { return Some(Vec::new()) };
     let properties = object.properties.iter().filter_map(|it| match it {
         ObjectPropertyKind::ObjectProperty(it) => {
             let (name, value) = (it.key.static_name()?.as_str()?.to_owned(), json(it.value.get_inner_expression())?);
@@ -286,7 +289,7 @@ pub fn defaults(source: &str) -> Vec<Value> {
         }
         _ => None,
     });
-    properties.collect()
+    Some(properties.collect())
 }
 
 fn json(value: &Expression<'_>) -> Option<String> {

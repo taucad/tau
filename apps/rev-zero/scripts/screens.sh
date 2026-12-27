@@ -164,6 +164,13 @@ said() {
         && grep -Fxq 'follow: after a stop: The cup is taller.' "$log" \
         && grep -Fxq 'follow: sent now: person: Cut a slot in the tray / assistant: First I measure the tray. / person: Make it round / assistant: The slot is round.' "$log"
       ;;
+    # The parameters open while the assistant works.
+    working-parameters) grep -q '^working: true, over the model: parameters$' "$log" ;;
+    # Half a file takes neither the parameters nor their values away.
+    arm-broken)
+      grep '^broken: ' "$log" || true
+      grep -Fxq 'broken: does not build, parameters kept: true' "$log" && grep -Fxq 'broken: whole again, Elbow.position is -70' "$log"
+      ;;
     # The project's row in the list says it too.
     working-list) grep -q '^activity: Thinking, said in the conversation: false$' "$log" ;;
     # What was said reaches the assistant once, corrected, and the voice hears how it ended.
@@ -177,11 +184,11 @@ said() {
 }
 
 if wants phone; then
-  views light welcome projects preview sidebar examples examples-held examples-tapped model plain composer photos models effort kernels teams selection quick command away offer reply reply-parameters reply-conversation talk talk-working working working-conversation working-typing working-waiting follow parameters parts conversation settings settings-usage settings-assistant settings-models settings-account settings-privacy settings-about project-general project-setup project-usage permission credit no-credit refused licences threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-working "${downloads[@]}"
+  views light welcome projects preview sidebar examples examples-held examples-tapped model plain composer photos models effort kernels teams selection quick command away offer reply reply-parameters reply-conversation talk talk-working working working-parameters working-conversation working-typing working-waiting follow parameters parts conversation settings settings-usage settings-assistant settings-models settings-account settings-privacy settings-about project-general project-setup project-usage permission credit no-credit refused licences threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-working "${downloads[@]}"
   views light working-list
 fi
 if wants work; then
-  views light assembly assembly-parameters assembly-parts assembly-shared arm arm-moved arm-parameters arm-hand box box-shared vase-shared
+  views light assembly assembly-parameters assembly-parts assembly-shared arm arm-moved arm-parameters arm-broken arm-hand box box-shared vase-shared
   # RealityKit has to find the body, its weight and the box it rests on.
   grep -Eq '^shared: 1 bodies of 0\.[1-9][0-9]* kg, 1 colliders' "$out/assembly-shared-light.log" || failed=1
   # A hand moves the forearm in one step that undo takes back.

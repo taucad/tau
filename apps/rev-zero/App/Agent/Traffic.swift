@@ -32,6 +32,12 @@ extension Team {
         return traffic
     }
 
+    /// Each session once, by the first thing that passed.
+    func once(_ passed: [Passed]) -> [Passed] {
+        var seen: Set<UInt32> = []
+        return passed.filter { seen.insert(number($0.other)).inserted }
+    }
+
     /// What is written down in a session as said to it by another one.
     func passed(_ entry: ChatEntry, isTask: Bool) -> Passed? {
         guard entry.role == .person, let other = entry.author.flatMap({ UInt32($0) }) else { return nil }

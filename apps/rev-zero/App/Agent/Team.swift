@@ -51,10 +51,12 @@ final class Team {
     /// Set when the coordinator went on to another project.
     @ObservationIgnored private var moved: [JSONValue]?
     @ObservationIgnored private unowned let app: AppModel
+    /// Whose agents these are. What was begun may outlast its end, so this holds on to it until the project is left.
+    @ObservationIgnored private let session: AgentSession
     @ObservationIgnored private let log = Logger(subsystem: "com.taucad.revzero", category: "team")
 
-    init(_ document: ModelDocument, _ record: TeamRecord?, app: AppModel) {
-        self.app = app
+    init(_ document: ModelDocument, _ record: TeamRecord?, app: AppModel, session: AgentSession) {
+        (self.app, self.session) = (app, session)
         project = document.id
         revision = document.revision
         let solo = AgentTopology.solo.rules
@@ -87,9 +89,11 @@ final class Team {
     var isIdle: Bool { tree.phase == .idle }
     var isPaused: Bool { tree.phase == .paused }
     var isMoving: Bool { tree.phase == .running }
+    /// Whether something will still happen without the person doing anything.
+    var goesOn: Bool { isMoving || isAway }
 
     /// The project's own conversation.
-    var conversation: [ChatEntry] { app.document?.id == project ? app.document?.project.chat ?? [] : [] }
+    var conversation: [ChatEntry] { session.document?.id == project ? session.document?.project.chat ?? [] : [] }
 
     func member(_ id: UInt32) -> TeamMember? { members.first { $0.id == id } }
 
@@ -220,7 +224,7 @@ final class Team {
     /// The model changed since the last event, by whomever. It is told first, so that no measurement of the model before
     /// clears the change.
     private func noticeChanges() {
-        guard let document = app.document, document.id == project, document.revision != revision else { return }
+        guard let document = session.document, document.id == project, document.revision != revision else { return }
         revision = document.revision
         tree = treeStep(topology: topology, tree: tree, event: .landed(copy: 0)).next
     }
@@ -353,7 +357,7 @@ final class Team {
             say("Checking the model", for: member)
             let start = Date.now
             var work = member.work
-            let result = await app.check(&work)
+            let result = await app.check(&work, of: session.document)
             guard isCurrent(seat, ticket) else { return }
             member.work = work
             member.finding = result.verdict == .sound ? nil : result
@@ -384,7 +388,7 @@ final class Team {
         let hears: @MainActor @Sendable (String) -> Void = { [weak self] text in if member.id == 0 { self?.onText?(text) } }
         do {
             let agent = tree.agents[Int(seat)]
-            let reply = try await app.agent.ask(for: member, allowed: agent.grants, in: topology, onText: hears)
+            let reply = try await session.ask(for: member, allowed: agent.grants, in: topology, onText: hears)
             guard isCurrent(seat, ticket) else { return }
             app.models.answered(member.pick.model)
             take(reply, for: member, seat, ticket)
@@ -397,10 +401,10 @@ final class Team {
     /// Put what has arrived into the request.
     private func compose(for member: TeamMember) async {
         if member.messages.isEmpty {
-            let start = await app.agent.opening(for: member)
+            let start = await session.opening(for: member)
             member.messages = start.earlier + [["role": "user", "content": .array(start.blocks + member.arrived)]]
             // It has read the model as it is now.
-            if start.showsModel, let document = app.document { member.work = TurnWork(base: document.revision, seen: document.versions) }
+            if start.showsModel, let document = session.document { member.work = TurnWork(base: document.revision, seen: document.versions) }
             member.arrived = []
             return
         }
@@ -457,12 +461,12 @@ final class Team {
             let hasAnswered = member.messages.contains { $0["role"]?.string == "assistant" && $0["content"]?.array?.contains { $0["type"]?.string != "text" } == true }
             if app.models.choice(app.content.pack, in: app.project(project)) == nil, !hasAnswered { member.pick = pick(for: member.role, member.asked) }
             failed(code == 404 && hasAnswered ? .rejected : .transient)
-        case let error as URLError where app.agent.away.isAway || error.code == .notConnectedToInternet:
-            pause(app.agent.away.isAway ? .suspended : .offline, for: error)
-            guard app.agent.away.isAway else { return }
+        case let error as URLError where app.away.isAway || error.code == .notConnectedToInternet:
+            pause(app.away.isAway ? .suspended : .offline, for: error)
+            guard app.away.isAway else { return }
             isAway = true
             Task {
-                try? await app.agent.away.untilBack()
+                try? await app.away.untilBack()
                 isAway = false
                 resume([.suspended])
             }
@@ -505,7 +509,7 @@ final class Team {
         let results = calls.map { (member.results[$0.id] ?? .failure("It did not run.")).message(for: $0) }
         if !results.isEmpty { member.messages.append(["role": "user", "content": .array(results)]) }
         (member.answer, member.results, member.running) = (nil, [:], [:])
-        if let document = app.document, document.id != project {
+        if let document = session.document, document.id != project {
             // The coordinator went on to another project, and takes its turn there.
             moved = member.messages
             stop()
@@ -528,7 +532,7 @@ final class Team {
         note(for: member) { $0.begin(tool.progress, tool.detail(of: call.input), call: call.id) }
         let task = member.running[call.id] ?? Task {
             var work = member.work
-            let result = await app.run(call, work: &work)
+            let result = await app.run(call, work: &work, in: session)
             member.work = work
             var picture: UUID?
             if let image = result.image { picture = await app.store.keep(picture: image, of: project) }
@@ -585,7 +589,7 @@ final class Team {
             new.arrived = [["type": "text", "text": .string("Your task, from the agent that started you:\n\(task)")]]
             new.chat = [ChatEntry(role: .person, text: task, author: String(member.id))]
             new.log = WorkLog()
-            new.request = (member.id == 0 ? app.document?.project.chat ?? [] : member.chat).last { $0.role == .person }?.id
+            new.request = (member.id == 0 ? session.document?.project.chat ?? [] : member.chat).last { $0.role == .person }?.id
             members.append(new)
             note(for: member) { $0.pass(Passed(kind: .task, isSent: true, other: id, title: new.title, text: task)) }
             let isOther = asked.model != nil && asked.model != new.pick.model
@@ -682,7 +686,7 @@ final class Team {
 
     /// Write down what an agent did. The coordinator's work belongs to the project's own conversation.
     private func note(for member: TeamMember, _ change: (inout WorkLog) -> Void) {
-        if member.id == 0 { return app.agent.note(change) }
+        if member.id == 0 { return session.note(change) }
         var log = member.log ?? WorkLog()
         change(&log)
         member.log = log

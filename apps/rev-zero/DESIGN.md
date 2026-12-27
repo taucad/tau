@@ -56,7 +56,7 @@ Too little detail and a person cannot tell whether the assistant is on track; to
 In Rev0:
 
 - While the assistant works, one line says what it is doing now, in the person's words: "Rounding the edges".
-- That line is one state with one wording (`Activity`). It is the last line of the conversation, with the time the work has taken, and stands under the project's name in the list. The bar says it wherever the conversation's line is not in sight.
+- That line is one state with one wording (`Activity`). It is the last line of the conversation, with the time the work has taken, and stands under the project's name in the list and on the page of projects. Work that ended while the person was elsewhere leaves one quiet line there, until they have been back: "The answer is ready" or "Waits for you". The bar says it wherever the conversation's line is not in sight.
 - Show the model as soon as there is one, and let it change in place. A half-finished shape says more than a spinner.
 - Never show code, tool names or raw errors.
 - Afterwards, one or two sentences: what changed, and one thing worth knowing. The rest is a tap away.
@@ -151,7 +151,7 @@ In Rev0:
 
 ### Panels
 
-- The button that opens a panel closes it, and shows that it is on. The one for the conversation stays while the assistant works or talks, because the conversation covers the model.
+- The button that opens a panel closes it, and shows that it is on. The one for the conversation stays while the assistant works or talks, because the conversation covers the model. The one for the parameters stays then too, and beside an answer or a problem nobody has read yet: they are for the hands, whatever the assistant is doing.
 - Going from one panel to another is one tap.
 - On an upright phone a panel covers the lower half and the model stays usable above it. Where the window is wide enough, as on an iPad and on a phone on its side, it stands beside the model.
 - What changes in a panel changes in the model at the same moment, and in the room.

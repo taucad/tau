@@ -50,16 +50,6 @@ While a session is open at the right, the column at the left shows the tree of s
 
 Agents that are at work keep the rules they began with. A pause counted as work, so a project that stopped for want of credit, or because the app was left, went on under the old team when the person had chosen another and asked for something. Nothing said so. Now their next request ends what was paused and begins with the new team, and what was made stays in the project. "Go on" still finishes the paused work as it was begun. With Auto nothing is ended, because the person chose no other team.
 
-## D206: Work has no limit on its cost, its length or its agents
-
-A request with five threads on a car stopped after five minutes with 7 of 22 tasks done, because it had cost two dollars. The number was ours, not the person's. So the limits on cost, on answers of models, on steps in a turn, and on agents and messages in a request are gone, and with them the time after which an answer, a tool or a measurement was given up. This takes back the limits in D77 and in the first design.
-
-What still ends work: the model finds nothing more to do, the person presses Stop, credit runs out, a connection stays silent for five minutes, or an agent fails five times in a row. A fault is sent back three times at most, then the person is told. How many agents work at the same moment stays limited by the eight seats. That makes nothing stop, others only start later.
-
-An agent that waits while nobody it started is at work is told so, and that counts as a failure. Without it such an agent would ask its model again at once, for as long as there is credit.
-
-The proof that every request ends by itself went with the limits. What is proved instead is that only an answer of a model makes more work, and that an agent which does not fail again and again is never cut off.
-
 ## D207: A conversation shows what it sent to other sessions and what came from them
 
 The tree of sessions under an answer said who was started and how far they were, but not who said what to whom. Now the app writes down everything that passes between two agents, on both sides: a task, words, a report, a question, a stop and a resolve. No model is asked for it. The conversation shows it by its direction, as Claude does.
@@ -71,7 +61,7 @@ The tree of sessions under an answer said who was started and how far they were,
 | Down and answered in the same turn      | Only the arc over the answer                                                                              |
 | From or to the one above, or one beside | A grey line, such as "From Box, sent to Clasp", that opens to every message and the way to the other side |
 
-One session opens with a tap. Several are a number, and a drawer asks which one. The assistant writes a session's name as a link to its number. A session keeps its former numbers, so an old link still finds it. Conversations from before this show the sessions they started and nothing more. The whole tree stays in the drawer of all sessions.
+A session at work shows how many of its tasks are done, with no moving dots. One session opens with a tap. Several are a number, and a drawer asks which one. The assistant writes a session's name as a link to its number. A session keeps its former numbers, so an old link still finds it. Conversations from before this show the sessions they started and nothing more. The whole tree stays in the drawer of all sessions.
 
 A resolved session says who resolved it and can be reopened without a message.
 
@@ -81,13 +71,23 @@ A finished task has a blue tick on a pale disc and struck words, and a blue line
 
 The blue is Claude's. It is the one place in the app with it, so that what is done stands out from what is not.
 
+## D217: Work has no limit on its cost, its length or its agents
+
+A request with five threads on a car stopped after five minutes with 7 of 22 tasks done, because it had cost two dollars. The number was ours, not the person's. So the limits on cost, on answers of models, on steps in a turn, and on agents and messages in a request are gone, and with them the time after which an answer, a tool or a measurement was given up. This takes back the limits in D77 and in the first design.
+
+What still ends work: the model finds nothing more to do, the person presses Stop, credit runs out, a connection stays silent for five minutes, or an agent fails five times in a row. A fault is sent back three times at most, then the person is told. How many agents work at the same moment stays limited by the eight seats. That makes nothing stop, others only start later.
+
+An agent that waits while nobody it started is at work is told so, and that counts as a failure. Without it such an agent would ask its model again at once, for as long as there is credit.
+
+The proof that every request ends by itself went with the limits. What is proved instead is that only an answer of a model makes more work, and that an agent which does not fail again and again is never cut off.
+
 ## D209: On Auto, an agent may name the model of one it starts
 
-Every role used the same model, so a quick measurement cost as much per word as the hardest part. Now `start_agent` takes an optional model beside the effort. It offers one for quick, one for ordinary and one for demanding work: the first of each kind in the pack's `routes` that Tau offers and the person allowed. So a new model needs no new build. Without a name the session's default answers (D215).
+Every role used the same model, so a quick measurement cost as much per word as the hardest part. Now `start_agent` takes an optional model beside the effort. It offers one for quick, one for ordinary and one for demanding work: the first of each kind in the pack's `routes` that Tau offers and the person allowed. So a new model needs no new build. Without a name the session's default answers (D219).
 
 The person's choice of a model still holds for every agent, and then the tool does not mention models at all. What an agent named is kept with the session. A thread that is written to later follows a choice the person has made since, and returns to what was named when they go back to Auto. A named model that cannot answer gives way to the default.
 
-## D215: A session's model comes from the project, and the project's from the settings
+## D219: A session's model comes from the project, and the project's from the settings
 
 The content pack named Opus 5.6 for every role, so with Auto a session did not follow what Auto picks. The pack now says only how hard a role thinks. A project can have a model and an effort of its own, as it has a team (D198). Without one it follows the settings. The order is the project's choice, the choice in the settings, then Auto, which takes the first model that can answer in the pack's `routes`. A choice that is gone or paused gives way to the next in that order.
 

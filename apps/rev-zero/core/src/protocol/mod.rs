@@ -11,6 +11,7 @@
 mod adjust;
 mod agents;
 mod away;
+mod behind;
 mod builds;
 mod choice;
 mod columns;
@@ -34,6 +35,7 @@ mod turns;
 pub use adjust::*;
 pub use agents::*;
 pub use away::*;
+pub use behind::*;
 pub use builds::*;
 pub use choice::*;
 pub use columns::*;

@@ -286,6 +286,8 @@ if wants work; then
   grep -Fxq 'team: after the answer: The lid is round, as you asked.' "$out/team-light.log" || failed=1
   # A closed thread and a finished worker go on when they are written to, and no second session appears.
   grep -Fxq 'team: went on: Lid, Plate, Posts, lid: It is 4 mm thick., plate: The plate is 10 mm thick., answer: Both are thicker.' "$out/team-light.log" || failed=1
+  # What the person stopped stays stopped until they speak again.
+  grep -Fxq 'team: stopped by the person: left alone: true, then: It is 5 mm thick., lids: 1' "$out/team-light.log" || failed=1
 fi
 if wants room; then
   # The arm on a floor, worked by hands. Nothing but a finger or the floor may move its foot.

@@ -157,14 +157,14 @@ nonisolated enum TeamTool: String, CaseIterable, Sendable {
     private var summary: String {
         switch self {
         case .startAgent: "Give a task to a new agent. It works by itself, beside you, and reports back to you. Say everything it needs: it has not read this conversation. Use wait to rest until a report comes. For more work on something an agent already had, use message_agent instead."
-        case .messageAgent: "Write to an agent you started, to the one that started you, or to a thread beside you. One at work reads this with its next request. One that has finished, was stopped or is closed goes on from what was said in it, and one you started reports back to you again. A thread beside you does not report back; ask it to write to you."
+        case .messageAgent: "Write to an agent you started, to the one that started you, or to a thread beside you. One at work reads this with its next request. One that has finished or is closed goes on from what was said in it, and one you started reports back to you again. A thread beside you does not report back; ask it to write to you. Leave one that the person stopped until they ask for its work."
         case .listAgents: "See the agents you can write to: their numbers, titles, how far they are and what they said last. Your request already names the latest. Use this when they may have changed since."
         case .readAgent: "Read what was said in another agent's conversation, and its tasks. It does not disturb that agent."
         case .wait: "Rest until an agent you started reports. Returns at once if a report is already here."
         case .stopAgent: "Stop an agent you started, and everything it started."
         case .resolveThread: "Close a thread you started whose work is finished. It opens again when you or the person write to it."
         case .renameAgent: "Give an agent you started another title, when its work is no longer what the title says."
-        case .askPerson: "Ask the person one question and rest until they answer in this thread. Other work goes on. Do not ask what you can decide."
+        case .askPerson: "Ask the person one question and rest until they answer in this thread. Other work goes on. Do not ask what you can decide. When you can name the likely answers, give them as choices, which the person taps. They can always write something else."
         case .writeNote: "Keep something for every agent of this project, also later ones: a size that has to fit, a choice the person made, what was tried and did not work. A note with the same title is replaced, and one without text is taken away. Not for reports or for what the model shows by itself."
         case .readNotes: "Read the notes that the agents of this project have kept."
         case .setTasks: "Keep the list of your tasks, which the person watches. Give the whole list each time: it replaces the one before. Call it in the same answer as your next other tool, so that it costs no time."
@@ -205,7 +205,15 @@ nonisolated enum TeamTool: String, CaseIterable, Sendable {
         case .renameAgent: return object(["agent": agent, "title": title], ["agent", "title"])
         case .wait: return object([:], [])
         case .stopAgent, .resolveThread: return object(["agent": agent], ["agent"])
-        case .askPerson: return object(["question": ["type": "string"]], ["question"])
+        case .askPerson:
+            let choice = object([
+                "title": ["type": "string", "description": "The answer as the person would say it, in one to five words. It is sent to you when they tap it."],
+                "detail": ["type": "string", "description": "What follows from it, in one short sentence."],
+            ], ["title"])
+            return object([
+                "question": ["type": "string"],
+                "choices": ["type": "array", "items": choice, "description": "2 to 4 answers that differ, the one you advise first. Leave out for an open question."],
+            ], ["question"])
         case .writeNote:
             return object([
                 "title": ["type": "string", "description": "What it is about, in a few words. Every agent sees the titles."],

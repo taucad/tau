@@ -102,3 +102,9 @@ Now a request names the sessions its agent can write to, with their state and la
 Three tools are new. `list_agents` shows the sessions as they are now, `read_agent` shows what was said in one without disturbing it, and `rename_agent` gives one another title when its work has changed. The core decides about seats and permissions as before.
 
 An agent can also go on with a session that the person closed. New words from the person on that part are a reason to open it, and a second session would know nothing of the first.
+
+## D218: What the person stops is left alone, and a question can be answered with a tap
+
+An agent could go on with a session right after the person had stopped it, because writing to a session opens it again (D216). Now `message_agent` and a second `start_agent` for it are refused until the person has spoken to the agent that started it. From then on the session is listed as stopped by the person, and the agent reads in their words whether they want more of it. Writing to the session takes the mark away. Stop for everything marks nothing, because people often say to go on after it.
+
+`ask_person` takes 2 to 4 choices beside the question, each with a title and a line on what follows. They stand under the question while the session waits. A tap sends the title as the person's own words, and the composer stays for any other answer. The choices are kept with the question, and an agent that is told of the question reads them too. The assistant in the main conversation still asks by answering, without choices: the core keeps `ask_person` for threads.

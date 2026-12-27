@@ -34,7 +34,7 @@ extension Team {
 
     /// Such as: 3 “Suspension” (thread, idle): 3 of 3 tasks · The springs are in.
     func line(naming member: TeamMember) -> String {
-        "\(member.id) “\(member.title)” (\(member.role.name), \(state(of: member).name)): \(line(about: member).prefix(200))"
+        "\(member.id) “\(member.title)” (\(member.role.name), \(state(of: member).name)\(member.halt == nil ? "" : ", stopped by the person")): \(line(about: member).prefix(200))"
     }
 
     /// The newest messages of a session, as another agent reads them.

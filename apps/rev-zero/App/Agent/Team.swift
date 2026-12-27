@@ -119,6 +119,7 @@ final class Team {
         let coordinator = coordinator(pick)
         if isIdle { coordinator.pick = pick }
         coordinator.arrived += blocks
+        spoke(to: 0)
         resume(treePauses(tree: tree))
         step(.said(to: 0))
         try await coordinatorEnds()
@@ -132,6 +133,7 @@ final class Team {
     func hear(_ blocks: [JSONValue]) {
         guard isAttending, let coordinator = member(0) else { return }
         coordinator.arrived += blocks
+        spoke(to: 0)
         step(.said(to: 0))
     }
 
@@ -165,8 +167,18 @@ final class Team {
     /// The system ended the time in the background.
     func suspend() { pause(.suspended, for: AwayError.stopped) }
 
-    /// Stop one thread and everything it started.
-    func stop(_ id: UInt32) { step(.stopOne(agent: id)) }
+    /// Stop one session and everything it started. Other agents leave it alone until the person has spoken.
+    func stop(_ id: UInt32) {
+        let member = member(id)
+        let before = member?.halt
+        member?.halt = .fresh
+        if step(.stopOne(agent: id)) != .stopped { member?.halt = before }
+    }
+
+    /// The person said something to an agent, and may want more of what they had stopped below it.
+    private func spoke(to id: UInt32) {
+        for member in sessions(of: id) where member.halt == .fresh { member.halt = .past }
+    }
 
     /// The person's words for a thread, which is given its seat again when it had left it.
     func say(_ words: String, to id: UInt32) {
@@ -177,6 +189,8 @@ final class Team {
             return change()
         }
         guard isSeated(member) else { return }
+        member.halt = nil
+        spoke(to: member.id)
         member.chat.append(ChatEntry(role: .person, text: words))
         member.changedAt = .now
         member.arrived.append(["type": "text", "text": .string("The person writes to you: \(words)")])
@@ -271,7 +285,7 @@ final class Team {
         if old.id != 0 {
             var work = member.log?.closed
             if !words.isEmpty {
-                member.chat.append(ChatEntry(role: .assistant, text: words, author: member.pick.model, work: work))
+                member.chat.append(ChatEntry(role: .assistant, text: words, author: member.pick.model, work: work, choices: outcome == .asked ? member.choices : nil))
                 work = nil
             }
             if let problem = Self.problem(outcome, member) {
@@ -283,9 +297,11 @@ final class Team {
         }
         if isHeard, let starter = self.member(tree.agents[parent].id) {
             if outcome == .flawed { words += "\n\nThe app's check: \(member.finding?.text ?? member.plain)" }
+            if outcome == .asked, let choices = member.choices { words += "\n\nIt offers these answers: \(choices.map(\.title).joined(separator: "; "))" }
+            let end = outcome == .stopped && member.halt != nil ? "was stopped by the person before it finished. Leave its work until they ask for it" : outcome.words
             starter.arrived.append(["type": "text", "text": .string("""
             <report from="\(old.id)" title="\(member.title)">
-            This is from an agent, not from the person. It \(outcome.words).
+            This is from an agent, not from the person. It \(end).
             \(words)
             </report>
             """)])
@@ -576,6 +592,7 @@ final class Team {
             let title = input["title"]?.string ?? ""
             // A second one for the same work would know nothing of the first, and the person would see both.
             if let same = namesake(of: title, role, startedBy: member) {
+                if same.halt == .fresh { return .failure(Self.halted(same)) }
                 return .failure("You already have “\(same.title)”, number \(same.id). Write to it with message_agent, and it goes on from what it knows. If this is other work, give the new one another title.")
             }
             let answer = start(role, by: seat, ticket)
@@ -593,12 +610,14 @@ final class Team {
         case .messageAgent:
             guard let words = input["text"]?.string, !words.isEmpty else { return .failure("There are no words.") }
             guard let reader = named else { return .failure(Denial.noSuchAgent.words) }
+            guard reader.halt != .fresh else { return .failure(Self.halted(reader)) }
             let answer: Answer
             if reader.aside == nil { answer = step(.message(from: seat, ticket: ticket, to: other)) } else {
                 guard reach(of: member).contains(where: { $0 === reader }) else { return .failure(Denial.notAllowed.words) }
                 answer = goOn(reader, for: member, seat, ticket)
             }
             guard answer == .delivered || answer == .woke else { return said(answer, "") }
+            reader.halt = nil
             reader.arrived.append(["type": "text", "text": .string("<message from=\"\(member.id)\" title=\"\(member.title)\">\n\(words)\n</message>")])
             note(for: member) { $0.pass(Passed(kind: .words, isSent: true, other: reader.id, title: reader.title, text: words)) }
             if reader.id != 0 {
@@ -649,9 +668,16 @@ final class Team {
             return said(answer, "Resolved.")
         case .askPerson:
             guard let question = input["question"]?.string, !question.isEmpty else { return .failure("There is no question.") }
-            member.question = question
+            let choices = (input["choices"]?.array ?? []).compactMap { choice -> ChatEntry.Choice? in
+                guard let title = choice["title"]?.string?.trimmingCharacters(in: .whitespacesAndNewlines), !title.isEmpty, title.count <= 60 else { return nil }
+                return ChatEntry.Choice(title: title, detail: choice["detail"]?.string)
+            }
+            guard choices.count == input["choices"]?.array?.count ?? 0, choices.isEmpty || 2...4 ~= choices.count, Set(choices.map(\.title)).count == choices.count else {
+                return .failure("Give 2 to 4 choices, each with a title of its own of at most 60 characters, or none.")
+            }
+            (member.question, member.choices) = (question, choices.isEmpty ? nil : choices)
             let answer = step(.ask(by: seat, ticket: ticket))
-            if case .refused = answer { member.question = nil }
+            if case .refused = answer { (member.question, member.choices) = (nil, nil) }
             return said(answer, "Asked.")
         case .setTasks:
             let tasks: [SessionTask] = (input["tasks"]?.array ?? []).compactMap { task in
@@ -665,6 +691,10 @@ final class Team {
             guard treeAllows(tree: tree, agent: seat, ticket: ticket, needs: permissionBit(permission: tool.needs)) else { return .failure(Denial.notPermitted.words) }
             return tool == .readNotes ? ToolResult(text: notes.isEmpty ? "There are no notes." : notes.map { "\($0.title) (from \($0.author)): \($0.text)" }.joined(separator: "\n")) : write(input, by: member)
         }
+    }
+
+    private static func halted(_ member: TeamMember) -> String {
+        "The person stopped “\(member.title)”. Leave that work, and do not give it to another agent, until they ask for it."
     }
 
     /// The tree is saved with the notes when the tool's answer goes in.

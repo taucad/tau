@@ -42,12 +42,13 @@ enum DemoTeam {
 
         script = [
             "": [says(start(.thread, "Lid"), wait), says("The lid waits for your answer."), says("The lid is round, as you asked.")],
-            "Lid": [says(ToolCall(id: "ask", name: "ask_person", input: ["question": "Round or square?"])), says("It is round now.")],
+            "Lid": [says(ToolCall(id: "ask", name: "ask_person", input: ["question": "Round or square?", "choices": [["title": "Round"], ["title": "Square"]]])), says("It is round now.")],
         ]
         try await play("Give it a lid", in: app)
         guard let team = app.agent.team, let lid = team.members.first(where: { $0.title == "Lid" }) else { return print("demo failed: no thread") } // lint: allow read by CI
         print("team: the thread asks: \(lid.chat.last?.text ?? "nothing"), answer: \(last(in: app))") // lint: allow read by CI
-        team.say("Round", to: lid.id)
+        // As if the first answer was tapped.
+        team.say(lid.chat.last?.choices?.first?.title ?? "", to: lid.id)
         for _ in 0..<200 where !team.isIdle || last(in: app) == "The lid waits for your answer." { try await Task.sleep(for: .milliseconds(50)) }
         print("team: after the answer: \(last(in: app))") // lint: allow read by CI
 
@@ -66,6 +67,24 @@ enum DemoTeam {
         for _ in 0..<200 where !team.isIdle || last(in: app) != "Both are thicker." { try await Task.sleep(for: .milliseconds(50)) }
         let titles = team.members.filter { $0.id != 0 }.map(\.title).sorted().joined(separator: ", ")
         print("team: went on: \(titles), lid: \(lid.chat.last?.text ?? "nothing"), plate: \(plate.chat.last?.text ?? "nothing"), answer: \(last(in: app))") // lint: allow read by CI
+
+        // The person stops the lid while it is at work. The assistant leaves it, until they speak again.
+        let more = says(write("Go on.", to: lid), start(.thread, "Lid"))
+        script = [
+            "": [says(write("Make it 5 mm thick.", to: lid), wait), more, says("I left the lid as it is.")],
+            "Lid": [says("It is 5 mm thick.")],
+        ]
+        held = "Lid"
+        app.agent.send("Make the lid thicker still")
+        for _ in 0..<200 where !team.isAtWork(lid.id) { try await Task.sleep(for: .milliseconds(50)) }
+        team.stop(lid.id)
+        held = nil
+        while app.agent.isWorking || team.isMoving { try await Task.sleep(for: .milliseconds(50)) }
+        let isLeft = team.state(of: lid) == .idle && lid.chat.last?.text != "It is 5 mm thick."
+        script[""] = [says(write("Go on.", to: lid), wait), says("The lid is thicker.")]
+        try await play("Go on with the lid", in: app)
+        for _ in 0..<200 where !team.isIdle || last(in: app) != "The lid is thicker." { try await Task.sleep(for: .milliseconds(50)) }
+        print("team: stopped by the person: left alone: \(isLeft), then: \(lid.chat.last?.text ?? "nothing"), lids: \(team.members.count { $0.title == "Lid" })") // lint: allow read by CI
         print("demo ready: team") // lint: allow read by CI
     }
 
@@ -89,7 +108,9 @@ enum DemoTeam {
         ]
         prepare("Base", answer: "The floor of the base is 3 mm now.")
         try await play("Make the base thicker", in: app)
-        script["Lid"] = [says([ToolCall(id: "ask", name: "ask_person", input: ["question": "Should the lid lift off, or turn on a hinge at the back?"])])]
+        script["Lid"] = [says([ToolCall(id: "ask", name: "ask_person", input: ["question": "Should the lid lift off, or turn on a hinge at the back?", "choices": [
+            ["title": "Lift off", "detail": "Simple to print, and it can be put aside."], ["title": "Hinge at the back", "detail": "It stays with the box, but needs a pin and more room."],
+        ]])])]
         func tasks(_ done: Int, _ titles: String...) -> ToolCall {
             ToolCall(id: "tasks", name: "set_tasks", input: ["tasks": .array(titles.enumerated().map { place, title in
                 ["title": .string(title), "state": place < done ? "done" : place == done ? "doing" : "open"]

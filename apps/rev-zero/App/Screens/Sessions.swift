@@ -242,6 +242,9 @@ struct SessionPage: View {
                         if let work = line.entry.work { WorkOnly(team: team, work: work, place: session.id) }
                     }
                 }
+                if team.state(of: session) == .waitingOnYou, let choices = session.chat.last?.choices {
+                    Choices(choices: choices) { team.say($0, to: session.id) }
+                }
                 if let resolver { Text(resolver).font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 4) }
                 if team.isAtWork(session.id) {
                     let traffic = team.traffic(session.log?.passed, of: session.id)
@@ -390,6 +393,35 @@ struct SessionPage: View {
         team.say(draft.trimmingCharacters(in: .whitespacesAndNewlines), to: session.id)
         draft = ""
         isTyping = false
+    }
+}
+
+/// Answers to a question, to be tapped. The composer stays for any other.
+private struct Choices: View {
+    let choices: [ChatEntry.Choice]
+    let answer: (String) -> Void
+
+    var body: some View {
+        VStack(spacing: 8) {
+            ForEach(choices, id: \.title) { choice in
+                Button { answer(choice.title) } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(choice.title).font(.callout.weight(.medium))
+                        if let detail = choice.detail, !detail.isEmpty { Text(detail).font(.footnote).foregroundStyle(.secondary) }
+                    }
+                    .multilineTextAlignment(.leading)
+                    .padding(.horizontal, 14).padding(.vertical, 10)
+                    .frame(maxWidth: .infinity, minHeight: Theme.target, alignment: .leading)
+                    .contentShape(.rect)
+                    // CUSTOM: paper and a hairline, as the composer.
+                    .background(Theme.card, in: .rect(cornerRadius: 20))
+                    .overlay { RoundedRectangle(cornerRadius: 20).strokeBorder(Theme.line) }
+                }
+                .buttonStyle(.plain)
+                .accessibilityElement(children: .combine)
+            }
+        }
+        .padding(.trailing, 16)
     }
 }
 

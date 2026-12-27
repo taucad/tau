@@ -97,6 +97,7 @@ enum Demo {
                 _ = await app.go(to: view == "arm-parameters" ? .parameters : .model)
                 if view == "arm-hand" { try await workByHand(in: app) }
                 if view == "box-shared" { try await showShared(in: app) }
+                if view == "arm-broken" { try await breakOff(in: app) }
                 return print("demo ready: \(view) \(app.document?.summary(withSource: false) ?? "")") // lint: allow read by CI
             }
             if view.hasPrefix("device-models") { return try await showDeviceModels(in: app) }
@@ -211,10 +212,11 @@ enum Demo {
                 if view == "reply-parameters" { app.panel = .parameters }
                 if view == "reply-conversation" { app.showReply() }
             case "talk", "talk-working": try await talk(in: app)
-            case "working", "working-conversation", "working-list":
+            case "working", "working-conversation", "working-list", "working-parameters":
                 app.agent.send("Round every edge that a hand touches")
                 // The bar's own button opens the conversation, and closes it again while the work goes on.
-                for _ in 0..<(view == "working-conversation" ? 1 : 2) { AgentBar.panels(of: app).first(where: \.isLasting)?.run() }
+                for _ in 0..<(view == "working-conversation" ? 1 : 2) { AgentBar.panels(of: app).first { $0.title == Panel.conversation.title }?.run() }
+                if view == "working-parameters" { app.toggle(.parameters) }
                 if view == "working-list" { _ = await app.go(to: .projects) }
                 try await Task.sleep(for: .seconds(2))
                 let activity = app.document.flatMap { app.agent.activity(in: $0.id) }
@@ -601,6 +603,23 @@ enum Demo {
         app.agent.send("Make me a vase with a twist")
         while app.agent.example == nil, app.agent.isWorking { try await Task.sleep(for: .milliseconds(50)) }
         print("offer: \(app.agent.example?.name ?? "nothing")") // lint: allow read by CI
+    }
+
+    /// A file that is half written, as while the assistant works on it. What the person can set stays, and so does what
+    /// they have set.
+    private static func breakOff(in app: AppModel) async throws {
+        guard let document = app.document else { throw AppError.noExample }
+        let whole = document.source, count = document.parameters.count
+        _ = document.set(["Elbow.position": "-70"])
+        document.write(String(whole.prefix(whole.count / 2)))
+        await document.settled()
+        print("broken: \(document.failure == nil ? "builds" : "does not build"), parameters kept: \(count > 0 && document.parameters.count == count)") // lint: allow read by CI
+        document.write(whole)
+        await document.settled()
+        print("broken: whole again, Elbow.position is \(document.project.overrides["Elbow.position"] ?? "as written")") // lint: allow read by CI
+        // The photograph has the broken one, with what is said about it in the bar.
+        document.undo()
+        await document.settled()
     }
 
     /// What happens while the assistant is asked, once.

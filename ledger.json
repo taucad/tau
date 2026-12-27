@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-27T21:11:25.912Z",
+  "updatedAt": "2026-12-27T21:17:32.437Z",
   "ingested": [
     {
       "run": 49164195407,
@@ -17122,6 +17122,19 @@
       "rejected": 0
     },
     {
+      "run": 52169978406,
+      "attempt": 1,
+      "event": "push",
+      "lineage": "push:main",
+      "sha": "5e2d8739e4d3ad0a79969fbdffa8c50adb85795e",
+      "at": "2026-12-27T21:17:17Z",
+      "conclusion": "failure",
+      "artifacts": 2,
+      "counted": 24,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
       "run": 52169978418,
       "attempt": 1,
       "event": "push",
@@ -17793,14 +17806,14 @@
       }
     },
     "desktop-e2e:test:e2e:onboarding": {
-      "executions": 727,
-      "tests": 13246,
+      "executions": 728,
+      "tests": 13266,
       "failures": 2,
       "otherFailures": 0,
       "firstSeen": "2026-11-26T17:03:39Z",
-      "lastSeen": "2026-12-27T10:54:48Z",
+      "lastSeen": "2026-12-27T21:17:17Z",
       "targets": {
-        "test:e2e:onboarding linux-x64": 727
+        "test:e2e:onboarding linux-x64": 728
       }
     },
     "desktop-e2e:test:e2e:print": {
@@ -17874,14 +17887,14 @@
       }
     },
     "desktop-e2e:test:e2e:shared-folder": {
-      "executions": 244,
-      "tests": 976,
-      "failures": 732,
+      "executions": 245,
+      "tests": 980,
+      "failures": 735,
       "otherFailures": 0,
       "firstSeen": "2026-12-13T07:56:37Z",
-      "lastSeen": "2026-12-27T10:54:48Z",
+      "lastSeen": "2026-12-27T21:17:17Z",
       "targets": {
-        "test:e2e:shared-folder linux-x64": 244
+        "test:e2e:shared-folder linux-x64": 245
       }
     },
     "desktop-e2e:test:e2e:sync-refusals": {
@@ -22408,21 +22421,21 @@
     },
     "desktop-e2e › src/desktop-adaptive-mode.spec.ts > adaptive desktop renderer (W6) > makes no Tau revision request for a Tau Cloud project opened in safe mode (W9 R5)": {
       "project": "desktop-e2e",
-      "targetKey": "test:e2e",
+      "targetKey": "test:e2e:onboarding",
       "file": "src/desktop-adaptive-mode.spec.ts",
       "firstSeen": "2026-12-07T03:23:04Z",
-      "lastSeen": "2026-12-27T16:24:06Z",
+      "lastSeen": "2026-12-27T21:17:17Z",
       "lastFailure": "2026-12-07T10:34:48Z",
-      "executions": 386,
+      "executions": 387,
       "failures": 2,
       "retriedPasses": 0,
-      "passStreak": 383,
+      "passStreak": 384,
       "variants": {
         "linux-x64": {
-          "executions": 385,
+          "executions": 386,
           "failures": 2,
           "events": 0,
-          "lastSeen": "2026-12-27T16:24:06Z",
+          "lastSeen": "2026-12-27T21:17:17Z",
           "stableBefore": 358
         },
         "linux-x64 flags=all-off": {
@@ -22436,14 +22449,14 @@
       "events": [],
       "openFailures": [],
       "passHashes": [
-        "linux-x64 2143656322346617082",
         "linux-x64 16348911718861910326",
         "linux-x64 2851313236979179014",
         "linux-x64 4197253759373424596",
         "linux-x64 11386201674642450460",
         "linux-x64 2866830008177249470",
         "linux-x64 8479425249523069480",
-        "linux-x64 2560111483679517479"
+        "linux-x64 2560111483679517479",
+        "linux-x64 7404973434740340718"
       ],
       "failureShas": [
         "a694ca38e7466892b5fdeae5325c10ff3a91bae3",
@@ -22455,21 +22468,21 @@
     },
     "desktop-e2e › src/desktop-adaptive-mode.spec.ts > adaptive desktop renderer (W6) > shows no Cloud surface in safe mode, and never asks the route or reads Tau Cloud (D10, W9 R5)": {
       "project": "desktop-e2e",
-      "targetKey": "test:e2e",
+      "targetKey": "test:e2e:onboarding",
       "file": "src/desktop-adaptive-mode.spec.ts",
       "firstSeen": "2026-12-16T11:51:44Z",
-      "lastSeen": "2026-12-27T16:24:06Z",
+      "lastSeen": "2026-12-27T21:17:17Z",
       "lastFailure": "2026-12-16T11:51:44Z",
-      "executions": 176,
+      "executions": 177,
       "failures": 0,
       "retriedPasses": 1,
-      "passStreak": 175,
+      "passStreak": 176,
       "variants": {
         "linux-x64": {
-          "executions": 176,
+          "executions": 177,
           "failures": 0,
           "events": 1,
-          "lastSeen": "2026-12-27T16:24:06Z",
+          "lastSeen": "2026-12-27T21:17:17Z",
           "stableBefore": 562
         }
       },
@@ -22491,14 +22504,14 @@
       ],
       "openFailures": [],
       "passHashes": [
-        "linux-x64 2143656322346617082",
         "linux-x64 16348911718861910326",
         "linux-x64 2851313236979179014",
         "linux-x64 4197253759373424596",
         "linux-x64 11386201674642450460",
         "linux-x64 2866830008177249470",
         "linux-x64 8479425249523069480",
-        "linux-x64 2560111483679517479"
+        "linux-x64 2560111483679517479",
+        "linux-x64 7404973434740340718"
       ],
       "failureShas": [],
       "aliases": [],
@@ -24799,21 +24812,21 @@
     },
     "desktop-e2e › src/desktop-onboarding-offline.spec.ts > runs setup to the end, preview included, with the network off and no remote request": {
       "project": "desktop-e2e",
-      "targetKey": "test:e2e",
+      "targetKey": "test:e2e:onboarding",
       "file": "src/desktop-onboarding-offline.spec.ts",
       "firstSeen": "2026-11-30T21:10:23Z",
-      "lastSeen": "2026-12-27T16:24:06Z",
+      "lastSeen": "2026-12-27T21:17:17Z",
       "lastFailure": "2026-12-16T03:05:58Z",
-      "executions": 531,
+      "executions": 532,
       "failures": 0,
       "retriedPasses": 2,
-      "passStreak": 185,
+      "passStreak": 186,
       "variants": {
         "linux-x64": {
-          "executions": 530,
+          "executions": 531,
           "failures": 0,
           "events": 2,
-          "lastSeen": "2026-12-27T16:24:06Z",
+          "lastSeen": "2026-12-27T21:17:17Z",
           "stableBefore": 213
         },
         "linux-x64 flags=all-off": {
@@ -24856,14 +24869,14 @@
       ],
       "openFailures": [],
       "passHashes": [
-        "linux-x64 2143656322346617082",
         "linux-x64 16348911718861910326",
         "linux-x64 2851313236979179014",
         "linux-x64 4197253759373424596",
         "linux-x64 11386201674642450460",
         "linux-x64 2866830008177249470",
         "linux-x64 8479425249523069480",
-        "linux-x64 2560111483679517479"
+        "linux-x64 2560111483679517479",
+        "linux-x64 7404973434740340718"
       ],
       "failureShas": [],
       "aliases": [],
@@ -26413,21 +26426,21 @@
     },
     "desktop-e2e › src/two-client-shared-folder.spec.ts > two clients on one shared folder > should converge Make a separate project chosen in one client in the other, with no second hold": {
       "project": "desktop-e2e",
-      "targetKey": "test:e2e",
+      "targetKey": "test:e2e:shared-folder",
       "file": "src/two-client-shared-folder.spec.ts",
       "firstSeen": "2026-12-13T07:56:37Z",
-      "lastSeen": "2026-12-27T16:24:06Z",
-      "lastFailure": "2026-12-27T16:24:06Z",
-      "executions": 257,
-      "failures": 257,
+      "lastSeen": "2026-12-27T21:17:17Z",
+      "lastFailure": "2026-12-27T21:17:17Z",
+      "executions": 258,
+      "failures": 258,
       "retriedPasses": 0,
       "passStreak": 0,
       "variants": {
         "linux-x64": {
-          "executions": 257,
-          "failures": 257,
+          "executions": 258,
+          "failures": 258,
           "events": 0,
-          "lastSeen": "2026-12-27T16:24:06Z",
+          "lastSeen": "2026-12-27T21:17:17Z",
           "stableBefore": 0
         }
       },
@@ -29708,11 +29721,23 @@
           "variantExecution": 257,
           "error": "TimeoutError: locator.waitFor: Timeout 120000ms exceeded.",
           "shadow": true
+        },
+        {
+          "run": 52169978406,
+          "attempt": 1,
+          "at": "2026-12-27T21:17:17Z",
+          "hash": "4666235425125312090",
+          "variant": "linux-x64",
+          "sha": "5e2d8739e4d3ad0a79969fbdffa8c50adb85795e",
+          "lineage": "push:main",
+          "execution": 258,
+          "variantExecution": 258,
+          "error": "TimeoutError: locator.waitFor: Timeout 120000ms exceeded.",
+          "shadow": true
         }
       ],
       "passHashes": [],
       "failureShas": [
-        "be249993d3577cdf78fe0f8a5aadac41535c5d64",
         "e2da8969f2515db8c19df6a790c01b8c797a9ebf",
         "5fa2603414b6ad66cf369ddda14d5c1c33b2d849",
         "a152239cf4f1460e16e0a3076010ebc1fc9ac6b7",
@@ -29731,30 +29756,31 @@
         "8ac80339bfc67c97d58d281c478b9e4eb0be18c4",
         "5281fe0e4640a8e16fe528fcad4e922fe84c7fac",
         "2b11ae9e6f7331720204d8ec7bdfa01adbbeb0b7",
-        "45fdcb19d2874f592feeff417bea9e34b6eaa3b9"
+        "45fdcb19d2874f592feeff417bea9e34b6eaa3b9",
+        "5e2d8739e4d3ad0a79969fbdffa8c50adb85795e"
       ],
       "aliases": [],
-      "firstAttemptFailures": 257,
+      "firstAttemptFailures": 258,
       "lastOutcome": "failed",
       "brokenSince": "2026-12-14T08:14:23Z"
     },
     "desktop-e2e › src/two-client-shared-folder.spec.ts > two clients on one shared folder > should hold the copy in both clients when each opens it, and sync it from neither": {
       "project": "desktop-e2e",
-      "targetKey": "test:e2e",
+      "targetKey": "test:e2e:shared-folder",
       "file": "src/two-client-shared-folder.spec.ts",
       "firstSeen": "2026-12-13T07:56:37Z",
-      "lastSeen": "2026-12-27T16:24:06Z",
-      "lastFailure": "2026-12-27T16:24:06Z",
-      "executions": 257,
-      "failures": 257,
+      "lastSeen": "2026-12-27T21:17:17Z",
+      "lastFailure": "2026-12-27T21:17:17Z",
+      "executions": 258,
+      "failures": 258,
       "retriedPasses": 0,
       "passStreak": 0,
       "variants": {
         "linux-x64": {
-          "executions": 257,
-          "failures": 257,
+          "executions": 258,
+          "failures": 258,
           "events": 0,
-          "lastSeen": "2026-12-27T16:24:06Z",
+          "lastSeen": "2026-12-27T21:17:17Z",
           "stableBefore": 0
         }
       },
@@ -33035,11 +33061,23 @@
           "variantExecution": 257,
           "error": "TimeoutError: locator.textContent: Timeout 60000ms exceeded.",
           "shadow": true
+        },
+        {
+          "run": 52169978406,
+          "attempt": 1,
+          "at": "2026-12-27T21:17:17Z",
+          "hash": "4666235425125312090",
+          "variant": "linux-x64",
+          "sha": "5e2d8739e4d3ad0a79969fbdffa8c50adb85795e",
+          "lineage": "push:main",
+          "execution": 258,
+          "variantExecution": 258,
+          "error": "TimeoutError: locator.textContent: Timeout 60000ms exceeded.",
+          "shadow": true
         }
       ],
       "passHashes": [],
       "failureShas": [
-        "be249993d3577cdf78fe0f8a5aadac41535c5d64",
         "e2da8969f2515db8c19df6a790c01b8c797a9ebf",
         "5fa2603414b6ad66cf369ddda14d5c1c33b2d849",
         "a152239cf4f1460e16e0a3076010ebc1fc9ac6b7",
@@ -33058,30 +33096,31 @@
         "8ac80339bfc67c97d58d281c478b9e4eb0be18c4",
         "5281fe0e4640a8e16fe528fcad4e922fe84c7fac",
         "2b11ae9e6f7331720204d8ec7bdfa01adbbeb0b7",
-        "45fdcb19d2874f592feeff417bea9e34b6eaa3b9"
+        "45fdcb19d2874f592feeff417bea9e34b6eaa3b9",
+        "5e2d8739e4d3ad0a79969fbdffa8c50adb85795e"
       ],
       "aliases": [],
-      "firstAttemptFailures": 257,
+      "firstAttemptFailures": 258,
       "lastOutcome": "failed",
       "brokenSince": "2026-12-14T08:14:23Z"
     },
     "desktop-e2e › src/two-client-shared-folder.spec.ts > two clients on one shared folder > should honour Keep in sync chosen in one client in the other": {
       "project": "desktop-e2e",
-      "targetKey": "test:e2e",
+      "targetKey": "test:e2e:shared-folder",
       "file": "src/two-client-shared-folder.spec.ts",
       "firstSeen": "2026-12-13T07:56:37Z",
-      "lastSeen": "2026-12-27T16:24:06Z",
-      "lastFailure": "2026-12-27T16:24:06Z",
-      "executions": 257,
-      "failures": 257,
+      "lastSeen": "2026-12-27T21:17:17Z",
+      "lastFailure": "2026-12-27T21:17:17Z",
+      "executions": 258,
+      "failures": 258,
       "retriedPasses": 0,
       "passStreak": 0,
       "variants": {
         "linux-x64": {
-          "executions": 257,
-          "failures": 257,
+          "executions": 258,
+          "failures": 258,
           "events": 0,
-          "lastSeen": "2026-12-27T16:24:06Z",
+          "lastSeen": "2026-12-27T21:17:17Z",
           "stableBefore": 0
         }
       },
@@ -36362,11 +36401,23 @@
           "variantExecution": 257,
           "error": "TimeoutError: locator.waitFor: Timeout 120000ms exceeded.",
           "shadow": true
+        },
+        {
+          "run": 52169978406,
+          "attempt": 1,
+          "at": "2026-12-27T21:17:17Z",
+          "hash": "4666235425125312090",
+          "variant": "linux-x64",
+          "sha": "5e2d8739e4d3ad0a79969fbdffa8c50adb85795e",
+          "lineage": "push:main",
+          "execution": 258,
+          "variantExecution": 258,
+          "error": "TimeoutError: locator.waitFor: Timeout 120000ms exceeded.",
+          "shadow": true
         }
       ],
       "passHashes": [],
       "failureShas": [
-        "be249993d3577cdf78fe0f8a5aadac41535c5d64",
         "e2da8969f2515db8c19df6a790c01b8c797a9ebf",
         "5fa2603414b6ad66cf369ddda14d5c1c33b2d849",
         "a152239cf4f1460e16e0a3076010ebc1fc9ac6b7",
@@ -36385,10 +36436,11 @@
         "8ac80339bfc67c97d58d281c478b9e4eb0be18c4",
         "5281fe0e4640a8e16fe528fcad4e922fe84c7fac",
         "2b11ae9e6f7331720204d8ec7bdfa01adbbeb0b7",
-        "45fdcb19d2874f592feeff417bea9e34b6eaa3b9"
+        "45fdcb19d2874f592feeff417bea9e34b6eaa3b9",
+        "5e2d8739e4d3ad0a79969fbdffa8c50adb85795e"
       ],
       "aliases": [],
-      "firstAttemptFailures": 257,
+      "firstAttemptFailures": 258,
       "lastOutcome": "failed",
       "brokenSince": "2026-12-14T08:14:23Z"
     },
@@ -124004,20 +124056,11 @@
       "project": "desktop-e2e",
       "target": "test:e2e:onboarding",
       "firstSeen": "2026-11-26T17:03:39Z",
-      "lastSeen": "2026-12-27T10:54:48Z",
-      "runs": 727,
-      "streak": 366,
+      "lastSeen": "2026-12-27T21:17:17Z",
+      "runs": 728,
+      "streak": 367,
       "streakRetried": 2,
       "history": [
-        {
-          "run": 50299473001,
-          "attempt": 1,
-          "at": "2026-12-18T13:17:42Z",
-          "passed": true,
-          "tests": 20,
-          "retried": 0,
-          "failed": []
-        },
         {
           "run": 50307555346,
           "attempt": 1,
@@ -125088,16 +125131,18 @@
           "tests": 20,
           "retried": 0,
           "failed": []
+        },
+        {
+          "run": 52169978406,
+          "attempt": 1,
+          "at": "2026-12-27T21:17:17Z",
+          "passed": true,
+          "tests": 20,
+          "retried": 0,
+          "failed": []
         }
       ],
       "timings": [
-        {
-          "run": 51181282385,
-          "attempt": 1,
-          "at": "2026-12-22T22:25:25Z",
-          "end": 11.45,
-          "job": 8.8
-        },
         {
           "run": 51231590098,
           "attempt": 1,
@@ -125510,6 +125555,13 @@
           "at": "2026-12-27T10:54:48Z",
           "end": 10.83,
           "job": 8.08
+        },
+        {
+          "run": 52169978406,
+          "attempt": 1,
+          "at": "2026-12-27T21:17:17Z",
+          "end": 10.9,
+          "job": 7.98
         }
       ],
       "lastFailure": {
@@ -125528,24 +125580,11 @@
       "project": "desktop-e2e",
       "target": "test:e2e:shared-folder",
       "firstSeen": "2026-12-13T07:56:37Z",
-      "lastSeen": "2026-12-27T10:54:48Z",
-      "runs": 244,
+      "lastSeen": "2026-12-27T21:17:17Z",
+      "runs": 245,
       "streak": 0,
       "streakRetried": 0,
       "history": [
-        {
-          "run": 50299473001,
-          "attempt": 1,
-          "at": "2026-12-18T13:17:42Z",
-          "passed": false,
-          "tests": 4,
-          "retried": 0,
-          "failed": [
-            "desktop-e2e › src/two-client-shared-folder.spec.ts > two clients on one shared folder > should converge Make a separate project chosen in one client in the other, with no second hold",
-            "desktop-e2e › src/two-client-shared-folder.spec.ts > two clients on one shared folder > should hold the copy in both clients when each opens it, and sync it from neither",
-            "desktop-e2e › src/two-client-shared-folder.spec.ts > two clients on one shared folder > should honour Keep in sync chosen in one client in the other"
-          ]
-        },
         {
           "run": 50307555346,
           "attempt": 1,
@@ -127092,12 +127131,25 @@
             "desktop-e2e › src/two-client-shared-folder.spec.ts > two clients on one shared folder > should hold the copy in both clients when each opens it, and sync it from neither",
             "desktop-e2e › src/two-client-shared-folder.spec.ts > two clients on one shared folder > should honour Keep in sync chosen in one client in the other"
           ]
+        },
+        {
+          "run": 52169978406,
+          "attempt": 1,
+          "at": "2026-12-27T21:17:17Z",
+          "passed": false,
+          "tests": 4,
+          "retried": 0,
+          "failed": [
+            "desktop-e2e › src/two-client-shared-folder.spec.ts > two clients on one shared folder > should converge Make a separate project chosen in one client in the other, with no second hold",
+            "desktop-e2e › src/two-client-shared-folder.spec.ts > two clients on one shared folder > should hold the copy in both clients when each opens it, and sync it from neither",
+            "desktop-e2e › src/two-client-shared-folder.spec.ts > two clients on one shared folder > should honour Keep in sync chosen in one client in the other"
+          ]
         }
       ],
       "lastFailure": {
-        "run": 52093091859,
+        "run": 52169978406,
         "attempt": 1,
-        "at": "2026-12-27T10:54:48Z",
+        "at": "2026-12-27T21:17:17Z",
         "passed": false,
         "tests": 4,
         "retried": 0,
@@ -146076,7 +146128,6 @@
     }
   },
   "shadowTimedRuns": [
-    50007164574,
     50009181328,
     50045125027,
     50048292994,
@@ -146475,7 +146526,8 @@
     52168820981,
     52168863642,
     52168997878,
-    52169304703
+    52169304703,
+    52169978406
   ],
   "quarantineTracks": {
     "apps/cli-e2e/quarantine.json [\"src/commands/mcp.integration.test.ts > tau mcp with one thread per project > should stop every thread within the shutdown grace, even one running a model that never returns\",null,null,null] #346 2026-12-25": {

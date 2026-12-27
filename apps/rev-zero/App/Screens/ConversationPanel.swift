@@ -12,16 +12,18 @@ struct ConversationPanel: View {
         ScrollViewReader { list in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: Theme.gap) {
-                    let branches = branches
+                    let branches = team?.branches(of: 0, in: document.project.chat) ?? [:]
                     ForEach(document.project.chat) { entry in
                         ChatLine(entry: entry)
-                        if !isAnswering || entry.id != document.project.chat.last?.id { threads(branches[entry.id]) }
+                        if !isAnswering || entry.id != document.project.chat.last?.id { sessions(branches[entry.id]) }
                     }
                     if isAnswering {
                         Text(LocalizedStringKey(app.agent.reply)).bubble(Theme.assistantBubble)
-                        threads(document.project.chat.last.flatMap { branches[$0.id] })
+                        sessions(document.project.chat.last.flatMap { branches[$0.id] })
                     }
-                    if let activity = app.agent.activity(in: document.id) { ActivityRow(activity: activity) }
+                    if let activity = app.agent.activity(in: document.id) {
+                        LiveWork(log: app.agent.log) { ActivityRow(activity: activity) }
+                    }
                 }
                 .padding(Theme.pad)
                 // A line of words stays short enough to read on an iPad.
@@ -34,7 +36,7 @@ struct ConversationPanel: View {
             // least 4.5 to 1 over a black part in light and over a white one in dark.
             .background { Theme.canvas.opacity(isOpaque ? 0.96 : 0.6).ignoresSafeArea() }
             .safeAreaInset(edge: .top, alignment: .trailing, spacing: 0) {
-                if let team, !team.threads.isEmpty {
+                if let team, !document.project.chat.isEmpty {
                     HStack(spacing: 8) {
                         // While the assistant works, its own bar has a stop for everything.
                         if team.isMoving, !app.agent.isWorking {
@@ -42,7 +44,7 @@ struct ConversationPanel: View {
                                 .buttonStyle(.glass) // NATIVE
                                 .accessibilityShowsLargeContentViewer()
                         }
-                        ThreadsButton(team: team)
+                        SessionsButton(team: team)
                     }
                     .padding(.horizontal, Theme.pad).padding(.top, 4)
                     // Larger than this they would cover what was said; a long hold shows them large.
@@ -55,6 +57,7 @@ struct ConversationPanel: View {
                 list.scrollTo(message, anchor: .top)
                 app.messageToShow = nil
             }
+            .modifier(SessionDrawers(isInFront: app.path.isEmpty))
             .overlay {
                 if document.project.chat.isEmpty {
                     ContentUnavailableView("No conversation yet", systemImage: "text.bubble", description: Text("Tap the microphone and say what to change."))
@@ -66,45 +69,28 @@ struct ConversationPanel: View {
     private var isAnswering: Bool { app.agent.isWorking && !app.agent.reply.isEmpty }
     private var team: Team? { app.agent.team.flatMap { $0.project == document.id ? $0 : nil } }
 
-    @ViewBuilder private func threads(_ threads: [TeamMember]?) -> some View {
-        if let team, let threads { ThreadBranches(team: team, threads: threads) }
-    }
-
-    /// The threads of each request, by the last thing that was said about it.
-    private var branches: [ChatEntry.ID: [TeamMember]] {
-        guard let team, !team.threads.isEmpty else { return [:] }
-        var (branches, waiting) = ([ChatEntry.ID: [TeamMember]](), team.threads.sorted { $0.id < $1.id })
-        let chat = document.project.chat
-        var request: ChatEntry.ID?
-        for (place, entry) in chat.enumerated() {
-            if entry.role == .person { request = entry.id }
-            guard place == chat.count - 1 || chat[place + 1].role == .person else { continue }
-            // The request that began a project is written down after its threads were started.
-            let its = waiting.filter { $0.request == request || $0.request == nil }
-            if !its.isEmpty { branches[entry.id] = its }
-            waiting.removeAll { $0.request == request || $0.request == nil }
-        }
-        return branches
+    @ViewBuilder private func sessions(_ sessions: [TeamMember]?) -> some View {
+        if let team, let sessions { SessionBranches(team: team, sessions: sessions) }
     }
 }
 
-/// The way to all threads, with how many of them wait for the person.
-private struct ThreadsButton: View {
+/// The way to all sessions, with how many of them wait for the person.
+private struct SessionsButton: View {
     let team: Team
     @Environment(AppModel.self) private var app
 
     var body: some View {
-        let waiting = team.threads.count { team.state(of: $0) == .waitingOnYou }
+        let waiting = team.members.count { team.state(of: $0) == .waitingOnYou }
         Button {
-            app.thread = nil
-            app.showsThreads = true
+            app.path = []
+            app.showsSessions = true
         } label: {
-            Label(waiting > 0 ? "\(waiting) waiting on you" : "Threads", systemImage: waiting > 0 ? "questionmark.bubble" : "text.bubble")
+            Label(waiting > 0 ? "\(waiting) waiting on you" : "Sessions", systemImage: waiting > 0 ? "questionmark.bubble" : "list.bullet.indent")
                 .modifier(SmallLabel())
         }
         .buttonStyle(.glass) // NATIVE
         .accessibilityShowsLargeContentViewer()
-        .accessibilityLabel(waiting > 0 ? "Threads, \(waiting) waiting on you" : "Threads")
+        .accessibilityLabel(waiting > 0 ? "Sessions, \(waiting) waiting on you" : "Sessions")
     }
 }
 
@@ -122,12 +108,15 @@ private struct SmallLabel: ViewModifier {
 /// One thing that was said, by the person, the assistant or the app.
 struct ChatLine: View {
     let entry: ChatEntry
+    /// Who gave the task or wrote to a session, when it was not the person.
+    var sender = "the main conversation"
 
     var body: some View {
         VStack(spacing: 6) {
+            if let work = entry.work, entry.role != .person { WorkLine(log: work) }
             switch entry.role {
             case .assistant: Answer(entry: entry)
-            // In a thread the assistant gives the task, and writes to it.
+            // In a session the one that started it gives the task, and writes to it.
             case .person where entry.author != nil: task
             case .person, .problem: bubble
             }
@@ -136,12 +125,14 @@ struct ChatLine: View {
                     .font(.caption).foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .trailing)
             }
+            // Nothing was said at the end of it.
+            if let work = entry.work, entry.role == .person { WorkLine(log: work) }
         }
     }
 
     private var task: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text("From the assistant").font(.caption.weight(.medium)).foregroundStyle(.secondary)
+            Text("From \(sender)").font(.caption.weight(.medium)).foregroundStyle(.secondary)
             Text(entry.text).font(.callout)
         }
         .bubble(Theme.assistantBubble)

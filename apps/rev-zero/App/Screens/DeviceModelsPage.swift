@@ -59,6 +59,7 @@ struct DeviceModelsPage: View {
                 ModelLicence(entry: entry)
                     .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { licence = nil } } }
             }
+            .environment(app)
         }
     }
 

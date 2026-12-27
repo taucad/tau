@@ -67,7 +67,7 @@ struct AssistantPage: View {
                 Text("The assistant reads them with every request.")
             }
         }
-        .sheet(isPresented: $isChoosing) { ModelChooser { isChoosing = false } } // NATIVE
+        .sheet(isPresented: $isChoosing) { ModelChooser { isChoosing = false }.environment(app) } // NATIVE
     }
 }
 

@@ -11,8 +11,10 @@ nothing here says anything about Rust.
 
 Lists are comma separated; `-` is the empty list or an absent value. A scope is `*` (everything), `actor=<n>`,
 `request=<n>` or `task=<n>`. `<allowed>` and `<closed>` are `0` or `1`. A trailing `hand=<keys>` on a line that
-prints `Q` gives the registers the person's hand is on in that view. A trailing `formed=0` on `TAKEIN` or
-`TAKEBACK` says that the ask could never be right, such as a view taken into itself.
+prints `Q` gives the registers the person's hand is on in that view; for `TAKEIN` that view is the target, and
+`sourcehand=<keys>` gives the registers the hand is on in the alternative. A trailing `formed=0` on `TAKEIN` says
+that the ask could never be right: the main view taken in. A trailing `care=0` on `TAKEIN` is the person's taking
+in regardless of a conflict.
 
 History
 - `T <name>`                                   start a case with an empty world; prints `T <name>`
@@ -41,32 +43,29 @@ History
                                                that version, and the reads it keeps: what the changes that gave
                                                those values were worked out from
 - `BACK <set> <base> <version> <allowed> <closed> [hand=<keys>]`   `Q <answer>` the answer to an agent's going
-                                               back to a version of its own view, when it saw the view at `base`
+                                               back to a version of its own view, when it names `base` as the
+                                               version it has seen
 - `ADOPT <target> <alternative> <start>`       `Y <k=v,…> conflicts=<keys> reads=<keys>` the writes that take the
                                                alternative in, the registers that stop it when it is taken in with
                                                care, and the reads the one change keeps: what the alternative's
-                                               events since its start were worked out from
-- `TAKEIN <target> <alternative> <start> <allowed> <closed> [hand=<keys>] [formed=0]`   `Q <answer>` the answer
-                                               to taking in with care
-- `REVERT <set> <step>`                        `Z step=<ids> <k=v,…> conflicts=<keys>` the changes of the step with
-                                               that name that count now, the writes of the one change that takes
-                                               them back, and what stops it
-- `TAKEBACK <set> <step> <allowed> <closed> [hand=<keys>] [formed=0]`   `Q <answer>` the answer to an assistant's
-                                               taking that step back. A step that the set does not hold, or whose
-                                               changes are all taken back already, has nothing to write
+                                               events since its start read, and what the change that gives each
+                                               register it changed its value there read
+- `TAKEIN <target> <alternative> <start> <allowed> <closed> [hand=<keys>] [sourcehand=<keys>] [formed=0] [care=0]`
+                                               `Q <answer>` the answer to taking in, with care unless `care=0`
 - `DECIDE <set> <base> <k=v,…> <k=v,…> <allowed> <closed> [hand=<keys>]`   `Q <answer>` the answer to a proposal
-                                               made on `base` that writes the first list and says it read each
-                                               register of the second as the value given. The device adds, as read,
-                                               each register it writes, as `base` has it
+                                               that writes the first list and says it read each register of the
+                                               second as the value given. Each register written must be among those
+                                               read. `base` must be a version of the view and decides nothing else
 - `TOUCHED <set> <base>`                       `K <keys>` the registers touched by the events beyond `base`, which
-                                               every answer carries
+                                               every answer to a call that names a base carries
 - `BETWEEN <a> <b>`                            `K <keys>` the registers touched by an event that only one of the two
                                                versions has: all that can read differently between them
 - `VIEW <name> <held> <start> <n>`             name the version of view `n` on a device that holds the events
                                                `held`, where the view started from `start`; prints `I <ids>`
 
 An answer is `lands`, `unchanged`, `malformed`, `not-allowed`, `closed`, `held <keys>`, `out-of-date <keys>` or
-`conflict <keys>`.
+`conflict <keys>`. For `TAKEIN` with the hand in the alternative, the answer that holds it is
+`held-in-source <keys>`.
 
 Saved scene
 - `WORKIN <ids>`                               work those events into the saved scene, in that order, repeats and
@@ -223,8 +222,7 @@ def handOf (opts : List String) : List Nat :=
   | some v => nums v
   | none => []
 
-/-- `formed=0` at the end of a line says that the ask could never be right: a view taken into itself, or the main
-view taken in. -/
+/-- `formed=0` at the end of a line says that the ask could never be right: the main view taken in. -/
 def formedOf (opts : List String) : Bool :=
   match opt "formed" opts with
   | some v => v != "0"
@@ -300,7 +298,7 @@ def step (s : St) (line : String) : St × Option String :=
     let A := s.set alt
     let F := s.set start
     let ks := asSet (keysOf s.U M ++ keysOf s.U A ++ keysOf s.U F)
-    let rs := asSet (readsSince s.U A F)
+    let rs := asSet (adoptReads s.U A F ks)
     let stops := asSet (adoptConflicts s.U M A F ks rs)
     (s, some s!"Y {showPairs (adoptWrites s.U M A F ks)} conflicts={showNums stops} reads={showNums rs}")
   | "TAKEIN" :: target :: alt :: start :: allowed :: closed :: opts =>
@@ -308,25 +306,20 @@ def step (s : St) (line : String) : St × Option String :=
     let A := s.set alt
     let F := s.set start
     let ks := asSet (keysOf s.U M ++ keysOf s.U A ++ keysOf s.U F)
-    let rs := asSet (readsSince s.U A F)
-    let stops := adoptConflicts s.U M A F ks rs
-    (s, some s!"Q {showVerdict (withHand (handOf opts) (adoptDepends s.U A F ks rs)
-      (careVerdict (formedOf opts) (allowed == "1") (closed == "1") stops (adoptWrites s.U M A F ks)))}")
-  | ["REVERT", name, step] =>
-    let S := s.set name
-    let T := stepChanges s.U S (num step)
-    let plan := stepBack s.U S T
-    (s, some s!"Z step={showNums (sorted T)} {showPairs (sortPairs plan.1)} conflicts={showNums (asSet plan.2)}")
-  | "TAKEBACK" :: name :: step :: allowed :: closed :: opts =>
-    let S := s.set name
-    let T := stepChanges s.U S (num step)
-    let plan := stepBack s.U S T
-    (s, some s!"Q {showVerdict (withHand (handOf opts) (stepKeys s.U S T)
-      (careVerdict (formedOf opts) (allowed == "1") (closed == "1") plan.2 plan.1))}")
+    let rs := asSet (adoptReads s.U A F ks)
+    -- Without care the conflicts are not asked for: only the person's taking in comes this way.
+    let stops := if opt "care" opts == some "0" then [] else adoptConflicts s.U M A F ks rs
+    let answer := careVerdict (formedOf opts) (allowed == "1") (closed == "1") stops (adoptWrites s.U M A F ks)
+    -- A hand anywhere in the alternative holds the ask; a hand in the target holds it on what it depends on.
+    let inSource := ((opt "sourcehand" opts).map nums).getD []
+    let line := match withHand inSource inSource answer with
+      | .held registers => s!"held-in-source {showNums (asSet registers)}"
+      | _ => showVerdict (withHand (handOf opts) (adoptDepends s.U A F ks rs) answer)
+    (s, some s!"Q {line}")
   | "DECIDE" :: name :: base :: writes :: reads :: allowed :: closed :: opts =>
     let S := s.set name
     let B := s.set base
-    let touched := (proposalReads s.U B (pairs reads) (pairs writes)).map Prod.fst
+    let touched := (pairs reads).map Prod.fst
     (s, some s!"Q {showVerdict (withHand (handOf opts) touched
       (decideProposal s.U (allowed == "1") (closed == "1") S B (pairs reads) (pairs writes)))}")
   | ["TOUCHED", name, base] =>

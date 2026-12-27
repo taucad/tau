@@ -39,6 +39,7 @@ mod protocol;
 mod reads;
 #[cfg(feature = "replicad")]
 mod replicad;
+mod refusal;
 mod reuse;
 mod saved;
 mod source;
@@ -58,6 +59,7 @@ pub use outline::{OutlineArgument, OutlineKind, OutlineNode};
 pub use parts::DisplayMode;
 pub use protocol::*;
 pub use reads::model_path;
+pub use refusal::*;
 pub use source::{Parameter, ParameterChoice, ParameterControl, ParameterOverride};
 
 uniffi::setup_scaffolding!();

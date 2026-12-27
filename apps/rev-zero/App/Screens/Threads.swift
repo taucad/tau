@@ -102,11 +102,27 @@ struct ThreadsList: View {
                     }
                 }
             }
+            if !team.notes.isEmpty {
+                Section {
+                    ForEach(team.notes.reversed()) { note in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(note.title)
+                            Text(note.text).font(.footnote).foregroundStyle(.secondary)
+                        }
+                        .accessibilityElement(children: .combine)
+                        .swipeActions { Button("Delete", systemImage: "trash", role: .destructive) { team.forget(note) } }
+                    }
+                } header: {
+                    Text("Shared notes")
+                } footer: {
+                    Text("What the threads keep for each other. Swipe to delete one.")
+                }
+            }
         }
         .scrollContentBackground(.hidden)
         .background(Theme.canvas)
         .overlay {
-            if groups.isEmpty {
+            if groups.isEmpty, team.notes.isEmpty {
                 ContentUnavailableView("No threads", systemImage: "text.bubble", description: Text("With Threads chosen as its team, the assistant starts one for each big part of the work."))
             }
         }

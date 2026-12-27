@@ -16,6 +16,8 @@ final class Team {
     private(set) var topology: Topology
     /// Every agent in a seat, and every thread that ever was.
     private(set) var members: [TeamMember]
+    /// What the agents keep for each other, the oldest first.
+    private(set) var notes: [SharedNote]
     /// Why nothing moves, when something is in the way.
     private(set) var obstacle: (any Error)?
 
@@ -59,6 +61,7 @@ final class Team {
         project = document.id
         revision = document.revision
         let solo = AgentTopology.solo.rules
+        notes = record?.notes ?? []
         guard let record else {
             (tree, topology, members) = (treeInitial(), solo, [])
             return
@@ -169,6 +172,12 @@ final class Team {
         change()
     }
 
+    /// The person takes a note away.
+    func forget(_ note: SharedNote) {
+        notes.removeAll { $0.id == note.id }
+        change()
+    }
+
     // MARK: - One step
 
     @discardableResult
@@ -272,7 +281,7 @@ final class Team {
         }
     }
 
-    private var record: TeamRecord { TeamRecord(tree: tree, topology: topology, members: members.map(\.record)) }
+    private var record: TeamRecord { TeamRecord(tree: tree, topology: topology, members: members.map(\.record), notes: notes) }
 
     /// The one place where work begins.
     private func giveWhatIsOwed() {
@@ -533,7 +542,23 @@ final class Team {
             let answer = step(.ask(by: seat, ticket: ticket))
             if case .refused = answer { member.question = nil }
             return said(answer, "Asked.")
+        case .writeNote, .readNotes:
+            guard treeAllows(tree: tree, agent: seat, ticket: ticket, needs: permissionBit(permission: tool.needs)) else { return .failure(Denial.notPermitted.words) }
+            return tool == .readNotes ? ToolResult(text: notes.isEmpty ? "There are no notes." : notes.map { "\($0.title) (from \($0.author)): \($0.text)" }.joined(separator: "\n")) : write(input, by: member)
         }
+    }
+
+    /// The tree is saved with the notes when the tool's answer goes in.
+    private func write(_ input: JSONValue, by member: TeamMember) -> ToolResult {
+        func words(_ key: String) -> String { (input[key]?.string ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
+        let (title, text) = (words("title"), words("text"))
+        guard !title.isEmpty, title.count <= 80 else { return .failure("Give a title of at most 80 characters.") }
+        guard text.count <= SharedNote.longest else { return .failure("That is \(text.count) characters. A note has at most \(SharedNote.longest).") }
+        notes.removeAll { $0.title.lowercased() == title.lowercased() }
+        guard !text.isEmpty else { return ToolResult(text: "Taken away.") }
+        notes.append(SharedNote(title: title, text: text, author: member.title.isEmpty ? "the assistant" : member.title))
+        notes.removeFirst(max(0, notes.count - SharedNote.limit))
+        return ToolResult(text: "Kept.")
     }
 
     // MARK: - Seats

@@ -23,3 +23,7 @@ The conversation with the assistant and one thread are read side by side, and th
 ## D198: The choice of a team belongs to the project it is made in, and to the settings where no project is open
 
 The names on screen are Auto, Solo, Workers and Threads. The person's choice of a model holds for every agent; with Auto each role gets the model and effort the content pack names. Solo stays the usual choice until the others were tried with real models, because what they cost is not measured yet.
+
+## D199: What one agent learns, the others can read in shared notes
+
+A project has one list of at most 32 notes of 600 characters, saved with the tree. Every turn names their titles, and an agent reads them when it needs one, so they cost little in requests that do not. A note with the same title is replaced. An inspector neither reads nor writes any, because it goes by what it sees. The person finds the notes under the list of threads and can delete them.

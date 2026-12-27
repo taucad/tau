@@ -65,7 +65,10 @@ enum DemoTeam {
         prepare("Feet", answer: "The box stands on four round feet.")
         try await play("Give it feet", in: app)
         if let feet = app.agent.team?.threads.first { app.agent.team?.resolve(feet.id) }
-        script["Base"] = [says("The base is 60 mm square with a floor of 3 mm.")]
+        script["Base"] = [
+            says(ToolCall(id: "note", name: "write_note", input: ["title": "Wall and floor", "text": "3 mm everywhere, as the person asked."])),
+            says("The base is 60 mm square with a floor of 3 mm."),
+        ]
         prepare("Base", answer: "The floor of the base is 3 mm now.")
         try await play("Make the base thicker", in: app)
         script["Lid"] = [says([ToolCall(id: "ask", name: "ask_person", input: ["question": "Should the lid lift off, or turn on a hinge at the back?"])])]
@@ -76,7 +79,7 @@ enum DemoTeam {
         for _ in 0..<100 where app.agent.reply.isEmpty || !team.threads.contains(where: { team.state(of: $0) == .waitingOnYou }) { try await Task.sleep(for: .milliseconds(50)) }
         print("threads: " + ThreadState.allCases.map { state in // lint: allow read by CI
             "\(state.title): \(team.threads.filter { team.state(of: $0) == state }.map(\.title).joined(separator: ", "))"
-        }.joined(separator: "; "))
+        }.joined(separator: "; ") + "; Notes: \(team.notes.map(\.title).joined(separator: ", "))")
         app.panel = .conversation
         try await Task.sleep(for: .seconds(1))
         switch view {

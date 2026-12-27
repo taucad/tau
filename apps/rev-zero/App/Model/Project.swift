@@ -61,4 +61,11 @@ nonisolated struct ChatEntry: Codable, Identifiable, Hashable, Sendable {
     var pictures: Int?
     /// Set when it was said to a model on this device, or by one. It is never sent to Tau.
     var staysHere: Bool?
+    /// What wrote an answer: the id of a model, or one of the names below. Missing in what is older than this.
+    var author: String?
+
+    /// The app answered by itself, without the assistant.
+    static let app = "app"
+    /// Said aloud in a conversation. The app is not told which model speaks.
+    static let voice = "voice"
 }

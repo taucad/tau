@@ -334,7 +334,7 @@ final class AgentSession {
                 unanswered = request
                 unanswered?.isSaid = request.isSaid || app.document != nil
             }
-            if !reply.isEmpty { app.document?.say(ChatEntry(role: .assistant, text: reply, staysHere: staysHere)) }
+            if !reply.isEmpty { app.document?.say(ChatEntry(role: .assistant, text: reply, staysHere: staysHere, author: isDone ? ChatEntry.app : pick.model)) }
             // A question is no part of what was said.
             if let problem, !needsPermission { app.document?.say(ChatEntry(role: .problem, text: problem)) }
             // The app may be suspended as soon as the system hears that this is over.

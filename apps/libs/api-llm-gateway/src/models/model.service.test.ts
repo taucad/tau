@@ -31,6 +31,7 @@ const cappedModelIds = [
   'google-gemini-4-neon',
   'google-gemini-4-argon',
   'google-gemini-4-carbon',
+  'google-gemini-helium',
   'google-gemini-4-hydrogen',
   'together-kimi-k3.1-pro',
   'together-glm-5.3',
@@ -65,6 +66,7 @@ const pdfInputModelIds = [
   'google-gemini-4-neon',
   'google-gemini-4-argon',
   'google-gemini-4-carbon',
+  'google-gemini-helium',
   'google-gemini-4-hydrogen',
 ];
 
@@ -205,6 +207,7 @@ describe('modelList', () => {
         'openai-gpt-6.2-astra',
         'openai-gpt-6.2-sol',
         'google-gemini-4-neon',
+        'google-gemini-helium',
         'google-gemini-4-hydrogen',
       ]);
       expect(
@@ -227,6 +230,7 @@ describe('modelList', () => {
       'google-gemini-4-neon',
       'google-gemini-4-argon',
       'google-gemini-4-carbon',
+      'google-gemini-helium',
       'google-gemini-4-hydrogen',
     ];
 
@@ -432,6 +436,7 @@ describe('ModelService', () => {
     ['gemini-4-neon', ['low', 'medium', 'high', 'xhigh']],
     ['gemini-4-argon', ['low', 'medium', 'high']],
     ['gemini-4-carbon', ['low', 'medium', 'high']],
+    ['gemini-helium', ['low', 'medium', 'high', 'xhigh']],
     ['gemini-4-hydrogen', ['low', 'medium', 'high', 'xhigh']],
   ])('should list %s with image and PDF input and selectable reasoning', async (model, levels) => {
     const listedModels = await createModelService().getModels();

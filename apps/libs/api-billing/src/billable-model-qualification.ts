@@ -337,6 +337,15 @@ const routes = [
     { pricingRevision: '2026-11-19' },
   ),
   route(
+    'google-gemini-helium',
+    'Gemini Helium',
+    'openai-completions',
+    1_048_576,
+    65_536,
+    rates('1.5', '.075', undefined, '7.5'),
+    { pricingRevision: '2026-12-27' },
+  ),
+  route(
     'google-gemini-4-hydrogen',
     'Gemini 4 Hydrogen',
     'openai-completions',

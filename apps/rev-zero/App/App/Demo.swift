@@ -60,6 +60,7 @@ enum Demo {
         // Kept between runs, so set for each.
         (app.showsLines, app.showsGrid) = (view != "plain", view != "plain")
         app.instructions = view.hasPrefix("settings") || view.hasPrefix("project-") ? "My printer has a 0.4 mm nozzle. I use M3 screws." : ""
+        app.turn(.debugging, on: view == "project-debug")
         for project in app.projects where project.name == name || Example.all.contains(where: { $0.name == project.name }) { await app.delete(project) }
         app.models.allowed = view == "permission" ? [] : ["Anthropic", "OpenAI"]
         // Written straight away, so CI sees it even if the app then stops.
@@ -239,7 +240,7 @@ enum Demo {
             case "quick": try await change(in: app)
             case "away": try await goAway(in: app)
             case "command": try await command(in: app)
-            case "settings", "settings-usage", "settings-assistant", "settings-models", "settings-account", "settings-privacy", "settings-about":
+            case "settings", "settings-usage", "settings-assistant", "settings-models", "settings-account", "settings-privacy", "settings-about", "settings-flags":
                 await app.close()
                 app.settingsPage = SettingsPage(rawValue: String(view.dropFirst("settings-".count)))
                 app.showsSettings = true
@@ -268,6 +269,15 @@ enum Demo {
                 }
                 app.projectInSettings = app.project(id)
                 try await Task.sleep(for: .seconds(1))
+            case "project-debug":
+                app.projectInSettings = app.document?.project
+                try await Task.sleep(for: .seconds(1))
+            case "project-zip":
+                guard let id = app.document?.id else { break }
+                try await DemoZip.prepare(in: app)
+                try await DemoZip.check(in: app)
+                present(UIHostingController(rootView: NavigationStack { DebugZipPage(project: id) }.environment(app)))
+                try await Task.sleep(for: .seconds(2))
             case "speed":
                 try await measure(in: app)
                 present(UIHostingController(rootView: NavigationStack { SettingsPage.speed.content.page("Speed") }.environment(app)))

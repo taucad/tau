@@ -171,6 +171,20 @@ said() {
       grep '^broken: ' "$log" || true
       grep -Fxq 'broken: does not build, parameters kept: true' "$log" && grep -Fxq 'broken: whole again, Elbow.position is -70' "$log"
       ;;
+    # The zip for debugging holds the project's own files and no others, with its values, and names no other project.
+    project-zip)
+      grep '^zip: ' "$log" || true
+      local zip="$out/debug-zip" inside
+      rm -rf "$zip"
+      unzip -q "$(xcrun simctl get_app_container "$device" "$bundle" data)/Documents/debug.zip" -d "$zip" || return 1
+      inside="$(cd "$zip"/* && find . -type f ! -name thumbnail.png | sed -E 's/[0-9A-F-]{36}/ID/' | LC_ALL=C sort | tr '\n' ' ')"
+      echo "zip holds: $inside"
+      [[ "$inside" == './about.json ./project/.agents/pictures/ID.jpg ./project/.agents/team.json ./project/.context/ID.txt ./project/main.scad ./project/project.json ' ]] \
+        && grep -Fxq 'zip: Model files: 1; Parameters you changed: 1; Messages in the conversation: 2; Sessions, with their work: 1; Pictures the assistant saw: 1; Context you added: 1; Instructions: For this project' "$log" \
+        && grep -q '"77"' "$zip"/*/about.json && grep -q '"77"' "$zip"/*/project/project.json \
+        && grep -q '(pinned)\\n(another project)\\nMake it wider' "$zip"/*/project/.agents/team.json \
+        && ! grep -rq 'Ada' "$zip"
+      ;;
     # The project's row in the list says it too.
     working-list) grep -q '^activity: Thinking, said in the conversation: false$' "$log" ;;
     # What was said reaches the assistant once, corrected, and the voice hears how it ended.
@@ -214,6 +228,7 @@ if wants text; then
   # One of the sizes for people who need large text.
   xcrun simctl ui "$device" content_size accessibility-extra-large
   prefix=large-text-
+  views light settings-flags project-zip
   views light welcome projects examples model composer models quick command away offer reply-parameters talk-working working-conversation working-typing working-waiting follow parameters parts conversation settings settings-usage project-setup permission credit no-credit teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work "${downloads[@]}"
   views light working-list
   prefix=
@@ -254,6 +269,9 @@ if wants speed; then
   cat "$out/speed-light.log"
   grep -Eq '^speed: ([0-9]+) of \1 timed, 0 failed' "$out/speed-light.log" || failed=1
 fi
+# The flag, the row it adds to a project's settings, and what the zip says about itself.
+if wants phone; then views light settings-flags project-debug project-zip; fi
+if wants dark; then views dark project-zip; fi
 # The second page of the model list.
 if wants phone; then views light more-models; fi
 if wants hard; then

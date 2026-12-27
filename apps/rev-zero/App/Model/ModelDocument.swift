@@ -3,7 +3,7 @@ import Metal
 import Observation
 import RevZeroCore
 
-/// The open project: its files and values, and the newest geometry built from them.
+/// An open project, on the screen or off it: its files and values, and the newest geometry built from them.
 ///
 /// Every change goes through `change`, which records an undo step, saves and asks for a build. The order
 /// of builds is decided by `buildScheduleStep`, which is proved in `core/proofs`.
@@ -373,6 +373,9 @@ final class ModelDocument: Identifiable {
             failure = "This project could not be saved: \(error.localizedDescription)"
         }
     }
+
+    /// Off the screen it keeps only what its newest model needs.
+    func stand(behind isBehind: Bool) { Task { [engine] in await engine.stand(behind: isBehind) } }
 
     /// The project is going away: a build still running is of no use to anyone.
     func stop() {

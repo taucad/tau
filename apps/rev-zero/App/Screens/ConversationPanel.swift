@@ -25,7 +25,7 @@ struct ConversationPanel: View {
                             if let team, !traffic.to.isEmpty { ArcRow(team: team, passed: traffic.to, side: .below) }
                         }
                     }
-                    if let activity = app.agent.activity(in: document.id) {
+                    if let activity = app.activity(in: document.id) {
                         LiveWork(log: app.agent.log) { ActivityRow(activity: activity) }
                     }
                     ForEach(app.agent.waiting) { WaitingMessage(message: $0) }

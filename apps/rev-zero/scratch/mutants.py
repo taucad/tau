@@ -238,6 +238,13 @@ MUTANTS = [
     ),
     ("old-check-clears-a-new-change", "a_tool_result", "    if agent.phase == Phase::Checking {\n        enter(agent, Phase::Checking);\n    }\n", "", 0),
     ("change-lands-over-another", "no_change_lands_over_one_it_did_not_see", "if written[index].base != written[index].current {", "if false {", 0),
+    # --- a refusal without a reason
+    ("agent-can-never-stop-another", "stopping_an_agent", "if unanswered_at_or_below(tree, target) {", "if true || unanswered_at_or_below(tree, target) {", 0),
+    ("agent-can-never-resolve", "resolving_a_thread", "if asks_at_or_below(tree, target) {", "if true || asks_at_or_below(tree, target) {", 0),
+    ("wait-that-never-waits", "finished_tools", "if this.inbox == 0 && wait && has_reporting_child(tree, slot) {", "if false && this.inbox == 0 && wait && has_reporting_child(tree, slot) {", 0),
+    ("start-always-refused", "a_start", "if tree.started >= limits.in_all {", "if true || tree.started >= limits.in_all {", 0),
+    ("message-always-refused", "a_message", "if tree.sent >= limits.messages {", "if true || tree.sent >= limits.messages {", 0),
+    ("question-always-refused", "a_question", "            if this.inbox > 0 {\n                return refused(Refusal::Unread);", "            if true || this.inbox > 0 {\n                return refused(Refusal::Unread);", 0),
     # --- never fails, the start, the boundary
     ("numbers-overflow", "the_machine_never_fails", "    if tree.births == u32::MAX {\n        return Answer::Refused { why: Refusal::NoRoom };\n    }\n", "", 0),
     ("new-tree-without-a-coordinator", "a_new_tree_fits_every_sound_topology", "agents[ROOT].phase = Phase::Resting;", "agents[ROOT].phase = Phase::Free;", 0),

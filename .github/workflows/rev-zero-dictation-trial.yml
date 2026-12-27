@@ -1,0 +1,27 @@
+name: Rev0 dictation trial
+on:
+  push:
+    branches: [claude/rev0-dictation-trial]
+permissions:
+  contents: read
+jobs:
+  trial:
+    runs-on: xcode-27
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Hear recorded speech
+        working-directory: apps/rev-zero/trial
+        run: |
+          sw_vers
+          i=0
+          while read -r line; do i=$((i+1)); say -o "s$i.wav" --data-format=LEI16@16000 "$line"; done <<'T'
+          Start a new thread now so that I can review what it looks like for testing purposes
+          Make the box forty millimetres tall and add four screw holes
+          Put a chamfer on every edge of the enclosure
+          T
+          # Speech that ends with the file, as when send is pressed on the last syllable.
+          xcrun swiftc -swift-version 6 -parse-as-library main.swift -o hear 2>/dev/null || xcrun swiftc -swift-version 6 main.swift -o hear
+          ./hear s1.wav s2.wav s3.wav

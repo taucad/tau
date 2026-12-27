@@ -22,6 +22,7 @@ struct ConversationPanel: View {
                         threads(document.project.chat.last.flatMap { branches[$0.id] })
                     }
                     if let activity = app.agent.activity(in: document.id) { ActivityRow(activity: activity) }
+                    ForEach(app.agent.waiting) { WaitingMessage(message: $0) }
                 }
                 .padding(Theme.pad)
                 // A line of words stays short enough to read on an iPad.

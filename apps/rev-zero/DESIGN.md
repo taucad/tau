@@ -67,7 +67,8 @@ People can stop Claude and redirect it at any moment, and it takes special care 
 
 In Rev0:
 
-- Stop is always in the place where Send was. It works at once and keeps what is already good.
+- Stop is always in the place where Send was, and beside it once there is something to send. It works at once and keeps what is already good.
+- Nobody has to wait to say more. A message sent while the assistant works goes in at its next step and does not interrupt it (D201).
 - Do the sensible thing and make it easy to undo. Ask first only when the readings lead to clearly different objects, or when a step cannot be undone.
 - Confirm only what cannot be undone, and say what will be lost.
 - Keep the person's own values and everything they did not mention.
@@ -146,6 +147,7 @@ In Rev0:
 - A 36-point disc still has a 44-point target.
 - Send appears filled only when there is something to send.
 - Listening, working and writing use the same card in the same place.
+- While the assistant works the row says what it does, and a tap on it opens the card as ever. What was sent and has not gone in yet stands pale at the end of the conversation, where it can be taken back.
 
 ### Panels
 

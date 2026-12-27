@@ -80,3 +80,9 @@ A resolved session says who resolved it and can be reopened without a message.
 A finished task has a blue tick on a pale disc and struck words, and a blue line leads on to the next task. A task at work has dots on the same disc and bold words, and one that waits has an empty ring. The drawer says "2/4 tasks", with its close button at the left as in every drawer of a session. The header of a session holds its state, name and count in one pill, and a tap on it opens the tasks.
 
 The blue is Claude's. It is the one place in the app with it, so that what is done stands out from what is not.
+
+## D209: On Auto, an agent may name the model of one it starts
+
+Every role used the same model, so a quick measurement cost as much per word as the hardest part. Now `start_agent` takes an optional model beside the effort. It offers one for quick, one for ordinary and one for demanding work: the first of each kind in the pack's `routes` that Tau offers and the person allowed. So a new model needs no new build. Without a name the role's model answers, as before.
+
+The person's choice of a model still holds for every agent, and then the tool does not mention models at all. What an agent named is kept with the session. A thread that is written to later follows a choice the person has made since, and returns to what was named when they go back to Auto. A named model that cannot answer gives way to the role's.

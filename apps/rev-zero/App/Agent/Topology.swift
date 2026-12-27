@@ -162,19 +162,27 @@ nonisolated enum TeamTool: String, CaseIterable, Sendable {
         }
     }
 
-    private func input(_ roles: [AgentRole]) -> JSONValue {
+    private func input(_ roles: [AgentRole], _ models: [ContentPack.Route]) -> JSONValue {
         func object(_ properties: JSONValue, _ required: JSONValue) -> JSONValue {
             ["type": "object", "properties": properties, "required": required, "additionalProperties": false]
         }
         let agent: JSONValue = ["type": "integer", "description": "The agent's number."]
         switch self {
         case .startAgent:
-            return object([
+            var properties: [String: JSONValue] = [
                 "role": ["type": "string", "enum": .array(roles.map { .string($0.name) })],
                 "title": ["type": "string", "description": "Two to four words for the work, in sentence case."],
                 "task": ["type": "string", "description": "All it needs to know: what to do, which files or parts are its own, the sizes that have to fit, and what to report."],
                 "effort": ["type": "string", "enum": .array(Effort.allCases.map { .string($0.rawValue) }), "description": "How hard it thinks. Leave out for the usual."],
-            ], ["role", "title", "task"])
+            ]
+            if !models.isEmpty {
+                let uses = models.map { "\($0.model) for \($0.suits) work" }.joined(separator: ", ")
+                properties["model"] = [
+                    "type": "string", "enum": .array(models.map { .string($0.model) }),
+                    "description": .string("Which model it uses: \(uses). Leave out for the usual."),
+                ]
+            }
+            return object(.object(properties), ["role", "title", "task"])
         case .messageAgent: return object(["agent": agent, "text": ["type": "string"]], ["agent", "text"])
         case .wait: return object([:], [])
         case .stopAgent, .resolveThread: return object(["agent": agent], ["agent"])
@@ -194,8 +202,8 @@ nonisolated enum TeamTool: String, CaseIterable, Sendable {
         }
     }
 
-    /// What an agent of this role is offered, in the same words every time.
-    static func definitions(of role: AgentRole, in topology: Topology) -> [JSONValue] {
+    /// What an agent of this role is offered, in the same words every time. `models` are those it may name for another.
+    static func definitions(of role: AgentRole, in topology: Topology, naming models: [ContentPack.Route]) -> [JSONValue] {
         let rule = topology.roles[Int(role.rawValue)]
         let starts = AgentRole.allCases.filter { rule.starts & (1 << $0.rawValue) != 0 }
         return allCases.filter { tool in
@@ -207,7 +215,7 @@ nonisolated enum TeamTool: String, CaseIterable, Sendable {
             if tool == .writeNote || tool == .readNotes { return true }
             return !starts.isEmpty || tool == .messageAgent && role != .coordinator
         }
-        .map { ["name": .string($0.rawValue), "description": .string($0.summary), "input_schema": $0.input(starts)] }
+        .map { ["name": .string($0.rawValue), "description": .string($0.summary), "input_schema": $0.input(starts, models)] }
     }
 }
 

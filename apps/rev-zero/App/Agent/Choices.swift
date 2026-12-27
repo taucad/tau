@@ -201,6 +201,15 @@ final class ModelCatalog {
         return ModelPick(model: route.model, effort: effort(in: pack, for: route.model, route: route.effort), reason: reason)
     }
 
+    /// What an agent may name for one it starts: for each kind of work, the first model of the pack's routes that Tau offers
+    /// and the person allowed. Empty when the person chose a model, because that one answers for every agent.
+    func offers(_ pack: ContentPack) -> [ContentPack.Route] {
+        guard choice(pack) == nil else { return [] }
+        return ["quick", "standard", "demanding"].compactMap { kind in
+            pack.routes?.first { $0.suits == kind && mayReceive($0.model) && absence(of: $0.model, pack) == nil }
+        }
+    }
+
     /// Why a model cannot answer now, or `nil` when nothing speaks against it.
     func trouble(with id: String, _ pack: ContentPack) -> String? {
         if let reason = absence(of: id, pack) { return reason }

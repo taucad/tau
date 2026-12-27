@@ -968,7 +968,7 @@ final class AgentSession {
         if member.role != .coordinator, let tasks = pack.teams?["tasks"] { words.append(tasks) }
         return try await send(
             Self.with(member.added ?? [], member.messages), to: member.pick, as: system(pack, words, for: tools),
-            with: .array(tools.map(\.definition) + TeamTool.definitions(of: member.role, in: topology)), onText: onText
+            with: .array(tools.map(\.definition) + TeamTool.definitions(of: member.role, in: topology, naming: app.models.offers(pack))), onText: onText
         )
     }
 

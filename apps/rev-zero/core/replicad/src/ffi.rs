@@ -96,6 +96,7 @@ unsafe extern "C" {
     fn rz_plan_free(plan: *mut RawPlan);
     fn rz_shape_share(shape: *const RawShape) -> *mut RawShape;
     fn rz_shape_free(shape: *mut RawShape);
+    fn rz_size(engine: *mut RawEngine, shapes: *const *const RawShape, count: usize, size: *mut f64) -> u32;
     fn rz_mesh(
         engine: *mut RawEngine,
         shapes: *const *const RawShape,
@@ -208,6 +209,14 @@ impl Engine {
                 echoes: (0..rz_plan_echoes(raw)).map(|index| rz_plan_echo(raw, index).read()).collect(),
             })
         }
+    }
+
+    pub fn size(&self, shapes: &[&Shape]) -> Result<f64, Error> {
+        let shapes: Vec<*const RawShape> = shapes.iter().map(|shape| shape.0.0.as_ptr().cast_const()).collect();
+        let mut size = 0.0;
+        // SAFETY: as in `run`.
+        let code = unsafe { rz_size(self.raw()?, shapes.as_ptr(), shapes.len(), &raw mut size) };
+        if code == FINE { Ok(size) } else { Err(Error::Failed("The model could not be measured".to_owned())) }
     }
 
     pub fn mesh(&self, shapes: &[&Shape], tolerance: f64, angle: f64, stop: Asked<'_>) -> Result<Mesh, Error> {

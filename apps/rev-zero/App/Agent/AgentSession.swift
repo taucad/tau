@@ -331,7 +331,7 @@ final class AgentSession {
                 unanswered = request
                 unanswered?.isSaid = request.isSaid || app.document != nil
             }
-            if !reply.isEmpty { app.document?.say(ChatEntry(role: .assistant, text: reply, staysHere: staysHere)) }
+            if !reply.isEmpty { app.document?.say(ChatEntry(role: .assistant, text: reply, staysHere: staysHere, author: isDone ? ChatEntry.app : pick.model)) }
             // A question is no part of what was said.
             if let problem, !needsPermission { app.document?.say(ChatEntry(role: .problem, text: problem)) }
             // The app may be suspended as soon as the system hears that this is over.
@@ -534,7 +534,7 @@ final class AgentSession {
         _ pack: ContentPack, _ pick: ModelPick, _ messages: [JSONValue], _ request: Request, after earlier: Int, with added: [JSONValue]
     ) async throws -> Reply {
         #if DEBUG
-        if Demo.view == "talk-working" || Demo.view == "offer" { try await Task.sleep(for: .seconds(60)) }
+        if ["talk-working", "offer", "working", "working-conversation"].contains(Demo.view) { try await Task.sleep(for: .seconds(60)) }
         try Demo.breakLine(of: away)
         if let scripted = Demo.nextReply(to: messages) {
             reply = scripted.text
@@ -554,6 +554,8 @@ final class AgentSession {
         // Every request that leaves the device passes here, so none goes out unasked.
         guard let company = app.models.recipient(of: pick.model) else { throw PermissionError.unnamed }
         guard app.models.allowed.contains(company) else { throw PermissionError.missing(company) }
+        let canSee = app.models.canSee(pick.model)
+        let sent = Self.with(added, messages)
         let body: JSONValue = [
             "model": .string(pick.model),
             "max_tokens": .number(Double(pack.maximumTokens)),
@@ -561,8 +563,8 @@ final class AgentSession {
             "thinking": ["type": "adaptive", "display": "omitted"],
             "output_config": ["effort": .string(pick.effort.rawValue)],
             "system": .array(system(pack)),
-            "tools": AgentTool.definitions,
-            "messages": .array(Self.marked(Self.with(added, messages))),
+            "tools": canSee ? AgentTool.definitions : AgentTool.definitionsWithoutPictures,
+            "messages": .array(Self.marked(canSee ? sent : sent.map(\.withoutPictures))),
         ]
         let origin = RequestOrigin(project: app.document?.id, kernel: app.kernelLabel)
         return try await app.providers.provider(for: pick.model).reply(to: body, for: origin) { [weak self] text in self?.write(text) }

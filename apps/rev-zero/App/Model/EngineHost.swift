@@ -49,7 +49,10 @@ actor EngineHost {
         #if targetEnvironment(simulator)
         2 * 1_024 * 1_048_576
         #else
-        os_proc_available_memory()
+        let left = os_proc_available_memory()
+        // A Mac may set no limit and say 0 too. Half of its memory leaves room for its other apps.
+        guard left == 0, ProcessInfo.processInfo.isiOSAppOnMac else { return left }
+        return Int(ProcessInfo.processInfo.physicalMemory / 2)
         #endif
     }
 

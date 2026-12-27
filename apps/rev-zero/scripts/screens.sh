@@ -142,6 +142,9 @@ said() {
       ;;
     # An example that already is what was asked for, opened in place of the assistant's work.
     offer) grep -q '^offer: opened Twisted vase, nothing else goes on$' "$log" ;;
+    # The conversation opens and closes while the assistant works.
+    working) grep -q '^working: true, over the model: nothing$' "$log" ;;
+    working-conversation) grep -q '^working: true, over the model: conversation$' "$log" ;;
     # What was said reaches the assistant once, corrected, and the voice hears how it ended.
     talk)
       grep '^talk: ' "$log" || true
@@ -153,7 +156,7 @@ said() {
 }
 
 if wants phone; then
-  views light welcome projects preview sidebar examples model plain composer photos models effort kernels selection quick command away offer reply reply-parameters reply-conversation talk talk-working parameters parts conversation settings settings-usage settings-assistant settings-models settings-account settings-privacy settings-about project-general project-setup project-usage permission credit no-credit licences "${downloads[@]}"
+  views light welcome projects preview sidebar examples model plain composer photos models effort kernels selection quick command away offer reply reply-parameters reply-conversation talk talk-working working working-conversation parameters parts conversation settings settings-usage settings-assistant settings-models settings-account settings-privacy settings-about project-general project-setup project-usage permission credit no-credit licences "${downloads[@]}"
 fi
 if wants work; then
   views light assembly assembly-parameters assembly-parts assembly-shared arm arm-moved arm-parameters arm-hand box box-shared vase-shared
@@ -181,7 +184,7 @@ if wants text; then
   # One of the sizes for people who need large text.
   xcrun simctl ui "$device" content_size accessibility-extra-large
   prefix=large-text-
-  views light welcome projects model composer models quick command away offer reply-parameters talk-working parameters parts conversation settings settings-usage project-setup permission credit no-credit "${downloads[@]}"
+  views light welcome projects model composer models quick command away offer reply-parameters talk-working working-conversation parameters parts conversation settings settings-usage project-setup permission credit no-credit "${downloads[@]}"
   prefix=
   xcrun simctl ui "$device" content_size large
   # Button Shapes, where the system draws a shape of its own behind a button that has no style.
@@ -220,6 +223,8 @@ if wants speed; then
   cat "$out/speed-light.log"
   grep -Eq '^speed: ([0-9]+) of \1 timed, 0 failed' "$out/speed-light.log" || failed=1
 fi
+# The second page of the model list.
+if wants phone; then views light more-models; fi
 if wants hard; then
   # Hard use, for memory that only grows (App/App/Stress.swift). Then the system's own search for lost memory, for the eye.
   running() { xcrun simctl spawn "$device" launchctl list | awk -v app="$bundle" 'index($3, app) { print $1; exit }'; }

@@ -13,6 +13,8 @@ struct AgentBar: View {
         let symbol: String
         /// What it opens is open. Another tap closes it.
         var isOn = false
+        /// Beside the row while the assistant works or talks too. It is the way in and the way out.
+        var isLasting = false
         let run: () -> Void
         var id: String { title }
     }
@@ -20,7 +22,7 @@ struct AgentBar: View {
     /// What there is to open about a model.
     static func panels(of app: AppModel) -> [Action] {
         Panel.allCases.map { panel in
-            Action(title: panel.title, symbol: panel.symbol, isOn: app.panel == panel) { app.toggle(panel) }
+            Action(title: panel.title, symbol: panel.symbol, isOn: app.panel == panel, isLasting: panel == .conversation) { app.toggle(panel) }
         }
     }
 
@@ -55,10 +57,8 @@ struct AgentBar: View {
     var body: some View {
         VStack(spacing: Theme.gap) {
             HStack(alignment: isOpen ? .bottom : .center, spacing: 8) {
-                if !isOpen, !isBusy, note == nil {
-                    ForEach(actions) { RoundButton($0.title, symbol: $0.symbol, isOn: $0.isOn, action: $0.run) }
-                        .transition(.scale(scale: 0.6).combined(with: .opacity))
-                }
+                ForEach(buttons) { RoundButton($0.title, symbol: $0.symbol, isOn: $0.isOn, action: $0.run) }
+                    .transition(.scale(scale: 0.6).combined(with: .opacity))
                 card
             }
             .padding(.horizontal, isOpen ? 8 : Theme.pad)
@@ -131,6 +131,13 @@ struct AgentBar: View {
             if wanted.showsPhotos { source = .photos }
         }
         #endif
+    }
+
+    /// The screen's own buttons that the row has room for now. The conversation covers the model, and work can take
+    /// minutes, so its button stays to put it away and bring it back.
+    private var buttons: [Action] {
+        if app.conversation.isOn || (app.agent.isWorking && app.dictation.phase == .idle) { return actions.filter(\.isLasting) }
+        return isOpen || isBusy || note != nil ? [] : actions
     }
 
     private var isBusy: Bool { app.agent.isWorking || app.dictation.phase != .idle || app.conversation.isOn }
@@ -618,13 +625,17 @@ struct AgentBar: View {
                 // Both would be cut short, and the wheel still shows that the work goes on.
                 Spacer(minLength: 0)
             } else {
-                Text(app.language.isLoading ? "Getting the model ready" : app.agent.progress)
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.8)
-                    .contentTransition(.opacity)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                // Beside a long name of an example there can be no room for a word, and the wheel says enough.
+                ViewThatFits(in: .horizontal) {
+                    Text(app.language.isLoading ? "Getting the model ready" : app.agent.progress)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.8)
+                        .contentTransition(.opacity)
+                        .frame(minWidth: 56, idealWidth: 56, maxWidth: .infinity, alignment: .leading)
+                    Color.clear.frame(height: 1)
+                }
             }
             if let example = app.agent.example {
                 Button { app.agent.openExample() } label: { Label("Open \(example.name)", systemImage: example.symbol).lineLimit(1) }

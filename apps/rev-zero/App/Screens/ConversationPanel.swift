@@ -14,8 +14,7 @@ struct ConversationPanel: View {
                 LazyVStack(alignment: .leading, spacing: Theme.gap) {
                     ForEach(document.project.chat) { entry in
                         VStack(spacing: 6) {
-                            bubble(entry.role, entry.text)
-                            if entry.id == newestAnswer { ReportButton(answer: entry.text) }
+                            if entry.role == .assistant { Answer(entry: entry) } else { bubble(entry.role, entry.text) }
                             if let count = entry.pictures {
                                 Label(count == 1 ? "1 picture" : "\(count) pictures", systemImage: "photo")
                                     .font(.caption).foregroundStyle(.secondary)
@@ -49,9 +48,6 @@ struct ConversationPanel: View {
         }
     }
 
-    /// Only one answer carries the button, so the words stay the quietest thing here.
-    private var newestAnswer: ChatEntry.ID? { document.project.chat.last { $0.role == .assistant }?.id }
-
     @ViewBuilder private func bubble(_ role: ChatEntry.Role, _ text: String) -> some View {
         switch role {
         case .person:
@@ -61,31 +57,59 @@ struct ConversationPanel: View {
                 .frame(maxWidth: .infinity, alignment: .trailing)
                 .padding(.leading, 48)
         case .assistant:
-            Text(LocalizedStringKey(text)).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+            Text(LocalizedStringKey(text)).frame(maxWidth: .infinity, alignment: .leading)
         case .problem:
             Label(text, systemImage: "exclamationmark.triangle").font(.callout).foregroundStyle(Theme.warning)
         }
     }
 }
 
-/// Tells Tau about an answer that is wrong or offensive, in a mail the person reads and sends. App Review asks for a way
-/// to do this (1.2).
-private struct ReportButton: View {
-    let answer: String
+/// A finished answer. A long hold on it says what wrote it, and copies or reports it.
+private struct Answer: View {
+    let entry: ChatEntry
     @Environment(AppModel.self) private var app
     @Environment(\.openURL) private var openURL
 
+    /// As wide as the words are here, so that they do not break differently on the card.
+    @State private var width: CGFloat = 0
+
     var body: some View {
-        Button("Report this answer", systemImage: "flag") {
-            guard let mail = AboutPage.mail(subject: "Report an answer in Rev0", body: "What is wrong with it?\n\n\n\nThe answer:\n\(answer.prefix(4000))") else { return }
-            openURL(mail) { isOpened in
-                if !isOpened { app.problem = "No mail app is set up here. Write to \(AboutPage.address)." }
+        words
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+            .contentShape(.rect)
+            .contextMenu { // NATIVE
+                Section(author) {
+                    Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = entry.text }
+                    Button("Report", systemImage: "flag", action: report)
+                }
+            } preview: {
+                // The words have nothing behind them here, and would be lifted without a card. The system makes the card
+                // narrower when it is too tall for the screen, so the width is no more than a wish.
+                words.frame(idealWidth: width, maxWidth: width).padding(Theme.gap).background(Theme.card)
             }
+    }
+
+    private var words: some View {
+        Text(LocalizedStringKey(entry.text)).frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// Tells Tau about an answer that is wrong or offensive, in a mail the person reads and sends. App Review asks for a
+    /// way to do this (1.2).
+    private func report() {
+        guard let mail = AboutPage.mail(
+            subject: AboutPage.report, body: "What is wrong with it?\n\n\n\n\(author). The answer:\n\(entry.text.prefix(4000))"
+        ) else { return }
+        openURL(mail) { isOpened in
+            if !isOpened { app.problem = "No mail app is set up here. Write to \(AboutPage.address)." }
         }
-        .font(.footnote)
-        .foregroundStyle(.secondary)
-        .frame(maxWidth: .infinity, minHeight: Theme.target, alignment: .leading)
-        .contentShape(.rect)
-        .buttonStyle(.plain)
+    }
+
+    private var author: String {
+        switch entry.author {
+        case nil: "Model not recorded"
+        case ChatEntry.app: "Answered by Rev0 itself"
+        case ChatEntry.voice: "Spoken by \(Sending.voiceRecipient)’s voice model"
+        case let model?: "Answered by \(app.models.name(of: model))"
+        }
     }
 }

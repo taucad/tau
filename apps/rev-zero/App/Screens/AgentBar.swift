@@ -32,6 +32,7 @@ struct AgentBar: View {
         case room
     }
 
+    static let trial = ProcessInfo.processInfo.environment["TRIAL"] ?? ""
     var placeholder = "Ask for a change"
     var actions: [Action] = []
     @Environment(AppModel.self) private var app
@@ -63,9 +64,10 @@ struct AgentBar: View {
                 card
             }
             .padding(.horizontal, isOpen ? 8 : Theme.pad)
-            if source == .photos { library.padding(.horizontal, 8).transition(.move(edge: .bottom).combined(with: .opacity)) }
+            if source == .photos, Self.trial != "Sheet" { library.padding(.horizontal, 8).transition(Self.trial == "NoFade" || Self.trial == "Bare" ? AnyTransition.move(edge: .bottom) : .move(edge: .bottom).combined(with: .opacity)) }
         }
         .bottomRow()
+        .sheet(isPresented: Binding(get: { source == .photos && Self.trial == "Sheet" }, set: { _ in })) { library.presentationDetents([.medium]) }
         .frame(maxWidth: Theme.barWidth)
         .animation(Theme.quick, value: isOpen)
         .animation(Theme.quick, value: pictures)
@@ -440,8 +442,7 @@ struct AgentBar: View {
                 .frame(height: libraryHeight)
         }
         .background(Theme.card)
-        .clipShape(.rect(cornerRadius: Theme.cardRadius))
-        .overlay { RoundedRectangle(cornerRadius: Theme.cardRadius).strokeBorder(Theme.line).allowsHitTesting(false) }
+        .modifier(TrialEdge(isOn: Self.trial != "NoClip" && Self.trial != "Bare"))
         .overlay(alignment: .bottomTrailing) {
             if !photos.isEmpty {
                 Button(action: addPhotos) {
@@ -830,5 +831,15 @@ struct SignInButton: View {
         .buttonStyle(.borderedProminent) // NATIVE
         .buttonBorderShape(.capsule)
         .disabled(app.account.isSigningIn)
+    }
+}
+
+private struct TrialEdge: ViewModifier {
+    let isOn: Bool
+    func body(content: Content) -> some View {
+        if isOn {
+            content.clipShape(.rect(cornerRadius: Theme.cardRadius))
+                .overlay { RoundedRectangle(cornerRadius: Theme.cardRadius).strokeBorder(Theme.line).allowsHitTesting(false) }
+        } else { content }
     }
 }

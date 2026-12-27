@@ -19,7 +19,7 @@ use sha2::{Digest as _, Sha256};
 
 use crate::codec::{Reader, Writer};
 use crate::engine::{
-    EngineError, Finish as PartFinish, Handle, MAXIMUM_PARTS, Picture as PartPicture, on_deep_stack, planner,
+    EngineError, ExportFormat, Finish as PartFinish, Handle, MAXIMUM_PARTS, Picture as PartPicture, on_deep_stack, planner,
 };
 use crate::kernel::{Identity, Input, KeyHasher, Plan, Shape as BuiltShape, ShapeKey, Stop};
 use crate::matrix::Matrix;
@@ -32,6 +32,7 @@ use crate::saved::{
 };
 use crate::source::ParameterOverride;
 use crate::store::{Kind, Store};
+use crate::usd::{Exported, Material, Pictured, package_scene};
 
 /// Facts that are kept about one key. Undo of a change to a file that many read finds the older one.
 const FACTS_FOR_A_KEY: usize = 8;
@@ -629,6 +630,67 @@ impl SceneEngine {
         built
     }
 
+    /// Items of a version as one file. It runs what has to run and adds no fact.
+    pub fn export(
+        &self,
+        reading: &Arc<dyn Reading>,
+        items: &[Item],
+        format: ExportFormat,
+    ) -> Result<Vec<u8>, EngineError> {
+        let done = on_deep_stack(|| {
+            let mut exported = Vec::with_capacity(items.len());
+            for item in items {
+                exported.push(self.exported(reading, *item)?);
+            }
+            let version = Arc::new(VersionFiles { reading: Arc::clone(reading), lost: AtomicBool::new(false) });
+            let files = Arc::clone(&version) as Arc<dyn Files>;
+            let packed = package_scene(&self.planner, &files, &exported, format, &self.stop);
+            if version.lost.load(Ordering::Relaxed) { Err(unreadable()) } else { packed }
+        });
+        self.planner.end_build();
+        done
+    }
+
+    fn exported(&self, reading: &Arc<dyn Reading>, item: Item) -> Result<Exported, EngineError> {
+        let property = |property| reading.value(&Register::Property { item, property });
+        let looked = look(self, &Version { engine: self, reading }, &Key::Item(item));
+        let Some(Body::Item(look)) = looked.as_ref().and_then(|looked| looked.value.body.as_deref()) else {
+            return Err(EngineError::Internal { reason: TOO_DEEP.to_owned() });
+        };
+        let name = match property(Property::Name) {
+            Some(Value::Text(name)) => name,
+            _ => look.file.rsplit('/').next().unwrap_or_default().to_owned(),
+        };
+        if let Err(reason) = &look.model {
+            return Err(EngineError::Geometry { reason: format!("“{name}”: {reason}") });
+        }
+        let place = match property(Property::Place) {
+            Some(Value::Place(rows)) => {
+                let mut matrix = Matrix::IDENTITY;
+                matrix.0[..3].iter_mut().flatten().zip(rows).for_each(|(cell, value)| *cell = value.get());
+                Some(matrix)
+            }
+            _ => None,
+        };
+        let material = match property(Property::Material) {
+            Some(Value::Finish(finish)) => Some(Material {
+                color: finish.colour.map(Number::get),
+                metalness: finish.metalness.get(),
+                roughness: finish.roughness.get(),
+                picture: match finish.picture {
+                    Some(picture) => Some(Pictured {
+                        bytes: reading.content(picture.content).ok_or_else(unreadable)?,
+                        scale: picture.scale.get(),
+                        turn: picture.turn.get(),
+                    }),
+                    None => None,
+                },
+            }),
+            _ => None,
+        };
+        Ok(Exported { name, file: look.file.clone(), values: look.values.clone(), place, material })
+    }
+
     /// A shape of the store, or why it cannot be made. `None` when it has to be built.
     pub fn shape(&self, key: ShapeKey) -> Option<Mended> {
         let mut memory = self.memory();
@@ -900,6 +962,10 @@ impl SceneEngine {
     pub fn runs(&self) -> u64 {
         self.runs.load(Ordering::Relaxed)
     }
+}
+
+fn unreadable() -> EngineError {
+    EngineError::Internal { reason: "a file of the project could not be read".to_owned() }
 }
 
 const TOO_DEEP: &str = "The scene is nested too deep";

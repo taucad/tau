@@ -10,6 +10,7 @@ mod joints;
 mod look;
 mod mapper;
 mod polygons;
+mod scene;
 
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -28,6 +29,7 @@ use crate::reads::{Files as _, Kernels, Recorder};
 use crate::source::Parameter;
 
 pub(crate) use export::{fused, measured, package};
+pub(crate) use scene::{Exported, Material, Pictured, package as package_scene};
 use mapper::{Mapper, PARAMETERS, SOURCE};
 
 const IDENTITY: Identity = Identity { id: "usd", version: "2" };

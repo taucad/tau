@@ -188,6 +188,11 @@ impl Kernel for Usd {
         plan.warnings.extend(problems);
         let space = Space::of(&stage)?;
         let mut places = geom::XformCache::default();
+        if let Some(top) = controls::top(&stage) {
+            let top = stage.prim(top).map_err(failed)?;
+            let world = matrix(places.local_to_world_transform(&top).map_err(failed)?);
+            plan.root = Some(space.to_ours.then_inside(&world).then_inside(&space.from_ours));
+        }
         for prim in stage
             .prim("/")
             .map_err(failed)?

@@ -42,6 +42,7 @@ mod replicad;
 mod refusal;
 mod reuse;
 mod saved;
+mod scene_build;
 mod scene_log;
 mod source;
 mod store;
@@ -61,6 +62,7 @@ pub use parts::DisplayMode;
 pub use protocol::*;
 pub use reads::model_path;
 pub use refusal::*;
+pub use scene_build::*;
 pub use scene_log::*;
 pub use source::{Parameter, ParameterChoice, ParameterControl, ParameterOverride};
 

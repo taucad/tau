@@ -3,7 +3,7 @@
 use openrscad_ir::Vec3;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct Matrix(pub [[f64; 4]; 4]);
+pub struct Matrix(pub [[f64; 4]; 4]);
 
 /// Sine and cosine of an angle in degrees, exact at multiples of 90°.
 fn sin_cos_degrees(degrees: f64) -> (f64, f64) {
@@ -88,6 +88,27 @@ impl Matrix {
         m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1])
             - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0])
             + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0])
+    }
+
+    /// `None` for one that flattens space.
+    pub fn inverse(&self) -> Option<Self> {
+        let (m, size) = (&self.0, self.determinant());
+        if !size.is_normal() {
+            return None;
+        }
+        let mut out = Self::IDENTITY;
+        for row in 0..3 {
+            for column in 0..3 {
+                let [a, b] = [(column + 1) % 3, (column + 2) % 3];
+                let [c, d] = [(row + 1) % 3, (row + 2) % 3];
+                out.0[row][column] = (m[a][c] * m[b][d] - m[a][d] * m[b][c]) / size;
+            }
+        }
+        let back = out.apply([m[0][3], m[1][3], m[2][3]]);
+        for (row, value) in back.into_iter().enumerate() {
+            out.0[row][3] = -value;
+        }
+        out.is_finite().then_some(out)
     }
 
     pub fn is_finite(&self) -> bool {

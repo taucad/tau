@@ -3,7 +3,7 @@
 
 `core/src/protocol/agents.rs` is proved by Kani one step at a time. This file proves what those
 one-step results add up to over a whole run, for any machine that has them. It knows nothing of
-agents: the machine, its invariant and its rank are parameters, and the four facts it needs are the
+agents: the machine, its invariant and its rank are parameters, and the three facts it needs are the
 ones `core/proofs/src/agents.rs` asserts in every harness (`every_step`) and in
 `what_every_fitting_tree_is_like`.
 

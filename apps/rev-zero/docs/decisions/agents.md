@@ -83,6 +83,12 @@ The blue is Claude's. It is the one place in the app with it, so that what is do
 
 ## D209: On Auto, an agent may name the model of one it starts
 
-Every role used the same model, so a quick measurement cost as much per word as the hardest part. Now `start_agent` takes an optional model beside the effort. It offers one for quick, one for ordinary and one for demanding work: the first of each kind in the pack's `routes` that Tau offers and the person allowed. So a new model needs no new build. Without a name the role's model answers, as before.
+Every role used the same model, so a quick measurement cost as much per word as the hardest part. Now `start_agent` takes an optional model beside the effort. It offers one for quick, one for ordinary and one for demanding work: the first of each kind in the pack's `routes` that Tau offers and the person allowed. So a new model needs no new build. Without a name the session's default answers (D215).
 
-The person's choice of a model still holds for every agent, and then the tool does not mention models at all. What an agent named is kept with the session. A thread that is written to later follows a choice the person has made since, and returns to what was named when they go back to Auto. A named model that cannot answer gives way to the role's.
+The person's choice of a model still holds for every agent, and then the tool does not mention models at all. What an agent named is kept with the session. A thread that is written to later follows a choice the person has made since, and returns to what was named when they go back to Auto. A named model that cannot answer gives way to the default.
+
+## D215: A session's model comes from the project, and the project's from the settings
+
+The content pack named Opus 5.6 for every role, so with Auto a session did not follow what Auto picks. The pack now says only how hard a role thinks. A project can have a model and an effort of its own, as it has a team (D198). Without one it follows the settings. The order is the project's choice, the choice in the settings, then Auto, which takes the first model that can answer in the pack's `routes`. A choice that is gone or paused gives way to the next in that order.
+
+A model picked in an open project is that project's own. Before, it changed the model of every project. The project's settings and the list of models both offer "As in the settings".

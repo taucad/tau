@@ -131,6 +131,30 @@ final class AppModel {
         get { document?.project.team ?? usualTeam }
         set { if let document { document.note { $0.team = newValue } } else { usualTeam = newValue } }
     }
+    /// The person picks a model for one project, or with no project for all that have none of their own. `nil` is Auto.
+    func choose(_ model: String?, for project: UUID?) {
+        guard let project else { return models.choose(model) }
+        change(project) { $0.model = model ?? ModelCatalog.auto }
+        if model.map(ModelCatalog.isOnDevice) != true { language.rest() }
+    }
+    func choose(_ effort: Effort, for project: UUID?) {
+        guard let project else { return models.choose(effort, usual: content.pack) }
+        let word = effort == models.usualEffort(content.pack) ? ModelCatalog.usual : effort.rawValue
+        change(project) { $0.effort = word }
+    }
+    /// The project has no choice of its own any more.
+    func followSettings(_ project: UUID) { change(project) { ($0.model, $0.effort) = (nil, nil) } }
+
+    /// At once in the open project, because the next request may follow.
+    private func change(_ id: UUID, _ change: @escaping (inout Project) -> Void) {
+        guard let document, document.id == id else {
+            Task { await note(id, change) }
+            return
+        }
+        document.note(change)
+        list(document.project)
+    }
+
     /// Whether the next model is a new one, for which a kernel has still to be chosen.
     var awaitsKernel: Bool { kernel == .auto && document?.isEmpty != false }
 
@@ -425,6 +449,9 @@ final class AppModel {
         projects[index].pinned = project.pinned
         projects[index].instructions = project.instructions
         projects[index].context = project.context
+        projects[index].team = project.team
+        projects[index].model = project.model
+        projects[index].effort = project.effort
     }
 
     func delete(_ project: Project) async {
@@ -598,7 +625,7 @@ final class AppModel {
         }
         // A model on the device has steps of its own and no tool for exact shapes.
         if let brief = kernel.brief ?? (ModelCatalog.isOnDevice(pick.model) ? nil : agent.making.brief) { lines.append(brief) }
-        lines.append("The assistant's model is \(models.name(of: pick.model))\(models.choice(content.pack) == nil ? ", which Auto picked for this request" : ""), with \(pick.effort.title.lowercased()) effort.")
+        lines.append("The assistant's model is \(models.name(of: pick.model))\(models.choice(content.pack, in: document?.project) == nil ? ", which Auto picked for this request" : ""), with \(pick.effort.title.lowercased()) effort.")
         if showsSettings {
             lines.append("The settings are open on top\(settingsPage.map { ", at “\($0.title)”" } ?? ""). They hold: \(SettingsPage.allCases.map(\.title).joined(separator: ", ")).")
         }

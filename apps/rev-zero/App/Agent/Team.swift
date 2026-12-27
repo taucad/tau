@@ -369,7 +369,7 @@ final class Team {
     private func ask(_ member: TeamMember, _ seat: UInt8, _ ticket: UInt32) async {
         say(member.finding == nil ? "Thinking" : "Correcting the model", for: member)
         // The person chose a model on this device since the work began, and was told that nothing leaves it.
-        guard !app.models.isPrivate(app.content.pack) else { return pause(.modelPaused, for: TeamError.keptHere) }
+        guard !app.models.isPrivate(app.content.pack, in: app.project(project)) else { return pause(.modelPaused, for: TeamError.keptHere) }
         if member.id == 0 {
             if !member.arrived.isEmpty { onRead?(member.messages.last?["role"]?.string == "assistant") }
             onText?(nil)
@@ -452,7 +452,7 @@ final class Team {
             app.models.rest(member.pick.model)
             // Another model can take over while this one has said nothing: each supplier has its own form for what was said.
             let hasAnswered = member.messages.contains { $0["role"]?.string == "assistant" && $0["content"]?.array?.contains { $0["type"]?.string != "text" } == true }
-            if app.models.choice(app.content.pack) == nil, !hasAnswered { member.pick = pick(for: member.role, member.asked) }
+            if app.models.choice(app.content.pack, in: app.project(project)) == nil, !hasAnswered { member.pick = pick(for: member.role, member.asked) }
             failed(code == 404 && hasAnswered ? .rejected : .transient)
         case let error as URLError where app.agent.away.isAway || error.code == .notConnectedToInternet:
             pause(app.agent.away.isAway ? .suspended : .offline, for: error)
@@ -563,7 +563,7 @@ final class Team {
                 return .failure("Give a role and a task.")
             }
             let asked = TeamRecord.Asked(model: input["model"]?.string, effort: input["effort"]?.string)
-            let offers = app.models.offers(app.content.pack)
+            let offers = app.models.offers(app.content.pack, in: app.project(project))
             if let model = asked.model, !offers.isEmpty, !offers.contains(where: { $0.model == model }) {
                 return .failure("You cannot name the model \(model). Leave it out, or take one of: \(offers.map(\.model).joined(separator: ", ")).")
             }
@@ -725,13 +725,12 @@ final class Team {
         return new
     }
 
-    /// The model for an agent of this role: the person's choice, then what its starter asked for, then what the content pack
-    /// says of the role.
+    /// The model for an agent of this role: the project's own, then the one in the settings. With Auto it is what the
+    /// starter asked for, then what Auto takes for ordinary work. The pack only says how hard a role thinks.
     func pick(for role: AgentRole, _ asked: TeamRecord.Asked = .init()) -> ModelPick {
         let pack = app.content.pack
-        let usual = pack.roles?[role.name]
         let named = asked.model.flatMap { app.models.trouble(with: $0, pack) == nil ? $0 : nil }
-        return app.models.pick(for: .standard, pack, preferring: named ?? usual?.model, at: asked.effort ?? usual?.effort)
+        return app.models.pick(for: .standard, pack, in: app.project(project), preferring: named, at: asked.effort ?? pack.roles?[role.name]?.effort)
     }
 
     // MARK: - The coordinator's end

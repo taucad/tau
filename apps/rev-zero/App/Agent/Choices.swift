@@ -153,58 +153,64 @@ final class ModelCatalog {
     /// The person's own choice, while it can answer. `nil` is Auto. A choice that is gone or paused gives way to Auto, so
     /// nobody is left on a model that cannot answer. A model on this device stays chosen: whoever picked it was told that
     /// nothing leaves the device.
-    func choice(_ pack: ContentPack) -> String? {
-        chosen.flatMap { Self.isOnDevice($0) || absence(of: $0, pack) == nil ? $0 : nil }
+    ///
+    /// The open project's own choice comes first, then the one in the settings, then Auto.
+    func choice(_ pack: ContentPack, in project: Project?) -> String? {
+        if project?.model == Self.auto { return nil }
+        return [project?.model, chosen].compactMap(\.self).first { Self.isOnDevice($0) || absence(of: $0, pack) == nil }
     }
 
+    /// What a project keeps when Auto, or the usual effort, was chosen for it alone.
+    nonisolated static let auto = "auto", usual = "usual"
+
     /// Whether the person chose a model on this device, and so was told that nothing leaves it.
-    func isPrivate(_ pack: ContentPack) -> Bool { choice(pack).map(Self.isOnDevice) ?? false }
+    func isPrivate(_ pack: ContentPack, in project: Project?) -> Bool { choice(pack, in: project).map(Self.isOnDevice) ?? false }
 
     /// A model on this device that can answer now, to offer when Tau cannot.
     func standIn(_ pack: ContentPack) -> String? { deviceModels.first { trouble(with: $0.id, pack) == nil }?.id }
 
     /// Where a request with this pick goes. `nowhere` when the person chose a model on this device that cannot answer.
-    func destination(of pick: ModelPick, _ pack: ContentPack) -> RevZeroCore.Route {
+    func destination(of pick: ModelPick, _ pack: ContentPack, in project: Project?) -> RevZeroCore.Route {
         let isOnDevice = Self.isOnDevice(pick.model)
-        return route(chosen: isPrivate(pack) || isOnDevice, named: isOnDevice, ready: isOnDevice && trouble(with: pick.model, pack) == nil)
+        return route(chosen: isPrivate(pack, in: project) || isOnDevice, named: isOnDevice, ready: isOnDevice && trouble(with: pick.model, pack) == nil)
     }
 
     /// The choice, or what Auto takes for ordinary work.
-    func inUse(_ pack: ContentPack) -> String { pick(for: .standard, pack).model }
+    func inUse(_ pack: ContentPack, in project: Project?) -> String { pick(for: .standard, pack, in: project).model }
 
-    /// Pass `nil` for Auto.
+    /// For every project without a choice of its own. Pass `nil` for Auto.
     func choose(_ id: String?) {
         chosen = id
         if id.map(Self.isOnDevice) != true { LanguageHost.shared.rest() }
     }
 
     /// The model for a request. The person's choice comes first, then `wanted`, then the routes of the pack. `level` is how
-    /// hard the choice or `wanted` is asked to think, when the person has not said.
-    func pick(for demand: Demand, _ pack: ContentPack, preferring wanted: String? = nil, at level: String? = nil) -> ModelPick {
-        if let choice = choice(pack) { return ModelPick(model: choice, effort: effort(in: pack, for: choice, route: level)) }
-        return substitute(for: demand, pack, preferring: wanted, at: level)
+    /// hard the model is asked to think, when the person has not said.
+    func pick(for demand: Demand, _ pack: ContentPack, in project: Project?, preferring wanted: String? = nil, at level: String? = nil) -> ModelPick {
+        if let choice = choice(pack, in: project) { return ModelPick(model: choice, effort: effort(in: pack, for: choice, of: project, route: level)) }
+        return substitute(for: demand, pack, in: project, preferring: wanted, at: level)
     }
 
     /// The same, whatever the person chose.
-    func substitute(for demand: Demand, _ pack: ContentPack, preferring wanted: String? = nil, at level: String? = nil) -> ModelPick {
+    func substitute(for demand: Demand, _ pack: ContentPack, in project: Project?, preferring wanted: String? = nil, at level: String? = nil) -> ModelPick {
         var reason: String?
         if let wanted, mayReceive(wanted) {
             reason = trouble(with: wanted, pack)
-            if reason == nil { return ModelPick(model: wanted, effort: effort(in: pack, for: wanted, route: level)) }
+            if reason == nil { return ModelPick(model: wanted, effort: effort(in: pack, for: wanted, of: project, route: level)) }
         }
         let routes = (pack.routes ?? []).compactMap { route in Demand(route.suits).map { (route, $0) } }
         let offers = routes.map { ModelOffer(suits: $1, canAnswer: trouble(with: $0.model, pack) == nil && mayReceive($0.model)) }
         guard let place = pickModel(offers: offers, demand: demand) else {
-            return ModelPick(model: pack.currentModel, effort: effort(in: pack, for: pack.currentModel), reason: reason)
+            return ModelPick(model: pack.currentModel, effort: effort(in: pack, for: pack.currentModel, of: project, route: level), reason: reason)
         }
         let route = routes[Int(place)].0
-        return ModelPick(model: route.model, effort: effort(in: pack, for: route.model, route: route.effort), reason: reason)
+        return ModelPick(model: route.model, effort: effort(in: pack, for: route.model, of: project, route: level ?? route.effort), reason: reason)
     }
 
     /// What an agent may name for one it starts: for each kind of work, the first model of the pack's routes that Tau offers
     /// and the person allowed. Empty when the person chose a model, because that one answers for every agent.
-    func offers(_ pack: ContentPack) -> [ContentPack.Route] {
-        guard choice(pack) == nil else { return [] }
+    func offers(_ pack: ContentPack, in project: Project?) -> [ContentPack.Route] {
+        guard choice(pack, in: project) == nil else { return [] }
         return ["quick", "standard", "demanding"].compactMap { kind in
             pack.routes?.first { $0.suits == kind && mayReceive($0.model) && absence(of: $0.model, pack) == nil }
         }
@@ -240,10 +246,11 @@ final class ModelCatalog {
     /// What the content pack asks for.
     func usualEffort(_ pack: ContentPack) -> Effort { Effort(rawValue: pack.effort) ?? .medium }
 
-    /// How hard this model is asked to think: the person's choice, then the route's, then the pack's. A model that does
-    /// not accept it gets the most below it.
-    func effort(in pack: ContentPack, for id: String, route: String? = nil) -> Effort {
-        let wanted = chosenEffort ?? route.flatMap(Effort.init(rawValue:)) ?? usualEffort(pack)
+    /// How hard this model is asked to think: the person's choice for the project, the one in the settings, then the
+    /// route's, then the pack's. A model that does not accept it gets the most below it.
+    func effort(in pack: ContentPack, for id: String, of project: Project?, route: String? = nil) -> Effort {
+        let picked: Effort? = project?.effort.map(Effort.init(rawValue:)) ?? chosenEffort
+        let wanted = picked ?? route.flatMap(Effort.init(rawValue:)) ?? usualEffort(pack)
         let levels = levels(of: id)
         // Before the first list arrives, every model takes the usual one.
         guard !levels.isEmpty else { return min(wanted, usualEffort(pack)) }

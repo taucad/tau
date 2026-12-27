@@ -136,7 +136,7 @@ struct AgentBar: View {
     /// With everything that can open over it.
     private var presenting: some View {
         row
-            .sheet(isPresented: isShowing(.model), onDismiss: { isTyping = true }) { ModelChooser(done: closeChooser).environment(app) } // NATIVE
+            .sheet(isPresented: isShowing(.model), onDismiss: { isTyping = true }) { ModelChooser(project: app.document?.id, done: closeChooser).environment(app) } // NATIVE
             .sheet(isPresented: isShowing(.context), onDismiss: openNext) { // NATIVE
                 ContextSheet(canAdd: room > 0, pick: { next = $0; chooser = nil }, done: closeChooser)
                     .environment(app)
@@ -323,7 +323,7 @@ struct AgentBar: View {
     private var controls: some View {
         HStack(spacing: 0) {
             addButton
-            pill(app.models.choice(app.content.pack).map(app.models.name(of:)) ?? "Auto", label: "Model", opens: .model)
+            pill(app.models.choice(app.content.pack, in: app.document?.project).map(app.models.name(of:)) ?? "Auto", label: "Model", opens: .model)
                 .layoutPriority(2)
             // Automatic goes without saying.
             if app.kernel != .auto {

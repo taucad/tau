@@ -17,7 +17,7 @@ struct HomeScreen: View {
         SlideOver(
             isOpen: $app.isDrawerOpen,
             // A thread is a screen of its own there, and the same drag goes back from it.
-            isEnabled: !isWide && !(app.isAtThreads && !shares.isPanelBeside),
+            isEnabled: !isWide && !(app.isAtSessions && !shares.isPanelBeside),
             // Over a model a drag turns it, so there only the edge of the screen opens the list.
             opensAnywhere: app.document == nil, closeLabel: "Close the list"
         ) {
@@ -25,10 +25,17 @@ struct HomeScreen: View {
         } content: {
             HStack(spacing: 0) {
                 if isWide, showsList {
-                    ProjectList(isBeside: true)
-                        .frame(width: Theme.sideWidth)
-                        .background(Theme.side)
-                        .transition(.move(edge: .leading))
+                    Group {
+                        // While a session is open at the right, the tree it belongs to stands here in place of the projects.
+                        if app.session != nil, let team = app.agent.team {
+                            SessionsSide(team: team)
+                        } else {
+                            ProjectList(isBeside: true)
+                        }
+                    }
+                    .frame(width: Theme.sideWidth)
+                    .background(Theme.side)
+                    .transition(.move(edge: .leading))
                     Divider().ignoresSafeArea()
                 }
                 screen
@@ -86,7 +93,7 @@ struct HomeScreen: View {
 
     /// What stands beside the model. The rule is in the core (`columns`).
     private var shares: Columns {
-        let hasPanel = app.document != nil && (app.isAtThreads || app.panel == .parameters || app.panel == .parts)
+        let hasPanel = app.document != nil && (app.isAtSessions || app.panel == .parameters || app.panel == .parts)
         // Before the first layout only the system's word says how wide it will be.
         guard room != .zero else { return Columns(list: width == .regular ? .beside : .beneath, isPanelBeside: width == .regular) }
         return columns(width: UInt32(max(room.width, 0)), height: UInt32(max(room.height, 0)), hasPanel: hasPanel)
@@ -97,7 +104,7 @@ struct HomeScreen: View {
 
     private func showList() {
         if isWide, isCrowded {
-            app.closeThreads()
+            app.closeSessions()
             if app.panel != .conversation { app.panel = nil }
         }
         if isWide { app.showsProjects = true } else { app.isDrawerOpen = true }

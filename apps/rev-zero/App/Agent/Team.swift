@@ -14,7 +14,7 @@ final class Team {
     private(set) var tree: Tree
     /// The rules this tree runs under. They change only while nobody is at work.
     private(set) var topology: Topology
-    /// Every agent in a seat, and every thread that ever was.
+    /// Every agent in a seat, every thread that ever was, and the workers that finished last.
     private(set) var members: [TeamMember]
     /// What the agents keep for each other, the oldest first.
     private(set) var notes: [SharedNote]
@@ -80,7 +80,7 @@ final class Team {
             (tree, topology) = (treeRestart(births: record.tree.births, confined: false), solo)
             for member in members where member.aside == nil { putAside(member, .stopped) }
         }
-        members.removeAll { $0.role != .thread && treeSeat(tree: tree, id: $0.id) == nil }
+        members.removeAll { $0.aside == nil && treeSeat(tree: tree, id: $0.id) == nil }
         // What the person was told is over, unless somebody was at work.
         if tree.phase == .idle { resume([.suspended]) }
     }
@@ -105,9 +105,12 @@ final class Team {
         agent(0)?.phase == .waiting && !members.contains { $0.starter == 0 && $0.id != 0 && $0.role != .thread && isAtWork($0.id) }
     }
 
-    /// Work under other rules from now on. Not while anybody is at work: those keep the rules they began with.
-    func adopt(_ new: AgentTopology) {
+    /// Work under other rules from now on. Not while anybody is at work: those keep the rules they began with. What only
+    /// waits after a pause ends when the person `chose` another team and asks for something, or their choice would be
+    /// passed over without a word. The project keeps what was made.
+    func adopt(_ new: AgentTopology, chose: Bool) {
         let rules = new.rules
+        if chose, isPaused, rules != topology { stop() }
         guard isIdle, rules != topology else { return }
         for id in treeStrangers(topology: rules, tree: tree) { release(id) }
         topology = rules
@@ -220,9 +223,13 @@ final class Team {
         for (seat, old) in before.agents.enumerated() where old.phase != .free {
             let new = tree.agents[seat]
             let (did, does) = (old.phase != .resting, new.phase != .resting && new.phase != .free)
-            if did, !does { ended(old, as: new.outcome, before) } else if !did, does { member(old.id)?.forget() }
+            if did, !does { ended(old, as: new.outcome, before) } else if !did, does, let member = member(old.id) {
+                member.forget()
+                member.log = WorkLog()
+            }
             if new.phase == .free, let member = member(old.id) {
-                if member.role == .thread { putAside(member, old.outcome, reports: old.reports) } else { members.removeAll { $0.id == old.id } }
+                putAside(member, old.outcome, reports: old.reports)
+                forgetOldWorkers()
             }
         }
         // A request that is void ends now. Its answer would be ignored anyway.
@@ -247,9 +254,18 @@ final class Team {
         guard let member = member(old.id) else { return }
         let parent = Int(old.parent)
         var words = [member.said, member.question ?? ""].filter { !$0.isEmpty }.joined(separator: "\n\n")
-        if member.role == .thread {
-            if !words.isEmpty { member.chat.append(ChatEntry(role: .assistant, text: words, author: member.pick.model)) }
-            if let problem = Self.problem(outcome, member) { member.chat.append(ChatEntry(role: .problem, text: problem)) }
+        if old.id != 0 {
+            var work = member.log?.closed
+            if !words.isEmpty {
+                member.chat.append(ChatEntry(role: .assistant, text: words, author: member.pick.model, work: work))
+                work = nil
+            }
+            if let problem = Self.problem(outcome, member) {
+                member.chat.append(ChatEntry(role: .problem, text: problem, work: work))
+                work = nil
+            }
+            if let work, let last = member.chat.indices.last { member.chat[last].work = work }
+            member.log = nil
         }
         if old.id != 0, Self.unread(tree.agents[parent]) > Self.unread(before.agents[parent]), let starter = self.member(tree.agents[parent].id) {
             if outcome == .flawed { words += "\n\nThe app's check: \(member.finding?.text ?? member.plain)" }
@@ -321,6 +337,7 @@ final class Team {
         case .tools: await runTools(of: member, seat, ticket)
         case .check:
             say("Checking the model", for: member)
+            let start = Date.now
             let check = await Self.within(Self.checkTime) { [app, session] in
                 var work = member.work
                 let check = await app.check(&work, of: session.document)
@@ -331,6 +348,7 @@ final class Team {
             let result = check?.0 ?? ModelCheck(verdict: .broken, text: "It took too long to measure.", plain: "The shape could not be checked.")
             member.finding = result.verdict == .sound ? nil : result
             member.plain = result.plain
+            note(for: member) { $0.checked(since: start, result) }
             step(.checked(agent: seat, ticket: ticket, verdict: result.verdict))
         case .timer:
             let tries = tree.agents[Int(seat)].retries
@@ -461,7 +479,10 @@ final class Team {
             let before = member.work.changes
             let result: ToolResult
             if let tool = TeamTool(rawValue: call.name) {
+                let detail = tool.detail(of: call.input)
+                if let words = tool.words(for: call.input, to: { self.title(of: $0) }) { note(for: member) { $0.begin(words, detail, call: call.id) } }
                 result = run(tool, call.input ?? [:], by: member, seat, ticket)
+                if let words = tool.words(for: call.input, to: { self.title(of: $0) }) { note(for: member) { $0.finish(call: call.id, as: words, failed: result.failed) } }
                 // A question ends the turn.
                 guard isCurrent(seat, ticket) else { return }
                 member.results[call.id] = result
@@ -495,10 +516,14 @@ final class Team {
             return keep(.failure("Other agents are at work in this project. Wait for them or stop them first."), of: call, for: member)
         }
         say(tool.progress, for: member)
+        note(for: member) { $0.begin(tool.progress, tool.detail(of: call.input), call: call.id) }
         let task = member.running[call.id] ?? Task {
             var work = member.work
             let result = await app.run(call, work: &work, in: session)
             member.work = work
+            var picture: UUID?
+            if let image = result.image { picture = await app.store.keep(picture: image, of: project) }
+            note(for: member) { $0.finish(call: call.id, as: result.failed ? "\(tool.progress) did not work" : tool.done, failed: result.failed, picture: picture) }
             return keep(result, of: call, for: member)
         }
         member.running[call.id] = task
@@ -537,10 +562,12 @@ final class Team {
                 answer = step(start)
             }
             guard case .started(_, let id) = answer else { return said(answer, "") }
-            let new = TeamMember(id: id, role: role, starter: member.id, title: input["title"]?.string ?? "", pick: pick(for: role, at: input["effort"]?.string))
+            let title = input["title"]?.string ?? ""
+            let new = TeamMember(id: id, role: role, starter: member.id, title: title.isEmpty ? role.title : title, pick: pick(for: role, at: input["effort"]?.string))
             new.arrived = [["type": "text", "text": .string("Your task, from the agent that started you:\n\(task)")]]
-            if role == .thread { new.chat = [ChatEntry(role: .person, text: task, author: String(member.id))] }
-            new.request = session.document?.project.chat.last { $0.role == .person }?.id
+            new.chat = [ChatEntry(role: .person, text: task, author: String(member.id))]
+            new.log = WorkLog()
+            new.request = (member.id == 0 ? session.document?.project.chat ?? [] : member.chat).last { $0.role == .person }?.id
             members.append(new)
             return ToolResult(text: "Agent \(id) has started.")
         case .messageAgent:
@@ -548,7 +575,7 @@ final class Team {
             let answer = step(.message(from: seat, ticket: ticket, to: other))
             guard answer == .delivered || answer == .woke, let reader = self.member(other) else { return said(answer, "") }
             reader.arrived.append(["type": "text", "text": .string("<message from=\"\(member.id)\" title=\"\(member.title)\">\n\(words)\n</message>")])
-            if reader.role == .thread { reader.chat.append(ChatEntry(role: .person, text: words, author: String(member.id))) }
+            if reader.id != 0 { reader.chat.append(ChatEntry(role: .person, text: words, author: String(member.id))) }
             reader.changedAt = .now
             return ToolResult(text: "Delivered.")
         case .stopAgent: return said(step(.stopAgent(by: seat, ticket: ticket, agent: other)), "Stopped.")
@@ -562,6 +589,14 @@ final class Team {
             let answer = step(.ask(by: seat, ticket: ticket))
             if case .refused = answer { member.question = nil }
             return said(answer, "Asked.")
+        case .setTasks:
+            let tasks: [SessionTask] = (input["tasks"]?.array ?? []).compactMap { task in
+                guard let title = task["title"]?.string, !title.isEmpty else { return nil }
+                return SessionTask(title: String(title.prefix(80)), state: task["state"]?.string.flatMap(SessionTask.State.init(rawValue:)) ?? .open)
+            }
+            guard !tasks.isEmpty, tasks.count <= SessionTask.limit else { return .failure("Give between 1 and \(SessionTask.limit) tasks, each with a title.") }
+            member.tasks = tasks
+            return ToolResult(text: "Kept.")
         case .writeNote, .readNotes:
             guard treeAllows(tree: tree, agent: seat, ticket: ticket, needs: permissionBit(permission: tool.needs)) else { return .failure(Denial.notPermitted.words) }
             return tool == .readNotes ? ToolResult(text: notes.isEmpty ? "There are no notes." : notes.map { "\($0.title) (from \($0.author)): \($0.text)" }.joined(separator: "\n")) : write(input, by: member)
@@ -581,7 +616,34 @@ final class Team {
         return ToolResult(text: "Kept.")
     }
 
+    /// Write down what an agent did. The coordinator's work belongs to the project's own conversation.
+    private func note(for member: TeamMember, _ change: (inout WorkLog) -> Void) {
+        if member.id == 0 { return session.note(change) }
+        var log = member.log ?? WorkLog()
+        change(&log)
+        member.log = log
+    }
+
+    func title(of id: UInt32) -> String { member(id)?.title ?? "" }
+
+    /// The person gives a session another name. Its agent keeps the one it knows.
+    func rename(_ member: TeamMember, to title: String) {
+        let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !title.isEmpty else { return }
+        member.title = title
+        change()
+    }
+
     // MARK: - Seats
+
+    /// Workers that have finished stay to be looked at, but not for ever.
+    private static let mostWorkers = 60
+
+    private func forgetOldWorkers() {
+        let finished = members.filter { $0.role != .thread && $0.aside != nil }.sorted { $0.changedAt < $1.changedAt }
+        let old = Set(finished.dropLast(Self.mostWorkers).map(\.id))
+        if !old.isEmpty { members.removeAll { old.contains($0.id) } }
+    }
 
     /// The thread that rests longest and may make room.
     private var idlest: UInt32? {

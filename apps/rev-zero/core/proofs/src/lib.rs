@@ -7,8 +7,8 @@
 //!
 //! Three proofs name MiniSat, which answers them in less than half the time of Kani's usual solver.
 //!
-//! The tree of agents is left out of a plain `cargo kani`: its proofs take minutes, and `scripts/agents.sh` runs them. So is the
-//! scene, with `scripts/scene.sh`.
+//! The tree of agents is left out of a plain `cargo kani`: its proofs take minutes, and `scripts/agents.sh` runs them.
+//! So is the scene, which `scripts/scene.sh` runs.
 
 #![cfg(kani)]
 #![allow(dead_code)]

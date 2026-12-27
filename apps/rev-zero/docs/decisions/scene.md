@@ -1,6 +1,6 @@
 # Decisions: the live scene
 
-The scene that a person and several agents change at the same time. The models of it are in [`specs/scene`](../../specs/scene/README.md) and [`specs/scene-lean`](../../specs/scene-lean/README.md). What is here so far is its core: the history, who may change what, and saving. Nothing in the app uses it yet.
+The scene that a person and several agents change at the same time. The models of it are in [`specs/scene`](../../specs/scene/README.md) and [`specs/scene-lean`](../../specs/scene-lean/Scene.lean). What is here so far is its core: the history, who may change what, and saving. Nothing in the app uses it yet.
 
 ## D110: The history of a scene is a line of changes that only grows, and everything on screen is worked out from it
 

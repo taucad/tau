@@ -338,7 +338,7 @@ const routes = [
   ),
   route(
     'google-gemini-helium',
-    'Gemini Helium',
+    'Gemini 4 Helium',
     'openai-completions',
     1_048_576,
     65_536,

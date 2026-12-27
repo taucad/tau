@@ -979,7 +979,8 @@ export const modelList: Record<CloudCatalogProviderId, Record<string, ModelListE
       enabled: true,
       id: 'google-gemini-helium',
       providerKind: 'tau-hosted',
-      name: 'Gemini Helium',
+      // Google's own name is "Gemini Helium"; Tau shows the generation, as its siblings do.
+      name: 'Gemini 4 Helium',
       slug: 'gemini-helium',
       recommended: true,
       description:

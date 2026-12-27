@@ -242,9 +242,9 @@ if wants text; then
   # One of the sizes for people who need large text.
   xcrun simctl ui "$device" content_size accessibility-extra-large
   prefix=large-text-
-  views light settings-flags project-zip
   views light welcome projects examples model composer models quick command away offer reply-parameters talk-working working-conversation working-typing working-waiting follow parameters parts conversation settings settings-usage project-setup permission credit no-credit teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work "${downloads[@]}"
   views light working-list projects-working
+  views light settings-flags project-zip
   prefix=
   xcrun simctl ui "$device" content_size large
   # Button Shapes, where the system draws a shape of its own behind a button that has no style.

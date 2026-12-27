@@ -190,6 +190,7 @@ final class AppModel {
     func enterBackground() async {
         // Before anything else: iOS ends an app that uses the graphics processor from the background.
         language.enterBackground()
+        dictation.stop()
         conversation.leave()
         // A few seconds are enough to write the project and its geometry.
         let task = UIApplication.shared.beginBackgroundTask()

@@ -497,9 +497,9 @@ struct AgentBar: View {
     private func listen() {
         prepare()
         if !app.agent.isWorking { app.agent.dismiss() }
-        app.dictation.start { [app] words, isWhole in
-            // Words said on top of a written request join it, and so do those that may lack an end. Alone they are the request.
-            if isWhole, !isReady, app.agent.send(words) { return }
+        app.dictation.start { [app] words, sends in
+            // Words said on top of a written request join it. Alone they are the request, once the person has said to send.
+            if sends, !isReady, app.agent.send(words) { return }
             draft = draft.isEmpty ? words : "\(draft) \(words)"
             isTyping = true
         }
@@ -634,7 +634,7 @@ struct AgentBar: View {
             Button { app.dictation.cancel() } label: { Chip(symbol: "xmark", isQuiet: true) }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Cancel")
-            Text(app.dictation.transcript.isEmpty ? (app.dictation.phase == .listening ? "Listening" : "One moment") : app.dictation.transcript)
+            Text(app.dictation.transcript.isEmpty ? (app.dictation.phase == .listening ? "Listening. Say “send it” when done" : "One moment") : app.dictation.transcript)
                 .font(.subheadline)
                 .foregroundStyle(app.dictation.transcript.isEmpty ? .secondary : .primary)
                 .lineLimit(2)

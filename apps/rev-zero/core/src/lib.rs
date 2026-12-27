@@ -17,6 +17,7 @@
 //! UniFFI from the same exports.
 
 mod adjust;
+mod bulk;
 mod circuit;
 mod codec;
 mod command;
@@ -27,11 +28,14 @@ mod field;
 mod inspect;
 mod kernel;
 mod libraries;
+mod lines;
+mod listing;
 mod matrix;
 mod measure;
 mod memo;
 mod morph;
 mod mesh;
+mod modules;
 mod openrscad;
 mod outline;
 mod parts;
@@ -42,6 +46,7 @@ mod replicad;
 mod refusal;
 mod reuse;
 mod saved;
+mod scene_log;
 mod source;
 mod store;
 mod usd;
@@ -52,6 +57,7 @@ pub use engine::*;
 pub use features::*;
 pub use inspect::*;
 pub use libraries::library_reference;
+pub use listing::ListedPart;
 pub use measure::*;
 pub use mesh::PartMesh;
 pub use morph::{Passage, trace_passage};
@@ -60,6 +66,7 @@ pub use parts::DisplayMode;
 pub use protocol::*;
 pub use reads::model_path;
 pub use refusal::*;
+pub use scene_log::*;
 pub use source::{Parameter, ParameterChoice, ParameterControl, ParameterOverride};
 
 uniffi::setup_scaffolding!();

@@ -66,6 +66,16 @@ enum DemoTeam {
         for _ in 0..<200 where !team.isIdle || last(in: app) != "Both are thicker." { try await Task.sleep(for: .milliseconds(50)) }
         let titles = team.members.filter { $0.id != 0 }.map(\.title).sorted().joined(separator: ", ")
         print("team: went on: \(titles), lid: \(lid.chat.last?.text ?? "nothing"), plate: \(plate.chat.last?.text ?? "nothing"), answer: \(last(in: app))") // lint: allow read by CI
+
+        // The person has something read in the middle of the coordinator's answer.
+        let before = app.document?.project.chat.count ?? 0
+        script = ["": [says("The lid is flat and blue.")]]
+        Demo.half = ("I make the lid flat.", {
+            app.agent.send("Blue, please")
+            if let last = app.agent.waiting.last { app.agent.hurry(last.id) }
+        })
+        try await play("Make the lid flat", in: app)
+        print("team: sent now: \((app.document?.project.chat ?? []).dropFirst(before).map { "\($0.role.rawValue): \($0.text)" }.joined(separator: " / "))") // lint: allow read by CI
         print("demo ready: team") // lint: allow read by CI
     }
 

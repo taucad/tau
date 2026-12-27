@@ -661,10 +661,34 @@
       "kind": "witness",
       "ref": "README.md, Mistakes it catches"
     },
+    "SceneParts.mistake-lets-go-during-a-job.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "JobShows"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "SceneParts.mistake-makes-what-is-drawn.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "MakesNothingDrawn"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
     "SceneParts.mistake-own-shape-only.cfg": {
       "tier": "pr",
       "expect": {
         "violated": "ShowsWhatIsHeld"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "SceneParts.mistake-stops-at-a-failure.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "FailedRunCounts"
       },
       "kind": "witness",
       "ref": "README.md, Mistakes it catches"
@@ -674,10 +698,20 @@
       "expect": "pass",
       "ref": "Three lanes on two surfaces, four shapes that share three meshes, two turns and one mesh thrown out: every order"
     },
+    "SceneParts.target-job-shows.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "Every build that ends well shows its shape where it was asked for, with one mesh thrown out and a lane that lets go of another meanwhile"
+    },
     "SceneParts.target-mesh-fails.cfg": {
       "tier": "pr",
       "expect": "pass",
-      "ref": "The same with one mesh that cannot be made: what a failed build had made serves the other lanes, and the mesh is tried once"
+      "ref": "The same with one mesh that cannot be made: the build makes the others, they serve the other lanes, and the mesh is tried once"
+    },
+    "SceneParts.target-meshes-fail.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "Two of three meshes cannot be made, and one is thrown out"
     },
     "SceneParts.target-settles.cfg": {
       "tier": "pr",

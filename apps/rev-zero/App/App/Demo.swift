@@ -33,7 +33,7 @@ enum Demo {
     private static var prepared: Composer?
 
     static func composer() async -> Composer? {
-        guard let view, ["composer", "photos", "working-typing", "models", "more-models", "effort", "kernels", "teams", "context"].contains(view) else { return nil }
+        guard let view, ["composer", "photos", "working-typing", "models", "models-project", "more-models", "effort", "kernels", "teams", "context"].contains(view) else { return nil }
         while prepared == nil {
             do { try await Task.sleep(for: .milliseconds(200)) } catch { return nil }
         }
@@ -76,9 +76,30 @@ enum Demo {
             if view.hasPrefix("assembly"), let example = Example.with(id: "heat-exchanger") {
                 try await app.open(example)
                 await app.document?.settled()
-                _ = await app.go(to: view == "assembly-parts" ? .parts : view == "assembly-parameters" ? .parameters : .model)
+                // One bolt touched in the model, which shows it among its copies.
+                if view == "assembly-copies" { app.document?.select(app.document?.scene?.build.instances.first { $0.name?.hasSuffix("Bottom/Bolts/Bolt_2") == true }) }
+                _ = await app.go(to: view == "assembly-parts" || view == "assembly-copies" ? .parts : view == "assembly-parameters" ? .parameters : .model)
                 if view == "assembly-shared" { try await showShared(in: app) }
                 return print("demo ready: \(view) \(app.document?.summary(withSource: false) ?? "")") // lint: allow read by CI
+            }
+            // A script that names its parts, with every copy of one selected.
+            if view == "engine-parts", let example = Example.with(id: "v8-engine") {
+                try await app.open(example)
+                await app.document?.settled()
+                _ = await app.go(to: .parts)
+                if let pistons = app.document?.scene?.build.parts.first(where: { $0.title == "Piston" }) { app.document?.parts = Set(pistons.names) }
+                return print("demo ready: \(view) \(app.document?.selectedTitle ?? "nothing") selected, \(app.document?.summary(withSource: false) ?? "")") // lint: allow read by CI
+            }
+            // One file with modules: its parts are counted above its steps.
+            if view.hasPrefix("chess-") || view == "quadcopter-parts", let example = Example.with(id: view.hasPrefix("chess-") ? "chess-set" : "quadcopter") {
+                try await app.open(example)
+                await app.document?.settled()
+                if view == "chess-copies" { app.document?.select(app.document?.scene?.build.instances.first { $0.name?.hasSuffix("/pawn_3") == true }) }
+                _ = await app.go(to: .parts)
+                if view == "chess-steps" { app.document?.selection = app.document?.scene?.build.instances.last.flatMap { part in
+                    part.sourceStart.flatMap { start in part.sourceEnd.map { start..<$0 } }
+                } }
+                return print("demo ready: \(view) \(app.document?.selectedTitle ?? "nothing") selected, \(app.document?.summary(withSource: false) ?? "")") // lint: allow read by CI
             }
             // One of those in sight without scrolling.
             if view.hasPrefix("examples"), let example = Example.with(id: "gearbox") {
@@ -196,8 +217,8 @@ enum Demo {
                 try await Task.sleep(for: .seconds(5))
                 await measureList()
             case "sidebar-conversation": app.panel = .conversation
-            case "models", "more-models", "effort", "kernels", "teams", "context":
-                await app.close()
+            case "models", "models-project", "more-models", "effort", "kernels", "teams", "context":
+                if view != "models-project" { await app.close() }
                 await app.models.refresh()
                 try await Task.sleep(for: .seconds(1))
                 prepared = Composer(chooser: view == "kernels" ? .kernel : view == "teams" ? .team : view == "context" ? .context : .model)
@@ -661,6 +682,26 @@ enum Demo {
         }]
         try await play("Make it wider", in: app)
         print("follow: after a stop: \(app.agent.reply)") // lint: allow read by CI
+        // The person does not wait for the end of a long answer.
+        let before = app.document?.project.chat.count ?? 0
+        picks = ["None of these", "None of these"]
+        script = [says("The slot is round.")]
+        half = ("First I measure the tray.", {
+            app.agent.send("Make it round")
+            if let last = app.agent.waiting.last { app.agent.hurry(last.id) }
+        })
+        try await play("Cut a slot in the tray", in: app)
+        print("follow: sent now: \((app.document?.project.chat ?? []).dropFirst(before).map { "\($0.role.rawValue): \($0.text)" }.joined(separator: " / "))") // lint: allow read by CI
+    }
+
+    /// An answer that has only begun, and what the person does then. It never comes to its end by itself.
+    static var half: (words: String, then: () -> Void)?
+    static func linger(_ write: (String) -> Void) async throws {
+        guard let begun = half else { return }
+        half = nil
+        write(begun.words)
+        begun.then()
+        try await Task.sleep(for: .seconds(600))
     }
 
     /// How often the connection still breaks, as it does when the system suspends an app that has left the screen.

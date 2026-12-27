@@ -180,13 +180,24 @@ said() {
       inside="$(cd "$zip"/* && find . -type f ! -name thumbnail.png | sed -E 's/[0-9A-F-]{36}/ID/' | LC_ALL=C sort | tr '\n' ' ')"
       echo "zip holds: $inside"
       [[ "$inside" == './about.json ./project/.agents/pictures/ID.jpg ./project/.agents/team.json ./project/.context/ID.txt ./project/main.scad ./project/project.json ' ]] \
-        && grep -Fxq 'zip: Model files: 1; Parameters you changed: 1; Messages in the conversation: 2; Sessions, with their work: 1; Pictures the assistant saw: 1; Context you added: 1; Instructions: For this project' "$log" \
+        && grep -Fxq 'zip: Model files: 1; Parameters you changed: 1; Messages in the conversation: 4; Sessions, with their work: 1; Pictures the assistant saw: 1; Context you added: 1; Instructions: For this project' "$log" \
         && grep -q '"77"' "$zip"/*/about.json && grep -q '"77"' "$zip"/*/project/project.json \
         && grep -q '(pinned)\\n(another project)\\nMake it wider' "$zip"/*/project/.agents/team.json \
         && ! grep -rq 'Ada' "$zip"
       ;;
     # The project's row in the list says it too.
     working-list) grep -q '^activity: Thinking, said in the conversation: false$' "$log" ;;
+    # Three projects are asked at once. Each goes on without the screen, changes only its own model and gives its memory back.
+    together)
+      grep '^together: ' "$log" || true
+      local line
+      for line in 'at work: 2, done: The answer is ready' 'pictures: 3' 'the same copy: true, still working: true' 'Pencil stand: 100, The answer is ready' \
+        'Shelf tidy: 120, The answer is ready' 'Plant pot: 90, The answer is ready' 'the memory is back: true' \
+        'opened again: The cup is 100 mm tall now.'; do
+        grep -Fxq "together: $line" "$log" || { echo "together: not said: $line"; return 1; }
+      done
+      ;;
+    projects-working*) grep -Fxq 'together: at work: 2, done: The answer is ready' "$log" && grep -Fxq 'together: pictures: 3' "$log" ;;
     # What was said reaches the assistant once, corrected, and the voice hears how it ended.
     talk)
       grep '^talk: ' "$log" || true
@@ -218,6 +229,9 @@ fi
 # A project picked up from the list, and its picture where the viewer takes over.
 if wants phone; then views light preview-list preview-landed tapped; fi
 if wants dark; then views dark preview-list preview-landed; fi
+# Several projects at work at the same time.
+if wants phone; then views light together projects-working projects-working-list; fi
+if wants dark; then views dark projects-working projects-working-list; fi
 if wants phone; then
   # A phone on its side, where there is hardly any height.
   shape=sideways prefix=sideways-
@@ -230,7 +244,7 @@ if wants text; then
   prefix=large-text-
   views light settings-flags project-zip
   views light welcome projects examples model composer models quick command away offer reply-parameters talk-working working-conversation working-typing working-waiting follow parameters parts conversation settings settings-usage project-setup permission credit no-credit teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work "${downloads[@]}"
-  views light working-list
+  views light working-list projects-working
   prefix=
   xcrun simctl ui "$device" content_size large
   # Button Shapes, where the system draws a shape of its own behind a button that has no style.
@@ -339,6 +353,7 @@ if wants ipad; then
   prefix=ipad-
   views light welcome projects examples model composer photos models context
   views light kernels reply-parameters parameters parts conversation settings settings-usage settings-assistant settings-models project-setup permission credit "${downloads[@]}" assembly-parts room room-parameters sidebar sidebar-conversation teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-working
+  views light projects-working
   views dark projects sidebar
   # Beside another app: with room for one column, and as narrow as a phone.
   shape=678x900 prefix=ipad-678-

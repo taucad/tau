@@ -6,6 +6,7 @@ struct DebugZipPage: View {
     @Environment(AppModel.self) private var app
     @State private var zip: DebugZip?
     @State private var problem: String?
+    @State private var isSharing = false
 
     var body: some View {
         Form { // NATIVE
@@ -18,8 +19,9 @@ struct DebugZipPage: View {
                     Text("What you said, wrote and added in this project is in it word for word. Your account, how you sign in and your other projects are not.")
                 }
                 Section {
-                    // NATIVE: the system's own sheet, which can also save it to Files.
-                    ShareLink("Save or share zip", item: zip.url)
+                    Button("Save or share zip", systemImage: "square.and.arrow.up") { isSharing = true }
+                        // NATIVE: the system's own sheet, which can also save it to Files.
+                        .sheet(isPresented: $isSharing) { ShareSheet(file: zip.url) }
                 } footer: {
                     Text("\(Int64(zip.bytes).formatted(.byteCount(style: .file))). It leaves this device only when you share it.")
                 }

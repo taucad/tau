@@ -259,7 +259,7 @@ struct ExportedFile: Identifiable {
 }
 
 // NATIVE: UIActivityViewController. ShareLink wants the file before the person picks a format.
-private struct ShareSheet: UIViewControllerRepresentable {
+struct ShareSheet: UIViewControllerRepresentable {
     let file: URL
     func makeUIViewController(context: Context) -> UIActivityViewController {
         UIActivityViewController(activityItems: [file], applicationActivities: nil)

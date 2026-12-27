@@ -8,7 +8,7 @@ enum DemoZip {
         _ = document.set([parameter.name: "77"])
         document.note { $0.instructions = "It stands on a shelf 90 mm deep, so keep it shallow." }
         document.say(ChatEntry(role: .person, text: "Make it wider"))
-        document.say(ChatEntry(role: .assistant, text: "It is 77 mm wide now."))
+        document.say(ChatEntry(role: .assistant, text: "It is 77 mm now."))
         try await app.add(ContextItem(name: "Shelf sizes.txt", isPicture: false), Data("The shelf is 90 mm deep.".utf8), to: document.id)
         // What a model was told in a turn that is not over: the person's list of projects, of which one is this.
         let told = "Their projects:\n\(document.id) \(document.project.name) (pinned)\n\(UUID()) Lamp for “Ada” \"\\new\"\nMake it wider"

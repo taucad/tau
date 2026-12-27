@@ -121,10 +121,10 @@ extension ProjectStore {
 }
 
 extension AppModel {
-    /// A project as it is now, open or not.
+    /// A project as it is now, on the screen, behind it or closed.
     func debugZip(of id: UUID) async throws -> DebugZip {
         // The last change may still wait to be written.
-        let document = document.flatMap { $0.id == id ? $0 : nil }
+        let document = session(of: id)?.document
         await document?.saveNow()
         guard let project = project(id) else { throw CocoaError(.fileNoSuchFile) }
         let device = UIDevice.current

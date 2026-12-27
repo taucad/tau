@@ -1,0 +1,72 @@
+{
+  "check": "INVARIANTS TypeOK ShowsWhatIsHeld NoEmptyBuild FailedIsKnown",
+  "base": {
+    "lanes": [1, 2, 3],
+    "second": [3],
+    "shapes": [[1], [1, 2], [2, 3], [1, 3]],
+    "MaxTurns": 2,
+    "MaxEvictions": 1,
+    "Handout": "held",
+    "broken": [],
+    "AfterFailure": "held",
+    "Blame": "mesh",
+    "Need": "held",
+    "symmetry": false
+  },
+  "configs": {
+    "target": {
+      "ref": "Three lanes on two surfaces, four shapes that share three meshes, two turns and one mesh thrown out: every order"
+    },
+    "target-settles": {
+      "ref": "Liveness: every lane comes to draw what its item wants, also where another lane's build completed it",
+      "spec": "FairSpec",
+      "check": "PROPERTY AllDrawn",
+      "MaxTurns": 1
+    },
+    "target-mesh-fails": {
+      "ref": "The same with one mesh that cannot be made: what a failed build had made serves the other lanes, and the mesh is tried once",
+      "broken": [3]
+    },
+    "target-settles-mesh-fails": {
+      "ref": "Liveness with one mesh that cannot be made: every other shape is drawn and the worker rests",
+      "spec": "FairSpec",
+      "check": "PROPERTY AllDrawn",
+      "MaxTurns": 1,
+      "broken": [3]
+    },
+    "mistake-own-shape-only": {
+      "check": "INVARIANT ShowsWhatIsHeld",
+      "Handout": "own",
+      "MaxTurns": 0,
+      "MaxEvictions": 0
+    },
+    "mistake-completed-by-another": {
+      "spec": "FairSpec",
+      "check": "PROPERTY AllDrawn",
+      "Handout": "own",
+      "MaxTurns": 0,
+      "MaxEvictions": 0
+    },
+    "mistake-build-with-nothing-to-make": {
+      "check": "INVARIANT NoEmptyBuild",
+      "Handout": "own",
+      "Need": "drawn",
+      "MaxTurns": 0,
+      "MaxEvictions": 0
+    },
+    "mistake-failure-hands-out-nothing": {
+      "check": "INVARIANT ShowsWhatIsHeld",
+      "AfterFailure": "nothing",
+      "broken": [3],
+      "MaxTurns": 0,
+      "MaxEvictions": 0
+    },
+    "mistake-failure-kept-under-the-shape": {
+      "check": "INVARIANT FailedIsKnown",
+      "Blame": "shape",
+      "broken": [3],
+      "MaxTurns": 0,
+      "MaxEvictions": 0
+    }
+  }
+}

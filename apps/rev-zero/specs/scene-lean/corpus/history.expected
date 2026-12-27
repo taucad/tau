@@ -161,6 +161,8 @@ Q malformed
 Q malformed
 Q malformed
 Q malformed
+Q malformed
+Q malformed
 T undo-during-a-turn
 F 100
 F 100
@@ -176,48 +178,18 @@ U 3:1
 R -
 G 11 0
 R 3:2
-T a-turn-takes-a-step-back
-Z step=2 11=0 conflicts=-
+T an-assistant-takes-its-own-change-back
 Q lands
-F 102
-F 102
-G 11 0
-G 12 3
-U 3:1,4:1
-G 11 2
-G 12 0
-R 3:2,4:2
-T taking-a-step-back-with-care
-Z step=2,3 10=1,11=1 conflicts=-
+X 10=1 reads=-
+Q out-of-date 11
 Q lands
-Z step=2,3 10=1,11=1 conflicts=11
-Q conflict 11
-Q not-allowed
-Q not-allowed
-Q closed
-Z step=2,3 10=1,11=1 conflicts=-
+Q out-of-date 10
+T the-buttons-after-an-assistant-went-back
 Q lands
-Z step=- - conflicts=-
-Q unchanged
-G 10 1
-G 11 1
-G 12 4
-Z step=2,3 - conflicts=-
-Q unchanged
-Z step=6 10=5,11=6 conflicts=-
-Q lands
-T a-step-back-inside-its-own-turn
-F 101
-Z step=2 10=1 conflicts=-
-Z step=2,3 - conflicts=-
-Q unchanged
-X 10=5 reads=-
-Q lands
-T the-buttons-after-an-assistant-took-a-step-back
-Z step=1 10=0 conflicts=-
+X 10=1 reads=-
 R -
 U 3:1
-G 10 1
+G 10 5
 R 3:2
 U 2:1
 T an-agent-cannot-bring-back-what-care-would-stop
@@ -228,10 +200,11 @@ U 3:1
 G 10 1
 G 12 9
 R -
-Z step=- - conflicts=-
-Q unchanged
 Q conflict 12
 Q out-of-date 12
+X 10=5,12=1 reads=10,12
+Q lands
+Q out-of-date 10,12
 T an-agent-goes-back-only-within-its-view
 Q malformed
 Q lands
@@ -252,6 +225,33 @@ I 1,6
 I 1,2,5
 Y 10=4,11=8 conflicts=12 reads=12
 Q conflict 12
+T undo-in-an-alternative-keeps-care
+U 3:1
+I 1,2,3,5
+I 1,2,3,4
+OK 1
+G 10 5
+W 10 2
+Y 10=5 conflicts=12 reads=10,12
+Q conflict 12
+Y 10=5 conflicts=- reads=10,12
+Q lands
+T redo-in-an-alternative-keeps-care
+R 2:2
+I 1,2,3,5
+I 1,2,3,4
+G 10 5
+Y 10=5 conflicts=12 reads=10,12
+Q conflict 12
+T a-value-brought-back-keeps-care-at-depth
+I 1,2,3
+I 1,2,3,4
+Y 10=5 conflicts=- reads=10,12
+Q lands
+I 1,2,3,7
+I 1,2,3,6
+Y 10=5 conflicts=12 reads=10,12
+Q conflict 12
 T taking-in-answers
 Q lands
 Q not-allowed
@@ -261,6 +261,14 @@ Q unchanged
 Q conflict 10
 Q not-allowed
 Q closed
+Y 10=5 conflicts=10 reads=-
+Q lands
+Q not-allowed
+Q unchanged
+T limit-a-register-set-back-counts-as-untouched
+Y 10=5 conflicts=- reads=10
+Q lands
+Q conflict 10
 T flagged-only-when-the-values-differ
 P 2,3
 J 10 0
@@ -268,6 +276,29 @@ P 4,5
 J 11 1
 V 11 8
 J 12 0
+T a-flag-lasts-until-that-register-is-written-on-top
+J 10 1
+OK 1
+H 4
+P 2,3
+J 10 1
+P 5
+J 10 0
+T going-back-leaves-the-flags-of-the-present
+G 10 5
+J 10 1
+J 10 0
+X - reads=-
+T limit-undo-against-a-change-elsewhere-raises-no-flag
+OK 1
+G 10 100
+G 10 300
+G 10 300
+P 4
+J 10 0
+T a-mark-waits-for-what-it-marks
+OK 0
+OK 1
 T between-two-versions
 K 11,12,13
 K 11,12,13
@@ -297,18 +328,33 @@ OK 1
 S 2 0
 S 5 0
 R 5:2
-T limit-which-of-two-presses-redo-takes-first-one
+T limit-of-two-presses-made-apart-redo-takes-one-back-one
 OK 1
 R 3:2
-T limit-which-of-two-presses-redo-takes-first-two
+OK 1
+G 11 0
+G 12 3
+R -
+T limit-of-two-presses-made-apart-redo-takes-one-back-two
 OK 1
 R 2:2
+OK 1
+G 11 2
+G 12 0
+R -
 T a-write-reads-what-it-overwrites
+Q malformed
+Q malformed
+Q malformed
 Q lands
 Q out-of-date 10
+Q out-of-date 10
+Q lands
+Q lands
 Q lands
 Q out-of-date 10,11
-Q out-of-date 10
+Q lands
+Q out-of-date 11
 T the-hand-holds-a-proposal
 Q held 11
 Q held 11
@@ -331,15 +377,22 @@ Q held 10
 Q held 12
 Q lands
 Q not-allowed
-Q malformed
-Q malformed
-T the-hand-holds-a-step-back
-Q lands
-Q held 11
-Q lands
-Q conflict 11
-Q held 10
-Q unchanged
-Q unchanged
+Q held-in-source 11
 Q not-allowed
 Q malformed
+Q malformed
+Q malformed
+T a-step-can-begin-before-its-alternative
+I 1,2
+F 101
+I 1,2
+I 1,2,3
+U 2:1,3:1
+U 2:1
+I 1,2
+I 1,2,3,4
+G 10 5
+G 10 1
+G 11 1
+Y 10=1 conflicts=- reads=11
+F 102

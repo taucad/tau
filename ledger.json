@@ -1,20 +1,7 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-27T21:17:32.437Z",
+  "updatedAt": "2026-12-27T21:35:13.409Z",
   "ingested": [
-    {
-      "run": 49164195407,
-      "attempt": 1,
-      "event": "merge_group",
-      "lineage": "pr-3661",
-      "sha": "530bb308445da9df22e630d7919dfd49d270f901",
-      "at": "2026-12-13T21:26:28Z",
-      "conclusion": "success",
-      "artifacts": 21,
-      "counted": 19694,
-      "replayed": 0,
-      "rejected": 0
-    },
     {
       "run": 49166072865,
       "attempt": 1,
@@ -25,19 +12,6 @@
       "conclusion": "failure",
       "artifacts": 31,
       "counted": 9132,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 49166073050,
-      "attempt": 1,
-      "event": "push",
-      "lineage": "push:main",
-      "sha": "530bb308445da9df22e630d7919dfd49d270f901",
-      "at": "2026-12-13T21:32:54Z",
-      "conclusion": "success",
-      "artifacts": 1,
-      "counted": 1,
       "replayed": 0,
       "rejected": 0
     },
@@ -17144,6 +17118,19 @@
       "conclusion": "success",
       "artifacts": 1,
       "counted": 1,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
+      "run": 52173507894,
+      "attempt": 1,
+      "event": "merge_group",
+      "lineage": "pr-4130",
+      "sha": "e009c52fc2714e4e19652376cfa9dfb725348b38",
+      "at": "2026-12-27T21:34:56Z",
+      "conclusion": "success",
+      "artifacts": 0,
+      "counted": 0,
       "replayed": 0,
       "rejected": 0
     }
@@ -146128,7 +146115,6 @@
     }
   },
   "shadowTimedRuns": [
-    50009181328,
     50045125027,
     50048292994,
     50076236070,
@@ -146527,7 +146513,8 @@
     52168863642,
     52168997878,
     52169304703,
-    52169978406
+    52169978406,
+    52173507894
   ],
   "quarantineTracks": {
     "apps/cli-e2e/quarantine.json [\"src/commands/mcp.integration.test.ts > tau mcp with one thread per project > should stop every thread within the shutdown grace, even one running a model that never returns\",null,null,null] #346 2026-12-25": {

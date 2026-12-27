@@ -48,7 +48,7 @@ Being a page, it takes the place of the open project, as the page of projects do
 
 The pictures come with the app, about as large as those that it keeps of projects, because building all of the examples on a phone takes minutes. The app draws them itself, so each lies exactly over the model in the viewer. They are `thumbnail.png` in the example's folder, which is also the name of a project's picture, so a copy has its picture from the start.
 
-## D205: The page of projects has Claude's search and filter, with the rows that mean something here
+## D208: The page of projects has Claude's search and filter, with the rows that mean something here
 
 The owner asked for both, and for the same symbol on the button that shows the list. That symbol is two lines of our own drawing (`ListLines`), because SF Symbols has none like it. A wide screen keeps the system's symbol for a column at the side.
 

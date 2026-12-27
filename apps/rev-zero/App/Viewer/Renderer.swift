@@ -413,14 +413,19 @@ final class Renderer {
 
     /// The model from every side, one picture after another, so that the main thread and the screen keep their pace.
     /// `nil` when it could not be drawn whole, as when the app has left the screen.
-    func turntable(of scene: ModelScene) async -> [Data]? {
-        let drawing = drawing(of: scene, selection: nil, palette: .light)
+    ///
+    /// With `part` only that part of an assembly is drawn, as large as the pictures allow. `begin` gets the first side as
+    /// soon as it is there.
+    func turntable(of scene: ModelScene, part: String? = nil, sides: Int = Turntable.count, begin: (Data) -> Void = { _ in }) async -> [Data]? {
+        let only = part.map { part in Set(scene.build.instances.indices.filter { scene.build.instances[$0].name == part }) }
+        let drawing = drawing(of: scene, selection: nil, palette: .light, only: only)
         let size = Turntable.size
         guard !drawing.isEmpty, let targets = Targets(device: device, width: size, height: size), let texture = canvas(size) else { return nil }
         // Framed by the ball around the model, so no side of it leaves the picture.
-        var camera = Camera().facing(.corner).framing(low: drawing.low, high: drawing.high, aspect: 1)
+        let box = part.flatMap { scene.box(of: nil, part: $0) } ?? (drawing.low, drawing.high)
+        var camera = Camera().facing(.corner).framing(low: box.low, high: box.high, aspect: 1)
         var pictures: [Data] = []
-        for _ in 0..<Turntable.count {
+        for side in 0..<sides {
             guard !Task.isCancelled else { return nil }
             var commands: (any MTLCommandBuffer)?
             await withCheckedContinuation { done in
@@ -432,6 +437,7 @@ final class Renderer {
             }
             guard commands?.status == .completed, let picture = await Self.png(pixels(of: texture), size: size) else { return nil }
             pictures.append(picture)
+            if side == 0, !Task.isCancelled { begin(picture) }
             camera.yaw += 2 * .pi / Float(Turntable.count)
         }
         return pictures

@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-27T20:53:46.150Z",
+  "updatedAt": "2026-12-27T20:56:22.708Z",
   "ingested": [
     {
       "run": 49157455273,
@@ -17075,6 +17075,19 @@
       "lineage": "pr-4132",
       "sha": "d0afd5b7dd6acb1d67639a6bb047a899c23671df",
       "at": "2026-12-27T20:15:49Z",
+      "conclusion": "success",
+      "artifacts": 0,
+      "counted": 0,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
+      "run": 52168820981,
+      "attempt": 1,
+      "event": "merge_group",
+      "lineage": "pr-4136",
+      "sha": "a5f6094d9bd010dd4436738e69a728ac3b169ac6",
+      "at": "2026-12-27T20:56:04Z",
       "conclusion": "success",
       "artifacts": 0,
       "counted": 0,
@@ -146036,7 +146049,6 @@
     }
   },
   "shadowTimedRuns": [
-    50006011003,
     50006058156,
     50006289071,
     50007164574,
@@ -146435,6 +146447,7 @@
     52155898911,
     52160942731,
     52164145474,
+    52168820981,
     52168863642
   ],
   "quarantineTracks": {

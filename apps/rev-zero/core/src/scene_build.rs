@@ -120,6 +120,12 @@ impl Model {
             && self.parts.iter().zip(&other.parts).all(|(ours, theirs)| bare(ours) == bare(theirs))
     }
 
+    /// The shapes that it names, each once.
+    pub fn shapes(&self) -> Vec<ShapeKey> {
+        let mut seen = HashSet::new();
+        self.parts.iter().map(|part| part.shape).filter(|shape| seen.insert(*shape)).collect()
+    }
+
     fn of(plan: &Plan) -> Result<Model, String> {
         if plan.parts.len() > MAXIMUM_PARTS {
             return Err(format!("The model has {} separate parts; the limit is {MAXIMUM_PARTS}", plan.parts.len()));
@@ -234,9 +240,7 @@ pub struct ItemLook {
 impl ItemLook {
     /// The shapes that it names, each once.
     pub fn shapes(&self) -> Vec<ShapeKey> {
-        let mut seen = HashSet::new();
-        let parts = self.model.iter().flat_map(|model| &model.parts);
-        parts.map(|part| part.shape).filter(|shape| seen.insert(*shape)).collect()
+        self.model.as_ref().map(|model| model.shapes()).unwrap_or_default()
     }
 }
 

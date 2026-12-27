@@ -89,3 +89,7 @@ The design had it name a shape. The step would then guess which meshes of that s
 ## D131: A build that ends without its shape was stopped
 
 The step does not need to be told how a build ended. When a mesh cannot be made, the store says so. When one is still missing, something outside the model went wrong, and the item gives the shape up until its next look or until another build completes it.
+
+## D132: The view of a scene runs no kernel, and a build reads the version that its look read
+
+`SceneView` (`core/src/scene_view.rs`) joins the step to today's engine. Each call answers at most one piece of work, which the owner runs on a thread of its own and hands back. The calls can read files of the store, so they stay off the main thread. By the time a build begins, the surface may read another version. So each look keeps the version it was a look at, and the build of its shapes reads that one.

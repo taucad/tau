@@ -182,7 +182,13 @@ export default function main(input: Partial<typeof defaultParams> = defaultParam
     ['left', -43],
     ['right', 43],
   ] as const) {
-    add(`Guide ${side}`, steel, () => slide(xCylinder(10, -167, 203, 0).fuse(xCylinder(13, -177, 10, 0)).translateY(y)));
+    add(`Guide ${side}`, steel, () =>
+      slide(
+        xCylinder(10, -167, 203, 0)
+          .fuse(xCylinder(13, -177, 10, 0))
+          .translateY(y),
+      ),
+    );
     add(`Bush ${side}`, bronze, () =>
       xCylinder(13, -65, 59)
         .fuse(xCylinder(15, -67, 2))
@@ -192,9 +198,7 @@ export default function main(input: Partial<typeof defaultParams> = defaultParam
   }
 
   add('Spindle', steel, () => {
-    const threaded = thread(171, 0, 0.5)
-      .rotate(90, [0, 0, 0], [0, 1, 0])
-      .translate([-171, 0, 50]);
+    const threaded = thread(171, 0, 0.5).rotate(90, [0, 0, 0], [0, 1, 0]).translate([-171, 0, 50]);
     const pinHole = turn(makeCylinder(2.1, 24, [58, -12, 50], [0, 1, 0]), -90 * 55);
     const spindle = threaded.fuseAll([xCylinder(10, 0, 62), xCylinder(17, 0, 3)]).cut(pinHole);
     return slide(turn(spindle, 90 * g));
@@ -243,9 +247,7 @@ export default function main(input: Partial<typeof defaultParams> = defaultParam
     ['right', 35],
   ] as const) {
     add(`Fixed jaw screw ${side}`, dark, () => socketScrew(14.5, 3.3).translate([-18, y, 97]));
-    add(`Moving jaw screw ${side}`, dark, () =>
-      slide(socketScrew(14.5, 3.3).translate([-18, y, 97]).mirror('YZ')),
-    );
+    add(`Moving jaw screw ${side}`, dark, () => slide(socketScrew(14.5, 3.3).translate([-18, y, 97]).mirror('YZ')));
   }
   for (const [side, z] of [
     ['lower', 29],

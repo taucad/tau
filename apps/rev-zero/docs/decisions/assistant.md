@@ -13,3 +13,13 @@ A model on this device still stops when the person leaves, because it needs the 
 The system may refuse the task, and can end it at any time. Nothing of a reply is acted on before all of it is there, so asking for the same step again repeats no change. Tau may charge for the part that was lost, so one step is asked for again three times at most, and then the person decides. `line_broke` in the core holds the rule.
 
 The system does not say whether it ended a task or the person did on the Lock Screen. Going on alone could spend credit on something that was stopped on purpose, so the app then says that it stopped, and offers “Go on”.
+
+## D195: What the assistant is doing is one state, shown in the conversation, in the list of projects, in the bar and on the Lock Screen
+
+The conversation held only what had been said, so while a request was under way it looked as if nothing happened. Now its last line says what is being done and for how long, as the live line of Tau's chat does. `AgentSession.activity` is the one source: a place that shows it reads that and adds no words of its own, so two places cannot disagree.
+
+The list shows it under the project's name. Only the open project can have it, because leaving a project ends its work.
+
+The bar says it as long as the conversation's line is not in sight. While that line can be read, the bar keeps only what there is to press.
+
+It is not kept with the project. After the work there is an answer or a problem in the conversation, which says more than the last step did.

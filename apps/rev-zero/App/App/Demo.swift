@@ -208,11 +208,14 @@ enum Demo {
                 if view == "reply-parameters" { app.panel = .parameters }
                 if view == "reply-conversation" { app.showReply() }
             case "talk", "talk-working": try await talk(in: app)
-            case "working", "working-conversation":
+            case "working", "working-conversation", "working-list":
                 app.agent.send("Round every edge that a hand touches")
                 // The bar's own button opens the conversation, and closes it again while the work goes on.
-                for _ in 0..<(view == "working" ? 2 : 1) { AgentBar.panels(of: app).first(where: \.isLasting)?.run() }
+                for _ in 0..<(view == "working-conversation" ? 1 : 2) { AgentBar.panels(of: app).first(where: \.isLasting)?.run() }
+                if view == "working-list" { _ = await app.go(to: .projects) }
                 try await Task.sleep(for: .seconds(2))
+                let activity = app.document.flatMap { app.agent.activity(in: $0.id) }
+                print("activity: \(activity?.words ?? "none"), said in the conversation: \(app.isActivityInSight)") // lint: allow read by CI
                 print("working: \(app.agent.isWorking), over the model: \(app.panel?.rawValue ?? "nothing")") // lint: allow read by CI
             case "quick": try await change(in: app)
             case "away": try await goAway(in: app)

@@ -59,6 +59,7 @@ struct AgentBar: View {
             HStack(alignment: isOpen ? .bottom : .center, spacing: 8) {
                 ForEach(buttons) { RoundButton($0.title, symbol: $0.symbol, isOn: $0.isOn, action: $0.run) }
                     .transition(.scale(scale: 0.6).combined(with: .opacity))
+                if isSaidAbove { Spacer(minLength: 0) }
                 card
             }
             .padding(.horizontal, isOpen ? 8 : Theme.pad)
@@ -71,6 +72,7 @@ struct AgentBar: View {
         .animation(Theme.quick, value: source)
         .animation(Theme.quick, value: app.dictation.phase)
         .animation(Theme.quick, value: app.agent.isWorking)
+        .animation(Theme.quick, value: isSaidAbove)
         .animation(Theme.quick, value: app.conversation.isOn)
         .animation(Theme.quick, value: note?.text)
         .sensoryFeedback(.start, trigger: app.conversation.isLive) { $1 }
@@ -140,6 +142,11 @@ struct AgentBar: View {
         return isOpen || isBusy || note != nil ? [] : actions
     }
 
+    /// The conversation says what is being done, so only what there is to press is left here.
+    private var isSaidAbove: Bool {
+        app.isActivityInSight && app.agent.isWorking && app.dictation.phase == .idle && !app.conversation.isOn
+    }
+
     private var isBusy: Bool { app.agent.isWorking || app.dictation.phase != .idle || app.conversation.isOn }
     /// A list or a picker takes the keyboard away and must not close the card beneath it.
     private var isOpen: Bool { !isBusy && (isTyping || source != nil || next != nil || chooser != nil || !pictures.isEmpty) }
@@ -169,7 +176,7 @@ struct AgentBar: View {
         return Group {
             if app.conversation.isOn { TalkRow() } else if app.dictation.phase != .idle { listening } else if app.agent.isWorking { working } else if let note, !isOpen { AgentNote(content: note, dismiss: dismissNote) } else { composer }
         }
-        .frame(maxWidth: .infinity, minHeight: Theme.target)
+        .frame(maxWidth: isSaidAbove ? nil : .infinity, minHeight: Theme.target)
         // CUSTOM: paper and a hairline, not glass, because it holds words to read and write.
         .background(Theme.card, in: shape)
         .overlay { shape.strokeBorder(Theme.line) }
@@ -644,14 +651,16 @@ struct AgentBar: View {
 
     private var working: some View {
         HStack(spacing: 8) {
-            ProgressView().padding(.leading, 14)
-            if app.agent.example != nil, textSize.isAccessibilitySize {
+            if !isSaidAbove { ProgressView().padding(.leading, 14) }
+            if isSaidAbove {
+                EmptyView()
+            } else if app.agent.example != nil, textSize.isAccessibilitySize {
                 // Both would be cut short, and the wheel still shows that the work goes on.
                 Spacer(minLength: 0)
             } else {
                 // Beside a long name of an example there can be no room for a word, and the wheel says enough.
                 ViewThatFits(in: .horizontal) {
-                    Text(app.language.isLoading ? "Getting the model ready" : app.agent.progress)
+                    Text(app.agent.activity?.words ?? "")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                         .lineLimit(2)
@@ -671,14 +680,14 @@ struct AgentBar: View {
                     // The name is never cut short; what the work is at can take two lines.
                     .layoutPriority(1)
                     .transition(.opacity)
+                    .padding(.leading, isSaidAbove ? 8 : 0)
             }
             Button { app.agent.stop() } label: { Chip(symbol: "stop.fill", isMain: true) }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Stop")
         }
-        .animation(Theme.quick, value: app.agent.progress)
+        .animation(Theme.quick, value: app.agent.activity)
         .animation(Theme.quick, value: app.agent.example?.id)
-        .animation(Theme.quick, value: app.language.isLoading)
         .accessibilityElement(children: .contain)
     }
 }

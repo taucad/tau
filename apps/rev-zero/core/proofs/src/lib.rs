@@ -32,6 +32,7 @@ mod command;
 mod context;
 mod credit;
 mod cubes_proofs;
+mod dictate;
 mod follow;
 mod glide;
 mod install;

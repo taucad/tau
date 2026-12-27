@@ -79,6 +79,28 @@ pub enum Property {
     There,
 }
 
+impl Register {
+    /// Whether a change may write this here, `None` for unset. A register holds one kind of value. The first item is there
+    /// while the starting file is set, and shows that file, so it has no registers of its own that say so.
+    pub fn takes(&self, value: Option<&Value>) -> bool {
+        match self {
+            Register::Property { item: Item::FIRST, property: Property::There | Property::Model } => return false,
+            _ => {}
+        }
+        let Some(value) = value else { return true };
+        match self {
+            Register::File(_) => matches!(value, Value::Content(_)),
+            Register::Start | Register::Parameter { .. } => matches!(value, Value::Text(_)),
+            Register::Property { property, .. } => match property {
+                Property::Place => matches!(value, Value::Place(_)),
+                Property::Model | Property::Name => matches!(value, Value::Text(_)),
+                Property::Material => matches!(value, Value::Finish(_)),
+                Property::There => matches!(value, Value::There),
+            },
+        }
+    }
+}
+
 /// A number as a value: two are the same exactly when their bits are.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Number(u64);

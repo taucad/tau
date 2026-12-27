@@ -294,7 +294,12 @@ impl SceneLog {
         let Some(draft) = draft.filter(|draft| keeps_draft(&self.state, &self.events, draft)) else { return Ok(()) };
         let who = Who { actor: Actor::PERSON, request: draft.request, task: None };
         self.state.draft = Some(draft);
-        self.ask(who, Ask::Lift, texts, Fresh { draft: fresh, step: fresh, view: View::MAIN }).map(|_| ())
+        self.texts = texts.into_iter().map(|bytes| (address_of(&bytes), bytes)).collect();
+        match self.ask(who, Ask::Lift, Vec::new(), Fresh { draft: fresh, step: fresh, view: View::MAIN }) {
+            // The project opens on a full disk as well. The draft stays, and whatever the person does next records it.
+            Err(SceneError::NotRecorded(_)) => Ok(()),
+            done => done.map(|_| ()),
+        }
     }
 
     pub fn state(&self) -> &SceneState {
@@ -305,6 +310,20 @@ impl SceneLog {
     pub fn read(&self, view: View, register: &Register) -> Option<Value> {
         let shown = find_view(&self.state.views, view)?;
         value_of(&self.events, winning(&shown.winners, register), register)
+    }
+
+    /// What a register read as in any version.
+    pub fn read_at(&self, version: Version, register: &Register) -> Option<Value> {
+        read(&self.events, version, register)
+    }
+
+    /// The registers that are set in a version, in their own order, which is the same on every way to one scene.
+    pub fn set_in(&self, version: Version) -> Vec<Register> {
+        let registers = touched_since(&self.events, version, None).unwrap_or_default();
+        let mut set: Vec<Register> =
+            registers.into_iter().filter(|register| self.read_at(version, register).is_some()).collect();
+        set.sort_unstable();
+        set
     }
 
     pub fn event(&self, event: Address) -> Option<&SceneEvent> {
@@ -331,6 +350,15 @@ impl SceneLog {
         contents: Vec<Vec<u8>>,
         fresh: Fresh,
     ) -> Result<Reply, SceneError> {
+        let sound = match &ask {
+            Ask::Propose { writes, .. } => writes.iter().all(|(register, value)| register.takes(value.as_ref())),
+            Ask::Hold { registers } => registers.iter().all(|register| register.takes(None)),
+            Ask::Move { register, value } => register.takes(value.as_ref()),
+            _ => true,
+        };
+        if !sound {
+            return Ok(Reply { answer: Answer::Refused(Refusal::Malformed), touched: Vec::new() });
+        }
         let Outcome { state, answer, touched, record } =
             step(&self.state, who, ask, fresh, &self.events, &event_address);
 

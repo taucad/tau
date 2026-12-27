@@ -9,4 +9,5 @@ mod line;
 mod resume;
 mod rights;
 mod step;
+mod types;
 mod world;

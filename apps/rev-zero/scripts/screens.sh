@@ -161,11 +161,7 @@ said() {
 }
 
 if wants phone; then
-<<<<<<< HEAD
-  views light welcome projects preview sidebar examples examples-held examples-tapped model plain composer photos models effort kernels selection quick command away offer reply reply-parameters reply-conversation talk talk-working working working-conversation parameters parts conversation settings settings-usage settings-assistant settings-models settings-account settings-privacy settings-about project-general project-setup project-usage permission credit no-credit licences "${downloads[@]}"
-=======
-  views light welcome projects preview sidebar examples model plain composer photos models effort kernels selection quick command away offer reply reply-parameters reply-conversation talk talk-working working working-conversation parameters parts conversation settings settings-usage settings-assistant settings-models settings-account settings-privacy settings-about project-general project-setup project-usage permission credit no-credit refused licences "${downloads[@]}"
->>>>>>> origin/rev-zero
+  views light welcome projects preview sidebar examples examples-held examples-tapped model plain composer photos models effort kernels selection quick command away offer reply reply-parameters reply-conversation talk talk-working working working-conversation parameters parts conversation settings settings-usage settings-assistant settings-models settings-account settings-privacy settings-about project-general project-setup project-usage permission credit no-credit refused licences "${downloads[@]}"
 fi
 if wants work; then
   views light assembly assembly-parameters assembly-parts assembly-shared arm arm-moved arm-parameters arm-hand box box-shared vase-shared

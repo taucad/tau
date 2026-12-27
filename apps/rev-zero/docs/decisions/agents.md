@@ -16,10 +16,10 @@ The assistant alone is refused after any change by the person, because it is che
 
 A turn begins with what was said and the model as it is now. What tools gave in earlier turns is gone. A thread that lives for weeks stays cheap, and nothing stale can be edited.
 
-## D94: A thread takes the place of the panel at the right, and is a screen of its own on a phone
+## D197: A thread takes the place of the panel at the right, and is a screen of its own on a phone
 
 The conversation with the assistant and one thread are read side by side, and the core's rule for columns stays as it is. The list of all threads has the same place, one step back. Under the answer to a request a line leads to each thread it started, with moving dots while it works. Workers are not shown: what they do is one line of the thread that started them.
 
-## D95: The choice of a team belongs to the project it is made in, and to the settings where no project is open
+## D198: The choice of a team belongs to the project it is made in, and to the settings where no project is open
 
 The names on screen are Auto, Solo, Workers and Threads. The person's choice of a model holds for every agent; with Auto each role gets the model and effort the content pack names. Solo stays the usual choice until the others were tried with real models, because what they cost is not measured yet.

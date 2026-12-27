@@ -70,7 +70,6 @@ enum DemoTeam {
         try await play("Make the base thicker", in: app)
         script["Lid"] = [says([ToolCall(id: "ask", name: "ask_person", input: ["question": "Should the lid lift off, or turn on a hinge at the back?"])])]
         held = "Clasp"
-        // The coordinator goes on when both have reported, so its request stays under way.
         script[""] = [says([start(.thread, "Lid", "Work out the lid and how it opens."), start(.thread, "Clasp", "Work out a clasp that a thumb can open.")]), says("The lid and the clasp each have a thread now.")]
         app.agent.send("It needs a lid and a clasp")
         guard let team = app.agent.team else { return print("demo failed: no team") } // lint: allow read by CI
@@ -98,7 +97,7 @@ enum DemoTeam {
 
     private static func play(_ words: String, in app: AppModel) async throws {
         app.agent.send(words)
-        while app.agent.isWorking { try await Task.sleep(for: .milliseconds(50)) }
+        while app.agent.isWorking || app.agent.team?.isMoving == true { try await Task.sleep(for: .milliseconds(50)) }
         if let problem = app.agent.problem { print("team: problem: \(problem)") } // lint: allow read by CI
     }
 

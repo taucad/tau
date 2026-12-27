@@ -33,7 +33,16 @@ struct ConversationPanel: View {
             // least 4.5 to 1 over a black part in light and over a white one in dark.
             .background { Theme.canvas.opacity(isOpaque ? 0.96 : 0.6).ignoresSafeArea() }
             .safeAreaInset(edge: .top, alignment: .trailing, spacing: 0) {
-                if let team, !team.threads.isEmpty { ThreadsButton(team: team).padding(.horizontal, Theme.pad).padding(.top, 4) }
+                if let team, !team.threads.isEmpty {
+                    HStack(spacing: 8) {
+                        // While the assistant works, its own bar has a stop for everything.
+                        if team.isMoving, !app.agent.isWorking {
+                            Button("Stop all", systemImage: "stop.fill", action: app.agent.stop).font(.footnote.weight(.medium)).buttonStyle(.glass) // NATIVE
+                        }
+                        ThreadsButton(team: team)
+                    }
+                    .padding(.horizontal, Theme.pad).padding(.top, 4)
+                }
             }
             .task(id: app.messageToShow) {
                 // A long message is read from its start.

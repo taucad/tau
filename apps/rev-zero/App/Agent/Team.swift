@@ -25,8 +25,10 @@ final class Team {
     @ObservationIgnored var onText: ((String?) -> Void)?
     /// A report has put the coordinator back to work, with nothing said by the person.
     @ObservationIgnored var onWake: (() -> Void)?
-    /// Threads are at work, the coordinator is not, and nothing moves before the person does something about this.
+    /// Nobody waits for the coordinator, and nothing moves before the person does something about this.
     @ObservationIgnored var onHold: ((any Error) -> Void)?
+    /// Threads that went on after the coordinator's last words have come to rest, or stand still.
+    @ObservationIgnored var onRest: (() -> Void)?
 
     private struct Job {
         var ticket: UInt32
@@ -40,6 +42,8 @@ final class Team {
     @ObservationIgnored private var watchers: [CheckedContinuation<Void, Never>] = []
     /// Whether what is in the way goes by itself, once the person is back.
     @ObservationIgnored private var isAway = false
+    /// Whether a request of the person's waits for the coordinator.
+    @ObservationIgnored private var isAttended = false
     /// Set when the coordinator went on to another project.
     @ObservationIgnored private var moved: [JSONValue]?
     @ObservationIgnored private unowned let app: AppModel
@@ -77,6 +81,8 @@ final class Team {
     // MARK: - What the app asks
 
     var isIdle: Bool { tree.phase == .idle }
+    var isPaused: Bool { tree.phase == .paused }
+    var isMoving: Bool { tree.phase == .running }
 
     func member(_ id: UInt32) -> TeamMember? { members.first { $0.id == id } }
 
@@ -84,6 +90,11 @@ final class Team {
     func agent(_ id: UInt32) -> Agent? { treeSeat(tree: tree, id: id).map { tree.agents[Int($0)] } }
 
     func isAtWork(_ id: UInt32) -> Bool { agent(id).map { $0.phase != .resting } ?? false }
+
+    /// The coordinator only waits for threads, which the person can see by themselves. So they can go on talking with it.
+    private var isFree: Bool {
+        agent(0)?.phase == .waiting && !members.contains { $0.starter == 0 && $0.id != 0 && $0.role != .thread && isAtWork($0.id) }
+    }
 
     /// Work under other rules from now on. Not while anybody is at work: those keep the rules they began with.
     func adopt(_ new: AgentTopology) {
@@ -193,9 +204,14 @@ final class Team {
             job.task.cancel()
             jobs[seat] = nil
         }
-        if before.agents[0].phase == .resting, isAtWork(0), event != .said(to: 0) { onWake?() }
+        if !isAttended, event != .said(to: 0), Self.isQuiet(before.agents[0]), !Self.isQuiet(tree.agents[0]), let onWake {
+            isAttended = true
+            onWake()
+        }
         change()
     }
+
+    private static func isQuiet(_ agent: Agent) -> Bool { [.free, .resting, .waiting].contains(agent.phase) }
 
     /// Words and reports that have arrived for an agent, and that it has not answered.
     private static func unread(_ agent: Agent) -> Int { Int(agent.inbox) + Int(agent.carries) }
@@ -247,11 +263,12 @@ final class Team {
                 if !isDirty { giveWhatIsOwed() }
             }
             pumping = nil
-            guard tree.phase != .running || !isAtWork(0) else { return }
+            if tree.phase != .running, !isAttended { onRest?() }
+            guard tree.phase != .running || !isAtWork(0) || isFree else { return }
             let watching = watchers
             watchers = []
             for watcher in watching { watcher.resume() }
-            if tree.phase == .paused, !isAway, !isAtWork(0) { onHold?(cause) }
+            if tree.phase == .paused, !isAway, !isAttended || !isAtWork(0) { onHold?(cause) }
         }
     }
 
@@ -576,12 +593,15 @@ final class Team {
 
     // MARK: - The coordinator's end
 
-    /// Returns when the coordinator has ended and is content with it.
+    /// Returns when the coordinator has ended and is content with it, or has nothing left but to wait for threads.
     func coordinatorEnds() async throws {
+        isAttended = true
+        defer { isAttended = false }
         while isAtWork(0) || pumping != nil {
             if tree.phase == .paused, !isAway, pumping == nil {
                 throw TeamPaused(cause: cause, isClosed: treePauses(tree: tree).contains(.closed))
             }
+            if isFree, pumping == nil { return }
             await withTaskCancellationHandler {
                 await withCheckedContinuation { watchers.append($0) }
             } onCancel: {

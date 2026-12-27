@@ -36,7 +36,7 @@ extension Team {
     }
 
     /// Whether it gets on at this moment, and does not stand still with everything else.
-    func isMoving(_ member: TeamMember) -> Bool { tree.phase == .running && isAtWork(member.id) }
+    func isMoving(_ member: TeamMember) -> Bool { isMoving && isAtWork(member.id) }
 
     /// One line about a thread. Its workers are not named: they are no business of the person's.
     func line(about member: TeamMember) -> String {
@@ -51,7 +51,7 @@ extension Team {
             case .done, .asked, nil: "Done"
             }
         }
-        guard tree.phase == .running else { return "Paused" }
+        guard isMoving else { return "Paused" }
         return switch agent(member.id)?.phase {
         case .waiting: "Waiting for its workers"
         case .backoff: "Trying again"

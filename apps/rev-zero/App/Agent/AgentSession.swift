@@ -274,10 +274,19 @@ final class AgentSession {
             }
         }
         team.onHold = { [weak self] cause in
+            guard let self else { return }
+            Task { [weak self] in
+                await self?.finished()
+                // It may go on by now, or have been said already.
+                guard let self, let team = self.team, team.isPaused, !isWorking, !canGoOn else { return }
+                dismiss()
+                tell(cause)
+                hold()
+            }
+        }
+        team.onRest = { [weak self] in
             guard let self, !isWorking else { return }
-            dismiss()
-            tell(cause)
-            hold()
+            away.end(succeeded: self.team?.isIdle == true)
         }
         self.team = team
         guard !team.isIdle, !isWorking else { return }
@@ -401,7 +410,8 @@ final class AgentSession {
             if let problem, !needsPermission { app.document?.say(ChatEntry(role: .problem, text: problem)) }
             // The app may be suspended as soon as the system hears that this is over.
             if away.isAway { await app.document?.saveNow() }
-            away.end(succeeded: problem == nil && !Task.isCancelled)
+            // Threads may be at work still.
+            if team?.isMoving != true { away.end(succeeded: problem == nil && !Task.isCancelled) }
             isWorking = false
             progress = ""
         }
@@ -465,7 +475,11 @@ final class AgentSession {
         await writing?.value
     }
 
-    func stop() { task?.cancel() }
+    /// Ends the request, and everything that was started for it.
+    func stop() {
+        task?.cancel()
+        if !isWorking { team?.stop() }
+    }
 
     /// Stop and say goodbye to the open project, before another takes its place. What was said stays in its conversation.
     func leave() async {

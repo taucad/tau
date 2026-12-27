@@ -285,21 +285,28 @@ struct ProjectList: View {
 
     private func row(_ project: Project) -> some View {
         let isOpen = project.id == (app.opening ?? app.document?.id)
+        let activity = app.agent.activity(in: project.id)
         return Button { app.choose(project) } label: {
             HStack(spacing: Theme.gap) {
                 TurningPicture(project: project.id, store: app.store, version: app.pictures[project.id, default: 0], open: app.document?.id)
-                Text(project.name).lineLimit(2)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(project.name).lineLimit(activity == nil ? 2 : 1)
+                    if let activity {
+                        Text(activity.words).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+                            .contentTransition(.opacity).transition(.opacity)
+                    }
+                }
                 Spacer(minLength: 0)
-                // The assistant works in the open project only.
-                if isOpen, app.agent.isWorking { ProgressView().accessibilityLabel("The assistant is working") }
+                if activity != nil { ProgressView().accessibilityHidden(true) }
             }
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
             .background(isOpen ? Theme.fill : .clear, in: .rect(cornerRadius: 14))
             .contentShape(.rect(cornerRadius: 14))
+            .animation(Theme.quick, value: activity)
         }
         .buttonStyle(.plain)
-        .accessibilityValue(Text(project.updatedAt, format: .relative(presentation: .named)))
+        .accessibilityValue(activity.map { Text($0.words) } ?? Text(project.updatedAt, format: .relative(presentation: .named)))
         .accessibilityAddTraits(isOpen ? .isSelected : [])
         .swipeActions(edge: .leading) { PinButton(project: project).tint(.gray) }
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {

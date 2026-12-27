@@ -16,8 +16,8 @@ struct TalkRow: View {
                     .foregroundStyle(app.conversation.caption.isEmpty ? .secondary : .primary)
                     .lineLimit(app.agent.isWorking ? 1 : 2)
                     .truncationMode(.head)
-                if app.agent.isWorking {
-                    Text(app.agent.progress)
+                if let activity = app.agent.activity, !app.isActivityInSight {
+                    Text(activity.words)
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
@@ -35,7 +35,8 @@ struct TalkRow: View {
                     .accessibilityLabel("Stop")
             }
         }
-        .animation(Theme.quick, value: app.agent.progress)
+        .animation(Theme.quick, value: app.agent.activity)
+        .animation(Theme.quick, value: app.isActivityInSight)
         .accessibilityElement(children: .contain)
     }
 

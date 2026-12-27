@@ -59,3 +59,18 @@ What still ends work: the model finds nothing more to do, the person presses Sto
 An agent that waits while nobody it started is at work is told so, and that counts as a failure. Without it such an agent would ask its model again at once, for as long as there is credit.
 
 The proof that every request ends by itself went with the limits. What is proved instead is that only an answer of a model makes more work, and that an agent which does not fail again and again is never cut off.
+
+## D207: A conversation shows what it sent to other sessions and what came from them
+
+The tree of sessions under an answer said who was started and how far they were, but not who said what to whom. Now the app writes down everything that passes between two agents, on both sides: a task, words, a report, a question, a stop and a resolve. No model is asked for it. The conversation shows it by its direction, as Claude does.
+
+| What passed                             | How it shows                                                                                              |
+| --------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| Down to a session this one started      | An arc under the answer, to the session's name and state                                                  |
+| Up from such a session                  | An arc over the answer that rests on it                                                                   |
+| Down and answered in the same turn      | Only the arc over the answer                                                                              |
+| From or to the one above, or one beside | A grey line, such as "From Box, sent to Clasp", that opens to every message and the way to the other side |
+
+One session opens with a tap. Several are a number, and a drawer asks which one. The assistant writes a session's name as a link to its number. A session keeps its former numbers, so an old link still finds it. Conversations from before this show the sessions they started and nothing more. The whole tree stays in the drawer of all sessions.
+
+A resolved session says who resolved it and can be reopened without a message.

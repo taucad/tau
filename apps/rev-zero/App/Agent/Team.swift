@@ -170,7 +170,16 @@ final class Team {
 
     /// The person is done with a thread that rests.
     func resolve(_ id: UInt32) {
-        if let member = member(id), member.aside != nil { member.aside?.isResolved = true } else { release(id, isResolved: true) }
+        let member = member(id)
+        if member?.aside != nil { member?.aside?.isResolved = true } else { release(id, isResolved: true) }
+        if member?.aside?.isResolved == true { member?.aside?.isByPerson = true }
+        change()
+    }
+
+    /// The person takes that back. It gets its seat again when somebody writes to it.
+    func reopen(_ member: TeamMember) {
+        member.aside?.isResolved = false
+        member.aside?.isByPerson = nil
         change()
     }
 
@@ -207,7 +216,8 @@ final class Team {
             let (did, does) = (old.phase != .resting, new.phase != .resting && new.phase != .free)
             if did, !does { ended(old, as: new.outcome, before) } else if !did, does, let member = member(old.id) {
                 member.forget()
-                member.log = WorkLog()
+                // What it was woken by may be written down already.
+                member.log = member.log ?? WorkLog()
             }
             if new.phase == .free, let member = member(old.id) {
                 putAside(member, old.outcome, reports: old.reports)
@@ -236,6 +246,12 @@ final class Team {
         guard let member = member(old.id) else { return }
         let parent = Int(old.parent)
         var words = [member.said, member.question ?? ""].filter { !$0.isEmpty }.joined(separator: "\n\n")
+        let isHeard = old.id != 0 && Self.unread(tree.agents[parent]) > Self.unread(before.agents[parent])
+        if isHeard, let starter = self.member(tree.agents[parent].id) {
+            let kind = outcome == .asked ? Passed.Kind.question : .report
+            note(for: member) { $0.pass(Passed(kind: kind, isSent: true, other: starter.id, title: starter.title)) }
+            note(for: starter) { $0.pass(Passed(kind: kind, isSent: false, other: member.id, title: member.title, text: words)) }
+        }
         if old.id != 0 {
             var work = member.log?.closed
             if !words.isEmpty {
@@ -249,7 +265,7 @@ final class Team {
             if let work, let last = member.chat.indices.last { member.chat[last].work = work }
             member.log = nil
         }
-        if old.id != 0, Self.unread(tree.agents[parent]) > Self.unread(before.agents[parent]), let starter = self.member(tree.agents[parent].id) {
+        if isHeard, let starter = self.member(tree.agents[parent].id) {
             if outcome == .flawed { words += "\n\nThe app's check: \(member.finding?.text ?? member.plain)" }
             starter.arrived.append(["type": "text", "text": .string("""
             <report from="\(old.id)" title="\(member.title)">
@@ -543,19 +559,31 @@ final class Team {
             new.log = WorkLog()
             new.request = (member.id == 0 ? app.document?.project.chat ?? [] : member.chat).last { $0.role == .person }?.id
             members.append(new)
+            note(for: member) { $0.pass(Passed(kind: .task, isSent: true, other: id, title: new.title, text: task)) }
             return ToolResult(text: "Agent \(id) has started.")
         case .messageAgent:
             guard let words = input["text"]?.string, !words.isEmpty else { return .failure("There are no words.") }
             let answer = step(.message(from: seat, ticket: ticket, to: other))
             guard answer == .delivered || answer == .woke, let reader = self.member(other) else { return said(answer, "") }
             reader.arrived.append(["type": "text", "text": .string("<message from=\"\(member.id)\" title=\"\(member.title)\">\n\(words)\n</message>")])
-            if reader.id != 0 { reader.chat.append(ChatEntry(role: .person, text: words, author: String(member.id))) }
+            note(for: member) { $0.pass(Passed(kind: .words, isSent: true, other: reader.id, title: reader.title, text: words)) }
+            if reader.id != 0 {
+                reader.chat.append(ChatEntry(role: .person, text: words, author: String(member.id)))
+            } else {
+                note(for: reader) { $0.pass(Passed(kind: .words, isSent: false, other: member.id, title: member.title, text: words)) }
+            }
             reader.changedAt = .now
             return ToolResult(text: "Delivered.")
-        case .stopAgent: return said(step(.stopAgent(by: seat, ticket: ticket, agent: other)), "Stopped.")
+        case .stopAgent:
+            let answer = step(.stopAgent(by: seat, ticket: ticket, agent: other))
+            if case .refused = answer {} else if answer != .ignored { pass(.stop, from: member, to: other) }
+            return said(answer, "Stopped.")
         case .resolveThread:
             let answer = step(.resolve(by: seat, ticket: ticket, agent: other))
-            if answer == .released { self.member(other)?.aside?.isResolved = true }
+            if answer == .released {
+                self.member(other)?.aside?.isResolved = true
+                pass(.resolve, from: member, to: other)
+            }
             return said(answer, "Resolved.")
         case .askPerson:
             guard let question = input["question"]?.string, !question.isEmpty else { return .failure("There is no question.") }
@@ -596,6 +624,11 @@ final class Team {
         var log = member.log ?? WorkLog()
         change(&log)
         member.log = log
+    }
+
+    private func pass(_ kind: Passed.Kind, from member: TeamMember, to id: UInt32) {
+        guard let other = self.member(id) else { return }
+        note(for: member) { $0.pass(Passed(kind: kind, isSent: true, other: id, title: other.title)) }
     }
 
     func title(of id: UInt32) -> String { member(id)?.title ?? "" }
@@ -654,6 +687,7 @@ final class Team {
         }
         guard case .started(_, let id) = answer else { return false }
         for other in members where other.starter == member.id { other.starter = id }
+        member.former.append(member.id)
         (member.id, member.aside) = (id, nil)
         change()
         return true

@@ -144,12 +144,15 @@ enum SessionDrawer: Identifiable {
     case sessions
     case tasks(TeamMember)
     case work(WorkLog)
+    /// The sessions that one answer went to or came from.
+    case passed([Passed])
 
     var id: String {
         switch self {
         case .sessions: "sessions"
         case .tasks(let member): "tasks \(member.id)"
         case .work(let log): "work \(log.start.timeIntervalSince1970)"
+        case .passed(let passed): "passed \(passed.first?.id.uuidString ?? "")"
         }
     }
 }
@@ -186,6 +189,7 @@ private struct DrawerContent: View {
                 case .sessions: if let team = app.agent.team { SessionsList(team: team) }
                 case .tasks(let member): TasksList(tasks: member.tasks)
                 case .work(let log): steps(log)
+                case .passed(let passed): if let team = app.agent.team { PassedList(team: team, passed: passed) }
                 }
             }
             .background(Theme.canvas)
@@ -200,8 +204,9 @@ private struct DrawerContent: View {
     private var title: String {
         switch drawer {
         case .sessions: "Sessions"
-        case .tasks(let member): "\(member.tasks.count { $0.state == .done }) of \(member.tasks.count) tasks"
+        case .tasks(let member): "\(member.tasks.count { $0.state == .done })/\(member.tasks.count) tasks"
         case .work(let log): log.title
+        case .passed(let passed): "\(passed.count) sessions"
         }
     }
 

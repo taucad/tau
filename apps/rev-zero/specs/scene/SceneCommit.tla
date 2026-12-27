@@ -389,13 +389,18 @@ Close(a, x) ==
 \* The registers that the events of alternative x were worked out from, as the events record it.
 ReadBy(x) == UNION {ev[e].reads : e \in ver[x] \ forked[x]}
 
-\* Alternative x is taken into view t, the view it was started in, and the work in x ends. The actor
+\* The nearest view up the line of v whose work has not ended, v itself first. The main view's never ends.
+RECURSIVE StillOpen(_)
+StillOpen(v) == IF v \in closed THEN StillOpen(origin[v]) ELSE v
+
+\* Alternative x is taken into view t, the nearest view up its line that is still open: the view it was
+\* started in, or, when the work there has ended, the one that view was started in. The work in x ends. The actor
 \* needs the right to write in t and the right to close x. Only the person may do it without care. When
 \* the target already holds all of it, nothing is written and the work in x ends all the same. When the
 \* person takes in the view on their screen, the screen turns to the target.
 Adopt(a, x, t, careful) ==
   /\ x \in made \ {Main} /\ t \in made \ {x} /\ Room
-  /\ Adoption = "anywhere" \/ t = origin[x]
+  /\ Adoption = "anywhere" \/ t = StillOpen(origin[x])
   /\ Closing = "final" => t \notin closed
   /\ Grants # "ignored" => May(a, "write", t) /\ May(a, "close", x)
   /\ careful \/ a = Person \/ Insist = "anyone"
@@ -416,7 +421,7 @@ Adopt(a, x, t, careful) ==
            ELSE /\ Land(a, "adopt", t, t, extra, W, [r \in W |-> theirs[r]],
                         IF Adoption = "forgets" THEN {} ELSE ReadBy(x), Nothing, F,
                         May(a, "write", t) /\ May(a, "close", x),
-                        [careful |-> careful, took |-> ver[x] \ F, theirs |-> theirs])
+                        [careful |-> careful, took |-> ver[x] \ F, theirs |-> theirs, from |-> x])
                 \* Afterwards the target has the alternative's values where it changed, and its own
                 \* elsewhere.
                 /\ \E T \in {S} : okAdopt' = (okAdopt /\ \A r \in Regs :
@@ -517,11 +522,16 @@ ClosedIsFinal == \A v \in closed : ver[v] = frozen[v]
 \* in it afterwards.
 TakenInIsClosed == taken \subseteq closed
 
-\* Care is measured from all that the alternative and its target share: when an alternative was taken in,
-\* the target held the version the alternative started from and none of the alternative's own events.
-CareFromSharedPast ==
+\* An alternative is taken up its own line, and past no view that is still open: every view between the
+\* alternative and the view that took it in has ended. The target holds none of the alternative's own
+\* events. Care compares values with those at the alternative's start, so it needs no more than that.
+RECURSIVE UpTo(_, _)
+UpTo(v, t) == \/ v = t
+              \/ v # Main /\ v \in closed /\ UpTo(origin[v], t)
+TakenUpTheLine ==
   \A a \in Ids : ev[a].right = "adopt" =>
-    (ev[a].base \cup ev[a].note.took) \cap ev[a].on = ev[a].base
+    /\ UpTo(origin[ev[a].note.from], ev[a].in)
+    /\ ev[a].note.took \cap ev[a].on = {}
 
 NoFalseRefusal == okRefusal
 

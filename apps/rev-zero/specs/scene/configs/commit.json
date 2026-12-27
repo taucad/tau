@@ -1,5 +1,5 @@
 {
-  "check": "INVARIANTS TypeOK NoStaleRead LandsWhereAsked OnlyPermitted ClosedIsFinal TakenInIsClosed NoFalseRefusal Isolated ReadYourWrites AdoptIsExact OneUndoRevertsAdoption CarefulIsFresh AgentsTakeInWithCare CareFromSharedPast BackSawEverything BackIsExact EndedLandsNothing",
+  "check": "INVARIANTS TypeOK NoStaleRead LandsWhereAsked OnlyPermitted ClosedIsFinal TakenInIsClosed NoFalseRefusal Isolated ReadYourWrites AdoptIsExact OneUndoRevertsAdoption CarefulIsFresh AgentsTakeInWithCare TakenUpTheLine BackSawEverything BackIsExact EndedLandsNothing",
   "base": {
     "admins": ["admin"],
     "builders": ["builder"],
@@ -259,7 +259,7 @@
       "Adoption": "open"
     },
     "mistake-take-in-anywhere": {
-      "check": "INVARIANT CareFromSharedPast",
+      "check": "INVARIANT TakenUpTheLine",
       "Adoption": "anywhere",
       "admins": [],
       "viewers": [],

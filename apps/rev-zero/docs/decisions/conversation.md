@@ -19,3 +19,10 @@ This is what Claude Code does: it passes a queued message on [as soon as the too
 A message waits for the end of the request when it may not go to the model at work: when that model is on the device, when it sees no pictures and the message has some, or when the person has chosen another model since. Several agents have the same rule in `tree_step`, where the coordinator reads what was said to it before it can end.
 
 Until it goes in, the message stands pale at the end of the conversation with a way to take it back. The proofs say that no message is lost or used twice, that none interrupts, and that none waits while nobody works.
+
+## D206: The parameters stay in reach while the assistant works
+
+The parameters went away while agents worked, and at times came back only when the project was opened again. There were two reasons.
+
+- **The bar.** Its row gave up the button while the assistant worked, and gave up every button while an answer or a problem stood in it. That note stays until somebody dismisses it, or the project is left. Now the button for the parameters stays through both, and that for the conversation through work. The one for the parts does not, because the row has no room for a third on a phone.
+- **The list.** A TypeScript model or an assembly whose file was half written read as one without parameters, so the list was empty and the values the person had set were dropped. Text that cannot be read now says so (`Engine.controls`), and the last list and the values stay, like the last good shape does.

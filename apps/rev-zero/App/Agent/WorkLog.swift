@@ -1,0 +1,145 @@
+import Foundation
+import RevZeroCore
+
+/// One thing an agent did while it worked on a request. The app writes it down by itself, so nothing depends on what a
+/// model says about its own work.
+nonisolated struct WorkStep: Codable, Hashable, Identifiable, Sendable {
+    var id = UUID()
+    /// What it did. While `end` is missing, what it does.
+    var words: String
+    /// What exactly: the new text, the values, or what it looked for.
+    var detail: String?
+    var start: Date
+    var end: Date?
+    var failed: Bool?
+    /// What it saw: see `ProjectStore.picture(_:of:)`.
+    var picture: UUID?
+    /// The call of the tool, until it has ended.
+    var call: String?
+}
+
+/// Everything that was done for one request.
+nonisolated struct WorkLog: Codable, Hashable, Sendable {
+    var start = Date.now
+    var end: Date?
+    var steps: [WorkStep] = []
+
+    /// More than one request may take. The oldest make room.
+    private static let limit = 80
+
+    /// A tool begins. One that was begun before and is only waited for again stays the same step.
+    mutating func begin(_ words: String, _ detail: String? = nil, call: String) {
+        guard !steps.contains(where: { $0.call == call }) else { return }
+        steps.append(WorkStep(words: words, detail: detail, start: .now, call: call))
+        steps.removeFirst(max(0, steps.count - Self.limit))
+    }
+
+    mutating func finish(call: String, as words: String, failed: Bool, picture: UUID? = nil) {
+        guard let place = steps.lastIndex(where: { $0.call == call }) else { return }
+        (steps[place].words, steps[place].end, steps[place].picture, steps[place].call) = (words, .now, picture, nil)
+        if failed { steps[place].failed = true }
+    }
+
+    /// The app looked at the model by itself. A look that found nothing and took no time is not worth a line.
+    mutating func checked(since start: Date, _ check: ModelCheck) {
+        let isSound = check.verdict == .sound
+        guard !isSound || Date.now.timeIntervalSince(start) >= 0.5 else { return }
+        steps.append(WorkStep(
+            words: isSound ? "Checked the model" : "Checked the model and found a fault", detail: isSound ? nil : check.plain,
+            start: start, end: .now, failed: isSound ? nil : true
+        ))
+    }
+
+    /// The work is over. `nil` when there is nothing to show of it.
+    var closed: WorkLog? {
+        guard !steps.isEmpty else { return nil }
+        var log = self
+        log.end = .now
+        for place in log.steps.indices where log.steps[place].end == nil {
+            (log.steps[place].end, log.steps[place].failed, log.steps[place].call) = (.now, true, nil)
+        }
+        return log
+    }
+}
+
+/// One task on the list an agent keeps of its own work.
+nonisolated struct SessionTask: Codable, Hashable, Sendable {
+    enum State: String, Codable, CaseIterable, Sendable { case open, doing, done }
+
+    var title: String
+    var state: State
+
+    static let limit = 12
+}
+
+extension AgentTool {
+    /// Once it has run.
+    var done: String {
+        switch self {
+        case .createProject: "Started a project"
+        case .openProject: "Opened the project"
+        case .renameProject: "Renamed the project"
+        case .pinProject: "Arranged your projects"
+        case .writeModel, .writeExactModel, .writeFeatures: "Built the model"
+        case .writeAssembly: "Put the parts together"
+        case .editModel: "Changed the model"
+        case .lookUpLibrary: "Looked up how to make it"
+        case .setParameters: "Adjusted sizes"
+        case .readModel: "Read the model"
+        case .lookAtModel: "Looked at the model"
+        case .undo: "Took back a change"
+        case .show: "Moved to another view"
+        case .setAppearance: "Changed the appearance"
+        case .setChoices: "Changed how it works"
+        case .setInstructions: "Wrote that down"
+        }
+    }
+
+    /// What it was given, as far as it says something to the person.
+    func detail(of input: JSONValue?) -> String? {
+        guard let input else { return nil }
+        let text: String? = switch self {
+        case .writeModel, .writeExactModel: input["source"]?.string
+        case .writeAssembly: input["files"]?.array?.compactMap { $0["path"]?.string }.joined(separator: "\n")
+        case .editModel:
+            input["edits"]?.array?.map { edit in
+                [edit["file"]?.string, edit["replace"]?.string].compactMap(\.self).joined(separator: "\n")
+            }.joined(separator: "\n\n")
+        case .setParameters:
+            input["values"]?.array?.compactMap { value in
+                value["name"]?.string.map { "\($0) = \(value["value"]?.string ?? value["value"]?.number.map { "\($0)" } ?? "")" }
+            }.joined(separator: "\n")
+        case .lookUpLibrary: input["query"]?.string
+        case .readModel: input["file"]?.string
+        case .lookAtModel: input["expecting"]?.string
+        default: nil
+        }
+        guard let text = text?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return nil }
+        return text.count > 400 ? text.prefix(400) + " …" : text
+    }
+}
+
+extension ProjectStore {
+    private static let pictures = "\(agents)/pictures"
+    /// The oldest make room. One is about a hundred kilobytes.
+    private static let mostPictures = 40
+
+    /// Keep what an agent saw, so that its work can be looked at later. `nil` when it cannot be kept.
+    func keep(picture: Data, of id: UUID) -> UUID? {
+        let folder = folder(id)
+        guard FileManager.default.fileExists(atPath: folder.path(percentEncoded: false)) else { return nil }
+        let (name, place) = (UUID(), folder.appending(path: Self.pictures))
+        do {
+            try FileManager.default.createDirectory(at: place, withIntermediateDirectories: true)
+            try picture.write(to: place.appending(path: "\(name.uuidString).jpg"), options: .atomic)
+        } catch { return nil }
+        let all = (try? FileManager.default.contentsOfDirectory(at: place, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
+        if all.count > Self.mostPictures {
+            func age(_ url: URL) -> Date { (try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast }
+            for old in all.sorted(by: { age($0) < age($1) }).prefix(all.count - Self.mostPictures) { try? FileManager.default.removeItem(at: old) }
+        }
+        return name
+    }
+
+    func picture(_ name: UUID, of id: UUID) -> Data? { try? Data(contentsOf: folder(id).appending(path: "\(Self.pictures)/\(name.uuidString).jpg")) }
+}

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Colours, spacing and motion. Black, white and paper, so the model is the only colour on screen.
+/// Colours, spacing and motion. Black, white and paper, so that the model and the person's own words are the only colour on screen.
 enum Theme {
     /// Black on light and white on dark: the assistant, the selection and the one main action.
     static let accent = Color("AccentColor")
@@ -10,6 +10,10 @@ enum Theme {
     static let switchOn = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 0.62, alpha: 1) : .black })
     static let canvas = Color("Canvas")
     static let card = Color("Card")
+    /// Behind what the person said: a shade of Tau's teal.
+    static let personBubble = Color("PersonBubble")
+    /// Behind what the assistant and the app said.
+    static let assistantBubble = Color("AssistantBubble")
     /// The project list beside a model: a shade below the canvas.
     static let side = Color.primary.opacity(0.03)
     static let warning = Color.orange

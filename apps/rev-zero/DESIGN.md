@@ -103,17 +103,17 @@ Rev0 has no warm palette, so its warmth comes from other places: plain words, pa
 
 ## The look
 
-| Part        | Rule                                                                                                                                                                                                                |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Colour      | Black, white and grey through `Theme`. Orange is for a problem only. Teal marks the selected part in the viewer and is used nowhere else. State is never shown by colour alone.                                     |
-| Emphasis    | One filled black control in a group: the main action, or whatever is on. In dark it is white. If two things are filled, one of them is wrong.                                                                       |
-| Type        | The system typeface in the system's text styles, so it grows with the person's setting. Two sizes and two weights are enough for most screens. Sentence case everywhere. Numbers that change are monospaced digits. |
-| Surfaces    | Three layers: the canvas, paper cards for reading and writing, glass for small controls that float. Never put glass behind text to be read, or a card inside a card.                                                |
-| Edges       | A hairline and a faint shadow lift a card. Not a heavy shadow, a gradient or a coloured border.                                                                                                                     |
-| Corners     | Buttons are circles, short labels are capsules, cards have `Theme.cardRadius`. A shape inside a card has a smaller radius than the card.                                                                            |
-| Space       | `Theme.pad` at the edge of the screen and `Theme.gap` between neighbours. Nothing touches a divider, the status bar or another control. When a screen looks crowded, remove something before you shrink it.         |
-| Symbols     | SF Symbols in one weight. A symbol alone needs to be one that people already know, and always has an accessibility label.                                                                                           |
-| Line length | Words stop at `Theme.barWidth` on an iPad.                                                                                                                                                                          |
+| Part        | Rule                                                                                                                                                                                                                                                     |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Colour      | Black, white and grey through `Theme`. Orange is for a problem only. Teal, Tau's own colour, marks the selected part in the viewer and lies behind the person's words in a conversation, and is used nowhere else. State is never shown by colour alone. |
+| Emphasis    | One filled black control in a group: the main action, or whatever is on. In dark it is white. If two things are filled, one of them is wrong.                                                                                                            |
+| Type        | The system typeface in the system's text styles, so it grows with the person's setting. Two sizes and two weights are enough for most screens. Sentence case everywhere. Numbers that change are monospaced digits.                                      |
+| Surfaces    | Three layers: the canvas, paper cards for reading and writing, glass for small controls that float. Never put glass behind text to be read, or a card inside a card.                                                                                     |
+| Edges       | A hairline and a faint shadow lift a card. Not a heavy shadow, a gradient or a coloured border.                                                                                                                                                          |
+| Corners     | Buttons are circles, short labels are capsules, cards have `Theme.cardRadius`. A shape inside a card has a smaller radius than the card.                                                                                                                 |
+| Space       | `Theme.pad` at the edge of the screen and `Theme.gap` between neighbours. Nothing touches a divider, the status bar or another control. When a screen looks crowded, remove something before you shrink it.                                              |
+| Symbols     | SF Symbols in one weight. A symbol alone needs to be one that people already know, and always has an accessibility label.                                                                                                                                |
+| Line length | Words stop at `Theme.barWidth` on an iPad.                                                                                                                                                                                                               |
 
 ### Motion
 

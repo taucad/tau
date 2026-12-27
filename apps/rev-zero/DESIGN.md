@@ -272,7 +272,7 @@ Write as a helpful colleague at the next bench would speak.
 6. Look at it in light, dark, the largest text, Reduce Motion, Reduce Transparency, on an iPad, in a window half as wide, and on a phone on its side.
 7. Look at it empty, waiting, failed and with far too much in it.
 8. Go through it with VoiceOver. Is every control reached and named? Can what takes a drag be done with an action, and is what arrives by itself read out?
-- What each sheet, cover and popover shows has its own `.environment(app)`. On a Mac the system builds it before it inherits one, and the app would crash.
+9. What each sheet, cover and popover shows has its own `.environment(app)`. On a Mac the system builds it before it inherits one, and the app would crash.
 
 ## Sources
 

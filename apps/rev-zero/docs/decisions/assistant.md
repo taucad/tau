@@ -18,13 +18,13 @@ The system does not say whether it ended a task or the person did on the Lock Sc
 
 The conversation held only what had been said, so while a request was under way it looked as if nothing happened. Now its last line says what is being done and for how long, as the live line of Tau's chat does. `AgentSession.activity` is the one source: a place that shows it reads that and adds no words of its own, so two places cannot disagree.
 
-The list shows it under the project's name, and so does the page of projects. Every project that is at work has its own (D203).
+The list shows it under the project's name, and so does the page of projects. Every project that is at work has its own (D210).
 
 The bar says it as long as the conversation's line is not in sight. While that line can be read, the bar keeps only what there is to press.
 
 It is not kept with the project. After the work there is an answer or a problem in the conversation, which says more than the last step did.
 
-## D203: Leaving a project does not stop its work. Several projects go on at once
+## D210: Leaving a project does not stop its work. Several projects go on at once
 
 The owner asked for it. The assistant used to work in the open project only, so a look at the page of projects ended a request, and the person came back to “The assistant was still at work here when you left.” Now each project at work has an `AgentSession` of its own, with its model, its conversation, its agents and what waits to be sent. `AppModel.agent` is the one on the screen, and `AppModel.behind` holds the others. An assistant reads and changes only the project of its own session. It cannot move the screen while the person is elsewhere, and is told so.
 
@@ -38,7 +38,7 @@ The system gives the app one task in the background for all requests together. I
 
 The owner asked for it, after the page of projects stood on “Thinking” for a long time with no project in sight. A new project used to wait for the assistant's own call of `create_project`. The assistant thinks before its first call, for minutes with a demanding request, and the app acts on an answer only when all of it is there (D191). If the same answer also held the model's text, the project waited for that too. Until then there was nothing to open, to leave or to find again.
 
-Now a small model of the pack's `quick` routes is asked for a name beside the assistant, with the least thinking it has. When the name comes, the app makes the project, puts the person's words in it, and the assistant goes on there, so the project can be left at once (D203). When the assistant then asks for a new project, it gets this one, under the name the person has already seen. If it opens another project instead, the early one goes, because it holds nothing but the request, which moves along.
+Now a small model of the pack's `quick` routes is asked for a name beside the assistant, with the least thinking it has. When the name comes, the app makes the project, puts the person's words in it, and the assistant goes on there, so the project can be left at once (D210). When the assistant then asks for a new project, it gets this one, under the name the person has already seen. If it opens another project instead, the early one goes, because it holds nothing but the request, which moves along.
 
 The small model also says when nothing new is asked for, such as with a question. It sees the names of the projects for that. When it fails or is not sure, everything goes as before. It gets a request only if the person allowed its company (D173), which need not be the company of the model they chose, and never while a model on this device is chosen. Such a model still makes its project with its first answer. The instructions are `naming` in the content pack.
 

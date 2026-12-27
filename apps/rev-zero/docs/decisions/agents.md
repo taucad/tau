@@ -31,3 +31,21 @@ A project has one list of at most 32 notes of 600 characters, saved with the tre
 ## D200: Everything said in a conversation has a bubble, teal for the person and grey for the assistant
 
 The assistant's words used to lie straight on the veil over the model, where they were hard to tell from the model and from the next message. The person's bubble is a light shade of Tau's teal and stands at the right. The assistant's is grey and stands at the left, as are the task a thread was given and what went wrong. Both are solid, so the words keep a contrast of at least 9 to 1 whatever part lies behind them.
+
+## D202: Every session can be opened, shows its steps and keeps a list of tasks
+
+This takes back what D197 says about workers. The person chose a team, the assistant shared out the work, and nothing on screen said so. Now each agent is a session: a row under the message that started it, indented under the session it belongs to, and a page with its conversation, its steps and its result. The steps are the calls of its tools in plain words, with the time each took and the picture where it looked at the model. They are written by the app, so they show what happened and not what a model says about it. The assistant alone shows its steps too.
+
+Every session but the one at the top keeps a list of tasks with a tool of its own. A finished worker leaves its seat in the core as before, and the app keeps the last 60 to read. Tasks, all sessions and earlier steps open in a drawer. What one can do with a session is a menu, because it is a handful of short commands.
+
+## D203: The team the person chose decides whether work is shared out, not the assistant's thrift
+
+The roles tell the assistant to do the work itself where it can. With Threads chosen, that read as leave to start none. The content pack now has words for each team, read after those of the role: a request that touches two or more parts, or asks for more detail in the whole model, is shared out. A question, a value or one small change still is not. The team is chosen in the menu behind plus and in the project's settings. The composer has no button for it.
+
+## D204: On an iPad on its side the tree, the model and the open session stand side by side
+
+While a session is open at the right, the column at the left shows the tree of sessions in place of the projects, with the open one marked. It is the same column with the same width, so the core's rule for columns stays as it is, and an iPad held upright still shows one of the two. Closing the session brings the projects back.
+
+## D205: Another team chosen during a pause ends what was paused
+
+Agents that are at work keep the rules they began with. A pause counted as work, so a project that stopped for want of credit, or because the app was left, went on under the old team when the person had chosen another and asked for something. Nothing said so. Now their next request ends what was paused and begins with the new team, and what was made stays in the project. "Go on" still finishes the paused work as it was begun. With Auto nothing is ended, because the person chose no other team.

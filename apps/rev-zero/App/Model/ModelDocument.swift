@@ -196,6 +196,13 @@ final class ModelDocument: Identifiable {
         save()
     }
 
+    /// Nothing was said at the end of this work, so it stays with the request it was for.
+    func keep(_ work: WorkLog) {
+        guard let place = project.chat.lastIndex(where: { $0.role == .person }) else { return }
+        project.chat[place].work = work
+        save()
+    }
+
     /// The newest request goes to a model on this device after all.
     func keepRequestHere() {
         guard let place = project.chat.lastIndex(where: { $0.role == .person }) else { return }

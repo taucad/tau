@@ -17,15 +17,20 @@ enum DemoTogether {
 
     /// The name a request gets, as the small model would find it.
     private static var name: String?
-    static func nextName() -> String? {
-        defer { name = nil }
-        return name
+    /// Whether an assistant without a project was asked. The name comes after that, as it does from a real model.
+    private static var isAsked = false
+    static func nextName() async -> String? {
+        guard let next = name else { return nil }
+        name = nil
+        while !isAsked { do { try await Task.sleep(for: .milliseconds(50)) } catch { return nil } }
+        return next
     }
 
     /// Without a project its name is empty.
     static func nextReply(in project: String?) async throws -> Reply? {
         let project = project ?? ""
         guard script[project] != nil else { return nil }
+        if project.isEmpty { isAsked = true }
         while held.contains(project) { try await Task.sleep(for: .milliseconds(50)) }
         guard let replies = script[project], let next = replies.first else { return nil }
         if replies.count > 1 { script[project]?.removeFirst() }

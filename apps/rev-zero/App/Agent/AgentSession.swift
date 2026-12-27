@@ -634,7 +634,7 @@ final class AgentSession {
 
     private func name(for request: Request, _ words: [String]) async -> String? {
         #if DEBUG
-        if Demo.view != nil { return DemoTogether.nextName() }
+        if Demo.view != nil { return await DemoTogether.nextName() }
         #endif
         let pack = app.content.pack
         let projects = app.projects.prefix(30).map(\.name).joined(separator: "\n")

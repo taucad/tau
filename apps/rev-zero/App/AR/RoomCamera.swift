@@ -56,6 +56,8 @@ final class RoomCamera {
     @ObservationIgnored private var held: ARAnchor?
     @ObservationIgnored private var onMove: ((simd_float4x4) -> Void)?
 
+    /// A Mac runs the iPad app and has no room to show.
+    static var isSupported: Bool { ARWorldTrackingConfiguration.isSupported }
     static func isAllowed() async -> Bool { await AVCaptureDevice.requestAccess(for: .video) }
 
     /// `onFrame` runs before every picture is drawn, with the seconds since the last.
@@ -261,6 +263,7 @@ final class RoomCamera {
     let isSeeing = true
     @ObservationIgnored var bottomInset: CGFloat = 0
     var sense = Sense.good
+    static let isSupported = true
     /// Nothing to ask for, and the question would cover the photograph.
     static func isAllowed() async -> Bool { true }
     @ObservationIgnored let content = Entity()

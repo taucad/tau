@@ -20,12 +20,29 @@ use crate::reads::Files as _;
 use crate::source::{self, Parameter};
 
 const IDENTITY: Identity = Identity { id: "replicad", version: "OpenCascade 8.0.2" };
-/// How far a triangle may stray from the true surface, in millimetres.
-const SHOWN: f64 = 0.1;
+
+/// How closely triangles follow the true surface.
+#[derive(Clone, Copy)]
+struct Fineness {
+    /// How far a triangle may stray from it, in millimetres.
+    stray: f64,
+    /// How far neighbouring triangles may turn, in radians. Less than the crease of `mesh`, so a
+    /// round surface looks round.
+    turn: f64,
+}
+
+/// For the checks, which measure sizes and contacts and have a budget of triangles.
+const CHECKED: Fineness = Fineness { stray: 0.1, turn: 0.3 };
+/// A file strays no further than this, however large the model.
 const EXPORTED: f64 = 0.02;
-/// How far neighbouring triangles may turn, in radians. Less than the crease of `mesh`, so a round
-/// surface looks round.
-const TURN: f64 = 0.3;
+
+/// Tau's `high` quality (`occtTessellationPresets` in `packages/core/occt`) for a whole model of this
+/// diagonal. The distance goes in steps, a fifth finer than Tau's at most, so that a part keeps its
+/// triangles while another one changes the size of the model a little.
+fn high(size: f64) -> Fineness {
+    let stray = (size / 8_000.0).clamp(0.001, 50.0);
+    Fineness { stray: ((stray.log2() * 4.0).floor() / 4.0).exp2(), turn: 12_f64.to_radians() }
+}
 
 #[derive(Default)]
 pub(crate) struct Replicad {
@@ -66,10 +83,10 @@ fn parameter(value: replicad::Value) -> Option<Parameter> {
 fn mesh(
     engine: &replicad::Engine,
     shapes: &[&replicad::Shape],
-    tolerance: f64,
+    fineness: Fineness,
     stop: &Stop,
 ) -> Result<Mesh, EngineError> {
-    let mesh = engine.mesh(shapes, tolerance, TURN, &|| stop.check().is_err()).map_err(failed)?;
+    let mesh = engine.mesh(shapes, fineness.stray, fineness.turn, &|| stop.check().is_err()).map_err(failed)?;
     Ok(Mesh { verts: mesh.points, tris: mesh.triangles })
 }
 
@@ -90,6 +107,12 @@ impl Replicad {
         let model = model.map_err(|error| placed(error, input, &read))?;
         Ok((model, warnings))
     }
+
+    /// For all the parts together, as Tau has it.
+    fn fineness(&self, model: &replicad::Model) -> Result<Fineness, EngineError> {
+        let shapes: Vec<_> = model.parts.iter().map(|part| &part.shape).collect();
+        self.engine.size(&shapes).map(high).map_err(failed)
+    }
 }
 
 impl Kernel for Replicad {
@@ -107,15 +130,22 @@ impl Kernel for Replicad {
 
     fn plan(&self, input: &Input<'_>, stop: &Stop) -> Result<Plan, EngineError> {
         let (model, warnings) = self.run(input, stop)?;
+        let fineness = self.fineness(&model)?;
         let parts = model
             .parts
             .into_iter()
             .map(|part| {
                 let mut hasher = KeyHasher::new(IDENTITY);
                 hasher.write(&part.name);
+                hasher.write_u64(fineness.stray.to_bits());
                 Part {
                     name: None,
-                    recipe: Arc::new(Solid { key: hasher.key(), shape: part.shape, engine: Arc::clone(&self.engine) }),
+                    recipe: Arc::new(Solid {
+                        key: hasher.key(),
+                        shape: part.shape,
+                        fineness,
+                        engine: Arc::clone(&self.engine),
+                    }),
                     transform: Matrix::IDENTITY,
                     color: part.color.map(|color| color.map(|channel| channel as f32)),
                     finish: Finish::PLAIN,
@@ -134,7 +164,9 @@ impl Kernel for Replicad {
             return Ok(file.into_bytes());
         }
         let shapes: Vec<_> = model.parts.iter().map(|part| &part.shape).collect();
-        let mesh = mesh(&self.engine, &shapes, EXPORTED, stop)?.welded(CONTACT);
+        let high = self.fineness(&model)?;
+        let fineness = Fineness { stray: high.stray.min(EXPORTED), ..high };
+        let mesh = mesh(&self.engine, &shapes, fineness, stop)?.welded(CONTACT);
         if mesh.is_empty() {
             return Err(EngineError::Geometry { reason: "There is no solid to export".to_owned() });
         }
@@ -155,7 +187,7 @@ impl Kernel for Replicad {
             let name = if part.title.is_empty() { format!("part {}", index + 1) } else { part.title.clone() };
             // A script makes a shape over many lines, so there is no one line to point at.
             let place = Place { name, line: 1, span: None };
-            let mesh = mesh(&self.engine, &[&part.shape], SHOWN, stop)?;
+            let mesh = mesh(&self.engine, &[&part.shape], CHECKED, stop)?;
             if mesh.is_empty() {
                 measured.empty.push(place);
                 continue;
@@ -165,7 +197,7 @@ impl Kernel for Replicad {
         }
         if triangles <= most {
             let shapes: Vec<_> = model.parts.iter().map(|part| &part.shape).collect();
-            let Mesh { verts, tris } = mesh(&self.engine, &shapes, SHOWN, stop)?.welded(CONTACT);
+            let Mesh { verts, tris } = mesh(&self.engine, &shapes, CHECKED, stop)?.welded(CONTACT);
             measured.fused = Some(Surface { verts, tris });
         }
         Ok(measured)
@@ -184,6 +216,7 @@ impl Kernel for Replicad {
 struct Solid {
     key: ShapeKey,
     shape: replicad::Shape,
+    fineness: Fineness,
     engine: Arc<replicad::Engine>,
 }
 
@@ -193,7 +226,7 @@ impl Recipe for Solid {
     }
 
     fn build(&self, stop: &Stop) -> Result<Shape, EngineError> {
-        let mesh = mesh(&self.engine, &[&self.shape], SHOWN, stop)?;
+        let mesh = mesh(&self.engine, &[&self.shape], self.fineness, stop)?;
         let regions = Region::new(&mesh, None, DisplayMode::Solid);
         Ok(Shape { regions: regions.into_iter().collect(), ..Shape::default() })
     }

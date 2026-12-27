@@ -73,7 +73,10 @@ fn build(engine: &Engine, program: &Program) -> Result<Built, Error> {
     let model = engine.run(program, "{}", &|| false)?;
     let built = milliseconds(started);
     let started = Instant::now();
-    let meshes = model.parts.iter().map(|part| engine.mesh(&[&part.shape], 0.1, 0.3, &|| false));
+    // As fine as the app shows it.
+    let size = engine.size(&model.parts.iter().map(|part| &part.shape).collect::<Vec<_>>())?;
+    let (stray, turn) = (size / 8_000.0, 12_f64.to_radians());
+    let meshes = model.parts.iter().map(|part| engine.mesh(&[&part.shape], stray, turn, &|| false));
     let meshes = meshes.collect::<Result<_, _>>()?;
     let names = model.parts.iter().map(|part| part.name).collect();
     Ok(Built { names, meshes, built, meshed: milliseconds(started) })

@@ -437,7 +437,7 @@ final class AppModel {
 
     // MARK: - Getting around
 
-    /// Returns false when the view needs an open project and there is none.
+    /// Returns false when the view needs an open project and there is none, or a room and this is a Mac.
     func go(to destination: Destination) async -> Bool {
         showsSettings = false
         projectInSettings = nil
@@ -460,6 +460,7 @@ final class AppModel {
             isDrawerOpen = true
             return true
         }
+        if destination == .room, !RoomCamera.isSupported { return false }
         isDrawerOpen = false
         guard document != nil else { return false }
         // A panel opens over the room as well as over the model.

@@ -31,6 +31,9 @@ void rz_plan_free(RzPlan*);
 RzShape* rz_shape_share(const RzShape*);
 void rz_shape_free(RzShape*);
 
+// The diagonal of the box around all the shapes, in mm. From their exact surfaces, so a little generous.
+RzError rz_size(RzEngine*, const RzShape* const* shapes, size_t count, double* size);
+
 // Triangles of one shape, or of several fused into one. They face outward.
 RzMesh* rz_mesh(RzEngine*, const RzShape* const* shapes, size_t count, double tolerance, double angle, RzStop);
 RzError rz_mesh_error(const RzMesh*, RzText* message);

@@ -136,6 +136,10 @@ final class AgentSession {
     @ObservationIgnored private var chosen: String?
     /// The project is about to be left, so nothing that waits may begin.
     @ObservationIgnored private var isLeaving = false
+    /// The answer that is being given to the assistant's own question, and the model that gives it.
+    @ObservationIgnored private var answering: (task: Task<Reply, any Error>, model: String)?
+    /// Whether the person broke that answer off to have a message read.
+    @ObservationIgnored private var isBrokenOff = false
     /// Words that arrived and are not on the screen yet.
     @ObservationIgnored private var arrived: [Character] = []
     @ObservationIgnored private var writing: Task<Void, Never>?
@@ -181,6 +185,29 @@ final class AgentSession {
         waiting.removeAll { $0.id == id }
         draft.take(back: message)
         returns += 1
+    }
+
+    /// Whether the person can have it read at once. The project's agents would all have to stop for a message that may not
+    /// go to them, and that is for the stop button.
+    func canHurry(_ message: FollowUp) -> Bool { message.isHanded || team?.isAttending != true }
+
+    /// The person does not want it to wait. An answer that is being given is broken off and asked for again with the message.
+    /// Tools that run are left to finish, so no change is half made, and the message goes in right after them.
+    func hurry(_ id: FollowUp.ID) {
+        guard let place = waiting.firstIndex(where: { $0.id == id }), canHurry(waiting[place]) else { return }
+        guard !waiting[place].isHanded else {
+            team?.cutIn()
+            return
+        }
+        switch follow(.hurried(canJoin: answering.map { canJoin($0.model) } ?? true)) {
+        case .cutIn:
+            isBrokenOff = answering != nil
+            answering?.task.cancel()
+        case .takeOver:
+            waiting.insert(waiting.remove(at: place), at: 0)
+            stop()
+        case .none, .begin, .wait, .join, .next, .giveBack, .keep: break
+        }
     }
 
     /// Whether what waits may go to the model that is at work. Not when the person has picked another one since, which
@@ -250,7 +277,7 @@ final class AgentSession {
         case .keep:
             hear(kept)
             waiting = []
-        case .none, .begin, .wait, .join: break
+        case .none, .begin, .wait, .join, .cutIn, .takeOver: break
         }
     }
 
@@ -770,7 +797,16 @@ final class AgentSession {
             if place == nil, app.document != nil, isForTeam(topology, request) { throw TeamMoved(messages: messages, pick: pick) }
             // The request may have opened another project, which brings its own.
             if app.document?.id != added.project { added = await context(of: app.document?.project) }
-            let answer = try await askThrough(pack, pick, messages, request, after: earlier, with: added.blocks)
+            let answer: Reply
+            do {
+                answer = try await breakable(pick.model) { [self, messages, added] in
+                    try await askThrough(pack, pick, messages, request, after: earlier, with: added.blocks)
+                }
+            } catch where isBrokenOff && !Task.isCancelled {
+                if let said = keepHalf(by: pick.model) { messages.append(said) }
+                progress = "Thinking"
+                continue
+            }
             hasAnswer = true
             app.models.answered(pick.model)
             try Task.checkCancellation()
@@ -824,6 +860,28 @@ final class AgentSession {
             messages.append(["role": "user", "content": .array(results)])
             progress = "Thinking"
         }
+    }
+
+    /// An answer that `hurry` can break off, without an end to the request.
+    private func breakable(_ model: String, _ ask: @escaping @MainActor () async throws -> Reply) async throws -> Reply {
+        let task = Task { try await ask() }
+        answering = (task, model)
+        isBrokenOff = false
+        defer { answering = nil }
+        return try await withTaskCancellationHandler { try await task.value } onCancel: { task.cancel() }
+    }
+
+    /// What was said before an answer was broken off stays in the conversation, and the assistant is told that it said it.
+    private func keepHalf(by model: String) -> JSONValue? {
+        finishWriting()
+        let said = reply.trimmingCharacters(in: .whitespacesAndNewlines)
+        clearReply()
+        // Without anything to read now, the answer is simply asked for again.
+        guard !said.isEmpty, !kept.isEmpty else { return nil }
+        hasAnswer = true
+        unsaid.append(ChatEntry(role: .assistant, text: said, author: model))
+        sayUnsaid()
+        return ["role": "assistant", "content": [["type": "text", "text": .string(said)]]]
     }
 
     /// Ask, and ask again when the connection broke only because the app was away.
@@ -882,8 +940,9 @@ final class AgentSession {
         _ pack: ContentPack, _ pick: ModelPick, _ messages: [JSONValue], _ request: Request, after earlier: Int, with added: [JSONValue]
     ) async throws -> Reply {
         #if DEBUG
-        if ["talk-working", "offer", "working", "working-conversation", "working-list", "working-typing", "working-waiting"].contains(Demo.view) { try await Task.sleep(for: .seconds(600)) }
+        if ["talk-working", "offer", "working", "working-conversation", "working-list", "working-parameters", "working-typing", "working-waiting"].contains(Demo.view) { try await Task.sleep(for: .seconds(600)) }
         try Demo.breakLine(of: away)
+        try await Demo.linger { clearReply(); write($0) }
         if let scripted = Demo.nextReply(to: messages) {
             reply = scripted.text
             return scripted
@@ -951,6 +1010,7 @@ final class AgentSession {
     ) async throws -> Reply {
         away.begin { [weak self] in await self?.cutShort() }
         #if DEBUG
+        if member.role == .coordinator { try await Demo.linger(onText) }
         if let scripted = try await DemoTeam.nextReply(for: member) {
             onText(scripted.text)
             return scripted

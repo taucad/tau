@@ -68,7 +68,7 @@ People can stop Claude and redirect it at any moment, and it takes special care 
 In Rev0:
 
 - Stop is always in the place where Send was, and beside it once there is something to send. It works at once and keeps what is already good.
-- Nobody has to wait to say more. A message sent while the assistant works goes in at its next step and does not interrupt it (D201).
+- Nobody has to wait to say more. A message sent while the assistant works goes in at its next step and does not interrupt it (D201). Send now, under a long hold on it, does (D215).
 - Do the sensible thing and make it easy to undo. Ask first only when the readings lead to clearly different objects, or when a step cannot be undone.
 - Confirm only what cannot be undone, and say what will be lost.
 - Keep the person's own values and everything they did not mention.
@@ -151,7 +151,7 @@ In Rev0:
 
 ### Panels
 
-- The button that opens a panel closes it, and shows that it is on. The one for the conversation stays while the assistant works or talks, because the conversation covers the model.
+- The button that opens a panel closes it, and shows that it is on. The one for the conversation stays while the assistant works or talks, because the conversation covers the model. The one for the parameters stays then too, and beside an answer or a problem nobody has read yet: they are for the hands, whatever the assistant is doing.
 - Going from one panel to another is one tap.
 - On an upright phone a panel covers the lower half and the model stays usable above it. Where the window is wide enough, as on an iPad and on a phone on its side, it stands beside the model.
 - What changes in a panel changes in the model at the same moment, and in the room.
@@ -217,6 +217,7 @@ In Rev0:
 - The person's words are in a pale bubble on the right. The assistant's are plain text on the left with no bubble, name or picture, because they are the content.
 - Words keep a contrast of at least 4.5 to 1 over the darkest and lightest model. With Reduce Transparency the veil is nearly solid.
 - A long hold on an answer names the model that wrote it and offers Copy and Report. Neither stands in the conversation itself, so the words stay the quietest thing there.
+- Everything that can be done to a message is under a long hold on it (D215). A message that waits offers Send now, Edit and Copy, and its paleness alone says that it waits. There are no buttons, rows or explanations under messages, except where the work cannot go on without the person.
 - A new reply does not pull someone away from what they are reading. Offer a way down instead.
 
 ### The room

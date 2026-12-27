@@ -19,16 +19,17 @@ struct DeviceAsk {
 extension AppModel {
     /// Ask a model on the device. It gets as much as fits, and less when it says that was still too much.
     func reply(
-        to ask: DeviceAsk, from pick: ModelPick, _ pack: ContentPack, onText: @escaping @MainActor @Sendable (String) -> Void
+        to ask: DeviceAsk, from pick: ModelPick, _ pack: ContentPack, in session: AgentSession,
+        onText: @escaping @MainActor @Sendable (String) -> Void
     ) async throws -> Reply {
         guard let profile = pack.profile(for: pick.model) else { throw DeviceModelError.cannotAnswer("Rev0 does not offer this model now.") }
         let provider = providers.provider(for: pick.model)
-        let request = PlannedRequest(ask, for: pick.model, profile, pack, in: self)
+        let request = PlannedRequest(ask, for: pick.model, profile, pack, of: session.document, in: self)
         var cut = await request.plan(for: provider.capacity(of: pick.model))
         // Each level is shorter than the one before; that this ends is proved.
         while cut != .tooLong {
             do {
-                let origin = RequestOrigin(project: document?.id, kernel: kernelLabel)
+                let origin = RequestOrigin(project: session.document?.id, kernel: kernelLabel(in: session))
                 return try await provider.reply(to: request.body(cut), for: origin, onText: onText)
             } catch DeviceModelError.tooLong {
                 cut = contextShorter(cut: cut)
@@ -37,8 +38,8 @@ extension AppModel {
         throw DeviceModelError.tooLong("That is too much for \(models.name(of: pick.model)) to read at once. Ask for less, shorten your instructions, or pick one of Tau's models.")
     }
 
-    /// What the person has open, in as few words as a small model needs.
-    fileprivate func screen(_ detail: ModelDetail) -> String {
+    /// The project that is worked on, in as few words as a small model needs.
+    fileprivate func screen(_ detail: ModelDetail, of document: ModelDocument?) -> String {
         var lines: [String] = []
         if let document {
             lines.append("The project “\(document.project.name)” is open.")
@@ -63,20 +64,20 @@ struct PlannedRequest {
     private var whole, values: String
     private var earlier, steps: [JSONValue]
 
-    init(_ ask: DeviceAsk, for model: String, _ profile: ContentPack.Profile, _ pack: ContentPack, in app: AppModel) {
+    init(_ ask: DeviceAsk, for model: String, _ profile: ContentPack.Profile, _ pack: ContentPack, of document: ModelDocument?, in app: AppModel) {
         self.model = model
         limit = profile.reply ?? pack.maximumTokens
         temperature = profile.temperature ?? 0
         showsSchema = profile.schemaInPrompt ?? false
         let instructions = profile.instructions ?? pack.instructions
-        let own = [app.standingInstructions].filter { !$0.isEmpty }
+        let own = [app.standingInstructions(in: document)].filter { !$0.isEmpty }
         system = [["type": "text", "text": .string((instructions + own).joined(separator: "\n\n"))]]
             + (profile.examples ?? []).map { ["type": "example", "ask": .string($0.ask), "step": .string($0.step)] }
-        tools = AgentTool.definitions(for: profile, document: app.document)
+        tools = AgentTool.definitions(for: profile, document: document)
         words = ask.words + (ask.pictures > 0 ? "\n(They added pictures here: \(ask.pictures). You cannot see them.)" : "")
         added = ask.added.map { $0["text"]?.string ?? "(You cannot see it.)" }.joined(separator: "\n")
-        whole = app.screen(profile.screen.flatMap(ModelDetail.init(rawValue:)) ?? .source)
-        values = app.screen(.values)
+        whole = app.screen(profile.screen.flatMap(ModelDetail.init(rawValue:)) ?? .source, of: document)
+        values = app.screen(.values, of: document)
         earlier = profile.history == false ? [] : ask.earlier
         // The newest step and what came of it. The screen shows what the ones before did.
         steps = profile.keeps == "step" ? ask.steps.suffix(2) : ask.steps
@@ -119,7 +120,7 @@ struct PlannedRequest {
 
 extension AppModel {
     /// Make the model from a list of features, in a new project when none is open.
-    func writeFeatures(_ input: JSONValue, work: inout TurnWork) async -> ToolResult {
+    func writeFeatures(_ input: JSONValue, work: inout TurnWork, in session: AgentSession) async -> ToolResult {
         let model: FeatureModel
         do {
             model = try featuresToOpenscad(json: input.text)
@@ -128,12 +129,12 @@ extension AppModel {
         } catch {
             return .failure(message(for: error))
         }
-        if document == nil {
+        if session.document == nil {
             let name = input["name"]?.string?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            do { try await create(named: name.isEmpty ? "Untitled" : name) } catch { return .failure(message(for: error)) }
-            work.base = document?.revision ?? 0
+            do { try await create(named: name.isEmpty ? "Untitled" : name, in: session) } catch { return .failure(message(for: error)) }
+            work.base = session.document?.revision ?? 0
         }
-        guard let document else { return .failure("The project did not open.") }
+        guard let document = session.document else { return .failure("The project did not open.") }
         guard document.isEmpty || document.project.hasOutline else {
             return .failure("This project is not made of solids and cuts, so write_features cannot remake it.")
         }

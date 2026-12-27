@@ -81,6 +81,15 @@ fn looking_does_not_clear_a_finding() {
     assert!(next.verdict == state.verdict && next.told == state.told);
 }
 
+/// The person's words give the turn room again, and hide neither a change nor a finding.
+#[kani::proof]
+fn words_do_not_clear_a_finding() {
+    let state = any_turn();
+    let next = turn_heard(state);
+    assert!(next.verdict == state.verdict && next.told == state.told);
+    assert!(turn_step(next, true, false).decision == TurnDecision::RunTools);
+}
+
 #[kani::proof]
 fn stop_always_wins() {
     assert!(turn_step(any_turn(), kani::any(), true).decision == TurnDecision::Stopped);

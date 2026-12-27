@@ -101,6 +101,13 @@ fn settle(state: TurnState) -> TurnStep {
     TurnStep { next: state, decision }
 }
 
+/// The person's words went in during the turn. They are a new request, so it has as much room as any other. What is known
+/// about the model stays as it is.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn turn_heard(state: TurnState) -> TurnState {
+    TurnState { failures: 0, repairs: 0, ..state }
+}
+
 /// Count one tool result. `changed` means the tool changed the model.
 #[cfg_attr(not(kani), uniffi::export)]
 pub fn turn_tool_result(state: TurnState, failed: bool, changed: bool) -> TurnState {

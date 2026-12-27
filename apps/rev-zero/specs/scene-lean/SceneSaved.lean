@@ -215,7 +215,10 @@ theorem winner_frame {S : List Id} {e : Id} {k : Key} (hk : writeAt U e k = none
 
 /-! ## The step as the app runs it -/
 
-/-- A saved scene: the events worked in, each change's undo length and each register's winner. -/
+/-- A saved scene: the events worked in, each change's undo length and each register's winner. On disk `of` is
+no list of its own. It is the log up to the last record that the saved scene names, and the index the blueprint
+speaks of (for each register, the changes that wrote it) is `of` read by register, which is how `applyNew` reads
+it. So the index is saved with the winners, of the same records and under the same checksum. -/
 structure Saved where
   of : List Id
   len : Id → Nat

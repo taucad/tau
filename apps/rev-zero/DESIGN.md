@@ -148,7 +148,7 @@ In Rev0:
 - A 36-point disc still has a 44-point target.
 - Send appears filled only when there is something to send.
 - Listening, working and writing use the same card in the same place.
-- While the assistant works the row says what it does, and a tap on it opens the card as ever. What was sent and has not gone in yet stands pale at the end of the conversation, where it can be taken back.
+- While the assistant works the row says what it does, and a tap on it opens the card as ever. What was sent and has not gone in yet stands in a dotted outline at the end of the conversation, where it can be taken back.
 
 ### Panels
 
@@ -220,7 +220,7 @@ In Rev0:
 - The person's words are in a pale bubble on the right. The assistant's are plain text on the left with no bubble, name or picture, because they are the content.
 - Words keep a contrast of at least 4.5 to 1 over the darkest and lightest model. With Reduce Transparency the veil is nearly solid.
 - A long hold on an answer names the model that wrote it and offers Copy and Report. Neither stands in the conversation itself, so the words stay the quietest thing there.
-- Everything that can be done to a message is under a long hold on it (D215). A message that waits offers Send now, Edit and Copy, and its paleness alone says that it waits. There are no buttons, rows or explanations under messages, except where the work cannot go on without the person.
+- Everything that can be done to a message is under a long hold on it (D215). A message that waits offers Send now, Edit and Copy, and its dotted outline alone says that it waits: a filled bubble is one the assistant has read. There are no buttons, rows or explanations under messages, except where the work cannot go on without the person.
 - A new reply does not pull someone away from what they are reading. Offer a way down instead.
 
 ### The room

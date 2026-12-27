@@ -3,7 +3,7 @@ import SwiftUI
 /// Something the person sent while the assistant works, at the end of the conversation until it goes in. A long hold sends
 /// it now, or takes it back to be changed.
 ///
-/// Pale words in an outline, because it is not said yet.
+/// A dotted outline and no fill, because it is not read yet. It is filled like the others once it goes in.
 struct WaitingMessage: View {
     let message: FollowUp
     @Environment(AppModel.self) private var app
@@ -17,7 +17,11 @@ struct WaitingMessage: View {
                 .foregroundStyle(.secondary)
                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
                 .padding(.horizontal, 14).padding(.vertical, 10)
-                .overlay { RoundedRectangle(cornerRadius: 20).strokeBorder(Theme.line) }
+                // CUSTOM: the system has no message bubble.
+                .overlay {
+                    RoundedRectangle(cornerRadius: 20)
+                        .strokeBorder(Color.secondary, style: StrokeStyle(lineWidth: 1.5, lineCap: .round, dash: [3, 5]))
+                }
                 .contentShape(.rect(cornerRadius: 20))
                 .accessibilityValue("Waiting to be read")
                 .contextMenu { // NATIVE

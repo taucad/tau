@@ -18,7 +18,7 @@ This is what Claude Code does: it passes a queued message on [as soon as the too
 
 A message waits for the end of the request when it may not go to the model at work: when that model is on the device, when it sees no pictures and the message has some, or when the person has chosen another model since. Several agents have the same rule in `tree_step`, where the coordinator reads what was said to it before it can end.
 
-Until it goes in, the message stands pale at the end of the conversation, and can be taken back (D215). The proofs say that no message is lost or used twice, that none interrupts unless the person says so, and that none waits while nobody works.
+Until it goes in, the message stands in a dotted outline at the end of the conversation, and can be taken back (D215). The proofs say that no message is lost or used twice, that none interrupts unless the person says so, and that none waits while nobody works.
 
 ## D206: The parameters stay in reach while the assistant works
 
@@ -30,6 +30,8 @@ The parameters went away while agents worked, and at times came back only when t
 ## D215: What can be done to a message is under a long hold on it, and a waiting message can be sent now
 
 A waiting message had a line under it, "Goes in at the next step", with an Edit button. The owner found it clumsy and asked for a Send now button under a long hold instead, and for this to be the rule: unless the case is exceptional, an action on a message belongs in the menu a long hold on it opens. The line is gone. The menu has Send now, Edit and Copy. VoiceOver still says that the message waits, and reads the menu as actions.
+
+Without the line, the hairline around the message was too faint to say that it waits. The owner asked for a dotted outline, so that what waits and what was read are told apart at a glance. It has the colour of secondary words, and the bubble is filled once the message goes in.
 
 Send now does not end the request, because what was asked before still counts:
 

@@ -304,7 +304,9 @@ NoFit(k) ==
                     ELSE IF l.from = {} THEN [l EXCEPT !.mesh = 0, !.at = 0]
                     ELSE LET b == CHOOSE x \in l.from : \A y \in l.from : turn(y) <= turn(x)
                          IN [l EXCEPT !.mesh = b, !.from = @ \ {b}, !.at = turn(b)]]]
-  /\ UNCHANGED <<age, store, running, held, asks, broken, last, runs, evicted, shots>>
+  \* What the items of such a surface want has changed, so it has turned.
+  /\ age' = [v \in Surfaces |-> IF want'[v] # want[v] THEN age[v] + 1 ELSE age[v]]
+  /\ UNCHANGED <<store, running, held, asks, broken, last, runs, evicted, shots>>
 
 \* An earlier mesh has gone from a lane's picture, or it waited for the end of a fade and was replaced before it was in.
 Morphed(v, id) ==
@@ -382,7 +384,7 @@ TypeOK ==
   /\ \A j \in running : j.key \in Keys /\ j.by \in Surfaces
   /\ Cardinality(running) <= Workers
   /\ Cameras \subseteq Surfaces /\ \A a \in asks : a.surface \in Cameras
-  /\ \A v \in Surfaces : /\ want[v] \in Scenes /\ age[v] \in 0..MaxTurns
+  /\ \A v \in Surfaces : /\ want[v] \in Scenes /\ age[v] \in 0..(MaxTurns + MaxMisfits)
                          /\ \A i \in DOMAIN want[v] : LaneOf(v, i) \in DOMAIN lane[v]
                          /\ \A id \in DOMAIN lane[v] : lane[v][id].at \in 0..age[v]
 

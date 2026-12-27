@@ -13,16 +13,31 @@ struct AgentBar: View {
         let symbol: String
         /// What it opens is open. Another tap closes it.
         var isOn = false
-        /// Beside the row while the assistant works or talks too. It is the way in and the way out.
-        var isLasting = false
+        var stays = Stay.atRest
         let run: () -> Void
         var id: String { title }
+    }
+
+    /// How long a button keeps its place on the row while the card is closed.
+    enum Stay {
+        case atRest
+        /// While the assistant works or talks too.
+        case atWork
+        /// Beside an answer or a problem as well, which can stand there unread for as long as the project is open.
+        case always
     }
 
     /// What there is to open about a model.
     static func panels(of app: AppModel) -> [Action] {
         Panel.allCases.map { panel in
-            Action(title: panel.title, symbol: panel.symbol, isOn: app.panel == panel, isLasting: panel == .conversation) { app.toggle(panel) }
+            // The conversation covers the model, so work, which can take minutes, needs a way in and out of it. An answer
+            // is a way in by itself. The parameters are for the hands, whatever the assistant is doing.
+            let stays: Stay = switch panel {
+            case .parameters: .always
+            case .conversation: .atWork
+            case .parts: .atRest
+            }
+            return Action(title: panel.title, symbol: panel.symbol, isOn: app.panel == panel, stays: stays) { app.toggle(panel) }
         }
     }
 
@@ -168,11 +183,12 @@ struct AgentBar: View {
         return parts.joined(separator: "\n\n")
     }
 
-    /// The screen's own buttons that the row has room for now. The conversation covers the model, and work can take
-    /// minutes, so its button stays to put it away and bring it back.
+    /// The screen's own buttons that the row has room for now.
     private var buttons: [Action] {
-        if app.conversation.isOn || (app.agent.isWorking && app.dictation.phase == .idle && !isOpen) { return actions.filter(\.isLasting) }
-        return isOpen || isBusy || note != nil ? [] : actions
+        if app.conversation.isOn || (app.agent.isWorking && app.dictation.phase == .idle && !isOpen) { return actions.filter { $0.stays != .atRest } }
+        if isOpen || isBusy { return [] }
+        // What is open can always be closed.
+        return note == nil ? actions : actions.filter { $0.isOn || $0.stays == .always }
     }
 
     /// The conversation says what is being done, so the bar only invites to add to it.
@@ -486,9 +502,9 @@ struct AgentBar: View {
     private func listen() {
         prepare()
         if !app.agent.isWorking { app.agent.dismiss() }
-        app.dictation.start { [app] words in
-            // Words said on top of a written request join it. Alone they are the request.
-            if !isReady, app.agent.send(words) { return }
+        app.dictation.start { [app] words, isWhole in
+            // Words said on top of a written request join it, and so do those that may lack an end. Alone they are the request.
+            if isWhole, !isReady, app.agent.send(words) { return }
             draft = draft.isEmpty ? words : "\(draft) \(words)"
             isTyping = true
         }
@@ -710,17 +726,24 @@ struct AgentBar: View {
             Button { app.dictation.cancel() } label: { Chip(symbol: "xmark", isQuiet: true) }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Cancel")
-            Text(app.dictation.transcript.isEmpty ? (app.dictation.phase == .preparing ? "One moment" : "Listening") : app.dictation.transcript)
+            Text(app.dictation.transcript.isEmpty ? (app.dictation.phase == .listening ? "Listening" : "One moment") : app.dictation.transcript)
                 .font(.subheadline)
                 .foregroundStyle(app.dictation.transcript.isEmpty ? .secondary : .primary)
                 .lineLimit(2)
                 .truncationMode(.head)
                 .padding(.vertical, 4)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            VoiceBars(level: app.dictation.level)
-            Button { app.dictation.finish() } label: { Chip(symbol: "arrow.up", isMain: true) }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Send")
+            if app.dictation.phase == .finishing {
+                // The last words are still being written down, and then it goes by itself.
+                ProgressView()
+                    .frame(width: Theme.target, height: Theme.target)
+                    .accessibilityLabel("Finishing your words")
+            } else {
+                VoiceBars(level: app.dictation.level)
+                Button { app.dictation.finish() } label: { Chip(symbol: "arrow.up", isMain: true) }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Send")
+            }
         }
     }
 

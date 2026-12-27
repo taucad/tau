@@ -46,6 +46,7 @@ Typing, speaking, pictures, files and the choice of model all live in one card, 
 In Rev0:
 
 - `AgentBar` is that card, the same on every screen and in the room. Never show two: a sheet over a screen that has one goes without. The keyboard follows a finger that pulls a list down (`.scrollDismissesKeyboard(.interactively)`), and goes when the card is pulled down or the model is touched.
+- Photos open in the system's own sheet (`.photosPicker(isPresented:)`). Never set that picker into a card of ours: on a phone it takes no touch while anything changes how it is seen, and a simulator does not show it.
 - What a person can do by hand, they can ask for, and the other way round. Both take the same path, so one Undo covers both.
 - Dictation and conversation are two things with two symbols. A microphone turns speech into words you can read before they go. A waveform starts a spoken conversation.
 

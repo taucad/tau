@@ -28,6 +28,7 @@ mod offer;
 mod model_memory;
 mod refusal;
 mod room;
+pub mod scene;
 mod sign_in;
 mod storage;
 mod talk;

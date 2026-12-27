@@ -52,16 +52,11 @@ struct AgentBar: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dynamicTypeSize) private var textSize
     @Environment(\.horizontalSizeClass) private var width
-    @Environment(\.window) private var window
     @Environment(\.isLow) private var isLow
     /// Put away by the person. The title still says that the model is not built.
     @State private var seenFailure: String?
     @State private var photos: [PhotosPickerItem] = []
     @State private var source: Source?
-    /// None before the handle was moved.
-    @State private var libraryPulled: CGFloat?
-    /// Its height when the finger took hold of the handle.
-    @State private var libraryStart: CGFloat?
     @State private var chooser: Chooser?
     /// Picked in a sheet, and opened when the sheet is gone.
     @State private var next: Source?
@@ -78,11 +73,9 @@ struct AgentBar: View {
     }
 
     var body: some View {
-        // In three parts, because the compiler takes too long over all of it at once.
+        // In parts, because the compiler takes too long over all of it at once.
         presenting
             .onChange(of: isTyping) {
-                // The keyboard and the photos take the same place.
-                if isTyping, source == .photos { closeLibrary() }
                 if isTyping { prepare() }
                 // Blank lines alone would hide the hint and offer to send nothing.
                 if !isTyping, !isReady { draft = "" }
@@ -121,22 +114,18 @@ struct AgentBar: View {
             #endif
     }
 
-    /// The row and the photos under it.
     private var row: some View {
-        VStack(spacing: Theme.gap) {
-            HStack(alignment: isOpen ? .bottom : .center, spacing: 8) {
-                if !buttons.isEmpty {
-                    ButtonGroup {
-                        ForEach(buttons) { GroupButton($0.title, symbol: $0.symbol, isOn: $0.isOn, action: $0.run) }
-                            .transition(.scale(scale: 0.6).combined(with: .opacity))
-                    }
-                    .transition(.scale(scale: 0.6).combined(with: .opacity))
+        HStack(alignment: isOpen ? .bottom : .center, spacing: 8) {
+            if !buttons.isEmpty {
+                ButtonGroup {
+                    ForEach(buttons) { GroupButton($0.title, symbol: $0.symbol, isOn: $0.isOn, action: $0.run) }
+                        .transition(.scale(scale: 0.6).combined(with: .opacity))
                 }
-                card
+                .transition(.scale(scale: 0.6).combined(with: .opacity))
             }
-            .padding(.horizontal, isOpen ? 8 : Theme.pad)
-            if source == .photos { library.padding(.horizontal, 8).transition(.move(edge: .bottom).combined(with: .opacity)) }
+            card
         }
+        .padding(.horizontal, isOpen ? 8 : Theme.pad)
         .bottomRow()
         .frame(maxWidth: Theme.barWidth)
         .animation(Theme.quick, value: isOpen)
@@ -153,9 +142,20 @@ struct AgentBar: View {
         .sensoryFeedback(.success, trigger: app.agent.isWorking) { $0 && !$1 && app.agent.problem == nil }
     }
 
+    /// The photos come from outside the app, which sees only what is chosen. They take no touch while the app changes how
+    /// they are seen, such as their opacity, and a simulator does not show that. So the system presents them, untouched.
+    private var picking: some View {
+        row
+            .photosPicker( // NATIVE
+                isPresented: isShowing(.photos), selection: $photos, maxSelectionCount: max(1, room), selectionBehavior: .ordered, matching: .images
+            )
+            .onChange(of: photos) { addPhotos() }
+            .onChange(of: source) { old, new in if old == .photos, new == nil { isTyping = true } }
+    }
+
     /// With everything that can open over it.
     private var presenting: some View {
-        row
+        picking
             .sheet(isPresented: isShowing(.model), onDismiss: { isTyping = true }) { ModelChooser(done: closeChooser).environment(app) } // NATIVE
             .sheet(isPresented: isShowing(.context), onDismiss: openNext) { // NATIVE
                 ContextSheet(canAdd: room > 0, pick: { next = $0; chooser = nil }, done: closeChooser)
@@ -406,11 +406,7 @@ struct AgentBar: View {
             } else if CameraPicker.isAvailable, !app.isInRoom {
                 Button("Camera", systemImage: "camera") { source = .camera }.disabled(room == 0)
             }
-            Button("Photos", systemImage: "photo") {
-                source = .photos
-                isTyping = false
-            }
-            .disabled(room == 0)
+            Button("Photos", systemImage: "photo") { source = .photos }.disabled(room == 0)
             Button("Files", systemImage: "doc") { source = .files }.disabled(room == 0)
             Divider()
             Button { chooser = .kernel } label: {
@@ -466,7 +462,6 @@ struct AgentBar: View {
     private var converse: some View {
         Button {
             isTyping = false
-            closeLibrary()
             app.conversation.press()
         } label: { Chip(symbol: "waveform", isMain: true) }
             .buttonStyle(.plain)
@@ -522,104 +517,17 @@ struct AgentBar: View {
         draft = ""
         pictures = []
         isTyping = false
-        closeLibrary()
     }
 
     // MARK: - Pictures
 
     private var room: Int { max(0, Attachment.limit - pictures.count) }
 
-    /// The person's photos where the keyboard was, with the request still in sight.
-    private var library: some View {
-        VStack(spacing: 0) {
-            // Above the photos and never over them: the system explains there, the first time, that the app sees only
-            // what is chosen. That card is the system's own, and an app can neither move it nor leave it out.
-            ZStack {
-                handle
-                Button(action: closeLibrary) { Chip(symbol: "xmark") }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Close the photos")
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 6)
-            }
-            .frame(height: Self.libraryHead)
-            PhotosPicker( // NATIVE: runs outside the app, which sees only what is chosen
-                selection: $photos, maxSelectionCount: max(1, room), selectionBehavior: .continuousAndOrdered, matching: .images
-            ) { Text("Photos") }
-                .photosPickerStyle(.inline)
-                .photosPickerDisabledCapabilities([.search, .collectionNavigation, .stagingArea, .selectionActions])
-                .photosPickerAccessoryVisibility(.hidden, edges: .all)
-                .frame(height: libraryHeight)
-        }
-        .background(Theme.card)
-        .clipShape(.rect(cornerRadius: Theme.cardRadius))
-        .overlay { RoundedRectangle(cornerRadius: Theme.cardRadius).strokeBorder(Theme.line).allowsHitTesting(false) }
-        .overlay(alignment: .bottomTrailing) {
-            if !photos.isEmpty {
-                Button(action: addPhotos) {
-                    Text(photos.count == 1 ? "Attach 1 item" : "Attach \(photos.count) items")
-                        .font(.body.weight(.medium)).foregroundStyle(Theme.onAccent)
-                        .monospacedDigit().contentTransition(.numericText())
-                        .padding(.horizontal, 24).frame(minHeight: 52)
-                        .background(Theme.accent, in: .capsule)
-                }
-                .buttonStyle(.plain)
-                .padding(Theme.pad)
-                .transition(.scale(scale: 0.8).combined(with: .opacity))
-            }
-        }
-        .animation(Theme.quick, value: photos.count)
-    }
-
-    // CUSTOM: only a sheet has the system's handle, and a sheet would cover the words.
-    private var handle: some View {
-        Capsule().fill(.tertiary).frame(width: 40, height: 5)
-            .padding(.top, 6)
-            .frame(width: 140, height: Self.libraryHead, alignment: .top)
-            .contentShape(.rect)
-            .gesture(
-                // Measured on the screen, because the handle moves with the panel.
-                DragGesture(minimumDistance: 2, coordinateSpace: .global)
-                    .onChanged { drag in
-                        let start = libraryStart ?? libraryHeight
-                        libraryStart = start
-                        libraryPulled = min(max(start - drag.translation.height, 120), libraryTall)
-                    }
-                    .onEnded { drag in
-                        let end = (libraryStart ?? libraryHeight) - drag.predictedEndTranslation.height
-                        libraryStart = nil
-                        withAnimation(Theme.quick) {
-                            if end < libraryShort * 0.6 { closeLibrary() }
-                            libraryPulled = end > (libraryShort + libraryTall) / 2 ? libraryTall : nil
-                        }
-                    }
-            )
-            .accessibilityElement()
-            .accessibilityLabel("Height of the photos")
-            .accessibilityValue(libraryHeight > libraryShort ? "Tall" : "Short")
-            .accessibilityAdjustableAction { direction in
-                withAnimation(Theme.quick) { libraryPulled = direction == .increment ? libraryTall : nil }
-            }
-    }
-
-    /// The row with the handle and the way to close it.
-    private static let libraryHead: CGFloat = 52
-    /// With the row above, about the keyboard it stands in for, and most of a phone. A low window keeps its top row and
-    /// the words in sight.
-    private var libraryRoom: CGFloat { window.height > 0 ? max(window.height - 250, 110) : 470 }
-    private var libraryShort: CGFloat { min(290, libraryRoom) }
-    private var libraryTall: CGFloat { min(470, libraryRoom) }
-    private var libraryHeight: CGFloat { min(libraryPulled ?? libraryShort, libraryTall) }
-
-    private func closeLibrary() {
-        photos = []
-        if source == .photos { source = nil }
-    }
-
     private func addPhotos() {
         let chosen = photos
-        closeLibrary()
-        isTyping = true
+        guard !chosen.isEmpty else { return }
+        // The next time it opens with nothing chosen.
+        photos = []
         Task { for item in chosen { await read(try? await item.loadTransferable(type: Data.self)) } }
     }
 

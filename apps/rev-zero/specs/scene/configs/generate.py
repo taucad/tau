@@ -39,7 +39,7 @@ def commit(c):
               f"  Viewers = {named(c['viewers'])}", f"  Regs = {named(c['regs'])}", f"  Views = {named(c['views'])}",
               "  Main = main"]
     numbers = ["MaxEvents", "MaxProposals", "MaxGrants", "MaxBacks", "MaxDrafts"]
-    switches = ["Check", "Target", "Stale", "Grants", "Adoption", "Closing", "Insist", "Back", "Drafts"]
+    switches = ["Check", "Target", "Stale", "Grants", "Adoption", "Closing", "Insist", "Back", "Drafts", "Screen"]
     return lines, numbers, switches
 
 

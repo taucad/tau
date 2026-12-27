@@ -52,6 +52,7 @@ pub(crate) struct Replicad {
 fn failed(error: Error) -> EngineError {
     match error {
         Error::Stopped => EngineError::Cancelled,
+        Error::OutOfMemory => EngineError::Internal { reason: "there was not enough memory".to_owned() },
         Error::Failed(reason) => EngineError::Geometry { reason },
         Error::Script { path, fault } => EngineError::Geometry { reason: format!("{path}: {}", fault.reason) },
     }
@@ -125,7 +126,13 @@ impl Kernel for Replicad {
     }
 
     fn parameters(&self, text: &str) -> Vec<Parameter> {
-        replicad::defaults(text).into_iter().filter_map(parameter).collect()
+        replicad::defaults(text).unwrap_or_default().into_iter().filter_map(parameter).collect()
+    }
+
+    fn controls(&self, input: &Input<'_>) -> Result<Vec<Parameter>, EngineError> {
+        let values = replicad::defaults(&input.text()?)
+            .ok_or_else(|| EngineError::Geometry { reason: "The script cannot be read".to_owned() })?;
+        Ok(values.into_iter().filter_map(parameter).collect())
     }
 
     fn plan(&self, input: &Input<'_>, stop: &Stop) -> Result<Plan, EngineError> {

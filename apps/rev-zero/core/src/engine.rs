@@ -529,14 +529,17 @@ impl Engine {
     }
 
     /// What the person can change in the model, in order. Empty while it cannot be read.
-    pub fn controls(&self, source: String) -> Vec<Parameter> {
+    ///
+    /// Nothing at all when the text cannot be read, as while somebody is halfway through a change. That is not the
+    /// same as a model without parameters.
+    pub fn controls(&self, source: String) -> Option<Vec<Parameter>> {
         let project = self.snapshot(&source);
         on_deep_stack(|| {
             let files = Recorder::new(&(Arc::new(project.files) as Arc<dyn Files>));
             let input = Input { path: &project.entry, files: &files, overrides: &[], planner: &self.planner };
             self.planner.kernel(&project.entry)?.controls(&input)
         })
-        .unwrap_or_default()
+        .ok()
     }
 
     /// Build the model, reusing every part whose shape did not change. `held`

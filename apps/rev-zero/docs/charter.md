@@ -128,8 +128,8 @@ From D105 on, a decision goes in a file for its subject under [decisions/](decis
 - A language model and the model that measures requests are never in memory together. A language model loads only when it fits, and none is held in the background.
 - What is sent to a model on the device, with room for the answer, fits the window it was planned for, and no more is left out than has to be.
 - A request for a model the person chose on the device never goes to Tau instead.
-- A glide between two builds starts where the picture was, never turns back, and ends exactly on the build, within 320 ms.
 - A part that is the same in the same place in two builds is paired with itself, whatever came or went beside it.
+- A glide between two builds starts where the picture was, never turns back, and ends exactly on the build, within 320 ms.
 - Several agents behind one project, for any topology of up to four layers, eight roles and eight seats (`agents.rs`). No Swift uses it yet.
   - While anything runs, the app owes some agent an answer with a deadline. An agent waits only for agents it started, which are at work and will report, so no ring of waiting agents forms.
   - Every answer the app owes leaves less to do, and nothing an agent's tools ask for leaves more. So the models answer a limited number of times, and every run comes to rest (`specs/agents`).

@@ -66,13 +66,14 @@ private struct ThreadSymbol: View {
     let team: Team
     let thread: TeamMember
     @Environment(\.accessibilityReduceMotion) private var isStill
+    @ScaledMetric(relativeTo: .body) private var width = 24
 
     var body: some View {
         let state = team.state(of: thread)
         Image(systemName: state.symbol)
             .symbolEffect(.variableColor.iterative, options: .repeating, isActive: team.isMoving(thread) && !isStill) // NATIVE
             .foregroundStyle(state == .waitingOnYou ? Theme.warning : state == .resolved ? .secondary : .primary)
-            .frame(width: 24)
+            .frame(width: width)
             .accessibilityLabel(state.title)
     }
 }

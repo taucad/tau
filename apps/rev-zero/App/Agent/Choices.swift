@@ -46,6 +46,7 @@ nonisolated struct AssistantModel: Codable, Hashable, Identifiable, Sendable {
         ("Terra", "Fast, and good at reading drawings"), ("Luna", "Fastest for quick changes"),
         ("Neon", "For complex work at a lower cost"), ("Argon", "Careful with complex shapes"),
         ("Carbon", "For long projects with many parts"), ("Hydrogen", "Fast, for everyday changes"),
+        ("Helium", "Fast, for changes that take several steps"),
         ("Kimi", "An open model for complex work"), ("GLM 5.3 Flash", "A fast open model for quick changes"),
         ("GLM", "An open model for long work"), ("MiniMax", "A low-cost open model for many small steps"),
         ("DeepSeek", "An open model that plans complex shapes"),

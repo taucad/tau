@@ -37,11 +37,15 @@ struct ConversationPanel: View {
                     HStack(spacing: 8) {
                         // While the assistant works, its own bar has a stop for everything.
                         if team.isMoving, !app.agent.isWorking {
-                            Button("Stop all", systemImage: "stop.fill", action: app.agent.stop).font(.footnote.weight(.medium)).buttonStyle(.glass) // NATIVE
+                            Button(action: app.agent.stop) { Label("Stop all", systemImage: "stop.fill").modifier(SmallLabel()) }
+                                .buttonStyle(.glass) // NATIVE
+                                .accessibilityShowsLargeContentViewer()
                         }
                         ThreadsButton(team: team)
                     }
                     .padding(.horizontal, Theme.pad).padding(.top, 4)
+                    // Larger than this they would cover what was said; a long hold shows them large.
+                    .dynamicTypeSize(...DynamicTypeSize.xxLarge)
                 }
             }
             .task(id: app.messageToShow) {
@@ -95,12 +99,22 @@ private struct ThreadsButton: View {
             app.showsThreads = true
         } label: {
             Label(waiting > 0 ? "\(waiting) waiting on you" : "Threads", systemImage: waiting > 0 ? "questionmark.bubble" : "text.bubble")
-                .font(.footnote.weight(.medium))
-                .padding(.horizontal, 6)
-                .frame(minHeight: 28)
+                .modifier(SmallLabel())
         }
         .buttonStyle(.glass) // NATIVE
+        .accessibilityShowsLargeContentViewer()
         .accessibilityLabel(waiting > 0 ? "Threads, \(waiting) waiting on you" : "Threads")
+    }
+}
+
+/// The words on a small button over the conversation.
+private struct SmallLabel: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .font(.footnote.weight(.medium))
+            .lineLimit(1)
+            .padding(.horizontal, 6)
+            .frame(minHeight: 28)
     }
 }
 

@@ -247,6 +247,12 @@ final class AgentSession {
 
     private func start(_ request: Request) {
         guard !isWorking else { return }
+        // Before anything else reads it, on the device or outside.
+        if let refusal = Refusals.reason(for: request.words) {
+            dismiss()
+            problem = refusal.plain
+            return
+        }
         isWorking = true
         needsSignIn = false
         needsCredit = false

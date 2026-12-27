@@ -189,6 +189,7 @@ extension AppModel {
     func run(_ call: ToolCall, work: inout TurnWork) async -> ToolResult {
         guard let tool = AgentTool(rawValue: call.name) else { return .failure("There is no tool named \(call.name).") }
         guard let input = call.input else { return .failure("The input was cut off. Send it again, shorter.") }
+        if let refusal = await Refusals.reason(forInput: input) { return .failure(refusal.brief) }
 
         switch tool {
         case .createProject:

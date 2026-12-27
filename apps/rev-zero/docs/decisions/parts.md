@@ -23,7 +23,7 @@ What sits several times _inside_ one file of an assembly is one part.
 
 The row stands for all of them, and the finger on the model for the one it touches. That opens the row, so that the list shows which one it is. Only one copy turns in the list, so eight bolts cost as much to draw as one.
 
-## D214: In a single OpenSCAD model, a module that draws something is a part
+## D221: In a single OpenSCAD model, a module that draws something is a part
 
 The language has no word for a part, but whoever writes a model gives each its own module. A module that draws something itself is a part, with all it holds, and one that only puts others in their places is an assembly of them (`core/src/modules.rs`). So a pawn with its base is one part, and an army of pawns is sixteen. The model as a whole is never a part of itself: if all of it comes from one module, that one is looked into.
 
@@ -31,7 +31,7 @@ A shape of a library is called after the module around it, so a `peg` made of a 
 
 A module from another file is one part, whatever it holds. The evaluator says where a call is only in the file the model starts in.
 
-## D215: A kernel says what a part is a copy of, and its triangles are made once
+## D222: A kernel says what a part is a copy of, and its triangles are made once
 
 `Part` keeps the shape (`recipe`) apart from where it is (`transform`), and shapes with one `ShapeKey` are built, stored, sent to the GPU and listed as one. That only helps if a kernel takes the place off the shape, so every kernel does what it can before any triangle is made:
 

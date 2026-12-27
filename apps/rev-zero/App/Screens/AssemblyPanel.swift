@@ -33,14 +33,15 @@ struct AssemblyPanel: View {
                 }
             }
             .listStyle(.plain)
-            .onChange(of: document.parts, initial: true) {
-                guard document.parts != touched, document.parts.count == 1, let name = document.parts.first,
+            .task(id: document.parts) {
+                guard document.parts != touched, let name = document.parts.first,
                       let row = rows.first(where: { $0.names.contains(name) })
                 else { return }
-                withAnimation(Theme.quick) {
-                    if row.names.count > 1 { opened.insert(row.id) }
-                    reader.scrollTo(row.names.count > 1 ? Self.place(of: name) : row.id, anchor: .center)
-                }
+                let isOneOfSeveral = document.parts.count < row.names.count
+                if isOneOfSeveral { withAnimation(Theme.quick) { _ = opened.insert(row.id) } }
+                // The list has to know the new rows before it can go to one.
+                do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
+                withAnimation(Theme.quick) { reader.scrollTo(isOneOfSeveral ? Self.place(of: name) : row.id, anchor: .center) }
             }
         }
     }

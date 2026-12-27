@@ -264,7 +264,8 @@ impl Bulk {
     }
 
     /// Numbers that stay the same however it is turned, for a shape whose axes are not all known. The last ones change
-    /// their sign in a mirror.
+    /// their sign in a mirror. A thing that is alike along all three axes, such as a ball or a cube, gives them nothing
+    /// to hold on to, so a left and a right one of those can pass for the same.
     fn traits(&self) -> [f64; 21] {
         let length = |list: &[f64]| list.iter().map(|x| x * x).sum::<f64>().sqrt();
         let along = |t: &T| vector(|k| t[0][0][k] + t[1][1][k] + t[2][2][k]);

@@ -33,7 +33,7 @@ enum Demo {
     private static var prepared: Composer?
 
     static func composer() async -> Composer? {
-        guard let view, ["composer", "photos", "models", "more-models", "effort", "kernels", "teams", "context"].contains(view) else { return nil }
+        guard let view, ["composer", "photos", "working-typing", "models", "more-models", "effort", "kernels", "teams", "context"].contains(view) else { return nil }
         while prepared == nil {
             do { try await Task.sleep(for: .milliseconds(200)) } catch { return nil }
         }
@@ -109,6 +109,9 @@ enum Demo {
                 await app.document?.settled()
                 print("offer: opened \(app.document?.project.name ?? "nothing"), \(app.agent.isWorking ? "still working" : "nothing else goes on")") // lint: allow read by CI
                 await app.startNew()
+                // Nobody taps before the page is there. It brings the keyboard, which goes when the request begins.
+                while app.wantsRequest { try await Task.sleep(for: .milliseconds(50)) }
+                try await Task.sleep(for: .seconds(1))
                 try await ask(for: "Twisted vase", in: app)
                 return print("demo ready: offer") // lint: allow read by CI
             }
@@ -217,6 +220,20 @@ enum Demo {
                 let activity = app.document.flatMap { app.agent.activity(in: $0.id) }
                 print("activity: \(activity?.words ?? "none"), said in the conversation: \(app.isActivityInSight)") // lint: allow read by CI
                 print("working: \(app.agent.isWorking), over the model: \(app.panel?.rawValue ?? "nothing")") // lint: allow read by CI
+            case "working-typing":
+                app.agent.send("Round every edge that a hand touches")
+                try await Task.sleep(for: .seconds(1))
+                prepared = Composer(draft: "And make the cup a little taller")
+                try await Task.sleep(for: .seconds(2))
+                print("working: \(app.agent.isWorking), written: \(app.agent.draft.words)") // lint: allow read by CI
+            case "working-waiting":
+                app.agent.send("Round every edge that a hand touches")
+                app.panel = .conversation
+                try await Task.sleep(for: .seconds(2))
+                app.agent.send("And make the cup a little taller")
+                try await Task.sleep(for: .seconds(1))
+                print("waiting: \(app.agent.waiting.map(\.words).joined(separator: " / "))") // lint: allow read by CI
+            case "follow": try await followUp(in: app)
             case "quick": try await change(in: app)
             case "away": try await goAway(in: app)
             case "command": try await command(in: app)
@@ -586,6 +603,41 @@ enum Demo {
         print("offer: \(app.agent.example?.name ?? "nothing")") // lint: allow read by CI
     }
 
+    /// What happens while the assistant is asked, once.
+    private static var meanwhile: [() -> Void] = []
+
+    /// Three messages while the assistant works. The first is sent while it calls a tool, and goes in with the result. The
+    /// second comes with its answer, and is the next request. The third is taken back and never goes.
+    private static func followUp(in app: AppModel) async throws {
+        func says(_ text: String) -> Reply { Reply(content: [["type": "text", "text": .string(text)]], text: text, stopReason: "end_turn") }
+        let spoken = app.document?.project.chat.count ?? 0
+        // Each request is first taken for one the app could answer by itself.
+        picks = ["None of these", "None of these", "None of these", "None of these"]
+        script = [call("read_model", [:]), says("The lid is on, in blue."), says("It weighs 80 g.")]
+        meanwhile = [
+            { app.agent.send("In blue, please") },
+            {
+                app.agent.send("Say what it weighs")
+                app.agent.send("Never mind this")
+                if let last = app.agent.waiting.last { app.agent.takeBack(last.id) }
+            },
+        ]
+        try await play("Put a lid on the cup", in: app)
+        let kept = (app.document?.project.chat ?? []).dropFirst(spoken).map { "\($0.role.rawValue): \($0.text)" }.joined(separator: " / ")
+        print("follow: \(kept)") // lint: allow read by CI
+        print("follow: waiting \(app.agent.waiting.count), written again: \(app.agent.draft.words)") // lint: allow read by CI
+        // Stopped, the assistant goes on with what was sent meanwhile.
+        app.agent.draft = Draft()
+        picks = ["None of these", "None of these", "None of these", "None of these"]
+        script = [call("read_model", [:]), says("The cup is taller.")]
+        meanwhile = [{
+            app.agent.send("Make it taller instead")
+            app.agent.stop()
+        }]
+        try await play("Make it wider", in: app)
+        print("follow: after a stop: \(app.agent.reply)") // lint: allow read by CI
+    }
+
     /// How often the connection still breaks, as it does when the system suspends an app that has left the screen.
     private static var breaks = 0
     static func breakLine(of away: AwayWork) throws {
@@ -815,6 +867,7 @@ enum Demo {
                 try? data.write(to: .documentsDirectory.appending(path: "\(album)-\(pictures).jpg"))
             }
         }
+        if !meanwhile.isEmpty { meanwhile.removeFirst()() }
         return script.removeFirst()
     }
 

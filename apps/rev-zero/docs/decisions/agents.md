@@ -1,0 +1,17 @@
+# Decisions: several agents behind one project
+
+The rules themselves are D70 to D86 in [the charter](../charter.md). These are about the app that carries them out.
+
+## D87: `Team` gives every agent what the core says it is owed, in one loop, and saves the tree before it does
+
+`App/Agent/Team.swift` puts every event through `tree_step`, writes `.agents/team.json`, and only then starts a request, a tool, a check or a wait, each with a deadline. The file holds the tree, the topology it runs under and what the app keeps of each agent, so the three never disagree. It is written after every step and leaves the pictures out. A project that is opened with somebody still at work offers to go on.
+
+The assistant alone keeps the loop it had, in `AgentSession`. It is also what a model on the device gets, so nothing of the agents ever asks a model elsewhere for a person who chose to stay on the device.
+
+## D88: Among several agents a change is refused only when something it writes was changed since its agent read it
+
+The assistant alone is refused after any change by the person, because it is cheap to look again. Two builders that change different files would refuse each other all the time that way. So the document keeps a version for each file and each value, and `change_lands` compares only those that are written.
+
+## D89: Earlier turns of a thread are plain words, as they are for the assistant alone
+
+A turn begins with what was said and the model as it is now. What tools gave in earlier turns is gone. A thread that lives for weeks stays cheap, and nothing stale can be edited.

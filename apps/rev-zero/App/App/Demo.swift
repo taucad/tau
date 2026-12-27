@@ -117,6 +117,7 @@ enum Demo {
             }
             if view == "glide" { return try await Glides.run(in: app) }
             if view == "build" { return try await buildAssembly(in: app) }
+            if view == "team" { return try await DemoTeam.run(in: app) }
             if ["projects", "sidebar", "preview", "tapped"].contains(where: view.hasPrefix) { try await fillList(in: app) }
             if view == "room-check" { return try await standInRoom(in: app) }
             if ["room", "room-entering", "room-left"].contains(view), let example = Example.with(id: "robot-arm") {
@@ -799,7 +800,7 @@ enum Demo {
         return script.removeFirst()
     }
 
-    private static func call(_ name: String, _ input: JSONValue) -> Reply {
+    static func call(_ name: String, _ input: JSONValue) -> Reply {
         let id = "demo_\(name)"
         return Reply(
             content: [["type": "tool_use", "id": .string(id), "name": .string(name), "input": input]],
@@ -807,7 +808,7 @@ enum Demo {
         )
     }
 
-    private static let stand = """
+    static let stand = """
     #usda 1.0
     (
         defaultPrim = "Stand"
@@ -861,11 +862,11 @@ enum Demo {
         }
     }
     """
-    private static let plate = """
+    static let plate = """
     width = 80; // [70:1:120]
     translate([-width / 2, -30, 0]) cube([width, 60, 6]);
     """
-    private static let post = """
+    static let post = """
     // How tall it is
     height = 30; // [10:1:60]
     $fn = 48;

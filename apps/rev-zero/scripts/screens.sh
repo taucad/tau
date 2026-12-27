@@ -256,6 +256,11 @@ if wants work; then
   cat "$out/build-light.log"
   grep -q '^check: 0 replies left, problem: none' "$out/build-light.log" || failed=1
   grep -q '^build: undo works, files kept' "$out/build-light.log" || failed=1
+  # Two workers change different files of one assembly at the same time, and a thread asks the person.
+  shoot team light || failed=1
+  grep '^team: ' "$out/team-light.log" || failed=1
+  grep -Fxq 'team: both parts changed: true, workers left: 0, answer: The stand has thicker feet and taller posts.' "$out/team-light.log" || failed=1
+  grep -Fxq 'team: after the answer: The lid is round, as you asked.' "$out/team-light.log" || failed=1
 fi
 if wants room; then
   # The arm on a floor, worked by hands. Nothing but a finger or the floor may move its foot.

@@ -727,7 +727,7 @@ final class AgentSession {
     ) async throws -> Reply {
         away.begin { [weak self] in await self?.cutShort() }
         #if DEBUG
-        if let scripted = try await Demo.nextReply(for: member) {
+        if let scripted = DemoTeam.nextReply(for: member) {
             onText(scripted.text)
             return scripted
         }

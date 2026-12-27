@@ -21,9 +21,11 @@
 (*                                                                         *)
 (* A build can also fail in PASSING: it was short of memory, or a kernel   *)
 (* panicked. That says nothing about the meshes and is not kept. The items *)
-(* that want a shape which is not held then GIVE UP: no build is begun for *)
-(* them until their next look, or the device would try without end. An     *)
-(* item that gave up takes its shape as soon as another build completes it.*)
+(* that want the shape the build was for then GIVE UP, unless it is held:  *)
+(* no build is begun for them until their next look, or the device would   *)
+(* try without end. An item that wants another shape is not concerned, and *)
+(* its own build is still tried. An item that gave up takes its shape as   *)
+(* soon as another build completes it.                                     *)
 (*                                                                         *)
 (* The store is what the engine has, in memory or on disk. A mesh that     *)
 (* could not be written is given back with the memory and one whose file   *)
@@ -47,6 +49,8 @@ CONSTANTS Lanes,        \* a set of numbers
                         \* "each": every surface has a card of its own
           Frees,        \* "at once": what nothing needs leaves the card in the step in which that becomes so
                         \* "later": in a step of its own, which can come after the next job has begun
+          Told,         \* "shape": the items that want the shape the build was for give it up
+                        \* "mesh": every item whose shape lacks one of the meshes that were not made
           GiveUp,       \* "until held": an item that gave up takes its shape when it is held again
                         \* "until a look": it wants none until its next look
           Handout,      \* "held": a build that ends gives every lane the shape it wants if that is held now
@@ -156,14 +160,14 @@ Fail ==
   /\ job' = 0 /\ target' = {} /\ made' = {} /\ kept' = {}
   /\ UNCHANGED <<wants, again, order, turns, evictions, passing>>
 
-\* A build that fails in passing. It may have made any of its meshes. Every item that wants a shape with a mesh that is
-\* missing now gives up, on every surface; an item whose shape is held is told nothing.
+\* A build that fails in passing. It may have made any of its meshes. Every item that wants the shape it was for gives it
+\* up, on every surface, unless the shape is held.
 FailInPassing ==
   /\ job # 0 /\ passing < MaxPassing
   /\ passing' = passing + 1
   /\ \E good \in SUBSET (made \ Broken) :
        LET lost == made \ good
-           told(l) == wants[l] \cap lost # {} /\ ~Held(l, wants[l], store \cup good)
+           told(l) == (IF Told = "shape" THEN wants[l] = target ELSE wants[l] \cap lost # {}) /\ ~Held(l, wants[l], store \cup good)
        IN /\ lost # {}
           /\ store' = store \cup good
           /\ draws' = [l \in Lanes |-> IF Held(l, wants[l], store \cup good) THEN wants[l] ELSE draws[l]]
@@ -224,6 +228,9 @@ FailedIsKnown == ~again
 
 \* A build that ends well shows its shape on the lane it was begun for, if the item there still wants it.
 JobShows == [][job # 0 /\ job' = 0 /\ failed' = failed /\ passing' = passing /\ wants[job] = target => draws'[job] = target]_vars
+
+\* An item gives its shape up only in the step in which a build of that shape failed.
+OwnBuildFailed == [][\A l \in Lanes : l \in gaveUp' \ gaveUp => wants[l] = target]_vars
 
 \* When the items stop changing, the worker rests and every lane draws what its item wants, or the shape
 \* is lost or was given up.

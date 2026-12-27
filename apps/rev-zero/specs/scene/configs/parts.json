@@ -18,7 +18,8 @@
     "MaxPassing": 0,
     "Cards": "one",
     "Frees": "at once",
-    "GiveUp": "until held"
+    "GiveUp": "until held",
+    "Told": "shape"
   },
   "configs": {
     "target": {
@@ -112,6 +113,19 @@
       "check": "PROPERTY AllDrawn",
       "MaxPassing": 1,
       "MaxTurns": 1,
+      "MaxEvictions": 0
+    },
+    "target-own-build-failed": {
+      "ref": "An item gives its shape up only when a build of that shape was short of memory",
+      "check": "PROPERTY OwnBuildFailed",
+      "MaxPassing": 1,
+      "MaxTurns": 1
+    },
+    "mistake-gives-up-untried": {
+      "check": "PROPERTY OwnBuildFailed",
+      "Told": "mesh",
+      "MaxPassing": 1,
+      "MaxTurns": 0,
       "MaxEvictions": 0
     },
     "mistake-gives-up-for-good": {

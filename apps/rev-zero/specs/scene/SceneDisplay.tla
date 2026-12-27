@@ -120,7 +120,7 @@
 EXTENDS Naturals, FiniteSets, TLC
 
 CONSTANTS Surfaces, Front, Cameras, Items, Keys, Places, Workers,
-          MaxTurns, MaxShots, MaxEvictions,
+          MaxTurns, MaxShots, MaxEvictions, MaxMisfits,
           Match, Place, Deliver, Jobs, Free, Shoot, Pin, Serve, Morph, Reuse, Lanes, Queue, Fail,
           Tell, Lens, Failure, Fade,
           Fails     \* the shapes whose build fails
@@ -134,7 +134,7 @@ VARIABLES want,     \* the scene each surface wants: item -> placement, and mesh
           held,     \* the meshes on the graphics card
           asks,     \* pictures asked for and not taken yet
           broken,   \* the shapes whose failure is stored
-          left,     \* how many turns, pictures and evictions may still happen
+          left,     \* how many turns, pictures, evictions and shapes that do not fit may still happen
           \* The rest only records what happened, so that the properties can speak of it.
           last,     \* for each item of a surface and each mesh, the last turn at which the item wanted
                     \* it; 0 when it never did
@@ -288,7 +288,25 @@ GiveUp(j) ==
                        THEN [lane[v][id] EXCEPT !.mesh = 0, !.from = {}] ELSE lane[v][id]]]
   /\ UNCHANGED <<age, store, held, asks, left, last, runs, evicted, shots>>
 
-\* An earlier mesh has gone from a lane's picture.
+\* Mesh k did not fit on the graphics card, which shows only after a step in which a lane took it. The lane goes back to
+\* the newest mesh that its picture still shows, with the turn that belongs to that one. Every item that wants k has no
+\* mesh until it wants another. Nothing is stored, because k is sound. Checked for surfaces that are not cameras.
+NoFit(k) ==
+  /\ left.misfits > 0
+  /\ \E v \in Surfaces : \E id \in DOMAIN lane[v] : lane[v][id].mesh = k
+  /\ left' = [left EXCEPT !.misfits = @ - 1]
+  /\ want' = [v \in Surfaces |-> [i \in DOMAIN want[v] |->
+                 IF want[v][i].mesh = k THEN [want[v][i] EXCEPT !.mesh = 0] ELSE want[v][i]]]
+  /\ lane' = [v \in Surfaces |-> [id \in DOMAIN lane[v] |->
+                 LET l == lane[v][id]
+                     turn(x) == last[v][id][x]
+                 IN IF l.mesh # k THEN [l EXCEPT !.from = @ \ {k}]
+                    ELSE IF l.from = {} THEN [l EXCEPT !.mesh = 0, !.at = 0]
+                    ELSE LET b == CHOOSE x \in l.from : \A y \in l.from : turn(y) <= turn(x)
+                         IN [l EXCEPT !.mesh = b, !.from = @ \ {b}, !.at = turn(b)]]]
+  /\ UNCHANGED <<age, store, running, held, asks, broken, last, runs, evicted, shots>>
+
+\* An earlier mesh has gone from a lane's picture, or it waited for the end of a fade and was replaced before it was in.
 Morphed(v, id) ==
   /\ id \in DOMAIN lane[v]
   /\ \E k \in lane[v][id].from : lane' = [lane EXCEPT ![v][id].from = @ \ {k}]
@@ -331,7 +349,7 @@ Init ==
   /\ lane = [v \in Surfaces |-> <<>>]
   /\ store = {} /\ running = {} /\ asks = {} /\ shots = {} /\ broken = {}
   /\ held = {}
-  /\ left = [turns |-> MaxTurns, shots |-> MaxShots, evictions |-> MaxEvictions]
+  /\ left = [turns |-> MaxTurns, shots |-> MaxShots, evictions |-> MaxEvictions, misfits |-> MaxMisfits]
   /\ last = [v \in Surfaces |-> [i \in Items |-> [k \in Keys |-> 0]]]
   /\ runs = [k \in Keys |-> 0]
   /\ evicted = [k \in Keys |-> 0]
@@ -342,7 +360,7 @@ Next ==
   \/ \E k \in Keys : Release(k)
   \/ \E j \in running : Finish(j) \/ GiveUp(j)
   \/ \E v \in Surfaces, i \in Items : Morphed(v, i)
-  \/ \E k \in Keys : Evict(k)
+  \/ \E k \in Keys : Evict(k) \/ NoFit(k)
   \/ \E v \in Surfaces : Ask(v)
   \/ \E a \in asks : Take(a)
 
@@ -385,10 +403,13 @@ DrawnIsHeld ==
     /\ lane[v][id].mesh # 0 => lane[v][id].mesh \in held
     /\ lane[v][id].from \subseteq held
 
+\* No mesh was refused by the graphics card in this step. A lane that has to give back a mesh goes back by that.
+AllFit == left'.misfits = left.misfits
+
 \* What is still in a lane's picture is let go only when it has gone from it, or with the lane itself. A lane that takes
 \* a new mesh in the middle of a fade goes on holding all that can be seen.
 FadesAreKept ==
-  [][(want' # want \/ running' # running) =>
+  [][(want' # want \/ running' # running) /\ AllFit =>
        \A v \in Surfaces \ Cameras : \A id \in DOMAIN lane[v] \cap DOMAIN lane'[v] :
          (lane[v][id].from \cup {lane[v][id].mesh}) \ {0} \subseteq lane'[v][id].from \cup {lane'[v][id].mesh}]_vars
 
@@ -419,7 +440,7 @@ EveryBuildShows ==
 \* last turn at which the item wanted each.
 ForwardOnly ==
   [][\A v \in Surfaces : \A i \in DOMAIN want[v] \cap DOMAIN want'[v] :
-       (Drawn(v, i).mesh # 0 /\ Drawn(v, i)'.mesh # 0) => DrawnAge(v, i)' >= DrawnAge(v, i)]_vars
+       (Drawn(v, i).mesh # 0 /\ Drawn(v, i)'.mesh # 0 /\ AllFit) => DrawnAge(v, i)' >= DrawnAge(v, i)]_vars
 
 \* A lane that draws the mesh its item wants keeps drawing it until the item wants something else.
 NoStepBack ==
@@ -433,7 +454,7 @@ NoStepBack ==
 \* script fails keeps its last good shape, and nothing flickers to empty. A camera's lane is the exception.
 KeepsLastGood ==
   [][\A v \in Surfaces \ Cameras : \A i \in DOMAIN want[v] \cap DOMAIN want'[v] :
-       Drawn(v, i).mesh # 0 => Drawn(v, i)'.mesh # 0]_vars
+       (Drawn(v, i).mesh # 0 /\ AllFit) => Drawn(v, i)'.mesh # 0]_vars
 
 \* Nothing is started for a scene that nobody wants any more: a job starts only for a mesh that some item
 \* wants now and its lane does not draw.

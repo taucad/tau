@@ -24,7 +24,10 @@ struct ProjectScreen: View {
         HStack(spacing: 0) {
             model
             // CUSTOM: the system's inspector dims the model and lies over it when an iPad is upright.
-            if isPanelBeside, !isTalking, let panel = app.panel {
+            if isPanelBeside, app.isAtThreads, let team = app.agent.team {
+                Divider().ignoresSafeArea()
+                ThreadsColumn(team: team).modifier(SideColumn(scheme: scheme, close: app.closeThreads))
+            } else if isPanelBeside, !isTalking, let panel = app.panel {
                 Divider().ignoresSafeArea()
                 VStack(spacing: 0) {
                     HStack {
@@ -40,16 +43,13 @@ struct ProjectScreen: View {
                     .padding(.horizontal, Theme.pad).padding(.top, 8).padding(.bottom, Theme.gap)
                     PanelContent(panel: panel, document: document)
                 }
-                .frame(width: Theme.panelWidth)
-                .background(Theme.canvas)
-                .environment(\.colorScheme, scheme)
-                .accessibilityElement(children: .contain)
-                .accessibilityAction(.escape) { app.panel = nil }
-                .transition(.move(edge: .trailing))
+                .modifier(SideColumn(scheme: scheme) { app.panel = nil })
             }
         }
         .background(Theme.canvas)
         .animation(Theme.quick, value: app.panel)
+        .animation(Theme.quick, value: app.isAtThreads)
+        .modifier(ThreadScreens())
         .navigationTitle(document.project.name)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbar }
@@ -59,13 +59,13 @@ struct ProjectScreen: View {
             Button("Rename") { app.rename(document, to: name) }
         }
         // One sheet for every panel, so its buttons change what is in it and it stays up.
-        .sheet(isPresented: Binding(get: { isCovered }, set: { if !$0, isCovered { app.panel = nil } })) { PanelSheet(document: document).preferredColorScheme(isRoomOpen ? .dark : app.appearance.scheme) }
+        .sheet(isPresented: Binding(get: { isCovered }, set: { if !$0, isCovered { app.panel = nil } })) { PanelSheet(document: document).environment(app).preferredColorScheme(isRoomOpen ? .dark : app.appearance.scheme) }
         .sheet(item: $exported) { ShareSheet(file: $0.url) }
         .toolbarColorScheme(scheme, for: .navigationBar)
         .onChange(of: app.isInRoom, initial: true) { if app.isInRoom { enterRoom() } else { leaveRoom() } }
-        .onChange(of: isRoomOpen && app.isInRoom) { _, isThere in
-            app.roomPicture = isThere ? { [weak visit = self.visit] in await visit?.camera?.picture() } : nil
-        }
+        .onChange(of: isRoomOpen && app.isInRoom) { offerRoomPicture() }
+        // A thread on a phone covers this screen for a while.
+        .onAppear(perform: offerRoomPicture)
         .onChange(of: isRoomBlind) {
             guard isRoomBlind else { return }
             app.isInRoom = false
@@ -102,6 +102,10 @@ struct ProjectScreen: View {
             }
             visit.start()
         }
+    }
+
+    private func offerRoomPicture() {
+        app.roomPicture = isRoomOpen && app.isInRoom ? { [weak visit = self.visit] in await visit?.camera?.picture() } : nil
     }
 
     private func leaveRoom() {
@@ -156,7 +160,7 @@ struct ProjectScreen: View {
     /// What the buttons on both sides leave: one on the left, and two or three on the right.
     private var titleWidth: CGFloat {
         // The bar goes on over a panel.
-        let bar = size.width + (isPanelBeside && app.panel != nil && !isTalking ? Theme.panelWidth : 0)
+        let bar = size.width + (isPanelBeside && (app.isAtThreads || app.panel != nil && !isTalking) ? Theme.panelWidth : 0)
         return min(max(bar - (isRoomOpen ? 200 : 250), 90), 360)
     }
 
@@ -175,6 +179,7 @@ struct ProjectScreen: View {
                 },
                 export: export
             )
+            .environment(app)
             .environment(\.colorScheme, scheme)
         }
         // In the room its title holds these two, so that the size and the way out never lose their place.
@@ -211,6 +216,22 @@ struct ProjectScreen: View {
                 app.problem = message(for: error)
             }
         }
+    }
+}
+
+/// What stands at the right of the model.
+private struct SideColumn: ViewModifier {
+    let scheme: ColorScheme
+    let close: () -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .frame(width: Theme.panelWidth)
+            .background(Theme.canvas)
+            .environment(\.colorScheme, scheme)
+            .accessibilityElement(children: .contain)
+            .accessibilityAction(.escape, close)
+            .transition(.move(edge: .trailing))
     }
 }
 

@@ -31,6 +31,37 @@ nonisolated enum AgentTopology: String, CaseIterable, Codable, Identifiable, Sen
     }
 }
 
+/// What the person chose: one way to share out the work, or the app's pick for each request.
+nonisolated enum TeamChoice: String, CaseIterable, Codable, Identifiable, Sendable {
+    case auto, solo, flat, threaded
+
+    var id: String { rawValue }
+
+    /// `nil` when each request gets its own.
+    var topology: AgentTopology? { AgentTopology(rawValue: rawValue) }
+
+    var title: String {
+        switch self {
+        case .auto: "Auto"
+        case .solo: "Solo"
+        case .flat: "Workers"
+        case .threaded: "Threads"
+        }
+    }
+
+    var detail: String {
+        switch self {
+        case .auto: "Brings in more help for bigger requests"
+        case .solo: "One assistant does everything"
+        case .flat: "The assistant hands out parts of the work, to be done at the same time"
+        case .threaded: "Each big part gets a thread of its own that you can open and reply to"
+        }
+    }
+
+    /// Drawn for this app, in the asset catalog.
+    var picture: String { "Team\(rawValue.capitalized)" }
+}
+
 /// The roles every topology names, by their place in it.
 nonisolated enum AgentRole: UInt8, CaseIterable, Codable, Sendable {
     case coordinator, thread, builder, reader, inspector
@@ -69,12 +100,16 @@ nonisolated enum TeamTool: String, CaseIterable, Sendable {
     case stopAgent = "stop_agent"
     case resolveThread = "resolve_thread"
     case askPerson = "ask_person"
+    case writeNote = "write_note"
+    case readNotes = "read_notes"
 
     var needs: Permission {
         switch self {
         case .startAgent, .wait, .stopAgent, .resolveThread: .start
         case .messageAgent: .message
         case .askPerson: .ask
+        case .writeNote: .note
+        case .readNotes: .read
         }
     }
 
@@ -86,6 +121,8 @@ nonisolated enum TeamTool: String, CaseIterable, Sendable {
         case .stopAgent: "Stop an agent you started, and everything it started."
         case .resolveThread: "Close a thread you started whose work is finished. The person can open it again."
         case .askPerson: "Ask the person one question and rest until they answer in this thread. Other work goes on. Do not ask what you can decide."
+        case .writeNote: "Keep something for every agent of this project, also later ones: a size that has to fit, a choice the person made, what was tried and did not work. A note with the same title is replaced, and one without text is taken away. Not for reports or for what the model shows by itself."
+        case .readNotes: "Read the notes that the agents of this project have kept."
         }
     }
 
@@ -106,6 +143,12 @@ nonisolated enum TeamTool: String, CaseIterable, Sendable {
         case .wait: return object([:], [])
         case .stopAgent, .resolveThread: return object(["agent": agent], ["agent"])
         case .askPerson: return object(["question": ["type": "string"]], ["question"])
+        case .writeNote:
+            return object([
+                "title": ["type": "string", "description": "What it is about, in a few words. Every agent sees the titles."],
+                "text": ["type": "string", "description": .string("At most \(SharedNote.longest) characters.")],
+            ], ["title", "text"])
+        case .readNotes: return object([:], [])
         }
     }
 
@@ -117,6 +160,7 @@ nonisolated enum TeamTool: String, CaseIterable, Sendable {
             guard permits(grants: rule.grants, needs: permissionBit(permission: tool.needs)) else { return false }
             // The coordinator asks by answering, and an agent that starts nobody has nobody to wait for.
             if tool == .askPerson { return role != .coordinator }
+            if tool == .writeNote || tool == .readNotes { return true }
             return !starts.isEmpty || tool == .messageAgent && role != .coordinator
         }
         .map { ["name": .string($0.rawValue), "description": .string($0.summary), "input_schema": $0.input(starts)] }

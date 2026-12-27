@@ -276,10 +276,19 @@ final class AgentSession {
             }
         }
         team.onHold = { [weak self] cause in
+            guard let self else { return }
+            Task { [weak self] in
+                await self?.finished()
+                // It may go on by now, or have been said already.
+                guard let self, let team = self.team, team.isPaused, !isWorking, !canGoOn else { return }
+                dismiss()
+                tell(cause)
+                hold()
+            }
+        }
+        team.onRest = { [weak self] in
             guard let self, !isWorking else { return }
-            dismiss()
-            tell(cause)
-            hold()
+            away.end(succeeded: self.team?.isIdle == true)
         }
         self.team = team
         guard !team.isIdle, !isWorking else { return }
@@ -336,7 +345,7 @@ final class AgentSession {
             // do not show.
             let kernel = !isDone && !isGoingOn && request.pictures.isEmpty && app.awaitsKernel ? Task { await KernelChoice.making(of: request.words, measurements: app.measurements) } : nil
             let isAuto = app.models.choice(pack) == nil && request.standIn == nil
-            let demand = (isAuto || app.topology == nil) && !isDone && !isGoingOn ? await Router.demand(of: request.words, pictures: request.pictures.count, in: app.document, measurements: app.measurements) : .standard
+            let demand = (isAuto || app.team == .auto) && !isDone && !isGoingOn ? await Router.demand(of: request.words, pictures: request.pictures.count, in: app.document, measurements: app.measurements) : .standard
             var pick = request.standIn.map { ModelPick(model: $0, effort: app.models.effort(in: pack, for: $0)) } ?? app.models.pick(for: demand, pack)
             making = await kernel?.value ?? .either
             // After what the assistant waits for, so that this does not hold it up.
@@ -346,7 +355,7 @@ final class AgentSession {
                     let trouble = app.models.trouble(with: pick.model, pack) ?? "\(app.models.name(of: pick.model)) cannot answer now."
                     throw DeviceModelError.cannotAnswer("\(trouble) Pick another model to go on.")
                 }
-                let topology = app.topology ?? AgentTopology(for: demand)
+                let topology = app.team.topology ?? AgentTopology(for: demand)
                 while !isDone {
                     do {
                         if isGoingOn || isForTeam(topology, request) {
@@ -404,7 +413,8 @@ final class AgentSession {
             if let problem, !needsPermission { app.document?.say(ChatEntry(role: .problem, text: problem)) }
             // The app may be suspended as soon as the system hears that this is over.
             if away.isAway { await app.document?.saveNow() }
-            away.end(succeeded: problem == nil && !Task.isCancelled)
+            // Threads may be at work still.
+            if team?.isMoving != true { away.end(succeeded: problem == nil && !Task.isCancelled) }
             isWorking = false
             progress = ""
         }
@@ -468,7 +478,11 @@ final class AgentSession {
         await writing?.value
     }
 
-    func stop() { task?.cancel() }
+    /// Ends the request, and everything that was started for it.
+    func stop() {
+        task?.cancel()
+        if !isWorking { team?.stop() }
+    }
 
     /// Stop and say goodbye to the open project, before another takes its place. What was said stays in its conversation.
     func leave() async {
@@ -728,7 +742,12 @@ final class AgentSession {
         // It goes by what it sees.
         case .inspector: nil
         }
-        return (Self.turns(of: chat, toTau: true), screen.map { [["type": "text", "text": .string($0)]] } ?? [], screen != nil)
+        var blocks: [JSONValue] = screen.map { [["type": "text", "text": .string($0)]] } ?? []
+        // Only what they are about. Who needs one reads it.
+        if screen != nil, let notes = team?.notes, !notes.isEmpty {
+            blocks.append(["type": "text", "text": .string("<notes>\nThere are notes about: \(notes.map(\.title).joined(separator: "; ")). Use read_notes to read them.\n</notes>")])
+        }
+        return (Self.turns(of: chat, toTau: true), blocks, screen != nil)
     }
 
     /// Ask an agent's model.
@@ -737,7 +756,7 @@ final class AgentSession {
     ) async throws -> Reply {
         away.begin { [weak self] in await self?.cutShort() }
         #if DEBUG
-        if let scripted = DemoTeam.nextReply(for: member) {
+        if let scripted = try await DemoTeam.nextReply(for: member) {
             onText(scripted.text)
             return scripted
         }

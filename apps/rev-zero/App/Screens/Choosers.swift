@@ -2,7 +2,7 @@ import RevZeroCore
 import SwiftUI
 
 /// Something the composer can open a list of.
-enum Chooser { case model, kernel, context }
+enum Chooser { case model, kernel, team, context }
 
 /// The models that can answer, how hard they think, and the older models a page further.
 struct ModelChooser: View {
@@ -203,6 +203,11 @@ struct ContextSheet: View {
                     } label: {
                         LabeledContent { Text(app.kernel.title) } label: { Label("Kernel", systemImage: app.kernel.symbol) }
                     }
+                    NavigationLink {
+                        TeamPage(choice: Binding(get: { app.team }, set: { app.team = $0 }), done: done)
+                    } label: {
+                        LabeledContent { Text(app.team.title) } label: { Label { Text("Team") } icon: { Image(app.team.picture) } }
+                    }
                 }
             }
             .choices("Add context")
@@ -253,6 +258,57 @@ private struct KernelRows: View {
     }
 }
 
+/// How the assistant shares out its work.
+struct TeamChooser: View {
+    let done: () -> Void
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        ChoiceList {
+            ChoiceHeader(app.document == nil ? "Team for new requests" : "Team in this project")
+            TeamRows(choice: Binding(get: { app.team }, set: { app.team = $0 }), done: done)
+            TeamNote().padding(.horizontal, Theme.pad).padding(.vertical, 8)
+        }
+    }
+}
+
+/// The same as a page.
+struct TeamPage: View {
+    @Binding var choice: TeamChoice
+    let done: () -> Void
+
+    var body: some View {
+        List { // NATIVE
+            Section { TeamRows(choice: $choice, done: done) } footer: { TeamNote() }
+        }
+        .choices("Team")
+    }
+}
+
+private struct TeamRows: View {
+    @Binding var choice: TeamChoice
+    let done: () -> Void
+
+    var body: some View {
+        ForEach(TeamChoice.allCases) { team in
+            ChoiceRow(title: team.title, detail: team.detail, picture: team.picture, isOn: team == choice) {
+                choice = team
+                done()
+            }
+            .listRowInsets(EdgeInsets())
+        }
+    }
+}
+
+private struct TeamNote: View {
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        Text(app.models.isPrivate(app.content.pack) ? "A model on this \(ThisDevice.name) always works alone." : "More help costs more for each request.")
+            .font(.footnote).foregroundStyle(.secondary)
+    }
+}
+
 /// A short list in a card beside the button that opened it.
 // CUSTOM: a system menu cannot say why a row is off, and gives a description one line.
 private struct ChoiceList<Content: View>: View {
@@ -288,6 +344,8 @@ struct ChoiceRow: View {
     let title: String
     var detail: String?
     var symbol: String?
+    /// In place of a symbol: a picture of the app's own.
+    var picture: String?
     let isOn: Bool
     var isPaused = false
     /// It can be tapped while it cannot be used, and goes to where that is put right.
@@ -298,6 +356,7 @@ struct ChoiceRow: View {
         Button(action: action) {
             HStack(spacing: Theme.gap) {
                 if let symbol { Image(systemName: symbol).frame(width: 24) }
+                if let picture { Image(picture).frame(width: 24) }
                 VStack(alignment: .leading, spacing: 1) {
                     Text(title).foregroundStyle(isPaused ? .secondary : .primary)
                     // A reason is never cut short.

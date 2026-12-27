@@ -12,17 +12,15 @@ struct ConversationPanel: View {
         ScrollViewReader { list in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: Theme.gap) {
+                    let branches = branches
                     ForEach(document.project.chat) { entry in
-                        VStack(spacing: 6) {
-                            if entry.role == .assistant { Answer(entry: entry) } else { bubble(entry.role, entry.text) }
-                            if let count = entry.pictures {
-                                Label(count == 1 ? "1 picture" : "\(count) pictures", systemImage: "photo")
-                                    .font(.caption).foregroundStyle(.secondary)
-                                    .frame(maxWidth: .infinity, alignment: .trailing)
-                            }
-                        }
+                        ChatLine(entry: entry)
+                        if !isAnswering || entry.id != document.project.chat.last?.id { threads(branches[entry.id]) }
                     }
-                    if app.agent.isWorking, !app.agent.reply.isEmpty { bubble(.assistant, app.agent.reply) }
+                    if isAnswering {
+                        Text(LocalizedStringKey(app.agent.reply)).frame(maxWidth: .infinity, alignment: .leading)
+                        threads(document.project.chat.last.flatMap { branches[$0.id] })
+                    }
                     if let activity = app.agent.activity(in: document.id) { ActivityRow(activity: activity) }
                 }
                 .padding(Theme.pad)
@@ -35,6 +33,22 @@ struct ConversationPanel: View {
             // CUSTOM: a veil of the canvas, not glass, which would blur the model away. It leaves the words a contrast of at
             // least 4.5 to 1 over a black part in light and over a white one in dark.
             .background { Theme.canvas.opacity(isOpaque ? 0.96 : 0.6).ignoresSafeArea() }
+            .safeAreaInset(edge: .top, alignment: .trailing, spacing: 0) {
+                if let team, !team.threads.isEmpty {
+                    HStack(spacing: 8) {
+                        // While the assistant works, its own bar has a stop for everything.
+                        if team.isMoving, !app.agent.isWorking {
+                            Button(action: app.agent.stop) { Label("Stop all", systemImage: "stop.fill").modifier(SmallLabel()) }
+                                .buttonStyle(.glass) // NATIVE
+                                .accessibilityShowsLargeContentViewer()
+                        }
+                        ThreadsButton(team: team)
+                    }
+                    .padding(.horizontal, Theme.pad).padding(.top, 4)
+                    // Larger than this they would cover what was said; a long hold shows them large.
+                    .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+                }
+            }
             .task(id: app.messageToShow) {
                 // A long message is read from its start.
                 guard let message = app.messageToShow else { return }
@@ -49,18 +63,103 @@ struct ConversationPanel: View {
         }
     }
 
-    @ViewBuilder private func bubble(_ role: ChatEntry.Role, _ text: String) -> some View {
-        switch role {
-        case .person:
-            Text(text)
+    private var isAnswering: Bool { app.agent.isWorking && !app.agent.reply.isEmpty }
+    private var team: Team? { app.agent.team.flatMap { $0.project == document.id ? $0 : nil } }
+
+    @ViewBuilder private func threads(_ threads: [TeamMember]?) -> some View {
+        if let team, let threads { ThreadBranches(team: team, threads: threads) }
+    }
+
+    /// The threads of each request, by the last thing that was said about it.
+    private var branches: [ChatEntry.ID: [TeamMember]] {
+        guard let team, !team.threads.isEmpty else { return [:] }
+        var (branches, waiting) = ([ChatEntry.ID: [TeamMember]](), team.threads.sorted { $0.id < $1.id })
+        let chat = document.project.chat
+        var request: ChatEntry.ID?
+        for (place, entry) in chat.enumerated() {
+            if entry.role == .person { request = entry.id }
+            guard place == chat.count - 1 || chat[place + 1].role == .person else { continue }
+            // The request that began a project is written down after its threads were started.
+            let its = waiting.filter { $0.request == request || $0.request == nil }
+            if !its.isEmpty { branches[entry.id] = its }
+            waiting.removeAll { $0.request == request || $0.request == nil }
+        }
+        return branches
+    }
+}
+
+/// The way to all threads, with how many of them wait for the person.
+private struct ThreadsButton: View {
+    let team: Team
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        let waiting = team.threads.count { team.state(of: $0) == .waitingOnYou }
+        Button {
+            app.thread = nil
+            app.showsThreads = true
+        } label: {
+            Label(waiting > 0 ? "\(waiting) waiting on you" : "Threads", systemImage: waiting > 0 ? "questionmark.bubble" : "text.bubble")
+                .modifier(SmallLabel())
+        }
+        .buttonStyle(.glass) // NATIVE
+        .accessibilityShowsLargeContentViewer()
+        .accessibilityLabel(waiting > 0 ? "Threads, \(waiting) waiting on you" : "Threads")
+    }
+}
+
+/// The words on a small button over the conversation.
+private struct SmallLabel: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .font(.footnote.weight(.medium))
+            .lineLimit(1)
+            .padding(.horizontal, 6)
+            .frame(minHeight: 28)
+    }
+}
+
+/// One thing that was said, by the person, the assistant or the app.
+struct ChatLine: View {
+    let entry: ChatEntry
+
+    var body: some View {
+        VStack(spacing: 6) {
+            switch entry.role {
+            case .assistant: Answer(entry: entry)
+            // In a thread the assistant gives the task, and writes to it.
+            case .person where entry.author != nil: task
+            case .person, .problem: bubble
+            }
+            if let count = entry.pictures {
+                Label(count == 1 ? "1 picture" : "\(count) pictures", systemImage: "photo")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+            }
+        }
+    }
+
+    private var task: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("From the assistant").font(.caption.weight(.medium)).foregroundStyle(.secondary)
+            Text(entry.text).font(.callout)
+        }
+        .padding(.horizontal, 14).padding(.vertical, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.fill, in: .rect(cornerRadius: 20))
+        .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder private var bubble: some View {
+        if entry.role == .person {
+            Text(entry.text)
                 .padding(.horizontal, 14).padding(.vertical, 10)
                 .background(Theme.accent.opacity(0.14), in: .rect(cornerRadius: 20))
                 .frame(maxWidth: .infinity, alignment: .trailing)
                 .padding(.leading, 48)
-        case .assistant:
-            Text(LocalizedStringKey(text)).frame(maxWidth: .infinity, alignment: .leading)
-        case .problem:
-            Label(text, systemImage: "exclamationmark.triangle").font(.callout).foregroundStyle(Theme.warning)
+        } else {
+            Label(entry.text, systemImage: "exclamationmark.triangle").font(.callout).foregroundStyle(Theme.warning)
+                .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 }

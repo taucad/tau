@@ -78,9 +78,10 @@ struct AgentBar: View {
         .sensoryFeedback(.start, trigger: app.conversation.isLive) { $1 }
         .sensoryFeedback(.start, trigger: app.dictation.phase) { $1 == .listening }
         .sensoryFeedback(.success, trigger: app.agent.isWorking) { $0 && !$1 && app.agent.problem == nil }
-        .sheet(isPresented: isShowing(.model), onDismiss: { isTyping = true }) { ModelChooser(done: closeChooser) } // NATIVE
+        .sheet(isPresented: isShowing(.model), onDismiss: { isTyping = true }) { ModelChooser(done: closeChooser).environment(app) } // NATIVE
         .sheet(isPresented: isShowing(.context), onDismiss: openNext) { // NATIVE
             ContextSheet(canAdd: room > 0, pick: { next = $0; chooser = nil }, done: closeChooser)
+                .environment(app)
         }
         .fileImporter(isPresented: isShowing(.files), allowedContentTypes: [.image], allowsMultipleSelection: true, onCompletion: openFiles) // NATIVE
         .fullScreenCover(isPresented: isShowing(.camera)) {
@@ -249,6 +250,8 @@ struct AgentBar: View {
             if app.kernel != .auto {
                 pill(app.kernel.title, symbol: app.kernel.symbol, label: "Kernel", opens: .kernel).layoutPriority(1)
             }
+            // One assistant alone goes without saying too.
+            if app.team != .solo { teamButton }
             Spacer(minLength: 0)
             talk
             // With nothing written there is nothing to send, and its place offers to speak instead.
@@ -258,6 +261,21 @@ struct AgentBar: View {
         .padding(.bottom, 4)
         // The row has one height. Larger text is held down for a moment to be read.
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+    }
+
+    /// Its picture alone: the row has no room for a third name.
+    private var teamButton: some View {
+        Button { chooser = .team } label: {
+            Image(app.team.picture)
+                .frame(width: Theme.chip, height: Theme.chip)
+                .background(Theme.fill, in: .circle)
+                .frame(width: Theme.target, height: Theme.target)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Team")
+        .accessibilityValue(app.team.title)
+        .accessibilityShowsLargeContentViewer { Label { Text(app.team.title) } icon: { Image(app.team.picture) } }
     }
 
     /// Back to the words, with the card still open.
@@ -287,7 +305,8 @@ struct AgentBar: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel("Add context")
                 .accessibilityShowsLargeContentViewer { Label("Add context", systemImage: "plus") }
-                .popover(isPresented: isShowing(.kernel)) { KernelChooser(done: closeChooser) }
+                .popover(isPresented: isShowing(.kernel)) { KernelChooser(done: closeChooser).environment(app) }
+                .popover(isPresented: isShowing(.team)) { TeamChooser(done: closeChooser).environment(app) }
         } else {
             addMenu
         }
@@ -313,13 +332,19 @@ struct AgentBar: View {
                 Text(app.kernel.title)
                 Image(systemName: app.kernel.symbol)
             }
+            Button { chooser = .team } label: {
+                Text("Team")
+                Text(app.team.title)
+                Image(app.team.picture)
+            }
         } label: {
             Chip(symbol: "plus")
         }
         .menuOrder(.fixed)
         // With Button Shapes on, the system puts a grey shape of its own behind a menu that has no style.
         .buttonStyle(.plain)
-        .popover(isPresented: isShowing(.kernel)) { KernelChooser(done: closeChooser) }
+        .popover(isPresented: isShowing(.kernel)) { KernelChooser(done: closeChooser).environment(app) }
+        .popover(isPresented: isShowing(.team)) { TeamChooser(done: closeChooser).environment(app) }
         .accessibilityLabel("Add pictures and choose how it works")
         .accessibilityShowsLargeContentViewer { Label("Add", systemImage: "plus") }
     }
@@ -691,7 +716,7 @@ struct Chip: View {
 /// What the assistant just said or what went wrong, in the row of the bar, until it is dismissed.
 ///
 /// Two lines and one button at most. All of it is a tap away.
-private struct AgentNote: View {
+struct AgentNote: View {
     struct Content {
         let text: String
         let isProblem: Bool
@@ -737,12 +762,13 @@ private struct AgentNote: View {
         .padding(.leading, Theme.pad)
         .alert(content.isProblem ? "What went wrong" : "Answer", isPresented: $isWhole) {} message: { Text(content.text) }
         .sheet(isPresented: Binding(get: { isSigningIn && app.agent.needsSignIn }, set: { isSigningIn = $0 })) { // NATIVE
-            SignInButton().padding(Theme.pad * 2).presentationDetents([.medium])
+            SignInButton().padding(Theme.pad * 2).presentationDetents([.medium]).environment(app)
         }
         .sheet(isPresented: $isAddingCredit) { // NATIVE
             NavigationStack {
                 CreditPage().page("Credit").toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { isAddingCredit = false } } }
             }
+            .environment(app)
         }
     }
 

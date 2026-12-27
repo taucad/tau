@@ -16,6 +16,8 @@ final class Team {
     private(set) var topology: Topology
     /// Every agent in a seat, and every thread that ever was.
     private(set) var members: [TeamMember]
+    /// What the agents keep for each other, the oldest first.
+    private(set) var notes: [SharedNote]
     /// Why nothing moves, when something is in the way.
     private(set) var obstacle: (any Error)?
 
@@ -25,8 +27,10 @@ final class Team {
     @ObservationIgnored var onText: ((String?) -> Void)?
     /// A report has put the coordinator back to work, with nothing said by the person.
     @ObservationIgnored var onWake: (() -> Void)?
-    /// Threads are at work, the coordinator is not, and nothing moves before the person does something about this.
+    /// Nobody waits for the coordinator, and nothing moves before the person does something about this.
     @ObservationIgnored var onHold: ((any Error) -> Void)?
+    /// Threads that went on after the coordinator's last words have come to rest, or stand still.
+    @ObservationIgnored var onRest: (() -> Void)?
 
     private struct Job {
         var ticket: UInt32
@@ -40,6 +44,8 @@ final class Team {
     @ObservationIgnored private var watchers: [CheckedContinuation<Void, Never>] = []
     /// Whether what is in the way goes by itself, once the person is back.
     @ObservationIgnored private var isAway = false
+    /// Whether a request of the person's waits for the coordinator.
+    @ObservationIgnored private var isAttended = false
     /// Set when the coordinator went on to another project.
     @ObservationIgnored private var moved: [JSONValue]?
     @ObservationIgnored private unowned let app: AppModel
@@ -55,6 +61,7 @@ final class Team {
         project = document.id
         revision = document.revision
         let solo = AgentTopology.solo.rules
+        notes = record?.notes ?? []
         guard let record else {
             (tree, topology, members) = (treeInitial(), solo, [])
             return
@@ -77,6 +84,8 @@ final class Team {
     // MARK: - What the app asks
 
     var isIdle: Bool { tree.phase == .idle }
+    var isPaused: Bool { tree.phase == .paused }
+    var isMoving: Bool { tree.phase == .running }
 
     func member(_ id: UInt32) -> TeamMember? { members.first { $0.id == id } }
 
@@ -84,6 +93,11 @@ final class Team {
     func agent(_ id: UInt32) -> Agent? { treeSeat(tree: tree, id: id).map { tree.agents[Int($0)] } }
 
     func isAtWork(_ id: UInt32) -> Bool { agent(id).map { $0.phase != .resting } ?? false }
+
+    /// The coordinator only waits for threads, which the person can see by themselves. So they can go on talking with it.
+    private var isFree: Bool {
+        agent(0)?.phase == .waiting && !members.contains { $0.starter == 0 && $0.id != 0 && $0.role != .thread && isAtWork($0.id) }
+    }
 
     /// Work under other rules from now on. Not while anybody is at work: those keep the rules they began with.
     func adopt(_ new: AgentTopology) {
@@ -146,6 +160,7 @@ final class Team {
         }
         guard isSeated(member) else { return }
         member.chat.append(ChatEntry(role: .person, text: words))
+        member.changedAt = .now
         member.arrived.append(["type": "text", "text": .string("The person writes to you: \(words)")])
         resume(treePauses(tree: tree))
         step(.said(to: member.id))
@@ -154,6 +169,12 @@ final class Team {
     /// The person is done with a thread that rests.
     func resolve(_ id: UInt32) {
         if let member = member(id), member.aside != nil { member.aside?.isResolved = true } else { release(id, isResolved: true) }
+        change()
+    }
+
+    /// The person takes a note away.
+    func forget(_ note: SharedNote) {
+        notes.removeAll { $0.id == note.id }
         change()
     }
 
@@ -192,9 +213,14 @@ final class Team {
             job.task.cancel()
             jobs[seat] = nil
         }
-        if before.agents[0].phase == .resting, isAtWork(0), event != .said(to: 0) { onWake?() }
+        if !isAttended, event != .said(to: 0), Self.isQuiet(before.agents[0]), !Self.isQuiet(tree.agents[0]), let onWake {
+            isAttended = true
+            onWake()
+        }
         change()
     }
+
+    private static func isQuiet(_ agent: Agent) -> Bool { [.free, .resting, .waiting].contains(agent.phase) }
 
     /// Words and reports that have arrived for an agent, and that it has not answered.
     private static func unread(_ agent: Agent) -> Int { Int(agent.inbox) + Int(agent.carries) }
@@ -220,6 +246,7 @@ final class Team {
         // What nobody read before it ended is of no use to its next turn.
         member.arrived = []
         member.progress = ""
+        member.changedAt = .now
         // What the coordinator said last is asked for by whoever waits for its end.
         if old.id != 0 { member.forget() }
     }
@@ -245,15 +272,16 @@ final class Team {
                 if !isDirty { giveWhatIsOwed() }
             }
             pumping = nil
-            guard tree.phase != .running || !isAtWork(0) else { return }
+            if tree.phase != .running, !isAttended { onRest?() }
+            guard tree.phase != .running || !isAtWork(0) || isFree else { return }
             let watching = watchers
             watchers = []
             for watcher in watching { watcher.resume() }
-            if tree.phase == .paused, !isAway, !isAtWork(0) { onHold?(cause) }
+            if tree.phase == .paused, !isAway, !isAttended || !isAtWork(0) { onHold?(cause) }
         }
     }
 
-    private var record: TeamRecord { TeamRecord(tree: tree, topology: topology, members: members.map(\.record)) }
+    private var record: TeamRecord { TeamRecord(tree: tree, topology: topology, members: members.map(\.record), notes: notes) }
 
     /// The one place where work begins.
     private func giveWhatIsOwed() {
@@ -492,6 +520,7 @@ final class Team {
             let new = TeamMember(id: id, role: role, starter: member.id, title: input["title"]?.string ?? "", pick: pick(for: role, at: input["effort"]?.string))
             new.arrived = [["type": "text", "text": .string("Your task, from the agent that started you:\n\(task)")]]
             if role == .thread { new.chat = [ChatEntry(role: .person, text: task, author: String(member.id))] }
+            new.request = app.document?.project.chat.last { $0.role == .person }?.id
             members.append(new)
             return ToolResult(text: "Agent \(id) has started.")
         case .messageAgent:
@@ -500,6 +529,7 @@ final class Team {
             guard answer == .delivered || answer == .woke, let reader = self.member(other) else { return said(answer, "") }
             reader.arrived.append(["type": "text", "text": .string("<message from=\"\(member.id)\" title=\"\(member.title)\">\n\(words)\n</message>")])
             if reader.role == .thread { reader.chat.append(ChatEntry(role: .person, text: words, author: String(member.id))) }
+            reader.changedAt = .now
             return ToolResult(text: "Delivered.")
         case .stopAgent: return said(step(.stopAgent(by: seat, ticket: ticket, agent: other)), "Stopped.")
         case .resolveThread:
@@ -512,7 +542,23 @@ final class Team {
             let answer = step(.ask(by: seat, ticket: ticket))
             if case .refused = answer { member.question = nil }
             return said(answer, "Asked.")
+        case .writeNote, .readNotes:
+            guard treeAllows(tree: tree, agent: seat, ticket: ticket, needs: permissionBit(permission: tool.needs)) else { return .failure(Denial.notPermitted.words) }
+            return tool == .readNotes ? ToolResult(text: notes.isEmpty ? "There are no notes." : notes.map { "\($0.title) (from \($0.author)): \($0.text)" }.joined(separator: "\n")) : write(input, by: member)
         }
+    }
+
+    /// The tree is saved with the notes when the tool's answer goes in.
+    private func write(_ input: JSONValue, by member: TeamMember) -> ToolResult {
+        func words(_ key: String) -> String { (input[key]?.string ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
+        let (title, text) = (words("title"), words("text"))
+        guard !title.isEmpty, title.count <= 80 else { return .failure("Give a title of at most 80 characters.") }
+        guard text.count <= SharedNote.longest else { return .failure("That is \(text.count) characters. A note has at most \(SharedNote.longest).") }
+        notes.removeAll { $0.title.lowercased() == title.lowercased() }
+        guard !text.isEmpty else { return ToolResult(text: "Taken away.") }
+        notes.append(SharedNote(title: title, text: text, author: member.title.isEmpty ? "the assistant" : member.title))
+        notes.removeFirst(max(0, notes.count - SharedNote.limit))
+        return ToolResult(text: "Kept.")
     }
 
     // MARK: - Seats
@@ -572,12 +618,15 @@ final class Team {
 
     // MARK: - The coordinator's end
 
-    /// Returns when the coordinator has ended and is content with it.
+    /// Returns when the coordinator has ended and is content with it, or has nothing left but to wait for threads.
     func coordinatorEnds() async throws {
+        isAttended = true
+        defer { isAttended = false }
         while isAtWork(0) || pumping != nil {
             if tree.phase == .paused, !isAway, pumping == nil {
                 throw TeamPaused(cause: cause, isClosed: treePauses(tree: tree).contains(.closed))
             }
+            if isFree, pumping == nil { return }
             await withTaskCancellationHandler {
                 await withCheckedContinuation { watchers.append($0) }
             } onCancel: {

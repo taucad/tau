@@ -60,13 +60,14 @@ enum Demo {
         // Kept between runs, so set for each.
         (app.showsLines, app.showsGrid) = (view != "plain", view != "plain")
         app.instructions = view.hasPrefix("settings") || view.hasPrefix("project-") ? "My printer has a 0.4 mm nozzle. I use M3 screws." : ""
-        for project in app.projects where project.name == name || Example.all.contains(where: { $0.name == project.name }) { await app.delete(project) }
+        for project in app.projects where project.name == name || DemoTogether.names.contains(project.name) || Example.all.contains(where: { $0.name == project.name }) { await app.delete(project) }
         app.models.allowed = view == "permission" ? [] : ["Anthropic", "OpenAI"]
         // Written straight away, so CI sees it even if the app then stops.
         setvbuf(stdout, nil, _IONBF, 0)
         print("button shapes: \(UIAccessibility.buttonShapesEnabled ? "on" : "off")") // lint: allow read by CI
         if view == "welcome" { return print("demo ready: welcome") } // lint: allow read by CI
         do {
+            if DemoTogether.views.contains(view) { return try await DemoTogether.run(view, in: app) }
             if view.hasPrefix("assembly"), let example = Example.with(id: "heat-exchanger") {
                 try await app.open(example)
                 await app.document?.settled()
@@ -248,7 +249,7 @@ enum Demo {
                 if view == "working-parameters" { app.toggle(.parameters) }
                 if view == "working-list" { _ = await app.go(to: .projects) }
                 try await Task.sleep(for: .seconds(2))
-                let activity = app.document.flatMap { app.agent.activity(in: $0.id) }
+                let activity = app.document.flatMap { app.activity(in: $0.id) }
                 print("activity: \(activity?.words ?? "none"), said in the conversation: \(app.isActivityInSight)") // lint: allow read by CI
                 print("working: \(app.agent.isWorking), over the model: \(app.panel?.rawValue ?? "nothing")") // lint: allow read by CI
             case "working-typing":
@@ -284,11 +285,11 @@ enum Demo {
                 // What the assistant would be sent, for CI to read.
                 let blocks = await app.store.blocks(of: app.project(id) ?? Project(name: name))
                 print("context: \(blocks.count) blocks, \(blocks.compactMap { $0["text"]?.string }.joined(separator: " ").replacing("\n", with: " "))") // lint: allow read by CI
-                print("instructions: \(app.standingInstructions.replacing("\n", with: " "))") // lint: allow read by CI
+                print("instructions: \(app.standingInstructions(in: app.document).replacing("\n", with: " "))") // lint: allow read by CI
                 let model = AppleProvider.id, pack = app.content.pack
                 if let profile = pack.profile(for: model) {
                     let ask = DeviceAsk(words: "Make it deeper", pictures: 0, added: blocks, earlier: [], steps: [])
-                    let request = PlannedRequest(ask, for: model, profile, pack, in: app)
+                    let request = PlannedRequest(ask, for: model, profile, pack, of: app.document, in: app)
                     for cut in [Cut.whole, .noHistory] {
                         let body = DeviceRequest(request.body(cut))
                         let words = [body.instructions.suffix(400), body.conversation[0].text.prefix(400)].joined(separator: " ")
@@ -312,7 +313,7 @@ enum Demo {
                 let before = app.document?.source
                 var work = TurnWork(base: app.document?.revision ?? 0, isBrief: true)
                 let written = ToolCall(id: "refused", name: AgentTool.writeModel.rawValue, input: ["source": "// swastika\ncube(10);"])
-                let result = await app.run(written, work: &work)
+                let result = await app.run(written, work: &work, in: app.agent)
                 print("refused: written \(result.failed), model \(app.document?.source == before ? "as before" : "changed")") // lint: allow read by CI
             case "licences":
                 await app.close()
@@ -608,7 +609,7 @@ enum Demo {
         app.document?.write(hardware)
         await app.document?.settled()
         var work = TurnWork(base: 0)
-        let found = await app.run(ToolCall(id: "demo", name: "look_up_library", input: ["query": "screw_hole"]), work: &work)
+        let found = await app.run(ToolCall(id: "demo", name: "look_up_library", input: ["query": "screw_hole"]), work: &work, in: app.agent)
         print("library: \(found.text.prefix(400))") // lint: allow read by CI
         print("demo ready: library \(app.document?.summary(withSource: false) ?? "")") // lint: allow read by CI
     }
@@ -710,6 +711,26 @@ enum Demo {
         }]
         try await play("Make it wider", in: app)
         print("follow: after a stop: \(app.agent.reply)") // lint: allow read by CI
+        // The person does not wait for the end of a long answer.
+        let before = app.document?.project.chat.count ?? 0
+        picks = ["None of these", "None of these"]
+        script = [says("The slot is round.")]
+        half = ("First I measure the tray.", {
+            app.agent.send("Make it round")
+            if let last = app.agent.waiting.last { app.agent.hurry(last.id) }
+        })
+        try await play("Cut a slot in the tray", in: app)
+        print("follow: sent now: \((app.document?.project.chat ?? []).dropFirst(before).map { "\($0.role.rawValue): \($0.text)" }.joined(separator: " / "))") // lint: allow read by CI
+    }
+
+    /// An answer that has only begun, and what the person does then. It never comes to its end by itself.
+    static var half: (words: String, then: () -> Void)?
+    static func linger(_ write: (String) -> Void) async throws {
+        guard let begun = half else { return }
+        half = nil
+        write(begun.words)
+        begun.then()
+        try await Task.sleep(for: .seconds(600))
     }
 
     /// How often the connection still breaks, as it does when the system suspends an app that has left the screen.
@@ -814,7 +835,7 @@ enum Demo {
             for id in [AppleProvider.id, "device-other"] {
                 guard let profile = app.content.pack.profile(for: id) else { return print("demo failed: no profile for \(id)") } // lint: allow read by CI
                 let ask = DeviceAsk(words: "Make it wider", pictures: 0, added: [], earlier: [], steps: [])
-                let request = PlannedRequest(ask, for: id, profile, app.content.pack, in: app)
+                let request = PlannedRequest(ask, for: id, profile, app.content.pack, of: app.document, in: app)
                 let cut = await request.plan(for: Capacity(window: 4_096) { Capacity.estimate($0) })
                 let body = DeviceRequest(request.body(cut))
                 _ = try AppleSchema.schema(from: body.schema)

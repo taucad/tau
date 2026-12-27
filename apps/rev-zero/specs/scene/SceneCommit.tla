@@ -118,12 +118,23 @@
 (*   Drafts   "held":     what an agent asks that touches a drafted        *)
 (*                        register is refused                              *)
 (*            "ignored":  it lands under the person's hand                 *)
+(* One more constant is no mistake but a smaller way to the same runs.     *)
+(*   Screen   "one":      the person turns the screen to a view and edits  *)
+(*                        that one                                         *)
+(*            "any":      an edit goes to any view that exists, and which  *)
+(*                        one is on the screen is left out. Turning the    *)
+(*                        screen is always possible and only decides where *)
+(*                        an edit or a draft goes, so without drafts every *)
+(*                        run of "one" is a run of "any" with the turns    *)
+(*                        taken out, and the other way round               *)
 (***************************************************************************)
 EXTENDS Naturals, Sequences, FiniteSets, TLC
 
 CONSTANTS Person, Admins, Builders, Viewers, Regs, Views, Main,
           MaxEvents, MaxProposals, MaxGrants, MaxBacks, MaxDrafts,
-          Check, Target, Stale, Grants, Adoption, Closing, Insist, Back, Drafts
+          Check, Target, Stale, Grants, Adoption, Closing, Insist, Back, Drafts, Screen
+
+ASSUME Screen = "any" => MaxDrafts = 0 /\ Target = "named"
 
 VARIABLES ev,      \* every event ever landed, by id
           ver,     \* the version of each view: a set of events
@@ -286,12 +297,13 @@ Decide(p) ==
 
 \* The person changes what is on their screen in one touch. It lands at once: they saw the newest
 \* version. A closed view takes no edit either.
-Edit(W) ==
+Edit(W, v) ==
+  /\ v \in made /\ (Screen = "one" => v = front)
   /\ W # {} /\ Room /\ ~Drafting
-  /\ Closing = "final" => front \notin closed
-  /\ Land(Person, "write", front, front, {}, W, [r \in W |-> NewId], W, [r \in W |-> Val(ver[front], r)],
-          ver[front], TRUE, Plain)
-  /\ WritesShow(front, {}, W, [r \in W |-> NewId])
+  /\ Closing = "final" => v \notin closed
+  /\ Land(Person, "write", v, v, {}, W, [r \in W |-> NewId], W, [r \in W |-> Val(ver[v], r)],
+          ver[v], TRUE, Plain)
+  /\ WritesShow(v, {}, W, [r \in W |-> NewId])
   /\ UNCHANGED <<made, closed, frozen, forked, origin, front, props, sent, rights, regrant, over, draft, left,
                  taken, okRefusal, okAdopt, okUndo, okBack, okViews>>
 
@@ -369,7 +381,7 @@ End(a) ==
 
 \* The person puts another view on their screen. It may be a closed one.
 Show(v) ==
-  /\ v \in made /\ v # front /\ ~Drafting
+  /\ Screen = "one" /\ v \in made /\ v # front /\ ~Drafting
   /\ front' = v
   /\ UNCHANGED <<ev, ver, made, closed, frozen, forked, origin, props, sent, rights, regrant, over, draft, left,
                  taken, okWrites, okRefusal, okAdopt, okUndo, okBack, okViews>>
@@ -463,7 +475,7 @@ Next ==
              \E L \in SUBSET ver[v] : Propose(a, v, L, R, W)
         \/ left.backs > 0 /\ \E a \in Agents, v \in made : \E V \in SUBSET ver[v] : ProposeBack(a, v, V)
   \/ \E p \in props : Decide(p)
-  \/ \E W \in SUBSET Regs : Edit(W) \/ Begin(W)
+  \/ \E W \in SUBSET Regs : Begin(W) \/ \E v \in Views : Edit(W, v)
   \/ Record \/ Drop
   \/ \E a \in Actors, v \in Views, x \in Views : Fork(a, v, x)
   \/ \E a \in Agents, right \in Granted, v \in Views : Grant(a, right, v) \/ Revoke(a, right, v)

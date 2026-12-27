@@ -9,7 +9,7 @@ nonisolated enum AwayError: LocalizedError {
     var errorDescription: String? { "This stopped while you were away. What was done so far is kept." }
 }
 
-/// Lets a request go on while the person is in another app.
+/// Lets requests go on while the person is in another app. One task of the system covers all that are under way.
 ///
 /// iOS suspends an app a few seconds after it leaves the screen and cuts its connections. A continued-processing task
 /// holds that off, and shows on the Lock Screen what is going on, with a way to stop it. The system may refuse the task or
@@ -32,8 +32,11 @@ final class AwayWork {
     private var words = "Thinking"
     /// How often the assistant was asked for this request: it says more about how far it is than any bar.
     private var steps = 0
-    private var line: String { "Step \(max(steps, 1)) · \(words)" }
-    private var onEnd: (() async -> Void)?
+    private var line: String { workers.count > 1 ? "\(workers.count) requests · \(words)" : "Step \(max(steps, 1)) · \(words)" }
+    /// Whoever has a request under way, and what to do when the system ends the time.
+    private var workers: [ObjectIdentifier: () async -> Void] = [:]
+    /// Those that stopped before they were done.
+    private var stopped: Set<ObjectIdentifier> = []
     private let log = Logger(subsystem: "com.taucad.revzero", category: "away")
 
     // MARK: - Where the person is
@@ -55,8 +58,10 @@ final class AwayWork {
     /// Ask the system for time, while the app is still on the screen.
     /// - Parameter onEnd: The system, or the person on the Lock Screen, ended it while the app was away. The two cannot be
     ///   told apart. The app is suspended when this returns.
-    func begin(onEnd: @escaping () async -> Void) {
+    func begin(for worker: AnyObject, onEnd: @escaping () async -> Void) {
         steps += 1
+        workers[ObjectIdentifier(worker)] = onEnd
+        stopped.remove(ObjectIdentifier(worker))
         task?.updateTitle(Self.title, subtitle: line)
         guard identifier == nil, !isAway else { return }
         let identifier = Self.family + UUID().uuidString
@@ -74,7 +79,6 @@ final class AwayWork {
         do {
             try BGTaskScheduler.shared.submit(BGContinuedProcessingTaskRequest(identifier: identifier, title: Self.title, subtitle: line))
             self.identifier = identifier
-            self.onEnd = onEnd
         } catch {
             // The request goes on as long as the app is on the screen, and is picked up again after that.
             log.notice("No time in the background: \(error, privacy: .public)")
@@ -88,8 +92,19 @@ final class AwayWork {
         task?.updateTitle(Self.title, subtitle: line)
     }
 
-    /// The request is over, or cannot go on for now.
-    func end(succeeded: Bool) {
+    /// A request is over, or cannot go on for now. The task ends with the last one.
+    func end(for worker: AnyObject, succeeded: Bool) {
+        let worker = ObjectIdentifier(worker)
+        guard workers.removeValue(forKey: worker) != nil else { return }
+        if !succeeded { stopped.insert(worker) }
+        guard workers.isEmpty else {
+            task?.updateTitle(Self.title, subtitle: line)
+            return
+        }
+        finish(succeeded: stopped.isEmpty)
+    }
+
+    private func finish(succeeded: Bool) {
         ticking?.cancel()
         ticking = nil
         if let task {
@@ -104,7 +119,9 @@ final class AwayWork {
         } else if let identifier {
             BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: identifier)
         }
-        (task, identifier, onEnd) = (nil, nil, nil)
+        (task, identifier) = (nil, nil)
+        workers = [:]
+        stopped = []
         steps = 0
     }
 
@@ -129,7 +146,7 @@ final class AwayWork {
 
     private func expire() async {
         // On the screen the request needs no task.
-        if isAway { await onEnd?() }
-        end(succeeded: false)
+        if isAway { for onEnd in Array(workers.values) { await onEnd() } }
+        finish(succeeded: false)
     }
 }

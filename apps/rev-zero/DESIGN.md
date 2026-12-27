@@ -46,6 +46,7 @@ Typing, speaking, pictures, files and the choice of model all live in one card, 
 In Rev0:
 
 - `AgentBar` is that card, the same on every screen and in the room. Never show two: a sheet over a screen that has one goes without. The keyboard follows a finger that pulls a list down (`.scrollDismissesKeyboard(.interactively)`), and goes when the card is pulled down or the model is touched.
+- Photos open in the system's own sheet (`.photosPicker(isPresented:)`). Never set that picker into a card of ours: on a phone it takes no touch while anything changes how it is seen, and a simulator does not show it.
 - What a person can do by hand, they can ask for, and the other way round. Both take the same path, so one Undo covers both.
 - Dictation and conversation are two things with two symbols. A microphone turns speech into words you can read before they go. A waveform starts a spoken conversation.
 
@@ -56,7 +57,7 @@ Too little detail and a person cannot tell whether the assistant is on track; to
 In Rev0:
 
 - While the assistant works, one line says what it is doing now, in the person's words: "Rounding the edges".
-- That line is one state with one wording (`Activity`). It is the last line of the conversation, with the time the work has taken, and stands under the project's name in the list. The bar says it wherever the conversation's line is not in sight.
+- That line is one state with one wording (`Activity`). It is the last line of the conversation, with the time the work has taken, and stands under the project's name in the list and on the page of projects. Work that ended while the person was elsewhere leaves one quiet line there, until they have been back: "The answer is ready" or "Waits for you". The bar says it wherever the conversation's line is not in sight.
 - Show the model as soon as there is one, and let it change in place. A half-finished shape says more than a spinner.
 - Never show code, tool names or raw errors.
 - Afterwards, one or two sentences: what changed, and one thing worth knowing. The rest is a tap away.
@@ -68,7 +69,7 @@ People can stop Claude and redirect it at any moment, and it takes special care 
 In Rev0:
 
 - Stop is always in the place where Send was, and beside it once there is something to send. It works at once and keeps what is already good.
-- Nobody has to wait to say more. A message sent while the assistant works goes in at its next step and does not interrupt it (D201).
+- Nobody has to wait to say more. A message sent while the assistant works goes in at its next step and does not interrupt it (D201). Send now, under a long hold on it, does (D215).
 - Do the sensible thing and make it easy to undo. Ask first only when the readings lead to clearly different objects, or when a step cannot be undone.
 - Confirm only what cannot be undone, and say what will be lost.
 - Keep the person's own values and everything they did not mention.
@@ -220,6 +221,7 @@ In Rev0:
 - The person's words are in a pale bubble on the right. The assistant's are plain text on the left with no bubble, name or picture, because they are the content.
 - Words keep a contrast of at least 4.5 to 1 over the darkest and lightest model. With Reduce Transparency the veil is nearly solid.
 - A long hold on an answer names the model that wrote it and offers Copy and Report. Neither stands in the conversation itself, so the words stay the quietest thing there.
+- Everything that can be done to a message is under a long hold on it (D215). A message that waits offers Send now, Edit and Copy, and its paleness alone says that it waits. There are no buttons, rows or explanations under messages, except where the work cannot go on without the person.
 - A new reply does not pull someone away from what they are reading. Offer a way down instead.
 
 ### The room

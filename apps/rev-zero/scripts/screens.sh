@@ -161,7 +161,8 @@ said() {
       grep -Fxq 'check: The person writes while you work: In blue, please' "$log" \
         && grep -Fxq 'follow: person: Put a lid on the cup / person: In blue, please / assistant: The lid is on, in blue. / person: Say what it weighs / assistant: It weighs 80 g.' "$log" \
         && grep -Fxq 'follow: waiting 0, written again: Never mind this' "$log" \
-        && grep -Fxq 'follow: after a stop: The cup is taller.' "$log"
+        && grep -Fxq 'follow: after a stop: The cup is taller.' "$log" \
+        && grep -Fxq 'follow: sent now: person: Cut a slot in the tray / assistant: First I measure the tray. / person: Make it round / assistant: The slot is round.' "$log"
       ;;
     # The parameters open while the assistant works.
     working-parameters) grep -q '^working: true, over the model: parameters$' "$log" ;;
@@ -311,6 +312,7 @@ if wants work; then
   grep '^team: ' "$out/team-light.log" || failed=1
   grep -Fxq 'team: both parts changed: true, workers left: 0, answer: The stand has thicker feet and taller posts.' "$out/team-light.log" || failed=1
   grep -Fxq 'team: after the answer: The lid is round, as you asked.' "$out/team-light.log" || failed=1
+  grep -Fxq 'team: sent now: person: Make the lid flat / assistant: I make the lid flat. / person: Blue, please / assistant: The lid is flat and blue.' "$out/team-light.log" || failed=1
 fi
 if wants room; then
   # The arm on a floor, worked by hands. Nothing but a finger or the floor may move its foot.

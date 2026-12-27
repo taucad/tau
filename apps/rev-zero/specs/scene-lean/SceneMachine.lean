@@ -7,31 +7,53 @@ import SceneReconcile
 This file joins the three parts into the single state machine the blueprint calls the scene machine.
 
 * The history is a set of events (`Scene.lean`).
-* A *view* looks at one version of it: the person's screen, or the private view of an agent thread exploring an
-  alternative. Every view reads the same events and the same store of facts.
-* Presenting a view builds its keys with the builder (`SceneBuild.lean`) and patches the screen with the least
-  list of patches (`SceneReconcile.lean`).
+* A *view* reads one version of it, with the values under the person's hand over it: the person's screen, the
+  room, an agent's camera, or the private view of an agent thread exploring an alternative. Every view reads the
+  same events and the same store of facts.
+* A view keeps, for each item it shows, what the item's last look answered and what that look read: the
+  registers under the item, each with its value. An item is looked at again exactly when one of those registers
+  reads another value now, or when it shows nothing yet. A look is one build of the item's key through the
+  shared store (`SceneBuild.lean`), and what it answers is one patch at most (`SceneReconcile.lean`). A look
+  takes time: it is begun for what the view reads then and may end when the view reads something else.
 
 The first half gives the builder as a function (`buildKey`) and proves it is the relation `B`, so every theorem
 about `B` holds of the function the app code is matched against. The second half is the machine and its
 invariant:
 
-* M1 `step_inv`, `reach_inv`  every reachable state is valid, its store is true, and what each view shows is
-  exactly the from-scratch scene of one version the machine holds, never a mixture;
-* M2 `present_exact`    after presenting, a view shows exactly its own version (this is when a capture is allowed);
-* M3 `present_runs_only_missing`  presenting runs only tasks with no matching fact, whichever view filled the store;
+* M1 `step_inv`, `reach_inv`  every reachable state is valid and its store is true; each item on a surface has
+  its from-scratch value in one reading of a version the device holds, with exactly what it reads there recorded
+  under it; a surface shows no item that its view does not read;
+* M2 `fresh_exact`, `capture_exact`  a view with no item that needs a look shows exactly what it reads, and
+  exactly its version when nothing is under the hand (this is when a capture is allowed);
+* M3 `looks_run_only_missing`  looks run only tasks with no matching fact, whichever view filled the store;
 * M4 `other_views_untouched`, `admit_changes_nothing_seen`  views do not disturb each other, and events arriving
-  from elsewhere change nothing on screen until a view looks at them;
-* M5 `present_changed_exact`, `changed_exact`  after a change, building and patching only the items to look at
-  again shows exactly the new version: the shown items that read a register which may read differently, the
-  items that are no longer there and the new ones (`affected`). The step `presentChanged` does exactly this, with
-  what is under each item taken from the log of its last look;
-* M6 `changed_looks_only`  that step builds and patches no other key;
+  from elsewhere change nothing on screen until a view turns to them;
+* M5 `look_stands`  for any two readings of the registers: an item keeps its value, and the registers under it
+  stay the same, while every register recorded under it reads as recorded. So it need not be looked at;
+* M6 `looks_exactly`, `changed_iff`, `look_begins_only_listed`, `newly_stale`  a look begins for an item exactly
+  when its view reads it, it has no look in progress, and it shows nothing yet or a register under it has another
+  value than at its last look; no other item is looked at; and only an item with a changed register
+  under it can come to need a look, which is all an index from registers to items is used for;
 * M7 `newest_valid`, `can_look_newest`  an event is admitted only when the record of the view it names is held and
   it follows only that view or the version the view started from; then the version of every named view is always
-  one a surface can turn to (H33 for the machine).
+  one a surface can turn to (H33 for the machine);
+* M8 `unsettled_has_work`, `pending_can_end`  a view that does not show what it reads has a look to begin or one
+  in progress, and a look in progress can always end;
+* M9 `fresh_stays`  an item that needs no look keeps what it shows while its view reads the same: a look that
+  ends late for it is not taken.
 
 `buildKey_total` is B6 for the function: with fuel above the rank of the key it always answers.
+
+What the machine does not say. A look is one step here, the one at which it ends: the build is made through the
+store as it is then. That is the device when it runs one job at a time, adds a job's facts to the store when the
+job ends and drops facts only between two jobs, which is the design: the store a job reads is then the same from
+its beginning to its end. A look that the store can answer without running a task begins and ends at once. The
+order in which looks begin, and how long they take, is outside this file; so is what a surface draws while a
+shape is being built, which is `SceneDisplay.tla`. A surface of the design, with the version it reads, is a view
+here. The list of items (`roster`) is one function of what a view reads, the same for every view. A camera made
+for an ask for findings looks at those findings and not at the items of its version. This file covers it only
+when the ask is counted among what the camera reads, as a value that no task reads, and states no theorem for
+that case.
 -/
 namespace Scene
 
@@ -308,7 +330,7 @@ end Function
 /-! ## The machine -/
 
 section Machine
-variable (U : Id → Event) (T : Tasks) (roster : List Id → List Key)
+variable (U : Id → Event) (T : Tasks) (roster : (Key → Val) → List Key)
 
 /-- The inputs of a build for version `V`: every register as it reads (unset, which is 0, for a register never
 set). Going back writes what a register read as, so a build cannot tell a register that was set back to unset
@@ -320,23 +342,32 @@ theorem inpOf_ext {V V' : List Id} (h : ∀ i, i ∈ V ↔ i ∈ V') : inpOf U V
   funext k
   simp [inpOf, read, value_ext U h k]
 
-/-- Build the keys of a draw list one after another through one store. `idx` keeps, for each key built, the keys
-that the log of its own look lists: what is under it (B13). -/
-inductive BuildAll (inp : Key → Val) :
-    List Fact → List Key → List Fact → Shown → Log → List (Key × List Key) → Prop
-  | nil {σ : List Fact} : BuildAll inp σ [] σ [] [] []
-  | cons {σ σ1 σ2 : List Fact} {j : Key} {js : List Key} {v : Val} {s : Shown} {log1 log2 : Log}
-      {idx : List (Key × List Key)} :
-      B inp T σ (.key j) σ1 log1 (.val v) → BuildAll inp σ1 js σ2 s log2 idx →
-      BuildAll inp σ (j :: js) σ2 ((j, v) :: s) (log1 ++ log2) ((j, log1.map Prod.fst) :: idx)
+/-- What a view reads: the registers of version `W`, with the values `d` that are under the person's hand over
+them. A draft is not an event. It is a reading like any other, and it is shown and built by the same steps. -/
+def reading (W : List Id) (d : List (Key × Val)) (k : Key) : Val :=
+  match d.lookup k with
+  | some x => x
+  | none => inpOf U W k
+
+/-- With nothing under the hand, a view reads its version. An agent's camera always does. -/
+theorem reading_nil (W : List Id) : reading U W [] = inpOf U W := by
+  funext k
+  simp [reading]
+
+/-- Looks one after another through one store, for one reading of the registers. -/
+inductive BuildAll (inp : Key → Val) : List Fact → List Key → List Fact → Shown → Log → Prop
+  | nil {σ : List Fact} : BuildAll inp σ [] σ [] []
+  | cons {σ σ1 σ2 : List Fact} {j : Key} {js : List Key} {v : Val} {s : Shown} {log1 log2 : Log} :
+      B inp T σ (.key j) σ1 log1 (.val v) → BuildAll inp σ1 js σ2 s log2 →
+      BuildAll inp σ (j :: js) σ2 ((j, v) :: s) (log1 ++ log2)
 
 theorem buildAll_sound {inp : Key → Val} {σ σ' : List Fact} {js : List Key} {s : Shown} {log : Log}
-    {idx : List (Key × List Key)} (h : BuildAll T inp σ js σ' s log idx) :
+    (h : BuildAll T inp σ js σ' s log) :
     TrueStore T σ → TrueStore T σ' ∧ (∀ f ∈ σ, f ∈ σ') ∧
       (∀ j ∈ js, ∃ v, Eval inp T j v ∧ get s j = some v) ∧ (∀ j, j ∉ js → get s j = none) := by
   induction h with
   | nil => intro hσ; exact ⟨hσ, fun _ h => h, by simp, by intro j _; simp [get]⟩
-  | @cons σ σ1 σ2 j js v s log1 log2 idx hb _ ih =>
+  | @cons σ σ1 σ2 j js v s log1 log2 hb _ ih =>
     intro hσ
     obtain ⟨hev, hσ1, hsub1⟩ := sound inp T hb hσ
     simp only [Good] at hev
@@ -355,76 +386,138 @@ theorem buildAll_sound {inp : Key → Val} {σ σ' : List Fact} {js : List Key} 
       rw [get_cons]; simp [hij, hnone i hi']
 
 theorem buildAll_minimal {inp : Key → Val} {σ σ' : List Fact} {js : List Key} {s : Shown} {log : Log}
-    {idx : List (Key × List Key)} (h : BuildAll T inp σ js σ' s log idx) :
+    (h : BuildAll T inp σ js σ' s log) :
     TrueStore T σ → ∀ j, (j, Kind.ran) ∈ log → ¬ HasCurrent inp T σ j := by
   induction h with
   | nil => intro _ j hj; simp at hj
-  | @cons σ σ1 σ2 j js v s log1 log2 idx hb _ ih =>
+  | @cons σ σ1 σ2 j js v s log1 log2 hb _ ih =>
     intro hσ i hi
     obtain ⟨_, hσ1, hsub1⟩ := sound inp T hb hσ
     rcases List.mem_append.mp hi with e | e
     · exact (minimal inp T hb hσ).1 i e
     · exact fun hc => ih hσ1 i e (hasCurrent_mono inp T hsub1 hc)
 
-/-- A present of several items runs each task at most once, on a ranked table (B4 for a whole present). -/
+/-- Looks one after another for one reading run each task at most once between them, on a ranked table (B4 for
+several looks): a task that several items need is run by the first look that needs it and found by the others. -/
 theorem buildAll_once {rank : Key → Nat} (hR : Ranked T rank) {inp : Key → Val} {σ σ' : List Fact}
-    {js : List Key} {s : Shown} {log : Log} {idx : List (Key × List Key)}
-    (h : BuildAll T inp σ js σ' s log idx) : TrueStore T σ → ∀ j, List.count (j, Kind.ran) log ≤ 1 := by
+    {js : List Key} {s : Shown} {log : Log}
+    (h : BuildAll T inp σ js σ' s log) : TrueStore T σ → ∀ j, List.count (j, Kind.ran) log ≤ 1 := by
   induction h with
   | nil => intro _ j; simp
-  | @cons σ σ1 σ2 k js v s log1 log2 idx hb hrest ih =>
+  | @cons σ σ1 σ2 k js v s log1 log2 hb hrest ih =>
     intro hσ j
     have hσ1 := (sound inp T hb hσ).2.1
     apply count_le_one_append (once inp T hR hb hσ j) (ih hσ1 j)
     intro h1 h2
     exact buildAll_minimal T hrest hσ1 j h2 ((minimal inp T hb hσ).2 j h1)
 
-/-- What a present records under each key it built is exactly what that key reads now, and it records nothing
-under a key it did not build. -/
-theorem buildAll_under {inp : Key → Val} {σ σ' : List Fact} {js : List Key} {s : Shown} {log : Log}
-    {idx : List (Key × List Key)} (h : BuildAll T inp σ js σ' s log idx) :
-    TrueStore T σ →
-      (∀ j ∈ js, ∃ rs, idx.lookup j = some rs ∧ ∀ i, i ∈ rs ↔ Needs inp T j i) ∧
-      (∀ j, j ∉ js → idx.lookup j = none) := by
-  induction h with
-  | nil => intro _; exact ⟨by simp, by simp⟩
-  | @cons σ σ1 σ2 j js v s log1 log2 idx hb _ ih =>
-    intro hσ
-    have hσ1 := (sound inp T hb hσ).2.1
-    obtain ⟨hall, hnone⟩ := ih hσ1
-    constructor
-    · intro i hi
-      by_cases hij : i = j
-      · subst hij
-        refine ⟨log1.map Prod.fst, by simp, fun x => ?_⟩
-        rw [log_registers_exact inp T hb hσ x]
-        simp only [List.mem_map]
-        constructor
-        · rintro ⟨⟨a, kind⟩, hm, rfl⟩; exact ⟨kind, hm⟩
-        · rintro ⟨kind, hm⟩; exact ⟨(x, kind), hm, rfl⟩
-      · rcases List.mem_cons.mp hi with e | e
-        · exact absurd e hij
-        · obtain ⟨rs, hl, hrs⟩ := hall i e
-          have hb : (i == j) = false := beq_eq_false_iff_ne.mpr hij
-          exact ⟨rs, by rw [List.lookup_cons, hb]; exact hl, hrs⟩
-    · intro i hi
-      have hij : i ≠ j := fun e => hi (by simp [e])
-      have hi' : i ∉ js := fun e => hi (List.mem_cons_of_mem _ e)
-      have hb : (i == j) = false := beq_eq_false_iff_ne.mpr hij
-      rw [List.lookup_cons, hb]
-      exact hnone i hi'
+/-! ### What a look leaves under its item -/
+
+/-- What a look leaves under its item: the registers in its log, each with the value it read. -/
+def readsOf (inp : Key → Val) (log : Log) : List (Key × Val) :=
+  (log.filter (fun e => e.2 == Kind.input)).map (fun e => (e.1, inp e.1))
+
+theorem mem_readsOf {inp : Key → Val} {log : Log} {i : Key} {x : Val} :
+    (i, x) ∈ readsOf inp log ↔ (i, Kind.input) ∈ log ∧ x = inp i := by
+  simp only [readsOf, List.mem_map, List.mem_filter]
+  constructor
+  · rintro ⟨⟨a, kind⟩, ⟨hm, hk⟩, heq⟩
+    simp only [beq_iff_eq] at hk
+    simp only [Prod.mk.injEq] at heq
+    obtain ⟨rfl, rfl⟩ := heq
+    subst hk
+    exact ⟨hm, rfl⟩
+  · rintro ⟨hm, rfl⟩
+    exact ⟨(i, Kind.input), ⟨hm, by simp⟩, rfl⟩
+
+/-- `rs` is exactly what is under `j` in the reading `inp`: the registers `j` reads, directly or through what it
+reads, each with its value. -/
+def UnderIs (inp : Key → Val) (j : Key) (rs : List (Key × Val)) : Prop :=
+  ∀ i x, (i, x) ∈ rs ↔ (Needs inp T j i ∧ T i = none ∧ x = inp i)
+
+/-- What a look leaves under its item is exactly what is under it, whether the look ran tasks or found facts. -/
+theorem readsOf_under {inp : Key → Val} {σ σ' : List Fact} {j : Key} {log : Log} {v : Val}
+    (h : B inp T σ (.key j) σ' log (.val v)) (hσ : TrueStore T σ) : UnderIs T inp j (readsOf inp log) := by
+  intro i x
+  rw [mem_readsOf, ← log_inputs_exact inp T h hσ i]
+  exact and_assoc
+
+/-- An item needs a look in the reading `inp`: it shows nothing yet, or a register that its last look read has
+another value now. -/
+def stale (inp : Key → Val) (shown : Shown) (under : Key → List (Key × Val)) (j : Key) : Bool :=
+  (get shown j).isNone || (under j).any (fun p => inp p.1 != p.2)
+
+theorem stale_iff {inp : Key → Val} {shown : Shown} {under : Key → List (Key × Val)} {j : Key} :
+    stale inp shown under j = true ↔ get shown j = none ∨ ∃ p ∈ under j, inp p.1 ≠ p.2 := by
+  simp [stale, List.any_eq_true]
+
+theorem fresh_iff {inp : Key → Val} {shown : Shown} {under : Key → List (Key × Val)} {j : Key} :
+    stale inp shown under j = false ↔ (∃ v, get shown j = some v) ∧ ∀ p ∈ under j, inp p.1 = p.2 := by
+  cases hg : get shown j with
+  | none => simp [stale, hg]
+  | some v => simp [stale, hg]
+
+/-- **M5 An item stands while what is under it stands.** `inp` and `inp2` are any two readings of the registers:
+two versions, a version and a draft over it, the same view before and after an event. An item that has its
+from-scratch value in `inp`, with exactly what it reads there recorded under it, has the same value in `inp2`
+when every recorded register reads there as recorded, and the same registers are under it. So it need not be
+looked at, and what is recorded under it stays right. -/
+theorem look_stands {inp inp2 : Key → Val} {j : Key} {val : Val} {rs : List (Key × Val)}
+    (hev : Eval inp T j val) (hrs : UnderIs T inp j rs) (hsame : ∀ p ∈ rs, inp2 p.1 = p.2) :
+    Eval inp2 T j val ∧ UnderIs T inp2 j rs := by
+  have H : ∀ i, Needs inp T j i → T i = none → inp2 i = inp i :=
+    fun i hn ht => hsame (i, inp i) ((hrs i (inp i)).mpr ⟨hn, ht, rfl⟩)
+  have hev2 : Eval inp2 T j val := eval_transfer inp T hev H
+  have H2 : ∀ i, Needs inp2 T j i → T i = none → inp i = inp2 i :=
+    fun i hn ht => (H i (needs_transfer inp T hn hev H) ht).symm
+  refine ⟨hev2, fun i x => ?_⟩
+  rw [hrs i x]
+  constructor
+  · rintro ⟨hn, ht, hx⟩
+    exact ⟨needs_transfer inp2 T hn hev2 H2, ht, by rw [hx, H i hn ht]⟩
+  · rintro ⟨hn, ht, hx⟩
+    have hn1 := needs_transfer inp T hn hev H
+    exact ⟨hn1, ht, by rw [hx, H i hn1 ht]⟩
+
+/-- **M6 The test is exact.** A recorded register reads another value exactly when a register under the item has
+another value than at its last look. A register that was written and reads as before does not count. -/
+theorem changed_iff {inp inp2 : Key → Val} {j : Key} {rs : List (Key × Val)} (hrs : UnderIs T inp j rs) :
+    (∃ p ∈ rs, inp2 p.1 ≠ p.2) ↔ ∃ i, Needs inp T j i ∧ T i = none ∧ inp2 i ≠ inp i := by
+  constructor
+  · rintro ⟨⟨i, x⟩, hp, hne⟩
+    obtain ⟨hn, ht, hx⟩ := (hrs i x).mp hp
+    exact ⟨i, hn, ht, by rw [← hx]; exact hne⟩
+  · rintro ⟨i, hn, ht, hne⟩
+    exact ⟨(i, inp i), (hrs i (inp i)).mpr ⟨hn, ht, rfl⟩, hne⟩
+
+/-- **M6 Where to search.** When the reading changes, an item that needed no look comes to need one only if a
+register recorded under it changed its value. So the device may take the registers whose value changed, find the
+items that have one of them under them, and test only those: an index from a register to the items over it is a
+way to find them faster and nothing more. -/
+theorem newly_stale {inp inp2 : Key → Val} {shown : Shown} {under : Key → List (Key × Val)} {j : Key}
+    (h1 : stale inp shown under j = false) (h2 : stale inp2 shown under j = true) :
+    ∃ p ∈ under j, inp2 p.1 ≠ inp p.1 := by
+  obtain ⟨⟨v, hv⟩, hsame⟩ := fresh_iff.mp h1
+  rcases stale_iff.mp h2 with hn | ⟨p, hp, hne⟩
+  · rw [hv] at hn; cases hn
+  · exact ⟨p, hp, by rw [hsame p hp]; exact hne⟩
+
+/-! ### Views, and the steps of the machine -/
 
 /-- One viewer of the scene: the person's screen, the room, an agent's camera, or an agent thread's private view
 of an alternative. -/
 structure View where
   /-- The version the viewer has turned to. -/
   version : List Id
-  /-- What is on the surface. -/
+  /-- The values under the person's hand, which the viewer reads over its version. -/
+  draft : List (Key × Val)
+  /-- What its looks have answered so far, item by item: the scene on the surface. -/
   shown : Shown
-  /-- The version the surface was last made exact for. -/
-  drawn : List Id
-  /-- For each item on the surface, the keys its last look read: what is under it. -/
-  under : Key → List Key
+  /-- For each shown item, the registers that its last look read, directly or through what it read, each with
+  the value it had then: what is under the item. -/
+  under : Key → List (Key × Val)
+  /-- For each item, the reading that a look in progress was begun for: a version and what was under the hand. -/
+  pending : Key → Option (List Id × List (Key × Val))
 
 structure Machine where
   /-- Every event this device holds, from every device, agent and branch. -/
@@ -444,29 +537,32 @@ theorem setView_same (views : Nat → View) (v : Nat) (w : View) : setView views
 theorem setView_other (views : Nat → View) {v x : Nat} (w : View) (h : x ≠ v) : setView views v w x = views x := by
   simp [setView, h]
 
-/-- `s` is exactly the from-scratch scene of version `W`: each item of its roster with its from-scratch value,
-and nothing else. -/
-def ShownIs (s : Shown) (W : List Id) : Prop :=
-  (∀ j ∈ roster W, ∃ v, Eval (inpOf U W) T j v ∧ get s j = some v) ∧ ∀ j, j ∉ roster W → get s j = none
+/-- What a view reads now. -/
+def seen (w : View) : Key → Val := reading U w.version w.draft
 
-/-- The items to look at again when a surface that shows the items `old`, with `under` recorded for each, turns
-to a version whose items are `new`, and `delta` lists the registers that may read differently: every shown item
-with one of those registers under it, every item that is no longer there, and every new item. -/
-def affected (old new : List Key) (under : Key → List Key) (delta : List Key) : List Key :=
-  dedup (old.filter (fun j => (under j).any (fun i => delta.contains i) || !new.contains j) ++
-    new.filter (fun j => !old.contains j))
+/-- `s` is exactly the from-scratch scene of the reading `inp`: each of its items with its from-scratch value, and
+nothing else. The list of items is worked out from the reading, as every other value is. -/
+def ShownIs (s : Shown) (inp : Key → Val) : Prop :=
+  (∀ j ∈ roster inp, ∃ v, Eval inp T j v ∧ get s j = some v) ∧ ∀ j, j ∉ roster inp → get s j = none
 
-theorem mem_affected {old new : List Key} {under : Key → List Key} {delta : List Key} {j : Key} :
-    j ∈ affected old new under delta ↔
-      (j ∈ old ∧ ((∃ i, i ∈ under j ∧ i ∈ delta) ∨ j ∉ new)) ∨ (j ∈ new ∧ j ∉ old) := by
-  simp [affected, mem_dedup, List.mem_append, List.mem_filter, List.any_eq_true]
+/-- The items a view looks at now: those it reads that need a look and have none in progress. This is the whole
+rule for what is looked at: after an event, an undo, a turn to another version, a value under the hand and the
+end of a look alike. -/
+def toLook (w : View) : List Key :=
+  (roster (seen U w)).filter (fun j => stale (seen U w) w.shown w.under j && (w.pending j).isNone)
 
-/-- What a view looks at again after a change, and which of those keys it builds: the ones its version has. -/
-def lookAt (w : View) (delta : List Key) : List Key :=
-  affected (roster w.drawn) (roster w.version) w.under delta
+theorem mem_toLook {w : View} {j : Key} :
+    j ∈ toLook U roster w ↔
+      j ∈ roster (seen U w) ∧ stale (seen U w) w.shown w.under j = true ∧ w.pending j = none := by
+  simp [toLook, List.mem_filter]
 
-def toBuild (w : View) (delta : List Key) : List Key :=
-  (lookAt roster w delta).filter (fun j => (roster w.version).contains j)
+/-- The items of `old` that `new` no longer has. -/
+def gone (old new : List Key) : List Key := dedup (old.filter (fun j => !new.contains j))
+
+theorem mem_gone {old new : List Key} {j : Key} : j ∈ gone old new ↔ j ∈ old ∧ j ∉ new := by
+  simp [gone, mem_dedup, List.mem_filter]
+
+theorem nodup_gone (old new : List Key) : (gone old new).Nodup := nodup_dedup _
 
 def admitted (m : Machine) (i : Id) : Machine :=
   { events := i :: m.events, store := m.store, views := m.views, records := m.records }
@@ -475,43 +571,46 @@ def recorded (m : Machine) (v : Nat) (start : List Id) : Machine :=
   { events := m.events, store := m.store, views := m.views,
     records := fun x => if x = v then some start else m.records x }
 
-def looking (m : Machine) (v : Nat) (V : List Id) : Machine :=
+/-- A view turns to version `V` with `d` under the hand. The items that the new reading does not have leave the
+surface in the same step, one `remove` patch each. Nothing else on the surface changes yet. -/
+def looking (m : Machine) (v : Nat) (V : List Id) (d : List (Key × Val)) : Machine :=
   { events := m.events, store := m.store, records := m.records,
-    views := setView m.views v ⟨V, (m.views v).shown, (m.views v).drawn, (m.views v).under⟩ }
+    views := setView m.views v
+      ⟨V, d, applyAll (diff (m.views v).shown []
+          (gone (roster (seen U (m.views v))) (roster (reading U V d)))) (m.views v).shown,
+        (m.views v).under, (m.views v).pending⟩ }
 
-/-- A view after presenting all of its version: what is under each item is what its look just listed. -/
-def presented (m : Machine) (v : Nat) (σ' : List Fact) (s : Shown) (ks : List Key)
-    (idx : List (Key × List Key)) : Machine :=
+/-- A look at item `j` begins, for what the view reads now. -/
+def began (m : Machine) (v : Nat) (j : Key) : Machine :=
+  { events := m.events, store := m.store, records := m.records,
+    views := setView m.views v
+      ⟨(m.views v).version, (m.views v).draft, (m.views v).shown, (m.views v).under,
+        fun x => if x = j then some ((m.views v).version, (m.views v).draft) else (m.views v).pending x⟩ }
+
+/-- A look at item `j` ends and is taken: at most one patch, and what the look read is recorded under the item. -/
+def finished (m : Machine) (v : Nat) (j : Key) (σ' : List Fact) (val : Val) (rs : List (Key × Val)) : Machine :=
   { events := m.events, store := σ', records := m.records,
     views := setView m.views v
-      ⟨(m.views v).version, applyAll (diff (m.views v).shown s ks) (m.views v).shown, (m.views v).version,
-        fun j => (idx.lookup j).getD []⟩ }
+      ⟨(m.views v).version, (m.views v).draft,
+        applyAll (diff (m.views v).shown [(j, val)] [j]) (m.views v).shown,
+        fun x => if x = j then rs else (m.views v).under x,
+        fun x => if x = j then none else (m.views v).pending x⟩ }
 
-/-- A view after looking again at `ks` only: an item that was looked at gets what its look listed, and every other
-item keeps what was under it. -/
-def presentedChanged (m : Machine) (v : Nat) (σ' : List Fact) (s : Shown) (ks : List Key)
-    (idx : List (Key × List Key)) : Machine :=
+/-- A look at item `j` ends and is not taken: its facts stay in the store and the surface is as it was. -/
+def lapsed (m : Machine) (v : Nat) (j : Key) (σ' : List Fact) : Machine :=
   { events := m.events, store := σ', records := m.records,
     views := setView m.views v
-      ⟨(m.views v).version, applyAll (diff (m.views v).shown s ks) (m.views v).shown, (m.views v).version,
-        fun j => (idx.lookup j).getD ((m.views v).under j)⟩ }
+      ⟨(m.views v).version, (m.views v).draft, (m.views v).shown, (m.views v).under,
+        fun x => if x = j then none else (m.views v).pending x⟩ }
 
 def evicted (m : Machine) (σ0 : List Fact) : Machine :=
   { events := m.events, store := σ0, views := m.views, records := m.records }
-
-/-- The registers that may read differently on a surface, found from the events alone: those touched by an event
-that only one of the two versions has (H34). -/
-def deltaOf (w : View) : List Key := touchedSince U w.version w.drawn ++ touchedSince U w.drawn w.version
-
-/-- That list always fits the step `presentChanged`, whichever way the surface turned. -/
-theorem deltaOf_covers (w : View) : ∀ k, inpOf U w.version k ≠ inpOf U w.drawn k → k ∈ deltaOf U w :=
-  fun _ h => changed_sub_touched_either U h
 
 inductive Step : Machine → Machine → Prop
   /-- An event is admitted (made here, or received): its dependencies are held and shallower, the record of the
   view it names is held, and it follows only events of that view or of the version the view started from. An event
   that does not meet this yet waits. Every way of making an event is this step: a change, a mark, going back,
-  taking an alternative in, taking a step back. -/
+  taking an alternative in. -/
   | admit {m : Machine} {i : Id} {start : List Id} :
       (∀ p ∈ deps U i, p ∈ m.events ∧ (U p).depth < (U i).depth) →
       (∀ t ∈ targets U i, isChange U t = true) →
@@ -522,37 +621,53 @@ inductive Step : Machine → Machine → Prop
   name is recorded once. -/
   | record {m : Machine} {v : Nat} {start : List Id} :
       m.records v = none → Valid U start → (∀ i ∈ start, i ∈ m.events) → Step m (recorded m v start)
-  /-- A view turns to a version the device holds: the newest, an earlier one, or another view's. -/
-  | look {m : Machine} {v : Nat} {V : List Id} :
-      Valid U V → (∀ i ∈ V, i ∈ m.events) → Step m (looking m v V)
-  /-- A view presents all of its version: build its items through the shared store, then patch the surface. -/
-  | present {m : Machine} {v : Nat} {σ' : List Fact} {s : Shown} {log : Log} {ks : List Key}
-      {idx : List (Key × List Key)} :
-      BuildAll T (inpOf U (m.views v).version) m.store (roster (m.views v).version) σ' s log idx →
-      ks.Nodup → (∀ j, j ∉ ks → get (m.views v).shown j = none ∧ get s j = none) →
-      Step m (presented m v σ' s ks idx)
-  /-- A view presents what a change can have touched. `delta` lists every register that reads differently in its
-  version than in the version on the surface; it may list more (H34 gives such a list from the events alone). The
-  view builds only the items to look at again that its version has, and patches only the items to look at
-  again. -/
-  | presentChanged {m : Machine} {v : Nat} {σ' : List Fact} {s : Shown} {log : Log}
-      {idx : List (Key × List Key)} {delta : List Key} :
-      (∀ k, inpOf U (m.views v).version k ≠ inpOf U (m.views v).drawn k → k ∈ delta) →
-      BuildAll T (inpOf U (m.views v).version) m.store (toBuild roster (m.views v) delta) σ' s log idx →
-      Step m (presentedChanged m v σ' s (lookAt roster (m.views v) delta) idx)
+  /-- A view comes to read something else: it turns to a version the device holds (the newest, an earlier one,
+  another view's), or the values under the person's hand change, or both. -/
+  | look {m : Machine} {v : Nat} {V : List Id} {d : List (Key × Val)} :
+      Valid U V → (∀ i ∈ V, i ∈ m.events) → Step m (looking U roster m v V d)
+  /-- A look at an item begins: the view reads the item, the item needs a look, and it has none in progress. The
+  look is for what the view reads at this moment. -/
+  | begin {m : Machine} {v : Nat} {j : Key} :
+      j ∈ toLook U roster (m.views v) → Step m (began m v j)
+  /-- A look ends and is taken. It was made through the shared store for the reading it was begun for, which
+  need not be what the view reads by now. It is taken because the view still reads the item and the item still
+  needs a look. -/
+  | finish {m : Machine} {v : Nat} {j : Key} {W : List Id} {d : List (Key × Val)} {σ' : List Fact} {val : Val}
+      {log : Log} :
+      (m.views v).pending j = some (W, d) →
+      j ∈ roster (seen U (m.views v)) →
+      stale (seen U (m.views v)) (m.views v).shown (m.views v).under j = true →
+      B (reading U W d) T m.store (.key j) σ' log (.val val) →
+      Step m (finished m v j σ' val (readsOf (reading U W d) log))
+  /-- A look ends and is not taken: the view no longer reads the item, or the item needs no look any more,
+  because every register under it reads again as its last look read it. Its facts stay in the store. -/
+  | lapse {m : Machine} {v : Nat} {j : Key} {W : List Id} {d : List (Key × Val)} {σ' : List Fact} {val : Val}
+      {log : Log} :
+      (m.views v).pending j = some (W, d) →
+      (j ∉ roster (seen U (m.views v)) ∨
+        stale (seen U (m.views v)) (m.views v).shown (m.views v).under j = false) →
+      B (reading U W d) T m.store (.key j) σ' log (.val val) →
+      Step m (lapsed m v j σ')
   /-- Facts are dropped to save memory. -/
   | evict {m : Machine} {σ0 : List Fact} : (∀ f ∈ σ0, f ∈ m.store) → Step m (evicted m σ0)
+  /-- A job that is no look ends: the build of a shape, made through the shared store for a reading of a version
+  the device holds. Its facts, a mesh or a failure among them, are added to the store and no surface changes. -/
+  | build {m : Machine} {k : Key} {W : List Id} {d : List (Key × Val)} {σ' : List Fact} {val : Val} {log : Log} :
+      B (reading U W d) T m.store (.key k) σ' log (.val val) → Step m (evicted m σ')
 
 structure Inv (m : Machine) : Prop where
   events : Valid U m.events
   views : ∀ v, Valid U (m.views v).version ∧ ∀ i ∈ (m.views v).version, i ∈ m.events
   store : TrueStore T m.store
-  drawn : ∀ v, Valid U (m.views v).drawn ∧ ∀ i ∈ (m.views v).drawn, i ∈ m.events
-  /-- What is on a surface is exactly the scene of one version the device holds, never a mixture. -/
-  shown : ∀ v, ShownIs U T roster (m.views v).shown (m.views v).drawn
-  /-- What is recorded under a shown item is exactly what it reads in that version. -/
-  under : ∀ v, ∀ j ∈ roster (m.views v).drawn, ∀ i,
-    i ∈ (m.views v).under j ↔ Needs (inpOf U (m.views v).drawn) T j i
+  /-- Each item on a surface has its from-scratch value in one reading of a version the device holds, and what is
+  recorded under it is exactly what it reads there. -/
+  shown : ∀ v j val, get (m.views v).shown j = some val →
+    ∃ W d, (Valid U W ∧ ∀ i ∈ W, i ∈ m.events) ∧ Eval (reading U W d) T j val ∧
+      UnderIs T (reading U W d) j ((m.views v).under j)
+  /-- A surface shows no item that its view does not read. -/
+  only : ∀ v j, j ∉ roster (seen U (m.views v)) → get (m.views v).shown j = none
+  /-- A look in progress is for a version the device holds. -/
+  pending : ∀ v j W d, (m.views v).pending j = some (W, d) → Valid U W ∧ ∀ i ∈ W, i ∈ m.events
   /-- Every event held names a view whose record is held. -/
   named : ∀ i ∈ m.events, ∃ start, m.records (U i).view = some start
   /-- Each record held starts from a valid version that is held, and every event that names the view follows only
@@ -563,117 +678,28 @@ structure Inv (m : Machine) : Prop where
 
 def init : Machine :=
   { events := [], store := [], records := fun _ => none,
-    views := fun _ => { version := [], shown := [], drawn := [], under := fun _ => [] } }
+    views := fun _ => { version := [], draft := [], shown := [], under := fun _ => [], pending := fun _ => none } }
 
-theorem init_inv (h0 : roster [] = []) : Inv U T roster init := by
-  refine ⟨valid_nil U, fun _ => ⟨valid_nil U, by simp [init]⟩, by intro f hf; simp [init] at hf,
-    fun _ => ⟨valid_nil U, by simp [init]⟩, ?_, ?_, ?_, ?_⟩
-  · intro v
-    constructor
-    · intro j hj; simp only [init] at hj; rw [h0] at hj; simp at hj
-    · intro j _; simp [init, get]
-  · intro v j hj
-    simp only [init] at hj; rw [h0] at hj; simp at hj
+theorem init_inv : Inv U T roster init := by
+  refine ⟨valid_nil U, fun _ => ⟨valid_nil U, by simp [init]⟩, by intro f hf; simp [init] at hf, ?_, ?_, ?_, ?_, ?_⟩
+  · intro v j val h; simp [init, get] at h
+  · intro v j _; simp [init, get]
+  · intro v j W d h; simp [init] at h
   · intro i hi; simp [init] at hi
   · intro v start h; simp [init] at h
-
-/-- What a view shows after it presents all of its version: exactly that version. -/
-theorem present_shows {m : Machine} {v : Nat} {σ' : List Fact} {s : Shown} {log : Log} {ks : List Key}
-    {idx : List (Key × List Key)}
-    (hb : BuildAll T (inpOf U (m.views v).version) m.store (roster (m.views v).version) σ' s log idx)
-    (hnd : ks.Nodup) (hcover : ∀ j, j ∉ ks → get (m.views v).shown j = none ∧ get s j = none)
-    (hσ : TrueStore T m.store) :
-    ShownIs U T roster (applyAll (diff (m.views v).shown s ks) (m.views v).shown) (m.views v).version := by
-  obtain ⟨_, _, hall, hnone⟩ := buildAll_sound T hb hσ
-  have hex := diff_exact (m.views v).shown s ks hnd hcover
-  constructor
-  · intro j hj
-    obtain ⟨w, hw, hg⟩ := hall j hj
-    exact ⟨w, hw, by rw [hex j, hg]⟩
-  · intro j hj
-    rw [hex j]
-    exact hnone j hj
-
-/-- **M5 Only what changed is looked at.** A surface shows exactly version `W` and its view turns to `W'`. `ks`
-lists the items to look at again. Every other key is an item of both versions or of neither, and when it is an
-item it reads no register whose value differs between them. Building only the listed items that `W'` has (`js`),
-and patching only the listed keys, makes the surface show exactly `W'`. The work is in proportion to what changed,
-not to the size of the scene. -/
-theorem present_changed_exact {old : Shown} {W W' : List Id} {σ σ' : List Fact} {js ks : List Key}
-    {s : Shown} {log : Log} {idx : List (Key × List Key)} (hold : ShownIs U T roster old W)
-    (hσ : TrueStore T σ) (hb : BuildAll T (inpOf U W') σ js σ' s log idx) (hnd : ks.Nodup)
-    (hjs : ∀ j, j ∈ js ↔ j ∈ ks ∧ j ∈ roster W')
-    (hrest : ∀ j, j ∉ ks → (j ∈ roster W ↔ j ∈ roster W') ∧
-      (j ∈ roster W → ∀ i, Needs (inpOf U W) T j i → T i = none → inpOf U W' i = inpOf U W i)) :
-    ShownIs U T roster (applyAll (diff old s ks) old) W' := by
-  obtain ⟨_, _, hall, hnone⟩ := buildAll_sound T hb hσ
-  have hget : ∀ j, get (applyAll (diff old s ks) old) j = if j ∈ ks then get s j else get old j :=
-    get_diff old s ks hnd old (fun _ _ => rfl)
-  constructor
-  · intro j hj
-    by_cases hk : j ∈ ks
-    · obtain ⟨v, hv, hg⟩ := hall j ((hjs j).mpr ⟨hk, hj⟩)
-      exact ⟨v, hv, by rw [hget j]; simp [hk, hg]⟩
-    · obtain ⟨hro, hsame⟩ := hrest j hk
-      obtain ⟨v, hv, hg⟩ := hold.1 j (hro.mpr hj)
-      exact ⟨v, eval_transfer (inpOf U W) T hv (hsame (hro.mpr hj)), by rw [hget j]; simp [hk, hg]⟩
-  · intro j hj
-    by_cases hk : j ∈ ks
-    · have hnj : j ∉ js := fun h => hj ((hjs j).mp h).2
-      rw [hget j]; simp [hk, hnone j hnj]
-    · have hnw : j ∉ roster W := fun h => hj ((hrest j hk).1.mp h)
-      rw [hget j]; simp [hk, hold.2 j hnw]
-
-/-- A key the view does not look at again is an item of both versions or of neither, and when it is an item,
-everything it reads has the same value in both. -/
-theorem unaffected {m : Machine} {v : Nat} {delta : List Key} (hi : Inv U T roster m)
-    (hdelta : ∀ k, inpOf U (m.views v).version k ≠ inpOf U (m.views v).drawn k → k ∈ delta) {j : Key}
-    (hj : j ∉ lookAt roster (m.views v) delta) :
-    (j ∈ roster (m.views v).drawn ↔ j ∈ roster (m.views v).version) ∧
-    (j ∈ roster (m.views v).drawn → ∀ i, Needs (inpOf U (m.views v).drawn) T j i →
-      inpOf U (m.views v).version i = inpOf U (m.views v).drawn i) := by
-  simp only [lookAt, mem_affected] at hj
-  refine ⟨⟨fun h => ?_, fun h => ?_⟩, fun h i hn => ?_⟩
-  · apply Classical.byContradiction
-    intro hn
-    exact hj (Or.inl ⟨h, Or.inr hn⟩)
-  · apply Classical.byContradiction
-    intro hn
-    exact hj (Or.inr ⟨h, hn⟩)
-  · apply Classical.byContradiction
-    intro hne
-    exact hj (Or.inl ⟨h, Or.inl ⟨i, (hi.under v j h i).mpr hn, hdelta i hne⟩⟩)
-
-/-- **M5 as the machine runs it.** After the step that looks only at what a change can have touched, the surface
-shows exactly the view's version. -/
-theorem changed_exact {m : Machine} {v : Nat} {σ' : List Fact} {s : Shown} {log : Log}
-    {idx : List (Key × List Key)} {delta : List Key} (hi : Inv U T roster m)
-    (hdelta : ∀ k, inpOf U (m.views v).version k ≠ inpOf U (m.views v).drawn k → k ∈ delta)
-    (hb : BuildAll T (inpOf U (m.views v).version) m.store (toBuild roster (m.views v) delta) σ' s log idx) :
-    ShownIs U T roster
-      (applyAll (diff (m.views v).shown s (lookAt roster (m.views v) delta)) (m.views v).shown)
-      (m.views v).version := by
-  apply present_changed_exact U T roster (hi.shown v) hi.store hb (nodup_dedup _)
-  · intro j
-    constructor
-    · intro h
-      obtain ⟨h1, h2⟩ := List.mem_filter.mp h
-      exact ⟨h1, by simpa using h2⟩
-    · rintro ⟨h1, h2⟩
-      exact List.mem_filter.mpr ⟨h1, by simpa using h2⟩
-  · intro j hj
-    obtain ⟨hro, hsame⟩ := unaffected U T roster hi hdelta hj
-    exact ⟨hro, fun h i hn _ => hsame h i hn⟩
 
 /-- **M1 The invariant is kept by every step.** -/
 theorem step_inv {m m' : Machine} (hi : Inv U T roster m) (h : Step U T roster m m') : Inv U T roster m' := by
   cases h with
   | @admit i start0 hd hm hrec hfol =>
-    refine ⟨valid_cons U hi.events hd hm, ?_, hi.store, ?_, hi.shown, hi.under, ?_, ?_⟩
+    refine ⟨valid_cons U hi.events hd hm, ?_, hi.store, ?_, hi.only, ?_, ?_, ?_⟩
     · intro v
       exact ⟨(hi.views v).1, fun i h => List.mem_cons_of_mem _ ((hi.views v).2 i h)⟩
-    · intro v
-      exact ⟨(hi.drawn v).1, fun i h => List.mem_cons_of_mem _ ((hi.drawn v).2 i h)⟩
+    · intro v j val hg
+      obtain ⟨W, d, ⟨hW, hheld⟩, hev, hu⟩ := hi.shown v j val hg
+      exact ⟨W, d, ⟨hW, fun i h => List.mem_cons_of_mem _ (hheld i h)⟩, hev, hu⟩
+    · intro v j W d hp
+      exact ⟨(hi.pending v j W d hp).1, fun i h => List.mem_cons_of_mem _ ((hi.pending v j W d hp).2 i h)⟩
     · intro x hx
       rcases List.mem_cons.mp hx with e | e
       · subst e; exact ⟨start0, hrec⟩
@@ -694,7 +720,7 @@ theorem step_inv {m m' : Machine} (hi : Inv U T roster m) (h : Step U T roster m
         exact hfol p hp
       · exact hwf x e hv
   | @record v0 start0 hnone hS0 hheld0 =>
-    refine ⟨hi.events, hi.views, hi.store, hi.drawn, hi.shown, hi.under, ?_, ?_⟩
+    refine ⟨hi.events, hi.views, hi.store, hi.shown, hi.only, hi.pending, ?_, ?_⟩
     · intro x hx
       obtain ⟨start, hr⟩ := hi.named x hx
       have hne : (U x).view ≠ v0 := fun e => by rw [e, hnone] at hr; cases hr
@@ -713,154 +739,361 @@ theorem step_inv {m m' : Machine} (hi : Inv U T roster m) (h : Step U T roster m
         cases hs
       · have hr' : m.records v = some start := by simpa [recorded, hv] using hr
         exact hi.records v start hr'
-  | @look v V hV hsub =>
+  | @look v V d hV hsub =>
+    have hget : ∀ j, get (applyAll (diff (m.views v).shown []
+        (gone (roster (seen U (m.views v))) (roster (reading U V d)))) (m.views v).shown) j =
+        if j ∈ gone (roster (seen U (m.views v))) (roster (reading U V d)) then none
+        else get (m.views v).shown j := by
+      intro j
+      rw [get_diff (m.views v).shown [] _ (nodup_gone _ _) (m.views v).shown (fun _ _ => rfl) j]
+      simp [get]
     refine ⟨hi.events, ?_, hi.store, ?_, ?_, ?_, hi.named, hi.records⟩
     · intro x
       by_cases hx : x = v
       · subst hx; simp only [looking, setView_same]; exact ⟨hV, hsub⟩
       · simp only [looking, setView_other _ _ hx]; exact hi.views x
+    · intro x j val hg
+      by_cases hx : x = v
+      · subst hx
+        simp only [looking, setView_same] at hg ⊢
+        rw [hget j] at hg
+        by_cases hgone : j ∈ gone (roster (seen U (m.views x))) (roster (reading U V d))
+        · simp [hgone] at hg
+        · simp only [hgone, ↓reduceIte] at hg
+          exact hi.shown x j val hg
+      · simp only [looking, setView_other _ _ hx] at hg ⊢; exact hi.shown x j val hg
+    · intro x j hj
+      by_cases hx : x = v
+      · subst hx
+        simp only [looking, setView_same] at hj ⊢
+        have hj' : j ∉ roster (reading U V d) := hj
+        rw [hget j]
+        by_cases hgone : j ∈ gone (roster (seen U (m.views x))) (roster (reading U V d))
+        · simp [hgone]
+        · simp only [hgone, ↓reduceIte]
+          apply hi.only x j
+          intro hold
+          exact hgone (mem_gone.mpr ⟨hold, hj'⟩)
+      · simp only [looking, setView_other _ _ hx] at hj ⊢; exact hi.only x j hj
+    · intro x j W d' hp
+      by_cases hx : x = v
+      · subst hx; simp only [looking, setView_same] at hp; exact hi.pending x j W d' hp
+      · simp only [looking, setView_other _ _ hx] at hp; exact hi.pending x j W d' hp
+  | @begin v j hj =>
+    refine ⟨hi.events, ?_, hi.store, ?_, ?_, ?_, hi.named, hi.records⟩
     · intro x
       by_cases hx : x = v
-      · subst hx; simp only [looking, setView_same]; exact hi.drawn x
-      · simp only [looking, setView_other _ _ hx]; exact hi.drawn x
-    · intro x
+      · subst hx; simp only [began, setView_same]; exact hi.views x
+      · simp only [began, setView_other _ _ hx]; exact hi.views x
+    · intro x i val hg
       by_cases hx : x = v
-      · subst hx; simp only [looking, setView_same]; exact hi.shown x
-      · simp only [looking, setView_other _ _ hx]; exact hi.shown x
-    · intro x
+      · subst hx; simp only [began, setView_same] at hg ⊢; exact hi.shown x i val hg
+      · simp only [began, setView_other _ _ hx] at hg ⊢; exact hi.shown x i val hg
+    · intro x i hn
       by_cases hx : x = v
-      · subst hx; simp only [looking, setView_same]; exact hi.under x
-      · simp only [looking, setView_other _ _ hx]; exact hi.under x
-  | @present v σ' s log ks idx hb hnd hcover =>
-    obtain ⟨hσ', _, _, _⟩ := buildAll_sound T hb hi.store
-    obtain ⟨hall, _⟩ := buildAll_under T hb hi.store
+      · subst hx; simp only [began, setView_same, seen] at hn ⊢; exact hi.only x i hn
+      · simp only [began, setView_other _ _ hx] at hn ⊢; exact hi.only x i hn
+    · intro x i W d hp
+      by_cases hx : x = v
+      · subst hx
+        simp only [began, setView_same] at hp
+        by_cases hij : i = j
+        · simp only [hij, ↓reduceIte, Option.some.injEq, Prod.mk.injEq] at hp
+          obtain ⟨rfl, _⟩ := hp
+          exact hi.views x
+        · simp only [hij, ↓reduceIte] at hp
+          exact hi.pending x i W d hp
+      · simp only [began, setView_other _ _ hx] at hp; exact hi.pending x i W d hp
+  | @finish v j W d σ' val log hp hj hst hb =>
+    have hσ' := (sound (reading U W d) T hb hi.store).2.1
+    have hget : ∀ i, get (applyAll (diff (m.views v).shown [(j, val)] [j]) (m.views v).shown) i =
+        if i = j then some val else get (m.views v).shown i := by
+      intro i
+      rw [get_diff (m.views v).shown [(j, val)] [j] (by simp) (m.views v).shown (fun _ _ => rfl) i]
+      by_cases hij : i = j
+      · subst hij; simp [get]
+      · simp [hij]
     refine ⟨hi.events, ?_, hσ', ?_, ?_, ?_, hi.named, hi.records⟩
     · intro x
       by_cases hx : x = v
-      · subst hx; simp only [presented, setView_same]; exact hi.views x
-      · simp only [presented, setView_other _ _ hx]; exact hi.views x
-    · intro x
-      by_cases hx : x = v
-      · subst hx; simp only [presented, setView_same]; exact hi.views x
-      · simp only [presented, setView_other _ _ hx]; exact hi.drawn x
-    · intro x
+      · subst hx; simp only [finished, setView_same]; exact hi.views x
+      · simp only [finished, setView_other _ _ hx]; exact hi.views x
+    · intro x i val' hg
       by_cases hx : x = v
       · subst hx
-        simp only [presented, setView_same]
-        exact present_shows U T roster hb hnd hcover hi.store
-      · simp only [presented, setView_other _ _ hx]; exact hi.shown x
-    · intro x
+        simp only [finished, setView_same] at hg ⊢
+        rw [hget i] at hg
+        by_cases hij : i = j
+        · subst hij
+          simp only [↓reduceIte, Option.some.injEq] at hg
+          subst hg
+          simp only [↓reduceIte]
+          exact ⟨W, d, hi.pending x i W d hp, build_correct (reading U W d) T hb hi.store,
+            readsOf_under T hb hi.store⟩
+        · simp only [hij, ↓reduceIte] at hg ⊢
+          exact hi.shown x i val' hg
+      · simp only [finished, setView_other _ _ hx] at hg ⊢; exact hi.shown x i val' hg
+    · intro x i hn
       by_cases hx : x = v
       · subst hx
-        simp only [presented, setView_same]
-        intro j hj i
-        obtain ⟨rs, hl, hrs⟩ := hall j hj
-        simp only [hl, Option.getD_some]
-        exact hrs i
-      · simp only [presented, setView_other _ _ hx]; exact hi.under x
-  | @presentChanged v σ' s log idx delta hdelta hb =>
-    obtain ⟨hσ', _, _, _⟩ := buildAll_sound T hb hi.store
-    obtain ⟨hall, hnone⟩ := buildAll_under T hb hi.store
+        simp only [finished, setView_same, seen] at hn ⊢
+        rw [hget i]
+        have hij : i ≠ j := fun e => hn (e ▸ hj)
+        simp only [hij, ↓reduceIte]
+        exact hi.only x i hn
+      · simp only [finished, setView_other _ _ hx] at hn ⊢; exact hi.only x i hn
+    · intro x i W' d' hp'
+      by_cases hx : x = v
+      · subst hx
+        simp only [finished, setView_same] at hp'
+        by_cases hij : i = j
+        · simp [hij] at hp'
+        · simp only [hij, ↓reduceIte] at hp'
+          exact hi.pending x i W' d' hp'
+      · simp only [finished, setView_other _ _ hx] at hp'; exact hi.pending x i W' d' hp'
+  | @lapse v j W d σ' val log hp _ hb =>
+    have hσ' := (sound (reading U W d) T hb hi.store).2.1
     refine ⟨hi.events, ?_, hσ', ?_, ?_, ?_, hi.named, hi.records⟩
     · intro x
       by_cases hx : x = v
-      · subst hx; simp only [presentedChanged, setView_same]; exact hi.views x
-      · simp only [presentedChanged, setView_other _ _ hx]; exact hi.views x
-    · intro x
+      · subst hx; simp only [lapsed, setView_same]; exact hi.views x
+      · simp only [lapsed, setView_other _ _ hx]; exact hi.views x
+    · intro x i val' hg
       by_cases hx : x = v
-      · subst hx; simp only [presentedChanged, setView_same]; exact hi.views x
-      · simp only [presentedChanged, setView_other _ _ hx]; exact hi.drawn x
-    · intro x
+      · subst hx; simp only [lapsed, setView_same] at hg ⊢; exact hi.shown x i val' hg
+      · simp only [lapsed, setView_other _ _ hx] at hg ⊢; exact hi.shown x i val' hg
+    · intro x i hn
       by_cases hx : x = v
-      · subst hx
-        simp only [presentedChanged, setView_same]
-        exact changed_exact U T roster hi hdelta hb
-      · simp only [presentedChanged, setView_other _ _ hx]; exact hi.shown x
-    · intro x
+      · subst hx; simp only [lapsed, setView_same, seen] at hn ⊢; exact hi.only x i hn
+      · simp only [lapsed, setView_other _ _ hx] at hn ⊢; exact hi.only x i hn
+    · intro x i W' d' hp'
       by_cases hx : x = v
       · subst hx
-        simp only [presentedChanged, setView_same]
-        intro j hj i
-        by_cases hk : j ∈ lookAt roster (m.views x) delta
-        · have hjs : j ∈ toBuild roster (m.views x) delta :=
-            List.mem_filter.mpr ⟨hk, by simpa using hj⟩
-          obtain ⟨rs, hl, hrs⟩ := hall j hjs
-          simp only [hl, Option.getD_some]
-          exact hrs i
-        · have hnjs : j ∉ toBuild roster (m.views x) delta := fun h => hk (List.mem_filter.mp h).1
-          simp only [hnone j hnjs, Option.getD_none]
-          obtain ⟨hro, hsame⟩ := unaffected U T roster hi hdelta hk
-          have hjd : j ∈ roster (m.views x).drawn := hro.mpr hj
-          rw [hi.under x j hjd i]
-          obtain ⟨val, hev, _⟩ := (hi.shown x).1 j hjd
-          have H : ∀ i', Needs (inpOf U (m.views x).drawn) T j i' → T i' = none →
-              inpOf U (m.views x).version i' = inpOf U (m.views x).drawn i' :=
-            fun i' hn _ => hsame hjd i' hn
-          have hev' : Eval (inpOf U (m.views x).version) T j val :=
-            eval_transfer (inpOf U (m.views x).drawn) T hev H
-          have H' : ∀ i', Needs (inpOf U (m.views x).version) T j i' → T i' = none →
-              inpOf U (m.views x).drawn i' = inpOf U (m.views x).version i' :=
-            fun i' hn _ => (hsame hjd i' (needs_transfer (inpOf U (m.views x).drawn) T hn hev H)).symm
-          exact ⟨fun hn => needs_transfer (inpOf U (m.views x).version) T hn hev' H',
-            fun hn => needs_transfer (inpOf U (m.views x).drawn) T hn hev H⟩
-      · simp only [presentedChanged, setView_other _ _ hx]; exact hi.under x
+        simp only [lapsed, setView_same] at hp'
+        by_cases hij : i = j
+        · simp [hij] at hp'
+        · simp only [hij, ↓reduceIte] at hp'
+          exact hi.pending x i W' d' hp'
+      · simp only [lapsed, setView_other _ _ hx] at hp'; exact hi.pending x i W' d' hp'
   | evict hsub =>
-    exact ⟨hi.events, hi.views, evict_safe T hi.store hsub, hi.drawn, hi.shown, hi.under, hi.named, hi.records⟩
+    exact ⟨hi.events, hi.views, evict_safe T hi.store hsub, hi.shown, hi.only, hi.pending, hi.named, hi.records⟩
+  | @build k W d σ' val log hb =>
+    exact ⟨hi.events, hi.views, (sound (reading U W d) T hb hi.store).2.1, hi.shown, hi.only, hi.pending, hi.named,
+      hi.records⟩
 
 /-- The states the machine can reach. -/
 inductive Reach : Machine → Prop
   | init : Reach init
   | step {m m' : Machine} : Reach m → Step U T roster m m' → Reach m'
 
-/-- **M1 Every reachable state** is valid, has a true store, shows on each surface exactly one version, records
-under each shown item exactly what it reads, and holds the record of every view an event names. -/
-theorem reach_inv (h0 : roster [] = []) {m : Machine} (h : Reach U T roster m) : Inv U T roster m := by
+/-- **M1 Every reachable state** is valid and has a true store. Each item on a surface has its from-scratch value
+in one reading of a version the device holds, with exactly what it reads there recorded under it; a surface shows
+no item that its view does not read; and the record of every view an event names is held. -/
+theorem reach_inv {m : Machine} (h : Reach U T roster m) : Inv U T roster m := by
   induction h with
-  | init => exact init_inv U T roster h0
+  | init => exact init_inv U T roster
   | step _ hs ih => exact step_inv U T roster ih hs
 
-/-- A view is settled when it shows exactly its own version. A capture is taken only from a settled view. -/
-def Settled (m : Machine) (v : Nat) : Prop := ShownIs U T roster (m.views v).shown (m.views v).version
+/-- A view is settled when it shows exactly what it reads: its own version, with what is under the hand. A
+capture is taken only from a settled view with nothing under the hand, which then shows exactly its version
+(`reading_nil`). -/
+def Settled (m : Machine) (v : Nat) : Prop := ShownIs T roster (m.views v).shown (seen U (m.views v))
 
-/-- **M2 Presenting settles the view**, so a capture taken then is a picture of exactly that version. -/
-theorem present_exact {m : Machine} {v : Nat} {σ' : List Fact} {s : Shown} {log : Log} {ks : List Key}
-    {idx : List (Key × List Key)} (hi : Inv U T roster m)
-    (hb : BuildAll T (inpOf U (m.views v).version) m.store (roster (m.views v).version) σ' s log idx)
-    (hnd : ks.Nodup) (hcover : ∀ j, j ∉ ks → get (m.views v).shown j = none ∧ get s j = none) :
-    Settled U T roster (presented m v σ' s ks idx) v := by
-  simp only [Settled, presented, setView_same]
-  exact present_shows U T roster hb hnd hcover hi.store
+/-- **M2 A view with no item that needs a look shows exactly what it reads.** This is when a capture is allowed.
+The items may have been looked at one by one, for different versions and in any order, and looks may still be in
+progress for other readings: what counts is only that no item the view reads needs a look now. -/
+theorem fresh_exact {m : Machine} {v : Nat} (hi : Inv U T roster m)
+    (h : ∀ j ∈ roster (seen U (m.views v)), stale (seen U (m.views v)) (m.views v).shown (m.views v).under j = false) :
+    Settled U T roster m v := by
+  refine ⟨fun j hj => ?_, hi.only v⟩
+  obtain ⟨⟨val, hg⟩, hsame⟩ := fresh_iff.mp (h j hj)
+  obtain ⟨W, d, _, hev, hu⟩ := hi.shown v j val hg
+  exact ⟨val, (look_stands T hev hu hsame).1, hg⟩
 
-/-- **M2** Presenting only what a change can have touched settles the view too. -/
-theorem changed_settles {m : Machine} {v : Nat} {σ' : List Fact} {s : Shown} {log : Log}
-    {idx : List (Key × List Key)} {delta : List Key} (hi : Inv U T roster m)
-    (hdelta : ∀ k, inpOf U (m.views v).version k ≠ inpOf U (m.views v).drawn k → k ∈ delta)
-    (hb : BuildAll T (inpOf U (m.views v).version) m.store (toBuild roster (m.views v) delta) σ' s log idx) :
-    Settled U T roster (presentedChanged m v σ' s (lookAt roster (m.views v) delta) idx) v := by
-  simp only [Settled, presentedChanged, setView_same]
-  exact changed_exact U T roster hi hdelta hb
+/-- **M2 for a picture.** A view with nothing under the hand and no item that needs a look shows exactly the
+from-scratch scene of its version. An agent's camera never has anything under the hand. -/
+theorem capture_exact {m : Machine} {v : Nat} (hi : Inv U T roster m) (hd : (m.views v).draft = [])
+    (h : ∀ j ∈ roster (inpOf U (m.views v).version),
+      stale (inpOf U (m.views v).version) (m.views v).shown (m.views v).under j = false) :
+    ShownIs T roster (m.views v).shown (inpOf U (m.views v).version) := by
+  have hs : seen U (m.views v) = inpOf U (m.views v).version := by
+    simp only [seen, hd]
+    exact reading_nil U _
+  have := fresh_exact U T roster (v := v) hi (by rw [hs]; exact h)
+  simp only [Settled, hs] at this
+  exact this
 
-/-- **M3 Presenting runs only what no view has built before.** The store is shared, so a task with a matching
-fact is not run again, whichever view, version or agent thread recorded it. This holds for any list of keys, so
-for both ways of presenting. -/
-theorem present_runs_only_missing {m : Machine} {W : List Id} {js : List Key} {σ' : List Fact} {s : Shown}
-    {log : Log} {idx : List (Key × List Key)} (hi : Inv U T roster m)
-    (hb : BuildAll T (inpOf U W) m.store js σ' s log idx) :
-    ∀ j, (j, Kind.ran) ∈ log → ¬ HasCurrent (inpOf U W) T m.store j :=
+/-- **M8 A view that does not show what it reads always has a look to begin or one in progress.** So no wrong
+scene can stay on a surface with nothing left that would correct it. -/
+theorem unsettled_has_work {m : Machine} {v : Nat} (hi : Inv U T roster m) (h : ¬ Settled U T roster m v) :
+    ∃ j, j ∈ roster (seen U (m.views v)) ∧
+      stale (seen U (m.views v)) (m.views v).shown (m.views v).under j = true ∧
+      ((∃ p, (m.views v).pending j = some p) ∨ Step U T roster m (began m v j)) := by
+  apply Classical.byContradiction
+  intro hno
+  apply h
+  apply fresh_exact U T roster hi
+  intro j hj
+  cases hs : stale (seen U (m.views v)) (m.views v).shown (m.views v).under j with
+  | false => rfl
+  | true =>
+    exfalso
+    apply hno
+    refine ⟨j, hj, hs, ?_⟩
+    cases hp : (m.views v).pending j with
+    | some p => exact Or.inl ⟨p, rfl⟩
+    | none => exact Or.inr (Step.begin (mem_toLook U roster |>.mpr ⟨hj, hs, hp⟩))
+
+/-- **M8 A look in progress can always end**, on a ranked table: it is taken or it is not, and either way the
+item has no look in progress afterwards. -/
+theorem pending_can_end {rank : Key → Nat} (hR : Ranked T rank) {m : Machine} {v : Nat} {j : Key} {W : List Id}
+    {d : List (Key × Val)} (hi : Inv U T roster m) (hp : (m.views v).pending j = some (W, d)) :
+    ∃ m', Step U T roster m m' ∧ (m'.views v).pending j = none := by
+  obtain ⟨σ', log, val, hb⟩ :=
+    build_total (reading U W d) T hR (rank j + 1) j (Nat.lt_succ_self _) m.store hi.store
+  by_cases hj : j ∈ roster (seen U (m.views v)) ∧
+      stale (seen U (m.views v)) (m.views v).shown (m.views v).under j = true
+  · exact ⟨_, Step.finish hp hj.1 hj.2 hb, by simp [finished, setView_same]⟩
+  · refine ⟨_, Step.lapse hp ?_ hb, by simp [lapsed, setView_same]⟩
+    by_cases hr : j ∈ roster (seen U (m.views v))
+    · right
+      cases hs : stale (seen U (m.views v)) (m.views v).shown (m.views v).under j with
+      | false => rfl
+      | true => exact absurd ⟨hr, hs⟩ hj
+    · exact Or.inl hr
+
+/-- **M3 Looks run only what no view has built before.** The store is shared, so a task with a matching fact is
+not run again, whichever view, version or agent thread recorded it. This holds for any reading and any list of
+items looked at one after another. -/
+theorem looks_run_only_missing {m : Machine} {inp : Key → Val} {js : List Key} {σ' : List Fact} {s : Shown}
+    {log : Log} (hi : Inv U T roster m) (hb : BuildAll T inp m.store js σ' s log) :
+    ∀ j, (j, Kind.ran) ∈ log → ¬ HasCurrent inp T m.store j :=
   buildAll_minimal T hb hi.store
 
-/-- **M6 Nothing else is looked at.** In the step that follows a change, a key is built or patched only if it is
-a shown item that reads a register which may read differently, an item that is no longer there, or an item that
-was not there. -/
-theorem changed_looks_only {m : Machine} {v : Nat} {delta : List Key} (hi : Inv U T roster m) {j : Key}
-    (hj : j ∈ lookAt roster (m.views v) delta) :
-    (j ∈ roster (m.views v).drawn ∧ ∃ i, Needs (inpOf U (m.views v).drawn) T j i ∧ i ∈ delta) ∨
-    j ∉ roster (m.views v).version ∨ j ∉ roster (m.views v).drawn := by
-  simp only [lookAt, mem_affected] at hj
-  rcases hj with ⟨h, ⟨i, hiu, hid⟩ | hn⟩ | ⟨_, hn⟩
-  · exact Or.inl ⟨h, i, (hi.under v j h i).mp hiu, hid⟩
-  · exact Or.inr (Or.inl hn)
-  · exact Or.inr (Or.inr hn)
+/-- **M6 Exactly these items are looked at.** A look begins for an item exactly when the view reads it, it has no
+look in progress, and it shows nothing yet or a register under it has another value in what the view reads now
+than in the reading of its last look. No other item is built or patched, and none of these is left out. -/
+theorem looks_exactly {m : Machine} {v : Nat} (hi : Inv U T roster m) (j : Key) :
+    j ∈ toLook U roster (m.views v) ↔
+      j ∈ roster (seen U (m.views v)) ∧ (m.views v).pending j = none ∧
+        (get (m.views v).shown j = none ∨
+          ∃ W d, (Valid U W ∧ ∀ i ∈ W, i ∈ m.events) ∧ UnderIs T (reading U W d) j ((m.views v).under j) ∧
+            ∃ i, Needs (reading U W d) T j i ∧ T i = none ∧ seen U (m.views v) i ≠ reading U W d i) := by
+  rw [mem_toLook, stale_iff]
+  constructor
+  · rintro ⟨hj, hs, hp⟩
+    refine ⟨hj, hp, ?_⟩
+    cases hg : get (m.views v).shown j with
+    | none => exact Or.inl rfl
+    | some val =>
+      obtain ⟨W, d, hW, _, hu⟩ := hi.shown v j val hg
+      rcases hs with hn | hc
+      · rw [hg] at hn; cases hn
+      · exact Or.inr ⟨W, d, hW, hu, (changed_iff T hu).mp hc⟩
+  · rintro ⟨hj, hp, hn | ⟨W, d, _, hu, hc⟩⟩
+    · exact ⟨hj, Or.inl hn, hp⟩
+    · exact ⟨hj, Or.inr ((changed_iff T hu).mpr hc), hp⟩
+
+/-- **M6 A look is in progress only for an item that was to be looked at**, and for what its view read when the
+look began. The two steps that end a look, `finish` and `lapse`, need a look in progress, so no other item is
+looked at. The step `build` is the build of a shape: which shape is built, and when, is checked in the TLA+ models
+`SceneJobs` and `SceneDisplay`. -/
+theorem look_begins_only_listed {m m' : Machine} (h : Step U T roster m m') {v : Nat} {j : Key}
+    {p : List Id × List (Key × Val)} (hp : (m'.views v).pending j = some p) :
+    (m.views v).pending j = some p ∨
+      (j ∈ toLook U roster (m.views v) ∧ p = ((m.views v).version, (m.views v).draft)) := by
+  cases h with
+  | admit _ _ _ _ => exact Or.inl hp
+  | record _ _ _ => exact Or.inl hp
+  | @look v0 V d _ _ =>
+    by_cases hx : v = v0
+    · subst hx; simp only [looking, setView_same] at hp; exact Or.inl hp
+    · simp only [looking, setView_other _ _ hx] at hp; exact Or.inl hp
+  | @begin v0 j0 hj0 =>
+    by_cases hx : v = v0
+    · subst hx
+      simp only [began, setView_same] at hp
+      by_cases hij : j = j0
+      · subst hij
+        simp only [↓reduceIte, Option.some.injEq] at hp
+        exact Or.inr ⟨hj0, hp.symm⟩
+      · simp only [hij, ↓reduceIte] at hp; exact Or.inl hp
+    · simp only [began, setView_other _ _ hx] at hp; exact Or.inl hp
+  | @finish v0 j0 W0 d0 σ' val log _ _ _ _ =>
+    by_cases hx : v = v0
+    · subst hx
+      simp only [finished, setView_same] at hp
+      by_cases hij : j = j0
+      · simp [hij] at hp
+      · simp only [hij, ↓reduceIte] at hp; exact Or.inl hp
+    · simp only [finished, setView_other _ _ hx] at hp; exact Or.inl hp
+  | @lapse v0 j0 W0 d0 σ' val log _ _ _ =>
+    by_cases hx : v = v0
+    · subst hx
+      simp only [lapsed, setView_same] at hp
+      by_cases hij : j = j0
+      · simp [hij] at hp
+      · simp only [hij, ↓reduceIte] at hp; exact Or.inl hp
+    · simp only [lapsed, setView_other _ _ hx] at hp; exact Or.inl hp
+  | evict _ => exact Or.inl hp
+  | build _ => exact Or.inl hp
+
+/-- **M9 An item that needs no look is left alone.** While its view reads the same, an item that needs no look
+keeps its value and what is recorded under it, whatever looks begin or end and whatever arrives. So an item that
+shows what its view reads never goes back to an earlier value: a look that ends late for it is not taken. -/
+theorem fresh_stays {m m' : Machine} (h : Step U T roster m m') {v : Nat} {j : Key}
+    (hv : seen U (m'.views v) = seen U (m.views v))
+    (hf : stale (seen U (m.views v)) (m.views v).shown (m.views v).under j = false)
+    (hj : j ∈ roster (seen U (m.views v))) :
+    get (m'.views v).shown j = get (m.views v).shown j ∧ (m'.views v).under j = (m.views v).under j := by
+  cases h with
+  | admit _ _ _ _ => exact ⟨rfl, rfl⟩
+  | record _ _ _ => exact ⟨rfl, rfl⟩
+  | @look v0 V d _ _ =>
+    by_cases hx : v = v0
+    · subst hx
+      have hV : reading U V d = seen U (m.views v) := by simpa [looking, setView_same, seen] using hv
+      have hng : j ∉ gone (roster (seen U (m.views v))) (roster (reading U V d)) := by
+        intro hg
+        exact (mem_gone.mp hg).2 (hV ▸ hj)
+      have hget := get_diff (m.views v).shown [] _
+        (nodup_gone (roster (seen U (m.views v))) (roster (reading U V d))) (m.views v).shown (fun _ _ => rfl) j
+      simp only [hng, ↓reduceIte] at hget
+      simp only [looking, setView_same]
+      exact ⟨hget, trivial⟩
+    · rw [show (looking U roster m v0 V d).views v = m.views v from setView_other _ _ hx]
+      exact ⟨rfl, rfl⟩
+  | @begin v0 j0 _ =>
+    by_cases hx : v = v0
+    · subst hx
+      rw [show (began m v j0).views v = _ from setView_same _ _ _]
+      exact ⟨rfl, rfl⟩
+    · rw [show (began m v0 j0).views v = m.views v from setView_other _ _ hx]
+      exact ⟨rfl, rfl⟩
+  | @finish v0 j0 W0 d0 σ' val log _ _ hst _ =>
+    by_cases hx : v = v0
+    · subst hx
+      have hij : j ≠ j0 := by
+        intro e
+        subst e
+        rw [hf] at hst
+        cases hst
+      have hget := get_diff (m.views v).shown [(j0, val)] [j0] (by simp) (m.views v).shown (fun _ _ => rfl) j
+      simp only [List.mem_singleton, hij, ↓reduceIte] at hget
+      rw [show (finished m v j0 σ' val (readsOf (reading U W0 d0) log)).views v = _ from setView_same _ _ _]
+      exact ⟨hget, by simp [hij]⟩
+    · rw [show (finished m v0 j0 σ' val (readsOf (reading U W0 d0) log)).views v = m.views v from
+        setView_other _ _ hx]
+      exact ⟨rfl, rfl⟩
+  | @lapse v0 j0 W0 d0 σ' val log _ _ _ =>
+    by_cases hx : v = v0
+    · subst hx
+      rw [show (lapsed m v j0 σ').views v = _ from setView_same _ _ _]
+      exact ⟨rfl, rfl⟩
+    · rw [show (lapsed m v0 j0 σ').views v = m.views v from setView_other _ _ hx]
+      exact ⟨rfl, rfl⟩
+  | evict _ => exact ⟨rfl, rfl⟩
+  | build _ => exact ⟨rfl, rfl⟩
 
 /-- **M4 Views do not disturb each other.** A step taken for one view leaves every other view as it was. -/
 theorem other_views_untouched {m m' : Machine} (h : Step U T roster m m') :
@@ -868,13 +1101,15 @@ theorem other_views_untouched {m m' : Machine} (h : Step U T roster m m') :
   cases h with
   | admit _ _ _ _ => exact ⟨0, fun _ _ => rfl⟩
   | record _ _ _ => exact ⟨0, fun _ _ => rfl⟩
-  | @look v _ _ _ => exact ⟨v, fun x hx => setView_other _ _ hx⟩
-  | @present v _ _ _ _ _ _ _ _ => exact ⟨v, fun x hx => setView_other _ _ hx⟩
-  | @presentChanged v _ _ _ _ _ _ _ => exact ⟨v, fun x hx => setView_other _ _ hx⟩
+  | @look v _ _ _ _ => exact ⟨v, fun x hx => setView_other _ _ hx⟩
+  | @begin v _ _ => exact ⟨v, fun x hx => setView_other _ _ hx⟩
+  | @finish v _ _ _ _ _ _ _ _ _ _ => exact ⟨v, fun x hx => setView_other _ _ hx⟩
+  | @lapse v _ _ _ _ _ _ _ _ _ => exact ⟨v, fun x hx => setView_other _ _ hx⟩
   | evict _ => exact ⟨0, fun _ _ => rfl⟩
+  | build _ => exact ⟨0, fun _ _ => rfl⟩
 
 /-- **M4 Arriving events change nothing on screen.** Admitting an event leaves every view and the store as they
-were; a view changes only when it looks. -/
+were; a view changes only when it turns or a look of its own ends. -/
 theorem admit_changes_nothing_seen (m : Machine) (i : Id) :
     (admitted m i).views = m.views ∧ (admitted m i).store = m.store :=
   ⟨rfl, rfl⟩
@@ -891,10 +1126,10 @@ theorem newest_valid {m : Machine} (hi : Inv U T roster m) {v : Nat} {start : Li
   · exact hheld i h
   · exact h
 
-/-- **M7** So any surface can turn to it. -/
+/-- **M7** So any surface can turn to it, whatever is under the hand. -/
 theorem can_look_newest {m : Machine} (hi : Inv U T roster m) {v : Nat} {start : List Id}
-    (hr : m.records v = some start) (x : Nat) :
-    Step U T roster m (looking m x (viewVersion U m.events start v)) :=
+    (hr : m.records v = some start) (x : Nat) (d : List (Key × Val)) :
+    Step U T roster m (looking U roster m x (viewVersion U m.events start v) d) :=
   Step.look (newest_valid U T roster hi hr).1 (newest_valid U T roster hi hr).2
 
 end Machine
@@ -911,25 +1146,33 @@ end Scene
 #print axioms Scene.exec_some
 #print axioms Scene.buildKey_total
 #print axioms Scene.inpOf_ext
+#print axioms Scene.reading_nil
 #print axioms Scene.buildAll_sound
 #print axioms Scene.buildAll_minimal
 #print axioms Scene.buildAll_once
-#print axioms Scene.buildAll_under
+#print axioms Scene.mem_readsOf
+#print axioms Scene.readsOf_under
+#print axioms Scene.stale_iff
+#print axioms Scene.fresh_iff
+#print axioms Scene.look_stands
+#print axioms Scene.changed_iff
+#print axioms Scene.newly_stale
 #print axioms Scene.setView_same
 #print axioms Scene.setView_other
-#print axioms Scene.mem_affected
-#print axioms Scene.deltaOf_covers
+#print axioms Scene.mem_toLook
+#print axioms Scene.mem_gone
+#print axioms Scene.nodup_gone
 #print axioms Scene.init_inv
-#print axioms Scene.present_shows
-#print axioms Scene.present_changed_exact
-#print axioms Scene.unaffected
-#print axioms Scene.changed_exact
 #print axioms Scene.step_inv
 #print axioms Scene.reach_inv
-#print axioms Scene.present_exact
-#print axioms Scene.changed_settles
-#print axioms Scene.present_runs_only_missing
-#print axioms Scene.changed_looks_only
+#print axioms Scene.fresh_exact
+#print axioms Scene.capture_exact
+#print axioms Scene.unsettled_has_work
+#print axioms Scene.pending_can_end
+#print axioms Scene.looks_run_only_missing
+#print axioms Scene.looks_exactly
+#print axioms Scene.look_begins_only_listed
+#print axioms Scene.fresh_stays
 #print axioms Scene.other_views_untouched
 #print axioms Scene.admit_changes_nothing_seen
 #print axioms Scene.newest_valid

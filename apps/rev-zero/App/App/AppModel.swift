@@ -310,6 +310,7 @@ final class AppModel {
     private func settle() async {
         // A long build would keep it waiting.
         if agent.isWorking { document?.stop() }
+        agent.beginToLeave()
         await conversation.end()
         await agent.leave()
     }

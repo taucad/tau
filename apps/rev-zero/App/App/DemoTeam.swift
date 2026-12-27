@@ -7,11 +7,12 @@ enum DemoTeam {
     /// check asks once more.
     private static var script: [String: [Reply]] = [:]
 
-    /// The thread whose model never answers, so that it can be photographed at work.
+    /// The session whose model never answers, so that it can be photographed at work.
     private static var held: String?
 
     static func nextReply(for member: TeamMember) async throws -> Reply? {
-        if member.title == held { try await Task.sleep(for: .seconds(3_600)) }
+        // It is seen after its first step.
+        if member.title == held, member.messages.count > 1 { try await Task.sleep(for: .seconds(3_600)) }
         guard let replies = script[member.title], let next = replies.first else { return nil }
         if replies.count > 1 { script[member.title]?.removeFirst() }
         return next
@@ -36,7 +37,7 @@ enum DemoTeam {
         try await play("Make it sturdier", in: app)
         let files = app.document?.files ?? [:]
         let isChanged = files["plate.scad"]?.contains("60, 8]") == true && files["post.scad"]?.contains("d = 14") == true
-        let workers = app.agent.team?.members.filter { $0.role == .builder }.count ?? 0
+        let workers = app.agent.team?.members.filter { $0.role == .builder && $0.aside == nil }.count ?? 0
         print("team: both parts changed: \(isChanged), workers left: \(workers), answer: \(last(in: app))") // lint: allow read by CI
 
         script = [
@@ -66,13 +67,27 @@ enum DemoTeam {
         try await play("Give it feet", in: app)
         if let feet = app.agent.team?.threads.first { app.agent.team?.resolve(feet.id) }
         script["Base"] = [
+            says(ToolCall(id: "look", name: "look_at_model", input: ["from": "corner", "expecting": "A flat plate."])),
             says(ToolCall(id: "note", name: "write_note", input: ["title": "Wall and floor", "text": "3 mm everywhere, as the person asked."])),
             says("The base is 60 mm square with a floor of 3 mm."),
         ]
         prepare("Base", answer: "The floor of the base is 3 mm now.")
         try await play("Make the base thicker", in: app)
         script["Lid"] = [says([ToolCall(id: "ask", name: "ask_person", input: ["question": "Should the lid lift off, or turn on a hinge at the back?"])])]
-        held = "Clasp"
+        func tasks(_ done: Int, _ titles: String...) -> ToolCall {
+            ToolCall(id: "tasks", name: "set_tasks", input: ["tasks": .array(titles.enumerated().map { place, title in
+                ["title": .string(title), "state": place < done ? "done" : place == done ? "doing" : "open"]
+            })])
+        }
+        let look = ToolCall(id: "look", name: "look_at_model", input: ["from": "corner", "expecting": "The wall where the clasp goes, 3 mm thick."])
+        script["Clasp"] = [
+            says(tasks(0, "Look at the wall it goes on", "Shape the clasp", "Shape the spring behind it", "Check that a thumb opens it"), look),
+            says(tasks(2, "Look at the wall it goes on", "Shape the clasp", "Shape the spring behind it", "Check that a thumb opens it"), start(.inspector, "Wall", "Measure the wall."), start(.builder, "Spring", "Make the spring behind the clasp: 0.8 mm thick, 12 mm long."), wait),
+            says(wait),
+        ]
+        script["Wall"] = [says("The wall is 3 mm thick and flat.")]
+        script["Spring"] = [says(tasks(1, "Look at the clasp", "Bend the spring", "Check its thickness"), look), says("")]
+        held = "Spring"
         script[""] = [says([start(.thread, "Lid", "Work out the lid and how it opens."), start(.thread, "Clasp", "Work out a clasp that a thumb can open.")]), says("The lid and the clasp each have a thread now.")]
         app.agent.send("It needs a lid and a clasp")
         guard let team = app.agent.team else { return print("demo failed: no team") } // lint: allow read by CI
@@ -82,10 +97,18 @@ enum DemoTeam {
         }.joined(separator: "; ") + "; Notes: \(team.notes.map(\.title).joined(separator: ", "))")
         app.panel = .conversation
         try await Task.sleep(for: .seconds(1))
+        func open(_ title: String) { if let session = team.members.first(where: { $0.title == title }) { app.open(session) } }
         switch view {
-        case "threads-list": app.showsThreads = true
-        case "threads-open": app.thread = team.threads.first { $0.title == "Lid" }
-        case "threads-working": app.thread = team.threads.first { $0.title == "Clasp" }
+        case "threads-list": app.showsSessions = true
+        case "threads-open": open("Lid")
+        case "threads-working": open("Clasp")
+        case "threads-nested": open("Spring")
+        case "threads-tasks":
+            open("Clasp")
+            try await Task.sleep(for: .seconds(1))
+            app.drawer = app.session.map(SessionDrawer.tasks)
+        case "threads-work":
+            app.drawer = team.members.first { $0.title == "Base" }?.chat.lazy.compactMap(\.work).first.map(SessionDrawer.work)
         default: break
         }
         try await Task.sleep(for: .seconds(1))

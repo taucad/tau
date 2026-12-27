@@ -69,6 +69,16 @@ nonisolated enum AgentRole: UInt8, CaseIterable, Codable, Sendable {
     /// Its name for the models and in the content pack.
     var name: String { "\(self)" }
 
+    /// For the person, when the one that started it gave it no name.
+    var title: String {
+        switch self {
+        case .coordinator, .thread: "Session"
+        case .builder: "Building"
+        case .reader: "Finding out"
+        case .inspector: "Checking"
+        }
+    }
+
     init?(name: String) {
         guard let role = Self.allCases.first(where: { $0.name == name }) else { return nil }
         self = role
@@ -102,6 +112,7 @@ nonisolated enum TeamTool: String, CaseIterable, Sendable {
     case askPerson = "ask_person"
     case writeNote = "write_note"
     case readNotes = "read_notes"
+    case setTasks = "set_tasks"
 
     var needs: Permission {
         switch self {
@@ -110,6 +121,30 @@ nonisolated enum TeamTool: String, CaseIterable, Sendable {
         case .askPerson: .ask
         case .writeNote: .note
         case .readNotes: .read
+        // Every agent may look.
+        case .setTasks: .look
+        }
+    }
+
+    /// What it did, in the person's words. `nil` for what shows elsewhere: the tasks, a question, and the waiting.
+    func words(for input: JSONValue?, to title: (UInt32) -> String) -> String? {
+        let other = (input?["agent"]?.number.flatMap { UInt32(exactly: $0) }).map(title) ?? ""
+        return switch self {
+        case .startAgent: "Started “\(input?["title"]?.string ?? "a session")”"
+        case .messageAgent: other.isEmpty ? "Wrote to the one that started it" : "Wrote to “\(other)”"
+        case .stopAgent: "Stopped “\(other)”"
+        case .resolveThread: "Closed “\(other)”"
+        case .writeNote: "Kept a note"
+        case .readNotes: "Read the shared notes"
+        case .wait, .askPerson, .setTasks: nil
+        }
+    }
+
+    func detail(of input: JSONValue?) -> String? {
+        switch self {
+        case .messageAgent: input?["text"]?.string
+        case .writeNote: [input?["title"]?.string, input?["text"]?.string].compactMap(\.self).joined(separator: "\n")
+        default: nil
         }
     }
 
@@ -123,6 +158,7 @@ nonisolated enum TeamTool: String, CaseIterable, Sendable {
         case .askPerson: "Ask the person one question and rest until they answer in this thread. Other work goes on. Do not ask what you can decide."
         case .writeNote: "Keep something for every agent of this project, also later ones: a size that has to fit, a choice the person made, what was tried and did not work. A note with the same title is replaced, and one without text is taken away. Not for reports or for what the model shows by itself."
         case .readNotes: "Read the notes that the agents of this project have kept."
+        case .setTasks: "Keep the list of your tasks, which the person watches. Give the whole list each time: it replaces the one before. Call it in the same answer as your next other tool, so that it costs no time."
         }
     }
 
@@ -149,6 +185,12 @@ nonisolated enum TeamTool: String, CaseIterable, Sendable {
                 "text": ["type": "string", "description": .string("At most \(SharedNote.longest) characters.")],
             ], ["title", "text"])
         case .readNotes: return object([:], [])
+        case .setTasks:
+            let task = object([
+                "title": ["type": "string", "description": "What is done when it is done, in a few words, such as: Add hinges to the doors."],
+                "state": ["type": "string", "enum": .array(SessionTask.State.allCases.map { .string($0.rawValue) })],
+            ], ["title", "state"])
+            return object(["tasks": ["type": "array", "items": task, "description": .string("Between 1 and \(SessionTask.limit), in order.")]], ["tasks"])
         }
     }
 
@@ -160,6 +202,8 @@ nonisolated enum TeamTool: String, CaseIterable, Sendable {
             guard permits(grants: rule.grants, needs: permissionBit(permission: tool.needs)) else { return false }
             // The coordinator asks by answering, and an agent that starts nobody has nobody to wait for.
             if tool == .askPerson { return role != .coordinator }
+            // The person follows the coordinator by its conversation.
+            if tool == .setTasks { return role != .coordinator }
             if tool == .writeNote || tool == .readNotes { return true }
             return !starts.isEmpty || tool == .messageAgent && role != .coordinator
         }

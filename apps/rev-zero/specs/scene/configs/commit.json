@@ -1,5 +1,5 @@
 {
-  "check": "INVARIANTS TypeOK NoStaleRead LandsWhereAsked OnlyPermitted ClosedIsFinal NoFalseRefusal Isolated ReadYourWrites AdoptIsExact OneUndoRevertsAdoption CarefulIsFresh AgentsTakeInWithCare BackSawEverything BackIsExact EndedLandsNothing",
+  "check": "INVARIANTS TypeOK NoStaleRead LandsWhereAsked OnlyPermitted ClosedIsFinal TakenInIsClosed NoFalseRefusal Isolated ReadYourWrites AdoptIsExact OneUndoRevertsAdoption CarefulIsFresh AgentsTakeInWithCare TakenUpTheLine BackSawEverything BackIsExact EndedLandsNothing",
   "base": {
     "admins": ["admin"],
     "builders": ["builder"],
@@ -36,6 +36,7 @@
     "target-roles": {
       "ref": "A person, an admin, a builder and a viewer, four events",
       "tier": "nightly",
+      "heap": 4,
       "MaxEvents": 4,
       "MaxProposals": 2
     },
@@ -49,6 +50,7 @@
     "target-two-builders": {
       "ref": "Two builders and three views, three events, the person looking at and editing any view",
       "tier": "nightly",
+      "heap": 4,
       "admins": [],
       "builders": ["builder", "second"],
       "viewers": [],
@@ -101,6 +103,10 @@
     },
     "mistake-adopt-by-union": {
       "check": "INVARIANT OneUndoRevertsAdoption",
+      "Adoption": "union"
+    },
+    "mistake-adopt-brings-events": {
+      "check": "INVARIANT Isolated",
       "Adoption": "union"
     },
     "mistake-land-in-closed": {
@@ -208,6 +214,58 @@
       "MaxEvents": 4,
       "MaxProposals": 2,
       "MaxBacks": 1
+    },
+    "target-go-back-then-taken-in": {
+      "ref": "An admin goes back in an alternative to a version from before its start, the person changes the main view, and the alternative is taken in with care: five events, the person staying on the main view",
+      "builders": [],
+      "viewers": [],
+      "MaxEvents": 5,
+      "MaxProposals": 1,
+      "MaxBacks": 1,
+      "constraint": "PersonStays"
+    },
+    "mistake-go-back-forgets-reads": {
+      "check": "INVARIANT CarefulIsFresh",
+      "Back": "forgets",
+      "builders": [],
+      "viewers": [],
+      "MaxEvents": 5,
+      "MaxProposals": 1,
+      "MaxBacks": 1,
+      "constraint": "PersonStays"
+    },
+    "mistake-write-read-from-base": {
+      "check": "INVARIANT NoStaleRead",
+      "Check": "base"
+    },
+    "mistake-grant-after-end": {
+      "check": "INVARIANT EndedLandsNothing",
+      "Grants": "regrant",
+      "viewers": [],
+      "MaxEvents": 1,
+      "MaxProposals": 1,
+      "MaxGrants": 2
+    },
+    "mistake-fork-without-right": {
+      "check": "INVARIANT OnlyPermitted",
+      "Grants": "fork"
+    },
+    "mistake-close-without-right": {
+      "check": "INVARIANT OnlyPermitted",
+      "Grants": "close"
+    },
+    "mistake-taken-in-stays-open": {
+      "check": "INVARIANT TakenInIsClosed",
+      "Adoption": "open"
+    },
+    "mistake-take-in-anywhere": {
+      "check": "INVARIANT TakenUpTheLine",
+      "Adoption": "anywhere",
+      "admins": [],
+      "viewers": [],
+      "views": ["main", "alt", "other"],
+      "MaxEvents": 3,
+      "MaxProposals": 1
     }
   }
 }

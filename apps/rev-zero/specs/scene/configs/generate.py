@@ -1,15 +1,19 @@
 #!/usr/bin/env python3
-"""Writes every configuration of the three scene models, and expected.json, from the tables beside this file.
+"""Writes every configuration of the five scene models, and expected.json, from the tables beside this file.
 
-Usage: python3 specs/scene/configs/generate.py        (from apps/rev-zero; needs nothing but Python 3)
+Usage: python3 specs/scene/configs/generate.py            (from apps/rev-zero; needs nothing but Python 3)
+       python3 specs/scene/configs/generate.py --check    writes nothing and fails when a file differs
 
 A table holds `check` (what a passing run checks), `base` (the constants) and `configs`: for each configuration,
-what differs from `base`. There, `ref` says what a passing run covers, `tier` is `nightly` for a long run, and a
-`mistake-*` entry names in `check` the one property it must violate. Edit a table, run this, then
-`scripts/specs.sh`. Nothing else writes the .cfg files or expected.json.
+what differs from `base`. There, `ref` says what a passing run covers, `tier` is `nightly` for a long run, `heap`
+is the gigabytes TLC gets where a run of millions of states outgrows the one it has, and a `mistake-*` entry names
+in `check` the one property it must violate. Edit a table, run this, then
+`scripts/specs.sh`. Nothing else writes the .cfg files or expected.json, and `scripts/specs.sh` runs the check
+first, so a file changed by hand, a table changed without running this and a configuration no table gives all fail.
 """
 import json
 import os
+import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.dirname(HERE)
@@ -42,15 +46,35 @@ def commit(c):
 def display(c):
     lines = [f"  {x} = {x}" for x in c["views"] + c["keys"] + c["places"]]
     lines += [f"  Surfaces = {named(c['views'])}", "  Front = screen", f"  Cameras = {named(c['cameras'])}",
-              f"  Items = {named(c['items'])}", f"  Keys = {named(c['keys'])}", f"  Places = {named(c['places'])}"]
+              f"  Items = {named(c['items'])}", f"  Keys = {named(c['keys'])}", f"  Places = {named(c['places'])}",
+              f"  Fails = {named(c['fails'])}"]
     numbers = ["Workers", "MaxTurns", "MaxShots", "MaxEvictions"]
-    switches = ["Match", "Place", "Deliver", "Jobs", "Free", "Shoot", "Pin", "Serve", "Morph"]
+    switches = ["Match", "Place", "Deliver", "Jobs", "Free", "Shoot", "Pin", "Serve", "Morph", "Reuse", "Lanes",
+                "Queue", "Fail", "Tell", "Lens", "Failure"]
     return lines, numbers, switches
 
 
-MODULES = {"SceneHistory": ("history.json", history), "SceneCommit": ("commit.json", commit),
-           "SceneDisplay": ("display.json", display)}
+def jobs(c):
+    lines = [f"  Lanes = {named(c['lanes'])}"]
+    return lines, ["MaxMoves"], ["Hand", "Follow", "Pick", "Failed"]
 
+
+def parts(c):
+    lines = [f"  Lanes = {named(c['lanes'])}", f"  Second = {named(c['second'])}",
+             f"  Shapes = {named(named(s) for s in c['shapes'])}",
+             f"  Broken = {named(c['broken'])}"]
+    return lines, ["MaxTurns", "MaxEvictions"], ["Handout", "AfterFailure", "Blame", "Need"]
+
+
+MODULES = {"SceneHistory": ("history.json", history), "SceneCommit": ("commit.json", commit),
+           "SceneDisplay": ("display.json", display), "SceneJobs": ("jobs.json", jobs),
+           "SceneParts": ("parts.json", parts)}
+
+CHECK = sys.argv[1:] == ["--check"]
+if sys.argv[1:] and not CHECK:
+    sys.exit("usage: generate.py [--check]")
+
+files = {}
 expected = {}
 for module, (table, constants) in MODULES.items():
     with open(os.path.join(HERE, table)) as f:
@@ -67,9 +91,10 @@ for module, (table, constants) in MODULES.items():
         if c.get("symmetry", True):
             text.append("SYMMETRY Alike")
         text.append("CHECK_DEADLOCK FALSE")
-        with open(os.path.join(OUT, f"{module}.{name}.cfg"), "w") as f:
-            f.write("\n".join(text) + "\n")
+        files[f"{module}.{name}.cfg"] = "\n".join(text) + "\n"
         verdict = {"tier": c.get("tier", "pr")}
+        if "heap" in c:
+            verdict["heapGigabytes"] = c["heap"]
         if name.startswith("mistake-"):
             # A mistake checks one property, so the run can only end by violating it or by passing.
             kind, _, properties = check.partition(" ")
@@ -79,12 +104,34 @@ for module, (table, constants) in MODULES.items():
             verdict.update(expect="pass", ref=c["ref"])
         expected[f"{module}.{name}.cfg"] = verdict
 
+files["expected.json"] = json.dumps({"configs": expected}, indent=2) + "\n"
 stale = sorted(f for f in os.listdir(OUT) if f.endswith(".cfg") and f not in expected)
-for f in stale:
-    os.remove(os.path.join(OUT, f))
-with open(os.path.join(OUT, "expected.json"), "w") as f:
-    json.dump({"configs": expected}, f, indent=2)
-    f.write("\n")
 long_runs = sum(1 for v in expected.values() if v["tier"] == "nightly")
 mistakes = sum(1 for v in expected.values() if v["expect"] != "pass")
-print(f"{len(expected)} configurations: {long_runs} long, {mistakes} mistakes; removed {len(stale)} stale")
+count = f"{len(expected)} configurations: {long_runs} long, {mistakes} mistakes"
+
+
+def held(name):
+    try:
+        with open(os.path.join(OUT, name)) as f:
+            return f.read()
+    except FileNotFoundError:
+        return None
+
+
+if CHECK:
+    wrong = [f"{name}: {'is missing' if held(name) is None else 'is not what the tables give'}"
+             for name, text in sorted(files.items()) if held(name) != text]
+    wrong += [f"{name}: no table gives it" for name in stale]
+    for line in wrong:
+        print(f"specs/scene/{line}", file=sys.stderr)
+    if wrong:
+        sys.exit("Run python3 specs/scene/configs/generate.py and check again; change a table, never these files.")
+    print(f"{count}; every file is what the tables give")
+else:
+    for name, text in files.items():
+        with open(os.path.join(OUT, name), "w") as f:
+            f.write(text)
+    for name in stale:
+        os.remove(os.path.join(OUT, name))
+    print(f"{count}; removed {len(stale)} stale")

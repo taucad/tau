@@ -297,29 +297,33 @@ fn rank(tree: &Board) -> u32 {
     if tree.phase == RunPhase::Idle {
         return 0;
     }
-    let retries = u32::from(MAXIMUM_RETRIES);
     let mut near = 0u32;
     let mut slot = 0;
     while slot < MAXIMUM_AGENTS {
-        let agent = tree.agents[slot];
-        let left = retries.saturating_sub(u32::from(agent.retries));
-        let steps = match agent.phase {
-            Phase::Free | Phase::Resting => 0,
-            Phase::Calling => 2 * left + 1,
-            Phase::Backoff => 2 * left + 2,
-            Phase::Waiting => 2 * retries + 1,
-            Phase::Tools | Phase::Checking => 2 * retries + 2,
-        };
-        let steps = if agent.inbox > 0 && at_work(agent.phase) { steps + 2 * retries + 1 } else { steps };
-        near += match agent.layer {
-            0 => steps,
-            1 => steps << 3,
-            2 => steps << 6,
-            _ => steps << 9,
-        };
+        near += weight(&tree.agents[slot]);
         slot += 1;
     }
     near + u32::from(tree.phase == RunPhase::Running)
+}
+
+/// What one agent adds to [`rank`].
+fn weight(agent: &Agent) -> u32 {
+    let retries = u32::from(MAXIMUM_RETRIES);
+    let left = retries.saturating_sub(u32::from(agent.retries));
+    let steps = match agent.phase {
+        Phase::Free | Phase::Resting => 0,
+        Phase::Calling => 2 * left + 1,
+        Phase::Backoff => 2 * left + 2,
+        Phase::Waiting => 2 * retries + 1,
+        Phase::Tools | Phase::Checking => 2 * retries + 2,
+    };
+    let steps = if agent.inbox > 0 && at_work(agent.phase) { steps + 2 * retries + 1 } else { steps };
+    match agent.layer {
+        0 => steps,
+        1 => steps << 3,
+        2 => steps << 6,
+        _ => steps << 9,
+    }
 }
 
 /// What holds of every step, whatever the event. One seat, any one, stands for all of them.
@@ -704,28 +708,103 @@ fn a_reply() {
     }
 }
 
-/// A model did not answer.
+/// The coordinator's model did not answer. This and the next four proofs share out every failure between them, because
+/// one proof of all of them takes more than an hour.
 #[kani::proof]
 #[kani::solver(kissat)]
 #[kani::unwind(13)]
-fn a_failure() {
-    let (agent, failure) = (kani::any(), any_failure());
-    let event = TreeEvent::Failed { agent, ticket: kani::any(), failure };
+fn a_failure_of_the_coordinator() {
+    let event = TreeEvent::Failed { agent: ROOT as u8, ticket: kani::any(), failure: any_failure() };
     let (_, tree, next, _) = step(event);
     if is_owed(&tree, event) {
-        let (before, after) = (tree.agents[usize::from(agent)], next.agents[usize::from(agent)]);
-        if failure == Failure::Transient && before.retries < MAXIMUM_RETRIES {
-            assert!(after.retries == before.retries + 1 && after.ticket != before.ticket, "a model that did not answer is asked again, a limited number of times");
-            assert!(next.phase == RunPhase::Running && after.phase == Phase::Backoff, "a model that did not answer is asked again after a wait");
-        } else if failure == Failure::Transient && usize::from(agent) == ROOT {
-            let says = next.why == pause_bit(Pause::NoAnswer);
-            assert!(next.phase == RunPhase::Paused && says && at_work(after.phase), "when the coordinator's model does not answer, the person is asked");
-        } else if before.durable && before.inbox > 0 {
-            let anew = after.phase == Phase::Calling && after.ticket != before.ticket && after.inbox == 0 && after.carries > 0 && after.retries == 0;
-            assert!(anew, "a thread whose request failed over words it has not read sends a new one that carries them");
-        } else {
-            assert!(!at_work(after.phase) && after.outcome == Outcome::Failed, "an agent whose model does not answer gives up");
-        }
+        fails_as_it_says(&tree, event, &next);
+    }
+}
+
+/// A failure of any other agent, or of a seat that there is not, that the host does not owe.
+#[kani::proof]
+#[kani::solver(kissat)]
+#[kani::unwind(13)]
+fn a_stale_failure() {
+    let event = failure_of_another(any_failure());
+    let rules = sound_rules();
+    let tree = fitting_board(&rules);
+    kani::assume(!is_owed(&tree, event));
+    let (next, answer) = stepped(&rules, tree, event);
+    // A step that changes nothing keeps all that held, and that is the whole of what `every_step` asks of it.
+    assert!(answer == Answer::Ignored && next == tree, "a stale answer changes nothing");
+}
+
+/// The model of any other agent did not answer.
+#[kani::proof]
+#[kani::solver(kissat)]
+#[kani::unwind(13)]
+fn a_failure_that_may_pass() {
+    let (rules, tree, event, next, answer) = owed_failure(Failure::Transient);
+    still_fits(&rules, &tree, &next, answer);
+    keeps_its_word(&rules, &tree, event, &next, answer);
+    fails_as_it_says(&tree, event, &next);
+}
+
+/// The request of any other agent was turned down.
+#[kani::proof]
+#[kani::solver(kissat)]
+#[kani::unwind(13)]
+fn a_failure_that_stays() {
+    let (rules, tree, event, next, answer) = owed_failure(Failure::Rejected);
+    still_fits(&rules, &tree, &next, answer);
+    keeps_its_word(&rules, &tree, event, &next, answer);
+    fails_as_it_says(&tree, event, &next);
+}
+
+/// A failure of any other agent leaves less to do, as `leaves_less` asks. [`rank`] is a sum over the seats. The agent and
+/// its starter together weigh less than before, and no other seat weighs more, so the sum is less. Adding up the eight
+/// seats here instead is what took the hour.
+#[kani::proof]
+#[kani::solver(kissat)]
+#[kani::unwind(13)]
+fn a_failure_leaves_less() {
+    let (_, tree, event, next, answer) = owed_failure(any_failure());
+    let TreeEvent::Failed { agent, .. } = event else { unreachable!() };
+    let agent = usize::from(agent);
+    let parent = usize::from(tree.agents[agent].parent);
+    let both = |board: &Board| weight(&board.agents[agent]) + weight(&board.agents[parent]) + u32::from(board.phase == RunPhase::Running);
+    assert!(answer == Answer::Accepted && parent != agent && tree.phase == RunPhase::Running, "a failure that the host owes is taken");
+    assert!(next.phase == RunPhase::Idle || both(&next) < both(&tree), "an agent that fails and its starter have less to do together");
+    let other = any_seat();
+    assert!(other == agent || other == parent || weight(&next.agents[other]) <= weight(&tree.agents[other]), "a failure gives nobody else more to do");
+}
+
+fn failure_of_another(failure: Failure) -> TreeEvent {
+    let agent = kani::any();
+    kani::assume(usize::from(agent) != ROOT);
+    TreeEvent::Failed { agent, ticket: kani::any(), failure }
+}
+
+/// Any tree that fits, and one step with a failure that the host owes it.
+fn owed_failure(failure: Failure) -> (Rules, Board, TreeEvent, Board, Answer) {
+    let event = failure_of_another(failure);
+    let rules = sound_rules();
+    let tree = fitting_board(&rules);
+    kani::assume(is_owed(&tree, event));
+    let (next, answer) = stepped(&rules, tree, event);
+    (rules, tree, event, next, answer)
+}
+
+fn fails_as_it_says(tree: &Board, event: TreeEvent, next: &Board) {
+    let TreeEvent::Failed { agent, failure, .. } = event else { unreachable!() };
+    let (before, after) = (tree.agents[usize::from(agent)], next.agents[usize::from(agent)]);
+    if failure == Failure::Transient && before.retries < MAXIMUM_RETRIES {
+        assert!(after.retries == before.retries + 1 && after.ticket != before.ticket, "a model that did not answer is asked again, a limited number of times");
+        assert!(next.phase == RunPhase::Running && after.phase == Phase::Backoff, "a model that did not answer is asked again after a wait");
+    } else if failure == Failure::Transient && usize::from(agent) == ROOT {
+        let says = next.why == pause_bit(Pause::NoAnswer);
+        assert!(next.phase == RunPhase::Paused && says && at_work(after.phase), "when the coordinator's model does not answer, the person is asked");
+    } else if before.durable && before.inbox > 0 {
+        let anew = after.phase == Phase::Calling && after.ticket != before.ticket && after.inbox == 0 && after.carries > 0 && after.retries == 0;
+        assert!(anew, "a thread whose request failed over words it has not read sends a new one that carries them");
+    } else {
+        assert!(!at_work(after.phase) && after.outcome == Outcome::Failed, "an agent whose model does not answer gives up");
     }
 }
 

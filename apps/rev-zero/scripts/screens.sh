@@ -161,7 +161,8 @@ said() {
       grep -Fxq 'check: The person writes while you work: In blue, please' "$log" \
         && grep -Fxq 'follow: person: Put a lid on the cup / person: In blue, please / assistant: The lid is on, in blue. / person: Say what it weighs / assistant: It weighs 80 g.' "$log" \
         && grep -Fxq 'follow: waiting 0, written again: Never mind this' "$log" \
-        && grep -Fxq 'follow: after a stop: The cup is taller.' "$log"
+        && grep -Fxq 'follow: after a stop: The cup is taller.' "$log" \
+        && grep -Fxq 'follow: sent now: person: Cut a slot in the tray / assistant: First I measure the tray. / person: Make it round / assistant: The slot is round.' "$log"
       ;;
     # The parameters open while the assistant works.
     working-parameters) grep -q '^working: true, over the model: parameters$' "$log" ;;
@@ -198,7 +199,14 @@ if wants phone; then
   views light working-list
 fi
 if wants work; then
-  views light assembly assembly-parameters assembly-parts assembly-shared arm arm-moved arm-parameters arm-broken arm-hand box box-shared vase-shared
+  views light assembly assembly-parameters assembly-parts assembly-copies assembly-shared engine-parts chess-parts chess-copies chess-steps quadcopter-parts arm arm-moved arm-parameters arm-broken arm-hand box box-shared vase-shared
+  # Copies of a part are one row with their number, from an assembly and from a script.
+  grep -Fq 'Parts: Cap × 2, Bolt × 8, Housing, Core.' "$out/assembly-parts-light.log" || failed=1
+  grep -Fq 'demo ready: engine-parts Piston × 8 selected' "$out/engine-parts-light.log" || failed=1
+  # And from the modules of a single file, whose steps stay below them.
+  grep -Fq 'Parts: Board, Rook × 2, Pawn × 8, Knight × 2, Bishop × 2, Queen 1, King 1, Rook × 2, Pawn × 8,' "$out/chess-parts-light.log" || failed=1
+  grep -Fq 'demo ready: chess-copies Pawn 3 selected' "$out/chess-copies-light.log" || failed=1
+  grep -Fq 'M3 shcs × 16' "$out/quadcopter-parts-light.log" || failed=1
   # RealityKit has to find the body, its weight and the box it rests on.
   grep -Eq '^shared: 1 bodies of 0\.[1-9][0-9]* kg, 1 colliders' "$out/assembly-shared-light.log" || failed=1
   # A hand moves the forearm in one step that undo takes back.
@@ -267,8 +275,8 @@ if wants speed; then
   cat "$out/speed-light.log"
   grep -Eq '^speed: ([0-9]+) of \1 timed, 0 failed' "$out/speed-light.log" || failed=1
 fi
-# The second page of the model list.
-if wants phone; then views light more-models; fi
+# The second page of the model list, and the list for one project.
+if wants phone; then views light more-models models-project; fi
 if wants hard; then
   # Hard use, for memory that only grows (App/App/Stress.swift). Then the system's own search for lost memory, for the eye.
   running() { xcrun simctl spawn "$device" launchctl list | awk -v app="$bundle" 'index($3, app) { print $1; exit }'; }
@@ -309,6 +317,7 @@ if wants work; then
   grep -Fxq 'team: went on: Lid, Plate, Posts, lid: It is 4 mm thick., plate: The plate is 10 mm thick., answer: Both are thicker.' "$out/team-light.log" || failed=1
   # What the person stopped stays stopped until they speak again.
   grep -Fxq 'team: stopped by the person: left alone: true, then: It is 5 mm thick., lids: 1' "$out/team-light.log" || failed=1
+  grep -Fxq 'team: sent now: person: Make the lid flat / assistant: I make the lid flat. / person: Blue, please / assistant: The lid is flat and blue.' "$out/team-light.log" || failed=1
 fi
 if wants room; then
   # The arm on a floor, worked by hands. Nothing but a finger or the floor may move its foot.

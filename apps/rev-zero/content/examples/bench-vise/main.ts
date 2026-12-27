@@ -63,13 +63,15 @@ function thread(length: number, clearance = 0, runout = 0): Shape3D {
   return makeCylinder(root, length).fuse(ridge.intersect(box(-11, -11, 0, 22, 22, length - runout)));
 }
 
-function socketScrew(x: number, y: number, z: number, shaftLength: number, headLength: number) {
-  const shaft = xCylinder(3, x, shaftLength, y, z);
-  const head = xCylinder(5, x + shaftLength, headLength, y, z);
+// From the origin along X. Each repeated part is modelled in one place and moved to where it is needed, so that its
+// copies are one shape.
+function socketScrew(shaftLength: number, headLength: number) {
+  const shaft = xCylinder(3, 0, shaftLength, 0, 0);
+  const head = xCylinder(5, shaftLength, headLength, 0, 0);
   const socket = drawPolysides(2.5 / Math.cos(Math.PI / 6), 6)
     .sketchOnPlane('YZ')
     .extrude(2.5)
-    .translate([x + shaftLength + headLength - 2.2, y, z]);
+    .translateX(shaftLength + headLength - 2.2);
   return shaft.fuse(head).cut(socket);
 }
 
@@ -93,8 +95,11 @@ export default function main(input: Partial<typeof defaultParams> = defaultParam
   const g = p.opening,
     w = p.jawWidth,
     bodyWidth = Math.max(125, w);
-  const spindleAngle = 90 * (g - 55);
-  const clock = (shape: Shape3D) => shape.rotate(spindleAngle, [0, 0, 50], [1, 0, 0]);
+  // What travels is modelled with the jaws closed, and what turns before it is turned, so that opening them only moves
+  // shapes.
+  const slide = (shape: Shape3D) => shape.translateX(g);
+  const turn = (shape: Shape3D, angle: number) => shape.rotate(angle, [0, 0, 50], [1, 0, 0]);
+  const clock = (shape: Shape3D) => slide(turn(shape, 90 * (g - 55)));
   const parts: ShapeConfig[] = [];
   const add = (name: string, color: string, build: () => Shape3D, metalness = 0.75) => {
     if (p.component === 'Assembly' || p.component === name) {
@@ -144,15 +149,15 @@ export default function main(input: Partial<typeof defaultParams> = defaultParam
     'Carriage',
     blue,
     () => {
-      const body = roundedBlock(g + 6, -bodyWidth / 2, 20, 36, bodyWidth, 92, 4);
-      const holes = [xCylinder(10.25, g + 5, 38)];
+      const body = roundedBlock(6, -bodyWidth / 2, 20, 36, bodyWidth, 92, 4);
+      const holes = [xCylinder(10.25, 5, 38)];
       for (const y of [-43, 43]) {
-        holes.push(xCylinder(9.98, g + 5, 31, y));
+        holes.push(xCylinder(9.98, 5, 31, y));
       }
       for (const y of [-35, 35]) {
-        holes.push(xCylinder(3.1, g + 5, 15, y, 97));
+        holes.push(xCylinder(3.1, 5, 15, y, 97));
       }
-      return body.cutAll(holes);
+      return slide(body.cutAll(holes));
     },
     0.25,
   );
@@ -171,28 +176,32 @@ export default function main(input: Partial<typeof defaultParams> = defaultParam
     return plate.cutAll(cuts);
   };
   add('Fixed jaw', steel, jaw);
-  add('Moving jaw', steel, () => jaw().mirror('YZ').translateX(g));
+  add('Moving jaw', steel, () => slide(jaw().mirror('YZ')));
 
   for (const [side, y] of [
     ['left', -43],
     ['right', 43],
   ] as const) {
-    add(`Guide ${side}`, steel, () => xCylinder(10, g - 167, 203, y).fuse(xCylinder(13, g - 177, 10, y)));
+    add(`Guide ${side}`, steel, () =>
+      slide(
+        xCylinder(10, -167, 203, 0)
+          .fuse(xCylinder(13, -177, 10, 0))
+          .translateY(y),
+      ),
+    );
     add(`Bush ${side}`, bronze, () =>
-      xCylinder(13, -65, 59, y)
-        .fuse(xCylinder(15, -67, 2, y))
-        .cut(xCylinder(10 + p.guideClearance, -68, 63, y)),
+      xCylinder(13, -65, 59)
+        .fuse(xCylinder(15, -67, 2))
+        .cut(xCylinder(10 + p.guideClearance, -68, 63))
+        .translateY(y),
     );
   }
 
   add('Spindle', steel, () => {
-    const threaded = thread(171, 0, 0.5)
-      .rotate(90, [0, 0, 0], [0, 1, 0])
-      .rotate((g * 90) % 360, [0, 0, 0], [1, 0, 0])
-      .translate([g - 171, 0, 50]);
-    return threaded
-      .fuseAll([xCylinder(10, g, 62), xCylinder(17, g, 3)])
-      .cut(clock(makeCylinder(2.1, 24, [g + 58, -12, 50], [0, 1, 0])));
+    const threaded = thread(171, 0, 0.5).rotate(90, [0, 0, 0], [0, 1, 0]).translate([-171, 0, 50]);
+    const pinHole = turn(makeCylinder(2.1, 24, [58, -12, 50], [0, 1, 0]), -90 * 55);
+    const spindle = threaded.fuseAll([xCylinder(10, 0, 62), xCylinder(17, 0, 3)]).cut(pinHole);
+    return slide(turn(spindle, 90 * g));
   });
   add('Drive nut', bronze, () => {
     const blank = xCylinder(15, -65, 47).fuse(xCylinder(26, -71, 6));
@@ -201,18 +210,18 @@ export default function main(input: Partial<typeof defaultParams> = defaultParam
     return blank.cutAll([cutter, ...[29, 71].map((z) => xCylinder(3.2, -72, 8, 0, z))]);
   });
 
-  add('Rear thrust washer', dark, () => ring(17, 10.3, g + 3, 3));
-  add('Front thrust washer', dark, () => ring(17, 10.3, g + 42, 3));
+  add('Rear thrust washer', dark, () => ring(17, 10.3, 0, 3).translateX(g + 3));
+  add('Front thrust washer', dark, () => ring(17, 10.3, 0, 3).translateX(g + 42));
   add('Handle hub', dark, () =>
     clock(
-      xCylinder(16, g + 45, 34).cutAll([
-        xCylinder(10.1, g + 44, 18.5),
-        makeCylinder(2, 34, [g + 58, -17, 50], [0, 1, 0]),
-        makeCylinder(6.15, 34, [g + 69, -17, 50], [0, 1, 0]),
+      xCylinder(16, 45, 34).cutAll([
+        xCylinder(10.1, 44, 18.5),
+        makeCylinder(2, 34, [58, -17, 50], [0, 1, 0]),
+        makeCylinder(6.15, 34, [69, -17, 50], [0, 1, 0]),
       ]),
     ),
   );
-  add('Hub pin', steel, () => clock(makeCylinder(2.01, 32, [g + 58, -16, 50], [0, 1, 0])));
+  add('Hub pin', steel, () => clock(makeCylinder(2.01, 32, [58, -16, 50], [0, 1, 0])));
   add('Tommy bar', steel, () =>
     clock(
       draw([0, -106])
@@ -229,7 +238,7 @@ export default function main(input: Partial<typeof defaultParams> = defaultParam
         .sketchOnPlane('XZ')
         .revolve([0, 0, 1])
         .rotate(90, [0, 0, 0], [1, 0, 0])
-        .translate([g + 69, p.handleOffset, 50]),
+        .translate([69, p.handleOffset, 50]),
     ),
   );
 
@@ -237,14 +246,14 @@ export default function main(input: Partial<typeof defaultParams> = defaultParam
     ['left', -35],
     ['right', 35],
   ] as const) {
-    add(`Fixed jaw screw ${side}`, dark, () => socketScrew(-18, y, 97, 14.5, 3.3));
-    add(`Moving jaw screw ${side}`, dark, () => socketScrew(-18, y, 97, 14.5, 3.3).mirror('YZ').translateX(g));
+    add(`Fixed jaw screw ${side}`, dark, () => socketScrew(14.5, 3.3).translate([-18, y, 97]));
+    add(`Moving jaw screw ${side}`, dark, () => slide(socketScrew(14.5, 3.3).translate([-18, y, 97]).mirror('YZ')));
   }
   for (const [side, z] of [
     ['lower', 29],
     ['upper', 71],
   ] as const) {
-    add(`Nut screw ${side}`, dark, () => socketScrew(53, 0, z, 18, 6).mirror('YZ'));
+    add(`Nut screw ${side}`, dark, () => socketScrew(18, 6).translate([53, 0, z]).mirror('YZ'));
   }
 
   if (parts.length === 0) {

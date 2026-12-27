@@ -743,7 +743,7 @@ final class AppModel {
         } else if let document {
             let view = switch panel {
             case .parameters: "the model and its parameters, as sliders and switches"
-            case .parts: "the model and the tree of its parts"
+            case .parts: "the model and the list of its parts"
             case .conversation: "this conversation, with the model behind it"
             case nil: "the model"
             }
@@ -753,8 +753,9 @@ final class AppModel {
             if !showsLines { lines.append("They have turned the lines on its edges off.") }
             if !showsGrid { lines.append("They have turned the grid under it off.") }
             lines.append(document.summary(withSource: true))
-            if let part = document.part, let title = document.selectedTitle {
-                lines.append("They have selected the part “\(title)” (\(part)), and “this” or “it” most likely means it.")
+            if !document.parts.isEmpty, let title = document.selectedTitle {
+                let names = document.parts.sorted().prefix(20).joined(separator: ", ")
+                lines.append("They have selected the part “\(title)” (\(names)), and “this” or “it” most likely means it.")
             }
             if let selected = document.selectedText {
                 lines.append("They have selected the part made by this statement, and “this” or “it” most likely means it:\n\(selected)")

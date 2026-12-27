@@ -1122,6 +1122,44 @@ export const readWaitingInstalled = async (page: HarnessPage): Promise<boolean> 
   });
 
 /**
+ * Ask for an update and read what the precache holds the moment the new worker reaches `installed`: its install event,
+ * the diff batch included, is over, and its own fill has not begun, since that waits for its activation. Read in the
+ * page on the worker's `statechange`, not by polling `registration.waiting`: a page already on the new worker's build
+ * activates it at once (`tau-activate-if-build`, FP3), so it may wait for less than a polling interval.
+ *
+ * @param page - The page.
+ * @returns The URL path of every precache entry at `installed`; rejects when none is installed within 120 s.
+ */
+export const updateAndReadInstalledPaths = async (page: HarnessPage): Promise<readonly string[]> =>
+  page.evaluate(async () => {
+    const registration = await navigator.serviceWorker.getRegistration();
+    if (registration === undefined) {
+      throw new Error('The page has no worker registration.');
+    }
+    const installed = new Promise<void>((resolve, reject) => {
+      setTimeout(() => {
+        reject(new Error('No update was installed within 120 s.'));
+      }, 120_000);
+      registration.addEventListener('updatefound', () => {
+        const worker = registration.installing;
+        worker?.addEventListener('statechange', () => {
+          if (worker.state === 'installed') {
+            resolve();
+          } else if (worker.state === 'redundant') {
+            reject(new Error('The update ended redundant.'));
+          }
+        });
+      });
+    });
+    await Promise.all([registration.update(), installed]);
+    const names = await caches.keys();
+    const name = names.find((candidate) => candidate.startsWith('tau-precache-'));
+    const cache = name === undefined ? undefined : await caches.open(name);
+    const keys = cache === undefined ? [] : await cache.keys();
+    return keys.map((request) => new URL(request.url).pathname);
+  });
+
+/**
  * Every URL path the worker's precache holds.
  *
  * @param page - The page.

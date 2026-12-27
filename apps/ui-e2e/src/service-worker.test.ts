@@ -62,16 +62,15 @@ import { offlineDocumentPaths, shellSentinel } from '../../ui/app/lib/route-clas
 import { isPackUrl, readPackSet } from '../../ui/scripts/precache-list.ts'; // eslint-disable-line @nx/enforce-module-boundaries -- as above
 // oxlint-disable no-restricted-imports -- The Node-only target runs without browser aliases.
 import {
-  checkForUpdate,
   fillLogPageScript,
   prepareDeploys,
   readFillLog,
   readFillTraffic,
   readPrecachedPaths,
   readVersionWhole,
-  readWaitingInstalled,
   saveDataPageScript,
   startDeployServer,
+  updateAndReadInstalledPaths,
   waitForWhole,
 } from './support/two-deploys.ts';
 import type { Deploy, DeployServer, Deploys, FillLogEntry } from './support/two-deploys.ts';
@@ -734,10 +733,16 @@ describe('the web app’s service worker on a built app (PL7)', () => {
         .toSorted(),
     ).toStrictEqual(
       // The asset cache carries the cache version since FP3 (`pwa-messages.ts`), and the version records (offline PWA
-      // blueprint OW2) hold the worker's own bookkeeping, under paths no deploy serves.
-      [...(stored.some((cache) => cache.name === 'tau-assets-v3') ? ['tau-assets-v3'] : []), 'tau-versions-v3'],
+      // blueprint OW2) hold the worker's own bookkeeping, under paths no deploy serves. So does the kernel pack store's
+      // state (KA-ON), present once an earlier row of this context used a listed file. No blobs' cache: no pack stored.
+      [
+        ...['tau-assets-v3', 'tau-kernel-state-v1'].filter((name) => stored.some((cache) => cache.name === name)),
+        'tau-versions-v3',
+      ],
     );
-    const records = stored.find((cache) => cache.name === 'tau-versions-v3')?.urls ?? [];
+    const records = stored
+      .filter((cache) => cache.name === 'tau-versions-v3' || cache.name === 'tau-kernel-state-v1')
+      .flatMap((cache) => cache.urls);
     expect(records.filter((url) => !url.startsWith('/__tau/'))).toStrictEqual([]);
     const everything = stored.flatMap((cache) => cache.urls);
     expect(everything.filter((url) => /\.data|^\/api\/|^\/auth\/|^\/health\//u.test(url))).toStrictEqual([]);
@@ -1249,9 +1254,11 @@ describe('the web app’s service worker on a built app (PL7)', () => {
   };
 
   /*
-   * F3 (offline PWA blueprint revision 6, OW3; Resumable): the server refuses the worker's connections after 100 files
-   * of the fill, mid-batch. The page hears `network` and waits; once the server serves again, later batches store the
-   * rest, and no file the worker stored is fetched again: each catalogue file is answered to the worker once.
+   * F3 (offline PWA blueprint revision 6, OW3; Resumable): the server refuses every connection of the worker after 100
+   * files of the fill, mid-batch, its witness included (OW7: a `HEAD` of the worker's own script, which answered would
+   * class the files as refused to the worker alone, FL4's case). The page hears `network` and waits; once the server
+   * serves again, later batches store the rest, and no file the worker stored is fetched again: each catalogue file is
+   * answered to the worker once.
    */
   it('F3: should store the rest of a batch the server cut in later batches, fetching no stored file again', async () => {
     const { live } = await startFaultServer('service-worker-f3-cut');
@@ -1261,7 +1268,12 @@ describe('the web app’s service worker on a built app (PL7)', () => {
       const page = await fresh.newPage();
       await page.goto(`${live.origin}${kernelFixture}`);
       await waitForControllingWorker(page);
-      const release = live.inject({ path: /^\/assets\//u, answer: 'reset', destination: ['empty'], after: 100 });
+      const release = live.inject({
+        path: /^\/(?:assets\/|service-worker\.js$)/u,
+        answer: 'reset',
+        destination: ['empty'],
+        after: 100,
+      });
       await page.goto(`${live.origin}/projects`);
       await expect
         .poll(async () => readFillTraffic(page).then((traffic) => traffic.answers.includes('network')), {
@@ -1365,12 +1377,10 @@ describe('the web app’s service worker on a built app (PL7)', () => {
       expect({ warmStored, askedNeverRetained }).toStrictEqual({ warmStored: false, askedNeverRetained: [] });
 
       workers.next = deploys.workers.scripts.next;
-      await checkForUpdate(page);
-      await expect.poll(async () => readWaitingInstalled(page), { timeout: 120_000, interval: 250 }).toBe(true);
+      const stored = await updateAndReadInstalledPaths(page);
       const renamedS1 = [...deploys.renamed]
         .filter(([from]) => catalogue.find((entry) => entry.url === from)?.group === 'S1')
         .map(([, to]) => to);
-      const stored = await readPrecachedPaths(page);
       expect(renamedS1.length).toBeGreaterThan(0);
       expect(renamedS1.filter((url) => !stored.includes(url))).toStrictEqual([]);
     } finally {

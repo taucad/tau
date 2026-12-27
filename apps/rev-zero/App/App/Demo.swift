@@ -84,6 +84,17 @@ enum Demo {
                 if let pistons = app.document?.scene?.build.parts.first(where: { $0.title == "Piston" }) { app.document?.parts = Set(pistons.names) }
                 return print("demo ready: \(view) \(app.document?.selectedTitle ?? "nothing") selected, \(app.document?.summary(withSource: false) ?? "")") // lint: allow read by CI
             }
+            // One file with modules: its parts are counted above its steps.
+            if view.hasPrefix("chess-") || view == "quadcopter-parts", let example = Example.with(id: view.hasPrefix("chess-") ? "chess-set" : "quadcopter") {
+                try await app.open(example)
+                await app.document?.settled()
+                if view == "chess-copies" { app.document?.select(app.document?.scene?.build.instances.first { $0.name?.hasSuffix("/pawn_3") == true }) }
+                _ = await app.go(to: .parts)
+                if view == "chess-steps" { app.document?.selection = app.document?.scene?.build.instances.last.flatMap { part in
+                    part.sourceStart.flatMap { start in part.sourceEnd.map { start..<$0 } }
+                } }
+                return print("demo ready: \(view) \(app.document?.selectedTitle ?? "nothing") selected, \(app.document?.summary(withSource: false) ?? "")") // lint: allow read by CI
+            }
             // One of those in sight without scrolling.
             if view.hasPrefix("examples"), let example = Example.with(id: "gearbox") {
                 await app.showExamples()

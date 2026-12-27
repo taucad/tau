@@ -315,7 +315,7 @@ pub(crate) fn inspect(measured: Measured, expected: Option<&Expectation>) -> Ins
             })
         })
         .collect();
-    number_repeats(inspected.iter_mut().map(|part| &mut part.name));
+    number_repeats(inspected.iter_mut().map(|part| &mut part.name), " ");
 
     for place in &measured.empty {
         note(
@@ -572,7 +572,7 @@ pub(crate) fn inspect(measured: Measured, expected: Option<&Expectation>) -> Ins
 }
 
 /// Four parts called `leg` become `leg 1` to `leg 4`.
-pub(crate) fn number_repeats<'a>(names: impl Iterator<Item = &'a mut String>) {
+pub(crate) fn number_repeats<'a>(names: impl Iterator<Item = &'a mut String>, gap: &str) {
     let mut names: Vec<&mut String> = names.collect();
     let mut totals: HashMap<String, u32> = HashMap::new();
     for name in &names {
@@ -583,10 +583,10 @@ pub(crate) fn number_repeats<'a>(names: impl Iterator<Item = &'a mut String>) {
         let index = seen.entry((*name).clone()).or_default();
         *index += 1;
         // Another one may be called `leg 1` already.
-        while totals.contains_key(&format!("{name} {index}")) {
+        while totals.contains_key(&format!("{name}{gap}{index}")) {
             *index += 1;
         }
-        **name = format!("{name} {index}");
+        **name = format!("{name}{gap}{index}");
     }
 }
 

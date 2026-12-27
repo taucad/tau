@@ -13,7 +13,7 @@ Both also have to look the same. A brass screw does not stand in for a black one
 
 This is a grouping for people. Meshes, stored builds and history go on using `ShapeKey`, which is exact.
 
-What sits several times _inside_ one file of an assembly is one part, and so are steps of a single OpenSCAD model, whose panel is its tree of steps.
+What sits several times _inside_ one file of an assembly is one part.
 
 ## D212: Copies are called what their names share
 
@@ -22,3 +22,11 @@ What sits several times _inside_ one file of an assembly is one part, and so are
 ## D213: A tap on a row selects every copy, and a tap in the model selects one
 
 The row stands for all of them, and the finger on the model for the one it touches. That opens the row, so that the list shows which one it is. Only one copy turns in the list, so eight bolts cost as much to draw as one.
+
+## D214: In a single OpenSCAD model, a module that draws something is a part
+
+The language has no word for a part, but whoever writes a model gives each its own module. A module that draws something itself is a part, with all it holds, and one that only puts others in their places is an assembly of them (`core/src/modules.rs`). So a pawn with its base is one part, and an army of pawns is sixteen. The model as a whole is never a part of itself: if all of it comes from one module, that one is looked into.
+
+A shape of a library is called after the module around it, so a `peg` made of a `cyl` is a peg. What is drawn outside every module has no name and is not in the list, and neither is what OpenSCAD's `%` shows. Those are among the steps, which stay below the parts.
+
+A module from another file is one part, whatever it holds. The evaluator says where a call is only in the file the model starts in.

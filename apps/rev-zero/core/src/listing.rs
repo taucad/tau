@@ -169,12 +169,22 @@ fn shared(a: &[String], b: &[String]) -> Vec<String> {
     found
 }
 
+/// A name without the number that tells copies apart: `M3_screw` for `M3_screw_2`.
+fn unnumbered(name: &str) -> &str {
+    let rest = own(name).trim_end_matches(|letter: char| letter.is_ascii_digit());
+    let bare = rest.trim_end_matches(['_', ' ']);
+    if bare.is_empty() || bare.len() == rest.len() { own(name) } else { bare }
+}
+
 /// What all of them are called. Copies are told apart by a number or a side, and what is left is the part. If nothing
 /// is left, the first speaks for all.
 fn title(names: &[String]) -> String {
     let Some((first, rest)) = names.split_first() else { return String::new() };
     if rest.iter().all(|name| own(name) == own(first)) {
         return own(first).to_owned();
+    }
+    if rest.iter().all(|name| unnumbered(name) == unnumbered(first)) {
+        return unnumbered(first).to_owned();
     }
     let alone = words(first);
     let common = rest.iter().fold(alone.clone(), |common, name| shared(&common, &words(name)));

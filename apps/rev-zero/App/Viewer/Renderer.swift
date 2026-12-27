@@ -505,14 +505,14 @@ nonisolated extension Instance {
     /// Made by the same statement. One in a loop makes several parts, which then stay solid together.
     func belongs(to part: InspectedPart) -> Bool {
         // A part of an assembly has a name in place of a statement, without the assembly's own.
-        if let name { return name.split(separator: "/").dropFirst().joined(separator: "/") == part.name }
+        if let name, sourceStart == nil { return name.split(separator: "/").dropFirst().joined(separator: "/") == part.name }
         return sourceStart == part.sourceStart && sourceEnd == part.sourceEnd
     }
 
-    /// A tapped statement selects the parts it makes, and a part is selected from any row inside it. A part of an
-    /// assembly is selected by its name.
+    /// A tapped statement selects the parts it makes, and a part is selected from any row inside it. A tapped
+    /// part is selected by its name, which leaves out others from the same statement.
     func isSelected(by selection: Range<UInt32>?, parts: Set<String> = []) -> Bool {
-        if let name { return parts.contains(name) }
+        if !parts.isEmpty { return name.map(parts.contains) == true }
         guard let selection, let start = sourceStart, let end = sourceEnd else { return false }
         return (selection.lowerBound <= start && end <= selection.upperBound) || (start <= selection.lowerBound && selection.upperBound <= end)
     }

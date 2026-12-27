@@ -97,7 +97,7 @@ fn names(parts: &[replicad::Part]) -> Vec<Option<Arc<str>>> {
         return vec![None; parts.len()];
     }
     let mut titles: Vec<String> = parts.iter().map(|part| title(part, "Part")).collect();
-    inspect::number_repeats(titles.iter_mut());
+    inspect::number_repeats(titles.iter_mut(), " ");
     titles.into_iter().map(|title| Some(format!("/Model/{title}").into())).collect()
 }
 

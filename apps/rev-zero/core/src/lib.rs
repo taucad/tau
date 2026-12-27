@@ -35,6 +35,7 @@ mod measure;
 mod memo;
 mod morph;
 mod mesh;
+mod modules;
 mod openrscad;
 mod outline;
 mod parts;

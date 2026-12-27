@@ -1,17 +1,34 @@
 import RevZeroCore
 import SwiftUI
 
-/// The parts a model is put together from, each turning by itself as the models in the project list do. A tap shows where
-/// it is.
+/// The parts a model is put together from.
+struct AssemblyPanel: View {
+    let document: ModelDocument
+    @State private var shown = PartRows.Shown()
+
+    var body: some View {
+        ScrollViewReader { reader in
+            List { PartRows(document: document, shown: $shown) } // NATIVE
+                .listStyle(.plain)
+                .finds(partsOf: document, shown: $shown, in: reader)
+        }
+    }
+}
+
+/// The rows of a parts list, each part turning by itself as the models in the project list do. A tap shows where it is.
 ///
 /// A part that the model has several times is one row with their number, and a tap selects all of them. Its copies are
 /// listed below it when they are asked for, or when one is tapped in the model.
-struct AssemblyPanel: View {
+struct PartRows: View {
     let document: ModelDocument
-    /// Rows whose copies are shown, by the first of them.
-    @State private var opened: Set<String> = []
-    /// What was tapped here, which is in sight already.
-    @State private var touched: Set<String> = []
+    @Binding var shown: Shown
+
+    struct Shown {
+        /// Rows whose copies are shown, by the first of them.
+        var opened: Set<String> = []
+        /// What was tapped here, which is in sight already.
+        var touched: Set<String> = []
+    }
 
     private struct Row: Identifiable {
         let id: String
@@ -23,25 +40,10 @@ struct AssemblyPanel: View {
     }
 
     var body: some View {
-        ScrollViewReader { reader in
-            List { // NATIVE
-                ForEach(rows) { row in
-                    line(row)
-                    if row.names.count > 1, opened.contains(row.id) {
-                        ForEach(row.names, id: \.self) { copy($0) }
-                    }
-                }
-            }
-            .listStyle(.plain)
-            .task(id: document.parts) {
-                guard document.parts != touched, let name = document.parts.first,
-                      let row = rows.first(where: { $0.names.contains(name) })
-                else { return }
-                let isOneOfSeveral = document.parts.count < row.names.count
-                if isOneOfSeveral { withAnimation(Theme.quick) { _ = opened.insert(row.id) } }
-                // The list has to know the new rows before it can go to one.
-                do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
-                withAnimation(Theme.quick) { reader.scrollTo(isOneOfSeveral ? Self.place(of: name) : row.id, anchor: .center) }
+        ForEach(rows) { row in
+            line(row)
+            if row.names.count > 1, shown.opened.contains(row.id) {
+                ForEach(row.names, id: \.self) { copy($0) }
             }
         }
     }
@@ -66,7 +68,7 @@ struct AssemblyPanel: View {
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction { select(names) }
         .accessibilityActions {
-            if row.names.count > 1 { Button(opened.contains(row.id) ? "Hide each" : "Show each") { toggle(row) } }
+            if row.names.count > 1 { Button(shown.opened.contains(row.id) ? "Hide each" : "Show each") { toggle(row) } }
         }
         .id(row.id)
     }
@@ -78,7 +80,7 @@ struct AssemblyPanel: View {
                 Text("× \(row.names.count)").monospacedDigit().foregroundStyle(.secondary)
                 Image(systemName: "chevron.right")
                     .font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
-                    .rotationEffect(.degrees(opened.contains(row.id) ? 90 : 0))
+                    .rotationEffect(.degrees(shown.opened.contains(row.id) ? 90 : 0))
             }
             .fixedSize()
             .frame(minWidth: Theme.target, minHeight: Theme.target, alignment: .trailing)
@@ -105,15 +107,16 @@ struct AssemblyPanel: View {
     }
 
     /// The first copy has the name its row goes by.
-    private static func place(of name: String) -> String { "copy \(name)" }
+    fileprivate static func place(of name: String) -> String { "copy \(name)" }
 
     private func select(_ names: Set<String>) {
-        touched = document.parts == names ? [] : names
-        document.parts = touched
+        shown.touched = document.parts == names ? [] : names
+        document.selection = nil
+        document.parts = shown.touched
     }
 
     private func toggle(_ row: Row) {
-        withAnimation(Theme.quick) { opened.formSymmetricDifference([row.id]) }
+        withAnimation(Theme.quick) { shown.opened.formSymmetricDifference([row.id]) }
     }
 
     private var rows: [Row] {
@@ -123,6 +126,22 @@ struct AssemblyPanel: View {
             guard let first = part.names.first else { return nil }
             let title = part.names.count > 1 ? Naming.words(part.title) : Naming.part(first).title ?? document.project.name
             return Row(id: first, title: title, place: Naming.places(part.names), names: part.names, pieces: pieces[first] ?? [])
+        }
+    }
+}
+
+extension View {
+    /// Goes to the part that was tapped in the model, for a list with ``PartRows``.
+    func finds(partsOf document: ModelDocument, shown: Binding<PartRows.Shown>, in reader: ScrollViewProxy) -> some View {
+        task(id: document.parts) {
+            guard document.parts != shown.wrappedValue.touched, let name = document.parts.first,
+                  let row = document.scene?.build.parts.first(where: { $0.names.contains(name) }), let id = row.names.first
+            else { return }
+            let isOneOfSeveral = document.parts.count < row.names.count
+            if isOneOfSeveral { withAnimation(Theme.quick) { _ = shown.wrappedValue.opened.insert(id) } }
+            // The list has to know the new rows before it can go to one.
+            do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
+            withAnimation(Theme.quick) { reader.scrollTo(isOneOfSeveral ? PartRows.place(of: name) : id, anchor: .center) }
         }
     }
 }

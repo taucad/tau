@@ -158,6 +158,7 @@ In Rev0:
 - What acts on everything in a panel is a button at its top right, before the one that closes it, such as "Reset all" for the parameters. It asks first, and is pale while there is nothing to do.
 - Touching a part in the model and touching it in the list select the same thing. The parts of an assembly each turn beside their name, as the projects do in their list.
 - A part that is there several times is one row with its number at the end, as in "Bolt × 8". A tap selects all of them, and the arrow beside the number lists each. A new list of things that repeat does the same.
+- A model written as steps shows its parts above the steps if it has any of them more than once. The heading hides them, so that the steps are never far.
 
 ### Windows of every shape
 

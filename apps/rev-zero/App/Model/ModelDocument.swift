@@ -25,7 +25,8 @@ final class ModelDocument: Identifiable {
     @ObservationIgnored private(set) var versions: [String: UInt64] = [:]
     /// Bytes of the statement the person tapped, in the model or in the tree.
     var selection: Range<UInt32>?
-    /// The names of the parts the person tapped, which have no statement of their own: one of them, or every copy of one.
+    /// The names of the parts the person tapped: one of them, or every copy of one. They say more than `selection`, which
+    /// is the statement that made them if the model is written as steps.
     var parts: Set<String> = []
     /// Counts the requests to bring what is selected into view, or the whole model when nothing is.
     var look = 0
@@ -91,7 +92,7 @@ final class ModelDocument: Identifiable {
     func select(_ instance: Instance?) {
         parts = instance?.name.map { [$0] } ?? []
         selection = instance.flatMap { instance in
-            guard instance.name == nil, let start = instance.sourceStart, let end = instance.sourceEnd, start < end else { return nil }
+            guard let start = instance.sourceStart, let end = instance.sourceEnd, start < end else { return nil }
             return start..<end
         }
     }

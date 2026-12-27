@@ -67,7 +67,8 @@ People can stop Claude and redirect it at any moment, and it takes special care 
 
 In Rev0:
 
-- Stop is always in the place where Send was. It works at once and keeps what is already good.
+- Stop is always in the place where Send was, and beside it once there is something to send. It works at once and keeps what is already good.
+- Nobody has to wait to say more. A message sent while the assistant works goes in at its next step and does not interrupt it (D201).
 - Do the sensible thing and make it easy to undo. Ask first only when the readings lead to clearly different objects, or when a step cannot be undone.
 - Confirm only what cannot be undone, and say what will be lost.
 - Keep the person's own values and everything they did not mention.
@@ -118,7 +119,7 @@ Rev0 has no warm palette, so its warmth comes from other places: plain words, pa
 ### Motion
 
 - Motion answers a touch and shows where something came from or went. Use `Theme.quick`.
-- Nothing moves on its own except signs of real work, such as the voice bars, the progress line and the model changing, and the models in the project list, which turn slowly so that every side can be seen. They rest after a minute, and stand still with Reduce Motion and in Low Power Mode.
+- Nothing moves on its own except signs of real work, such as the voice bars, the progress line and the model changing, and the models in the project list and the parts of an assembly in their panel, which turn slowly so that every side can be seen. They rest after a minute, and stand still with Reduce Motion and in Low Power Mode.
 - A value under a finger follows it with no animation at all. A whole screen under a finger keeps the finger's speed when it is let go, comes to rest with `Theme.slide`, and can be caught again on its way.
 - A model glides from one build to the next and never jumps. What has no counterpart fades.
 - With Reduce Motion, things fade instead of travelling.
@@ -146,6 +147,7 @@ In Rev0:
 - A 36-point disc still has a 44-point target.
 - Send appears filled only when there is something to send.
 - Listening, working and writing use the same card in the same place.
+- While the assistant works the row says what it does, and a tap on it opens the card as ever. What was sent and has not gone in yet stands pale at the end of the conversation, where it can be taken back.
 
 ### Panels
 
@@ -154,7 +156,7 @@ In Rev0:
 - On an upright phone a panel covers the lower half and the model stays usable above it. Where the window is wide enough, as on an iPad and on a phone on its side, it stands beside the model.
 - What changes in a panel changes in the model at the same moment, and in the room.
 - What acts on everything in a panel is a button at its top right, before the one that closes it, such as "Reset all" for the parameters. It asks first, and is pale while there is nothing to do.
-- Touching a part in the model and touching it in the list select the same thing.
+- Touching a part in the model and touching it in the list select the same thing. The parts of an assembly each turn beside their name, as the projects do in their list.
 
 ### Windows of every shape
 

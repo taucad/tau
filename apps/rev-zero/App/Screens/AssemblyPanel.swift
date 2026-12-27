@@ -1,7 +1,7 @@
 import RevZeroCore
 import SwiftUI
 
-/// The parts an assembly is put together from, with the colour each has on screen. A tap shows where it is.
+/// The parts an assembly is put together from, each turning by itself as the models in the project list do. A tap shows where it is.
 struct AssemblyPanel: View {
     let document: ModelDocument
 
@@ -9,13 +9,13 @@ struct AssemblyPanel: View {
         let id: String
         let title: String
         let place: String
-        let color: Color
+        var pieces: [Instance]
     }
 
     var body: some View {
         List(items) { item in // NATIVE
             HStack(spacing: Theme.gap) {
-                Circle().fill(item.color).strokeBorder(.quaternary).frame(width: 20, height: 20)
+                if let scene = document.scene { TurningPart(name: item.id, pieces: item.pieces, scene: scene, selected: document.part) }
                 VStack(alignment: .leading, spacing: 1) {
                     Text(item.title)
                     if !item.place.isEmpty { Text(item.place).font(.caption).foregroundStyle(.secondary) }
@@ -33,12 +33,18 @@ struct AssemblyPanel: View {
 
     /// One row for each part, although a part can be drawn in several pieces.
     private var items: [Item] {
-        var seen: Set<String> = []
-        return (document.scene?.build.instances ?? []).compactMap { instance in
-            guard let name = instance.name, seen.insert(name).inserted else { return nil }
-            let (title, place) = Naming.part(name)
-            let shade = instance.color.map { Color(red: Double($0[0]), green: Double($0[1]), blue: Double($0[2])) }
-            return Item(id: name, title: title ?? document.project.name, place: place, color: shade ?? Theme.card)
+        var places: [String: Int] = [:]
+        var items: [Item] = []
+        for instance in document.scene?.build.instances ?? [] {
+            guard let name = instance.name else { continue }
+            if let place = places[name] {
+                items[place].pieces.append(instance)
+            } else {
+                places[name] = items.count
+                let (title, place) = Naming.part(name)
+                items.append(Item(id: name, title: title ?? document.project.name, place: place, pieces: [instance]))
+            }
         }
+        return items
     }
 }

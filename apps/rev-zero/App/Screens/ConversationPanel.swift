@@ -24,6 +24,7 @@ struct ConversationPanel: View {
                     if let activity = app.agent.activity(in: document.id) {
                         LiveWork(log: app.agent.log) { ActivityRow(activity: activity) }
                     }
+                    ForEach(app.agent.waiting) { WaitingMessage(message: $0) }
                 }
                 .padding(Theme.pad)
                 // A line of words stays short enough to read on an iPad.

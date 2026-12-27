@@ -10,10 +10,11 @@ fn any_end() -> RequestEnd {
 }
 
 fn any_event() -> FollowEvent {
-    match kani::any::<u8>() % 4 {
+    match kani::any::<u8>() % 5 {
         0 => FollowEvent::Sent,
         1 => FollowEvent::Asking { can_join: kani::any() },
         2 => FollowEvent::TakenBack,
+        3 => FollowEvent::Hurried { can_join: kani::any() },
         _ => FollowEvent::Ended { how: any_end() },
     }
 }
@@ -45,7 +46,7 @@ fn no_message_is_lost_or_used_twice() {
     let went = match step.effect {
         FollowEffect::Begin | FollowEffect::Next => 1,
         FollowEffect::Join | FollowEffect::GiveBack | FollowEffect::Keep => state.waiting,
-        FollowEffect::Wait => 0,
+        FollowEffect::Wait | FollowEffect::CutIn | FollowEffect::TakeOver => 0,
         FollowEffect::None => u32::from(event == FollowEvent::TakenBack && state.waiting > 0),
     };
     assert!(step.next.waiting + went == state.waiting + sent);
@@ -58,6 +59,32 @@ fn a_message_never_interrupts() {
     kani::assume(state.is_working);
     let step = follow_step(state, FollowEvent::Sent);
     assert!(step.effect == FollowEffect::Wait && step.next.is_working);
+}
+
+/// Only the person's word breaks anything off, and only for a message that waits.
+#[kani::proof]
+fn only_the_person_cuts_in() {
+    let (state, event) = (any_sound(), any_event());
+    let step = follow_step(state, event);
+    if matches!(step.effect, FollowEffect::CutIn | FollowEffect::TakeOver) {
+        assert!(matches!(event, FollowEvent::Hurried { .. }) && state.waiting > 0 && step.next == state);
+    }
+}
+
+/// Then nothing stands between the message and the assistant: it goes in with what is asked again, or is worked on next.
+#[kani::proof]
+fn a_hurried_message_goes_in_at_once() {
+    let state = any_sound();
+    kani::assume(state.waiting > 0);
+    let can_join = kani::any();
+    let hurried = follow_step(state, FollowEvent::Hurried { can_join });
+    if can_join {
+        assert!(hurried.effect == FollowEffect::CutIn);
+        assert!(follow_step(hurried.next, FollowEvent::Asking { can_join }).effect == FollowEffect::Join);
+    } else {
+        assert!(hurried.effect == FollowEffect::TakeOver);
+        assert!(follow_step(hurried.next, FollowEvent::Ended { how: RequestEnd::Stopped }).effect == FollowEffect::Next);
+    }
 }
 
 /// It waits no longer than it has to: the next time the assistant is asked, all of them go in. After an answer or a stop

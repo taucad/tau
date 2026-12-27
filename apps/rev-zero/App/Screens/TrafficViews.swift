@@ -21,7 +21,12 @@ struct ArcRow: View {
             HStack(spacing: 6) {
                 Text(name).lineLimit(1)
                 if let shown = sessions.max(by: { team.urgency(of: $0) < team.urgency(of: $1) }) {
-                    SessionSymbol(team: team, session: shown)
+                    // One at work needs no mark: how far its tasks are says so.
+                    if team.state(of: shown) != .working {
+                        SessionSymbol(team: team, session: shown)
+                    } else if passed.count == 1, !shown.tasks.isEmpty {
+                        Text("\(shown.tasks.count { $0.state == .done })/\(shown.tasks.count)").monospacedDigit()
+                    }
                     if team.state(of: shown) == .waitingOnYou { Text("Waiting on you").foregroundStyle(Theme.warning).lineLimit(1) }
                 }
                 Spacer(minLength: 0)

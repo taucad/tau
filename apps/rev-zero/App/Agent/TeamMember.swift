@@ -91,11 +91,11 @@ nonisolated struct TeamRecord: Codable, Sendable {
     var tree: Tree
     var topology: Topology
     var members: [Member]
-    var notes: [TeamNote]?
+    var notes: [SharedNote]?
 }
 
 /// Something one agent learned that the others can use, and the agents after them.
-nonisolated struct TeamNote: Codable, Hashable, Identifiable, Sendable {
+nonisolated struct SharedNote: Codable, Hashable, Identifiable, Sendable {
     var title: String
     var text: String
     /// Who wrote it, as the person knows them.

@@ -17,7 +17,7 @@ final class Team {
     /// Every agent in a seat, and every thread that ever was.
     private(set) var members: [TeamMember]
     /// What the agents keep for each other, the oldest first.
-    private(set) var notes: [TeamNote]
+    private(set) var notes: [SharedNote]
     /// Why nothing moves, when something is in the way.
     private(set) var obstacle: (any Error)?
 
@@ -173,7 +173,7 @@ final class Team {
     }
 
     /// The person takes a note away.
-    func forget(_ note: TeamNote) {
+    func forget(_ note: SharedNote) {
         notes.removeAll { $0.id == note.id }
         change()
     }
@@ -553,11 +553,11 @@ final class Team {
         func words(_ key: String) -> String { (input[key]?.string ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
         let (title, text) = (words("title"), words("text"))
         guard !title.isEmpty, title.count <= 80 else { return .failure("Give a title of at most 80 characters.") }
-        guard text.count <= TeamNote.longest else { return .failure("That is \(text.count) characters. A note has at most \(TeamNote.longest).") }
+        guard text.count <= SharedNote.longest else { return .failure("That is \(text.count) characters. A note has at most \(SharedNote.longest).") }
         notes.removeAll { $0.title.lowercased() == title.lowercased() }
         guard !text.isEmpty else { return ToolResult(text: "Taken away.") }
-        notes.append(TeamNote(title: title, text: text, author: member.title.isEmpty ? "the assistant" : member.title))
-        notes.removeFirst(max(0, notes.count - TeamNote.limit))
+        notes.append(SharedNote(title: title, text: text, author: member.title.isEmpty ? "the assistant" : member.title))
+        notes.removeFirst(max(0, notes.count - SharedNote.limit))
         return ToolResult(text: "Kept.")
     }
 

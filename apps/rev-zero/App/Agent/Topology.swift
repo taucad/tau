@@ -146,7 +146,7 @@ nonisolated enum TeamTool: String, CaseIterable, Sendable {
         case .writeNote:
             return object([
                 "title": ["type": "string", "description": "What it is about, in a few words. Every agent sees the titles."],
-                "text": ["type": "string", "description": .string("At most \(TeamNote.longest) characters.")],
+                "text": ["type": "string", "description": .string("At most \(SharedNote.longest) characters.")],
             ], ["title", "text"])
         case .readNotes: return object([:], [])
         }

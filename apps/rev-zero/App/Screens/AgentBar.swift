@@ -63,6 +63,51 @@ struct AgentBar: View {
     }
 
     var body: some View {
+        // In three parts, because the compiler takes too long over all of it at once.
+        presenting
+            .onChange(of: isTyping) {
+                // The keyboard and the photos take the same place.
+                if isTyping, source == .photos { closeLibrary() }
+                if isTyping { prepare() }
+                // Blank lines alone would hide the hint and offer to send nothing.
+                if !isTyping, !isReady { draft = "" }
+            }
+            .onChange(of: draft) { old, new in
+                // A field that grows takes Return as a new line, though the key says Send.
+                guard isTyping, Self.isReturn(from: old, to: new) else { return }
+                draft = new.trimmingCharacters(in: .whitespacesAndNewlines)
+                send()
+            }
+            .onChange(of: app.document?.failure) { if $1 == nil { seenFailure = nil } }
+            // A request that began with a tap elsewhere, such as on a starter: the keyboard would hide what is being done.
+            .onChange(of: app.agent.isWorking) { if $1, !isReady { isTyping = false } }
+            // Something that was sent came back, to be changed or sent again.
+            .onChange(of: app.agent.returns) { if !app.agent.needsPermission { isTyping = true } }
+            // The closed card has Stop while the assistant works, and no room for this.
+            .onChange(of: app.dictation.problem) { if $1 != nil, app.agent.isWorking { isTyping = true } }
+            .onChange(of: app.isDrawerOpen) { if $1 { isTyping = false } }
+            .onChange(of: app.wantsRequest, initial: true) {
+                guard app.wantsRequest, app.document == nil else { return }
+                app.wantsRequest = false
+                // The field is not there while a note has its place.
+                if note != nil { dismissNote() }
+                isTyping = true
+            }
+            #if DEBUG
+            .task {
+                // For the photographs: the open card over a model, and the two lists.
+                guard ["composer", "photos", "working-typing"].contains(Demo.view) == (app.document != nil), let wanted = await Demo.composer() else { return }
+                chooser = wanted.chooser
+                draft = wanted.draft
+                if let picture = wanted.picture { keep(await Attachment.make(from: picture)) }
+                isTyping = wanted.chooser == nil && !wanted.showsPhotos
+                if wanted.showsPhotos { source = .photos }
+            }
+            #endif
+    }
+
+    /// The row and the photos under it.
+    private var row: some View {
         VStack(spacing: Theme.gap) {
             HStack(alignment: isOpen ? .bottom : .center, spacing: 8) {
                 ForEach(buttons) { RoundButton($0.title, symbol: $0.symbol, isOn: $0.isOn, action: $0.run) }
@@ -86,68 +131,41 @@ struct AgentBar: View {
         .sensoryFeedback(.start, trigger: app.conversation.isLive) { $1 }
         .sensoryFeedback(.start, trigger: app.dictation.phase) { $1 == .listening }
         .sensoryFeedback(.success, trigger: app.agent.isWorking) { $0 && !$1 && app.agent.problem == nil }
-        .sheet(isPresented: isShowing(.model), onDismiss: { isTyping = true }) { ModelChooser(done: closeChooser).environment(app) } // NATIVE
-        .sheet(isPresented: isShowing(.context), onDismiss: openNext) { // NATIVE
-            ContextSheet(canAdd: room > 0, pick: { next = $0; chooser = nil }, done: closeChooser)
-                .environment(app)
-        }
-        .fileImporter(isPresented: isShowing(.files), allowedContentTypes: [.image], allowsMultipleSelection: true, onCompletion: openFiles) // NATIVE
-        .fullScreenCover(isPresented: isShowing(.camera)) {
-            CameraPicker { photo in
-                source = nil
-                if let photo { Task { keep(await Attachment.make(from: photo)) } }
+    }
+
+    /// With everything that can open over it.
+    private var presenting: some View {
+        row
+            .sheet(isPresented: isShowing(.model), onDismiss: { isTyping = true }) { ModelChooser(done: closeChooser).environment(app) } // NATIVE
+            .sheet(isPresented: isShowing(.context), onDismiss: openNext) { // NATIVE
+                ContextSheet(canAdd: room > 0, pick: { next = $0; chooser = nil }, done: closeChooser)
+                    .environment(app)
             }
-            .ignoresSafeArea()
-        }
-        .onChange(of: isTyping) {
-            // The keyboard and the photos take the same place.
-            if isTyping, source == .photos { closeLibrary() }
-            if isTyping { prepare() }
-            // Blank lines alone would hide the hint and offer to send nothing.
-            if !isTyping, !isReady { draft = "" }
-        }
-        .onChange(of: draft) { old, new in
-            // A field that grows takes Return as a new line, though the key says Send.
-            guard isTyping, Self.isReturn(from: old, to: new) else { return }
-            draft = new.trimmingCharacters(in: .whitespacesAndNewlines)
-            send()
-        }
-        // All of the question has to be read, and two lines would cut it.
-        .alert(PermissionError.question, isPresented: Binding(get: { app.agent.needsPermission }, set: { _ in })) { // NATIVE
-            Button("Not now", role: .cancel) { app.agent.dismiss() }
-            if let model = app.agent.standIn {
-                Button("Ask \(app.models.name(of: model)) on this \(ThisDevice.name)") { app.agent.askHere() }
+            .fileImporter(isPresented: isShowing(.files), allowedContentTypes: [.image], allowsMultipleSelection: true, onCompletion: openFiles) // NATIVE
+            .fullScreenCover(isPresented: isShowing(.camera)) {
+                CameraPicker { photo in
+                    source = nil
+                    if let photo { Task { keep(await Attachment.make(from: photo)) } }
+                }
+                .ignoresSafeArea()
             }
-            Button("Allow") { app.agent.allow() }
-        } message: {
-            Text(([Sending.request(to: app.agent.recipients)] + (app.conversation.isAvailable ? [Sending.voice] : []) + ["You can change this in Settings, under Privacy."]).joined(separator: "\n\n"))
-        }
-        .onChange(of: app.document?.failure) { if $1 == nil { seenFailure = nil } }
-        // A request that began with a tap elsewhere, such as on a starter: the keyboard would hide what is being done.
-        .onChange(of: app.agent.isWorking) { if $1, !isReady { isTyping = false } }
-        // Something that was sent came back, to be changed or sent again.
-        .onChange(of: app.agent.returns) { if !app.agent.needsPermission { isTyping = true } }
-        // The closed card has Stop while the assistant works, and no room for this.
-        .onChange(of: app.dictation.problem) { if $1 != nil, app.agent.isWorking { isTyping = true } }
-        .onChange(of: app.isDrawerOpen) { if $1 { isTyping = false } }
-        .onChange(of: app.wantsRequest, initial: true) {
-            guard app.wantsRequest, app.document == nil else { return }
-            app.wantsRequest = false
-            // The field is not there while a note has its place.
-            if note != nil { dismissNote() }
-            isTyping = true
-        }
-        #if DEBUG
-        .task {
-            // For the photographs: the open card over a model, and the two lists.
-            guard ["composer", "photos", "working-typing"].contains(Demo.view) == (app.document != nil), let wanted = await Demo.composer() else { return }
-            chooser = wanted.chooser
-            draft = wanted.draft
-            if let picture = wanted.picture { keep(await Attachment.make(from: picture)) }
-            isTyping = wanted.chooser == nil && !wanted.showsPhotos
-            if wanted.showsPhotos { source = .photos }
-        }
-        #endif
+            // All of the question has to be read, and two lines would cut it.
+            .alert(PermissionError.question, isPresented: Binding(get: { app.agent.needsPermission }, set: { _ in })) { // NATIVE
+                Button("Not now", role: .cancel) { app.agent.dismiss() }
+                if let model = app.agent.standIn {
+                    Button("Ask \(app.models.name(of: model)) on this \(ThisDevice.name)") { app.agent.askHere() }
+                }
+                Button("Allow") { app.agent.allow() }
+            } message: {
+                Text(permission)
+            }
+    }
+
+    /// What a yes to the question means.
+    private var permission: String {
+        let voice = app.conversation.isAvailable ? [Sending.voice] : []
+        let parts: [String] = [Sending.request(to: app.agent.recipients)] + voice + ["You can change this in Settings, under Privacy."]
+        return parts.joined(separator: "\n\n")
     }
 
     /// The screen's own buttons that the row has room for now. The conversation covers the model, and work can take

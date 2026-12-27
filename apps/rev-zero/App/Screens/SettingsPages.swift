@@ -174,8 +174,11 @@ struct AboutPage: View {
             if let mail = Self.mail(subject: "Rev0 \(Self.version)", body: "") {
                 Section {
                     Link("Write to Tau", destination: mail)
+                    if let report = Self.mail(subject: Self.report, body: "What did it say, and what is wrong with it?\n\n") {
+                        Link("Report an answer", destination: report)
+                    }
                 } footer: {
-                    Text("\(Self.address). To report an answer, use the button under it in the conversation.")
+                    Text("Both write to \(Self.address). Hold an answer in the conversation to report it with its words filled in.")
                 }
             }
             Section { NavigationLink("Licences") { LicencesScreen() } }
@@ -183,6 +186,8 @@ struct AboutPage: View {
     }
 
     static let address = "help@tau.new"
+    /// The subject of every mail about an answer.
+    static let report = "Report an answer in Rev0"
 
     static func mail(subject: String, body: String) -> URL? {
         var mail = URLComponents()

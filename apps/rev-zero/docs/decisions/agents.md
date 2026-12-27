@@ -49,3 +49,13 @@ While a session is open at the right, the column at the left shows the tree of s
 ## D205: Another team chosen during a pause ends what was paused
 
 Agents that are at work keep the rules they began with. A pause counted as work, so a project that stopped for want of credit, or because the app was left, went on under the old team when the person had chosen another and asked for something. Nothing said so. Now their next request ends what was paused and begins with the new team, and what was made stays in the project. "Go on" still finishes the paused work as it was begun. With Auto nothing is ended, because the person chose no other team.
+
+## D206: Work has no limit on its cost, its length or its agents
+
+A request with five threads on a car stopped after five minutes with 7 of 22 tasks done, because it had cost two dollars. The number was ours, not the person's. So the limits on cost, on answers of models, on steps in a turn, and on agents and messages in a request are gone, and with them the time after which an answer, a tool or a measurement was given up. This takes back the limits in D77 and in the first design.
+
+What still ends work: the model finds nothing more to do, the person presses Stop, credit runs out, a connection stays silent for five minutes, or an agent fails five times in a row. A fault is sent back three times at most, then the person is told. How many agents work at the same moment stays limited by the eight seats. That makes nothing stop, others only start later.
+
+An agent that waits while nobody it started is at work is told so, and that counts as a failure. Without it such an agent would ask its model again at once, for as long as there is credit.
+
+The proof that every request ends by itself went with the limits. What is proved instead is that only an answer of a model makes more work, and that an agent which does not fail again and again is never cut off.

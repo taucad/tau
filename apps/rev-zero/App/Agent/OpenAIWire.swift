@@ -67,7 +67,6 @@ nonisolated struct ResponsesAssembler: Assembler {
 
     /// Returns new text to show, if the event carries any.
     mutating func take(_ event: JSONValue) throws -> String? {
-        if let usage = event["response"]?["usage"], usage != .null { reply.tokens = TokenUse(usage) }
         switch event["type"]?.string {
         case "response.output_text.delta":
             reply.text += event["delta"]?.string ?? ""

@@ -51,11 +51,6 @@ final class Team {
     @ObservationIgnored private unowned let app: AppModel
     @ObservationIgnored private let log = Logger(subsystem: "com.taucad.revzero", category: "team")
 
-    /// A connection that is still sending has no end of its own.
-    private static let answerTime = Duration.seconds(600)
-    private static let toolTime = Duration.seconds(180)
-    private static let checkTime = Duration.seconds(60)
-
     init(_ document: ModelDocument, _ record: TeamRecord?, app: AppModel) {
         self.app = app
         project = document.id
@@ -67,8 +62,12 @@ final class Team {
             return
         }
         members = record.members.map(TeamMember.init)
-        if topologyIsSound(topology: record.topology), treeFits(topology: record.topology, tree: record.tree) {
-            (tree, topology) = (record.tree, record.topology)
+        // Two reasons to pause are gone: they asked whether a request may cost more. A project saved during one goes on
+        // when the person says so, as after any time away.
+        var saved = record.tree
+        if saved.why >> 8 != 0 { saved.why = saved.why & 0xFF | pauseBit(why: .suspended) }
+        if topologyIsSound(topology: record.topology), treeFits(topology: record.topology, tree: saved) {
+            (tree, topology) = (saved, record.topology)
             // Nothing is owed while the rest is put right, and nothing is asked before the person says so.
             for event in [TreeEvent.interrupt(why: .suspended), .landed(copy: 0)] { tree = treeStep(topology: topology, tree: tree, event: event).next }
         } else {
@@ -321,14 +320,10 @@ final class Team {
         case .check:
             say("Checking the model", for: member)
             let start = Date.now
-            let check = await Self.within(Self.checkTime) { [app] in
-                var work = member.work
-                let check = await app.check(&work)
-                return (check, work)
-            }
+            var work = member.work
+            let result = await app.check(&work)
             guard isCurrent(seat, ticket) else { return }
-            if let check { member.work = check.1 }
-            let result = check?.0 ?? ModelCheck(verdict: .broken, text: "It took too long to measure.", plain: "The shape could not be checked.")
+            member.work = work
             member.finding = result.verdict == .sound ? nil : result
             member.plain = result.plain
             note(for: member) { $0.checked(since: start, result) }
@@ -352,11 +347,8 @@ final class Team {
         let hears: @MainActor @Sendable (String) -> Void = { [weak self] text in if member.id == 0 { self?.onText?(text) } }
         do {
             let agent = tree.agents[Int(seat)]
-            let reply = try await Self.within(Self.answerTime) { [app, topology] in
-                try await app.agent.ask(for: member, allowed: agent.grants, in: topology, onText: hears)
-            }
+            let reply = try await app.agent.ask(for: member, allowed: agent.grants, in: topology, onText: hears)
             guard isCurrent(seat, ticket) else { return }
-            guard let reply else { throw GatewayError.unfinished }
             app.models.answered(member.pick.model)
             take(reply, for: member, seat, ticket)
         } catch {
@@ -407,7 +399,7 @@ final class Team {
         member.messages.append(["role": "assistant", "content": .array(reply.content.isEmpty ? [["type": "text", "text": "Done."]] : reply.content)])
         if !reply.text.isEmpty { member.said = reply.text }
         (member.answer, member.results, member.running) = (ending == .tools || ending == .cutOff || !reply.calls.isEmpty ? reply : nil, [:], [:])
-        step(.reply(agent: seat, ticket: ticket, ending: ending, cost: app.models.cost(of: reply.tokens, on: member.pick.model)))
+        step(.reply(agent: seat, ticket: ticket, ending: ending))
     }
 
     /// Why no answer came, in the core's terms. What stands in everybody's way pauses all of them.
@@ -507,9 +499,8 @@ final class Team {
             return keep(result, of: call, for: member)
         }
         member.running[call.id] = task
-        let result = await Self.within(Self.toolTime) { await task.value }
-        guard isCurrent(seat, ticket) else { return nil }
-        return result ?? keep(.failure("This took too long. It may still be done later; read the model before you change it again."), of: call, for: member)
+        let result = await task.value
+        return isCurrent(seat, ticket) ? result : nil
     }
 
     @discardableResult
@@ -529,7 +520,10 @@ final class Team {
         }
         let other = input["agent"]?.number.flatMap { UInt32(exactly: $0) } ?? .max
         switch tool {
-        case .wait: return ToolResult(text: "Whatever arrived follows.")
+        case .wait:
+            // One that waits for nobody would ask its model again at once, for as long as there is credit.
+            let isAlone = tree.agents[Int(seat)].inbox == 0 && !members.contains { $0.id != member.id && $0.starter == member.id && isAtWork($0.id) }
+            return isAlone ? .failure("Nobody you started is at work, so nothing will arrive. Go on by yourself, or finish.") : ToolResult(text: "Whatever arrived follows.")
         case .startAgent:
             guard let role = input["role"]?.string.flatMap(AgentRole.init(name:)), let task = input["task"]?.string, !task.isEmpty else {
                 return .failure("Give a role and a task.")
@@ -712,7 +706,6 @@ final class Team {
     /// Why nothing moves.
     private var cause: any Error {
         let reasons = treePauses(tree: tree)
-        if reasons.contains(.budget) || reasons.contains(.steps) { return TeamError.muchUsed }
         return (reasons == [.noAnswer] ? member(0)?.failure : obstacle) ?? AwayError.stopped
     }
 
@@ -722,29 +715,6 @@ final class Team {
         if member.id == 0 { onProgress?(words) } else if member.starter == 0, agent(0)?.phase == .waiting {
             onProgress?(member.role == .thread ? "Waiting for “\(member.title)”" : words)
         }
-    }
-
-    /// `nil` when it takes longer. What was begun goes on, and nobody waits for it.
-    private static func within<Value: Sendable>(_ time: Duration, _ work: @escaping @MainActor @Sendable () async throws -> Value) async throws -> Value? {
-        let (answers, answer) = AsyncThrowingStream.makeStream(of: Value?.self)
-        let doing = Task {
-            do { answer.yield(try await work()) } catch { answer.finish(throwing: error) }
-        }
-        let deadline = Task {
-            try await Task.sleep(for: time)
-            answer.yield(nil)
-        }
-        defer {
-            deadline.cancel()
-            doing.cancel()
-        }
-        for try await first in answers { return first }
-        throw CancellationError()
-    }
-
-    private static func within<Value: Sendable>(_ time: Duration, _ work: @escaping @MainActor @Sendable () async -> Value) async -> Value? {
-        let throwing: @MainActor @Sendable () async throws -> Value = work
-        return try? await within(time, throwing)
     }
 }
 
@@ -761,11 +731,10 @@ struct TeamMoved: Error {
 }
 
 nonisolated enum TeamError: LocalizedError {
-    case muchUsed, keptHere, leftOpen, ended(String)
+    case keptHere, leftOpen, ended(String)
 
     var errorDescription: String? {
         switch self {
-        case .muchUsed: "This takes more than a request usually does. Go on with it?"
         case .keptHere: "You chose a model on this device, so nothing more was sent. Pick another model to go on."
         case .leftOpen: "The assistant was still at work here when you left. What was done so far is kept."
         case .ended(let words): words

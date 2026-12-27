@@ -261,7 +261,7 @@ pub struct Value {
 pub fn defaults(source: &str) -> Option<Vec<Value>> {
     let allocator = Allocator::default();
     let parsed = Parser::new(&allocator, source, SourceType::ts()).parse();
-    if parsed.panicked || !parsed.diagnostics.is_empty() {
+    if !parsed.diagnostics.is_empty() {
         return None;
     }
     let exported = parsed.program.body.iter().filter_map(|statement| match statement {

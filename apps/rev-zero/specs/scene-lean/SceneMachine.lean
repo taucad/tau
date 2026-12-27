@@ -32,7 +32,7 @@ invariant:
   stay the same, while every register recorded under it reads as recorded. So it need not be looked at;
 * M6 `looks_exactly`, `changed_iff`, `look_begins_only_listed`, `newly_stale`  a look begins for an item exactly
   when its view reads it, it has no look in progress, and it shows nothing yet or a register under it has another
-  value than at its last look; nothing is built for any other item; and only an item with a changed register
+  value than at its last look; no other item is looked at; and only an item with a changed register
   under it can come to need a look, which is all an index from registers to items is used for;
 * M7 `newest_valid`, `can_look_newest`  an event is admitted only when the record of the view it names is held and
   it follows only that view or the version the view started from; then the version of every named view is always
@@ -650,6 +650,10 @@ inductive Step : Machine → Machine → Prop
       Step m (lapsed m v j σ')
   /-- Facts are dropped to save memory. -/
   | evict {m : Machine} {σ0 : List Fact} : (∀ f ∈ σ0, f ∈ m.store) → Step m (evicted m σ0)
+  /-- A job that is no look ends: the build of a shape, made through the shared store for a reading of a version
+  the device holds. Its facts, a mesh or a failure among them, are added to the store and no surface changes. -/
+  | build {m : Machine} {k : Key} {W : List Id} {d : List (Key × Val)} {σ' : List Fact} {val : Val} {log : Log} :
+      B (reading U W d) T m.store (.key k) σ' log (.val val) → Step m (evicted m σ')
 
 structure Inv (m : Machine) : Prop where
   events : Valid U m.events
@@ -873,6 +877,9 @@ theorem step_inv {m m' : Machine} (hi : Inv U T roster m) (h : Step U T roster m
       · simp only [lapsed, setView_other _ _ hx] at hp'; exact hi.pending x i W' d' hp'
   | evict hsub =>
     exact ⟨hi.events, hi.views, evict_safe T hi.store hsub, hi.shown, hi.only, hi.pending, hi.named, hi.records⟩
+  | @build k W d σ' val log hb =>
+    exact ⟨hi.events, hi.views, (sound (reading U W d) T hb hi.store).2.1, hi.shown, hi.only, hi.pending, hi.named,
+      hi.records⟩
 
 /-- The states the machine can reach. -/
 inductive Reach : Machine → Prop
@@ -988,8 +995,9 @@ theorem looks_exactly {m : Machine} {v : Nat} (hi : Inv U T roster m) (j : Key) 
     · exact ⟨hj, Or.inr ((changed_iff T hu).mpr hc), hp⟩
 
 /-- **M6 A look is in progress only for an item that was to be looked at**, and for what its view read when the
-look began. The two steps that build, `finish` and `lapse`, need a look in progress, so nothing is built for any
-other item. -/
+look began. The two steps that end a look, `finish` and `lapse`, need a look in progress, so no other item is
+looked at. The step `build` is the build of a shape: which shape is built, and when, is checked in the TLA+ models
+`SceneJobs` and `SceneDisplay`. -/
 theorem look_begins_only_listed {m m' : Machine} (h : Step U T roster m m') {v : Nat} {j : Key}
     {p : List Id × List (Key × Val)} (hp : (m'.views v).pending j = some p) :
     (m.views v).pending j = some p ∨
@@ -1028,6 +1036,7 @@ theorem look_begins_only_listed {m m' : Machine} (h : Step U T roster m m') {v :
       · simp only [hij, ↓reduceIte] at hp; exact Or.inl hp
     · simp only [lapsed, setView_other _ _ hx] at hp; exact Or.inl hp
   | evict _ => exact Or.inl hp
+  | build _ => exact Or.inl hp
 
 /-- **M9 An item that needs no look is left alone.** While its view reads the same, an item that needs no look
 keeps its value and what is recorded under it, whatever looks begin or end and whatever arrives. So an item that
@@ -1084,6 +1093,7 @@ theorem fresh_stays {m m' : Machine} (h : Step U T roster m m') {v : Nat} {j : K
     · rw [show (lapsed m v0 j0 σ').views v = m.views v from setView_other _ _ hx]
       exact ⟨rfl, rfl⟩
   | evict _ => exact ⟨rfl, rfl⟩
+  | build _ => exact ⟨rfl, rfl⟩
 
 /-- **M4 Views do not disturb each other.** A step taken for one view leaves every other view as it was. -/
 theorem other_views_untouched {m m' : Machine} (h : Step U T roster m m') :
@@ -1096,6 +1106,7 @@ theorem other_views_untouched {m m' : Machine} (h : Step U T roster m m') :
   | @finish v _ _ _ _ _ _ _ _ _ _ => exact ⟨v, fun x hx => setView_other _ _ hx⟩
   | @lapse v _ _ _ _ _ _ _ _ _ => exact ⟨v, fun x hx => setView_other _ _ hx⟩
   | evict _ => exact ⟨0, fun _ _ => rfl⟩
+  | build _ => exact ⟨0, fun _ _ => rfl⟩
 
 /-- **M4 Arriving events change nothing on screen.** Admitting an event leaves every view and the store as they
 were; a view changes only when it turns or a look of its own ends. -/

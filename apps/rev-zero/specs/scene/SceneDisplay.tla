@@ -26,6 +26,13 @@
 (* finished mesh goes into one store that every surface reads. There is no *)
 (* queue of work: what to build next is worked out from what the surfaces  *)
 (* want now, so nothing waits for a scene that nobody wants any more.      *)
+(* Which job the one worker gets next, and looks that are jobs too, are in *)
+(* SceneJobs.                                                              *)
+(*                                                                         *)
+(* A build can FAIL. Its failure is stored as a mesh is, the shape is not  *)
+(* tried again, and in the step in which the job ends every item that      *)
+(* wants the shape comes to have no mesh, on every surface. A scene that   *)
+(* the looks work out later names no shape whose failure is stored.        *)
 (*                                                                         *)
 (* A lane changes its mesh at two moments only, each in the same step as   *)
 (* its cause. When its surface TURNS, it takes the mesh its item now wants *)
@@ -41,13 +48,15 @@
 (*                                                                         *)
 (* A picture (for the person's conversation, or for an agent) is taken on  *)
 (* a surface of its own, a CAMERA. A camera wants exactly the scene that   *)
-(* was asked for and does not turn until the picture is taken. The picture *)
-(* is taken only when every lane draws what the camera wants, so it shows  *)
-(* exactly the scene on its label, whatever the person does meanwhile. A   *)
-(* camera's lane takes only the mesh its item wants, never one on the way, *)
-(* never morphs, and draws nothing for an item that has no mesh: a picture *)
-(* never shows a shape in between two builds or a shape of another         *)
-(* version.                                                                *)
+(* was asked for and does not turn until the picture is taken. One thing   *)
+(* changes what it wants meanwhile: a build of a shape it wants fails, and *)
+(* the item then has no mesh. The picture is taken only when every lane    *)
+(* draws what the camera wants, so it shows exactly the scene on its       *)
+(* label, with no mesh for a shape that could not be built, whatever the   *)
+(* person does meanwhile. A camera's lane takes only the mesh its item     *)
+(* wants, never one on the way, never morphs, and draws nothing for an     *)
+(* item that has no mesh: a picture never shows a shape in between two     *)
+(* builds or a shape of another version.                                   *)
 (*                                                                         *)
 (* Switches. The first value of each is the design; the others are         *)
 (* mistakes that the properties must catch.                                *)
@@ -96,13 +105,17 @@
 (*   Lens     "exact":     a camera's lane takes only the mesh its item    *)
 (*                         wants and draws nothing for an item without one *)
 (*            "screen":    a camera's lanes follow the rules of a screen's *)
+(*   Failure  "told":      when a build fails, every item that wants its   *)
+(*                         shape has no mesh from that step on             *)
+(*            "camera-waits": a camera with a picture awaited is not told  *)
 (***************************************************************************)
 EXTENDS Naturals, FiniteSets, TLC
 
 CONSTANTS Surfaces, Front, Cameras, Items, Keys, Places, Workers,
           MaxTurns, MaxShots, MaxEvictions,
           Match, Place, Deliver, Jobs, Free, Shoot, Pin, Serve, Morph, Reuse, Lanes, Queue, Fail,
-          Tell, Lens
+          Tell, Lens, Failure,
+          Fails     \* the shapes whose build fails
 
 VARIABLES want,     \* the scene each surface wants: item -> placement, and mesh or 0 for none
           age,      \* how many times each surface has turned
@@ -112,6 +125,7 @@ VARIABLES want,     \* the scene each surface wants: item -> placement, and mesh
           running,  \* the jobs in progress
           held,     \* the meshes each surface has on the graphics card
           asks,     \* pictures asked for and not taken yet
+          broken,   \* the shapes whose failure is stored
           left,     \* how many turns, pictures and evictions may still happen
           \* The rest only records what happened, so that the properties can speak of it.
           last,     \* for each item of a surface and each mesh, the last turn at which the item wanted
@@ -120,9 +134,9 @@ VARIABLES want,     \* the scene each surface wants: item -> placement, and mesh
           evicted,  \* how often each mesh was thrown out of the store
           shots     \* the pictures taken
 
-vars == <<want, age, lane, store, running, held, asks, left, last, runs, evicted, shots>>
+vars == <<want, age, lane, store, running, held, asks, broken, left, last, runs, evicted, shots>>
 
-Alike == Permutations(Keys) \cup Permutations(Places) \cup Permutations(Cameras)
+Alike == Permutations(Keys \ Fails) \cup Permutations(Fails) \cup Permutations(Places) \cup Permutations(Cameras)
            \cup Permutations(Surfaces \ (Cameras \cup {Front}))
 
 \* Every scene a surface can want: some of the items, each with a placement and a mesh, or 0 for an item
@@ -140,9 +154,10 @@ Ready(v, m) == m \in store \/ m \in held[v]
 Taking(v, l, m, place, at) ==
   [mesh |-> m, from |-> IF Morph = "screens" /\ v \in Cameras THEN 0 ELSE l.mesh, place |-> place, at |-> at]
 
-\* Item i of surface v cannot be drawn as wanted until its mesh is built.
+\* Item i of surface v cannot be drawn as wanted until its mesh is built. A shape whose failure is stored
+\* is not tried again.
 Needs(v, i) == LET m == want[v][i].mesh
-               IN m # 0 /\ Drawn(v, i).mesh # m /\ m \notin store /\ m \notin held[v]
+               IN m # 0 /\ Drawn(v, i).mesh # m /\ m \notin store /\ m \notin held[v] /\ m \notin broken
 NeededBy(v) == {want[v][i].mesh : i \in {j \in DOMAIN want[v] : Needs(v, j)}}
 \* Every lane draws its item where it stands and with the mesh it wants. A lane whose item has no mesh
 \* draws the last one it had, except on a camera, where it draws nothing.
@@ -151,6 +166,8 @@ Settled(v) == \A i \in DOMAIN want[v] :
                 /\ Drawn(v, i).mesh = want[v][i].mesh \/ (want[v][i].mesh = 0 /\ v \notin Cameras)
 \* Everything the surface draws, lane by lane.
 Pixels(v) == [id \in DOMAIN lane[v] |-> [mesh |-> lane[v][id].mesh, place |-> lane[v][id].place]]
+\* Scene S with no mesh for each shape in B.
+Without(S, B) == [i \in DOMAIN S |-> IF S[i].mesh \in B THEN [mesh |-> 0, place |-> S[i].place] ELSE S[i]]
 \* The lane belongs to an item the surface wants.
 Owned(v, id) == \E i \in DOMAIN want[v] : LaneOf(v, i) = id
 \* The last turn at which the item wanted the mesh its lane draws.
@@ -163,9 +180,11 @@ Ended == {x \in running : ~\E y \in running' : y.key = x.key /\ y.by = x.by}
 \* The surface turns to another scene: a placement changed, a look ended and named another mesh or none,
 \* an item came or went. A lane whose item now wants a mesh that is built already takes it in the same
 \* step. A lane whose item has no mesh keeps what it draws; a camera's lane then draws nothing. A job that
-\* is running is told of every item that wants its mesh at the new turn.
+\* is running is told of every item that wants its mesh at the new turn. The new scene names no shape whose
+\* failure is stored.
 Turn(v, S) ==
   /\ left.turns > 0 /\ S # want[v]
+  /\ \A i \in DOMAIN S : S[i].mesh \notin broken
   /\ Pin = "held" => \A a \in asks : a.surface # v
   /\ LET D == DOMAIN S
          ids == IF Match = "key" THEN D ELSE 1..Cardinality(D)
@@ -196,7 +215,7 @@ Turn(v, S) ==
                                         \cup {<<v, i, age[v] + 1>> : i \in {x \in DOMAIN S : S[x].mesh = j.key}}]
                        : j \in running}
                 ELSE running
-  /\ UNCHANGED <<store, asks, runs, evicted, shots>>
+  /\ UNCHANGED <<store, asks, broken, runs, evicted, shots>>
 
 \* A free worker starts building a mesh that surface v needs. The job remembers every lane whose item
 \* wants the mesh now, and at which turn of its surface. `since` only records the turn every surface was
@@ -212,12 +231,12 @@ Start(v, k) ==
          for |-> {<<x[1], x[2], age[x[1]]>> :
                     x \in {y \in Surfaces \X Items : y[2] \in DOMAIN want[y[1]] /\ want[y[1]][y[2]].mesh = k}}]}
   /\ runs' = [runs EXCEPT ![k] = @ + 1]
-  /\ UNCHANGED <<want, age, lane, store, held, asks, left, last, evicted, shots>>
+  /\ UNCHANGED <<want, age, lane, store, held, asks, broken, left, last, evicted, shots>>
 
 \* A job ends. Its mesh is stored whether or not anyone still wants it, and goes to its lanes. A camera's
 \* lane takes it only when its item wants it now.
 Finish(j) ==
-  /\ j \in running
+  /\ j \in running /\ j.key \notin Fails
   /\ running' = running \ {j}
   /\ store' = store \cup {j.key}
   /\ LET k == j.key
@@ -240,20 +259,37 @@ Finish(j) ==
                                      IF Wants(v, id) THEN age[v] ELSE Max(Asked(v, id)))
                          ELSE lane[v][id]]]
         /\ held' = [v \in Surfaces |-> IF \E id \in DOMAIN lane[v] : Gets(v, id) THEN held[v] \cup {k} ELSE held[v]]
-  /\ UNCHANGED <<want, age, asks, left, last, runs, evicted, shots>>
+  /\ UNCHANGED <<want, age, asks, broken, left, last, runs, evicted, shots>>
+
+\* A job ends and its shape could not be built. The failure is stored. Every item that wants the shape has no
+\* mesh from this step on, on a camera with a picture awaited too: its lane keeps what it draws, and a
+\* camera's lane draws nothing.
+GiveUp(j) ==
+  /\ j \in running /\ j.key \in Fails
+  /\ running' = running \ {j}
+  /\ broken' = broken \cup {j.key}
+  /\ LET Hit(v) == IF Failure = "camera-waits" /\ \E a \in asks : a.surface = v THEN {}
+                   ELSE {i \in DOMAIN want[v] : want[v][i].mesh = j.key}
+         Blank(v) == (v \in Cameras /\ Lens = "exact") \/ Fail = "blank"
+     IN /\ want' = [v \in Surfaces |-> [i \in DOMAIN want[v] |->
+                       IF i \in Hit(v) THEN [want[v][i] EXCEPT !.mesh = 0] ELSE want[v][i]]]
+        /\ lane' = [v \in Surfaces |-> [id \in DOMAIN lane[v] |->
+                       IF Blank(v) /\ \E i \in Hit(v) : LaneOf(v, i) = id
+                       THEN [lane[v][id] EXCEPT !.mesh = 0, !.from = 0] ELSE lane[v][id]]]
+  /\ UNCHANGED <<age, store, held, asks, left, last, runs, evicted, shots>>
 
 \* A lane has finished morphing from its earlier mesh.
 Morphed(v, id) ==
   /\ id \in DOMAIN lane[v] /\ lane[v][id].from # 0
   /\ lane' = [lane EXCEPT ![v][id].from = 0]
-  /\ UNCHANGED <<want, age, store, running, held, asks, left, last, runs, evicted, shots>>
+  /\ UNCHANGED <<want, age, store, running, held, asks, broken, left, last, runs, evicted, shots>>
 
 \* A mesh nobody draws is taken off the graphics card.
 Release(v, k) ==
   /\ k \in held[v]
   /\ \A id \in DOMAIN lane[v] : lane[v][id].mesh # k /\ (Free = "after" => lane[v][id].from # k)
   /\ held' = [held EXCEPT ![v] = @ \ {k}]
-  /\ UNCHANGED <<want, age, lane, store, running, asks, left, last, runs, evicted, shots>>
+  /\ UNCHANGED <<want, age, lane, store, running, asks, broken, left, last, runs, evicted, shots>>
 
 \* Memory runs short and a built mesh is thrown out of the store.
 Evict(k) ==
@@ -261,28 +297,28 @@ Evict(k) ==
   /\ store' = store \ {k}
   /\ evicted' = [evicted EXCEPT ![k] = @ + 1]
   /\ left' = [left EXCEPT !.evictions = @ - 1]
-  /\ UNCHANGED <<want, age, lane, running, held, asks, last, runs, shots>>
+  /\ UNCHANGED <<want, age, lane, running, held, asks, broken, last, runs, shots>>
 
 \* Someone asks for a picture of what camera v wants now.
 Ask(v) ==
   /\ v \in Cameras /\ left.shots > 0
   /\ asks' = asks \cup {[surface |-> v, scene |-> want[v]]}
   /\ left' = [left EXCEPT !.shots = @ - 1]
-  /\ UNCHANGED <<want, age, lane, store, running, held, last, runs, evicted, shots>>
+  /\ UNCHANGED <<want, age, lane, store, running, held, broken, last, runs, evicted, shots>>
 
 Take(a) ==
   /\ a \in asks
   /\ Shoot = "settled" => Settled(a.surface)
-  /\ shots' = shots \cup {[label |-> a.scene, pixels |-> Pixels(a.surface),
+  /\ shots' = shots \cup {[label |-> a.scene, pixels |-> Pixels(a.surface), failed |-> broken,
                            morphing |-> \E id \in DOMAIN lane[a.surface] : lane[a.surface][id].from # 0]}
   /\ asks' = asks \ {a}
-  /\ UNCHANGED <<want, age, lane, store, running, held, left, last, runs, evicted>>
+  /\ UNCHANGED <<want, age, lane, store, running, held, broken, left, last, runs, evicted>>
 
 Init ==
   /\ want = [v \in Surfaces |-> <<>>]
   /\ age = [v \in Surfaces |-> 0]
   /\ lane = [v \in Surfaces |-> <<>>]
-  /\ store = {} /\ running = {} /\ asks = {} /\ shots = {}
+  /\ store = {} /\ running = {} /\ asks = {} /\ shots = {} /\ broken = {}
   /\ held = [v \in Surfaces |-> {}]
   /\ left = [turns |-> MaxTurns, shots |-> MaxShots, evictions |-> MaxEvictions]
   /\ last = [v \in Surfaces |-> [i \in Items |-> [k \in Keys |-> 0]]]
@@ -292,7 +328,7 @@ Init ==
 Next ==
   \/ \E v \in Surfaces, S \in Scenes : Turn(v, S)
   \/ \E v \in Surfaces, k \in Keys : Start(v, k) \/ Release(v, k)
-  \/ \E j \in running : Finish(j)
+  \/ \E j \in running : Finish(j) \/ GiveUp(j)
   \/ \E v \in Surfaces, i \in Items : Morphed(v, i)
   \/ \E k \in Keys : Evict(k)
   \/ \E v \in Surfaces : Ask(v)
@@ -302,7 +338,7 @@ Spec == Init /\ [][Next]_vars
 \* The device keeps working. Nothing is assumed about people or agents.
 Fairness ==
   /\ \A v \in Surfaces, k \in Keys : WF_vars(Start(v, k)) /\ WF_vars(Release(v, k))
-  /\ WF_vars(\E j \in running : Finish(j))
+  /\ WF_vars(\E j \in running : Finish(j) \/ GiveUp(j))
   /\ \A v \in Surfaces, i \in Items : WF_vars(Morphed(v, i))
   /\ WF_vars(\E a \in asks : Take(a))
 FairSpec == Spec /\ Fairness
@@ -311,7 +347,7 @@ FairSpec == Spec /\ Fairness
 (* Properties                                                              *)
 (***************************************************************************)
 TypeOK ==
-  /\ store \subseteq Keys
+  /\ store \subseteq Keys /\ Fails \subseteq Keys /\ broken \subseteq Fails /\ broken \cap store = {}
   /\ \A j \in running : j.key \in Keys /\ j.by \in Surfaces
   /\ Cardinality(running) <= Workers
   /\ Cameras \subseteq Surfaces /\ \A a \in asks : a.surface \in Cameras
@@ -340,20 +376,21 @@ DrawnIsHeld ==
 BuiltOnce == \A k \in Keys : runs[k] <= 1 + evicted[k]
 
 \* A picture shows exactly the scene that was asked for, which is the scene on its label: every item of
-\* it, nothing else, and no shape in between two builds.
-PictureIsExact == \A s \in shots : s.pixels = s.label /\ ~s.morphing
+\* it, nothing else, and no shape in between two builds. An item whose shape could not be built is in it
+\* with no mesh.
+PictureIsExact == \A s \in shots : s.pixels = Without(s.label, s.failed) /\ ~s.morphing
 
 \* A lane draws the mesh its item wants as soon as that mesh is built: nothing built waits to be shown.
 ShowsWhatIsBuilt ==
   \A v \in Surfaces : \A i \in DOMAIN want[v] :
     Ready(v, want[v][i].mesh) => Drawn(v, i).mesh = want[v][i].mesh
 
-\* A build that ends is drawn by every lane, of a surface that is not a camera, whose item wanted the mesh
-\* when the build began or at a turn since, and which still draws something the item wanted earlier, or
-\* nothing: even when the item wants something newer by then. So a shape that keeps changing is still seen
-\* to change. This is said of what happened (`last`, `since`), not of what a job remembers.
+\* A build that ends with a mesh is drawn by every lane, of a surface that is not a camera, whose item
+\* wanted the mesh when the build began or at a turn since, and which still draws something the item wanted
+\* earlier, or nothing: even when the item wants something newer by then. So a shape that keeps changing is
+\* still seen to change. This is said of what happened (`last`, `since`), not of what a job remembers.
 EveryBuildShows ==
-  [][\A j \in Ended : \A v \in Surfaces \ Cameras : \A i \in DOMAIN want[v] :
+  [][\A j \in {x \in Ended : x.key \notin Fails} : \A v \in Surfaces \ Cameras : \A i \in DOMAIN want[v] :
        (/\ last[v][i][j.key] > 0
         /\ last[v][i][j.key] >= j.since[v]
         /\ DrawnAge(v, i) < last[v][i][j.key]) => Drawn(v, i)'.mesh = j.key]_vars

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Writes every configuration of the three scene models, and expected.json, from the tables beside this file.
+"""Writes every configuration of the four scene models, and expected.json, from the tables beside this file.
 
 Usage: python3 specs/scene/configs/generate.py            (from apps/rev-zero; needs nothing but Python 3)
        python3 specs/scene/configs/generate.py --check    writes nothing and fails when a file differs
@@ -46,15 +46,21 @@ def commit(c):
 def display(c):
     lines = [f"  {x} = {x}" for x in c["views"] + c["keys"] + c["places"]]
     lines += [f"  Surfaces = {named(c['views'])}", "  Front = screen", f"  Cameras = {named(c['cameras'])}",
-              f"  Items = {named(c['items'])}", f"  Keys = {named(c['keys'])}", f"  Places = {named(c['places'])}"]
+              f"  Items = {named(c['items'])}", f"  Keys = {named(c['keys'])}", f"  Places = {named(c['places'])}",
+              f"  Fails = {named(c['fails'])}"]
     numbers = ["Workers", "MaxTurns", "MaxShots", "MaxEvictions"]
     switches = ["Match", "Place", "Deliver", "Jobs", "Free", "Shoot", "Pin", "Serve", "Morph", "Reuse", "Lanes",
-                "Queue", "Fail", "Tell", "Lens"]
+                "Queue", "Fail", "Tell", "Lens", "Failure"]
     return lines, numbers, switches
 
 
+def jobs(c):
+    lines = [f"  Lanes = {named(c['lanes'])}"]
+    return lines, ["MaxMoves"], ["Hand", "First", "Pick", "Failed"]
+
+
 MODULES = {"SceneHistory": ("history.json", history), "SceneCommit": ("commit.json", commit),
-           "SceneDisplay": ("display.json", display)}
+           "SceneDisplay": ("display.json", display), "SceneJobs": ("jobs.json", jobs)}
 
 CHECK = sys.argv[1:] == ["--check"]
 if sys.argv[1:] and not CHECK:

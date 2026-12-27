@@ -31,6 +31,37 @@ nonisolated enum AgentTopology: String, CaseIterable, Codable, Identifiable, Sen
     }
 }
 
+/// What the person chose: one way to share out the work, or the app's pick for each request.
+nonisolated enum TeamChoice: String, CaseIterable, Codable, Identifiable, Sendable {
+    case auto, solo, flat, threaded
+
+    var id: String { rawValue }
+
+    /// `nil` when each request gets its own.
+    var topology: AgentTopology? { AgentTopology(rawValue: rawValue) }
+
+    var title: String {
+        switch self {
+        case .auto: "Auto"
+        case .solo: "Solo"
+        case .flat: "Workers"
+        case .threaded: "Threads"
+        }
+    }
+
+    var detail: String {
+        switch self {
+        case .auto: "Brings in more help for bigger requests"
+        case .solo: "One assistant does everything"
+        case .flat: "The assistant hands out parts of the work, to be done at the same time"
+        case .threaded: "Each big part gets a thread of its own that you can open and reply to"
+        }
+    }
+
+    /// Drawn for this app, in the asset catalog.
+    var picture: String { "Team\(rawValue.capitalized)" }
+}
+
 /// The roles every topology names, by their place in it.
 nonisolated enum AgentRole: UInt8, CaseIterable, Codable, Sendable {
     case coordinator, thread, builder, reader, inspector

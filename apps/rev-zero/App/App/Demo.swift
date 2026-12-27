@@ -33,7 +33,7 @@ enum Demo {
     private static var prepared: Composer?
 
     static func composer() async -> Composer? {
-        guard let view, ["composer", "photos", "models", "more-models", "effort", "kernels", "context"].contains(view) else { return nil }
+        guard let view, ["composer", "photos", "models", "more-models", "effort", "kernels", "teams", "context"].contains(view) else { return nil }
         while prepared == nil {
             do { try await Task.sleep(for: .milliseconds(200)) } catch { return nil }
         }
@@ -118,6 +118,7 @@ enum Demo {
             if view == "glide" { return try await Glides.run(in: app) }
             if view == "build" { return try await buildAssembly(in: app) }
             if view == "team" { return try await DemoTeam.run(in: app) }
+            if view.hasPrefix("threads-") { return try await DemoTeam.show(view, in: app) }
             if ["projects", "sidebar", "preview", "tapped"].contains(where: view.hasPrefix) { try await fillList(in: app) }
             if view == "room-check" { return try await standInRoom(in: app) }
             if ["room", "room-entering", "room-left"].contains(view), let example = Example.with(id: "robot-arm") {
@@ -183,11 +184,11 @@ enum Demo {
                 try await Task.sleep(for: .seconds(5))
                 await measureList()
             case "sidebar-conversation": app.panel = .conversation
-            case "models", "more-models", "effort", "kernels", "context":
+            case "models", "more-models", "effort", "kernels", "teams", "context":
                 await app.close()
                 await app.models.refresh()
                 try await Task.sleep(for: .seconds(1))
-                prepared = Composer(chooser: view == "kernels" ? .kernel : view == "context" ? .context : .model)
+                prepared = Composer(chooser: view == "kernels" ? .kernel : view == "teams" ? .team : view == "context" ? .context : .model)
                 try await Task.sleep(for: .seconds(1))
             case "composer":
                 let picture = app.document?.scene.flatMap { app.renderer?.closeUp(of: $0, from: .front, part: nil, size: 512)?.data }

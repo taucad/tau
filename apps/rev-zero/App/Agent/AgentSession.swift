@@ -333,7 +333,7 @@ final class AgentSession {
             // do not show.
             let kernel = !isDone && !isGoingOn && request.pictures.isEmpty && app.awaitsKernel ? Task { await KernelChoice.making(of: request.words, measurements: app.measurements) } : nil
             let isAuto = app.models.choice(pack) == nil && request.standIn == nil
-            let demand = (isAuto || app.topology == nil) && !isDone && !isGoingOn ? await Router.demand(of: request.words, pictures: request.pictures.count, in: app.document, measurements: app.measurements) : .standard
+            let demand = (isAuto || app.team == .auto) && !isDone && !isGoingOn ? await Router.demand(of: request.words, pictures: request.pictures.count, in: app.document, measurements: app.measurements) : .standard
             var pick = request.standIn.map { ModelPick(model: $0, effort: app.models.effort(in: pack, for: $0)) } ?? app.models.pick(for: demand, pack)
             making = await kernel?.value ?? .either
             // After what the assistant waits for, so that this does not hold it up.
@@ -343,7 +343,7 @@ final class AgentSession {
                     let trouble = app.models.trouble(with: pick.model, pack) ?? "\(app.models.name(of: pick.model)) cannot answer now."
                     throw DeviceModelError.cannotAnswer("\(trouble) Pick another model to go on.")
                 }
-                let topology = app.topology ?? AgentTopology(for: demand)
+                let topology = app.team.topology ?? AgentTopology(for: demand)
                 while !isDone {
                     do {
                         if isGoingOn || isForTeam(topology, request) {
@@ -733,7 +733,7 @@ final class AgentSession {
     ) async throws -> Reply {
         away.begin { [weak self] in await self?.cutShort() }
         #if DEBUG
-        if let scripted = DemoTeam.nextReply(for: member) {
+        if let scripted = try await DemoTeam.nextReply(for: member) {
             onText(scripted.text)
             return scripted
         }

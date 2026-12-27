@@ -56,6 +56,11 @@ struct AssistantPage: View {
                 }
                 .buttonStyle(.plain)
                 Picker("Kernel for new models", selection: $app.kernel) { ForEach(Kernel.allCases) { Text($0.title).tag($0) } }
+                NavigationLink {
+                    TeamPage(choice: $app.usualTeam) {}
+                } label: {
+                    LabeledContent("Team") { Text(app.usualTeam.title) }
+                }
             } footer: {
                 Text("\(app.kernel.detail). A project keeps the kernel it is made with.")
             }

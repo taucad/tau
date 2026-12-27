@@ -49,6 +49,11 @@ final class AppModel {
     /// The project on its way to the screen. Its row is marked at once, and nothing else is shown in between.
     private(set) var opening: UUID?
     var panel: Panel?
+    /// The list of the project's threads is on screen: beside the model, or as a screen of its own on a phone.
+    var showsThreads = false
+    /// The thread that is open, in the same place.
+    var thread: TeamMember?
+    var isAtThreads: Bool { showsThreads || thread != nil }
     /// The message the conversation goes to next.
     var messageToShow: ChatEntry.ID?
     var isInRoom = false
@@ -112,9 +117,14 @@ final class AppModel {
         let open = document.flatMap { $0.isEmpty ? nil : $0.project.kernel }
         return (open ?? (kernel == .auto && agent.making == .exact ? .replicad : kernel)) == .replicad ? "replicad" : "openscad"
     }
-    /// How the assistant shares out its work. `nil` lets the app pick for each request.
-    var topology = AgentTopology(rawValue: UserDefaults.standard.string(forKey: "topology") ?? AgentTopology.solo.rawValue) {
-        didSet { UserDefaults.standard.set(topology?.rawValue ?? "auto", forKey: "topology") }
+    /// How the assistant shares out its work where a project does not say otherwise.
+    var usualTeam = TeamChoice(rawValue: UserDefaults.standard.string(forKey: "topology") ?? "") ?? .solo {
+        didSet { UserDefaults.standard.set(usualTeam.rawValue, forKey: "topology") }
+    }
+    /// How it does now. A choice made in an open project is that project's own.
+    var team: TeamChoice {
+        get { document?.project.team ?? usualTeam }
+        set { if let document { document.note { $0.team = newValue } } else { usualTeam = newValue } }
     }
     /// Whether the next model is a new one, for which a kernel has still to be chosen.
     var awaitsKernel: Bool { kernel == .auto && document?.isEmpty != false }
@@ -299,6 +309,7 @@ final class AppModel {
     private func putAway() async {
         guard let document else { return }
         panel = nil
+        closeThreads()
         isInRoom = false
         document.stop()
         await keep()
@@ -445,6 +456,7 @@ final class AppModel {
         showsSettings = false
         projectInSettings = nil
         showsExamples = false
+        if destination != .conversation { closeThreads() }
         if destination == .settings || destination == .projectSettings {
             // Without its panel: one sheet at a time.
             if panel != .conversation { panel = nil }
@@ -477,8 +489,17 @@ final class AppModel {
         return true
     }
 
-    /// The button of a panel opens it, and closes it again.
-    func toggle(_ panel: Panel) { self.panel = self.panel == panel ? nil : panel }
+    /// The button of a panel opens it, and closes it again. A thread has the place of the others, and makes room for them.
+    func toggle(_ panel: Panel) {
+        let wasCovered = isAtThreads && panel != .conversation
+        if wasCovered { closeThreads() }
+        self.panel = self.panel == panel && !wasCovered ? nil : panel
+    }
+
+    func closeThreads() {
+        showsThreads = false
+        thread = nil
+    }
 
     /// Open the conversation at what the assistant just said. The card over the bar has then done its work, unless it
     /// holds something to act on.
@@ -499,6 +520,7 @@ final class AppModel {
             case nil: "the model"
             }
             lines.append("The person has the project “\(document.project.name)” open and sees \(view).")
+            if let thread { lines.append("The thread “\(thread.title)” is open beside it.") }
             if isInRoom { lines.append("The model stands in their room, seen through the camera.") }
             if !showsLines { lines.append("They have turned the lines on its edges off.") }
             if !showsGrid { lines.append("They have turned the grid under it off.") }

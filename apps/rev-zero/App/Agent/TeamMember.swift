@@ -21,6 +21,10 @@ final class TeamMember: Identifiable {
     var progress = ""
     /// Set while it has no seat.
     var aside: TeamRecord.Aside?
+    /// The person's request that a thread was started for. The conversation shows the thread under the answer to it.
+    var request: ChatEntry.ID?
+    /// When it was last started, spoken to or done.
+    var changedAt = Date.now
 
     /// This turn as its model reads it. Empty before the first request of a turn.
     @ObservationIgnored var messages: [JSONValue] = []
@@ -70,6 +74,8 @@ nonisolated struct TeamRecord: Codable, Sendable {
         var calls: [ToolCall]
         var results: [String: JSONValue]
         var aside: Aside?
+        var request: ChatEntry.ID?
+        var changedAt: Date
     }
 
     /// What is kept of a thread that has left its seat, so that it can be opened again as it was.
@@ -91,7 +97,8 @@ extension TeamMember {
     var record: TeamRecord.Member {
         TeamRecord.Member(
             id: id, role: role, starter: starter, title: title, model: pick.model, effort: pick.effort.rawValue, chat: chat,
-            messages: messages, arrived: arrived, calls: answer?.calls ?? [], results: results.mapValues(\.kept), aside: aside
+            messages: messages, arrived: arrived, calls: answer?.calls ?? [], results: results.mapValues(\.kept), aside: aside,
+            request: request, changedAt: changedAt
         )
     }
 
@@ -104,6 +111,8 @@ extension TeamMember {
         messages = record.messages
         arrived = record.arrived
         aside = record.aside
+        request = record.request
+        changedAt = record.changedAt
         guard !record.calls.isEmpty else { return }
         answer = Reply(calls: record.calls)
         // What was running when the app ended may have changed the model or not. The agent has to look.

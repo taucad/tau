@@ -146,6 +146,7 @@ final class Team {
         }
         guard isSeated(member) else { return }
         member.chat.append(ChatEntry(role: .person, text: words))
+        member.changedAt = .now
         member.arrived.append(["type": "text", "text": .string("The person writes to you: \(words)")])
         resume(treePauses(tree: tree))
         step(.said(to: member.id))
@@ -220,6 +221,7 @@ final class Team {
         // What nobody read before it ended is of no use to its next turn.
         member.arrived = []
         member.progress = ""
+        member.changedAt = .now
         // What the coordinator said last is asked for by whoever waits for its end.
         if old.id != 0 { member.forget() }
     }
@@ -492,6 +494,7 @@ final class Team {
             let new = TeamMember(id: id, role: role, starter: member.id, title: input["title"]?.string ?? "", pick: pick(for: role, at: input["effort"]?.string))
             new.arrived = [["type": "text", "text": .string("Your task, from the agent that started you:\n\(task)")]]
             if role == .thread { new.chat = [ChatEntry(role: .person, text: task, author: String(member.id))] }
+            new.request = app.document?.project.chat.last { $0.role == .person }?.id
             members.append(new)
             return ToolResult(text: "Agent \(id) has started.")
         case .messageAgent:
@@ -500,6 +503,7 @@ final class Team {
             guard answer == .delivered || answer == .woke, let reader = self.member(other) else { return said(answer, "") }
             reader.arrived.append(["type": "text", "text": .string("<message from=\"\(member.id)\" title=\"\(member.title)\">\n\(words)\n</message>")])
             if reader.role == .thread { reader.chat.append(ChatEntry(role: .person, text: words, author: String(member.id))) }
+            reader.changedAt = .now
             return ToolResult(text: "Delivered.")
         case .stopAgent: return said(step(.stopAgent(by: seat, ticket: ticket, agent: other)), "Stopped.")
         case .resolveThread:

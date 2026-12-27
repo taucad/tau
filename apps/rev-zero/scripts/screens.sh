@@ -147,6 +147,8 @@ said() {
       ;;
     # An example that already is what was asked for, opened in place of the assistant's work.
     offer) grep -q '^offer: opened Twisted vase, nothing else goes on$' "$log" ;;
+    # A thread is in every place where it can stand.
+    threads-*) grep -Fxq 'threads: Waiting on you: Lid; Working: Clasp; Idle: Base; Resolved: Feet' "$log" ;;
     # The conversation opens and closes while the assistant works.
     working) grep -q '^working: true, over the model: nothing$' "$log" ;;
     working-conversation) grep -q '^working: true, over the model: conversation$' "$log" ;;
@@ -161,7 +163,7 @@ said() {
 }
 
 if wants phone; then
-  views light welcome projects preview sidebar examples model plain composer photos models effort kernels selection quick command away offer reply reply-parameters reply-conversation talk talk-working working working-conversation parameters parts conversation settings settings-usage settings-assistant settings-models settings-account settings-privacy settings-about project-general project-setup project-usage permission credit no-credit refused licences "${downloads[@]}"
+  views light welcome projects preview sidebar examples model plain composer photos models effort kernels teams selection quick command away offer reply reply-parameters reply-conversation talk talk-working working working-conversation parameters parts conversation settings settings-usage settings-assistant settings-models settings-account settings-privacy settings-about project-general project-setup project-usage permission credit no-credit refused licences threads-conversation threads-list threads-open threads-working "${downloads[@]}"
 fi
 if wants work; then
   views light assembly assembly-parameters assembly-parts assembly-shared arm arm-moved arm-parameters arm-hand box box-shared vase-shared
@@ -174,7 +176,7 @@ if wants work; then
   usdchecker --arkit "$out/shared.usdz" 2>&1 | tee "$out/shared-check.txt" || true
 fi
 if wants dark; then
-  views dark welcome projects preview sidebar model composer photos models effort kernels quick command away offer reply talk parameters parts conversation settings settings-usage project-setup permission credit no-credit "${downloads[@]}"
+  views dark welcome projects preview sidebar model composer photos models effort kernels quick command away offer reply talk parameters parts conversation settings settings-usage project-setup permission credit no-credit teams threads-conversation threads-list threads-open "${downloads[@]}"
 fi
 # A project picked up from the list, and its picture where the viewer takes over.
 if wants phone; then views light preview-list preview-landed tapped; fi
@@ -189,7 +191,7 @@ if wants text; then
   # One of the sizes for people who need large text.
   xcrun simctl ui "$device" content_size accessibility-extra-large
   prefix=large-text-
-  views light welcome projects model composer models quick command away offer reply-parameters talk-working working-conversation parameters parts conversation settings settings-usage project-setup permission credit no-credit "${downloads[@]}"
+  views light welcome projects model composer models quick command away offer reply-parameters talk-working working-conversation parameters parts conversation settings settings-usage project-setup permission credit no-credit teams threads-conversation threads-list threads-open "${downloads[@]}"
   prefix=
   xcrun simctl ui "$device" content_size large
   # Button Shapes, where the system draws a shape of its own behind a button that has no style.
@@ -293,11 +295,11 @@ if wants ipad; then
   shown=
   prefix=ipad-
   views light welcome projects examples model composer photos models context
-  views light kernels reply-parameters parameters parts conversation settings settings-usage settings-assistant settings-models project-setup permission credit "${downloads[@]}" assembly-parts room room-parameters sidebar sidebar-conversation
+  views light kernels reply-parameters parameters parts conversation settings settings-usage settings-assistant settings-models project-setup permission credit "${downloads[@]}" assembly-parts room room-parameters sidebar sidebar-conversation teams threads-conversation threads-list threads-open threads-working
   views dark projects sidebar
   # Beside another app: with room for one column, and as narrow as a phone.
   shape=678x900 prefix=ipad-678-
-  views light parameters sidebar
+  views light parameters sidebar threads-open
   shape=507x900 prefix=ipad-507-
   views light composer parameters
   xcrun simctl terminate "$device" "$bundle" || true

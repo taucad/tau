@@ -19,6 +19,8 @@ nonisolated struct Project: Codable, Identifiable, Hashable, Sendable {
     var instructions: String?
     /// What it gets with every request here.
     var context: [ContextItem]?
+    /// How the assistant shares out its work here. Missing means as in the settings.
+    var team: TeamChoice?
 
     init(name: String, entry: String? = nil) {
         id = UUID()

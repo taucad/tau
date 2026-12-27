@@ -112,6 +112,10 @@ final class AppModel {
         let open = document.flatMap { $0.isEmpty ? nil : $0.project.kernel }
         return (open ?? (kernel == .auto && agent.making == .exact ? .replicad : kernel)) == .replicad ? "replicad" : "openscad"
     }
+    /// How the assistant shares out its work. `nil` lets the app pick for each request.
+    var topology = AgentTopology(rawValue: UserDefaults.standard.string(forKey: "topology") ?? AgentTopology.solo.rawValue) {
+        didSet { UserDefaults.standard.set(topology?.rawValue ?? "auto", forKey: "topology") }
+    }
     /// Whether the next model is a new one, for which a kernel has still to be chosen.
     var awaitsKernel: Bool { kernel == .auto && document?.isEmpty != false }
 
@@ -280,6 +284,7 @@ final class AppModel {
         self.document = document
         isStartingNew = false
         document.open()
+        await agent.meet(document)
         await reload()
     }
 

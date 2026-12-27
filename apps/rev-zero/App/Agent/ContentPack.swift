@@ -67,6 +67,16 @@ nonisolated struct ContentPack: Codable, Hashable, Sendable {
         var examples: [Example]?
     }
 
+    /// What an agent of one role begins with, where several share the work.
+    struct Role: Codable, Hashable, Sendable {
+        /// Which of the pack's `instructions` it reads, by their place.
+        var blocks: [Int]
+        /// What only this role reads, after those.
+        var words: [String]
+        var model: String?
+        var effort: String?
+    }
+
     var schema: Int
     /// Higher wins. Raise it with every change.
     var version: Int
@@ -86,6 +96,8 @@ nonisolated struct ContentPack: Codable, Hashable, Sendable {
     /// tools can be explained here without misleading an older app.
     var guides: [String: String]?
     var starters: [Starter]
+    /// By the names of `AgentRole`. Without all of them the assistant works alone.
+    var roles: [String: Role]?
     /// Only models on the device have one. Without it such a model is not offered.
     var profiles: [Profile]?
 

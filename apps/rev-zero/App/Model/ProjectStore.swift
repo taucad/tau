@@ -48,7 +48,7 @@ actor ProjectStore {
         let files: [ProjectFile] = try (found?.compactMap { $0 as? URL } ?? []).compactMap { url in
             guard try url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else { return nil }
             let path = String(url.resolvingSymlinksInPath().path(percentEncoded: false).dropFirst(root.count).drop { $0 == "/" })
-            guard !["project.json", "thumbnail.png", "turntable.plist"].contains(path), !path.hasPrefix("\(ContextItem.folder)/") else { return nil }
+            guard !["project.json", "thumbnail.png", "turntable.plist"].contains(path), !path.hasPrefix("\(ContextItem.folder)/"), !path.hasPrefix(".") else { return nil }
             return ProjectFile(path: path, bytes: try Data(contentsOf: url))
         }
         // Opened without its text, the model would be saved as an empty one.
@@ -123,7 +123,7 @@ actor ProjectStore {
         try FileManager.default.removeItem(at: folder(id))
     }
 
-    private func folder(_ id: UUID) -> URL { root.appending(path: id.uuidString, directoryHint: .isDirectory) }
+    func folder(_ id: UUID) -> URL { root.appending(path: id.uuidString, directoryHint: .isDirectory) }
 }
 
 nonisolated extension JSONEncoder {

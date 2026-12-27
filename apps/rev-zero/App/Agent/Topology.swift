@@ -1,0 +1,159 @@
+import Foundation
+import RevZeroCore
+
+/// How the assistant shares out its work. Each is a value of the core's `Topology`, and all of them name the same roles.
+nonisolated enum AgentTopology: String, CaseIterable, Codable, Identifiable, Sendable {
+    /// The coordinator alone.
+    case solo
+    /// The coordinator and its workers.
+    case flat
+    /// The coordinator, threads that stay with the project, and the workers of both.
+    case threaded
+
+    var id: String { rawValue }
+
+    /// Who may start whom, with which permissions, and how much one request may use.
+    var rules: Topology {
+        switch self {
+        case .solo: topologySolo()
+        case .flat: topologyFlat()
+        case .threaded: topologyThreaded()
+        }
+    }
+
+    /// What Auto takes for a request of this size.
+    init(for demand: Demand) {
+        self = switch demand {
+        case .quick: .solo
+        case .standard: .flat
+        case .demanding: .threaded
+        }
+    }
+}
+
+/// The roles every topology names, by their place in it.
+nonisolated enum AgentRole: UInt8, CaseIterable, Codable, Sendable {
+    case coordinator, thread, builder, reader, inspector
+
+    /// Its name for the models and in the content pack.
+    var name: String { "\(self)" }
+
+    init?(name: String) {
+        guard let role = Self.allCases.first(where: { $0.name == name }) else { return nil }
+        self = role
+    }
+}
+
+extension AgentTool {
+    /// What an agent has to be allowed to run it.
+    var needs: Permission {
+        switch self {
+        case .lookAtModel: .look
+        case .readModel, .lookUpLibrary: .read
+        case .writeModel, .writeExactModel, .writeAssembly, .editModel, .setParameters, .writeFeatures, .undo: .change
+        case .createProject, .openProject, .renameProject, .pinProject, .show, .setAppearance, .setChoices, .setInstructions: .steer
+        }
+    }
+
+    /// Those of one agent among several. None of them can take a change back, because the newest one may be another's.
+    static func among(several grants: UInt16) -> [AgentTool] {
+        allCases.filter { $0 != .writeFeatures && $0 != .undo && permits(grants: grants, needs: permissionBit(permission: $0.needs)) }
+    }
+}
+
+/// What an agent can do with the others. Every answer comes from the core.
+nonisolated enum TeamTool: String, CaseIterable, Sendable {
+    case startAgent = "start_agent"
+    case messageAgent = "message_agent"
+    case wait
+    case stopAgent = "stop_agent"
+    case resolveThread = "resolve_thread"
+    case askPerson = "ask_person"
+
+    var needs: Permission {
+        switch self {
+        case .startAgent, .wait, .stopAgent, .resolveThread: .start
+        case .messageAgent: .message
+        case .askPerson: .ask
+        }
+    }
+
+    private var summary: String {
+        switch self {
+        case .startAgent: "Give a task to another agent. It works by itself, beside you, and reports back to you. Say everything it needs: it has not read this conversation. Use wait to rest until a report comes."
+        case .messageAgent: "Write to an agent you started, to the one that started you, or to a thread beside you. It reads this with its next request. A thread beside you does not report back; ask it to write to you."
+        case .wait: "Rest until an agent you started reports. Returns at once if a report is already here."
+        case .stopAgent: "Stop an agent you started, and everything it started."
+        case .resolveThread: "Close a thread you started whose work is finished. The person can open it again."
+        case .askPerson: "Ask the person one question and rest until they answer in this thread. Other work goes on. Do not ask what you can decide."
+        }
+    }
+
+    private func input(_ roles: [AgentRole]) -> JSONValue {
+        func object(_ properties: JSONValue, _ required: JSONValue) -> JSONValue {
+            ["type": "object", "properties": properties, "required": required, "additionalProperties": false]
+        }
+        let agent: JSONValue = ["type": "integer", "description": "The agent's number."]
+        switch self {
+        case .startAgent:
+            return object([
+                "role": ["type": "string", "enum": .array(roles.map { .string($0.name) })],
+                "title": ["type": "string", "description": "Two to four words for the work, in sentence case."],
+                "task": ["type": "string", "description": "All it needs to know: what to do, which files or parts are its own, the sizes that have to fit, and what to report."],
+                "effort": ["type": "string", "enum": .array(Effort.allCases.map { .string($0.rawValue) }), "description": "How hard it thinks. Leave out for the usual."],
+            ], ["role", "title", "task"])
+        case .messageAgent: return object(["agent": agent, "text": ["type": "string"]], ["agent", "text"])
+        case .wait: return object([:], [])
+        case .stopAgent, .resolveThread: return object(["agent": agent], ["agent"])
+        case .askPerson: return object(["question": ["type": "string"]], ["question"])
+        }
+    }
+
+    /// What an agent of this role is offered, in the same words every time.
+    static func definitions(of role: AgentRole, in topology: Topology) -> [JSONValue] {
+        let rule = topology.roles[Int(role.rawValue)]
+        let starts = AgentRole.allCases.filter { rule.starts & (1 << $0.rawValue) != 0 }
+        return allCases.filter { tool in
+            guard permits(grants: rule.grants, needs: permissionBit(permission: tool.needs)) else { return false }
+            // The coordinator asks by answering, and an agent that starts nobody has nobody to wait for.
+            if tool == .askPerson { return role != .coordinator }
+            return !starts.isEmpty || tool == .messageAgent && role != .coordinator
+        }
+        .map { ["name": .string($0.rawValue), "description": .string($0.summary), "input_schema": $0.input(starts)] }
+    }
+}
+
+extension Refusal {
+    /// As the model that asked reads it.
+    var words: String {
+        switch self {
+        case .notRunning: "Everything is paused."
+        case .notAllowed: "You cannot do that to that agent."
+        case .notPermitted: "Your role does not allow that."
+        case .tooManyAtOnce: "Too many agents are at work. Wait for one to report first."
+        case .tooManyInAll: "This request has started as many agents as it may. Do the rest yourself."
+        case .noRoom: "There is no room for another agent now."
+        case .noSuchAgent: "No agent has that number."
+        case .gone: "That agent has finished and left."
+        case .tooManyMessages: "This request has sent as many messages as it may."
+        case .busy: "It, or an agent it started, is still working, or it waits for the person's answer."
+        case .unread: "Something arrived that you have not read. Read it first."
+        case .answering: "It has words it has not answered yet. Try again later."
+        }
+    }
+}
+
+extension Outcome {
+    /// How an agent's work ended, for the one that started it.
+    var words: String {
+        switch self {
+        case .done: "finished"
+        case .flawed: "finished, but the app still finds a fault in the model"
+        case .gaveUp: "gave up"
+        case .failed: "failed, because its model did not answer"
+        case .declined: "declined the task"
+        case .stopped: "was stopped before it finished"
+        case .asked: "asked the person and waits for their answer"
+        }
+    }
+}

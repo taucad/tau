@@ -104,7 +104,7 @@ struct AgentBar: View {
             #if DEBUG
             .task {
                 // For the photographs: the open card over a model, and the two lists.
-                guard ["composer", "photos", "working-typing"].contains(Demo.view) == (app.document != nil), let wanted = await Demo.composer() else { return }
+                guard ["composer", "photos", "working-typing", "models-project"].contains(Demo.view) == (app.document != nil), let wanted = await Demo.composer() else { return }
                 chooser = wanted.chooser
                 draft = wanted.draft
                 if let picture = wanted.picture { keep(await Attachment.make(from: picture)) }

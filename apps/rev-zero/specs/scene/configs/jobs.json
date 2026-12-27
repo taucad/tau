@@ -1,10 +1,7 @@
 {
   "check": "INVARIANTS TypeOK WorksWhenNeeded PassedOverOnce\nPROPERTIES StartedOnlyIfNeeded BuildFollowsItsLook",
   "base": {
-    "lanes": [
-      1,
-      2
-    ],
+    "lanes": [1, 2],
     "MaxMoves": 0,
     "Hand": "endless",
     "Follow": "build",
@@ -18,11 +15,7 @@
     },
     "target-three-lanes": {
       "ref": "Three lanes, so a lane can be passed over by two others, with two changes of value",
-      "lanes": [
-        1,
-        2,
-        3
-      ],
+      "lanes": [1, 2, 3],
       "Hand": "bounded",
       "MaxMoves": 2
     },
@@ -42,9 +35,7 @@
       "spec": "FairSpec",
       "check": "PROPERTY KeepsShowing",
       "Follow": "look",
-      "lanes": [
-        1
-      ]
+      "lanes": [1]
     },
     "mistake-build-later": {
       "check": "PROPERTY BuildFollowsItsLook",
@@ -60,9 +51,7 @@
       "Failed": "again",
       "Hand": "bounded",
       "MaxMoves": 1,
-      "lanes": [
-        1
-      ]
+      "lanes": [1]
     }
   }
 }

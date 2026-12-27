@@ -899,19 +899,24 @@ fn a_start() {
     } else {
         assert!(matches!(answer, Answer::Refused { .. }), "a start is answered");
     }
-    if runs_tools(&tree, by, ticket) && usize::from(role) < rules.count {
+    if runs_tools(&tree, by, ticket) {
+        let role_of = |role: u8| if usize::from(role) < rules.count && usize::from(role) < MAXIMUM_ROLES { Some(rules.roles[usize::from(role)]) } else { None };
         let starter = tree.agents[usize::from(by)];
-        let wanted = rules.roles[usize::from(role)];
         let mut room = false;
         let mut slot = 1;
         while slot < MAXIMUM_AGENTS {
             room |= !seated(&tree.agents[slot]);
             slot += 1;
         }
-        let may = permits(starter.grants, MAY_START) && usize::from(starter.role) < rules.count && rules.roles[usize::from(starter.role)].starts >> role & 1 == 1;
-        let below = starter.durable && wanted.layer > starter.layer && wanted.layer < MAXIMUM_LAYERS && permits(starter.grants, wanted.grants);
-        let within = tree.started < rules.limits.in_all && working(&tree) < rules.limits.at_once;
-        let expected = may && below && within && room && (!own || wanted.durable) && tree.births < u32::MAX;
+        let expected = match (role_of(starter.role), role_of(role)) {
+            (Some(own_rule), Some(wanted)) => {
+                let may = permits(starter.grants, MAY_START) && own_rule.starts >> role & 1 == 1;
+                let below = starter.durable && wanted.layer > starter.layer && wanted.layer < MAXIMUM_LAYERS && permits(starter.grants, wanted.grants);
+                let within = tree.started < rules.limits.in_all && working(&tree) < rules.limits.at_once;
+                may && below && within && room && (!own || wanted.durable) && tree.births < u32::MAX
+            }
+            _ => false,
+        };
         assert!(matches!(answer, Answer::Started { .. }) == expected, "a start is refused only for a reason that holds");
     }
     if usize::from(by) < MAXIMUM_AGENTS && !permits(tree.agents[usize::from(by)].grants, MAY_START) {

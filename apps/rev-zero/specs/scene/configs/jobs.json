@@ -1,5 +1,5 @@
 {
-  "check": "INVARIANTS TypeOK WorksWhenNeeded PassedOverOnce\nPROPERTIES StartedOnlyIfNeeded",
+  "check": "INVARIANTS TypeOK WorksWhenNeeded PassedOverOnce\nPROPERTIES StartedOnlyIfNeeded BuildFollowsItsLook",
   "base": {
     "lanes": [
       1,
@@ -7,7 +7,7 @@
     ],
     "MaxMoves": 0,
     "Hand": "endless",
-    "First": "build",
+    "Follow": "build",
     "Pick": "longest",
     "Failed": "kept",
     "symmetry": false
@@ -41,10 +41,14 @@
     "mistake-look-first": {
       "spec": "FairSpec",
       "check": "PROPERTY KeepsShowing",
-      "First": "look",
+      "Follow": "look",
       "lanes": [
         1
       ]
+    },
+    "mistake-build-later": {
+      "check": "PROPERTY BuildFollowsItsLook",
+      "Follow": "look"
     },
     "mistake-lowest-lane-first": {
       "check": "INVARIANT PassedOverOnce",

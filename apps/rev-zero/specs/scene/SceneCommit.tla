@@ -8,7 +8,7 @@
 (* alternative an agent explores. All views read one set of events, so     *)
 (* what one view computed is there for the others.                         *)
 (*                                                                         *)
-(* An agent never writes to the scene. It looks at a view, at some moment,  *)
+(* An agent never writes to the scene. It looks at a view, at some moment, *)
 (* and later PROPOSES registers to write, naming that view and what its    *)
 (* change was worked out from (`reads`): registers, each with the value it *)
 (* had when the agent looked. A write reads what it overwrites, so the     *)
@@ -36,7 +36,7 @@
 (* came down. Anything else the person does records the draft first. A     *)
 (* hand that lifts where it came down DROPS the draft: nothing is recorded.*)
 (*                                                                         *)
-(* What an agent may do is a TABLE OF RIGHTS that the device keeps: rows of *)
+(* What an agent may do is a TABLE OF RIGHTS that the device keeps: rows of*)
 (* an agent, a right (fork, write or close) and a view. Everyone may look. *)
 (* The person may do everything. The table is set by whoever starts an     *)
 (* agent and can change at any time. Whoever started an agent can also END *)
@@ -51,12 +51,12 @@
 (* yet included, and taking it away for one view removes that one row. An  *)
 (* admin's changes are still proposals that the device decides.            *)
 (*                                                                         *)
-(* TAKING an alternative IN (adopting it) writes, as one event on the view  *)
-(* it was started in, the registers the alternative changed since it was   *)
-(* forked, where that view does not hold the same value already. That view *)
-(* is the target: the main view or another alternative. So the version the *)
-(* alternative started from is all that the two share. Nothing else of the *)
-(* alternative enters the target, so one Undo takes it back. The device    *)
+(* TAKING an alternative IN (adopting it) writes, as one event on the      *)
+(* TARGET, the registers the alternative changed since it was forked, where*)
+(* the target does not hold the same value already. The target is the      *)
+(* nearest view that is still open, from the view the alternative was      *)
+(* started in upward: the main view or another alternative. Nothing else of*)
+(* the alternative enters the target, so one Undo takes it back. The device*)
 (* works out what to write at the moment it adopts, so nothing can change  *)
 (* in between. When the target holds all of it already, no event is made.  *)
 (* Either way the work in the alternative ends, so taking in needs the     *)
@@ -397,7 +397,7 @@ StillOpen(v) == IF v \in closed THEN StillOpen(origin[v]) ELSE v
 \* started in, or, when the work there has ended, the one that view was started in. The work in x ends. The actor
 \* needs the right to write in t and the right to close x. Only the person may do it without care. When
 \* the target already holds all of it, nothing is written and the work in x ends all the same. When the
-\* person takes in the view on their screen, the screen turns to the target.
+\* view on the person's screen is taken in, by anyone, the screen turns to the target.
 Adopt(a, x, t, careful) ==
   /\ x \in made \ {Main} /\ t \in made \ {x} /\ Room
   /\ Adoption = "anywhere" \/ t = StillOpen(origin[x])
@@ -431,7 +431,7 @@ Adopt(a, x, t, careful) ==
         /\ closed' = IF Adoption = "open" /\ W = {} THEN closed ELSE closed \cup {x}
   /\ frozen' = [frozen EXCEPT ![x] = IF x \in closed THEN @ ELSE ver[x]]
   /\ taken' = taken \cup {x}
-  /\ front' = IF a = Person /\ front = x THEN t ELSE front
+  /\ front' = IF front = x THEN t ELSE front
   /\ okViews' = (okViews /\ May(a, "write", t) /\ May(a, "close", x))
   /\ UNCHANGED <<made, forked, origin, props, sent, rights, regrant, over, draft, left,
                  okWrites, okRefusal, okBack>>

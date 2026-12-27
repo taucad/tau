@@ -577,6 +577,14 @@
       "expect": "pass",
       "ref": "Two workers building at once"
     },
+    "SceneJobs.mistake-build-later.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "BuildFollowsItsLook"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
     "SceneJobs.mistake-failed-build-again.cfg": {
       "tier": "pr",
       "expect": {

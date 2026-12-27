@@ -56,7 +56,7 @@ def display(c):
 
 def jobs(c):
     lines = [f"  Lanes = {named(c['lanes'])}"]
-    return lines, ["MaxMoves"], ["Hand", "First", "Pick", "Failed"]
+    return lines, ["MaxMoves"], ["Hand", "Follow", "Pick", "Failed"]
 
 
 def parts(c):

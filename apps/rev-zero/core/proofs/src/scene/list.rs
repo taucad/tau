@@ -20,6 +20,15 @@ impl<T> List<T> {
         self.count += 1;
     }
 
+    pub fn insert(&mut self, place: usize, item: T) {
+        assert!(place <= self.count && self.count < ROOM);
+        self.places[self.count] = Some(item);
+        for later in (place..self.count).rev() {
+            self.places.swap(later, later + 1);
+        }
+        self.count += 1;
+    }
+
     pub fn len(&self) -> usize {
         self.count
     }

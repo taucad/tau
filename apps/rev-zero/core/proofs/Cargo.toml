@@ -15,3 +15,7 @@ agents = []
 
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)'] }
+
+# The scene's step is proved with the rules it calls taken as proved: `src/scene/world.rs`.
+[package.metadata.kani.unstable]
+stubbing = true

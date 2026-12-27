@@ -159,21 +159,3 @@ pub struct Event<K, V> {
     pub origin: Origin,
     pub body: Body<K, V>,
 }
-
-impl<K: PartialEq, V> Event<K, V> {
-    /// What the event gives a register, if it writes it: a value or unset.
-    pub fn write(&self, register: &K) -> Option<&Option<V>> {
-        match &self.body {
-            Body::Change { writes, .. } => writes.iter().find(|(written, _)| written == register).map(|(_, value)| value),
-            Body::Mark(_) => None,
-        }
-    }
-
-    /// The number a mark gives a change, if it names it.
-    pub fn mark(&self, change: Address) -> Option<u32> {
-        match &self.body {
-            Body::Change { .. } => None,
-            Body::Mark(marks) => marks.iter().find(|(named, _)| *named == change).map(|(_, times)| *times),
-        }
-    }
-}

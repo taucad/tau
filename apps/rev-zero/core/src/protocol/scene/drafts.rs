@@ -7,6 +7,8 @@ use super::types::*;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Draft<K, V> {
     pub view: View,
+    /// The version the view was at when the hand came down.
+    pub base: Version,
     /// The request that the change will serve, and no other change does. After a start it says whether the change was
     /// recorded before the app stopped.
     pub request: Request,

@@ -72,8 +72,6 @@ pub struct Adoption<K, V> {
     pub plan: Plan<K, V>,
     /// What the alternative changed or was worked out from.
     pub depends: List<K>,
-    /// Of those, the registers for which the view now has neither the value the alternative started from nor its own.
-    pub conflicts: List<K>,
 }
 
 /// The registers that the events after `start` were worked out from.
@@ -116,6 +114,18 @@ pub fn adoption<K: Clone + PartialEq, V: PartialEq>(
     for register in plan.reads.iter() {
         include(&mut depends, register.clone());
     }
+    Adoption { plan, depends }
+}
+
+/// Of what an alternative depends on, the registers for which the view it goes into now has neither the value the
+/// alternative started from nor the alternative's own. Care refuses a taking in while there is one.
+pub fn conflicts<K: Clone + PartialEq, V: PartialEq>(
+    past: &impl Past<K, V>,
+    depends: &List<K>,
+    start: Version,
+    theirs: &Winners<K>,
+    ours: &Winners<K>,
+) -> List<K> {
     let mut conflicts = List::new();
     for register in depends.iter() {
         let now = value_of(past, winning(ours, register), register);
@@ -123,5 +133,5 @@ pub fn adoption<K: Clone + PartialEq, V: PartialEq>(
             conflicts.push(register.clone());
         }
     }
-    Adoption { plan, depends, conflicts }
+    conflicts
 }

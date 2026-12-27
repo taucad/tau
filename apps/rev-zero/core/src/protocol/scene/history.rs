@@ -121,7 +121,7 @@ fn include_changes<K, V>(past: &impl Past<K, V>, event: Address, head: Head, cha
 }
 
 /// The registers that any of these changes writes.
-fn written_by<K: PartialEq, V>(past: &impl Past<K, V>, changes: &List<Address>) -> List<K> {
+pub fn written_by<K: PartialEq, V>(past: &impl Past<K, V>, changes: &List<Address>) -> List<K> {
     let mut registers = List::new();
     for change in changes.iter() {
         let mut place = 0;

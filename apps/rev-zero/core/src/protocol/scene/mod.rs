@@ -14,6 +14,8 @@
 //! Nothing here reads a disk, draws a random name or works out a hash. The owner hands those in: a [`Past`] that finds
 //! older events, fresh names, and a function from an event to its address.
 
+mod commit;
+mod drafts;
 mod history;
 #[cfg(not(kani))]
 mod list {
@@ -24,8 +26,16 @@ mod list {
 #[cfg(kani)]
 #[path = "../../../proofs/src/scene/list.rs"]
 mod list;
+mod rights;
+mod step;
 mod types;
+mod views;
 
+pub use commit::*;
+pub use drafts::*;
 pub use history::*;
 pub use list::List;
+pub use rights::*;
+pub use step::*;
 pub use types::*;
+pub use views::*;

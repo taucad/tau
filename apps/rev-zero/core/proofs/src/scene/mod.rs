@@ -1,5 +1,9 @@
 //! The proofs of the scene's core. What they are proved against are the definitions of `specs/scene-lean/Scene.lean`,
 //! written out here over a line of events that is short and otherwise arbitrary.
 
+mod commit;
 mod history;
 mod line;
+mod rights;
+mod step;
+mod world;

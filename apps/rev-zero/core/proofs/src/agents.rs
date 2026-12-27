@@ -777,7 +777,15 @@ fn a_timer() {
 #[kani::solver(kissat)]
 #[kani::unwind(13)]
 fn finished_tools() {
-    step(TreeEvent::ToolsDone { agent: kani::any(), ticket: kani::any(), wait: kani::any() });
+    let (agent, wait) = (kani::any(), kani::any());
+    let event = TreeEvent::ToolsDone { agent, ticket: kani::any(), wait };
+    let (_, tree, next, _) = step(event);
+    if is_owed(&tree, event) {
+        let slot = usize::from(agent);
+        let rests = wait && tree.agents[slot].inbox == 0 && has_reporting_child(&tree, slot);
+        let expected = if rests { Phase::Waiting } else { Phase::Calling };
+        assert!(next.agents[slot].phase == expected, "an agent that wishes to wait does while there is somebody to wait for and nothing to read, and any other asks its model again");
+    }
 }
 
 /// The check of a model ended.
@@ -891,6 +899,21 @@ fn a_start() {
     } else {
         assert!(matches!(answer, Answer::Refused { .. }), "a start is answered");
     }
+    if runs_tools(&tree, by, ticket) && usize::from(role) < rules.count {
+        let starter = tree.agents[usize::from(by)];
+        let wanted = rules.roles[usize::from(role)];
+        let mut room = false;
+        let mut slot = 1;
+        while slot < MAXIMUM_AGENTS {
+            room |= !seated(&tree.agents[slot]);
+            slot += 1;
+        }
+        let may = permits(starter.grants, MAY_START) && usize::from(starter.role) < rules.count && rules.roles[usize::from(starter.role)].starts >> role & 1 == 1;
+        let below = starter.durable && wanted.layer > starter.layer && wanted.layer < MAXIMUM_LAYERS && permits(starter.grants, wanted.grants);
+        let within = tree.started < rules.limits.in_all && working(&tree) < rules.limits.at_once;
+        let expected = may && below && within && room && (!own || wanted.durable) && tree.births < u32::MAX;
+        assert!(matches!(answer, Answer::Started { .. }) == expected, "a start is refused only for a reason that holds");
+    }
     if usize::from(by) < MAXIMUM_AGENTS && !permits(tree.agents[usize::from(by)].grants, MAY_START) {
         assert!(matches!(answer, Answer::Refused { .. }), "a tool without its permission is refused");
     }
@@ -929,6 +952,15 @@ fn a_message() {
     } else {
         assert!(matches!(answer, Answer::Refused { .. }), "a message is answered");
     }
+    if let (true, Some(receiver)) = (runs_tools(&tree, from, ticket), seat_of(&tree, to)) {
+        let (this, that) = (tree.agents[sender], tree.agents[receiver]);
+        let up = sender != ROOT && usize::from(this.parent) == receiver;
+        let down = receiver != ROOT && usize::from(that.parent) == sender;
+        let across = sender != ROOT && receiver != ROOT && this.parent == that.parent && both_peers(&rules, this.role, that.role);
+        let within = tree.sent < rules.limits.messages && (that.phase != Phase::Resting || working(&tree) < rules.limits.at_once);
+        let expected = permits(this.grants, MAY_MESSAGE) && sender != receiver && (up || down || across) && within;
+        assert!(matches!(answer, Answer::Delivered | Answer::Woke) == expected, "a message is refused only for a reason that holds");
+    }
     if seat_of(&tree, to).is_none() {
         assert!(matches!(answer, Answer::Refused { .. }), "a message to an agent that left is refused");
         if runs_tools(&tree, from, ticket) && permits(tree.agents[sender].grants, MAY_MESSAGE) {
@@ -941,8 +973,8 @@ fn a_message() {
     }
 }
 
-/// An agent stops one it started: that one and everything below it, and nobody else. A thread
-/// among them that has not read something reads it first, and then reports to nobody.
+/// An agent stops one it started: that one and everything below it, and nobody else. It is
+/// refused exactly while a thread among them has words that nobody has answered.
 #[kani::proof]
 #[kani::solver(kissat)]
 #[kani::unwind(13)]
@@ -971,11 +1003,15 @@ fn stopping_an_agent() {
     if let (true, Some(target)) = (runs_tools(&tree, by, ticket) && permits(tree.agents[usize::from(by)].grants, MAY_START), seat_of(&tree, id)) {
         if target != ROOT && tree.agents[target].parent == by && busy_at_or_below(&tree, target) {
             // Refused only while a thread it would end has words that nobody has answered.
-            let slot = any_seat();
-            let agent = tree.agents[slot];
-            let waits = (slot == target || under(&agent, target, slot)) && agent.durable && at_work(agent.phase) && unanswered(&agent) > 0;
-            assert!(answer == Answer::Stopped || answer == Answer::Refused { why: Refusal::Answering }, "an agent can stop what it started, also below a thread at rest, unless words wait there for an answer");
-            assert!(!waits || answer == Answer::Refused { why: Refusal::Answering }, "a stop that would end a thread over unanswered words is refused");
+            let mut waits = false;
+            let mut slot = 1;
+            while slot < MAXIMUM_AGENTS {
+                let agent = tree.agents[slot];
+                waits |= (slot == target || under(&agent, target, slot)) && agent.durable && at_work(agent.phase) && unanswered(&agent) > 0;
+                slot += 1;
+            }
+            let expected = if waits { Answer::Refused { why: Refusal::Answering } } else { Answer::Stopped };
+            assert!(answer == expected, "an agent can stop what it started, also below a thread at rest, unless words wait there for an answer");
         }
     }
 }
@@ -999,6 +1035,19 @@ fn resolving_a_thread() {
     }
     if usize::from(by) < MAXIMUM_AGENTS && !permits(tree.agents[usize::from(by)].grants, MAY_START) {
         assert!(matches!(answer, Answer::Refused { .. }), "a tool without its permission is refused");
+    }
+    if let (true, Some(target)) = (runs_tools(&tree, by, ticket) && permits(tree.agents[usize::from(by)].grants, MAY_START), seat_of(&tree, id)) {
+        if target != ROOT && tree.agents[target].parent == by && tree.agents[target].durable {
+            let mut asks = false;
+            let mut slot = 1;
+            while slot < MAXIMUM_AGENTS {
+                let agent = tree.agents[slot];
+                asks |= (slot == target || under(&agent, target, slot)) && agent.phase == Phase::Resting && agent.outcome == Outcome::Asked;
+                slot += 1;
+            }
+            let expected = if asks || busy_at_or_below(&tree, target) { Answer::Refused { why: Refusal::Busy } } else { Answer::Released };
+            assert!(answer == expected, "an agent can resolve a thread it started, unless something there is at work or waits for the person");
+        }
     }
 }
 
@@ -1040,6 +1089,11 @@ fn a_question() {
         }
     } else {
         assert!(matches!(answer, Answer::Refused { .. }), "a question is answered");
+    }
+    if runs_tools(&tree, by, ticket) {
+        let asker = tree.agents[slot];
+        let expected = slot != ROOT && asker.durable && permits(asker.grants, MAY_ASK) && asker.inbox == 0 && !has_reporting_child(&tree, slot);
+        assert!((answer == Answer::Accepted) == expected, "a question is refused only for a reason that holds");
     }
     if slot < MAXIMUM_AGENTS && !permits(tree.agents[slot].grants, MAY_ASK) {
         assert!(matches!(answer, Answer::Refused { .. }), "a tool without its permission is refused");

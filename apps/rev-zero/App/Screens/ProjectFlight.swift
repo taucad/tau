@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// One picture of a project on its way from the list to a card and on to the viewer, and back again. After a tap it goes
-/// to the viewer without the card.
+/// One picture of a project or an example on its way from its place to a card and on to the viewer, and back again.
+/// After a tap it goes to the viewer without the card.
 ///
 /// The picture is never exchanged for another on the way. It grows from where a finger touched it, and ends as large and in
 /// the same place as the viewer draws the same model from the same side. Only then does the viewer take over.
@@ -13,8 +13,8 @@ struct ProjectFlight: View {
 
     var body: some View {
         GeometryReader { space in
-            if let peek = app.peek, let project = app.project(peek.project) {
-                Flight(peek: peek, project: project, window: space.size, side: side).id(peek.id).transition(.opacity)
+            if let peek = app.peek, let piece = app.piece(peek.piece) {
+                Flight(peek: peek, piece: piece, window: space.size, side: side).id(peek.id).transition(.opacity)
             }
         }
         .ignoresSafeArea()
@@ -25,7 +25,7 @@ struct ProjectFlight: View {
 
 private struct Flight: View {
     let peek: Peek
-    let project: Project
+    let piece: Piece
     let window: CGSize
     let side: CGFloat
 
@@ -57,7 +57,7 @@ private struct Flight: View {
             }
             .mask { Rectangle().place(stage == .held ? peek.window ?? whole : whole) }
             .allowsHitTesting(false)
-            ProjectCaption(project: project)
+            PieceCaption(piece: piece)
                 .padding(.horizontal, Theme.pad)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
                 .place(CGRect(x: card.minX, y: card.maxY, width: card.width, height: captionHeight))
@@ -67,7 +67,7 @@ private struct Flight: View {
                 Button(action: open) { Color.clear.contentShape(.rect(cornerRadius: Theme.cardRadius)) }
                     .buttonStyle(.plain)
                     .place(surfaceFrame)
-                    .accessibilityLabel("Open \(project.name)")
+                    .accessibilityLabel("Open \(piece.name)")
                 actions
                     .place(actionsFrame)
                     .transition(.scale(scale: 0.8, anchor: isFlat ? .leading : .top).combined(with: .opacity))
@@ -104,14 +104,19 @@ private struct Flight: View {
     private var actions: some View {
         VStack(spacing: 0) {
             Group {
-                PinButton(project: project)
-                Button("Project settings", systemImage: "gearshape") {
-                    close()
-                    app.projectInSettings = project
+                switch piece {
+                case .project(let project):
+                    PinButton(project: project)
+                    Button("Project settings", systemImage: "gearshape") {
+                        close()
+                        app.projectInSettings = project
+                    }
+                    Button("Delete", systemImage: "trash", role: .destructive) { doomed = project }
+                        .foregroundStyle(.red)
+                        .deletesProject($doomed)
+                case .example:
+                    Button("Open a copy", systemImage: "plus.square.on.square", action: open)
                 }
-                Button("Delete", systemImage: "trash", role: .destructive) { doomed = project }
-                    .foregroundStyle(.red)
-                    .deletesProject($doomed)
             }
             .labelStyle(ActionLabel())
             .buttonStyle(.plain)
@@ -125,7 +130,7 @@ private struct Flight: View {
 
     /// A phone on its side has no room beneath the card.
     private var isFlat: Bool { window.width > window.height && window.height < 560 }
-    private var actionsSize: CGSize { CGSize(width: 240, height: rowHeight * 3 + 12) }
+    private var actionsSize: CGSize { CGSize(width: 240, height: rowHeight * (piece.isExample ? 1 : 3) + 12) }
 
     /// The picture on the card.
     private var card: CGRect {
@@ -185,7 +190,7 @@ private struct Flight: View {
         }
         #endif
         guard let step = peek.spot.step else { return }
-        async let large = StillPicture.picture(of: project.id, in: app)
+        async let large = StillPicture.picture(of: piece.id, in: app)
         if !isCalm { await turn(from: step) }
         let picture = await large
         withAnimation(Theme.quick) { still = picture }
@@ -196,6 +201,8 @@ private struct Flight: View {
 
     /// The shorter way round to the first side, in a quarter of a second.
     private func turn(from step: Int) async {
+        // Only the list has pictures that turn.
+        guard case .project(let project) = piece else { return }
         let pictures = await Turntable.read(app.store.turntable(of: project.id))
         guard pictures.count > 1 else { return }
         let start = step % pictures.count
@@ -230,8 +237,7 @@ private struct Flight: View {
         Task {
             // Opening a project keeps the main thread busy, so it waits until nothing moves.
             try? await Task.sleep(for: .seconds(0.45))
-            await app.visit(project)
-            guard app.document?.id == project.id else {
+            guard await app.visit(piece) else {
                 // The list has closed by now, and there is no row to go back to.
                 return peek.place == .page ? goBack() : app.putDown(peek)
             }
@@ -248,7 +254,7 @@ private struct Flight: View {
 
     /// Until the viewer has the model, or something else needs the place.
     private func seesModel() async {
-        while let document = app.document, document.id == project.id, document.scene == nil, document.failure == nil, !document.isEmpty,
+        while let document = app.document, document.id == app.peek?.project, document.scene == nil, document.failure == nil, !document.isEmpty,
             app.panel == nil, !app.isDrawerOpen {
             do { try await Task.sleep(for: .milliseconds(50)) } catch { return }
         }

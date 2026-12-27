@@ -68,7 +68,7 @@ struct TurningPicture: View {
         }
         .frame(width: Theme.picture, height: Theme.picture)
         .accessibilityHidden(true)
-        .modifier(PickedUp(project: project, place: .list, image: image, step: side))
+        .modifier(PickedUp(piece: .project(project), place: .list, image: image, step: side))
         .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange).receive(on: RunLoop.main)) { _ in
             isSaving = ProcessInfo.processInfo.isLowPowerModeEnabled
         }

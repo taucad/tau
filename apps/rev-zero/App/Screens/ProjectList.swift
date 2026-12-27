@@ -172,8 +172,9 @@ struct ProjectList: View {
         place("Projects", symbol: "square.grid.2x2", isOpen: app.isAtProjects) { Task { await app.showProjects() } }
     }
 
+    /// The page of finished models.
     private var examples: some View {
-        place("Examples", symbol: "books.vertical") { app.showsExamples = true }
+        place("Examples", symbol: "books.vertical", isOpen: app.isAtExamples) { Task { await app.showExamples() } }
     }
 
     private func place(_ title: String, symbol: String, isOpen: Bool = false, action: @escaping () -> Void) -> some View {
@@ -286,7 +287,7 @@ struct ProjectList: View {
     private func row(_ project: Project) -> some View {
         let isOpen = project.id == (app.opening ?? app.document?.id)
         let activity = app.agent.activity(in: project.id)
-        return Button { app.choose(project) } label: {
+        return Button { app.choose(.project(project)) } label: {
             HStack(spacing: Theme.gap) {
                 TurningPicture(project: project.id, store: app.store, version: app.pictures[project.id, default: 0], open: app.document?.id)
                 VStack(alignment: .leading, spacing: 2) {
@@ -313,7 +314,7 @@ struct ProjectList: View {
             // Not marked destructive, or the row would leave before the question is answered.
             Button("Delete", systemImage: "trash") { doomed = project }.tint(Theme.warning)
         }
-        .holdsProject(project.id, in: .list)
+        .picksUp(.project(project.id), in: .list)
         .plainRow()
     }
 }

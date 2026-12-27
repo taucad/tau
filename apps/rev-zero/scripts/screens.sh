@@ -75,7 +75,7 @@ take() {
   echo "$prefix$view ($look): ready after $ready s, photographed after $((SECONDS - began)) s"
   # A view takes about ten seconds. When it took far longer, this says what the Mac was busy with.
   ((SECONDS - began < 25)) || ps -Aro %cpu,comm | head -8 | sed 's|/.*/||'
-  grep -q '^demo ready' "$log" || { echo "$view ($look) never became ready"; cat "$log"; return 1; }
+  { grep -q '^demo ready' "$log" && ! grep -q '^demo failed' "$log"; } || { echo "$view ($look) never became ready"; cat "$log"; return 1; }
   # `launch` answers with the process, which is one of the Mac's own.
   kill -0 "${started##* }" 2> /dev/null || { echo "$view ($look) is no longer running"; return 1; }
 }
@@ -163,7 +163,7 @@ said() {
 }
 
 if wants phone; then
-  views light welcome projects preview sidebar examples model plain composer photos models effort kernels selection quick command away offer reply reply-parameters reply-conversation talk talk-working working working-conversation parameters parts conversation settings settings-usage settings-assistant settings-models settings-account settings-privacy settings-about project-general project-setup project-usage permission credit no-credit refused licences "${downloads[@]}"
+  views light welcome projects preview sidebar examples examples-held examples-tapped model plain composer photos models effort kernels selection quick command away offer reply reply-parameters reply-conversation talk talk-working working working-conversation parameters parts conversation settings settings-usage settings-assistant settings-models settings-account settings-privacy settings-about project-general project-setup project-usage permission credit no-credit refused licences "${downloads[@]}"
   views light working-list
 fi
 if wants work; then
@@ -177,7 +177,8 @@ if wants work; then
   usdchecker --arkit "$out/shared.usdz" 2>&1 | tee "$out/shared-check.txt" || true
 fi
 if wants dark; then
-  views dark welcome projects preview sidebar working-conversation working-list model composer photos models effort kernels quick command away offer reply talk parameters parts conversation settings settings-usage project-setup permission credit no-credit "${downloads[@]}"
+  views dark welcome projects preview sidebar examples examples-held model composer photos models effort kernels quick command away offer reply talk parameters parts conversation settings settings-usage project-setup permission credit no-credit "${downloads[@]}"
+  views dark working-conversation working-list
 fi
 # A project picked up from the list, and its picture where the viewer takes over.
 if wants phone; then views light preview-list preview-landed tapped; fi
@@ -192,7 +193,8 @@ if wants text; then
   # One of the sizes for people who need large text.
   xcrun simctl ui "$device" content_size accessibility-extra-large
   prefix=large-text-
-  views light welcome projects model composer models quick command away offer reply-parameters talk-working working-conversation working-list parameters parts conversation settings settings-usage project-setup permission credit no-credit "${downloads[@]}"
+  views light welcome projects examples model composer models quick command away offer reply-parameters talk-working working-conversation parameters parts conversation settings settings-usage project-setup permission credit no-credit "${downloads[@]}"
+  views light working-list
   prefix=
   xcrun simctl ui "$device" content_size large
   # Button Shapes, where the system draws a shape of its own behind a button that has no style.
@@ -222,7 +224,7 @@ if wants use; then
   # Every example opens, builds without a complaint and has its picture taken; an exact one is written as STEP too.
   shoot samples light 1200 || failed=1
   mkdir -p "$out/samples"
-  cp "$(xcrun simctl get_app_container "$device" "$bundle" data)"/Documents/sample-*.jpg "$out/samples/" || failed=1
+  cp "$(xcrun simctl get_app_container "$device" "$bundle" data)"/Documents/sample-*.{jpg,png} "$out/samples/" || failed=1
   cat "$out/samples-light.log"
 fi
 if wants speed; then

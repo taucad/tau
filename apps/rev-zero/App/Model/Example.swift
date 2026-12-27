@@ -1,7 +1,7 @@
 import Foundation
 
 /// A finished model that comes with the app, in `content/examples`.
-nonisolated struct Example: Identifiable, Sendable {
+nonisolated struct Example: Identifiable, Hashable, Sendable {
     /// The name of its folder.
     let id: String
     let name: String
@@ -22,6 +22,8 @@ nonisolated struct Example: Identifiable, Sendable {
     }
 
     var folder: URL? { Bundle.main.url(forResource: id, withExtension: nil, subdirectory: "examples") }
+    /// Drawn by the app itself, from the side that the viewer begins with. A copy of the example has it from the start.
+    var picture: URL? { folder?.appending(path: "thumbnail.png") }
 
     struct Group: Identifiable, Sendable {
         let name: String

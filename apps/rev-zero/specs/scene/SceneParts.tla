@@ -12,10 +12,15 @@
 (* store or on that surface's graphics card. This one test says when a     *)
 (* lane takes the shape its item wants and when a lane needs a build.      *)
 (*                                                                         *)
-(* A build that cannot make one of its meshes fails. What it had made is   *)
-(* in the store all the same, and can complete another shape. The failure  *)
-(* is kept under the mesh, so every shape that lists the mesh is LOST: no  *)
-(* build is begun for it, and its item keeps what it draws.                *)
+(* A build that cannot make one of its meshes fails, but only after it has *)
+(* made every other one. Those are in the store all the same, and can      *)
+(* complete another shape. The failure is kept under the mesh, so every    *)
+(* shape that lists the mesh is LOST: no build is begun for it, and its    *)
+(* item keeps what it draws.                                               *)
+(*                                                                         *)
+(* The store is what the engine has, in memory or on disk. A mesh that     *)
+(* could not be written is given back with the memory and one whose file   *)
+(* cannot be read is found missing: both are an Evict here.                *)
 (***************************************************************************)
 EXTENDS Naturals, FiniteSets, Sequences
 
@@ -31,6 +36,10 @@ CONSTANTS Lanes,        \* a set of numbers
                         \* "nothing": it hands out nothing
           Blame,        \* "mesh": a failure is kept under the mesh that could not be made
                         \* "shape": under the shape the build was for
+          Makes,        \* "lacking": a build makes the meshes that are neither in the store nor on the card
+                        \* "unstored": those that are not in the store
+          AtFailure,    \* "goes on": a build makes every other mesh after one that it cannot make
+                        \* "stops": it ends there
           Need          \* "held": a lane needs a build when the shape its item wants is not held
                         \* "drawn": when the lane does not draw it
 
@@ -73,6 +82,9 @@ Turn(l, shape) ==
   /\ draws' = IF Held(l, shape, store) THEN [draws EXCEPT ![l] = shape] ELSE draws
   /\ UNCHANGED <<store, job, target, made, failed, again, order, evictions>>
 
+\* What a build for lane l has to make.
+Lacks(l) == wants[l] \ (IF Makes = "lacking" THEN store \cup Card(l) ELSE store)
+
 \* The free worker builds for the lane that has waited longest among those that need a build.
 Start ==
   /\ job = 0
@@ -80,8 +92,8 @@ Start ==
        LET l == order[i] IN
        /\ NeedsBuild(l)
        /\ \A j \in 1..(i - 1) : ~NeedsBuild(order[j])
-       /\ job' = l /\ target' = wants[l] /\ made' = wants[l] \ store
-       /\ again' = (again \/ (wants[l] \ store) \cap failed.mesh # {})
+       /\ job' = l /\ target' = wants[l] /\ made' = Lacks(l)
+       /\ again' = (again \/ Lacks(l) \cap failed.mesh # {})
        /\ order' = Append(SelectSeq(order, LAMBDA x : x # l), l)
   /\ UNCHANGED <<wants, draws, store, failed, turns, evictions>>
 
@@ -99,12 +111,13 @@ End ==
   /\ job' = 0 /\ target' = {} /\ made' = {}
   /\ UNCHANGED <<wants, failed, again, order, turns, evictions>>
 
-\* The build meets a mesh it cannot make. It may have made any of the others before that.
+\* A build that meets meshes it cannot make. One that stops at the first may have made any of the others before that.
 Fail ==
-  /\ job # 0
-  /\ \E m \in made \cap Broken, before \in SUBSET (made \ Broken) :
-       /\ store' = store \cup before
-       /\ failed' = [mesh |-> failed.mesh \cup {m}, shape |-> failed.shape \cup {target}]
+  /\ job # 0 /\ made \cap Broken # {}
+  /\ \E lost \in SUBSET (made \cap Broken) \ {{}}, good \in SUBSET (made \ Broken) :
+       /\ IF AtFailure = "goes on" THEN lost = made \cap Broken /\ good = made \ Broken ELSE Cardinality(lost) = 1
+       /\ store' = store \cup good
+       /\ failed' = [mesh |-> failed.mesh \cup lost, shape |-> failed.shape \cup {target}]
   /\ IF AfterFailure = "held" THEN HandOut(store') ELSE UNCHANGED draws
   /\ job' = 0 /\ target' = {} /\ made' = {}
   /\ UNCHANGED <<wants, again, order, turns, evictions>>
@@ -135,6 +148,13 @@ ShowsWhatIsHeld == \A l \in Lanes : Held(l, wants[l], store) => draws[l] = wants
 
 \* A build that is begun has a mesh to make.
 NoEmptyBuild == job # 0 => made # {}
+
+\* A mesh that the build's own surface draws already is not made again.
+MakesNothingDrawn == job # 0 => made \cap Card(job) = {}
+
+\* Every mesh of a shape whose build failed is there or known to fail while nothing was thrown out. So the run that named
+\* the shape still counts, and no script runs again for it.
+FailedRunCounts == evictions = 0 => \A s \in failed.shape : s \subseteq store \cup failed.mesh \cup UNION {Card(l) : l \in Lanes}
 
 \* A mesh that could not be made is not tried again, whatever shape lists it.
 FailedIsKnown == ~again

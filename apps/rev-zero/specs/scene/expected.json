@@ -140,6 +140,14 @@
       "expect": "pass",
       "ref": "Five events and two presses of Undo, pressed at once on two devices or one after the other"
     },
+    "SceneCommit.mistake-adopt-brings-events.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "Isolated"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
     "SceneCommit.mistake-adopt-by-union.cfg": {
       "tier": "pr",
       "expect": {
@@ -362,11 +370,13 @@
     },
     "SceneCommit.target-roles.cfg": {
       "tier": "nightly",
+      "heapGigabytes": 4,
       "expect": "pass",
       "ref": "A person, an admin, a builder and a viewer, four events"
     },
     "SceneCommit.target-two-builders.cfg": {
       "tier": "nightly",
+      "heapGigabytes": 4,
       "expect": "pass",
       "ref": "Two builders and three views, three events, the person looking at and editing any view"
     },

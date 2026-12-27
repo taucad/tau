@@ -451,9 +451,12 @@ Init ==
   /\ okWrites = TRUE /\ okRefusal = TRUE /\ okAdopt = TRUE /\ okUndo = TRUE /\ okBack = TRUE /\ okViews = TRUE
 
 Next ==
-  \/ \E a \in Agents, v \in Views, W \in SUBSET Regs : \E R \in SUBSET (Regs \ W) : \E L \in SUBSET ver[v] :
-       Propose(a, v, L, R, W)
-  \/ left.backs > 0 /\ \E a \in Agents, v \in Views : \E V \in SUBSET ver[v] : ProposeBack(a, v, V)
+  \* The first line asks again what `Propose` and `ProposeBack` ask themselves, so that the earlier
+  \* versions of a view are listed only where a proposal can still be made.
+  \/ /\ sent < MaxProposals /\ Room
+     /\ \/ \E a \in Agents, v \in made, W \in SUBSET Regs \ {{}} : \E R \in SUBSET (Regs \ W) :
+             \E L \in SUBSET ver[v] : Propose(a, v, L, R, W)
+        \/ left.backs > 0 /\ \E a \in Agents, v \in made : \E V \in SUBSET ver[v] : ProposeBack(a, v, V)
   \/ \E p \in props : Decide(p)
   \/ \E W \in SUBSET Regs : Edit(W) \/ Begin(W)
   \/ Record \/ Drop

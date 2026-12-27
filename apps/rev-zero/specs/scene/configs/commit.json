@@ -36,6 +36,7 @@
     "target-roles": {
       "ref": "A person, an admin, a builder and a viewer, four events",
       "tier": "nightly",
+      "heap": 4,
       "MaxEvents": 4,
       "MaxProposals": 2
     },
@@ -49,6 +50,7 @@
     "target-two-builders": {
       "ref": "Two builders and three views, three events, the person looking at and editing any view",
       "tier": "nightly",
+      "heap": 4,
       "admins": [],
       "builders": ["builder", "second"],
       "viewers": [],
@@ -101,6 +103,10 @@
     },
     "mistake-adopt-by-union": {
       "check": "INVARIANT OneUndoRevertsAdoption",
+      "Adoption": "union"
+    },
+    "mistake-adopt-brings-events": {
+      "check": "INVARIANT Isolated",
       "Adoption": "union"
     },
     "mistake-land-in-closed": {

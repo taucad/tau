@@ -33,7 +33,8 @@
 (*                                                                         *)
 (* Switches. The first value of each is the design; the others are         *)
 (* mistakes that the properties must catch.                                *)
-(*   Admission "closed":  take an event when all it follows is held        *)
+(*   Admission "closed":  take an event when all it follows or marks is    *)
+(*                        held                                             *)
 (*             "arrival": take every event as it arrives                   *)
 (*   Winner    "stamp":   a register goes to the later stamp               *)
 (*             "arrival": a register goes to the change that arrived last  *)
@@ -93,6 +94,7 @@ Alike == Permutations(Devices) \cup Permutations(Regs)
 IsChange(i) == ev[i].kind = "change"
 IsMark(i) == ev[i].kind = "mark"
 Targets(i) == IF IsMark(i) THEN DOMAIN ev[i].tg ELSE {}
+\* What an event waits for: the events it follows and, for a mark, the changes it marks.
 Deps(i) == ev[i].par \cup Targets(i)
 \* A step is named by its token alone, whoever made its changes.
 SameStep(a, b) == ev[a].step = ev[b].step
@@ -291,7 +293,7 @@ Admit(d, e) ==
           /\ UNCHANGED <<log, queue>>
   /\ UNCHANGED <<ev, mat, ctr, left, line, pos, alone, armed, okRedo, okRewind, okFrame, okBack, okArrive>>
 
-\* A held event is worked into the scene, after the events it follows.
+\* A held event is worked into the scene, after the events it follows or marks.
 Apply(d, e) ==
   /\ e \in queue[d]
   /\ Admission = "closed" => Deps(e) \subseteq mat[d].of
@@ -375,7 +377,7 @@ TypeOK ==
        /\ ctr[d] \in 0..MaxEvents
        /\ pos[d] \in 1..Len(line[d])
 
-\* A device never holds an event without the events it follows.
+\* A device never holds an event without the events it follows or marks.
 ValidLogs == \A d \in Devices : Closed(log[d]) /\ Closed(mat[d].of)
 
 \* The saved scene is the scene of the events it was worked out from, and what is not worked in yet is queued.

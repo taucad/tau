@@ -5,8 +5,9 @@ Usage: python3 specs/scene/configs/generate.py            (from apps/rev-zero; n
        python3 specs/scene/configs/generate.py --check    writes nothing and fails when a file differs
 
 A table holds `check` (what a passing run checks), `base` (the constants) and `configs`: for each configuration,
-what differs from `base`. There, `ref` says what a passing run covers, `tier` is `nightly` for a long run, and a
-`mistake-*` entry names in `check` the one property it must violate. Edit a table, run this, then
+what differs from `base`. There, `ref` says what a passing run covers, `tier` is `nightly` for a long run, `heap`
+is the gigabytes TLC gets where a run of millions of states outgrows the one it has, and a `mistake-*` entry names
+in `check` the one property it must violate. Edit a table, run this, then
 `scripts/specs.sh`. Nothing else writes the .cfg files or expected.json, and `scripts/specs.sh` runs the check
 first, so a file changed by hand, a table changed without running this and a configuration no table gives all fail.
 """
@@ -78,6 +79,8 @@ for module, (table, constants) in MODULES.items():
         text.append("CHECK_DEADLOCK FALSE")
         files[f"{module}.{name}.cfg"] = "\n".join(text) + "\n"
         verdict = {"tier": c.get("tier", "pr")}
+        if "heap" in c:
+            verdict["heapGigabytes"] = c["heap"]
         if name.startswith("mistake-"):
             # A mistake checks one property, so the run can only end by violating it or by passing.
             kind, _, properties = check.partition(" ")

@@ -14,6 +14,7 @@ enum Glides {
         (example: "copper-lamp", name: "height", values: ["", ""]),
         (example: "keepsake-box", name: "Opening.position", values: ["-90", "-20"]),
         (example: "twisted-vase", name: "sidesCount", values: ["8", "10"]),
+        (example: "quadcopter", name: "show_propellers", values: ["false", "true"]),
     ]
     private static let size = 512
     /// The mean difference, of 255, that two pictures of the same thing may have.

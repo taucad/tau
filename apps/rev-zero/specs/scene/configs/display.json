@@ -1,11 +1,25 @@
 {
-  "check": "INVARIANTS TypeOK PlacementIsCurrent LastGoodIsOwn DrawnIsHeld BuiltOnce PictureIsExact ShowsWhatIsBuilt\nPROPERTIES NoStepBack EveryBuildShows ForwardOnly",
+  "check": "INVARIANTS TypeOK NothingElseIsDrawn PlacementIsCurrent LastGoodIsOwn DrawnIsHeld BuiltOnce PictureIsExact ShowsWhatIsBuilt\nPROPERTIES NoStepBack EveryBuildShows ForwardOnly KeepsLastGood StartedOnlyIfWanted",
   "base": {
-    "views": ["screen", "camera"],
-    "cameras": ["camera"],
-    "items": [1, 2],
-    "keys": ["k1", "k2"],
-    "places": ["p1", "p2"],
+    "views": [
+      "screen",
+      "camera"
+    ],
+    "cameras": [
+      "camera"
+    ],
+    "items": [
+      1,
+      2
+    ],
+    "keys": [
+      "k1",
+      "k2"
+    ],
+    "places": [
+      "p1",
+      "p2"
+    ],
     "Workers": 1,
     "MaxTurns": 3,
     "MaxShots": 1,
@@ -18,7 +32,11 @@
     "Shoot": "settled",
     "Pin": "held",
     "Serve": "all",
-    "Morph": "screens"
+    "Morph": "screens",
+    "Reuse": "at-turn",
+    "Lanes": "item",
+    "Queue": "none",
+    "Fail": "keep"
   },
   "configs": {
     "target": {
@@ -56,12 +74,16 @@
       "check": "PROPERTY Settles",
       "Serve": "front",
       "MaxTurns": 2,
-      "places": ["p1"]
+      "places": [
+        "p1"
+      ]
     },
     "target-three-turns": {
       "ref": "Three changes of the scene, so a mesh can go out of use and come back",
       "MaxTurns": 3,
-      "places": ["p1"]
+      "places": [
+        "p1"
+      ]
     },
     "target-two-workers": {
       "ref": "Two workers building at once",
@@ -76,7 +98,9 @@
       "symmetry": false,
       "check": "PROPERTY Settles",
       "MaxTurns": 2,
-      "places": ["p1"],
+      "places": [
+        "p1"
+      ],
       "MaxShots": 1,
       "MaxEvictions": 1
     },
@@ -95,13 +119,86 @@
     "mistake-forward-without-order": {
       "check": "PROPERTY ForwardOnly",
       "Deliver": "waiting",
-      "views": ["screen"],
+      "views": [
+        "screen"
+      ],
       "cameras": [],
-      "items": [1],
-      "keys": ["k1", "k2", "k3"],
-      "places": ["p1"],
+      "items": [
+        1
+      ],
+      "keys": [
+        "k1",
+        "k2",
+        "k3"
+      ],
+      "places": [
+        "p1"
+      ],
       "Workers": 2,
       "MaxShots": 0,
+      "MaxEvictions": 0
+    },
+    "mistake-built-shape-waits": {
+      "check": "INVARIANT ShowsWhatIsBuilt",
+      "Reuse": "at-build"
+    },
+    "mistake-lane-stays": {
+      "check": "INVARIANT NothingElseIsDrawn",
+      "Lanes": "stay"
+    },
+    "mistake-queue-kept": {
+      "check": "PROPERTY StartedOnlyIfWanted",
+      "Queue": "kept"
+    },
+    "mistake-failure-blanks": {
+      "check": "PROPERTY KeepsLastGood",
+      "Fail": "blank"
+    },
+    "target-three-shapes": {
+      "ref": "One item that wants three meshes in turn while two workers build: the bounds at which the order by turn matters",
+      "views": [
+        "screen"
+      ],
+      "cameras": [],
+      "items": [
+        1
+      ],
+      "keys": [
+        "k1",
+        "k2",
+        "k3"
+      ],
+      "places": [
+        "p1"
+      ],
+      "Workers": 2,
+      "MaxTurns": 4,
+      "MaxShots": 0,
+      "MaxEvictions": 0
+    },
+    "target-two-screens": {
+      "ref": "The screen and the room, which are not cameras, with a camera beside them",
+      "views": [
+        "screen",
+        "room",
+        "camera"
+      ],
+      "cameras": [
+        "camera"
+      ],
+      "items": [
+        1
+      ],
+      "keys": [
+        "k1",
+        "k2"
+      ],
+      "places": [
+        "p1"
+      ],
+      "Workers": 2,
+      "MaxTurns": 4,
+      "MaxShots": 1,
       "MaxEvictions": 0
     }
   }

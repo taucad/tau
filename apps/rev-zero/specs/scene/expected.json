@@ -375,6 +375,14 @@
       "expect": "pass",
       "ref": "Two builders and three views, two events"
     },
+    "SceneDisplay.mistake-built-shape-waits.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "ShowsWhatIsBuilt"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
     "SceneDisplay.mistake-camera-morphs.cfg": {
       "tier": "pr",
       "expect": {
@@ -387,6 +395,14 @@
       "tier": "pr",
       "expect": {
         "violated": "PictureIsExact"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "SceneDisplay.mistake-failure-blanks.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "KeepsLastGood"
       },
       "kind": "witness",
       "ref": "README.md, Mistakes it catches"
@@ -419,6 +435,14 @@
       "tier": "pr",
       "expect": {
         "violated": "BuiltOnce"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "SceneDisplay.mistake-lane-stays.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NothingElseIsDrawn"
       },
       "kind": "witness",
       "ref": "README.md, Mistakes it catches"
@@ -463,6 +487,14 @@
       "kind": "witness",
       "ref": "README.md, Mistakes it catches"
     },
+    "SceneDisplay.mistake-queue-kept.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "StartedOnlyIfWanted"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
     "SceneDisplay.target.cfg": {
       "tier": "pr",
       "expect": "pass",
@@ -473,10 +505,20 @@
       "expect": "pass",
       "ref": "Liveness: every surface comes to show exactly what it wants"
     },
+    "SceneDisplay.target-three-shapes.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "One item that wants three meshes in turn while two workers build: the bounds at which the order by turn matters"
+    },
     "SceneDisplay.target-three-turns.cfg": {
       "tier": "pr",
       "expect": "pass",
       "ref": "Three changes of the scene, so a mesh can go out of use and come back"
+    },
+    "SceneDisplay.target-two-screens.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "The screen and the room, which are not cameras, with a camera beside them"
     },
     "SceneDisplay.target-two-workers.cfg": {
       "tier": "pr",

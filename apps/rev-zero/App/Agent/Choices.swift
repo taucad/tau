@@ -71,12 +71,37 @@ final class ModelCatalog {
         didSet { UserDefaults.standard.set(chosenEffort?.rawValue, forKey: "effort") }
     }
     @ObservationIgnored private var checkedAt: Date?
+    /// The companies that the person allowed to receive a request.
+    var allowed = Set(UserDefaults.standard.stringArray(forKey: "allowed") ?? []) {
+        didSet { UserDefaults.standard.set(allowed.sorted(), forKey: "allowed") }
+    }
+    /// Where the models on this device come from, and what is known of talking to them.
+    @ObservationIgnored private var providers: Providers?
+    @ObservationIgnored private var content: ContentLibrary?
 
     private static let key = TauService.current.key("assistant-model")
     private static let saved: URL = .applicationSupportDirectory.appending(path: "\(TauService.current.key("models")).json")
 
     init() {
         models = (try? Self.read(Data(contentsOf: Self.saved))) ?? []
+    }
+
+    func join(_ providers: Providers, _ content: ContentLibrary) {
+        self.providers = providers
+        self.content = content
+    }
+
+    /// Whether the model runs on this device. No other model has such an id.
+    nonisolated static func isOnDevice(_ id: String) -> Bool { id.hasPrefix("device-") }
+
+    /// Those that run on this device, also the ones that cannot answer now. `models` is Tau's list alone.
+    var deviceModels: [AssistantModel] {
+        (providers?.onDevice ?? []).flatMap(\.models).compactMap { model in
+            guard let profile = content?.pack.profile(for: model.id) else { return nil }
+            var model = model
+            model.description = profile.description
+            return model
+        }
     }
 
     /// Look for a newer list, at most once an hour. A failure keeps the last one.
@@ -96,17 +121,51 @@ final class ModelCatalog {
         try JSONDecoder().decode([AssistantModel].self, from: data).filter { Gateway.speaks(to: $0.id) }
     }
 
+    /// The company that runs a model and so receives the request, which need not be the one that made it. Tau's list says
+    /// so. Before the first list arrives, the id begins with it.
+    func recipient(of id: String) -> String? {
+        if let model = models.first(where: { $0.id == id }) { return model.provider.name }
+        return Self.companies[String(id.prefix { $0 != "-" })]
+    }
+    private static let companies = ["anthropic": "Anthropic", "openai": "OpenAI", "google": "Google", "together": "Together AI", "xai": "xAI"]
+
+    /// Every company that a request can go to now.
+    var recipients: [String] { Set(models.map(\.provider.name)).sorted() }
+
+    /// Auto passes over a company that was not allowed. While none is, the first request asks.
+    private func mayReceive(_ id: String) -> Bool {
+        if Self.isOnDevice(id) { return true }
+        guard let company = recipient(of: id) else { return false }
+        return allowed.isEmpty || allowed.contains(company)
+    }
+
     /// The person's own choice, while it can answer. `nil` is Auto. A choice that is gone or paused gives way to Auto, so
-    /// nobody is left on a model that cannot answer.
+    /// nobody is left on a model that cannot answer. A model on this device stays chosen: whoever picked it was told that
+    /// nothing leaves the device.
     func choice(_ pack: ContentPack) -> String? {
-        chosen.flatMap { absence(of: $0, pack) == nil ? $0 : nil }
+        chosen.flatMap { Self.isOnDevice($0) || absence(of: $0, pack) == nil ? $0 : nil }
+    }
+
+    /// Whether the person chose a model on this device, and so was told that nothing leaves it.
+    func isPrivate(_ pack: ContentPack) -> Bool { choice(pack).map(Self.isOnDevice) ?? false }
+
+    /// A model on this device that can answer now, to offer when Tau cannot.
+    func standIn(_ pack: ContentPack) -> String? { deviceModels.first { trouble(with: $0.id, pack) == nil }?.id }
+
+    /// Where a request with this pick goes. `nowhere` when the person chose a model on this device that cannot answer.
+    func destination(of pick: ModelPick, _ pack: ContentPack) -> RevZeroCore.Route {
+        let isOnDevice = Self.isOnDevice(pick.model)
+        return route(chosen: isPrivate(pack) || isOnDevice, named: isOnDevice, ready: isOnDevice && trouble(with: pick.model, pack) == nil)
     }
 
     /// The choice, or what Auto takes for ordinary work.
     func inUse(_ pack: ContentPack) -> String { pick(for: .standard, pack).model }
 
     /// Pass `nil` for Auto.
-    func choose(_ id: String?) { chosen = id }
+    func choose(_ id: String?) {
+        chosen = id
+        if id.map(Self.isOnDevice) != true { LanguageHost.shared.rest() }
+    }
 
     /// The model for a request. The person's choice comes first, then `wanted`, then the routes of the pack.
     func pick(for demand: Demand, _ pack: ContentPack, preferring wanted: String? = nil) -> ModelPick {
@@ -122,7 +181,7 @@ final class ModelCatalog {
             if reason == nil { return ModelPick(model: wanted, effort: effort(in: pack, for: wanted)) }
         }
         let routes = (pack.routes ?? []).compactMap { route in Demand(route.suits).map { (route, $0) } }
-        let offers = routes.map { ModelOffer(suits: $1, canAnswer: trouble(with: $0.model, pack) == nil) }
+        let offers = routes.map { ModelOffer(suits: $1, canAnswer: trouble(with: $0.model, pack) == nil && mayReceive($0.model)) }
         guard let place = pickModel(offers: offers, demand: demand) else {
             return ModelPick(model: pack.currentModel, effort: effort(in: pack, for: pack.currentModel), reason: reason)
         }
@@ -145,6 +204,10 @@ final class ModelCatalog {
     }
 
     private func absence(of id: String, _ pack: ContentPack) -> String? {
+        if Self.isOnDevice(id) {
+            guard pack.profile(for: id) != nil, let providers else { return "Rev0 does not offer it now." }
+            return providers.provider(for: id).trouble(with: id)
+        }
         if !models.isEmpty, !models.contains(where: { $0.id == id }) { return "Tau does not offer it now." }
         return pack.pause(of: id)?.reason
     }
@@ -167,7 +230,8 @@ final class ModelCatalog {
     func choose(_ effort: Effort, usual: ContentPack) { chosenEffort = effort == usualEffort(usual) ? nil : effort }
 
     func name(of id: String) -> String {
-        if let model = models.first(where: { $0.id == id }) { return model.name }
+        let known = Self.isOnDevice(id) ? (providers?.onDevice ?? []).flatMap(\.models) : models
+        if let model = known.first(where: { $0.id == id }) { return model.name }
         // Before the first list arrives: “openai-gpt-6.2-sol” reads “GPT-6.2 Sol”.
         let words = id.split(separator: "-").dropFirst().filter { $0 != "claude" }.map { $0 == "gpt" ? "GPT" : $0.capitalized }
         return words.joined(separator: " ").replacing("GPT ", with: "GPT-")

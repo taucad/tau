@@ -1,0 +1,108 @@
+{
+  "check": "INVARIANTS TypeOK PlacementIsCurrent LastGoodIsOwn DrawnIsHeld BuiltOnce PictureIsExact ShowsWhatIsBuilt\nPROPERTIES NoStepBack EveryBuildShows ForwardOnly",
+  "base": {
+    "views": ["screen", "camera"],
+    "cameras": ["camera"],
+    "items": [1, 2],
+    "keys": ["k1", "k2"],
+    "places": ["p1", "p2"],
+    "Workers": 1,
+    "MaxTurns": 3,
+    "MaxShots": 1,
+    "MaxEvictions": 1,
+    "Match": "key",
+    "Place": "now",
+    "Deliver": "forward",
+    "Jobs": "shared",
+    "Free": "after",
+    "Shoot": "settled",
+    "Pin": "held",
+    "Serve": "all",
+    "Morph": "screens"
+  },
+  "configs": {
+    "target": {
+      "ref": "A screen and a camera, two items, two meshes, two placements, one worker, two changes of the scene",
+      "MaxTurns": 2
+    },
+    "mistake-lanes-by-position": {
+      "check": "INVARIANT LastGoodIsOwn",
+      "Match": "position"
+    },
+    "mistake-placement-waits": {
+      "check": "INVARIANT PlacementIsCurrent",
+      "Place": "with-mesh"
+    },
+    "mistake-late-delivery": {
+      "check": "PROPERTY NoStepBack",
+      "Deliver": "asked"
+    },
+    "mistake-job-per-view": {
+      "check": "INVARIANT BuiltOnce",
+      "Jobs": "per-view",
+      "Workers": 2
+    },
+    "mistake-free-while-morphing": {
+      "check": "INVARIANT DrawnIsHeld",
+      "Free": "eager"
+    },
+    "mistake-picture-at-once": {
+      "check": "INVARIANT PictureIsExact",
+      "Shoot": "at-once"
+    },
+    "mistake-front-only": {
+      "spec": "FairSpec",
+      "symmetry": false,
+      "check": "PROPERTY Settles",
+      "Serve": "front",
+      "MaxTurns": 2,
+      "places": ["p1"]
+    },
+    "target-three-turns": {
+      "ref": "Three changes of the scene, so a mesh can go out of use and come back",
+      "MaxTurns": 3,
+      "places": ["p1"]
+    },
+    "target-two-workers": {
+      "ref": "Two workers building at once",
+      "MaxTurns": 2,
+      "Workers": 2,
+      "MaxShots": 1,
+      "MaxEvictions": 1
+    },
+    "target-settles": {
+      "ref": "Liveness: every surface comes to show exactly what it wants",
+      "spec": "FairSpec",
+      "symmetry": false,
+      "check": "PROPERTY Settles",
+      "MaxTurns": 2,
+      "places": ["p1"],
+      "MaxShots": 1,
+      "MaxEvictions": 1
+    },
+    "mistake-camera-turns": {
+      "check": "INVARIANT PictureIsExact",
+      "Pin": "loose"
+    },
+    "mistake-camera-morphs": {
+      "check": "INVARIANT PictureIsExact",
+      "Morph": "all"
+    },
+    "mistake-only-what-is-wanted-now": {
+      "check": "PROPERTY EveryBuildShows",
+      "Deliver": "wanted"
+    },
+    "mistake-forward-without-order": {
+      "check": "PROPERTY ForwardOnly",
+      "Deliver": "waiting",
+      "views": ["screen"],
+      "cameras": [],
+      "items": [1],
+      "keys": ["k1", "k2", "k3"],
+      "places": ["p1"],
+      "Workers": 2,
+      "MaxShots": 0,
+      "MaxEvictions": 0
+    }
+  }
+}

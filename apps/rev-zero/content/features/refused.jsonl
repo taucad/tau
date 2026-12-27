@@ -1,0 +1,23 @@
+not JSON at all
+[]
+{"name":"Nothing","size":[10,10,10]}
+{"name":"No bodies","size":[10,10,10],"bodies":[]}
+{"name":"Empty body","size":[10,10,10],"bodies":[{"name":"a","solids":[]}]}
+{"name":"Unknown shape","size":[10,10,10],"bodies":[{"name":"a","solids":[{"shape":"sphere","d":10}]}]}
+{"name":"No diameter","size":[10,10,10],"bodies":[{"name":"a","solids":[{"shape":"cylinder","h":10}]}]}
+{"name":"Negative size","size":[10,10,10],"bodies":[{"name":"a","solids":[{"shape":"box","size":[10,-10,10]}]}]}
+{"name":"Huge","size":[10,10,10],"bodies":[{"name":"a","solids":[{"shape":"box","size":[1e300,10,10]}]}]}
+{"name":"Text for a number","size":[10,10,10],"bodies":[{"name":"a","solids":[{"shape":"box","size":["10","10","10"]}]}]}
+{"name":"Misspelt depth","size":[20,20,10],"bodies":[{"name":"a","solids":[{"shape":"box","size":[20,20,10]}],"cuts":[{"cut":"hole","d":5,"dept":3}]}]}
+{"name":"Hole beside the body","size":[20,20,10],"bodies":[{"name":"a","solids":[{"shape":"box","size":[20,20,10]}],"cuts":[{"cut":"hole","d":5,"at":[40,0]}]}]}
+{"name":"Hole too shallow for its step","size":[40,20,30],"bodies":[{"name":"a","solids":[{"shape":"box","size":[40,20,10]},{"shape":"box","size":[10,20,30]}],"cuts":[{"cut":"hole","d":5,"depth":5,"at":[14,0]}]}]}
+{"name":"Bow tie","size":[20,20,5],"bodies":[{"name":"a","solids":[{"shape":"extrude","h":5,"outline":[[0,0],[20,20],[20,0],[0,15]]}]}]}
+{"name":"Line","size":[20,20,5],"bodies":[{"name":"a","solids":[{"shape":"extrude","h":5,"outline":[[0,0],[10,10],[20,20]]}]}]}
+{"name":"Turned across its axis","size":[20,20,5],"bodies":[{"name":"a","solids":[{"shape":"revolve","profile":[[-5,0],[10,0],[10,5]]}]}]}
+{"name":"Tube inside out","size":[20,20,5],"bodies":[{"name":"a","solids":[{"shape":"tube","d_outer":10,"d_inner":20,"h":5}]}]}
+{"name":"Wall too thick","size":[20,20,20],"bodies":[{"name":"a","solids":[{"shape":"box","size":[20,20,20]}],"cuts":[{"cut":"shell","wall":10,"open":"top"}]}]}
+{"name":"Two shells","size":[20,20,20],"bodies":[{"name":"a","solids":[{"shape":"box","size":[20,20,20]}],"cuts":[{"cut":"shell","wall":2,"open":"top"},{"cut":"shell","wall":2,"open":"bottom"}]}]}
+{"name":"Groove in the air","size":[20,20,20],"bodies":[{"name":"a","solids":[{"shape":"cylinder","d":20,"h":20}],"cuts":[{"cut":"ring_groove","d_outer":40,"depth":2,"width":3,"z":10}]}]}
+{"name":"Copies in one place","size":[20,20,20],"bodies":[{"name":"a","solids":[{"shape":"box","size":[20,20,20],"grid":{"nx":3,"ny":1}}]}]}
+{"name":"Two arrays","size":[20,20,20],"bodies":[{"name":"a","solids":[{"shape":"box","size":[20,20,20],"grid":{"nx":1,"ny":1},"circle":{"count":3,"radius":30}}]}]}
+{"name":"Too many copies","size":[2000,2000,5],"bodies":[{"name":"a","solids":[{"shape":"box","size":[5,5,5],"grid":{"nx":200,"ny":200,"pitch_x":10,"pitch_y":10}}]}]}

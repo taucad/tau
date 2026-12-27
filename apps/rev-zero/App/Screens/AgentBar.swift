@@ -35,13 +35,16 @@ struct AgentBar: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dynamicTypeSize) private var textSize
     @Environment(\.horizontalSizeClass) private var width
+    @Environment(\.window) private var window
+    @Environment(\.isLow) private var isLow
     @State private var draft = ""
     /// Put away by the person. The title still says that the model is not built.
     @State private var seenFailure: String?
     @State private var pictures: [Attachment] = []
     @State private var photos: [PhotosPickerItem] = []
     @State private var source: Source?
-    @State private var libraryHeight = AgentBar.libraryShort
+    /// None before the handle was moved.
+    @State private var libraryPulled: CGFloat?
     /// Its height when the finger took hold of the handle.
     @State private var libraryStart: CGFloat?
     @State private var chooser: Chooser?
@@ -98,6 +101,16 @@ struct AgentBar: View {
             draft = new.trimmingCharacters(in: .whitespacesAndNewlines)
             send()
         }
+        // All of the question has to be read, and two lines would cut it.
+        .alert(PermissionError.question, isPresented: Binding(get: { app.agent.needsPermission }, set: { _ in })) { // NATIVE
+            Button("Not now", role: .cancel) { app.agent.dismiss() }
+            if let model = app.agent.standIn {
+                Button("Ask \(app.models.name(of: model)) on this \(ThisDevice.name)") { app.agent.askHere() }
+            }
+            Button("Allow") { app.agent.allow() }
+        } message: {
+            Text(([Sending.request(to: app.agent.recipients)] + (app.conversation.isAvailable ? [Sending.voice] : []) + ["You can change this in Settings, under Privacy."]).joined(separator: "\n\n"))
+        }
         .onChange(of: app.document?.failure) { if $1 == nil { seenFailure = nil } }
         .onChange(of: app.isDrawerOpen) { if $1 { isTyping = false } }
         .onChange(of: app.wantsRequest, initial: true) {
@@ -126,6 +139,8 @@ struct AgentBar: View {
 
     /// What there is to say. At rest it takes the place of the hint, because a card above the bar would cover the model.
     private var note: AgentNote.Content? {
+        // The question has the screen to itself.
+        if app.agent.needsPermission { return nil }
         // Only what is in the conversation can be found there.
         let open: (() -> Void)? = app.document == nil ? nil : { [app] in app.showReply() }
         if let problem = app.dictation.problem ?? app.conversation.problem { return .init(text: problem, isProblem: true) }
@@ -160,15 +175,18 @@ struct AgentBar: View {
         VStack(alignment: .leading, spacing: 0) {
             // Over the words that are being written only a problem is worth the room.
             if isOpen, let note, note.isProblem { AgentNote(content: note, dismiss: dismissNote) }
-            if !pictures.isEmpty { strip }
+            if !pictures.isEmpty, !isLow { strip }
             HStack(spacing: 0) {
+                if !pictures.isEmpty, isLow { smallStrip }
                 TextField(hint, text: $draft, prompt: isOpen ? nil : Text(verbatim: " "), axis: .vertical)
                     .foregroundStyle(isOpen ? Color.primary : .clear)
-                    .lineLimit(1...(isOpen ? 6 : 1))
+                    .lineLimit(1...(isOpen ? isLow ? 2 : 6 : 1))
                     // CUSTOM: a field of several lines sets its words almost 2 points too high for the buttons beside it.
                     .overlay(alignment: .leading) { if !isOpen { restingWords } }
                     .font(isOpen ? .callout : .subheadline)
                     .focused($isTyping)
+                    // At rest its prompt is empty, and VoiceOver would have nothing to call it by.
+                    .accessibilityLabel(hint)
                     .submitLabel(.send)
                     .onSubmit(send)
                     .padding(.leading, Theme.pad)
@@ -350,7 +368,6 @@ struct AgentBar: View {
 
     /// Whatever will be decided on the device about the words is decided sooner this way.
     private func prepare() {
-        guard app.models.choice(app.content.pack) == nil || app.document?.parameters.isEmpty == false else { return }
         Router.prepare(measurements: app.measurements)
     }
 
@@ -432,29 +449,33 @@ struct AgentBar: View {
                     .onChanged { drag in
                         let start = libraryStart ?? libraryHeight
                         libraryStart = start
-                        libraryHeight = min(max(start - drag.translation.height, 120), Self.libraryTall)
+                        libraryPulled = min(max(start - drag.translation.height, 120), libraryTall)
                     }
                     .onEnded { drag in
                         let end = (libraryStart ?? libraryHeight) - drag.predictedEndTranslation.height
                         libraryStart = nil
                         withAnimation(Theme.quick) {
-                            if end < Self.libraryShort * 0.6 { closeLibrary() }
-                            libraryHeight = end > (Self.libraryShort + Self.libraryTall) / 2 ? Self.libraryTall : Self.libraryShort
+                            if end < libraryShort * 0.6 { closeLibrary() }
+                            libraryPulled = end > (libraryShort + libraryTall) / 2 ? libraryTall : nil
                         }
                     }
             )
             .accessibilityElement()
             .accessibilityLabel("Height of the photos")
-            .accessibilityValue(libraryHeight > Self.libraryShort ? "Tall" : "Short")
+            .accessibilityValue(libraryHeight > libraryShort ? "Tall" : "Short")
             .accessibilityAdjustableAction { direction in
-                withAnimation(Theme.quick) { libraryHeight = direction == .increment ? Self.libraryTall : Self.libraryShort }
+                withAnimation(Theme.quick) { libraryPulled = direction == .increment ? libraryTall : nil }
             }
     }
 
     /// The row with the handle and the way to close it.
     private static let libraryHead: CGFloat = 52
-    /// With the row above, about the keyboard it stands in for, and most of a phone.
-    private static let (libraryShort, libraryTall): (CGFloat, CGFloat) = (290, 470)
+    /// With the row above, about the keyboard it stands in for, and most of a phone. A low window keeps its top row and
+    /// the words in sight.
+    private var libraryRoom: CGFloat { window.height > 0 ? max(window.height - 250, 110) : 470 }
+    private var libraryShort: CGFloat { min(290, libraryRoom) }
+    private var libraryTall: CGFloat { min(470, libraryRoom) }
+    private var libraryHeight: CGFloat { min(libraryPulled ?? libraryShort, libraryTall) }
 
     private func closeLibrary() {
         photos = []
@@ -499,6 +520,40 @@ struct AgentBar: View {
         }
         .scrollIndicators(.hidden)
         .padding(.top, 12)
+    }
+
+    /// Beside the words, because over a keyboard a low window has no height for a strip above them. A tap takes one out.
+    private var smallStrip: some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: 6) {
+                ForEach(pictures) { picture in
+                    if let image = UIImage(data: picture.preview) {
+                        Button { pictures.removeAll { $0.id == picture.id } } label: {
+                            Image(uiImage: image).resizable().scaledToFill()
+                                .frame(width: Theme.target, height: Theme.target)
+                                .clipShape(.rect(cornerRadius: 10))
+                                .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.line) }
+                                .overlay(alignment: .topTrailing) {
+                                    Image(systemName: "xmark")
+                                        .font(.system(size: 8, weight: .bold))
+                                        .foregroundStyle(Theme.onAccent)
+                                        .frame(width: 16, height: 16)
+                                        .background(Theme.accent, in: .circle)
+                                        .padding(2)
+                                }
+                                .contentShape(.rect)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Remove the picture")
+                    }
+                }
+            }
+        }
+        .scrollIndicators(.hidden)
+        // Three side by side, and the rest a pull away.
+        .frame(width: CGFloat(min(pictures.count, 3)) * (Theme.target + 6))
+        .padding(.leading, 12)
+        .padding(.top, 8)
     }
 
     private func isShowing(_ picker: Source) -> Binding<Bool> {
@@ -559,18 +614,36 @@ struct AgentBar: View {
     private var working: some View {
         HStack(spacing: 8) {
             ProgressView().padding(.leading, 14)
-            Text(app.agent.progress)
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-                .lineLimit(2)
-                .minimumScaleFactor(0.8)
-                .contentTransition(.opacity)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            if app.agent.example != nil, textSize.isAccessibilitySize {
+                // Both would be cut short, and the wheel still shows that the work goes on.
+                Spacer(minLength: 0)
+            } else {
+                Text(app.language.isLoading ? "Getting the model ready" : app.agent.progress)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.8)
+                    .contentTransition(.opacity)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            if let example = app.agent.example {
+                Button { app.agent.openExample() } label: { Label("Open \(example.name)", systemImage: example.symbol).lineLimit(1) }
+                    .font(.footnote.weight(.medium))
+                    .buttonStyle(.bordered) // NATIVE
+                    .buttonBorderShape(.capsule)
+                    .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+                    .accessibilityLabel("Open the example \(example.name) instead")
+                    // The name is never cut short; what the work is at can take two lines.
+                    .layoutPriority(1)
+                    .transition(.opacity)
+            }
             Button { app.agent.stop() } label: { Chip(symbol: "stop.fill", isMain: true) }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Stop")
         }
         .animation(Theme.quick, value: app.agent.progress)
+        .animation(Theme.quick, value: app.agent.example?.id)
+        .animation(Theme.quick, value: app.language.isLoading)
         .accessibilityElement(children: .contain)
     }
 }
@@ -611,6 +684,7 @@ private struct AgentNote: View {
     @Environment(AppModel.self) private var app
     @State private var isWhole = false
     @State private var isSigningIn = false
+    @State private var isAddingCredit = false
 
     var body: some View {
         HStack(spacing: 0) {
@@ -645,6 +719,11 @@ private struct AgentNote: View {
         .sheet(isPresented: Binding(get: { isSigningIn && app.agent.needsSignIn }, set: { isSigningIn = $0 })) { // NATIVE
             SignInButton().padding(Theme.pad * 2).presentationDetents([.medium])
         }
+        .sheet(isPresented: $isAddingCredit) { // NATIVE
+            NavigationStack {
+                CreditPage().page("Credit").toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { isAddingCredit = false } } }
+            }
+        }
     }
 
     private func open() { if let open = content.open { open() } else { isWhole = true } }
@@ -652,15 +731,52 @@ private struct AgentNote: View {
     /// The one thing to do about it.
     @ViewBuilder private var help: some View {
         if app.agent.needsSignIn {
-            Button("Sign in") { isSigningIn = true }
+            goOn("Sign in", symbol: "person") { isSigningIn = true }
+        } else if app.agent.canGoOn {
+            Button("Go on") { app.agent.goOn() }
+        } else if app.agent.needsCredit {
+            // First a way to add some, then a way to ask again.
+            if app.credit.added == nil {
+                goOn("Add credit", symbol: "plus") { isAddingCredit = true }
+            } else {
+                goOn("Ask again", symbol: "arrow.clockwise") { app.agent.askAgain() }
+            }
+        } else if app.conversation.needsCredit {
+            goOn("Add credit", symbol: "plus") { isAddingCredit = true }
         } else if app.agent.canTakeBack, !content.isProblem {
             // For a change made without the assistant, which can have read the words wrongly.
             Menu("Undo") {
                 Button("Undo", systemImage: "arrow.uturn.backward") { app.agent.takeBack() }
                 Button("Ask the assistant instead", systemImage: "text.bubble") { app.agent.askInstead() }
             }
-        } else if let other = app.agent.alternative {
-            Menu("Try again") { Button("With \(app.models.name(of: other))") { app.agent.retry() } }
+        } else if app.agent.canAskInstead, !app.agent.isWorking, !content.isProblem {
+            // For an answer or a command, which can have been read wrongly too.
+            Menu("Wrong?") {
+                Button("Ask the assistant instead", systemImage: "text.bubble") { app.agent.askInstead() }
+            }
+        } else if app.agent.alternative != nil || app.agent.standIn != nil {
+            Menu("Try again") {
+                if let other = app.agent.alternative { Button("With \(app.models.name(of: other))") { app.agent.retry() } }
+                askHere
+            }
+        }
+    }
+
+    /// What Tau needs first, beside asking a model on this device when there is one.
+    @ViewBuilder private func goOn(_ title: String, symbol: String, action: @escaping () -> Void) -> some View {
+        if app.agent.standIn == nil {
+            Button(title, action: action)
+        } else {
+            Menu("Go on") {
+                Button(title, systemImage: symbol, action: action)
+                askHere
+            }
+        }
+    }
+
+    @ViewBuilder private var askHere: some View {
+        if let model = app.agent.standIn {
+            Button("Ask \(app.models.name(of: model)) on this \(ThisDevice.name)", systemImage: "cpu") { app.agent.askHere() }
         }
     }
 }
@@ -669,16 +785,6 @@ struct SignInButton: View {
     @Environment(AppModel.self) private var app
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Theme.gap) {
-            button
-            // App Review asks for this before anything is sent, and by name (5.1.2).
-            Text("When you ask the assistant, your words, your instructions, any pictures and files you add, your model and pictures of it go to Tau and to the AI service behind it, such as Anthropic or OpenAI.")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-        }
-    }
-
-    private var button: some View {
         Button {
             Task {
                 do {

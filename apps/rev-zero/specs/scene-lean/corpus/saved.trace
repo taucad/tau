@@ -1,0 +1,50 @@
+# The saved scene: events worked in one at a time, in any order in which each comes after what it follows, with
+# repeats. What it holds is what the definition gives for the whole set.
+T one-at-a-time
+C 1 1 0 100 - 10=1,11=1
+C 2 2 0 101 1 10=2
+C 3 2 5 102 1 10=3
+M 4 3 0 103 2,3 3:1
+SET all 1,2,3,4
+WORKIN 1,2
+SAVEDWIN 10
+# An event worked in twice counts once.
+WORKIN 2,1
+SAVEDWIN 10
+WORKIN 3
+SAVEDWIN 10
+WORKIN 4,4,3
+SAVEDWIN 10
+SAVEDLEN 3
+SAVEDLEN 2
+SAVEDWIN 11
+SAVEDWIN 12
+WINNER all 10
+UNDOLEN all 3
+UNDOLEN all 2
+WINNER all 11
+WINNER all 12
+T another-order
+C 1 1 0 100 - 10=1,11=1
+C 2 2 0 101 1 10=2
+C 3 2 5 102 1 10=3
+M 4 3 0 103 2,3 3:1
+WORKIN 1,3,3,2,4,1
+SAVEDWIN 10
+SAVEDLEN 3
+SAVEDLEN 2
+SAVEDWIN 11
+T redo-through-the-saved-scene
+C 1 1 0 100 - 10=1
+C 2 2 0 101 1 10=2
+M 3 3 0 102 2 2:1
+M 4 4 0 103 3 2:2
+SET s 1,2,3,4
+WORKIN 1,2,3
+SAVEDWIN 10
+SAVEDLEN 2
+WORKIN 4
+SAVEDWIN 10
+SAVEDLEN 2
+WINNER s 10
+UNDOLEN s 2

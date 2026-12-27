@@ -13,6 +13,8 @@ struct RevZeroApp: App {
                 .preferredColorScheme(app.appearance.scheme)
                 .task { await app.start() }
                 .task(id: app.account.isSignedIn) { await app.conversation.refresh() }
+                // A model on this device was chosen, and the voice of a conversation is Tau's.
+                .onChange(of: app.models.isPrivate(app.content.pack)) { if $1 { app.conversation.leave() } }
                 .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in
                     app.releaseMemory()
                 }
@@ -23,16 +25,24 @@ struct RevZeroApp: App {
                 .onChange(of: phase) {
                     switch phase {
                     case .active:
+                        app.agent.away.returned()
+                        app.language.enterForeground()
                         app.measurements.resume()
+                        Task { await app.credit.offerOpen() }
                         Task {
                             await app.content.refresh()
                             await app.models.refresh()
+                            await app.deviceModels.refresh()
                             if !app.conversation.isOn { await app.conversation.refresh() }
                         }
-                    case .background: Task { await app.enterBackground() }
+                    case .background:
+                        app.agent.away.left()
+                        Task { await app.enterBackground() }
                     default: break
                     }
                 }
         }
+        // The system starts the app when a file of a model has arrived.
+        .backgroundTask(.urlSession(ModelDownloads.identifier)) { [app] in await app.deviceModels.catchUp() }
     }
 }

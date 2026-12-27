@@ -150,10 +150,17 @@ In Rev0:
 
 - The button that opens a panel closes it, and shows that it is on.
 - Going from one panel to another is one tap.
-- On a phone a panel covers the lower half and the model stays usable above it. On an iPad it stands beside the model.
+- On an upright phone a panel covers the lower half and the model stays usable above it. Where the window is wide enough, as on an iPad and on a phone on its side, it stands beside the model.
 - What changes in a panel changes in the model at the same moment, and in the room.
 - What acts on everything in a panel is a button at its top right, before the one that closes it, such as "Reset all" for the parameters. It asks first, and is pale while there is nothing to do.
 - Touching a part in the model and touching it in the list select the same thing.
+
+### Windows of every shape
+
+- Never ask which device it is. Ask how much room there is: `columns` in the core shares out the width, and `window`, `isPanelBeside` and `isLow` in the environment say how it went.
+- An iPad window can be as narrow as a phone, and a phone on its side is wide and very low. Look at both.
+- In a low window the words and their controls come before pictures, the name and empty space.
+- The keyboard covers a window and does not make it smaller. Nothing beside the model moves because somebody types.
 
 ### Rows of buttons
 
@@ -179,14 +186,16 @@ In Rev0:
 - Place, paleness and what lies underneath follow one number, so they never drift apart. The finger holds that number both ways.
 - A button opens it, and so does a drag from the left edge. Where nothing else needs sideways drags, one from any place does (`opensAnywhere`). Over a model only the edge does, because a drag there turns the model.
 - A tap or a drag on the edge that is left closes it. So does the escape gesture of VoiceOver.
-- What lies underneath exists only while it can be seen. On a wide screen it stands beside instead (`isEnabled`).
+- What lies underneath exists only while it can be seen. In a window with room it stands beside instead (`isEnabled`).
 
 ### Projects
 
 - The app starts on a page with every project as a picture, pinned ones first. Before the first project it starts at a new one.
 - One list, by name, each with its model turning beside it: pinned ones first, then the latest, with "View all" for the rest. "Projects" at its top leads back to the page.
-- A long hold on a project, in the list or on the page, shows it in a bubble with what can be done to it. A touch beside it goes back.
-- On an iPad it stands beside the open project and can be put away. The account is at its lower left and a new project at its lower right.
+- A long hold on a project, in the list or on the page, picks its picture up and shows it on a card with what can be done to it. A tap on the card opens the project, and a touch beside it puts the picture back.
+- A tap on a project on the page takes the same picture straight to the viewer, without the card.
+- It is one picture all the way (`ProjectFlight`): it grows out of the row, turns to its first side, and ends where the viewer draws the same model. Never cut from one picture of a thing to another when one can become the other.
+- On an iPad it stands beside the open project and can be put away. In a narrow window it makes way while a panel is open. The account is at its lower left and a new project at its lower right.
 - On an iPhone it lies underneath. The open screen [moves aside](#something-underneath) to show it.
 - The open project is marked with a grey field. Changing to another is one tap, with nothing in between.
 
@@ -259,9 +268,9 @@ Write as a helpful colleague at the next bench would speak.
 3. Is the model visible, and is it the most colourful thing there?
 4. Can everything on it be asked for, stopped and undone?
 5. Read each sentence aloud. Would you say it to someone?
-6. Look at it in light, dark, the largest text, Reduce Motion, Reduce Transparency, and on an iPad.
+6. Look at it in light, dark, the largest text, Reduce Motion, Reduce Transparency, on an iPad, in a window half as wide, and on a phone on its side.
 7. Look at it empty, waiting, failed and with far too much in it.
-8. Go through it with VoiceOver. Is every control reached and named?
+8. Go through it with VoiceOver. Is every control reached and named? Can what takes a drag be done with an action, and is what arrives by itself read out?
 
 ## Sources
 

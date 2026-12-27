@@ -24,6 +24,8 @@ final class ModelDocument: Identifiable {
     var selection: Range<UInt32>?
     /// The name of the assembly part the person tapped, which has no statement of its own.
     var part: String?
+    /// Counts the requests to bring what is selected into view, or the whole model when nothing is.
+    var look = 0
 
     @ObservationIgnored let engine: EngineHost
     @ObservationIgnored let measurements: Measurements
@@ -186,6 +188,13 @@ final class ModelDocument: Identifiable {
 
     func say(_ entry: ChatEntry) {
         project.chat.append(entry)
+        save()
+    }
+
+    /// The newest request goes to a model on this device after all.
+    func keepRequestHere() {
+        guard let place = project.chat.lastIndex(where: { $0.role == .person }) else { return }
+        project.chat[place].staysHere = true
         save()
     }
 

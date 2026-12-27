@@ -291,7 +291,7 @@ final class Renderer {
         guard let commands = queue.makeCommandBuffer() else { return nil }
         if let motion = drawing.motion, !motion.steps.isEmpty {
             // Asked for again with the next frame when this one is lost.
-            guard take(motion.steps, in: commands) else { return nil }
+            guard Self.take(motion.steps, in: commands, with: bend) else { return nil }
             motion.steps = []
         }
         guard let encoder = commands.makeRenderCommandEncoder(descriptor: pass) else { return nil }
@@ -379,7 +379,7 @@ final class Renderer {
     }
 
     /// Work out where the points of new meshes start from. It takes the place and speed they are drawn with now.
-    private func take(_ steps: [Motion.Step], in commands: any MTLCommandBuffer) -> Bool {
+    static func take(_ steps: [Motion.Step], in commands: any MTLCommandBuffer, with bend: any MTLComputePipelineState) -> Bool {
         guard let encoder = commands.makeComputeCommandEncoder() else { return false }
         encoder.setComputePipelineState(bend)
         for step in steps {
@@ -455,7 +455,10 @@ final class Renderer {
     func picture(_ drawing: Drawing, leaving: Drawing? = nil, camera: Camera, size: Int, isOpaque: Bool, cut: SIMD4<Float>? = nil) -> UIImage? {
         guard !drawing.isEmpty, let targets = Targets(device: device, width: size, height: size), let texture = canvas(size) else { return nil }
         // Waiting takes a few milliseconds, and only when a picture is asked for.
-        draw(drawing, leaving: leaving, camera: camera, palette: .light, scale: 2, targets: targets, into: texture, isOpaque: isOpaque, cut: cut)?.waitUntilCompleted()
+        let commands = draw(drawing, leaving: leaving, camera: camera, palette: .light, scale: 2, targets: targets, into: texture, isOpaque: isOpaque, cut: cut)
+        commands?.waitUntilCompleted()
+        // Not drawn when the app has just left the screen. What the texture holds then is no picture.
+        guard commands?.status == .completed else { return nil }
         return Self.image(of: pixels(of: texture), size: size, isOpaque: isOpaque).map { UIImage(cgImage: $0) }
     }
 
@@ -506,6 +509,24 @@ nonisolated extension Instance {
         if let name { return name == part }
         guard let selection, let start = sourceStart, let end = sourceEnd else { return false }
         return (selection.lowerBound <= start && end <= selection.upperBound) || (start <= selection.lowerBound && selection.upperBound <= end)
+    }
+}
+
+nonisolated extension ModelScene {
+    /// The box around what is selected, or `nil` when nothing is.
+    func box(of selection: Range<UInt32>?, part: String?) -> (low: SIMD3<Float>, high: SIMD3<Float>)? {
+        var box: (low: SIMD3<Float>, high: SIMD3<Float>)?
+        for instance in build.instances where instance.isSelected(by: selection, part: part) {
+            guard let mesh = meshes[instance.meshKey] else { continue }
+            let place = simd_float4x4(columnMajor: instance.transform)
+            for corner in 0..<8 {
+                let side = SIMD3<Float>(corner & 1 == 0 ? 0 : 1, corner & 2 == 0 ? 0 : 1, corner & 4 == 0 ? 0 : 1)
+                let point = place * SIMD4(mesh.low + (mesh.high - mesh.low) * side, 1)
+                let spot = SIMD3(point.x, point.y, point.z)
+                box = box.map { (simd_min($0.low, spot), simd_max($0.high, spot)) } ?? (spot, spot)
+            }
+        }
+        return box
     }
 }
 

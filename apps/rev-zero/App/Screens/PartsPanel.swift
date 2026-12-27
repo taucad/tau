@@ -1,28 +1,37 @@
 import RevZeroCore
 import SwiftUI
 
-/// The whole model as a tree: every operation, and every value in it, changeable in place.
+/// The whole model as a tree: every operation, and every value in it, changeable in place. If it has a part several times,
+/// its parts are counted above that.
 struct PartsPanel: View {
     let document: ModelDocument
     /// Rows whose children are hidden, and rows whose values are shown, by position in the outline.
     @State private var folded: Set<Int> = []
     @State private var opened: Int?
+    @State private var shown = PartRows.Shown()
+    @State private var hidesParts = false
     @ScaledMetric private var symbolWidth = 24.0
 
     var body: some View {
         ScrollViewReader { reader in
             List { // NATIVE
-                ForEach(visible, id: \.self) { index in
-                    // The tree is rebuilt under a finger that is dragging a value; positions stay put.
-                    if document.outline.indices.contains(index) { row(index, document.outline[index]) }
+                if hasCopies {
+                    Section {
+                        if !hidesParts { PartRows(document: document, shown: $shown) }
+                    } header: { partsHeader }
+                    Section("Steps") { steps }
+                } else {
+                    steps
                 }
             }
             .listStyle(.plain)
+            .finds(partsOf: document, shown: $shown, in: reader)
             .onChange(of: document.selection, initial: true) {
                 guard let index = selected, index != opened else { return }
                 withAnimation(Theme.quick) {
                     reveal(index)
-                    reader.scrollTo(index, anchor: .center)
+                    // The list goes to the part instead, where it has a row for that.
+                    if document.parts.isEmpty || !hasCopies || hidesParts { reader.scrollTo(index, anchor: .center) }
                 }
             }
         }
@@ -35,6 +44,30 @@ struct PartsPanel: View {
                 }
             }
         }
+    }
+
+    private var hasCopies: Bool { document.scene?.build.parts.contains { $0.names.count > 1 } == true }
+
+    private var steps: some View {
+        ForEach(visible, id: \.self) { index in
+            // The tree is rebuilt under a finger that is dragging a value; positions stay put.
+            if document.outline.indices.contains(index) { row(index, document.outline[index]) }
+        }
+    }
+
+    /// Many parts would put the steps out of reach, so they can be hidden.
+    private var partsHeader: some View {
+        Button { withAnimation(Theme.quick) { hidesParts.toggle() } } label: {
+            HStack {
+                Text("Parts")
+                Spacer()
+                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).rotationEffect(.degrees(hidesParts ? 0 : 90))
+            }
+            .frame(minHeight: Theme.target)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(hidesParts ? "Show parts" : "Hide parts")
     }
 
     @ViewBuilder private func row(_ index: Int, _ node: OutlineNode) -> some View {
@@ -149,6 +182,7 @@ struct PartsPanel: View {
     }
 
     private func tap(_ index: Int, _ node: OutlineNode) {
+        document.parts = []
         if opened == index {
             opened = nil
             document.selection = nil

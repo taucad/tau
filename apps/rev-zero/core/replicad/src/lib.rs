@@ -37,6 +37,20 @@ pub struct Part {
     pub color: Option<[f64; 4]>,
     /// What the model calls it. Empty when it does not.
     pub title: String,
+    /// The shape it is a copy of.
+    pub whole: Piece,
+    /// If it is a compound, each shape that the script put into it. Otherwise empty.
+    pub pieces: Vec<Piece>,
+}
+
+/// A shape where it was made, and where a part has it. Copies share the shape and its name, however they were moved,
+/// turned and mirrored.
+pub struct Piece {
+    pub shape: Shape,
+    /// The same on every launch for the same steps.
+    pub name: [u8; 16],
+    /// Three rows of a matrix. The fourth is 0, 0, 0, 1.
+    pub placed: [[f64; 4]; 3],
 }
 
 pub struct Model {

@@ -167,6 +167,12 @@ private struct PickedBar: View {
             ButtonGroup {
                 GroupButton(pins ? "Pin" : "Unpin", symbol: pins ? "pin" : "pin.slash", action: pin)
                 GroupButton("Delete", symbol: "trash") { isAsking = true }
+                    .confirmationDialog(projects.count == 1 ? "Delete 1 project?" : "Delete \(projects.count) projects?", isPresented: $isAsking, titleVisibility: .visible) { // NATIVE
+                        Button(projects.count == 1 ? "Delete project" : "Delete projects", role: .destructive, action: delete)
+                        Button("Cancel", role: .cancel) {}
+                    } message: {
+                        Text(projects.count == 1 ? "It exists only on this device, so this cannot be undone." : "They exist only on this device, so this cannot be undone.")
+                    }
             }
             .disabled(projects.isEmpty)
             Text(projects.isEmpty ? "Select projects" : "\(projects.count) selected")
@@ -180,12 +186,6 @@ private struct PickedBar: View {
         .padding(.horizontal, Theme.pad)
         .bottomRow()
         .frame(maxWidth: Theme.barWidth)
-        .confirmationDialog(projects.count == 1 ? "Delete 1 project?" : "Delete \(projects.count) projects?", isPresented: $isAsking, titleVisibility: .visible) { // NATIVE
-            Button(projects.count == 1 ? "Delete project" : "Delete projects", role: .destructive, action: delete)
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text(projects.count == 1 ? "It exists only on this device, so this cannot be undone." : "They exist only on this device, so this cannot be undone.")
-        }
         .accessibilityAction(.escape, done)
     }
 

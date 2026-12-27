@@ -45,7 +45,17 @@ final class AppModel {
     /// How often each project's pictures were written since the app started, so that its row reads them again.
     private(set) var pictures: [UUID: Int] = [:]
     private(set) var isLoaded = false
-    private(set) var document: ModelDocument?
+    /// The assistant that works on what is on the screen.
+    var agent: AgentSession { front ?? first }
+    private var front: AgentSession?
+    @ObservationIgnored private lazy var first = AgentSession(app: self)
+    /// Those whose work the person has left, the oldest first. Each has its own project, conversation and agents. One that
+    /// is done has given its model's memory back, and stays until its answer is seen.
+    private(set) var behind: [AgentSession] = []
+    /// Projects that are being read from disk.
+    @ObservationIgnored private var arriving: Set<UUID> = []
+    /// The open project: the one on the screen.
+    var document: ModelDocument? { agent.document }
     /// The project on its way to the screen. Its row is marked at once, and nothing else is shown in between.
     private(set) var opening: UUID?
     var panel: Panel?
@@ -104,8 +114,8 @@ final class AppModel {
     }
     /// How long each of these may be: they go with every request.
     static let longestInstructions = 4_000
-    /// The person's own words for every project and for the open one, as any assistant gets them.
-    var standingInstructions: String {
+    /// The person's own words for every project and for one, as any assistant gets them.
+    func standingInstructions(in document: ModelDocument?) -> String {
         [("in every project", instructions), ("in the open project", document?.project.instructions ?? "")].compactMap { place, words -> String? in
             let words = words.trimmingCharacters(in: .whitespacesAndNewlines)
             return words.isEmpty ? nil : "What the person wants you to keep in mind \(place), in their own words:\n<instructions>\n\(words)\n</instructions>"
@@ -120,9 +130,9 @@ final class AppModel {
         didSet { UserDefaults.standard.set(showsGrid, forKey: "grid") }
     }
     /// The kernel at work, as Tau's records name it. The open model's own comes before the choice for new ones.
-    var kernelLabel: String {
-        let open = document.flatMap { $0.isEmpty ? nil : $0.project.kernel }
-        return (open ?? (kernel == .auto && agent.making == .exact ? .replicad : kernel)) == .replicad ? "replicad" : "openscad"
+    func kernelLabel(in session: AgentSession) -> String {
+        let open = session.document.flatMap { $0.isEmpty ? nil : $0.project.kernel }
+        return (open ?? (kernel == .auto && session.making == .exact ? .replicad : kernel)) == .replicad ? "replicad" : "openscad"
     }
     /// How the assistant shares out its work where a project does not say otherwise.
     var usualTeam = TeamChoice(rawValue: UserDefaults.standard.string(forKey: "topology") ?? "") ?? .solo {
@@ -130,11 +140,12 @@ final class AppModel {
     }
     /// How it does now. A choice made in an open project is that project's own.
     var team: TeamChoice {
-        get { document?.project.team ?? usualTeam }
+        get { team(in: document) }
         set { if let document { document.note { $0.team = newValue } } else { usualTeam = newValue } }
     }
+    func team(in document: ModelDocument?) -> TeamChoice { document?.project.team ?? usualTeam }
     /// Whether the next model is a new one, for which a kernel has still to be chosen.
-    var awaitsKernel: Bool { kernel == .auto && document?.isEmpty != false }
+    func awaitsKernel(in document: ModelDocument?) -> Bool { kernel == .auto && document?.isEmpty != false }
 
     /// First, because it reads how much memory there is before anything takes some.
     let language = LanguageHost.shared
@@ -148,7 +159,8 @@ final class AppModel {
     @ObservationIgnored let store = ProjectStore()
     /// `nil` only where Metal is missing, which no supported device is.
     @ObservationIgnored let renderer = MTLCreateSystemDefaultDevice().flatMap { Renderer(device: $0) }
-    @ObservationIgnored private(set) lazy var agent = AgentSession(app: self)
+    /// Time in the background, for all of them together.
+    @ObservationIgnored let away = AwayWork()
     @ObservationIgnored private(set) lazy var providers = Providers(
         hosted: HostedProvider(account: account), apple: AppleProvider(), downloaded: DownloadedProvider(library: deviceModels, host: language)
     )
@@ -184,7 +196,8 @@ final class AppModel {
         // A few seconds are enough to write the project and its geometry.
         let task = UIApplication.shared.beginBackgroundTask()
         await measurements.pause()
-        await keep()
+        if let document { await keep(document) }
+        for session in behind { await session.document?.saveNow() }
         await language.settled()
         UIApplication.shared.endBackgroundTask(task)
     }
@@ -192,8 +205,7 @@ final class AppModel {
     func releaseMemory() {
         measurements.warnedOfMemory()
         language.warn()
-        guard let engine = document?.engine else { return }
-        Task { await engine.releaseMemory() }
+        Task { await releaseEngines() }
     }
 
     // MARK: - Projects
@@ -203,12 +215,10 @@ final class AppModel {
         isLoaded = true
     }
 
-    func create(named name: String) async throws {
-        try await open(Project(name: name), files: [])
-    }
-
-    func open(_ project: Project) async throws {
-        try await open(project, files: store.files(of: project))
+    /// An empty project, on the screen or for the assistant that asks for one.
+    func create(named name: String, in session: AgentSession? = nil) async throws {
+        if session == nil { await stepAway() }
+        try await open(Project(name: name), files: [], in: session ?? agent)
     }
 
     /// A long hold on a project or an example shows it larger, starting from its picture. A tap takes the picture on to
@@ -267,14 +277,12 @@ final class AppModel {
         guard opening == nil, document?.id != project.id else { return }
         opening = project.id
         defer { opening = nil }
-        await settle()
         do { try await open(project) } catch { problem = message(for: error) }
     }
 
     /// Leave the open project for the start of a new one.
     func startNew() async {
         isDrawerOpen = false
-        await settle()
         await turn(to: .new)
         wantsRequest = true
     }
@@ -287,17 +295,23 @@ final class AppModel {
     /// Leave the open project for the page of all of them.
     func showProjects() async {
         isDrawerOpen = false
-        // Nothing to leave: what the assistant was asked there goes on.
-        if document != nil { await settle() }
-        await turn(to: .projects)
+        // Nothing to leave: what the assistant was asked there goes on in sight.
+        if document == nil { page = .projects } else { await turn(to: .projects) }
+        bringBackUnplaced()
     }
 
-    /// Leave the open project for the page of examples. A request that asked for them ends by itself, and would wait
-    /// for its own end here.
+    /// Leave the open project for the page of examples. A request that asked for them ends by itself, and shows its
+    /// answer there.
     func showExamples(isAsked: Bool = false) async {
         isDrawerOpen = false
-        if document != nil, !isAsked { await settle() }
+        guard document != nil, !isAsked else {
+            page = .examples
+            await putAway(agent)
+            await reload()
+            return fillIn()
+        }
         await turn(to: .examples)
+        bringBackUnplaced()
     }
 
     /// The page first, so that no other is seen in between.
@@ -306,65 +320,102 @@ final class AppModel {
         await close()
     }
 
-    /// The assistant works on the project it was asked in, never on the one that comes after it.
-    private func settle() async {
-        // A long build would keep it waiting.
-        if agent.isWorking { document?.stop() }
-        agent.beginToLeave()
-        await conversation.end()
-        await agent.leave()
-    }
-
     /// Open a copy of an example, so that anything can be changed in it.
-    func open(_ example: Example) async throws {
+    /// - Parameter stops: It takes the place of what the assistant is making.
+    func open(_ example: Example, inPlaceOfWork stops: Bool = false) async throws {
         guard let folder = example.folder else { throw AppError.noExample }
         let project = Project(name: example.name, entry: example.entry)
         opening = project.id
         defer { opening = nil }
-        await settle()
+        await stepAway(stops: stops)
         if peek?.piece == .example(example.id) { peek?.project = project.id }
         try await store.add(project, from: folder)
         try await open(project)
     }
 
-    private func open(_ project: Project, files: [ProjectFile]) async throws {
+    /// Show a project: the copy that is open already, with whoever works on it, or the one on disk.
+    func open(_ project: Project) async throws {
+        let project = projects.first { $0.id == project.id } ?? project
+        switch wayToOpen(held: held(project.id), isPerson: true) {
+        case .wait:
+            await session(of: project.id)?.closing?.value
+            try await open(project)
+        case .refuse: throw AppError.atWork
+        case .takeBack:
+            guard session(of: project.id) !== agent else { return }
+            await stepAway()
+            // Its work may have ended meanwhile.
+            guard let session = session(of: project.id), session.document != nil, session.closing == nil else { return try await open(project) }
+            bringBack(session)
+        case .load:
+            let files = try await store.files(of: project)
+            await stepAway()
+            // What the assistant said last there is shown again.
+            if let session = session(of: project.id), session !== agent { bringBack(session) }
+            try await open(project, files: files, in: agent)
+        }
+    }
+
+    /// Open a project for the assistant, which goes on there. The screen follows when it shows that assistant.
+    func open(_ project: Project, in session: AgentSession) async throws {
+        guard session.document?.id != project.id else { return }
+        if wayToOpen(held: held(project.id), isPerson: false) == .wait { await self.session(of: project.id)?.closing?.value }
+        guard wayToOpen(held: held(project.id), isPerson: false) == .load else { throw AppError.atWork }
+        let files = try await store.files(of: project)
+        // What another one said there last is in the project's conversation.
+        behind.removeAll { $0 !== session && $0.project == project.id && $0.document == nil }
+        try await open(project, files: files, in: session)
+    }
+
+    private func open(_ project: Project, files: [ProjectFile], in session: AgentSession) async throws {
         guard let renderer else { throw AppError.noGraphics }
-        isDrawerOpen = false
-        opening = project.id
-        defer { opening = nil }
+        guard session === agent || behind.contains(where: { $0 === session }) else { throw AppError.left }
+        guard wayToOpen(held: held(project.id), isPerson: false) == .load else { throw AppError.atWork }
+        arriving.insert(project.id)
+        defer {
+            arriving.remove(project.id)
+            if opening == project.id { opening = nil }
+        }
+        if session === agent {
+            isDrawerOpen = false
+            opening = project.id
+        }
         stopFilling()
-        await putAway()
+        await putAway(session)
         let document = ModelDocument(project: project, files: files, store: store, device: renderer.device, measurements: measurements)
         await document.saveNow()
         document.onRest = { [weak self] document in
             guard let scene = document.scene, await self?.picture(scene, of: document.id) == true else { return }
             document.isPictured = true
+            // The page of projects shows how far it is.
+            if let self, self.document !== document { await photograph(document) }
         }
-        self.document = document
-        page = .projects
+        session.take(document)
+        if session === agent { page = .projects }
         document.open()
-        await agent.meet(document)
+        await session.meet(document)
         await reload()
     }
 
-    /// Leave the open project and give back all of its memory.
+    /// Leave the open project. The assistant goes on there if it is at work, and otherwise all of its memory comes back.
     func close() async {
-        guard document != nil else { return }
-        await putAway()
+        await stepAway()
         await reload()
         fillIn()
     }
 
-    private func putAway() async {
-        guard let document else { return }
-        panel = nil
-        closeSessions()
-        isInRoom = false
+    /// Let go of one project, and save it.
+    private func putAway(_ session: AgentSession) async {
+        guard let document = session.document else { return }
+        if session === agent { closeViews() }
         document.stop()
-        await keep()
+        await keep(document)
         let (id, scene) = (document.id, document.isPictured ? nil : document.scene)
-        self.document = nil
-        guard let scene else { return }
+        session.letGo()
+        if let scene { drawLater(scene, of: id) }
+    }
+
+    private func drawLater(_ scene: ModelScene, of id: UUID) {
         let before = picturing
         picturing = Task { [weak self] in
             await before?.value
@@ -372,12 +423,121 @@ final class AppModel {
         }
     }
 
-    private func keep() async {
-        guard let document else { return }
+    private func closeViews() {
+        panel = nil
+        closeSessions()
+        isInRoom = false
+    }
+
+    /// Its picture on the page of projects, for one that stays open off the screen.
+    private func photograph(_ document: ModelDocument) async {
+        guard let picture = document.scene.flatMap({ renderer?.thumbnail(of: $0, size: 512) }) else { return }
+        do { try await store.saveThumbnail(picture, of: document.id) } catch { return }
+        pictures[document.id, default: 0] += 1
+    }
+
+    private func keep(_ document: ModelDocument) async {
         let picture = document.scene.flatMap { renderer?.thumbnail(of: $0, size: 512) }
         await document.close(thumbnail: picture)
         if picture != nil { pictures[document.id, default: 0] += 1 }
     }
+
+    // MARK: - Work off the screen
+
+    /// The assistant that has a project, or had it last.
+    func session(of project: UUID) -> AgentSession? { agent.project == project ? agent : behind.first { $0.project == project } }
+
+    /// What it is doing in a project, on the screen or off it.
+    func activity(in project: UUID) -> Activity? { session(of: project)?.activity }
+
+    /// What became of a request in a project that the person has not been back to.
+    func news(in project: UUID) -> News? {
+        guard let session = behind.first(where: { $0.project == project }), !session.isAtWork else { return nil }
+        return session.problem != nil ? .waitsForYou : session.reply.isEmpty ? nil : .isReady
+    }
+
+    /// All that are open.
+    private var documents: [ModelDocument] { ([agent] + behind).compactMap(\.document) }
+
+    private func held(_ project: UUID) -> Held {
+        if arriving.contains(project) { return .arriving }
+        guard let session = session(of: project) else { return .nowhere }
+        return session.closing != nil ? .closing : session.document != nil ? .open : .nowhere
+    }
+
+    /// Before anything else comes on the screen. The assistant goes on with the project it was asked in, never with the
+    /// one that comes after it.
+    private func stepAway(stops: Bool = false) async {
+        let left = agent
+        let open = UInt32(behind.count(where: { $0.document != nil || $0.isAtWork }))
+        let way: Leaving = stops && left.isAtWork ? .stop : wayToLeave(isAtWork: left.isAtWork, behind: open, available: UInt64(max(0, EngineHost.available)))
+        if way != .goOn {
+            // A long build would keep it waiting.
+            if left.isWorking { left.document?.stop() }
+            left.beginToLeave()
+        }
+        await conversation.end(goesOn: way == .goOn)
+        // Somebody else was quicker.
+        guard left === agent else { return }
+        if way == .goOn {
+            closeViews()
+            behind.append(left)
+            front = AgentSession(app: self)
+            if let document = left.document {
+                document.stand(behind: true)
+                await photograph(document)
+            }
+            // It may have ended just now.
+            if !left.isAtWork { cameToRest(left) }
+            return
+        }
+        await left.leave()
+        if way == .stop, !stops, let document = left.document {
+            document.say(ChatEntry(role: .problem, text: "This stopped when you left, because too much was going on for this \(ThisDevice.name). What was done so far is kept."))
+            problem = "“\(document.project.name)” stopped, because too much is going on for this \(ThisDevice.name). Open it to go on."
+        }
+        await putAway(left)
+    }
+
+    /// An assistant that worked off the screen has the screen again.
+    private func bringBack(_ session: AgentSession) {
+        behind.removeAll { $0 === session }
+        front = session
+        page = .projects
+        session.document?.stand(behind: false)
+    }
+
+    /// A request that was made without a project, and has none yet, belongs to the page it was made on.
+    private func bringBackUnplaced() {
+        guard document == nil, !agent.isAtWork, let session = behind.last(where: { $0.project == nil }) else { return }
+        let page = page
+        bringBack(session)
+        self.page = page
+    }
+
+    /// An assistant has nothing more to do. If the person is elsewhere, its project is put away and keeps only its answer.
+    func cameToRest(_ session: AgentSession) {
+        guard session !== agent, session.document != nil else { return }
+        session.resting?.cancel()
+        session.resting = Task { [weak self, weak session] in
+            // The report of a thread may put it to work again at once.
+            do { try await Task.sleep(for: .seconds(1)) } catch { return }
+            guard let self, let session, session !== agent, !session.isAtWork, session.closing == nil, let document = session.document else { return }
+            session.closing = Task {
+                await session.rest()
+                await document.settled()
+                await keep(document)
+                if !document.isPictured, let scene = document.scene { drawLater(scene, of: document.id) }
+                session.letGo(ofPlace: false)
+                await reload()
+                session.closing = nil
+                fillIn()
+            }
+        }
+    }
+
+    /// The system needs memory for something else.
+    func releaseEngines() async { for document in documents { await document.engine.releaseMemory() } }
 
     func rename(_ document: ModelDocument, to name: String) {
         document.rename(name)
@@ -390,7 +550,8 @@ final class AppModel {
 
     /// Change what is written down about a project, open or not.
     func note(_ id: UUID, _ change: (inout Project) -> Void) async {
-        if let document, document.id == id {
+        // One that is at work off the screen would write over what is written past it.
+        if let document = session(of: id)?.document {
             document.note(change)
             return list(document.project)
         }
@@ -418,7 +579,7 @@ final class AppModel {
     }
 
     /// A project as it is now.
-    func project(_ id: UUID) -> Project? { document?.id == id ? document?.project : projects.first { $0.id == id } }
+    func project(_ id: UUID) -> Project? { session(of: id)?.document?.project ?? projects.first { $0.id == id } }
 
     /// Show what was changed without reading every project again.
     private func list(_ project: Project) {
@@ -431,9 +592,14 @@ final class AppModel {
 
     func delete(_ project: Project) async {
         if document?.id == project.id {
-            await settle()
-            document?.stop()
-            document = nil
+            await stepAway(stops: true)
+        } else if let session = session(of: project.id) {
+            await session.closing?.value
+            session.document?.stop()
+            session.beginToLeave()
+            await session.leave()
+            session.letGo()
+            behind.removeAll { $0 === session }
         }
         if peek?.piece == .project(project.id) { peek = nil }
         do { try await store.delete(project.id) } catch { problem = message(for: error) }
@@ -459,7 +625,8 @@ final class AppModel {
 
     /// Projects from before there were turning pictures get theirs, one at a time, while none is open.
     private func fillIn() {
-        guard filling == nil, document == nil, opening == nil, let renderer else { return }
+        // What the assistant does somewhere else needs the memory more.
+        guard filling == nil, documents.isEmpty, opening == nil, let renderer else { return }
         filling = Task { [weak self] in
             await self?.picturing?.value
             await self?.fill(on: renderer.device)
@@ -512,7 +679,7 @@ final class AppModel {
             return destination == .settings || document != nil
         }
         if destination == .projects {
-            // The page of them, or the list where a project is open: leaving it would stop the assistant that was asked.
+            // The page of them, or the list where a project is open, so that the answer is still in sight.
             guard document != nil else {
                 await showProjects()
                 return true
@@ -566,9 +733,16 @@ final class AppModel {
     }
 
     /// What the person is looking at, for the assistant.
-    func screenDescription(for pick: ModelPick) -> String {
+    func screenDescription(for pick: ModelPick, in session: AgentSession) -> String {
+        let isInSight = session === agent
+        let document = session.document
         var lines: [String] = []
-        if let document {
+        if let document, !isInSight {
+            lines.append("You work on the project “\(document.project.name)”. The person has gone to another part of the app meanwhile and does not see it now.")
+            lines.append(document.summary(withSource: true))
+        } else if !isInSight {
+            lines.append("The person has gone to another part of the app meanwhile. You have no project open. To make something new, create a project first.")
+        } else if let document {
             let view = switch panel {
             case .parameters: "the model and its parameters, as sliders and switches"
             case .parts: "the model and the tree of its parts"
@@ -576,7 +750,7 @@ final class AppModel {
             case nil: "the model"
             }
             lines.append("The person has the project “\(document.project.name)” open and sees \(view).")
-            if let session { lines.append("The session “\(session.title)” is open beside it.") }
+            if let session = self.session { lines.append("The session “\(session.title)” is open beside it.") }
             if isInRoom { lines.append("The model stands in their room, seen through the camera.") }
             if !showsLines { lines.append("They have turned the lines on its edges off.") }
             if !showsGrid { lines.append("They have turned the grid under it off.") }
@@ -594,13 +768,14 @@ final class AppModel {
         } else {
             lines.append("The person is at the start of something new; no project is open. To make something new, create a project first.")
         }
-        if document == nil || isListShown, !projects.isEmpty {
+        if document == nil || (isInSight && isListShown), !projects.isEmpty {
             let list = projects.prefix(30).map { "\($0.id.uuidString) \($0.name)\($0.isPinned ? " (pinned)" : "")" }
             lines.append("Their projects\(document == nil ? "" : ", in the list on their screen"), newest first:\n" + list.joined(separator: "\n"))
         }
         // A model on the device has steps of its own and no tool for exact shapes.
-        if let brief = kernel.brief ?? (ModelCatalog.isOnDevice(pick.model) ? nil : agent.making.brief) { lines.append(brief) }
+        if let brief = kernel.brief ?? (ModelCatalog.isOnDevice(pick.model) ? nil : session.making.brief) { lines.append(brief) }
         lines.append("The assistant's model is \(models.name(of: pick.model))\(models.choice(content.pack) == nil ? ", which Auto picked for this request" : ""), with \(pick.effort.title.lowercased()) effort.")
+        guard isInSight else { return "<screen>\n\(lines.joined(separator: "\n"))\n</screen>" }
         if showsSettings {
             lines.append("The settings are open on top\(settingsPage.map { ", at “\($0.title)”" } ?? ""). They hold: \(SettingsPage.allCases.map(\.title).joined(separator: ", ")).")
         }
@@ -610,11 +785,19 @@ final class AppModel {
     }
 }
 
+/// How a request ended that the person did not wait for.
+nonisolated enum News {
+    case isReady, waitsForYou
+    var words: String { self == .isReady ? "The answer is ready" : "Waits for you" }
+}
+
 nonisolated enum AppError: LocalizedError {
-    case noGraphics, noExample
+    case noGraphics, noExample, atWork, left
     var errorDescription: String? {
         switch self {
         case .noGraphics: "This device cannot draw 3D models."
+        case .atWork: "The assistant is at work in that project."
+        case .left: "This project was closed."
         case .noExample: "That example is not in this version of the app."
         }
     }

@@ -1,40 +1,47 @@
 import SwiftUI
 
-/// Something the person sent while the assistant works, at the end of the conversation until it goes in.
+/// Something the person sent while the assistant works, at the end of the conversation until it goes in. A long hold sends
+/// it now, or takes it back to be changed.
 ///
 /// Pale words in an outline, because it is not said yet.
 struct WaitingMessage: View {
     let message: FollowUp
     @Environment(AppModel.self) private var app
 
+    /// As wide as the words are here, so that they do not break differently on the card.
+    @State private var width: CGFloat = 0
+
     var body: some View {
-        VStack(alignment: .trailing, spacing: 2) {
-            Text(message.words)
+        VStack(alignment: .trailing, spacing: 6) {
+            words
                 .foregroundStyle(.secondary)
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
                 .padding(.horizontal, 14).padding(.vertical, 10)
                 .overlay { RoundedRectangle(cornerRadius: 20).strokeBorder(Theme.line) }
-            HStack(spacing: 8) {
-                if !message.pictures.isEmpty {
-                    Label("\(message.pictures.count)", systemImage: "photo")
-                        .accessibilityLabel(message.pictures.count == 1 ? "1 picture" : "\(message.pictures.count) pictures")
-                }
-                Text("Goes in at the next step")
-                // The project's agents have it already, and it cannot be taken from them.
-                if !message.isHanded {
-                    Button { app.agent.takeBack(message.id) } label: {
-                        Text("Edit").fontWeight(.medium).foregroundStyle(Color.primary)
-                            .frame(minWidth: Theme.target, minHeight: Theme.target)
-                            .contentShape(.rect)
+                .contentShape(.rect(cornerRadius: 20))
+                .accessibilityValue("Waiting to be read")
+                .contextMenu { // NATIVE
+                    if app.agent.canHurry(message) {
+                        Button("Send now", systemImage: "arrow.up") { app.agent.hurry(message.id) }
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityHint("Takes the message back, so that you can change it")
+                    // The project's agents have it already, and it cannot be taken from them.
+                    if !message.isHanded {
+                        Button("Edit", systemImage: "pencil") { app.agent.takeBack(message.id) }
+                    }
+                    Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = message.words }
+                } preview: {
+                    words.frame(idealWidth: width, maxWidth: width, alignment: .leading)
+                        .padding(.horizontal, 14).padding(.vertical, 10)
+                        .background(Theme.personBubble)
                 }
+            if !message.pictures.isEmpty {
+                Label(message.pictures.count == 1 ? "1 picture" : "\(message.pictures.count) pictures", systemImage: "photo")
+                    .font(.caption).foregroundStyle(.secondary)
             }
-            .font(.caption)
-            .foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, alignment: .trailing)
         .padding(.leading, 48)
-        .accessibilityElement(children: .contain)
     }
+
+    private var words: some View { Text(message.words) }
 }

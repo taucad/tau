@@ -75,7 +75,8 @@ struct HomeScreen: View {
                 } else if app.isAtExamples {
                     ExamplesPage()
                 } else {
-                    NewProject()
+                    // Another start of something new is another bar, with nothing of the one before.
+                    NewProject().id(ObjectIdentifier(app.agent))
                 }
             }
             .toolbar {

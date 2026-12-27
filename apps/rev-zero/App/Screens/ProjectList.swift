@@ -286,14 +286,15 @@ struct ProjectList: View {
 
     private func row(_ project: Project) -> some View {
         let isOpen = project.id == (app.opening ?? app.document?.id)
-        let activity = app.agent.activity(in: project.id)
+        let activity = app.activity(in: project.id)
+        let state = activity?.words ?? app.news(in: project.id)?.words
         return Button { app.choose(.project(project)) } label: {
             HStack(spacing: Theme.gap) {
                 TurningPicture(project: project.id, store: app.store, version: app.pictures[project.id, default: 0], open: app.document?.id)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(project.name).lineLimit(activity == nil ? 2 : 1)
-                    if let activity {
-                        Text(activity.words).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+                    Text(project.name).lineLimit(state == nil ? 2 : 1)
+                    if let state {
+                        Text(state).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
                             .contentTransition(.opacity).transition(.opacity)
                     }
                 }
@@ -304,10 +305,10 @@ struct ProjectList: View {
             .padding(.vertical, 4)
             .background(isOpen ? Theme.fill : .clear, in: .rect(cornerRadius: 14))
             .contentShape(.rect(cornerRadius: 14))
-            .animation(Theme.quick, value: activity)
+            .animation(Theme.quick, value: state)
         }
         .buttonStyle(.plain)
-        .accessibilityValue(activity.map { Text($0.words) } ?? Text(project.updatedAt, format: .relative(presentation: .named)))
+        .accessibilityValue(state.map { Text($0) } ?? Text(project.updatedAt, format: .relative(presentation: .named)))
         .accessibilityAddTraits(isOpen ? .isSelected : [])
         .swipeActions(edge: .leading) { PinButton(project: project).tint(.gray) }
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {

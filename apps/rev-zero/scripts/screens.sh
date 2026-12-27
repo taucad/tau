@@ -169,13 +169,13 @@ said() {
     together)
       grep '^together: ' "$log" || true
       local line
-      for line in 'at work: 2, done: The answer is ready' 'the same copy: true, still working: true' 'Pencil stand: 100, The answer is ready' \
+      for line in 'at work: 2, done: The answer is ready' 'pictures: 3' 'the same copy: true, still working: true' 'Pencil stand: 100, The answer is ready' \
         'Shelf tidy: 120, The answer is ready' 'Plant pot: 90, The answer is ready' 'the memory is back: true' \
         'opened again: The cup is 100 mm tall now.'; do
         grep -Fxq "together: $line" "$log" || { echo "together: not said: $line"; return 1; }
       done
       ;;
-    projects-working*) grep -Fxq 'together: at work: 2, done: The answer is ready' "$log" ;;
+    projects-working*) grep -Fxq 'together: at work: 2, done: The answer is ready' "$log" && grep -Fxq 'together: pictures: 3' "$log" ;;
     # What was said reaches the assistant once, corrected, and the voice hears how it ended.
     talk)
       grep '^talk: ' "$log" || true

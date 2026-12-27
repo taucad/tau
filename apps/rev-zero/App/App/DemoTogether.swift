@@ -43,6 +43,8 @@ enum DemoTogether {
         await app.showProjects()
         try await rest(last, in: app)
         print("together: at work: \(ids.filter { app.activity(in: $0) != nil }.count), done: \(app.news(in: last)?.words ?? "nothing")") // lint: allow read by CI
+        let pictured = ids.filter { FileManager.default.fileExists(atPath: app.store.thumbnail(of: $0).path(percentEncoded: false)) }
+        print("together: pictures: \(pictured.count)") // lint: allow read by CI
         guard view == "together" else {
             app.isDrawerOpen = view.hasSuffix("list")
             app.showsProjects = true

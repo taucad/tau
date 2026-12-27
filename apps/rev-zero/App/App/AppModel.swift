@@ -382,6 +382,8 @@ final class AppModel {
         document.onRest = { [weak self] document in
             guard let scene = document.scene, await self?.picture(scene, of: document.id) == true else { return }
             document.isPictured = true
+            // The page of projects shows how far it is.
+            if let self, self.document !== document { await photograph(document) }
         }
         session.take(document)
         if session === agent { page = .projects }
@@ -420,6 +422,13 @@ final class AppModel {
         panel = nil
         closeThreads()
         isInRoom = false
+    }
+
+    /// Its picture on the page of projects, for one that stays open off the screen.
+    private func photograph(_ document: ModelDocument) async {
+        guard let picture = document.scene.flatMap({ renderer?.thumbnail(of: $0, size: 512) }) else { return }
+        do { try await store.saveThumbnail(picture, of: document.id) } catch { return }
+        pictures[document.id, default: 0] += 1
     }
 
     private func keep(_ document: ModelDocument) async {
@@ -469,7 +478,10 @@ final class AppModel {
             closeViews()
             behind.append(left)
             front = AgentSession(app: self)
-            left.document?.stand(behind: true)
+            if let document = left.document {
+                document.stand(behind: true)
+                await photograph(document)
+            }
             // It may have ended just now.
             if !left.isAtWork { cameToRest(left) }
             return

@@ -1,0 +1,483 @@
+import RevZeroCore
+import SwiftUI
+
+/// The sessions that a request was shared out to, under the answer to it, each with those it started one step further in.
+/// A tap opens one.
+struct SessionBranches: View {
+    let team: Team
+    let sessions: [TeamMember]
+    @Environment(AppModel.self) private var app
+    /// What the person folded or unfolded. The others are open while anything in them goes on.
+    @State private var isOpen: [ObjectIdentifier: Bool] = [:]
+
+    private struct Row: Identifiable {
+        var session: TeamMember
+        /// For each step in, whether the line beside it goes on below.
+        var lines: [Bool]
+        var isLast: Bool
+        var inside: Int
+        var id: ObjectIdentifier { ObjectIdentifier(session) }
+    }
+
+    var body: some View {
+        let rows = rows(of: sessions, beside: [])
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(rows) { row in
+                HStack(spacing: 0) {
+                    Button { app.open(row.session) } label: { label(row) }
+                        .buttonStyle(.plain)
+                        .accessibilityHint("Opens the session")
+                    if row.inside > 0 { fold(row) }
+                }
+                .background(alignment: .leading) { lines(row) }
+            }
+        }
+        .animation(Theme.quick, value: rows.map(\.id))
+    }
+
+    private func label(_ row: Row) -> some View {
+        HStack(spacing: 8) {
+            SessionSymbol(team: team, session: row.session)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(row.session.title).font(.subheadline.weight(.medium))
+                Text(team.line(about: row.session)).font(.footnote).foregroundStyle(.secondary).contentTransition(.opacity)
+            }
+            .lineLimit(1)
+            Spacer(minLength: 0)
+            if row.inside == 0 { Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary) }
+        }
+        .padding(.vertical, 6)
+        .frame(minHeight: Theme.target)
+        .padding(.leading, CGFloat(row.lines.count) * Branch.step + Branch.width + 6)
+        .contentShape(.rect)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func fold(_ row: Row) -> some View {
+        let isOpen = isUnfolded(row.session)
+        return Button { self.isOpen[row.id] = !isOpen } label: {
+            HStack(spacing: 4) {
+                Text(row.inside, format: .number).monospacedDigit()
+                Image(systemName: "chevron.down").rotationEffect(.degrees(isOpen ? 0 : -90))
+            }
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(.secondary)
+            .padding(.leading, 12)
+            .frame(minWidth: Theme.target, minHeight: Theme.target, alignment: .trailing)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(row.inside == 1 ? "1 session inside \(row.session.title)" : "\(row.inside) sessions inside \(row.session.title)")
+        .accessibilityValue(isOpen ? "Shown" : "Hidden")
+    }
+
+    private func lines(_ row: Row) -> some View {
+        ZStack(alignment: .leading) {
+            ForEach(Array(row.lines.enumerated()), id: \.offset) { place, goesOn in
+                if goesOn {
+                    Color.primary.opacity(0.25).frame(width: 1.5).offset(x: CGFloat(place) * Branch.step + Branch.left - 0.75)
+                }
+            }
+            Branch(goesOn: !row.isLast)
+                .stroke(Color.primary.opacity(0.25), style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
+                .frame(width: Branch.width)
+                .offset(x: CGFloat(row.lines.count) * Branch.step)
+        }
+        .accessibilityHidden(true)
+    }
+
+    private func isUnfolded(_ session: TeamMember) -> Bool { isOpen[ObjectIdentifier(session)] ?? team.isLive(session) }
+
+    private func rows(of sessions: [TeamMember], beside lines: [Bool]) -> [Row] {
+        sessions.enumerated().flatMap { place, session in
+            let (inside, isLast) = (team.sessions(of: session.id), place == sessions.count - 1)
+            return [Row(session: session, lines: lines, isLast: isLast, inside: inside.count)]
+                + (isUnfolded(session) ? rows(of: inside, beside: lines + [!isLast]) : [])
+        }
+    }
+}
+
+/// A line that comes down from the words above and turns to a session at the right.
+// CUSTOM: the system draws no line between a message and what came of it.
+private struct Branch: Shape {
+    /// Where the line comes down: past the round corner of the bubble above.
+    static let left: CGFloat = 20
+    static let width: CGFloat = 38
+    /// How much further in those stand that a session started.
+    static let step: CGFloat = 26
+    /// Another session follows below, beside this one.
+    let goesOn: Bool
+
+    nonisolated func path(in area: CGRect) -> Path {
+        let (left, middle, turn) = (area.minX + Self.left, area.midY, min(14, area.midY - area.minY))
+        return Path { path in
+            path.move(to: CGPoint(x: left, y: area.minY))
+            path.addLine(to: CGPoint(x: left, y: middle - turn))
+            path.addQuadCurve(to: CGPoint(x: left + turn, y: middle), control: CGPoint(x: left, y: middle))
+            path.addLine(to: CGPoint(x: area.maxX, y: middle))
+            guard goesOn else { return }
+            path.move(to: CGPoint(x: left, y: middle - turn))
+            path.addLine(to: CGPoint(x: left, y: area.maxY))
+        }
+    }
+}
+
+/// Moving dots while a session is at work, and where it stands otherwise.
+private struct SessionSymbol: View {
+    let team: Team
+    let session: TeamMember
+    @Environment(\.accessibilityReduceMotion) private var isStill
+    @ScaledMetric(relativeTo: .body) private var width = 24
+
+    var body: some View {
+        let state = team.state(of: session)
+        Image(systemName: state.symbol)
+            .symbolEffect(.variableColor.iterative, options: .repeating, isActive: team.isMoving(session) && !isStill) // NATIVE
+            .foregroundStyle(state == .waitingOnYou ? Theme.warning : state == .resolved ? .secondary : .primary)
+            .frame(width: width)
+            .accessibilityLabel(state.title)
+    }
+}
+
+/// Every session of a project, each under the one that started it.
+struct SessionsList: View {
+    let team: Team
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        let sessions = team.sessions(of: 0)
+        List { // NATIVE
+            Section {
+                VStack(alignment: .leading, spacing: 0) {
+                    main
+                    if !sessions.isEmpty { SessionBranches(team: team, sessions: sessions) }
+                }
+                .listRowInsets(EdgeInsets(top: 6, leading: 12, bottom: 6, trailing: 12))
+            } footer: {
+                if sessions.isEmpty {
+                    Text("Rev0 works alone here so far. With Workers or Threads as its team, it gives parts of the work to other sessions, and they appear here while they work.")
+                }
+            }
+            if team.isMoving {
+                Button("Stop all", systemImage: "stop.fill", action: app.agent.stop)
+            }
+            if !team.notes.isEmpty {
+                Section {
+                    ForEach(team.notes.reversed()) { note in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(note.title)
+                            Text(note.text).font(.footnote).foregroundStyle(.secondary)
+                        }
+                        .accessibilityElement(children: .combine)
+                        .swipeActions { Button("Delete", systemImage: "trash", role: .destructive) { team.forget(note) } }
+                    }
+                } header: {
+                    Text("Shared notes")
+                } footer: {
+                    Text("What the sessions keep for each other. Swipe to delete one.")
+                }
+            }
+        }
+        .scrollContentBackground(.hidden)
+        .background(Theme.canvas)
+    }
+
+    /// The project's own conversation, which all others come from.
+    private var main: some View {
+        Button {
+            app.closeSessions()
+            app.panel = .conversation
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: app.agent.isWorking ? "ellipsis" : "text.bubble").frame(width: 24)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(app.document?.project.name ?? "").font(.subheadline.weight(.semibold))
+                    Text(app.agent.activity?.words ?? "The main conversation").font(.footnote).foregroundStyle(.secondary).contentTransition(.opacity)
+                }
+                .lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            .padding(.leading, 8)
+            .frame(minHeight: Theme.target)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// One session: what it was asked, what it did and said, and those it started. The person can write to a thread. A worker has
+/// one task, and is written to by the one that gave it.
+struct SessionPage: View {
+    let team: Team
+    let session: TeamMember
+    @Environment(AppModel.self) private var app
+    @Environment(\.isPanelBeside) private var isPanelBeside
+    @State private var draft = ""
+    @FocusState private var isTyping: Bool
+
+    var body: some View {
+        let branches = team.branches(of: session.id, in: session.chat)
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: Theme.gap) {
+                if session.starter != 0 {
+                    Text(([app.document?.project.name ?? ""] + team.path(to: session).map(\.title)).joined(separator: " › "))
+                        .font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 4)
+                }
+                ForEach(session.chat) { entry in
+                    ChatLine(entry: entry, sender: starter)
+                    if let inside = branches[entry.id] { SessionBranches(team: team, sessions: inside) }
+                }
+                if team.isAtWork(session.id) {
+                    LiveWork(log: session.log) {
+                        HStack(spacing: 8) {
+                            SessionSymbol(team: team, session: session)
+                            Text(team.status(of: session)).font(.callout).foregroundStyle(.secondary).contentTransition(.opacity)
+                            if let start = session.log?.start, team.isMoving(session) {
+                                Text(start, style: .timer).font(.callout).monospacedDigit().foregroundStyle(.secondary)
+                            }
+                        }
+                        .accessibilityElement(children: .combine)
+                    }
+                }
+            }
+            .padding(Theme.pad)
+            .frame(maxWidth: Theme.barWidth)
+            .frame(maxWidth: .infinity)
+        }
+        .defaultScrollAnchor(.bottom)
+        .scrollDismissesKeyboard(.interactively)
+        .background(Theme.canvas)
+        .safeAreaBar(edge: .bottom) { // NATIVE: blurs the messages that scroll beneath
+            VStack(spacing: 8) {
+                // Beside the model the assistant's own bar says it.
+                if !isPanelBeside, let problem = app.agent.problem {
+                    AgentNote(content: .init(text: problem, isProblem: true), dismiss: app.agent.dismiss)
+                        .background(Theme.card, in: .rect(cornerRadius: Theme.target / 2))
+                }
+                if session.role == .thread {
+                    if team.state(of: session) == .resolved { closed }
+                    composer
+                } else {
+                    worker
+                }
+            }
+            .padding(.horizontal, 8)
+            .bottomRow()
+            .frame(maxWidth: Theme.barWidth)
+        }
+        .modifier(SessionDrawers(isInFront: app.session === session))
+        .onChange(of: app.agent.needsPermission) {
+            // The question is asked on the screen beneath.
+            if $1, !isPanelBeside { app.closeSessions() }
+        }
+    }
+
+    /// The name of the one that started it.
+    private var starter: String { session.starter == 0 ? app.document?.project.name ?? "the main conversation" : team.title(of: session.starter) }
+
+    private var closed: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text("This session is resolved").font(.subheadline.weight(.semibold))
+            Text("Send a message to open it again.").font(.footnote).foregroundStyle(.secondary)
+        }
+        .padding(.horizontal, Theme.pad).padding(.vertical, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.assistantBubble, in: .rect(cornerRadius: 20))
+        .accessibilityElement(children: .combine)
+    }
+
+    private var worker: some View {
+        HStack(spacing: Theme.gap) {
+            Text(team.isAtWork(session.id) ? "\(starter) gives this session its work. Write there to change it." : "This session has finished. Write in \(starter) to go on from here.")
+                .font(.footnote).foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            if team.isAtWork(session.id) {
+                Button { team.stop(session.id) } label: { Chip(symbol: "stop.fill", isMain: true) }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Stop this session")
+            }
+        }
+        .padding(.leading, Theme.pad).padding(.trailing, 4).padding(.vertical, 4)
+        .frame(minHeight: Theme.target)
+        .background(Theme.assistantBubble, in: .rect(cornerRadius: Theme.cardRadius))
+    }
+
+    private var composer: some View {
+        let shape = RoundedRectangle(cornerRadius: Theme.cardRadius)
+        return HStack(alignment: .bottom, spacing: 0) {
+            TextField("Reply in \(session.title)", text: $draft, axis: .vertical)
+                .lineLimit(1...5)
+                .font(.callout)
+                .focused($isTyping)
+                .padding(.leading, Theme.pad).padding(.vertical, 12)
+            if team.isAtWork(session.id), !isReady {
+                Button { team.stop(session.id) } label: { Chip(symbol: "stop.fill", isMain: true) }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Stop this session")
+            } else {
+                Button(action: send) { Chip(symbol: "arrow.up", isMain: true).opacity(isReady ? 1 : 0.3) }
+                    .buttonStyle(.plain)
+                    .disabled(!isReady)
+                    .accessibilityLabel("Send")
+            }
+        }
+        .padding(4)
+        .contentShape(.rect)
+        .onTapGesture { isTyping = true }
+        // CUSTOM: paper and a hairline, as the assistant's own bar.
+        .background(Theme.card, in: shape)
+        .overlay { shape.strokeBorder(Theme.line) }
+        .shadow(color: .black.opacity(0.06), radius: 12, y: 4)
+    }
+
+    private var isReady: Bool { !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+
+    private func send() {
+        guard isReady else { return }
+        team.say(draft.trimmingCharacters(in: .whitespacesAndNewlines), to: session.id)
+        draft = ""
+        isTyping = false
+    }
+}
+
+/// The name of a session and how far its tasks are. A tap shows the tasks.
+private struct SessionTitle: View {
+    let team: Team
+    let session: TeamMember
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        if session.tasks.isEmpty {
+            face
+        } else {
+            Button { app.drawer = .tasks(session) } label: { face }
+                .buttonStyle(.plain)
+                .accessibilityHint("Shows its tasks")
+        }
+    }
+
+    private var face: some View {
+        HStack(spacing: 6) {
+            SessionSymbol(team: team, session: session)
+            Text(session.title).font(.headline).lineLimit(1)
+            if !session.tasks.isEmpty {
+                Text("\(session.tasks.count { $0.state == .done })/\(session.tasks.count)").font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
+            }
+        }
+        .frame(minHeight: Theme.target)
+        .contentShape(.rect)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
+    }
+}
+
+/// What else can be done with a session.
+private struct SessionMenu: View {
+    let team: Team
+    let session: TeamMember
+    @Environment(AppModel.self) private var app
+    @State private var isRenaming = false
+    @State private var name = ""
+
+    var body: some View {
+        let state = team.state(of: session)
+        Menu("More", systemImage: "ellipsis") { // NATIVE
+            Section(session.title) {
+                if !session.tasks.isEmpty {
+                    Button { app.drawer = .tasks(session) } label: {
+                        Label("Tasks", systemImage: "checklist")
+                        Text("\(session.tasks.count { $0.state == .done }) of \(session.tasks.count) done")
+                    }
+                }
+                Button("All sessions", systemImage: "list.bullet.indent") { app.drawer = .sessions }
+            }
+            Section {
+                Button("Rename", systemImage: "pencil") {
+                    name = session.title
+                    isRenaming = true
+                }
+                if session.role == .thread, state == .idle || state == .waitingOnYou {
+                    Button("Mark as resolved", systemImage: "checkmark") { team.resolve(session.id) }
+                }
+            }
+            if team.isAtWork(session.id) {
+                Button("Stop", systemImage: "stop", role: .destructive) { team.stop(session.id) }
+            }
+        }
+        .alert("Rename session", isPresented: $isRenaming) {
+            TextField("Name", text: $name)
+            Button("Cancel", role: .cancel) {}
+            Button("Rename") { team.rename(session, to: name) }
+        }
+    }
+}
+
+/// The sessions beside the model on a wide screen, in the place of the other panels.
+struct SessionsColumn: View {
+    let team: Team
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                if let session = app.session {
+                    RoundButton(app.path.count > 1 ? "Back" : "All sessions", symbol: "chevron.left") {
+                        app.path.removeLast()
+                        if app.path.isEmpty { app.showsSessions = true }
+                    }
+                    SessionTitle(team: team, session: session)
+                } else {
+                    Text("Sessions").font(.headline).lineLimit(1).accessibilityAddTraits(.isHeader)
+                }
+                Spacer(minLength: 0)
+                if let session = app.session {
+                    SessionMenu(team: team, session: session)
+                        .labelStyle(.iconOnly)
+                        .foregroundStyle(.primary)
+                        .frame(width: Theme.target, height: Theme.target)
+                        .glassEffect(.regular.interactive(), in: .circle) // NATIVE: Liquid Glass
+                }
+                RoundButton("Close", symbol: "xmark", action: app.closeSessions)
+            }
+            .padding(.horizontal, Theme.pad).padding(.top, 8).padding(.bottom, Theme.gap)
+            if let session = app.session {
+                SessionPage(team: team, session: session).id(ObjectIdentifier(session))
+            } else {
+                SessionsList(team: team)
+            }
+        }
+    }
+}
+
+/// The same as screens of their own, where there is no room beside the model. A session that another one started lies on top
+/// of that one, so the way back leads up.
+struct SessionScreens: ViewModifier {
+    /// How many sessions lie beneath.
+    var depth = 0
+    @Environment(AppModel.self) private var app
+    @Environment(\.isPanelBeside) private var isPanelBeside
+
+    func body(content: Content) -> some View {
+        content.navigationDestination(isPresented: isOpen) { // NATIVE
+            if let team = app.agent.team, app.path.indices.contains(depth) {
+                let session = app.path[depth]
+                // The core lets nobody go deeper than this: a worker starts no one.
+                AnyView(SessionPage(team: team, session: session).modifier(SessionScreens(depth: depth + 1)))
+                    .navigationTitle(session.title)
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .principal) { SessionTitle(team: team, session: session).environment(app) }
+                        ToolbarItem(placement: .topBarTrailing) { SessionMenu(team: team, session: session).environment(app) }
+                    }
+            }
+        }
+    }
+
+    private var isOpen: Binding<Bool> {
+        Binding(
+            get: { !isPanelBeside && app.path.count > depth },
+            set: { if !$0, !isPanelBeside, app.path.count > depth { app.path.removeSubrange(depth...) } }
+        )
+    }
+}

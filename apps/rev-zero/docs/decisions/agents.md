@@ -31,3 +31,13 @@ A project has one list of at most 32 notes of 600 characters, saved with the tre
 ## D200: Everything said in a conversation has a bubble, teal for the person and grey for the assistant
 
 The assistant's words used to lie straight on the veil over the model, where they were hard to tell from the model and from the next message. The person's bubble is a light shade of Tau's teal and stands at the right. The assistant's is grey and stands at the left, as are the task a thread was given and what went wrong. Both are solid, so the words keep a contrast of at least 9 to 1 whatever part lies behind them.
+
+## D202: Every session can be opened, shows its steps and keeps a list of tasks
+
+This takes back what D197 says about workers. The person chose a team, the assistant shared out the work, and nothing on screen said so. Now each agent is a session: a row under the message that started it, indented under the session it belongs to, and a page with its conversation, its steps and its result. The steps are the calls of its tools in plain words, with the time each took and the picture where it looked at the model. They are written by the app, so they show what happened and not what a model says about it. The assistant alone shows its steps too.
+
+Every session but the one at the top keeps a list of tasks with a tool of its own. A finished worker leaves its seat in the core as before, and the app keeps the last 60 to read. Tasks, all sessions and earlier steps open in a drawer. What one can do with a session is a menu, because it is a handful of short commands.
+
+## D203: The team the person chose decides whether work is shared out, not the assistant's thrift
+
+The roles tell the assistant to do the work itself where it can. With Threads chosen, that read as leave to start none. The content pack now has words for each team, read after those of the role: a request that touches two or more parts, or asks for more detail in the whole model, is shared out. A question, a value or one small change still is not. The team is chosen in the menu behind plus and in the project's settings. The composer has no button for it.

@@ -49,11 +49,14 @@ final class AppModel {
     /// The project on its way to the screen. Its row is marked at once, and nothing else is shown in between.
     private(set) var opening: UUID?
     var panel: Panel?
-    /// The list of the project's threads is on screen: beside the model, or as a screen of its own on a phone.
-    var showsThreads = false
-    /// The thread that is open, in the same place.
-    var thread: TeamMember?
-    var isAtThreads: Bool { showsThreads || thread != nil }
+    /// The project's sessions are on screen: beside the model, or in a drawer where there is no room for that.
+    var showsSessions = false
+    /// The session that is open, after those it was started by.
+    var path: [TeamMember] = []
+    var session: TeamMember? { path.last }
+    var isAtSessions: Bool { showsSessions || !path.isEmpty }
+    /// A part of a session that is looked at for a moment.
+    var drawer: SessionDrawer?
     /// The message the conversation goes to next.
     var messageToShow: ChatEntry.ID?
     /// The conversation's own line about what the assistant is doing is on the screen, so the bar need not say it too.
@@ -352,7 +355,7 @@ final class AppModel {
     private func putAway() async {
         guard let document else { return }
         panel = nil
-        closeThreads()
+        closeSessions()
         isInRoom = false
         document.stop()
         await keep()
@@ -498,7 +501,7 @@ final class AppModel {
     func go(to destination: Destination) async -> Bool {
         showsSettings = false
         projectInSettings = nil
-        if destination != .conversation { closeThreads() }
+        if destination != .conversation { closeSessions() }
         if destination == .settings || destination == .projectSettings {
             // Without its panel: one sheet at a time.
             if panel != .conversation { panel = nil }
@@ -531,16 +534,24 @@ final class AppModel {
         return true
     }
 
-    /// The button of a panel opens it, and closes it again. A thread has the place of the others, and makes room for them.
+    /// The button of a panel opens it, and closes it again. A session has the place of the others, and makes room for them.
     func toggle(_ panel: Panel) {
-        let wasCovered = isAtThreads && panel != .conversation
-        if wasCovered { closeThreads() }
+        let wasCovered = isAtSessions && panel != .conversation
+        if wasCovered { closeSessions() }
         self.panel = self.panel == panel && !wasCovered ? nil : panel
     }
 
-    func closeThreads() {
-        showsThreads = false
-        thread = nil
+    /// Open a session on top of those it was started by, so that the way back leads up through them.
+    func open(_ session: TeamMember) {
+        path = agent.team?.path(to: session) ?? [session]
+        showsSessions = false
+        drawer = nil
+    }
+
+    func closeSessions() {
+        showsSessions = false
+        path = []
+        drawer = nil
     }
 
     /// Open the conversation at what the assistant just said. The card over the bar has then done its work, unless it

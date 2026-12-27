@@ -223,6 +223,16 @@ final class ModelCatalog {
         return ModelPick(model: route.model, effort: effort(in: pack, for: route.model, route: route.effort), reason: reason)
     }
 
+    /// The model for something small that the person did not ask for by itself, thinking as little as it can. `nil` when
+    /// the first of the pack's quick ones may not get a request: this never asks for permission.
+    func pickForAside(_ pack: ContentPack) -> ModelPick? {
+        var pick = substitute(for: .quick, pack)
+        guard !Self.isOnDevice(pick.model), let company = recipient(of: pick.model), allowed.contains(company), trouble(with: pick.model, pack) == nil
+        else { return nil }
+        pick.effort = levels(of: pick.model).first ?? .low
+        return pick
+    }
+
     /// Why a model cannot answer now, or `nil` when nothing speaks against it.
     func trouble(with id: String, _ pack: ContentPack) -> String? {
         if let reason = absence(of: id, pack) { return reason }

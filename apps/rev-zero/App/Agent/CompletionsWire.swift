@@ -18,6 +18,8 @@ nonisolated enum CompletionsWire {
                 ]]
             }),
         ]
+        // Some suppliers refuse an empty list.
+        if body["tools"]?.array?.isEmpty != false { request["tools"] = nil }
         // Tau takes the one name each supplier knows the limit by.
         let isPlain = model.hasPrefix("together-") || model.hasPrefix("moonshot-")
         request[isPlain ? "max_tokens" : "max_completion_tokens"] = body["max_tokens"] ?? .null

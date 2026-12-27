@@ -41,6 +41,7 @@ mod measure_proofs;
 mod memory;
 mod offer;
 mod model_memory;
+mod placing;
 mod refusal;
 mod reuse_proofs;
 mod room;

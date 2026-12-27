@@ -16,6 +16,7 @@
 
 mod build;
 mod commit;
+mod display;
 mod drafts;
 mod event;
 mod history;
@@ -38,6 +39,7 @@ mod views;
 
 pub use build::*;
 pub use commit::*;
+pub use display::*;
 pub use drafts::*;
 pub use event::*;
 pub use history::*;

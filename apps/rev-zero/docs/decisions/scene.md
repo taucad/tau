@@ -37,3 +37,11 @@ The view in front and what the hand is on are saved with each move, without wait
 ## D118: The scene's proofs run on their own, over lists of four
 
 They take four minutes where the app's others take seconds (`scripts/scene.sh`), so the build runs them when a file they read has changed. A list that grows costs the prover more than the rules do, so in the proofs a list has room for four and a name is one byte. Of 32 mistakes put into the code on purpose, they caught all.
+
+## D119: A project opens on a full disk, with the drag it could not record still in the hand
+
+The next thing the person does records it. Refusing to open would keep a person from looking at a project, or exporting it, until they had made room.
+
+## D120: The core refuses a value of the wrong kind, and any word about whether the first item is there
+
+The line of events only grows, so a wrong value would stay for every later reader to cope with. The first item is there while the project has a starting file, and shows that file (`Register::takes`).

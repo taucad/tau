@@ -65,6 +65,8 @@ nonisolated struct ChatEntry: Codable, Identifiable, Hashable, Sendable {
     var staysHere: Bool?
     /// What wrote an answer: the id of a model, or one of the names below. Missing in what is older than this.
     var author: String?
+    /// What was done before this was said.
+    var work: WorkLog?
 
     /// The app answered by itself, without the assistant.
     static let app = "app"

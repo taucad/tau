@@ -24,9 +24,9 @@ struct ProjectScreen: View {
         HStack(spacing: 0) {
             model
             // CUSTOM: the system's inspector dims the model and lies over it when an iPad is upright.
-            if isPanelBeside, app.isAtThreads, let team = app.agent.team {
+            if isPanelBeside, app.isAtSessions, let team = app.agent.team {
                 Divider().ignoresSafeArea()
-                ThreadsColumn(team: team).modifier(SideColumn(scheme: scheme, close: app.closeThreads))
+                SessionsColumn(team: team).modifier(SideColumn(scheme: scheme, close: app.closeSessions))
             } else if isPanelBeside, !isTalking, let panel = app.panel {
                 Divider().ignoresSafeArea()
                 VStack(spacing: 0) {
@@ -48,8 +48,8 @@ struct ProjectScreen: View {
         }
         .background(Theme.canvas)
         .animation(Theme.quick, value: app.panel)
-        .animation(Theme.quick, value: app.isAtThreads)
-        .modifier(ThreadScreens())
+        .animation(Theme.quick, value: app.isAtSessions)
+        .modifier(SessionScreens())
         .navigationTitle(document.project.name)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbar }
@@ -64,7 +64,7 @@ struct ProjectScreen: View {
         .toolbarColorScheme(scheme, for: .navigationBar)
         .onChange(of: app.isInRoom, initial: true) { if app.isInRoom { enterRoom() } else { leaveRoom() } }
         .onChange(of: isRoomOpen && app.isInRoom) { offerRoomPicture() }
-        // A thread on a phone covers this screen for a while.
+        // A session on a phone covers this screen for a while.
         .onAppear(perform: offerRoomPicture)
         .onChange(of: isRoomBlind) {
             guard isRoomBlind else { return }
@@ -160,7 +160,7 @@ struct ProjectScreen: View {
     /// What the buttons on both sides leave: one on the left, and two or three on the right.
     private var titleWidth: CGFloat {
         // The bar goes on over a panel.
-        let bar = size.width + (isPanelBeside && (app.isAtThreads || app.panel != nil && !isTalking) ? Theme.panelWidth : 0)
+        let bar = size.width + (isPanelBeside && (app.isAtSessions || app.panel != nil && !isTalking) ? Theme.panelWidth : 0)
         return min(max(bar - (isRoomOpen ? 200 : 250), 90), 360)
     }
 

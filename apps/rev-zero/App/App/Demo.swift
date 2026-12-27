@@ -109,6 +109,9 @@ enum Demo {
                 await app.document?.settled()
                 print("offer: opened \(app.document?.project.name ?? "nothing"), \(app.agent.isWorking ? "still working" : "nothing else goes on")") // lint: allow read by CI
                 await app.startNew()
+                // Nobody taps before the page is there. It brings the keyboard, which goes when the request begins.
+                while app.wantsRequest { try await Task.sleep(for: .milliseconds(50)) }
+                try await Task.sleep(for: .seconds(1))
                 try await ask(for: "Twisted vase", in: app)
                 return print("demo ready: offer") // lint: allow read by CI
             }

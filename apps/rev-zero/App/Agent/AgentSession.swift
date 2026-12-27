@@ -15,6 +15,8 @@ final class AgentSession {
     private(set) var progress = "" {
         didSet { if progress != oldValue { away.say(progress) } }
     }
+    /// What was done for the request under way.
+    private(set) var log: WorkLog?
     /// The reply as it arrives, and the last one until it is dismissed.
     private(set) var reply = ""
     private(set) var problem: String?
@@ -441,6 +443,8 @@ final class AgentSession {
         }
         isWorking = true
         began = .now
+        // An agent that was woken by a report may have begun already.
+        if log == nil || request.team == .new { log = WorkLog() }
         needsSignIn = false
         needsCredit = false
         needsPermission = false
@@ -552,9 +556,18 @@ final class AgentSession {
                 unanswered?.take(in: heard)
                 if isHeld { unanswered?.team = .held }
             }
-            if !reply.isEmpty { app.document?.say(ChatEntry(role: .assistant, text: reply, staysHere: staysHere, author: isDone ? ChatEntry.app : pick.model)) }
+            var work = log?.closed
+            log = nil
+            if !reply.isEmpty {
+                app.document?.say(ChatEntry(role: .assistant, text: reply, staysHere: staysHere, author: isDone ? ChatEntry.app : pick.model, work: work))
+                work = nil
+            }
             // A question is no part of what was said.
-            if let problem, !needsPermission { app.document?.say(ChatEntry(role: .problem, text: problem)) }
+            if let problem, !needsPermission {
+                app.document?.say(ChatEntry(role: .problem, text: problem, work: work))
+                work = nil
+            }
+            if let work { app.document?.keep(work) }
             // The app may be suspended as soon as the system hears that this is over.
             if away.isAway { await app.document?.saveNow() }
             // Threads may be at work still.
@@ -565,6 +578,13 @@ final class AgentSession {
             isWorking = false
             progress = ""
         }
+    }
+
+    /// Write down what the assistant did, also when it goes on by itself.
+    func note(_ change: (inout WorkLog) -> Void) {
+        var new = log ?? WorkLog()
+        change(&new)
+        log = new
     }
 
     /// What went wrong, and what the person can do about it.
@@ -602,7 +622,7 @@ final class AgentSession {
             case .held: try await team.goOn()
             case .woken: try await team.coordinatorEnds()
             case .new:
-                team.adopt(topology)
+                team.adopt(topology, chose: app.team.topology != nil)
                 let words: JSONValue = ["type": "text", "text": .string(request.words)]
                 let pick = team.pick(for: .coordinator)
                 let said = heard.flatMap(\.blocks) + join(pick.model)
@@ -624,7 +644,7 @@ final class AgentSession {
         let joined = join(moved.pick.model)
         if !joined.isEmpty { messages.add(joined) }
         do {
-            team.adopt(topology)
+            team.adopt(topology, chose: app.team.topology != nil)
             try await team.take(messages, with: moved.pick)
         } catch let again as TeamMoved {
             try await share(again, topology)
@@ -759,7 +779,9 @@ final class AgentSession {
             var step = turnStep(state: state, wantsTools: answer.stopReason == "tool_use", stopped: Task.isCancelled)
             if step.decision == .check {
                 progress = "Checking the model"
+                let start = Date.now
                 check = await app.check(&work)
+                note { $0.checked(since: start, check) }
                 step = turnChecked(state: step.next, verdict: check.verdict, stopped: Task.isCancelled)
             }
             state = step.next
@@ -786,11 +808,17 @@ final class AgentSession {
             var results: [JSONValue] = []
             for call in answer.calls {
                 try Task.checkCancellation()
-                progress = AgentTool(rawValue: call.name)?.progress ?? "Working"
+                let tool = AgentTool(rawValue: call.name)
+                progress = tool?.progress ?? "Working"
+                note { $0.begin(progress, tool?.detail(of: call.input), call: call.id) }
                 let before = app.document.map { ($0.id, $0.revision) }
                 let result = await app.run(call, work: &work)
                 let changed = app.document.map { $0.id == before?.0 && $0.revision != before?.1 } ?? false
                 state = turnToolResult(state: state, failed: result.failed, changed: changed)
+                var picture: UUID?
+                if let image = result.image, let id = app.document?.id { picture = await app.store.keep(picture: image, of: id) }
+                let words = result.failed ? "\(tool?.progress ?? "It") did not work" : tool?.done ?? "Done"
+                note { $0.finish(call: call.id, as: words, failed: result.failed, picture: picture) }
                 results.append(result.message(for: call))
             }
             messages.append(["role": "user", "content": .array(results)])
@@ -933,7 +961,11 @@ final class AgentSession {
         if !app.models.canSee(member.pick.model) { tools.removeAll { $0 == .lookAtModel } }
         if member.added == nil { member.added = member.role == .inspector ? [] : await context(of: app.document?.project).blocks }
         let role = pack.roles?[member.role.name]
-        let words = (role?.blocks ?? []).filter(pack.instructions.indices.contains).map { pack.instructions[$0] } + (role?.words ?? [])
+        var words = (role?.blocks ?? []).filter(pack.instructions.indices.contains).map { pack.instructions[$0] } + (role?.words ?? [])
+        if member.role == .coordinator, let team = AgentTopology.allCases.first(where: { $0.rules == topology }), let more = pack.teams?[team.rawValue] {
+            words.append(more)
+        }
+        if member.role != .coordinator, let tasks = pack.teams?["tasks"] { words.append(tasks) }
         return try await send(
             Self.with(member.added ?? [], member.messages), to: member.pick, as: system(pack, words, for: tools),
             with: .array(tools.map(\.definition) + TeamTool.definitions(of: member.role, in: topology)), onText: onText

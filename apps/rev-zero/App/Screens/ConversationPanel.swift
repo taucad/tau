@@ -23,6 +23,7 @@ struct ConversationPanel: View {
                         }
                     }
                     if app.agent.isWorking, !app.agent.reply.isEmpty { bubble(.assistant, app.agent.reply) }
+                    if let activity = app.agent.activity(in: document.id) { ActivityRow(activity: activity) }
                 }
                 .padding(Theme.pad)
                 // A line of words stays short enough to read on an iPad.

@@ -9,7 +9,9 @@ import RevZeroCore
 @Observable
 final class AgentSession {
     private(set) var isWorking = false
-    /// What it is doing, in a few words.
+    /// When the request under way began.
+    private(set) var began: Date?
+    /// What it is doing, in a few words. Screens show it through `activity`.
     private(set) var progress = "" {
         didSet { if progress != oldValue { away.say(progress) } }
     }
@@ -112,7 +114,7 @@ final class AgentSession {
     /// Words that arrived and are not on the screen yet.
     @ObservationIgnored private var arrived: [Character] = []
     @ObservationIgnored private var writing: Task<Void, Never>?
-    @ObservationIgnored private unowned let app: AppModel
+    @ObservationIgnored unowned let app: AppModel
 
     init(app: AppModel) { self.app = app }
 
@@ -309,6 +311,7 @@ final class AgentSession {
             return
         }
         isWorking = true
+        began = .now
         needsSignIn = false
         needsCredit = false
         needsPermission = false
@@ -514,6 +517,7 @@ final class AgentSession {
     /// reply is never far behind and never jumps.
     private func write(_ words: String) {
         arrived += words
+        if progress == "Thinking" { progress = "Writing" }
         guard writing == nil else { return }
         writing = Task { [weak self] in
             while !Task.isCancelled, self?.writeNext() == true { try? await Task.sleep(for: .milliseconds(16)) }
@@ -683,7 +687,7 @@ final class AgentSession {
         _ pack: ContentPack, _ pick: ModelPick, _ messages: [JSONValue], _ request: Request, after earlier: Int, with added: [JSONValue]
     ) async throws -> Reply {
         #if DEBUG
-        if ["talk-working", "offer", "working", "working-conversation"].contains(Demo.view) { try await Task.sleep(for: .seconds(60)) }
+        if ["talk-working", "offer", "working", "working-conversation", "working-list"].contains(Demo.view) { try await Task.sleep(for: .seconds(60)) }
         try Demo.breakLine(of: away)
         if let scripted = Demo.nextReply(to: messages) {
             reply = scripted.text

@@ -21,6 +21,7 @@ struct ConversationPanel: View {
                         Text(LocalizedStringKey(app.agent.reply)).frame(maxWidth: .infinity, alignment: .leading)
                         threads(document.project.chat.last.flatMap { branches[$0.id] })
                     }
+                    if let activity = app.agent.activity(in: document.id) { ActivityRow(activity: activity) }
                 }
                 .padding(Theme.pad)
                 // A line of words stays short enough to read on an iPad.

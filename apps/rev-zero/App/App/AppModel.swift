@@ -56,6 +56,8 @@ final class AppModel {
     var isAtThreads: Bool { showsThreads || thread != nil }
     /// The message the conversation goes to next.
     var messageToShow: ChatEntry.ID?
+    /// The conversation's own line about what the assistant is doing is on the screen, so the bar need not say it too.
+    var isActivityInSight = false
     var isInRoom = false
     /// Takes a picture of the room with the model in it, while the room is open.
     var roomPicture: (() async -> UIImage?)?

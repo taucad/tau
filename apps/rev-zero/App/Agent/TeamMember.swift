@@ -123,11 +123,12 @@ nonisolated struct TeamRecord: Codable, Sendable {
     var tree: Tree
     var topology: Topology
     var members: [Member]
-    var notes: [SharedNote]?
+    /// The project's memory. It is saved under the name it had first.
+    var notes: [MemoryEntry]?
 }
 
 /// Something one agent learned that the others can use, and the agents after them.
-nonisolated struct SharedNote: Codable, Hashable, Identifiable, Sendable {
+nonisolated struct MemoryEntry: Codable, Hashable, Identifiable, Sendable {
     var title: String
     var text: String
     /// Who wrote it, as the person knows them.

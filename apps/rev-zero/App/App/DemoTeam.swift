@@ -113,7 +113,7 @@ enum DemoTeam {
         if let feet = app.agent.team?.threads.first { app.agent.team?.resolve(feet.id) }
         script["Base"] = [
             says(ToolCall(id: "look", name: "look_at_model", input: ["from": "corner", "expecting": "A flat plate."])),
-            says(ToolCall(id: "note", name: "write_note", input: ["title": "Wall and floor", "text": "3 mm everywhere, as the person asked."])),
+            says(ToolCall(id: "memory", name: "write_memory", input: ["title": "Wall and floor", "text": "3 mm everywhere, as the person asked."])),
             says("The base is 60 mm square with a floor of 3 mm."),
         ]
         prepare("Base", answer: "The floor of the base is 3 mm now.")
@@ -141,7 +141,7 @@ enum DemoTeam {
         for _ in 0..<100 where app.agent.reply.isEmpty || !team.threads.contains(where: { team.state(of: $0) == .waitingOnYou }) { try await Task.sleep(for: .milliseconds(50)) }
         print("threads: " + ThreadState.allCases.map { state in // lint: allow read by CI
             "\(state.title): \(team.threads.filter { team.state(of: $0) == state }.map(\.title).joined(separator: ", "))"
-        }.joined(separator: "; ") + "; Notes: \(team.notes.map(\.title).joined(separator: ", "))")
+        }.joined(separator: "; ") + "; Memory: \(team.memory.map(\.title).joined(separator: ", "))")
         app.panel = .conversation
         try await Task.sleep(for: .seconds(1))
         func open(_ title: String) { if let session = team.members.first(where: { $0.title == title }) { app.open(session) } }

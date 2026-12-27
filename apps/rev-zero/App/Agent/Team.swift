@@ -17,7 +17,7 @@ final class Team {
     /// Every agent in a seat, every thread that ever was, and the workers that finished last.
     private(set) var members: [TeamMember]
     /// What the agents keep for each other, the oldest first.
-    private(set) var notes: [SharedNote]
+    private(set) var memory: [MemoryEntry]
     /// Why nothing moves, when something is in the way.
     private(set) var obstacle: (any Error)?
 
@@ -64,7 +64,7 @@ final class Team {
         project = document.id
         revision = document.revision
         let solo = AgentTopology.solo.rules
-        notes = record?.notes ?? []
+        memory = record?.notes ?? []
         guard let record else {
             (tree, topology, members) = (treeInitial(), solo, [])
             return
@@ -229,9 +229,9 @@ final class Team {
         change()
     }
 
-    /// The person takes a note away.
-    func forget(_ note: SharedNote) {
-        notes.removeAll { $0.id == note.id }
+    /// The person takes an entry out of the memory.
+    func forget(_ entry: MemoryEntry) {
+        memory.removeAll { $0.id == entry.id }
         change()
     }
 
@@ -360,7 +360,7 @@ final class Team {
         }
     }
 
-    private var record: TeamRecord { TeamRecord(tree: tree, topology: topology, members: members.map(\.record), notes: notes) }
+    private var record: TeamRecord { TeamRecord(tree: tree, topology: topology, members: members.map(\.record), notes: memory) }
 
     /// The one place where work begins.
     private func giveWhatIsOwed() {
@@ -536,7 +536,7 @@ final class Team {
         for call in calls where member.results[call.id] == nil {
             let before = member.work.changes
             let result: ToolResult
-            if let tool = TeamTool(rawValue: call.name) {
+            if let tool = TeamTool(calledAs: call.name) {
                 let detail = tool.detail(of: call.input)
                 if let words = tool.words(for: call.input, to: { self.title(of: $0) }) { note(for: member) { $0.begin(words, detail, call: call.id) } }
                 result = run(tool, call.input ?? [:], by: member, seat, ticket)
@@ -720,9 +720,9 @@ final class Team {
             guard !tasks.isEmpty, tasks.count <= SessionTask.limit else { return .failure("Give between 1 and \(SessionTask.limit) tasks, each with a title.") }
             member.tasks = tasks
             return ToolResult(text: "Kept.")
-        case .writeNote, .readNotes:
+        case .writeMemory, .readMemory:
             guard treeAllows(tree: tree, agent: seat, ticket: ticket, needs: permissionBit(permission: tool.needs)) else { return .failure(Denial.notPermitted.words) }
-            return tool == .readNotes ? ToolResult(text: notes.isEmpty ? "There are no notes." : notes.map { "\($0.title) (from \($0.author)): \($0.text)" }.joined(separator: "\n")) : write(input, by: member)
+            return tool == .readMemory ? ToolResult(text: memory.isEmpty ? "The project memory is empty." : memory.map { "\($0.title) (from \($0.author)): \($0.text)" }.joined(separator: "\n")) : write(input, by: member)
         }
     }
 
@@ -730,16 +730,16 @@ final class Team {
         "The person stopped “\(member.title)”. Leave that work, and do not give it to another agent, until they ask for it."
     }
 
-    /// The tree is saved with the notes when the tool's answer goes in.
+    /// The tree is saved with the memory when the tool's answer goes in.
     private func write(_ input: JSONValue, by member: TeamMember) -> ToolResult {
         func words(_ key: String) -> String { (input[key]?.string ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
         let (title, text) = (words("title"), words("text"))
         guard !title.isEmpty, title.count <= 80 else { return .failure("Give a title of at most 80 characters.") }
-        guard text.count <= SharedNote.longest else { return .failure("That is \(text.count) characters. A note has at most \(SharedNote.longest).") }
-        notes.removeAll { $0.title.lowercased() == title.lowercased() }
+        guard text.count <= MemoryEntry.longest else { return .failure("That is \(text.count) characters. An entry has at most \(MemoryEntry.longest).") }
+        memory.removeAll { $0.title.lowercased() == title.lowercased() }
         guard !text.isEmpty else { return ToolResult(text: "Taken away.") }
-        notes.append(SharedNote(title: title, text: text, author: member.title.isEmpty ? "the assistant" : member.title))
-        notes.removeFirst(max(0, notes.count - SharedNote.limit))
+        memory.append(MemoryEntry(title: title, text: text, author: member.title.isEmpty ? "the assistant" : member.title))
+        memory.removeFirst(max(0, memory.count - MemoryEntry.limit))
         return ToolResult(text: "Kept.")
     }
 

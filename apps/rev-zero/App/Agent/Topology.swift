@@ -113,17 +113,26 @@ nonisolated enum TeamTool: String, CaseIterable, Sendable {
     case resolveThread = "resolve_thread"
     case renameAgent = "rename_agent"
     case askPerson = "ask_person"
-    case writeNote = "write_note"
-    case readNotes = "read_notes"
+    case writeMemory = "write_memory"
+    case readMemory = "read_memory"
     case setTasks = "set_tasks"
+
+    /// The tool a call means. Conversations from before the project's memory had its name still call it notes.
+    init?(calledAs name: String) {
+        switch name {
+        case "write_note": self = .writeMemory
+        case "read_notes": self = .readMemory
+        default: self.init(rawValue: name)
+        }
+    }
 
     var needs: Permission {
         switch self {
         case .startAgent, .wait, .stopAgent, .resolveThread, .renameAgent: .start
         case .messageAgent, .listAgents, .readAgent: .message
         case .askPerson: .ask
-        case .writeNote: .note
-        case .readNotes: .read
+        case .writeMemory: .note
+        case .readMemory: .read
         // Every agent may look.
         case .setTasks: .look
         }
@@ -140,8 +149,8 @@ nonisolated enum TeamTool: String, CaseIterable, Sendable {
         case .renameAgent: "Renamed a session to “\(input?["title"]?.string ?? "")”"
         case .listAgents: "Looked through the sessions"
         case .readAgent: "Read “\(other)”"
-        case .writeNote: "Kept a note"
-        case .readNotes: "Read the shared notes"
+        case .writeMemory: "Saved to project memory"
+        case .readMemory: "Read the project memory"
         case .wait, .askPerson, .setTasks: nil
         }
     }
@@ -149,7 +158,7 @@ nonisolated enum TeamTool: String, CaseIterable, Sendable {
     func detail(of input: JSONValue?) -> String? {
         switch self {
         case .messageAgent: input?["text"]?.string
-        case .writeNote: [input?["title"]?.string, input?["text"]?.string].compactMap(\.self).joined(separator: "\n")
+        case .writeMemory: [input?["title"]?.string, input?["text"]?.string].compactMap(\.self).joined(separator: "\n")
         default: nil
         }
     }
@@ -165,8 +174,8 @@ nonisolated enum TeamTool: String, CaseIterable, Sendable {
         case .resolveThread: "Close a thread you started whose work is finished. It opens again when you or the person write to it."
         case .renameAgent: "Give an agent you started another title, when its work is no longer what the title says."
         case .askPerson: "Ask the person one question and rest until they answer in this thread. Other work goes on. Do not ask what you can decide. When you can name the likely answers, give them as choices, which the person taps. They can always write something else."
-        case .writeNote: "Keep something for every agent of this project, also later ones: a size that has to fit, a choice the person made, what was tried and did not work. A note with the same title is replaced, and one without text is taken away. Not for reports or for what the model shows by itself."
-        case .readNotes: "Read the notes that the agents of this project have kept."
+        case .writeMemory: "Save something in the project memory, for every agent of this project, also later ones: a size that has to fit, a choice the person made, what was tried and did not work. An entry with the same title is replaced, and one without text is taken away. Not for reports or for what the model shows by itself."
+        case .readMemory: "Read the project memory: what the agents of this project have saved for each other."
         case .setTasks: "Keep the list of your tasks, which the person watches. Give the whole list each time: it replaces the one before. Call it in the same answer as your next other tool, so that it costs no time."
         }
     }
@@ -214,12 +223,12 @@ nonisolated enum TeamTool: String, CaseIterable, Sendable {
                 "question": ["type": "string"],
                 "choices": ["type": "array", "items": choice, "description": "2 to 4 answers that differ, the one you advise first. Leave out for an open question."],
             ], ["question"])
-        case .writeNote:
+        case .writeMemory:
             return object([
                 "title": ["type": "string", "description": "What it is about, in a few words. Every agent sees the titles."],
-                "text": ["type": "string", "description": .string("At most \(SharedNote.longest) characters.")],
+                "text": ["type": "string", "description": .string("At most \(MemoryEntry.longest) characters.")],
             ], ["title", "text"])
-        case .readNotes: return object([:], [])
+        case .readMemory: return object([:], [])
         case .setTasks:
             let task = object([
                 "title": ["type": "string", "description": "What is done when it is done, in a few words, such as: Add hinges to the doors."],
@@ -239,7 +248,7 @@ nonisolated enum TeamTool: String, CaseIterable, Sendable {
             if tool == .askPerson { return role != .coordinator }
             // The person follows the coordinator by its conversation.
             if tool == .setTasks { return role != .coordinator }
-            if tool == .writeNote || tool == .readNotes { return true }
+            if tool == .writeMemory || tool == .readMemory { return true }
             return !starts.isEmpty || tool == .messageAgent && role != .coordinator
         }
         .map { ["name": .string($0.rawValue), "description": .string($0.summary), "input_schema": $0.input(starts, models)] }

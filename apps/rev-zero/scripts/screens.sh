@@ -148,7 +148,7 @@ said() {
     # An example that already is what was asked for, opened in place of the assistant's work.
     offer) grep -q '^offer: opened Twisted vase, nothing else goes on$' "$log" ;;
     # A thread is in every place where it can stand.
-    threads-*) grep -Fxq 'threads: Waiting on you: Lid; Working: Clasp; Idle: Base; Resolved: Feet; Notes: Wall and floor' "$log" ;;
+    threads-*) grep -Fxq 'threads: Waiting on you: Lid; Working: Clasp; Idle: Base; Resolved: Feet; Memory: Wall and floor' "$log" ;;
     # The conversation opens and closes while the assistant works.
     working) grep -q '^working: true, over the model: nothing$' "$log" && grep -q '^activity: Thinking, said in the conversation: false$' "$log" ;;
     working-conversation) grep -q '^working: true, over the model: conversation$' "$log" && grep -q '^activity: Thinking, said in the conversation: true$' "$log" ;;

@@ -1046,8 +1046,8 @@ final class AgentSession {
         }
         var blocks: [JSONValue] = screen.map { [["type": "text", "text": .string($0)]] } ?? []
         // Only what they are about. Who needs one reads it.
-        if screen != nil, let notes = team?.notes, !notes.isEmpty {
-            blocks.append(["type": "text", "text": .string("<notes>\nThere are notes about: \(notes.map(\.title).joined(separator: "; ")). Use read_notes to read them.\n</notes>")])
+        if screen != nil, let memory = team?.memory, !memory.isEmpty {
+            blocks.append(["type": "text", "text": .string("<project_memory>\nThe project memory has something about: \(memory.map(\.title).joined(separator: "; ")). Use read_memory to read it.\n</project_memory>")])
         }
         // It has not seen their numbers before: earlier turns are only what was said.
         if let sessions = team?.roster(for: member) { blocks.append(["type": "text", "text": .string(sessions)]) }

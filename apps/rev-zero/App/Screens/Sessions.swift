@@ -170,20 +170,20 @@ struct SessionsList: View {
             if team.isMoving {
                 Button("Stop all", systemImage: "stop.fill", action: app.agent.stop)
             }
-            if !team.notes.isEmpty {
+            if !team.memory.isEmpty {
                 Section {
-                    ForEach(team.notes.reversed()) { note in
+                    ForEach(team.memory.reversed()) { entry in
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(note.title)
-                            Text(note.text).font(.footnote).foregroundStyle(.secondary)
+                            Text(entry.title)
+                            Text(entry.text).font(.footnote).foregroundStyle(.secondary)
                         }
                         .accessibilityElement(children: .combine)
-                        .swipeActions { Button("Delete", systemImage: "trash", role: .destructive) { team.forget(note) } }
+                        .swipeActions { Button("Delete", systemImage: "trash", role: .destructive) { team.forget(entry) } }
                     }
                 } header: {
-                    Text("Shared notes")
+                    Text("Project memory")
                 } footer: {
-                    Text("What the sessions keep for each other. Swipe to delete one.")
+                    Text("What the sessions of this project remember. Swipe to delete something.")
                 }
             }
         }

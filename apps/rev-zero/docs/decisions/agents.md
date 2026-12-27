@@ -24,9 +24,11 @@ The conversation with the assistant and one thread are read side by side, and th
 
 The names on screen are Auto, Solo, Workers and Threads. The person's choice of a model holds for every agent; with Auto each role gets the model and effort the content pack names. Solo stays the usual choice until the others were tried with real models, because what they cost is not measured yet.
 
-## D199: What one agent learns, the others can read in shared notes
+## D199: What one agent learns, the others can read in the project memory
 
-A project has one list of at most 32 notes of 600 characters, saved with the tree. Every turn names their titles, and an agent reads them when it needs one, so they cost little in requests that do not. A note with the same title is replaced. An inspector neither reads nor writes any, because it goes by what it sees. The person finds the notes under the list of threads and can delete them.
+A project has one memory of at most 32 entries of 600 characters, saved with the tree. Every turn names their titles, and an agent reads them when it needs one, so they cost little in requests that do not. An entry with the same title is replaced. An inspector neither reads nor writes any, because it goes by what it sees. The person finds the memory under the list of sessions and can delete what is in it.
+
+It was called shared notes at first. What was saved then is read as before, and older conversations that call `write_note` and `read_notes` reach the same tools. Solo does not use it yet: it has no team that would keep it.
 
 ## D200: Everything said in a conversation has a bubble, teal for the person and grey for the assistant
 

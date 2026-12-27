@@ -866,7 +866,7 @@ def restoreWrites (S V : List Id) (ks : List Key) : List (Key × Val) :=
 /-- **H15 Going back is exact.** One change on top of `S` with the writes of `restoreWrites` makes every listed
 register read as it does in `V`, and a register that already read the same still does. `V` can be any version:
 an earlier one of this view, or one of another view or device. History grows and nothing is rewritten. One Undo
-takes the step back (`undo_last_exact`). -/
+takes that change back (`undo_last_exact`). -/
 theorem restore_exact {S V : List Id} {ks : List Key} (hC : Closed U S) {c : Id} (hc : c ∉ S)
     (hd : ∀ i ∈ S, (U i).depth < (U c).depth) (hb : WritesAs U c (restoreWrites U S V ks))
     {k : Key} (hk : k ∈ ks ∨ read U S k = read U V k) : read U (c :: S) k = read U V k := by
@@ -948,7 +948,7 @@ def adoptConflicts (M A F : List Id) (ks rs : List Key) : List Key :=
   (adoptDepends U A F ks rs).filter (fun k => read U M k != read U F k && read U M k != read U A k)
 
 /-- **H26 Taking an alternative in is exact.** After the one change, every listed register that the alternative
-changed reads as in the alternative, and every other register reads as it did. One Undo takes the step back
+changed reads as in the alternative, and every other register reads as it did. One Undo takes that change back
 (`undo_last_exact`). -/
 theorem adopt_exact {M A F : List Id} {ks : List Key} (hC : Closed U M) {c : Id} (hc : c ∉ M)
     (hd : ∀ i ∈ M, (U i).depth < (U c).depth) (hb : WritesAs U c (adoptWrites U M A F ks)) (k : Key) :
@@ -1495,7 +1495,7 @@ theorem on_top {S : List Id} (hV : Valid U S) {c : Id} (hp : ∀ h ∈ heads U S
 
 /-! ## The steps the app computes -/
 
-/-- **H20 The computed step back is exact for every register.** Over every register that an event of either
+/-- **H20 The computed going back is exact for every register.** Over every register that an event of either
 version writes, the change of `restoreWrites` makes the whole scene read as `V`. -/
 theorem restore_plan_exact {S V : List Id} (hC : Closed U S) {c : Id} (hc : c ∉ S)
     (hd : ∀ i ∈ S, (U i).depth < (U c).depth)

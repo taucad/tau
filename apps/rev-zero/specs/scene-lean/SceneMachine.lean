@@ -511,7 +511,7 @@ inductive Step : Machine → Machine → Prop
   /-- An event is admitted (made here, or received): its dependencies are held and shallower, the record of the
   view it names is held, and it follows only events of that view or of the version the view started from. An event
   that does not meet this yet waits. Every way of making an event is this step: a change, a mark, going back,
-  taking an alternative in, taking a step back. -/
+  taking an alternative in. -/
   | admit {m : Machine} {i : Id} {start : List Id} :
       (∀ p ∈ deps U i, p ∈ m.events ∧ (U p).depth < (U i).depth) →
       (∀ t ∈ targets U i, isChange U t = true) →

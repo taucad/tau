@@ -5,8 +5,9 @@ import Speech
 enum Way: String, CaseIterable { case before, after, pause }
 
 func hear(_ file: URL, _ way: Way) async throws -> (atEnd: String, final: String, took: Duration) {
-    guard let locale = await SpeechTranscriber.supportedLocale(equivalentTo: Locale(identifier: "en-US")) else { throw CocoaError(.featureUnsupported) }
-    let module = SpeechTranscriber(locale: locale, transcriptionOptions: [], reportingOptions: [.volatileResults, .fastResults], attributeOptions: [])
+    print("speech \(SpeechTranscriber.isAvailable), dictation \(await DictationTranscriber.supportedLocales.count)")
+    guard let locale = await DictationTranscriber.supportedLocale(equivalentTo: Locale(identifier: "en-US")) else { throw CocoaError(.featureUnsupported) }
+    let module = DictationTranscriber(locale: locale, preset: .progressiveShortDictation)
     if let request = try await AssetInventory.assetInstallationRequest(supporting: [module]) { try await request.downloadAndInstall() }
     guard let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [module]) else { throw CocoaError(.featureUnsupported) }
     let audio = try AVAudioFile(forReading: file, commonFormat: format.commonFormat, interleaved: format.isInterleaved)

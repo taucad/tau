@@ -20,7 +20,7 @@ A message waits for the end of the request when it may not go to the model at wo
 
 Until it goes in, the message stands pale at the end of the conversation with a way to take it back. The proofs say that no message is lost or used twice, that none interrupts, and that none waits while nobody works.
 
-## D202: The parameters stay in reach while the assistant works
+## D206: The parameters stay in reach while the assistant works
 
 The parameters went away while agents worked, and at times came back only when the project was opened again. There were two reasons.
 

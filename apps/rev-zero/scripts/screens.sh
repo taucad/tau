@@ -55,7 +55,7 @@ trap 'xcrun simctl shutdown "$device"' EXIT
 downloads=(device-models device-models-arriving device-models-waiting device-models-offline device-models-ready device-models-chooser)
 # Goes before the names of the files.
 prefix=
-# The shape to stand in, when it is not the device's own: `sideways` for a phone, a window such as 507x900 for an iPad.
+# The shape to stand in, when it is not the device's own: `sideways`, or on an iPad a window such as 507x900.
 shape=
 [[ "$part" == ipad ]] || start iPhone Pro
 
@@ -183,7 +183,7 @@ said() {
 }
 
 if wants phone; then
-  views light welcome projects preview sidebar examples examples-held examples-tapped model plain composer photos models effort kernels teams selection quick command away offer reply reply-parameters reply-conversation talk talk-working working working-parameters working-conversation working-typing working-waiting follow parameters parts conversation settings settings-usage settings-assistant settings-models settings-account settings-privacy settings-about project-general project-setup project-usage permission credit no-credit refused licences threads-conversation threads-list threads-open threads-working "${downloads[@]}"
+  views light welcome projects preview sidebar examples examples-held examples-tapped model plain composer photos models effort kernels teams selection quick command away offer reply reply-parameters reply-conversation talk talk-working working working-parameters working-conversation working-typing working-waiting follow parameters parts conversation settings settings-usage settings-assistant settings-models settings-account settings-privacy settings-about project-general project-setup project-usage permission credit no-credit refused licences threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-working "${downloads[@]}"
   views light working-list
 fi
 if wants work; then
@@ -197,7 +197,7 @@ if wants work; then
   usdchecker --arkit "$out/shared.usdz" 2>&1 | tee "$out/shared-check.txt" || true
 fi
 if wants dark; then
-  views dark welcome projects preview sidebar examples examples-held model composer photos models effort kernels quick command away offer reply talk parameters parts conversation settings settings-usage project-setup permission credit no-credit teams threads-conversation threads-list threads-open "${downloads[@]}"
+  views dark welcome projects preview sidebar examples examples-held model composer photos models effort kernels quick command away offer reply talk parameters parts conversation settings settings-usage project-setup permission credit no-credit teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work "${downloads[@]}"
   views dark working-conversation working-list working-typing working-waiting
 fi
 # A project picked up from the list, and its picture where the viewer takes over.
@@ -213,7 +213,7 @@ if wants text; then
   # One of the sizes for people who need large text.
   xcrun simctl ui "$device" content_size accessibility-extra-large
   prefix=large-text-
-  views light welcome projects examples model composer models quick command away offer reply-parameters talk-working working-conversation working-typing working-waiting parameters parts conversation settings settings-usage project-setup permission credit no-credit teams threads-conversation threads-list threads-open "${downloads[@]}"
+  views light welcome projects examples model composer models quick command away offer reply-parameters talk-working working-conversation working-typing working-waiting follow parameters parts conversation settings settings-usage project-setup permission credit no-credit teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work "${downloads[@]}"
   views light working-list
   prefix=
   xcrun simctl ui "$device" content_size large
@@ -318,11 +318,14 @@ if wants ipad; then
   shown=
   prefix=ipad-
   views light welcome projects examples model composer photos models context
-  views light kernels reply-parameters parameters parts conversation settings settings-usage settings-assistant settings-models project-setup permission credit "${downloads[@]}" assembly-parts room room-parameters sidebar sidebar-conversation teams threads-conversation threads-list threads-open threads-working
+  views light kernels reply-parameters parameters parts conversation settings settings-usage settings-assistant settings-models project-setup permission credit "${downloads[@]}" assembly-parts room room-parameters sidebar sidebar-conversation teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-working
   views dark projects sidebar
   # Beside another app: with room for one column, and as narrow as a phone.
   shape=678x900 prefix=ipad-678-
   views light parameters sidebar threads-open
+  # On its side there is room for the sessions, the model and the open session.
+  shape=sideways prefix=ipad-sideways-
+  views light threads-conversation threads-open threads-nested
   shape=507x900 prefix=ipad-507-
   views light composer parameters
   xcrun simctl terminate "$device" "$bundle" || true

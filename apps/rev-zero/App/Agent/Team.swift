@@ -25,6 +25,8 @@ final class Team {
     @ObservationIgnored var onText: ((String?) -> Void)?
     /// A report has put the coordinator back to work, with nothing said by the person.
     @ObservationIgnored var onWake: (() -> Void)?
+    /// Threads are at work, the coordinator is not, and nothing moves before the person does something about this.
+    @ObservationIgnored var onHold: ((any Error) -> Void)?
 
     private struct Job {
         var ticket: UInt32
@@ -115,13 +117,15 @@ final class Team {
     /// The person says to go on after a pause.
     func goOn() async throws {
         resume(treePauses(tree: tree))
-        try await coordinatorEnds()
+        // Threads may be at work without it.
+        if isAtWork(0) { try await coordinatorEnds() }
     }
 
     func stop() { step(.stop) }
 
     /// The project is closed. Whoever is at work goes on when it is opened again and the person says so.
     func close() async {
+        onHold = nil
         step(.interrupt(why: .closed))
         await pumping?.value
     }
@@ -239,6 +243,7 @@ final class Team {
             let watching = watchers
             watchers = []
             for watcher in watching { watcher.resume() }
+            if tree.phase == .paused, !isAway, !isAtWork(0) { onHold?(cause) }
         }
     }
 
@@ -318,6 +323,11 @@ final class Team {
             member.arrived = []
             return
         }
+        // Its work ended with an answer whose tools did not run, and then went on for words that had arrived.
+        if let calls = member.answer?.calls, !calls.isEmpty {
+            member.messages.append(["role": "user", "content": .array(calls.map { ToolResult.failure("It did not run.").message(for: $0) })])
+            member.answer = nil
+        }
         let answers = member.messages.last?["role"]?.string == "assistant"
         if answers, let finding = member.finding { member.messages.append(finding.message) }
         member.finding = nil
@@ -344,7 +354,7 @@ final class Team {
         // The supplier refuses an empty message.
         member.messages.append(["role": "assistant", "content": .array(reply.content.isEmpty ? [["type": "text", "text": "Done."]] : reply.content)])
         if !reply.text.isEmpty { member.said = reply.text }
-        (member.answer, member.results, member.running) = (ending == .tools || ending == .cutOff ? reply : nil, [:], [:])
+        (member.answer, member.results, member.running) = (ending == .tools || ending == .cutOff || !reply.calls.isEmpty ? reply : nil, [:], [:])
         step(.reply(agent: seat, ticket: ticket, ending: ending, cost: app.models.cost(of: reply.tokens, on: member.pick.model)))
     }
 
@@ -560,13 +570,7 @@ final class Team {
     func coordinatorEnds() async throws {
         while isAtWork(0) || pumping != nil {
             if tree.phase == .paused, !isAway, pumping == nil {
-                let reasons = treePauses(tree: tree)
-                let cause: (any Error)? = if !Set(reasons).isDisjoint(with: [.budget, .steps]) {
-                    TeamError.muchUsed
-                } else {
-                    reasons == [.noAnswer] ? member(0)?.failure : obstacle
-                }
-                throw TeamPaused(cause: cause ?? AwayError.stopped)
+                throw TeamPaused(cause: cause, isClosed: treePauses(tree: tree).contains(.closed))
             }
             await withTaskCancellationHandler {
                 await withCheckedContinuation { watchers.append($0) }
@@ -586,6 +590,13 @@ final class Team {
         case .flawed, .gaveUp, .declined: throw TeamError.ended(member.flatMap { Self.problem(outcome, $0) } ?? "")
         case .failed: throw member?.failure ?? TeamError.ended("The assistant did not answer. Try again.")
         }
+    }
+
+    /// Why nothing moves.
+    private var cause: any Error {
+        let reasons = treePauses(tree: tree)
+        if reasons.contains(.budget) || reasons.contains(.steps) { return TeamError.muchUsed }
+        return (reasons == [.noAnswer] ? member(0)?.failure : obstacle) ?? AwayError.stopped
     }
 
     /// What one agent is doing. The coordinator shows what its workers do while it waits for them.
@@ -621,7 +632,10 @@ final class Team {
 }
 
 /// Everything stands still until the person does something about the cause.
-struct TeamPaused: Error { var cause: any Error }
+struct TeamPaused: Error {
+    var cause: any Error
+    var isClosed: Bool
+}
 
 /// The coordinator went on to another project in the middle of its turn.
 struct TeamMoved: Error {

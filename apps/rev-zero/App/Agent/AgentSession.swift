@@ -273,10 +273,21 @@ final class AgentSession {
                 self?.start(Request(words: "", pictures: [], isSaid: true, isForAssistant: true, team: .woken))
             }
         }
+        team.onHold = { [weak self] cause in
+            guard let self, !isWorking else { return }
+            dismiss()
+            tell(cause)
+            hold()
+        }
         self.team = team
         guard !team.isIdle, !isWorking else { return }
         problem = message(for: TeamError.leftOpen)
-        canGoOn = true
+        hold()
+    }
+
+    /// The person can let the agents of the project go on. Buying credit and giving permission have a button of their own.
+    private func hold() {
+        canGoOn = !needsCredit && !needsPermission
         unanswered = Request(words: "", pictures: [], isSaid: true, isForAssistant: true, team: .held)
     }
 
@@ -349,11 +360,10 @@ final class AgentSession {
                         if pick.model == failed { throw error }
                     }
                 }
-            } catch is TeamPaused where Task.isCancelled {
-                // The project was closed. It asks when it is opened again.
+            } catch let paused as TeamPaused where paused.isClosed {
+                // It asks when it is opened again.
             } catch let paused as TeamPaused {
                 tell(paused.cause)
-                // Signing in, buying credit and giving permission have a button of their own.
                 canGoOn = !needsCredit && !needsPermission
                 isHeld = true
             } catch let error where wasCutShort || error is AwayError {

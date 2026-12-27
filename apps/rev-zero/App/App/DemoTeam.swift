@@ -7,29 +7,27 @@ enum DemoTeam {
     /// check asks once more.
     private static var script: [String: [Reply]] = [:]
 
-    static func nextReply(for member: TeamMember) -> Reply? {
+    /// The thread whose model never answers, so that it can be photographed at work.
+    private static var held: String?
+
+    static func nextReply(for member: TeamMember) async throws -> Reply? {
+        if member.title == held { try await Task.sleep(for: .seconds(3_600)) }
         guard let replies = script[member.title], let next = replies.first else { return nil }
         if replies.count > 1 { script[member.title]?.removeFirst() }
         return next
     }
 
     static func run(in app: AppModel) async throws {
-        let before = app.topology
-        defer { app.topology = before }
-        app.topology = .threaded
         try await app.create(named: "Stand")
+        app.team = .threaded
         app.document?.write(
             ["assembly.usda": Demo.stand, "plate.scad": Demo.plate, "post.scad": Demo.post], start: "assembly.usda"
         )
         await app.document?.settled()
 
-        func start(_ role: AgentRole, _ title: String) -> ToolCall {
-            ToolCall(id: "start_\(title)", name: "start_agent", input: ["role": .string(role.name), "title": .string(title), "task": "Change your part."])
-        }
         func edit(_ file: String, _ old: String, _ new: String) -> Reply {
             Demo.call("edit_model", ["edits": [["file": .string(file), "find": .string(old), "replace": .string(new)]]])
         }
-        let wait = ToolCall(id: "wait", name: "wait", input: [:])
         script = [
             "": [says(start(.builder, "Plate"), start(.builder, "Posts"), wait), says(wait), says("The stand has thicker feet and taller posts.")],
             "Plate": [edit("plate.scad", "60, 6]", "60, 8]"), says("The plate is 8 mm thick.")],
@@ -54,9 +52,52 @@ enum DemoTeam {
         print("demo ready: team") // lint: allow read by CI
     }
 
+    /// Four threads, one for each place a thread can stand, and what the person sees of them.
+    static func show(_ view: String, in app: AppModel) async throws {
+        try await app.create(named: "Box")
+        app.team = .threaded
+        app.document?.write(Demo.plate)
+        await app.document?.settled()
+        func prepare(_ titles: String..., answer: String) {
+            script[""] = [says(titles.map { start(.thread, $0, "Work out the \($0.lowercased()) of the box and say what you chose.") } + [wait]), says(answer)]
+        }
+        script = ["Feet": [says("Four round feet, 12 mm across and 5 mm tall.")]]
+        prepare("Feet", answer: "The box stands on four round feet.")
+        try await play("Give it feet", in: app)
+        if let feet = app.agent.team?.threads.first { app.agent.team?.resolve(feet.id) }
+        script["Base"] = [says("The base is 60 mm square with a floor of 3 mm.")]
+        prepare("Base", answer: "The floor of the base is 3 mm now.")
+        try await play("Make the base thicker", in: app)
+        script["Lid"] = [says([ToolCall(id: "ask", name: "ask_person", input: ["question": "Should the lid lift off, or turn on a hinge at the back?"])])]
+        held = "Clasp"
+        script[""] = [says([start(.thread, "Lid", "Work out the lid and how it opens."), start(.thread, "Clasp", "Work out a clasp that a thumb can open.")]), says("The lid and the clasp each have a thread now.")]
+        app.agent.send("It needs a lid and a clasp")
+        guard let team = app.agent.team else { return print("demo failed: no team") } // lint: allow read by CI
+        for _ in 0..<100 where app.agent.reply.isEmpty || !team.threads.contains(where: { team.state(of: $0) == .waitingOnYou }) { try await Task.sleep(for: .milliseconds(50)) }
+        print("threads: " + ThreadState.allCases.map { state in // lint: allow read by CI
+            "\(state.title): \(team.threads.filter { team.state(of: $0) == state }.map(\.title).joined(separator: ", "))"
+        }.joined(separator: "; "))
+        app.panel = .conversation
+        try await Task.sleep(for: .seconds(1))
+        switch view {
+        case "threads-list": app.showsThreads = true
+        case "threads-open": app.thread = team.threads.first { $0.title == "Lid" }
+        case "threads-working": app.thread = team.threads.first { $0.title == "Clasp" }
+        default: break
+        }
+        try await Task.sleep(for: .seconds(1))
+        print("demo ready: \(view)") // lint: allow read by CI
+    }
+
+    private static let wait = ToolCall(id: "wait", name: "wait", input: [:])
+
+    private static func start(_ role: AgentRole, _ title: String, _ task: String = "Change your part.") -> ToolCall {
+        ToolCall(id: "start_\(title)", name: "start_agent", input: ["role": .string(role.name), "title": .string(title), "task": .string(task)])
+    }
+
     private static func play(_ words: String, in app: AppModel) async throws {
         app.agent.send(words)
-        while app.agent.isWorking { try await Task.sleep(for: .milliseconds(50)) }
+        while app.agent.isWorking || app.agent.team?.isMoving == true { try await Task.sleep(for: .milliseconds(50)) }
         if let problem = app.agent.problem { print("team: problem: \(problem)") } // lint: allow read by CI
     }
 
@@ -66,7 +107,9 @@ enum DemoTeam {
         Reply(content: [["type": "text", "text": .string(words)]], text: words, stopReason: "end_turn")
     }
 
-    private static func says(_ calls: ToolCall...) -> Reply {
+    private static func says(_ calls: ToolCall...) -> Reply { says(calls) }
+
+    private static func says(_ calls: [ToolCall]) -> Reply {
         let content: [JSONValue] = calls.map { ["type": "tool_use", "id": .string($0.id), "name": .string($0.name), "input": $0.input ?? [:]] }
         return Reply(content: content, calls: calls, stopReason: "tool_use")
     }

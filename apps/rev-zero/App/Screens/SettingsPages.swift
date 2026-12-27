@@ -60,6 +60,15 @@ struct AssistantPage: View {
                 Text("\(app.kernel.detail). A project keeps the kernel it is made with.")
             }
             Section {
+                NavigationLink {
+                    TeamPage(choice: $app.usualTeam) {}
+                } label: {
+                    LabeledContent("Team") { Text(app.usualTeam.title) }
+                }
+            } footer: {
+                Text("\(app.usualTeam.detail).")
+            }
+            Section {
                 InstructionsField(hint: "For example: my printer has a 0.4 mm nozzle, and I use M3 screws", words: app.instructions) { app.instructions = $0 }
             } header: {
                 Text("Instructions for every project")

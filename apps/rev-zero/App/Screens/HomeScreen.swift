@@ -15,7 +15,9 @@ struct HomeScreen: View {
         @Bindable var app = app
         // One view for both, so that a window which changes its size does not start it again.
         SlideOver(
-            isOpen: $app.isDrawerOpen, isEnabled: !isWide,
+            isOpen: $app.isDrawerOpen,
+            // A thread is a screen of its own there, and the same drag goes back from it.
+            isEnabled: !isWide && !(app.isAtThreads && !shares.isPanelBeside),
             // Over a model a drag turns it, so there only the edge of the screen opens the list.
             opensAnywhere: app.document == nil, closeLabel: "Close the list"
         ) {
@@ -83,7 +85,7 @@ struct HomeScreen: View {
 
     /// What stands beside the model. The rule is in the core (`columns`).
     private var shares: Columns {
-        let hasPanel = app.document != nil && (app.panel == .parameters || app.panel == .parts)
+        let hasPanel = app.document != nil && (app.isAtThreads || app.panel == .parameters || app.panel == .parts)
         // Before the first layout only the system's word says how wide it will be.
         guard room != .zero else { return Columns(list: width == .regular ? .beside : .beneath, isPanelBeside: width == .regular) }
         return columns(width: UInt32(max(room.width, 0)), height: UInt32(max(room.height, 0)), hasPanel: hasPanel)
@@ -93,7 +95,10 @@ struct HomeScreen: View {
     private var showsList: Bool { app.showsProjects && shares.list == .beside }
 
     private func showList() {
-        if isWide, isCrowded { app.panel = nil }
+        if isWide, isCrowded {
+            app.closeThreads()
+            if app.panel != .conversation { app.panel = nil }
+        }
         if isWide { app.showsProjects = true } else { app.isDrawerOpen = true }
     }
 }

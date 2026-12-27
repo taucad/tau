@@ -161,6 +161,14 @@ private struct ProjectSetup: View {
             Text("Instructions")
         }
         Section {
+            Picker("Team", selection: Binding(get: { project.team }, set: { team in Task { await app.note(project.id) { $0.team = team } } })) {
+                Text("As in the settings (\(app.usualTeam.title))").tag(TeamChoice?.none)
+                ForEach(TeamChoice.allCases) { Text($0.title).tag(TeamChoice?.some($0)) }
+            }
+        } footer: {
+            Text("How the assistant shares out its work here.")
+        }
+        Section {
             ForEach(context) { item in
                 HStack(spacing: Theme.gap) {
                     Image(systemName: item.symbol).frame(width: 28)

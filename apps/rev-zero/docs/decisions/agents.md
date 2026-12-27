@@ -92,3 +92,13 @@ The person's choice of a model still holds for every agent, and then the tool do
 The content pack named Opus 5.6 for every role, so with Auto a session did not follow what Auto picks. The pack now says only how hard a role thinks. A project can have a model and an effort of its own, as it has a team (D198). Without one it follows the settings. The order is the project's choice, the choice in the settings, then Auto, which takes the first model that can answer in the pack's `routes`. A choice that is gone or paused gives way to the next in that order.
 
 A model picked in an open project is that project's own. Before, it changed the model of every project. The project's settings and the list of models both offer "As in the settings".
+
+## D216: An agent goes on with a session that exists, and cannot start a second one for the same work
+
+One project ended up with two sessions of the same name. The first had finished its part, and the second knew nothing of it. Two things could lead there. A new turn of the assistant did not say which sessions exist or what their numbers are, because earlier turns are plain words (D89). And an agent that wrote to a session without a seat was refused, though the person's own words open it again.
+
+Now a request names the sessions its agent can write to, with their state and last words. `message_agent` reaches every one of them: a thread that made room or was closed gets its seat again, and a worker that has finished is started again in the same session, with what was said in it. A number from before still leads there. `start_agent` refuses a title that a session of the same role under the same agent already has, and names that session. So a second one takes another title, on purpose.
+
+Three tools are new. `list_agents` shows the sessions as they are now, `read_agent` shows what was said in one without disturbing it, and `rename_agent` gives one another title when its work has changed. The core decides about seats and permissions as before.
+
+An agent can also go on with a session that the person closed. New words from the person on that part are a reason to open it, and a second session would know nothing of the first.

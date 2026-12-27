@@ -50,6 +50,22 @@ enum DemoTeam {
         team.say("Round", to: lid.id)
         for _ in 0..<200 where !team.isIdle || last(in: app) == "The lid waits for your answer." { try await Task.sleep(for: .milliseconds(50)) }
         print("team: after the answer: \(last(in: app))") // lint: allow read by CI
+
+        // More work for a thread that was closed and for a worker that has finished: each goes on, and no second one appears.
+        team.resolve(lid.id)
+        guard let plate = team.members.first(where: { $0.title == "Plate" }) else { return print("demo failed: no worker") } // lint: allow read by CI
+        func write(_ words: String, to session: TeamMember) -> ToolCall {
+            ToolCall(id: "write_\(session.title)", name: "message_agent", input: ["agent": .number(Double(session.id)), "text": .string(words)])
+        }
+        script = [
+            "": [says(start(.thread, "Lid")), says(write("Make it 4 mm thick.", to: lid), write("Make it 10 mm thick.", to: plate), wait), says(wait), says("Both are thicker.")],
+            "Lid": [says("It is 4 mm thick.")],
+            "Plate": [edit("plate.scad", "60, 8]", "60, 10]"), says("The plate is 10 mm thick.")],
+        ]
+        try await play("Make the lid and the plate thicker", in: app)
+        for _ in 0..<200 where !team.isIdle || last(in: app) != "Both are thicker." { try await Task.sleep(for: .milliseconds(50)) }
+        let titles = team.members.filter { $0.id != 0 }.map(\.title).sorted().joined(separator: ", ")
+        print("team: went on: \(titles), lid: \(lid.chat.last?.text ?? "nothing"), plate: \(plate.chat.last?.text ?? "nothing"), answer: \(last(in: app))") // lint: allow read by CI
         print("demo ready: team") // lint: allow read by CI
     }
 

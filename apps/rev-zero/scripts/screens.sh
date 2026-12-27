@@ -284,6 +284,8 @@ if wants work; then
   grep '^team: ' "$out/team-light.log" || failed=1
   grep -Fxq 'team: both parts changed: true, workers left: 0, answer: The stand has thicker feet and taller posts.' "$out/team-light.log" || failed=1
   grep -Fxq 'team: after the answer: The lid is round, as you asked.' "$out/team-light.log" || failed=1
+  # A closed thread and a finished worker go on when they are written to, and no second session appears.
+  grep -Fxq 'team: went on: Lid, Plate, Posts, lid: It is 4 mm thick., plate: The plate is 10 mm thick., answer: Both are thicker.' "$out/team-light.log" || failed=1
 fi
 if wants room; then
   # The arm on a floor, worked by hands. Nothing but a finger or the floor may move its foot.

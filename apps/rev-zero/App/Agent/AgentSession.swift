@@ -933,7 +933,7 @@ final class AgentSession {
 
     /// How a turn of an agent begins: what was said before, and the model as it is now.
     func opening(for member: TeamMember) async -> (earlier: [JSONValue], blocks: [JSONValue], showsModel: Bool) {
-        let chat = member.role == .coordinator ? app.document?.project.chat ?? [] : member.role == .thread ? member.chat : []
+        let chat = member.role == .coordinator ? app.document?.project.chat ?? [] : member.chat
         let screen: String? = switch member.role {
         case .coordinator: app.screenDescription(for: member.pick)
         case .thread, .builder, .reader: app.document.map { "<model_now>\n\($0.summary(withSource: true))\n</model_now>" }
@@ -945,6 +945,8 @@ final class AgentSession {
         if screen != nil, let notes = team?.notes, !notes.isEmpty {
             blocks.append(["type": "text", "text": .string("<notes>\nThere are notes about: \(notes.map(\.title).joined(separator: "; ")). Use read_notes to read them.\n</notes>")])
         }
+        // It has not seen their numbers before: earlier turns are only what was said.
+        if let sessions = team?.roster(for: member) { blocks.append(["type": "text", "text": .string(sessions)]) }
         return (Self.turns(of: chat, toTau: true), blocks, screen != nil)
     }
 

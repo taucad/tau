@@ -46,7 +46,7 @@ enum Demo {
         let sides = shape.split(separator: "x").compactMap { Double($0) }
         if sides.count == 2 {
             // An iPad does not turn for an app. A window wider than its screen is drawn smaller, so all of it can be seen.
-            let room = scene.coordinateSpace.bounds.size
+            let room = scene.effectiveGeometry.coordinateSpace.bounds.size
             let scale = min(1, room.width / sides[0], room.height / sides[1])
             window.bounds = CGRect(x: 0, y: 0, width: sides[0], height: sides[1])
             window.transform = CGAffineTransform(scaleX: scale, y: scale)

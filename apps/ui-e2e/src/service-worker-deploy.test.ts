@@ -801,7 +801,18 @@ describe('the web app’s service worker across a deploy (PL7)', () => {
     const release = live.inject({ path: chunk, answer: 'reset', destination: workerOnly });
     live.deploy();
     await activateNextWorker(page);
-    expect(await readPrecachedUrls(page)).not.toContain(chunk);
+    // Only the refused chunk may be missing offline. The project was left before its useful mark on a slow run, so its
+    // hold (H1, 60 s) can cut the diff batch short; the fill then stores the other renamed files once the hold ends.
+    const others = readCatalogue().flatMap(({ url }) => renamed.renamed.get(url) ?? []);
+    await expect
+      .poll(
+        async () => {
+          const stored = new Set(await readPrecachedUrls(page));
+          return others.filter((url) => !stored.has(url));
+        },
+        { timeout: 120_000, interval: 500 },
+      )
+      .toStrictEqual([chunk]);
     expect(await readVersionWhole(page)).toBe(false);
 
     await goOfflineOnPrecache(page);

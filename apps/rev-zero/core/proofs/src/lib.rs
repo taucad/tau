@@ -15,6 +15,8 @@
 
 #[path = "../../src/cubes.rs"]
 mod cubes;
+#[path = "../../src/lines.rs"]
+mod lines;
 #[path = "../../src/measure.rs"]
 mod measure;
 #[path = "../../src/protocol/mod.rs"]
@@ -26,6 +28,7 @@ mod adjust;
 #[cfg(feature = "agents")]
 mod agents;
 mod away;
+mod behind;
 mod builds;
 mod choice;
 mod columns;
@@ -38,6 +41,7 @@ mod follow;
 mod glide;
 mod install;
 mod kernel;
+mod lines_proofs;
 mod measure_proofs;
 mod memory;
 mod offer;

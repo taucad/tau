@@ -3,7 +3,7 @@ import Metal
 import Observation
 import RevZeroCore
 
-/// The open project: its files and values, and the newest geometry built from them.
+/// An open project, on the screen or off it: its files and values, and the newest geometry built from them.
 ///
 /// Every change goes through `change`, which records an undo step, saves and asks for a build. The order
 /// of builds is decided by `buildScheduleStep`, which is proved in `core/proofs`.
@@ -26,8 +26,9 @@ final class ModelDocument: Identifiable {
     @ObservationIgnored private(set) var versions: [String: UInt64] = [:]
     /// Bytes of the statement the person tapped, in the model or in the tree.
     var selection: Range<UInt32>?
-    /// The name of the assembly part the person tapped, which has no statement of its own.
-    var part: String?
+    /// The names of the parts the person tapped: one of them, or every copy of one. They say more than `selection`, which
+    /// is the statement that made them if the model is written as steps.
+    var parts: Set<String> = []
     /// Counts the requests to bring what is selected into view, or the whole model when nothing is.
     var look = 0
 
@@ -90,9 +91,9 @@ final class ModelDocument: Identifiable {
 
     /// Select what a tap met, or nothing.
     func select(_ instance: Instance?) {
-        part = instance?.name
+        parts = instance?.name.map { [$0] } ?? []
         selection = instance.flatMap { instance in
-            guard instance.name == nil, let start = instance.sourceStart, let end = instance.sourceEnd, start < end else { return nil }
+            guard let start = instance.sourceStart, let end = instance.sourceEnd, start < end else { return nil }
             return start..<end
         }
     }
@@ -100,7 +101,10 @@ final class ModelDocument: Identifiable {
     /// The selected part in plain words.
     var selectedTitle: String? {
         // An edit can take the part away.
-        if let part { return scene?.build.instances.contains { $0.name == part } == true ? Naming.part(part).title ?? project.name : nil }
+        if let name = parts.first {
+            guard let line = scene?.build.parts.first(where: { $0.names.contains(name) }) else { return nil }
+            return parts.count == 1 ? Naming.part(name).title ?? project.name : "\(Naming.words(line.title)) × \(parts.count)"
+        }
         guard let selection else { return nil }
         return outline.last { $0.start <= selection.lowerBound && selection.upperBound <= $0.end }.map { Naming.operation($0).title }
     }
@@ -373,6 +377,9 @@ final class ModelDocument: Identifiable {
             failure = "This project could not be saved: \(error.localizedDescription)"
         }
     }
+
+    /// Off the screen it keeps only what its newest model needs.
+    func stand(behind isBehind: Bool) { Task { [engine] in await engine.stand(behind: isBehind) } }
 
     /// The project is going away: a build still running is of no use to anyone.
     func stop() {

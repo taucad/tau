@@ -6,9 +6,11 @@
 
 use std::hash::Hash;
 
+use crate::bulk::Bulk;
 use crate::codec::{Reader, Writer};
 use crate::engine::{Bounds, Build, Finish, Handle, Instance, Picture, Texture};
 use crate::kernel::{Identity, KeyHasher, Region, Shape, ShapeKey};
+use crate::listing::ListedPart;
 use crate::mesh::PartMesh;
 use crate::parts::DisplayMode;
 use crate::reads::{Files, ReadSet};
@@ -123,6 +125,14 @@ pub(crate) fn picture_in(r: &mut Reader<'_>) -> Option<Picture> {
     Some(Picture { key: r.u64()?, path: r.text()? })
 }
 
+fn bulk_in(r: &mut Reader<'_>) -> Option<Bulk> {
+    let mut numbers = [0.0; Bulk::NUMBERS];
+    for number in &mut numbers {
+        *number = r.f64()?;
+    }
+    Some(Bulk::from_numbers(&numbers))
+}
+
 impl Saved {
     pub fn encode(&self) -> Vec<u8> {
         let mut w = Writer::default();
@@ -141,6 +151,10 @@ impl Saved {
             mode_out(w, instance.mode);
             w.option(&instance.source_start, |w, value| w.u32(*value));
             w.option(&instance.source_end, |w, value| w.u32(*value));
+        });
+        w.list(&build.parts, |w, part| {
+            w.bytes(part.title.as_bytes());
+            w.texts(&part.names);
         });
         w.list(&build.handles, handle_out);
         w.list(&build.pictures, picture_out);
@@ -171,6 +185,7 @@ impl Saved {
                 source_end: r.option(Reader::u32)?,
             })
         })?;
+        let parts = r.list(16, |r| Some(ListedPart { title: r.text()?, names: r.texts()? }))?;
         let handles = r.list(80, handle_in)?;
         let pictures = r.list(9, picture_in)?;
         let bounds = r.option(|r| Some(Bounds { min: point_in(r)?.to_vec(), max: point_in(r)?.to_vec() }))?;
@@ -182,6 +197,7 @@ impl Saved {
             shapes,
             build: Build {
                 instances,
+                parts,
                 handles,
                 pictures,
                 bounds,
@@ -211,6 +227,7 @@ impl Shape {
             w.bytes(&region.mesh.vertices);
             w.bytes(&region.mesh.indices);
             w.bytes(&region.mesh.edges);
+            w.option(&region.bulk, |w, bulk| bulk.numbers().for_each(|value| w.f64(value)));
         });
         w.texts(&self.warnings);
         w.texts(&self.errors);
@@ -230,6 +247,7 @@ impl Shape {
                     indices: r.bytes()?.to_vec(),
                     edges: r.bytes()?.to_vec(),
                 },
+                bulk: r.option(bulk_in)?,
             })
         })?;
         let (warnings, errors) = (r.texts()?, r.texts()?);

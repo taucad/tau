@@ -5,6 +5,8 @@ import RevZeroCore
 nonisolated enum Naming {
     /// `hole_diameter` and `holeDiameter` both read "Hole diameter".
     static func words(_ identifier: String) -> String {
+        // A name with a space was written for people.
+        if identifier.contains(" ") { return identifier.prefix(1).uppercased() + identifier.dropFirst() }
         var words = ""
         for character in identifier.drop(while: { $0 == "$" || $0 == "_" }) {
             if character == "_" {
@@ -27,6 +29,13 @@ nonisolated enum Naming {
     static func part(_ name: String) -> (title: String?, place: String) {
         let names = name.split(separator: "/").dropFirst().map { words(String($0)) }
         return (names.last, names.dropLast().joined(separator: ", "))
+    }
+
+    /// Where the copies of a part sit. Many places are only counted.
+    static func places(_ names: [String]) -> String {
+        var seen: Set<String> = []
+        let places = names.map { part($0).place }.filter { seen.insert($0).inserted && !$0.isEmpty }
+        return places.count > 2 ? "\(places.count) places" : places.joined(separator: " · ")
     }
 
     static func operation(_ node: OutlineNode) -> (title: String, symbol: String) {

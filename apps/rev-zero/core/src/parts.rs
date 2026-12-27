@@ -63,13 +63,33 @@ fn rigid(node: &Node) -> Option<Matrix> {
     }
 }
 
-fn walk(node: Node, at: Placement, out: &mut Vec<Piece>) {
-    if let Some(matrix) = rigid(&node) {
-        let transform = at.transform.then_inside(&matrix);
-        // A flattened or broken matrix has no usable inverse for normals; leave it to the kernel.
-        if !transform.is_finite() || transform.determinant().abs() <= 1e-12 {
-            return push(node, at, out);
+/// The matrix for what is in `node`, which is a move and is itself at `at`.
+fn moved(node: &Node, at: &Matrix) -> Option<Matrix> {
+    let matrix = at.then_inside(&rigid(node)?);
+    // A flattened or broken matrix has no usable inverse for normals; leave it to the kernel.
+    (matrix.is_finite() && matrix.determinant().abs() > 1e-12).then_some(matrix)
+}
+
+/// What is in a node that [`split`] looks through, and where. `None` for one that is a piece as it is.
+pub(crate) fn through<'a>(node: &'a Node, at: &Matrix) -> Option<(Matrix, &'a [Node])> {
+    match node {
+        Node::Empty => Some((*at, &[])),
+        Node::Group(children) | Node::Union(children) => Some((*at, children)),
+        Node::Provenance { child, .. } | Node::Color { child, .. } | Node::Highlight(child) | Node::Background(child) => {
+            Some((*at, std::slice::from_ref(&**child)))
         }
+        Node::Translate { child, .. }
+        | Node::Rotate { child, .. }
+        | Node::Scale { child, .. }
+        | Node::Mirror { child, .. }
+        | Node::MultMatrix { child, .. } => Some((moved(node, at)?, std::slice::from_ref(&**child))),
+        _ => None,
+    }
+}
+
+fn walk(node: Node, at: Placement, out: &mut Vec<Piece>) {
+    if rigid(&node).is_some() {
+        let Some(transform) = moved(&node, &at.transform) else { return push(node, at, out) };
         if let Node::Translate { child, .. }
         | Node::Rotate { child, .. }
         | Node::Scale { child, .. }

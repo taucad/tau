@@ -21,7 +21,7 @@ struct ConversationPanel: View {
                         Text(LocalizedStringKey(app.agent.reply)).bubble(Theme.assistantBubble)
                         sessions(document.project.chat.last.flatMap { branches[$0.id] })
                     }
-                    if let activity = app.agent.activity(in: document.id) {
+                    if let activity = app.activity(in: document.id) {
                         LiveWork(log: app.agent.log) { ActivityRow(activity: activity) }
                     }
                     ForEach(app.agent.waiting) { WaitingMessage(message: $0) }

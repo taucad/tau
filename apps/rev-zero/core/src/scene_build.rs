@@ -85,7 +85,7 @@ impl Files for VersionFiles {
 
 /// A part of what an item shows, where the item stands at the origin.
 #[derive(Clone, Debug, PartialEq)]
-pub struct ListedPart {
+pub struct ModelPart {
     pub shape: ShapeKey,
     pub place: Matrix,
     pub color: Option<[f32; 4]>,
@@ -100,7 +100,7 @@ pub struct ListedPart {
 /// What came of running a model.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Model {
-    pub parts: Vec<ListedPart>,
+    pub parts: Vec<ModelPart>,
     /// Where the item stands while nobody has placed it.
     pub root: Option<Matrix>,
     pub handles: Vec<Handle>,
@@ -115,7 +115,7 @@ impl Model {
     /// Whether two show the same: the same parts, each in the same place and with the same looks. The statements that
     /// made them, and all that stands beside the list, may differ.
     pub fn same_shape(&self, other: &Model) -> bool {
-        let bare = |part: &ListedPart| ListedPart { span: None, ..part.clone() };
+        let bare = |part: &ModelPart| ModelPart { span: None, ..part.clone() };
         self.parts.len() == other.parts.len()
             && self.parts.iter().zip(&other.parts).all(|(ours, theirs)| bare(ours) == bare(theirs))
     }
@@ -127,7 +127,7 @@ impl Model {
         // A root that flattens space has no way back. Then the parts keep it in them.
         let placed = plan.root.and_then(|root| Some((root, root.inverse()?)));
         let back = placed.map_or(Matrix::IDENTITY, |(_, back)| back);
-        let listed = plan.parts.iter().map(|part| ListedPart {
+        let listed = plan.parts.iter().map(|part| ModelPart {
             shape: part.recipe.key(),
             place: if placed.is_some() { back.then_inside(&part.transform) } else { part.transform },
             color: part.color,
@@ -171,7 +171,7 @@ impl Model {
     fn decode(r: &mut Reader<'_>) -> Option<Model> {
         Some(Model {
             parts: r.list(125, |r| {
-                Some(ListedPart {
+                Some(ModelPart {
                     shape: ShapeKey(r.array()?),
                     place: matrix_in(r)?,
                     color: r.option(color_in)?,

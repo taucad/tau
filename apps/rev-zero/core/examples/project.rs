@@ -105,6 +105,9 @@ fn main() -> Result<(), Error> {
                         build.triangle_count
                     );
                     println!("  depends on {}", build.read_files.join(", "));
+                    for part in &build.parts {
+                        println!("  part {} × {}: {}", part.title, part.names.len(), part.names.join(", "));
+                    }
                     for h in &build.handles {
                         let (way, parts) = (if h.turns { "turns" } else { "slides" }, h.parts.join(", "));
                         println!("  a hand on {parts} {way} {} ({} to {})", h.control, h.min, h.max);

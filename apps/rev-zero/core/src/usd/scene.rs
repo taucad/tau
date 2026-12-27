@@ -132,7 +132,12 @@ pub(crate) fn package(
 }
 
 /// A scene whose items are payloads, as the live scene has them, flattened and with its geometry.
-fn composed(planner: &Planner, files: &Arc<dyn Files>, items: &[&Exported], stop: &Stop) -> Result<Vec<u8>, EngineError> {
+fn composed(
+    planner: &Planner,
+    files: &Arc<dyn Files>,
+    items: &[&Exported],
+    stop: &Stop,
+) -> Result<Vec<u8>, EngineError> {
     let mut ours = BTreeMap::new();
     let mut spaces = Spaces { all: Matrix::IDENTITY, items: Vec::new() };
     let (mut prims, mut looks) = (String::new(), String::new());

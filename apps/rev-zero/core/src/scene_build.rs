@@ -6,7 +6,8 @@
 //!
 //! What runs and what goes is decided by [`crate::protocol::scene::look`], [`shape_of`] and the `evict` functions. This
 //! file runs the kernels for them and moves bytes. It does one look or build at a time; [`SceneEngine::check`] may be
-//! asked meanwhile.
+//! asked meanwhile. What a look or a build made is in the store once its owner says so, with [`SceneEngine::keep_look`]
+//! and [`SceneEngine::keep_build`], so nothing appears there in the middle of one.
 
 use std::collections::{HashMap, HashSet};
 use std::hash::{Hash as _, Hasher as _};
@@ -19,7 +20,8 @@ use sha2::{Digest as _, Sha256};
 
 use crate::codec::{Reader, Writer};
 use crate::engine::{
-    EngineError, ExportFormat, Finish as PartFinish, Handle, MAXIMUM_PARTS, Picture as PartPicture, on_deep_stack, planner,
+    EngineError, ExportFormat, Finish as PartFinish, Handle, MAXIMUM_PARTS, Picture as PartPicture, on_deep_stack,
+    planner,
 };
 use crate::kernel::{Identity, Input, KeyHasher, Plan, Shape as BuiltShape, ShapeKey, Stop};
 use crate::matrix::Matrix;
@@ -110,6 +112,14 @@ pub struct Model {
 }
 
 impl Model {
+    /// Whether two show the same: the same parts, each in the same place and with the same looks. The statements that
+    /// made them, and all that stands beside the list, may differ.
+    pub fn same_shape(&self, other: &Model) -> bool {
+        let bare = |part: &ListedPart| ListedPart { span: None, ..part.clone() };
+        self.parts.len() == other.parts.len()
+            && self.parts.iter().zip(&other.parts).all(|(ours, theirs)| bare(ours) == bare(theirs))
+    }
+
     fn of(plan: &Plan) -> Result<Model, String> {
         if plan.parts.len() > MAXIMUM_PARTS {
             return Err(format!("The model has {} separate parts; the limit is {MAXIMUM_PARTS}", plan.parts.len()));
@@ -474,15 +484,25 @@ pub struct LookedAt {
     pub facts: Vec<FactName>,
     /// Something went wrong that says nothing about the scene, so the answer is not kept.
     pub passing: bool,
+    /// What it worked out, for the store.
+    made: Vec<(ShapeKey, KeptFact)>,
 }
 
 /// What came of a build.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Built {
     /// Every shape that it made, also when it could not make all of them.
     pub made: Vec<(ShapeKey, Arc<BuiltShape>)>,
-    /// The shapes that could not be made, with the reason.
-    pub failed: Vec<(ShapeKey, String)>,
+    pub failed: Vec<NotMade>,
+}
+
+/// A shape that could not be made.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NotMade {
+    pub shape: ShapeKey,
+    pub reason: Arc<str>,
+    /// Something went wrong that says nothing about the shape, so the next build may do better.
+    pub passing: bool,
 }
 
 /// Why a kernel did not answer.
@@ -550,12 +570,13 @@ impl SceneEngine {
 
     fn looked_at(&self, looked: Looked<Key, Told>) -> LookedAt {
         let mut kept = HashMap::new();
+        let mut made = Vec::with_capacity(looked.made.len());
         for fact in looked.made {
             let key = self.key_of(&fact.key);
             let reads = fact.reads.into_iter().map(|(key, told)| (key, Told { body: None, ..told })).collect();
             let fact = Fact { reads, ..fact };
             kept.insert(key, fact_name(key, &fact));
-            self.keep_fact(key, fact);
+            made.push((key, fact));
         }
         let mut under = Vec::new();
         let mut passing = false;
@@ -579,7 +600,24 @@ impl SceneEngine {
             Some(Body::Item(look)) => look.clone(),
             _ => ItemLook { file: String::new(), values: Vec::new(), model: Err(TOO_DEEP.to_owned()) },
         };
-        LookedAt { look, under, facts: kept.into_values().collect(), passing }
+        LookedAt { look, under, facts: kept.into_values().collect(), passing, made }
+    }
+
+    /// Adds what a look worked out to the store.
+    pub fn keep_look(&self, looked: &LookedAt) {
+        for (key, fact) in &looked.made {
+            self.keep_fact(*key, fact.clone());
+        }
+    }
+
+    /// Adds what a build made to the store, and which shapes cannot be made.
+    pub fn keep_build(&self, built: &Built) {
+        for (key, made) in &built.made {
+            self.keep_shape(*key, Mended::Shape(Arc::clone(made)));
+        }
+        for not_made in built.failed.iter().filter(|not_made| !not_made.passing) {
+            self.keep_shape(not_made.shape, Mended::Failure(Arc::clone(&not_made.reason)));
+        }
     }
 
     /// Makes the shapes of a look that are neither in the store nor `held` by the surface that asks. `reading` is what the
@@ -605,25 +643,20 @@ impl SceneEngine {
             let recipe = match &plan {
                 Ok(planned) => planned.plan.parts.iter().map(|part| &part.recipe).find(|recipe| recipe.key() == shape),
                 Err(error) => {
-                    built.failed.push((shape, error.to_string()));
+                    built.failed.push(passing(shape, &error.to_string()));
                     continue;
                 }
             };
             let Some(recipe) = recipe else {
-                built.failed.push((shape, "The model came out otherwise than before".to_owned()));
+                built.failed.push(passing(shape, "The model came out otherwise than before"));
                 continue;
             };
             match on_deep_stack(|| self.stop.check().and_then(|()| recipe.build(&self.stop))).map_err(Trouble::from) {
-                Ok(made) => {
-                    let made = Arc::new(made);
-                    self.keep_shape(shape, Mended::Shape(Arc::clone(&made)));
-                    built.made.push((shape, made));
-                }
+                Ok(made) => built.made.push((shape, Arc::new(made))),
                 Err(Trouble::Answer(reason)) => {
-                    self.keep_shape(shape, Mended::Failure(reason.as_str().into()));
-                    built.failed.push((shape, reason));
+                    built.failed.push(NotMade { passing: false, ..passing(shape, &reason) });
                 }
-                Err(Trouble::Passing(reason)) => built.failed.push((shape, reason)),
+                Err(Trouble::Passing(reason)) => built.failed.push(passing(shape, &reason)),
             }
         }
         self.planner.end_build();
@@ -962,6 +995,10 @@ impl SceneEngine {
     pub fn runs(&self) -> u64 {
         self.runs.load(Ordering::Relaxed)
     }
+}
+
+fn passing(shape: ShapeKey, reason: &str) -> NotMade {
+    NotMade { shape, reason: reason.into(), passing: true }
 }
 
 fn unreadable() -> EngineError {

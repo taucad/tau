@@ -218,6 +218,7 @@ extension AppModel {
             return ToolResult(text: "“\(project.name)” is \(isPinned ? "pinned" : "not pinned").")
         case .show:
             guard let destination = input["view"]?.string.flatMap(Destination.init(rawValue:)) else { return .failure("Unknown view.") }
+            guard destination != .room || RoomCamera.isSupported else { return .failure("This \(ThisDevice.name) cannot show a model in the room. An iPhone or an iPad can.") }
             return await go(to: destination)
                 ? ToolResult(text: "Done.") : .failure("Open or create a project first.")
         case .setAppearance:

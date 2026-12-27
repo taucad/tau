@@ -80,7 +80,7 @@ final class AppleProvider: AssistantProvider {
     // MARK: - What went wrong
 
     private static var isPad: Bool { UIDevice.current.userInterfaceIdiom == .pad }
-    private static var device: String { isPad ? "this iPad" : "this iPhone" }
+    private static var device: String { "this \(ThisDevice.name)" }
     private static var unusable: String { "Apple's model cannot be used on \(device) right now." }
     private static var notReady: String { "Apple's model is still getting ready on \(device). Try again later." }
     private static let busy = DeviceModelError.stopped("Apple's model is busy. Try again in a moment.")

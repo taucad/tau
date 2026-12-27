@@ -119,9 +119,9 @@ nonisolated struct ModelRecord: Codable, Sendable {
     }
 }
 
-/// What a sentence calls the thing in the person's hand.
+/// What a sentence calls the thing the person uses. A Mac runs the iPad app, and says that it is an iPad.
 enum ThisDevice {
-    static let name = UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone"
+    static let name = ProcessInfo.processInfo.isiOSAppOnMac ? "Mac" : UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone"
 }
 
 /// How this device reaches the network.

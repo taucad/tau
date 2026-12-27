@@ -351,7 +351,9 @@ final class Conversation {
 
     private func keep(_ said: [Line]) {
         lines = []
-        for line in said where !line.text.trimmed.isEmpty { app.document?.say(ChatEntry(role: line.role, text: line.text.trimmed)) }
+        for line in said where !line.text.trimmed.isEmpty {
+            app.document?.say(ChatEntry(role: line.role, text: line.text.trimmed, author: line.role == .assistant ? ChatEntry.voice : nil))
+        }
     }
 
     /// So that the voice can answer “how is it going?”.

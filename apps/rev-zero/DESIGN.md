@@ -148,7 +148,7 @@ In Rev0:
 
 ### Panels
 
-- The button that opens a panel closes it, and shows that it is on.
+- The button that opens a panel closes it, and shows that it is on. The one for the conversation stays while the assistant works or talks, because the conversation covers the model.
 - Going from one panel to another is one tap.
 - On an upright phone a panel covers the lower half and the model stays usable above it. Where the window is wide enough, as on an iPad and on a phone on its side, it stands beside the model.
 - What changes in a panel changes in the model at the same moment, and in the room.
@@ -213,6 +213,7 @@ In Rev0:
 - It lies over the model behind a thin veil, so the words and the thing they are about are seen together.
 - The person's words are in a pale bubble on the right. The assistant's are plain text on the left with no bubble, name or picture, because they are the content.
 - Words keep a contrast of at least 4.5 to 1 over the darkest and lightest model. With Reduce Transparency the veil is nearly solid.
+- A long hold on an answer names the model that wrote it and offers Copy and Report. Neither stands in the conversation itself, so the words stay the quietest thing there.
 - A new reply does not pull someone away from what they are reading. Offer a way down instead.
 
 ### The room

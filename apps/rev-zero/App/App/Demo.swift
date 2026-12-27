@@ -161,7 +161,7 @@ enum Demo {
             try await app.create(named: name)
             app.document?.write(source)
             app.document?.say(ChatEntry(role: .person, text: "Make a desk tidy with a pen cup and a tray"))
-            app.document?.say(ChatEntry(role: .assistant, text: "Here is a desk tidy with a cup for pens and a shallow tray. The cup is 80 mm tall, so short pencils still stand out."))
+            app.document?.say(ChatEntry(role: .assistant, text: "Here is a desk tidy with a cup for pens and a shallow tray. The cup is 80 mm tall, so short pencils still stand out.", author: app.content.pack.currentModel))
             await app.document?.settled()
             switch view {
             case "projects":
@@ -205,6 +205,12 @@ enum Demo {
                 if view == "reply-parameters" { app.panel = .parameters }
                 if view == "reply-conversation" { app.showReply() }
             case "talk", "talk-working": try await talk(in: app)
+            case "working", "working-conversation":
+                app.agent.send("Round every edge that a hand touches")
+                // The bar's own button opens the conversation, and closes it again while the work goes on.
+                for _ in 0..<(view == "working" ? 2 : 1) { AgentBar.panels(of: app).first(where: \.isLasting)?.run() }
+                try await Task.sleep(for: .seconds(2))
+                print("working: \(app.agent.isWorking), over the model: \(app.panel?.rawValue ?? "nothing")") // lint: allow read by CI
             case "quick": try await change(in: app)
             case "away": try await goAway(in: app)
             case "command": try await command(in: app)

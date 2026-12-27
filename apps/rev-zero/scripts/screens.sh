@@ -267,8 +267,8 @@ if wants speed; then
   cat "$out/speed-light.log"
   grep -Eq '^speed: ([0-9]+) of \1 timed, 0 failed' "$out/speed-light.log" || failed=1
 fi
-# The second page of the model list.
-if wants phone; then views light more-models; fi
+# The second page of the model list, and the list for one project.
+if wants phone; then views light more-models models-project; fi
 if wants hard; then
   # Hard use, for memory that only grows (App/App/Stress.swift). Then the system's own search for lost memory, for the eye.
   running() { xcrun simctl spawn "$device" launchctl list | awk -v app="$bundle" 'index($3, app) { print $1; exit }'; }

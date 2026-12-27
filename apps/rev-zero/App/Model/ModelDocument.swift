@@ -20,6 +20,9 @@ final class ModelDocument: Identifiable {
     private(set) var schedule = buildScheduleInitial()
     /// Counts every change, so an edit prepared against older text can be refused.
     private(set) var revision: UInt64 = 0
+    /// The revision that last changed each file, by its path, and each value, by its name after a `=`. A change prepared
+    /// against older ones of what it writes is refused where several agents work on the model.
+    @ObservationIgnored private(set) var versions: [String: UInt64] = [:]
     /// Bytes of the statement the person tapped, in the model or in the tree.
     var selection: Range<UInt32>?
     /// The name of the assembly part the person tapped, which has no statement of its own.
@@ -70,6 +73,8 @@ final class ModelDocument: Identifiable {
             texts[file.path] = file.bytes.flatMap { String(data: $0, encoding: .utf8) }
         }
         written = texts
+        versions = Dictionary(uniqueKeysWithValues: (Array(texts.keys) + project.overrides.keys.map { "=\($0)" }).map { ($0, 1) })
+        revision = 1
         self.files = texts.merging([project.start: ""]) { text, _ in text }
         engine = EngineHost(device: device, project: project, files: files)
         readSource()
@@ -154,12 +159,12 @@ final class ModelDocument: Identifiable {
         write(files, start: project.start)
     }
 
-    /// Replace the text of a model that is one file, which may change the language it is in.
-    func write(_ source: String, startingIn start: String) {
+    /// The files with other text for a model that is one file, which may change the language it is in.
+    func replaced(by source: String, startingIn start: String) -> (files: [String: String], start: String) {
         var files = files
         files[project.start] = nil
         files[start] = source
-        write(files, start: start)
+        return (files, start)
     }
 
     /// Replace the model's files, and say which one it starts in. Values for parameters that no longer exist go with them.
@@ -203,6 +208,22 @@ final class ModelDocument: Identifiable {
 
     private var snapshot: Snapshot { Snapshot(files: files, start: project.start, overrides: project.overrides) }
 
+    /// The files and values, as `versions` names them, that are not the same in both.
+    private static func differences(_ one: Snapshot, _ other: Snapshot) -> [String] {
+        let files = Set(one.files.keys).union(other.files.keys).filter { one.files[$0] != other.files[$0] }
+        let values = Set(one.overrides.keys).union(other.overrides.keys).filter { one.overrides[$0] != other.overrides[$0] }
+        return files + values.map { "=\($0)" }
+    }
+
+    /// Whether files, or values, can be written by somebody who read what `seen` says: nobody has changed any of them since.
+    func takes(_ files: [String: String], seen: [String: UInt64]) -> Bool {
+        takes(Set(files.keys).union(self.files.keys).filter { files[$0] != self.files[$0] }, seen: seen)
+    }
+
+    func takes(_ names: some Sequence<String>, seen: [String: UInt64]) -> Bool {
+        changeLands(written: names.map { Written(base: seen[$0] ?? 0, current: versions[$0] ?? 0) })
+    }
+
     /// What is left out stays as it is.
     private func change(files: [String: String]? = nil, start: String? = nil, overrides: [String: String]? = nil, gesture: String? = nil) {
         let step = Snapshot(files: files ?? self.files, start: start ?? project.start, overrides: overrides ?? project.overrides)
@@ -228,6 +249,8 @@ final class ModelDocument: Identifiable {
 
     private func apply(_ snapshot: Snapshot) {
         let textChanged = snapshot.files != files || snapshot.start != project.start
+        revision += 1
+        for key in Self.differences(snapshot, self.snapshot) { versions[key] = revision }
         if textChanged { engine.setFiles(snapshot.files, start: snapshot.start, insteadOf: files) }
         files = snapshot.files
         project.start = snapshot.start
@@ -236,7 +259,6 @@ final class ModelDocument: Identifiable {
         isPictured = false
         canUndo = !undoSteps.isEmpty
         canRedo = !redoSteps.isEmpty
-        revision += 1
         if textChanged {
             readSource()
             // Byte ranges moved with the text. A drag in the tree keeps its row, which has the same start.

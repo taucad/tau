@@ -11,6 +11,14 @@ nonisolated struct AssistantModel: Codable, Hashable, Identifiable, Sendable {
         var reasoning: Reasoning?
         var modalities: Kinds?
     }
+    /// In US dollars for a million tokens.
+    struct Cost: Codable, Hashable, Sendable {
+        var inputTokens: Double?
+        var outputTokens: Double?
+        var cacheReadTokens: Double?
+        var cacheWriteTokens: Double?
+    }
+    struct Details: Codable, Hashable, Sendable { var cost: Cost? }
 
     var id: String
     var name: String
@@ -18,6 +26,7 @@ nonisolated struct AssistantModel: Codable, Hashable, Identifiable, Sendable {
     var recommended: Bool?
     var provider: Maker
     var support: Support?
+    var details: Details?
 
     /// How hard it can be asked to think, least first. Only what this app has a name for.
     var levels: [Effort] { (support?.reasoning?.levels ?? []).compactMap(Effort.init(rawValue:)).sorted() }
@@ -178,18 +187,32 @@ final class ModelCatalog {
         if id.map(Self.isOnDevice) != true { LanguageHost.shared.rest() }
     }
 
-    /// The model for a request. The person's choice comes first, then `wanted`, then the routes of the pack.
-    func pick(for demand: Demand, _ pack: ContentPack, preferring wanted: String? = nil) -> ModelPick {
-        if let choice = choice(pack) { return ModelPick(model: choice, effort: effort(in: pack, for: choice)) }
-        return substitute(for: demand, pack, preferring: wanted)
+    /// What an answer cost, in millionths of a US dollar. A model without a price counts as the dearest, so that a limit on
+    /// spending still holds.
+    func cost(of tokens: TokenUse, on id: String) -> UInt32 {
+        func price(_ cost: AssistantModel.Cost) -> Double {
+            let fresh = cost.inputTokens ?? 0
+            let read = tokens.fresh * fresh + tokens.cached * (cost.cacheReadTokens ?? fresh)
+            let written = tokens.kept * (cost.cacheWriteTokens ?? fresh) + tokens.written * (cost.outputTokens ?? 0)
+            return read + written
+        }
+        let own = models.first { $0.id == id }?.details?.cost.map(price)
+        return UInt32(clamping: Int((own ?? models.compactMap { $0.details?.cost.map(price) }.max() ?? 0).rounded(.up)))
+    }
+
+    /// The model for a request. The person's choice comes first, then `wanted`, then the routes of the pack. `level` is how
+    /// hard the choice or `wanted` is asked to think, when the person has not said.
+    func pick(for demand: Demand, _ pack: ContentPack, preferring wanted: String? = nil, at level: String? = nil) -> ModelPick {
+        if let choice = choice(pack) { return ModelPick(model: choice, effort: effort(in: pack, for: choice, route: level)) }
+        return substitute(for: demand, pack, preferring: wanted, at: level)
     }
 
     /// The same, whatever the person chose.
-    func substitute(for demand: Demand, _ pack: ContentPack, preferring wanted: String? = nil) -> ModelPick {
+    func substitute(for demand: Demand, _ pack: ContentPack, preferring wanted: String? = nil, at level: String? = nil) -> ModelPick {
         var reason: String?
-        if let wanted {
+        if let wanted, mayReceive(wanted) {
             reason = trouble(with: wanted, pack)
-            if reason == nil { return ModelPick(model: wanted, effort: effort(in: pack, for: wanted)) }
+            if reason == nil { return ModelPick(model: wanted, effort: effort(in: pack, for: wanted, route: level)) }
         }
         let routes = (pack.routes ?? []).compactMap { route in Demand(route.suits).map { (route, $0) } }
         let offers = routes.map { ModelOffer(suits: $1, canAnswer: trouble(with: $0.model, pack) == nil && mayReceive($0.model)) }

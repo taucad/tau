@@ -47,7 +47,21 @@ final class AgentSession {
         var standIn: String?
         /// Whether some of it may be done already.
         var isResumed = false
+        /// What the project's agents are to do, when it is not to begin something new.
+        var team = TeamPart.new
     }
+
+    private enum TeamPart {
+        /// The words are new.
+        case new
+        /// They stand still, and the person says to go on.
+        case held
+        /// They have gone on by themselves: an agent reported to the coordinator.
+        case woken
+    }
+
+    /// The agents of the open project. The assistant that talks with the person is one of them.
+    private(set) var team: Team?
 
     /// Values changed on the device, without the assistant.
     private struct Quick {
@@ -247,6 +261,38 @@ final class AgentSession {
         start(request)
     }
 
+    /// The project that was opened, with the agents it had. Some of them may have been at work when it was closed.
+    func meet(_ document: ModelDocument) async {
+        let record = await app.store.team(of: document.id)
+        guard app.document === document, team?.project != document.id else { return }
+        let team = Team(document, record, app: app)
+        team.onProgress = { [weak self] in self?.progress = $0 }
+        team.onText = { [weak self] text in if let text { self?.write(text) } else { self?.clearReply() } }
+        team.onWake = { [weak self] in
+            guard let self else { return }
+            Task { [weak self] in
+                await self?.finished()
+                self?.start(Request(words: "", pictures: [], isSaid: true, isForAssistant: true, team: .woken))
+            }
+        }
+        team.onHold = { [weak self] cause in
+            guard let self, !isWorking else { return }
+            dismiss()
+            tell(cause)
+            hold()
+        }
+        self.team = team
+        guard !team.isIdle, !isWorking else { return }
+        problem = message(for: TeamError.leftOpen)
+        hold()
+    }
+
+    /// The person can let the agents of the project go on. Buying credit and giving permission have a button of their own.
+    private func hold() {
+        canGoOn = !needsCredit && !needsPermission
+        unanswered = Request(words: "", pictures: [], isSaid: true, isForAssistant: true, team: .held)
+    }
+
     private func start(_ request: Request) {
         guard !isWorking else { return }
         // Before anything else reads it, on the device or outside.
@@ -276,19 +322,21 @@ final class AgentSession {
         let entry = ChatEntry(role: .person, text: request.words, pictures: request.pictures.isEmpty ? nil : request.pictures.count, staysHere: staysHere)
         task = Task {
             let place = app.document?.id
+            var isHeld = false
             let isNew = app.document?.isEmpty ?? true
             // A request made on the project list belongs to the project it ends up in.
             if place != nil, !request.isSaid { app.document?.say(entry) }
             let end = ContinuousClock.now + Self.patience
-            var isDone = await change(request, within: Self.patience)
-            if !isDone { isDone = await obey(request, within: end - .now) }
+            let isGoingOn = request.team != .new
+            var isDone = isGoingOn ? false : await change(request, within: Self.patience)
+            if !isDone, !isGoingOn { isDone = await obey(request, within: end - .now) }
             progress = isDone ? "" : "Thinking"
             let pack = app.content.pack
             // Beside the choice of a model, so that the two wait once. A picture has to be understood, which the words
             // do not show.
-            let kernel = !isDone && request.pictures.isEmpty && app.awaitsKernel ? Task { await KernelChoice.making(of: request.words, measurements: app.measurements) } : nil
+            let kernel = !isDone && !isGoingOn && request.pictures.isEmpty && app.awaitsKernel ? Task { await KernelChoice.making(of: request.words, measurements: app.measurements) } : nil
             let isAuto = app.models.choice(pack) == nil && request.standIn == nil
-            let demand = isAuto && !isDone ? await Router.demand(of: request.words, pictures: request.pictures.count, in: app.document, measurements: app.measurements) : .standard
+            let demand = (isAuto || app.topology == nil) && !isDone && !isGoingOn ? await Router.demand(of: request.words, pictures: request.pictures.count, in: app.document, measurements: app.measurements) : .standard
             var pick = request.standIn.map { ModelPick(model: $0, effort: app.models.effort(in: pack, for: $0)) } ?? app.models.pick(for: demand, pack)
             making = await kernel?.value ?? .either
             // After what the assistant waits for, so that this does not hold it up.
@@ -298,9 +346,19 @@ final class AgentSession {
                     let trouble = app.models.trouble(with: pick.model, pack) ?? "\(app.models.name(of: pick.model)) cannot answer now."
                     throw DeviceModelError.cannotAnswer("\(trouble) Pick another model to go on.")
                 }
+                let topology = app.topology ?? AgentTopology(for: demand)
                 while !isDone {
                     do {
-                        try await turn(request, with: pick)
+                        if isGoingOn || isForTeam(topology, request) {
+                            pick = team?.member(0)?.pick ?? pick
+                            try await share(request, topology)
+                            pick = team?.member(0)?.pick ?? pick
+                        } else {
+                            do { try await turn(request, with: pick, topology) } catch let moved as TeamMoved {
+                                try await share(moved, topology)
+                                pick = team?.member(0)?.pick ?? pick
+                            }
+                        }
                         break
                     } catch let error where isAuto && !hasAnswer && Self.isFailure(of: error) {
                         // Nothing was said or changed yet, so the next model can take over. A model that failed is not
@@ -311,19 +369,19 @@ final class AgentSession {
                         if pick.model == failed { throw error }
                     }
                 }
+            } catch let paused as TeamPaused where paused.isClosed {
+                // It asks when it is opened again.
+            } catch let paused as TeamPaused {
+                tell(paused.cause)
+                canGoOn = !needsCredit && !needsPermission
+                isHeld = true
             } catch let error where wasCutShort || error is AwayError {
                 problem = message(for: AwayError.stopped)
                 canGoOn = true
             } catch is CancellationError {
             } catch let error as URLError where error.code == .cancelled {
             } catch {
-                problem = message(for: error)
-                if case AccountError.signedOut = error { needsSignIn = true }
-                if case PermissionError.missing(let company) = error { ask(for: company) }
-                if case GatewayError.status(402, _) = error {
-                    needsCredit = true
-                    app.credit.forgetAdded()
-                }
+                tell(error)
                 if Self.isFailure(of: error) {
                     problem = "\(app.models.name(of: pick.model)) did not answer. \(message(for: error))"
                     app.models.rest(pick.model)
@@ -339,6 +397,7 @@ final class AgentSession {
             if alternative != nil || standIn != nil || needsCredit || needsPermission || canGoOn {
                 unanswered = request
                 unanswered?.isSaid = request.isSaid || app.document != nil
+                if isHeld { unanswered?.team = .held }
             }
             if !reply.isEmpty { app.document?.say(ChatEntry(role: .assistant, text: reply, staysHere: staysHere, author: isDone ? ChatEntry.app : pick.model)) }
             // A question is no part of what was said.
@@ -351,10 +410,71 @@ final class AgentSession {
         }
     }
 
+    /// What went wrong, and what the person can do about it.
+    private func tell(_ error: any Error) {
+        problem = message(for: error)
+        if case AccountError.signedOut = error { needsSignIn = true }
+        if case PermissionError.missing(let company) = error { ask(for: company) }
+        if case GatewayError.status(402, _) = error {
+            needsCredit = true
+            app.credit.forgetAdded()
+        }
+    }
+
+    /// Whether the project's agents get a request, and not the assistant alone. They do when they are at work already.
+    private func isForTeam(_ topology: AgentTopology, _ request: Request) -> Bool {
+        guard let team, team.project == app.document?.id else { return false }
+        let staysHere = request.standIn != nil || app.models.isPrivate(app.content.pack)
+        guard !staysHere, hasRoles else {
+            // Nothing may leave the device any more, so nobody goes on with what was begun elsewhere.
+            team.stop()
+            return false
+        }
+        return topology != .solo || !team.isIdle
+    }
+
+    private var hasRoles: Bool { AgentRole.allCases.allSatisfy { app.content.pack.roles?[$0.name] != nil } }
+
+    /// The project's agents answer a request, or go on.
+    private func share(_ request: Request, _ topology: AgentTopology) async throws {
+        guard let team else { return }
+        // They look for another model by themselves.
+        hasAnswer = true
+        do {
+            switch request.team {
+            case .held: try await team.goOn()
+            case .woken: try await team.coordinatorEnds()
+            case .new:
+                team.adopt(topology)
+                let words: JSONValue = ["type": "text", "text": .string(request.words)]
+                try await team.talk([words] + request.pictures.map(\.block), with: team.pick(for: .coordinator))
+            }
+        } catch let moved as TeamMoved {
+            try await share(moved, topology)
+        }
+        // The last words come at the same pace.
+        await writing?.value
+    }
+
+    /// The assistant opened another project in the middle of its turn, and goes on there.
+    private func share(_ moved: TeamMoved, _ topology: AgentTopology) async throws {
+        guard let team, team.project == app.document?.id else { throw AwayError.stopped }
+        do {
+            team.adopt(topology)
+            try await team.take(moved.messages, with: moved.pick)
+        } catch let again as TeamMoved {
+            try await share(again, topology)
+        }
+        await writing?.value
+    }
+
     func stop() { task?.cancel() }
 
     /// Stop and say goodbye to the open project, before another takes its place. What was said stays in its conversation.
     func leave() async {
+        // What the project's agents were at is kept with it.
+        await team?.close()
+        team = nil
         if isWorking {
             task?.cancel()
             await task?.value
@@ -430,7 +550,7 @@ final class AgentSession {
         obeyed = nil
     }
 
-    private func turn(_ request: Request, with pick: ModelPick) async throws {
+    private func turn(_ request: Request, with pick: ModelPick, _ topology: AgentTopology) async throws {
         let pack = app.content.pack
         var messages = history(toTau: !ModelCatalog.isOnDevice(pick.model))
         let earlier = messages.count
@@ -442,8 +562,11 @@ final class AgentSession {
         var state = turnInitial()
         var check = ModelCheck.sound
         var added = await context(of: app.document?.project)
+        let place = app.document?.id
 
         while true {
+            // It began without a project and has made or opened one, which has agents.
+            if place == nil, app.document != nil, isForTeam(topology, request) { throw TeamMoved(messages: messages, pick: pick) }
             // The request may have opened another project, which brings its own.
             if app.document?.id != added.project { added = await context(of: app.document?.project) }
             let answer = try await askThrough(pack, pick, messages, request, after: earlier, with: added.blocks)
@@ -523,7 +646,13 @@ final class AgentSession {
 
     /// The system ended the time in the background, or the person did on the Lock Screen.
     private func cutShort() async {
+        if let team, !team.isIdle { team.suspend() }
         guard isWorking else { return }
+        guard team?.isIdle != false else {
+            // They keep where they are, and the request ends by itself.
+            await app.document?.saveNow()
+            return
+        }
         wasCutShort = true
         task?.cancel()
         // The app is suspended right after this, perhaps before the request has come to its end.
@@ -561,23 +690,68 @@ final class AgentSession {
             )
             return try await app.reply(to: ask, from: pick, pack) { [weak self] text in self?.write(text) }
         }
-        // Every request that leaves the device passes here, so none goes out unasked.
+        let canSee = app.models.canSee(pick.model)
+        return try await send(
+            Self.with(added, messages), to: pick, as: system(pack), with: canSee ? AgentTool.definitions : AgentTool.definitionsWithoutPictures
+        ) { [weak self] text in self?.write(text) }
+    }
+
+    /// Every request that leaves the device passes here, so none goes out unasked.
+    private func send(
+        _ messages: [JSONValue], to pick: ModelPick, as system: [JSONValue], with tools: JSONValue,
+        onText: @escaping @MainActor @Sendable (String) -> Void
+    ) async throws -> Reply {
         guard let company = app.models.recipient(of: pick.model) else { throw PermissionError.unnamed }
         guard app.models.allowed.contains(company) else { throw PermissionError.missing(company) }
-        let canSee = app.models.canSee(pick.model)
-        let sent = Self.with(added, messages)
         let body: JSONValue = [
             "model": .string(pick.model),
-            "max_tokens": .number(Double(pack.maximumTokens)),
+            "max_tokens": .number(Double(app.content.pack.maximumTokens)),
             "stream": true,
             "thinking": ["type": "adaptive", "display": "omitted"],
             "output_config": ["effort": .string(pick.effort.rawValue)],
-            "system": .array(system(pack)),
-            "tools": canSee ? AgentTool.definitions : AgentTool.definitionsWithoutPictures,
-            "messages": .array(Self.marked(canSee ? sent : sent.map(\.withoutPictures))),
+            "system": .array(system),
+            "tools": tools,
+            "messages": .array(Self.marked(app.models.canSee(pick.model) ? messages : messages.map(\.withoutPictures))),
         ]
         let origin = RequestOrigin(project: app.document?.id, kernel: app.kernelLabel)
-        return try await app.providers.provider(for: pick.model).reply(to: body, for: origin) { [weak self] text in self?.write(text) }
+        return try await app.providers.provider(for: pick.model).reply(to: body, for: origin, onText: onText)
+    }
+
+    // MARK: - One agent among several
+
+    /// How a turn of an agent begins: what was said before, and the model as it is now.
+    func opening(for member: TeamMember) async -> (earlier: [JSONValue], blocks: [JSONValue], showsModel: Bool) {
+        let chat = member.role == .coordinator ? app.document?.project.chat ?? [] : member.role == .thread ? member.chat : []
+        let screen: String? = switch member.role {
+        case .coordinator: app.screenDescription(for: member.pick)
+        case .thread, .builder, .reader: app.document.map { "<model_now>\n\($0.summary(withSource: true))\n</model_now>" }
+        // It goes by what it sees.
+        case .inspector: nil
+        }
+        return (Self.turns(of: chat, toTau: true), screen.map { [["type": "text", "text": .string($0)]] } ?? [], screen != nil)
+    }
+
+    /// Ask an agent's model.
+    func ask(
+        for member: TeamMember, allowed grants: UInt16, in topology: Topology, onText: @escaping @MainActor @Sendable (String) -> Void
+    ) async throws -> Reply {
+        away.begin { [weak self] in await self?.cutShort() }
+        #if DEBUG
+        if let scripted = DemoTeam.nextReply(for: member) {
+            onText(scripted.text)
+            return scripted
+        }
+        #endif
+        let pack = app.content.pack
+        var tools = AgentTool.among(several: grants)
+        if !app.models.canSee(member.pick.model) { tools.removeAll { $0 == .lookAtModel } }
+        if member.added == nil { member.added = member.role == .inspector ? [] : await context(of: app.document?.project).blocks }
+        let role = pack.roles?[member.role.name]
+        let words = (role?.blocks ?? []).filter(pack.instructions.indices.contains).map { pack.instructions[$0] } + (role?.words ?? [])
+        return try await send(
+            Self.with(member.added ?? [], member.messages), to: member.pick, as: system(pack, words, for: tools),
+            with: .array(tools.map(\.definition) + TeamTool.definitions(of: member.role, in: topology)), onText: onText
+        )
     }
 
     /// What the person added to a project, as it is sent.
@@ -597,8 +771,8 @@ final class AgentSession {
     }
 
     /// The person's own instructions come last, so that a change to them leaves the rest in the provider's cache.
-    private func system(_ pack: ContentPack) -> [JSONValue] {
-        var blocks = instructions(pack)
+    private func system(_ pack: ContentPack, _ words: [String]? = nil, for tools: [AgentTool] = AgentTool.allCases) -> [JSONValue] {
+        var blocks = instructions(pack, words ?? pack.instructions, for: tools)
         let own = app.standingInstructions
         if !own.isEmpty { blocks.append(["type": "text", "text": .string(own)]) }
         return blocks
@@ -608,7 +782,7 @@ final class AgentSession {
     /// one kernel needs, without the kernel that was decided against.
     ///
     /// The provider takes four cache marks at most: these two, the one after a project's context, and the newest message.
-    private func instructions(_ pack: ContentPack) -> [JSONValue] {
+    private func instructions(_ pack: ContentPack, _ words: [String], for tools: [AgentTool]) -> [JSONValue] {
         let open = app.document.flatMap { document -> Making? in
             guard !document.isEmpty else { return nil }
             return switch document.project.kernel {
@@ -623,10 +797,10 @@ final class AgentSession {
         case .solids: [.writeExactModel]
         case .exact: [.lookUpLibrary]
         }
-        let ofOneKernel: [AgentTool] = [.lookUpLibrary, .writeExactModel]
+        let ofOneKernel = [AgentTool.lookUpLibrary, .writeExactModel].filter(tools.contains)
         func guides(_ tools: [AgentTool]) -> [String] { tools.compactMap { pack.guides?[$0.rawValue] } }
         let parts = [
-            pack.instructions + guides(AgentTool.allCases.filter { !ofOneKernel.contains($0) }),
+            words + guides(tools.filter { !ofOneKernel.contains($0) }),
             guides(ofOneKernel.filter { !unneeded.contains($0) }),
         ]
         return parts.filter { !$0.isEmpty }.map {
@@ -648,7 +822,11 @@ final class AgentSession {
     /// What was said to a model on this device stays out of what goes to Tau.
     func history(toTau: Bool) -> [JSONValue] {
         // The newest entry is the request itself, which is sent with the screen.
-        let entries = (app.document?.project.chat.dropLast() ?? []).filter { $0.role != .problem && !(toTau && $0.staysHere == true) }.suffix(20)
+        Self.turns(of: app.document?.project.chat.dropLast() ?? [], toTau: toTau)
+    }
+
+    private static func turns(of chat: some Sequence<ChatEntry>, toTau: Bool) -> [JSONValue] {
+        let entries = chat.filter { $0.role != .problem && !(toTau && $0.staysHere == true) }.suffix(20)
         var turns: [(role: String, text: String)] = []
         for entry in entries {
             let role = entry.role == .person ? "user" : "assistant"

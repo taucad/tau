@@ -14,12 +14,25 @@ struct TurnWork {
     var tried: [String: String]?
     /// Whether results leave out the model's text and pictures, for a model that has no room for them.
     var isBrief = false
+    /// The version of each file and value it last read, where several agents change one model. `nil` when it is alone.
+    var seen: [String: UInt64]?
+    /// Counts its own changes.
+    var changes = 0
 
-    /// A size only holds for the values it was given for. The number of bodies outlives a slider.
+    /// A size only holds for the values it was given for. The number of bodies outlives a slider, but not a change by
+    /// another agent.
     func expected(at revision: UInt64) -> Expectation? {
-        guard var expectation else { return nil }
+        guard var expectation, seen == nil || expectedAt == revision else { return nil }
         if expectedAt != revision { expectation.size = [] }
         return expectation
+    }
+
+    /// Note a change it has just made, before anybody else can make one. `revision` is the one before.
+    mutating func wrote(_ document: ModelDocument, after revision: UInt64) {
+        guard document.revision != revision else { return }
+        changes += 1
+        guard seen != nil else { return }
+        for (name, version) in document.versions where version == document.revision { seen?[name] = version }
     }
 }
 

@@ -78,6 +78,7 @@ nonisolated struct CompletionsAssembler: Assembler {
 
     private var said = ""
     private var stopReason: String?
+    private var tokens = TokenUse()
     private var calls: [Call] = []
     private var thinking = Thinking()
     /// What an open model thought. It works on from there in the next step.
@@ -89,6 +90,7 @@ nonisolated struct CompletionsAssembler: Assembler {
     /// Returns new text to show, if the event carries any.
     mutating func take(_ event: JSONValue) throws -> String? {
         if let error = event["error"], error != .null { throw GatewayError.stream(error["message"]?.string) }
+        if let usage = event["usage"], usage != .null { tokens = TokenUse(usage) }
         guard let choice = event["choices"]?.array?.first else { return nil }
         if let reason = choice["finish_reason"]?.string { stopReason = reason }
         guard let delta = choice["delta"] else { return nil }
@@ -114,7 +116,7 @@ nonisolated struct CompletionsAssembler: Assembler {
     }
 
     var reply: Reply {
-        var reply = Reply(text: said)
+        var reply = Reply(text: said, tokens: tokens)
         switch stopReason {
         case nil: break
         case "length": reply.stopReason = "max_tokens"
@@ -172,12 +174,16 @@ nonisolated private struct Thinking {
 nonisolated extension JSONValue {
     /// A message for a model that cannot see. It is told where a picture was, so that it does not claim to have looked.
     var withoutPictures: JSONValue {
+        replacingPictures(with: "(A picture was here. You cannot see pictures. Say so if it matters to the person.)")
+    }
+
+    func replacingPictures(with words: String) -> JSONValue {
         switch self {
         case .object(let members) where members["type"]?.string == "image":
-            ["type": "text", "text": "(A picture was here. You cannot see pictures. Say so if it matters to the person.)"]
+            ["type": "text", "text": .string(words)]
         case .object(let members):
-            .object(members.merging(members["content"].map { ["content": $0.withoutPictures] } ?? [:]) { _, new in new })
-        case .array(let items): .array(items.map(\.withoutPictures))
+            .object(members.merging(members["content"].map { ["content": $0.replacingPictures(with: words)] } ?? [:]) { _, new in new })
+        case .array(let items): .array(items.map { $0.replacingPictures(with: words) })
         default: self
         }
     }

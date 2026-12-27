@@ -179,8 +179,10 @@ enum AgentTool: String, CaseIterable {
     static let definitionsWithoutPictures = offer(allCases.filter { $0 != .writeFeatures && $0 != .lookAtModel })
 
     private static func offer(_ tools: [AgentTool]) -> JSONValue {
-        .array(tools.map { ["name": .string($0.rawValue), "description": .string($0.summary), "input_schema": $0.input] })
+        .array(tools.map(\.definition))
     }
+
+    var definition: JSONValue { ["name": .string(rawValue), "description": .string(summary), "input_schema": input] }
 }
 
 /// Searches a few megabytes of text, so away from the main actor.
@@ -209,7 +211,7 @@ extension AppModel {
             else { return .failure("No project has that id.") }
             do { try await open(project) } catch { return .failure(message(for: error)) }
             guard let document else { return .failure("The project did not open.") }
-            work = TurnWork(base: 0, isBrief: work.isBrief)
+            work = TurnWork(base: 0, isBrief: work.isBrief, seen: work.seen == nil ? nil : [:])
             return await report(on: document, work: &work, withSource: true)
         case .pinProject:
             guard let isPinned = input["pinned"]?.bool else { return .failure("Say whether it is pinned.") }
@@ -275,6 +277,7 @@ extension AppModel {
         case .readModel:
             guard let named = input["file"]?.string, !named.isEmpty else { return await report(on: document, work: &work, withSource: true) }
             guard let file = document.file(at: named) else { return .failure(document.noFile(at: named)) }
+            work.seen?[file.path] = document.versions[file.path]
             // The rest of the model was not read again, so this does not make an older view of it current.
             return ToolResult(text: "<file path=\"\(file.path)\">\n\(file.text)\n</file>")
         case .lookAtModel:
@@ -296,66 +299,46 @@ extension AppModel {
         default: break
         }
 
-        // From here on the tool changes the model, so it must have seen the newest one.
-        guard editIsCurrent(base: work.base, current: document.revision) else {
+        // From here on the tool changes the model, so it must have seen the newest one. Among several agents it must have
+        // seen the newest of what it writes, so that two of them can work on different parts at the same time.
+        func refused(_ why: String) async -> ToolResult {
             var result = await report(on: document, work: &work, withSource: true)
-            result.text = "Not applied: the person changed the model while you were working. This is the model now.\n" + result.text
+            result.text = "Not applied: \(why). This is the model now.\n" + result.text
             result.failed = true
             return result
         }
+        guard work.seen != nil || editIsCurrent(base: work.base, current: document.revision) else {
+            return await refused("the person changed the model while you were working")
+        }
         let before = document.scene?.build.instances
-        switch tool {
-        case .writeModel:
-            guard let source = input["source"]?.string, !source.isEmpty else { return .failure("The model was empty.") }
-            guard !document.project.isAssembly else {
-                return .failure("This project is an assembly of several models. Use write_assembly or edit_model, or create a project for a new model.")
-            }
-            guard kernel != .replicad || !document.isEmpty else { return .failure("The person chose exact models. Use write_exact_model.") }
-            // Someone who picked OpenSCAD may want an exact model made again in it.
-            guard !document.project.isExact || document.isEmpty || kernel == .openscad else {
-                return .failure("This project is an exact model. Use write_exact_model or edit_model, or create a project for a new model.")
-            }
-            document.write(source, startingIn: Project.defaultEntry)
-        case .writeExactModel:
-            guard let source = input["source"]?.string, !source.isEmpty else { return .failure("The model was empty.") }
-            guard !document.project.isAssembly else {
-                return .failure("This project is an assembly of several models. Use write_assembly or edit_model, or create a project for a new model.")
-            }
-            guard kernel != .openscad || !document.isEmpty else { return .failure("The person chose OpenSCAD for new models. Use write_model.") }
-            document.write(source, startingIn: Project.exactEntry)
-        case .writeAssembly:
-            do { try document.writeAssembly(input) } catch { return .failure("\(message(for: error)) Nothing was changed.") }
-        case .editModel:
-            var files = document.files
-            for edit in input["edits"]?.array ?? [] {
-                guard let find = edit["find"]?.string, !find.isEmpty, let replace = edit["replace"]?.string else {
-                    return .failure("Each edit needs `find` and `replace`. Nothing was changed.")
-                }
-                let named = edit["file"]?.string.flatMap { $0.isEmpty ? nil : $0 } ?? document.project.start
-                guard let path = document.file(at: named)?.path, var text = files[path] else {
-                    return .failure("\(document.noFile(at: named)) Nothing was changed.")
-                }
-                let places = text.ranges(of: find)
-                guard places.count == 1, let place = places.first else {
-                    return .failure("This text occurs \(places.count) times in \(path), not once. Nothing was changed.\n\(find)")
-                }
-                text.replaceSubrange(place, with: replace)
-                files[path] = text
-            }
-            document.write(files, start: document.project.start)
-        case .setParameters:
+        let revision = document.revision
+        if tool == .setParameters {
             var values: [String: String] = [:]
             for value in input["values"]?.array ?? [] {
                 if let name = value["name"]?.string { values[name] = value["value"]?.string ?? value["value"]?.number.map(Literal.format) }
             }
+            if let seen = work.seen, !document.takes(values.keys.map { "=\($0)" }, seen: seen) {
+                return await refused("the person or another agent changed one of these values after you read it")
+            }
             let unknown = document.set(values)
+            work.wrote(document, after: revision)
             guard unknown.isEmpty else {
                 var result = await report(on: document, work: &work, withSource: false)
                 result.text = "There is no parameter named \(unknown.joined(separator: ", ")).\n" + result.text
                 result.failed = true
                 return result
             }
-        default: break
+        } else {
+            let next: (files: [String: String], start: String)
+            switch rewritten(document, by: tool, input) {
+            case .success(let files): next = files
+            case .failure(let refusal): return .failure(refusal.words)
+            }
+            if let seen = work.seen, !document.takes(next.files, seen: seen) {
+                return await refused("the person or another agent changed what this writes after you read it")
+            }
+            document.write(next.files, start: next.start)
+            work.wrote(document, after: revision)
         }
         if tool != .setParameters, let expect = input["expect"] {
             work.expectation = Expectation(size: expect["size"]?.array?.compactMap(\.number) ?? [], bodies: expect["bodies"]?.number.flatMap { UInt32(exactly: $0) })
@@ -374,10 +357,60 @@ extension AppModel {
         return result
     }
 
+    private struct NotWritten: Error { var words: String }
+
+    /// The model's files as a tool wants them. Nothing is changed yet.
+    private func rewritten(
+        _ document: ModelDocument, by tool: AgentTool, _ input: JSONValue
+    ) -> Result<(files: [String: String], start: String), NotWritten> {
+        let isAnAssembly = "This project is an assembly of several models. Use write_assembly or edit_model, or create a project for a new model."
+        switch tool {
+        case .writeModel:
+            guard let source = input["source"]?.string, !source.isEmpty else { return .failure(.init(words: "The model was empty.")) }
+            guard !document.project.isAssembly else { return .failure(.init(words: isAnAssembly)) }
+            guard kernel != .replicad || !document.isEmpty else { return .failure(.init(words: "The person chose exact models. Use write_exact_model.")) }
+            // Someone who picked OpenSCAD may want an exact model made again in it.
+            guard !document.project.isExact || document.isEmpty || kernel == .openscad else {
+                return .failure(.init(words: "This project is an exact model. Use write_exact_model or edit_model, or create a project for a new model."))
+            }
+            return .success(document.replaced(by: source, startingIn: Project.defaultEntry))
+        case .writeExactModel:
+            guard let source = input["source"]?.string, !source.isEmpty else { return .failure(.init(words: "The model was empty.")) }
+            guard !document.project.isAssembly else { return .failure(.init(words: isAnAssembly)) }
+            guard kernel != .openscad || !document.isEmpty else {
+                return .failure(.init(words: "The person chose OpenSCAD for new models. Use write_model."))
+            }
+            return .success(document.replaced(by: source, startingIn: Project.exactEntry))
+        case .writeAssembly:
+            do { return .success(try document.assembled(from: input)) } catch {
+                return .failure(.init(words: "\(message(for: error)) Nothing was changed."))
+            }
+        default:
+            var files = document.files
+            for edit in input["edits"]?.array ?? [] {
+                guard let find = edit["find"]?.string, !find.isEmpty, let replace = edit["replace"]?.string else {
+                    return .failure(.init(words: "Each edit needs `find` and `replace`. Nothing was changed."))
+                }
+                let named = edit["file"]?.string.flatMap { $0.isEmpty ? nil : $0 } ?? document.project.start
+                guard let path = document.file(at: named)?.path, var text = files[path] else {
+                    return .failure(.init(words: "\(document.noFile(at: named)) Nothing was changed."))
+                }
+                let places = text.ranges(of: find)
+                guard places.count == 1, let place = places.first else {
+                    return .failure(.init(words: "This text occurs \(places.count) times in \(path), not once. Nothing was changed.\n\(find)"))
+                }
+                text.replaceSubrange(place, with: replace)
+                files[path] = text
+            }
+            return .success((files, document.project.start))
+        }
+    }
+
     /// Wait for the build, measure it and describe it.
     func report(on document: ModelDocument, work: inout TurnWork, withSource: Bool) async -> ToolResult {
         await document.settled()
         work.base = document.revision
+        if withSource, work.seen != nil { work.seen = document.versions }
         var result = ToolResult(text: document.summary(withSource: withSource && !work.isBrief), failed: document.failure != nil)
         guard !result.failed, !document.isEmpty else { return result }
         do {
@@ -483,8 +516,8 @@ extension ModelDocument {
         "There is no file \(path). The files are: \(files.keys.sorted().joined(separator: ", "))."
     }
 
-    /// Add, replace and remove files as one change. A single model becomes an assembly and stays as a file it can use.
-    func writeAssembly(_ input: JSONValue) throws {
+    /// Files to add, replace and remove as one change. A single model becomes an assembly and stays as a file it can use.
+    func assembled(from input: JSONValue) throws -> (files: [String: String], start: String) {
         var files = files
         let start = project.isAssembly ? project.start : "assembly.usda"
         if let assembly = input["assembly"]?.string, !assembly.isEmpty {
@@ -503,7 +536,7 @@ extension ModelDocument {
         }
         // What an empty project began with.
         if files[Project.defaultEntry]?.allSatisfy(\.isWhitespace) == true { files[Project.defaultEntry] = nil }
-        write(files, start: start)
+        return (files, start)
     }
 
     /// The text of the part the person tapped.

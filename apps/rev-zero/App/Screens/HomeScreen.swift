@@ -48,7 +48,7 @@ struct HomeScreen: View {
         // On a phone a panel is a sheet, which would cover the list.
         .onChange(of: app.isDrawerOpen) { if $1, !isWide, app.panel != .conversation { app.panel = nil } }
         .modifier(SaysAnswers())
-        // On a Mac a sheet is built before it is given what is around it, so each is handed the app (AGENTS.md).
+        // On a Mac a sheet is built before it is given what is around it, so each is handed the app (DESIGN.md).
         .sheet(isPresented: $app.showsSettings, onDismiss: { app.settingsPage = nil }) { SettingsScreen(isWide: isWide).environment(app) }
         .sheet(item: $app.projectInSettings) { ProjectSettings(id: $0.id).environment(app) }
         .sheet(isPresented: $app.showsExamples) { ExamplesScreen().environment(app) }

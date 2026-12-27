@@ -46,7 +46,6 @@ Growth is a defect.
 - The name is **Rev0**.
 - No file viewer, code or OpenSCAD words, except in the kernel list. `Naming` holds the plain ones.
 - Every screen but a sheet has `AgentBar`. A new screen adds itself to `AppModel.screenDescription` and, if it has something to change, gives the assistant a tool that uses the same path as the person's tap.
-- Give what a sheet, cover, popover or toolbar item shows its own `.environment(app)`. On a Mac the system builds it before it inherits one, and the app would end.
 - Use the system's control first, marked `// NATIVE:`. Mark our own `// CUSTOM:` with the reason.
 - Colours and spacing come from `Theme`.
 - Touch targets are at least 44 points. Everything has an accessibility label and works in light, dark, large text and Reduce Motion.

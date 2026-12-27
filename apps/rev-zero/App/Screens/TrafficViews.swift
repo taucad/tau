@@ -3,12 +3,15 @@ import SwiftUI
 /// The sessions that one answer went to or came from, on an arc from the answer. A single one is named and opens. Of
 /// several the person picks one in a drawer.
 struct ArcRow: View {
-    enum Side { case above, below }
+    nonisolated enum Side { case above, below }
 
     let team: Team
     let passed: [Passed]
     let side: Side
     @Environment(AppModel.self) private var app
+
+    /// Of the one session, or how many there are.
+    private var name: String { passed.count == 1 ? team.session(numbered: passed[0].other)?.title ?? passed[0].title : "\(passed.count) sessions" }
 
     var body: some View {
         let sessions = passed.compactMap { team.session(numbered: $0.other) }
@@ -16,11 +19,7 @@ struct ArcRow: View {
             if passed.count > 1 { app.drawer = .passed(passed) } else if let session = sessions.first { app.open(session) }
         } label: {
             HStack(spacing: 6) {
-                if passed.count == 1 {
-                    Text(sessions.first?.title ?? passed[0].title).lineLimit(1)
-                } else {
-                    Text("\(passed.count) sessions")
-                }
+                Text(name).lineLimit(1)
                 if let shown = sessions.max(by: { team.urgency(of: $0) < team.urgency(of: $1) }) {
                     SessionSymbol(team: team, session: shown)
                     if team.state(of: shown) == .waitingOnYou { Text("Waiting on you").foregroundStyle(Theme.warning).lineLimit(1) }
@@ -42,7 +41,7 @@ struct ArcRow: View {
         .buttonStyle(.plain)
         .disabled(sessions.isEmpty)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(Text(side == .above ? "From" : "Sent to") + Text(verbatim: " ") + Text(passed.count == 1 ? sessions.first?.title ?? passed[0].title : "\(passed.count) sessions"))
+        .accessibilityLabel(side == .above ? "From \(name)" : "Sent to \(name)")
         .accessibilityHint(passed.count == 1 ? "Opens the session" : "Shows the sessions")
     }
 }

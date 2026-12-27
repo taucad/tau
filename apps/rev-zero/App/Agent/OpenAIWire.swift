@@ -3,8 +3,6 @@ import Foundation
 /// OpenAI's Responses wire, for the models that speak it. Only the envelope differs: the app composes every request
 /// for Anthropic's wire, and this turns it into the other one and its answer back into a `Reply`.
 nonisolated enum OpenAIWire {
-    static func speaks(_ model: String) -> Bool { model.hasPrefix("openai-") }
-
     static func request(_ body: JSONValue) -> JSONValue {
         [
             "model": body["model"] ?? .null,

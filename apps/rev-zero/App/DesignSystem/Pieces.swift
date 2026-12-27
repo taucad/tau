@@ -83,7 +83,7 @@ struct PieceCaption: View {
             Group {
                 switch piece {
                 case .project(let project): Text(project.updatedAt, format: .relative(presentation: .named))
-                case .example(let example): Text(example.detail).lineLimit(textSize.isAccessibilitySize ? 4 : 2)
+                case .example(let example): Text(example.detail).lineLimit(textSize.isAccessibilitySize ? nil : 2)
                 }
             }
             .font(.caption)

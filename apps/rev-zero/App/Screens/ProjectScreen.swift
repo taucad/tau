@@ -188,13 +188,15 @@ struct ProjectScreen: View {
                 Button("Redo", systemImage: "arrow.uturn.forward") { document.redo() }.disabled(!document.canRedo)
             }
         }
-        ToolbarSpacer(.fixed, placement: .topBarTrailing)
-        ToolbarItem(placement: .topBarTrailing) {
-            Toggle(isOn: Binding(get: { app.isInRoom }, set: { app.isInRoom = $0 })) { // NATIVE: filled while it is on
-                if app.isInRoom, !isRoomOpen { ProgressView() } else { Label("See it in the room", systemImage: "arkit") }
+        if RoomCamera.isSupported {
+            ToolbarSpacer(.fixed, placement: .topBarTrailing)
+            ToolbarItem(placement: .topBarTrailing) {
+                Toggle(isOn: Binding(get: { app.isInRoom }, set: { app.isInRoom = $0 })) { // NATIVE: filled while it is on
+                    if app.isInRoom, !isRoomOpen { ProgressView() } else { Label("See it in the room", systemImage: "arkit") }
+                }
+                .accessibilityLabel("See it in the room")
+                .disabled(document.scene == nil && !app.isInRoom)
             }
-            .accessibilityLabel("See it in the room")
-            .disabled(document.scene == nil && !app.isInRoom)
         }
     }
 

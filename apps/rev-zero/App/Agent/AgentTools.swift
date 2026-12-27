@@ -174,9 +174,13 @@ enum AgentTool: String, CaseIterable {
     }
 
     /// What a hosted model is offered. The same bytes every time, so the provider's prompt cache holds.
-    static let definitions = JSONValue.array(allCases.filter { $0 != .writeFeatures }.map { tool in
-        ["name": .string(tool.rawValue), "description": .string(tool.summary), "input_schema": tool.input]
-    })
+    static let definitions = offer(allCases.filter { $0 != .writeFeatures })
+    /// For a model that cannot see.
+    static let definitionsWithoutPictures = offer(allCases.filter { $0 != .writeFeatures && $0 != .lookAtModel })
+
+    private static func offer(_ tools: [AgentTool]) -> JSONValue {
+        .array(tools.map { ["name": .string($0.rawValue), "description": .string($0.summary), "input_schema": $0.input] })
+    }
 }
 
 /// Searches a few megabytes of text, so away from the main actor.
@@ -189,6 +193,7 @@ extension AppModel {
     func run(_ call: ToolCall, work: inout TurnWork) async -> ToolResult {
         guard let tool = AgentTool(rawValue: call.name) else { return .failure("There is no tool named \(call.name).") }
         guard let input = call.input else { return .failure("The input was cut off. Send it again, shorter.") }
+        if let refusal = await Refusals.reason(forInput: input) { return .failure(refusal.brief) }
 
         switch tool {
         case .createProject:
@@ -214,6 +219,7 @@ extension AppModel {
             return ToolResult(text: "“\(project.name)” is \(isPinned ? "pinned" : "not pinned").")
         case .show:
             guard let destination = input["view"]?.string.flatMap(Destination.init(rawValue:)) else { return .failure("Unknown view.") }
+            guard destination != .room || RoomCamera.isSupported else { return .failure("This \(ThisDevice.name) cannot show a model in the room. An iPhone or an iPad can.") }
             return await go(to: destination)
                 ? ToolResult(text: "Done.") : .failure("Open or create a project first.")
         case .setAppearance:

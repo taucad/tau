@@ -45,3 +45,7 @@ The roles tell the assistant to do the work itself where it can. With Threads ch
 ## D204: On an iPad on its side the tree, the model and the open session stand side by side
 
 While a session is open at the right, the column at the left shows the tree of sessions in place of the projects, with the open one marked. It is the same column with the same width, so the core's rule for columns stays as it is, and an iPad held upright still shows one of the two. Closing the session brings the projects back.
+
+## D205: Another team chosen during a pause ends what was paused
+
+Agents that are at work keep the rules they began with. A pause counted as work, so a project that stopped for want of credit, or because the app was left, went on under the old team when the person had chosen another and asked for something. Nothing said so. Now their next request ends what was paused and begins with the new team, and what was made stays in the project. "Go on" still finishes the paused work as it was begun. With Auto nothing is ended, because the person chose no other team.

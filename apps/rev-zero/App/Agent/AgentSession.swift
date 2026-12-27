@@ -475,7 +475,7 @@ final class AgentSession {
             case .held: try await team.goOn()
             case .woken: try await team.coordinatorEnds()
             case .new:
-                team.adopt(topology)
+                team.adopt(topology, chose: app.team.topology != nil)
                 let words: JSONValue = ["type": "text", "text": .string(request.words)]
                 try await team.talk([words] + request.pictures.map(\.block), with: team.pick(for: .coordinator))
             }
@@ -490,7 +490,7 @@ final class AgentSession {
     private func share(_ moved: TeamMoved, _ topology: AgentTopology) async throws {
         guard let team, team.project == app.document?.id else { throw AwayError.stopped }
         do {
-            team.adopt(topology)
+            team.adopt(topology, chose: app.team.topology != nil)
             try await team.take(moved.messages, with: moved.pick)
         } catch let again as TeamMoved {
             try await share(again, topology)

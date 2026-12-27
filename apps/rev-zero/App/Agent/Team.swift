@@ -99,9 +99,12 @@ final class Team {
         agent(0)?.phase == .waiting && !members.contains { $0.starter == 0 && $0.id != 0 && $0.role != .thread && isAtWork($0.id) }
     }
 
-    /// Work under other rules from now on. Not while anybody is at work: those keep the rules they began with.
-    func adopt(_ new: AgentTopology) {
+    /// Work under other rules from now on. Not while anybody is at work: those keep the rules they began with. What only
+    /// waits after a pause ends when the person `chose` another team and asks for something, or their choice would be
+    /// passed over without a word. The project keeps what was made.
+    func adopt(_ new: AgentTopology, chose: Bool) {
         let rules = new.rules
+        if chose, isPaused, rules != topology { stop() }
         guard isIdle, rules != topology else { return }
         for id in treeStrangers(topology: rules, tree: tree) { release(id) }
         topology = rules

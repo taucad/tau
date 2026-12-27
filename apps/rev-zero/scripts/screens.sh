@@ -197,7 +197,7 @@ if wants work; then
   usdchecker --arkit "$out/shared.usdz" 2>&1 | tee "$out/shared-check.txt" || true
 fi
 if wants dark; then
-  views dark welcome projects preview sidebar examples examples-held model composer photos models effort kernels quick command away offer reply talk parameters parts conversation settings settings-usage project-setup permission credit no-credit teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work "${downloads[@]}"
+  views dark welcome projects preview sidebar examples examples-held model composer photos models effort kernels quick command away offer reply talk parameters parts assembly-parts conversation settings settings-usage project-setup permission credit no-credit teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work "${downloads[@]}"
   views dark working-conversation working-list working-typing working-waiting
 fi
 # A project picked up from the list, and its picture where the viewer takes over.

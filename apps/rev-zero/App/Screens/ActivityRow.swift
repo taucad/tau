@@ -6,7 +6,7 @@ struct ActivityRow: View {
     @Environment(AppModel.self) private var app
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
+        HStack(spacing: 8) {
             ProgressView().controlSize(.small)
             Text(activity.words)
                 .contentTransition(.opacity)
@@ -14,7 +14,6 @@ struct ActivityRow: View {
             // Its own clock: the system draws the seconds, and nothing here runs for them.
             Text(activity.start, style: .timer)
                 .monospacedDigit()
-                .foregroundStyle(.tertiary)
             Spacer(minLength: 0)
         }
         .font(.callout)

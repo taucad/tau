@@ -90,6 +90,49 @@ impl Matrix {
             + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0])
     }
 
+    /// `None` when it flattens.
+    pub fn inverse(&self) -> Option<Self> {
+        let m = &self.0;
+        let determinant = self.determinant();
+        if !(determinant.is_finite() && determinant != 0.0) {
+            return None;
+        }
+        let mut out = Self::IDENTITY;
+        for row in 0..3 {
+            for column in 0..3 {
+                let [a, b] = [1, 2].map(|step| (column + step) % 3);
+                let [c, d] = [1, 2].map(|step| (row + step) % 3);
+                out.0[row][column] = (m[a][c] * m[b][d] - m[a][d] * m[b][c]) / determinant;
+            }
+        }
+        for row in 0..3 {
+            out.0[row][3] = -(0..3).map(|k| out.0[row][k] * m[k][3]).sum::<f64>();
+        }
+        Some(out)
+    }
+
+    /// Whether it turns and moves and does nothing else: no mirror and no other size.
+    pub fn is_move(&self) -> bool {
+        let m = &self.0;
+        self.determinant() > 0.0
+            && (0..3).all(|a| {
+                (0..3).all(|b| {
+                    let across = (0..3).map(|row| m[row][a] * m[row][b]).sum::<f64>();
+                    (across - f64::from(u8::from(a == b))).abs() < 1e-6
+                })
+            })
+    }
+
+    /// Whether it puts things in the same place, to a ten thousandth of a millimetre.
+    pub fn is_near(&self, other: &Self) -> bool {
+        (0..3).all(|row| {
+            (0..4).all(|column| {
+                let most = if column == 3 { 1e-4 } else { 1e-6 };
+                (self.0[row][column] - other.0[row][column]).abs() <= most
+            })
+        })
+    }
+
     pub fn is_finite(&self) -> bool {
         self.0.iter().flatten().all(|c| c.is_finite())
     }

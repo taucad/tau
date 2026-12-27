@@ -1,5 +1,5 @@
 {
-  "check": "INVARIANTS TypeOK ShowsWhatIsHeld NoEmptyBuild FailedIsKnown",
+  "check": "INVARIANTS TypeOK ShowsWhatIsHeld NoEmptyBuild FailedIsKnown MakesNothingDrawn FailedRunCounts",
   "base": {
     "lanes": [1, 2, 3],
     "second": [3],
@@ -11,6 +11,9 @@
     "AfterFailure": "held",
     "Blame": "mesh",
     "Need": "held",
+    "Makes": "lacking",
+    "AtFailure": "goes on",
+    "Keeps": "for the job",
     "symmetry": false
   },
   "configs": {
@@ -24,7 +27,7 @@
       "MaxTurns": 1
     },
     "target-mesh-fails": {
-      "ref": "The same with one mesh that cannot be made: what a failed build had made serves the other lanes, and the mesh is tried once",
+      "ref": "The same with one mesh that cannot be made: the build makes the others, they serve the other lanes, and the mesh is tried once",
       "broken": [3]
     },
     "target-settles-mesh-fails": {
@@ -67,6 +70,31 @@
       "broken": [3],
       "MaxTurns": 0,
       "MaxEvictions": 0
+    },
+    "target-meshes-fail": {
+      "ref": "Two of three meshes cannot be made, and one is thrown out",
+      "broken": [1, 3],
+      "MaxTurns": 1
+    },
+    "mistake-makes-what-is-drawn": {
+      "check": "INVARIANT MakesNothingDrawn",
+      "Makes": "unstored",
+      "MaxTurns": 1
+    },
+    "mistake-stops-at-a-failure": {
+      "check": "INVARIANT FailedRunCounts",
+      "AtFailure": "stops",
+      "broken": [3],
+      "MaxTurns": 0,
+      "MaxEvictions": 0
+    },
+    "target-job-shows": {
+      "ref": "Every build that ends well shows its shape where it was asked for, with one mesh thrown out and a lane that lets go of another meanwhile",
+      "check": "PROPERTY JobShows"
+    },
+    "mistake-lets-go-during-a-job": {
+      "check": "PROPERTY JobShows",
+      "Keeps": "what is drawn"
     }
   }
 }

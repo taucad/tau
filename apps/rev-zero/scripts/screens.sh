@@ -199,7 +199,14 @@ if wants phone; then
   views light working-list
 fi
 if wants work; then
-  views light assembly assembly-parameters assembly-parts assembly-shared arm arm-moved arm-parameters arm-broken arm-hand box box-shared vase-shared
+  views light assembly assembly-parameters assembly-parts assembly-copies assembly-shared engine-parts chess-parts chess-copies chess-steps quadcopter-parts arm arm-moved arm-parameters arm-broken arm-hand box box-shared vase-shared
+  # Copies of a part are one row with their number, from an assembly and from a script.
+  grep -Fq 'Parts: Cap × 2, Bolt × 8, Housing, Core.' "$out/assembly-parts-light.log" || failed=1
+  grep -Fq 'demo ready: engine-parts Piston × 8 selected' "$out/engine-parts-light.log" || failed=1
+  # And from the modules of a single file, whose steps stay below them.
+  grep -Fq 'Parts: Board, Rook × 2, Pawn × 8, Knight × 2, Bishop × 2, Queen 1, King 1, Rook × 2, Pawn × 8,' "$out/chess-parts-light.log" || failed=1
+  grep -Fq 'demo ready: chess-copies Pawn 3 selected' "$out/chess-copies-light.log" || failed=1
+  grep -Fq 'M3 shcs × 16' "$out/quadcopter-parts-light.log" || failed=1
   # RealityKit has to find the body, its weight and the box it rests on.
   grep -Eq '^shared: 1 bodies of 0\.[1-9][0-9]* kg, 1 colliders' "$out/assembly-shared-light.log" || failed=1
   # A hand moves the forearm in one step that undo takes back.

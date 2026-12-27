@@ -8,12 +8,15 @@
 //! Three proofs name MiniSat, which answers them in less than half the time of Kani's usual solver.
 //!
 //! The tree of agents is left out of a plain `cargo kani`: its proofs take minutes, and `scripts/agents.sh` runs them.
+//! So is the scene, which `scripts/scene.sh` runs.
 
 #![cfg(kani)]
 #![allow(dead_code)]
 
 #[path = "../../src/cubes.rs"]
 mod cubes;
+#[path = "../../src/lines.rs"]
+mod lines;
 #[path = "../../src/measure.rs"]
 mod measure;
 #[path = "../../src/protocol/mod.rs"]
@@ -38,6 +41,7 @@ mod follow;
 mod glide;
 mod install;
 mod kernel;
+mod lines_proofs;
 mod measure_proofs;
 mod memory;
 mod offer;
@@ -45,6 +49,8 @@ mod model_memory;
 mod refusal;
 mod reuse_proofs;
 mod room;
+#[cfg(feature = "scene")]
+mod scene;
 mod sign_in;
 mod storage;
 mod talk;

@@ -166,7 +166,7 @@ final class Renderer {
     /// `held` are the names of parts in a hand. `focus` keeps one part solid and fades the others. With `motion` the
     /// parts are on their way, and `only` leaves out the rest.
     func drawing(
-        of scene: ModelScene?, selection: Range<UInt32>?, part: String? = nil, held: Set<String> = [], palette: Palette, focus: InspectedPart? = nil,
+        of scene: ModelScene?, selection: Range<UInt32>?, parts: Set<String> = [], held: Set<String> = [], palette: Palette, focus: InspectedPart? = nil,
         motion: Motion? = nil, only: Set<Int>? = nil
     ) -> Drawing {
         guard let scene else { return Drawing() }
@@ -176,7 +176,7 @@ final class Renderer {
             guard let mesh = scene.meshes[instance.meshKey] else { continue }
             // One that could not be read counts as none.
             let texture = instance.finish.texture.flatMap { scene.pictures[$0.key] == nil ? nil : $0 }
-            let isMarked = instance.isSelected(by: selection, part: part) || instance.name.map(held.contains) == true
+            let isMarked = instance.isSelected(by: selection, parts: parts) || instance.name.map(held.contains) == true
             var uniforms = InstanceUniforms(
                 transform: simd_float4x4(columnMajor: instance.transform),
                 color: Self.color(of: instance, palette: palette),
@@ -422,7 +422,7 @@ final class Renderer {
         let size = Turntable.size
         guard !drawing.isEmpty, let targets = Targets(device: device, width: size, height: size), let texture = canvas(size) else { return nil }
         // Framed by the ball around the model, so no side of it leaves the picture.
-        let box = part.flatMap { scene.box(of: nil, part: $0) } ?? (drawing.low, drawing.high)
+        let box = part.flatMap { scene.box(of: nil, parts: [$0]) } ?? (drawing.low, drawing.high)
         var camera = Camera().facing(.corner).framing(low: box.low, high: box.high, aspect: 1)
         var pictures: [Data] = []
         for side in 0..<sides {
@@ -505,14 +505,14 @@ nonisolated extension Instance {
     /// Made by the same statement. One in a loop makes several parts, which then stay solid together.
     func belongs(to part: InspectedPart) -> Bool {
         // A part of an assembly has a name in place of a statement, without the assembly's own.
-        if let name { return name.split(separator: "/").dropFirst().joined(separator: "/") == part.name }
+        if let name, sourceStart == nil { return name.split(separator: "/").dropFirst().joined(separator: "/") == part.name }
         return sourceStart == part.sourceStart && sourceEnd == part.sourceEnd
     }
 
-    /// A tapped statement selects the parts it makes, and a part is selected from any row inside it. A part of an
-    /// assembly is selected by its name.
-    func isSelected(by selection: Range<UInt32>?, part: String? = nil) -> Bool {
-        if let name { return name == part }
+    /// A tapped statement selects the parts it makes, and a part is selected from any row inside it. A tapped
+    /// part is selected by its name, which leaves out others from the same statement.
+    func isSelected(by selection: Range<UInt32>?, parts: Set<String> = []) -> Bool {
+        if !parts.isEmpty { return name.map(parts.contains) == true }
         guard let selection, let start = sourceStart, let end = sourceEnd else { return false }
         return (selection.lowerBound <= start && end <= selection.upperBound) || (start <= selection.lowerBound && selection.upperBound <= end)
     }
@@ -520,9 +520,9 @@ nonisolated extension Instance {
 
 nonisolated extension ModelScene {
     /// The box around what is selected, or `nil` when nothing is.
-    func box(of selection: Range<UInt32>?, part: String?) -> (low: SIMD3<Float>, high: SIMD3<Float>)? {
+    func box(of selection: Range<UInt32>?, parts: Set<String>) -> (low: SIMD3<Float>, high: SIMD3<Float>)? {
         var box: (low: SIMD3<Float>, high: SIMD3<Float>)?
-        for instance in build.instances where instance.isSelected(by: selection, part: part) {
+        for instance in build.instances where instance.isSelected(by: selection, parts: parts) {
             guard let mesh = meshes[instance.meshKey] else { continue }
             let place = simd_float4x4(columnMajor: instance.transform)
             for corner in 0..<8 {

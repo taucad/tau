@@ -46,6 +46,7 @@ Typing, speaking, pictures, files and the choice of model all live in one card, 
 In Rev0:
 
 - `AgentBar` is that card, the same on every screen and in the room. Never show two: a sheet over a screen that has one goes without. The keyboard follows a finger that pulls a list down (`.scrollDismissesKeyboard(.interactively)`), and goes when the card is pulled down or the model is touched.
+- Photos open in the system's own sheet (`.photosPicker(isPresented:)`). Never set that picker into a card of ours: on a phone it takes no touch while anything changes how it is seen, and a simulator does not show it.
 - What a person can do by hand, they can ask for, and the other way round. Both take the same path, so one Undo covers both.
 - Dictation and conversation are two things with two symbols. A microphone turns speech into words you can read before they go. A waveform starts a spoken conversation.
 
@@ -157,6 +158,8 @@ In Rev0:
 - What changes in a panel changes in the model at the same moment, and in the room.
 - What acts on everything in a panel is a button at its top right, before the one that closes it, such as "Reset all" for the parameters. It asks first, and is pale while there is nothing to do.
 - Touching a part in the model and touching it in the list select the same thing. The parts of an assembly each turn beside their name, as the projects do in their list.
+- A part that is there several times is one row with its number at the end, as in "Bolt × 8". A tap selects all of them, and the arrow beside the number lists each. A new list of things that repeat does the same.
+- A model written as steps shows its parts above the steps if it has any of them more than once. The heading hides them, so that the steps are never far.
 
 ### Windows of every shape
 

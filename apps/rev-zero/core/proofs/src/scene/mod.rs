@@ -1,0 +1,13 @@
+//! The proofs of the scene's core. What they are proved against are the definitions of `specs/scene-lean/Scene.lean`,
+//! written out here over a line of events that is short and otherwise arbitrary.
+
+mod commit;
+mod event;
+mod history;
+mod index;
+mod line;
+mod resume;
+mod rights;
+mod step;
+mod types;
+mod world;

@@ -11,8 +11,10 @@ nothing here says anything about Rust.
 
 Lists are comma separated; `-` is the empty list or an absent value. A scope is `*` (everything), `actor=<n>`,
 `request=<n>` or `task=<n>`. `<allowed>` and `<closed>` are `0` or `1`. A trailing `hand=<keys>` on a line that
-prints `Q` gives the registers the person's hand is on in that view. A trailing `formed=0` on `TAKEIN` or
-`TAKEBACK` says that the ask could never be right, such as a view taken into itself.
+prints `Q` gives the registers the person's hand is on in that view; for `TAKEIN` that view is the target, and
+`sourcehand=<keys>` gives the registers the hand is on in the alternative. A trailing `formed=0` on `TAKEIN` says
+that the ask could never be right: the main view taken in. A trailing `care=0` on `TAKEIN` is the person's taking
+in regardless of a conflict.
 
 History
 - `T <name>`                                   start a case with an empty world; prints `T <name>`
@@ -41,32 +43,29 @@ History
                                                that version, and the reads it keeps: what the changes that gave
                                                those values were worked out from
 - `BACK <set> <base> <version> <allowed> <closed> [hand=<keys>]`   `Q <answer>` the answer to an agent's going
-                                               back to a version of its own view, when it saw the view at `base`
+                                               back to a version of its own view, when it names `base` as the
+                                               version it has seen
 - `ADOPT <target> <alternative> <start>`       `Y <k=v,…> conflicts=<keys> reads=<keys>` the writes that take the
                                                alternative in, the registers that stop it when it is taken in with
                                                care, and the reads the one change keeps: what the alternative's
-                                               events since its start were worked out from
-- `TAKEIN <target> <alternative> <start> <allowed> <closed> [hand=<keys>] [formed=0]`   `Q <answer>` the answer
-                                               to taking in with care
-- `REVERT <set> <step>`                        `Z step=<ids> <k=v,…> conflicts=<keys>` the changes of the step with
-                                               that name that count now, the writes of the one change that takes
-                                               them back, and what stops it
-- `TAKEBACK <set> <step> <allowed> <closed> [hand=<keys>] [formed=0]`   `Q <answer>` the answer to an assistant's
-                                               taking that step back. A step that the set does not hold, or whose
-                                               changes are all taken back already, has nothing to write
+                                               events since its start read, and what the change that gives each
+                                               register it changed its value there read
+- `TAKEIN <target> <alternative> <start> <allowed> <closed> [hand=<keys>] [sourcehand=<keys>] [formed=0] [care=0]`
+                                               `Q <answer>` the answer to taking in, with care unless `care=0`
 - `DECIDE <set> <base> <k=v,…> <k=v,…> <allowed> <closed> [hand=<keys>]`   `Q <answer>` the answer to a proposal
-                                               made on `base` that writes the first list and says it read each
-                                               register of the second as the value given. The device adds, as read,
-                                               each register it writes, as `base` has it
+                                               that writes the first list and says it read each register of the
+                                               second as the value given. Each register written must be among those
+                                               read. `base` must be a version of the view and decides nothing else
 - `TOUCHED <set> <base>`                       `K <keys>` the registers touched by the events beyond `base`, which
-                                               every answer carries
+                                               every answer to a call that names a base carries
 - `BETWEEN <a> <b>`                            `K <keys>` the registers touched by an event that only one of the two
                                                versions has: all that can read differently between them
 - `VIEW <name> <held> <start> <n>`             name the version of view `n` on a device that holds the events
                                                `held`, where the view started from `start`; prints `I <ids>`
 
 An answer is `lands`, `unchanged`, `malformed`, `not-allowed`, `closed`, `held <keys>`, `out-of-date <keys>` or
-`conflict <keys>`.
+`conflict <keys>`. For `TAKEIN` with the hand in the alternative, the answer that holds it is
+`held-in-source <keys>`.
 
 Saved scene
 - `WORKIN <ids>`                               work those events into the saved scene, in that order, repeats and
@@ -79,8 +78,10 @@ Builder
 - `INPUT <key> <value>`                        set one input
 - `INPUTS <set>`                               inputs are the registers of that set (`inpOf`)
 - `BUILD <key>`                                `B <key> <value> ran=<keys> hit=<keys> input=<keys> facts=<n>`: the
-                                               tasks that ran, the tasks answered from a stored fact and the inputs
-                                               read, each as a set; or `B <key> ! cycle` when a task needs itself
+                                               tasks that ran, the tasks that did not run and were answered from a
+                                               stored fact, and the inputs read, each as a set, so the line is the
+                                               same whether or not the builder remembers a key within the build;
+                                               or `B <key> ! cycle` when a task needs itself
 - `EVICT <n>`                                  keep the newest `n` facts; prints `E <n>`
 
 Screen
@@ -88,14 +89,25 @@ Screen
 - `PRESENT <k=v,…>`                            `D <+k=v|-k,…>` the patches, then `N <k=v,…>` the screen after them
 
 One surface of the machine
-- `ITEM <key> <register>`                      the item `key` is there in a version when the register reads other
+- `ITEM <key> <register>`                      the item `key` is there in a reading when the register reads other
                                                than 0
-- `LOOK <set>`                                 the surface turns to that version; prints nothing
-- `SHOW`                                       present all of it: `PA build=<keys> ran=<keys> hit=<keys>`, then `D`
-                                               and `N` as above
-- `SHOWCHANGED`                                present only what can have changed since the surface was last made
-                                               exact: `PC look=<keys> build=<keys> ran=<keys> hit=<keys>`, then `D`
-                                               and `N`
+- `LOOK <set> [hand=<k=v,…>]`                  the surface turns to that version, with those values under the hand
+                                               over it (none when left out); prints `LT gone=<keys> look=<keys>`: the
+                                               items that left the surface, and the items to look at now (`toLook`)
+- `HAND <k=v,…>`                               the values under the hand change and the version stays; prints as
+                                               `LOOK` does
+- `TOLOOK`                                     `LL <keys>` the items to look at now
+- `BEGIN <item>`                               a look at the item begins, for what the surface reads now; prints
+                                               `LB <item>`, or `LB <item> ! not to look at` when the step is not allowed
+- `END <item>`                                 the look in progress ends, built through the store for the reading it
+                                               began for. Taken: `LE <item> taken <value> ran=<keys> hit=<keys>
+                                               under=<k=v,…>` with what is recorded under the item, then `D` and
+                                               `N` as above. Not taken: `LE <item> lapsed ran=<keys> hit=<keys>`.
+                                               `LE <item> ! cycle` when a task needs itself: the look stays in
+                                               progress and no other item is touched
+- `SETTLE`                                     begin every look there is to begin and end every look in progress,
+                                               until neither is left: `PS look=<items, in the order their looks
+                                               ended> ran=<keys> hit=<keys> stuck=<items>`, then `D` and `N`
 -/
 open Scene
 
@@ -125,11 +137,13 @@ structure St where
   saved : Saved := emptySaved
   /-- Each item and the register that says whether it is there. -/
   items : List (Nat × Nat) := []
-  /-- The version the surface has turned to, and the one it was last made exact for. -/
+  /-- The version the surface has turned to, and the values under the hand over it. -/
   version : List Nat := []
-  drawn : List Nat := []
-  /-- For each item on the surface, the keys its last look read. -/
-  under : List (Nat × List Nat) := []
+  draft : List (Nat × Nat) := []
+  /-- For each item on the surface, the registers its last look read, each with its value. -/
+  under : List (Nat × List (Nat × Nat)) := []
+  /-- For each item with a look in progress, the reading the look began for. -/
+  pending : List (Nat × (List Nat × List (Nat × Nat))) := []
 
 def St.U (s : St) : Id → Event := fun i =>
   match s.events.lookup i with
@@ -223,8 +237,7 @@ def handOf (opts : List String) : List Nat :=
   | some v => nums v
   | none => []
 
-/-- `formed=0` at the end of a line says that the ask could never be right: a view taken into itself, or the main
-view taken in. -/
+/-- `formed=0` at the end of a line says that the ask could never be right: the main view taken in. -/
 def formedOf (opts : List String) : Bool :=
   match opt "formed" opts with
   | some v => v != "0"
@@ -239,28 +252,99 @@ def mkEvent (parents depth actor st : String) (body : Body) (opts : List String)
 /-- Enough fuel for every table without a cycle: a chain of needs longer than the number of tasks repeats one. -/
 def St.fuel (s : St) : Nat := s.tasks.length + 1
 
-/-- The items of a version. -/
-def St.roster (s : St) (W : List Nat) : List Nat :=
-  sorted ((s.items.filter (fun p => read s.U W p.2 != 0)).map (·.1))
+/-- The items of a reading. -/
+def St.roster (s : St) (inp : Key → Val) : List Nat :=
+  sorted ((s.items.filter (fun p => inp p.2 != 0)).map (·.1))
 
-/-- Build keys one after another through one store, as `BuildAll` does. -/
-def buildMany (inp : Key → Val) (T : Tasks) (fuel : Nat) :
-    List Nat → List Fact → Option (Shown × List Fact × Log × List (Nat × List Nat))
-  | [], σ => some ([], σ, [], [])
-  | j :: js, σ =>
-    match buildKey inp T fuel σ j with
-    | none => none
-    | some (v, σ1, log1) =>
-      match buildMany inp T fuel js σ1 with
-      | none => none
-      | some (s, σ2, log2, idx) => some ((j, v) :: s, σ2, log1 ++ log2, (j, log1.map Prod.fst) :: idx)
+def keysOfKind (log : Log) (kind : Kind) : List Nat := asSet ((log.filter (fun e => e.2 == kind)).map (·.1))
 
-def kindOf (log : Log) (kind : Kind) : String :=
-  showNums (asSet ((log.filter (fun e => e.2 == kind)).map (·.1)))
+def kindOf (log : Log) (kind : Kind) : String := showNums (keysOfKind log kind)
 
-/-- The lines after a present: the patches, and the whole surface. -/
+/-- The tasks of a build that did not run and were answered from a stored fact. A key that ran and was asked for
+again in the same build is not among them, so the set is the same whether or not the builder remembers it. -/
+def hitKeys (log : Log) : List Nat := (keysOfKind log .hit).filter (fun k => !(keysOfKind log .ran).contains k)
+
+/-- Pairs as a set, in order of key. -/
+def pairSet (l : List (Nat × Nat)) : List (Nat × Nat) :=
+  sortPairs (l.foldl (fun acc p => if acc.contains p then acc else acc ++ [p]) [])
+
+/-- The lines after a patch: the patches, and the whole surface. -/
 def screenLines (s : St) (ps : List Patch) (after : Shown) : String :=
   s!"D {showPatches ps}\nN {showPairs (sortPairs (normal after (asSet (s.items.map (·.1)))))}"
+
+/-- What the surface reads now (`seen`). -/
+def St.seen (s : St) : Key → Val := reading s.U s.version s.draft
+
+def St.underOf (s : St) : Key → List (Key × Val) := fun j => (s.under.lookup j).getD []
+
+/-- The surface as a view of the machine. -/
+def St.view (s : St) : View :=
+  { version := s.version, draft := s.draft, shown := s.shown, under := s.underOf,
+    pending := fun j => s.pending.lookup j }
+
+/-- The items to look at now (`toLook`). -/
+def St.toLook (s : St) : List Nat := Scene.toLook s.U s.roster s.view
+
+/-- The step `look`: the surface comes to read something else, and the items it no longer reads leave. -/
+def turn (s : St) (V : List Nat) (d : List (Nat × Nat)) : St × Option String :=
+  let out := gone (s.roster s.seen) (s.roster (reading s.U V d))
+  let after := applyAll (diff s.shown [] out) s.shown
+  let s' := { s with version := V, draft := d, shown := after }
+  (s', some s!"LT gone={showNums (sorted out)} look={showNums s'.toLook}")
+
+/-- How a look ended. -/
+inductive Ended where
+  | none
+  | cycle
+  | taken (val : Nat) (log : Log) (ps : List Patch) (rs : List (Nat × Nat))
+  | lapsed (log : Log)
+
+/-- The steps `finish` and `lapse`: the look in progress at item `j` ends. -/
+def endLook (s : St) (j : Nat) : St × Ended :=
+  match s.pending.lookup j with
+  | none => (s, .none)
+  | some (W, d) =>
+    let inp := reading s.U W d
+    match buildKey inp s.T s.fuel s.store j with
+    | none => (s, .cycle)
+    | some (val, σ, log) =>
+      let rest := s.pending.filter (fun p => p.1 != j)
+      if (s.roster s.seen).contains j && stale s.seen s.shown s.underOf j then
+        let ps := diff s.shown [(j, val)] [j]
+        let rs := readsOf inp log
+        ({ s with store := σ, shown := applyAll ps s.shown, pending := rest,
+                  under := (j, rs) :: s.under.filter (fun p => p.1 != j) }, .taken val log ps rs)
+      else ({ s with store := σ, pending := rest }, .lapsed log)
+
+/-- What `SETTLE` gathers. -/
+structure Settling where
+  st : St
+  looked : List Nat := []
+  ran : List Nat := []
+  hit : List Nat := []
+  patches : List Patch := []
+  stuck : List Nat := []
+
+/-- Begin every look there is to begin, then end every look in progress, in order of item. -/
+def settleRound (a : Settling) : Settling :=
+  let s := a.st
+  let s := { s with pending := s.pending ++ s.toLook.map (fun j => (j, (s.version, s.draft))) }
+  (sorted (s.pending.map (·.1))).foldl (fun a j =>
+    match endLook a.st j with
+    | (_, .none) => a
+    | (_, .cycle) => { a with stuck := a.stuck ++ [j] }
+    | (st, .taken _ log ps _) =>
+      { a with st := st, looked := a.looked ++ [j], ran := a.ran ++ keysOfKind log .ran,
+               hit := a.hit ++ hitKeys log, patches := a.patches ++ ps }
+    | (st, .lapsed log) =>
+      { a with st := st, looked := a.looked ++ [j], ran := a.ran ++ keysOfKind log .ran,
+               hit := a.hit ++ hitKeys log }) { a with st := s, stuck := [] }
+
+def settle : Nat → Settling → Settling
+  | 0, a => a
+  | n + 1, a =>
+    let a := settleRound a
+    if a.st.toLook.isEmpty && a.st.pending.all (fun p => a.stuck.contains p.1) then a else settle n a
 
 def step (s : St) (line : String) : St × Option String :=
   match (line.splitOn " ").filter (fun t => t != "") with
@@ -300,7 +384,7 @@ def step (s : St) (line : String) : St × Option String :=
     let A := s.set alt
     let F := s.set start
     let ks := asSet (keysOf s.U M ++ keysOf s.U A ++ keysOf s.U F)
-    let rs := asSet (readsSince s.U A F)
+    let rs := asSet (adoptReads s.U A F ks)
     let stops := asSet (adoptConflicts s.U M A F ks rs)
     (s, some s!"Y {showPairs (adoptWrites s.U M A F ks)} conflicts={showNums stops} reads={showNums rs}")
   | "TAKEIN" :: target :: alt :: start :: allowed :: closed :: opts =>
@@ -308,25 +392,20 @@ def step (s : St) (line : String) : St × Option String :=
     let A := s.set alt
     let F := s.set start
     let ks := asSet (keysOf s.U M ++ keysOf s.U A ++ keysOf s.U F)
-    let rs := asSet (readsSince s.U A F)
-    let stops := adoptConflicts s.U M A F ks rs
-    (s, some s!"Q {showVerdict (withHand (handOf opts) (adoptDepends s.U A F ks rs)
-      (careVerdict (formedOf opts) (allowed == "1") (closed == "1") stops (adoptWrites s.U M A F ks)))}")
-  | ["REVERT", name, step] =>
-    let S := s.set name
-    let T := stepChanges s.U S (num step)
-    let plan := stepBack s.U S T
-    (s, some s!"Z step={showNums (sorted T)} {showPairs (sortPairs plan.1)} conflicts={showNums (asSet plan.2)}")
-  | "TAKEBACK" :: name :: step :: allowed :: closed :: opts =>
-    let S := s.set name
-    let T := stepChanges s.U S (num step)
-    let plan := stepBack s.U S T
-    (s, some s!"Q {showVerdict (withHand (handOf opts) (stepKeys s.U S T)
-      (careVerdict (formedOf opts) (allowed == "1") (closed == "1") plan.2 plan.1))}")
+    let rs := asSet (adoptReads s.U A F ks)
+    -- Without care the conflicts are not asked for: only the person's taking in comes this way.
+    let stops := if opt "care" opts == some "0" then [] else adoptConflicts s.U M A F ks rs
+    let answer := careVerdict (formedOf opts) (allowed == "1") (closed == "1") stops (adoptWrites s.U M A F ks)
+    -- A hand anywhere in the alternative holds the ask; a hand in the target holds it on what it depends on.
+    let inSource := ((opt "sourcehand" opts).map nums).getD []
+    let line := match withHand inSource inSource answer with
+      | .held registers => s!"held-in-source {showNums (asSet registers)}"
+      | _ => showVerdict (withHand (handOf opts) (adoptDepends s.U A F ks rs) answer)
+    (s, some s!"Q {line}")
   | "DECIDE" :: name :: base :: writes :: reads :: allowed :: closed :: opts =>
     let S := s.set name
     let B := s.set base
-    let touched := (proposalReads s.U B (pairs reads) (pairs writes)).map Prod.fst
+    let touched := (pairs reads).map Prod.fst
     (s, some s!"Q {showVerdict (withHand (handOf opts) touched
       (decideProposal s.U (allowed == "1") (closed == "1") S B (pairs reads) (pairs writes)))}")
   | ["TOUCHED", name, base] =>
@@ -351,7 +430,7 @@ def step (s : St) (line : String) : St × Option String :=
     | none => (s, some s!"B {key} ! cycle")
     | some (v, σ, log) =>
       ({ s with store := σ },
-        some s!"B {key} {v} ran={kindOf log .ran} hit={kindOf log .hit} input={kindOf log .input} facts={σ.length}")
+        some s!"B {key} {v} ran={kindOf log .ran} hit={showNums (hitKeys log)} input={kindOf log .input} facts={σ.length}")
   | ["EVICT", n] => ({ s with store := s.store.take (num n) }, some s!"E {num n}")
   | ["SHOWN", items] => ({ s with shown := pairs items }, none)
   | ["PRESENT", items] =>
@@ -361,31 +440,26 @@ def step (s : St) (line : String) : St × Option String :=
     let after := applyAll ps s.shown
     ({ s with shown := after }, some s!"D {showPatches ps}\nN {showPairs (sortPairs (normal after ks))}")
   | ["ITEM", key, register] => ({ s with items := (num key, num register) :: s.items }, none)
-  | ["LOOK", name] => ({ s with version := s.set name }, none)
-  | ["SHOW"] =>
-    let js := s.roster s.version
-    match buildMany (inpOf s.U s.version) s.T s.fuel js s.store with
-    | none => (s, some "PA ! cycle")
-    | some (target, σ, log, idx) =>
-      let ks := asSet (s.shown.map (·.1) ++ js)
-      let ps := diff s.shown target ks
-      let after := applyAll ps s.shown
-      ({ s with store := σ, shown := after, drawn := s.version, under := idx },
-        some s!"PA build={showNums js} ran={kindOf log .ran} hit={kindOf log .hit}\n{screenLines s ps after}")
-  | ["SHOWCHANGED"] =>
-    let under : Key → List Key := fun j => (s.under.lookup j).getD []
-    let delta := touchedSince s.U s.version s.drawn ++ touchedSince s.U s.drawn s.version
-    let look := sorted (affected (s.roster s.drawn) (s.roster s.version) under delta)
-    let js := look.filter (fun j => (s.roster s.version).contains j)
-    match buildMany (inpOf s.U s.version) s.T s.fuel js s.store with
-    | none => (s, some "PC ! cycle")
-    | some (target, σ, log, idx) =>
-      let ps := diff s.shown target look
-      let after := applyAll ps s.shown
-      let kept := s.under.filter (fun p => !look.contains p.1)
-      ({ s with store := σ, shown := after, drawn := s.version, under := idx ++ kept },
-        some (s!"PC look={showNums look} build={showNums js} ran={kindOf log .ran} hit={kindOf log .hit}\n" ++
-          screenLines s ps after))
+  | "LOOK" :: name :: opts => turn s (s.set name) (((opt "hand" opts).map pairs).getD [])
+  | ["HAND", values] => turn s s.version (pairs values)
+  | ["TOLOOK"] => (s, some s!"LL {showNums s.toLook}")
+  | ["BEGIN", item] =>
+    let j := num item
+    if s.toLook.contains j then ({ s with pending := (j, (s.version, s.draft)) :: s.pending }, some s!"LB {j}")
+    else (s, some s!"LB {j} ! not to look at")
+  | ["END", item] =>
+    let j := num item
+    match endLook s j with
+    | (_, .none) => (s, some s!"LE {j} ! no look in progress")
+    | (_, .cycle) => (s, some s!"LE {j} ! cycle")
+    | (s', .taken val log ps rs) =>
+      (s', some (s!"LE {j} taken {val} ran={kindOf log .ran} hit={showNums (hitKeys log)} " ++
+        s!"under={showPairs (pairSet rs)}\n{screenLines s ps s'.shown}"))
+    | (s', .lapsed log) => (s', some s!"LE {j} lapsed ran={kindOf log .ran} hit={showNums (hitKeys log)}")
+  | ["SETTLE"] =>
+    let a := settle (2 * s.items.length + 4) { st := s }
+    (a.st, some (s!"PS look={showNums a.looked} ran={showNums (asSet a.ran)} hit={showNums (asSet a.hit)} " ++
+      s!"stuck={showNums (asSet a.stuck)}\n{screenLines s a.patches a.st.shown}"))
   | [] => (s, none)
   | _ => (s, some s!"? {line}")
 

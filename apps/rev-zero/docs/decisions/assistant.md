@@ -34,7 +34,7 @@ There is one copy of a project in memory, because a second would write over what
 
 The system gives the app one task in the background for all requests together. It ends with the last of them. A spoken conversation still ends when its project is left, because it is about what is on the screen, but what it asked for goes on. A model on this device answers one request at a time, as before.
 
-## D206: A request for something new gets its project as soon as it has a name
+## D220: A request for something new gets its project as soon as it has a name
 
 The owner asked for it, after the page of projects stood on “Thinking” for a long time with no project in sight. A new project used to wait for the assistant's own call of `create_project`. The assistant thinks before its first call, for minutes with a demanding request, and the app acts on an answer only when all of it is there (D191). If the same answer also held the model's text, the project waited for that too. Until then there was nothing to open, to leave or to find again.
 

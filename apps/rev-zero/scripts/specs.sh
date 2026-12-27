@@ -7,8 +7,9 @@
 #   scripts/specs.sh quick   the small models and every Lean proof
 #   scripts/specs.sh wide    the larger models, in minutes
 #
-# Needs Node 24, Java 21 or later except for `fast`, and no install of the repository. A new specification needs no line here:
-# give it a folder under specs/ with an expected.json. One that nothing would check fails.
+# Needs Node 24, Python 3, Java 21 or later except for `fast`, and no install of the repository. A new specification needs no
+# line here: give it a folder under specs/ with an expected.json. One that nothing would check fails, and so does a
+# configuration that differs from what its folder's configs/generate.py writes.
 set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
@@ -37,6 +38,14 @@ while IFS= read -r file; do
   fi
 done < <(find . \( -name target -o -name node_modules -o -name build \) -prune -o \( -name '*.tla' -o -name '*.lean' \) -print | sort)
 [[ "$failed" == 0 ]] || exit 1
+
+# Where a folder writes its configurations from tables, they are what the tables give: a configuration or an
+# expected.json changed by hand fails here, before anything is run.
+while IFS= read -r generator; do
+  python3 -I "$generator" --check || failed=1
+done < <(find specs -path '*/configs/generate.py' | sort)
+[[ "$failed" == 0 ]] || exit 1
+
 [[ "$part" != fast ]] || exec node ../../tools/formal/src/fast.ts .
 
 holds() { find specs -name expected.json -exec cat {} + | jq -es "any(.[]; $1)" > /dev/null; }

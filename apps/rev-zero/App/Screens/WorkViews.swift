@@ -1,0 +1,259 @@
+import SwiftUI
+
+/// What was done before an answer, in one line. A tap opens all of it.
+struct WorkLine: View {
+    let log: WorkLog
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        Button { app.drawer = .work(log) } label: {
+            HStack(spacing: 4) {
+                Text(log.title + (log.steps.count == 1 ? ", 1 step" : ", \(log.steps.count) steps"))
+                Image(systemName: "chevron.right").font(.caption2.weight(.semibold))
+                Spacer(minLength: 0)
+            }
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 4)
+            .frame(minHeight: 32)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("Shows every step")
+    }
+}
+
+/// The work that goes on: the last steps, and what is done now.
+struct LiveWork<Now: View>: View {
+    let log: WorkLog?
+    @ViewBuilder let now: () -> Now
+    @Environment(AppModel.self) private var app
+
+    /// More would push what was said off the screen.
+    private static var most: Int { 4 }
+
+    var body: some View {
+        // The one that goes on is what `now` says.
+        let steps = log?.steps.filter { $0.end != nil } ?? []
+        if let log, !steps.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                if steps.count > Self.most {
+                    Button { app.drawer = .work(log) } label: {
+                        HStack(spacing: 4) {
+                            Text(steps.count == Self.most + 1 ? "1 earlier step" : "\(steps.count - Self.most) earlier steps")
+                            Image(systemName: "chevron.right").font(.caption2.weight(.semibold))
+                        }
+                        .font(.footnote).foregroundStyle(.secondary)
+                        .frame(minHeight: 28)
+                        .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                }
+                let shown = steps.suffix(Self.most)
+                let seen = shown.last { $0.picture != nil }?.id
+                ForEach(shown) { StepRow(step: $0, showsPicture: $0.id == seen, showsDetail: false) }
+                now()
+            }
+            .padding(14)
+            .background(Theme.card, in: .rect(cornerRadius: 20))
+            .overlay { RoundedRectangle(cornerRadius: 20).strokeBorder(Theme.line) }
+            .padding(.trailing, 16)
+            .animation(Theme.quick, value: steps.count)
+        } else {
+            now()
+        }
+    }
+}
+
+/// One step: what was done, how long it took, and what was seen.
+private struct StepRow: View {
+    let step: WorkStep
+    let showsPicture: Bool
+    let showsDetail: Bool
+    @ScaledMetric(relativeTo: .callout) private var width = 20
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Image(systemName: step.failed == true ? "exclamationmark.triangle" : step.end == nil ? "ellipsis" : "checkmark")
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(step.failed == true ? Theme.warning : .secondary)
+                .frame(width: width)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(step.words)
+                if showsDetail, let detail = step.detail {
+                    Text(detail)
+                        .font(.caption.monospaced())
+                        .foregroundStyle(.secondary)
+                        .textSelection(.enabled)
+                        .padding(.horizontal, 10).padding(.vertical, 8)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Theme.fill, in: .rect(cornerRadius: 10))
+                }
+                if showsPicture, let picture = step.picture { StepPicture(name: picture) }
+            }
+            Spacer(minLength: 0)
+            if let end = step.end {
+                Text(Duration.seconds(end.timeIntervalSince(step.start)), format: .time(pattern: .minuteSecond))
+                    .font(.footnote).monospacedDigit().foregroundStyle(.secondary)
+            }
+        }
+        .font(.callout)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// What the agent saw. An old one may be gone.
+private struct StepPicture: View {
+    let name: UUID
+    @Environment(AppModel.self) private var app
+    @State private var picture: UIImage?
+    @State private var isGone = false
+
+    var body: some View {
+        Group {
+            if let picture {
+                Image(uiImage: picture).resizable().scaledToFit().clipShape(.rect(cornerRadius: 12))
+            } else if !isGone {
+                // Room for it, so that nothing jumps when it comes.
+                RoundedRectangle(cornerRadius: 12).fill(Theme.fill).aspectRatio(4 / 3, contentMode: .fit)
+            }
+        }
+        .frame(maxWidth: 220, alignment: .leading)
+        .accessibilityLabel("What it saw")
+        .task(id: name) {
+            guard let project = app.document?.id else { return }
+            picture = await app.store.picture(name, of: project).flatMap(UIImage.init(data:))
+            isGone = picture == nil
+        }
+    }
+}
+
+extension WorkLog {
+    /// How long it took.
+    var title: String {
+        let time = Duration.seconds(max(1, (end ?? .now).timeIntervalSince(start)))
+        return "Worked for \(time.formatted(.units(allowed: [.hours, .minutes, .seconds], width: .narrow)))"
+    }
+}
+
+// MARK: - Drawers
+
+/// A part of a session that is looked at for a moment, over what stays where it was.
+enum SessionDrawer: Identifiable {
+    case sessions
+    case tasks(TeamMember)
+    case work(WorkLog)
+
+    var id: String {
+        switch self {
+        case .sessions: "sessions"
+        case .tasks(let member): "tasks \(member.id)"
+        case .work(let log): "work \(log.start.timeIntervalSince1970)"
+        }
+    }
+}
+
+/// Shows the drawer that was asked for. Only the screen in front does, because one beneath cannot.
+struct SessionDrawers: ViewModifier {
+    let isInFront: Bool
+    @Environment(AppModel.self) private var app
+    @Environment(\.isPanelBeside) private var isPanelBeside
+
+    func body(content: Content) -> some View {
+        content.sheet(item: Binding(get: { isInFront ? drawer : nil }, set: { if $0 == nil, isInFront { close() } })) { drawer in // NATIVE
+            DrawerContent(drawer: drawer).environment(app)
+        }
+    }
+
+    private var drawer: SessionDrawer? { app.drawer ?? (app.showsSessions && !isPanelBeside ? .sessions : nil) }
+
+    private func close() {
+        app.drawer = nil
+        if !isPanelBeside { app.showsSessions = false }
+    }
+}
+
+private struct DrawerContent: View {
+    let drawer: SessionDrawer
+    @Environment(AppModel.self) private var app
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                switch drawer {
+                case .sessions: if let team = app.agent.team { SessionsList(team: team) }
+                case .tasks(let member): TasksList(tasks: member.tasks)
+                case .work(let log): steps(log)
+                }
+            }
+            .background(Theme.canvas)
+            .navigationTitle(title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Close", systemImage: "xmark") { dismiss() } } }
+        }
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
+    }
+
+    private var title: String {
+        switch drawer {
+        case .sessions: "Sessions"
+        case .tasks(let member): "\(member.tasks.count { $0.state == .done }) of \(member.tasks.count) tasks"
+        case .work(let log): log.title
+        }
+    }
+
+    private func steps(_ log: WorkLog) -> some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 16) {
+                ForEach(log.steps) { StepRow(step: $0, showsPicture: true, showsDetail: true) }
+            }
+            .padding(Theme.pad)
+        }
+    }
+}
+
+/// What a session has done and has yet to do, in its own words.
+private struct TasksList: View {
+    let tasks: [SessionTask]
+    @ScaledMetric(relativeTo: .body) private var width = 24
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(Array(tasks.enumerated()), id: \.offset) { place, task in
+                    HStack(alignment: .firstTextBaseline, spacing: 10) {
+                        Image(systemName: symbol(of: task.state))
+                            .foregroundStyle(task.state == .open ? .secondary : .primary)
+                            .frame(width: width)
+                        Text(task.title)
+                            .strikethrough(task.state == .done)
+                            .fontWeight(task.state == .doing ? .semibold : .regular)
+                            .foregroundStyle(task.state == .done ? .secondary : .primary)
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.vertical, 9)
+                    // CUSTOM: a line from one task to the next, as they are done in turn.
+                    .background(alignment: .bottomLeading) {
+                        if place < tasks.count - 1 {
+                            Theme.line.frame(width: 1.5, height: 14).offset(x: width / 2 - 0.75, y: 7)
+                        }
+                    }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityValue(task.state == .done ? "Done" : task.state == .doing ? "At work on it" : "To do")
+                }
+            }
+            .padding(Theme.pad)
+        }
+    }
+
+    private func symbol(of state: SessionTask.State) -> String {
+        switch state {
+        case .open: "circle.dotted"
+        case .doing: "circle.lefthalf.filled"
+        case .done: "checkmark"
+        }
+    }
+}

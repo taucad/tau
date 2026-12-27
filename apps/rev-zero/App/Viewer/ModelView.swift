@@ -308,7 +308,7 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
 
     /// How much of the height a part shown alone may have: what the row of buttons at the top and a panel leave.
     private func fit(over inset: CGFloat) -> Float {
-        let height = max(bounds.height, 1), top = (window?.safeAreaInsets.top ?? 0) + Theme.target + 10
+        let height = max(bounds.height, 1), top = (window?.safeAreaInsets.top ?? 0) + Theme.target + 10 + Theme.gap
         return min(shape, max(Float((height - inset - 2 * top) / height), 0.2))
     }
 

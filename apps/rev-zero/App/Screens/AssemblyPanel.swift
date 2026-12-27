@@ -148,13 +148,18 @@ struct PartRows: View {
 }
 
 extension View {
-    /// Goes to the part that was tapped in the model, for a list with ``PartRows``.
+    /// Goes to the part that was tapped in the model, and keeps one that was tapped in the list in sight, for a list with ``PartRows``.
     func finds(partsOf document: ModelDocument, shown: Binding<PartRows.Shown>, in reader: ScrollViewProxy) -> some View {
         task(id: document.parts) {
-            guard document.parts != shown.wrappedValue.touched, let name = document.parts.first,
+            guard let name = document.parts.first,
                   let row = document.scene?.build.parts.first(where: { $0.names.contains(name) }), let id = row.names.first
             else { return }
             let isOneOfSeveral = document.parts.count < row.names.count
+            if document.parts == shown.wrappedValue.touched {
+                // The way back to the whole model takes some of the list's room, and may do so over what was tapped.
+                do { try await Task.sleep(for: .milliseconds(350)) } catch { return }
+                return withAnimation(Theme.quick) { reader.scrollTo(isOneOfSeveral ? PartRows.place(of: name) : id) }
+            }
             if isOneOfSeveral { withAnimation(Theme.quick) { _ = shown.wrappedValue.opened.insert(id) } }
             // The list has to know the new rows before it can go to one.
             do { try await Task.sleep(for: .milliseconds(100)) } catch { return }

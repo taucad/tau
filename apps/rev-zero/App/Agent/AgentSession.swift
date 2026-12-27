@@ -553,7 +553,7 @@ final class AgentSession {
             }
             // The conversation keeps all of it, also after a stop.
             finishWriting()
-            let end: RequestEnd = isLeaving ? .left : isAnswered ? .answered : Task.isCancelled && !wasCutShort ? .stopped : .failed
+            let ending: RequestEnd = isLeaving ? .left : isAnswered ? .answered : Task.isCancelled && !wasCutShort ? .stopped : .failed
             if isAnswered || isHeld || isLeaving {
                 // Agents that stand still keep it, and read it when they go on.
                 handedAreRead(after: false)
@@ -575,9 +575,9 @@ final class AgentSession {
             // The app may be suspended as soon as the system hears that this is over.
             if away.isAway { await self.document?.saveNow() }
             // Threads may be at work still.
-            let goesOn = follow(.ended(how: end)) == .next
+            let goesOn = follow(.ended(how: ending)) == .next
             if team?.isMoving != true, !goesOn { away.end(for: self, succeeded: problem == nil && !Task.isCancelled) }
-            settle(end)
+            settle(ending)
             if goesOn {
                 // Unless it was refused.
                 if !isWorking { app.cameToRest(self) }

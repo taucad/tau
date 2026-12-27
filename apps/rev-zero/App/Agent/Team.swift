@@ -25,6 +25,8 @@ final class Team {
     @ObservationIgnored var onProgress: ((String) -> Void)?
     /// The coordinator's words as they arrive. `nil` begins a new reply.
     @ObservationIgnored var onText: ((String?) -> Void)?
+    /// The coordinator is about to read what the person sent while it worked. True when it had finished an answer before.
+    @ObservationIgnored var onRead: ((Bool) -> Void)?
     /// A report has put the coordinator back to work, with nothing said by the person.
     @ObservationIgnored var onWake: (() -> Void)?
     /// Nobody waits for the coordinator, and nothing moves before the person does something about this.
@@ -117,6 +119,17 @@ final class Team {
         resume(treePauses(tree: tree))
         step(.said(to: 0))
         try await coordinatorEnds()
+    }
+
+    /// Whether the coordinator is at work on a request of the person's, and so reads what is said to it meanwhile.
+    var isAttending: Bool { isAttended && isMoving && isAtWork(0) }
+
+    /// More from the person in the middle of the coordinator's work. The core counts it, so the coordinator reads it when
+    /// its tools have finished, and does not end before that.
+    func hear(_ blocks: [JSONValue]) {
+        guard isAttending, let coordinator = member(0) else { return }
+        coordinator.arrived += blocks
+        step(.said(to: 0))
     }
 
     /// Take over a turn that began elsewhere, at the point where its model is asked again.
@@ -355,9 +368,12 @@ final class Team {
 
     private func ask(_ member: TeamMember, _ seat: UInt8, _ ticket: UInt32) async {
         say(member.finding == nil ? "Thinking" : "Correcting the model", for: member)
-        if member.id == 0 { onText?(nil) }
         // The person chose a model on this device since the work began, and was told that nothing leaves it.
         guard !app.models.isPrivate(app.content.pack) else { return pause(.modelPaused, for: TeamError.keptHere) }
+        if member.id == 0 {
+            if !member.arrived.isEmpty { onRead?(member.messages.last?["role"]?.string == "assistant") }
+            onText?(nil)
+        }
         await compose(for: member)
         guard isCurrent(seat, ticket) else { return }
         let hears: @MainActor @Sendable (String) -> Void = { [weak self] text in if member.id == 0 { self?.onText?(text) } }

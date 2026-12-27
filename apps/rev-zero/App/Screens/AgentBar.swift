@@ -64,7 +64,7 @@ struct AgentBar: View {
                 card
             }
             .padding(.horizontal, isOpen ? 8 : Theme.pad)
-            if source == .photos, Self.trial != "Sheet" { library.padding(.horizontal, 8).transition(Self.trial == "NoFade" || Self.trial == "Bare" ? AnyTransition.move(edge: .bottom) : .move(edge: .bottom).combined(with: .opacity)) }
+            if source == .photos, Self.trial != "Sheet" { library.modifier(TrialDim(trial: Self.trial)).padding(.horizontal, 8).transition(Self.trial == "NoFade" || Self.trial == "Bare" ? AnyTransition.move(edge: .bottom) : .move(edge: .bottom).combined(with: .opacity)) }
         }
         .bottomRow()
         .sheet(isPresented: Binding(get: { source == .photos && Self.trial == "Sheet" }, set: { _ in })) { library.presentationDetents([.medium]) }
@@ -841,5 +841,14 @@ private struct TrialEdge: ViewModifier {
             content.clipShape(.rect(cornerRadius: Theme.cardRadius))
                 .overlay { RoundedRectangle(cornerRadius: Theme.cardRadius).strokeBorder(Theme.line).allowsHitTesting(false) }
         } else { content }
+    }
+}
+
+private struct TrialDim: ViewModifier {
+    let trial: String
+    @State private var isFull = false
+    func body(content: Content) -> some View {
+        content.opacity(trial == "Dim" ? 0.95 : trial == "DimFirst" && !isFull ? 0.5 : 1)
+            .task { try? await Task.sleep(for: .seconds(12)); isFull = true }
     }
 }

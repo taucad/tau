@@ -54,7 +54,7 @@ jobs:
           xcrun simctl io "$device" recordVideo --codec h264 --force hold.mov & film=$!
           result=0
           xcrun simctl ui "$device" appearance light
-          for look in AsIs NoFade NoClip Bare Sheet; do
+          for look in AsIs NoFade Dim DimFirst; do
             # Each meets the system's explanation for the first time.
             xcrun simctl uninstall "$device" com.taucad.revzero || true
             xcodebuild test-without-building -project RevZero.xcodeproj -scheme HoldTests -destination "id=$device" -only-testing "HoldTests/HoldTests/test$look" \
@@ -62,7 +62,7 @@ jobs:
           done
           kill -INT "$film" && wait "$film" || true
           grep -E "TRIAL|error:|Test Case" test.log | head -120
-          for look in AsIs NoFade NoClip Bare Sheet; do xcrun xcresulttool export attachments --path $look.xcresult --output-path shots/$look || true; done
+          for look in AsIs NoFade Dim DimFirst; do xcrun xcresulttool export attachments --path $look.xcresult --output-path shots/$look || true; done
           exit "$result"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()

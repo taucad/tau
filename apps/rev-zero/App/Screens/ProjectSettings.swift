@@ -38,7 +38,8 @@ struct ProjectSettings: View {
                                 .padding(.top, 8)
                         }
                         .frame(maxWidth: .infinity)
-                        .listRowInsets(EdgeInsets())
+                        // The row is cut to the round corners of a card, even with no card to see. The tabs stay above them.
+                        .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: Theme.gap, trailing: 0))
                         .listRowBackground(Color.clear)
                     }
                     switch tab {

@@ -123,7 +123,7 @@ nonisolated enum TeamTool: String, CaseIterable, Sendable {
     }
 }
 
-extension Refusal {
+extension Denial {
     /// As the model that asked reads it.
     var words: String {
         switch self {

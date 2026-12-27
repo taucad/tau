@@ -138,7 +138,13 @@ final class Team {
 
     /// The person's words for a thread, which is given its seat again when it had left it.
     func say(_ words: String, to id: UInt32) {
-        guard let member = member(id), member.role == .thread, isSeated(member) else { return }
+        guard let member = member(id), member.role == .thread else { return }
+        // The same words are refused here as in the project's own conversation.
+        if let refusal = Refusals.reason(for: words) {
+            member.chat.append(ChatEntry(role: .problem, text: refusal.plain))
+            return change()
+        }
+        guard isSeated(member) else { return }
         member.chat.append(ChatEntry(role: .person, text: words))
         member.arrived.append(["type": "text", "text": .string("The person writes to you: \(words)")])
         resume(treePauses(tree: tree))
@@ -436,7 +442,7 @@ final class Team {
         guard let tool = AgentTool(rawValue: call.name) else { return keep(.failure("There is no tool named \(call.name)."), of: call, for: member) }
         guard AgentTool.among(several: tree.agents[Int(seat)].grants).contains(tool),
               treeAllows(tree: tree, agent: seat, ticket: ticket, needs: permissionBit(permission: tool.needs))
-        else { return keep(.failure(Refusal.notPermitted.words), of: call, for: member) }
+        else { return keep(.failure(Denial.notPermitted.words), of: call, for: member) }
         if tool == .createProject || tool == .openProject, tree.agents.dropFirst().contains(where: { $0.phase != .free && $0.phase != .resting }) {
             return keep(.failure("Other agents are at work in this project. Wait for them or stop them first."), of: call, for: member)
         }

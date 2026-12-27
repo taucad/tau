@@ -37,7 +37,6 @@ struct RevZeroApp: App {
                         }
                     case .background:
                         app.agent.away.left()
-                        app.dictation.stop()
                         Task { await app.enterBackground() }
                     default: break
                     }

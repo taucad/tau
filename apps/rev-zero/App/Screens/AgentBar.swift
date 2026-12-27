@@ -43,6 +43,8 @@ struct AgentBar: View {
 
     enum Source {
         case camera, photos, files
+        /// All of the system's photos, with its search and its albums.
+        case album
         /// What the camera of the room sees now.
         case room
     }
@@ -53,6 +55,7 @@ struct AgentBar: View {
     @Environment(\.dynamicTypeSize) private var textSize
     @Environment(\.horizontalSizeClass) private var width
     @Environment(\.isLow) private var isLow
+    @Environment(\.window) private var window
     /// Put away by the person. The title still says that the model is not built.
     @State private var seenFailure: String?
     @State private var photos: [PhotosPickerItem] = []
@@ -60,6 +63,8 @@ struct AgentBar: View {
     @State private var chooser: Chooser?
     /// Picked in a sheet, and opened when the sheet is gone.
     @State private var next: Source?
+    /// Send was pressed over the photos. What it may ask needs the screen without them.
+    @State private var sendsNext = false
     @FocusState private var isTyping: Bool
 
     /// What is written and not sent.
@@ -77,6 +82,8 @@ struct AgentBar: View {
         presenting
             .onChange(of: isTyping) {
                 if isTyping { prepare() }
+                // The keyboard and the photos take the same place.
+                if isTyping { closeDrawer() }
                 // Blank lines alone would hide the hint and offer to send nothing.
                 if !isTyping, !isReady { draft = "" }
             }
@@ -94,6 +101,7 @@ struct AgentBar: View {
             // The closed card has Stop while the assistant works, and no room for this.
             .onChange(of: app.dictation.problem) { if $1 != nil, app.agent.isWorking { isTyping = true } }
             .onChange(of: app.isDrawerOpen) { if $1 { isTyping = false } }
+            .onChange(of: giveWay) { if $1 { closeDrawer() } }
             .onChange(of: app.wantsRequest, initial: true) {
                 guard app.wantsRequest, app.document == nil else { return }
                 app.wantsRequest = false
@@ -109,7 +117,7 @@ struct AgentBar: View {
                 draft = wanted.draft
                 if let picture = wanted.picture { keep(await Attachment.make(from: picture)) }
                 isTyping = wanted.chooser == nil && !wanted.showsPhotos
-                if wanted.showsPhotos { source = .photos }
+                if wanted.showsPhotos { open(.photos) }
             }
             #endif
     }
@@ -137,15 +145,27 @@ struct AgentBar: View {
         .sensoryFeedback(.success, trigger: app.agent.isWorking) { $0 && !$1 && app.agent.problem == nil }
     }
 
-    /// The photos come from outside the app, which sees only what is chosen. They take no touch while the app changes how
-    /// they are seen, such as their opacity, and a simulator does not show that. So the system presents them, untouched.
+    /// With the photos: in a drawer under the words, or on a wide or low screen, which has no room for one, alone.
     private var picking: some View {
-        row
-            .photosPicker( // NATIVE
-                isPresented: isShowing(.photos), selection: $photos, maxSelectionCount: max(1, room), selectionBehavior: .ordered, matching: .images
+        VStack(spacing: 0) {
+            row
+            // Where the drawer comes to lie. The row's own margin stays between them.
+            if source == .photos { Color.clear.frame(height: drawer.low) }
+        }
+        .animation(Theme.quick, value: source)
+        .sheet(isPresented: isShowing(.photos), onDismiss: drawerClosed) { // NATIVE
+            PhotoDrawer(
+                photos: $photos, room: room, heights: drawer,
+                takePicture: CameraPicker.isAvailable && !app.isInRoom ? { open(.camera) } : nil,
+                search: { open(.album) }, attach: attachPhotos, close: closeDrawer
             )
-            .onChange(of: photos) { addPhotos() }
-            .onChange(of: source) { old, new in if old == .photos, new == nil { isTyping = true } }
+        }
+        .photosPicker( // NATIVE
+            isPresented: isShowing(.album), selection: $photos, maxSelectionCount: max(1, room), selectionBehavior: .ordered, matching: .images
+        )
+        // In the drawer they can still change.
+        .onChange(of: photos) { if source != .photos { addPhotos() } }
+        .onChange(of: source) { old, new in if old == .album, new == nil { isTyping = true } }
     }
 
     /// With everything that can open over it.
@@ -367,8 +387,21 @@ struct AgentBar: View {
 
     private func openNext() {
         if next == nil { isTyping = true }
-        if next == .room { takeRoom() } else { source = next }
+        let wanted = next
         next = nil
+        if wanted == .room { takeRoom() } else if let wanted { open(wanted) }
+    }
+
+    /// One thing at a time: what is wanted over the photos waits until they are gone.
+    private func open(_ wanted: Source) {
+        if source == .photos {
+            guard wanted != .photos else { return }
+            next = wanted
+            source = nil
+        } else {
+            if wanted == .photos { isTyping = false }
+            source = wanted == .photos && (width == .regular || isLow) ? .album : wanted
+        }
     }
 
     private func takeRoom() {
@@ -399,10 +432,10 @@ struct AgentBar: View {
             if app.roomPicture != nil {
                 Button("What you see now", systemImage: "camera.viewfinder", action: takeRoom).disabled(room == 0)
             } else if CameraPicker.isAvailable, !app.isInRoom {
-                Button("Camera", systemImage: "camera") { source = .camera }.disabled(room == 0)
+                Button("Camera", systemImage: "camera") { open(.camera) }.disabled(room == 0)
             }
-            Button("Photos", systemImage: "photo") { source = .photos }.disabled(room == 0)
-            Button("Files", systemImage: "doc") { source = .files }.disabled(room == 0)
+            Button("Photos", systemImage: "photo") { open(.photos) }.disabled(room == 0)
+            Button("Files", systemImage: "doc") { open(.files) }.disabled(room == 0)
             Divider()
             Button { chooser = .kernel } label: {
                 Text("Kernel")
@@ -507,6 +540,10 @@ struct AgentBar: View {
 
     private func send() {
         guard isReady else { return }
+        if source == .photos {
+            sendsNext = true
+            return closeDrawer()
+        }
         // Not taken, the words stay to be changed, and the card says why.
         guard app.agent.send(draft, pictures: pictures) else { return }
         draft = ""
@@ -517,6 +554,33 @@ struct AgentBar: View {
     // MARK: - Pictures
 
     private var room: Int { max(0, Attachment.limit - pictures.count) }
+
+    private var drawer: PhotoDrawer.Heights { .init(window: window) }
+
+    /// Something else wants the screen.
+    private var giveWay: Bool {
+        app.isDrawerOpen || chooser != nil || isBusy || app.isAtSessions || app.projectInSettings != nil || app.agent.needsPermission
+    }
+
+    private func closeDrawer() {
+        if source == .photos { source = nil }
+    }
+
+    private func drawerClosed() {
+        // Picked and not attached.
+        photos = []
+        if next != nil { openNext() }
+        if sendsNext {
+            sendsNext = false
+            send()
+        }
+    }
+
+    private func attachPhotos() {
+        closeDrawer()
+        addPhotos()
+        isTyping = true
+    }
 
     private func addPhotos() {
         let chosen = photos

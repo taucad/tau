@@ -738,7 +738,12 @@ final class AgentSession {
         // It goes by what it sees.
         case .inspector: nil
         }
-        return (Self.turns(of: chat, toTau: true), screen.map { [["type": "text", "text": .string($0)]] } ?? [], screen != nil)
+        var blocks: [JSONValue] = screen.map { [["type": "text", "text": .string($0)]] } ?? []
+        // Only what they are about. Who needs one reads it.
+        if screen != nil, let notes = team?.notes, !notes.isEmpty {
+            blocks.append(["type": "text", "text": .string("<notes>\nThere are notes about: \(notes.map(\.title).joined(separator: "; ")). Use read_notes to read them.\n</notes>")])
+        }
+        return (Self.turns(of: chat, toTau: true), blocks, screen != nil)
     }
 
     /// Ask an agent's model.

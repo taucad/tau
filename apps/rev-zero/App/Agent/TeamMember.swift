@@ -75,7 +75,7 @@ nonisolated struct TeamRecord: Codable, Sendable {
         var results: [String: JSONValue]
         var aside: Aside?
         var request: ChatEntry.ID?
-        var changedAt: Date
+        var changedAt: Date?
     }
 
     /// What is kept of a thread that has left its seat, so that it can be opened again as it was.
@@ -91,6 +91,20 @@ nonisolated struct TeamRecord: Codable, Sendable {
     var tree: Tree
     var topology: Topology
     var members: [Member]
+    var notes: [TeamNote]?
+}
+
+/// Something one agent learned that the others can use, and the agents after them.
+nonisolated struct TeamNote: Codable, Hashable, Identifiable, Sendable {
+    var title: String
+    var text: String
+    /// Who wrote it, as the person knows them.
+    var author: String
+    var id: String { title }
+
+    static let longest = 600
+    /// The oldest makes room.
+    static let limit = 32
 }
 
 extension TeamMember {
@@ -112,7 +126,7 @@ extension TeamMember {
         arrived = record.arrived
         aside = record.aside
         request = record.request
-        changedAt = record.changedAt
+        changedAt = record.changedAt ?? .now
         guard !record.calls.isEmpty else { return }
         answer = Reply(calls: record.calls)
         // What was running when the app ended may have changed the model or not. The agent has to look.

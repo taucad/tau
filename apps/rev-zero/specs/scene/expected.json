@@ -425,6 +425,14 @@
       "kind": "witness",
       "ref": "README.md, Mistakes it catches"
     },
+    "SceneDisplay.mistake-fade-forgets.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "FadesAreKept"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
     "SceneDisplay.mistake-failure-blanks.cfg": {
       "tier": "pr",
       "expect": {
@@ -609,6 +617,14 @@
       "kind": "witness",
       "ref": "README.md, Mistakes it catches"
     },
+    "SceneJobs.mistake-only-after-a-taken-look.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "KeepsShowing"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
     "SceneJobs.target.cfg": {
       "tier": "pr",
       "expect": "pass",
@@ -637,6 +653,14 @@
       "kind": "witness",
       "ref": "README.md, Mistakes it catches"
     },
+    "SceneParts.mistake-card-for-each-surface.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "MakesNothingDrawn"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
     "SceneParts.mistake-completed-by-another.cfg": {
       "tier": "pr",
       "expect": {
@@ -657,6 +681,22 @@
       "tier": "pr",
       "expect": {
         "violated": "FailedIsKnown"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "SceneParts.mistake-frees-later.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "CardIsLean"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "SceneParts.mistake-gives-up-for-good.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "ShowsWhatIsHeld"
       },
       "kind": "witness",
       "ref": "README.md, Mistakes it catches"
@@ -698,6 +738,11 @@
       "expect": "pass",
       "ref": "Three lanes on two surfaces, four shapes that share three meshes, two turns and one mesh thrown out: every order"
     },
+    "SceneParts.target-fails-in-passing.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "A build that is short of memory, with one mesh that cannot be made: the items give up, and take their shapes when another build completes them"
+    },
     "SceneParts.target-job-shows.cfg": {
       "tier": "pr",
       "expect": "pass",
@@ -717,6 +762,11 @@
       "tier": "pr",
       "expect": "pass",
       "ref": "Liveness: every lane comes to draw what its item wants, also where another lane's build completed it"
+    },
+    "SceneParts.target-settles-fails-in-passing.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "Liveness with a build that is short of memory: the worker rests, and every item that did not give up is drawn"
     },
     "SceneParts.target-settles-mesh-fails.cfg": {
       "tier": "pr",

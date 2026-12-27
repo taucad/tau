@@ -39,7 +39,7 @@ def commit(c):
               f"  Viewers = {named(c['viewers'])}", f"  Regs = {named(c['regs'])}", f"  Views = {named(c['views'])}",
               "  Main = main"]
     numbers = ["MaxEvents", "MaxProposals", "MaxGrants", "MaxBacks", "MaxDrafts"]
-    switches = ["Check", "Target", "Stale", "Grants", "Adoption", "Closing", "Insist", "Back", "Drafts"]
+    switches = ["Check", "Target", "Stale", "Grants", "Adoption", "Closing", "Insist", "Back", "Drafts", "Screen"]
     return lines, numbers, switches
 
 
@@ -50,7 +50,7 @@ def display(c):
               f"  Fails = {named(c['fails'])}"]
     numbers = ["Workers", "MaxTurns", "MaxShots", "MaxEvictions"]
     switches = ["Match", "Place", "Deliver", "Jobs", "Free", "Shoot", "Pin", "Serve", "Morph", "Reuse", "Lanes",
-                "Queue", "Fail", "Tell", "Lens", "Failure"]
+                "Queue", "Fail", "Tell", "Lens", "Failure", "Fade"]
     return lines, numbers, switches
 
 
@@ -63,7 +63,8 @@ def parts(c):
     lines = [f"  Lanes = {named(c['lanes'])}", f"  Second = {named(c['second'])}",
              f"  Shapes = {named(named(s) for s in c['shapes'])}",
              f"  Broken = {named(c['broken'])}"]
-    return lines, ["MaxTurns", "MaxEvictions"], ["Handout", "AfterFailure", "Blame", "Makes", "AtFailure", "Keeps", "Need"]
+    return lines, ["MaxTurns", "MaxEvictions", "MaxPassing"], [
+        "Cards", "Frees", "GiveUp", "Handout", "AfterFailure", "Blame", "Makes", "AtFailure", "Keeps", "Need"]
 
 
 MODULES = {"SceneHistory": ("history.json", history), "SceneCommit": ("commit.json", commit),

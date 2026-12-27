@@ -1,5 +1,5 @@
 {
-  "check": "INVARIANTS TypeOK NothingElseIsDrawn PlacementIsCurrent LastGoodIsOwn DrawnIsHeld BuiltOnce PictureIsExact ShowsWhatIsBuilt\nPROPERTIES NoStepBack EveryBuildShows ForwardOnly KeepsLastGood StartedOnlyIfWanted",
+  "check": "INVARIANTS TypeOK NothingElseIsDrawn PlacementIsCurrent LastGoodIsOwn DrawnIsHeld BuiltOnce PictureIsExact ShowsWhatIsBuilt\nPROPERTIES NoStepBack EveryBuildShows ForwardOnly KeepsLastGood StartedOnlyIfWanted FadesAreKept",
   "base": {
     "views": ["screen", "camera"],
     "cameras": ["camera"],
@@ -26,7 +26,8 @@
     "Tell": "turn",
     "Lens": "exact",
     "fails": [],
-    "Failure": "told"
+    "Failure": "told",
+    "Fade": "whole"
   },
   "configs": {
     "target": {
@@ -203,6 +204,18 @@
       "MaxEvictions": 1,
       "fails": ["k1"],
       "Failure": "camera-waits"
+    },
+    "mistake-fade-forgets": {
+      "check": "PROPERTY FadesAreKept",
+      "Fade": "last",
+      "views": ["screen"],
+      "cameras": [],
+      "items": [1],
+      "keys": ["k1", "k2", "k3"],
+      "places": ["p1"],
+      "MaxTurns": 3,
+      "MaxShots": 0,
+      "MaxEvictions": 0
     }
   }
 }

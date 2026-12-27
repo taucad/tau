@@ -13,16 +13,18 @@
 (* values give one shape.                                                  *)
 (*                                                                         *)
 (* A JOB is an item's look and then, with nothing between, the build of    *)
-(* the shape it named, where that is not built. What a look worked out is  *)
-(* at hand only then: a shape's name alone is nothing to build from. The   *)
-(* model has the two PARTS of a job, because the surfaces turn between     *)
-(* them. One job runs at a time and is not interrupted. Every step of the  *)
-(* model is one step of the device: first its cause (the value changes, or *)
-(* a part ends), then the looks that the store answers with no job, then,  *)
-(* when no job runs, the choice of the next one. The store itself is not   *)
-(* modelled: whether it answers a look, and whether the shape a job's look *)
-(* names is built already, is left open at every step, so every store is   *)
-(* covered. The store answers a look only when it holds the whole shape.   *)
+(* the shape the item then wants, where that is not built. That is the one *)
+(* the look named, unless the look lapsed or the store then answered a     *)
+(* newer one. What a look worked out is at hand only then: a shape's name  *)
+(* alone is nothing to build from. The model has the two PARTS of a job,   *)
+(* because the surfaces turn between them. One job runs at a time and is   *)
+(* not interrupted. Every step of the model is one step of the device:     *)
+(* first its cause (the value changes, or a part ends), then the looks     *)
+(* that the store answers with no job, then, when no job runs, the choice  *)
+(* of the next one. The store itself is not modelled: whether it answers a *)
+(* look, and whether the shape a look names is built already, is left open *)
+(* at every step, so every store is covered. It can answer a look and lack *)
+(* a mesh of the shape it names: names are kept longer than meshes.        *)
 (*                                                                         *)
 (* THE CHOICE. Among the lanes that need a job, the one for which a job    *)
 (* was begun longest ago goes first. So a value that keeps changing faster *)
@@ -41,6 +43,7 @@
 (* Switches. The first value of each is the design; the others are         *)
 (* mistakes that the properties must catch.                                *)
 (*   Follow  "build":   the build follows its look in the same job         *)
+(*           "taken":   the build follows only a look that was taken       *)
 (*           "look":    the look is a job of its own, and a lane that      *)
 (*                      needs a look again gets that first                 *)
 (*   Pick    "longest": the lane for which a job was begun longest ago     *)
@@ -93,11 +96,11 @@ JobOf(ne, h, d, l, n) ==
 
 \* The second and third parts of every step, after its cause has given ne1, fi1, h1, d1, bt1 and job1.
 \* The looks that the store answers: for any of the items that need a look and have none in progress, the
-\* look is taken at once and names a shape that is built ("built", and the lane takes it in the same step) or
-\* none ("none"). Then the build that belongs to the look that ended, or, when no job runs, the next job.
-\* `ended` is the lane whose look ended and was taken, or 0.
+\* look is taken at once and names a shape that is built ("built", and the lane takes it in the same step), one
+\* that is not ("unbuilt") or none ("none"). Then the build that belongs to the look that ended, or, when no job runs, the next job.
+\* `ended` is the lane whose look ended, or 0.
 Settle(ne1, fi1, h1, d1, bt1, job1, ended) ==
-  \E ans \in [Lanes -> {"no", "built", "none"}] :
+  \E ans \in [Lanes -> {"no", "built", "unbuilt", "none"}] :
     LET can(l) == ne1[l] /\ ~(job1.kind = "look" /\ job1.lane = l)
         hit(l) == can(l) /\ ans[l] # "no"
         ne2 == [l \in Lanes |-> ne1[l] /\ ~hit(l)]
@@ -109,7 +112,7 @@ Settle(ne1, fi1, h1, d1, bt1, job1, ended) ==
         job2 == IF job1.kind = "build" /\ hit(job1.lane)
                 THEN [job1 EXCEPT !.a = FALSE, !.b = @ /\ ans[job1.lane] # "built"] ELSE job1
         W == {l \in Lanes : NeedsJob(ne2, h2, d2, l)}
-        follows == Follow = "build" /\ ended # 0 /\ NeedsBuild(h2, d2, ended)
+        follows == Follow # "look" /\ ended # 0 /\ NeedsBuild(h2, d2, ended)
         next == IF Pick = "longest"
                 THEN order[CHOOSE i \in 1..Len(order) : order[i] \in W /\ \A j \in 1..(i - 1) : order[j] \notin W]
                 ELSE CHOOSE l \in W : \A m \in W : l <= m
@@ -139,7 +142,7 @@ Move(l, back) ==
 
 \* A look ends. It is taken exactly when its item still needs a look: it then names a shape that is not
 \* built, one that is, or none, and the item needs a look again when the value changed meanwhile. Otherwise
-\* it lapses and nothing changes.
+\* it lapses and nothing changes. The build of the shape the item wants follows either way.
 LookEnds(how) ==
   /\ job.kind = "look"
   /\ LET l == job.lane
@@ -149,7 +152,7 @@ LookEnds(how) ==
                IF taken THEN [has EXCEPT ![l] = how # "none"] ELSE has,
                IF taken THEN [draws EXCEPT ![l] = IF how = "built" THEN "wanted" ELSE Aged(@)] ELSE draws,
                IF taken /\ how = "built" THEN [beat EXCEPT ![l] = ~@] ELSE beat,
-               Idle(job.n), IF taken THEN l ELSE 0)
+               Idle(job.n), IF taken \/ Follow # "taken" THEN l ELSE 0)
   /\ UNCHANGED left
 
 \* A build ends. With a mesh: the lane takes it when its item wants it now, or when the lane still draws
@@ -188,9 +191,10 @@ FairSpec == Spec /\ WF_vars(\E how \in {"shape", "built", "none"} : LookEnds(how
 (***************************************************************************)
 (* Properties                                                              *)
 (***************************************************************************)
-\* A build has just been given what it is made from: it begins in the step in which its look ends.
+\* Where the item of a look wants a shape that is not built when the look ends, its build begins in that step.
 BuildFollowsItsLook ==
-  [][(job'.n # job.n /\ job'.kind = "build") => (job.kind = "look" /\ job.lane = job'.lane)]_vars
+  [][(job.kind = "look" /\ job'.n # job.n /\ NeedsBuild(has', draws', job.lane)) =>
+       (job'.kind = "build" /\ job'.lane = job.lane)]_vars
 
 TypeOK ==
   /\ Lanes = 1..Cardinality(Lanes)

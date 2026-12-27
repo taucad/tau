@@ -140,6 +140,14 @@
       "expect": "pass",
       "ref": "Five events and two presses of Undo, pressed at once on two devices or one after the other"
     },
+    "SceneCommit.mistake-adopt-brings-events.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "Isolated"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
     "SceneCommit.mistake-adopt-by-union.cfg": {
       "tier": "pr",
       "expect": {
@@ -172,10 +180,42 @@
       "kind": "witness",
       "ref": "README.md, Mistakes it catches"
     },
+    "SceneCommit.mistake-close-without-right.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "OnlyPermitted"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "SceneCommit.mistake-fork-without-right.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "OnlyPermitted"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "SceneCommit.mistake-go-back-forgets-reads.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "CarefulIsFresh"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
     "SceneCommit.mistake-go-back-unseen.cfg": {
       "tier": "pr",
       "expect": {
         "violated": "BackSawEverything"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "SceneCommit.mistake-grant-after-end.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "EndedLandsNothing"
       },
       "kind": "witness",
       "ref": "README.md, Mistakes it catches"
@@ -228,6 +268,22 @@
       "kind": "witness",
       "ref": "README.md, Mistakes it catches"
     },
+    "SceneCommit.mistake-take-in-anywhere.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "TakenUpTheLine"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "SceneCommit.mistake-taken-in-stays-open.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "TakenInIsClosed"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
     "SceneCommit.mistake-trust-the-author.cfg": {
       "tier": "pr",
       "expect": {
@@ -240,6 +296,14 @@
       "tier": "pr",
       "expect": {
         "violated": "NoFalseRefusal"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "SceneCommit.mistake-write-read-from-base.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NoStaleRead"
       },
       "kind": "witness",
       "ref": "README.md, Mistakes it catches"
@@ -284,6 +348,11 @@
       "expect": "pass",
       "ref": "A builder goes back to an earlier version of its alternative, and the alternative is then taken into the main view with care"
     },
+    "SceneCommit.target-go-back-then-taken-in.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "An admin goes back in an alternative to a version from before its start, the person changes the main view, and the alternative is taken in with care: five events, the person staying on the main view"
+    },
     "SceneCommit.target-nested.cfg": {
       "tier": "pr",
       "expect": "pass",
@@ -301,11 +370,13 @@
     },
     "SceneCommit.target-roles.cfg": {
       "tier": "nightly",
+      "heapGigabytes": 4,
       "expect": "pass",
       "ref": "A person, an admin, a builder and a viewer, four events"
     },
     "SceneCommit.target-two-builders.cfg": {
       "tier": "nightly",
+      "heapGigabytes": 4,
       "expect": "pass",
       "ref": "Two builders and three views, three events, the person looking at and editing any view"
     },
@@ -313,6 +384,22 @@
       "tier": "pr",
       "expect": "pass",
       "ref": "Two builders and three views, two events"
+    },
+    "SceneDisplay.mistake-built-shape-waits.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "ShowsWhatIsBuilt"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "SceneDisplay.mistake-camera-as-screen.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "Settles"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
     },
     "SceneDisplay.mistake-camera-morphs.cfg": {
       "tier": "pr",
@@ -326,6 +413,22 @@
       "tier": "pr",
       "expect": {
         "violated": "PictureIsExact"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "SceneDisplay.mistake-camera-waits-for-failed.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "Settles"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "SceneDisplay.mistake-failure-blanks.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "KeepsLastGood"
       },
       "kind": "witness",
       "ref": "README.md, Mistakes it catches"
@@ -354,10 +457,34 @@
       "kind": "witness",
       "ref": "README.md, Mistakes it catches"
     },
+    "SceneDisplay.mistake-job-not-told.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "EveryBuildShows"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "SceneDisplay.mistake-job-not-told-again.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "ForwardOnly"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
     "SceneDisplay.mistake-job-per-view.cfg": {
       "tier": "pr",
       "expect": {
         "violated": "BuiltOnce"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "SceneDisplay.mistake-lane-stays.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NothingElseIsDrawn"
       },
       "kind": "witness",
       "ref": "README.md, Mistakes it catches"
@@ -402,25 +529,165 @@
       "kind": "witness",
       "ref": "README.md, Mistakes it catches"
     },
+    "SceneDisplay.mistake-queue-kept.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "StartedOnlyIfWanted"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
     "SceneDisplay.target.cfg": {
       "tier": "pr",
       "expect": "pass",
       "ref": "A screen and a camera, two items, two meshes, two placements, one worker, two changes of the scene"
+    },
+    "SceneDisplay.target-build-fails.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "A shape whose build fails, with a screen and a camera that want it: the failure is none for both, and the picture shows it so"
     },
     "SceneDisplay.target-settles.cfg": {
       "tier": "pr",
       "expect": "pass",
       "ref": "Liveness: every surface comes to show exactly what it wants"
     },
+    "SceneDisplay.target-settles-build-fails.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "Liveness with a shape whose build fails: every surface settles and every picture is taken"
+    },
+    "SceneDisplay.target-three-shapes.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "One item that wants three meshes in turn while two workers build: the bounds at which the order by turn matters"
+    },
     "SceneDisplay.target-three-turns.cfg": {
       "tier": "pr",
       "expect": "pass",
       "ref": "Three changes of the scene, so a mesh can go out of use and come back"
     },
+    "SceneDisplay.target-two-screens.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "The screen and the room, which are not cameras, with a camera beside them"
+    },
     "SceneDisplay.target-two-workers.cfg": {
       "tier": "pr",
       "expect": "pass",
       "ref": "Two workers building at once"
+    },
+    "SceneJobs.mistake-build-later.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "BuildFollowsItsLook"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "SceneJobs.mistake-failed-build-again.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "Rests"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "SceneJobs.mistake-look-first.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "KeepsShowing"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "SceneJobs.mistake-lowest-lane-first.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "PassedOverOnce"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "SceneJobs.target.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "Two lanes whose values change for ever, one worker: every order of changes, looks, builds, failures and answers from the store"
+    },
+    "SceneJobs.target-keeps-showing.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "Liveness: a lane whose value changes for ever keeps being given shapes"
+    },
+    "SceneJobs.target-rests.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "Liveness: when the values stop changing, the worker comes to rest"
+    },
+    "SceneJobs.target-three-lanes.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "Three lanes, so a lane can be passed over by two others, with two changes of value"
+    },
+    "SceneParts.mistake-build-with-nothing-to-make.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NoEmptyBuild"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "SceneParts.mistake-completed-by-another.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "AllDrawn"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "SceneParts.mistake-failure-hands-out-nothing.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "ShowsWhatIsHeld"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "SceneParts.mistake-failure-kept-under-the-shape.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "FailedIsKnown"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "SceneParts.mistake-own-shape-only.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "ShowsWhatIsHeld"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "SceneParts.target.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "Three lanes on two surfaces, four shapes that share three meshes, two turns and one mesh thrown out: every order"
+    },
+    "SceneParts.target-mesh-fails.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "The same with one mesh that cannot be made: what a failed build had made serves the other lanes, and the mesh is tried once"
+    },
+    "SceneParts.target-settles.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "Liveness: every lane comes to draw what its item wants, also where another lane's build completed it"
+    },
+    "SceneParts.target-settles-mesh-fails.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "Liveness with one mesh that cannot be made: every other shape is drawn and the worker rests"
     }
   }
 }

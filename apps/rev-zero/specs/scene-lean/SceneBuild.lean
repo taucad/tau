@@ -21,7 +21,8 @@ version and every alternative explored side by side.
 * B8 `dirty_only`         a task with a usable fact runs again only if an input it read (transitively) changed;
 * B9 `second_build_free`  building the same state again runs nothing;
 * B10 `share`             one store serves every version;
-* B11 `reask_free`        asking for a built key again is free, so remembering it within a build changes nothing;
+* B11 `reask_free`        asking for a built key again is free and lists nothing new, so a key may be remembered
+                          within one look, and only there;
 * B12 `eval_transfer`     a key keeps its value in any version that agrees on the inputs it reads;
 * B13 `log_covers_needs`  the log of a look lists every key the target reads, hit or run, and with B5 exactly those;
 * B14 `needs_transfer`    a key reads nothing new in any version that agrees on the inputs it reads.

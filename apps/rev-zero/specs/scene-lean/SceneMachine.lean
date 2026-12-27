@@ -45,9 +45,12 @@ invariant:
 `buildKey_total` is B6 for the function: with fuel above the rank of the key it always answers.
 
 What the machine does not say. A look is one step here, the one at which it ends: the build is made through the
-store as it is then. That is the device when it runs one job at a time and drops facts only between jobs, which
-is the design. The order in which looks begin, and how long they take, is outside this file; so is what a surface
-draws while a shape is being built, which is `SceneDisplay.tla`.
+store as it is then. That is the device when it runs one job at a time, adds a job's facts to the store when the
+job ends and drops facts only between two jobs, which is the design: the store a job reads is then the same from
+its beginning to its end. A look that the store can answer without running a task begins and ends at once. The
+order in which looks begin, and how long they take, is outside this file; so is what a surface draws while a
+shape is being built, which is `SceneDisplay.tla`. A surface of the design, with the version it reads, is a view
+here.
 -/
 namespace Scene
 

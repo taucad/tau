@@ -110,6 +110,8 @@ A lane changes its shape at two moments only, each in the same step as its cause
 
 An item can be without a shape: its script failed, a shape it names could not be built, or it is new and its first look has not ended. Its lane keeps the last shape it had, which for a new item is none. A camera's lane draws nothing then, so a picture depends only on its scene.
 
+A placement stands for everything a lane reads as it is, with no look and no build: where the item stands, and its material.
+
 `Settles` assumes that a free worker starts a needed job, that a job ends and that a morph ends.
 
 ## Mistakes it catches
@@ -209,7 +211,7 @@ Every function named here is planned in `core/src/protocol/scene/`, and none exi
 - **A version of another view.** `SceneHistory` goes back only to earlier versions of the same history. The Lean law covers any version.
 - **Transport.** How events travel between devices, and the server that would keep them, are not designed here beyond the rule for taking an event in.
 - **Time.** How long a build takes and how many frames a morph lasts.
-- **Fairness between lanes.** `Settles` assumes that every needed job is started at some point. The rule that makes this true is the order of `display::next_jobs`, to be proved with Kani, because it lives on one device: the lane that was served longest ago goes first, so a lane that does not draw what its item wants is passed over at most once by each other lane.
+- **Fairness between lanes.** `Settles` assumes that every needed job is started at some point. The rule that makes this true is the order of `display::next_jobs`, to be proved with Kani, because it lives on one device: among the lanes that do not show what their item needs, the one for which a job was begun longest ago goes first, a new lane counting from when it was made. So a lane that waits is passed over at most once by each other lane.
 - **How long an unused shape stays on the graphics card.** The model frees it at some point after nothing draws it. The app may keep it a while, so that an Undo need not load it again.
 - **What is under the hand.** `SceneCommit` knows which registers a draft holds, not the values that pass under the finger: those are shown and built but are not events. Between devices, an event that arrives for a drafted register waits until the draft is recorded. That rule is on the design page and in no run here, because nothing is built that could deliver such an event.
 - **Sending a shape to the graphics card.** A lane changes here in the same step as its cause. The time the card takes to receive a shape is below the model: the app draws a lane's new shape once the card has it, and takes a picture only then.

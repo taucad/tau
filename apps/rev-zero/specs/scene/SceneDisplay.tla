@@ -9,15 +9,18 @@
 (* may show the same view of the history or different ones.                *)
 (*                                                                         *)
 (* A surface WANTS a scene: for each item in it a placement, and a mesh    *)
-(* (named by the key of the shape) or none. An item has no mesh when its   *)
-(* script failed, or when it is new and its first look has not ended.      *)
-(* The scene a surface wants is the one its looks have worked out so far;  *)
-(* which scene a version of the history gives, and which items are looked  *)
-(* at again, is not modelled here: SceneHistory and the Lean files cover   *)
-(* it. A surface DRAWS one lane for each item it wants and no other: the   *)
-(* mesh on screen, the mesh it is still morphing away from, and the        *)
-(* placement. A lane that waits for its mesh keeps drawing the last one it *)
-(* had, and so does a lane whose item has no mesh.                         *)
+(* (named by the key of the shape) or none. The placement stands for       *)
+(* everything a lane reads as it is, with no look and no build: where the  *)
+(* item stands, and its material. An item has no mesh when its script      *)
+(* failed, when a shape it names could not be built, or when it is new and *)
+(* its first look has not ended. The scene a surface wants is the one its  *)
+(* looks have worked out so far; which scene a version of the history      *)
+(* gives, and which items are looked at again, is not modelled here:       *)
+(* SceneHistory and the Lean files cover it. A surface DRAWS one lane for  *)
+(* each item it wants and no other: the mesh on screen, the mesh it is     *)
+(* still morphing away from, and the placement. A lane that waits for its  *)
+(* mesh keeps drawing the last one it had, and so does a lane whose item   *)
+(* has no mesh.                                                            *)
 (*                                                                         *)
 (* Meshes are built by jobs that cannot be interrupted once started. A     *)
 (* finished mesh goes into one store that every surface reads. There is no *)
@@ -53,13 +56,14 @@
 (*   Place    "now":       a placement is drawn as soon as it is wanted    *)
 (*            "with-mesh": it waits for the item's mesh                    *)
 (*   Deliver  "forward":   a finished mesh goes to the lanes that want it  *)
-(*                         and to those it was started for that still draw *)
-(*                         something older                                 *)
+(*                         and to the lanes on its job's list that still   *)
+(*                         draw something older. The list holds each lane  *)
+(*                         whose item wanted the mesh when the job began   *)
+(*                         or at a turn since, with the last such turn     *)
 (*            "wanted":    only to the lanes that want it now              *)
-(*            "asked":     to the lanes it was started for, whatever they  *)
-(*                         draw                                            *)
-(*            "waiting":   to the lanes it was started for that do not     *)
-(*                         draw what they want, older or not               *)
+(*            "asked":     to the lanes on the list, whatever they draw    *)
+(*            "waiting":   to the lanes on the list that do not draw what  *)
+(*                         they want, older or not                         *)
 (*   Jobs     "shared":    one job for a mesh, whoever wants it            *)
 (*            "per-view":  each surface starts its own                     *)
 (*   Free     "after":     a mesh is freed when no lane draws it or morphs *)
@@ -210,7 +214,7 @@ Finish(j) ==
   /\ LET k == j.key
          ItemOf(v, id) == CHOOSE i \in DOMAIN want[v] : LaneOf(v, i) = id
          Wants(v, id) == want[v][ItemOf(v, id)].mesh = k
-         \* The turn at which the job was started for this lane, if it was.
+         \* The last turn at which this lane's item wanted the mesh, from the job's start on, if it did.
          Asked(v, id) == {t[3] : t \in {u \in j.for : u[1] = v /\ u[2] \in DOMAIN want[v] /\ LaneOf(v, u[2]) = id}}
          Gets(v, id) ==
            LET l == lane[v][id]

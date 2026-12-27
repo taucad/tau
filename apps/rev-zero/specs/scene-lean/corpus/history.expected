@@ -382,3 +382,17 @@ Q not-allowed
 Q malformed
 Q malformed
 Q malformed
+T a-step-can-begin-before-its-alternative
+I 1,2
+F 101
+I 1,2
+I 1,2,3
+U 2:1,3:1
+U 2:1
+I 1,2
+I 1,2,3,4
+G 10 5
+G 10 1
+G 11 1
+Y 10=1 conflicts=- reads=11
+F 102

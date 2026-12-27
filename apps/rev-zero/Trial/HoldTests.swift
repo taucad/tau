@@ -23,7 +23,6 @@ final class HoldTests: XCTestCase {
         sleep(15)
         let ok = app.buttons["OK"].firstMatch
         let photo = app.images.matching(NSPredicate(format: "label BEGINSWITH %@", "Photo,")).firstMatch
-        let done = app.buttons.matching(NSPredicate(format: "label IN %@", ["Add", "Done"])).firstMatch
         for round in 1...3 {
             if round == 1 { field.tap() }
             sleep(1)
@@ -37,13 +36,8 @@ final class HoldTests: XCTestCase {
             if photo.exists { point(app, photo.frame.midX, photo.frame.midY) }
             sleep(2)
             keep("\(trial)-\(round)-2-tapped")
-            print("TRIAL \(trial) buttons \(app.buttons.allElementsBoundByIndex.map(\.label))")
-            XCTAssertTrue(done.exists, "\(trial) \(round): there is a way to confirm")
-            guard done.exists else { return }
-            if round == 3 {
-                // Left without choosing: the card is there still, with what was picked before.
-                app.buttons.matching(NSPredicate(format: "label IN %@", ["Cancel", "Close"])).firstMatch.tap()
-            } else { done.tap() }
+            // The check mark and the cross in the corners of the system's sheet, which name themselves to nobody.
+            point(app, round == 3 ? 37 : 365, 134)
             sleep(6)
             let count = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Remove the picture")).count
             print("TRIAL \(trial) round \(round) pictures \(count)")

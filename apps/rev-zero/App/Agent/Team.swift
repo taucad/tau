@@ -48,6 +48,10 @@ final class Team {
     @ObservationIgnored private var isAway = false
     /// Whether a request of the person's waits for the coordinator.
     @ObservationIgnored private var isAttended = false
+    /// The answer the coordinator is giving, and whether the person broke it off to have their words read.
+    @ObservationIgnored private var speaking: Task<Reply?, any Error>?
+    @ObservationIgnored private var spoken = ""
+    @ObservationIgnored private var isBrokenOff = false
     /// Set when the coordinator went on to another project.
     @ObservationIgnored private var moved: [JSONValue]?
     @ObservationIgnored private unowned let app: AppModel
@@ -135,6 +139,14 @@ final class Team {
         guard isAttending, let coordinator = member(0) else { return }
         coordinator.arrived += blocks
         step(.said(to: 0))
+    }
+
+    /// The person does not want those words to wait. The answer the coordinator is giving ends where it is, and it reads them.
+    /// Threads go on. Tools that run are left to finish, and the coordinator reads the words right after them.
+    func cutIn() {
+        guard isAttending, let speaking, member(0)?.arrived.isEmpty == false else { return }
+        isBrokenOff = true
+        speaking.cancel()
     }
 
     /// Take over a turn that began elsewhere, at the point where its model is asked again.
@@ -369,18 +381,35 @@ final class Team {
         }
         await compose(for: member)
         guard isCurrent(seat, ticket) else { return }
-        let hears: @MainActor @Sendable (String) -> Void = { [weak self] text in if member.id == 0 { self?.onText?(text) } }
+        let hears: @MainActor @Sendable (String) -> Void = { [weak self] text in
+            guard let self, member.id == 0 else { return }
+            spoken += text
+            onText?(text)
+        }
         do {
             let agent = tree.agents[Int(seat)]
-            let reply = try await Self.within(Self.answerTime) { [session, topology] in
-                try await session.ask(for: member, allowed: agent.grants, in: topology, onText: hears)
+            let asking = Task { [session, topology] in
+                try await Self.within(Self.answerTime) {
+                    try await session.ask(for: member, allowed: agent.grants, in: topology, onText: hears)
+                }
             }
+            if member.id == 0 { (speaking, spoken, isBrokenOff) = (asking, "", false) }
+            defer { if member.id == 0, speaking == asking { speaking = nil } }
+            let reply = try await withTaskCancellationHandler { try await asking.value } onCancel: { asking.cancel() }
             guard isCurrent(seat, ticket) else { return }
             guard let reply else { throw GatewayError.unfinished }
             app.models.answered(member.pick.model)
             take(reply, for: member, seat, ticket)
         } catch {
             guard isCurrent(seat, ticket) else { return }
+            guard member.id != 0 || !isBrokenOff else {
+                isBrokenOff = false
+                // To the core this is an answer like any other: words have arrived, so the coordinator is asked again.
+                let half = spoken.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !half.isEmpty { member.messages.append(["role": "assistant", "content": [["type": "text", "text": .string(half)]]]) }
+                step(.reply(agent: seat, ticket: ticket, ending: .done, cost: 0))
+                return
+            }
             fail(error, for: member, seat, ticket)
         }
     }

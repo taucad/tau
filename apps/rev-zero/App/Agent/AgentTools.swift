@@ -474,6 +474,10 @@ extension ModelDocument {
             let size = zip(bounds.min, bounds.max).map { Literal.format($1 - $0) }.joined(separator: " × ")
             let low = bounds.min.map(Literal.format).joined(separator: ", ")
             lines.append("Built: \(size) mm, lowest corner at (\(low)), drawn in \(build.instances.count) pieces.")
+            if !build.parts.isEmpty {
+                let parts = build.parts.prefix(60).map { $0.names.count == 1 ? Naming.words($0.title) : "\(Naming.words($0.title)) × \($0.names.count)" }
+                lines.append("Parts: \(parts.joined(separator: ", "))\(build.parts.count > 60 ? " and \(build.parts.count - 60) more kinds" : "").")
+            }
             // A wrong boolean must never pass for a good one.
             lines += build.degradations.map { "PROBLEM, the shape on screen is wrong: \($0)" }
             lines += build.warnings.prefix(10).map { "Warning: \($0)" }

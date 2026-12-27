@@ -4,7 +4,9 @@
 #include <BRepAlgoAPI_BuilderAlgo.hxx>
 #include <BRepAlgoAPI_Fuse.hxx>
 #include <BRepBuilderAPI_Copy.hxx>
+#include <BRepBuilderAPI_Transform.hxx>
 #include <BRepMesh_IncrementalMesh.hxx>
+#include <BRep_Builder.hxx>
 #include <BRep_Tool.hxx>
 #include <BRepBndLib.hxx>
 #include <Bnd_Box.hxx>
@@ -16,8 +18,10 @@
 #include <STEPControl_Controller.hxx>
 #include <STEPControl_Writer.hxx>
 #include <TopExp_Explorer.hxx>
+#include <TopoDS_Iterator.hxx>
 #include <TopoDS.hxx>
 #include <TopoDS_Face.hxx>
+#include <algorithm>
 #include <cmath>
 #include <mutex>
 #include <sstream>
@@ -41,8 +45,9 @@ struct RzEngine {
   size_t kept = 0;
 };
 struct RzShape { Ref<State> state; };
+struct Piece { RzShape shape; gp_Trsf move; };
 struct RzPlan {
-  struct Part { RzShape shape; double color[4]; bool painted; std::string title; };
+  struct Part { RzShape shape; double color[4]; bool painted; std::string title; Piece whole; std::vector<Piece> pieces; };
   RzError error = RzFine; std::string message, trace;
   std::vector<Part> parts; std::vector<std::string> echoes;
   int looks = 0;
@@ -100,6 +105,65 @@ static Val onSpend(Ctx c, JSObjectRef f, JSObjectRef, size_t, const Val*, Val* e
   return JSValueMakeUndefined(c);
 }
 
+// ---- copies
+// Moving a shape in OpenCascade makes another place for the same topology (`TShape`), and only a mirror makes new
+// geometry. So the steps behind a shape are followed back to where its topology was made. All copies end up there, and
+// the triangles of that one serve for them all.
+static const TopoDS_Shape* shapeIn(const Ref<State>& s) {
+  return s && s->value && s->type->is(&classOf<TopoDS_Shape>()) ? static_cast<TopoDS_Shape*>(cast(s->value.get(), s->type, &classOf<TopoDS_Shape>())) : nullptr;
+}
+static bool isSame(const TopoDS_Shape& a, const TopoDS_Shape& b) { return a.IsPartner(b) && a.Orientation() == b.Orientation(); }
+// One step back from `at.shape`, or false where it was made.
+static bool back(Piece& at) {
+  const TopoDS_Shape* now = shapeIn(at.shape.state);
+  if (!now || now->IsNull()) return false;
+  auto follow = [&](const Ref<State>& from) {
+    const TopoDS_Shape* then = shapeIn(from);
+    if (!then || then->IsNull() || !isSame(*now, *then)) return false;
+    at.move.Multiply(now->Location().Transformation() * then->Location().Transformation().Inverted());
+    at.shape.state = from; return true;
+  };
+  const Step* made = at.shape.state->made.get();
+  // A builder comes between a shape and what it was made from.
+  for (int i = 0; made && i < 16; i++) {
+    if (follow(made->self)) return true;
+    for (const In& in : made->in) if (in.kind == In::Object && follow(in.o)) return true;
+    if (made->owner == &classOf<BRepBuilderAPI_Transform>() && !made->self && made->in.size() > 1) {
+      const Ref<State>& from = made->in[0].o; const Ref<State>& by = made->in[1].o;
+      if (!shapeIn(from) || !by->value) return false;
+      const gp_Trsf& move = *static_cast<const gp_Trsf*>(by->value.get());
+      if (!move.IsNegative() || std::abs(std::abs(move.ScaleFactor()) - 1) > 1e-12) return false;
+      at.move.Multiply(move); at.shape.state = from; return true;
+    }
+    if (!made->self || shapeIn(made->self) || made->owner == &classOf<BRep_Builder>()) return false;
+    made = made->self->made.get();
+  }
+  return false;
+}
+static Piece origin(Ref<State> s) { Piece at{{std::move(s)}, gp_Trsf()}; while (back(at)) {} return at; }
+// The shapes that a script put into a compound, in their order. False if it is anything else.
+static bool open(const Piece& whole, std::vector<Piece>& out) {
+  const TopoDS_Shape* all = shapeIn(whole.shape.state);
+  if (!all || all->IsNull() || all->ShapeType() != TopAbs_COMPOUND) return false;
+  std::vector<Ref<State>> inside;
+  for (const State* s = whole.shape.state.get(); s && s->made && s->made->owner == &classOf<BRep_Builder>() && s->made->in.size() == 2; s = s->made->in[0].o.get()) inside.push_back(s->made->in[1].o);
+  std::reverse(inside.begin(), inside.end());
+  size_t n = 0; bool good = !inside.empty();
+  for (TopoDS_Iterator i(*all); good && i.More(); i.Next(), n++) { const TopoDS_Shape* s = n < inside.size() ? shapeIn(inside[n]) : nullptr; good = s && i.Value().IsEqual(*s); }
+  if (!good || n != inside.size()) return false;
+  for (auto& s : inside) {
+    Piece one = origin(s); gp_Trsf move = whole.move; move.Multiply(one.move); one.move = move;
+    if (!open(one, out)) out.push_back(std::move(one));
+  }
+  return true;
+}
+static RzPiece view(const Piece& p) {
+  RzPiece r{&p.shape, {}, {}}; const Name& n = p.shape.state->name;
+  for (int b = 0; b < 8; b++) { r.name[b] = uint8_t(n.a >> (8 * b)); r.name[8 + b] = uint8_t(n.b >> (8 * b)); }
+  for (int i = 0; i < 12; i++) r.move[i] = p.move.Value(i / 4 + 1, i % 4 + 1);
+  return r;
+}
+
 static std::string describe(Ctx c, Val ex) {
   if (JSObjectRef o = object(c, ex)) { Val m = get(c, o, "message"); if (JSValueIsString(c, m)) return text(c, m); }
   return text(c, ex);
@@ -140,7 +204,8 @@ static void execute(RzEngine* e, RzPlan* p, const RzModule* modules, size_t coun
       JSObjectRef part = object(c, JSObjectGetPropertyAtIndex(c, parts, i, nullptr));
       Box* b = part ? boxOf(c, get(c, part, "shape")) : nullptr;
       if (!b || !b->state) { ex = error(c, "The model gave something that is not a shape"); break; }
-      RzPlan::Part made{{b->state}, {}, false, text(c, get(c, part, "name"))};
+      RzPlan::Part made{{b->state}, {}, false, text(c, get(c, part, "name")), origin(b->state), {}};
+      open(made.whole, made.pieces);
       if (JSObjectRef color = object(c, get(c, part, "color"))) {
         for (unsigned k = 0; k < 3; k++) made.color[k] = JSValueToNumber(c, JSObjectGetPropertyAtIndex(c, color, k, nullptr), nullptr);
         made.color[3] = JSValueToNumber(c, get(c, part, "opacity"), nullptr); made.painted = true;
@@ -237,6 +302,9 @@ const RzShape* rz_plan_part(const RzPlan* p, size_t i, uint8_t name[16], double 
   for (int b = 0; b < 8; b++) { name[b] = uint8_t(n.a >> (8 * b)); name[8 + b] = uint8_t(n.b >> (8 * b)); }
   std::copy(part.color, part.color + 4, color); *painted = part.painted; *title = view(part.title); return &part.shape;
 }
+RzPiece rz_plan_whole(const RzPlan* p, size_t i) { return view(p->parts[i].whole); }
+size_t rz_plan_pieces(const RzPlan* p, size_t i) { return p->parts[i].pieces.size(); }
+RzPiece rz_plan_piece(const RzPlan* p, size_t i, size_t n) { return view(p->parts[i].pieces[n]); }
 size_t rz_plan_echoes(const RzPlan* p) { return p->echoes.size(); }
 RzText rz_plan_echo(const RzPlan* p, size_t i) { return view(p->echoes[i]); }
 void rz_plan_free(RzPlan* p) { std::lock_guard<std::recursive_mutex> l(Turn::lock()); delete p; }

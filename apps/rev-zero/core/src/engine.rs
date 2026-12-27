@@ -9,10 +9,12 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
 
+use crate::bulk::Bulk;
 use crate::circuit::Circuit;
 use crate::field::Fields;
 use crate::inspect::{self, Expectation, Inspection};
 use crate::kernel::{self, Input, Kernel, Plan, Recipe, ShapeKey, Stop};
+use crate::listing::{self, ListedPart, Look};
 use crate::matrix::Matrix;
 use crate::mesh::PartMesh;
 use crate::openrscad::OpenRscad;
@@ -130,6 +132,8 @@ impl Finish {
 #[derive(uniffi::Record, Clone, Debug, PartialEq)]
 pub struct Build {
     pub instances: Vec<Instance>,
+    /// The parts that have a name, each once however often the model has it, in the order they first come.
+    pub parts: Vec<ListedPart>,
     pub handles: Vec<Handle>,
     pub pictures: Vec<Picture>,
     pub bounds: Option<Bounds>,
@@ -168,6 +172,7 @@ struct Region {
     mode: DisplayMode,
     corners: Vec<[f64; 3]>,
     triangles: u64,
+    bulk: Option<Bulk>,
 }
 
 struct Shape {
@@ -284,6 +289,7 @@ impl State {
                 mode: region.mode,
                 corners: region.corners,
                 triangles: u64::from(region.mesh.triangle_count),
+                bulk: region.bulk,
             });
             if !held.contains(&mesh_key) {
                 self.meshes.insert(mesh_key, region.mesh);
@@ -359,6 +365,7 @@ impl State {
         let mut warnings = plan.warnings.clone();
         let mut degradations = plan.errors.clone();
         let mut instances = Vec::with_capacity(plan.parts.len());
+        let mut pieces = Vec::new();
         let mut bounds: Option<([f64; 3], [f64; 3])> = None;
         let mut triangles = 0u64;
         for part in &plan.parts {
@@ -379,11 +386,17 @@ impl State {
                     grow(&mut bounds, &part.transform, &region.corners);
                 }
                 triangles += region.triangles;
+                let color = region.color.or(part.color);
+                if let Some(name) = part.name.as_deref() {
+                    let look = Look { color, finish: part.finish, mode };
+                    let (mesh_key, transform) = (region.mesh_key, part.transform);
+                    pieces.push((name, listing::Piece { mesh_key, transform, look, bulk: region.bulk }));
+                }
                 instances.push(Instance {
                     mesh_key: region.mesh_key,
                     name: part.name.as_deref().map(str::to_owned),
                     transform: part.transform.to_columns_f32(),
-                    color: region.color.or(part.color).map(Vec::from),
+                    color: color.map(Vec::from),
                     finish: part.finish,
                     mode,
                     source_start: part.span.map(|s| s.0),
@@ -394,6 +407,7 @@ impl State {
         let reused_parts = shapes.len() as u32 - rebuilt;
         let build = Build {
             instances,
+            parts: listing::list(pieces),
             handles: plan.handles.clone(),
             pictures: plan.pictures.clone(),
             bounds: bounds.map(|(min, max)| Bounds { min: min.to_vec(), max: max.to_vec() }),

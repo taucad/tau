@@ -321,6 +321,7 @@ def run(mutant, core: Path, out: Path, limit: int):
         verdict = "timeout"
     else:
         verdict = "error"
+        print(name, log[-1500:], flush=True)
     first = next((line.split("Failed Checks:", 1)[1].strip() for line in log.splitlines() if "Failed Checks:" in line), "")
     shutil.rmtree(scratch, ignore_errors=True)
     row = (name, harness, verdict, seconds, first)

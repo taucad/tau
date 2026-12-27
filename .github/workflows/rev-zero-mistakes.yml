@@ -36,6 +36,8 @@ jobs:
           key: kani-${{ runner.os }}-0.69.0
       - name: Install Kani
         run: command -v cargo-kani || { cargo install --locked kani-verifier --version 0.69.0 && cargo kani setup; }
+      # The cache has Kani but not the compiler it brings, and two at once cannot both fetch it.
+      - run: cargo kani setup
       - name: Make the mistakes
         env:
           PART: ${{ matrix.part }}

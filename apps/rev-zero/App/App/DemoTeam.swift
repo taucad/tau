@@ -42,14 +42,65 @@ enum DemoTeam {
 
         script = [
             "": [says(start(.thread, "Lid"), wait), says("The lid waits for your answer."), says("The lid is round, as you asked.")],
-            "Lid": [says(ToolCall(id: "ask", name: "ask_person", input: ["question": "Round or square?"])), says("It is round now.")],
+            "Lid": [says(ToolCall(id: "ask", name: "ask_person", input: ["question": "Round or square?", "choices": [["title": "Round"], ["title": "Square"]]])), says("It is round now.")],
         ]
         try await play("Give it a lid", in: app)
         guard let team = app.agent.team, let lid = team.members.first(where: { $0.title == "Lid" }) else { return print("demo failed: no thread") } // lint: allow read by CI
         print("team: the thread asks: \(lid.chat.last?.text ?? "nothing"), answer: \(last(in: app))") // lint: allow read by CI
-        team.say("Round", to: lid.id)
+        // As if the first answer was tapped.
+        team.say(lid.chat.last?.choices?.first?.title ?? "", to: lid.id)
         for _ in 0..<200 where !team.isIdle || last(in: app) == "The lid waits for your answer." { try await Task.sleep(for: .milliseconds(50)) }
         print("team: after the answer: \(last(in: app))") // lint: allow read by CI
+
+        // More work for a thread that was closed and for a worker that has finished: each goes on, and no second one appears.
+        team.resolve(lid.id)
+        guard let plate = team.members.first(where: { $0.title == "Plate" }) else { return print("demo failed: no worker") } // lint: allow read by CI
+        func write(_ words: String, to session: TeamMember) -> ToolCall {
+            ToolCall(id: "write_\(session.title)", name: "message_agent", input: ["agent": .number(Double(session.id)), "text": .string(words)])
+        }
+        script = [
+            "": [says(start(.thread, "Lid")), says(write("Make it 4 mm thick.", to: lid), write("Make it 10 mm thick.", to: plate), wait), says(wait), says("Both are thicker.")],
+            "Lid": [says("It is 4 mm thick.")],
+            "Plate": [edit("plate.scad", "60, 8]", "60, 10]"), says("The plate is 10 mm thick.")],
+        ]
+        try await play("Make the lid and the plate thicker", in: app)
+        for _ in 0..<200 where !team.isIdle || last(in: app) != "Both are thicker." { try await Task.sleep(for: .milliseconds(50)) }
+        let titles = team.members.filter { $0.id != 0 }.map(\.title).sorted().joined(separator: ", ")
+        print("team: went on: \(titles), lid: \(lid.chat.last?.text ?? "nothing"), plate: \(plate.chat.last?.text ?? "nothing"), answer: \(last(in: app))") // lint: allow read by CI
+
+        // The person stops the lid while it is at work. The assistant leaves it, until they speak again.
+        let more = says(write("Go on.", to: lid), start(.thread, "Lid"))
+        script = [
+            "": [says(write("Make it 5 mm thick.", to: lid), wait), more, says("I left the lid as it is.")],
+            "Lid": [says("It is 5 mm thick.")],
+        ]
+        held = "Lid"
+        app.agent.send("Make the lid thicker still")
+        for _ in 0..<200 where !team.isAtWork(lid.id) { try await Task.sleep(for: .milliseconds(50)) }
+        team.stop(lid.id)
+        held = nil
+        while app.agent.isWorking || team.isMoving { try await Task.sleep(for: .milliseconds(50)) }
+        let isLeft = team.state(of: lid) == .idle && lid.chat.last?.text != "It is 5 mm thick."
+        script[""] = [says(write("Go on.", to: lid), wait), says("The lid is thicker.")]
+        try await play("Go on with the lid", in: app)
+        for _ in 0..<200 where !team.isIdle || last(in: app) != "The lid is thicker." { try await Task.sleep(for: .milliseconds(50)) }
+        print("team: stopped by the person: left alone: \(isLeft), then: \(lid.chat.last?.text ?? "nothing"), lids: \(team.members.count { $0.title == "Lid" })") // lint: allow read by CI
+
+        // The person writes in a session. The main conversation gets a copy and says nothing, until something has to move.
+        var count = app.document?.project.chat.count ?? 0
+        script = ["": [says("It belongs there.")], "Lid": [says("Yes, it is flat.")]]
+        team.say("Is it flat?", to: lid.id)
+        while team.isMoving || app.agent.isWorking { try await Task.sleep(for: .milliseconds(50)) }
+        let isQuiet = app.document?.project.chat.count == count && lid.chat.last?.text == "Yes, it is flat."
+        script = [
+            "": [says(start(.thread, "Paint"), write("Paint has the color now.", to: lid)), says("The color has a session of its own."), says("The posts are red.")],
+            "Lid": [says("I leave the color.")],
+            "Paint": [says("Red it is.")],
+        ]
+        count = app.document?.project.chat.count ?? 0
+        team.say("Make the posts red", to: lid.id)
+        for _ in 0..<200 where !team.isIdle || app.agent.isWorking || last(in: app) != "The posts are red." { try await Task.sleep(for: .milliseconds(50)) }
+        print("team: copies: quiet: \(isQuiet), moved: \((app.document?.project.chat ?? []).dropFirst(count).map(\.text).joined(separator: " / "))") // lint: allow read by CI
 
         // The person has something read in the middle of the coordinator's answer.
         let before = app.document?.project.chat.count ?? 0
@@ -79,12 +130,14 @@ enum DemoTeam {
         script["Base"] = [
             says(tasks(3, "Look at the base", "Make its floor 3 mm", "Write the thickness down")),
             says(ToolCall(id: "look", name: "look_at_model", input: ["from": "corner", "expecting": "A flat plate."])),
-            says(ToolCall(id: "note", name: "write_note", input: ["title": "Wall and floor", "text": "3 mm everywhere, as the person asked."])),
+            says(ToolCall(id: "memory", name: "write_memory", input: ["title": "Wall and floor", "text": "3 mm everywhere, as the person asked."])),
             says("The base is 60 mm square with a floor of 3 mm."),
         ]
         prepare("Base", answer: "The floor of the base is 3 mm now.")
         try await play("Make the base thicker", in: app)
-        script["Lid"] = [says([ToolCall(id: "ask", name: "ask_person", input: ["question": "Should the lid lift off, or turn on a hinge at the back?"])])]
+        script["Lid"] = [says([ToolCall(id: "ask", name: "ask_person", input: ["question": "Should the lid lift off, or turn on a hinge at the back?", "choices": [
+            ["title": "Lift off", "detail": "Simple to print, and it can be put aside."], ["title": "Hinge at the back", "detail": "It stays with the box, but needs a pin and more room."],
+        ]])])]
         func tasks(_ done: Int, _ titles: String...) -> ToolCall {
             ToolCall(id: "tasks", name: "set_tasks", input: ["tasks": .array(titles.enumerated().map { place, title in
                 ["title": .string(title), "state": place < done ? "done" : place == done ? "doing" : "open"]
@@ -105,7 +158,7 @@ enum DemoTeam {
         for _ in 0..<100 where app.agent.reply.isEmpty || !team.threads.contains(where: { team.state(of: $0) == .waitingOnYou }) { try await Task.sleep(for: .milliseconds(50)) }
         print("threads: " + ThreadState.allCases.map { state in // lint: allow read by CI
             "\(state.title): \(team.threads.filter { team.state(of: $0) == state }.map(\.title).joined(separator: ", "))"
-        }.joined(separator: "; ") + "; Notes: \(team.notes.map(\.title).joined(separator: ", "))")
+        }.joined(separator: "; ") + "; Memory: \(team.memory.map(\.title).joined(separator: ", "))")
         app.panel = .conversation
         try await Task.sleep(for: .seconds(1))
         func open(_ title: String) { if let session = team.members.first(where: { $0.title == title }) { app.open(session) } }

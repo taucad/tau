@@ -74,6 +74,12 @@ pub fn step(before: &State, happened: Happened<World>, mut world: World) -> Resu
         check_order(before, &surfaces, &world, order, looked)?;
     }
 
+    // Only the boxes of what is drawn count, so that the states are few. The app keeps them all.
+    for surface in 0..world.boxes.len() {
+        let drawn = lanes(&surfaces).filter(|(name, _)| usize::from(name.0) == surface);
+        let shapes = drawn.filter_map(|(_, placed)| placed.lane.draws.as_ref().map(|drawn| drawn.named.shape));
+        world.boxes[surface] &= shapes.fold(0, |all, shape| all | shape);
+    }
     if let Some(Order::Look { surface, .. }) = order {
         world.looks_at = world.values[usize::from(surface)];
     } else if !matches!(surfaces.job, Some(Job::Look { .. })) {
@@ -126,6 +132,10 @@ fn check_lanes(surfaces: &Surfaces<World>, world: &World) -> Result<(), String> 
         }
         if let Want::GaveUp(named) = &lane.want {
             check!(stands(surfaces, world, named.shape) != Standing::Built, "A shape that was completed is taken");
+        }
+        if let (Kind::Measure, Some(drawn)) = (lane.kind, &lane.draws) {
+            let boxes = world.boxes[usize::from(surface)];
+            check!(drawn.named.shape & !boxes == 0, "A camera that draws nothing has the boxes of its shapes");
         }
         if lane.kind != Kind::Screen {
             check!(lane.seen.is_empty(), "A camera does not morph");

@@ -24,6 +24,28 @@ actor ProjectStore {
     static let scene = ".scene"
     nonisolated func scene(of id: UUID) -> URL { root.appending(path: "\(id.uuidString)/\(Self.scene)", directoryHint: .isDirectory) }
 
+    /// Copy a project's folder. Its scene goes on writing meanwhile, so that is copied in the order it is written backwards:
+    /// a step's files are there before the step, and one that is half written has another name.
+    func copy(_ id: UUID, to place: URL, without left: Set<String>) throws {
+        let files = FileManager.default
+        func inside(_ folder: URL) throws -> [String] { try files.contentsOfDirectory(atPath: folder.path(percentEncoded: false)) }
+        let folder = folder(id)
+        try files.createDirectory(at: place, withIntermediateDirectories: true)
+        for name in try inside(folder) where name != Self.scene && !left.contains(name) {
+            try files.copyItem(at: folder.appending(path: name), to: place.appending(path: name))
+        }
+        let scene = scene(of: id)
+        guard !left.contains(Self.scene), files.fileExists(atPath: scene.path(percentEncoded: false)) else { return }
+        let contents = "contents"
+        try files.createDirectory(at: place.appending(path: "\(Self.scene)/\(contents)"), withIntermediateDirectories: true)
+        for name in try inside(scene) where name != contents && !name.hasSuffix(".part") {
+            try files.copyItem(at: scene.appending(path: name), to: place.appending(path: "\(Self.scene)/\(name)"))
+        }
+        for name in try inside(scene.appending(path: contents)) where !name.hasSuffix(".part") {
+            try files.copyItem(at: scene.appending(path: "\(contents)/\(name)"), to: place.appending(path: "\(Self.scene)/\(contents)/\(name)"))
+        }
+    }
+
     /// Whether the turning picture shows the model as it is now.
     nonisolated func isPictured(_ project: Project) -> Bool {
         let attributes = try? FileManager.default.attributesOfItem(atPath: turntable(of: project.id).path(percentEncoded: false))

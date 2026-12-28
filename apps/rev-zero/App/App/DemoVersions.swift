@@ -34,7 +34,7 @@ enum DemoVersions {
         await app.document?.saveNow()
         let copy = URL.documentsDirectory.appending(path: "versions")
         if FileManager.default.fileExists(atPath: copy.path(percentEncoded: false)) { try FileManager.default.removeItem(at: copy) }
-        try FileManager.default.copyItem(at: await app.store.folder(document.id), to: copy)
+        try await app.store.copy(document.id, to: copy, without: [ProjectStore.scene])
         _ = await app.go(to: .parameters)
         print("demo ready: project-versions") // lint: allow read by CI
     }
@@ -51,7 +51,7 @@ enum DemoVersions {
         let files = FileManager.default
         let here = await app.store.folder(document.id)
         let there = files.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
-        try files.copyItem(at: here, to: there)
+        try await app.store.copy(document.id, to: there, without: [ProjectStore.scene])
         try Data(document.source.replacing("[60, 40, 30]", with: "[60, 40, 12]").utf8).write(to: there.appending(path: "main.scad"))
         let other = try Versions(folder: there.path(percentEncoded: false))
         guard let prepared = try other.prepare(author: .nobody, now: 1_800_000_000, answers: nil) else { throw AppError.noExample }

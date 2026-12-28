@@ -353,6 +353,7 @@ final class ModelDocument: Identifiable {
 
     @discardableResult
     private func step(_ step: SceneAsk, in view: String? = nil) async -> SceneAnswer? {
+        if gesture != nil { save() }
         (gesture, sight) = (nil, nil)
         return await ask(step, in: view).value
     }
@@ -526,7 +527,8 @@ final class ModelDocument: Identifiable {
         guard gesture != nil else { return }
         gesture = nil
         ask(.lift)
-        keeper.recordSoon()
+        // What a finger holds is recorded when it lifts, and no save before that has it.
+        save()
     }
 
     /// Whether a finger is on a control.

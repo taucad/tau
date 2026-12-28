@@ -117,11 +117,7 @@ extension ProjectStore {
     /// The whole folder but the turning picture, which is large and can be drawn again, and the earlier versions, which
     /// hold what the person took out. Nothing is saved meanwhile.
     func copy(_ id: UUID, to place: URL) throws {
-        try FileManager.default.copyItem(at: folder(id), to: place)
-        for name in [turntable(of: id).lastPathComponent, ".git"] {
-            let left = place.appending(path: name)
-            if FileManager.default.fileExists(atPath: left.path(percentEncoded: false)) { try FileManager.default.removeItem(at: left) }
-        }
+        try copy(id, to: place, without: [turntable(of: id).lastPathComponent, ".git"])
     }
 }
 

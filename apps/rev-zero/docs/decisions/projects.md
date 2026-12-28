@@ -62,12 +62,13 @@ Of the rows in Claude's menu, Pinned and Select projects came across. Yours, Tea
 
 Buttons that belong together stand in one capsule everywhere: `ButtonGroup` in our own rows and the system's own group in a navigation bar. The three over a model were the first to move. The capsule is 16 points narrower than three round buttons with space between them, which the bar to ask in gets.
 
-## D238: A tap in the list takes the picture to the viewer, and the project is ready when it lands
+## D238: A tap in the list opens the project at once, with its model
 
-The owner asked for it, so that changing project does not load the scene again. The screen came back from the side with the old model on it, stood empty for a moment and then showed the new one. Now the old model goes at the tap, the picture flies out of its row as it does from the page (D187), and turns into the model as the viewer is going to draw it.
+The owner asked for it, so that changing project does not load the scene again. The screen came back from the side with the old model on it, stood empty for a moment and then showed the new one. Now it comes back with the new model on it.
 
-- **The engine starts at the tap**, away from the main thread, and the project takes over that engine with its model when the picture lands (`Preparation`). Before, everything began after the flight, and the old project was saved first. Now it is saved behind the scenes, and until then it counts as closing, so nobody reads it half written. Where less than 512 MB is left, one goes before the other comes, as before (`opens_beside`).
+At first the picture in the row flew to the viewer and turned into the model, as it does from the page (D187). The owner had that taken out on the same day: a picture as small as a row's is grainy when it grows to the width of the screen, and on a phone the way there stuttered. A picture on the page is larger, and still flies.
+
+- **The new project is on the screen before the screen moves.** The row is marked at the tap. The project is opened behind the list, and the screen comes back once the viewer has drawn the model, so nothing is made ready while it slides. After 0.3 seconds it comes back anyway, without the old model.
+- **The engine starts away from the main thread**, and the old project is saved behind the scenes. Until then it counts as closing, so nobody reads it half written. Where less than 512 MB is left, one goes before the other comes, as before (`opens_beside`).
 - **The models of the projects left last stay on the GPU** (`ReadyScenes`), up to twelve and at most a sixteenth of the memory that is left, never more than 192 MB. They go on a memory warning. This is an exception to the rule that closing frees everything. Such a model is only shown first: the project is built as well, so an old one can never stay. The engine is told which meshes are there already and brings no other.
-- **The last tap wins** (`visit`, proved). A tap on another row while a picture flies sends that one instead. While a project is being opened it waits for that, because opening cannot be stopped halfway. Pulling the list open again takes the picture back to its row, and the old project was never left.
-
-With Reduce Motion nothing flies, and the project is as ready as otherwise.
+- **The last tap wins** (`visit`, proved). While a project is being opened a tap on another waits for that, because opening cannot be stopped halfway, and the list stays until the last one is there.

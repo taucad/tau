@@ -10,10 +10,9 @@ fn any_visit() -> Visit {
 }
 
 fn any_event() -> VisitEvent {
-    match kani::any::<u8>() % 4 {
+    match kani::any::<u8>() % 3 {
         0 => VisitEvent::Tapped { piece: kani::any() },
-        1 => VisitEvent::ListReturned,
-        2 => VisitEvent::Landed,
+        1 => VisitEvent::Landed,
         _ => VisitEvent::Opened,
     }
 }
@@ -31,8 +30,7 @@ fn a_visit_starts_and_stays_sound() {
     assert!(holds(visit_step(visit, any_event()).visit));
 }
 
-/// The last tap wins. What was tapped last is what the person gets, whatever else happens, unless they pull the list
-/// open again before anything was left.
+/// The last tap wins. What was tapped last is what the person gets, whatever else happens.
 #[kani::proof]
 fn the_last_tap_wins() {
     let (visit, event) = (any_visit(), any_event());
@@ -41,7 +39,6 @@ fn the_last_tap_wins() {
     let after = visit_goal(step.visit);
     match event {
         VisitEvent::Tapped { piece } => assert!(after == Some(piece)),
-        VisitEvent::ListReturned if visit.stage == VisitStage::Flying => assert!(after.is_none() && step.effect == VisitEffect::TurnBack),
         // It is over once the one that is open is the one that was wanted.
         VisitEvent::Opened if visit.stage == VisitStage::Opening => assert!(after == visit.next && (after.is_some() || before == Some(visit.piece))),
         _ => assert!(after == before),

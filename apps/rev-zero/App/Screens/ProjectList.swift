@@ -244,7 +244,7 @@ struct ProjectList: View {
         let activity = app.activity(in: project.id)
         let isArriving = app.opening == project.id && app.elsewhere[project.id] != nil
         let state = activity?.words ?? (project.isPaused ? "Paused" : nil) ?? app.news(in: project.id)?.words ?? (isArriving ? "Downloading" : nil)
-        return Button { app.choose(.project(project), from: .list) } label: {
+        return Button { app.choose(.project(project)) } label: {
             HStack(spacing: Theme.gap) {
                 TurningPicture(project: project.id, store: app.store, version: app.pictures[project.id, default: 0], open: app.document?.id)
                 VStack(alignment: .leading, spacing: 2) {

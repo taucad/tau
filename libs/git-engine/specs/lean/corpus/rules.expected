@@ -1,0 +1,335 @@
+//! The rules of the Git server and of a device that saves to it.
+//!
+//! Generated from `GitRules.lean`, where they are explained and proved. Do not edit: change the Lean file and run
+//! `node libs/git-engine/scripts/generate.ts`.
+
+#![allow(clippy::all, clippy::pedantic, clippy::nursery, unused_parens)]
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum Verdict {
+    Accept,
+    NotPushable,
+    Removal,
+    Stale,
+    NotForward,
+    Missing,
+    Rewritten,
+    ConflictName,
+    Undecided,
+    NumberTaken,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum SizeVerdict {
+    Fits,
+    FileTooLarge,
+    OverPlan,
+    OverRepository,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum Phase {
+    Idle,
+    Storing,
+    Writing,
+    Checking,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum WriterEvent {
+    Admitted,
+    Stored,
+    StoreFailed,
+    Won,
+    Lost,
+    NoAnswer,
+    SawOurs,
+    SawAnother,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum WriterEffect {
+    Nothing,
+    WriteManifest,
+    ReadManifest,
+    Confirm,
+    TryLater,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum Net {
+    Idle,
+    Sending,
+    Fetching,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum Landing {
+    None,
+    Ready,
+    Noted,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum DeviceEvent {
+    Edited,
+    Saved,
+    BusyBegan,
+    BusyEnded,
+    Recorded,
+    SendStarted,
+    SendDone,
+    SendRefused,
+    SendLost,
+    News,
+    FetchStarted,
+    FetchedNothing,
+    FetchedNewer,
+    FetchFailed,
+    TargetNoted,
+    Landed,
+    LandedMerge,
+    Paused,
+    Resumed,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum DeviceEffect {
+    Nothing,
+    Record,
+    Send,
+    Fetch,
+    NoteTarget,
+    WriteFiles,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum Deleted {
+    RemoveHere,
+    KeepAsCopy,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum Key {
+    Trusted,
+    Removed,
+    Unknown,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum Form {
+    None,
+    Unread,
+    Invalid,
+    Valid,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum Covers {
+    No,
+    Same,
+    OtherContent,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum Shown {
+    Unsigned,
+    Wrong,
+    Signed,
+    Sealed,
+    ByRemovedDevice,
+    ByOther,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum LinkAnswer {
+    Open,
+    NotAllowed,
+    NotWhatItNames,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RefFacts {
+    pub pushable: bool,
+    pub removes: bool,
+    pub is_new: bool,
+    pub expected: bool,
+    pub forward: bool,
+    pub present: bool,
+    pub log: bool,
+    pub grows: bool,
+    pub conflict_space: bool,
+    pub conflict_name: bool,
+    pub undecided: bool,
+    pub numbered: bool,
+    pub number_free: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SizeFacts {
+    pub largest_file: u64,
+    pub file_limit: u64,
+    pub incoming: u64,
+    pub plan_left: u64,
+    pub repository_left: u64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Writer {
+    pub phase: Phase,
+    pub left: u64,
+    pub started: u64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct WriterStep {
+    pub next: Writer,
+    pub effect: WriterEffect,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Device {
+    pub live: bool,
+    pub unsaved: bool,
+    pub unrecorded: bool,
+    pub busy: bool,
+    pub ahead: bool,
+    pub sent_newest: bool,
+    pub behind: bool,
+    pub net: Net,
+    pub landing: Landing,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SignatureFacts {
+    pub classical_form: Form,
+    pub classical_key: Key,
+    pub seal_form: Form,
+    pub seal_key: Key,
+    pub covers: Covers,
+}
+
+#[must_use]
+pub fn admit_ref(f: RefFacts) -> Verdict {
+    let answer = if (!f.pushable) { Verdict::NotPushable } else { if f.removes { Verdict::Removal } else { if (!f.expected) { Verdict::Stale } else { if (!f.present) { Verdict::Missing } else { if ((!f.is_new) && (!f.forward)) { Verdict::NotForward } else { if ((f.log && (!f.is_new)) && (!f.grows)) { Verdict::Rewritten } else { if (f.conflict_space && (!f.conflict_name)) { Verdict::ConflictName } else { if ((!f.conflict_space) && f.undecided) { Verdict::Undecided } else { if (f.numbered && (!f.number_free)) { Verdict::NumberTaken } else { Verdict::Accept } } } } } } } } };
+    answer
+}
+
+#[must_use]
+pub fn admit_next(so_far: Verdict, next: Verdict) -> Verdict {
+    let answer = if (so_far == Verdict::Accept) { next } else { so_far };
+    answer
+}
+
+#[must_use]
+pub fn admit_size(f: SizeFacts) -> SizeVerdict {
+    let answer = if (f.file_limit < f.largest_file) { SizeVerdict::FileTooLarge } else { if (f.plan_left < f.incoming) { SizeVerdict::OverPlan } else { if (f.repository_left < f.incoming) { SizeVerdict::OverRepository } else { SizeVerdict::Fits } } };
+    answer
+}
+
+#[must_use]
+pub fn in_time(started: u64, now: u64, deadline: u64) -> bool {
+    let answer = (now.saturating_sub(started) <= deadline);
+    answer
+}
+
+#[must_use]
+pub fn write_or_stop(w: Writer, now: u64, deadline: u64) -> WriterStep {
+    let next_phase = if (now.saturating_sub(w.started) <= deadline) { Phase::Writing } else { Phase::Idle };
+    let next_left = 0;
+    let next_started = if (now.saturating_sub(w.started) <= deadline) { w.started } else { 0 };
+    let effect = if (now.saturating_sub(w.started) <= deadline) { WriterEffect::WriteManifest } else { WriterEffect::TryLater };
+    WriterStep { next: Writer { phase: next_phase, left: next_left, started: next_started }, effect: effect }
+}
+
+#[must_use]
+pub fn writer_step(w: Writer, e: WriterEvent, count: u64, now: u64, deadline: u64) -> WriterStep {
+    let next_phase = if (w.phase == Phase::Idle) { if (e == WriterEvent::Admitted) { if (count == 0) { if (now.saturating_sub(now) <= deadline) { Phase::Writing } else { Phase::Idle } } else { Phase::Storing } } else { w.phase } } else { if (w.phase == Phase::Storing) { if (e == WriterEvent::Stored) { if (w.left <= 1) { if (now.saturating_sub(w.started) <= deadline) { Phase::Writing } else { Phase::Idle } } else { Phase::Storing } } else { if (e == WriterEvent::StoreFailed) { Phase::Idle } else { w.phase } } } else { if (w.phase == Phase::Writing) { if (e == WriterEvent::Won) { Phase::Idle } else { if (e == WriterEvent::Lost) { Phase::Idle } else { if (e == WriterEvent::NoAnswer) { Phase::Checking } else { w.phase } } } } else { if (e == WriterEvent::SawOurs) { Phase::Idle } else { if (e == WriterEvent::SawAnother) { Phase::Idle } else { w.phase } } } } };
+    let next_left = if (w.phase == Phase::Idle) { if (e == WriterEvent::Admitted) { if (count == 0) { 0 } else { count } } else { w.left } } else { if (w.phase == Phase::Storing) { if (e == WriterEvent::Stored) { if (w.left <= 1) { 0 } else { w.left.saturating_sub(1) } } else { if (e == WriterEvent::StoreFailed) { 0 } else { w.left } } } else { if (w.phase == Phase::Writing) { if (e == WriterEvent::Won) { 0 } else { if (e == WriterEvent::Lost) { 0 } else { if (e == WriterEvent::NoAnswer) { 0 } else { w.left } } } } else { if (e == WriterEvent::SawOurs) { 0 } else { if (e == WriterEvent::SawAnother) { 0 } else { w.left } } } } };
+    let next_started = if (w.phase == Phase::Idle) { if (e == WriterEvent::Admitted) { if (count == 0) { if (now.saturating_sub(now) <= deadline) { now } else { 0 } } else { now } } else { w.started } } else { if (w.phase == Phase::Storing) { if (e == WriterEvent::Stored) { if (w.left <= 1) { if (now.saturating_sub(w.started) <= deadline) { w.started } else { 0 } } else { w.started } } else { if (e == WriterEvent::StoreFailed) { 0 } else { w.started } } } else { if (w.phase == Phase::Writing) { if (e == WriterEvent::Won) { 0 } else { if (e == WriterEvent::Lost) { 0 } else { w.started } } } else { if (e == WriterEvent::SawOurs) { 0 } else { if (e == WriterEvent::SawAnother) { 0 } else { w.started } } } } };
+    let effect = if (w.phase == Phase::Idle) { if (e == WriterEvent::Admitted) { if (count == 0) { if (now.saturating_sub(now) <= deadline) { WriterEffect::WriteManifest } else { WriterEffect::TryLater } } else { WriterEffect::Nothing } } else { WriterEffect::Nothing } } else { if (w.phase == Phase::Storing) { if (e == WriterEvent::Stored) { if (w.left <= 1) { if (now.saturating_sub(w.started) <= deadline) { WriterEffect::WriteManifest } else { WriterEffect::TryLater } } else { WriterEffect::Nothing } } else { if (e == WriterEvent::StoreFailed) { WriterEffect::TryLater } else { WriterEffect::Nothing } } } else { if (w.phase == Phase::Writing) { if (e == WriterEvent::Won) { WriterEffect::Confirm } else { if (e == WriterEvent::Lost) { WriterEffect::TryLater } else { if (e == WriterEvent::NoAnswer) { WriterEffect::ReadManifest } else { WriterEffect::Nothing } } } } else { if (e == WriterEvent::SawOurs) { WriterEffect::Confirm } else { if (e == WriterEvent::SawAnother) { WriterEffect::TryLater } else { WriterEffect::Nothing } } } } };
+    WriterStep { next: Writer { phase: next_phase, left: next_left, started: next_started }, effect: effect }
+}
+
+#[must_use]
+pub fn may_delete(listed: bool, retired: bool, stored_at: u64, retired_at: u64, read_at: u64, grace: u64, retention: u64) -> bool {
+    let answer = (((!listed) && (grace < read_at.saturating_sub(stored_at))) && ((!retired) || (retention < read_at.saturating_sub(retired_at))));
+    answer
+}
+
+#[must_use]
+pub fn join_pack(newer: u64, size: u64) -> bool {
+    let answer = (size <= newer);
+    answer
+}
+
+#[must_use]
+pub fn send_pack(listed: bool, client_has: bool) -> bool {
+    let answer = (listed && (!client_has));
+    answer
+}
+
+#[must_use]
+pub fn decide(d: Device) -> DeviceEffect {
+    let answer = if (d.landing == Landing::Noted) { DeviceEffect::WriteFiles } else { if (d.unsaved || d.busy) { DeviceEffect::Nothing } else { if d.unrecorded { DeviceEffect::Record } else { if (d.landing == Landing::Ready) { DeviceEffect::NoteTarget } else { if ((!d.live) || (!(d.net == Net::Idle))) { DeviceEffect::Nothing } else { if d.behind { DeviceEffect::Fetch } else { if d.ahead { DeviceEffect::Send } else { DeviceEffect::Nothing } } } } } } };
+    answer
+}
+
+#[must_use]
+pub fn may_save(d: Device) -> bool {
+    let answer = (!(d.landing == Landing::Noted));
+    answer
+}
+
+#[must_use]
+pub fn device_step(d: Device, e: DeviceEvent) -> Device {
+    let live = if (e == DeviceEvent::Edited) { d.live } else { if (e == DeviceEvent::Saved) { d.live } else { if (e == DeviceEvent::BusyBegan) { d.live } else { if (e == DeviceEvent::BusyEnded) { d.live } else { if (e == DeviceEvent::Recorded) { d.live } else { if (e == DeviceEvent::SendStarted) { d.live } else { if (e == DeviceEvent::SendDone) { d.live } else { if (e == DeviceEvent::SendRefused) { d.live } else { if (e == DeviceEvent::SendLost) { d.live } else { if (e == DeviceEvent::News) { d.live } else { if (e == DeviceEvent::FetchStarted) { d.live } else { if (e == DeviceEvent::FetchedNothing) { d.live } else { if (e == DeviceEvent::FetchedNewer) { d.live } else { if (e == DeviceEvent::FetchFailed) { d.live } else { if (e == DeviceEvent::TargetNoted) { d.live } else { if (e == DeviceEvent::Landed) { d.live } else { if (e == DeviceEvent::LandedMerge) { d.live } else { if (e == DeviceEvent::Paused) { false } else { true } } } } } } } } } } } } } } } } } };
+    let unsaved = if (e == DeviceEvent::Edited) { true } else { if (e == DeviceEvent::Saved) { false } else { d.unsaved } };
+    let unrecorded = if (e == DeviceEvent::Edited) { d.unrecorded } else { if (e == DeviceEvent::Saved) { (d.unrecorded || d.unsaved) } else { if (e == DeviceEvent::BusyBegan) { d.unrecorded } else { if (e == DeviceEvent::BusyEnded) { d.unrecorded } else { if (e == DeviceEvent::Recorded) { false } else { d.unrecorded } } } } };
+    let busy = if (e == DeviceEvent::Edited) { d.busy } else { if (e == DeviceEvent::Saved) { d.busy } else { if (e == DeviceEvent::BusyBegan) { true } else { if (e == DeviceEvent::BusyEnded) { false } else { d.busy } } } };
+    let ahead = if (e == DeviceEvent::Edited) { d.ahead } else { if (e == DeviceEvent::Saved) { d.ahead } else { if (e == DeviceEvent::BusyBegan) { d.ahead } else { if (e == DeviceEvent::BusyEnded) { d.ahead } else { if (e == DeviceEvent::Recorded) { true } else { if (e == DeviceEvent::SendStarted) { d.ahead } else { if (e == DeviceEvent::SendDone) { (d.ahead && (!d.sent_newest)) } else { if (e == DeviceEvent::SendRefused) { d.ahead } else { if (e == DeviceEvent::SendLost) { d.ahead } else { if (e == DeviceEvent::News) { d.ahead } else { if (e == DeviceEvent::FetchStarted) { d.ahead } else { if (e == DeviceEvent::FetchedNothing) { d.ahead } else { if (e == DeviceEvent::FetchedNewer) { d.ahead } else { if (e == DeviceEvent::FetchFailed) { d.ahead } else { if (e == DeviceEvent::TargetNoted) { d.ahead } else { if (e == DeviceEvent::Landed) { false } else { if (e == DeviceEvent::LandedMerge) { true } else { d.ahead } } } } } } } } } } } } } } } } };
+    let sent_newest = if (e == DeviceEvent::Edited) { d.sent_newest } else { if (e == DeviceEvent::Saved) { d.sent_newest } else { if (e == DeviceEvent::BusyBegan) { d.sent_newest } else { if (e == DeviceEvent::BusyEnded) { d.sent_newest } else { if (e == DeviceEvent::Recorded) { false } else { if (e == DeviceEvent::SendStarted) { true } else { if (e == DeviceEvent::SendDone) { d.sent_newest } else { if (e == DeviceEvent::SendRefused) { d.sent_newest } else { if (e == DeviceEvent::SendLost) { d.sent_newest } else { if (e == DeviceEvent::News) { d.sent_newest } else { if (e == DeviceEvent::FetchStarted) { d.sent_newest } else { if (e == DeviceEvent::FetchedNothing) { d.sent_newest } else { if (e == DeviceEvent::FetchedNewer) { d.sent_newest } else { if (e == DeviceEvent::FetchFailed) { d.sent_newest } else { if (e == DeviceEvent::TargetNoted) { d.sent_newest } else { if (e == DeviceEvent::Landed) { d.sent_newest } else { if (e == DeviceEvent::LandedMerge) { false } else { d.sent_newest } } } } } } } } } } } } } } } } };
+    let behind = if (e == DeviceEvent::Edited) { d.behind } else { if (e == DeviceEvent::Saved) { d.behind } else { if (e == DeviceEvent::BusyBegan) { d.behind } else { if (e == DeviceEvent::BusyEnded) { d.behind } else { if (e == DeviceEvent::Recorded) { d.behind } else { if (e == DeviceEvent::SendStarted) { d.behind } else { if (e == DeviceEvent::SendDone) { d.behind } else { if (e == DeviceEvent::SendRefused) { true } else { if (e == DeviceEvent::SendLost) { true } else { if (e == DeviceEvent::News) { true } else { if (e == DeviceEvent::FetchStarted) { false } else { if (e == DeviceEvent::FetchedNothing) { d.behind } else { if (e == DeviceEvent::FetchedNewer) { (d.behind || (d.landing == Landing::Noted)) } else { if (e == DeviceEvent::FetchFailed) { true } else { if (e == DeviceEvent::TargetNoted) { d.behind } else { if (e == DeviceEvent::Landed) { d.behind } else { if (e == DeviceEvent::LandedMerge) { d.behind } else { if (e == DeviceEvent::Paused) { d.behind } else { true } } } } } } } } } } } } } } } } } };
+    let net = if (e == DeviceEvent::Edited) { d.net } else { if (e == DeviceEvent::Saved) { d.net } else { if (e == DeviceEvent::BusyBegan) { d.net } else { if (e == DeviceEvent::BusyEnded) { d.net } else { if (e == DeviceEvent::Recorded) { d.net } else { if (e == DeviceEvent::SendStarted) { Net::Sending } else { if (e == DeviceEvent::SendDone) { Net::Idle } else { if (e == DeviceEvent::SendRefused) { Net::Idle } else { if (e == DeviceEvent::SendLost) { Net::Idle } else { if (e == DeviceEvent::News) { d.net } else { if (e == DeviceEvent::FetchStarted) { Net::Fetching } else { if (e == DeviceEvent::FetchedNothing) { Net::Idle } else { if (e == DeviceEvent::FetchedNewer) { Net::Idle } else { if (e == DeviceEvent::FetchFailed) { Net::Idle } else { d.net } } } } } } } } } } } } } };
+    let landing = if (e == DeviceEvent::Edited) { d.landing } else { if (e == DeviceEvent::Saved) { d.landing } else { if (e == DeviceEvent::BusyBegan) { d.landing } else { if (e == DeviceEvent::BusyEnded) { d.landing } else { if (e == DeviceEvent::Recorded) { d.landing } else { if (e == DeviceEvent::SendStarted) { d.landing } else { if (e == DeviceEvent::SendDone) { d.landing } else { if (e == DeviceEvent::SendRefused) { d.landing } else { if (e == DeviceEvent::SendLost) { d.landing } else { if (e == DeviceEvent::News) { d.landing } else { if (e == DeviceEvent::FetchStarted) { d.landing } else { if (e == DeviceEvent::FetchedNothing) { d.landing } else { if (e == DeviceEvent::FetchedNewer) { if (d.landing == Landing::Noted) { Landing::Noted } else { Landing::Ready } } else { if (e == DeviceEvent::FetchFailed) { d.landing } else { if (e == DeviceEvent::TargetNoted) { if (d.landing == Landing::Ready) { Landing::Noted } else { d.landing } } else { if (e == DeviceEvent::Landed) { Landing::None } else { if (e == DeviceEvent::LandedMerge) { Landing::None } else { d.landing } } } } } } } } } } } } } } } } };
+    Device { live: live, unsaved: unsaved, unrecorded: unrecorded, busy: busy, ahead: ahead, sent_newest: sent_newest, behind: behind, net: net, landing: landing }
+}
+
+#[must_use]
+pub fn on_deleted(d: Device) -> Deleted {
+    let answer = if (((d.unsaved || d.unrecorded) || d.ahead) || (d.landing == Landing::Noted)) { Deleted::KeepAsCopy } else { Deleted::RemoveHere };
+    answer
+}
+
+#[must_use]
+pub fn seal_due(unsealed: bool, device_removed: bool, closing: bool, sharing: bool, quiet_for: u64, quiet: u64, open_for: u64, longest: u64) -> bool {
+    let answer = (device_removed || (unsealed && (((closing || sharing) || (quiet <= quiet_for)) || (longest <= open_for))));
+    answer
+}
+
+#[must_use]
+pub fn show_signature(f: SignatureFacts) -> Shown {
+    let answer = if (((f.seal_form == Form::Valid) && (f.seal_key == Key::Trusted)) && (f.covers == Covers::OtherContent)) { Shown::Wrong } else { if (f.classical_form == Form::Invalid) { Shown::Wrong } else { if (f.classical_form == Form::None) { Shown::Unsigned } else { if ((f.classical_form == Form::Unread) || (f.classical_key == Key::Unknown)) { Shown::ByOther } else { if (((f.seal_form == Form::Valid) && (f.seal_key == Key::Trusted)) && (f.covers == Covers::Same)) { Shown::Sealed } else { if (f.classical_key == Key::Removed) { Shown::ByRemovedDevice } else { Shown::Signed } } } } } };
+    answer
+}
+
+#[must_use]
+pub fn open_link(allowed: bool, hash_matches: bool) -> LinkAnswer {
+    let answer = if (!allowed) { LinkAnswer::NotAllowed } else { if (!hash_matches) { LinkAnswer::NotWhatItNames } else { LinkAnswer::Open } };
+    answer
+}

@@ -1,0 +1,49 @@
+name: Git rules
+
+# The Rust of `libs/git-engine/rules` against the Lean model it is generated from. The proofs themselves, and that
+# the Rust is current, are `formal:lean` in CI. The planted mistakes run only when the rules or proofs change.
+on:
+  pull_request:
+    paths:
+      [libs/git-engine/specs/**, libs/git-engine/rules/**, libs/git-engine/scripts/**, .github/workflows/git-rules.yml]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: git-rules-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rust:
+    name: The Rust answers as the model does
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+          sparse-checkout: libs/git-engine
+      - run: node libs/git-engine/scripts/generate.ts --check
+      - run: cargo test --manifest-path libs/git-engine/rules/Cargo.toml
+        env:
+          RUSTFLAGS: -D warnings
+
+  mistakes:
+    name: Every planted mistake breaks a proof
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions: # Required for nrwl/nx-set-shas (in setup-nx) to read workflow runs
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-nx
+        with:
+          save-pnpm-store: 'false'
+      - uses: ./.github/actions/setup-formal
+        with:
+          tools: lean
+      - run: node libs/git-engine/scripts/mutants.ts

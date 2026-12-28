@@ -35,7 +35,7 @@ while IFS= read -r file; do styled+=("$file"); done < <(
   find App -name '*.swift' ! -path App/DesignSystem/Styled.swift | sort | grep -vxFf <(grep -v '^#' scripts/unstyled.txt)
 )
 forbid '\.font\(|\.fontWeight\(|foregroundStyle\(.*\.(secondary|tertiary)|placeholderText' \
-  'Say what the text is for with .styled or .mark (AGENTS.md, "Text and colour").' /dev/null "${styled[@]}"
+  'Say what the text is for with .styled or .mark (App/AGENTS.md).' /dev/null "${styled[@]}"
 
 # What words stand on is in the assets, and the core checks that they can be read there. Both have to say the same.
 for pair in Canvas:Canvas Card:Card Person:PersonBubble Assistant:AssistantBubble; do

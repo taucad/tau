@@ -37,6 +37,7 @@
     "./forwarding/git-execution": "./src/forwarding/git-execution.ts",
     "./forwarding/git-executor": "./src/forwarding/git-executor.ts",
     "./forwarding/in-process-executor": "./src/forwarding/in-process-executor.ts",
+    "./forwarding/pending-records": "./src/forwarding/pending-records.ts",
     "./forwarding/preview-writer": "./src/forwarding/preview-writer.ts",
     "./forwarding/receipt-ledger": "./src/forwarding/receipt-ledger.ts",
     "./forwarding/storage-forwarder": "./src/forwarding/storage-forwarder.ts",

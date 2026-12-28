@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-28T20:16:20.847Z",
+  "updatedAt": "2026-12-28T20:47:37.234Z",
   "ingested": [
     {
       "run": 49375677807,
@@ -11,58 +11,6 @@
       "conclusion": "cancelled",
       "artifacts": 3,
       "counted": 238,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 49380361560,
-      "attempt": 1,
-      "event": "merge_group",
-      "lineage": "pr-3680",
-      "sha": "81d8d04d596a38821a91e4ad443d0ff190d8a8fc",
-      "at": "2026-12-14T20:28:20Z",
-      "conclusion": "cancelled",
-      "artifacts": 20,
-      "counted": 19611,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 49380367955,
-      "attempt": 1,
-      "event": "merge_group",
-      "lineage": "pr-3699",
-      "sha": "bc9d3a7b60ab60915a880dfe1b3eeed393d9128c",
-      "at": "2026-12-14T20:29:09Z",
-      "conclusion": "cancelled",
-      "artifacts": 21,
-      "counted": 18165,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 49383893861,
-      "attempt": 1,
-      "event": "merge_group",
-      "lineage": "pr-3698",
-      "sha": "da8d43be34d0e2496c776f85f5af595554e19088",
-      "at": "2026-12-14T20:29:54Z",
-      "conclusion": "cancelled",
-      "artifacts": 21,
-      "counted": 29836,
-      "replayed": 2547,
-      "rejected": 0
-    },
-    {
-      "run": 49385217255,
-      "attempt": 1,
-      "event": "merge_group",
-      "lineage": "pr-3699",
-      "sha": "e03dc3279f6e148ae312527781874fa7dd7e8b64",
-      "at": "2026-12-14T20:47:27Z",
-      "conclusion": "success",
-      "artifacts": 21,
-      "counted": 18168,
       "replayed": 0,
       "rejected": 0
     },
@@ -17450,6 +17398,19 @@
       "lineage": "pr-4232",
       "sha": "acdb876ed86f465202b01d8aecb7e3361ed5fdbb",
       "at": "2026-12-28T19:59:37Z",
+      "conclusion": "success",
+      "artifacts": 0,
+      "counted": 0,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
+      "run": 52379800255,
+      "attempt": 1,
+      "event": "merge_group",
+      "lineage": "pr-4234",
+      "sha": "66e2636c8a8deabfbff3e640c2a8d051ff62e25c",
+      "at": "2026-12-28T20:47:17Z",
       "conclusion": "success",
       "artifacts": 0,
       "counted": 0,
@@ -148002,7 +147963,6 @@
     }
   },
   "shadowTimedRuns": [
-    50451441872,
     50452893617,
     50453205424,
     50453457036,
@@ -148401,7 +148361,8 @@
     52366836867,
     52368509043,
     52370920524,
-    52371826364
+    52371826364,
+    52379800255
   ],
   "quarantineTracks": {
     "apps/cli-e2e/quarantine.json [\"src/commands/mcp.integration.test.ts > tau mcp with one thread per project > should stop every thread within the shutdown grace, even one running a model that never returns\",null,null,null] #346 2026-12-25": {

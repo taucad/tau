@@ -470,6 +470,7 @@ nonisolated func message(for error: any Error) -> String {
     case EngineError.Geometry(let reason): reason
     case EngineError.StaleEdit: "That value changed a moment ago. Try again."
     case EngineError.Internal: "The model engine stopped. Your project is safe; undo the last change or try again."
+    case SigningError.Form: "The signature could not be made."
     default: error.localizedDescription
     }
 }

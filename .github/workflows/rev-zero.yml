@@ -17,7 +17,7 @@ on:
     paths:
       [
         apps/rev-zero/**,
-        libs/git-engine/core/**,
+        libs/git-engine/**,
         tools/formal/**,
         .github/workflows/rev-zero.yml,
         .github/actions/rev-zero-core/**,
@@ -143,7 +143,7 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             apps/rev-zero/core/target
-          key: rev-zero-features-${{ runner.os }}-${{ hashFiles('apps/rev-zero/core/**') }}
+          key: rev-zero-features-${{ runner.os }}-${{ hashFiles('apps/rev-zero/core/**', 'libs/git-engine/**') }}
           restore-keys: rev-zero-features-${{ runner.os }}-
       - run: rustup toolchain install 1.98 --profile minimal
       # What a model on the device lists has to build to the size it asks for, and nonsense has to be refused.
@@ -237,7 +237,7 @@ jobs:
           app=true
           # What is only read or proved needs no Mac.
           if git diff --quiet HEAD^1 HEAD -- \
-            apps/rev-zero libs/git-engine/core .github/workflows/rev-zero.yml .github/actions/rev-zero-core \
+            apps/rev-zero libs/git-engine .github/workflows/rev-zero.yml .github/actions/rev-zero-core \
             ':!apps/rev-zero/docs' ':!apps/rev-zero/specs' ':!apps/rev-zero/core/proofs' \
             ':!apps/rev-zero/README.md' ':!apps/rev-zero/AGENTS.md'; then app=false; fi
           specs=true

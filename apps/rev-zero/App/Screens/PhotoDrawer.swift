@@ -54,9 +54,9 @@ struct PhotoDrawer: View {
             let margin = Self.edge * (1 - min(max((top - low) / (tall - low), 0), 1))
             let shape = RoundedRectangle(cornerRadius: 40, style: .continuous)
             ZStack {
-                if Trial.look == "Late" {
+                if PhotoLook.name == "Late" {
                     if isPlaced { photos } else { Color.clear }
-                } else if Trial.look == "Fixed" {
+                } else if PhotoLook.name == "Fixed" {
                     photos.frame(width: max(space.size.width - 16, 0), height: 340)
                 } else {
                     photos
@@ -72,7 +72,7 @@ struct PhotoDrawer: View {
             }
             .frame(width: max(space.size.width - 2 * margin, 0), height: max(top + space.safeAreaInsets.bottom - margin, 0))
             .background(Theme.card)
-            .clipShape(Trial.look == "NoClip" ? AnyShape(Rectangle()) : AnyShape(shape))
+            .clipShape(PhotoLook.name == "NoClip" ? AnyShape(Rectangle()) : AnyShape(shape))
             .overlay { shape.strokeBorder(Theme.line).allowsHitTesting(false) }
             .position(x: space.size.width / 2, y: space.size.height - top + (top + space.safeAreaInsets.bottom - margin) / 2)
         }
@@ -161,7 +161,7 @@ struct PhotoDrawer: View {
     }
 }
 
-enum Trial { static let look = ProcessInfo.processInfo.environment["TRIAL"] ?? "Base" }
+enum PhotoLook { static let name = ProcessInfo.processInfo.environment["TRIAL"] ?? "Base" }
 
 /// Takes hold of the drawer.
 // CUSTOM: a view of its own, because a drag that begins on a drawing over the photos goes to the photos.

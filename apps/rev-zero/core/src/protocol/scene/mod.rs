@@ -16,6 +16,7 @@
 
 mod build;
 mod commit;
+mod display;
 mod drafts;
 mod event;
 mod history;
@@ -33,11 +34,13 @@ mod present;
 mod resume;
 mod rights;
 mod step;
+mod surface;
 mod types;
 mod views;
 
 pub use build::*;
 pub use commit::*;
+pub use display::*;
 pub use drafts::*;
 pub use event::*;
 pub use history::*;
@@ -47,5 +50,6 @@ pub use present::*;
 pub use resume::*;
 pub use rights::*;
 pub use step::*;
+pub use surface::*;
 pub use types::*;
 pub use views::*;

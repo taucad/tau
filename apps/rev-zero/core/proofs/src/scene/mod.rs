@@ -3,6 +3,7 @@
 
 mod build;
 mod commit;
+mod display;
 mod event;
 mod history;
 mod index;

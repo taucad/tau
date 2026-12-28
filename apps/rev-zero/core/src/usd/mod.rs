@@ -29,6 +29,7 @@ use crate::reads::{Files as _, Kernels, Recorder};
 use crate::source::Parameter;
 
 pub(crate) use export::{fused, measured, package};
+pub(crate) use look::COVERS as PICTURE_COVERS;
 pub(crate) use scene::{Exported, Material, Pictured, package as package_scene};
 use mapper::{Mapper, PARAMETERS, SOURCE};
 

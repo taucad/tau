@@ -703,8 +703,9 @@ struct PausedRow: View {
 
     var body: some View {
         HStack(spacing: Theme.gap) {
-            Label("This project is paused", systemImage: "pause.fill")
+            Label("Project paused", systemImage: "pause.fill")
                 .font(.footnote)
+                .lineLimit(1)
                 .frame(maxWidth: .infinity, minHeight: Theme.target, alignment: .leading)
             Button("Resume") {
                 guard let id = app.document?.id else { return }

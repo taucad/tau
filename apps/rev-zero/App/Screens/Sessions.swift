@@ -273,7 +273,9 @@ struct SessionPage: View {
                         .background(Theme.card, in: .rect(cornerRadius: Theme.target / 2))
                 }
                 if app.agent.isPaused {
-                    PausedRow().background(Theme.card, in: .rect(cornerRadius: Theme.cardRadius))
+                    PausedRow()
+                        .background(Theme.card, in: .capsule)
+                        .overlay { Capsule().strokeBorder(Theme.line) }
                 } else if session.role == .thread {
                     if team.state(of: session) == .resolved { closed }
                     composer

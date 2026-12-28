@@ -116,11 +116,12 @@ struct PieceTile: View {
 }
 
 /// Says when it is pressed. It turns then, so it is dimmed only where it does not.
+// The app has a `Configuration` of its own, so the name of the system's is written out.
 private struct Pressed: ButtonStyle {
     @Binding var isPressed: Bool
     let dims: Bool
 
-    func makeBody(configuration: Configuration) -> some View {
+    func makeBody(configuration: ButtonStyleConfiguration) -> some View {
         configuration.label
             .opacity(dims && configuration.isPressed ? 0.7 : 1)
             .onChange(of: configuration.isPressed) { isPressed = $1 }

@@ -98,6 +98,7 @@ fn operation(path: &str) -> Option<(&str, &'static str)> {
         "preview",
         "version",
         "version-name",
+        "settle",
     ];
     Some((project, known.into_iter().find(|known| *known == name)?))
 }
@@ -228,6 +229,7 @@ impl Server {
                 Ok(json(&service.version_name(&grant, &body).await?))
             }
             "remove-ref" => Ok(json(&service.remove_ref(grant).await?)),
+            "settle" => Ok(json(&service.settle(grant).await?)),
             "tombstone" => Ok(json(&service.tombstone(grant).await?)),
             _ => {
                 let open = service.open(&grant).await?;

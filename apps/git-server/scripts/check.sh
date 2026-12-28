@@ -52,8 +52,8 @@ wait_for() {
   done
   fail "$1 does not answer"
 }
-stored() {
-  curl --silent --aws-sigv4 aws:amz:auto:s3 --user "$TAU_S3_ACCESS_KEY_ID:$TAU_S3_SECRET_ACCESS_KEY" \
+stored() { # <path> <curl arguments…>
+  curl --silent "${@:2}" --aws-sigv4 aws:amz:auto:s3 --user "$TAU_S3_ACCESS_KEY_ID:$TAU_S3_SECRET_ACCESS_KEY" \
     "$TAU_S3_ENDPOINT/private/tenants/user_gateway/repos/$1"
 }
 server() { # <port> <log>
@@ -241,6 +241,39 @@ server 3100 first
 git clone -q "$FIRST/many.git" ../after && whole ../after
 same 'after a restart' "$(git rev-parse HEAD~1)" "$(git -C ../after rev-parse HEAD)"
 ok 'and all is there after a restart'
+
+echo 'A server that dies between the answer and the file'
+git clone -q "$FIRST/project.git" ../crash && cd ../crash
+C=$FIRST/crash.git
+git push -q "$C" main
+for i in 1 2; do
+  echo "$i" >>short.txt && git commit -qam "$i" && git push -q "$C" main
+done
+carried() { stored crash/manifest.json | jq '[.packs[] | select(.carried)] | length'; }
+[ "$(carried)" -gt 0 ] || fail 'a small push is not carried'
+NEWEST=$(stored crash/manifest.json | jq -r '.packs[-1].key')
+file_is() { # <status>
+  for _ in $(seq 50); do
+    [ "$(stored "crash/$NEWEST" --output /dev/null --write-out '%{http_code}')" = "$1" ] && return || sleep 0.1
+  done
+  fail "the pack's file is not $1"
+}
+file_is 200
+kill -KILL "$LATEST"
+for file in "$NEWEST" "${NEWEST%.pack}.idx"; do stored "crash/$file" --request DELETE; done
+file_is 404
+echo 3 >>short.txt && git commit -qam 3 && git push -q "$SECOND/crash.git" main
+file_is 200
+git clone -q "$SECOND/crash.git" ../revived && whole ../revived
+same 'after a crash' "$(git rev-parse HEAD)" "$(git -C ../revived rev-parse HEAD)" && ok 'what was carried gets its file'
+server 3100 first
+git clone -q "$C" ../revived-too && whole ../revived-too && ok 'and the other server has it'
+curl --silent --fail --request POST "$FIRST/crash/settle" >/dev/null
+same settled "$(carried)" 0
+git clone -q "$C" ../settled && whole ../settled
+same settled "$(git rev-parse HEAD)" "$(git -C ../settled rev-parse HEAD)" && ok 'settling leaves only files'
+git push -q "$C" main && ok 'and pushes go on'
+cd ../a
 
 same tombstone "$(operation tombstone '{}' | jq 'has("purgeAfter")')" true
 refused 410 git ls-remote "$P"

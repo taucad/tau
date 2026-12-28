@@ -7,6 +7,7 @@ mod config;
 mod contract;
 mod derive;
 mod fetch;
+mod filing;
 mod graph;
 mod limits;
 mod log;
@@ -36,6 +37,7 @@ use std::sync::{Arc, atomic::Ordering::Relaxed};
 use std::time::Duration;
 use tokio::net::TcpListener;
 use tokio::signal::unix::{SignalKind, signal};
+use tokio_util::task::TaskTracker;
 
 #[global_allocator]
 static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
@@ -75,7 +77,8 @@ async fn run(config: Config) -> Result<(), String> {
     let metrics = Arc::new(metrics::Metrics::new().map_err(|error| error.to_string())?);
     let disk_bytes = (disk_bytes() as f64 * config.cache_fraction) as u64;
     let storage = storage::Storage::new(&config.storage)?;
-    let repositories = repository::Repositories::new(storage, metrics.clone(), memory_bytes(), disk_bytes);
+    let repositories =
+        repository::Repositories::new(storage, metrics.clone(), TaskTracker::new(), memory_bytes(), disk_bytes);
     let keys = Arc::new(config.keys);
     let receipts = receipts::Receipts::new(keys.clone(), config.receipt_url)?;
     let service = Arc::new(service::Service::new(repositories, receipts));

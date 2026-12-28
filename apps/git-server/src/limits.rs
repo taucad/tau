@@ -21,6 +21,11 @@ pub const COMMAND_BYTES: usize = 16 << 20;
 /// With more listed packs than this, some are joined.
 pub const PACKS: usize = 8;
 
+/// The largest pack that travels in the manifest, and how much may travel there together. Everyone who reads the
+/// manifest pays for it.
+pub const CARRIED_BYTES: u64 = 64 << 10;
+pub const ALL_CARRIED_BYTES: u64 = 128 << 10;
+
 /// From the first stored byte of a push to its manifest.
 pub const COMMIT_DEADLINE_MS: u64 = 5 * 60 * 1000;
 /// How old a file no manifest ever listed must be before it is deleted. Much longer than the deadline.

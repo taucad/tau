@@ -253,6 +253,13 @@ export const createStorageRequestHandler = (
           message: 'This server does not name versions by SHA-256; tau-git does.',
         });
       }
+      case 'settle': {
+        request.resume();
+        throw new BadRequestException({
+          code: 'GIT_READ_REFUSED',
+          message: 'This server stores every pack as a file; only tau-git has something to settle.',
+        });
+      }
     }
   };
 

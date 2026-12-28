@@ -27,6 +27,11 @@ export type ManifestPack = {
   readonly bytes: number;
   /** Whether a `.idx` sits beside the pack, or hydration derives one. */
   readonly indexStored: boolean;
+  /**
+   * The pack itself in base64, for as long as tau-git does not know that its file is stored. Nothing here reads it,
+   * but a successor keeps it: it can be the only copy.
+   */
+  readonly carried?: string;
 };
 
 /**
@@ -207,7 +212,12 @@ const readPacks = (value: unknown): ManifestPack[] => {
     if (!isRecord(entry)) {
       refuse('malformed', 'every entry of `packs` must be an object');
     }
-    const { key, bytes, indexStored } = entry as { key?: unknown; bytes?: unknown; indexStored?: unknown };
+    const { key, bytes, indexStored, carried } = entry as {
+      key?: unknown;
+      bytes?: unknown;
+      indexStored?: unknown;
+      carried?: unknown;
+    };
     if (typeof key !== 'string' || !packKeyPattern.test(key) || key.includes('..')) {
       refuse('malformed', `pack key '${String(key)}' is not a storable pack key`);
     }
@@ -217,7 +227,10 @@ const readPacks = (value: unknown): ManifestPack[] => {
     if (typeof indexStored !== 'boolean') {
       refuse('malformed', `pack '${String(key)}' does not say whether its index is stored`);
     }
-    return { key, bytes, indexStored };
+    if (carried !== undefined && typeof carried !== 'string') {
+      refuse('malformed', `pack '${String(key)}' is carried in a form nobody can read`);
+    }
+    return { key, bytes, indexStored, ...(carried === undefined ? {} : { carried }) };
   });
 };
 

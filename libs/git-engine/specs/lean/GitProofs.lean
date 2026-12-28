@@ -104,6 +104,20 @@ theorem answer_complete (listed : List Nat) (has : Nat → Bool) (k : Nat) (h : 
   · exact .inr (List.mem_filter.mpr ⟨h, by simp [sendPack, hk]⟩)
   · exact .inl rfl
 
+/-- What a manifest carries stays within its limit, whatever is added. -/
+theorem carried_small (size carried limit total : Nat) (h : mayCarry size carried limit total = true) :
+    size ≤ limit ∧ carried + size ≤ total := by
+  simpa [mayCarry] using h
+
+/-- And a pack that fits does travel: otherwise every save would wait for two writes. -/
+theorem carried_when_fits (size carried limit total : Nat) (a : size ≤ limit) (b : carried + size ≤ total) :
+    mayCarry size carried limit total = true := by
+  simp [mayCarry, a, b]
+
+/-- Bytes leave the manifest as soon as their file is stored, so it does not grow for ever. -/
+theorem carried_no_longer (listed : Bool) : mustCarry listed true = false := by
+  cases listed <;> rfl
+
 /-! ## Joining packs keeps their number small -/
 
 /-- Whether some pack is no bigger than all newer ones together. `newer` is what came before the list. -/
@@ -199,13 +213,14 @@ theorem Reach.trans {links : Name → List Name} {a b c : Name} (h : Reach links
   | here => exact g
   | step l _ ih => exact .step l (ih g)
 
-structure Pack where
-  objects : List Name
-  storedAt : Nat
+/-- What storage lists of a file: only when it was written. -/
+abbrev File := Nat
 
 structure Manifest where
   branch : Nat → Option Name
   packs : List Nat
+  /-- The packs whose bytes the manifest itself holds. -/
+  carried : List Nat
 
 /-- One server's work on one push or join. It started from the manifest `base`, which it read as `version`. -/
 structure Attempt where
@@ -214,13 +229,17 @@ structure Attempt where
   mine : List Nat
   started : Nat
 
-/-- Storage, and what every server is doing. A pack that was deleted stays in `stored`, and `gone` says so. -/
+/-- Storage, and what every server is doing. -/
 structure World where
   now : Nat
   version : Nat
   manifest : Manifest
-  stored : Nat → Option Pack
-  gone : Nat → Prop
+  /-- What a pack of this key is. This says nothing about where its bytes are, or whether they still are. -/
+  pack : Nat → Option (List Name)
+  /-- The pack's own file, if it is there, with the time it was written. -/
+  file : Nat → Option File
+  /-- Storage once confirmed the pack's own file to some server. -/
+  known : Nat → Prop
   condemned : Nat → Prop
   nextKey : Nat
   attempts : Nat → Option Attempt
@@ -229,7 +248,7 @@ structure World where
 
 /-- An object is in one of these packs. -/
 def Holds (w : World) (packs : List Nat) (o : Name) : Prop :=
-  ∃ k ∈ packs, ∃ p, w.stored k = some p ∧ o ∈ p.objects
+  ∃ k ∈ packs, ∃ p, w.pack k = some p ∧ o ∈ p
 
 /-- Whatever an object in these packs refers to is in them too. -/
 def Closed (links : Name → List Name) (w : World) (packs : List Nat) : Prop :=
@@ -253,64 +272,87 @@ def Faithful (links : Name → List Name) (w : World) (packs : List Nat) (f : Re
   (f.present = true → Holds w packs new) ∧
   (f.forward = true → ∀ old, w.manifest.branch r = some old → Reach links new old)
 
+/-- The next manifest carries what `mustCarry` says, and `fileStored` is only said of a pack where it is true. -/
+def Carries (w : World) (a : Attempt) (packs carried : List Nat) : Prop :=
+  ∀ k ∈ packs, ∃ fileStored, (mustCarry true fileStored = true → k ∈ carried) ∧
+    (fileStored = true → w.known k ∨ k ∈ a.base.packs ∧ k ∉ a.base.carried)
+
 inductive Step (links : Name → List Name) (c : Limits) : World → World → Prop where
   | time (w : World) (t : Nat) (h : w.now ≤ t) : Step links c w { w with now := t }
   /-- A server starts from a manifest it has in memory. If that is not the newest, it may be anything at all. -/
   | start (w : World) (i v : Nat) (m : Manifest) (hv : v ≤ w.version) (hm : v = w.version → m = w.manifest) :
       Step links c w
         { w with attempts := fun j => if j = i then some ⟨v, m, [], w.now⟩ else w.attempts j }
-  | store (w : World) (i : Nat) (a : Attempt) (objects : List Name) (h : w.attempts i = some a) :
+  /-- A server makes a pack, in its memory only. -/
+  | make (w : World) (i : Nat) (a : Attempt) (objects : List Name) (h : w.attempts i = some a) :
       Step links c w
         { w with
-          stored := fun k => if k = w.nextKey then some ⟨objects, w.now⟩ else w.stored k
+          pack := fun k => if k = w.nextKey then some objects else w.pack k
           nextKey := w.nextKey + 1
           attempts := fun j => if j = i then some { a with mine := w.nextKey :: a.mine } else w.attempts j }
+  /--
+  A pack's own file is written: before the manifest, beside it, long after it, a second time, or for a push that
+  lost or a server that has stopped. Whether the writer hears of it makes no difference here.
+  -/
+  | file (w : World) (k : Nat) (h : k < w.nextKey) :
+      Step links c w
+        { w with
+          file := fun j => if j = k then some w.now else w.file j
+          known := fun j => j = k ∨ w.known j }
   /-- A push lands. Only the objects it brings are checked, never the history. -/
-  | push (w : World) (i : Nat) (a : Attempt) (branch : Nat → Option Name) (h : w.attempts i = some a)
+  | push (w : World) (i : Nat) (a : Attempt) (branch : Nat → Option Name) (carried : List Nat)
+      (h : w.attempts i = some a)
       (same : a.version = w.version) (intime : LandsInTime c w a)
       (check : ∀ o, Holds w a.mine o → ∀ l ∈ links o, Holds w (a.mine ++ a.base.packs) l)
       (moves : ∀ r, branch r = w.manifest.branch r ∨
-        ∃ f new, branch r = some new ∧ admitRef f = .accept ∧ Faithful links w (a.mine ++ a.base.packs) f r new) :
+        ∃ f new, branch r = some new ∧ admitRef f = .accept ∧ Faithful links w (a.mine ++ a.base.packs) f r new)
+      (carries : Carries w a (a.mine ++ a.base.packs) carried) :
       Step links c w
         { w with
           version := w.version + 1
-          manifest := ⟨branch, a.mine ++ a.base.packs⟩
+          manifest := ⟨branch, a.mine ++ a.base.packs, carried⟩
           attempts := fun j => if j = i then none else w.attempts j
           confirmed := fun r o => w.confirmed r o ∨ branch r = some o }
-  /-- Packs are joined. The branches stay; what they reach must be in the new list. -/
-  | join (w : World) (i : Nat) (a : Attempt) (packs : List Nat) (h : w.attempts i = some a)
+  /-- Packs are joined, or the manifest is only written again to carry less. The branches stay; what they reach must be in the new list. -/
+  | join (w : World) (i : Nat) (a : Attempt) (packs carried : List Nat) (h : w.attempts i = some a)
       (same : a.version = w.version) (intime : LandsInTime c w a)
       (from_ : ∀ k ∈ packs, k ∈ a.mine ∨ k ∈ a.base.packs)
       (closed : Closed links w packs)
-      (kept : ∀ r o, w.manifest.branch r = some o → Holds w packs o) :
+      (kept : ∀ r o, w.manifest.branch r = some o → Holds w packs o)
+      (carries : Carries w a packs carried) :
       Step links c w
         { w with
           version := w.version + 1
-          manifest := ⟨w.manifest.branch, packs⟩
+          manifest := ⟨w.manifest.branch, packs, carried⟩
           attempts := fun j => if j = i then none else w.attempts j }
   /-- A server stops, crashes, or loses the race. -/
   | stop (w : World) (i : Nat) :
       Step links c w { w with attempts := fun j => if j = i then none else w.attempts j }
-  /-- A sweep reads the manifest and decides on one stored pack. It may delete it at any later time. -/
-  | condemn (w : World) (k : Nat) (p : Pack) (listed retired : Bool) (retiredAt : Nat) (h : w.stored k = some p)
+  /-- A sweep reads the manifest and decides on one file. It may delete it at any later time. -/
+  | condemn (w : World) (k storedAt : Nat) (listed retired : Bool) (retiredAt : Nat) (h : w.file k = some storedAt)
       (hl : k ∈ w.manifest.packs → listed = true)
-      (may : mayDelete listed retired p.storedAt retiredAt w.now c.grace c.retention = true) :
+      (may : mayDelete listed retired storedAt retiredAt w.now c.grace c.retention = true) :
       Step links c w { w with condemned := fun j => j = k ∨ w.condemned j }
   | delete (w : World) (k : Nat) (h : w.condemned k) :
-      Step links c w { w with gone := fun j => j = k ∨ w.gone j }
+      Step links c w { w with file := fun j => if j = k then none else w.file j }
 
 structure Good (links : Name → List Name) (c : Limits) (w : World) : Prop where
-  present : ∀ k ∈ w.manifest.packs, ∃ p, w.stored k = some p
+  /-- The bytes of a listed pack are in the manifest or in its own file. -/
+  there : ∀ k ∈ w.manifest.packs, k ∈ w.manifest.carried ∨ w.known k
+  knownThere : ∀ k, w.known k → w.condemned k ∨ ∃ t, w.file k = some t
   closed : Closed links w w.manifest.packs
   tips : ∀ r o, w.manifest.branch r = some o → Holds w w.manifest.packs o
-  condemnedFirst : ∀ k, w.gone k → w.condemned k
   condemnedUnlisted : ∀ k, w.condemned k → k ∉ w.manifest.packs
   condemnedLate : ∀ k, w.condemned k → ∀ i a, w.attempts i = some a → k ∈ a.mine →
     a.started + c.deadline + c.slack < w.now
-  condemnedKnown : ∀ k, w.condemned k → k < w.nextKey
-  storedKnown : ∀ k p, w.stored k = some p → k < w.nextKey
+  condemnedOld : ∀ k, w.condemned k → k < w.nextKey
+  fileOld : ∀ k t, w.file k = some t → k < w.nextKey
+  packOld : ∀ k p, w.pack k = some p → k < w.nextKey
   startedPast : ∀ i a, w.attempts i = some a → a.started ≤ w.now
-  mineStored : ∀ i a, w.attempts i = some a → ∀ k ∈ a.mine, ∃ p, w.stored k = some p ∧ a.started ≤ p.storedAt
+  /-- A file was written after the work that made its pack began. -/
+  mineLater : ∀ i a, w.attempts i = some a → ∀ k ∈ a.mine, ∀ t, w.file k = some t → a.started ≤ t
+  listedPack : ∀ k ∈ w.manifest.packs, ∃ p, w.pack k = some p
+  minePack : ∀ i a, w.attempts i = some a → ∀ k ∈ a.mine, ∃ p, w.pack k = some p
   baseOld : ∀ i a, w.attempts i = some a → a.version ≤ w.version
   baseSame : ∀ i a, w.attempts i = some a → a.version = w.version → a.base = w.manifest
   confirmedKept : ∀ r o, w.confirmed r o → ∃ new, w.manifest.branch r = some new ∧ Reach links new o
@@ -324,15 +366,26 @@ theorem holds_append {w : World} {a b : List Nat} {o : Name} (h : Holds w (a ++ 
   | inl hk => exact .inl ⟨k, hk, p⟩
   | inr hk => exact .inr ⟨k, hk, p⟩
 
-/-- `Holds` looks only at what is stored. -/
-theorem holds_same {w v : World} (h : v.stored = w.stored) (packs : List Nat) (o : Name) :
-    Holds v packs o ↔ Holds w packs o := by unfold Holds; rw [h]
-
 theorem intime_started {c : Limits} {w : World} {a : Attempt} (h : LandsInTime c w a) :
     w.now ≤ a.started + c.deadline + c.slack := by
   obtain ⟨sent, h1, h2⟩ := h
   simp [inTime] at h1
   omega
+
+/-- What `mustCarry` leaves out is in a file. -/
+theorem there_after {links : Name → List Name} {c : Limits} {w : World} (g : Good links c w) {a : Attempt}
+    (base : a.base = w.manifest) {packs carried : List Nat} (h : Carries w a packs carried) :
+    ∀ k ∈ packs, k ∈ carried ∨ w.known k := by
+  intro k hk
+  obtain ⟨fileStored, must, says⟩ := h k hk
+  cases hf : fileStored with
+  | false => subst hf; exact .inl (must rfl)
+  | true =>
+    cases says hf with
+    | inl hk => exact .inr hk
+    | inr hk =>
+      rw [base] at hk
+      exact .inr ((g.there k hk.1).resolve_left hk.2)
 
 theorem good_step (links : Name → List Name) (c : Limits) (w v : World) (g : Good links c w) (s : Step links c w v) :
     Good links c v := by
@@ -357,10 +410,14 @@ theorem good_step (links : Name → List Name) (c : Limits) (w v : World) (g : G
         cases look j a ha with
         | inl e => subst e; exact Nat.le_refl _
         | inr e => exact g.startedPast j a e
-      mineStored := fun j a ha k hk => by
+      mineLater := fun j a ha k hk => by
         cases look j a ha with
         | inl e => subst e; cases hk
-        | inr e => exact g.mineStored j a e k hk
+        | inr e => exact g.mineLater j a e k hk
+      minePack := fun j a ha k hk => by
+        cases look j a ha with
+        | inl e => subst e; cases hk
+        | inr e => exact g.minePack j a e k hk
       baseOld := fun j a ha => by
         cases look j a ha with
         | inl e => subst e; exact hv
@@ -369,15 +426,14 @@ theorem good_step (links : Name → List Name) (c : Limits) (w v : World) (g : G
         cases look j a ha with
         | inl e => subst e; exact hm hs
         | inr e => exact g.baseSame j a e hs }
-  | store i a objects h =>
-    have old : ∀ k p, w.stored k = some p →
-        (if k = w.nextKey then some (⟨objects, w.now⟩ : Pack) else w.stored k) = some p := by
+  | make i a objects h =>
+    have old : ∀ k p, w.pack k = some p → (if k = w.nextKey then some objects else w.pack k) = some p := by
       intro k p hp
-      have := g.storedKnown k p hp
+      have := g.packOld k p hp
       rw [ite_eq_right (by omega)]; exact hp
-    have keeps : ∀ packs, (∀ k ∈ packs, ∃ p, w.stored k = some p) → ∀ o,
+    have keeps : ∀ packs, (∀ k ∈ packs, ∃ p, w.pack k = some p) → ∀ o,
         Holds { w with
-          stored := fun k => if k = w.nextKey then some ⟨objects, w.now⟩ else w.stored k
+          pack := fun k => if k = w.nextKey then some objects else w.pack k
           nextKey := w.nextKey + 1
           attempts := fun j => if j = i then some { a with mine := w.nextKey :: a.mine } else w.attempts j } packs o ↔
         Holds w packs o := by
@@ -398,38 +454,48 @@ theorem good_step (links : Name → List Name) (c : Limits) (w v : World) (g : G
       · exact .inl (Option.some.inj h).symm
       · exact .inr h
     exact {
-      present := fun k hk => (g.present k hk).imp fun p hp => old k p hp
-      closed := fun o ho l hl => (keeps _ g.present l).mpr (g.closed o ((keeps _ g.present o).mp ho) l hl)
-      tips := fun r o ho => (keeps _ g.present o).mpr (g.tips r o ho)
-      condemnedFirst := g.condemnedFirst
+      there := g.there
+      knownThere := g.knownThere
+      closed := fun o ho l hl => (keeps _ g.listedPack l).mpr (g.closed o ((keeps _ g.listedPack o).mp ho) l hl)
+      tips := fun r o ho => (keeps _ g.listedPack o).mpr (g.tips r o ho)
       condemnedUnlisted := g.condemnedUnlisted
       condemnedLate := fun k hk j b hb hm => by
         cases look j b hb with
         | inl e =>
           subst e
           cases hm with
-          | head => exact absurd (g.condemnedKnown _ hk) (Nat.lt_irrefl _)
+          | head => exact absurd (g.condemnedOld _ hk) (Nat.lt_irrefl _)
           | tail _ hm => exact g.condemnedLate k hk i a h hm
         | inr e => exact g.condemnedLate k hk j b e hm
-      condemnedKnown := fun k hk => Nat.lt_succ_of_lt (g.condemnedKnown k hk)
-      storedKnown := fun k p hp => by
+      condemnedOld := fun k hk => Nat.lt_succ_of_lt (g.condemnedOld k hk)
+      fileOld := fun k t ht => Nat.lt_succ_of_lt (g.fileOld k t ht)
+      packOld := fun k p hp => by
         show k < w.nextKey + 1
         simp only at hp
         split at hp
         · omega
-        · exact Nat.lt_succ_of_lt (g.storedKnown k p hp)
+        · exact Nat.lt_succ_of_lt (g.packOld k p hp)
       startedPast := fun j b hb => by
         cases look j b hb with
         | inl e => subst e; exact g.startedPast i a h
         | inr e => exact g.startedPast j b e
-      mineStored := fun j b hb k hk => by
+      mineLater := fun j b hb k hk t ht => by
         cases look j b hb with
         | inl e =>
           subst e
           cases hk with
-          | head => exact ⟨⟨objects, w.now⟩, by simp, g.startedPast i a h⟩
-          | tail _ hk => exact (g.mineStored i a h k hk).imp fun p hp => ⟨old k p hp.1, hp.2⟩
-        | inr e => exact (g.mineStored j b e k hk).imp fun p hp => ⟨old k p hp.1, hp.2⟩
+          | head => exact absurd (g.fileOld _ t ht) (Nat.lt_irrefl _)
+          | tail _ hk => exact g.mineLater i a h k hk t ht
+        | inr e => exact g.mineLater j b e k hk t ht
+      listedPack := fun k hk => (g.listedPack k hk).imp fun p hp => old k p hp
+      minePack := fun j b hb k hk => by
+        cases look j b hb with
+        | inl e =>
+          subst e
+          cases hk with
+          | head => exact ⟨objects, by simp⟩
+          | tail _ hk => exact (g.minePack i a h k hk).imp fun p hp => old k p hp
+        | inr e => exact (g.minePack j b e k hk).imp fun p hp => old k p hp
       baseOld := fun j b hb => by
         cases look j b hb with
         | inl e => subst e; exact g.baseOld i a h
@@ -439,7 +505,29 @@ theorem good_step (links : Name → List Name) (c : Limits) (w v : World) (g : G
         | inl e => subst e; exact g.baseSame i a h hs
         | inr e => exact g.baseSame j b e hs
       confirmedKept := g.confirmedKept }
-  | push i a branch h same intime check moves =>
+  | file k h =>
+    have look : ∀ j t, (if j = k then some w.now else w.file j) = some t → j = k ∧ t = w.now ∨ w.file j = some t := by
+      intro j t ht
+      split at ht
+      · next e => exact .inl ⟨e, (Option.some.inj ht).symm⟩
+      · exact .inr ht
+    exact { g with
+      there := fun j hj => (g.there j hj).imp id .inr
+      knownThere := fun j hj => by
+        by_cases e : j = k
+        · exact .inr ⟨w.now, by simp [e]⟩
+        · cases hj with
+          | inl hj => exact absurd hj e
+          | inr hj => exact (g.knownThere j hj).imp id fun ⟨t, ht⟩ => ⟨t, by simp [e, ht]⟩
+      fileOld := fun j t ht => by
+        cases look j t ht with
+        | inl e => rw [e.1]; exact h
+        | inr ht => exact g.fileOld j t ht
+      mineLater := fun i a ha j hj t ht => by
+        cases look j t ht with
+        | inl e => rw [e.2]; exact g.startedPast i a ha
+        | inr ht => exact g.mineLater i a ha j hj t ht }
+  | push i a branch carried h same intime check moves carries =>
     have base := g.baseSame i a h same
     have late := intime_started intime
     have look : ∀ j b, (if j = i then none else w.attempts j) = some b → w.attempts j = some b := by
@@ -459,10 +547,8 @@ theorem good_step (links : Name → List Name) (c : Limits) (w v : World) (g : G
     have inBase : ∀ {o}, Holds w a.base.packs o → Holds w (a.mine ++ a.base.packs) o :=
       holds_mono fun k hk => List.mem_append_right _ hk
     exact {
-      present := fun k hk => by
-        cases List.mem_append.mp hk with
-        | inl hk => exact (g.mineStored i a h k hk).imp fun _ hp => hp.1
-        | inr hk => rw [base] at hk; exact g.present k hk
+      there := there_after g base carries
+      knownThere := g.knownThere
       closed := fun o ho l hl => by
         cases holds_append ho with
         | inl ho => exact check o ho l hl
@@ -475,16 +561,21 @@ theorem good_step (links : Name → List Name) (c : Limits) (w v : World) (g : G
           have : new = o := by simp only at ho; rw [hb] at ho; exact Option.some.inj ho
           subst this
           exact hp (accept_means f hf).2.2.2.1
-      condemnedFirst := g.condemnedFirst
       condemnedUnlisted := fun k hk hm => by
         cases List.mem_append.mp hm with
         | inl hm => have := g.condemnedLate k hk i a h hm; omega
         | inr hm => rw [base] at hm; exact g.condemnedUnlisted k hk hm
       condemnedLate := fun k hk j b hb hm => g.condemnedLate k hk j b (look j b hb) hm
-      condemnedKnown := g.condemnedKnown
-      storedKnown := g.storedKnown
+      condemnedOld := g.condemnedOld
+      fileOld := g.fileOld
+      packOld := g.packOld
       startedPast := fun j b hb => g.startedPast j b (look j b hb)
-      mineStored := fun j b hb => g.mineStored j b (look j b hb)
+      mineLater := fun j b hb => g.mineLater j b (look j b hb)
+      listedPack := fun k hk => by
+        cases List.mem_append.mp hk with
+        | inl hk => exact g.minePack i a h k hk
+        | inr hk => rw [base] at hk; exact g.listedPack k hk
+      minePack := fun j b hb => g.minePack j b (look j b hb)
       baseOld := fun j b hb => Nat.le_succ_of_le (g.baseOld j b (look j b hb))
       baseSame := fun j b hb hs => by have := g.baseOld j b (look j b hb); simp only at hs; omega
       confirmedKept := fun r o hc => by
@@ -494,7 +585,7 @@ theorem good_step (links : Name → List Name) (c : Limits) (w v : World) (g : G
           obtain ⟨new, hn, hr'⟩ := forward r old ho
           exact ⟨new, hn, hr'.trans hr⟩
         | inr hc => exact ⟨o, hc, .here o⟩ }
-  | join i a packs h same intime from_ closed kept =>
+  | join i a packs carried h same intime from_ closed kept carries =>
     have base := g.baseSame i a h same
     have late := intime_started intime
     have look : ∀ j b, (if j = i then none else w.attempts j) = some b → w.attempts j = some b := by
@@ -502,22 +593,25 @@ theorem good_step (links : Name → List Name) (c : Limits) (w v : World) (g : G
       · cases h
       · exact h
     exact {
-      present := fun k hk => by
-        cases from_ k hk with
-        | inl hk => exact (g.mineStored i a h k hk).imp fun _ hp => hp.1
-        | inr hk => rw [base] at hk; exact g.present k hk
+      there := there_after g base carries
+      knownThere := g.knownThere
       closed := closed
       tips := kept
-      condemnedFirst := g.condemnedFirst
       condemnedUnlisted := fun k hk hm => by
         cases from_ k hm with
         | inl hm => have := g.condemnedLate k hk i a h hm; omega
         | inr hm => rw [base] at hm; exact g.condemnedUnlisted k hk hm
       condemnedLate := fun k hk j b hb hm => g.condemnedLate k hk j b (look j b hb) hm
-      condemnedKnown := g.condemnedKnown
-      storedKnown := g.storedKnown
+      condemnedOld := g.condemnedOld
+      fileOld := g.fileOld
+      packOld := g.packOld
       startedPast := fun j b hb => g.startedPast j b (look j b hb)
-      mineStored := fun j b hb => g.mineStored j b (look j b hb)
+      mineLater := fun j b hb => g.mineLater j b (look j b hb)
+      listedPack := fun k hk => by
+        cases from_ k hk with
+        | inl hk => exact g.minePack i a h k hk
+        | inr hk => rw [base] at hk; exact g.listedPack k hk
+      minePack := fun j b hb => g.minePack j b (look j b hb)
       baseOld := fun j b hb => Nat.le_succ_of_le (g.baseOld j b (look j b hb))
       baseSame := fun j b hb hs => by have := g.baseOld j b (look j b hb); simp only at hs; omega
       confirmedKept := g.confirmedKept }
@@ -529,13 +623,14 @@ theorem good_step (links : Name → List Name) (c : Limits) (w v : World) (g : G
     exact { g with
       condemnedLate := fun k hk j b hb hm => g.condemnedLate k hk j b (look j b hb) hm
       startedPast := fun j b hb => g.startedPast j b (look j b hb)
-      mineStored := fun j b hb => g.mineStored j b (look j b hb)
+      mineLater := fun j b hb => g.mineLater j b (look j b hb)
+      minePack := fun j b hb => g.minePack j b (look j b hb)
       baseOld := fun j b hb => g.baseOld j b (look j b hb)
       baseSame := fun j b hb => g.baseSame j b (look j b hb) }
-  | condemn k p listed retired retiredAt h hl may =>
+  | condemn k storedAt listed retired retiredAt h hl may =>
     simp [mayDelete] at may
     exact { g with
-      condemnedFirst := fun j hj => .inr (g.condemnedFirst j hj)
+      knownThere := fun j hj => (g.knownThere j hj).imp .inr id
       condemnedUnlisted := fun j hj => by
         cases hj with
         | inl e => subst e; intro hm; have := hl hm; simp_all
@@ -544,28 +639,33 @@ theorem good_step (links : Name → List Name) (c : Limits) (w v : World) (g : G
         cases hj with
         | inl e =>
           subst e
-          obtain ⟨q, hq, hs⟩ := g.mineStored i a ha _ hm
-          rw [h] at hq
-          cases hq
+          have := g.mineLater i a ha _ hm storedAt h
           have := c.enough
           have := may.1.2
           simp only
           omega
         | inr hj => exact g.condemnedLate j hj i a ha hm
-      condemnedKnown := fun j hj => by
+      condemnedOld := fun j hj => by
         cases hj with
-        | inl e => subst e; exact g.storedKnown _ p h
-        | inr hj => exact g.condemnedKnown j hj }
+        | inl e => subst e; exact g.fileOld _ storedAt h
+        | inr hj => exact g.condemnedOld j hj }
   | delete k h =>
+    have look : ∀ j t, (if j = k then none else w.file j) = some t → w.file j = some t := by
+      intro j t ht; split at ht
+      · cases ht
+      · exact ht
     exact { g with
-      condemnedFirst := fun j hj => by
-        cases hj with
-        | inl e => subst e; exact h
-        | inr hj => exact g.condemnedFirst j hj }
+      knownThere := fun j hj => by
+        by_cases e : j = k
+        · subst e; exact .inl h
+        · exact (g.knownThere j hj).imp id fun ⟨t, ht⟩ => ⟨t, by simp [e, ht]⟩
+      fileOld := fun j t ht => g.fileOld j t (look j t ht)
+      mineLater := fun i a ha j hj t ht => g.mineLater i a ha j hj t (look j t ht) }
 
 /-- A repository before its first push. -/
 def empty : World :=
-  ⟨0, 0, ⟨fun _ => none, []⟩, fun _ => none, fun _ => False, fun _ => False, 0, fun _ => none, fun _ _ => False⟩
+  ⟨0, 0, ⟨fun _ => none, [], []⟩, fun _ => none, fun _ => none, fun _ => False, fun _ => False, 0, fun _ => none,
+    fun _ _ => False⟩
 
 theorem good_empty (links : Name → List Name) (c : Limits) : Good links c empty := by
   constructor <;> simp [empty, Closed, Holds]
@@ -586,16 +686,26 @@ theorem closed_reach {links : Name → List Name} {w : World} {packs : List Nat}
   | step l _ ih => exact fun ha => ih (h _ ha _ l)
 
 /--
-GI1 and GI5. Whatever a client was told is saved, and all it refers to, is in a pack the newest manifest
-lists and that nobody deleted. For any number of servers, stale memory, crashes, lost answers and sweeps.
+GI1 and GI5. Whatever a client was told is saved, and all it refers to, is in a pack the newest manifest lists. The
+bytes of that pack are in the manifest itself or in a file that is there. For any number of servers, stale memory,
+crashes, lost answers, files that come late or never, and sweeps.
 -/
 theorem saved_stays (links : Name → List Name) (c : Limits) (w : World) (h : Reachable links c w)
     (r : Nat) (o x : Name) (told : w.confirmed r o) (refers : Reach links o x) :
-    ∃ k ∈ w.manifest.packs, ¬ w.gone k ∧ ∃ p, w.stored k = some p ∧ x ∈ p.objects := by
+    ∃ k ∈ w.manifest.packs, (k ∈ w.manifest.carried ∨ ∃ t, w.file k = some t) ∧ ∃ p, w.pack k = some p ∧ x ∈ p := by
   have g := always_good links c w h
   obtain ⟨new, hn, hr⟩ := g.confirmedKept r o told
   obtain ⟨k, hk, p⟩ := closed_reach g.closed (hr.trans refers) (g.tips r new hn)
-  exact ⟨k, hk, fun hg => g.condemnedUnlisted k (g.condemnedFirst k hg) hk, p⟩
+  refine ⟨k, hk, (g.there k hk).imp id fun known => ?_, p⟩
+  exact (g.knownThere k known).resolve_left fun bad => g.condemnedUnlisted k bad hk
+
+/-- A manifest that carries nothing can be read by a server that knows only files. -/
+theorem plain_when_nothing_carried (links : Name → List Name) (c : Limits) (w : World) (h : Reachable links c w)
+    (none_ : w.manifest.carried = []) : ∀ k ∈ w.manifest.packs, ∃ t, w.file k = some t := by
+  have g := always_good links c w h
+  intro k hk
+  have known := (g.there k hk).resolve_left (by simp [none_])
+  exact (g.knownThere k known).resolve_left fun bad => g.condemnedUnlisted k bad hk
 
 /-! ## A device -/
 
@@ -788,6 +898,9 @@ end GitRules
 #print axioms GitRules.confirm_only_after_write
 #print axioms GitRules.write_only_when_stored
 #print axioms GitRules.answer_complete
+#print axioms GitRules.carried_small
+#print axioms GitRules.carried_when_fits
+#print axioms GitRules.carried_no_longer
 #print axioms GitRules.steep_of_no_need
 #print axioms GitRules.joined_steep
 #print axioms GitRules.joined_sum
@@ -796,13 +909,14 @@ end GitRules
 #print axioms GitRules.Reach.trans
 #print axioms GitRules.holds_mono
 #print axioms GitRules.holds_append
-#print axioms GitRules.holds_same
+#print axioms GitRules.there_after
 #print axioms GitRules.intime_started
 #print axioms GitRules.good_step
 #print axioms GitRules.good_empty
 #print axioms GitRules.always_good
 #print axioms GitRules.closed_reach
 #print axioms GitRules.saved_stays
+#print axioms GitRules.plain_when_nothing_carried
 #print axioms GitRules.lands_on_nothing_unsaved
 #print axioms GitRules.sends_only_when_level
 #print axioms GitRules.landing_finishes_first

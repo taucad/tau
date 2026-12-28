@@ -143,6 +143,22 @@ def writerStep (w : Writer) (e : WriterEvent) (count now deadline : Nat) : Write
     else if e == .sawAnother then ⟨⟨.idle, 0, 0⟩, .tryLater⟩
     else ⟨w, .nothing⟩
 
+/-!
+## The server: a small pack inside the manifest
+
+A push that brings little puts its pack into the manifest itself. Then one write saves it, and the pack's own
+file follows. Such a pack is not among the objects that `writerStep` waits for.
+-/
+
+/-- Whether a new pack may travel in the manifest, which already carries `carried` bytes. Every reader pays for them. -/
+def mayCarry (size carried limit total : Nat) : Bool := size ≤ limit && carried + size ≤ total
+
+/--
+Whether the next manifest must hold the bytes of this pack. `fileStored`: storage confirmed the pack's own file, or
+the manifest this one replaces lists the pack without carrying it.
+-/
+def mustCarry (listed fileStored : Bool) : Bool := listed && !fileStored
+
 /-! ## The server: cleaning up, joining packs, answering a fetch -/
 
 /--

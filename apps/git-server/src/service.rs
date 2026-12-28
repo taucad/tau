@@ -1,6 +1,6 @@
 //! What the server does for each kind of request, once the grant is good.
 
-use crate::commit::{self, Kind, Outcome, commit, pack_files};
+use crate::commit::{self, Added, Kind, Outcome, commit};
 use crate::contract::{Grant, MovedRef, ReceiptFacts, ReceiptKind};
 use crate::derive::{self, BlobFacts, listing_key, pointers_key};
 use crate::fetch;
@@ -76,9 +76,9 @@ impl Service {
     pub fn new(repositories: Repositories, receipts: Receipts) -> Self {
         let cores = std::thread::available_parallelism().map_or(1, usize::from);
         Self {
+            tasks: repositories.filing.tasks.clone(),
             repositories,
             receipts,
-            tasks: TaskTracker::new(),
             is_stopping: AtomicBool::new(false),
             unpacking: Semaphore::new(cores.clamp(2, 8)),
             tidying: Mutex::default(),
@@ -244,7 +244,6 @@ impl Service {
         // Changes of one repository wait for each other here, where it costs nothing, and not at the bucket.
         let _writer = self.repositories.writer(&folder).await;
         let started = clock::now_ms();
-        let mut is_stored = false;
         for race in 0..RACES {
             let read = if race == 0 { base.known.clone() } else { self.repositories.current(&folder).await? };
             let newest = self.repositories.newest(&folder, read);
@@ -272,12 +271,9 @@ impl Service {
                 Admission::Accepted { refs: None, .. } => return Ok(Landed::Already(base)),
                 Admission::Accepted { refs: Some(refs), is_anonymous } => (refs, is_anonymous),
             };
-            let (mut packs, mut files) = with_pointers(&base);
+            let (mut packs, files) = with_pointers(&base);
             if let Some(held) = &incoming.pack {
                 packs.push(held.listed.clone());
-                if !is_stored {
-                    files.extend(pack_files(held, incoming.index.clone()));
-                }
             }
             if race == 0 {
                 self.list_files(&folder, &base, incoming, &refs);
@@ -291,10 +287,11 @@ impl Service {
                 tombstone: None,
             };
             let next = Manifest::after(base.manifest(), draft, clock::now_ms());
+            let pack = incoming.pack.as_deref().map(|held| (held, &incoming.index));
+            let base_known = base.known.as_deref();
             let done =
-                commit(&self.repositories, &folder, base.known.as_deref(), next, files, started, Kind::Push).await?;
-            // An attempt that lost has stored its files all the same.
-            is_stored = true;
+                commit(&self.repositories, &folder, base_known, next, Added { files, pack }, started, Kind::Push)
+                    .await?;
             if let Outcome::Done(known) = done {
                 let mut packs = base.packs.clone();
                 if let Some(held) = &incoming.pack {
@@ -547,9 +544,10 @@ impl Service {
                 tombstone: None,
             };
             let now = clock::now_ms();
+            let added = Added { files, pack: None };
             let next = Manifest::after(base.manifest(), draft, now);
             let repositories = &service.repositories;
-            let done = commit(repositories, &folder, base.known.as_deref(), next, files, now, Kind::Push).await?;
+            let done = commit(repositories, &folder, base.known.as_deref(), next, added, now, Kind::Push).await?;
             let Outcome::Done(known) = done else { return Err(Refusal::raced()) };
             let generation = known.manifest.generation;
             let now = Arc::new(Snapshot { known: Some(known), packs: base.packs.clone() });
@@ -561,6 +559,14 @@ impl Service {
             answer.as_object_mut().map(|answer| answer.remove("receipt"));
         }
         Ok(answer)
+    }
+
+    /// Leaves the repository as a server needs it that reads only files.
+    pub async fn settle(self: &Arc<Self>, grant: Grant) -> Result<serde_json::Value, Refusal> {
+        self.check_running("This server is restarting; retry shortly.")?;
+        let service = self.clone();
+        let done = self.tasks.spawn(async move { commit::settle(&service.repositories, &grant.folder()).await });
+        Ok(serde_json::json!({ "generation": done.await?? }))
     }
 
     pub async fn tombstone(self: &Arc<Self>, grant: Grant) -> Result<serde_json::Value, Refusal> {

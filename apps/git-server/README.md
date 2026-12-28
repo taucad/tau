@@ -20,6 +20,11 @@ For a link, the server also gives a version's SHA-256 name (`version-name`), and
 that name (`version`) as the objects that prove it. It keeps the names in the bucket, in `names/sha256`, and can always
 work them out again. Only what a branch or tag leads to is sent.
 
+A push of up to 64 KB is durable with one write: its pack travels in the manifest, in the field `carried`. Its files are
+written at the same time and nobody waits for them. The next manifest leaves the copy out once the file is known to be
+stored. If the server dies in between, the next one that opens the repository writes the file. A server that reads only
+files cannot serve the repository until then, so before such a server takes over, call `settle`.
+
 A push starts from the manifest in memory. If another server has replaced it, the bucket refuses the write, and the
 push is decided again on the new one. A push that would be refused is always decided on what the bucket has.
 

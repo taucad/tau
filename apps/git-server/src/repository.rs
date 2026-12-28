@@ -2,6 +2,7 @@
 //! request asks it whether the manifest is still the same.
 
 use crate::derive::Pointers;
+use crate::filing::Filing;
 use crate::manifest::{ListedPack, Manifest};
 use crate::metrics::Metrics;
 use crate::refusal::Refusal;
@@ -16,6 +17,7 @@ use std::io::Write;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, Weak};
 use tau_git_engine::pack::{Ingest, Pack};
 use tau_git_engine::{Limits, Object, ObjectId, Objects, Sha1};
+use tokio_util::task::TaskTracker;
 
 /// A manifest as it was read or written.
 pub struct Known {
@@ -107,7 +109,7 @@ impl<T> Recent<T> {
         Self { held: HashMap::new(), size: 0, limit, clock: 0 }
     }
 
-    fn get(&mut self, key: &str) -> Option<T>
+    pub fn get(&mut self, key: &str) -> Option<T>
     where
         T: Clone,
     {
@@ -175,6 +177,7 @@ pub fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 
 pub struct Repositories {
     pub storage: Storage,
+    pub filing: Filing,
     pub metrics: Arc<Metrics>,
     manifests: Mutex<Recent<Arc<Known>>>,
     /// Packs in memory, and packs in files.
@@ -185,8 +188,15 @@ pub struct Repositories {
 }
 
 impl Repositories {
-    pub fn new(storage: Storage, metrics: Arc<Metrics>, memory_bytes: u64, disk_bytes: u64) -> Self {
+    pub fn new(
+        storage: Storage,
+        metrics: Arc<Metrics>,
+        tasks: TaskTracker,
+        memory_bytes: u64,
+        disk_bytes: u64,
+    ) -> Self {
         Self {
+            filing: Filing::new(storage.clone(), tasks),
             storage,
             metrics,
             manifests: Mutex::new(Recent::new(memory_bytes / 4)),
@@ -276,6 +286,12 @@ impl Repositories {
         if known.manifest.tombstone.is_some() {
             return Err(Refusal::deleted());
         }
+        for listed in &known.manifest.packs {
+            if let Some(pack) = &listed.carried {
+                // Usually done long ago. Not if the server that took this push died.
+                self.filing.begin(folder, &listed.key, pack.clone(), None);
+            }
+        }
         let mut packs = try_join_all(known.manifest.packs.iter().map(|listed| self.pack(folder, listed))).await?;
         packs.reverse();
         Ok(Snapshot { known: Some(known), packs })
@@ -296,11 +312,14 @@ impl Repositories {
         }
         self.metrics.cache_lookups.with_label_values(&["miss"]).inc();
         let index_key = index_key(&listed.key);
-        let (pack, index) = tokio::try_join!(self.file(folder, &listed.key), async {
-            if listed.index_stored { self.file(folder, &index_key).await.map(Some) } else { Ok(None) }
-        })?;
+        let (pack, index) = match &listed.carried {
+            Some(pack) => (pack.clone(), None),
+            None => tokio::try_join!(self.file(folder, &listed.key), async {
+                if listed.index_stored { self.file(folder, &index_key).await.map(Some) } else { Ok(None) }
+            })?,
+        };
         let open = {
-            let listed = listed.clone();
+            let listed = ListedPack { carried: None, ..listed.clone() };
             move || open_pack(listed, pack, index)
         };
         let held = Arc::new(tokio::task::spawn_blocking(open).await??);
@@ -325,14 +344,16 @@ pub fn index_key(pack_key: &str) -> String {
     format!("{}.idx", pack_key.strip_suffix(".pack").unwrap_or(pack_key))
 }
 
+pub fn index_of(pack: &Bytes) -> tau_git_engine::Result<Bytes> {
+    let ingest = Ingest { limits: stored_limits(), sha1: Sha1::Fast, strict: false, bases: None };
+    Ok(ingest.run(pack, |_| Ok(()))?.index.into())
+}
+
 fn open_pack(listed: ListedPack, pack: Bytes, index: Option<Bytes>) -> Result<StoredPack, Refusal> {
     let limits = stored_limits();
     let index = match index {
         Some(index) => index,
-        None => {
-            let ingest = Ingest { limits, sha1: Sha1::Fast, strict: false, bases: None };
-            ingest.run(&pack, |_| Ok(()))?.index.into()
-        }
+        None => index_of(&pack)?,
     };
     let bytes = pack.clone();
     let pack = Pack::open(pack, index, limits)?;

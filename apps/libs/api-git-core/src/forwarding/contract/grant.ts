@@ -49,6 +49,7 @@ export const storageOperations = [
   'preview',
   'version',
   'version-name',
+  'settle',
 ] as const;
 
 export type StorageOperation = (typeof storageOperations)[number];

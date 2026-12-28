@@ -152,8 +152,12 @@ enum DemoTeam {
         script["Wall"] = [says("The wall is 3 mm thick and flat.")]
         script["Spring"] = [says(tasks(1, "Look at the clasp", "Bend the spring", "Check its thickness"), look), says("")]
         held = view == "threads-asked" ? ["Spring", ""] : ["Spring"]
-        script[""] = [says([start(.thread, "Lid", "Work out the lid and how it opens."), start(.thread, "Clasp", "Work out a clasp that a thumb can open.\n\nShared sizes:\n- The wall is 3 mm thick and 40 mm high.\n- The lid lies 2 mm over the edge.\n- Leave 0.3 mm between parts that move.\n\nMake it one piece with the wall, without a screw, and say how far the spring bends when it is opened.", forward: 1)]), says(view == "threads-status" ? status : "[Lid](#3) and [Clasp](#4) each have a thread now.")]
-        app.agent.send("It needs a lid and a clasp")
+        script[""] = [says([start(.thread, "Lid", "Work out the lid and how it opens.", forward: view == "threads-forwarded" ? 1 : 0), start(.thread, "Clasp", "Work out a clasp that a thumb can open.\n\nShared sizes:\n- The wall is 3 mm thick and 40 mm high.\n- The lid lies 2 mm over the edge.\n- Leave 0.3 mm between parts that move.\n\nMake it one piece with the wall, without a screw, and say how far the spring bends when it is opened.", forward: 1)]), says(["threads-status", "threads-previous"].contains(view) ? status : "[Lid](#3) and [Clasp](#4) each have a thread now.")]
+        var pictures: [Attachment] = []
+        // Five stand in rows of three, and two in one row.
+        let count = ["threads-pictures": 5, "threads-forwarded": 2, "threads-previous": 2][view] ?? 0
+        for data in Demo.photos(of: app, count: count) { if let picture = await Attachment.make(from: data) { pictures.append(picture) } }
+        app.agent.send("It needs a lid and a clasp", pictures: pictures)
         guard let team = app.agent.team else { return print("demo failed: no team") } // lint: allow read by CI
         for _ in 0..<100 where app.agent.reply.isEmpty && view != "threads-asked" || !team.threads.contains(where: { team.state(of: $0) == .waitingOnYou }) { try await Task.sleep(for: .milliseconds(50)) }
         print("threads: " + ThreadState.allCases.map { state in // lint: allow read by CI
@@ -177,6 +181,11 @@ enum DemoTeam {
             open("Lid")
             for data in Demo.photos(of: app, count: 2) { if let picture = await Attachment.make(from: data) { app.session?.draft.pictures.append(picture) } }
             app.session?.draft.words = "On a hinge, like the one here"
+        case "threads-pictures", "threads-forwarded":
+            // They are files by now, or nobody would see them after the app was closed.
+            guard let project = app.document?.id, pictures.count == count, pictures.allSatisfy({ (try? Data(contentsOf: app.store.sentPicture($0.id, of: project))) == $0.data }) else { return print("demo failed: the pictures were not kept") } // lint: allow read by CI
+            if view == "threads-forwarded" { open("Lid") }
+        case "threads-previous": app.messageToShow = app.document?.project.chat.last { $0.role == .person && $0.author == nil }?.id
         case "threads-behind": app.messageToShow = app.document?.project.chat.first?.id
         case "threads-tasks":
             open("Clasp")

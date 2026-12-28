@@ -252,7 +252,7 @@ final class AgentSession {
     private func hear(_ messages: [FollowUp]) {
         heard += messages
         for message in messages {
-            let entry = ChatEntry(role: .person, text: message.words, pictures: message.pictures.isEmpty ? nil : message.pictures.count)
+            let entry = ChatEntry(message.words, with: message.pictures)
             sent.keep(message.pictures, of: entry.id)
             unsaid.append(entry)
         }
@@ -261,8 +261,18 @@ final class AgentSession {
 
     private func sayUnsaid() {
         guard let document = self.document else { return }
-        for entry in unsaid { document.say(entry) }
+        for entry in unsaid {
+            document.say(entry)
+            savePictures(of: entry, in: document.id)
+        }
         unsaid = []
+    }
+
+    /// The conversation shows them from these files once the app was closed.
+    func savePictures(of entry: ChatEntry, in project: UUID) {
+        let pictures = sent[entry.id]
+        guard !pictures.isEmpty else { return }
+        Task { await app.store.keep(sent: pictures, of: project) }
     }
 
     /// The project's agents have a rule of their own for words that arrive while the coordinator is busy: it reads them
@@ -520,8 +530,8 @@ final class AgentSession {
         chosen = app.models.choice(app.content.pack, in: own)
         count += 1
         let staysHere = request.standIn != nil || app.models.isPrivate(app.content.pack, in: own) ? true : nil
-        let entry = ChatEntry(role: .person, text: request.words, pictures: request.pictures.isEmpty ? nil : request.pictures.count, staysHere: staysHere)
-        if staysHere == nil { sent.keep(request.pictures, of: entry.id) }
+        let entry = ChatEntry(request.words, with: request.pictures, staysHere: staysHere)
+        sent.keep(request.pictures, of: entry.id)
         task = Task {
             let place = self.document?.id
             var (isHeld, isAnswered) = (false, false)

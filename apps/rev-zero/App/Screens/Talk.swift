@@ -13,6 +13,8 @@ struct Talk<Now: View>: View {
     /// The person reads further up.
     @State private var isBehind = false
     @State private var ends = Ends()
+    /// The message whose start is the nearest one above what is in sight, while the person is on the way up.
+    @State private var previous: TalkPart.ID?
     @State private var column = UUID()
 
     var body: some View {
@@ -22,6 +24,8 @@ struct Talk<Now: View>: View {
                     ForEach(Array(parts.enumerated()), id: \.element.id) { place, part in
                         view(of: part)
                             .ruled(part, below: place == 0 ? nil : parts[place - 1], in: column)
+                            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { ends.starts[part.id] = $0 }
+                            .onDisappear { ends.starts[part.id] = nil }
                             .padding(.top, place == 0 ? 0 : TalkPart.space(parts[place - 1], part))
                     }
                 }
@@ -33,9 +37,20 @@ struct Talk<Now: View>: View {
                 .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { ends.said = $0; look() }
             }
             .defaultScrollAnchor(.bottom)
+            .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y } action: { before, now in turn(by: now - before) }
             .scrollDismissesKeyboard(.interactively)
             .overlay {
-                Color.clear.allowsHitTesting(false).onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { ends.seen = $0; look() }
+                Color.clear.allowsHitTesting(false)
+                    .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { ends.seen = $0; look() }
+                    .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { ends.top = $0 }
+            }
+            // The start of a long message is far away once its end has been read.
+            .overlay(alignment: .top) {
+                if let previous {
+                    PreviousButton { Task { await go(to: previous, in: list) } }
+                        .padding(.top, Theme.talk.within)
+                        .transition(.scale(scale: 0.6).combined(with: .opacity))
+                }
             }
             // What is new never pulls anyone away from what they read. This is the way down instead.
             .overlay(alignment: .bottom) {
@@ -46,18 +61,45 @@ struct Talk<Now: View>: View {
                 }
             }
             .animation(Theme.quick, value: isBehind)
+            .animation(Theme.quick, value: previous == nil)
             .ruled(column: column)
             .task(id: message.wrappedValue) {
                 guard let wanted = message.wrappedValue else { return }
-                if let part = parts.first(where: { $0.id.message == wanted }) {
-                    list.scrollTo(part.id, anchor: .top)
-                    // When something new comes in at the same moment, the list stays at its end instead.
-                    try? await Task.sleep(for: .milliseconds(350))
-                    list.scrollTo(part.id, anchor: .top)
-                }
+                if let part = parts.first(where: { $0.id.message == wanted }) { await go(to: part.id, in: list, isShown: false) }
                 message.wrappedValue = nil
             }
         }
+    }
+
+    private func go(to part: TalkPart.ID, in list: ScrollViewProxy, isShown: Bool = true) async {
+        withAnimation(isShown ? Theme.quick : nil) { list.scrollTo(part, anchor: .top) }
+        // When something new comes in at the same moment, the list stays at its end instead. And how far a part is that was
+        // not drawn yet is a guess.
+        try? await Task.sleep(for: .milliseconds(350))
+        list.scrollTo(part, anchor: .top)
+    }
+
+    /// The list moved: down, or below zero up. The core says when the way to the start before is offered.
+    private func turn(by step: CGFloat) {
+        ends.moved = step * ends.moved < 0 ? step : ends.moved + step
+        let above = ends.moved < 0 || previous != nil ? start(above: ends.top) : nil
+        let offers = offersPrevious(
+            isOffered: previous != nil, moved: Int32(clamping: Int(ends.moved)), behind: UInt32(clamping: Int(min(max(ends.said - ends.seen, 0), 1_000_000))), hasPrevious: above != nil
+        )
+        let now = offers ? above : nil
+        if now != previous { previous = now }
+    }
+
+    /// Where the last message begins that has its start above `top`. Only what is drawn has a place, and the parts before it
+    /// are all further up. A message without words, such as a line of work, is not one to go to.
+    private func start(above top: CGFloat) -> TalkPart.ID? {
+        guard let first = parts.firstIndex(where: { ends.starts[$0.id] != nil }) else { return nil }
+        // A start that has just been gone to stands at the top, or a hair above it.
+        let end = parts[first...].firstIndex { ends.starts[$0.id].map { $0 >= top - 1 } ?? true } ?? parts.endIndex
+        let said = Set(parts.lazy.filter { $0.id.place == .words }.map(\.id.message))
+        return parts[..<end].indices.last { place in
+            said.contains(parts[place].id.message) && (place == 0 || parts[place - 1].id.message != parts[place].id.message)
+        }.map { parts[$0].id }
     }
 
     private func look() {
@@ -75,7 +117,8 @@ struct Talk<Now: View>: View {
                     SaidWords(group: group, isOneOfSeveral: groups.count > 1).bubble(Theme.assistantBubble)
                 }
             }
-        case .pictures(let count):
+        case .pictures(let names): SentPictureGrid(names: names)
+        case .pictureCount(let count):
             Label(count == 1 ? "1 picture" : "\(count) pictures", systemImage: "photo")
                 .font(.footnote).foregroundStyle(.secondary)
                 .padding(.trailing, Theme.talk.bubbleSide)
@@ -112,11 +155,34 @@ struct Talk<Now: View>: View {
 
 private nonisolated enum TalkEnd { case end }
 
-/// Where the conversation ends, and where what is in sight does: above the bar, or the keyboard. Either can move alone.
-/// Not observed, because it changes with every point that is scrolled.
+/// The way to where the message before begins.
+private struct PreviousButton: View {
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Label("Previous message", systemImage: "arrow.up")
+                .styled(.action)
+                .padding(.horizontal, Theme.talk.bubbleSide)
+                .frame(minHeight: Theme.target)
+                .contentShape(.capsule)
+        }
+        .buttonStyle(.plain)
+        .glassEffect(.regular.interactive(), in: .capsule) // NATIVE: Liquid Glass
+        .surface(.bar)
+    }
+}
+
+/// Where the conversation ends, and where what is in sight begins and ends: below the top row, and above the bar or the
+/// keyboard. Not observed, because it changes with every point that is scrolled.
 private final class Ends {
     var said: CGFloat = 0
     var seen = CGFloat.infinity
+    var top: CGFloat = 0
+    /// Where each part that is drawn begins.
+    var starts: [TalkPart.ID: CGFloat] = [:]
+    /// How far the list has moved since it last turned round.
+    var moved: CGFloat = 0
 }
 
 extension View {

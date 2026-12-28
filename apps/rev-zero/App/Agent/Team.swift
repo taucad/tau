@@ -108,7 +108,9 @@ final class Team {
     var goesOn: Bool { isMoving || isAway }
 
     /// The pictures that can still go along with a message that is passed on.
-    var sent: SentPictures { session.sent }
+    func sentPicture(_ name: UUID) -> Data? {
+        session.sent.picture(name)?.data ?? (try? Data(contentsOf: app.store.sentPicture(name, of: project)))
+    }
 
     /// The team that the person chose for this project.
     var choice: TeamChoice { app.team(in: session.document) }
@@ -229,8 +231,9 @@ final class Team {
         guard isSeated(member) else { return }
         member.halt = nil
         spoke(to: member.id)
-        let entry = ChatEntry(role: .person, text: words, pictures: pictures.isEmpty ? nil : pictures.count)
+        let entry = ChatEntry(words, with: pictures)
         session.sent.keep(pictures, of: entry.id)
+        session.savePictures(of: entry, in: project)
         member.chat.append(entry)
         member.changedAt = .now
         let isCopied = startsThreads && !isChoice

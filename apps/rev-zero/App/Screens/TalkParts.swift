@@ -8,8 +8,10 @@ nonisolated struct TalkPart: Identifiable {
         case words(ChatEntry)
         /// An answer that is still being given.
         case answer(String)
-        /// How many pictures went with a message.
-        case pictures(Int)
+        /// The pictures that went with a message, by name.
+        case pictures([UUID])
+        /// How many did, in a message from before they were kept.
+        case pictureCount(Int)
         /// The sessions a message came from or went to.
         case sessions([Passed], ArcRow.Side)
         /// Where the person wrote a message that an agent passed on to here.
@@ -48,7 +50,7 @@ nonisolated struct TalkPart: Identifiable {
 
     var piece: TalkPiece {
         switch content {
-        case .words, .answer, .pictures, .waiting: isPersons ? .person : .answer
+        case .words, .answer, .pictures, .pictureCount, .waiting: isPersons ? .person : .answer
         case .sessions, .forwarded: .sessions
         case .messages, .work, .note: .line
         case .now, .tasks, .choices: .card
@@ -84,7 +86,7 @@ extension [TalkPart] {
         }
         let work = entry.work.flatMap { $0.steps.isEmpty ? nil : $0 }
         if isPersons {
-            if let count = entry.pictures { add(.pictures, .pictures(count), atPersons: true) }
+            if let shown = entry.shown { add(.pictures, .pictures(shown), atPersons: true) } else if let count = entry.pictures { add(.pictures, .pictureCount(count), atPersons: true) }
             add(.words, .words(entry), atPersons: true)
             if let origin = entry.forwarded { add(.origin, .forwarded(origin), atPersons: true) }
             if case let all = traffic.from + traffic.to, !all.isEmpty { add(.below, .sessions(all, .below), atPersons: true) }

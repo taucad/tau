@@ -1,6 +1,13 @@
 import Foundation
 import RevZeroCore
 
+nonisolated extension ChatEntry {
+    /// What the person sent.
+    init(_ words: String, with pictures: [Attachment], staysHere: Bool? = nil) {
+        self.init(role: .person, text: words, pictures: pictures.isEmpty ? nil : pictures.count, shown: pictures.isEmpty ? nil : pictures.map(\.id), staysHere: staysHere)
+    }
+}
+
 /// Something the person sent while the assistant works, until it goes in.
 nonisolated struct FollowUp: Identifiable, Equatable {
     let id = UUID()

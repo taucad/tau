@@ -60,6 +60,13 @@ pub const REMOVE_INSET: u32 = 8;
 /// From the pictures to the words.
 pub const PICTURE_WORDS: u32 = 16;
 
+/// Pictures of a message stand over its words in rows of two or three. A full row is always this wide, so it ends in line
+/// with the one below it, and it fits beside the margins of the narrowest phone, which is 320 wide.
+pub const SENT_WIDTH: u32 = 288;
+pub const SENT_GAP: u32 = 6;
+/// More rows than this would push the words off the screen. The last picture says how many more there are.
+pub const SENT_ROWS: u32 = 3;
+
 /// Of long words these many lines are seen at first, the last one fading: of what the person said, and of what sessions
 /// said to each other.
 pub const FOLD_PERSON: u32 = 6;
@@ -69,6 +76,8 @@ pub const FOLD_LEAST: u32 = 2;
 
 /// The conversation is left further up than this when there is something to go down to.
 pub const LEFT_BEHIND: u32 = 160;
+/// Someone who scrolls this far without turning round means that direction. Less is a finger that comes to rest.
+pub const TURN: i32 = 24;
 
 // An arc starts within the bubble, its words stand clear of it, and a finger finds the line.
 const _: () = assert!(ARC_START < ARC_END && ARC_END + 8 <= ARC_WORDS);
@@ -90,6 +99,10 @@ const _: () = assert!(MARK >= 18);
 // The targets of two buttons side by side do not meet, though each is larger than what is seen of it.
 const _: () = assert!(REMOVE + 2 * REMOVE_INSET <= TARGET && PICTURE_LEAST + PICTURE_GAP >= TARGET);
 const _: () = assert!(PICTURE_LEAST <= PICTURE && PICTURE <= PICTURE_MOST);
+
+const _: () = assert!(SENT_WIDTH + 2 * MARGIN <= 320);
+const _: () = assert!((SENT_WIDTH - SENT_GAP) % 2 == 0 && (SENT_WIDTH - 2 * SENT_GAP) % 3 == 0);
+const _: () = assert!((SENT_WIDTH - 2 * SENT_GAP) / 3 >= TARGET);
 
 const _: () = assert!(FOLD_LEAST >= 2 && FOLD_PASSED > FOLD_LEAST && FOLD_PERSON > FOLD_LEAST);
 
@@ -162,6 +175,38 @@ pub fn is_cut(width: u32, side: u32) -> bool {
     seen * 4 >= side && seen * 4 <= side * 3
 }
 
+/// How the pictures of a message are laid out.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(kani), derive(uniffi::Record))]
+pub struct SentLayout {
+    pub columns: u32,
+    pub side: u32,
+    /// How many are shown.
+    pub shown: u32,
+}
+
+/// Few pictures are large, and many are small. Two or four are rows of two, so that no picture stands alone below others.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn sent_layout(count: u32) -> SentLayout {
+    let columns = if count <= 2 || count == 4 { 2 } else { 3 };
+    SentLayout {
+        columns,
+        side: (SENT_WIDTH - (columns - 1) * SENT_GAP) / columns,
+        shown: count.min(columns * SENT_ROWS),
+    }
+}
+
+/// Whether the way to the start of the message before is offered. `moved` is how far the person has scrolled since they
+/// last turned round, below zero on the way up. `behind` is how far below the end is. It is offered on the way up and
+/// goes on the way down, so it is never in the way of someone who only reads on.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn offers_previous(is_offered: bool, moved: i32, behind: u32, has_previous: bool) -> bool {
+    if !has_previous || behind <= LEFT_BEHIND || moved >= TURN {
+        return false;
+    }
+    is_offered || moved <= -TURN
+}
+
 /// The numbers above, for the app to draw with.
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[cfg_attr(not(kani), derive(uniffi::Record))]
@@ -189,6 +234,7 @@ pub struct Spacing {
     pub picture_gap: f64,
     pub picture_most: f64,
     pub picture_words: f64,
+    pub sent_gap: f64,
     pub remove: f64,
     pub remove_inset: f64,
     pub fold_person: u32,
@@ -223,6 +269,7 @@ pub fn spacing() -> Spacing {
         picture_gap: PICTURE_GAP.into(),
         picture_most: PICTURE_MOST.into(),
         picture_words: PICTURE_WORDS.into(),
+        sent_gap: SENT_GAP.into(),
         remove: REMOVE.into(),
         remove_inset: REMOVE_INSET.into(),
         fold_person: FOLD_PERSON,

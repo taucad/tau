@@ -236,7 +236,7 @@ said() {
 
 if wants phone; then
   views light welcome projects preview sidebar examples examples-held examples-tapped model plain composer photos models effort kernels teams selection quick command away offer reply reply-parameters reply-conversation talk talk-working working working-parameters working-conversation working-typing working-waiting follow parameters parts conversation settings settings-usage settings-assistant settings-models settings-account settings-privacy settings-about settings-signatures project-general project-setup project-usage permission credit no-credit refused licences threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved threads-working "${downloads[@]}"
-  views light composer-pictures threads-asked threads-status threads-behind threads-messages threads-message threads-draft
+  views light composer-pictures threads-asked threads-status threads-behind threads-messages threads-message threads-draft threads-pictures threads-forwarded threads-previous
   views light working-list
 fi
 if wants work; then
@@ -262,7 +262,7 @@ if wants work; then
 fi
 if wants dark; then
   views dark welcome projects preview sidebar examples examples-held model composer photos models effort kernels quick command away offer reply talk parameters parts assembly-parts alone conversation settings settings-usage project-setup permission credit no-credit teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved "${downloads[@]}"
-  views dark composer-pictures threads-asked threads-status threads-behind threads-messages threads-message threads-draft
+  views dark composer-pictures threads-asked threads-status threads-behind threads-messages threads-message threads-draft threads-pictures threads-forwarded threads-previous
   views dark working-conversation working-list working-typing working-waiting
 fi
 # A project picked up from the list, and its picture where the viewer takes over.
@@ -281,7 +281,7 @@ if wants phone; then
   # A phone on its side, where there is hardly any height.
   shape=sideways prefix=sideways-
   views light welcome composer photos parameters sidebar-conversation
-  views light composer-pictures threads-status threads-draft
+  views light composer-pictures threads-status threads-draft threads-pictures
   shape= prefix=
 fi
 # Every style of text on every surface.
@@ -293,7 +293,7 @@ if wants text; then
   prefix=large-text-
   views light styles
   views light welcome projects examples model composer models quick command away offer reply-parameters talk-working working-conversation working-typing working-waiting follow parameters parts alone-parts conversation settings settings-usage project-setup permission credit no-credit teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved "${downloads[@]}"
-  views light composer-pictures threads-asked threads-status threads-behind threads-messages threads-message threads-draft
+  views light composer-pictures threads-asked threads-status threads-behind threads-messages threads-message threads-draft threads-pictures threads-forwarded threads-previous
   views light working-list projects-working
   views light settings-flags project-zip settings-github
   prefix=
@@ -422,7 +422,7 @@ if wants ipad; then
   views light projects-search projects-pick settings-github
   views light welcome projects examples model composer photos models context
   views light kernels reply-parameters parameters parts conversation settings settings-usage settings-assistant settings-models project-setup permission credit "${downloads[@]}" assembly-parts alone-parts room room-parameters sidebar sidebar-conversation teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved threads-working
-  views light composer-pictures threads-asked threads-status threads-behind threads-messages threads-message threads-draft
+  views light composer-pictures threads-asked threads-status threads-behind threads-messages threads-message threads-draft threads-pictures threads-forwarded threads-previous
   views light projects-working
   views dark projects sidebar
   # Beside another app: with room for one column, and as narrow as a phone.

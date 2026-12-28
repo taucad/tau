@@ -154,23 +154,38 @@ extension ProjectStore {
     private static let pictures = "\(agents)/pictures"
     /// The oldest make room. One is about a hundred kilobytes.
     private static let mostPictures = 40
+    /// What the person sent, apart from what agents saw, so that neither takes the other's room.
+    static let sent = "\(agents)/sent"
+    /// One is about three hundred kilobytes.
+    private static let mostSent = 80
 
     /// Keep what an agent saw, so that its work can be looked at later. `nil` when it cannot be kept.
     func keep(picture: Data, of id: UUID) -> UUID? {
+        let name = UUID()
+        return write([(name, picture)], to: Self.pictures, of: id, most: Self.mostPictures) ? name : nil
+    }
+
+    /// Keep what the person sent, so that the conversation can show it.
+    func keep(sent pictures: [Attachment], of id: UUID) { _ = write(pictures.map { ($0.id, $0.data) }, to: Self.sent, of: id, most: Self.mostSent) }
+
+    private func write(_ pictures: [(name: UUID, data: Data)], to path: String, of id: UUID, most: Int) -> Bool {
         let folder = folder(id)
-        guard FileManager.default.fileExists(atPath: folder.path(percentEncoded: false)) else { return nil }
-        let (name, place) = (UUID(), folder.appending(path: Self.pictures))
+        guard FileManager.default.fileExists(atPath: folder.path(percentEncoded: false)) else { return false }
+        let place = folder.appending(path: path)
         do {
             try FileManager.default.createDirectory(at: place, withIntermediateDirectories: true)
-            try picture.write(to: place.appending(path: "\(name.uuidString).jpg"), options: .atomic)
-        } catch { return nil }
+            for picture in pictures { try picture.data.write(to: place.appending(path: "\(picture.name.uuidString).jpg"), options: .atomic) }
+        } catch { return false }
         let all = (try? FileManager.default.contentsOfDirectory(at: place, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
-        if all.count > Self.mostPictures {
+        if all.count > most {
             func age(_ url: URL) -> Date { (try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast }
-            for old in all.sorted(by: { age($0) < age($1) }).prefix(all.count - Self.mostPictures) { try? FileManager.default.removeItem(at: old) }
+            for old in all.sorted(by: { age($0) < age($1) }).prefix(all.count - most) { try? FileManager.default.removeItem(at: old) }
         }
-        return name
+        return true
     }
+
+    /// Where a picture is that the person sent. An old one may be gone.
+    nonisolated func sentPicture(_ name: UUID, of id: UUID) -> URL { folder(id).appending(path: "\(Self.sent)/\(name.uuidString).jpg") }
 
     func picture(_ name: UUID, of id: UUID) -> Data? { try? Data(contentsOf: folder(id).appending(path: "\(Self.pictures)/\(name.uuidString).jpg")) }
 }

@@ -51,6 +51,10 @@ A conversation is one list of parts (`TalkPart`) that one view draws, for the pr
 
 The assistant names a session inside its sentence as `[the lid](#3)`, in words that fit there. The app checks the number before it makes a label of it, because a model can name what is not there. Headings and lists are drawn too, for an answer that says how several sessions stand: the instructions ask for one sentence first, and then Done, Still working and Needs you, with one line for each session. Only that answer has them. The small card over the bar shows the first sentence alone.
 
+**Pictures of a message.** They were counted and not kept. Now the project keeps what the person sent, as it went to the model, in `.agents/sent`: the newest 80, apart from what agents saw, so that neither takes the other's room. They stand over the words in full rows of two or three, and a tap shows one with the system's Quick Look. A message from before this has its count. Nothing more leaves the device than before.
+
+**The way back up.** While the person scrolls up, "Previous message" goes to where the message above begins. It goes on the way down, and is not there at the end, so it never covers what somebody only reads on in. The core decides (`offers_previous`).
+
 **Differs from what was there**
 
 - The arc under the person's words stands at their side. It used to begin at the left, under nothing.
@@ -74,4 +78,4 @@ An agent that gives work to another one can pass on the person's newest messages
 
 In the other conversation it stands as the person's bubble. Under it an arc and "Forwarded from project chat", or the name of the thread, say where they wrote it, and a tap goes there. What the agent added is the quiet line below it (D230).
 
-Pictures are kept only while the app runs. When they are gone, the agent is told that there were some. What was said to a model on this device is never passed on.
+The pictures go along from the files the project keeps (D230). When they are gone, the agent is told that there were some. What was said to a model on this device is never passed on.

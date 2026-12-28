@@ -289,6 +289,8 @@ In Rev0:
 - A message of the person's that an agent passes on stands in the other conversation as theirs, word for word and with its pictures. Under it an arc and "Forwarded from" say where they wrote it, and a tap goes there. The app copies the words; a model never writes in the person's name.
 - A session that is named in an answer is a small label in the assistant's own words, and a tap opens it. A name that belongs to no session stays plain words.
 - An answer with headings has a bubble for each, so that "Done", "Still working" and "Needs you" are seen before they are read. In a list the words stand in line and the marks beside them.
+- Pictures that were sent stand over the words of their message, large when there are few. A tap shows one as large as the screen.
+- On the way up "Previous message" leads to the start of the message above. On the way down it is gone.
 - What is written in one session and not sent waits there while the person looks at another.
 
 ### Where things stand
@@ -307,6 +309,7 @@ In Rev0:
 | Room for a finger looks empty, so it counts as space     | A quiet line leaves 12 free above and below its words, and that much less stands around it     |
 | A corner inside a corner follows it                      | Pictures stand 8 inside the card of 26, so theirs are 18                                       |
 | A row that goes on looks as if it did                    | Pictures are 80, or a little more or less so that the last one in sight is cut near its middle |
+| Pictures of a message end in line                        | Rows are 288 wide: two of 141, or three of 92, with 6 between. Three rows, and then "+3"       |
 | Done and going on line up                                | One square of 20 for every mark, and the words 8 from it (`Marked`)                            |
 | Folding is worth a tap                                   | Six lines of the person's words, four of a message between sessions, and at least two more     |
 

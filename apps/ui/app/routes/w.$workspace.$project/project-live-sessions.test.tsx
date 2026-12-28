@@ -46,6 +46,8 @@ import type { ProjectChoices } from '#runtime/choices.js';
 import { openSessionProjectRuntime, sessionProjectRuntimeOf } from '#runtime/project-runtime.session.js';
 import { openSessionFileManagerStandIn } from '#runtime/session-file-manager.fixture.js';
 import { tauCloudIntent } from '#lib/tau-cloud-intent.js';
+import { exampleId } from '@taucad/ids/testing';
+import { workingCopyIdSchema } from '@taucad/project-core/project-id';
 
 // ===========================================================================
 // Leaf stand-ins
@@ -477,7 +479,7 @@ vi.mock('#hooks/use-revision-status.js', async () => {
     /* The project's one client, in the real table the session's close reads it from (`peekRevisionClient`). */
     getRevisionClient: ({ projectId, worker }: { readonly projectId: string; readonly worker: Worker }) => {
       const client = revisionClientOf(projectId);
-      revisionClients.set(projectId, { client: client as never, worker });
+      revisionClients.set(exampleId(workingCopyIdSchema, projectId), { client: client as never, worker });
       return client;
     },
     useRevisionClient: () => revisionClientOf(useProject().routeKey),

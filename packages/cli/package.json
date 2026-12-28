@@ -98,6 +98,7 @@
     "@taucad/parameters": "workspace:*",
     "@taucad/picogk": "workspace:*",
     "@taucad/picovoxel": "workspace:*",
+    "@taucad/project-core": "workspace:*",
     "@taucad/replicad": "workspace:*",
     "@taucad/runtime": "workspace:*",
     "@taucad/skills": "workspace:*",

@@ -55,7 +55,7 @@ const errorMessage = (error: unknown): string =>
  * `cloudProjectOf` over the remembered rows, read again whenever rows arrive. Subscribing reads the copy's row once
  * (idempotent), so a mount that reads no row itself, such as a preview or a shared workbench, still resolves (AR5a).
  */
-const useCloudProjectOf = (routeKey: string): ProjectId | undefined => {
+const useCloudProjectOf = (routeKey: WorkingCopyId): ProjectId | undefined => {
   const subscribe = useCallback(
     (listener: () => void): (() => void) => {
       const unsubscribe = subscribeWorkingCopies(listener);
@@ -157,7 +157,7 @@ const nextMount = (): number => {
  * @returns The entry.
  */
 function useLeasedProjectRuntime(
-  projectId: string,
+  projectId: WorkingCopyId,
   profile: 'editor' | 'shared',
   build: () => LeasedProjectRuntime,
 ): LeaseEntry<ProjectRuntimeActor> {

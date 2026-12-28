@@ -1,3 +1,4 @@
+import { parameterRequestIdSchema } from '@taucad/project-core/parameter-request-id';
 import { createProjectFixture } from '@taucad/ui-core/lib/project.fixture';
 import { describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
@@ -11,10 +12,11 @@ import {
   resolveScopedProjectManifest,
   shouldDispatchParameterSettlement,
 } from '#runtime/project-runtime.helpers.js';
+import { routeIdOf } from '@taucad/project-library/types/project-library.types';
 
 const project = (name: string): Project =>
   createProjectFixture({
-    id: 'proj_123456789012345678901',
+    id: routeIdOf('proj_123456789012345678901'),
     name,
     description: '',
     tags: [],
@@ -35,7 +37,6 @@ const observe = ({
   const reload = vi.fn();
   const report = vi.fn();
   const observer = createProjectManifestChangeObserver({
-    projectId: current.id,
     getCurrent: () => ({ project: current, issue }),
     reload,
     report,
@@ -67,7 +68,6 @@ describe('createProjectManifestChangeObserver', () => {
       current.issue = issue;
     });
     const observer = createProjectManifestChangeObserver({
-      projectId: retained.id,
       getCurrent: () => current,
       reload,
       report,
@@ -138,7 +138,6 @@ describe('createProjectManifestChangeObserver', () => {
     const reload = vi.fn();
     const onSettled = vi.fn();
     const observer = createProjectManifestChangeObserver({
-      projectId: current.id,
       getCurrent: () => ({ project: current, issue: undefined }),
       reload,
       report: vi.fn(),
@@ -163,7 +162,6 @@ describe('createProjectManifestChangeObserver', () => {
     let bytes = serializeProjectManifest(projectToManifest(current));
     const onReconciled = vi.fn();
     const observer = createProjectManifestChangeObserver({
-      projectId: current.id,
       getCurrent: () => ({ project: current, issue: undefined }),
       reload: vi.fn(),
       report: vi.fn(),
@@ -305,7 +303,7 @@ describe('resolveScopedProjectManifest', () => {
       content: serializeProjectManifest(projectToManifest(expected)),
     });
 
-    await expect(resolveScopedProjectManifest({ contentService, projectId: expected.id })).resolves.toEqual({
+    await expect(resolveScopedProjectManifest({ contentService, routeKey: expected.id })).resolves.toEqual({
       project: expected,
       /* oxlint-disable-next-line @typescript-eslint/no-unsafe-assignment -- vitest types asymmetric matchers as `any`. */
       bytes: expect.any(Uint8Array),
@@ -321,7 +319,7 @@ describe('resolveScopedProjectManifest', () => {
       content: encode({ ...current, assets: { ...current.assets, second: { entryPath: 'second.cs' } } }),
     });
 
-    await expect(resolveScopedProjectManifest({ contentService, projectId: current.id })).resolves.toEqual({
+    await expect(resolveScopedProjectManifest({ contentService, routeKey: current.id })).resolves.toEqual({
       project: current,
       /* oxlint-disable-next-line @typescript-eslint/no-unsafe-assignment -- vitest types asymmetric matchers as `any`. */
       issue: expect.objectContaining({ code: 'manifest-invalid' }),
@@ -335,7 +333,7 @@ describe('resolveScopedProjectManifest', () => {
     contentService.resolve.mockResolvedValue({ kind: 'text', content: new TextEncoder().encode('{') });
 
     await expect(
-      resolveScopedProjectManifest({ contentService, projectId: project('Current').id }),
+      resolveScopedProjectManifest({ contentService, routeKey: project('Current').id }),
     ).resolves.toMatchObject({ project: { id: project('Current').id }, issue: { code: 'manifest-invalid-json' } });
   });
 
@@ -346,7 +344,7 @@ describe('resolveScopedProjectManifest', () => {
       content: encode({ ...project('Current'), $schema: 'https://tau.new/schemas/tau-schema-v2.json' }),
     });
 
-    await expect(resolveScopedProjectManifest({ contentService, projectId: project('Current').id })).rejects.toThrow(
+    await expect(resolveScopedProjectManifest({ contentService, routeKey: project('Current').id })).rejects.toThrow(
       'Invalid tau.json',
     );
   });
@@ -359,7 +357,7 @@ describe('resolveScopedProjectManifest', () => {
       content: serializeProjectManifest(projectToManifest({ ...project('Other'), id: 'proj_abcdefghijklmnopqrstu' })),
     });
 
-    await expect(resolveScopedProjectManifest({ contentService, projectId: expectedId })).resolves.toEqual({
+    await expect(resolveScopedProjectManifest({ contentService, routeKey: expectedId })).resolves.toEqual({
       project: { ...project('Other'), id: expectedId },
       /* oxlint-disable-next-line @typescript-eslint/no-unsafe-assignment -- vitest types asymmetric matchers as `any`. */
       bytes: expect.any(Uint8Array),
@@ -370,7 +368,7 @@ describe('resolveScopedProjectManifest', () => {
     const contentService = mock<FileContentService>();
     contentService.resolve.mockResolvedValue({ kind });
 
-    await expect(resolveScopedProjectManifest({ contentService, projectId: project('Current').id })).rejects.toThrow(
+    await expect(resolveScopedProjectManifest({ contentService, routeKey: project('Current').id })).rejects.toThrow(
       `Cannot read tau.json`,
     );
   });
@@ -394,7 +392,7 @@ describe('parameter record dispatch', () => {
 
     const outcome = {
       status: 'committed',
-      requestId: 'own-write',
+      requestId: parameterRequestIdSchema.parse('own-write'),
       revision: { manifestRevision: 'manifest' },
       write: 'applied',
     } as const;
@@ -409,7 +407,7 @@ describe('parameter record dispatch', () => {
     expect(
       shouldDispatchParameterSettlement({
         status: 'committed',
-        requestId: 'no-op',
+        requestId: parameterRequestIdSchema.parse('no-op'),
         revision: { manifestRevision: 'manifest' },
         write: 'authority-no-op',
       }),
@@ -417,7 +415,7 @@ describe('parameter record dispatch', () => {
     expect(
       shouldDispatchParameterSettlement({
         status: 'committed',
-        requestId: 'own-write',
+        requestId: parameterRequestIdSchema.parse('own-write'),
         revision: { manifestRevision: 'manifest' },
         write: 'applied',
       }),
@@ -429,7 +427,7 @@ describe('parameter record dispatch', () => {
     const bytesB = new TextEncoder().encode('{"value":"B"}');
     const ownWrite = {
       status: 'committed',
-      requestId: 'own-write',
+      requestId: parameterRequestIdSchema.parse('own-write'),
       revision: { manifestRevision: 'manifest' },
       write: 'applied',
     } as const;

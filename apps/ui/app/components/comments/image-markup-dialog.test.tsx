@@ -7,6 +7,7 @@ import { TooltipProvider } from '@taucad/ui/components/tooltip';
 import type * as AttachmentSource from '@taucad/chat-ui/hooks/use-attachment-source';
 import type * as UseMobile from '@taucad/ui/hooks/use-mobile';
 import { ImageMarkupDialog } from '#components/comments/image-markup-dialog.js';
+import { annotationImageIdSchema } from '@taucad/chat/annotations';
 
 const url = `attachments/${'a'.repeat(64)}.png`;
 
@@ -58,7 +59,7 @@ Object.defineProperty(globalThis, 'PointerEvent', { value: TestPointerEvent, con
 const blank = (): MessageAnnotations => ({
   version: 1,
   comments: [],
-  images: [{ id: 'img-1', width: 1000, height: 500, attachment: url, marks: [] }],
+  images: [{ id: annotationImageIdSchema.parse('img-1'), width: 1000, height: 500, attachment: url, marks: [] }],
 });
 
 const dropAttachments = vi.fn<(urls: readonly string[]) => void>();
@@ -192,8 +193,17 @@ describe('ImageMarkupDialog', () => {
     const user = userEvent.setup();
     store.set({
       version: 1,
-      comments: [{ number: 1, text: 'Here', image: 'img-1', at: [0.2, 0.2] }],
-      images: [{ id: 'img-1', width: 1000, height: 500, attachment: url, forPin: true, marks: [] }],
+      comments: [{ number: 1, text: 'Here', image: annotationImageIdSchema.parse('img-1'), at: [0.2, 0.2] }],
+      images: [
+        {
+          id: annotationImageIdSchema.parse('img-1'),
+          width: 1000,
+          height: 500,
+          attachment: url,
+          forPin: true,
+          marks: [],
+        },
+      ],
     });
     renderDialog();
     screen.getByRole('button', { name: 'Comment 1: Here' }).focus();
@@ -230,8 +240,8 @@ describe('ImageMarkupDialog', () => {
     store.set({
       ...blank(),
       comments: [
-        { number: 1, text: '', image: 'img-1', at: [0.2, 0.2] },
-        { number: 2, text: 'Keep', image: 'img-1', at: [0.6, 0.6] },
+        { number: 1, text: '', image: annotationImageIdSchema.parse('img-1'), at: [0.2, 0.2] },
+        { number: 2, text: 'Keep', image: annotationImageIdSchema.parse('img-1'), at: [0.6, 0.6] },
       ],
     });
     renderDialog();
@@ -245,7 +255,10 @@ describe('ImageMarkupDialog', () => {
   });
 
   it('should hold undo while a pin is being dragged', () => {
-    store.set({ ...blank(), comments: [{ number: 1, text: 'Here', image: 'img-1', at: [0.2, 0.2] }] });
+    store.set({
+      ...blank(),
+      comments: [{ number: 1, text: 'Here', image: annotationImageIdSchema.parse('img-1'), at: [0.2, 0.2] }],
+    });
     const surface = renderDialog();
     fireEvent.keyDown(globalThis.document.body, { key: 'p' });
     drag(surface, [0.5, 0.5], [0.6, 0.6]);
@@ -350,7 +363,10 @@ describe('ImageMarkupDialog', () => {
   });
 
   it('should move a picture pin by dragging its head', () => {
-    store.set({ ...blank(), comments: [{ number: 1, text: 'Here', image: 'img-1', at: [0.2, 0.2] }] });
+    store.set({
+      ...blank(),
+      comments: [{ number: 1, text: 'Here', image: annotationImageIdSchema.parse('img-1'), at: [0.2, 0.2] }],
+    });
     const surface = renderDialog();
     const head = screen.getByRole('button', { name: 'Comment 1: Here' });
     act(() => {

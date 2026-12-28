@@ -5,6 +5,7 @@ import { contentRedactor } from '#content-redaction.js';
 import { contentScales, rootContent, sectionCoverage, toolContent } from '#host-content.js';
 import type { CheckLine, ContentScale, DesignReader } from '#host-content.js';
 import { canonicalEvidence, contractId, evidenceDigest, sha256Hex } from '#identity.js';
+import type { TurnObservation } from '@taucad/agent-host';
 import type { ChatId } from '@taucad/agent-host/wire';
 
 /*
@@ -42,7 +43,7 @@ export type ProjectedOutcome = 'completed' | 'cancelled' | 'failed' | 'abandoned
 /** What a run's committed rows say about it, as the host's turn observation reports it. @public */
 export type ProjectedRun = Readonly<{
   chatId: ChatId;
-  runId: string;
+  runId: TurnObservation['runId'];
   termination: ProjectedOutcome;
   tools: ReadonlyArray<
     Readonly<{
@@ -93,7 +94,7 @@ export type ProjectedRun = Readonly<{
   /** The kernel the run targeted, from the snapshot its turn committed (LW17). */
   kernel?: string | undefined;
   /** The model calls the run prepared. */
-  invocations?: ReadonlyArray<Readonly<{ purpose: string; modelId: string }>> | undefined;
+  invocations?: ReadonlyArray<Pick<TurnObservation['invocations'][number], 'purpose' | 'modelId'>> | undefined;
   /** This turn's message, the final reply and the changed paths, when the host read content (LW6). */
   content?: Readonly<{ prompt: unknown; reply: unknown; changedPaths: readonly string[] }> | undefined;
   /** The account's rating of the run's reply on this device, the first one given (T12). */

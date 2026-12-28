@@ -36,6 +36,13 @@ import type {
   MachineSession,
 } from '#machines/machine.js';
 import type { RuntimePluginDefinitionCarrier } from '#plugins/plugin-runtime-definition.js';
+import type {
+  MachineCeremonyId,
+  MachineId,
+  MachineJobId,
+  MachineOperationId,
+  MachinePreparationId,
+} from '#machines/machine-ids.js';
 
 /** A well-formed string of 1–256 characters: every id, name and code the host records. @internal */
 // oxlint-disable-next-line unicorn-js/prefer-export-from -- This file retains its existing value path; a barrel export is forbidden.
@@ -57,14 +64,14 @@ export type NodeMachineRuntime = Readonly<{
 
 /** Trusted native completion of a browser-initiated, non-secret binding ceremony. @public */
 export type CompleteNodeMachineBindingInput = Readonly<{
-  ceremonyId: string;
+  ceremonyId: MachineCeremonyId;
   secretRef: string;
   serviceTrust: MachineConnectionContext['serviceTrust'];
 }>;
 
 /** Trusted native removal of one committed binding, e.g. to roll back a binding whose credential could not be saved. @public */
 export type RemoveNodeMachineBindingInput = Readonly<{
-  machineId: string;
+  machineId: MachineId;
 }>;
 
 /** The executable half of a provider: its trusted schemas, discovery and connection. @internal */
@@ -127,25 +134,25 @@ export type NodeMachineHostContext = Readonly<{
   /** Serializes the host's work by key: `machine:<id>`, `operation:<id>`, `job:<id>` and `bindings`. */
   effectQueue: ResourceQueue;
   /** Every bound machine, by machine id. */
-  machines: Map<string, BoundMachine>;
+  machines: Map<MachineId, BoundMachine>;
   /** Every unexpired preparation, by prepared id. */
-  preparations: Map<string, MachinePreparationRecord>;
+  preparations: Map<MachinePreparationId, MachinePreparationRecord>;
   /** Every recorded operation of a machine with a readable journal, by operation id. */
-  operations: Map<string, NodeMachineOperationState>;
+  operations: Map<MachineOperationId, NodeMachineOperationState>;
   /** Every job of a bound machine, by job id. */
-  jobs: Map<string, MachineJob>;
+  jobs: Map<MachineJobId, MachineJob>;
   /** Emits each job as it is committed. */
   jobCommits: Topic<MachineJob>;
   /** Emits after every directory change, including every observation. */
   commits: Topic<void>;
   /** Emits a machine id each time its live session stops being live, before any reconnect; holds and streamed runs end on it. */
-  sessionLost: Topic<string>;
+  sessionLost: Topic<MachineId>;
   /** When each machine's last still was requested, in epoch milliseconds. */
-  stillCaptureTimes: Map<string, number>;
+  stillCaptureTimes: Map<MachineId, number>;
   /** The live session of each connected machine, by machine id. */
-  connectedSessions: Map<string, MachineSession>;
+  connectedSessions: Map<MachineId, MachineSession>;
   /** One reconnect loop per supervised machine, by machine id. */
-  supervisors: Map<string, NodeMachineSupervisor>;
+  supervisors: Map<MachineId, NodeMachineSupervisor>;
   /** Every job start between its quiescing check and its settled receipt; quiescing waits for these. */
   startsInFlight: Set<Promise<unknown>>;
   /** Whether the host has begun closing; a call, since it changes after the context is built. */
@@ -158,14 +165,14 @@ export type NodeMachineHostContext = Readonly<{
   definitionOf(providerId: string): Promise<ExecutableMachineDefinition>;
   /** The machine an operation is recorded against, refusing an unbound machine with `missing` and an unreadable log. */
   usableMachine(
-    machineId: string,
+    machineId: MachineId,
     missing: string,
   ): Readonly<{
     record: MachineBindingRecord;
     log: MachineEventLog<NodeMachineJournalEvent>;
   }>;
   /** The machine's current entry, when its session is connected and has reported in this incarnation. */
-  currentEntry(machineId: string): Promise<MachineDirectoryEntry | undefined>;
+  currentEntry(machineId: MachineId): Promise<MachineDirectoryEntry | undefined>;
   /** Write one whole job, then publish it. */
   commitJob(job: MachineJob): Promise<MachineJob>;
 }>;

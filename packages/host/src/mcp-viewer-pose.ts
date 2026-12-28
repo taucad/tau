@@ -10,7 +10,7 @@
 
 import { readFile } from 'node:fs/promises';
 
-import type { TauMcpViewerFailure } from '@taucad/mcp';
+import type { TauMcpViewerFailure, ViewerModelId } from '@taucad/mcp';
 import type {
   TauViewerModel,
   TauViewerPlayback,
@@ -31,9 +31,9 @@ export type McpViewerPosePages = Readonly<{
   /** Hand a command to the pages of `scope`. */
   posed(command: Omit<TauViewerPoseCommand, 'sequence'>, scope: string | undefined): void;
   /** How many live pages of `scope` show a model. */
-  viewers(modelId: string, scope: string | undefined): number;
+  viewers(modelId: ViewerModelId, scope: string | undefined): number;
   /** The freshest view a live page of `scope` reports for a model, if one shows it. */
-  viewOf(modelId: string, scope: string | undefined): TauViewerViewState | undefined;
+  viewOf(modelId: ViewerModelId, scope: string | undefined): TauViewerViewState | undefined;
 }>;
 
 /** The poser of one server process. */
@@ -68,7 +68,7 @@ const keptModels = 256;
  * @returns The poser.
  */
 export const createMcpViewerPoser = (pages: McpViewerPosePages, now: () => number = Date.now): McpViewerPoser => {
-  const playing = new Map<string, Playing>();
+  const playing = new Map<ViewerModelId, Playing>();
 
   /** The playback now: a playing clip has advanced by the time since it was taken, at its speed. */
   const current = (state: Playing | undefined): TauViewerPlayback => {
@@ -81,7 +81,7 @@ export const createMcpViewerPoser = (pages: McpViewerPosePages, now: () => numbe
       : playback;
   };
 
-  const remember = (modelId: string, state: Playing): void => {
+  const remember = (modelId: ViewerModelId, state: Playing): void => {
     playing.delete(modelId);
     playing.set(modelId, state);
     for (const key of playing.keys()) {

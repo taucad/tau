@@ -27,6 +27,7 @@ import type { JsonObject } from '@taucad/agent-host';
 import type { GrokPromptUsage } from '#acp/grok-usage.js';
 import { acpSessionIdSchema, chatIdSchema, messageIdSchema } from '@taucad/agent-host/wire';
 import type { AcpSessionId } from '@taucad/agent-host/wire';
+import { acpRequestIdSchema } from '#host-ids.js';
 
 const json = <T>() => z.custom<T>();
 
@@ -39,18 +40,18 @@ const lendSchema = json<AcpLend>();
  * could never be resumed or recorded. Here rather than in the machine, which imports values only from `xstate` and its
  * own modules (MC-R2).
  *
- * @param sessionId - The id as the agent sent it.
+ * @param answered - The id as the agent sent it.
  * @returns The ACP session id, or `undefined`.
  */
-export const parseAcpSessionId = (sessionId: string): AcpSessionId | undefined => {
-  const parsed = acpSessionIdSchema.safeParse(sessionId);
+export const parseAcpSessionId = (answered: string): AcpSessionId | undefined => {
+  const parsed = acpSessionIdSchema.safeParse(answered);
   return parsed.success ? parsed.data : undefined;
 };
 
 export const childEventSchemas = {
   /* From the parent (or `openAcpSession`). */
   lend: z.object({ lend: lendSchema }),
-  probeModel: z.object({ requestId: z.string(), model: z.string() }),
+  probeModel: z.object({ requestId: acpRequestIdSchema, model: z.string() }),
   cancel: z.object({}),
   close: z.object({}),
   /* From `adapterConnection`. */
@@ -114,7 +115,7 @@ export const childContextSchema = z.object({
   acpSessionId: acpSessionIdSchema.optional(),
   contextLost: z.boolean(),
   /** Request whose prompt was dispatched; cleared for every new lend. */
-  promptedRequestId: z.string().optional(),
+  promptedRequestId: acpRequestIdSchema.optional(),
   /* A prompt of this child carried Tau's reply-style block (`#acp/reply-style`). A child holds one session for its
    * life, so the record marks that session. */
   replyStyled: z.boolean().optional(),
@@ -129,7 +130,7 @@ export const childContextSchema = z.object({
   /* The next call id, and the one this state waits on. */
   calls: z.number().int().nonnegative(),
   pending: z.string().optional(),
-  probeRequestId: z.string().optional(),
+  probeRequestId: acpRequestIdSchema.optional(),
   exited: z.boolean(),
   stderr: z.string(),
   /* Why the child closed without ever opening; `closed` reports it. */
@@ -184,13 +185,13 @@ export const closingContextSchema = childContextSchema.extend({ deferred: json<A
 export const reportSchemas = {
   opened: z.object({ key: z.string() }),
   modelProbed: z.object({
-    requestId: z.string(),
+    requestId: acpRequestIdSchema.optional(),
     configOptions: json<readonly SessionConfigOption[] | undefined>(),
     failure: json<AcpFailure | undefined>(),
   }),
   turnEnded: z.object({
     key: z.string(),
-    requestId: z.string(),
+    requestId: acpRequestIdSchema,
     outcome: json<AcpTurnResult>(),
     resting: z.boolean(),
   }),
@@ -202,15 +203,15 @@ export const parentEventSchemas = {
   acquire: z.object({ acquire: json<AcpAcquire>() }),
   /* WP-18: open a key's session ahead of its first turn. */
   prewarm: z.object({ prewarm: json<AcpPrewarm>() }),
-  cancel: z.object({ requestId: z.string() }),
-  closeChat: z.object({ requestId: z.string(), chatId: chatIdSchema }),
+  cancel: z.object({ requestId: acpRequestIdSchema }),
+  closeChat: z.object({ requestId: acpRequestIdSchema, chatId: chatIdSchema }),
   /* Internal (MC-R15): the delayed raise `idle:<key>`. */
   idleExpired: z.object({ key: z.string() }),
   /* From a child. */
   opened: z.object({ key: z.string() }),
   turnEnded: z.object({
     key: z.string(),
-    requestId: z.string(),
+    requestId: acpRequestIdSchema,
     outcome: json<AcpTurnResult>(),
     resting: z.boolean(),
   }),
@@ -231,7 +232,7 @@ export const parentContextSchema = z.object({
   order: z.array(z.string()),
   slots: z.record(z.string(), json<AcpSlot>()),
   /* A pending `closeChat`, by request id, until the chat has no slots left. */
-  closeRequests: z.record(z.string(), z.string()),
+  closeRequests: z.record(z.string(), chatIdSchema),
 });
 
 /** `acpSessions`' context. */
@@ -239,8 +240,8 @@ export type AcpSessionsContext = z.infer<typeof parentContextSchema>;
 
 /** What `acpSessions` emits to the facade. */
 export const parentEmittedSchemas = {
-  turnSettled: z.object({ requestId: z.string(), outcome: json<AcpTurnResult>() }),
-  chatClosed: z.object({ requestId: z.string() }),
-  refused: z.object({ requestId: z.string(), failure: json<AcpFailure>() }),
+  turnSettled: z.object({ requestId: acpRequestIdSchema, outcome: json<AcpTurnResult>() }),
+  chatClosed: z.object({ requestId: acpRequestIdSchema }),
+  refused: z.object({ requestId: acpRequestIdSchema, failure: json<AcpFailure>() }),
   warmClosed: z.object({ key: z.string(), failure: json<AcpFailure | undefined>() }),
 };

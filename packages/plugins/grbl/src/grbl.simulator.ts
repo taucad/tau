@@ -11,7 +11,12 @@
  */
 
 import { defineConfiguration } from '@taucad/runtime/schema';
-import { defineMachine, machineManifestOf } from '@taucad/runtime/machine';
+import {
+  defineMachine,
+  machineCandidateIdSchema,
+  machineManifestOf,
+  machinePhysicalIdSchema,
+} from '@taucad/runtime/machine';
 import type { MachineNetworkStream } from '@taucad/runtime/machine';
 import { z } from 'zod';
 
@@ -1073,7 +1078,7 @@ export const grblSimulatorMachine = defineMachine({
     yield {
       type: 'found',
       candidate: {
-        id: 'grbl-simulator',
+        id: machineCandidateIdSchema.parse('grbl-simulator'),
         name: 'Simulated LongMill MK2',
         // RFC 6761 `.invalid`: names no real port; the controller is in memory.
         endpoint: { transport: 'serial', path: 'simulator.invalid' },
@@ -1094,7 +1099,7 @@ export const grblSimulatorMachine = defineMachine({
       runtime,
       manifest: machineManifestOf(manifest, grblSubmissionConfiguration.manifest),
       // The host binds the claimed serial as the physical identity; the session must report the same.
-      id: input.candidate.claimedIdentity.serial ?? input.candidate.id,
+      id: machinePhysicalIdSchema.parse(input.candidate.claimedIdentity.serial ?? input.candidate.id),
       name: input.candidate.name,
       pollInterval: grblSimulatorDefaults.pollInterval,
       lid: (button) => {

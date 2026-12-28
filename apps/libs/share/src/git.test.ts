@@ -1,0 +1,176 @@
+import { createHash } from 'node:crypto';
+import { describe, expect, it, vi } from 'vitest';
+import { projectManifestSchemaUrl } from '@taucad/types';
+import { createShareArchive, shareArtifactCodec } from '#artifact.js';
+import { frameGitObject } from '#git-objects.js';
+import type { GitObject, GitObjectKind } from '#git-objects.js';
+import { formatGitReference } from '#git-reference.js';
+import { gitShareProvider } from '#git.js';
+
+const encode = (text: string): Uint8Array<ArrayBuffer> => new TextEncoder().encode(text);
+
+const createHistory = () => {
+  const objects = new Map<string, GitObject>();
+  const add = (kind: GitObjectKind, body: Uint8Array<ArrayBuffer>): string => {
+    const name = createHash('sha1').update(frameGitObject({ kind, body })).digest('hex');
+    objects.set(name, { kind, body });
+    return name;
+  };
+  const tree = (entries: ReadonlyArray<readonly [mode: string, segment: string, name: string]>): string =>
+    add(
+      'tree',
+      new Uint8Array(
+        Buffer.concat(
+          entries.flatMap(([mode, segment, name]) => [Buffer.from(`${mode} ${segment}\0`), Buffer.from(name, 'hex')]),
+        ),
+      ),
+    );
+  const commit = (root: string): string =>
+    add('commit', encode(`tree ${root}\nauthor A <a@tau.test> 0 +0000\ncommitter A <a@tau.test> 0 +0000\n\nOne\n`));
+  const blob = (text: string): string => add('blob', encode(text));
+  return { objects, blob, tree, commit };
+};
+
+const manifest = JSON.stringify({
+  $schema: projectManifestSchemaUrl,
+  name: 'Birdhouse',
+  description: 'Example',
+  tags: [],
+  assets: { main: { entryPath: 'main.ts' } },
+});
+
+const createProject = (...more: ReadonlyArray<readonly [mode: string, segment: string, name: string]>) => {
+  const history = createHistory();
+  const project = history.tree([
+    ...more,
+    ['100644', 'main.ts', history.blob('export default 1;')],
+    ['100644', 'tau.json', history.blob(manifest)],
+  ]);
+  const version = history.commit(
+    history.tree([
+      ['100644', 'README.md', history.blob('Elsewhere')],
+      ['40000', 'birdhouse', project],
+    ]),
+  );
+  return { ...history, version };
+};
+
+const open = async (
+  { objects, version }: { readonly objects: ReadonlyMap<string, GitObject>; readonly version: string },
+  options: { readonly root?: string; readonly change?: (sent: GitObject[]) => GitObject[] } = {},
+) => {
+  const sent = options.change?.([...objects.values()]) ?? [...objects.values()];
+  const body = new Uint8Array(Buffer.concat(sent.map((object) => frameGitObject(object))));
+  const fetch = vi.fn<typeof globalThis.fetch>(async () => new Response(body));
+  const reference = formatGitReference({
+    place: { host: 'github', repositoryId: 42 },
+    version,
+    root: options.root ?? 'birdhouse',
+  });
+  const opened = await gitShareProvider.resolve!(
+    { locator: { providerId: 'git', reference }, secrets: {} },
+    {
+      origin: 'https://tau.new',
+      gitVersionUrl: 'https://api.tau.new/v1/repositories/version',
+      fetch,
+      artifactCodec: {
+        ...shareArtifactCodec,
+        pack: async (snapshot) => {
+          const archive = await createShareArchive(snapshot);
+          return {
+            archive,
+            encodedArchive: '',
+            metrics: { fileCount: 0, uncompressedBytes: 0, archiveBytes: 0, encodedCharacters: 0 },
+          };
+        },
+      },
+    },
+  );
+  return Object.fromEntries(opened.files.map(({ path, content }) => [path, new TextDecoder().decode(content)]));
+};
+
+const textOf = ({ body }: GitObject): string => new TextDecoder().decode(body);
+
+describe('git share provider', () => {
+  it('should open the folder of the version the link names', async () => {
+    const files = await open(createProject());
+    expect(Object.keys(files)).toEqual(['main.ts', 'tau.json']);
+    expect(files['main.ts']).toBe('export default 1;');
+  });
+
+  it.each([
+    ['a file', 'export default 1;', 'export default 2;'],
+    ['the project details', 'Birdhouse', 'Birdcages'],
+    ['the commit', 'One', 'Two'],
+  ])('should refuse the version when one byte of %s changed', async (_name, before, after) => {
+    const change = (sent: GitObject[]): GitObject[] =>
+      sent.map((object) =>
+        object.kind !== 'tree' && textOf(object).includes(before)
+          ? { ...object, body: encode(textOf(object).replace(before, after)) }
+          : object,
+      );
+    await expect(open(createProject(), { change })).rejects.toMatchObject({
+      code: 'SHARE_ARTIFACT_INVALID',
+      message: 'What arrived is not the version this link names.',
+    });
+  });
+
+  it('should refuse another whole version sent in its place', async () => {
+    const other = createProject(['100644', 'extra.ts', '0'.repeat(40)]);
+    await expect(open(createProject(), { change: () => [...other.objects.values()] })).rejects.toMatchObject({
+      message: 'What arrived is not the version this link names.',
+    });
+  });
+
+  it.each(['commit', 'tree', 'blob'])('should refuse a version sent without a %s', async (kind) => {
+    await expect(
+      open(createProject(), { change: (sent) => sent.filter((object) => object.kind !== kind) }),
+    ).rejects.toMatchObject({ code: 'SHARE_ARTIFACT_INVALID' });
+  });
+
+  it('should say so when the version has no such folder', async () => {
+    await expect(open(createProject(), { root: 'boathouse' })).rejects.toMatchObject({
+      message: 'This version does not have the folder this link names.',
+    });
+  });
+
+  it.each([
+    ['a link to another file', '120000'],
+    ['another repository', '160000'],
+  ])('should refuse a folder that holds %s', async (_name, mode) => {
+    await expect(open(createProject([mode, 'elsewhere', '1'.repeat(40)]))).rejects.toMatchObject({
+      code: 'SHARE_ARTIFACT_INVALID',
+    });
+  });
+
+  it('should leave out what Tau keeps for itself and keep saved values', async () => {
+    const history = createHistory();
+    const values = history.tree([['100644', 'main.ts.json', history.blob('{}')]]);
+    const own = history.tree([
+      ['100644', 'chat.json', history.blob('private')],
+      ['40000', 'parameters', values],
+    ]);
+    const version = history.commit(
+      history.tree([
+        ['40000', '.tau', own],
+        ['100644', 'main.ts', history.blob('export default 1;')],
+        ['100644', 'tau.json', history.blob(manifest)],
+      ]),
+    );
+    const files = await open({ ...history, version }, { root: '' });
+    expect(Object.keys(files).sort()).toEqual(['.tau/parameters/main.ts.json', 'main.ts', 'tau.json']);
+  });
+
+  it('should end on folders that hold only folders', async () => {
+    const history = createHistory();
+    let folder = history.tree([]);
+    for (let depth = 0; depth < 40; depth += 1) {
+      folder = history.tree([
+        ['40000', 'a', folder],
+        ['40000', 'b', folder],
+      ]);
+    }
+    const version = history.commit(folder);
+    await expect(open({ ...history, version }, { root: '' })).rejects.toMatchObject({ code: 'SHARE_ARTIFACT_LIMIT' });
+  });
+});

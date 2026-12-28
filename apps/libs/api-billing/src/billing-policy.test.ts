@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { mock } from 'vitest-mock-extended';
+import { modelRouteIdSchema } from '@taucad/project-core/model-route-id';
+import { exampleId } from '@taucad/ids/testing';
+import { billingBudgetIdSchema } from '@taucad/billing/ledger-ids';
+import {
+  billingOfferIdSchema,
+  billingRateIdSchema,
+  meterContractIdSchema,
+  policyActivationIdSchema,
+} from '@taucad/billing/billing-ids';
 import {
   assertPolicyFleetCompatibility,
   assertPolicySchemaCompatibility,
@@ -24,7 +33,7 @@ const launchPolicy = (): CommercialPolicy => ({
   routes: [],
   offers: [
     {
-      offerId: 'pro-monthly-v1',
+      offerId: exampleId(billingOfferIdSchema, 'pro-monthly-v1'),
       kind: 'pro_monthly',
       currency: 'usd',
       principalMinor: '2000',
@@ -32,7 +41,7 @@ const launchPolicy = (): CommercialPolicy => ({
       ceilingCreditAtoms: '40000000',
     },
     {
-      offerId: 'top-up-v1',
+      offerId: exampleId(billingOfferIdSchema, 'top-up-v1'),
       kind: 'top_up',
       currency: 'usd',
       minimumPrincipalMinor: '500',
@@ -46,7 +55,11 @@ const launchPolicy = (): CommercialPolicy => ({
 describe('commercial policy', () => {
   it('should pass explicit protected-command inputs to publication', async () => {
     const service = mock<BillingPolicyService>();
-    service.publishPolicy.mockResolvedValue({ activationId: 'activation-p1', headRevision: 1n, replay: false });
+    service.publishPolicy.mockResolvedValue({
+      activationId: exampleId(policyActivationIdSchema, 'activation-p1'),
+      headRevision: 1n,
+      replay: false,
+    });
     const result = await runBillingPolicyCommand(
       service,
       [
@@ -205,7 +218,7 @@ describe('commercial policy', () => {
 
   it('should qualify a route without supplier budget pins and still accept a document that carries them', () => {
     const meterContractId = 'policy-distinct-budget-meter-v1';
-    qualifiedMeterContracts.set(meterContractId, new Set(['output:']));
+    qualifiedMeterContracts.set(exampleId(meterContractIdSchema, meterContractId), new Set(['output:']));
     const policy = {
       ...launchPolicy(),
       fleet: { minimumSchemaVersion: 1, meterContractIds: [meterContractId] },
@@ -271,8 +284,8 @@ describe('commercial policy', () => {
       ...launchPolicy(),
       rates: [
         {
-          rateId: 'rate-p1',
-          meterContractId: 'meter-v1',
+          rateId: exampleId(billingRateIdSchema, 'rate-p1'),
+          meterContractId: exampleId(meterContractIdSchema, 'meter-v1'),
           dimension: 'output',
           tier: null,
           unit: 'token',
@@ -283,13 +296,13 @@ describe('commercial policy', () => {
       ],
       routes: [
         {
-          routeId: 'route-v1',
+          routeId: exampleId(modelRouteIdSchema, 'route-v1'),
           sku: 'sku-v1',
-          meterContractId: 'meter-v1',
-          rateIds: ['rate-p1'],
+          meterContractId: exampleId(meterContractIdSchema, 'meter-v1'),
+          rateIds: [exampleId(billingRateIdSchema, 'rate-p1')],
           enabled: true,
-          spendBudgetId: 'spend-budget-v1',
-          riskBudgetId: 'risk-budget-v1',
+          spendBudgetId: exampleId(billingBudgetIdSchema, 'spend-budget-v1'),
+          riskBudgetId: exampleId(billingBudgetIdSchema, 'risk-budget-v1'),
         },
       ],
     };
@@ -297,14 +310,18 @@ describe('commercial policy', () => {
     const increase: CommercialPolicy = {
       ...previous,
       policyVersion: 'P2',
-      rates: [{ ...previous.rates[0]!, rateId: 'rate-p2', referenceNumeratorPicoUsd: '3' }],
-      routes: [{ ...previous.routes[0]!, rateIds: ['rate-p2'] }],
+      rates: [
+        { ...previous.rates[0]!, rateId: exampleId(billingRateIdSchema, 'rate-p2'), referenceNumeratorPicoUsd: '3' },
+      ],
+      routes: [{ ...previous.routes[0]!, rateIds: [exampleId(billingRateIdSchema, 'rate-p2')] }],
     };
     const decrease: CommercialPolicy = {
       ...increase,
       policyVersion: 'P3',
-      rates: [{ ...increase.rates[0]!, rateId: 'rate-p3', referenceNumeratorPicoUsd: '1' }],
-      routes: [{ ...increase.routes[0]!, rateIds: ['rate-p3'] }],
+      rates: [
+        { ...increase.rates[0]!, rateId: exampleId(billingRateIdSchema, 'rate-p3'), referenceNumeratorPicoUsd: '1' },
+      ],
+      routes: [{ ...increase.routes[0]!, rateIds: [exampleId(billingRateIdSchema, 'rate-p3')] }],
     };
 
     // The provider raised its price; the markup is unchanged, so the rise passes through at once.
@@ -331,11 +348,11 @@ describe('commercial policy', () => {
       rates: [
         {
           ...previous.rates[0]!,
-          rateId: 'rate-override',
+          rateId: exampleId(billingRateIdSchema, 'rate-override'),
           retailOverride: { numeratorCreditAtoms: '999999999', denominatorUnits: '1' },
         },
       ],
-      routes: [{ ...previous.routes[0]!, rateIds: ['rate-override'] }],
+      routes: [{ ...previous.routes[0]!, rateIds: [exampleId(billingRateIdSchema, 'rate-override')] }],
     };
     expect(() => {
       validatePolicyActivationNotice({ previous, next: overrideRise, announcedAt, effectiveAt: announcedAt });
@@ -352,8 +369,8 @@ describe('commercial policy', () => {
       referenceNumeratorPicoUsd: string,
       meterContractId = 'meter-v1',
     ): CommercialPolicy['rates'][number] => ({
-      rateId,
-      meterContractId,
+      rateId: exampleId(billingRateIdSchema, rateId),
+      meterContractId: exampleId(meterContractIdSchema, meterContractId),
       dimension: 'output',
       tier: null,
       unit: 'token',
@@ -362,13 +379,13 @@ describe('commercial policy', () => {
       retailOverride: null,
     });
     const route = (routeId: string, sku: string, rateIds: string[]): CommercialPolicy['routes'][number] => ({
-      routeId,
+      routeId: exampleId(modelRouteIdSchema, routeId),
       sku,
-      meterContractId: 'meter-v1',
-      rateIds,
+      meterContractId: exampleId(meterContractIdSchema, 'meter-v1'),
+      rateIds: rateIds.map((id) => exampleId(billingRateIdSchema, id)),
       enabled: true,
-      spendBudgetId: 'spend-budget-v1',
-      riskBudgetId: 'risk-budget-v1',
+      spendBudgetId: exampleId(billingBudgetIdSchema, 'spend-budget-v1'),
+      riskBudgetId: exampleId(billingBudgetIdSchema, 'risk-budget-v1'),
     });
     // The premium tariff every call was held and charged at before the split.
     const previous: CommercialPolicy = {
@@ -404,7 +421,7 @@ describe('commercial policy', () => {
       routes: [
         {
           ...route('route-v1', 'sku-v1', ['rate-p2']),
-          meterContractId: 'meter-v2',
+          meterContractId: exampleId(meterContractIdSchema, 'meter-v2'),
           markupBps: previous.markupBps + 1000,
         },
       ],
@@ -427,8 +444,8 @@ describe('commercial policy', () => {
       ...base,
       rates: [
         {
-          rateId: 'reference-v1',
-          meterContractId: 'meter-v1',
+          rateId: exampleId(billingRateIdSchema, 'reference-v1'),
+          meterContractId: exampleId(meterContractIdSchema, 'meter-v1'),
           dimension: 'output',
           tier: null,
           unit: 'token',
@@ -439,13 +456,13 @@ describe('commercial policy', () => {
       ],
       routes: [
         {
-          routeId: 'route-v1',
+          routeId: exampleId(modelRouteIdSchema, 'route-v1'),
           sku: 'sku-v1',
-          meterContractId: 'meter-v1',
-          rateIds: ['reference-v1'],
+          meterContractId: exampleId(meterContractIdSchema, 'meter-v1'),
+          rateIds: [exampleId(billingRateIdSchema, 'reference-v1')],
           enabled: true,
-          spendBudgetId: 'spend-budget-v1',
-          riskBudgetId: 'risk-budget-v1',
+          spendBudgetId: exampleId(billingBudgetIdSchema, 'spend-budget-v1'),
+          riskBudgetId: exampleId(billingBudgetIdSchema, 'risk-budget-v1'),
         },
       ],
     };
@@ -468,27 +485,27 @@ describe('commercial policy', () => {
       ...launchPolicy(),
       routes: [
         {
-          routeId: 'route',
+          routeId: exampleId(modelRouteIdSchema, 'route'),
           sku: 'sku',
-          meterContractId: 'meter-v2',
-          rateIds: ['rate'],
+          meterContractId: exampleId(meterContractIdSchema, 'meter-v2'),
+          rateIds: [exampleId(billingRateIdSchema, 'rate')],
           enabled: true,
-          spendBudgetId: 'spend-budget',
-          riskBudgetId: 'risk-budget',
+          spendBudgetId: exampleId(billingBudgetIdSchema, 'spend-budget'),
+          riskBudgetId: exampleId(billingBudgetIdSchema, 'risk-budget'),
         },
       ],
     };
 
     expect(() => {
-      assertPolicyFleetCompatibility(policy, 1, ['meter-v1']);
+      assertPolicyFleetCompatibility(policy, 1, [exampleId(meterContractIdSchema, 'meter-v1')]);
     }).toThrow('meter contract');
   });
 
   it('should read a document naming a route this replica cannot dispatch, and still publish-check it', () => {
     const meterContractId = 'policy-lenient-meter-v1';
     const rate: CommercialPolicy['rates'][number] = {
-      rateId: 'lenient-output-rate',
-      meterContractId,
+      rateId: exampleId(billingRateIdSchema, 'lenient-output-rate'),
+      meterContractId: exampleId(meterContractIdSchema, meterContractId),
       dimension: 'output',
       tier: null,
       unit: 'token',
@@ -497,33 +514,33 @@ describe('commercial policy', () => {
       retailOverride: null,
     };
     const route: CommercialPolicy['routes'][number] = {
-      routeId: 'provider:lenient-model',
+      routeId: exampleId(modelRouteIdSchema, 'provider:lenient-model'),
       sku: 'model:lenient',
-      meterContractId,
+      meterContractId: exampleId(meterContractIdSchema, meterContractId),
       rateIds: [rate.rateId],
       enabled: true,
-      spendBudgetId: 'spend-budget',
-      riskBudgetId: 'risk-budget',
+      spendBudgetId: exampleId(billingBudgetIdSchema, 'spend-budget'),
+      riskBudgetId: exampleId(billingBudgetIdSchema, 'risk-budget'),
     };
     const policy: CommercialPolicy = {
       ...launchPolicy(),
-      fleet: { minimumSchemaVersion: 1, meterContractIds: [meterContractId] },
+      fleet: { minimumSchemaVersion: 1, meterContractIds: [exampleId(meterContractIdSchema, meterContractId)] },
       rates: [rate],
       routes: [route],
     };
 
     // The catalogue has retired the contract: the qualifying validator refuses the whole document.
-    qualifiedMeterContracts.delete(meterContractId);
+    qualifiedMeterContracts.delete(exampleId(meterContractIdSchema, meterContractId));
     expect(() => validateCommercialPolicy(policy)).toThrow('is not qualified');
     const read = parseCommercialPolicyDocument(policy);
     expect(read.policy.routes[0]?.routeId).toBe('provider:lenient-model');
 
     // Canonical form and content hash are shared, so a stored hash written by publication still matches.
-    qualifiedMeterContracts.set(meterContractId, new Set(['output:']));
+    qualifiedMeterContracts.set(exampleId(meterContractIdSchema, meterContractId), new Set(['output:']));
     const published = validateCommercialPolicy(policy);
     expect(read.contentHash).toBe(published.contentHash);
     expect(read.canonicalContent).toBe(published.canonicalContent);
-    qualifiedMeterContracts.delete(meterContractId);
+    qualifiedMeterContracts.delete(exampleId(meterContractIdSchema, meterContractId));
 
     // Everything the document says about itself is still refused by both entry points.
     const malformed: CommercialPolicy[] = [
@@ -533,7 +550,7 @@ describe('commercial policy', () => {
         offers: [
           policy.offers[0]!,
           {
-            offerId: 'top-up-v1',
+            offerId: exampleId(billingOfferIdSchema, 'top-up-v1'),
             kind: 'top_up',
             currency: 'usd',
             minimumPrincipalMinor: '500',
@@ -542,11 +559,11 @@ describe('commercial policy', () => {
           },
         ],
       },
-      { ...policy, routes: [{ ...route, meterContractId: 'other-meter-v1' }] },
+      { ...policy, routes: [{ ...route, meterContractId: exampleId(meterContractIdSchema, 'other-meter-v1') }] },
       {
         ...policy,
-        rates: [rate, { ...rate, rateId: 'second-rate' }],
-        routes: [{ ...route, rateIds: [rate.rateId, 'second-rate'] }],
+        rates: [rate, { ...rate, rateId: exampleId(billingRateIdSchema, 'second-rate') }],
+        routes: [{ ...route, rateIds: [rate.rateId, exampleId(billingRateIdSchema, 'second-rate')] }],
       },
       { ...policy, fleet: { minimumSchemaVersion: 1, meterContractIds: [] } },
     ];
@@ -561,13 +578,13 @@ describe('commercial policy', () => {
       ...launchPolicy(),
       routes: [
         {
-          routeId: 'route',
+          routeId: exampleId(modelRouteIdSchema, 'route'),
           sku: 'sku',
-          meterContractId: 'meter-v2',
-          rateIds: ['rate'],
+          meterContractId: exampleId(meterContractIdSchema, 'meter-v2'),
+          rateIds: [exampleId(billingRateIdSchema, 'rate')],
           enabled: true,
-          spendBudgetId: 'spend-budget',
-          riskBudgetId: 'risk-budget',
+          spendBudgetId: exampleId(billingBudgetIdSchema, 'spend-budget'),
+          riskBudgetId: exampleId(billingBudgetIdSchema, 'risk-budget'),
         },
       ],
     };
@@ -577,7 +594,7 @@ describe('commercial policy', () => {
       assertPolicySchemaCompatibility(policy, 1);
     }).not.toThrow();
     expect(() => {
-      assertPolicyFleetCompatibility(policy, 1, ['meter-v1']);
+      assertPolicyFleetCompatibility(policy, 1, [exampleId(meterContractIdSchema, 'meter-v1')]);
     }).toThrow('meter contract');
 
     // A document this replica's code cannot interpret at all stays fatal on both paths.
@@ -585,7 +602,7 @@ describe('commercial policy', () => {
       assertPolicySchemaCompatibility(policy, 0);
     }).toThrow('policy schema is incompatible with this replica');
     expect(() => {
-      assertPolicyFleetCompatibility(policy, 0, ['meter-v2']);
+      assertPolicyFleetCompatibility(policy, 0, [exampleId(meterContractIdSchema, 'meter-v2')]);
     }).toThrow('policy schema is incompatible with this replica');
   });
 });

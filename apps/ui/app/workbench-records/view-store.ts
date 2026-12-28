@@ -6,7 +6,7 @@
  */
 /* oxlint-disable typescript/no-restricted-types -- Checked filesystem absence uses null. */
 import { workbenchPaths } from '@taucad/workbench';
-import type { WorkbenchView } from '@taucad/workbench';
+import type { WorkbenchView, WorkbenchViewId } from '@taucad/workbench';
 import type { CheckedFileWriteResult } from '@taucad/types';
 import type { ActorOptions, AnyActorLogic } from 'xstate';
 import { isPotentiallyApplied } from '#workbench-records/record-health.js';
@@ -78,7 +78,7 @@ const viewRecordSyncMachine = createRecordSyncMachine(viewRecordPolicy);
 export function createWorkbenchViewStore(
   input: Readonly<{
     root: string;
-    viewId: string;
+    viewId: WorkbenchViewId;
     files: Files;
     onChange: (state: ViewRecordState, source: 'read' | 'write', locallyAuthored: ViewRecordPatch | undefined) => void;
     onError: (error: unknown) => void;

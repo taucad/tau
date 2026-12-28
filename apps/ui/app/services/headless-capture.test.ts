@@ -23,6 +23,7 @@ import { recordHeadlessImageTiming } from '#services/headless-image-debug.js';
 import { parseGltfBytes } from '@taucad/viewer/graphics/metadata/gltf-component-manifest';
 import { isSectionRemoved, maxSectionPieces, resolveSectionPieces } from '@taucad/viewer/graphics/section-cuts';
 import type { SectionAxis, SectionCut, SectionPlane } from '@taucad/viewer/graphics/section-cuts';
+import { runtimeEvaluationIdSchema, runtimeRequestIdSchema } from '@taucad/runtime/types';
 
 vi.mock('#machines/await-fresh-render.js', () => ({ awaitFreshRender: vi.fn() }));
 vi.mock('@taucad/viewer/graphics/graphics-camera', () => ({ getGraphicsCameraState: vi.fn() }));
@@ -63,8 +64,8 @@ const snapshot = (artifact: Artifact & { hash: string }, entryPath = '/parts/bra
         artifact,
         hash: artifact.hash,
         view: 'model',
-        requestId: 'view-request',
-        evaluationId: 'evaluation',
+        requestId: runtimeRequestIdSchema.parse('view-request'),
+        evaluationId: runtimeEvaluationIdSchema.parse('evaluation'),
         transient: false,
         issues: [],
       } satisfies Rendering,
@@ -574,8 +575,8 @@ describe('headless capture adapter', () => {
       artifact: { ...svg, units: { length: 'cm' } },
       hash: 'selected-drawing',
       view: 'schematic',
-      requestId: 'selected-request',
-      evaluationId: 'selected-evaluation',
+      requestId: runtimeRequestIdSchema.parse('selected-request'),
+      evaluationId: runtimeEvaluationIdSchema.parse('selected-evaluation'),
       transient: false,
       issues: [],
     };
@@ -633,8 +634,8 @@ describe('headless capture adapter', () => {
       artifact: gltf,
       hash: 'placed-on',
       view: 'model',
-      requestId: 'placed-request',
-      evaluationId: 'placed-evaluation',
+      requestId: runtimeRequestIdSchema.parse('placed-request'),
+      evaluationId: runtimeEvaluationIdSchema.parse('placed-evaluation'),
       // A preview frame the person clicked is drawn too: it is what the pin stands on.
       transient: true,
       issues: [],
@@ -667,8 +668,8 @@ describe('headless capture adapter', () => {
       artifact: gltf,
       hash: 'held',
       view: 'model',
-      requestId: 'held-request',
-      evaluationId: 'held-evaluation',
+      requestId: runtimeRequestIdSchema.parse('held-request'),
+      evaluationId: runtimeEvaluationIdSchema.parse('held-evaluation'),
       transient: false,
       issues: [],
       sourceRevision: { entry: 'parts/bracket.ts', files: { 'parts/bracket.ts': 'missing' } },
@@ -1056,8 +1057,8 @@ describe('headless capture of a WGSL field', () => {
       artifact: gltf,
       hash: 'mesh-hash',
       view: 'model',
-      requestId: 'mesh-request',
-      evaluationId: 'evaluation',
+      requestId: runtimeRequestIdSchema.parse('mesh-request'),
+      evaluationId: runtimeEvaluationIdSchema.parse('evaluation'),
       transient: false,
       issues: [],
     } satisfies Rendering;
@@ -1111,8 +1112,8 @@ describe('headless capture of a WGSL field', () => {
       artifact: gltf,
       hash: 'mesh-hash',
       view: 'model',
-      requestId: 'mesh-request',
-      evaluationId: meshEvaluationId,
+      requestId: runtimeRequestIdSchema.parse('mesh-request'),
+      evaluationId: runtimeEvaluationIdSchema.parse(meshEvaluationId),
       transient: false,
       issues: [],
     } satisfies Rendering;

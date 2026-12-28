@@ -11,6 +11,7 @@ import type { ChatEditorViewerProps } from '#routes/w.$workspace.$project/chat-e
 import { Button } from '@taucad/ui/components/button';
 import { useEditorSymbolPathReporter } from '#routes/w.$workspace.$project/editor-symbol-path.js';
 import { loadCode } from '@taucad/ui-core/lib/code-loading';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 
 export function ChatEditorCodeViewer({
   paneId,
@@ -53,7 +54,7 @@ function MountedCodeEditor({
   readonly document: EditorDocument | undefined;
   readonly loadingLabel: string;
   readonly loadingText: string;
-  readonly projectId: string;
+  readonly projectId: WorkingCopyId;
 }): React.JSX.Element {
   const environment = useEditorLanguageEnvironment();
   const reportSymbolPath = useEditorSymbolPathReporter();

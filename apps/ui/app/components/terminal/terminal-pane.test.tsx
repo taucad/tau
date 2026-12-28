@@ -9,6 +9,7 @@ import type { TerminalRendererLoader } from '#components/terminal/terminal-view-
 import type { TerminalAvailability } from '#components/terminal/terminal-availability.js';
 import { highContrastQuery, highContrastRatio } from '#components/terminal/terminal-theme.js';
 import type { TerminalRendererOptions, TerminalRendererView } from '#components/terminal/terminal-renderer.js';
+import { terminalAccessRequestIdSchema, terminalSessionIdSchema } from '@taucad/types/desktop-ids';
 
 const render = (ui: React.ReactNode) => renderReact(ui, { wrapper: KeyboardProvider });
 
@@ -111,7 +112,11 @@ const available = (harness: Harness, projectRoot = '/home/me/Tau/project-1'): Te
 
 const opened: TerminalHostFrame = {
   type: 'opened',
-  session: { id: 'session-1', projectLabel: 'project-1', access: { read: [], write: [], domains: [] } },
+  session: {
+    id: terminalSessionIdSchema.parse('session-1'),
+    projectLabel: 'project-1',
+    access: { read: [], write: [], domains: [] },
+  },
 };
 
 let harness: Harness;
@@ -378,7 +383,7 @@ describe('TerminalPane', () => {
     expect(harness.session.calls.requestAccess).toEqual([]);
     harness.emit({
       type: 'access-requested',
-      requestId: 'host-minted-1',
+      requestId: terminalAccessRequestIdSchema.parse('host-minted-1'),
       access: { read: [], write: [], domains: ['registry.npmjs.org'] },
       expiresAt: '2026-10-25T16:00:00.000Z',
     });
@@ -419,7 +424,7 @@ describe('TerminalPane', () => {
     expect(harness.session.calls.decideAccess).toEqual([]);
     harness.emit({
       type: 'access-requested',
-      requestId: 'trusted-request',
+      requestId: terminalAccessRequestIdSchema.parse('trusted-request'),
       access: { read: ['/home/me/reference'], write: [], domains: [] },
       expiresAt: '2030-01-01T00:00:00.000Z',
     });
@@ -573,7 +578,11 @@ describe('TerminalPane project change (T15)', () => {
     await act(async () => undefined);
     second.emit({
       type: 'opened',
-      session: { id: 'session-2', projectLabel: 'project-2', access: { read: [], write: [], domains: [] } },
+      session: {
+        id: terminalSessionIdSchema.parse('session-2'),
+        projectLabel: 'project-2',
+        access: { read: [], write: [], domains: [] },
+      },
     });
     expect(second.open).toHaveBeenCalledExactlyOnceWith(
       { projectRoot: '/home/me/Tau/project-2', size: { columns: 120, rows: 30 } },

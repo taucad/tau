@@ -16,36 +16,58 @@ import {
   subscription,
 } from '@taucad/api-database/schema';
 import type { UserId } from '@taucad/types/user-id';
-import { billingSubjectIdSchema } from '@taucad/billing/billing-ids';
-import type { BillingSubjectId } from '@taucad/billing/billing-ids';
+import {
+  billingSubjectIdSchema,
+  accountClosureIdSchema,
+  paymentActionIdSchema,
+  paymentRequestIdSchema,
+} from '@taucad/billing/billing-ids';
+import type {
+  BillingSubjectId,
+  AccountClosureId,
+  PaymentActionId,
+  PaymentRequestId,
+} from '@taucad/billing/billing-ids';
+import type { StripeObjectId, StripeSubscriptionId } from '@taucad/billing/stripe-ids';
+import type { Recorded } from '@taucad/billing/recorded-billing-id';
+import type { BillingSubscriptionId, CustomerBindingId, ProviderLegId } from '@taucad/billing/ledger-ids';
+import { stripeSubscriptionIdSchema } from '@taucad/billing/stripe-ids';
+import { recordedBillingId, optionalRecordedBillingId } from '@taucad/billing/recorded-billing-id';
+import { billingSubscriptionIdSchema, customerBindingIdSchema, providerLegIdSchema } from '@taucad/billing/ledger-ids';
 
 /**
  * A closure as this API answers it. The subject is the stored credit account, branded where it parses as the wire's
  * subject kind; a stored value that does not parse is answered as the text it is, as before it was parsed, because a
  * read never fails on a row an earlier build wrote (OQ-B6).
  */
-export type AccountClosureAnswer = Omit<WireAccountClosure, 'subjectId'> &
-  Readonly<{ subjectId: BillingSubjectId | (typeof billingAccountClosure.$inferSelect)['accountId'] }>;
+export type AccountClosureAnswer = Omit<WireAccountClosure, 'subjectId' | 'closureId'> &
+  Readonly<{
+    closureId: Recorded<AccountClosureId>;
+    subjectId: BillingSubjectId | (typeof billingAccountClosure.$inferSelect)['accountId'];
+  }>;
 
 type Database = DatabaseService['database'];
 type Transaction = Parameters<Parameters<Database['transaction']>[0]>[0];
 
 export type ClosureCancellationResult =
-  | { readonly status: 'canceled'; readonly providerObjectId: string }
+  | { readonly status: 'canceled'; readonly providerObjectId: Recorded<StripeObjectId> }
   | { readonly status: 'not_created' }
   | { readonly status: 'pending' }
   | { readonly status: 'attention'; readonly code: string };
 
 export type ClosureCancellationAdapter = {
   /** The pending payment as its owner sees it, for the closure refusal; absent where no customer reads it. */
-  describeAction?(input: { readonly authUserId: UserId; readonly actionId: string }): Promise<WirePaymentAction>;
+  describeAction?(input: {
+    readonly authUserId: UserId;
+    readonly actionId: Recorded<PaymentActionId>;
+  }): Promise<WirePaymentAction>;
   recoverAndCancel(input: {
-    readonly closureId: string;
-    readonly accountId: string;
-    readonly customerBindingId: string;
-    readonly subscriptionId: string;
-    readonly stripeSubscriptionId: string | null;
-    readonly originalCreationLegId: string | null;
+    readonly closureId: Recorded<AccountClosureId>;
+    readonly accountId: Recorded<BillingSubjectId>;
+    readonly customerBindingId: Recorded<CustomerBindingId>;
+    readonly subscriptionId: Recorded<BillingSubscriptionId>;
+    readonly stripeSubscriptionId: Recorded<StripeSubscriptionId> | null;
+    readonly originalCreationLegId: Recorded<ProviderLegId> | null;
     readonly closureGeneration: bigint;
     readonly closureLeaseUntil: Date;
   }): Promise<ClosureCancellationResult>;
@@ -75,7 +97,7 @@ export class BillingAccountClosureService {
 
   public async prepare(input: {
     readonly authUserId: UserId;
-    readonly requestId: string;
+    readonly requestId: Recorded<PaymentRequestId>;
   }): Promise<AccountClosureAnswer> {
     const discovered = await this.findRetainedBinding(input.authUserId);
     if (discovered === undefined) throw new NotFoundException('billing_owner_not_found');
@@ -163,7 +185,10 @@ export class BillingAccountClosureService {
       // and the UI then shows its held-payment copy.
       let action: WirePaymentAction | undefined;
       try {
-        action = await this.cancellation.describeAction?.({ authUserId: input.authUserId, actionId: error.purchaseId });
+        action = await this.cancellation.describeAction?.({
+          authUserId: input.authUserId,
+          actionId: recordedBillingId(paymentActionIdSchema, error.purchaseId),
+        });
       } catch (projectionError) {
         // Reached only by a purchase row the service can no longer read (a malformed offer snapshot) or a binding that
         // vanished meanwhile; a purchase settled or cancelled in the window still projects. Logged to keep the signal.
@@ -196,7 +221,10 @@ export class BillingAccountClosureService {
     });
     const closure =
       existing === undefined
-        ? await this.prepare({ authUserId: input.authUserId, requestId: `auth-delete:${input.authUserId}` })
+        ? await this.prepare({
+            authUserId: input.authUserId,
+            requestId: recordedBillingId(paymentRequestIdSchema, `auth-delete:${input.authUserId}`),
+          })
         : projectAccountClosure(existing, input.authUserId);
     if (closure.state !== 'ready_for_auth_deletion' && closure.state !== 'closed') {
       throw new ConflictException('account_closure_not_ready_for_auth_deletion');
@@ -205,7 +233,7 @@ export class BillingAccountClosureService {
 
   public async status(input: {
     readonly authUserId: UserId;
-    readonly closureId: string;
+    readonly closureId: Recorded<AccountClosureId>;
   }): Promise<AccountClosureAnswer> {
     const binding = await this.findRetainedBinding(input.authUserId);
     if (binding === undefined) throw new NotFoundException('account_closure_not_found');
@@ -234,8 +262,8 @@ export class BillingAccountClosureService {
   }
 
   public async reconcile(input: {
-    readonly closureId: string;
-    readonly accountId: string;
+    readonly closureId: Recorded<AccountClosureId>;
+    readonly accountId: Recorded<BillingSubjectId>;
   }): Promise<'processed' | 'pending' | 'attention'> {
     const claim = await this.databaseService.database.transaction(async (tx) => {
       await tx.execute(sql`select id from billing.credit_account where id = ${input.accountId} for update`);
@@ -294,10 +322,13 @@ export class BillingAccountClosureService {
       });
       const result = await this.cancellation.recoverAndCancel({
         ...input,
-        customerBindingId: obligation.customerBindingId,
-        subscriptionId: obligation.subscriptionId,
-        stripeSubscriptionId: obligation.stripeSubscriptionId,
-        originalCreationLegId: creation?.id ?? null,
+        customerBindingId: recordedBillingId(customerBindingIdSchema, obligation.customerBindingId),
+        subscriptionId: recordedBillingId(billingSubscriptionIdSchema, obligation.subscriptionId),
+        stripeSubscriptionId:
+          obligation.stripeSubscriptionId === null
+            ? null
+            : recordedBillingId(stripeSubscriptionIdSchema, obligation.stripeSubscriptionId),
+        originalCreationLegId: optionalRecordedBillingId(providerLegIdSchema, creation?.id) ?? null,
         closureGeneration: claim.generation,
         closureLeaseUntil: claim.leaseUntil,
       });
@@ -375,7 +406,12 @@ export class BillingAccountClosureService {
     const outcomes = { processed: 0, pending: 0, attention: 0 };
     for (const row of due) {
       // Closures serialize on their account locks.
-      outcomes[await this.reconcile({ closureId: row.id, accountId: row.account_id })] += 1;
+      outcomes[
+        await this.reconcile({
+          closureId: recordedBillingId(accountClosureIdSchema, row.id),
+          accountId: recordedBillingId(billingSubjectIdSchema, row.account_id),
+        })
+      ] += 1;
     }
     return outcomes;
   }
@@ -424,7 +460,7 @@ export class BillingAccountClosureService {
 
   // eslint-disable-next-line max-params-no-constructor/max-params-no-constructor -- state and attention form one guarded transition payload
   private async setState(
-    input: { readonly closureId: string; readonly accountId: string },
+    input: { readonly closureId: Recorded<AccountClosureId>; readonly accountId: Recorded<BillingSubjectId> },
     generation: bigint,
     state: WireAccountClosure['state'],
     attentionCode: string | null,
@@ -467,7 +503,7 @@ export function projectAccountClosure(
   }
   return {
     version: 'account-closure-v1',
-    closureId: row.id,
+    closureId: recordedBillingId(accountClosureIdSchema, row.id),
     ownerId,
     subjectId: subject.success ? subject.data : row.accountId,
     environment: row.environment as FinancialEnvironment,

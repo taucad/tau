@@ -167,7 +167,7 @@ export const postHogConnectOrigins = (apiHost: string | undefined): readonly str
  *
  * `'wasm-unsafe-eval'` is required by every WebAssembly kernel; `blob:` in
  * `worker-src`/`connect-src` by the runtime and language-worker delivery.
- * `https://registry.npmjs.org` is where the Packages panel's Install reads
+ * `https://registry.npmjs.org` is where the agent's `install_packages` tool reads
  * packuments and tarballs (every tarball is checked against the lock's integrity).
  * The loopback origins are a `tau serve` daemon handed over by `tau open --desktop`
  * (X54): its descriptor, its one-time code redemption and its `/agent` socket.

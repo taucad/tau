@@ -55,3 +55,24 @@ export const readGithubConnectionId = (value: unknown): GithubConnectionId | und
   const parsed = githubConnectionIdSchema.safeParse(value);
   return parsed.success ? parsed.data : undefined;
 };
+
+/**
+ * One attempt to connect a GitHub account: the API mints it when a person starts, the callback records its result under
+ * it for minutes, and the page names it to complete or cancel.
+ *
+ * @public
+ */
+export type GithubAttemptId = Id<'GithubAttemptId'>;
+
+/**
+ * A GitHub connection attempt id: a UUID of any version, in either case, which is what the completion route has always
+ * accepted.
+ *
+ * @public
+ */
+export const githubAttemptIdSchema: IdSchema<GithubAttemptId> = idSchema(
+  opaqueIdFormat({ noun: 'GitHub connection attempt id', maxLength: 36, alphabet: 'any' }).regex(
+    /^[\dA-Fa-f]{8}-[\dA-Fa-f]{4}-[1-8][\dA-Fa-f]{3}-[89ABab][\dA-Fa-f]{3}-[\dA-Fa-f]{12}$/u,
+    'Expected a GitHub connection attempt id: a UUID.',
+  ),
+);

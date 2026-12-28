@@ -3,6 +3,7 @@ import { Readable } from 'node:stream';
 import { describe, expect, it, vi } from 'vitest';
 
 import { jobIdSchema } from '@taucad/jobs';
+import { userIdSchema } from '@taucad/types/user-id';
 import { jobActionRecordStorageKey, verifyJobArtifactStream } from '#api/jobs/job-artifacts.js';
 
 const digest = (value: string): `sha256:${string}` => `sha256:${createHash('sha256').update(value).digest('hex')}`;
@@ -41,8 +42,12 @@ describe('verifyJobArtifactStream', () => {
 
 describe('jobActionRecordStorageKey', () => {
   it('scopes immutable action records by exact owner, job, and digest identities', () => {
-    expect(jobActionRecordStorageKey('owner/one', jobIdSchema.parse('job:two'), `sha256:${'a'.repeat(64)}`)).toBe(
-      `jobs/owner%2Fone/actions/job%3Atwo/sha256/${'a'.repeat(64)}.json`,
-    );
+    expect(
+      jobActionRecordStorageKey(
+        userIdSchema.parse('owner:one'),
+        jobIdSchema.parse('job:two'),
+        `sha256:${'a'.repeat(64)}`,
+      ),
+    ).toBe(`jobs/owner%3Aone/actions/job%3Atwo/sha256/${'a'.repeat(64)}.json`);
   });
 });

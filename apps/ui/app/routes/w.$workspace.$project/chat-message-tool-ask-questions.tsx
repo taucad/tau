@@ -20,6 +20,7 @@ import { ChatToolError } from '#components/chat/chat-tool-error.js';
 import { ChatQuestionCard } from '#components/chat/chat-question-queue.js';
 import { findAskForCall, useOptionalChatQuestions } from '#components/chat/chat-questions-context.js';
 import { ChatMessageToolExternal } from '#routes/w.$workspace.$project/chat-message-tool-external.js';
+import { toolCallIdSchema } from '@taucad/project-core/chat-history-id';
 
 /** A question's topic as the call names it, while its input may still be arriving. */
 type QuestionTopic = { readonly id?: unknown; readonly header?: unknown; readonly question?: unknown };
@@ -115,10 +116,11 @@ export function ChatMessageToolAskQuestions({
   readonly part: AdmittedToolPart<typeof toolName.askQuestions>;
 }): React.JSX.Element {
   const questions = useOptionalChatQuestions();
+  const callId = toolCallIdSchema.safeParse(part.toolCallId);
   const ask =
-    part.state === 'input-streaming' || questions === undefined
+    part.state === 'input-streaming' || questions === undefined || !callId.success
       ? undefined
-      : findAskForCall(questions.asks, { callId: part.toolCallId, questions: part.input?.questions });
+      : findAskForCall(questions.asks, { callId: callId.data, questions: part.input?.questions });
 
   switch (part.state) {
     case 'input-streaming':

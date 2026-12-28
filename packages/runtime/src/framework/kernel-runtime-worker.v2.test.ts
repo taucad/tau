@@ -7,7 +7,7 @@ import { createKernelSuccess } from '#kernels/kernel-helpers.js';
 import { KernelRuntimeWorker } from '#framework/kernel-runtime-worker.js';
 import { sourceRevisionFileDigest } from '#framework/kernel-worker.js';
 import { defineKernelV2 } from '#types/runtime-kernel-v2.types.js';
-import type { TessellationReport } from '#types/runtime-kernel-v2.types.js';
+import type { Artifact, TessellationReport } from '#types/runtime-kernel-v2.types.js';
 import { defineMiddlewareV2 } from '#middleware/runtime-middleware-v2.js';
 import { defineRuntime } from '#worker/runtime-definition.js';
 import { defineTranscoder } from '#types/runtime-transcoder.types.js';
@@ -22,6 +22,13 @@ import {
   initializeWorkerForTesting,
   seedTestFileSystem,
 } from '../../test/support/kernel-worker.fixture.js';
+import {
+  runtimeDocumentIdSchema,
+  runtimeEvaluationIdSchema,
+  runtimeOperationIdSchema,
+  runtimeRequestIdSchema,
+  runtimeSubscriptionIdSchema,
+} from '#types/runtime-ids.js';
 /* oxlint-enable no-restricted-imports, import/extensions */
 
 const parameters = {
@@ -99,13 +106,18 @@ describe('v2 kernel boundary with the current client', () => {
     };
     try {
       worker.handleOpenDocument({
-        documentId: 'doc',
+        documentId: runtimeDocumentIdSchema.parse('doc'),
         intent: 0,
         file: createGeometryFile('model.circuit'),
         parameters: {},
         watch: true,
       });
-      worker.handleOpenView({ documentId: 'doc', subscriptionId: 'view', requestId: 'request', view: 'model' });
+      worker.handleOpenView({
+        documentId: runtimeDocumentIdSchema.parse('doc'),
+        subscriptionId: runtimeSubscriptionIdSchema.parse('view'),
+        requestId: runtimeRequestIdSchema.parse('request'),
+        view: 'model',
+      });
       await vi.waitFor(() => {
         expect(evaluated).toHaveLength(1);
         expect(rendered).toHaveLength(1);
@@ -167,13 +179,18 @@ describe('v2 kernel boundary with the current client', () => {
     };
     try {
       worker.handleOpenDocument({
-        documentId: 'doc',
+        documentId: runtimeDocumentIdSchema.parse('doc'),
         intent: 0,
         file: createGeometryFile('model.circuit'),
         parameters: {},
         watch: false,
       });
-      worker.handleOpenView({ documentId: 'doc', subscriptionId: 'view', requestId: 'request', view: 'model' });
+      worker.handleOpenView({
+        documentId: runtimeDocumentIdSchema.parse('doc'),
+        subscriptionId: runtimeSubscriptionIdSchema.parse('view'),
+        requestId: runtimeRequestIdSchema.parse('request'),
+        view: 'model',
+      });
       await vi.waitFor(() => {
         expect(rendered).toHaveLength(1);
       });
@@ -231,7 +248,7 @@ describe('v2 kernel boundary with the current client', () => {
     };
     try {
       worker.handleOpenDocument({
-        documentId: 'doc',
+        documentId: runtimeDocumentIdSchema.parse('doc'),
         intent: 1,
         file: createGeometryFile('model.circuit'),
         parameters: {},
@@ -240,16 +257,24 @@ describe('v2 kernel boundary with the current client', () => {
       await vi.waitFor(() => {
         expect(evaluated).toHaveLength(1);
       });
-      const first = await worker.exportDocument({ documentId: 'doc', operationId: 'first', target: 'text' });
+      const first = await worker.exportDocument({
+        documentId: runtimeDocumentIdSchema.parse('doc'),
+        operationId: runtimeOperationIdSchema.parse('first'),
+        target: 'text',
+      });
       worker.handleUpdateDocument({
-        documentId: 'doc',
+        documentId: runtimeDocumentIdSchema.parse('doc'),
         intent: 2,
         stage: { 'model.circuit': new TextEncoder().encode('second') },
       });
       await vi.waitFor(() => {
         expect(evaluated).toHaveLength(2);
       });
-      const second = await worker.exportDocument({ documentId: 'doc', operationId: 'second', target: 'text' });
+      const second = await worker.exportDocument({
+        documentId: runtimeDocumentIdSchema.parse('doc'),
+        operationId: runtimeOperationIdSchema.parse('second'),
+        target: 'text',
+      });
       expect(first.success).toBe(true);
       expect(second.success).toBe(true);
       const digests = await Promise.all(
@@ -304,7 +329,7 @@ describe('v2 kernel boundary with the current client', () => {
     };
     try {
       worker.handleOpenDocument({
-        documentId: 'doc',
+        documentId: runtimeDocumentIdSchema.parse('doc'),
         intent: 1,
         file: createGeometryFile('model.circuit'),
         parameters: {},
@@ -370,7 +395,7 @@ describe('v2 kernel boundary with the current client', () => {
     };
     try {
       worker.handleOpenDocument({
-        documentId: 'special',
+        documentId: runtimeDocumentIdSchema.parse('special'),
         intent: 0,
         file: createGeometryFile('model.circuit'),
         parameters: {},
@@ -386,18 +411,28 @@ describe('v2 kernel boundary with the current client', () => {
         expect(evaluated[0].views[1]?.instances).toEqual([{ id: 'other', title: 'Other' }]);
       }
       worker.handleOpenView({
-        documentId: 'special',
-        subscriptionId: 'own',
-        requestId: 'r1',
+        documentId: runtimeDocumentIdSchema.parse('special'),
+        subscriptionId: runtimeSubscriptionIdSchema.parse('own'),
+        requestId: runtimeRequestIdSchema.parse('r1'),
         view: '__proto__',
         instance: 'part',
       });
-      worker.handleOpenView({ documentId: 'special', subscriptionId: 'inherited', requestId: 'r2', view: 'toString' });
+      worker.handleOpenView({
+        documentId: runtimeDocumentIdSchema.parse('special'),
+        subscriptionId: runtimeSubscriptionIdSchema.parse('inherited'),
+        requestId: runtimeRequestIdSchema.parse('r2'),
+        view: 'toString',
+      });
       await vi.waitFor(() => {
         expect(rendered).toHaveLength(2);
       });
-      expect(rendered.find((event) => event.subscriptionId === 'own')?.success).toBe(true);
-      expect(rendered.find((event) => event.subscriptionId === 'inherited')?.issues[0]?.code).toBe('VIEW_UNKNOWN');
+      expect(rendered.find((event) => event.subscriptionId === runtimeSubscriptionIdSchema.parse('own'))?.success).toBe(
+        true,
+      );
+      expect(
+        rendered.find((event) => event.subscriptionId === runtimeSubscriptionIdSchema.parse('inherited'))?.issues[0]
+          ?.code,
+      ).toBe('VIEW_UNKNOWN');
     } finally {
       await worker.cleanup();
     }
@@ -455,7 +490,7 @@ describe('v2 kernel boundary with the current client', () => {
     };
     try {
       worker.handleOpenDocument({
-        documentId: 'doc',
+        documentId: runtimeDocumentIdSchema.parse('doc'),
         intent: 1,
         file: createGeometryFile('model.circuit'),
         parameters: {},
@@ -463,9 +498,9 @@ describe('v2 kernel boundary with the current client', () => {
       });
       // Named: a table is never the default view (D24), so a table-only kernel renders it by choice.
       worker.handleOpenView({
-        documentId: 'doc',
-        subscriptionId: 'view',
-        requestId: 'r1',
+        documentId: runtimeDocumentIdSchema.parse('doc'),
+        subscriptionId: runtimeSubscriptionIdSchema.parse('view'),
+        requestId: runtimeRequestIdSchema.parse('r1'),
         view: 'display',
         options: {},
       });
@@ -519,7 +554,7 @@ describe('v2 kernel boundary with the current client', () => {
     };
     try {
       worker.handleOpenDocument({
-        documentId: 'doc',
+        documentId: runtimeDocumentIdSchema.parse('doc'),
         intent: 1,
         file: createGeometryFile('model.circuit'),
         parameters: {},
@@ -528,7 +563,10 @@ describe('v2 kernel boundary with the current client', () => {
       await evaluating.promise;
       const evaluationId = evaluations[0]?.evaluationId;
       expect(evaluationId).toBeDefined();
-      worker.handleOperationAbort({ operationId: `evaluate:doc:${evaluationId}`, reason: abortReason.timeout });
+      worker.handleOperationAbort({
+        operationId: runtimeOperationIdSchema.parse(`evaluate:doc:${evaluationId}`),
+        reason: abortReason.timeout,
+      });
       release.resolve();
       await vi.waitFor(() => {
         expect(errors).toContainEqual(
@@ -600,7 +638,7 @@ describe('v2 kernel boundary with the current client', () => {
     };
     try {
       worker.handleOpenDocument({
-        documentId: 'doc',
+        documentId: runtimeDocumentIdSchema.parse('doc'),
         intent: 1,
         file: createGeometryFile('model.circuit'),
         parameters: {},
@@ -610,13 +648,13 @@ describe('v2 kernel boundary with the current client', () => {
         expect(evaluated).toHaveLength(1);
       });
       worker.handleUpdateDocument({
-        documentId: 'doc',
+        documentId: runtimeDocumentIdSchema.parse('doc'),
         intent: 2,
         stage: { 'model.circuit': new TextEncoder().encode('heavy') },
       });
       await entered.promise;
       worker.handleUpdateDocument({
-        documentId: 'doc',
+        documentId: runtimeDocumentIdSchema.parse('doc'),
         intent: 3,
         stage: { 'model.circuit': new TextEncoder().encode('light') },
       });
@@ -664,7 +702,7 @@ describe('v2 kernel boundary with the current client', () => {
       evaluated.push(event);
     };
     worker.onDocumentProgressUpdate = (event) => {
-      if (event.phase === 'evaluate' && event.documentId === 'first') {
+      if (event.phase === 'evaluate' && event.documentId === runtimeDocumentIdSchema.parse('first')) {
         oldGeneration = event.detail?.['abortGeneration'] as number;
         // An evaluating notification already exposed the ID; the progress
         // payload carrying the generation may still be in transit.
@@ -673,7 +711,7 @@ describe('v2 kernel boundary with the current client', () => {
     };
     try {
       worker.handleOpenDocument({
-        documentId: 'first',
+        documentId: runtimeDocumentIdSchema.parse('first'),
         intent: 0,
         file: createGeometryFile('model.circuit'),
         parameters: {},
@@ -683,18 +721,22 @@ describe('v2 kernel boundary with the current client', () => {
         expect(oldGeneration).toBeDefined();
       });
       worker.handleOpenDocument({
-        documentId: 'second',
+        documentId: runtimeDocumentIdSchema.parse('second'),
         intent: 0,
         file: createGeometryFile('model.circuit'),
         parameters: {},
         watch: false,
       });
       await vi.waitFor(() => {
-        expect(evaluated.some((event) => event.documentId === 'second')).toBe(true);
+        expect(evaluated.some((event) => event.documentId === runtimeDocumentIdSchema.parse('second'))).toBe(true);
       });
-      expect(signalDocumentAbort(signalBuffer, '1', oldGeneration, abortReason.superseded)).toBe(false);
-      expect(evaluated.some((event) => event.documentId === 'first')).toBe(false);
-      expect(evaluated.find((event) => event.documentId === 'second')?.success).toBe(true);
+      expect(
+        signalDocumentAbort(signalBuffer, runtimeEvaluationIdSchema.parse('1'), oldGeneration, abortReason.superseded),
+      ).toBe(false);
+      expect(evaluated.some((event) => event.documentId === runtimeDocumentIdSchema.parse('first'))).toBe(false);
+      expect(evaluated.find((event) => event.documentId === runtimeDocumentIdSchema.parse('second'))?.success).toBe(
+        true,
+      );
     } finally {
       await worker.cleanup();
     }
@@ -746,7 +788,14 @@ describe('v2 kernel boundary with the current client', () => {
       const generation = event.detail?.['abortGeneration'];
       expect(typeof sequence).toBe('number');
       expect(typeof generation).toBe('number');
-      expect(signalDocumentAbort(buffer, String(sequence), generation as number, abortReason.timeout)).toBe(true);
+      expect(
+        signalDocumentAbort(
+          buffer,
+          runtimeEvaluationIdSchema.parse(String(sequence)),
+          generation as number,
+          abortReason.timeout,
+        ),
+      ).toBe(true);
     };
     const errors: Array<Parameters<NonNullable<KernelRuntimeWorker['onDocumentError']>>[0]> = [];
     worker.onDocumentError = (event) => {
@@ -754,18 +803,27 @@ describe('v2 kernel boundary with the current client', () => {
     };
     try {
       worker.handleOpenDocument({
-        documentId: 'doc',
+        documentId: runtimeDocumentIdSchema.parse('doc'),
         intent: 0,
         file: createGeometryFile('model.circuit'),
         parameters: {},
         watch: false,
       });
-      worker.handleOpenView({ documentId: 'doc', subscriptionId: 'view', requestId: 'r1', options: {} });
+      worker.handleOpenView({
+        documentId: runtimeDocumentIdSchema.parse('doc'),
+        subscriptionId: runtimeSubscriptionIdSchema.parse('view'),
+        requestId: runtimeRequestIdSchema.parse('r1'),
+        options: {},
+      });
       await vi.waitFor(() => {
         expect(errors.some((event) => event.scope === 'operation' && event.phase === 'render')).toBe(true);
       });
       await expect(
-        worker.exportDocument({ documentId: 'doc', operationId: 'export', target: 'bom' }),
+        worker.exportDocument({
+          documentId: runtimeDocumentIdSchema.parse('doc'),
+          operationId: runtimeOperationIdSchema.parse('export'),
+          target: 'bom',
+        }),
       ).rejects.toThrow();
       expect(errors.some((event) => event.scope === 'operation' && event.phase === 'export')).toBe(true);
       expect(phases).toEqual(['render', 'export']);
@@ -813,15 +871,20 @@ describe('v2 kernel boundary with the current client', () => {
     worker.onRendered = rendered;
     try {
       worker.handleOpenDocument({
-        documentId: 'doc',
+        documentId: runtimeDocumentIdSchema.parse('doc'),
         intent: 1,
         file: createGeometryFile('model.circuit'),
         parameters: {},
         watch: false,
       });
-      worker.handleOpenView({ documentId: 'doc', subscriptionId: 'view', requestId: 'r1', options: {} });
+      worker.handleOpenView({
+        documentId: runtimeDocumentIdSchema.parse('doc'),
+        subscriptionId: runtimeSubscriptionIdSchema.parse('view'),
+        requestId: runtimeRequestIdSchema.parse('r1'),
+        options: {},
+      });
       await rendering.promise;
-      worker.handleCloseDocument({ documentId: 'doc' });
+      worker.handleCloseDocument({ documentId: runtimeDocumentIdSchema.parse('doc') });
       expect(releaseHandle).not.toHaveBeenCalled();
       releaseRender.resolve();
       await vi.waitFor(() => {
@@ -882,7 +945,7 @@ describe('v2 kernel boundary with the current client', () => {
     };
     try {
       worker.handleOpenDocument({
-        documentId: 'doc',
+        documentId: runtimeDocumentIdSchema.parse('doc'),
         intent: 1,
         file: createGeometryFile('model.circuit'),
         parameters: {},
@@ -957,7 +1020,7 @@ describe('v2 kernel boundary with the current client', () => {
     };
     try {
       worker.handleOpenDocument({
-        documentId: 'doc',
+        documentId: runtimeDocumentIdSchema.parse('doc'),
         intent: 1,
         file: createGeometryFile('model.circuit'),
         parameters: {},
@@ -1007,7 +1070,7 @@ describe('v2 kernel boundary with the current client', () => {
     };
     try {
       worker.handleOpenDocument({
-        documentId: 'doc',
+        documentId: runtimeDocumentIdSchema.parse('doc'),
         intent: 1,
         file: createGeometryFile('model.circuit'),
         parameters: {},
@@ -1071,25 +1134,30 @@ describe('v2 kernel boundary with the current client', () => {
     };
     try {
       worker.handleOpenDocument({
-        documentId: 'doc',
+        documentId: runtimeDocumentIdSchema.parse('doc'),
         intent: 1,
         file: createGeometryFile('model.circuit'),
         parameters: {},
         watch: false,
       });
-      worker.handleOpenView({ documentId: 'doc', subscriptionId: 'a', requestId: 'r1', options: {} });
       worker.handleOpenView({
-        documentId: 'doc',
-        subscriptionId: 'b',
-        requestId: 'r2',
+        documentId: runtimeDocumentIdSchema.parse('doc'),
+        subscriptionId: runtimeSubscriptionIdSchema.parse('a'),
+        requestId: runtimeRequestIdSchema.parse('r1'),
+        options: {},
+      });
+      worker.handleOpenView({
+        documentId: runtimeDocumentIdSchema.parse('doc'),
+        subscriptionId: runtimeSubscriptionIdSchema.parse('b'),
+        requestId: runtimeRequestIdSchema.parse('r2'),
         view: 'secondary',
         options: { label: 'ok' },
         content: { includeEdges: true },
       });
       worker.handleOpenView({
-        documentId: 'doc',
-        subscriptionId: 'c',
-        requestId: 'r3',
+        documentId: runtimeDocumentIdSchema.parse('doc'),
+        subscriptionId: runtimeSubscriptionIdSchema.parse('c'),
+        requestId: runtimeRequestIdSchema.parse('r3'),
         view: 'primary',
         options: {},
         content: { includeEdges: true },
@@ -1139,7 +1207,7 @@ describe('v2 kernel boundary with the current client', () => {
       evaluated.push(event);
     };
     try {
-      for (const documentId of ['a', 'b']) {
+      for (const documentId of ['a', 'b'].map((id) => runtimeDocumentIdSchema.parse(id))) {
         worker.handleOpenDocument({
           documentId,
           intent: 1,
@@ -1152,14 +1220,16 @@ describe('v2 kernel boundary with the current client', () => {
         expect(evaluated).toHaveLength(2);
       });
       worker.handleUpdateDocument({
-        documentId: 'a',
+        documentId: runtimeDocumentIdSchema.parse('a'),
         intent: 2,
         stage: { 'model.circuit': new TextEncoder().encode('changed') },
       });
       await vi.waitFor(() => {
-        expect(evaluated.filter((event) => event.documentId === 'b')).toHaveLength(2);
+        expect(evaluated.filter((event) => event.documentId === runtimeDocumentIdSchema.parse('b'))).toHaveLength(2);
       });
-      const bRevisions = evaluated.filter((event) => event.documentId === 'b').map((event) => event.sourceRevision);
+      const bRevisions = evaluated
+        .filter((event) => event.documentId === runtimeDocumentIdSchema.parse('b'))
+        .map((event) => event.sourceRevision);
       expect(bRevisions[0]).not.toEqual(bRevisions[1]);
       expect(evaluate).toHaveBeenCalledTimes(2);
     } finally {
@@ -1214,7 +1284,7 @@ describe('v2 kernel boundary with the current client', () => {
     };
     try {
       worker.handleOpenDocument({
-        documentId: 'doc',
+        documentId: runtimeDocumentIdSchema.parse('doc'),
         intent: 1,
         file: createGeometryFile('model.circuit'),
         parameters: {},
@@ -1223,14 +1293,22 @@ describe('v2 kernel boundary with the current client', () => {
       await vi.waitFor(() => {
         expect(evaluated).toHaveLength(1);
       });
-      const plain = await worker.exportDocument({ documentId: 'doc', operationId: 'plain', target: 'plain' });
+      const plain = await worker.exportDocument({
+        documentId: runtimeDocumentIdSchema.parse('doc'),
+        operationId: runtimeOperationIdSchema.parse('plain'),
+        target: 'plain',
+      });
       const configured = await worker.exportDocument({
-        documentId: 'doc',
-        operationId: 'configured',
+        documentId: runtimeDocumentIdSchema.parse('doc'),
+        operationId: runtimeOperationIdSchema.parse('configured'),
         target: 'configured',
         options: { label: 'ok' },
       });
-      const unavailable = await worker.exportDocument({ documentId: 'doc', operationId: 'unavailable', target: 'txt' });
+      const unavailable = await worker.exportDocument({
+        documentId: runtimeDocumentIdSchema.parse('doc'),
+        operationId: runtimeOperationIdSchema.parse('unavailable'),
+        target: 'txt',
+      });
       expect(plain.success).toBe(true);
       expect(configured.success).toBe(true);
       expect(exportFiles.mock.calls.map(([input]) => input.exportId)).toEqual(['plain', 'configured']);
@@ -1292,16 +1370,20 @@ describe('v2 kernel boundary with the current client', () => {
     };
     try {
       worker.handleOpenDocument({
-        documentId: 'doc',
+        documentId: runtimeDocumentIdSchema.parse('doc'),
         intent: 1,
         file: createGeometryFile('model.circuit'),
         parameters: { version: 1 },
         watch: false,
       });
       await entered.promise;
-      const pinned = worker.exportDocument({ documentId: 'doc', operationId: 'pinned', target: 'bom' });
+      const pinned = worker.exportDocument({
+        documentId: runtimeDocumentIdSchema.parse('doc'),
+        operationId: runtimeOperationIdSchema.parse('pinned'),
+        target: 'bom',
+      });
       worker.handleUpdateDocument({
-        documentId: 'doc',
+        documentId: runtimeDocumentIdSchema.parse('doc'),
         intent: 2,
         parameters: { version: 2 },
         stage: { 'model.circuit': new TextEncoder().encode('board-two') },
@@ -1318,7 +1400,11 @@ describe('v2 kernel boundary with the current client', () => {
       await vi.waitFor(() => {
         expect(evaluated.at(-1)?.intent).toBe(2);
       });
-      const latest = await worker.exportDocument({ documentId: 'doc', operationId: 'latest', target: 'bom' });
+      const latest = await worker.exportDocument({
+        documentId: runtimeDocumentIdSchema.parse('doc'),
+        operationId: runtimeOperationIdSchema.parse('latest'),
+        target: 'bom',
+      });
       expect(latest.success).toBe(true);
       if (latest.success) {
         expect(new TextDecoder().decode(latest.files[0].bytes)).toBe('2:board-two');
@@ -1382,15 +1468,23 @@ describe('v2 kernel boundary with the current client', () => {
     };
     try {
       worker.handleOpenDocument({
-        documentId: 'doc',
+        documentId: runtimeDocumentIdSchema.parse('doc'),
         intent: 1,
         file: createGeometryFile('model.circuit'),
         parameters: { version: 1 },
         watch: false,
       });
       await entered.promise;
-      const pinned = worker.exportDocument({ documentId: 'doc', operationId: 'pinned-failure', target: 'bom' });
-      worker.handleUpdateDocument({ documentId: 'doc', intent: 2, parameters: { version: 2 } });
+      const pinned = worker.exportDocument({
+        documentId: runtimeDocumentIdSchema.parse('doc'),
+        operationId: runtimeOperationIdSchema.parse('pinned-failure'),
+        target: 'bom',
+      });
+      worker.handleUpdateDocument({
+        documentId: runtimeDocumentIdSchema.parse('doc'),
+        intent: 2,
+        parameters: { version: 2 },
+      });
       release.resolve();
       const failed = await pinned;
       expect(failed.success).toBe(false);
@@ -1469,7 +1563,7 @@ describe('v2 kernel boundary with the current client', () => {
     };
     try {
       worker.handleOpenDocument({
-        documentId: 'routed-doc',
+        documentId: runtimeDocumentIdSchema.parse('routed-doc'),
         intent: 1,
         file: createGeometryFile('model.circuit'),
         parameters: {},
@@ -1479,8 +1573,8 @@ describe('v2 kernel boundary with the current client', () => {
         expect(evaluated).toHaveLength(1);
       });
       const result = await worker.exportDocument({
-        documentId: 'routed-doc',
-        operationId: 'routed-valid',
+        documentId: runtimeDocumentIdSchema.parse('routed-doc'),
+        operationId: runtimeOperationIdSchema.parse('routed-valid'),
         target: 'csv',
         options: { source: 'ok', edge: true },
       });
@@ -1492,8 +1586,8 @@ describe('v2 kernel boundary with the current client', () => {
       );
       expect(transcode).toHaveBeenCalledOnce();
       const invalid = await worker.exportDocument({
-        documentId: 'routed-doc',
-        operationId: 'routed-invalid',
+        documentId: runtimeDocumentIdSchema.parse('routed-doc'),
+        operationId: runtimeOperationIdSchema.parse('routed-invalid'),
         target: 'csv',
         options: { source: 1, edge: true },
       });
@@ -1565,7 +1659,7 @@ describe('v2 kernel boundary with the current client', () => {
         rendered.push(event);
       };
       worker.handleOpenDocument({
-        documentId: 'transform-doc',
+        documentId: runtimeDocumentIdSchema.parse('transform-doc'),
         intent: 1,
         file: createGeometryFile('model.circuit'),
         parameters: {},
@@ -1573,9 +1667,9 @@ describe('v2 kernel boundary with the current client', () => {
         watch: false,
       });
       worker.handleOpenView({
-        documentId: 'transform-doc',
-        subscriptionId: 'transform-view',
-        requestId: 'transform-render',
+        documentId: runtimeDocumentIdSchema.parse('transform-doc'),
+        subscriptionId: runtimeSubscriptionIdSchema.parse('transform-view'),
+        requestId: runtimeRequestIdSchema.parse('transform-render'),
         view: 'view',
         options: { scale: '6' },
       });
@@ -1602,8 +1696,8 @@ describe('v2 kernel boundary with the current client', () => {
         expect.any(Object),
       );
       const exported = await worker.exportDocument({
-        documentId: 'transform-doc',
-        operationId: 'transform-export',
+        documentId: runtimeDocumentIdSchema.parse('transform-doc'),
+        operationId: runtimeOperationIdSchema.parse('transform-export'),
         target: 'data',
         options: { count: '7' },
       });
@@ -1682,16 +1776,16 @@ describe('v2 kernel boundary with the current client', () => {
         rendered.push(event);
       };
       worker.handleOpenDocument({
-        documentId: 'effective-doc',
+        documentId: runtimeDocumentIdSchema.parse('effective-doc'),
         intent: 1,
         file: createGeometryFile('model.circuit'),
         parameters: {},
         watch: false,
       });
       worker.handleOpenView({
-        documentId: 'effective-doc',
-        subscriptionId: 'effective-view',
-        requestId: 'effective-render',
+        documentId: runtimeDocumentIdSchema.parse('effective-doc'),
+        subscriptionId: runtimeSubscriptionIdSchema.parse('effective-view'),
+        requestId: runtimeRequestIdSchema.parse('effective-render'),
         view: 'view',
         options: {},
       });
@@ -1699,8 +1793,8 @@ describe('v2 kernel boundary with the current client', () => {
         expect(rendered).toHaveLength(1);
       });
       const exported = await worker.exportDocument({
-        documentId: 'effective-doc',
-        operationId: 'effective-export',
+        documentId: runtimeDocumentIdSchema.parse('effective-doc'),
+        operationId: runtimeOperationIdSchema.parse('effective-export'),
         target: 'data',
         options: {},
       });
@@ -1767,7 +1861,7 @@ describe('v2 kernel boundary with the current client', () => {
     };
     try {
       worker.handleOpenDocument({
-        documentId: 'offer-doc',
+        documentId: runtimeDocumentIdSchema.parse('offer-doc'),
         intent: 1,
         file: createGeometryFile('model.circuit'),
         parameters: {},
@@ -1789,7 +1883,11 @@ describe('v2 kernel boundary with the current client', () => {
         // A view without options of its own offers none.
         expect(first.views[0]?.options).toBeUndefined();
       }
-      worker.handleUpdateDocument({ documentId: 'offer-doc', intent: 2, evaluateOptions: { fidelity: 0.5 } });
+      worker.handleUpdateDocument({
+        documentId: runtimeDocumentIdSchema.parse('offer-doc'),
+        intent: 2,
+        evaluateOptions: { fidelity: 0.5 },
+      });
       await vi.waitFor(() => {
         expect(evaluated).toHaveLength(2);
       });
@@ -1867,7 +1965,7 @@ describe('v2 kernel boundary with the current client', () => {
     };
     try {
       worker.handleOpenDocument({
-        documentId: 'invalid-offers-doc',
+        documentId: runtimeDocumentIdSchema.parse('invalid-offers-doc'),
         intent: 1,
         file: createGeometryFile('model.circuit'),
         parameters: {},
@@ -1976,16 +2074,16 @@ describe('v2 kernel boundary with the current client', () => {
     };
     try {
       worker.handleOpenDocument({
-        documentId: 'content-doc',
+        documentId: runtimeDocumentIdSchema.parse('content-doc'),
         intent: 1,
         file: createGeometryFile('model.circuit'),
         parameters: {},
         watch: false,
       });
       worker.handleOpenView({
-        documentId: 'content-doc',
-        subscriptionId: 'content-view',
-        requestId: 'content-render',
+        documentId: runtimeDocumentIdSchema.parse('content-doc'),
+        subscriptionId: runtimeSubscriptionIdSchema.parse('content-view'),
+        requestId: runtimeRequestIdSchema.parse('content-render'),
         view: 'schematic',
         options: { labels: true },
         content: { includeEdges: true, includeTopology: true },
@@ -2001,8 +2099,8 @@ describe('v2 kernel boundary with the current client', () => {
       expect(evaluate).toHaveBeenCalledTimes(1);
       expect(render).toHaveBeenCalledTimes(1);
       const exported = await worker.exportDocument({
-        documentId: 'content-doc',
-        operationId: 'content-export',
+        documentId: runtimeDocumentIdSchema.parse('content-doc'),
+        operationId: runtimeOperationIdSchema.parse('content-export'),
         target: 'bom',
         content: { includeTopology: true },
       });
@@ -2058,56 +2156,66 @@ describe('v2 kernel boundary with the current client', () => {
     };
     try {
       worker.handleOpenDocument({
-        documentId: 'first-doc',
+        documentId: runtimeDocumentIdSchema.parse('first-doc'),
         intent: 1,
         file: createGeometryFile('first.circuit'),
         parameters: {},
         watch: false,
       });
       worker.handleOpenView({
-        documentId: 'first-doc',
-        subscriptionId: 'first-view',
-        requestId: 'first-render',
+        documentId: runtimeDocumentIdSchema.parse('first-doc'),
+        subscriptionId: runtimeSubscriptionIdSchema.parse('first-view'),
+        requestId: runtimeRequestIdSchema.parse('first-render'),
         options: {},
       });
       await vi.waitFor(() => {
         expect(
-          rendered.some((event) => event.subscriptionId === 'first-view' && event.requestId === 'first-render'),
+          rendered.some(
+            (event) =>
+              event.subscriptionId === runtimeSubscriptionIdSchema.parse('first-view') &&
+              event.requestId === runtimeRequestIdSchema.parse('first-render'),
+          ),
         ).toBe(true);
       });
-      const first = rendered.find((event) => event.requestId === 'first-render');
+      const first = rendered.find((event) => event.requestId === runtimeRequestIdSchema.parse('first-render'));
       expect(first?.success).toBe(true);
       if (first?.success && first.artifact.mimeType === 'image/svg+xml') {
         expect(first.artifact.content).toContain('b');
       }
       worker.handleUpdateView({
-        subscriptionId: 'first-view',
-        requestId: 'unsupported-render',
+        subscriptionId: runtimeSubscriptionIdSchema.parse('first-view'),
+        requestId: runtimeRequestIdSchema.parse('unsupported-render'),
         content: { includeEdges: true },
       });
       await vi.waitFor(() => {
-        expect(rendered.some((event) => event.requestId === 'unsupported-render')).toBe(true);
+        expect(rendered.some((event) => event.requestId === runtimeRequestIdSchema.parse('unsupported-render'))).toBe(
+          true,
+        );
       });
-      const unsupported = rendered.find((event) => event.requestId === 'unsupported-render');
+      const unsupported = rendered.find(
+        (event) => event.requestId === runtimeRequestIdSchema.parse('unsupported-render'),
+      );
       expect(unsupported?.success).toBe(false);
       expect(unsupported?.issues[0]?.code).toBe('RUNTIME_CONTENT_UNSUPPORTED');
       worker.handleOpenDocument({
-        documentId: 'empty-doc',
+        documentId: runtimeDocumentIdSchema.parse('empty-doc'),
         intent: 1,
         file: createGeometryFile('empty.circuit'),
         parameters: {},
         watch: false,
       });
       worker.handleOpenView({
-        documentId: 'empty-doc',
-        subscriptionId: 'empty-view',
-        requestId: 'empty-render',
+        documentId: runtimeDocumentIdSchema.parse('empty-doc'),
+        subscriptionId: runtimeSubscriptionIdSchema.parse('empty-view'),
+        requestId: runtimeRequestIdSchema.parse('empty-render'),
         options: {},
       });
       await vi.waitFor(() => {
-        expect(rendered.some((event) => event.requestId === 'empty-render')).toBe(true);
+        expect(rendered.some((event) => event.requestId === runtimeRequestIdSchema.parse('empty-render'))).toBe(true);
       });
-      expect(rendered.find((event) => event.requestId === 'empty-render')?.success).toBe(false);
+      expect(rendered.find((event) => event.requestId === runtimeRequestIdSchema.parse('empty-render'))?.success).toBe(
+        false,
+      );
       expect(render).toHaveBeenCalledTimes(1);
     } finally {
       await worker.cleanup();
@@ -2160,36 +2268,36 @@ describe('v2 kernel boundary with the current client', () => {
     };
     try {
       worker.handleOpenDocument({
-        documentId: 'first-offers-doc',
+        documentId: runtimeDocumentIdSchema.parse('first-offers-doc'),
         intent: 1,
         file: createGeometryFile('first.circuit'),
         parameters: {},
         watch: false,
       });
       worker.handleOpenView({
-        documentId: 'first-offers-doc',
-        subscriptionId: 'first-offers-view',
-        requestId: 'first-offers-render',
+        documentId: runtimeDocumentIdSchema.parse('first-offers-doc'),
+        subscriptionId: runtimeSubscriptionIdSchema.parse('first-offers-view'),
+        requestId: runtimeRequestIdSchema.parse('first-offers-render'),
         options: {},
       });
       worker.handleOpenDocument({
-        documentId: 'second-offers-doc',
+        documentId: runtimeDocumentIdSchema.parse('second-offers-doc'),
         intent: 1,
         file: createGeometryFile('second.circuit'),
         parameters: {},
         watch: false,
       });
       worker.handleOpenView({
-        documentId: 'second-offers-doc',
-        subscriptionId: 'second-offers-view',
-        requestId: 'second-offers-render',
+        documentId: runtimeDocumentIdSchema.parse('second-offers-doc'),
+        subscriptionId: runtimeSubscriptionIdSchema.parse('second-offers-view'),
+        requestId: runtimeRequestIdSchema.parse('second-offers-render'),
         options: {},
       });
       await vi.waitFor(() => {
         expect(rendered).toHaveLength(2);
       });
-      const first = rendered.find((event) => event.requestId === 'first-offers-render');
-      const second = rendered.find((event) => event.requestId === 'second-offers-render');
+      const first = rendered.find((event) => event.requestId === runtimeRequestIdSchema.parse('first-offers-render'));
+      const second = rendered.find((event) => event.requestId === runtimeRequestIdSchema.parse('second-offers-render'));
       expect(first?.success).toBe(true);
       expect(second?.success).toBe(true);
       if (first?.success && first.artifact.mimeType === 'image/svg+xml') {
@@ -2199,15 +2307,15 @@ describe('v2 kernel boundary with the current client', () => {
         expect(second.artifact.content).toContain('b');
       }
       const unavailable = await worker.exportDocument({
-        documentId: 'second-offers-doc',
-        operationId: 'unavailable-first-export',
+        documentId: runtimeDocumentIdSchema.parse('second-offers-doc'),
+        operationId: runtimeOperationIdSchema.parse('unavailable-first-export'),
         target: 'first',
       });
       expect(unavailable.success).toBe(false);
       expect(unavailable.issues[0]?.code).toBe('EXPORT_UNKNOWN');
       const available = await worker.exportDocument({
-        documentId: 'second-offers-doc',
-        operationId: 'available-second-export',
+        documentId: runtimeDocumentIdSchema.parse('second-offers-doc'),
+        operationId: runtimeOperationIdSchema.parse('available-second-export'),
         target: 'second',
       });
       expect(available.success, JSON.stringify(available.issues)).toBe(true);
@@ -2257,7 +2365,7 @@ describe('v2 kernel boundary with the current client', () => {
     };
     try {
       worker.handleOpenDocument({
-        documentId: 'export-only-doc',
+        documentId: runtimeDocumentIdSchema.parse('export-only-doc'),
         intent: 1,
         file: createGeometryFile('export.circuit'),
         parameters: {},
@@ -2268,8 +2376,8 @@ describe('v2 kernel boundary with the current client', () => {
       });
       expect(evaluated[0]?.success).toBe(true);
       const result = await worker.exportDocument({
-        documentId: 'export-only-doc',
-        operationId: 'export-only-export',
+        documentId: runtimeDocumentIdSchema.parse('export-only-doc'),
+        operationId: runtimeOperationIdSchema.parse('export-only-export'),
         target: 'bom',
       });
       expect(result.success, JSON.stringify(result.issues)).toBe(true);
@@ -2322,7 +2430,7 @@ describe('issues carried by a throwing evaluate or render', () => {
     };
     try {
       worker.handleOpenDocument({
-        documentId: 'doc',
+        documentId: runtimeDocumentIdSchema.parse('doc'),
         intent: 0,
         file: createGeometryFile('model.circuit'),
         parameters: {},
@@ -2352,13 +2460,18 @@ describe('issues carried by a throwing evaluate or render', () => {
     };
     try {
       worker.handleOpenDocument({
-        documentId: 'doc',
+        documentId: runtimeDocumentIdSchema.parse('doc'),
         intent: 0,
         file: createGeometryFile('model.circuit'),
         parameters: {},
         watch: false,
       });
-      worker.handleOpenView({ documentId: 'doc', subscriptionId: 'view', requestId: 'request', view: 'model' });
+      worker.handleOpenView({
+        documentId: runtimeDocumentIdSchema.parse('doc'),
+        subscriptionId: runtimeSubscriptionIdSchema.parse('view'),
+        requestId: runtimeRequestIdSchema.parse('request'),
+        view: 'model',
+      });
       await vi.waitFor(() => {
         expect(rendered).toHaveLength(1);
       });
@@ -2432,7 +2545,7 @@ describe('issues carried by a throwing export', () => {
     };
     try {
       worker.handleOpenDocument({
-        documentId: 'doc',
+        documentId: runtimeDocumentIdSchema.parse('doc'),
         intent: 1,
         file: createGeometryFile('model.circuit'),
         parameters: {},
@@ -2441,7 +2554,11 @@ describe('issues carried by a throwing export', () => {
       await vi.waitFor(() => {
         expect(evaluated).toHaveLength(1);
       });
-      return await worker.exportDocument({ documentId: 'doc', operationId: 'export', target: 'mesh' });
+      return await worker.exportDocument({
+        documentId: runtimeDocumentIdSchema.parse('doc'),
+        operationId: runtimeOperationIdSchema.parse('export'),
+        target: 'mesh',
+      });
     } finally {
       await worker.cleanup();
     }
@@ -2504,13 +2621,18 @@ describe('effective tessellation on the render span', () => {
     };
     try {
       worker.handleOpenDocument({
-        documentId: 'doc',
+        documentId: runtimeDocumentIdSchema.parse('doc'),
         intent: 0,
         file: createGeometryFile('model.circuit'),
         parameters: {},
         watch: false,
       });
-      worker.handleOpenView({ documentId: 'doc', subscriptionId: 'view', requestId: 'request', view: 'model' });
+      worker.handleOpenView({
+        documentId: runtimeDocumentIdSchema.parse('doc'),
+        subscriptionId: runtimeSubscriptionIdSchema.parse('view'),
+        requestId: runtimeRequestIdSchema.parse('request'),
+        view: 'model',
+      });
       await vi.waitFor(() => {
         expect(rendered).toHaveLength(1);
       });
@@ -2547,5 +2669,120 @@ describe('effective tessellation on the render span', () => {
 
     expect(detail).toBeDefined();
     expect(Object.keys(detail ?? {}).filter((key) => key.startsWith('tessellation.'))).toEqual([]);
+  });
+});
+
+describe('artifact digest', () => {
+  const renderedArtifact = async (
+    digest: unknown,
+    transform?: (artifact: Artifact) => Artifact,
+  ): Promise<Record<string, unknown>> => {
+    const kernel = defineKernelV2({
+      id: 'digest-render',
+      extensions: ['circuit'] as const,
+      name: 'Digest render kernel',
+      version: '1.0.0',
+      views: { model: { title: 'Model', mimeType: 'model/gltf-binary' } },
+      exports: {},
+      async initialize() {
+        return {};
+      },
+      async resolve({ entryPath }) {
+        return { resolved: [entryPath], unresolved: [] };
+      },
+      async describe() {
+        return createKernelSuccess({ parameters });
+      },
+      async evaluate() {
+        return { handle: {}, views: ['model'] as const, exports: [] as const };
+      },
+      async render() {
+        // A kernel outside the type checker may return anything here.
+        return { content: new Uint8Array([1, 2, 3]), digest: digest as string };
+      },
+    })();
+    await seedTestFileSystem({ 'model.circuit': 'board' });
+    const middleware = transform
+      ? [
+          defineMiddlewareV2({
+            id: 'digest-middleware',
+            name: 'Digest middleware',
+            version: '1.0.0',
+            async wrapRender(input, handler) {
+              const result = await handler(input);
+              return result.success ? { ...result, data: transform(result.data) } : result;
+            },
+          })(),
+        ]
+      : [];
+    const worker = new KernelRuntimeWorker({
+      runtime: defineRuntime({ kernels: [kernel], middleware }),
+    });
+    await initializeWorkerForTesting(worker);
+    const rendered: Array<Parameters<NonNullable<KernelRuntimeWorker['onRendered']>>[0]> = [];
+    worker.onRendered = (event) => {
+      rendered.push(event);
+    };
+    try {
+      worker.handleOpenDocument({
+        documentId: runtimeDocumentIdSchema.parse('doc'),
+        intent: 0,
+        file: createGeometryFile('model.circuit'),
+        parameters: {},
+        watch: false,
+      });
+      worker.handleOpenView({
+        documentId: runtimeDocumentIdSchema.parse('doc'),
+        subscriptionId: runtimeSubscriptionIdSchema.parse('view'),
+        requestId: runtimeRequestIdSchema.parse('request'),
+        view: 'model',
+      });
+      await vi.waitFor(() => {
+        expect(rendered).toHaveLength(1);
+      });
+      const [event] = rendered;
+      if (!event?.success) {
+        throw new Error(JSON.stringify(event?.issues));
+      }
+      return { ...event.artifact };
+    } finally {
+      await worker.cleanup();
+    }
+  };
+
+  it('should deliver the digest a kernel gave its content', async () => {
+    expect(await renderedArtifact('board-1')).toMatchObject({
+      digest: 'board-1',
+    });
+  });
+
+  it.each([undefined, '', 'has space', 'x'.repeat(129), 7])('should treat %j as no digest', async (digest) => {
+    expect(await renderedArtifact(digest)).not.toHaveProperty('digest');
+  });
+
+  it('should keep the digest through a middleware that leaves the content alone', async () => {
+    const artifact = await renderedArtifact('board-1', (input) => ({
+      ...input,
+      units: { length: 'm' },
+    }));
+    expect(artifact).toMatchObject({ digest: 'board-1' });
+  });
+
+  it('should drop a digest that a middleware carried over to other content', async () => {
+    const artifact = await renderedArtifact('board-1', (input) => ({
+      ...input,
+      content: new Uint8Array([9]),
+    }));
+    expect(artifact).toMatchObject({ content: new Uint8Array([9]) });
+    expect(artifact).not.toHaveProperty('digest');
+  });
+
+  it('should keep a digest that a middleware gave its own content', async () => {
+    const artifact = await renderedArtifact('board-1', (input) => ({
+      ...input,
+      content: new Uint8Array([9]),
+      digest: 'other',
+    }));
+    expect(artifact).toMatchObject({ digest: 'other' });
   });
 });

@@ -25,6 +25,7 @@ export type ModelMaterialAppearanceSnapshot = Readonly<{
   opacity: number;
   transparent: boolean;
   depthWrite: boolean;
+  alphaTest: number;
   color?: Color;
   emissive?: Color;
   emissiveIntensity?: number;
@@ -72,6 +73,7 @@ export function captureModelMaterialAppearance(material: Material): ModelMateria
     opacity: material.opacity,
     transparent: material.transparent,
     depthWrite: material.depthWrite,
+    alphaTest: material.alphaTest,
     ...(hasColor(material) ? { color: material.color.clone() } : {}),
     ...(hasEmissive(material) ? { emissive: material.emissive.clone() } : {}),
     ...(hasEmissiveIntensity(material) ? { emissiveIntensity: material.emissiveIntensity } : {}),
@@ -129,6 +131,7 @@ export function restoreModelMaterialAppearance(material: Material, snapshot: Mod
   material.opacity = snapshot.opacity;
   material.transparent = snapshot.transparent;
   material.depthWrite = snapshot.depthWrite;
+  material.alphaTest = snapshot.alphaTest;
 
   if (snapshot.color && hasColor(material)) {
     material.color.copy(snapshot.color);
@@ -163,6 +166,10 @@ export function applyModelMaterialAppearance(
 
   if (opacity < 1) {
     applyModelMaterialOpacityOverride(material, opacity);
+    if (snapshot.alphaTest > 0) {
+      // The cutoff is for the authored opacity: scaled with it, a fade shows what was there, holes left out.
+      material.alphaTest = Math.min(1, opacity * (snapshot.alphaTest / snapshot.opacity));
+    }
   }
 
   refreshGltfSurfaceDepthBias(material);

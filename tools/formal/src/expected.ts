@@ -25,6 +25,11 @@ export type Expectation = {
    * states whose fingerprint set and queue outgrow 1 GB: there TLC spends most of its time collecting garbage.
    */
   readonly heapGigabytes?: number;
+  /**
+   * `tlc` for a configuration tlx refuses or is slower on, so a run that selects tlx (`FORMAL_CHECKER`)
+   * goes to TLC at once. Without it TLC still judges whatever tlx cannot repeat, after tlx has tried.
+   */
+  readonly checker?: 'tlc';
 };
 
 export type ApalacheExpectation = Expectation & { readonly args: readonly string[] };
@@ -119,6 +124,9 @@ export const lintExpectedFile = (file: ExpectedFile): string[] => {
     }
     if (entry.kind === 'defect' && entry.fixedBy === undefined) {
       problems.push(`${name}: a defect names the work package that fixes it (fixedBy)`);
+    }
+    if (entry.checker !== undefined && (entry.checker as string) !== 'tlc') {
+      problems.push(`${name}: checker is tlc or absent`);
     }
     if (
       entry.heapGigabytes !== undefined &&

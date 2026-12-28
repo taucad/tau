@@ -1,12 +1,15 @@
 /* oxlint-disable typescript/no-restricted-types -- null is the closed-collection state the payment service already models */
+import type { Recorded } from '@taucad/billing/recorded-billing-id';
+import type { StripeAccountId, StripePriceId, StripeProductId } from '@taucad/billing/stripe-ids';
+
 /**
  * Which Stripe collection a process may perform. `local_fixture` is the loopback test double;
  * `stripe_test` is a real Stripe sandbox; `stripe_live` takes real money.
  */
 export type BillingCollection = {
   readonly kind: 'local_fixture' | 'stripe_test' | 'stripe_live';
-  readonly monthlyPriceId: string;
-  readonly topupProductId: string;
+  readonly monthlyPriceId: Recorded<StripePriceId>;
+  readonly topupProductId: Recorded<StripeProductId>;
 };
 
 /**
@@ -18,11 +21,11 @@ export type BillingCollection = {
  */
 export function resolveBillingCollection(input: {
   readonly environment: string | undefined;
-  readonly stripeAccountId: string | undefined;
+  readonly stripeAccountId: Recorded<StripeAccountId> | undefined;
   readonly livemode: boolean | undefined;
   readonly liveCollectionEnabled: boolean;
-  readonly monthlyPriceId: string | undefined;
-  readonly topupProductId: string | undefined;
+  readonly monthlyPriceId: Recorded<StripePriceId> | undefined;
+  readonly topupProductId: Recorded<StripeProductId> | undefined;
 }): BillingCollection | null {
   const { environment, monthlyPriceId, topupProductId } = input;
   if (!environment || !input.stripeAccountId || input.livemode === undefined || !monthlyPriceId || !topupProductId) {

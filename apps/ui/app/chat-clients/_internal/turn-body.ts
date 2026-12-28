@@ -9,7 +9,7 @@ import { modelSupportsInput } from '@taucad/chat';
 import { chatStateMessage, createCachedSystemPromptBlocks } from '@taucad/agent-host';
 import type { AgentChannelClient } from '@taucad/agent-host';
 import { generateRunId, messageIdSchema } from '@taucad/agent-host/wire';
-import type { RunId } from '@taucad/agent-host/wire';
+import type { RunId, StoredRunId } from '@taucad/agent-host/wire';
 import type { AgentHostClientOptions } from '#services/agent-host-client.js';
 import {
   AgentHostPlacementError,
@@ -28,6 +28,8 @@ import type {
 } from '#workers/agent-host.contract.js';
 import { buildBrowserAgentHostSnapshotContext } from '@taucad/chat-ui/chat-clients/_internal/browser-agent-host-snapshot-context';
 import type { TurnTrigger } from '@taucad/chat-ui/chat-clients/turn-intent';
+import { modelRouteIdSchema } from '@taucad/project-core/model-route-id';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 
 /**
  * How one turn's wire body and host admission are composed.
@@ -64,10 +66,10 @@ export type BrowserHostAdmission = TurnTrigger &
  */
 export const createRunBody = (input: {
   readonly agent: CadAgentConfig;
-  readonly projectId: string;
+  readonly projectId: WorkingCopyId;
   /** Which host writes this turn, and how it records what it wrote. */
   readonly execution?: ChatExecutionTarget | undefined;
-  readonly browserHost?: ((runId: string) => BrowserHostAdmission) | undefined;
+  readonly browserHost?: ((runId: StoredRunId) => BrowserHostAdmission) | undefined;
   /** Minted by the caller when it had to do async work for this same run. */
   readonly runId?: RunId | undefined;
 }): Readonly<Record<string, unknown>> => {
@@ -131,7 +133,7 @@ const hostPrompt = (
     /* Only Tau's own agent is told about the person; an external agent's context below never carries it. */
     ...(agent.person === undefined ? {} : { person: agent.person }),
     /* No chatId: the log path rides in the turn's context message, so every chat shares one cached prefix. */
-    modelId: agent.execution.model,
+    modelId: modelRouteIdSchema.safeParse(agent.execution.model).data,
     contextWindow: model?.details.contextWindow,
     knowledgeCutoff: model?.details.knowledgeCutoff,
     supportsImageInput: modelSupportsInput(model?.support, 'image'),
@@ -211,7 +213,7 @@ export const agentHostClientConfig = (input: {
 export const agentHostConfig = (input: {
   readonly agent: CadAgentConfig;
   readonly chatId: ChatId;
-  readonly runId: string;
+  readonly runId: StoredRunId;
   readonly resolvedModel: ResolvedModel;
   readonly references?: readonly CadReference[] | undefined;
 }): BrowserHostAdmissionConfig => {
@@ -283,11 +285,12 @@ const externalAgentContext = (input: {
 export const hostAdmission = (input: {
   readonly agent: CadAgentConfig;
   readonly chatId: ChatId;
-  readonly resolveModel: (modelId: string) => ResolvedModel;
+  /** Looks up the stored execution's model as written: `''` when no model was chosen yet. */
+  readonly resolveModel: (model: string) => ResolvedModel;
   readonly trigger: TurnTrigger;
   /** The geometry references the turn's user message carries (blueprint D6). */
   readonly references?: readonly CadReference[] | undefined;
-}): ((runId: string) => BrowserHostAdmission) | undefined => {
+}): ((runId: StoredRunId) => BrowserHostAdmission) | undefined => {
   if (input.agent.execution.kind === 'acp') {
     const { agentId, hostId, model, config } = input.agent.execution;
     return () => ({
@@ -333,7 +336,7 @@ export const hostAdmission = (input: {
  * @param projectId - Project the channel is for.
  * @returns An open channel client.
  */
-export const dialAgentHost = async (hostId: AgentHostId, projectId: string): Promise<AgentChannelClient> =>
+export const dialAgentHost = async (hostId: AgentHostId, projectId: WorkingCopyId): Promise<AgentChannelClient> =>
   openProjectAgentHostChannel(hostId, projectId);
 
 /**
@@ -353,7 +356,7 @@ export const dialAgentHost = async (hostId: AgentHostId, projectId: string): Pro
  */
 export const dialExecutionHost = async (
   execution: CadAgentExecution,
-  projectId: string,
+  projectId: WorkingCopyId,
 ): Promise<AgentChannelClient> => {
   const hostId = daemonPlacementOf(execution);
   if (hostId === undefined) {

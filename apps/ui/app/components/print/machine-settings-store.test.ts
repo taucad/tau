@@ -3,12 +3,13 @@ import type { MachineSettingsRecord, MachineSettingsService, MachineSettingsSave
 import { WorkerChangeChannel } from '@taucad/fs-client/worker-change-channel';
 import type { WatchEvent } from '@taucad/filesystem';
 import { MachineSettingsStore } from '#components/print/machine-settings-store.js';
+import { machineProfileIdSchema } from '@taucad/types/machine-profile-id';
 
 const typeId = 'bambu.x1c';
 const record: MachineSettingsRecord = {
   version: 1,
   typeId,
-  activeProfile: 'default',
+  activeProfile: machineProfileIdSchema.parse('default'),
   profiles: {
     default: { name: 'Default', configurations: {} },
     fine: { name: 'Fine', configurations: {} },
@@ -75,7 +76,7 @@ describe('machine preference projections', () => {
       .mockReturnValueOnce(stale.promise)
       .mockResolvedValue({
         status: 'current',
-        record: { ...record, activeProfile: 'fine' },
+        record: { ...record, activeProfile: machineProfileIdSchema.parse('fine') },
       });
     let onEvent: ((event: WatchEvent) => void) | undefined;
     const channel = new WorkerChangeChannel({
@@ -208,7 +209,7 @@ describe('machine preference projections', () => {
       .mockReturnValueOnce(stale.promise)
       .mockResolvedValue({
         status: 'current',
-        record: { ...record, activeProfile: 'fine' },
+        record: { ...record, activeProfile: machineProfileIdSchema.parse('fine') },
       });
     const store = new MachineSettingsStore(Promise.resolve(service), watch, () => undefined);
     const first = store.subscribe(typeId, () => undefined);
@@ -256,7 +257,7 @@ describe('machine preference projections', () => {
       setImmediate(resolve);
     });
     expect(service.readMachineSettings).toHaveBeenCalledTimes(3);
-    trailing.resolve({ status: 'current', record: { ...record, activeProfile: 'fine' } });
+    trailing.resolve({ status: 'current', record: { ...record, activeProfile: machineProfileIdSchema.parse('fine') } });
     await Promise.all([refresh, coalesced]);
     expect(service.readMachineSettings).toHaveBeenCalledTimes(4);
     expect(store.get(typeId).observation?.status).toBe('ready');
@@ -281,7 +282,7 @@ describe('machine preference projections', () => {
       .mockReturnValueOnce(stale.promise)
       .mockResolvedValue({
         status: 'current',
-        record: { ...record, activeProfile: 'fine' },
+        record: { ...record, activeProfile: machineProfileIdSchema.parse('fine') },
       });
     const store = new MachineSettingsStore(Promise.resolve(service), watch, () => undefined);
     const off = store.subscribe(typeId, () => undefined);
@@ -353,7 +354,7 @@ describe('machine preference projections', () => {
         default: { ...base.profiles['default']!, name: 'Draft A' },
       },
     }));
-    store.update(typeId, (base) => ({ ...base, activeProfile: 'fine' }));
+    store.update(typeId, (base) => ({ ...base, activeProfile: machineProfileIdSchema.parse('fine') }));
     await vi.waitFor(() => {
       expect(service.editMachineSettings).toHaveBeenCalledOnce();
     });
@@ -378,7 +379,7 @@ describe('machine preference projections', () => {
         default: { ...base.profiles['default']!, name: 'A' },
       },
     }));
-    store.update(typeId, (base) => ({ ...base, activeProfile: 'fine' }));
+    store.update(typeId, (base) => ({ ...base, activeProfile: machineProfileIdSchema.parse('fine') }));
     await expect(store.flush(typeId)).rejects.toThrow('Reply lost');
     await store.refresh(typeId);
     expect(store.get(typeId).failure?.result.status).toBe('uncertain');
@@ -407,7 +408,7 @@ describe('machine preference projections', () => {
     const trailing = store.refresh(typeId);
     vi.mocked(service.readMachineSettings).mockResolvedValue({
       status: 'current',
-      record: { ...record, activeProfile: 'fine' },
+      record: { ...record, activeProfile: machineProfileIdSchema.parse('fine') },
     });
     first.resolve({ status: 'current', record });
     await Promise.all([pending, trailing]);
@@ -428,7 +429,7 @@ describe('machine preference projections', () => {
     await vi.waitFor(() => {
       expect(service.readMachineSettings).toHaveBeenCalledTimes(2);
     });
-    const saved = { ...record, activeProfile: 'fine' };
+    const saved = { ...record, activeProfile: machineProfileIdSchema.parse('fine') };
     store.update(typeId, () => saved);
     const flush = store.flush(typeId);
     expect(store.record(typeId)?.activeProfile).toBe('fine');
@@ -452,7 +453,11 @@ describe('machine preference projections', () => {
     await vi.waitFor(() => {
       expect(service.editMachineSettings).toHaveBeenCalledOnce();
     });
-    const actual = { ...record, activeProfile: 'fine', profiles: { fine: record.profiles['fine']! } };
+    const actual = {
+      ...record,
+      activeProfile: machineProfileIdSchema.parse('fine'),
+      profiles: { fine: record.profiles['fine']! },
+    };
     vi.mocked(service.readMachineSettings).mockResolvedValue({ status: 'current', record: actual });
     const refresh = store.refresh(typeId);
     await Promise.resolve();
@@ -476,7 +481,7 @@ describe('machine preference projections', () => {
       );
       await store.refresh(typeId);
       vi.mocked(service.editMachineSettings).mockRejectedValueOnce(new Error('Reply lost'));
-      store.update(typeId, (base) => ({ ...base, activeProfile: 'fine' }));
+      store.update(typeId, (base) => ({ ...base, activeProfile: machineProfileIdSchema.parse('fine') }));
       store.update(typeId, (base) => ({
         ...base,
         profiles: { ...base.profiles, fine: { name: 'Captured B', configurations: {} } },
@@ -528,7 +533,11 @@ describe('machine preference projections', () => {
       profiles: { ...base.profiles, default: { name: 'Renamed', configurations: {} } },
     }));
     await expect(store.flush(typeId)).rejects.toThrow('Reply lost');
-    const actual = { ...record, activeProfile: 'fine', profiles: { fine: record.profiles['fine']! } };
+    const actual = {
+      ...record,
+      activeProfile: machineProfileIdSchema.parse('fine'),
+      profiles: { fine: record.profiles['fine']! },
+    };
     vi.mocked(service.readMachineSettings).mockResolvedValue({ status: 'current', record: actual });
     await store.refresh(typeId);
     vi.mocked(service.machineSettingsSettlement).mockResolvedValue({

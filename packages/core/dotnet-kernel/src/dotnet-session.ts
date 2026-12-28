@@ -1,7 +1,7 @@
 import { dirname } from 'node:path';
 
 import { NativeProcessSession, NativeWorkerReportedError } from '@taucad/native-process-core';
-import type { NativeProtocolResponse } from '@taucad/native-process-core';
+import type { NativeProtocolResponse, NativeRequestId } from '@taucad/native-process-core';
 import type { RuntimeLogger } from '@taucad/runtime/kernel';
 import type { z } from 'zod';
 
@@ -10,7 +10,7 @@ import type { z } from 'zod';
  * @public
  */
 export type DotnetWorkerResponse<Issue> = {
-  readonly requestId: string;
+  readonly requestId: NativeRequestId;
   readonly result?: unknown;
   readonly error?: { readonly issues: readonly Issue[] };
 };

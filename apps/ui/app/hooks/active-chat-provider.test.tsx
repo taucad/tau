@@ -25,6 +25,18 @@ import {
 } from '#machines/chat-projection.fixture.js';
 import { publishChatTurnAdmission } from '#chat-clients/_internal/chat-host-binding.js';
 import { resetAutoResumes } from '@taucad/chat-ui/utils/run-auto-resume';
+import { chatNameSchema } from '@taucad/project-core/stored-chat-id';
+import { storedProjectIdSchema } from '@taucad/project-core/stored-project-id';
+import { exampleId } from '@taucad/ids/testing';
+import { modelRouteIdSchema } from '@taucad/project-core/model-route-id';
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
+
+const projPersist = routeKeyFixture('proj_persist');
+const projLoad = routeKeyFixture('proj_load');
+const projToast = routeKeyFixture('proj_toast');
+
+const routeNewModel = exampleId(modelRouteIdSchema, 'new-model');
+const copyHome = routeKeyFixture('home');
 
 /** A run a Stop can name: one the log recorded under a well-formed run id. */
 const stoppableRunId = testRunId('run_1');
@@ -220,7 +232,7 @@ const { useChatSelector } = await import('#hooks/use-chat.js');
 const { MirroredChatSessionStoreProvider: ChatSessionStoreProvider, fixtureWorkingCopyOf } =
   await import('#hooks/chat-session-store.fixture.js');
 /* The working copy the mirrored store names for the `'home'` project the sessions here are acquired under. */
-const home = fixtureWorkingCopyOf('home');
+const home = fixtureWorkingCopyOf(copyHome);
 const { UnloadProvider, useFlushOnClose } = await import('#hooks/use-flush-on-close.js');
 
 const testModel: DraftAttachmentModel = {
@@ -230,8 +242,8 @@ const testModel: DraftAttachmentModel = {
 
 function makeChat(overrides: Partial<Chat> = {}): Chat {
   return {
-    id: 'chat_default',
-    resourceId: 'home',
+    id: chatNameSchema.parse('chat_default'),
+    resourceId: storedProjectIdSchema.parse(copyHome),
     name: '',
     messages: [],
     createdAt: 0,
@@ -240,7 +252,7 @@ function makeChat(overrides: Partial<Chat> = {}): Chat {
   };
 }
 
-function createSessionWrapper(chatId: ChatId, projectId = 'home') {
+function createSessionWrapper(chatId: ChatId, projectId = copyHome) {
   return function Wrapper({ children }: { readonly children: ReactNode }) {
     return (
       <ChatSessionStoreProvider>
@@ -419,7 +431,7 @@ describe('ChatComposerProvider', () => {
     });
 
     act(() => {
-      result.current.model.setActiveModel('new-model');
+      result.current.model.setActiveModel(routeNewModel);
     });
 
     expect(harness.setSelectedModelId).toHaveBeenCalledWith('new-model');
@@ -919,7 +931,7 @@ describe('ActiveChatProvider', () => {
     }
     const tree = (chatId: ChatId | undefined): React.JSX.Element => (
       <ChatSessionStoreProvider>
-        <ActiveChatProvider chatId={chatId} projectId='home'>
+        <ActiveChatProvider chatId={chatId} projectId={copyHome}>
           <Pane />
         </ActiveChatProvider>
       </ChatSessionStoreProvider>
@@ -945,7 +957,7 @@ describe('ActiveChatProvider', () => {
     }
     const tree = (chatId: ChatId | undefined, isPlaceholder: boolean): React.JSX.Element => (
       <ChatSessionStoreProvider>
-        <ActiveChatProvider chatId={chatId} projectId='home' placeholder={isPlaceholder ? <span /> : undefined}>
+        <ActiveChatProvider chatId={chatId} projectId={copyHome} placeholder={isPlaceholder ? <span /> : undefined}>
           <Pane />
         </ActiveChatProvider>
       </ChatSessionStoreProvider>
@@ -972,7 +984,7 @@ describe('ActiveChatProvider', () => {
     }
     const tree = (chatId: ChatId | undefined): React.JSX.Element => (
       <ChatSessionStoreProvider>
-        <ActiveChatProvider chatId={chatId} projectId='home'>
+        <ActiveChatProvider chatId={chatId} projectId={copyHome}>
           <Pane chatId={chatId} />
         </ActiveChatProvider>
       </ChatSessionStoreProvider>
@@ -1076,7 +1088,7 @@ describe('ActiveChatProvider', () => {
   it('reads the chat’s automatic-resume wait from its session machine, and drops it once the run moves on (audit R5)', () => {
     resetAutoResumes();
     const unpublish = publishChatTurnAdmission(
-      { routeKey: 'home', chatId: testChatId('chat_auto_resume') },
+      { routeKey: copyHome, chatId: testChatId('chat_auto_resume') },
       async () => {
         throw new Error('Refused by the row.');
       },
@@ -1184,7 +1196,7 @@ describe('ActiveChatProvider', () => {
     it('should prefer a Tau Chat.activeExecution when present', async () => {
       harness.getChat.mockResolvedValue(
         makeChat({
-          id: 'chat_with_model',
+          id: chatNameSchema.parse('chat_with_model'),
           activeExecution: { kind: 'tau', model: 'chat-local-model' },
         }),
       );
@@ -1200,7 +1212,7 @@ describe('ActiveChatProvider', () => {
     });
 
     it('should fall back to the cookie when Chat.activeExecution is undefined', async () => {
-      harness.getChat.mockResolvedValue(makeChat({ id: 'chat_no_model' }));
+      harness.getChat.mockResolvedValue(makeChat({ id: chatNameSchema.parse('chat_no_model') }));
 
       const { result } = renderHook(() => useChatComposer(), {
         wrapper: createSessionWrapper(testChatId('chat_no_model')),
@@ -1213,7 +1225,7 @@ describe('ActiveChatProvider', () => {
     });
 
     it('should dual-write (chat row + cookie) when setActiveModel is called', async () => {
-      harness.getChat.mockResolvedValue(makeChat({ id: 'chat_dual_write' }));
+      harness.getChat.mockResolvedValue(makeChat({ id: chatNameSchema.parse('chat_dual_write') }));
 
       const { result } = renderHook(() => useChatComposer(), {
         wrapper: createSessionWrapper(testChatId('chat_dual_write')),
@@ -1224,7 +1236,7 @@ describe('ActiveChatProvider', () => {
       });
 
       act(() => {
-        result.current.model.setActiveModel('new-model');
+        result.current.model.setActiveModel(routeNewModel);
       });
 
       await waitFor(() => {
@@ -1239,7 +1251,7 @@ describe('ActiveChatProvider', () => {
     it('should persist the chosen reasoning level on the chat execution, keeping its model', async () => {
       harness.getChat.mockResolvedValue(
         makeChat({
-          id: 'chat_effort',
+          id: chatNameSchema.parse('chat_effort'),
           activeExecution: { kind: 'tau', model: 'old-model', hostId: agentHostIdSchema.parse('dev_studio') },
         }),
       );
@@ -1270,7 +1282,7 @@ describe('ActiveChatProvider', () => {
       const legacyExecution = { kind: 'tau', model: 'old-model', placement: 'browser-host' } as const;
       harness.getChat.mockResolvedValue(
         makeChat({
-          id: 'chat_browser_model',
+          id: chatNameSchema.parse('chat_browser_model'),
           activeExecution: legacyExecution,
         }),
       );
@@ -1283,7 +1295,7 @@ describe('ActiveChatProvider', () => {
         expect(result.current.model.modelId).toBe('old-model');
       });
       act(() => {
-        result.current.model.setActiveModel('new-model');
+        result.current.model.setActiveModel(routeNewModel);
       });
 
       await waitFor(() => {
@@ -1302,7 +1314,7 @@ describe('ActiveChatProvider', () => {
     it('should run a stored manual preference', async () => {
       harness.getChat.mockResolvedValue(
         makeChat({
-          id: 'chat_with_kernel',
+          id: chatNameSchema.parse('chat_with_kernel'),
           activeKernel: 'manifold',
           kernelPreference: 'manifold',
         }),
@@ -1320,7 +1332,7 @@ describe('ActiveChatProvider', () => {
     });
 
     it('should read a row with no kernel as Auto, running the cookie kernel until a model has an owner', async () => {
-      harness.getChat.mockResolvedValue(makeChat({ id: 'chat_no_kernel' }));
+      harness.getChat.mockResolvedValue(makeChat({ id: chatNameSchema.parse('chat_no_kernel') }));
 
       const { result } = renderHook(() => useChatComposer(), {
         wrapper: createSessionWrapper(testChatId('chat_no_kernel')),
@@ -1334,7 +1346,9 @@ describe('ActiveChatProvider', () => {
     });
 
     it('should heal a retired openscad chat value through the cookie fallback', async () => {
-      harness.getChat.mockResolvedValue(makeChat({ id: 'chat_retired_kernel', activeKernel: 'openscad' }));
+      harness.getChat.mockResolvedValue(
+        makeChat({ id: chatNameSchema.parse('chat_retired_kernel'), activeKernel: 'openscad' }),
+      );
 
       const { result } = renderHook(() => useChatComposer(), {
         wrapper: createSessionWrapper(testChatId('chat_retired_kernel')),
@@ -1349,7 +1363,11 @@ describe('ActiveChatProvider', () => {
     it('should run the cookie kernel beside a desktop-only chat kernel, keeping the chat’s preference', async () => {
       // Build123d needs a native runtime only Tau Desktop advertises; this runtime has none.
       harness.getChat.mockResolvedValue(
-        makeChat({ id: 'chat_desktop_kernel', activeKernel: 'build123d', kernelPreference: 'build123d' }),
+        makeChat({
+          id: chatNameSchema.parse('chat_desktop_kernel'),
+          activeKernel: 'build123d',
+          kernelPreference: 'build123d',
+        }),
       );
 
       const { result } = renderHook(() => useChatComposer(), {
@@ -1370,7 +1388,7 @@ describe('ActiveChatProvider', () => {
     });
 
     it('should write the chat row’s kernel and preference, not the remembered Home selection, on setActiveKernel', async () => {
-      harness.getChat.mockResolvedValue(makeChat({ id: 'chat_kernel_dual_write' }));
+      harness.getChat.mockResolvedValue(makeChat({ id: chatNameSchema.parse('chat_kernel_dual_write') }));
 
       const { result } = renderHook(() => useChatComposer(), {
         wrapper: createSessionWrapper(testChatId('chat_kernel_dual_write')),
@@ -1395,7 +1413,9 @@ describe('ActiveChatProvider', () => {
 
     it('should read a legacy row that matches its owner as Auto, running the owner kernel', async () => {
       harness.owner = { kernel: 'replicad', entryPath: 'main.ts' };
-      harness.getChat.mockResolvedValue(makeChat({ id: 'chat_legacy_auto', activeKernel: 'replicad' }));
+      harness.getChat.mockResolvedValue(
+        makeChat({ id: chatNameSchema.parse('chat_legacy_auto'), activeKernel: 'replicad' }),
+      );
 
       const { result } = renderHook(() => useChatComposer(), {
         wrapper: createSessionWrapper(testChatId('chat_legacy_auto')),
@@ -1409,7 +1429,9 @@ describe('ActiveChatProvider', () => {
 
     it('should keep a legacy row that differs from its owner as that manual pick', async () => {
       harness.owner = { kernel: 'replicad', entryPath: 'main.ts' };
-      harness.getChat.mockResolvedValue(makeChat({ id: 'chat_legacy_manual', activeKernel: 'manifold' }));
+      harness.getChat.mockResolvedValue(
+        makeChat({ id: chatNameSchema.parse('chat_legacy_manual'), activeKernel: 'manifold' }),
+      );
 
       const { result } = renderHook(() => useChatComposer(), {
         wrapper: createSessionWrapper(testChatId('chat_legacy_manual')),
@@ -1422,7 +1444,7 @@ describe('ActiveChatProvider', () => {
     });
 
     it('should change only the chat on an in-chat pick, leaving the remembered Home selection', async () => {
-      harness.getChat.mockResolvedValue(makeChat({ id: 'chat_pick' }));
+      harness.getChat.mockResolvedValue(makeChat({ id: chatNameSchema.parse('chat_pick') }));
 
       const { result } = renderHook(() => useChatComposer(), {
         wrapper: createSessionWrapper(testChatId('chat_pick')),
@@ -1464,11 +1486,13 @@ describe('ActiveChatProvider', () => {
 
   // Rewritten (P40): a project chat's draft lives in its composer record, not on the chat row (D2).
   it('should persist the draft to the chat’s composer record when chatId is defined', async () => {
-    harness.getChat.mockResolvedValue(makeChat({ id: 'chat_persist', resourceId: 'proj_persist' }));
+    harness.getChat.mockResolvedValue(
+      makeChat({ id: chatNameSchema.parse('chat_persist'), resourceId: storedProjectIdSchema.parse(projPersist) }),
+    );
     vi.useFakeTimers({ shouldAdvanceTime: true });
 
     const { result } = renderHook(() => useActiveChatSession(), {
-      wrapper: createSessionWrapper(testChatId('chat_persist'), 'proj_persist'),
+      wrapper: createSessionWrapper(testChatId('chat_persist'), projPersist),
     });
 
     act(() => {
@@ -1479,12 +1503,12 @@ describe('ActiveChatProvider', () => {
     });
 
     await waitFor(() => {
-      expect(readRecord(chatRecordPath('proj_persist', 'chat_persist'))).toMatchObject({
+      expect(readRecord(chatRecordPath(projPersist, 'chat_persist'))).toMatchObject({
         draft: { parts: [{ type: 'text', text: 'hello world' }] },
       });
     });
     expect(harness.patchChat).not.toHaveBeenCalledWith(
-      fixtureWorkingCopyOf('proj_persist'),
+      fixtureWorkingCopyOf(projPersist),
       'chat_persist',
       'draft',
       expect.anything(),
@@ -1506,7 +1530,7 @@ describe('ActiveChatProvider', () => {
           if (!isTargetRetained) {
             return;
           }
-          store.acquire(testChatId('chat_new'), 'home');
+          store.acquire(testChatId('chat_new'), copyHome);
           return () => {
             store.release(testChatId('chat_new'));
           };
@@ -1539,7 +1563,7 @@ describe('ActiveChatProvider', () => {
         return (
           <ChatSessionStoreProvider>
             <RetainedTarget />
-            <ActiveChatProvider chatId={chatId} projectId='home'>
+            <ActiveChatProvider chatId={chatId} projectId={copyHome}>
               <Viewer />
             </ActiveChatProvider>
           </ChatSessionStoreProvider>
@@ -1588,7 +1612,7 @@ describe('ActiveChatProvider', () => {
     function Surface({ chatId }: { readonly chatId: ChatId }): ReactNode {
       return (
         <ChatSessionStoreProvider>
-          <ActiveChatProvider chatId={chatId} projectId='home'>
+          <ActiveChatProvider chatId={chatId} projectId={copyHome}>
             <History />
           </ActiveChatProvider>
         </ChatSessionStoreProvider>
@@ -1597,7 +1621,7 @@ describe('ActiveChatProvider', () => {
     const view = render(<Surface chatId={testChatId('chat_current')} />);
     await act(async () => {
       /* Read for the route's own copy of the chat, before the chat is opened there (audit row 22). */
-      publishLogRows(stores[0]!, { routeKey: 'home', chatId: testChatId('chat_history') }, [
+      publishLogRows(stores[0]!, { routeKey: copyHome, chatId: testChatId('chat_history') }, [
         lifecycleRow(0, 'admitted'),
         logRow(1, {
           type: 'message.appended',
@@ -1610,7 +1634,7 @@ describe('ActiveChatProvider', () => {
     expect(view.getByRole('button')).toHaveTextContent('chat_current:');
     expect(view.getByRole('button').closest('[inert]')).not.toBeNull();
     await act(async () => {
-      metadata.resolve(makeChat({ id: 'chat_history' }));
+      metadata.resolve(makeChat({ id: chatNameSchema.parse('chat_history') }));
     });
     await waitFor(() => {
       expect(view.getByRole('button')).toHaveTextContent('chat_history:saved-message');
@@ -1643,7 +1667,7 @@ describe('ActiveChatProvider', () => {
       function Surface({ chatId }: { readonly chatId: ChatId }): ReactNode {
         return (
           <ChatSessionStoreProvider>
-            <ActiveChatProvider chatId={chatId} projectId='home'>
+            <ActiveChatProvider chatId={chatId} projectId={copyHome}>
               <Probe />
             </ActiveChatProvider>
           </ChatSessionStoreProvider>
@@ -1673,7 +1697,7 @@ describe('ActiveChatProvider', () => {
 
     const { rerender } = render(
       <ChatSessionStoreProvider>
-        <ActiveChatProvider chatId={testChatId('chat_first')} projectId='home'>
+        <ActiveChatProvider chatId={testChatId('chat_first')} projectId={copyHome}>
           <Probe />
         </ActiveChatProvider>
       </ChatSessionStoreProvider>,
@@ -1683,7 +1707,7 @@ describe('ActiveChatProvider', () => {
 
     rerender(
       <ChatSessionStoreProvider>
-        <ActiveChatProvider chatId={testChatId('chat_second')} projectId='home'>
+        <ActiveChatProvider chatId={testChatId('chat_second')} projectId={copyHome}>
           <Probe />
         </ActiveChatProvider>
       </ChatSessionStoreProvider>,
@@ -1698,12 +1722,14 @@ describe('ActiveChatProvider', () => {
   it('should hydrate the draft from the chat’s composer record when one exists', async () => {
     writeRecord(
       { version: 1, draft: textDraft('preserved homepage draft') },
-      chatRecordPath('proj_load', 'chat_with_draft'),
+      chatRecordPath(projLoad, 'chat_with_draft'),
     );
-    harness.getChat.mockResolvedValue(makeChat({ id: 'chat_with_draft', resourceId: 'proj_load' }));
+    harness.getChat.mockResolvedValue(
+      makeChat({ id: chatNameSchema.parse('chat_with_draft'), resourceId: storedProjectIdSchema.parse(projLoad) }),
+    );
 
     const { result } = renderHook(() => useActiveChatSession(), {
-      wrapper: createSessionWrapper(testChatId('chat_with_draft'), 'proj_load'),
+      wrapper: createSessionWrapper(testChatId('chat_with_draft'), projLoad),
     });
 
     await waitFor(() => {
@@ -1736,10 +1762,12 @@ describe('ActiveChatProvider', () => {
     // Rewritten (P40): the resized image is stored through the session's real store actor, into the chat's record directory.
     it('should not toast on successful resize', async () => {
       harness.resize.mockResolvedValueOnce('data:image/jpeg;base64,resized');
-      harness.getChat.mockResolvedValue(makeChat({ id: 'chat_no_toast', resourceId: 'proj_toast' }));
+      harness.getChat.mockResolvedValue(
+        makeChat({ id: chatNameSchema.parse('chat_no_toast'), resourceId: storedProjectIdSchema.parse(projToast) }),
+      );
 
       const { result } = renderHook(() => useActiveChatSession(), {
-        wrapper: createSessionWrapper(testChatId('chat_no_toast'), 'proj_toast'),
+        wrapper: createSessionWrapper(testChatId('chat_no_toast'), projToast),
       });
 
       act(() => {
@@ -1758,7 +1786,7 @@ describe('ActiveChatProvider', () => {
       });
       const [stored] = result.current.draftActorRef.getSnapshot().context.draftAttachments;
       expect(
-        harness.homeFiles.has(`/.tau/composers/chats/proj_toast/chat_no_toast/attachments/${stored!.hash}.jpg`),
+        harness.homeFiles.has(`/.tau/composers/chats/${projToast}/chat_no_toast/attachments/${stored!.hash}.jpg`),
       ).toBe(true);
 
       expect(harness.toastError).not.toHaveBeenCalled();

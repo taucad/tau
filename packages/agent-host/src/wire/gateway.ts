@@ -1,6 +1,9 @@
 import { z } from 'zod';
 
 import type { RefusalCode } from '#wire/refusals.js';
+import type { CreditOperationId } from '@taucad/project-core/credit-operation-id';
+import { storedCreditOperationIdSchema } from '#wire/stored-ids.js';
+import type { Stored } from '#wire/stored-ids.js';
 
 /**
  * The codes Tau's LLM gateway (apps/api) refuses with: its 13 API codes, W11's `ATTEMPT_VOIDED` and
@@ -131,12 +134,12 @@ export type GatewayHostLabels = Readonly<{
 export const attemptReceiptSchema = z.discriminatedUnion('state', [
   z.looseObject({
     state: z.literal('pending'),
-    operationId: z.string().min(1),
+    operationId: storedCreditOperationIdSchema,
     settlesBy: z.iso.datetime().optional(),
   }),
   z.looseObject({
     state: z.literal('terminal'),
-    operationId: z.string().min(1),
+    operationId: storedCreditOperationIdSchema,
     receipt: z.looseObject({
       customerState: z.enum(['settled', 'released', 'absorbed']),
       chargedCreditAtoms: z.string().regex(/^(?:0|[1-9]\d*)$/u),
@@ -169,7 +172,7 @@ export type InvocationResolution =
   | { readonly status: 'unavailable' }
   | {
       readonly status: 'terminal';
-      readonly operationId: string;
+      readonly operationId: Stored<CreditOperationId>;
       readonly outcome: 'settled' | 'released' | 'absorbed';
       /** Integer string of credit atoms; `'0'` unless `outcome` is `'settled'`. */
       readonly chargedCreditAtoms: string;

@@ -1,5 +1,5 @@
 import { defineConfiguration } from '@taucad/runtime/schema';
-import { defineMachine } from '@taucad/runtime/machine';
+import { defineMachine, machineCandidateIdSchema, machinePhysicalIdSchema } from '@taucad/runtime/machine';
 import type { MachineDiscoveryEvent, MachineFailureCode } from '@taucad/runtime/machine';
 import { z } from 'zod';
 
@@ -42,7 +42,7 @@ export const carveraMachine = defineMachine({
       yield {
         type: 'found',
         candidate: {
-          id: `carvera:${input.endpoint.address}`,
+          id: machineCandidateIdSchema.parse(`carvera:${input.endpoint.address}`),
           name: `Carvera at ${input.endpoint.address}`,
           endpoint: { ...input.endpoint, interface: 'manual' },
           claimedIdentity: { model: 'Carvera' },
@@ -67,7 +67,7 @@ export const carveraMachine = defineMachine({
         continue;
       }
       const observedAt = runtime.clock.now();
-      const id = `carvera:${address}`;
+      const id = machineCandidateIdSchema.parse(`carvera:${address}`);
       yield {
         type: seen.has(id) ? 'updated' : 'found',
         candidate: {
@@ -92,7 +92,7 @@ export const carveraMachine = defineMachine({
     const { connectCarveraSession } = await import('#carvera.session.js');
     const port = endpoint.port ?? carveraTcpPort;
     return connectCarveraSession({
-      id: input.candidate.id,
+      id: machinePhysicalIdSchema.parse(input.candidate.id),
       name: input.candidate.name,
       // A broadcast shows a Carvera is there; an entered address does not until it answers at bind. Once bound, a
       // silent listener at that address is the machine held by another app, as for any reconnect.

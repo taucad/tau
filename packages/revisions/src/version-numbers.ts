@@ -29,7 +29,8 @@
  */
 
 import { bytesToHex } from '#object-hash.js';
-import { versionIdPattern } from '#revision-headers.js';
+import { revisionVersionIdSchema } from '#revision-version-id.js';
+import type { RevisionVersionId } from '#revision-version-id.js';
 import { RevisionPortError, versionTagName, versionTagRef } from '#revision-port.js';
 import type { RevisionActor } from '#revision-authority.js';
 import type { CreateRevisionTagInput, RemoteRef, RevisionPort, RevisionTag } from '#revision-port.js';
@@ -95,7 +96,8 @@ export const nextVersionNumber = (held: ReadonlyArray<Readonly<{ number: number 
  * @returns The id, which its trailer carries for as long as the version lives.
  * @public
  */
-export const newVersionId = (): string => bytesToHex(globalThis.crypto.getRandomValues(new Uint8Array(16)));
+export const newVersionId = (): RevisionVersionId =>
+  revisionVersionIdSchema.parse(bytesToHex(globalThis.crypto.getRandomValues(new Uint8Array(16))));
 
 /**
  * Whether two tags are the same version: the same id. A rename and a move
@@ -114,7 +116,7 @@ export const isSameVersion = (
 
 /** What a port writes for one {@link CreateRevisionTagInput}. @public */
 export type VersionTagWrite = Readonly<{
-  id: string;
+  id: RevisionVersionId;
   number: number;
   name: string;
   revisionId: RevisionTag['revisionId'];
@@ -163,7 +165,7 @@ export const versionTagWrite = ({ tags, held, input, now }: VersionTagWriteInput
   if (input.number !== undefined && (!Number.isSafeInteger(input.number) || input.number <= startVersionNumber)) {
     refuse(`V${String(input.number)} is not a version number: versions start at V2, after Start.`);
   }
-  if (input.id !== undefined && !versionIdPattern.test(input.id)) {
+  if (input.id !== undefined && !revisionVersionIdSchema.safeParse(input.id).success) {
     refuse('A version id is 32 lowercase hex digits.');
   }
   const existing = input.number === undefined ? undefined : tags.find((tag) => tag.number === input.number);

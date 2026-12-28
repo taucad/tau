@@ -2,10 +2,11 @@ import { describe, expect, it, vi } from 'vitest';
 import { revisionId } from '#algorithms/index.js';
 import type { CreateRevisionTagInput, RevisionTag } from '#revision-port.js';
 import { writePublishTag } from '#revision-effects.js';
+import { exampleRevisionVersionId } from '#test/example-ids.js';
 
 /* V2 on rev-1, renamed since the publish dialog read it as "Ready for print". */
 const renamed: RevisionTag = {
-  id: '2'.repeat(32),
+  id: exampleRevisionVersionId('2'.repeat(32)),
   number: 2,
   name: 'Final',
   revisionId: revisionId('rev-1'),

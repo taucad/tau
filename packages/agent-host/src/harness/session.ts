@@ -97,6 +97,10 @@ import type { ChatId } from '@taucad/project-core/chat-id';
 import { messageIdSchema, toolCallIdSchema, turnIdSchema } from '@taucad/project-core/chat-history-id';
 import type { MessageId } from '@taucad/project-core/chat-history-id';
 import { modelAttemptIdSchema } from '#wire/ids.js';
+import type { ModelRouteId } from '@taucad/project-core/model-route-id';
+import { modelRouteIdSchema } from '@taucad/project-core/model-route-id';
+import type { StoredRunId } from '#wire/stored-ids.js';
+import { storedCreditOperationIdSchema } from '#wire/stored-ids.js';
 
 const zeroUsage: Usage = {
   input: 0,
@@ -458,7 +462,7 @@ type CreateTransportStreamOptions = {
       ) => Promise<void>)
     | undefined;
   readonly prepareInvocation?:
-    | ((purpose: 'generation' | 'compaction', modelId: string, signal: AbortSignal) => Promise<ModelAttemptId>)
+    | ((purpose: 'generation' | 'compaction', modelId: ModelRouteId, signal: AbortSignal) => Promise<ModelAttemptId>)
     | undefined;
   readonly bindInvocation?:
     | ((attemptId: ModelAttemptId, metadata: ProviderMessageMetadata) => Promise<void>)
@@ -854,7 +858,7 @@ export const createTransportStreamFunction =
         const funded = isFunded(options.transport, options.providerKind);
         const attemptId =
           funded && options.prepareInvocation
-            ? await options.prepareInvocation(invocationPurpose, model.id, signal)
+            ? await options.prepareInvocation(invocationPurpose, modelRouteIdSchema.parse(model.id), signal)
             : ((await options.runAttemptId?.()) ?? modelAttemptIdSchema.parse(options.createId()));
         signal.throwIfAborted();
         const committedContext = options.committedContext?.();
@@ -890,7 +894,7 @@ export const createTransportStreamFunction =
                 },
               }
             : {}),
-          modelId: model.id,
+          modelId: modelRouteIdSchema.parse(model.id),
           modelCost: model.cost,
           providerKind: options.providerKind,
           reasoning: committedContext?.model?.reasoning ?? options.reasoning,
@@ -1307,7 +1311,7 @@ const compactionModelsWithTransport = (options: {
         const funded = isFunded(options.transport, options.providerKind);
         const attemptId =
           funded && options.prepareInvocation
-            ? await options.prepareInvocation('compaction', model.id, signal)
+            ? await options.prepareInvocation('compaction', modelRouteIdSchema.parse(model.id), signal)
             : ((await options.runAttemptId?.()) ?? modelAttemptIdSchema.parse(options.createId()));
         signal.throwIfAborted();
         const documents = options.documents();
@@ -1329,7 +1333,7 @@ const compactionModelsWithTransport = (options: {
                   }),
               }
             : {}),
-          modelId: model.id,
+          modelId: modelRouteIdSchema.parse(model.id),
           modelCost: model.cost,
           providerKind: options.providerKind,
           reasoning: options.reasoning,
@@ -1430,7 +1434,7 @@ export type AgentSessionModel = {
 /** Dependencies and host context needed to create one pi-backed session. @public */
 export type CreateAgentSessionOptions = {
   readonly chatId: ChatId;
-  readonly runId: string;
+  readonly runId: StoredRunId;
   readonly leaderEpoch: string;
   readonly systemPrompt: string;
   readonly systemPromptBlocks?: TurnContextSnapshot['systemPromptBlocks'];
@@ -1625,7 +1629,7 @@ const appendAgentEvent = async (options: {
 const runFailureDetail = async (
   final: AgentMessage | undefined,
   record: SessionRecord,
-  runId: string,
+  runId: StoredRunId,
 ): Promise<RunFailureDetail | undefined> => {
   const typed = transportFailureOfRun({ events: await record.events(), messages: await record.history(), runId });
   if (typed) {
@@ -1982,10 +1986,11 @@ export const createAgentSession = async (options: CreateAgentSessionOptions): Pr
     if (binding?.['kind'] !== 'billing-invocation' || binding['attemptId'] !== attemptId) {
       return;
     }
-    const { operationId } = binding;
-    if (typeof operationId !== 'string') {
+    const parsedOperation = storedCreditOperationIdSchema.safeParse(binding['operationId']);
+    if (!parsedOperation.success) {
       throw new TypeError('Tau gateway returned malformed invocation metadata.');
     }
+    const operationId = parsedOperation.data;
     /* The ledger keeps the first binding of a prepared attempt, as the first bound row of this run's attempt id. */
     const ledger = await ledgerNow();
     const bound = ledger.invocations[attemptId]?.operationId;
@@ -2005,7 +2010,7 @@ export const createAgentSession = async (options: CreateAgentSessionOptions): Pr
    */
   const prepareInvocation = async (
     purpose: 'generation' | 'compaction',
-    modelId: string,
+    modelId: ModelRouteId,
     signal: AbortSignal,
   ): Promise<ModelAttemptId> => {
     const { funding } = options.modelTransport;

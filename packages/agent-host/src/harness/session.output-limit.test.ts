@@ -6,6 +6,7 @@ import { createAgentSession, requestedMaxTokens } from '#harness/session.js';
 import type { CreateAgentSessionOptions } from '#harness/session.js';
 import type { SessionLogEvent } from '#harness/session-record.js';
 import { testChatId, testMessageId, testToolCallId } from '#test/wire-ids.fixture.js';
+import { storedCreditOperationIdSchema, storedRunIdSchema } from '#wire/stored-ids.js';
 
 const user = { id: testMessageId('user-1'), role: 'user', content: 'Build the engine.' } as const;
 const toolRegistry: ToolRegistry = {
@@ -22,7 +23,7 @@ const open = async (options: {
 }) =>
   createAgentSession({
     chatId: testChatId('chat-1'),
-    runId: 'run-1',
+    runId: storedRunIdSchema.parse('run-1'),
     leaderEpoch: 'epoch-1',
     systemPrompt: 'Build CAD models.',
     model: { id: 'model-1', contextWindow: 200_000, maxTokens: 65_536, reasoning: { effort: 'high' } },
@@ -83,7 +84,7 @@ describe('output-limit recovery', () => {
         version: 1,
         leaderEpoch: 'epoch-1',
         sequence: sequence++,
-        runId: 'run-1',
+        runId: storedRunIdSchema.parse('run-1'),
         recordedAt: new Date().toISOString(),
       });
     };
@@ -229,7 +230,9 @@ describe('output-limit recovery', () => {
     const resolve = vi.fn(async () => ({ status: 'pending' }) as const);
     const stream = vi.fn(async function* (request: ModelStreamRequest): AsyncGenerator<ModelStreamEvent> {
       attempts.push(request.attemptId);
-      await request.onInvocationBound?.({ operationId: `paid-${attempts.length}` });
+      await request.onInvocationBound?.({
+        operationId: storedCreditOperationIdSchema.parse(`paid-${attempts.length}`),
+      });
       yield { type: 'completed', stopReason: attempts.length === 1 ? 'length' : 'stop' };
     });
     const session = await open({ log, stream, funding: fundedFacet(resolve) });

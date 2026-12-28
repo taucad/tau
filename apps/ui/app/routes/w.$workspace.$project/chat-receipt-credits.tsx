@@ -16,6 +16,7 @@ import type { UserId } from '@taucad/types/user-id';
 import { recordBillingRevisionMinimum } from '@taucad/billing-ui/db/billing-snapshot-store';
 import { recordApiRequestId } from '@taucad/ui-core/lib/api-request-id';
 import { createAskDeadlines } from '#lib/ask-deadline.js';
+import type { CreditOperationId } from '@taucad/project-core/credit-operation-id';
 
 /*
  * The receipt reader, its helpers and the credit leaves the Cloud chunk carries (adaptive app deployment mode W5). A
@@ -247,7 +248,7 @@ const readReceipts = (
  * @returns Credits by operation id, one for every operation, and the Retry.
  * @public
  */
-export const useReceiptCredits = (operationIds: readonly string[]): ReceiptCredits => {
+export const useReceiptCredits = (operationIds: readonly CreditOperationId[]): ReceiptCredits => {
   const { apiBaseUrl, userId, environment } = useBillingSession();
   const queryClient = useQueryClient();
   const ids = [...new Set(operationIds)].sort();
@@ -348,7 +349,7 @@ export type ReceiptTotal = {
  * @public
  */
 export const sumReceiptCredits = (
-  operationIds: readonly string[],
+  operationIds: readonly CreditOperationId[],
   credits: ReadonlyMap<string, ReceiptCredit>,
 ): ReceiptTotal => {
   let creditAtoms = 0n;
@@ -417,7 +418,7 @@ export function ReceiptCreditsSummary({
   operationIds,
   className,
 }: {
-  readonly operationIds: readonly string[];
+  readonly operationIds: readonly CreditOperationId[];
   readonly className?: string;
   /** What a build or mode without credits shows instead; unused here. */
   readonly fallback?: ReactNode;
@@ -446,7 +447,7 @@ export function ReceiptCreditsText({
   operationIds,
   children,
 }: {
-  readonly operationIds: readonly string[];
+  readonly operationIds: readonly CreditOperationId[];
   readonly children: (summary: string, retry: (() => void) | undefined) => ReactNode;
 }): ReactNode {
   const { credits, retry } = useReceiptCredits(operationIds);
@@ -463,7 +464,11 @@ export function ReceiptCreditsText({
  * @param props - The project's funded operations.
  * @returns The line.
  */
-export function ProjectCreditsLine({ operationIds }: { readonly operationIds: readonly string[] }): React.JSX.Element {
+export function ProjectCreditsLine({
+  operationIds,
+}: {
+  readonly operationIds: readonly CreditOperationId[];
+}): React.JSX.Element {
   const { credits, retry } = useReceiptCredits(operationIds);
   const total = sumReceiptCredits(operationIds, credits);
   const { checking, unavailable } = total;

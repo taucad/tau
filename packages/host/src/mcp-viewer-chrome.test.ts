@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { readRenderTimeout, saveCapture, viewerSettings } from '#mcp-viewer-chrome.js';
+import { viewerModelIdSchema } from '@taucad/mcp';
 
 let root: string;
 const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
@@ -29,14 +30,19 @@ describe('viewerSettings', () => {
     );
 
     await expect(
-      viewerSettings({ root, entryPath: 'gear.ts', defaultRenderTimeout: 600_000, request: { modelId: 'm1' } }),
+      viewerSettings({
+        root,
+        entryPath: 'gear.ts',
+        defaultRenderTimeout: 600_000,
+        request: { modelId: viewerModelIdSchema.parse('m1') },
+      }),
     ).resolves.toEqual({ defaultRenderTimeout: 600_000 });
     await expect(
       viewerSettings({
         root,
         entryPath: 'gear.ts',
         defaultRenderTimeout: 600_000,
-        request: { modelId: 'm1', renderTimeout: 30_000 },
+        request: { modelId: viewerModelIdSchema.parse('m1'), renderTimeout: 30_000 },
       }),
     ).resolves.toEqual({ renderTimeout: 30_000, defaultRenderTimeout: 600_000 });
 
@@ -56,7 +62,7 @@ describe('viewerSettings', () => {
         root,
         entryPath: 'gear.ts',
         defaultRenderTimeout: 1,
-        request: { modelId: 'm1', renderTimeout: 5 },
+        request: { modelId: viewerModelIdSchema.parse('m1'), renderTimeout: 5 },
       }),
     ).resolves.toMatchObject({ errorCode: 'RECORD_NOT_WRITTEN' });
   });
@@ -64,7 +70,7 @@ describe('viewerSettings', () => {
 
 describe('saveCapture', () => {
   it('should save PNGs under exports/ without replacing an earlier capture', async () => {
-    const request = { modelId: 'm1', data: png.toString('base64') };
+    const request = { modelId: viewerModelIdSchema.parse('m1'), data: png.toString('base64') };
 
     await expect(saveCapture({ root, entryPath: 'parts/gear.ts', request })).resolves.toEqual({
       path: 'exports/gear-capture-1.png',
@@ -81,7 +87,7 @@ describe('saveCapture', () => {
       saveCapture({
         root,
         entryPath: 'gear.ts',
-        request: { modelId: 'm1', data: Buffer.from('GIF89a').toString('base64') },
+        request: { modelId: viewerModelIdSchema.parse('m1'), data: Buffer.from('GIF89a').toString('base64') },
       }),
     ).resolves.toMatchObject({ errorCode: 'UNSUPPORTED_FORMAT' });
   });

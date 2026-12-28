@@ -13,6 +13,7 @@ import { agentWireVersion } from '#wire/frames.schema.js';
 import { testMessageId, testRunId } from '#test/wire-ids.fixture.js';
 import type { CommandId } from '#wire/ids.js';
 import type { ChatId } from '@taucad/project-core/chat-id';
+import { agentWorkerIdSchema, chatScopeIdSchema } from '#wire/ids.js';
 
 export const bindingDelays = {
   heartbeatInterval: 100,
@@ -139,8 +140,8 @@ export const bindTab = (
   options: Readonly<{ project: string; canSteal?: boolean; clock?: BrowserLeadershipOptions['clock'] }>,
 ): LeadershipPort => {
   const port = createBrowserLeadership({
-    projectId: options.project,
-    sender: 'tab-b',
+    scopeId: chatScopeIdSchema.parse(options.project),
+    sender: agentWorkerIdSchema.parse('tab-b'),
     build: 'build-1',
     canSteal: options.canSteal ?? true,
     delays: bindingDelays,
@@ -169,7 +170,7 @@ export type PlayedLeader = Readonly<{
  * A frozen leader is one the case stops speaking for.
  */
 export const playLeader = async (project: string, chatId: ChatId, epoch = 1): Promise<PlayedLeader> => {
-  const names = chatLeadershipNames(project, chatId);
+  const names = chatLeadershipNames(chatScopeIdSchema.parse(project), chatId);
   let stolen = false;
   let letGo = (): void => undefined;
   const held = new Promise<void>((resolve) => {

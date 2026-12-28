@@ -12,6 +12,7 @@ import {
   githubSetupReturn,
   safeReturnPath,
 } from '#lib/github-connections.js';
+import { githubAttemptIdSchema } from '@taucad/types/github-connection-id';
 
 export const meta: MetaFunction = () => [{ title: 'GitHub connection · Tau' }];
 /** What the page says; `code` is the refusal's, when it named one. */
@@ -24,10 +25,14 @@ type Outcome = Readonly<{ title: string; detail: string; failed: boolean; code?:
  */
 const expiredAttemptCodes: ReadonlySet<string> = new Set(['GITHUB_CALLBACK_EXPIRED', 'GITHUB_COMPLETION_EXPIRED']);
 
+/** The `state` Rev0 adds to the App's installation address, and where its sheet waits to be told that GitHub is done. */
+const appSetupState = 'rev0';
+const appSetupReturn = 'com.taucad.revzero:/github';
+
 export default function GithubConnectionCompleteRoute(): React.JSX.Element {
   const [parameters] = useSearchParams();
   const navigate = useNavigate();
-  const attemptId = parameters.get('attempt');
+  const attempt = parameters.get('attempt');
   /* An expired attempt's callback names no return: its start record, which held it, is gone. */
   const requestedReturn = safeReturnPath(parameters.get('returnTo') ?? undefined);
   const returnTo = requestedReturn ?? '/import';
@@ -35,7 +40,7 @@ export default function GithubConnectionCompleteRoute(): React.JSX.Element {
   /* D7: the API redirects every callback failure here as `?error=<CODE>`. */
   const callbackError = parameters.get('error');
   /* D16d: GitHub's App Setup URL redirect after an install or access change carries no attempt. */
-  const setupReturn = attemptId === null && parameters.has('setup_action');
+  const setupReturn = attempt === null && parameters.has('setup_action');
   const [outcome, setOutcome] = useState<Outcome | undefined>(() => {
     if (callbackError !== null) {
       return {
@@ -50,7 +55,7 @@ export default function GithubConnectionCompleteRoute(): React.JSX.Element {
     if (desktopPolling) {
       return { title: 'GitHub connected', detail: 'Return to the Tau desktop app to continue.', failed: false };
     }
-    if (attemptId === null && !setupReturn) {
+    if (attempt === null && !setupReturn) {
       return { title: 'GitHub connection failed', detail: 'This GitHub return is incomplete.', failed: true };
     }
     return undefined;
@@ -64,6 +69,12 @@ export default function GithubConnectionCompleteRoute(): React.JSX.Element {
       return;
     }
     if (setupReturn) {
+      if (parameters.get('state') === appSetupState) {
+        globalThis.location.assign(appSetupReturn);
+        // oxlint-disable-next-line react/set-state-in-effect -- what stays in sight where no Rev0 sheet takes the address.
+        setOutcome({ title: 'GitHub access updated', detail: 'Return to Rev0 to continue.', failed: false });
+        return;
+      }
       /* Session storage is read here, not during render, so the server render matches the first client one. */
       setupPath.current ??= { path: githubSetupReturn.take() };
       const { path } = setupPath.current;
@@ -79,11 +90,21 @@ export default function GithubConnectionCompleteRoute(): React.JSX.Element {
       }
       return;
     }
-    if (attemptId === null) {
+    if (attempt === null) {
       return;
     }
     let active = true;
     const complete = async (): Promise<void> => {
+      const attemptId = githubAttemptIdSchema.safeParse(attempt).data;
+      if (attemptId === undefined) {
+        setOutcome({
+          title: 'GitHub connection failed',
+          detail: 'This link does not name a GitHub connection. Connect GitHub again.',
+          failed: true,
+          code: undefined,
+        });
+        return;
+      }
       try {
         await githubConnections.complete(attemptId);
         if (active) {
@@ -105,7 +126,7 @@ export default function GithubConnectionCompleteRoute(): React.JSX.Element {
     return () => {
       active = false;
     };
-  }, [attemptId, navigate, outcome, returnTo, setupReturn]);
+  }, [attempt, navigate, outcome, parameters, returnTo, setupReturn]);
 
   const connectAgain = async (): Promise<void> => {
     setRestarting(true);

@@ -6,6 +6,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter, useLocation, useNavigate } from 'react-router';
 import type { ChatRecord } from '@taucad/chat/schemas';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
+import { chatNameSchema } from '@taucad/project-core/stored-chat-id';
+import { storedProjectIdSchema } from '@taucad/project-core/stored-project-id';
 
 const fixture = vi.hoisted(() => ({
   chats: [] as ChatRecord[],
@@ -46,8 +48,8 @@ vi.mock('#hooks/use-chats.js', () => ({
 const { ArchivedChats } = await import('#routes/w.$workspace.$project/archived-chats.js');
 
 const record = (id: number, extra: Partial<ChatRecord> = {}): ChatRecord => ({
-  id: `chat_${id}`,
-  resourceId: 'project_one',
+  id: chatNameSchema.parse(`chat_${id}`),
+  resourceId: storedProjectIdSchema.parse('project_one'),
   name: `Design ${id}`,
   createdAt: 1,
   updatedAt: 2,
@@ -108,7 +110,7 @@ describe('project archived chats', () => {
       record(1),
       record(2),
       record(3, { deletedAt: undefined }),
-      record(4, { resourceId: 'other' }),
+      record(4, { resourceId: storedProjectIdSchema.parse('other') }),
       record(5, { purgedAt: 6 }),
     ];
     fixture.loading = false;

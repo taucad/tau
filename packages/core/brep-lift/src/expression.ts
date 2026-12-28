@@ -3,7 +3,7 @@
  * every other node the instruction or instructions that compute it in 64-bit floats exactly as JavaScript does.
  */
 import type { Arithmetic, Term } from '#tape.js';
-import type { LiftExpression, LiftNode } from '#types.js';
+import type { LiftExpression, LiftInput, LiftNode } from '#types.js';
 
 /** Thrown for an expression the lift cannot carry: a geometry read or an operation outside the instruction set. */
 export class Unliftable extends Error {
@@ -72,12 +72,15 @@ const binary = {
  * @param resolve - The slot of a parameter node, or `undefined` for a parameter with no live slot.
  * @param exact - Refuse what the program would round otherwise than JavaScript does, by as little as one bit: near
  * equality a script test decided on such a value could go the other way.
+ * @param read - The number behind a value read from evaluated geometry, by its label.
  * @returns The lowering function.
  */
+// oxlint-disable-next-line max-params -- what a node of each kind stands for.
 export function createLowering(
   math: Arithmetic,
   resolve: SlotResolver,
   exact = false,
+  read?: (label: string) => Term | undefined,
 ): (value: LiftExpression) => Term {
   const memo = new Map<LiftNode, Term>();
   const lower = (value: LiftExpression): Term => {
@@ -93,7 +96,11 @@ export function createLowering(
     if (value.op === 'parameter') {
       out = resolve(value, exact) ?? math.term(value.value);
     } else if (value.op === 'read') {
-      throw new Unliftable('geometry-read', `A value read from evaluated geometry (${String(value.label)}).`);
+      const known = read?.(String(value.label));
+      if (!known) {
+        throw new Unliftable('geometry-read', `A value read from evaluated geometry (${String(value.label)}).`);
+      }
+      out = known;
     } else if (value.op in unary) {
       out = math.tape.op(unary[value.op as keyof typeof unary], operands()[0]!);
     } else if (value.op in binary) {
@@ -119,4 +126,44 @@ export function createLowering(
     return out;
   };
   return lower;
+}
+
+/**
+ * Collect the parameter pointers an expression depends on.
+ * @param value - The expression.
+ * @param input - The lift input (for parameter indices).
+ * @param out - Where to add them.
+ * @param seen - The nodes visited: expressions share them, and a walk that forgets takes exponential time.
+ */
+// oxlint-disable-next-line max-params -- the recursion's own state.
+export function pointersOf(
+  value: unknown,
+  input: Pick<LiftInput, 'parameters'>,
+  out: Set<string>,
+  seen = new Set<unknown>(),
+): void {
+  if (isLiftNode(value)) {
+    if (seen.has(value)) {
+      return;
+    }
+    seen.add(value);
+    if (value.op === 'parameter') {
+      const { label } = value;
+      const pointer = typeof label === 'number' ? input.parameters?.[label] : label;
+      if (pointer !== undefined) {
+        out.add(pointer);
+      }
+    }
+    for (const operand of value.operands) {
+      pointersOf(operand, input, out, seen);
+    }
+  } else if (Array.isArray(value)) {
+    for (const item of value) {
+      pointersOf(item, input, out, seen);
+    }
+  } else if (typeof value === 'object' && value !== null && Object.getPrototypeOf(value) === Object.prototype) {
+    for (const item of Object.values(value)) {
+      pointersOf(item, input, out, seen);
+    }
+  }
 }

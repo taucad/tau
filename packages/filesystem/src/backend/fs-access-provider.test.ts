@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { FileSystemAccessProvider } from '#backend/fs-access-provider.js';
 import { OPFSProvider } from '#backend/opfs-provider.js';
 import { createMockRootHandle } from '#testing/mock-handle-factory.js';
+import { changesetIdSchema } from '#backend/changeset-id.js';
 import type { UncommittedChangesetStore, UncommittedRecord } from '#backend/uncommitted-changesets.js';
 
 describe('FileSystemAccessProvider', () => {
@@ -1245,7 +1246,7 @@ describe('FileSystemAccessProvider', () => {
         {
           root: 'webaccess:workspace-1',
           owner: 'dead-owner',
-          changesetId: 'changeset-1',
+          changesetId: changesetIdSchema.parse('changeset-1'),
           recordedAt: Date.now(),
           entries: [{ path: 'torn.ts', size: 4 }],
         },

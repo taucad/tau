@@ -1,12 +1,11 @@
+import { generatePlacementRequestId, placementRequestIdSchema } from '@taucad/project-core/placement-request-id';
 import { describe, expect, it } from 'vitest';
 
 import {
   commandIdFrom,
   commandIdSchema,
   generateCommandId,
-  generatePlacementRequestId,
   modelAttemptIdSchema,
-  placementRequestIdSchema,
   startCommandIdOf,
 } from '#wire/ids.js';
 import { chatIdSchema, generateChatId } from '@taucad/project-core/chat-id';

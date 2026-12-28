@@ -10,11 +10,13 @@ import { memoryEventLogStorage } from '#log/event-log-storage.fixture.js';
 import type { ChatLogSegment } from '#log/segments.js';
 import { serializeLogEvent } from '#log/serialization.js';
 import type { AgentLogEvent } from '#log/event-types.js';
+import { storedRunIdSchema } from '#wire/stored-ids.js';
+import { segmentDeviceIdSchema } from '#wire/ids.js';
 
 const encoder = new TextEncoder();
 
 const base = (leaderEpoch: string, sequence: number, recordedAt: string) =>
-  ({ version: 1, leaderEpoch, sequence, recordedAt, runId: `run-${leaderEpoch}` }) as const;
+  ({ version: 1, leaderEpoch, sequence, recordedAt, runId: storedRunIdSchema.parse(`run-${leaderEpoch}`) }) as const;
 
 const said = (row: Readonly<{ leaderEpoch: string; sequence: number; at: string; text: string }>): AgentLogEvent => ({
   ...base(row.leaderEpoch, row.sequence, row.at),
@@ -26,7 +28,7 @@ const bytesOf = (events: readonly AgentLogEvent[]): Uint8Array<ArrayBuffer> =>
   encoder.encode(events.map((event) => serializeLogEvent(event)).join(''));
 
 const segment = (deviceId: string, events: readonly AgentLogEvent[]): ChatLogSegment => ({
-  deviceId,
+  deviceId: segmentDeviceIdSchema.parse(deviceId),
   bytes: bytesOf(events),
 });
 
@@ -289,7 +291,7 @@ describe('an event log with other devices’ segments (XD1)', () => {
         leaderEpoch: 'epoch-held',
         sequence: 0,
         recordedAt: '2026-10-23T10:09:00.000Z',
-        runId: 'run-held',
+        runId: storedRunIdSchema.parse('run-held'),
         type: 'run.lifecycle',
         state: 'admitted',
       };
@@ -332,7 +334,7 @@ describe('an event log with other devices’ segments (XD1)', () => {
         leaderEpoch: 'epoch-desktop-2',
         sequence,
         recordedAt: at(sequence),
-        runId: 'run-desktop-2',
+        runId: storedRunIdSchema.parse('run-desktop-2'),
         ...body,
       }) as AgentLogEvent;
     /* The person's turn of the desktop's run, appended here under this device's own term (`abandonedTurnOf`). */
@@ -341,7 +343,7 @@ describe('an event log with other devices’ segments (XD1)', () => {
       leaderEpoch: 'epoch-phone',
       sequence,
       recordedAt: '2026-10-23T10:30:00.000Z',
-      runId: 'run-desktop-2',
+      runId: storedRunIdSchema.parse('run-desktop-2'),
       type: 'message.appended',
       message: abandonedTurnOf({ id: testMessageId(id), role: 'user', content }),
     });
@@ -421,7 +423,7 @@ describe('an event log with other devices’ segments (XD1)', () => {
       expect(await log.foreignRuns?.()).toEqual([
         {
           deviceId: 'device-desktop',
-          runId: 'run-desktop-2',
+          runId: storedRunIdSchema.parse('run-desktop-2'),
           state: 'running',
           lastRecordedAt: Date.parse(at(3)),
           tip: { leaderEpoch: 'epoch-desktop-2', sequence: 3 },
@@ -558,7 +560,9 @@ describe('an event log with other devices’ segments (XD1)', () => {
       const { storage } = memoryEventLogStorage(bytesOf(phoneTurn));
       const log = await createEventLogAppender({
         ...storage,
-        segments: async () => [{ deviceId: 'device-desktop', bytes: new Uint8Array(), unreadable: 'EISDIR' }],
+        segments: async () => [
+          { deviceId: segmentDeviceIdSchema.parse('device-desktop'), bytes: new Uint8Array(), unreadable: 'EISDIR' },
+        ],
       });
 
       await expect(log.foreignRuns?.()).resolves.toEqual([]);

@@ -7,6 +7,20 @@ import * as schema from '@taucad/api-database/schema';
 import { BillingPolicyService } from '#billing-policy.service.js';
 import { CreditLedgerService } from '#credit-ledger.service.js';
 import type { PaidPaymentEvidence, PaymentOfferSnapshot } from '@taucad/api-database/schema/billing-payment.types';
+import { exampleId } from '@taucad/ids/testing';
+import {
+  stripeAccountIdSchema,
+  stripeChargeIdSchema,
+  stripeCustomerIdSchema,
+  stripeInvoiceIdSchema,
+  stripePaymentIntentIdSchema,
+  stripePriceIdSchema,
+  stripeProductIdSchema,
+  stripeSubscriptionIdSchema,
+  stripeSubscriptionItemIdSchema,
+} from '@taucad/billing/stripe-ids';
+import { billingPolicyIdSchema, billingPeriodIdSchema, billingPurchaseIdSchema } from '@taucad/billing/ledger-ids';
+import { billingOfferIdSchema, billingSubjectIdSchema } from '@taucad/billing/billing-ids';
 import { seedPaidPurchase, fulfillPaidFixture } from '#testing/billing-payment.fixture.js';
 
 const databaseUrl = process.env['BILLING_TEST_DATABASE_URL'];
@@ -36,11 +50,11 @@ const createAccount = async () => {
 
 const monthlyOffer = (accountId: string): PaymentOfferSnapshot => ({
   version: 'payment-offer-v1',
-  policyId: 'source-policy',
-  offerId: 'pro-monthly',
+  policyId: exampleId(billingPolicyIdSchema, 'source-policy'),
+  offerId: exampleId(billingOfferIdSchema, 'pro-monthly'),
   environment: 'development',
-  accountId,
-  stripeAccountId: 'acct_fixture',
+  accountId: exampleId(billingSubjectIdSchema, accountId),
+  stripeAccountId: exampleId(stripeAccountIdSchema, 'acct_fixture'),
   livemode: false,
   currency: 'usd',
   principalMinor: '2000',
@@ -49,7 +63,7 @@ const monthlyOffer = (accountId: string): PaymentOfferSnapshot => ({
   maximumGrossMinor: '2000',
   creditAtoms: '20000000',
   ceilingCreditAtoms: '40000000',
-  stripePriceId: 'price_monthly',
+  stripePriceId: exampleId(stripePriceIdSchema, 'price_monthly'),
   stripeProductId: null,
   quantity: 1,
   term: 'month',
@@ -74,18 +88,18 @@ const seedPeriod = async (input: {
   const paidAt = new Date('2026-09-06T00:00:00.000Z');
   const evidence: PaidPaymentEvidence = {
     version: 'stripe-paid-v1',
-    stripeAccountId: 'acct_fixture',
+    stripeAccountId: exampleId(stripeAccountIdSchema, 'acct_fixture'),
     livemode: false,
-    customerId,
+    customerId: exampleId(stripeCustomerIdSchema, customerId),
     currency: 'usd',
     principalMinor: '2000',
     taxMinor: '0',
     grossMinor: '2000',
-    paymentIntentIds: [input.paymentIntentId],
-    chargeIds: [input.chargeId],
-    invoiceId,
-    subscriptionId: remoteSubscriptionId,
-    subscriptionItemId: `si_${suffix}`,
+    paymentIntentIds: [exampleId(stripePaymentIntentIdSchema, input.paymentIntentId)],
+    chargeIds: [exampleId(stripeChargeIdSchema, input.chargeId)],
+    invoiceId: exampleId(stripeInvoiceIdSchema, invoiceId),
+    subscriptionId: exampleId(stripeSubscriptionIdSchema, remoteSubscriptionId),
+    subscriptionItemId: exampleId(stripeSubscriptionItemIdSchema, `si_${suffix}`),
     sourceDigest: suffix.replaceAll('-', '').repeat(2),
     paidAt: paidAt.toISOString(),
     paymentMethod: null,
@@ -152,9 +166,9 @@ const seedSiblingPeriod = async (input: {
   const invoiceId = `in_${suffix}`;
   const evidence: PaidPaymentEvidence = {
     ...prior.paidEvidence,
-    paymentIntentIds: [`pi_${suffix}`],
-    chargeIds: [`ch_${suffix}`],
-    invoiceId,
+    paymentIntentIds: [exampleId(stripePaymentIntentIdSchema, `pi_${suffix}`)],
+    chargeIds: [exampleId(stripeChargeIdSchema, `ch_${suffix}`)],
+    invoiceId: exampleId(stripeInvoiceIdSchema, invoiceId),
     sourceDigest: suffix.replaceAll('-', '').repeat(2),
   };
   await database.insert(schema.billingPeriod).values({
@@ -213,7 +227,7 @@ describe('billing collected-source PostgreSQL foundation', () => {
       ledger,
       source: 'plan',
       accountId: firstAccount,
-      causeId: first,
+      causeId: exampleId(billingPeriodIdSchema, first),
     });
     await expect(
       fulfillPaidFixture({
@@ -221,7 +235,7 @@ describe('billing collected-source PostgreSQL foundation', () => {
         ledger,
         source: 'plan',
         accountId: secondAccount,
-        causeId: second,
+        causeId: exampleId(billingPeriodIdSchema, second),
       }),
     ).rejects.toMatchObject({
       cause: Object.fromEntries([
@@ -267,7 +281,7 @@ describe('billing collected-source PostgreSQL foundation', () => {
         ledger,
         source: 'plan',
         accountId: periodAccount,
-        causeId: billingPeriodId,
+        causeId: exampleId(billingPeriodIdSchema, billingPeriodId),
       }),
     ).rejects.toMatchObject({
       cause: Object.fromEntries([
@@ -295,27 +309,27 @@ describe('billing collected-source PostgreSQL foundation', () => {
     const paidAt = new Date('2026-09-06T00:00:00.000Z');
     const offer = {
       ...monthlyOffer(accountId),
-      offerId: 'topup',
+      offerId: exampleId(billingOfferIdSchema, 'topup'),
       principalMinor: '500',
       grossMinor: '500',
       maximumGrossMinor: '500',
       creditAtoms: '5000000',
       ceilingCreditAtoms: null,
       stripePriceId: null,
-      stripeProductId: 'prod_fixture',
+      stripeProductId: exampleId(stripeProductIdSchema, 'prod_fixture'),
       term: 'one_time',
     } satisfies PaymentOfferSnapshot;
     const evidence = {
       version: 'stripe-paid-v1',
-      stripeAccountId: 'acct_fixture',
+      stripeAccountId: exampleId(stripeAccountIdSchema, 'acct_fixture'),
       livemode: false,
-      customerId,
+      customerId: exampleId(stripeCustomerIdSchema, customerId),
       currency: 'usd',
       principalMinor: '500',
       taxMinor: '0',
       grossMinor: '500',
-      paymentIntentIds: [`pi_${purchaseId}`],
-      chargeIds: [`ch_${purchaseId}`],
+      paymentIntentIds: [exampleId(stripePaymentIntentIdSchema, `pi_${purchaseId}`)],
+      chargeIds: [exampleId(stripeChargeIdSchema, `ch_${purchaseId}`)],
       invoiceId: null,
       subscriptionId: null,
       subscriptionItemId: null,
@@ -355,7 +369,7 @@ describe('billing collected-source PostgreSQL foundation', () => {
         ledger,
         source: 'purchased',
         accountId,
-        causeId: purchaseId,
+        causeId: exampleId(billingPurchaseIdSchema, purchaseId),
       }),
     ).rejects.toThrow('Paid purchase scope does not match its evidence');
     const [account] = await database.select().from(schema.creditAccount).where(eq(schema.creditAccount.id, accountId));
@@ -382,14 +396,14 @@ describe('billing collected-source PostgreSQL foundation', () => {
       ledger,
       source: 'plan',
       accountId,
-      causeId: first,
+      causeId: exampleId(billingPeriodIdSchema, first),
     });
     await fulfillPaidFixture({
       database,
       ledger,
       source: 'plan',
       accountId,
-      causeId: adjacent,
+      causeId: exampleId(billingPeriodIdSchema, adjacent),
     });
     const overlapping = await seedSiblingPeriod({
       accountId,
@@ -403,7 +417,7 @@ describe('billing collected-source PostgreSQL foundation', () => {
         ledger,
         source: 'plan',
         accountId,
-        causeId: overlapping,
+        causeId: exampleId(billingPeriodIdSchema, overlapping),
       }),
     ).rejects.toMatchObject({
       response: { code: 'overlapping_paid_period' },

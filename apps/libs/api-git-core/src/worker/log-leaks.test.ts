@@ -8,6 +8,8 @@ import { JsonLineLogger } from '#worker/json-logger.js';
 import { findLogLeaks } from '#worker/log-leaks.js';
 import { testRepositoryId } from '#testing/project-repository-id.fixture.js';
 import { testUserId } from '@taucad/types/testing/user-id.fixture';
+import { exampleId } from '@taucad/ids/testing';
+import { gitCallerIdSchema } from '#git-ids.js';
 
 /**
  * DC1 (W9 review FR20): no log line from the forwarder, the worker or the LFS
@@ -22,7 +24,7 @@ const grant = mintGrant(
     path: storagePath(testRepositoryId('proj-dc1-log'), 'git-receive-pack'),
     owner: testUserId('user-dc1-log'),
     project: testRepositoryId('proj-dc1-log'),
-    callerId: 'user-dc1-log',
+    callerId: exampleId(gitCallerIdSchema, 'user-dc1-log'),
     committedBy: 'user-dc1-log',
     remainingBytes: 0,
     storageLimitBytes: 0,

@@ -15,7 +15,7 @@
 
 import { roundedRectangle, roundedSlab, sweepRings, arcSteps } from '#chip-mesh.js';
 import type { ChipMesh, Ring } from '#chip-mesh.js';
-import type { KicadColorName } from '#presentation-materials.js';
+import type { KicadColorName } from '#engine/presentation-materials.js';
 
 /** A body in one palette colour. */
 export type ChipPart = { readonly color: KicadColorName; readonly mesh: ChipMesh };

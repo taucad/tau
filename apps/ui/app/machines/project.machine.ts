@@ -26,6 +26,7 @@ import type { ComponentFocus, GraphicsEmitted } from '@taucad/viewer/machines/gr
 import { logMachine } from '#machines/logs.machine.js';
 import { modelInteractionMachine } from '@taucad/viewer/machines/model-interaction.machine';
 import type { fileManagerMachine } from '#machines/file-manager.machine.js';
+import type { WorkbenchViewId } from '@taucad/workbench';
 
 /** What a view presents: its unit, and the media type of the artifact it shows. */
 type ViewPresentation = Readonly<{ unitId: string | undefined; mediaType: string | undefined }>;
@@ -145,7 +146,10 @@ const writeProjectActor = fromSafeAsync<void, { project: Project; repair?: boole
 });
 
 /** Input of a view's record session (the `viewRecord` actor). */
-export type ViewRecordSessionActorInput = Readonly<{ viewId: string; graphics: ActorRefFrom<typeof graphicsMachine> }>;
+export type ViewRecordSessionActorInput = Readonly<{
+  viewId: WorkbenchViewId;
+  graphics: ActorRefFrom<typeof graphicsMachine>;
+}>;
 
 /**
  * A view's record session. The default keeps nothing: a project with no record files (a test, the converter) has no
@@ -214,7 +218,7 @@ type ProjectEventInternal =
   | { type: 'loadModel' }
   | { type: 'setMainFile'; path: string }
   | { type: 'createGeometryUnit'; entryPath: string; operationTimeout?: number }
-  | { type: 'setViewerGeometryDemand'; viewId: string; entryPath?: string }
+  | { type: 'setViewerGeometryDemand'; viewId: WorkbenchViewId; entryPath?: string }
   | { type: 'claimGeometryUnit'; claimId: string; entryPath: string; operationTimeout?: number }
   | { type: 'releaseGeometryUnit'; claimId: string }
   /* R4: a unit reporting whether its kernel was refused, and why. */
@@ -226,12 +230,17 @@ type ProjectEventInternal =
   | { type: 'destroyGeometryUnit'; entryPath: string }
   | {
       type: 'createViewGraphics';
-      viewId: string;
+      viewId: WorkbenchViewId;
       settings?: GraphicsViewSettings;
     }
-  | { type: 'destroyViewGraphics'; viewId: string }
+  | { type: 'destroyViewGraphics'; viewId: WorkbenchViewId }
   /** A view's graphics reported `presentedUnitChanged`. */
-  | { type: 'viewPresentationChanged'; viewId: string; unitId: string | undefined; mediaType: string | undefined }
+  | {
+      type: 'viewPresentationChanged';
+      viewId: WorkbenchViewId;
+      unitId: string | undefined;
+      mediaType: string | undefined;
+    }
   /** The shared model interaction's snapshot, folded to each unit's focused component. */
   | { type: 'modelComponentFocusObserved'; focus: ComponentFocus }
   // Filesystem participant intents — fired by the
@@ -526,10 +535,11 @@ const createViewGraphics = ({ context, event }: ProjectArgs<'createViewGraphics'
   return { context: { viewGraphics, viewRecordSessions, viewPresentationListeners } };
 };
 
-const glbMediaType = 'model/gltf-binary';
+/** The media a view shows a model's components in. */
+const modelMediaTypes: ReadonlySet<string | undefined> = new Set(['model/gltf-binary', 'model/vnd.tau.brep-table']);
 
 /**
- * The project owns the shared manifest until its last presented GLB pane leaves. The unit then falls back to a PCB
+ * The project owns the shared manifest until its last pane that shows the model, as a GLB or a BRep table, leaves. The unit then falls back to a PCB
  * drawing's manifest when a drawing pane offers one, keeping the file's selection and focus (charter D11); otherwise
  * the selection and focus go with the manifest.
  */
@@ -539,7 +549,7 @@ const reconcileViewManifest = (
   { unitId, viewPresentations }: Readonly<{ unitId: string; viewPresentations: ProjectContext['viewPresentations'] }>,
 ): void => {
   for (const view of viewPresentations.values()) {
-    if (view.mediaType === glbMediaType && view.unitId === unitId) {
+    if (modelMediaTypes.has(view.mediaType) && view.unitId === unitId) {
       return;
     }
   }
@@ -551,7 +561,7 @@ const reconcileViewManifest = (
   });
 };
 
-/** A view that stops presenting a unit as a GLB, by a new unit or other media, may have been its last. */
+/** A view that stops presenting a unit as a model, by a new unit or other media, may have been its last. */
 const viewPresentationChanged = (
   { context, event }: ProjectArgs<'viewPresentationChanged'>,
   enq: ProjectEnqueue,
@@ -564,7 +574,8 @@ const viewPresentationChanged = (
   viewPresentations.set(event.viewId, { unitId: event.unitId, mediaType: event.mediaType });
   if (
     previous?.unitId &&
-    (previous.unitId !== event.unitId || (previous.mediaType === glbMediaType && event.mediaType !== glbMediaType))
+    (previous.unitId !== event.unitId ||
+      (modelMediaTypes.has(previous.mediaType) && !modelMediaTypes.has(event.mediaType)))
   ) {
     reconcileViewManifest(context, enq, { unitId: previous.unitId, viewPresentations });
   }

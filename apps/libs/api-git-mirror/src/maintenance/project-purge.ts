@@ -26,6 +26,7 @@ import { assertSingletonProcessGroup } from '#maintenance/singleton.js';
 import { readStoredRepositoryId, storableProjectId } from '@taucad/api-git-core/project-repository-id';
 import type { ProjectRepositoryId } from '@taucad/api-git-core/project-repository-id';
 import type { UserId } from '@taucad/types/user-id';
+import { storageAccountIdSchema } from '@taucad/api-object-storage/storage-ids';
 
 /** Objects above this bound require approval of this exact owner, project and inventory. */
 export const projectPurgeObjectBound = 10_000;
@@ -86,7 +87,9 @@ const locatorFor = (deletion: Deletion, driver: ObjectStorageService): Repositor
   return repositoryLocator({
     ownerId: storableOwnerId(deletion.ownerId),
     projectId: storableProjectId(deletion.projectId),
-    ...(deletion.storageAccountId === null ? {} : { accountId: deletion.storageAccountId }),
+    ...(deletion.storageAccountId === null
+      ? {}
+      : { accountId: storageAccountIdSchema.parse(deletion.storageAccountId) }),
   });
 };
 

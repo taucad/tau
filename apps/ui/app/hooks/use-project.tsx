@@ -10,7 +10,7 @@ import type { WorkingCopyId, ProjectId } from '@taucad/project-core/project-id';
 import { useContext, useSyncExternalStore } from 'react';
 import type { ActorRefFrom } from 'xstate';
 import type { ParameterManifest } from '@taucad/parameters';
-import type { WorkbenchEntries, WorkbenchView } from '@taucad/workbench';
+import type { WorkbenchEntries, WorkbenchView, WorkbenchViewId } from '@taucad/workbench';
 import { findEntryGraphics } from '@taucad/workbench-panes/units/geometry-units';
 import type { ParameterSetService } from '@taucad/ui-core/services/parameter-set-service';
 import type { projectMachine } from '#machines/project.machine.js';
@@ -47,9 +47,9 @@ export type ProjectContextType = {
   appliedWorkbenchRevisions: ReadonlyMap<string, `sha256:${string}`>;
   setAppliedWorkbenchRevision: (path: string, digest: `sha256:${string}` | undefined) => void;
   appliedEntryRevisions: ReadonlyMap<string, `sha256:${string}`>;
-  setViewRecord: (viewId: string, record: WorkbenchView | undefined) => void;
+  setViewRecord: (viewId: WorkbenchViewId, record: WorkbenchView | undefined) => void;
   viewEntryPaths: ReadonlyMap<string, string | null>;
-  setViewEntryPath: (viewId: string, path: string | null | undefined) => void;
+  setViewEntryPath: (viewId: WorkbenchViewId, path: string | null | undefined) => void;
   entriesRecord: WorkbenchEntries | undefined;
   changeEntryPaths: (operation: EntryPathChange) => Promise<boolean>;
   /** The project runtime this provider is a view of (A6b): its root, parameter service and producer set. */

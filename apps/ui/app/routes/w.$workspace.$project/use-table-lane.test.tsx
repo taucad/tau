@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { ActorRefFrom, SnapshotFrom } from 'xstate';
 import { mock } from 'vitest-mock-extended';
 import type { Rendering } from '@taucad/runtime';
+import { runtimeDocumentIdSchema, runtimeEvaluationIdSchema, runtimeRequestIdSchema } from '@taucad/runtime/types';
 import type { FaceTable, TracedArtifact } from '@taucad/brep-table-core';
 import { CadProvider } from '#hooks/use-cad.js';
 import type { cadMachine } from '#machines/cad.machine.js';
@@ -23,8 +24,8 @@ const renderingOf = (
   content: Uint8Array<ArrayBuffer>,
 ): Extract<Rendering, { success: true }> => ({
   success: true,
-  requestId: `request-${evaluationId}`,
-  evaluationId,
+  requestId: runtimeRequestIdSchema.parse(`request-${evaluationId}`),
+  evaluationId: runtimeEvaluationIdSchema.parse(evaluationId),
   transient: false,
   view: 'brep',
   hash: `hash-${evaluationId}-${content[0]}`,
@@ -62,7 +63,13 @@ function createUnit() {
     set({
       parameterLane: {
         ...emptyParameterLane,
-        answers: { [tableRequestKey(request)]: { documentId, evaluationId, rendering } },
+        answers: {
+          [tableRequestKey(request)]: {
+            documentId: runtimeDocumentIdSchema.parse(documentId),
+            evaluationId: runtimeEvaluationIdSchema.parse(evaluationId),
+            rendering,
+          },
+        },
       },
     });
   };
@@ -88,7 +95,7 @@ function renderPane({ isEnabled = true, initial = plain as Rendering | undefined
         isEnabled,
         viewer: 'pane',
         cadRef: cad.unit,
-        documentId: documentId === 'none' ? undefined : documentId,
+        documentId: documentId === 'none' ? undefined : runtimeDocumentIdSchema.parse(documentId),
         rendering,
         isFailed,
         request,

@@ -1,6 +1,17 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createWorkspaceTelemetry, workspaceEventName } from '#utils/workspace-telemetry.utils.js';
 import type { WorkspaceAnalytics, WorkspaceTelemetry } from '#utils/workspace-telemetry.utils.js';
+import { exampleId } from '@taucad/ids/testing';
+import { workspaceIdSchema } from '@taucad/project-core/workspace-id';
+import { operationIdSchema } from '@taucad/project-core/operation-id';
+
+const workspaceAbc = exampleId(workspaceIdSchema, 'wsp_abc');
+const workspaceXyz = exampleId(workspaceIdSchema, 'wsp_xyz');
+const workspaceOld = exampleId(workspaceIdSchema, 'wsp_old');
+const workspaceNew = exampleId(workspaceIdSchema, 'wsp_new');
+const operationAbc = exampleId(operationIdSchema, 'req_abc');
+const workspaceX = exampleId(workspaceIdSchema, 'wsp_X');
+const workspaceLowerX = exampleId(workspaceIdSchema, 'wsp_x');
 
 const buildWorkspaceTelemetry = (analytics: WorkspaceAnalytics): WorkspaceTelemetry =>
   createWorkspaceTelemetry({ analytics, reportFailure: vi.fn() });
@@ -18,39 +29,39 @@ describe('createWorkspaceTelemetry', () => {
     const { analytics, capture } = makeAnalyticsStub();
     const telemetry = buildWorkspaceTelemetry(analytics);
 
-    telemetry.workspaceCreated({ workspaceId: 'wsp_abc' });
+    telemetry.workspaceCreated({ workspaceId: workspaceAbc });
 
     expect(capture).toHaveBeenCalledWith(workspaceEventName.created, {
-      workspaceId: 'wsp_abc',
+      workspaceId: workspaceAbc,
     });
   });
 
   it('emits workspace.connected', () => {
     const { analytics, capture } = makeAnalyticsStub();
-    buildWorkspaceTelemetry(analytics).workspaceConnected({ workspaceId: 'wsp_xyz' });
-    expect(capture).toHaveBeenCalledWith(workspaceEventName.connected, { workspaceId: 'wsp_xyz' });
+    buildWorkspaceTelemetry(analytics).workspaceConnected({ workspaceId: workspaceXyz });
+    expect(capture).toHaveBeenCalledWith(workspaceEventName.connected, { workspaceId: workspaceXyz });
   });
 
   it('emits workspace.swap with previous + next ids', () => {
     const { analytics, capture } = makeAnalyticsStub();
     buildWorkspaceTelemetry(analytics).workspaceSwap({
-      previousWorkspaceId: 'wsp_old',
-      nextWorkspaceId: 'wsp_new',
+      previousWorkspaceId: workspaceOld,
+      nextWorkspaceId: workspaceNew,
     });
     expect(capture).toHaveBeenCalledWith(workspaceEventName.swap, {
-      previousWorkspaceId: 'wsp_old',
-      nextWorkspaceId: 'wsp_new',
+      previousWorkspaceId: workspaceOld,
+      nextWorkspaceId: workspaceNew,
     });
   });
 
   it('emits workspace.open_failed with reason', () => {
     const { analytics, capture } = makeAnalyticsStub();
     buildWorkspaceTelemetry(analytics).workspaceOpenFailed({
-      workspaceId: 'wsp_abc',
+      workspaceId: workspaceAbc,
       reason: 'permission',
     });
     expect(capture).toHaveBeenCalledWith(workspaceEventName.openFailed, {
-      workspaceId: 'wsp_abc',
+      workspaceId: workspaceAbc,
       reason: 'permission',
     });
   });
@@ -65,9 +76,9 @@ describe('createWorkspaceTelemetry', () => {
 
   it('emits workspace.permission_revoked', () => {
     const { analytics, capture } = makeAnalyticsStub();
-    buildWorkspaceTelemetry(analytics).workspacePermissionRevoked({ workspaceId: 'wsp_abc' });
+    buildWorkspaceTelemetry(analytics).workspacePermissionRevoked({ workspaceId: workspaceAbc });
     expect(capture).toHaveBeenCalledWith(workspaceEventName.permissionRevoked, {
-      workspaceId: 'wsp_abc',
+      workspaceId: workspaceAbc,
     });
   });
 
@@ -96,8 +107,8 @@ describe('createWorkspaceTelemetry', () => {
   it('emits a path-free workspace connection trace', () => {
     const { analytics, capture } = makeAnalyticsStub();
     const trace = {
-      operationId: 'req_abc',
-      workspaceId: 'wsp_abc',
+      operationId: operationAbc,
+      workspaceId: workspaceAbc,
       outcome: 'ready',
       totalMs: 480,
       registeringDuration: 40,
@@ -119,12 +130,12 @@ describe('createWorkspaceTelemetry', () => {
   it('emits workspace.unmount_failed with prefix + reason', () => {
     const { analytics, capture } = makeAnalyticsStub();
     buildWorkspaceTelemetry(analytics).workspaceUnmountFailed({
-      workspaceId: 'wsp_X',
+      workspaceId: workspaceX,
       prefix: '/projects/proj_X',
       reason: 'dispose-failed',
     });
     expect(capture).toHaveBeenCalledWith(workspaceEventName.unmountFailed, {
-      workspaceId: 'wsp_X',
+      workspaceId: workspaceX,
       prefix: '/projects/proj_X',
       reason: 'dispose-failed',
     });
@@ -134,7 +145,7 @@ describe('createWorkspaceTelemetry', () => {
     const noopAnalytics: WorkspaceAnalytics = {};
     const telemetry = buildWorkspaceTelemetry(noopAnalytics);
     expect(() => {
-      telemetry.workspaceCreated({ workspaceId: 'wsp_x' });
+      telemetry.workspaceCreated({ workspaceId: workspaceLowerX });
       telemetry.workspaceOpenFailed({ workspaceId: undefined, reason: 'unsupported' });
       telemetry.workspaceExternalPoll({
         count: 1,
@@ -154,7 +165,7 @@ describe('createWorkspaceTelemetry', () => {
     const openError = new Error('open');
     const unmountError = new Error('unmount');
 
-    telemetry.workspaceOpenFailed({ workspaceId: 'wsp_abc', reason: 'permission', error: openError });
+    telemetry.workspaceOpenFailed({ workspaceId: workspaceAbc, reason: 'permission', error: openError });
     telemetry.workspaceUnmountFailed({
       workspaceId: undefined,
       prefix: '/p',

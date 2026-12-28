@@ -27,7 +27,7 @@ import type { KernelIssue } from '@taucad/runtime/types';
 import { convertCircuitJsonToPcbSvg } from 'circuit-to-svg';
 import type { AnyCircuitElement } from 'circuit-json';
 
-import { electricalLayersOf, electricalModelOf } from '#engine/electrical-model.js';
+import { electricalLayersOf, sharedElectricalModel } from '#engine/electrical-model.js';
 import type { ElectricalProducer } from '#engine/electrical-model.js';
 import { strokeAlphabetText } from '#engine/stroke-font.js';
 import { parseCssColor } from '#board-colors.js';
@@ -339,7 +339,7 @@ export const withElectricalDocument = (
   svg: string,
   { circuitJson, producer }: { readonly circuitJson: ReadonlyArray<{ type: string }>; producer: ElectricalProducer },
 ): { readonly content: string; readonly issues: KernelIssue[] } => {
-  const model = electricalModelOf(circuitJson, producer);
+  const model = sharedElectricalModel(circuitJson, producer);
   if (!model) {
     return { content: svg, issues: [] };
   }

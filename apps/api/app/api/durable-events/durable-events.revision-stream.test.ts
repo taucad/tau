@@ -17,8 +17,9 @@ import { revisionStreamId } from '#api/durable-events/durable-events.types.js';
 import { generateProjectId } from '@taucad/project-core/project-id';
 import type { UserId } from '@taucad/types/user-id';
 import { testUserId } from '@taucad/types/testing/user-id.fixture';
-import { durableStreamIdSchema } from '@taucad/jobs';
+import { durableStreamIdSchema, jobIdSchema } from '@taucad/jobs';
 import type { DurableStreamId } from '@taucad/jobs';
+import { exampleId } from '@taucad/ids/testing';
 
 /**
  * Charter D13 against a real PostgreSQL: a project's `revision` stream is read
@@ -157,7 +158,7 @@ describe.skipIf(!(await databaseReachable(databaseUrl)))('revision streams (D13)
       streamId: jobStreamId,
       ownerId,
       kind: 'job',
-      subjectId: `job_w5${suffix}`,
+      subjectId: exampleId(jobIdSchema, `job_w5${suffix}`),
       snapshot: { projectId, state: 'queued' },
     });
     await service.append({
@@ -222,7 +223,7 @@ describe.skipIf(!(await databaseReachable(databaseUrl)))('revision streams (D13)
       streamId: revisionStreamId(squattedProjectId),
       ownerId,
       kind: 'job',
-      subjectId: `job_w5squat${suffix}`,
+      subjectId: exampleId(jobIdSchema, `job_w5squat${suffix}`),
       snapshot: { secret: true },
     });
 

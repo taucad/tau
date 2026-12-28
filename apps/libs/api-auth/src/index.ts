@@ -7,7 +7,8 @@ export { authUserIdOf } from '#auth-identity.js';
 export * from '#better-auth.service.js';
 export * from '#session-resolver.js';
 export type { AuthClientKind, DesktopGrant } from '#desktop-grant.js';
-export { desktopClientId } from '#config/desktop-oauth.js';
+export { isNativeClientId, nativeClientIds, nativeClientNames } from '#config/desktop-oauth.js';
+export type { NativeClientId } from '#config/desktop-oauth.js';
 export * from '#decorators/auth.decorator.js';
 export * from '#email-domain-allowlist.js';
 // Every constant except the instance token, which stays inside api-auth (tests take it from ./testing).

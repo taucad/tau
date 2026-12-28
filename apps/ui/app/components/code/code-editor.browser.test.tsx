@@ -35,6 +35,9 @@ import type { EditorNavigationTarget } from '@taucad/editor-ui/lib/editor-langua
 import type { EditorSymbolCrumb } from '@taucad/editor-ui/components/code/editor-language-features';
 import { Theme, ThemeProvider } from '#hooks/use-theme.js';
 import type { EditorView } from '@codemirror/view';
+import { exampleId } from '@taucad/ids/testing';
+import { workingCopyIdSchema } from '@taucad/project-core/project-id';
+import { editorPaneIdSchema } from '@taucad/ui-core/types/editor-pane-id';
 
 const isMac = navigator.platform.includes('Mac');
 
@@ -193,9 +196,9 @@ it('moves navigation to a renamed path without remounting the editor view', asyn
         onMount={(mounted, path) => {
           view = mounted;
           return registerEditorView({
-            projectId: 'rename-browser',
+            projectId: exampleId(workingCopyIdSchema, 'rename-browser'),
             path,
-            paneId: 'rename-pane',
+            paneId: exampleId(editorPaneIdSchema, 'rename-pane'),
             reveal: (line, column) => {
               const row = mounted.state.doc.line(line);
               mounted.dispatch({
@@ -214,17 +217,17 @@ it('moves navigation to a renamed path without remounting the editor view', asyn
     sourceDocument.rename('after.ts');
     rerender(editor(sourceDocument));
     requestEditorNavigation({
-      projectId: 'rename-browser',
+      projectId: exampleId(workingCopyIdSchema, 'rename-browser'),
       path: 'before.ts',
-      paneId: 'rename-pane',
+      paneId: exampleId(editorPaneIdSchema, 'rename-pane'),
       line: 2,
       column: 3,
     });
     expect(view?.state.selection.main.head).toBe(0);
     requestEditorNavigation({
-      projectId: 'rename-browser',
+      projectId: exampleId(workingCopyIdSchema, 'rename-browser'),
       path: 'after.ts',
-      paneId: 'rename-pane',
+      paneId: exampleId(editorPaneIdSchema, 'rename-pane'),
       line: 2,
       column: 3,
     });
@@ -235,16 +238,16 @@ it('moves navigation to a renamed path without remounting the editor view', asyn
     rerender(editor(replacement));
     await expect.poll(() => view === initialView).toBe(false);
     requestEditorNavigation({
-      projectId: 'rename-browser',
+      projectId: exampleId(workingCopyIdSchema, 'rename-browser'),
       path: 'after.ts',
-      paneId: 'rename-pane',
+      paneId: exampleId(editorPaneIdSchema, 'rename-pane'),
       line: 2,
       column: 3,
     });
     expect(view?.state.selection.main.head).toBe(replacement.text.indexOf('new second') + 2);
   } finally {
     unmount();
-    clearEditorNavigation('rename-browser');
+    clearEditorNavigation(exampleId(workingCopyIdSchema, 'rename-browser'));
   }
 });
 
@@ -836,7 +839,7 @@ it('releases views and TypeScript mirrors across twenty open/switch/close cycles
   content.onDidChangeOutcome.mockReturnValue(() => undefined);
   const session = new EditorDocumentSession({
     contentService: content,
-    projectId: 'browser-lifecycle',
+    projectId: exampleId(workingCopyIdSchema, 'browser-lifecycle'),
   });
   const service = await createTypeScriptService({ dynamicTypes: false });
   const opened = vi.spyOn(service.client, 'open');

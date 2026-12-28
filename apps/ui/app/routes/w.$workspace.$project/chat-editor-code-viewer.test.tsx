@@ -7,6 +7,10 @@ import { EditorDocument } from '@taucad/editor-ui/lib/editor-document';
 import type { CodeEditorProps } from '@taucad/editor-ui/components/code/code-editor.client';
 import type { EditorLanguageRequest } from '#lib/editor-language-runtime.js';
 import { ChatEditorCodeViewer } from '#routes/w.$workspace.$project/chat-editor-code-viewer.js';
+import { exampleId } from '@taucad/ids/testing';
+import { editorPaneIdSchema } from '@taucad/ui-core/types/editor-pane-id';
+
+const pane = exampleId(editorPaneIdSchema, 'pane');
 
 const runtime = vi.hoisted(() => ({ acquire: vi.fn(), dispose: vi.fn(), environment: {} }));
 let heldDocument: EditorDocument;
@@ -55,7 +59,7 @@ it('keeps the document editable and offers a fresh semantic lease after worker f
   });
   render(
     <ChatEditorCodeViewer
-      paneId='pane'
+      paneId={pane}
       filePath='main.ts'
       content='base'
       language='typescript'
@@ -90,7 +94,7 @@ it('disposes a semantic lease that resolves after its pane closes', async () => 
   runtime.acquire.mockReturnValue(pending.promise);
   const { unmount } = render(
     <ChatEditorCodeViewer
-      paneId='pane'
+      paneId={pane}
       filePath='main.ts'
       content='base'
       language='typescript'

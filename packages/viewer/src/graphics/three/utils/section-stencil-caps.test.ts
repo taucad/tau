@@ -1,14 +1,21 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from 'vitest';
+import { mock } from 'vitest-mock-extended';
 import * as THREE from 'three';
 import type { WebGLProgramParametersWithUniforms, WebGLRenderer } from 'three';
 import { resolveSectionPieces } from '#graphics/section-cuts.js';
 import type { SectionCut, SectionHalfSpace, SectionPiece } from '#graphics/section-cuts.js';
 import { getSectionCapDepthBias } from '#graphics/three/materials/section-cap-depth-state.js';
+import { setModelOwnMaterials } from '#graphics/three/materials/model-own-materials.js';
+import type {
+  ModelOwnMaterials,
+  SectionCountPass,
+  SectionOwnMaterials,
+} from '#graphics/three/materials/model-own-materials.js';
 import { sectionStencilBits } from '#graphics/three/materials/section-stencil.material.js';
 import { sectionCapOpenChainWidthScale } from '#graphics/three/overlay-colors.constants.js';
+import { boxCrossesSectionRegion } from '#graphics/three/utils/section-regions.js';
 import {
-  boxCrossesSectionRegion,
   createSectionStencilCaps,
   resolveSectionExitHalfSpaces,
   writeSectionPlanePolygon,
@@ -209,6 +216,61 @@ describe('createSectionStencilCaps', () => {
     caps.dispose();
   });
 
+  it.each([
+    ['holds the eye', true],
+    ['does not', false],
+  ])(
+    'should count a traced solid twice, from the parity it has at the eye, where the solid %s',
+    (_case, isEyeInside) => {
+      const caps = createSectionStencilCaps('webgl');
+      const renderer = createRecordingRenderer();
+      const asked: THREE.Vector3[] = [];
+      const holds = (point: THREE.Vector3): boolean => {
+        asked.push(point.clone());
+        return isEyeInside;
+      };
+      const source = createSource('a', 'owner-a', new THREE.BoxGeometry(20, 20, 20));
+      const counted = new Map<SectionCountPass, THREE.Material>();
+      const count = (pass: SectionCountPass): THREE.Material => {
+        const material = counted.get(pass) ?? new THREE.MeshBasicMaterial({ name: pass });
+        counted.set(pass, material);
+        return material;
+      };
+      setModelOwnMaterials(
+        source.meshes[0]!,
+        mock<ModelOwnMaterials>({ section: mock<SectionOwnMaterials>({ count }) }),
+      );
+      const frame = { ...frameFor([{ ...source, traced: { holds } }]), outlineWidthPixels: 0 };
+      caps.render(renderer, frame);
+      const passes = renderer.frames[0]!.objects.toSorted((left, right) => left.renderOrder - right.renderOrder).map(
+        ({ material }) => (material as THREE.Material).name.replace('TauSectionStencil:', ''),
+      );
+      expect(asked[0]).toEqual(frame.camera.getWorldPosition(new THREE.Vector3()));
+      const at = (name: string): number => passes.indexOf(name);
+      expect(at('count-past')).toBeGreaterThan(-1);
+      expect(at('count-before')).toBeGreaterThan(-1);
+      expect(at('recount-past')).toBeGreaterThan(at('agree-lower'));
+      expect(at('second-odd')).toBeGreaterThan(Math.max(at('recount-past'), at('recount-before')));
+      expect(at('second-clear')).toBeGreaterThan(Math.max(at('second-odd'), at('second-even')));
+      expect(Math.min(at('third-past'), at('third-before'))).toBeGreaterThan(at('second-clear'));
+      expect(at('settle-tie')).toBeGreaterThan(Math.max(at('third-past'), at('third-before')));
+      const begun = passes.flatMap((name, place) => (name === 'eye-inside-again' ? [place] : []));
+      expect(begun).toHaveLength(isEyeInside ? 2 : 0);
+      if (isEyeInside) {
+        expect(begun[1]).toBeGreaterThan(at('second-clear'));
+        expect(begun[1]).toBeLessThan(Math.min(at('third-past'), at('third-before')));
+        expect(at('eye-inside')).toBeGreaterThan(-1);
+        expect(at('eye-inside')).toBeLessThan(Math.min(at('count-past'), at('count-before')));
+        expect(at('eye-inside-again')).toBeGreaterThan(at('agree-lower'));
+        expect(at('eye-inside-again')).toBeLessThan(Math.min(at('recount-past'), at('recount-before')));
+      } else {
+        expect(at('eye-inside')).toBe(-1);
+        expect(at('eye-inside-again')).toBe(-1);
+      }
+      caps.dispose();
+    },
+  );
+
   it('should share each pass draw between owners whose bounds do not meet, and order owners whose bounds do', () => {
     const caps = createSectionStencilCaps('webgl');
     const renderer = createRecordingRenderer();
@@ -254,6 +316,36 @@ describe('createSectionStencilCaps', () => {
     expect(promote).toBeLessThan(mark!);
     expect(mark).toBeLessThan(capOrders[1]!);
     expect(meeting.stats.overlapCandidateSourceCount).toBe(1);
+    caps.dispose();
+  });
+
+  it('should count from as far past the plane as the model is clipped, and reach a face that far off', () => {
+    const caps = createSectionStencilCaps('webgl');
+    const renderer = createRecordingRenderer();
+    // A cube of 0.01 whose top lies 0.0005 under the plane at 0.1: further than its own bounds are grown.
+    const source = createSource('a', 'owner-a', new THREE.BoxGeometry(0.01, 0.01, 0.01).translate(0, 0, 0.0945));
+    const frame = frameFor([source]);
+    expect(caps.render(renderer, frame).crossingSourceCount).toBe(0);
+
+    // The clip of a model that much larger removes the top, so there is a cap to draw.
+    const stats = caps.render(renderer, { ...frame, reach: 0.001 });
+    expect(stats.crossingSourceCount).toBe(1);
+    const count = renderer.frames
+      .at(-1)!
+      .objects.find(({ material }) => (material as THREE.Material).name === 'TauSectionStencil:count-back');
+    const uniforms: Record<string, { value: unknown }> = {};
+    const shader = {
+      uniforms,
+      vertexShader: '#include <clipping_planes_pars_vertex>\n#include <clipping_planes_vertex>',
+      fragmentShader: '#include <clipping_planes_pars_fragment>\n#include <clipping_planes_fragment>',
+    };
+    (count!.material as THREE.Material).onBeforeCompile(
+      shader as unknown as THREE.WebGLProgramParametersWithUniforms,
+      mock<THREE.WebGLRenderer>(),
+    );
+    // It keeps what is past the plane the clip cuts at.
+    const [first] = uniforms['tauSectionFirst']!.value as readonly THREE.Vector4[];
+    expect(Math.abs(first!.w)).toBeCloseTo(0.099, 12);
     caps.dispose();
   });
 

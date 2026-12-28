@@ -10,7 +10,7 @@ import {
   electricalPourIdSchema,
   electricalTraceIdSchema,
   electricalViaIdSchema,
-} from '#types.js';
+} from '#electrical-ids.js';
 
 describe('isDurableElectricalId', () => {
   it('keeps components, pads, layers, boards and authored nets', () => {

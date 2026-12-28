@@ -1,7 +1,8 @@
+import { measurementIdSchema } from '@taucad/project-core/measurement-id';
 import { MemoryRouter } from 'react-router';
 import type { MockInstance } from 'vitest';
 import { describe, it, expect, vi, beforeEach, afterEach, onTestFinished } from 'vitest';
-import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { act, render, renderHook, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { Profiler, useSyncExternalStore } from 'react';
 import type { RefObject } from 'react';
 import { getLiveViewOptions, setLiveViewOptions } from '#workbench-records/live-view-options.js';
@@ -19,7 +20,7 @@ import type { Artifact, Evaluation, KernelIssue, Rendering, ViewUpdateOutcome } 
 import { createFieldRender } from '@taucad/field-core';
 import { createMockRuntimeDocument } from '@taucad/runtime-testing';
 import type { MockRuntimeDocumentFixture } from '@taucad/runtime-testing';
-import { workbenchRecords } from '@taucad/workbench';
+import { workbenchRecords, workbenchViewIdSchema } from '@taucad/workbench';
 import { createEmptyGlb } from '@taucad/geometry-core';
 import { defaultOperationTimeout } from '@taucad/ui-core/constants/editor.constants';
 import { defaultGraphicsSettings } from '@taucad/viewer/graphics/graphics-settings';
@@ -27,10 +28,15 @@ import type { GraphicsViewSettings, PinnedMeasurement } from '@taucad/viewer/gra
 import type { cadMachine, FieldPreview } from '#machines/cad.machine.js';
 import { emptyParameterLane } from '#machines/parameter-lane.js';
 import type { ParameterLane, ShownTable, TablePreview } from '#machines/parameter-lane.js';
+import { useSetFeatureFlag } from '#flags/use-feature.js';
 import { graphicsMachine } from '@taucad/viewer/machines/graphics.machine';
 import type { ModelInteractionContext } from '@taucad/viewer/machines/model-interaction.machine';
 import type { PartThumbnailService } from '#services/part-thumbnail.service.js';
 import type { PartThumbnailState } from '@taucad/viewer/cad/part-thumbnail-state';
+import { runtimeEvaluationIdSchema, runtimeRequestIdSchema } from '@taucad/runtime/types';
+import { exampleId } from '@taucad/ids/testing';
+
+const view1 = exampleId(workbenchViewIdSchema, 'view-1');
 const mockViewActions = vi.hoisted(() => ({
   edit: vi.fn<(...args: unknown[]) => Promise<boolean>>(async () => true),
   remove: vi.fn<(...args: unknown[]) => Promise<boolean>>(async () => true),
@@ -80,6 +86,8 @@ const presentPreviewSource = (artifact: Artifact, key: string): void => {
     listener();
   }
 };
+/** What the view's graphics say of the BRep table on screen. */
+let mockTableGraphics: Readonly<Record<string, unknown>> = {};
 let mockCaptureRendering: (() => Promise<Rendering>) | undefined;
 /** The per-view commands the controls were last given. */
 let mockViewFields: unknown;
@@ -154,8 +162,8 @@ const mockRendering: Rendering = {
   view: 'model',
   artifact: mockArtifact,
   hash: 'test-rendering',
-  requestId: 'test-request',
-  evaluationId: 'test-evaluation',
+  requestId: runtimeRequestIdSchema.parse('test-request'),
+  evaluationId: runtimeEvaluationIdSchema.parse('test-evaluation'),
   transient: false,
   issues: [],
 };
@@ -637,6 +645,7 @@ vi.mock('@taucad/viewer/hooks/use-graphics', async () => {
               artifactKey: mockGraphicsProjection.artifactKey,
               gltfPresentation: mockGltfPresentation,
               displayUnits,
+              ...mockTableGraphics,
             },
           })
         : fallback;
@@ -795,7 +804,7 @@ describe('ChatViewer reopen-renderer overlay', () => {
     };
     mockGeometryUnits.set(helperEntryPath, createMockCadActor({ runtime, evaluation, rendering: undefined }));
 
-    const viewer = renderViewer(<ChatViewer viewId='view-1' entryPath={helperEntryPath} panelApi={mockPanelApi} />);
+    const viewer = renderViewer(<ChatViewer viewId={view1} entryPath={helperEntryPath} panelApi={mockPanelApi} />);
 
     expect(runtime.viewSpy).toHaveBeenCalledWith('drawing', {
       options: { quality: 'high' },
@@ -808,7 +817,7 @@ describe('ChatViewer reopen-renderer overlay', () => {
     vi.mocked(runtime.view.rendering).mockReturnValueOnce(pending.promise);
     const capture = mockCaptureRendering?.();
     mockViewSettings['view-1'] = { ...mockViewSettings['view-1']!, selectedKernelView: 'model' };
-    viewer.rerender(<ChatViewer viewId='view-1' entryPath={helperEntryPath} panelApi={mockPanelApi} />);
+    viewer.rerender(<ChatViewer viewId={view1} entryPath={helperEntryPath} panelApi={mockPanelApi} />);
     pending.resolve({ superseded: false, rendering: drawing });
     await expect(capture).rejects.toThrow('The selected view changed during capture.');
     viewer.unmount();
@@ -828,9 +837,12 @@ describe('ChatViewer reopen-renderer overlay', () => {
       ...emptyParameterLane,
       shown: { 'view-1': { content: preview.content } as unknown as ShownTable },
     };
-    const actor = createMockCadActor({ preview, parameterLane });
+    const runtime = createMockRuntimeDocument();
+    const actor = createMockCadActor({ preview, parameterLane, runtime });
     mockGeometryUnits.set(helperEntryPath, actor);
-    const viewer = renderViewer(<ChatViewer viewId='view-1' entryPath={helperEntryPath} panelApi={mockPanelApi} />);
+    const viewer = renderViewer(
+      <ChatViewer viewId={workbenchViewIdSchema.parse('view-1')} entryPath={helperEntryPath} panelApi={mockPanelApi} />,
+    );
     await expect(mockCaptureRendering?.()).rejects.toThrow('This view shows a parameter preview.');
 
     // A released value's capture waits for its build, which is the committed one.
@@ -841,20 +853,143 @@ describe('ChatViewer reopen-renderer overlay', () => {
     } as typeof dragging);
     // The selector mock delivers no store notification; a draft for another kernel view re-renders the pane instead.
     act(() => {
-      setLiveViewOptions('view-1', { viewId: 'drawing', options: {} });
+      setLiveViewOptions(workbenchViewIdSchema.parse('view-1'), { viewId: 'drawing', options: {} });
     });
-    await expect(mockCaptureRendering?.()).resolves.toBe(mockRendering);
+    const built = Promise.withResolvers<ViewUpdateOutcome>();
+    vi.mocked(runtime.view.rendering).mockReturnValue(built.promise);
+    const onCaptured = vi.fn();
+    const capture = (async (): Promise<void> => {
+      onCaptured(await mockCaptureRendering!());
+    })();
+    // Longer than any step of a capture that does not wait: it settles in microtasks.
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0);
+    });
+    expect(runtime.view.rendering).toHaveBeenCalled();
+    expect(onCaptured).not.toHaveBeenCalled();
+    const committed: Rendering = {
+      ...mockRendering,
+      evaluationId: runtimeEvaluationIdSchema.parse('committed'),
+      hash: 'committed',
+    };
+    built.resolve({ superseded: false, rendering: committed });
+    await capture;
+    expect(onCaptured).toHaveBeenCalledExactlyOnceWith(committed);
     act(() => {
-      setLiveViewOptions('view-1', undefined);
+      setLiveViewOptions(workbenchViewIdSchema.parse('view-1'), undefined);
     });
     viewer.unmount();
+  });
+
+  it('should mark a table that shows a parameter preview until the built model is on screen, with the lane on', () => {
+    const table: Rendering = {
+      ...mockRendering,
+      success: true,
+      artifact: {
+        mimeType: 'model/vnd.tau.brep-table',
+        content: new Uint8Array([...new TextEncoder().encode('TFT1'), 1, ...Array.from({ length: 11 }, () => 0)]),
+      },
+      hash: 'table',
+    };
+    const preview: TablePreview = {
+      hash: 'table',
+      content: new Uint8Array(),
+      plan: { lane: 'program', slots: new Float64Array(), outputs: new Float64Array(), moved: [] },
+      parameters: { width: 45 },
+      isKernelFree: false,
+      isReleased: true,
+    };
+    const laneWith = (viewer: string): ParameterLane => ({
+      ...emptyParameterLane,
+      shown: { [viewer]: { content: preview.content } as unknown as ShownTable },
+    });
+    const parameterLane = laneWith('view-1');
+    const { result: setFlag } = renderHook(() => useSetFeatureFlag());
+    const renderPane = (options: MockCadActorOptions): (() => void) => {
+      const runtime = createMockRuntimeDocument();
+      mockGeometryUnits.set(helperEntryPath, createMockCadActor({ ...options, runtime }));
+      const viewer = renderViewer(
+        <ChatViewer
+          viewId={workbenchViewIdSchema.parse('view-1')}
+          entryPath={helperEntryPath}
+          panelApi={mockPanelApi}
+        />,
+      );
+      // Only what the document's own view drew takes part in the lane.
+      act(() => {
+        runtime.emitRendered(options.rendering ?? mockRendering);
+      });
+      return viewer.unmount;
+    };
+    let unmount = renderPane({ rendering: table, preview, parameterLane });
+    expect(screen.queryByText('Unconfirmed preview')).not.toBeInTheDocument();
+    unmount();
+
+    act(() => {
+      setFlag.current('parameterLane', true);
+    });
+    try {
+      // Released, and still a preview: the kernel's table is not on screen yet.
+      unmount = renderPane({ rendering: table, preview, parameterLane });
+      expect(screen.queryByText('Unconfirmed preview')).toBeInTheDocument();
+      unmount();
+      // The built table is on this pane's screen, and not yet on the one's beside it.
+      unmount = renderPane({ rendering: table, preview, parameterLane: laneWith('view-2') });
+      expect(screen.queryByText('Unconfirmed preview')).not.toBeInTheDocument();
+      unmount();
+      // The mesh view beside it shows the last build.
+      unmount = renderPane({ preview, parameterLane: laneWith('view-2') });
+      expect(screen.queryByText('Unconfirmed preview')).not.toBeInTheDocument();
+      unmount();
+    } finally {
+      act(() => {
+        setFlag.current('parameterLane', false);
+      });
+    }
+  });
+
+  it('should tell its unit which table is on screen, and of a mesh what it always did', () => {
+    const table: Rendering = {
+      ...mockRendering,
+      success: true,
+      artifact: {
+        mimeType: 'model/vnd.tau.brep-table',
+        content: new Uint8Array([...new TextEncoder().encode('TFT1'), 1, ...Array.from({ length: 11 }, () => 0)]),
+      },
+      hash: 'table',
+    };
+    const snapshot = { hasTag: () => true, context: { backend: 'webgpu' } };
+    mockTableGraphics = {
+      brepTablePresentedKey: 'table',
+      brepTablePresentedModel: {},
+      canvas: { ref: { getSnapshot: () => snapshot, subscribe: () => ({ unsubscribe: () => undefined }) } },
+    };
+    const sentOf = (rendering: Rendering): unknown[] => {
+      const runtime = createMockRuntimeDocument();
+      const actor = createMockCadActor({ rendering, runtime });
+      mockGeometryUnits.set(helperEntryPath, actor);
+      const viewer = renderViewer(<ChatViewer viewId={view1} entryPath={helperEntryPath} panelApi={mockPanelApi} />);
+      act(() => {
+        runtime.emitRendered(rendering);
+      });
+      viewer.unmount();
+      return vi.mocked(actor.send).mock.calls.map(([event]) => event);
+    };
+    const lines = { type: 'setViewerEdges', viewerId: view1, shown: true };
+    const closed = { ...lines, shown: undefined };
+    try {
+      expect(sentOf(table)).toEqual([lines, { ...lines, shownTable: 'test-evaluation' }, closed]);
+      expect(sentOf(mockRendering)).toEqual([lines, closed]);
+    } finally {
+      mockTableGraphics = {};
+    }
   });
 
   it('should open the pane view once, under the offered view, when the first evaluation lands', () => {
     const runtime = createMockRuntimeDocument();
     const actor = createMockCadActor({ runtime, evaluation: undefined, rendering: undefined });
     mockGeometryUnits.set(helperEntryPath, actor);
-    const viewer = renderViewer(<ChatViewer viewId='view-1' entryPath={helperEntryPath} panelApi={mockPanelApi} />);
+    const viewer = renderViewer(<ChatViewer viewId={view1} entryPath={helperEntryPath} panelApi={mockPanelApi} />);
 
     // The document is open and evaluating: no offer is known yet, so no view is opened to be replaced later.
     expect(runtime.viewSpy).not.toHaveBeenCalled();
@@ -866,14 +1001,14 @@ describe('ChatViewer reopen-renderer overlay', () => {
     } as typeof opening);
     // The selector mock delivers no store notification; a draft for another kernel view re-renders the pane instead.
     act(() => {
-      setLiveViewOptions('view-1', { viewId: 'drawing', options: {} });
+      setLiveViewOptions(view1, { viewId: 'drawing', options: {} });
     });
 
     expect(runtime.viewSpy).toHaveBeenCalledTimes(1);
     expect(runtime.viewSpy).toHaveBeenCalledWith('model', expect.objectContaining({ options: {} }));
     expect(runtime.view.close).not.toHaveBeenCalled();
     act(() => {
-      setLiveViewOptions('view-1', undefined);
+      setLiveViewOptions(view1, undefined);
     });
     viewer.unmount();
     expect(runtime.view.close).toHaveBeenCalledTimes(1);
@@ -887,16 +1022,16 @@ describe('ChatViewer reopen-renderer overlay', () => {
     };
     mockViewSettings = { 'view-1': { entryPath: helperEntryPath, graphicsSettings: defaultGraphicsSettings } };
     mockGeometryUnits.set(helperEntryPath, createMockCadActor({ runtime, evaluation, rendering: undefined }));
-    const viewer = renderViewer(<ChatViewer viewId='view-1' entryPath={helperEntryPath} panelApi={mockPanelApi} />);
+    const viewer = renderViewer(<ChatViewer viewId={view1} entryPath={helperEntryPath} panelApi={mockPanelApi} />);
     const coarse = { tessellation: { linearTolerance: 0.02, angularTolerance: 80 } };
 
     // Each panel edit re-renders at once, with no record write in between.
     act(() => {
-      setLiveViewOptions('view-1', { viewId: 'model', options: coarse });
+      setLiveViewOptions(view1, { viewId: 'model', options: coarse });
     });
     expect(runtime.viewSpy).toHaveBeenLastCalledWith('model', { options: coarse });
     act(() => {
-      setLiveViewOptions('view-1', {
+      setLiveViewOptions(view1, {
         viewId: 'model',
         options: { tessellation: { ...coarse.tessellation, angularTolerance: 5 } },
       });
@@ -908,12 +1043,12 @@ describe('ChatViewer reopen-renderer overlay', () => {
 
     // Until the record holds the draft, a re-render keeps the draft: no step back to the older record's options.
     act(() => {
-      setLiveViewOptions('view-1', {
+      setLiveViewOptions(view1, {
         viewId: 'model',
         options: { tessellation: { linearTolerance: 0.02, angularTolerance: 5 } },
       });
     });
-    expect(getLiveViewOptions('view-1')?.options).toEqual({
+    expect(getLiveViewOptions(view1)?.options).toEqual({
       tessellation: { linearTolerance: 0.02, angularTolerance: 5 },
     });
     expect(runtime.viewSpy).toHaveBeenCalledTimes(calls);
@@ -928,21 +1063,21 @@ describe('ChatViewer reopen-renderer overlay', () => {
     };
     // The project mock delivers no context update; re-sending the same draft re-renders the pane as the watcher would.
     act(() => {
-      setLiveViewOptions('view-1', {
+      setLiveViewOptions(view1, {
         viewId: 'model',
         options: { tessellation: { linearTolerance: 0.02, angularTolerance: 5 } },
       });
     });
-    expect(getLiveViewOptions('view-1')).toBeUndefined();
+    expect(getLiveViewOptions(view1)).toBeUndefined();
     expect(runtime.viewSpy).toHaveBeenCalledTimes(calls);
 
     // A draft for another kernel view leaves this one alone.
     act(() => {
-      setLiveViewOptions('view-1', { viewId: 'drawing', options: { scale: 2 } });
+      setLiveViewOptions(view1, { viewId: 'drawing', options: { scale: 2 } });
     });
     expect(runtime.viewSpy).toHaveBeenCalledTimes(calls);
     act(() => {
-      setLiveViewOptions('view-1', undefined);
+      setLiveViewOptions(view1, undefined);
     });
     viewer.unmount();
   });
@@ -962,7 +1097,7 @@ describe('ChatViewer reopen-renderer overlay', () => {
         },
       }),
     );
-    renderViewer(<ChatViewer viewId='view-1' entryPath={helperEntryPath} panelApi={mockPanelApi} />);
+    renderViewer(<ChatViewer viewId={view1} entryPath={helperEntryPath} panelApi={mockPanelApi} />);
 
     const pane = screen.getByTestId('chat-viewer-layout');
     expect(screen.getByRole('button', { name: 'View: Model' })).toBeInTheDocument();
@@ -1008,7 +1143,7 @@ describe('ChatViewer reopen-renderer overlay', () => {
       },
     };
     mockGeometryUnits.set(helperEntryPath, createMockCadActor({ runtime, evaluation, rendering: undefined }));
-    const pane = renderViewer(<ChatViewer viewId='view-1' entryPath={helperEntryPath} panelApi={mockPanelApi} />);
+    const pane = renderViewer(<ChatViewer viewId={view1} entryPath={helperEntryPath} panelApi={mockPanelApi} />);
     act(() => {
       runtime.emitRendered({ ...successfulRendering(runtime.rendering), hash: 'drawing-picture', view: 'drawing' });
     });
@@ -1017,7 +1152,7 @@ describe('ChatViewer reopen-renderer overlay', () => {
     mockViewSettings = {
       'view-1': { entryPath: helperEntryPath, graphicsSettings: defaultGraphicsSettings, selectedKernelView: 'pcb' },
     };
-    pane.rerender(<ChatViewer viewId='view-1' entryPath={helperEntryPath} panelApi={mockPanelApi} profile='shared' />);
+    pane.rerender(<ChatViewer viewId={view1} entryPath={helperEntryPath} panelApi={mockPanelApi} profile='shared' />);
     expect(screen.queryByRole('button', { name: /^View:/ })).not.toBeInTheDocument();
     expect(runtime.viewSpy).toHaveBeenLastCalledWith('pcb', { options: {} });
     expect(mockCadViewerProps?.artifactHash).toBe('drawing-picture');
@@ -1028,7 +1163,7 @@ describe('ChatViewer reopen-renderer overlay', () => {
     act(() => {
       runtime.emitRendered({
         success: false,
-        requestId: 'pcb-failed',
+        requestId: runtimeRequestIdSchema.parse('pcb-failed'),
         evaluationId: evaluation.id,
         transient: false,
         issues: [{ message: 'PCB render failed', code: 'RUNTIME', type: 'runtime', severity: 'error' }],
@@ -1043,14 +1178,19 @@ describe('ChatViewer reopen-renderer overlay', () => {
   it('leaves a failed evaluation to the Issues card instead of a view alert', () => {
     const runtime = createMockRuntimeDocument();
     const issue = { message: 'Compile failed', code: 'RUNTIME', type: 'runtime', severity: 'error' } as const;
-    const evaluation: Evaluation = { id: 'failed-evaluation', success: false, transient: false, issues: [issue] };
+    const evaluation: Evaluation = {
+      id: runtimeEvaluationIdSchema.parse('failed-evaluation'),
+      success: false,
+      transient: false,
+      issues: [issue],
+    };
     mockGeometryUnits.set(helperEntryPath, createMockCadActor({ runtime, evaluation, rendering: undefined }));
-    renderViewer(<ChatViewer viewId='view-1' entryPath={helperEntryPath} panelApi={mockPanelApi} />);
+    renderViewer(<ChatViewer viewId={view1} entryPath={helperEntryPath} panelApi={mockPanelApi} />);
 
     act(() => {
       runtime.emitRendered({
         success: false,
-        requestId: 'default-failed',
+        requestId: runtimeRequestIdSchema.parse('default-failed'),
         evaluationId: evaluation.id,
         transient: false,
         issues: [issue],
@@ -1073,7 +1213,7 @@ describe('ChatViewer reopen-renderer overlay', () => {
     };
     mockGeometryUnits.set(helperEntryPath, createMockCadActor({ runtime }));
 
-    renderViewer(<ChatViewer viewId='view-1' entryPath={helperEntryPath} panelApi={mockPanelApi} />);
+    renderViewer(<ChatViewer viewId={view1} entryPath={helperEntryPath} panelApi={mockPanelApi} />);
 
     expect(screen.getByRole('alert')).toHaveTextContent('Saved view “missing-drawing” is unavailable');
     expect(runtime.viewSpy).not.toHaveBeenCalled();
@@ -1093,7 +1233,7 @@ describe('ChatViewer reopen-renderer overlay', () => {
       }),
     );
 
-    renderViewer(<ChatViewer viewId='view-1' entryPath={helperEntryPath} panelApi={mockPanelApi} />);
+    renderViewer(<ChatViewer viewId={view1} entryPath={helperEntryPath} panelApi={mockPanelApi} />);
 
     expect(screen.getByTestId('cad-viewer-canvas')).toBeInTheDocument();
     expect(runtime.viewSpy).not.toHaveBeenCalled();
@@ -1117,12 +1257,12 @@ describe('ChatViewer reopen-renderer overlay', () => {
     );
 
     const { rerender } = renderViewer(
-      <ChatViewer viewId='view-1' entryPath={helperEntryPath} panelApi={mockPanelApi} />,
+      <ChatViewer viewId={view1} entryPath={helperEntryPath} panelApi={mockPanelApi} />,
     );
     await act(async () => {
       await Promise.resolve();
     });
-    rerender(<ChatViewer viewId='view-1' entryPath={helperEntryPath} panelApi={mockPanelApi} />);
+    rerender(<ChatViewer viewId={view1} entryPath={helperEntryPath} panelApi={mockPanelApi} />);
 
     expect(mockGraphicsSend).toHaveBeenCalledWith({
       type: 'fieldPreviewSampled',
@@ -1144,7 +1284,7 @@ describe('ChatViewer reopen-renderer overlay', () => {
     vi.mocked(runtime.view.rendering).mockResolvedValue({ superseded: false, rendering: emptyRendering });
     mockGeometryUnits.set(helperEntryPath, createMockCadActor({ runtime, rendering: emptyRendering }));
 
-    renderViewer(<ChatViewer viewId='view-1' entryPath={helperEntryPath} panelApi={mockPanelApi} />);
+    renderViewer(<ChatViewer viewId={view1} entryPath={helperEntryPath} panelApi={mockPanelApi} />);
 
     await act(async () => {
       await Promise.resolve();
@@ -1166,7 +1306,7 @@ describe('ChatViewer reopen-renderer overlay', () => {
     };
     vi.mocked(runtime.view.rendering).mockResolvedValue({ superseded: false, rendering: emptyRendering });
     mockGeometryUnits.set(helperEntryPath, createMockCadActor({ runtime, rendering: emptyRendering }));
-    renderViewer(<ChatViewer viewId='view-1' entryPath={helperEntryPath} panelApi={mockPanelApi} />);
+    renderViewer(<ChatViewer viewId={view1} entryPath={helperEntryPath} panelApi={mockPanelApi} />);
     const canvas = screen.getByTestId('cad-viewer-canvas');
     await screen.findByRole('status', { name: 'Empty model' });
     expect(canvas).not.toHaveAttribute('data-artifact');
@@ -1190,13 +1330,13 @@ describe('ChatViewer reopen-renderer overlay', () => {
 
   it('renders the Reopen renderer button when the geometry unit is closed', () => {
     // `entryPath` is set, the file exists, but geometryUnits.get(entryPath) === undefined
-    renderViewer(<ChatViewer viewId='view-1' entryPath={helperEntryPath} panelApi={mockPanelApi} />);
+    renderViewer(<ChatViewer viewId={view1} entryPath={helperEntryPath} panelApi={mockPanelApi} />);
 
     expect(screen.getByRole('button', { name: /reopen renderer/i })).toBeInTheDocument();
   });
 
   it('dispatches createGeometryUnit when Reopen renderer is clicked', () => {
-    renderViewer(<ChatViewer viewId='view-1' entryPath={helperEntryPath} panelApi={mockPanelApi} />);
+    renderViewer(<ChatViewer viewId={view1} entryPath={helperEntryPath} panelApi={mockPanelApi} />);
 
     fireEvent.click(screen.getByRole('button', { name: /reopen renderer/i }));
 
@@ -1210,7 +1350,7 @@ describe('ChatViewer reopen-renderer overlay', () => {
   it('does not render the overlay when a geometry unit exists for the entry path', () => {
     mockGeometryUnits.set(helperEntryPath, createMockCadActor());
 
-    renderViewer(<ChatViewer viewId='view-1' entryPath={helperEntryPath} panelApi={mockPanelApi} />);
+    renderViewer(<ChatViewer viewId={view1} entryPath={helperEntryPath} panelApi={mockPanelApi} />);
 
     expect(screen.queryByRole('button', { name: /reopen renderer/i })).not.toBeInTheDocument();
   });
@@ -1230,7 +1370,7 @@ describe('ChatViewer reopen-renderer overlay', () => {
       }),
     );
 
-    renderViewer(<ChatViewer viewId='view-1' entryPath={helperEntryPath} panelApi={mockPanelApi} />);
+    renderViewer(<ChatViewer viewId={view1} entryPath={helperEntryPath} panelApi={mockPanelApi} />);
 
     expect(screen.getByTestId('chat-stack-trace')).toBeInTheDocument();
     expect(screen.queryByRole('alert', { name: 'CAD runtime error' })).not.toBeInTheDocument();
@@ -1253,7 +1393,7 @@ describe('ChatViewer reopen-renderer overlay', () => {
       }),
     );
 
-    renderViewer(<ChatViewer viewId='view-1' entryPath={helperEntryPath} panelApi={mockPanelApi} />);
+    renderViewer(<ChatViewer viewId={view1} entryPath={helperEntryPath} panelApi={mockPanelApi} />);
 
     expect(screen.getByTestId('chat-stack-trace')).toBeInTheDocument();
     expect(screen.queryByRole('alert', { name: 'CAD runtime error' })).not.toBeInTheDocument();
@@ -1273,7 +1413,7 @@ describe('ChatViewer reopen-renderer overlay', () => {
       }),
     );
 
-    renderViewer(<ChatViewer viewId='view-1' entryPath={helperEntryPath} panelApi={mockPanelApi} />);
+    renderViewer(<ChatViewer viewId={view1} entryPath={helperEntryPath} panelApi={mockPanelApi} />);
 
     expect(screen.getByTestId('cad-viewer-canvas')).toBeInTheDocument();
     expect(screen.getByTestId('chat-stack-trace')).toBeInTheDocument();
@@ -1290,7 +1430,7 @@ describe('ChatViewer reopen-renderer overlay', () => {
       }),
     );
 
-    renderViewer(<ChatViewer viewId='view-1' entryPath={helperEntryPath} panelApi={mockPanelApi} profile='shared' />);
+    renderViewer(<ChatViewer viewId={view1} entryPath={helperEntryPath} panelApi={mockPanelApi} profile='shared' />);
 
     expect(screen.getByTestId('cad-viewer-canvas')).toBeInTheDocument();
     expect(screen.getByRole('alert', { name: 'CAD runtime error' })).toHaveTextContent(message);
@@ -1308,7 +1448,7 @@ describe('ChatViewer reopen-renderer overlay', () => {
       }),
     );
 
-    renderViewer(<ChatViewer viewId='view-1' entryPath={helperEntryPath} panelApi={mockPanelApi} />);
+    renderViewer(<ChatViewer viewId={view1} entryPath={helperEntryPath} panelApi={mockPanelApi} />);
 
     expect(screen.getByTestId('cad-viewer-canvas')).toBeInTheDocument();
     expect(screen.queryByRole('alert', { name: 'CAD runtime error' })).not.toBeInTheDocument();
@@ -1317,7 +1457,7 @@ describe('ChatViewer reopen-renderer overlay', () => {
   it('uses the semantic loading tag while geometry is pending', () => {
     mockGeometryUnits.set(helperEntryPath, createMockCadActor({ rendering: undefined, tags: ['cad-loading'] }));
 
-    renderViewer(<ChatViewer viewId='view-1' entryPath={helperEntryPath} panelApi={mockPanelApi} />);
+    renderViewer(<ChatViewer viewId={view1} entryPath={helperEntryPath} panelApi={mockPanelApi} />);
 
     expect(screen.getByRole('status', { name: 'Loading geometry' })).toHaveAttribute('aria-busy', 'true');
   });
@@ -1341,7 +1481,7 @@ describe('ChatViewer reopen-renderer overlay', () => {
     };
     mockGeometryUnits.set(helperEntryPath, createMockCadActor());
 
-    renderViewer(<ChatViewer viewId='view-1' entryPath={helperEntryPath} panelApi={mockPanelApi} />);
+    renderViewer(<ChatViewer viewId={view1} entryPath={helperEntryPath} panelApi={mockPanelApi} />);
 
     expect(mockCameraSeed).toEqual({
       identity: helperEntryPath,
@@ -1356,18 +1496,18 @@ describe('ChatViewer reopen-renderer overlay', () => {
       'view-1': { entryPath: helperEntryPath, graphicsSettings: { ...defaultGraphicsSettings } },
     };
 
-    const noFile = renderViewer(<ChatViewer viewId='view-1' entryPath={undefined} panelApi={mockPanelApi} />);
+    const noFile = renderViewer(<ChatViewer viewId={view1} entryPath={undefined} panelApi={mockPanelApi} />);
     expect(mockGraphicsProviderMounts).toBe(0);
     noFile.unmount();
 
     mockFileTree = new Map([['src/parts/gear.scad', { type: 'file', name: 'gear.scad' }]]);
-    const directory = renderViewer(<ChatViewer viewId='view-1' entryPath='src/parts' panelApi={mockPanelApi} />);
+    const directory = renderViewer(<ChatViewer viewId={view1} entryPath='src/parts' panelApi={mockPanelApi} />);
     expect(mockGraphicsProviderMounts).toBe(0);
     directory.unmount();
 
     mockFileTree = new Map();
     mockFileContent = { kind: 'orphaned' };
-    renderViewer(<ChatViewer viewId='view-1' entryPath='gone.scad' panelApi={mockPanelApi} />);
+    renderViewer(<ChatViewer viewId={view1} entryPath='gone.scad' panelApi={mockPanelApi} />);
     expect(mockGraphicsProviderMounts).toBe(0);
     expect(mockCameraSeed).toBeUndefined();
   });
@@ -1376,7 +1516,7 @@ describe('ChatViewer reopen-renderer overlay', () => {
     mockFileTree = new Map();
     mockFileContent = { kind: 'orphaned' };
     mockSyncStatus = { sync: { state: 'checking' } };
-    const viewer = renderViewer(<ChatViewer viewId='view-1' entryPath='main.scad' panelApi={mockPanelApi} />);
+    const viewer = renderViewer(<ChatViewer viewId={view1} entryPath='main.scad' panelApi={mockPanelApi} />);
 
     /* Option C: the stage is mounted from the first frame and the open's wait is its pill's words. */
     expect(screen.getByTestId('chat-viewer-layout')).toHaveAttribute('data-slot', 'viewer-stage');
@@ -1393,7 +1533,7 @@ describe('ChatViewer reopen-renderer overlay', () => {
     expect(screen.getByText('File not found')).toBeInTheDocument();
 
     mockMainEntryPath = 'bracket.scad';
-    viewer.rerender(<ChatViewer viewId='view-1' entryPath='main.scad' panelApi={mockPanelApi} profile='shared' />);
+    viewer.rerender(<ChatViewer viewId={view1} entryPath='main.scad' panelApi={mockPanelApi} profile='shared' />);
 
     expect(mockProjectSend).toHaveBeenCalledWith({ type: 'createGeometryUnit', entryPath: 'bracket.scad' });
     expect(mockPanelApi.updateParameters).toHaveBeenCalledWith({ entryPath: 'bracket.scad' });
@@ -1401,12 +1541,10 @@ describe('ChatViewer reopen-renderer overlay', () => {
   });
 
   it('keeps a viewer on a user-selected file when the synced main file changes', () => {
-    const viewer = renderViewer(<ChatViewer viewId='view-1' entryPath={helperEntryPath} panelApi={mockPanelApi} />);
+    const viewer = renderViewer(<ChatViewer viewId={view1} entryPath={helperEntryPath} panelApi={mockPanelApi} />);
 
     mockMainEntryPath = 'bracket.scad';
-    viewer.rerender(
-      <ChatViewer viewId='view-1' entryPath={helperEntryPath} panelApi={mockPanelApi} profile='shared' />,
-    );
+    viewer.rerender(<ChatViewer viewId={view1} entryPath={helperEntryPath} panelApi={mockPanelApi} profile='shared' />);
 
     expect(mockPanelApi.updateParameters).not.toHaveBeenCalled();
   });
@@ -1414,12 +1552,12 @@ describe('ChatViewer reopen-renderer overlay', () => {
   it('recovers a missing file when its content arrives at the same path', () => {
     mockFileTree = new Map();
     mockFileContent = { kind: 'orphaned' };
-    const viewer = renderViewer(<ChatViewer viewId='view-1' entryPath='main.scad' panelApi={mockPanelApi} />);
+    const viewer = renderViewer(<ChatViewer viewId={view1} entryPath='main.scad' panelApi={mockPanelApi} />);
     expect(screen.getByText('File not found')).toBeInTheDocument();
 
     mockFileTree = new Map([['main.scad', { type: 'file', name: 'main.scad' }]]);
     mockFileContent = { kind: 'text', text: 'cube();' };
-    viewer.rerender(<ChatViewer viewId='view-1' entryPath='main.scad' panelApi={mockPanelApi} profile='shared' />);
+    viewer.rerender(<ChatViewer viewId={view1} entryPath='main.scad' panelApi={mockPanelApi} profile='shared' />);
 
     expect(screen.queryByText('File not found')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /reopen renderer/i })).toBeInTheDocument();
@@ -1438,13 +1576,13 @@ describe('ChatViewer reopen-renderer overlay', () => {
     const cadActor = createMockCadActor();
     mockGeometryUnits.set(helperEntryPath, cadActor);
 
-    renderViewer(<ChatViewer viewId='view-1' entryPath={helperEntryPath} panelApi={mockPanelApi} />);
+    renderViewer(<ChatViewer viewId={view1} entryPath={helperEntryPath} panelApi={mockPanelApi} />);
 
     expect(cadActor.send).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'setOperationTimeout' }));
 
     mockGeometryUnits.delete(helperEntryPath);
     mockProjectSend.mockClear();
-    renderViewer(<ChatViewer viewId='view-1' entryPath={helperEntryPath} panelApi={mockPanelApi} />);
+    renderViewer(<ChatViewer viewId={view1} entryPath={helperEntryPath} panelApi={mockPanelApi} />);
     fireEvent.click(screen.getAllByRole('button', { name: /reopen renderer/i })[0]!);
 
     expect(mockProjectSend).toHaveBeenCalledWith({
@@ -1455,7 +1593,7 @@ describe('ChatViewer reopen-renderer overlay', () => {
   });
 
   it('should switch a shared preview file without writing an editor view record', () => {
-    renderViewer(<ChatViewer viewId='view-1' entryPath={undefined} panelApi={mockPanelApi} profile='shared' />);
+    renderViewer(<ChatViewer viewId={view1} entryPath={undefined} panelApi={mockPanelApi} profile='shared' />);
     fireEvent.click(screen.getByTestId('file-selector'));
     expect(mockPanelApi.updateParameters).toHaveBeenCalledWith({ entryPath: 'other.scad' });
     expect(mockViewActions.edit).not.toHaveBeenCalled();
@@ -1463,7 +1601,7 @@ describe('ChatViewer reopen-renderer overlay', () => {
 
   it('should clear the camera pose, every cut and every measurement when the pane switches files', () => {
     const pinned = {
-      id: 'measurement-pinned',
+      id: measurementIdSchema.parse('measurement-pinned'),
       frameId: 'tau:root',
       startPoint: [0, 0, 0],
       endPoint: [0.02, 0, 0],
@@ -1505,7 +1643,7 @@ describe('ChatViewer reopen-renderer overlay', () => {
         },
       },
     };
-    renderViewer(<ChatViewer viewId='view-1' entryPath={undefined} panelApi={mockPanelApi} />);
+    renderViewer(<ChatViewer viewId={view1} entryPath={undefined} panelApi={mockPanelApi} />);
 
     fireEvent.click(screen.getByRole('button', { name: 'Select another file' }));
 
@@ -1533,7 +1671,7 @@ describe('ChatViewer reopen-renderer overlay', () => {
   it('should centre the bar on the last line of a strip that passes pointer events to the canvas, never past its left edge', () => {
     mockGeometryUnits.set(helperEntryPath, createMockCadActor());
 
-    renderViewer(<ChatViewer viewId='view-1' entryPath={helperEntryPath} panelApi={mockPanelApi} />);
+    renderViewer(<ChatViewer viewId={view1} entryPath={helperEntryPath} panelApi={mockPanelApi} />);
 
     const bar = screen.getByRole('group', { name: 'Viewer controls' });
     const strip = bar.parentElement!;
@@ -1552,7 +1690,7 @@ describe('ChatViewer reopen-renderer overlay', () => {
   it('should hand AR to the bar as its mobile action, with no line above it, and keep the issues inside the bar', () => {
     mockGeometryUnits.set(helperEntryPath, createMockCadActor());
 
-    renderViewer(<ChatViewer viewId='view-1' entryPath={helperEntryPath} panelApi={mockPanelApi} />);
+    renderViewer(<ChatViewer viewId={view1} entryPath={helperEntryPath} panelApi={mockPanelApi} />);
 
     const bar = screen.getByRole('group', { name: 'Viewer controls' });
     expect(screen.getAllByRole('button', { name: 'View in your space' })).toHaveLength(1);
@@ -1563,7 +1701,7 @@ describe('ChatViewer reopen-renderer overlay', () => {
   it('should make the viewer root the frame the shortcuts target, with no query container (R2)', () => {
     mockGeometryUnits.set(helperEntryPath, createMockCadActor());
 
-    renderViewer(<ChatViewer viewId='view-1' entryPath={helperEntryPath} panelApi={mockPanelApi} />);
+    renderViewer(<ChatViewer viewId={view1} entryPath={helperEntryPath} panelApi={mockPanelApi} />);
 
     const root = screen.getByTestId('chat-viewer-layout');
     expect(root).toHaveAttribute('data-viewer-frame');
@@ -1575,7 +1713,7 @@ describe('ChatViewer reopen-renderer overlay', () => {
     mockAreToolsRunning = true;
     mockGeometryUnits.set(helperEntryPath, createMockCadActor());
 
-    renderViewer(<ChatViewer viewId='view-1' entryPath={helperEntryPath} panelApi={mockPanelApi} />);
+    renderViewer(<ChatViewer viewId={view1} entryPath={helperEntryPath} panelApi={mockPanelApi} />);
 
     expect(screen.getByRole('group', { name: 'Viewer controls' })).toBeInTheDocument();
     expect(screen.queryByText(/section view|measur/i)).not.toBeInTheDocument();
@@ -1584,7 +1722,7 @@ describe('ChatViewer reopen-renderer overlay', () => {
   it('should centre the build status in an empty viewer, where the model will appear', () => {
     mockGeometryUnits.set(helperEntryPath, createMockCadActor({ rendering: undefined, tags: ['cad-loading'] }));
 
-    renderViewer(<ChatViewer viewId='view-1' entryPath={helperEntryPath} panelApi={mockPanelApi} />);
+    renderViewer(<ChatViewer viewId={view1} entryPath={helperEntryPath} panelApi={mockPanelApi} />);
 
     expect(screen.getByTestId('cad-viewer-canvas')).toBeInTheDocument();
     const overlay = screen.getByTestId('chat-viewer-status').closest('[data-slot="viewer-status"]')!;
@@ -1594,7 +1732,7 @@ describe('ChatViewer reopen-renderer overlay', () => {
   it('should keep the build status in the upper band over a model, below the gizmo and above its middle', () => {
     mockGeometryUnits.set(helperEntryPath, createMockCadActor());
 
-    renderViewer(<ChatViewer viewId='view-1' entryPath={helperEntryPath} panelApi={mockPanelApi} />);
+    renderViewer(<ChatViewer viewId={view1} entryPath={helperEntryPath} panelApi={mockPanelApi} />);
 
     expect(screen.getByTestId('cad-viewer-canvas')).toBeInTheDocument();
     const overlay = screen.getByTestId('chat-viewer-status').closest('[data-slot="viewer-status"]')!;
@@ -1605,7 +1743,7 @@ describe('ChatViewer reopen-renderer overlay', () => {
   it('anchors the gizmo to the clipped canvas region', () => {
     mockGeometryUnits.set(helperEntryPath, createMockCadActor());
 
-    renderViewer(<ChatViewer viewId='view-1' entryPath={helperEntryPath} panelApi={mockPanelApi} />);
+    renderViewer(<ChatViewer viewId={view1} entryPath={helperEntryPath} panelApi={mockPanelApi} />);
 
     const canvasRegion = screen.getByTestId('cad-viewer-canvas-region');
     expect(document.querySelector(mockCadViewerProps?.gizmoContainer as string)).toBe(canvasRegion);
@@ -1616,7 +1754,7 @@ describe('ChatViewer reopen-renderer overlay', () => {
     mockHoveredComponentId = rightRimComponentId;
     mockGeometryUnits.set(helperEntryPath, createMockCadActor());
 
-    renderViewer(<ChatViewer viewId='view-1' entryPath={helperEntryPath} panelApi={mockPanelApi} />);
+    renderViewer(<ChatViewer viewId={view1} entryPath={helperEntryPath} panelApi={mockPanelApi} />);
 
     fireCanvasPointerMove(screen.getByTestId('cad-viewer-canvas-region'), { clientX: 74, clientY: 92 });
 
@@ -1639,7 +1777,7 @@ describe('ChatViewer reopen-renderer overlay', () => {
     render(
       <KeyboardProvider>
         <Profiler id='viewer' onRender={onRender}>
-          <ChatViewer viewId='view-1' entryPath={helperEntryPath} panelApi={mockPanelApi} />
+          <ChatViewer viewId={view1} entryPath={helperEntryPath} panelApi={mockPanelApi} />
         </Profiler>
       </KeyboardProvider>,
     );
@@ -1661,7 +1799,7 @@ describe('ChatViewer reopen-renderer overlay', () => {
     mockHoveredComponentId = rightRimComponentId;
     mockGeometryUnits.set(helperEntryPath, createMockCadActor());
 
-    renderViewer(<ChatViewer viewId='view-1' entryPath={helperEntryPath} panelApi={mockPanelApi} />);
+    renderViewer(<ChatViewer viewId={view1} entryPath={helperEntryPath} panelApi={mockPanelApi} />);
 
     // The viewer spans y 20–320; with three rows open the bottom controls start 150 px above its bottom edge.
     const bottomControls = screen.getByRole('group', { name: 'Viewer controls' }).parentElement!;
@@ -1681,7 +1819,7 @@ describe('ChatViewer reopen-renderer overlay', () => {
     mockHoveredComponentId = rightRimComponentId;
     mockGeometryUnits.set(helperEntryPath, createMockCadActor());
 
-    renderViewer(<ChatViewer viewId='view-1' entryPath={helperEntryPath} panelApi={mockPanelApi} />);
+    renderViewer(<ChatViewer viewId={view1} entryPath={helperEntryPath} panelApi={mockPanelApi} />);
 
     const canvasRegion = screen.getByTestId('cad-viewer-canvas-region');
     fireCanvasPointerMove(canvasRegion, { clientX: 74, clientY: 92 });
@@ -1695,7 +1833,7 @@ describe('ChatViewer reopen-renderer overlay', () => {
   it('should not render the hovered component label when no component is hovered', () => {
     mockGeometryUnits.set(helperEntryPath, createMockCadActor());
 
-    renderViewer(<ChatViewer viewId='view-1' entryPath={helperEntryPath} panelApi={mockPanelApi} />);
+    renderViewer(<ChatViewer viewId={view1} entryPath={helperEntryPath} panelApi={mockPanelApi} />);
 
     fireCanvasPointerMove(screen.getByTestId('cad-viewer-canvas-region'), { clientX: 74, clientY: 92 });
 
@@ -1706,7 +1844,7 @@ describe('ChatViewer reopen-renderer overlay', () => {
     mockHoveredComponentId = 'component:missing';
     mockGeometryUnits.set(helperEntryPath, createMockCadActor());
 
-    renderViewer(<ChatViewer viewId='view-1' entryPath={helperEntryPath} panelApi={mockPanelApi} />);
+    renderViewer(<ChatViewer viewId={view1} entryPath={helperEntryPath} panelApi={mockPanelApi} />);
 
     fireCanvasPointerMove(screen.getByTestId('cad-viewer-canvas-region'), { clientX: 74, clientY: 92 });
 
@@ -1716,7 +1854,7 @@ describe('ChatViewer reopen-renderer overlay', () => {
   it('should not render the hovered component label when the geometry unit is closed', () => {
     mockHoveredComponentId = rightRimComponentId;
 
-    renderViewer(<ChatViewer viewId='view-1' entryPath={helperEntryPath} panelApi={mockPanelApi} />);
+    renderViewer(<ChatViewer viewId={view1} entryPath={helperEntryPath} panelApi={mockPanelApi} />);
 
     fireCanvasPointerMove(screen.getByTestId('cad-viewer-canvas-region'), { clientX: 74, clientY: 92 });
 
@@ -1727,7 +1865,7 @@ describe('ChatViewer reopen-renderer overlay', () => {
   it('should open the model component action menu from a viewer right-click', async () => {
     mockGeometryUnits.set(helperEntryPath, createMockCadActor());
 
-    renderViewer(<ChatViewer viewId='view-1' entryPath={helperEntryPath} panelApi={mockPanelApi} />);
+    renderViewer(<ChatViewer viewId={view1} entryPath={helperEntryPath} panelApi={mockPanelApi} />);
 
     const canvasRegion = screen.getByTestId('cad-viewer-canvas-region');
     const canvas = screen.getByTestId('cad-viewer-canvas');
@@ -1788,7 +1926,7 @@ describe('ChatViewer reopen-renderer overlay', () => {
       dispose: vi.fn(),
     } as unknown as PartThumbnailService;
     mockGeometryUnits.set(helperEntryPath, createMockCadActor());
-    renderViewer(<ChatViewer viewId='view-1' entryPath={helperEntryPath} panelApi={mockPanelApi} />);
+    renderViewer(<ChatViewer viewId={view1} entryPath={helperEntryPath} panelApi={mockPanelApi} />);
 
     const openMenu = (): void => {
       const canvas = screen.getByTestId('cad-viewer-canvas');
@@ -1833,7 +1971,7 @@ describe('ChatViewer reopen-renderer overlay', () => {
     mockGeometryUnits.set(helperEntryPath, createMockCadActor());
     const tree = (profile: 'editor' | 'shared' = 'editor') => (
       <KeyboardProvider>
-        <ChatViewer viewId='view-1' entryPath={helperEntryPath} panelApi={mockPanelApi} profile={profile} />
+        <ChatViewer viewId={view1} entryPath={helperEntryPath} panelApi={mockPanelApi} profile={profile} />
       </KeyboardProvider>
     );
     const view = render(tree());
@@ -1915,7 +2053,7 @@ describe('ChatViewer reopen-renderer overlay', () => {
   it('should keep a right-button drag as camera pan instead of opening model component actions', () => {
     mockGeometryUnits.set(helperEntryPath, createMockCadActor());
 
-    renderViewer(<ChatViewer viewId='view-1' entryPath={helperEntryPath} panelApi={mockPanelApi} />);
+    renderViewer(<ChatViewer viewId={view1} entryPath={helperEntryPath} panelApi={mockPanelApi} />);
 
     const canvas = screen.getByTestId('cad-viewer-canvas');
     fireCanvasPointerEvent(canvas, 'pointerdown', {
@@ -1945,7 +2083,7 @@ describe('ChatViewer reopen-renderer overlay', () => {
     mockCadViewerSecondaryPointerMode = 'suppressed';
     mockGeometryUnits.set(helperEntryPath, createMockCadActor());
 
-    renderViewer(<ChatViewer viewId='view-1' entryPath={helperEntryPath} panelApi={mockPanelApi} />);
+    renderViewer(<ChatViewer viewId={view1} entryPath={helperEntryPath} panelApi={mockPanelApi} />);
 
     const canvas = screen.getByTestId('cad-viewer-canvas');
     fireCanvasPointerEvent(canvas, 'pointerdown', {
@@ -1968,7 +2106,7 @@ describe('ChatViewer reopen-renderer overlay', () => {
   it('should suppress the browser context menu on the viewer surface without opening model actions', () => {
     mockGeometryUnits.set(helperEntryPath, createMockCadActor());
 
-    renderViewer(<ChatViewer viewId='view-1' entryPath={helperEntryPath} panelApi={mockPanelApi} />);
+    renderViewer(<ChatViewer viewId={view1} entryPath={helperEntryPath} panelApi={mockPanelApi} />);
 
     const contextMenuEvent = fireInspectableContextMenu(screen.getByTestId('cad-viewer-canvas-region'));
 
@@ -2045,7 +2183,7 @@ describe('ChatViewer stage through a wait for the model files (A15e; C11, U13, U
   it('C11 (A15e): should keep the viewer stage and its canvas in the DOM during the first file check, with no "Preparing model" block and no "Reopen renderer"', () => {
     mockSyncStatus = checking;
     mockSessionAvailability = 'pending';
-    renderViewer(<ChatViewer viewId='view-1' entryPath={helperEntryPath} panelApi={mockPanelApi} />);
+    renderViewer(<ChatViewer viewId={view1} entryPath={helperEntryPath} panelApi={mockPanelApi} />);
 
     expect(screen.getByTestId('chat-viewer-layout')).toHaveAttribute('data-slot', 'viewer-stage');
     expect(screen.getByTestId('cad-viewer-canvas')).toBeInTheDocument();
@@ -2063,7 +2201,7 @@ describe('ChatViewer stage through a wait for the model files (A15e; C11, U13, U
 
   it('C11 (A15e): should keep one canvas element across filesChecking, ready and filesChecking', () => {
     mockSyncStatus = checking;
-    renderViewer(<ChatViewer viewId='view-1' entryPath={helperEntryPath} panelApi={mockPanelApi} />);
+    renderViewer(<ChatViewer viewId={view1} entryPath={helperEntryPath} panelApi={mockPanelApi} />);
     const canvas = screen.getByTestId('cad-viewer-canvas');
     const stage = screen.getByTestId('chat-viewer-layout');
 
@@ -2089,7 +2227,7 @@ describe('ChatViewer stage through a wait for the model files (A15e; C11, U13, U
   it('should read "Still opening project" with "Try again" once the session reports the open\'s check slow', () => {
     mockSyncStatus = checking;
     mockSessionAvailability = 'slow';
-    renderViewer(<ChatViewer viewId='view-1' entryPath={helperEntryPath} panelApi={mockPanelApi} />);
+    renderViewer(<ChatViewer viewId={view1} entryPath={helperEntryPath} panelApi={mockPanelApi} />);
 
     expect(document.querySelector('[data-slot="wait-indicator-body"]')).toHaveTextContent('Still opening project…');
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
@@ -2102,7 +2240,7 @@ describe('ChatViewer stage through a wait for the model files (A15e; C11, U13, U
   it('should offer no "Try again" while the session has not reported the check slow', () => {
     mockSyncStatus = checking;
     mockSessionAvailability = 'pending';
-    renderViewer(<ChatViewer viewId='view-1' entryPath={helperEntryPath} panelApi={mockPanelApi} />);
+    renderViewer(<ChatViewer viewId={view1} entryPath={helperEntryPath} panelApi={mockPanelApi} />);
 
     expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
   });
@@ -2111,7 +2249,7 @@ describe('ChatViewer stage through a wait for the model files (A15e; C11, U13, U
     /* The view runs the entry the download fetches, so it is in the render closure (T6). */
     mockViewSettings = { 'view-1': { entryPath: helperEntryPath, graphicsSettings: defaultGraphicsSettings } };
     mockSyncStatus = largeObjects('fetching');
-    renderViewer(<ChatViewer viewId='view-1' entryPath={helperEntryPath} panelApi={mockPanelApi} />);
+    renderViewer(<ChatViewer viewId={view1} entryPath={helperEntryPath} panelApi={mockPanelApi} />);
 
     const pill = document.querySelector('[data-slot="wait-indicator-body"]');
     expect(pill).toHaveTextContent('Downloading model files…');
@@ -2124,7 +2262,7 @@ describe('ChatViewer stage through a wait for the model files (A15e; C11, U13, U
 
   it('should draw a failed download as the stage failure overlay with "Try again", keeping the canvas', () => {
     mockSyncStatus = largeObjects('fetching');
-    renderViewer(<ChatViewer viewId='view-1' entryPath={helperEntryPath} panelApi={mockPanelApi} />);
+    renderViewer(<ChatViewer viewId={view1} entryPath={helperEntryPath} panelApi={mockPanelApi} />);
     const canvas = screen.getByTestId('cad-viewer-canvas');
 
     publishSyncStatus(largeObjects('failed'));
@@ -2141,7 +2279,7 @@ describe('ChatViewer stage through a wait for the model files (A15e; C11, U13, U
 
   it('should still offer "Reopen renderer" once the files are here and the geometry unit is closed', () => {
     mockSyncStatus = checking;
-    renderViewer(<ChatViewer viewId='view-1' entryPath={helperEntryPath} panelApi={mockPanelApi} />);
+    renderViewer(<ChatViewer viewId={view1} entryPath={helperEntryPath} panelApi={mockPanelApi} />);
     publishSyncStatus(filled);
 
     expect(screen.getByRole('button', { name: /reopen renderer/i })).toBeInTheDocument();
@@ -2151,14 +2289,14 @@ describe('ChatViewer stage through a wait for the model files (A15e; C11, U13, U
      neither a wait nor a unit; the canvas stays through that gap. */
   it('C11 (A15e): should keep one canvas element from the check until the geometry unit for a non-main entry arrives', () => {
     mockSyncStatus = checking;
-    const viewer = renderViewer(<ChatViewer viewId='view-1' entryPath={helperEntryPath} panelApi={mockPanelApi} />);
+    const viewer = renderViewer(<ChatViewer viewId={view1} entryPath={helperEntryPath} panelApi={mockPanelApi} />);
     const canvas = screen.getByTestId('cad-viewer-canvas');
 
     publishSyncStatus(filled);
     expect(screen.getByTestId('cad-viewer-canvas')).toBe(canvas);
 
     mockGeometryUnits.set(helperEntryPath, createMockCadActor());
-    viewer.rerender(<ChatViewer viewId='view-1' entryPath={helperEntryPath} panelApi={mockPanelApi} />);
+    viewer.rerender(<ChatViewer viewId={view1} entryPath={helperEntryPath} panelApi={mockPanelApi} />);
     expect(screen.getByTestId('cad-viewer-canvas')).toBe(canvas);
   });
 
@@ -2169,10 +2307,10 @@ describe('ChatViewer stage through a wait for the model files (A15e; C11, U13, U
       ['bracket.scad', { type: 'file', name: 'bracket.scad' }],
     ]);
     mockSyncStatus = checking;
-    const viewer = renderViewer(<ChatViewer viewId='view-1' entryPath='main.scad' panelApi={mockPanelApi} />);
+    const viewer = renderViewer(<ChatViewer viewId={view1} entryPath='main.scad' panelApi={mockPanelApi} />);
 
     mockMainEntryPath = 'bracket.scad';
-    viewer.rerender(<ChatViewer viewId='view-1' entryPath='main.scad' panelApi={mockPanelApi} profile='editor' />);
+    viewer.rerender(<ChatViewer viewId={view1} entryPath='main.scad' panelApi={mockPanelApi} profile='editor' />);
     expect(mockProjectSend).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'createGeometryUnit' }));
     expect(mockPanelApi.updateParameters).not.toHaveBeenCalled();
 
@@ -2185,7 +2323,7 @@ describe('ChatViewer stage through a wait for the model files (A15e; C11, U13, U
     mockFileTree = new Map();
     mockFileContent = { kind: 'orphaned' };
     mockSyncStatus = { sync: { state: 'backedUp' }, readiness: 'treeReady' };
-    renderViewer(<ChatViewer viewId='view-1' entryPath={helperEntryPath} panelApi={mockPanelApi} />);
+    renderViewer(<ChatViewer viewId={view1} entryPath={helperEntryPath} panelApi={mockPanelApi} />);
 
     expect(screen.queryByText('File not found')).not.toBeInTheDocument();
     expect(screen.getByTestId('cad-viewer-canvas')).toBeInTheDocument();
@@ -2201,7 +2339,7 @@ describe('ChatViewer stage through a wait for the model files (A15e; C11, U13, U
     mockFileTree = new Map();
     mockFileContent = { kind: 'orphaned' };
     mockSyncStatus = filled;
-    renderViewer(<ChatViewer viewId='view-1' entryPath={helperEntryPath} panelApi={mockPanelApi} />);
+    renderViewer(<ChatViewer viewId={view1} entryPath={helperEntryPath} panelApi={mockPanelApi} />);
     const notFound = screen.getByText('File not found');
     const canvases = new Set<Element>();
     const observer = new MutationObserver(() => {
@@ -2227,10 +2365,10 @@ describe('ChatViewer stage through a wait for the model files (A15e; C11, U13, U
     mockFileTree = new Map([['bracket.scad', { type: 'file', name: 'bracket.scad' }]]);
     mockFileContent = { kind: 'orphaned' };
     mockSyncStatus = checking;
-    const viewer = renderViewer(<ChatViewer viewId='view-1' entryPath='main.scad' panelApi={mockPanelApi} />);
+    const viewer = renderViewer(<ChatViewer viewId={view1} entryPath='main.scad' panelApi={mockPanelApi} />);
     const canvas = screen.getByTestId('cad-viewer-canvas');
     mockMainEntryPath = 'bracket.scad';
-    viewer.rerender(<ChatViewer viewId='view-1' entryPath='main.scad' panelApi={mockPanelApi} profile='editor' />);
+    viewer.rerender(<ChatViewer viewId={view1} entryPath='main.scad' panelApi={mockPanelApi} profile='editor' />);
     const notFound: Element[] = [];
     const observer = new MutationObserver(() => {
       notFound.push(...screen.queryAllByText('File not found'));
@@ -2250,7 +2388,7 @@ describe('ChatViewer stage through a wait for the model files (A15e; C11, U13, U
   /* D21 round 2, D4: an unbound view has no record to write, so its controls get no per-view commands. */
   it('should give an unbound view no per-view commands while the files are checked', () => {
     mockSyncStatus = checking;
-    renderViewer(<ChatViewer viewId='view-1' entryPath={undefined} panelApi={mockPanelApi} />);
+    renderViewer(<ChatViewer viewId={view1} entryPath={undefined} panelApi={mockPanelApi} />);
 
     expect(screen.getByRole('group', { name: 'Viewer controls' })).toBeInTheDocument();
     expect(mockViewFields).toBeUndefined();
@@ -2259,7 +2397,7 @@ describe('ChatViewer stage through a wait for the model files (A15e; C11, U13, U
   /* D21 round 2, D6: the build status stays mounted through a later check; it gives way only while the pill shows. */
   it('should keep the build status mounted through a later check', () => {
     mockSyncStatus = checking;
-    renderViewer(<ChatViewer viewId='view-1' entryPath={helperEntryPath} panelApi={mockPanelApi} />);
+    renderViewer(<ChatViewer viewId={view1} entryPath={helperEntryPath} panelApi={mockPanelApi} />);
     publishSyncStatus(filled);
     const status = screen.getByTestId('chat-viewer-status');
 
@@ -2273,7 +2411,7 @@ describe('ChatViewer stage through a wait for the model files (A15e; C11, U13, U
      the settle commit itself keeps the stage rather than drawing "No file selected" first. */
   it('U13 (A15e): should keep the stage of a view still to be bound to main as the files settle', () => {
     mockSyncStatus = checking;
-    renderViewer(<ChatViewer viewId='view-1' entryPath={undefined} panelApi={mockPanelApi} />);
+    renderViewer(<ChatViewer viewId={view1} entryPath={undefined} panelApi={mockPanelApi} />);
     const stage = screen.getByTestId('chat-viewer-layout');
 
     publishSyncStatus(filled);
@@ -2286,7 +2424,7 @@ describe('ChatViewer stage through a wait for the model files (A15e; C11, U13, U
 
   it('U13 (A15e): should show no empty state for an unbound view while the files are checked', () => {
     mockSyncStatus = checking;
-    renderViewer(<ChatViewer viewId='view-1' entryPath={undefined} panelApi={mockPanelApi} />);
+    renderViewer(<ChatViewer viewId={view1} entryPath={undefined} panelApi={mockPanelApi} />);
 
     expect(screen.queryByText('No model yet')).not.toBeInTheDocument();
     expect(screen.queryByText('No file selected')).not.toBeInTheDocument();
@@ -2314,7 +2452,7 @@ describe('ChatViewer stage through a cloud open (cloud open loading states, opti
   const fakeClock = { now: (): number => Date.now() };
 
   const renderOpen = (open?: OpenWait): ReturnType<typeof render> =>
-    render(<ChatViewer viewId='view-1' entryPath={helperEntryPath} panelApi={mockPanelApi} />, {
+    render(<ChatViewer viewId={view1} entryPath={helperEntryPath} panelApi={mockPanelApi} />, {
       wrapper: ({ children }) => (
         <WaitClockProvider clock={fakeClock}>
           <MemoryRouter>
@@ -2715,7 +2853,7 @@ describe('ChatViewer stage through a cloud open (cloud open loading states, opti
       /* The project is loaded here: its view gets its graphics, and the stage draws the canvas. */
       mockViewGraphics.set('view-1', mockGraphicsActor);
       view.rerender(
-        <ChatViewer viewId='view-1' entryPath={helperEntryPath} panelApi={{ ...mockPanelApi } as DockviewPanelApi} />,
+        <ChatViewer viewId={view1} entryPath={helperEntryPath} panelApi={{ ...mockPanelApi } as DockviewPanelApi} />,
       );
       expect(screen.getByTestId('chat-viewer-layout')).toBe(stage);
       expect(screen.getByTestId('cad-viewer-canvas')).toBeInTheDocument();

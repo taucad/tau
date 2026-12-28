@@ -13,6 +13,8 @@ import type { ModelAttemptId } from '#wire/ids.js';
 import type { ChatId } from '@taucad/project-core/chat-id';
 import { turnIdOf } from '@taucad/project-core/chat-history-id';
 import type { TurnId } from '@taucad/project-core/chat-history-id';
+import type { ModelRouteId } from '@taucad/project-core/model-route-id';
+import type { StoredRunId } from '#wire/stored-ids.js';
 
 /*
  * Tau's own turn facts for agent observability (T05), read from committed rows.
@@ -100,7 +102,7 @@ export type ObserveTurnsOptions = Readonly<{
 export type ObservedInvocation = Readonly<{
   attemptId: ModelAttemptId;
   purpose: 'generation' | 'compaction';
-  modelId: string;
+  modelId: ModelRouteId;
   binding: 'pending' | 'terminal' | 'unavailable' | undefined;
   settlement: 'settled' | 'released' | 'absorbed' | 'voided' | undefined;
   prepared: ObservedSource;
@@ -127,7 +129,7 @@ export type ObservedInterval = Readonly<{
 /** Everything one run's committed rows say about it. @public */
 export type TurnObservation = Readonly<{
   chatId: ChatId;
-  runId: string;
+  runId: StoredRunId;
   /** The person's turn the run answered, when its admission row names one. */
   turnId: TurnId | undefined;
   termination: ObservedOutcome;
@@ -269,7 +271,7 @@ const rowKeyOf = (event: RowKey): string => `${event.leaderEpoch}\u0000${event.s
 
 type RunDraft = {
   chatId: ChatId;
-  runId: string;
+  runId: StoredRunId;
   turnId: TurnId | undefined;
   external: boolean;
   /** Terminal state per attempt, with the row that recorded it; the highest attempt's wins. */
@@ -298,7 +300,7 @@ type RunDraft = {
   toolContent: Map<string, { arguments: JsonValue; result?: JsonValue }>;
 };
 
-const draftFor = (runs: Map<string, RunDraft>, chatId: ChatId, runId: string): RunDraft => {
+const draftFor = (runs: Map<string, RunDraft>, chatId: ChatId, runId: StoredRunId): RunDraft => {
   let draft = runs.get(runId);
   if (draft === undefined) {
     draft = {

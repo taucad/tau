@@ -21,6 +21,8 @@ export type SectionStore<T, Write> = Readonly<{
   write: (write: Write) => SectionWriteResult;
   /** Calls `listener` when this tab writes the section or another tab changes it. */
   subscribe: (listener: () => void) => () => void;
+  /** Whether this tab holds a write it could not store yet, so `read` shows more than storage holds. */
+  hasPending: () => boolean;
 }>;
 
 type Snapshot<T> = Readonly<{ raw: string | undefined; pending: number; value: T }>;
@@ -124,5 +126,5 @@ export const createSectionStore = <T extends { version: number }, Write>(
     };
   };
 
-  return { read, readInitial: () => section.empty, write, subscribe };
+  return { read, readInitial: () => section.empty, write, subscribe, hasPending: () => pending.length > 0 };
 };

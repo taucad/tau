@@ -14,7 +14,7 @@ use openrscad_geom::{Kernel as _, Mesh};
 use openusd::gf::{Mat4d, Vec2f, Vec3d, Vec3f, vec2f, vec3f};
 use openusd::sdf::{self, ChildrenKey, Data, LayerOffset, ListOp, Path, Reference, SpecType, Specifier};
 use openusd::tf::Token;
-use openusd::usd::PrimPredicate;
+use openusd::usd::{PrimPredicate, Stage};
 use openusd::usdc::CrateWriter;
 use openusd::usdz::ArchiveWriter;
 use openusd::vt::{Dictionary, Value};
@@ -82,7 +82,7 @@ struct Writer<'a> {
     planner: &'a Planner,
     files: Recorder,
     stop: &'a Stop,
-    from_ours: Matrix,
+    spaces: Spaces,
     /// The regions of each shape, by the prim that holds it.
     shapes: HashSet<Path>,
     looks: BTreeMap<[u8; 4], Path>,
@@ -125,7 +125,48 @@ pub(crate) fn package(
         joints::complete(&stage)?;
         joints::pose(&stage)?;
     }
-    let from_ours = Space::of(&stage)?.from_ours;
+    write(planner, files, &stage, Spaces::one(Space::of(&stage)?.from_ours), stop)
+}
+
+/// Where geometry in millimetres with Z up goes in the units of the file around it. A scene has files that measure
+/// differently side by side, each below a prim of its own.
+pub(super) struct Spaces {
+    pub all: Matrix,
+    pub items: Vec<ItemPrim>,
+}
+
+/// An item of a scene in the stage that is written out.
+pub(super) struct ItemPrim {
+    pub prim: Path,
+    pub from_ours: Matrix,
+    /// What was set for a model that the prim itself stands for. USD cannot name every value, `$fn` for one.
+    pub values: Option<Vec<ParameterOverride>>,
+    /// Whether it has a material of its own, which goes over everything in it.
+    pub covered: bool,
+}
+
+impl Spaces {
+    fn one(all: Matrix) -> Self {
+        Self { all, items: Vec::new() }
+    }
+
+    fn item(&self, prim: &Path) -> Option<&ItemPrim> {
+        self.items.iter().find(|item| prim.has_prefix(&item.prim))
+    }
+
+    fn from_ours(&self, prim: &Path) -> Matrix {
+        self.item(prim).map_or(self.all, |item| item.from_ours)
+    }
+}
+
+/// The stage as one file, with the geometry of every model in it.
+pub(super) fn write(
+    planner: &Planner,
+    files: Recorder,
+    stage: &Stage,
+    spaces: Spaces,
+    stop: &Stop,
+) -> Result<Vec<u8>, EngineError> {
     let (mut places, mut pictured, mut colors) = (HashMap::new(), HashSet::new(), HashMap::new());
     let mut known = XformCache::default();
     for prim in stage.prim("/").map_err(failed)?.filtered_descendants(PrimPredicate::DEFAULT).map_err(failed)? {
@@ -142,7 +183,7 @@ pub(crate) fn package(
     let flat = stage.flatten().map_err(failed)?;
     let data = Data::from_abstract(flat.data()).map_err(failed)?;
     let root = root_prim(&data).ok_or_else(|| failed("there is nothing in it"))?;
-    drop((flat, stage));
+    drop(flat);
 
     let mut writer = Writer {
         data,
@@ -150,7 +191,7 @@ pub(crate) fn package(
         planner,
         files,
         stop,
-        from_ours,
+        spaces,
         shapes: HashSet::new(),
         looks: BTreeMap::new(),
         built: HashMap::new(),
@@ -161,6 +202,7 @@ pub(crate) fn package(
     };
     writer.fill()?;
     writer.weigh()?;
+    writer.uncover();
     writer.stand_up()?;
     let extra = writer.assets();
 
@@ -424,7 +466,9 @@ impl Writer<'_> {
         let kernel = self.planner.kernel(source)?;
         let text = self.files.read(source).ok_or_else(|| failed(format!("“{source}” is not there yet")))?;
         let text = std::str::from_utf8(&text).map_err(failed)?;
-        let (overrides, _) = mapper::overrides(&kernel.parameters(text), values);
+        let set = self.spaces.items.iter().find(|item| item.prim == *prim).and_then(|item| item.values.clone());
+        let overrides = set.unwrap_or_else(|| mapper::overrides(&kernel.parameters(text), values).0);
+        let from_ours = self.spaces.from_ours(prim);
         let plan = self.planner.plan_within(source, &overrides, &self.files, self.stop)?;
         let painted = self.painted(prim);
         let body = self.body(prim);
@@ -462,7 +506,7 @@ impl Writer<'_> {
                     }])),
                 );
             }
-            let transform = row_matrix(&self.from_ours.then_inside(&part.transform));
+            let transform = row_matrix(&from_ours.then_inside(&part.transform));
             self.attribute(&place, "xformOp:transform", "matrix4d", transform)?;
             self.order(&place, vec!["xformOp:transform".into()])?;
             // The colours of its regions lie further in, so they win over this one.
@@ -473,7 +517,7 @@ impl Writer<'_> {
             }
             if body.is_some() {
                 let own: f64 = regions.iter().map(|region| solid(&region.mesh).signed_volume()).sum();
-                volume += own * self.from_ours.then_inside(&part.transform).determinant().abs();
+                volume += own * from_ours.then_inside(&part.transform).determinant().abs();
             }
             if let Some(body) = &body {
                 self.surround(body, prim, index, &regions, &part.transform, bare)?;
@@ -586,7 +630,7 @@ impl Writer<'_> {
         }
         let middle = std::array::from_fn(|axis| (low[axis] + high[axis]) / 2.0);
         let size = std::array::from_fn(|axis| high[axis] - low[axis]);
-        let place = self.from_ours.then_inside(at).then_inside(&Matrix::translate(middle)).then_inside(&Matrix::scale(size));
+        let place = self.spaces.from_ours(prim).then_inside(at).then_inside(&Matrix::translate(middle)).then_inside(&Matrix::scale(size));
         if bare {
             self.collider(prim, index, &place)?;
         }
@@ -663,6 +707,27 @@ impl Writer<'_> {
             self.attribute(&frame, "m_mass", "float", Value::Float(mass as f32))?;
         }
         Ok(())
+    }
+
+    /// Takes away what is bound inside an item that has a material of its own. It has done its part: it said what the
+    /// item weighs.
+    fn uncover(&mut self) {
+        let covered = |path: &Path| self.spaces.item(path).is_some_and(|item| item.covered && *path != item.prim);
+        let binds = |name: &str| name.starts_with("material:binding") || name.starts_with("primvars:displayColor");
+        let bound = self.data.iter().filter_map(|(path, _)| path.split_property()).filter(|(_, name)| binds(name));
+        let bound: Vec<(Path, String)> =
+            bound.filter(|(prim, _)| covered(prim)).map(|(prim, name)| (prim, name.to_owned())).collect();
+        for (prim, name) in bound {
+            if let Ok(path) = prim.append_property(name.as_str()) {
+                self.data.erase_spec(&path);
+            }
+            if let Some(spec) = self.data.spec_mut(&prim)
+                && let Some(Value::TokenVec(names)) = spec.get(ChildrenKey::PropertyChildren.as_ref())
+            {
+                let left = names.iter().filter(|known| known.as_str() != name).cloned().collect();
+                spec.add(ChildrenKey::PropertyChildren.as_ref(), Value::TokenVec(left));
+            }
+        }
     }
 
     fn component(&mut self, owner: &Path, name: &str) -> Result<Path, EngineError> {

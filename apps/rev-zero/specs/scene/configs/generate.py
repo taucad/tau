@@ -48,9 +48,9 @@ def display(c):
     lines += [f"  Surfaces = {named(c['views'])}", "  Front = screen", f"  Cameras = {named(c['cameras'])}",
               f"  Items = {named(c['items'])}", f"  Keys = {named(c['keys'])}", f"  Places = {named(c['places'])}",
               f"  Fails = {named(c['fails'])}"]
-    numbers = ["Workers", "MaxTurns", "MaxShots", "MaxEvictions"]
+    numbers = ["Workers", "MaxTurns", "MaxShots", "MaxEvictions", "MaxMisfits"]
     switches = ["Match", "Place", "Deliver", "Jobs", "Free", "Shoot", "Pin", "Serve", "Morph", "Reuse", "Lanes",
-                "Queue", "Fail", "Tell", "Lens", "Failure"]
+                "Queue", "Fail", "Tell", "Lens", "Failure", "Fade"]
     return lines, numbers, switches
 
 
@@ -63,7 +63,8 @@ def parts(c):
     lines = [f"  Lanes = {named(c['lanes'])}", f"  Second = {named(c['second'])}",
              f"  Shapes = {named(named(s) for s in c['shapes'])}",
              f"  Broken = {named(c['broken'])}"]
-    return lines, ["MaxTurns", "MaxEvictions"], ["Handout", "AfterFailure", "Blame", "Makes", "AtFailure", "Keeps", "Need"]
+    return lines, ["MaxTurns", "MaxEvictions", "MaxPassing"], [
+        "Cards", "Frees", "Told", "GiveUp", "Handout", "AfterFailure", "Blame", "Makes", "AtFailure", "Keeps", "Need"]
 
 
 MODULES = {"SceneHistory": ("history.json", history), "SceneCommit": ("commit.json", commit),

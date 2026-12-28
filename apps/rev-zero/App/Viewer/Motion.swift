@@ -54,7 +54,7 @@ nonisolated struct Arrival: Sendable {
 
     init(of scene: ModelScene, after last: ModelScene, device: any MTLDevice) {
         from = last.id
-        partners = Self.partners(scene.build.instances, last.build.instances)
+        partners = Self.partners(scene, last)
         let clock = ContinuousClock()
         let start = clock.now
         let pairs = Set(partners.enumerated().compactMap { index, partner in
@@ -73,23 +73,48 @@ nonisolated struct Arrival: Sendable {
     /// Without looking at the meshes, for a scene that was built after another one than is shown.
     init(_ scene: ModelScene, instead last: ModelScene) {
         from = last.id
-        partners = Self.partners(scene.build.instances, last.build.instances)
+        partners = Self.partners(scene, last)
     }
 
-    /// The same number of parts are the same parts. Otherwise each is known by its name, or by the statement that made
-    /// it and its place among those from there.
-    private static func partners(_ new: [Instance], _ old: [Instance]) -> [Int?] {
-        if new.count == old.count { return Array(new.indices) }
-        func names(_ instances: [Instance]) -> [String] {
-            var seen: [String: Int] = [:]
-            return instances.map { instance in
-                let name = instance.name ?? "\(instance.sourceStart ?? 0) \(instance.sourceEnd ?? 0)"
-                seen[name, default: 0] += 1
-                return "\(name) \(seen[name] ?? 0)"
+    /// What did not change is itself, whatever came or went beside it. The core has the rule for the rest.
+    private static func partners(_ scene: ModelScene, _ last: ModelScene) -> [Int?] {
+        let (new, old) = (scene.build.instances, last.build.instances)
+        // What each part has as a number, the same for both scenes.
+        var spots: [[Float]: UInt64] = [:]
+        var kinds: [String: UInt64] = [:]
+        func number<Key>(_ key: Key, in known: inout [Key: UInt64]) -> UInt64 {
+            if let number = known[key] { return number }
+            let number = UInt64(known.count)
+            known[key] = number
+            return number
+        }
+        var size: Float = 1
+        if let bounds = scene.build.bounds, let low = SIMD3<Float>(bounds.min), let high = SIMD3<Float>(bounds.max) {
+            size = max(simd_distance(low, high), .leastNormalMagnitude)
+        }
+        func marks(_ scene: ModelScene) -> [PartMark] {
+            scene.build.instances.enumerated().map { index, instance in
+                var (low, high) = (SIMD3<Float>.zero, SIMD3<Float>.zero)
+                if let mesh = scene.meshes[instance.meshKey] {
+                    let place = simd_float4x4(columnMajor: instance.transform)
+                    let middle = (place * SIMD4((mesh.low + mesh.high) / 2, 1)).direction
+                    let half = (mesh.high - mesh.low) / 2
+                    let reach = simd_abs(place.columns.0.direction) * half.x + simd_abs(place.columns.1.direction) * half.y
+                        + simd_abs(place.columns.2.direction) * half.z
+                    (low, high) = (middle - reach, middle + reach)
+                }
+                // `nil` for what is no number or too large for one.
+                func share(_ value: Float) -> Int32 { Int32(exactly: (value / size * 1_000).rounded()) ?? 0 }
+                return PartMark(
+                    mesh: instance.meshKey, spot: number(instance.transform, in: &spots),
+                    kind: number(instance.name ?? "\(instance.sourceStart ?? 0) \(instance.sourceEnd ?? 0)", in: &kinds), place: UInt32(scene.excerpt?.places[index] ?? index),
+                    lowX: share(low.x), lowY: share(low.y), lowZ: share(low.z), highX: share(high.x), highY: share(high.y), highZ: share(high.z)
+                )
             }
         }
-        let known = Dictionary(uniqueKeysWithValues: zip(names(old), old.indices))
-        return names(new).map { known[$0] }
+        // Of parts shown alone it is their place in the whole model that counts, and how many that has.
+        let isAsMany = (scene.excerpt?.count ?? new.count) == (last.excerpt?.count ?? old.count)
+        return pairParts(new: marks(scene), old: marks(last), isAsMany: isAsMany).map { $0.map(Int.init) }
     }
 }
 
@@ -227,6 +252,8 @@ final class Motion {
     /// How far the box around the model is from its new one.
     private var low = SIMD3<Float>.zero
     private var high = SIMD3<Float>.zero
+    /// The same for the height of the grid.
+    private var footing: Float = 0
 
     /// `nil` when nothing would be seen to move. `last` is what the picture was doing, and `gap` the seconds since a scene arrived.
     init?(to scene: ModelScene, from old: ModelScene, arrival: Arrival, last: Motion?, gap: Double, fadesOnly: Bool, palette: Renderer.Palette, device: any MTLDevice) {
@@ -284,6 +311,7 @@ final class Motion {
         }
         if !gone.isEmpty { leaving = Leaving(scene: old, motion: last, parts: gone) }
         guard !paths.isEmpty || !bends.isEmpty || !arriving.isEmpty || leaving != nil else { return nil }
+        footing = old.foot + (last?.footing ?? 0) * now.offset - scene.foot
         if let box = Self.box(of: old), let new = Self.box(of: scene) {
             low = box.low + (last?.low ?? .zero) * now.offset - new.low
             high = box.high + (last?.high ?? .zero) * now.offset - new.high
@@ -307,6 +335,9 @@ final class Motion {
     func box(low: SIMD3<Float>, high: SIMD3<Float>) -> (low: SIMD3<Float>, high: SIMD3<Float>) {
         (low + self.low * shares.offset, high + self.high * shares.offset)
     }
+
+    /// Where the grid is on its way to this height.
+    func foot(_ foot: Float) -> Float { foot + footing * shares.offset }
 
     private static func box(of scene: ModelScene) -> (low: SIMD3<Float>, high: SIMD3<Float>)? {
         guard let bounds = scene.build.bounds, let low = SIMD3<Float>(bounds.min), let high = SIMD3<Float>(bounds.max) else { return nil }

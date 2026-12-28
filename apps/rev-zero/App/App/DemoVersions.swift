@@ -32,9 +32,9 @@ enum DemoVersions {
         try await app.open(app.projects.first { $0.id == document.id } ?? document.project)
         if let document = app.document { app.rename(document, to: name) }
         await app.document?.saveNow()
-        let copy = URL.documentsDirectory.appending(path: "versions").path(percentEncoded: false)
-        if FileManager.default.fileExists(atPath: copy) { try FileManager.default.removeItem(atPath: copy) }
-        try FileManager.default.copyItem(atPath: folder, toPath: copy)
+        let copy = URL.documentsDirectory.appending(path: "versions")
+        if FileManager.default.fileExists(atPath: copy.path(percentEncoded: false)) { try FileManager.default.removeItem(at: copy) }
+        try FileManager.default.copyItem(at: await app.store.folder(document.id), to: copy)
         _ = await app.go(to: .parameters)
         print("demo ready: project-versions") // lint: allow read by CI
     }

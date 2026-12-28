@@ -218,7 +218,7 @@ said() {
     project-versions)
       grep '^versions: ' "$log" || true
       local copy; copy="$(xcrun simctl get_app_container "$device" "$bundle" data)/Documents/versions"
-      git -C "$copy" log --reverse --format='%s | %an' HEAD || return 1
+      git -C "$copy" log --reverse --format='%s | %an' HEAD || { ls -a "$copy" "$copy/.git"; return 1; }
       git -C "$copy" ls-tree -r --name-only HEAD
       grep -Fxq 'versions: recorded true, while held false, after it true' "$log" \
         && grep -Fxq 'versions: on closing true' "$log" \

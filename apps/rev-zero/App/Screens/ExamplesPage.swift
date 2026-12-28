@@ -2,6 +2,8 @@ import SwiftUI
 
 /// Finished models to open, change and take apart, on a page like that of the projects. Opening one makes a copy.
 struct ExamplesPage: View {
+    @Environment(AppModel.self) private var app
+
     var body: some View {
         PiecePage {
             ForEach(Example.groups) { group in
@@ -19,5 +21,6 @@ struct ExamplesPage: View {
             }
         }
         .navigationTitle("Examples")
+        .task { await app.findExampleTiles() }
     }
 }

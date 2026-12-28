@@ -120,7 +120,7 @@ Rev0 has no warm palette, so its warmth comes from other places: plain words, pa
 ### Motion
 
 - Motion answers a touch and shows where something came from or went. Use `Theme.quick`.
-- Nothing moves on its own except signs of real work, such as the voice bars, the progress line and the model changing, and the models in the project list and on the page of projects and the parts of an assembly in their panel, which turn slowly so that every side can be seen. They rest after a minute, and stand still with Reduce Motion and in Low Power Mode.
+- Nothing moves on its own except signs of real work, such as the voice bars, the progress line and the model changing, and the models in the project list and on the pages of projects and examples and the parts of an assembly in their panel, which turn slowly so that every side can be seen. They rest after a minute, and stand still with Reduce Motion and in Low Power Mode.
 - A value under a finger follows it with no animation at all. A whole screen under a finger keeps the finger's speed when it is let go, comes to rest with `Theme.slide`, and can be caught again on its way.
 - A model glides from one build to the next and never jumps. What has no counterpart fades.
 - With Reduce Motion, things fade instead of travelling.

@@ -196,23 +196,29 @@ struct TurningPicture: View {
     }
 }
 
-/// A project's model on the page of projects.
+/// A project's model, or an example, on its page.
 struct TurningTile: View {
-    let project: Project
+    let piece: Piece
     @Environment(AppModel.self) private var app
 
     private struct Subject: Equatable {
-        var project: UUID
-        var updatedAt: Date
+        var piece: Piece.ID
+        var updatedAt: Date?
         /// Rises when the pictures are written.
         var version: Int
+        /// Those of an example, once they are drawn.
+        var file: URL?
     }
 
     var body: some View {
-        Turning(subject: Subject(project: project.id, updatedAt: project.updatedAt, version: app.pictures[project.id, default: 0])) {
+        Turning(subject: subject) {
             // After a change the still picture is there first. The model as it was before must not turn in its place.
-            let sides = app.store.isPictured(project) ? await Turntable.read(app.store.tile(of: project.id)) : []
-            return (sides, sides.isEmpty ? await StillPicture.picture(of: .project(project.id), in: app) : nil)
+            let file: URL? = switch piece {
+            case .project(let project): app.store.isPictured(project) ? app.store.tile(of: project.id) : nil
+            case .example(let example): app.exampleTiles[example.id]
+            }
+            let sides = if let file { await Turntable.read(file) } else { [Data]() }
+            return (sides, sides.isEmpty ? await StillPicture.picture(of: piece.id, in: app) : nil)
         } content: { image, side in
             ZStack {
                 if let image {
@@ -221,7 +227,14 @@ struct TurningTile: View {
                     Image(systemName: "cube").font(.largeTitle).foregroundStyle(.tertiary)
                 }
             }
-            .modifier(PickedUp(piece: .project(project.id), place: .page, image: image, step: side))
+            .modifier(PickedUp(piece: piece.id, place: .page, image: image, step: side))
+        }
+    }
+
+    private var subject: Subject {
+        switch piece {
+        case .project(let project): Subject(piece: piece.id, updatedAt: project.updatedAt, version: app.pictures[project.id, default: 0])
+        case .example(let example): Subject(piece: piece.id, version: 0, file: app.exampleTiles[example.id])
         }
     }
 }

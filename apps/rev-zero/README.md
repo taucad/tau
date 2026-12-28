@@ -26,6 +26,7 @@ open RevZero.xcodeproj
 | Make the Xcode project (Mac)      | `xcodegen generate`                                                              |
 | Photograph the screens (Mac)      | `scripts/screens.sh <RevZero.app> <folder>`, and a part such as `dark` for a few |
 | Build a folder and watch it       | `cd core && cargo run --release --example project -- <folder> <entry> --watch`   |
+| Say what a change would move      | `cd core && cargo run --release --example glide -- <folder> <name>=<from>:<to>`  |
 | List the licences                 | `scripts/licences.sh`, which `build-core.sh` runs                                |
 | Prepare OpenCascade, Replicad     | `scripts/build-replicad.sh linux`, or `device` or `simulator`                    |
 | Measure the quick decisions (Mac) | See [docs/decider.md](docs/decider.md)                                           |

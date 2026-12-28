@@ -54,6 +54,7 @@ pub(crate) struct Replicad {
 fn failed(error: Error) -> EngineError {
     match error {
         Error::Stopped => EngineError::Cancelled,
+        Error::OutOfMemory => EngineError::Internal { reason: "there was not enough memory".to_owned() },
         Error::Failed(reason) => EngineError::Geometry { reason },
         Error::Script { path, fault } => EngineError::Geometry { reason: format!("{path}: {}", fault.reason) },
     }

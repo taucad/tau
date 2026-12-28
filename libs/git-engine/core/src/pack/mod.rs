@@ -4,6 +4,7 @@ mod entry;
 mod index;
 mod ingest;
 mod read;
+mod similar;
 mod write;
 
 pub use index::{Index, Place, find_many};

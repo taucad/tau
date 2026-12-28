@@ -1,5 +1,5 @@
 use super::entry::LONGEST;
-use super::{Base, HEAD, Pack, Row, TAIL, find_many, head, write_entry, write_index};
+use super::{Base, HEAD, Pack, Row, TAIL, find_many, head, similar, write_entry, write_index};
 use crate::id::sha1;
 use crate::{Error, Kind, Level, ObjectId, Result, Sha1, delta, zlib};
 use rayon::prelude::*;
@@ -35,18 +35,35 @@ pub fn build(items: &[Item<'_>], thin: bool, level: Level) -> Result<Built> {
     let mut depths: Vec<u32> = Vec::with_capacity(items.len());
     let mut bases = Vec::with_capacity(items.len());
     let all: HashMap<&ObjectId, ()> = items.iter().map(|item| (&item.id, ())).collect();
+    let compared: Vec<_> = items
+        .iter()
+        .map(|item| {
+            let is_content = matches!(item.kind, Kind::Blob | Kind::Tree);
+            let has_like = item.like.is_some_and(|(id, _)| thin || all.contains_key(&id));
+            (item.id, is_content.then_some(item.data), !has_like)
+        })
+        .collect();
+    let similar = similar::find(&compared);
     for (at, item) in items.iter().enumerate() {
-        let base = item.like.and_then(|(id, _)| match places.get(&id) {
-            Some(&base) if depths[base] < DEEPEST => Some((Some(base), depths[base] + 1)),
-            None if thin && !all.contains_key(&id) => Some((None, 1)),
-            _ => None,
-        });
+        let inside = |base: usize| (depths[base] < DEEPEST).then(|| (Some(base), depths[base] + 1));
+        let base = match item.like {
+            Some((id, _)) if thin && !all.contains_key(&id) => Some((None, 1)),
+            Some((id, _)) => places.get(&id).and_then(|&base| inside(base)),
+            None => None,
+        };
+        let base = base.or_else(|| similar[at].filter(|&base| items[base].kind == item.kind).and_then(inside));
         depths.push(base.map_or(0, |(_, depth)| depth));
         bases.push(base.map(|(base, _)| base));
         places.insert(item.id, at);
     }
-    let packed: Vec<(bool, u64, Vec<u8>)> =
-        items.par_iter().zip(&bases).map(|(item, base)| squeeze(item, base.is_some(), level)).collect();
+    let packed: Vec<(bool, u64, Vec<u8>)> = items
+        .par_iter()
+        .zip(&bases)
+        .map(|(item, base)| {
+            let base = base.and_then(|base| base.map_or(item.like.map(|(_, data)| data), |at| Some(items[at].data)));
+            squeeze(item.data, base, level)
+        })
+        .collect();
 
     let mut pack =
         Vec::with_capacity(HEAD + TAIL + packed.iter().map(|(.., data)| data.len() + LONGEST).sum::<usize>());
@@ -72,9 +89,8 @@ pub fn build(items: &[Item<'_>], thin: bool, level: Level) -> Result<Built> {
 }
 
 /// The shorter of a delta and the object itself: whether it is a delta, its inflated size, and its compressed bytes.
-fn squeeze(item: &Item<'_>, may_delta: bool, level: Level) -> (bool, u64, Vec<u8>) {
-    let like = item.like.filter(|_| may_delta);
-    let delta = like.and_then(|(_, base)| delta::encode(base, item.data, item.data.len() / 2));
+fn squeeze(data: &[u8], base: Option<&[u8]>, level: Level) -> (bool, u64, Vec<u8>) {
+    let delta = base.and_then(|base| delta::encode(base, data, data.len() / 2));
     let small = delta.map(|delta| {
         let mut out = Vec::new();
         zlib::deflate(&delta, level, &mut out);
@@ -82,11 +98,11 @@ fn squeeze(item: &Item<'_>, may_delta: bool, level: Level) -> (bool, u64, Vec<u8
     });
     match small {
         // Text rarely compresses to less than an eighth, so there is no need to try.
-        Some(small) if small.1 <= item.data.len() as u64 / 8 => small,
+        Some(small) if small.1 <= data.len() as u64 / 8 => small,
         small => {
             let mut out = Vec::new();
-            zlib::deflate(item.data, level, &mut out);
-            small.filter(|small| small.2.len() < out.len()).unwrap_or((false, item.data.len() as u64, out))
+            zlib::deflate(data, level, &mut out);
+            small.filter(|small| small.2.len() < out.len()).unwrap_or((false, data.len() as u64, out))
         }
     }
 }

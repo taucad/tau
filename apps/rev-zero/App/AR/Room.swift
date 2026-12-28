@@ -17,7 +17,11 @@ final class Room {
     private(set) var phase = RoomPhase.hanging
     @ObservationIgnored private var placement = roomInitial()
     /// 1 is life size.
-    private(set) var scale: Float = 1
+    @ObservationIgnored private(set) var scale: Float = 1 {
+        didSet { if percent != Self.percent(of: scale) { percent = Self.percent(of: scale) } }
+    }
+    /// The same in whole percent, for what is written on the screen: a pinch changes the scale with every touch.
+    private(set) var percent = 100
     /// Two fingers turn the model and leave its size alone.
     var holdsSize = UserDefaults.standard.bool(forKey: "holdsSize") {
         didSet { UserDefaults.standard.set(holdsSize, forKey: "holdsSize") }
@@ -26,7 +30,7 @@ final class Room {
     private(set) var problem: String?
 
     /// The room's own origin.
-    @ObservationIgnored let anchor = AnchorEntity(world: SIMD3<Float>.zero)
+    @ObservationIgnored let anchor = Entity()
     /// Goes where ARKit's anchor goes.
     @ObservationIgnored private let ground = Entity()
     /// Moved, turned and scaled by hand. Its origin is the middle of the model's foot.
@@ -702,6 +706,8 @@ final class Room {
     func endZoom() { scaleStart = nil }
 
     func lifeSize() { set(scale: 1) }
+
+    private static func percent(of scale: Float) -> Int { Int((scale * 100).rounded()) }
 
     private func set(scale: Float) {
         guard scale != self.scale else { return }

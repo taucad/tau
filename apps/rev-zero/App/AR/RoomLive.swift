@@ -8,13 +8,10 @@ import UIKit
 import ARKit
 
 extension RoomCamera {
-    /// `isFast` draws the room with `RoomScreen`. Where that cannot be had, it is the system's view.
-    static func make(showing content: AnchorEntity, isFast: Bool, onFrame: @escaping (RoomCamera, TimeInterval) -> Void) -> RoomCamera {
-        if isFast, let stage = LiveStage(showing: content) { return RoomCamera(on: stage, onFrame: onFrame) }
-        return RoomCamera(on: SystemStage(showing: content), onFrame: onFrame)
+    /// `nil` when the graphics processor is not to be had.
+    static func make(showing content: Entity, onFrame: @escaping (RoomCamera, TimeInterval) -> Void) -> RoomCamera? {
+        LiveStage(showing: content).map { RoomCamera(on: $0, onFrame: onFrame) }
     }
-
-    var isFast: Bool { stage is LiveStage }
 }
 
 /// The room drawn by `RoomScreen`, from ARKit's pictures and with ARKit's light.
@@ -25,19 +22,11 @@ final class LiveStage: RoomStage {
     private let cache: CVMetalTextureCache
     private var sinceLight: TimeInterval = 0
 
-    init?(showing content: AnchorEntity) {
-        // Its place is the room's own origin. Without an anchor nothing has to be found first.
-        content.components.remove(AnchoringComponent.self)
-        guard let screen = RoomScreen(showing: content), let around = RoomAround(), let device = MTLCreateSystemDefaultDevice() else {
-            content.components.set(AnchoringComponent(.world(transform: matrix_identity_float4x4)))
-            return nil
-        }
+    init?(showing content: Entity) {
+        guard let screen = RoomScreen(showing: content), let around = RoomAround(), let device = MTLCreateSystemDefaultDevice() else { return nil }
         var cache: CVMetalTextureCache?
         CVMetalTextureCacheCreate(nil, nil, device, nil, &cache)
-        guard let cache else {
-            content.components.set(AnchoringComponent(.world(transform: matrix_identity_float4x4)))
-            return nil
-        }
+        guard let cache else { return nil }
         self.screen = screen
         self.around = around
         self.cache = cache
@@ -131,10 +120,9 @@ final class LiveStage: RoomStage {
 }
 #else
 extension RoomCamera {
-    static func make(showing content: AnchorEntity, isFast: Bool, onFrame: @escaping (RoomCamera, TimeInterval) -> Void) -> RoomCamera {
+    static func make(showing content: Entity, onFrame: @escaping (RoomCamera, TimeInterval) -> Void) -> RoomCamera? {
         let camera = RoomCamera(showing: content, onFrame: onFrame)
-        guard isFast, let screen = RoomScreen(showing: camera.content), let around = RoomAround(), let still = StillCamera() else { return camera }
-        content.components.remove(AnchoringComponent.self)
+        guard let screen = RoomScreen(showing: camera.content), let around = RoomAround(), let still = StillCamera() else { return nil }
         screen.newest = { still.shot() }
         screen.moment = { [weak camera] in camera?.moment() ?? RoomMoment() }
         screen.report = { [weak camera] in camera?.onReport?($0) }
@@ -148,8 +136,6 @@ extension RoomCamera {
         camera.around = around
         return camera
     }
-
-    var isFast: Bool { screen != nil }
 }
 
 /// A camera whose picture is known point by point: eight by six fields in the four greys and colours of `fields`. It

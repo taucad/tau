@@ -112,23 +112,23 @@ final class Measurements {
         lastPicture = (run, time)
     }
 
-    /// The room was drawn again, `gap` seconds after the last time. It follows the camera, which gives 60 pictures a second.
-    func showedRoom(after gap: Double) {
-        log.pictures[building > 0 ? "Room, while the model is built" : "Room", default: Pictures()].add(after: gap, rate: 60)
-    }
-
-    /// The same for the room that `RoomScreen` draws, which knows more about its pictures.
+    /// A picture of the room, or work on one.
     func counted(_ report: RoomReport) {
         switch report {
+        case .refreshed(let end): log.refreshes[end.rawValue, default: 0] += 1
         case .shown(let time, let rate):
             guard time > 0 else { return }
             // Longer than any stutter is time spent elsewhere.
             if let lastRoomPicture, time - lastRoomPicture < 2 {
-                log.pictures[building > 0 ? "Smoother room, while the model is built" : "Smoother room", default: Pictures()].add(after: time - lastRoomPicture, rate: rate)
+                log.pictures[building > 0 ? "Room, while the model is built" : "Room", default: Pictures()].add(after: time - lastRoomPicture, rate: rate)
             }
             lastRoomPicture = time
-        case .drawn(let milliseconds): log.room["Model drawn", default: Tally()].add(milliseconds)
+        case .drawn(let milliseconds, let side): log.room["Model drawn, \(side) % of the screen's side", default: Tally()].add(milliseconds)
+        case .filled(let milliseconds): log.room["Camera's picture, of that", default: Tally()].add(milliseconds)
         case .turned(let milliseconds): log.room["Last picture turned", default: Tally()].add(milliseconds)
+        case .worked(let milliseconds): log.room["Main thread, for one refresh", default: Tally()].add(milliseconds)
+        case .changed(let milliseconds): log.room["Main thread, for a change of the model", default: Tally()].add(milliseconds)
+        case .handed(let milliseconds): log.room["Main thread, RealityKit, of that", default: Tally()].add(milliseconds)
         }
     }
 
@@ -267,6 +267,8 @@ nonisolated struct MeasurementLog: Codable, Sendable {
     var pictures: [String: Pictures] = [:]
     /// Work of the graphics processor on the room's pictures.
     var room: [String: Tally] = [:]
+    /// What became of the room's refreshes. Those that the system left out are in none of them.
+    var refreshes: [String: Int] = [:]
     var models: [String: Tally] = [:]
     var tokensPerSecond: [String: Tally] = [:]
     /// In megabytes.

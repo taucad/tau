@@ -4,10 +4,11 @@ import { tauViewerAcceptedViewFields as accepts } from '@taucad/mcp/viewer-proto
 import type { TauViewerShowResult, TauViewerViewState } from '@taucad/mcp/viewer-protocol';
 
 import { createMcpViewerSessions } from '#mcp-viewer-sessions.js';
+import { viewerModelIdSchema, viewerCaptureIdSchema } from '@taucad/mcp';
 
 const shown = (id: string): TauViewerShowResult => ({
   model: {
-    id,
+    id: viewerModelIdSchema.parse(id),
     title: id,
     path: `.tau/artifacts/${id}.glb`,
     sourceFile: `${id}.ts`,
@@ -18,7 +19,7 @@ const shown = (id: string): TauViewerShowResult => ({
 });
 
 const viewOf = (id: string, interactedAt: number, composition: 'inline' | 'tab' = 'tab'): TauViewerViewState => ({
-  model: { id, title: id, path: `.tau/artifacts/${id}.glb`, sourceFile: `${id}.ts` },
+  model: { id: viewerModelIdSchema.parse(id), title: id, path: `.tau/artifacts/${id}.glb`, sourceFile: `${id}.ts` },
   selected: [],
   hidden: [],
   isolated: [],
@@ -107,12 +108,20 @@ describe('createMcpViewerSessions', () => {
     const { capture } = await held;
     expect(capture?.requestId).toEqual(expect.any(String));
     const requestId = capture?.requestId ?? '';
-    expect(sessions.captureReply({ requestId, pageId: 'card-page-9' })).toEqual({ accepted: false });
+    expect(sessions.captureReply({ requestId: viewerCaptureIdSchema.parse(requestId), pageId: 'card-page-9' })).toEqual(
+      { accepted: false },
+    );
     expect(
-      sessions.captureReply({ requestId, pageId: 'tab-page-1', image: { mimeType: 'image/png', data: 'cG5n' } }),
+      sessions.captureReply({
+        requestId: viewerCaptureIdSchema.parse(requestId),
+        pageId: 'tab-page-1',
+        image: { mimeType: 'image/png', data: 'cG5n' },
+      }),
     ).toEqual({ accepted: true });
     await expect(state).resolves.toEqual({ view: viewOf('b', 1), image: { mimeType: 'image/png', data: 'cG5n' } });
-    expect(sessions.captureReply({ requestId, pageId: 'tab-page-1' })).toEqual({ accepted: false });
+    expect(sessions.captureReply({ requestId: viewerCaptureIdSchema.parse(requestId), pageId: 'tab-page-1' })).toEqual({
+      accepted: false,
+    });
     sessions.close();
   });
 
@@ -133,7 +142,11 @@ describe('createMcpViewerSessions', () => {
       setTimeout(resolve, 20);
     });
     expect(settled).toBe(false);
-    sessions.captureReply({ requestId, pageId: 'tab-page-1', error: 'The canvas could not be read.' });
+    sessions.captureReply({
+      requestId: viewerCaptureIdSchema.parse(requestId),
+      pageId: 'tab-page-1',
+      error: 'The canvas could not be read.',
+    });
     await expect(state).resolves.toEqual({ view: viewOf('b', 1), captureError: 'The canvas could not be read.' });
     await expect(sessions.sync({ pageId: 'tab-page-1', version: 0, follow: true, wait: false })).resolves.toEqual({
       accepts,
@@ -173,7 +186,10 @@ describe('createMcpViewerSessions', () => {
     const sessions = createMcpViewerSessions({ hold: 5000 });
     await sessions.sync({ pageId: 'tab-page-1', version: 0, follow: true, wait: false, view: viewOf('gear', 10) });
     const held = sessions.sync({ pageId: 'tab-page-1', version: 0, follow: true, wait: true });
-    const command = { modelId: 'gear', animation: { id: 'spin', action: 'seek', time: 2, speed: 1 } } as const;
+    const command = {
+      modelId: viewerModelIdSchema.parse('gear'),
+      animation: { id: 'spin', action: 'seek', time: 2, speed: 1 },
+    } as const;
     sessions.posed(command);
 
     await expect(held).resolves.toEqual({ accepts, version: 0, pose: { ...command, sequence: 1 } });
@@ -181,15 +197,15 @@ describe('createMcpViewerSessions', () => {
       accepts,
       version: 0,
     });
-    expect(sessions.viewers('gear')).toBe(1);
-    expect(sessions.viewers('other')).toBe(0);
-    expect(sessions.viewOf('gear')?.model.id).toBe('gear');
+    expect(sessions.viewers(viewerModelIdSchema.parse('gear'))).toBe(1);
+    expect(sessions.viewers(viewerModelIdSchema.parse('other'))).toBe(0);
+    expect(sessions.viewOf(viewerModelIdSchema.parse('gear'))?.model.id).toBe('gear');
     sessions.close();
   });
 
   it('should keep a pose command to its conversation', async () => {
     const sessions = createMcpViewerSessions({ hold: 20 });
-    sessions.posed({ modelId: 'gear', coordinates: { sun: 90 } }, 'thread-a');
+    sessions.posed({ modelId: viewerModelIdSchema.parse('gear'), coordinates: { sun: 90 } }, 'thread-a');
 
     await expect(
       sessions.sync({ pageId: 'tab-page-b', version: 0, follow: true, wait: false }, { scope: 'thread-b' }),

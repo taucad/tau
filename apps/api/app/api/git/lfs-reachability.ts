@@ -1,4 +1,6 @@
 import { referencedLfsOids } from '@taucad/api-git-core/lfs-references';
+import type { UserId } from '@taucad/types/user-id';
+import type { ProjectId } from '@taucad/project-core/project-id';
 import { applyLfsReachability } from '#api/git/lfs-reachability-marks.js';
 import type { LfsReachabilityDependencies } from '#api/git/lfs-reachability-marks.js';
 
@@ -11,8 +13,8 @@ import type { LfsReachabilityDependencies } from '#api/git/lfs-reachability-mark
  */
 
 export type LfsReachabilityArguments = {
-  readonly projectId: string;
-  readonly ownerId: string;
+  readonly projectId: ProjectId;
+  readonly ownerId: UserId;
   /** The lease this project's state is hydrated into, before it is disposed. */
   readonly directory: string;
   /** The moment an object first seen unreachable is marked with. */

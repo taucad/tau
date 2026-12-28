@@ -8,6 +8,8 @@ enum Chooser { case model, kernel, team, context }
 struct ModelChooser: View {
     private enum Page: Hashable { case effort, more, device(String) }
 
+    /// The project it chooses for. `nil` for every project without a choice of its own.
+    let project: UUID?
     let done: () -> Void
     @Environment(AppModel.self) private var app
     #if DEBUG
@@ -19,9 +21,18 @@ struct ModelChooser: View {
     var body: some View {
         NavigationStack(path: $path) {
             List { // NATIVE
+                if let own {
+                    Section {
+                        ChoiceRow(title: "As in the settings", detail: usual, symbol: "gearshape", isOn: own.model == nil) {
+                            app.followSettings(own.id)
+                            done()
+                        }
+                        .listRowInsets(EdgeInsets())
+                    }
+                }
                 Section {
-                    ChoiceRow(title: "Auto", detail: automatic, symbol: "sparkles", isOn: app.models.choice(app.content.pack) == nil) {
-                        app.models.choose(nil)
+                    ChoiceRow(title: "Auto", detail: automatic, symbol: "sparkles", isOn: isOwn && app.models.choice(app.content.pack, in: own) == nil) {
+                        app.choose(nil as String?, for: project)
                         done()
                     }
                     .listRowInsets(EdgeInsets())
@@ -29,7 +40,7 @@ struct ModelChooser: View {
                     // Offline since the app was installed.
                     if app.models.models.isEmpty { Text("Tau’s models appear when you are online.") }
                 }
-                ModelRows(models: app.models.models.filter { $0.recommended == true || $0.id == inUse }, done: done)
+                ModelRows(project: project, models: app.models.models.filter { $0.recommended == true || $0.id == inUse }, done: done)
                 if !app.models.levels(of: inUse).isEmpty {
                     Section {
                         NavigationLink(value: Page.effort) {
@@ -45,16 +56,16 @@ struct ModelChooser: View {
                 if !others.isEmpty {
                     Section { NavigationLink("More models", value: Page.more) }
                 }
-                DeviceModelGroup(done: done) { path.append(.device($0)) }
+                DeviceModelGroup(project: project, done: done) { path.append(.device($0)) }
             }
-            .choices("Select model")
+            .choices(project == nil ? "Select model" : "Model in this project")
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) { Button("Close", systemImage: "xmark", action: done) }
             }
             .navigationDestination(for: Page.self) { page in
                 switch page {
-                case .effort: EffortChooser()
-                case .more: List { ModelRows(models: others, done: done) }.choices("More models") // NATIVE
+                case .effort: EffortChooser(project: project)
+                case .more: List { ModelRows(project: project, models: others, done: done) }.choices("More models") // NATIVE
                 case .device(let id): DeviceModelsPage(focus: id)
                 }
             }
@@ -65,28 +76,36 @@ struct ModelChooser: View {
         }
     }
 
+    private var own: Project? { project.flatMap { app.project($0) } }
+    /// Whether what is chosen was chosen here, and not in the settings.
+    private var isOwn: Bool { own == nil || own?.model != nil }
+    private var usual: String { app.models.choice(app.content.pack, in: nil).map(app.models.name(of:)) ?? "Auto" }
     private var automatic: String {
         "Picks a model for each request" + (app.models.last.map { ". Last: \(app.models.name(of: $0))" } ?? "")
     }
-    private var inUse: String { app.models.inUse(app.content.pack) }
-    private var effort: Effort { app.models.effort(in: app.content.pack, for: inUse) }
+    private var inUse: String { app.models.inUse(app.content.pack, in: own) }
+    private var effort: Effort { app.models.effort(in: app.content.pack, for: inUse, of: own) }
     private var others: [AssistantModel] { app.models.models.filter { $0.recommended != true && $0.id != inUse } }
 }
 
 /// One section for each maker.
 private struct ModelRows: View {
+    let project: UUID?
     let models: [AssistantModel]
     let done: () -> Void
     @Environment(AppModel.self) private var app
 
+    private var own: Project? { project.flatMap { app.project($0) } }
+
     var body: some View {
-        let inUse = app.models.inUse(app.content.pack)
+        let inUse = app.models.inUse(app.content.pack, in: own)
+        let isOwn = own == nil || own?.model != nil
         ForEach(makers(first: inUse), id: \.self) { maker in
             Section(maker) {
                 ForEach(models.filter { $0.provider.name == maker }) { model in
                     let pause = app.content.pack.pause(of: model.id)
-                    ChoiceRow(title: model.name, detail: pause?.reason ?? model.line, isOn: model.id == app.models.choice(app.content.pack), isPaused: pause != nil) {
-                        app.models.choose(model.id)
+                    ChoiceRow(title: model.name, detail: pause?.reason ?? model.line, isOn: isOwn && model.id == app.models.choice(app.content.pack, in: own), isPaused: pause != nil) {
+                        app.choose(model.id, for: project)
                         done()
                     }
                     .listRowInsets(EdgeInsets())
@@ -109,19 +128,21 @@ private struct ModelRows: View {
 
 /// How hard the model in use thinks. Only what it accepts is listed.
 private struct EffortChooser: View {
+    let project: UUID?
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
 
-    private var isAutomatic: Bool { app.models.choice(app.content.pack) == nil }
+    private var own: Project? { project.flatMap { app.project($0) } }
+    private var isAutomatic: Bool { app.models.choice(app.content.pack, in: own) == nil }
 
     var body: some View {
         let pack = app.content.pack
-        let model = app.models.inUse(pack)
+        let model = app.models.inUse(pack, in: own)
         List { // NATIVE
             Section {
                 ForEach(app.models.levels(of: model)) { level in
                     Button {
-                        app.models.choose(level, usual: pack)
+                        app.choose(level, for: project)
                         dismiss()
                     } label: {
                         HStack {
@@ -129,12 +150,12 @@ private struct EffortChooser: View {
                             if level == app.models.usualEffort(pack) { Badge("Recommended") }
                             if level == .max { Badge("Uses much more", isWarning: true) }
                             Spacer()
-                            if level == app.models.effort(in: pack, for: model) { Image(systemName: "checkmark").font(.footnote.weight(.semibold)) }
+                            if level == app.models.effort(in: pack, for: model, of: own) { Image(systemName: "checkmark").font(.footnote.weight(.semibold)) }
                         }
                         .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
-                    .accessibilityAddTraits(level == app.models.effort(in: pack, for: model) ? .isSelected : [])
+                    .accessibilityAddTraits(level == app.models.effort(in: pack, for: model, of: own) ? .isSelected : [])
                 }
             } footer: {
                 Text("Higher effort means more thorough answers, but takes longer and uses your limits faster." + (isAutomatic ? " Until you pick another level, Auto asks for less when the work is quick." : ""))
@@ -304,7 +325,7 @@ private struct TeamNote: View {
     @Environment(AppModel.self) private var app
 
     var body: some View {
-        Text(app.models.isPrivate(app.content.pack) ? "A model on this \(ThisDevice.name) always works alone." : "More help costs more for each request.")
+        Text(app.models.isPrivate(app.content.pack, in: app.document?.project) ? "A model on this \(ThisDevice.name) always works alone." : "More help costs more for each request.")
             .font(.footnote).foregroundStyle(.secondary)
     }
 }

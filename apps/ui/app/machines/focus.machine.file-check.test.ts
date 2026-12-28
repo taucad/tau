@@ -27,6 +27,7 @@ import type { SessionRevisionsCallback, SessionRevisionsPorts } from '#runtime/s
 import { createSessionsRegistryLogic } from '#services/sessions-store.js';
 import type { SessionWiring } from '#services/sessions-store.js';
 import { routeKeyFixture } from '#machines/route-key.fixture.js';
+import { routeIdOf } from '@taucad/project-library/types/project-library.types';
 
 const keyP1 = routeKeyFixture('p1');
 const keyP2 = routeKeyFixture('p2');
@@ -40,7 +41,7 @@ const projectId = keyP1;
 const ready = (id: string): FocusAccessAnswer => ({
   status: 'ready',
   project: createProjectFixture({
-    id,
+    id: routeIdOf(id),
     name: id,
     description: '',
     tags: [],

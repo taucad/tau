@@ -42,11 +42,12 @@ import { loopbackExecutor, loopbackReceiptChannel } from '@taucad/api-git-core/t
 import { PublicationRateLimiterService } from '@taucad/api-redis';
 import type { ObjectStorageService } from '@taucad/api-object-storage';
 import { createMemoryRepositoryStore } from '@taucad/api-git-core/testing/publication-lease.fixture';
-import { examplePrefixedId } from '@taucad/ids/testing';
+import { examplePrefixedId, exampleId } from '@taucad/ids/testing';
 import { idPrefix } from '@taucad/ids';
 import { projectIdSchema } from '@taucad/project-core/project-id';
 import { repositoryIdOfProject } from '@taucad/api-git-core/project-repository-id';
 import { testUserId } from '@taucad/types/testing/user-id.fixture';
+import { gitCallerIdSchema, storageMigrationIdSchema } from '@taucad/api-git-core/git-ids';
 
 const projectIdOf = (seed: string) => projectIdSchema.parse(examplePrefixedId(idPrefix.project, seed));
 
@@ -68,7 +69,7 @@ const access: GitAccess = {
   projectId,
   ownerId,
   role: 'owner',
-  callerId: ownerId,
+  callerId: exampleId(gitCallerIdSchema, ownerId),
   remainingBytes: 10 * 1024 ** 3,
   storageLimitBytes: 10 * 1024 ** 3,
 };
@@ -185,7 +186,7 @@ const frozen: RepositoryRoute = {
   store: 'r2',
   frozenAt: new Date(),
   frozenUntil: new Date(Date.now() + 10 * 60_000),
-  migrationId: 'mig_dw2',
+  migrationId: exampleId(storageMigrationIdSchema, 'mig_dw2'),
 };
 
 const scratch: string[] = [];

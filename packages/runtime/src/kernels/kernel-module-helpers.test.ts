@@ -29,6 +29,8 @@ import {
   initializeWorkerForTesting,
   seedTestFileSystem,
 } from '../../test/support/kernel-worker.fixture.js';
+import type { RuntimeDocumentId } from '#types/runtime-ids.js';
+import { runtimeDocumentIdSchema } from '#types/runtime-ids.js';
 /* oxlint-enable no-restricted-imports, import/extensions */
 
 describe('isRecordObject', () => {
@@ -513,7 +515,7 @@ const startRegistryWorker = async (
   return worker;
 };
 
-const evaluateDocument = async (worker: KernelRuntimeWorker, documentId: string): Promise<void> => {
+const evaluateDocument = async (worker: KernelRuntimeWorker, documentId: RuntimeDocumentId): Promise<void> => {
   const evaluated = vi.fn();
   worker.onEvaluated = evaluated;
   worker.handleOpenDocument({
@@ -542,12 +544,12 @@ describe('worker-scoped kernel module registry', () => {
     const executedB: unknown[] = [];
 
     const workerA = await startRegistryWorker(exportsA, executedA);
-    await evaluateDocument(workerA, 'a-1');
+    await evaluateDocument(workerA, runtimeDocumentIdSchema.parse('a-1'));
     const workerB = await startRegistryWorker(exportsB, executedB);
-    await evaluateDocument(workerB, 'b-1');
+    await evaluateDocument(workerB, runtimeDocumentIdSchema.parse('b-1'));
     // An edited model re-executes its bundle; an unchanged one may replay the first evaluation.
     await getTestFileSystem().writeFile('model.fake', 'fake, edited');
-    await evaluateDocument(workerA, 'a-2');
+    await evaluateDocument(workerA, runtimeDocumentIdSchema.parse('a-2'));
 
     expect(executedA).toEqual([exportsA, exportsA]);
     expect(executedA[1]).toBe(exportsA);
@@ -560,9 +562,9 @@ describe('worker-scoped kernel module registry', () => {
     const exportsA = { token: 'A' };
     const exportsB = { token: 'B' };
     const workerA = await startRegistryWorker(exportsA, []);
-    await evaluateDocument(workerA, 'a-1');
+    await evaluateDocument(workerA, runtimeDocumentIdSchema.parse('a-1'));
     const workerB = await startRegistryWorker(exportsB, []);
-    await evaluateDocument(workerB, 'b-1');
+    await evaluateDocument(workerB, runtimeDocumentIdSchema.parse('b-1'));
 
     const registered = (): unknown[] => [...getModuleRegistry().values()];
     expect(registered()).toContain(exportsA);
@@ -578,7 +580,7 @@ describe('worker-scoped kernel module registry', () => {
     await seedTestFileSystem({ 'model.fake': 'fake' });
     const exports = { token: 'A' };
     const worker = await startRegistryWorker(exports, []);
-    await evaluateDocument(worker, 'a-1');
+    await evaluateDocument(worker, runtimeDocumentIdSchema.parse('a-1'));
     // `onCleanup` is protected; the spy reaches it to simulate a failing kernel teardown.
     vi.spyOn(worker as unknown as { onCleanup(): Promise<void> }, 'onCleanup').mockRejectedValueOnce(
       new Error('teardown failed'),

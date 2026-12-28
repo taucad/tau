@@ -10,6 +10,7 @@
  */
 import { gitObjectIdFormat, idSchema, opaqueIdFormat } from '@taucad/ids';
 import type { Id, IdSchema } from '@taucad/ids';
+import { z } from 'zod';
 
 /** One checkout of a project: the live one, or a linked checkout of one branch. @public */
 export type CheckoutId = Id<'CheckoutId'>;
@@ -20,6 +21,26 @@ export type CheckoutId = Id<'CheckoutId'>;
  * @public
  */
 export const checkoutIdSchema: IdSchema<CheckoutId> = idSchema(opaqueIdFormat({ noun: 'checkout id', maxLength: 64 }));
+
+/**
+ * A checkout a stored record names by text that is not a {@link CheckoutId}: 1 to 4096 characters of any kind. Chat
+ * records held any text here before checkout ids had a kind, and the record is rewritten whole on every save, so such a
+ * name is kept as it was written. It names no checkout any device has.
+ *
+ * @public
+ */
+export type LegacyCheckoutId = Id<'LegacyCheckoutId'>;
+
+/** Validates and brands a {@link LegacyCheckoutId}. @public */
+export const legacyCheckoutIdSchema: IdSchema<LegacyCheckoutId> = idSchema(
+  opaqueIdFormat({ noun: 'stored checkout id', maxLength: 4096, alphabet: 'any' }),
+);
+
+/** The checkout a stored record names: a checkout id, or a {@link LegacyCheckoutId}. @public */
+export type StoredCheckoutId = CheckoutId | LegacyCheckoutId;
+
+/** Reads a {@link StoredCheckoutId}. For a record that is written back after it is read. @public */
+export const storedCheckoutIdSchema = z.union([checkoutIdSchema, legacyCheckoutIdSchema]);
 
 /** A git tree object id, as a checkout comparison answers it. @public */
 export type TreeId = Id<'TreeId'>;

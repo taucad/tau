@@ -14,6 +14,7 @@ import type { RepositoryStore } from '@taucad/api-git-core/store/port';
 import { lfsObjectLocations } from '@taucad/api-git-core/lfs-keys';
 import { referencedLfsOids } from '@taucad/api-git-core/lfs-references';
 import { storableProjectId } from '@taucad/api-git-core/project-repository-id';
+import { storageAccountIdSchema } from '@taucad/api-object-storage/storage-ids';
 
 /**
  * How long an object stays after the last tree that reached it (charter D16,
@@ -86,6 +87,9 @@ export const dueCondition = (now: Date, window: number): SQL | undefined =>
     ),
   );
 
+/** A project as its rows hold it: one whose id cannot name a repository is recorded and passed over, never parsed here. */
+type StoredProject = (typeof projectGit.$inferSelect)['projectId'];
+
 /**
  * Retires one project's due LFS objects, rechecking the repository for every batch (D18).
  *
@@ -108,8 +112,8 @@ export const dueCondition = (now: Date, window: number): SQL | undefined =>
 export const retireLfsObjects = async function* (
   dependencies: LfsRetirementDependencies,
   args: {
-    readonly ownerId: string;
-    readonly projectId: string;
+    readonly ownerId: (typeof project.$inferSelect)['ownerId'];
+    readonly projectId: StoredProject;
     readonly now: Date;
     readonly window?: number;
   },
@@ -132,7 +136,7 @@ export const retireLfsObjects = async function* (
     // An owner or a project that is not storable refuses here, as the locator always did; the pass records it and goes on.
     ownerId: storableOwnerId(args.ownerId),
     projectId: storableProjectId(args.projectId),
-    ...(row.storageAccountId === null ? {} : { accountId: row.storageAccountId }),
+    ...(row.storageAccountId === null ? {} : { accountId: storageAccountIdSchema.parse(row.storageAccountId) }),
   });
   let cursor: string | undefined;
   for (;;) {
@@ -250,7 +254,7 @@ export const retireLfsObjects = async function* (
 };
 
 export type LfsRetirementOutcome = {
-  readonly projectId: string;
+  readonly projectId: StoredProject;
   readonly retired: readonly string[];
   /** Why this project was skipped, when it was. */
   readonly error?: string;

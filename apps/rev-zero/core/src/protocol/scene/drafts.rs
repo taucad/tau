@@ -18,13 +18,16 @@ pub struct Draft<K, V> {
     pub now: List<Entry<K, V>>,
 }
 
-/// Of these registers of a view, the ones the hand is on.
-pub fn under_hand<K: Clone + PartialEq, V>(draft: Option<&Draft<K, V>>, view: View, touched: &List<K>) -> List<K> {
+/// Of these registers of a view, the ones the hand is on. With the list of the items it is on every register that puts an
+/// item in it.
+pub fn under_hand<K: Thing, V>(draft: Option<&Draft<K, V>>, view: View, touched: &List<K>) -> List<K> {
     let mut held = List::new();
     if let Some(draft) = draft {
         if draft.view == view {
-            for register in touched.iter() {
-                if draft.before.iter().any(|(drafted, _)| drafted == register) {
+            let list = K::list();
+            let listed = touched.iter().any(|register| *register == list);
+            for (register, _) in draft.before.iter() {
+                if touched.iter().any(|touched| touched == register) || (listed && register.lists()) {
                     held.push(register.clone());
                 }
             }

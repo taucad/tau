@@ -22,6 +22,7 @@
  * @module
  */
 
+import type { ChangesetId } from '#backend/changeset-id.js';
 import { randomUuid } from '@taucad/utils/id';
 
 /** One path a create changeset created, and the size its bytes have. @public */
@@ -31,7 +32,7 @@ export type UncommittedEntry = Readonly<{ path: string; size: number }>;
 export type UncommittedRecord = Readonly<{
   root: string;
   owner: string;
-  changesetId: string;
+  changesetId: ChangesetId;
   /**
    * When the record was last put (`Date.now()`). The record is rewritten as a
    * batch's creates are checked, and each entry's file is made after the put

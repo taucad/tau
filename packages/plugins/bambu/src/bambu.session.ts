@@ -13,6 +13,7 @@ import type {
   ComponentObservation,
   MachineActionConfirmation,
   MachineActivity,
+  MachineActivityId,
   MachineAvailability,
   MachineCheck,
   MachineClock,
@@ -23,17 +24,26 @@ import type {
   MachineLogEntry,
   MachineManifest,
   MachineObservation,
+  MachineOperationId,
   MachinePreparation,
-  MachineProviderActionInput,
   MachinePrompt,
+  MachineProviderActionInput,
   MachineProviderDescriptor,
   MachineReport,
   MachineRun,
+  MachineRunId,
   MachineSession,
   MachineStillCaptureCapability,
+  MachineTransferId,
   MaterialSlotSnapshot,
 } from '@taucad/runtime/machine';
-import { checkMachineActionAtSend } from '@taucad/runtime/machine';
+import {
+  checkMachineActionAtSend,
+  machineActivityIdSchema,
+  machinePhysicalIdSchema,
+  machineRunIdSchema,
+  machineTransferIdSchema,
+} from '@taucad/runtime/machine';
 import { checkOperation, createQuantity, quantityKinds } from '@taucad/units/quantity';
 import type { Quantity } from '@taucad/units/quantity';
 
@@ -171,21 +181,22 @@ type StoredJobs = Extract<MachineJobs, { delivery: 'stored' }>;
 
 const actionKey = (componentId: string, action: string): string => `${componentId}:${action}`;
 
+/** A positive 31-bit number a text always gives. */
+const wireNumberOf = (text: string): number =>
+  Number(BigInt(`0x${createHash('sha256').update(text).digest('hex').slice(0, 8)}`) % 2_147_483_646n) + 1;
+
 /** The id Tau sends as `subtask_id`/`project_id` for a start, derived from its operation so a reply after a reconnect still names it. */
-const bambuWireId = (operationId: string): string =>
-  String(
-    Number(BigInt(`0x${createHash('sha256').update(operationId).digest('hex').slice(0, 8)}`) % 2_147_483_646n) + 1,
-  );
+const bambuWireId = (operationId: MachineOperationId): MachineRunId =>
+  machineRunIdSchema.parse(String(wireNumberOf(operationId)));
 /**
  * The `sequence_id` an operation's command carries: 30000–89999, outside Bambu Studio's own 20000–29999 (whose
  * failures it shows as dialogs) and outside the session's reads. Two operations can share one; the session moves the
  * later one on while the earlier is in flight.
- * @param operationId - The operation.
+ * @param command - The operation's id, or a text derived from it for its second command.
  * @returns The sequence id.
  * @internal
  */
-export const bambuWireSequenceId = (operationId: string): string =>
-  String(30_000 + (Number(bambuWireId(operationId)) % 60_000));
+export const bambuWireSequenceId = (command: string): string => String(30_000 + (wireNumberOf(command) % 60_000));
 
 /** Transfer failures the upload names itself: nothing was left half-sent. */
 const bambuTransferRefusals: ReadonlySet<string> = new Set([
@@ -270,11 +281,14 @@ const calibrationKindOf = (
   return file.includes('auto_cali_for_user') ? 'printer' : undefined;
 };
 
+/** What a printer reports for a print that no upload named. */
+const unnamedRunId = machineRunIdSchema.parse('0');
+
 /** The run id a status names: the printer's `subtask_id`, else the run's name for a print started at the printer. */
-const runIdOf = (status: BambuStatus | undefined): string =>
-  status?.providerRunId !== undefined && status.providerRunId !== '0'
+const runIdOf = (status: BambuStatus | undefined): MachineRunId =>
+  status?.providerRunId !== undefined && status.providerRunId !== unnamedRunId
     ? status.providerRunId
-    : (status?.runName ?? 'printer-run');
+    : machineRunIdSchema.parse(status?.runName ?? 'printer-run');
 
 /** `flag3` bit 3: a slot may be edited during a print (BS/AMSMaterialsSetting.cpp:530-578). */
 const editsDuringRun = (status: BambuStatus | undefined): boolean => bambuBit(status?.flag3 ?? 0, 3);
@@ -378,20 +392,20 @@ type LedgerEntry = {
 
 /** A filament change the printer is running, as the session followed it. */
 type FilamentChange = {
-  readonly activityId: string;
+  readonly activityId: MachineActivityId;
   readonly kind: 'material-load' | 'material-unload';
   readonly target?: number;
   readonly plan: StepPlan;
-  readonly operationId?: string;
+  readonly operationId?: MachineOperationId;
   promptStep?: number;
   promptCount: number;
 };
 
 /** A calibration the printer ran or is running, and what it measured. */
 type Calibration = {
-  readonly activityId: string;
+  readonly activityId: MachineActivityId;
   readonly method: 'pressure-advance' | 'flow-ratio' | 'printer';
-  operationId?: string;
+  operationId?: MachineOperationId;
   results?: readonly BambuCalibrationResult[];
   requested: boolean;
   ended: boolean;
@@ -416,8 +430,8 @@ export const openBambuSession = async (input: BambuSessionInput): Promise<Machin
   const replyWindow = input.replyWindow ?? 5000;
   const updates = new EventTarget();
   const replies = new Map<string, BambuReply>();
-  const ledger = new Map<string, LedgerEntry>();
-  const startRunNames = new Map<string, string>();
+  const ledger = new Map<MachineOperationId, LedgerEntry>();
+  const startRunNames = new Map<MachineOperationId, string>();
   const answeredPrompts = new Set<string>();
   let status: BambuStatus | undefined;
   let statusAt: string | undefined;
@@ -436,13 +450,13 @@ export const openBambuSession = async (input: BambuSessionInput): Promise<Machin
   let changes = 0;
   let calibration: Calibration | undefined;
   /** The calibration this session last asked for, so a system print without a known file name is still named. */
-  let requestedCalibration: { method: Calibration['method']; operationId: string } | undefined;
+  let requestedCalibration: { method: Calibration['method']; operationId: MachineOperationId } | undefined;
   /**
    * A pause an agent asked for, until the run has shown it and left it: the printer reports every remote pause alike.
    * One the printer refused, or did not show within the reply window, is dropped so a later pause from the screen
    * reads as the person's.
    */
-  let agentPause: { runId: string; shown: boolean; until: number } | undefined;
+  let agentPause: { runId: MachineRunId; shown: boolean; until: number } | undefined;
   let readSequence = 90_000;
   let lastEmitted: MachineReport | undefined;
   let closed = false;
@@ -493,7 +507,7 @@ export const openBambuSession = async (input: BambuSessionInput): Promise<Machin
             !entry.sawActivity,
         )?.[0];
         change = {
-          activityId: `filament-change-${String(changes)}`,
+          activityId: machineActivityIdSchema.parse(`filament-change-${String(changes)}`),
           kind: unload ? 'material-unload' : 'material-load',
           ...(target === undefined ? {} : { target }),
           plan: unload
@@ -529,7 +543,7 @@ export const openBambuSession = async (input: BambuSessionInput): Promise<Machin
       calibrationKindOf(status) ??
       (status?.printType === 'system' && isLive(status) ? requestedCalibration?.method : undefined);
     if (kind !== undefined) {
-      const activityId = `calibration-${String(status?.startTime ?? 'current')}`;
+      const activityId = machineActivityIdSchema.parse(`calibration-${String(status?.startTime ?? 'current')}`);
       // The printer may report the run before the session records that Tau asked for it.
       if (
         calibration?.activityId === activityId &&
@@ -970,7 +984,7 @@ export const openBambuSession = async (input: BambuSessionInput): Promise<Machin
     }
     if (mainOf(status) === amsMain.readingTag) {
       list.push({
-        activityId: 'read-tag',
+        activityId: machineActivityIdSchema.parse('read-tag'),
         componentId: 'filament',
         kind: 'bambu.read-tag',
         label: 'Reading the spool tag',
@@ -1243,7 +1257,7 @@ export const openBambuSession = async (input: BambuSessionInput): Promise<Machin
     return sequence === undefined ? undefined : replies.get(sequence);
   };
 
-  const remember = (operationId: string, entry: LedgerEntry): void => {
+  const remember = (operationId: MachineOperationId, entry: LedgerEntry): void => {
     ledger.set(operationId, entry);
     if (ledger.size > ledgerCapacity) {
       ledger.delete(ledger.keys().next().value!);
@@ -1670,14 +1684,14 @@ export const openBambuSession = async (input: BambuSessionInput): Promise<Machin
   /**
    * The `sequence_id` for one command: the operation's own, moved on past any still in flight, so two operations never
    * read each other's reply. A remembered reply under it is dropped first.
-   * @param operationId - The operation sending it.
+   * @param command - The operation sending it, or a text derived from it for its second command.
    * @returns The sequence id.
    */
-  const sequenceFor = (operationId: string): string => {
+  const sequenceFor = (command: string): string => {
     const inFlight = new Set(
       [...ledger.values()].filter((entry) => entry.receipt === undefined).map((entry) => entry.sequence),
     );
-    let sequence = Number(bambuWireSequenceId(operationId));
+    let sequence = Number(bambuWireSequenceId(command));
     while (inFlight.has(String(sequence))) {
       sequence = 30_000 + ((sequence - 30_000 + 1) % 60_000);
     }
@@ -1886,7 +1900,7 @@ export const openBambuSession = async (input: BambuSessionInput): Promise<Machin
   // ───────────── Stop, jobs and reconciliation ─────────────
 
   /** The run a start produced: its `subtask_id` is the operation's wire id, or a live run carries the name it sent. */
-  const startedRunId = (operationId: string, transferId?: string): string | undefined => {
+  const startedRunId = (operationId: MachineOperationId, transferId?: MachineTransferId): MachineRunId | undefined => {
     const wireId = bambuWireId(operationId);
     const runName =
       startRunNames.get(operationId) ??
@@ -2233,7 +2247,7 @@ export const openBambuSession = async (input: BambuSessionInput): Promise<Machin
     entry.receipt =
       written === artifact.length
         ? // The printer holds exactly one object per remote name, so the name is the transfer evidence.
-          { status: 'accepted', transferId: jobInput.remoteName, observedAt: now() }
+          { status: 'accepted', transferId: machineTransferIdSchema.parse(jobInput.remoteName), observedAt: now() }
         : rejected('MACHINE_TRANSFER_PARTIAL', 'The transfer ended before the whole artifact was written.');
     return entry.receipt;
   };
@@ -2337,7 +2351,7 @@ export const openBambuSession = async (input: BambuSessionInput): Promise<Machin
           : reply?.result === 'success' || runId !== undefined
             ? {
                 status: 'accepted',
-                runId: runId ?? (typeof reply?.body['subtask_id'] === 'string' ? reply.body['subtask_id'] : wireId),
+                runId: runId ?? machineRunIdSchema.safeParse(reply?.body['subtask_id']).data ?? wireId,
                 observedAt: now(),
               }
             : { status: 'unknown', reason: 'reply-lost-after-possible-acceptance', runId: wireId, observedAt: now() };
@@ -2430,7 +2444,7 @@ export const openBambuSession = async (input: BambuSessionInput): Promise<Machin
     async getDescriptor(descriptorInput) {
       descriptorInput.signal.throwIfAborted();
       return {
-        id: serial,
+        id: machinePhysicalIdSchema.parse(serial),
         name: input.name,
         vendor: 'Bambu Lab',
         model,

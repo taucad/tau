@@ -13,6 +13,7 @@ import { createMemoryLogFile } from '#host/tau-agent-host.fixture.js';
 import { imageBytes as headerBytes } from '#wire/attachment-media.fixture.js';
 import { testChatId, testMessageId, testToolCallId } from '#test/wire-ids.fixture.js';
 import { chatIdSchema } from '@taucad/project-core/chat-id';
+import { storedRunIdSchema } from '#wire/stored-ids.js';
 
 const imageHash = 'a'.repeat(64);
 const pdfHash = 'b'.repeat(64);
@@ -503,7 +504,7 @@ describe('createSessionRecord', () => {
     const log = await createMemoryLogFile().open();
     const record = await createSessionRecord({
       log,
-      runId: 'run-1',
+      runId: storedRunIdSchema.parse('run-1'),
       leaderEpoch: 'epoch-1',
     });
     await record.append({

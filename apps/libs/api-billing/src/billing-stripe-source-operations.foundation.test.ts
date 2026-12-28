@@ -4,6 +4,8 @@ import { eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/postgres-js';
 import postgres from 'postgres';
 import * as schema from '@taucad/api-database/schema';
+import { exampleId } from '@taucad/ids/testing';
+import { stripeAccountIdSchema } from '@taucad/billing/stripe-ids';
 import { createOperationsGaugeSource } from '#cli/billing-command.operations.js';
 import { runBillingLifecycleCommand } from '#billing-lifecycle.command.js';
 import { createBillingStripeClient } from '#billing-stripe.js';
@@ -19,7 +21,11 @@ const database = drizzle(adminClient, { schema });
 const runtimeDatabase = drizzle(runtimeClient, { schema });
 afterAll(async () => Promise.all([adminClient.end(), runtimeClient.end()]));
 
-const scope = { environment: 'staging', stripeAccountId: `acct_sources_${randomUUID()}`, livemode: false } as const;
+const scope = {
+  environment: 'staging',
+  stripeAccountId: exampleId(stripeAccountIdSchema, `acct_sources_${randomUUID()}`),
+  livemode: false,
+} as const;
 const hour = 60 * 60 * 1000;
 
 const lifecycle = async (request: Record<string, unknown>) =>

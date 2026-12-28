@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ParameterManifest, ParameterSetOutcome } from '@taucad/parameters';
 import { createParameterController } from '#parameters/parameter-controller.js';
 import type { ParameterTransport } from '#parameters/parameter-controller.js';
+import { parameterRequestIdSchema } from '@taucad/project-core/parameter-request-id';
 
 const manifest = { revision: 'manifest-1', defaults: { width: 10 } } as unknown as ParameterManifest;
 
@@ -33,14 +34,14 @@ const transportWith = (outcome: (requestId: string) => ParameterSetOutcome) => {
 
 const committed = (requestId: string): ParameterSetOutcome => ({
   status: 'committed',
-  requestId,
+  requestId: parameterRequestIdSchema.parse(requestId),
   revision: current.identity,
   write: 'applied',
 });
 
 const tooWide = (requestId: string): ParameterSetOutcome => ({
   status: 'rejected',
-  requestId,
+  requestId: parameterRequestIdSchema.parse(requestId),
   code: 'OUT_OF_RANGE',
   message: 'Too wide.',
 });

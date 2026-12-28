@@ -4,6 +4,9 @@ import { mock } from 'vitest-mock-extended';
 import type { WatchEvent } from '@taucad/filesystem';
 import { useFileManager } from '#hooks/use-file-manager.js';
 import { useProjectThumbnail } from '#hooks/use-project-thumbnail.js';
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
+
+const copyP = routeKeyFixture('p');
 
 vi.mock('#hooks/use-file-manager.js', () => ({ useFileManager: vi.fn() }));
 type FileManager = ReturnType<typeof useFileManager>;
@@ -49,13 +52,13 @@ describe('useProjectThumbnail', () => {
     const readFile = vi.fn(async () => new Uint8Array([1]));
     const fixture = source(readFile);
     vi.mocked(useFileManager).mockReturnValue(fixture.manager);
-    const first = renderHook(() => useProjectThumbnail('p'));
-    const second = renderHook(() => useProjectThumbnail('p'));
+    const first = renderHook(() => useProjectThumbnail(copyP));
+    const second = renderHook(() => useProjectThumbnail(copyP));
     await waitFor(() => {
       expect(first.result.current.url).toBe('blob:mock-1');
     });
     expect(second.result.current.url).toBe('blob:mock-1');
-    expect(readFile).toHaveBeenCalledExactlyOnceWith('/projects/p/thumbnail.webp');
+    expect(readFile).toHaveBeenCalledExactlyOnceWith(`/projects/${copyP}/thumbnail.webp`);
     first.unmount();
     expect(URL.revokeObjectURL).not.toHaveBeenCalled();
     second.unmount();
@@ -68,7 +71,7 @@ describe('useProjectThumbnail', () => {
     const readFile = vi.fn(async () => new Uint8Array([1]));
     const fixture = source(readFile, ready.promise);
     vi.mocked(useFileManager).mockReturnValue(fixture.manager);
-    renderHook(() => useProjectThumbnail('p'));
+    renderHook(() => useProjectThumbnail(copyP));
     expect(readFile).not.toHaveBeenCalled();
     await act(async () => {
       ready.resolve();
@@ -87,7 +90,7 @@ describe('useProjectThumbnail', () => {
       .mockRejectedValueOnce(Object.assign(new Error('missing'), { code: 'ENOENT' }));
     const fixture = source(readFile);
     vi.mocked(useFileManager).mockReturnValue(fixture.manager);
-    const view = renderHook(() => useProjectThumbnail('p'));
+    const view = renderHook(() => useProjectThumbnail(copyP));
     await waitFor(() => {
       expect(view.result.current.url).toBe('blob:mock-1');
     });
@@ -114,7 +117,7 @@ describe('useProjectThumbnail', () => {
     const first = source(vi.fn(async () => new Uint8Array([1])));
     const second = source(vi.fn(async () => new Uint8Array([2])));
     vi.mocked(useFileManager).mockReturnValue(first.manager);
-    const view = renderHook(() => useProjectThumbnail('p'));
+    const view = renderHook(() => useProjectThumbnail(copyP));
     await waitFor(() => {
       expect(view.result.current.url).toBe('blob:mock-1');
     });
@@ -130,7 +133,7 @@ describe('useProjectThumbnail', () => {
   it('retains equal thumbnail bytes and disposes the unused URL', async () => {
     const fixture = source(vi.fn(async () => new Uint8Array([1])));
     vi.mocked(useFileManager).mockReturnValue(fixture.manager);
-    const view = renderHook(() => useProjectThumbnail('p'));
+    const view = renderHook(() => useProjectThumbnail(copyP));
     await waitFor(() => {
       expect(view.result.current.url).toBe('blob:mock-1');
     });

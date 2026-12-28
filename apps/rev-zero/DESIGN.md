@@ -46,7 +46,7 @@ Typing, speaking, pictures, files and the choice of model all live in one card, 
 In Rev0:
 
 - `AgentBar` is that card, the same on every screen and in the room. Never show two: a sheet over a screen that has one goes without. The keyboard follows a finger that pulls a list down (`.scrollDismissesKeyboard(.interactively)`), and goes when the card is pulled down or the model is touched.
-- Photos open in the system's own sheet (`.photosPicker(isPresented:)`). Never set that picker into a card of ours: on a phone it takes no touch while anything changes how it is seen, and a simulator does not show it.
+- Photos open in a drawer under the words (`PhotoDrawer`), which can be pulled up to the top row. It holds the system's picker and slides in. Never fade or dim that picker: on a phone it takes no touch while its opacity is less than full, and a simulator does not show it.
 - What a person can do by hand, they can ask for, and the other way round. Both take the same path, so one Undo covers both.
 - Dictation and conversation are two things with two symbols. A microphone turns speech into words you can read before they go. A waveform starts a spoken conversation.
 
@@ -121,7 +121,7 @@ Rev0 has no warm palette, so its warmth comes from other places: plain words, pa
 ### Motion
 
 - Motion answers a touch and shows where something came from or went. Use `Theme.quick`.
-- Nothing moves on its own except signs of real work, such as the voice bars, the progress line and the model changing, and the models in the project list and the parts of an assembly in their panel, which turn slowly so that every side can be seen. They rest after a minute, and stand still with Reduce Motion and in Low Power Mode.
+- Nothing moves on its own except signs of real work, such as the voice bars, the progress line and the model changing, and the models in the project list and on the pages of projects and examples and the parts of an assembly in their panel, which turn slowly so that every side can be seen. They rest after a minute, and stand still with Reduce Motion and in Low Power Mode.
 - A value under a finger follows it with no animation at all. A whole screen under a finger keeps the finger's speed when it is let go, comes to rest with `Theme.slide`, and can be caught again on its way.
 - A model glides from one build to the next and never jumps. What has no counterpart fades.
 - With Reduce Motion, things fade instead of travelling.
@@ -158,8 +158,9 @@ In Rev0:
 - On an upright phone a panel covers the lower half and the model stays usable above it. Where the window is wide enough, as on an iPad and on a phone on its side, it stands beside the model.
 - What changes in a panel changes in the model at the same moment, and in the room.
 - What acts on everything in a panel is a button at its top right, before the one that closes it, such as "Reset all" for the parameters. It asks first, and is pale while there is nothing to do.
-- Touching a part in the model and touching it in the list select the same thing. The parts of an assembly each turn beside their name, as the projects do in their list.
-- A part that is there several times is one row with its number at the end, as in "Bolt × 8". A tap selects all of them, and the arrow beside the number lists each. A new list of things that repeat does the same.
+- Touching a part in the model marks its row in the list, and touching the row selects it too. The parts of an assembly each turn beside their name, as the projects do in their list.
+- A tap on a part in the list shows it alone, as large as fits, and "Show whole model" over the bar leads back, as does a second tap on the row. The rest fades and nothing jumps. A tap in the model only selects.
+- A part that is there several times is one row with its number at the end, as in "Bolt × 8". A tap shows all of them, and the arrow beside the number lists each. A new list of things that repeat does the same.
 - A model written as steps shows its parts above the steps if it has any of them more than once. The heading hides them, so that the steps are never far.
 
 ### Windows of every shape
@@ -175,7 +176,7 @@ In Rev0:
 - The system places the buttons of a navigation bar. A row of our own takes the same measures from `topRow` and `bottomRow` in `App/DesignSystem/Rows.swift`, and adds none of its own above or below.
 - Every button in them is `Theme.target` high.
 - Buttons that belong together share one capsule. In a navigation bar the system draws it around a `ToolbarItemGroup`; in a row of our own it is a `ButtonGroup` of `GroupButton`s, such as those at the left of the bar over a model. What is on is a filled disc inside the capsule. A button that stands alone, such as the way out, is a `RoundButton`.
-- Between the two rows there is only the model. Nothing is stacked below the top row or above the bottom one: no hint, no second row of buttons, no card.
+- Between the two rows there is only the model. Nothing is stacked below the top row or above the bottom one: no hint, no second row of buttons, no card. The one exception is the way back from a part shown alone (`WholeModelButton`), because without it the rest of the model would seem lost.
 - What a row holds follows what is going on. Over the drawn model the top row has the name and what was done, in the room the size and "Place again". The bottom row has the composer, and in its place what is heard, what is being done, what the assistant answered or what went wrong.
 - What does not fit goes into the title's menu (`ProjectTitle`). The buttons that stay are those that are pressed often, and the way out.
 - Words in a row are two lines at most, and a tap shows all of them.
@@ -198,7 +199,7 @@ In Rev0:
 
 ### Projects
 
-- The app starts on a page with every project as a picture, pinned ones first. Before the first project it starts at a new one.
+- The app starts on a page with every project as a turning picture, pinned ones first. Before the first project it starts at a new one.
 - One list, by name, each with its model turning beside it: pinned ones first, then the latest, with "View all" for the rest. "Projects" at its top leads back to the page, and "Examples" to that of the examples.
 - At the top right of the page are the search and the choice of what is shown, in one capsule. The search puts its field where the bar to ask in was, above the keyboard, and looks through every project whatever is left out otherwise. The choice says which projects are shown and how they are sorted, and its symbol is filled while some are left out.
 - "Select projects" in the same menu marks several, to pin or delete them at once. The row at the bottom then holds what can be done to them, and the way back.
@@ -225,7 +226,7 @@ In Rev0:
 - The person's words are in a pale bubble on the right. The assistant's are plain text on the left with no bubble, name or picture, because they are the content.
 - Words keep a contrast of at least 4.5 to 1 over the darkest and lightest model. With Reduce Transparency the veil is nearly solid.
 - A long hold on an answer names the model that wrote it and offers Copy and Report. Neither stands in the conversation itself, so the words stay the quietest thing there.
-- Everything that can be done to a message is under a long hold on it (D215). A message that waits offers Send now, Edit and Copy, and its paleness alone says that it waits. There are no buttons, rows or explanations under messages, except where the work cannot go on without the person.
+- Everything that can be done to a message is under a long hold on it (D215), which lifts the bubble as it is. What the person sent offers Copy. A message that waits offers Send now, Edit and Copy, and its paleness alone says that it waits. There are no buttons, rows or explanations under messages, except where the work cannot go on without the person.
 - A new reply does not pull someone away from what they are reading. Offer a way down instead.
 
 ### The room

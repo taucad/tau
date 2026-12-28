@@ -14,13 +14,14 @@ import type { IncomingMessage, Server, ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { basename, extname, isAbsolute, join, relative, resolve as resolvePath, sep } from 'node:path';
 
-import { tauViewerPageInputSchemas } from '@taucad/mcp';
+import { tauViewerPageInputSchemas, viewerModelIdSchema } from '@taucad/mcp';
 import type {
   TauMcpHostCall,
   TauMcpViewer,
   TauMcpViewerCallOptions,
   TauMcpViewerFailure,
   TauMcpViewerPageTool,
+  ViewerModelId,
 } from '@taucad/mcp';
 import { tauViewerReadLimit, tauViewerToolName } from '@taucad/mcp/viewer-protocol';
 
@@ -377,7 +378,7 @@ export const createLocalMcpViewer = (options: LocalMcpViewerOptions): LocalMcpVi
   const sessions = createMcpViewerSessions(options.sessions);
   const poser = createMcpViewerPoser(sessions);
   /** The id of the model shown last per project folder and conversation, which `pose_model` drives by default. */
-  const lastShownId = new Map<string, string>();
+  const lastShownId = new Map<string, ViewerModelId>();
   const workbench = createMcpViewerWorkbench(options.workbench);
   const files = createMcpViewerFiles(options.files);
   /** The `filesVersion` each page heard last, so a change between two syncs answers the next at once. */
@@ -402,7 +403,9 @@ export const createLocalMcpViewer = (options: LocalMcpViewerOptions): LocalMcpVi
     }
     const { bytes, identity } = snapshot;
     const sha256 = createHash('sha256').update(bytes).digest('hex');
-    const id = createHash('sha256').update(`${absolutePath}\0${sha256}`).digest('base64url').slice(0, 22);
+    const id = viewerModelIdSchema.parse(
+      createHash('sha256').update(`${absolutePath}\0${sha256}`).digest('base64url').slice(0, 22),
+    );
     const path = posix(relative(root, absolutePath));
     const model: TauViewerModel = {
       id,
@@ -1022,7 +1025,7 @@ export const createLocalMcpViewer = (options: LocalMcpViewerOptions): LocalMcpVi
     ...(snapshotSource === undefined
       ? {}
       : {
-          async shareLink(input: Readonly<{ modelId: string }>, callOptions: TauMcpViewerCallOptions) {
+          async shareLink(input: Readonly<{ modelId: ViewerModelId }>, callOptions: TauMcpViewerCallOptions) {
             const entry = shown.get(input.modelId);
             return entry === undefined
               ? failure('UNKNOWN_MODEL', 'This model is no longer shown; show it again.')

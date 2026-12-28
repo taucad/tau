@@ -16,6 +16,7 @@ import type { PartGalleryPreviewRequest, PartGalleryPreviews } from '@taucad/wor
 import { base64ToUint8Array } from 'uint8array-extras';
 import { ToolCallError } from '#app/host-bridge.js';
 import type { HostBridge } from '#app/host-bridge.js';
+import type { TauViewerModel } from '@taucad/mcp/viewer-protocol';
 
 /** The page-only tool `tau mcp` renders part thumbnails with. */
 export const partThumbnailsToolName = 'app_part_thumbnails';
@@ -64,7 +65,7 @@ const isThumbnailsResult = (
  * @param modelId - The shown model the server renders from.
  * @returns The previews.
  */
-export function createPartThumbnails(bridge: HostBridge, modelId: string): PartThumbnails {
+export function createPartThumbnails(bridge: HostBridge, modelId: TauViewerModel['id']): PartThumbnails {
   let states: ReadonlyMap<string, PartThumbnailState> = new Map();
   const listeners = new Set<() => void>();
   const queue: PartRequest[] = [];
@@ -317,7 +318,7 @@ export function PagePartGallery({
  */
 export function usePartPreviews(
   bridge: HostBridge,
-  model: Readonly<{ id: string; mimeType: string }> | undefined,
+  model: Pick<TauViewerModel, 'id' | 'mimeType'> | undefined,
 ): Readonly<{
   thumbnails: PartThumbnails | undefined;
   galleryRequest: ModelComponentPreviewRequest | undefined;

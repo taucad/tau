@@ -1,13 +1,18 @@
 import { z } from 'zod';
+import { readStoredRows, warnSetAsideOnce } from '@taucad/ids';
 import type { ProjectId } from '@taucad/project-core/project-id';
+import { storedProjectIdSchema } from '@taucad/project-core/stored-project-id';
 
 import { externalAgentDescriptorSchema } from '@taucad/agent-host/wire';
 
 import { ENV } from '#environment.config.js';
 import { recordApiRequestId } from '@taucad/ui-core/lib/api-request-id';
+import { pairedDeviceIdSchema } from '@taucad/project-core/paired-device-id';
+import type { PairedDeviceId } from '@taucad/project-core/paired-device-id';
+import { hostSessionIdSchema } from '@taucad/project-core/host-session-id';
 
 const hostDeviceSchema = z.object({
-  id: z.string(),
+  id: pairedDeviceIdSchema,
   label: z.string(),
   createdAt: z.coerce.date(),
   lastSeenAt: z.coerce.date().nullable(),
@@ -33,12 +38,18 @@ const hostDeviceSchema = z.object({
    *
    * It is what lets the selector show one "Tau Cloud" row for the project in
    * front of the user instead of another machine's name.
+   *
+   * Stored text: the API took any project name until project ids had a format, and such a device is still a cloud host.
    */
-  cloudProjectId: z.string().nullable().optional(),
+  cloudProjectId: storedProjectIdSchema.nullable().optional(),
 });
 
+const reportUnreadDevice = warnSetAsideOnce(
+  '[remote-hosts] A paired computer is not in the shape this build reads, so it is not listed.',
+);
+
 const hostSessionSchema = z.object({
-  id: z.string(),
+  id: hostSessionIdSchema,
   runtimeVersion: z.string(),
   expiresAt: z.iso.datetime(),
   url: z.url(),
@@ -111,9 +122,15 @@ const request = async (path: string, init?: RequestInit): Promise<Response> => {
   throw recordApiRequestId(new RemoteHostApiError(code, body?.message ?? refusalMessage(code, body?.error)), response);
 };
 
+/** The account's paired computers. One this build cannot read is reported and left out, and the rest still list. */
 export const listRemoteHosts = async (): Promise<RemoteHostDevice[]> => {
   const response = await request('');
-  return z.array(hostDeviceSchema).parse(await response.json());
+  const { rows, setAside } = readStoredRows(hostDeviceSchema, z.array(z.unknown()).parse(await response.json()));
+  for (const { value } of setAside) {
+    // Told apart by id: the rest of a computer's row changes while it is online, and one warning is enough.
+    reportUnreadDevice(typeof value === 'object' && value !== null && 'id' in value ? value.id : value);
+  }
+  return [...rows];
 };
 
 export const approveRemoteHostPairing = async (userCode: string): Promise<void> => {
@@ -124,12 +141,12 @@ export const approveRemoteHostPairing = async (userCode: string): Promise<void> 
   });
 };
 
-export const revokeRemoteHost = async (deviceId: string): Promise<void> => {
+export const revokeRemoteHost = async (deviceId: PairedDeviceId): Promise<void> => {
   await request(`/${encodeURIComponent(deviceId)}`, { method: 'DELETE' });
 };
 
 const cloudHostSchema = z.object({
-  deviceId: z.string(),
+  deviceId: pairedDeviceIdSchema,
   label: z.string(),
   state: z.enum(['existing', 'provisioned']),
 });
@@ -157,7 +174,10 @@ export const provisionCloudHost = async (projectId: ProjectId): Promise<CloudHos
   return cloudHostSchema.parse(await response.json());
 };
 
-export const createRemoteHostSession = async (deviceId: string, runtimeVersion: string): Promise<RemoteHostSession> => {
+export const createRemoteHostSession = async (
+  deviceId: PairedDeviceId,
+  runtimeVersion: string,
+): Promise<RemoteHostSession> => {
   const response = await request(`/${encodeURIComponent(deviceId)}/sessions`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },

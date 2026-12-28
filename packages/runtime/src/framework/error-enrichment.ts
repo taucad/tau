@@ -6,6 +6,7 @@
  */
 
 import { SourceMapConsumer } from 'source-map-js';
+import type { RawSourceMap } from 'source-map-js';
 import type { KernelStackFrame, FrameContext, ErrorLocation } from '#types/runtime.types.js';
 import { named } from '#framework/named.js';
 
@@ -198,8 +199,8 @@ function applySourceMapToFrames(options: {
 
   try {
     const rawMap: unknown = JSON.parse(sourceMapJson);
-    // oxlint-disable-next-line @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-explicit-any -- source-map-js accepts parsed JSON
-    const consumer = new SourceMapConsumer(rawMap as any);
+    // A map of any other shape is refused by the consumer itself.
+    const consumer = new SourceMapConsumer(rawMap as RawSourceMap);
     const resolver = resolveSourcePathFn ?? ((s: string) => resolveSourcePath(s));
 
     return frames.map((frame) => {
@@ -553,8 +554,8 @@ function computeExpressionExtentFromSourceMap(options: {
 }): { startColumn: number; endColumn: number } | undefined {
   const { sourceMapJson, fileName, lineNumber, startColumn, resolveSourcePathFn } = options;
   const rawMap: unknown = JSON.parse(sourceMapJson);
-  // oxlint-disable-next-line @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-explicit-any -- source-map-js accepts parsed JSON
-  const consumer = new SourceMapConsumer(rawMap as any);
+  // A map of any other shape is refused by the consumer itself.
+  const consumer = new SourceMapConsumer(rawMap as RawSourceMap);
   const resolver = resolveSourcePathFn ?? ((s: string) => resolveSourcePath(s));
 
   let sourceName: string | undefined;

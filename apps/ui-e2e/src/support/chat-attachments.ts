@@ -21,7 +21,7 @@ export type StoredFile = Readonly<{ name: string; size: number; sha256: string }
 export type FixtureFile = Readonly<{ base64: string; mimeType: string; name: string }>;
 
 /** The ids the `[__e2e].chat-attachments` fixture seeded, kept in `localStorage` so they survive a reload. */
-export type SeededChatIds = Readonly<{ projectId: string; chatIds: readonly string[] }>;
+export type SeededChats = Readonly<{ projectId: string; chatIds: readonly string[] }>;
 
 export const composerSelector = '[aria-label="Ask Tau to build anything..."]';
 /** A sent message's edit box, named by its own placeholder. */
@@ -259,13 +259,13 @@ export const recordDraftText = (record: RecordFile | undefined): string =>
  *
  * @returns The project and chat ids, in creation order.
  */
-export const seededChatIds = async (): Promise<SeededChatIds> => {
-  let ids: SeededChatIds | undefined;
+export const seededChatIds = async (): Promise<SeededChats> => {
+  let ids: SeededChats | undefined;
   await expect
     .poll(
       async () => {
         const stored = await target.evaluate((key) => localStorage.getItem(key), seededIdsStorageKey);
-        ids = stored ? (JSON.parse(stored) as SeededChatIds) : undefined;
+        ids = stored ? (JSON.parse(stored) as SeededChats) : undefined;
         return ids;
       },
       { timeout: 60_000 },

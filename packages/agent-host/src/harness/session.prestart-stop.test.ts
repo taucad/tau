@@ -20,6 +20,7 @@ import type {
   ToolRegistry,
 } from '#waist/ports.js';
 import { testChatId, testMessageId, testToolCallId } from '#test/wire-ids.fixture.js';
+import { storedRunIdSchema } from '#wire/stored-ids.js';
 
 type Step = () => AsyncGenerator<ModelStreamEvent>;
 
@@ -122,7 +123,7 @@ describe('a Stop between a tool-calling reply and its batch', () => {
       let stop = (): void => undefined;
       const created = await createAgentSession({
         chatId: testChatId('chat-1'),
-        runId: 'run-1',
+        runId: storedRunIdSchema.parse('run-1'),
         leaderEpoch: 'epoch-1',
         systemPrompt: 'system',
         model,
@@ -156,7 +157,7 @@ describe('a Stop between a tool-calling reply and its batch', () => {
     const next = scriptedTransport([]);
     const sessionTwo = await createAgentSession({
       chatId: testChatId('chat-1'),
-      runId: 'run-2',
+      runId: storedRunIdSchema.parse('run-2'),
       leaderEpoch: 'epoch-2',
       systemPrompt: 'system',
       model,
@@ -212,7 +213,7 @@ describe('a Stop while a call waits for an earlier call of its response', () => 
     };
     const session = await createAgentSession({
       chatId: testChatId('chat-1'),
-      runId: 'run-1',
+      runId: storedRunIdSchema.parse('run-1'),
       leaderEpoch: 'epoch-1',
       systemPrompt: 'system',
       model,
@@ -266,7 +267,7 @@ describe('a Stop while a call waits for an earlier call of its response', () => 
     const next = scriptedTransport([]);
     const sessionTwo = await createAgentSession({
       chatId: testChatId('chat-1'),
-      runId: 'run-2',
+      runId: storedRunIdSchema.parse('run-2'),
       leaderEpoch: 'epoch-2',
       systemPrompt: 'system',
       model,

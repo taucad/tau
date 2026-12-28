@@ -32,6 +32,7 @@
  * model has not yet taken `ApplyComputed` and none where the model holds a dead one. Their effect on what lands and what
  * is acknowledged is compared through `shown` and `applied`.
  */
+import { workbenchViewIdSchema } from '@taucad/workbench';
 import path from 'node:path';
 import { readFileSync } from 'node:fs';
 import type { WorkbenchLayout } from '@taucad/workbench';
@@ -62,6 +63,9 @@ import type {
   WorkbenchLayoutEmitted,
   WorkbenchLayoutEvent,
 } from '#workbench-records/workbench-layout.machine.js';
+import { exampleId } from '@taucad/ids/testing';
+import { contentDigestSchema } from '@taucad/cache-core';
+import type { ContentDigest } from '@taucad/cache-core';
 
 const specs = path.resolve(import.meta.dirname, '../../specs/layout-apply');
 const graph = readSpecGraph(path.join(specs, 'LayoutApply/graph.json'));
@@ -86,7 +90,10 @@ type SpecState = Readonly<{
 const layoutOf = (bytes: string): WorkbenchLayout => ({
   version: 1,
   lanes: { chat: true, workbench: true },
-  viewer: { kind: 'group', tabs: [{ kind: 'view', view: bytes === 'a' ? 'front' : 'iso' }] },
+  viewer: {
+    kind: 'group',
+    tabs: [{ kind: 'view', view: workbenchViewIdSchema.parse(bytes === 'a' ? 'front' : 'iso') }],
+  },
   workbench: { kind: 'group', tabs: [{ kind: 'pane', pane: 'parameters' }] },
 });
 const bytesOf = (layout: WorkbenchLayout | undefined): string =>
@@ -95,7 +102,7 @@ const bytesOf = (layout: WorkbenchLayout | undefined): string =>
     : sameLayout(layout, layoutOf('b'))
       ? 'b'
       : `unexpected ${JSON.stringify(layout)}`;
-const digestOf = (bytes: string): `sha256:${string}` => `sha256:${bytes}`;
+const digestOf = (bytes: string): ContentDigest => exampleId(contentDigestSchema, bytes);
 
 /** A small deterministic generator (Park and Miller's minimal standard), so a walk's failure replays from its seed. */
 const seeded = (seed: number): (() => number) => {
@@ -178,7 +185,7 @@ const changedIntent = (before: SpecState, after: SpecState): number =>
   after.intent.findIndex((entry, index) => entry.state !== before.intent[index]?.state);
 
 const changedAdapter = (before: SpecState, after: SpecState): LayoutAdapterId => {
-  const adapter = (Object.keys(after.adapter) as LayoutAdapterId[]).find(
+  const adapter = (['workbench', 'viewer'] as const).find(
     (candidate) => after.adapter[candidate] !== before.adapter[candidate],
   );
   if (adapter === undefined) {

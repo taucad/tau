@@ -5,6 +5,7 @@ import type { MachineManifest, MachineProvider } from '@taucad/runtime/machine';
 import type { MachineSettingsService, MachineSettingsRecord, MachineSettingsSave } from '@taucad/types';
 import { MachineSettingsStore } from '#components/print/machine-settings-store.js';
 import { useMachineSettings } from '#components/print/use-machine-settings.js';
+import { machineProfileIdSchema } from '@taucad/types/machine-profile-id';
 
 const manager = vi.hoisted(() => ({ store: undefined as MachineSettingsStore | undefined }));
 vi.mock('#hooks/use-file-manager.js', () => ({ useFileManager: () => ({ machineSettings: manager.store }) }));
@@ -23,7 +24,7 @@ describe('mounted machine settings acquisition', () => {
     const record: MachineSettingsRecord = {
       version: 1,
       typeId: 'bambu.x1c',
-      activeProfile: 'default',
+      activeProfile: machineProfileIdSchema.parse('default'),
       profiles: { default: { name: 'Saved', configurations: {} } },
     };
     const service = mock<MachineSettingsService>({

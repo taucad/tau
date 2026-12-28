@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { workbenchViewIdSchema } from '@taucad/workbench';
 import { testChatId } from '#services/agent-ids.fixture.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ResponsiveSurfaceProvider } from '@taucad/ui/hooks/use-mobile';
@@ -1619,11 +1620,11 @@ describe('ChatMessage external Tau MCP porcelain', () => {
       const arrangement: Extract<ToolInvocation<typeof toolName.arrangeWorkbench>, { state: 'output-available' }> = {
         toolCallId: 'arrange-1',
         state: 'output-available',
-        input: { views: [{ id: 'front', name: 'Front' }] },
+        input: { views: [{ id: workbenchViewIdSchema.parse('front'), name: 'Front' }] },
         output: {
           status: 'written',
           revisions: [{ path: '.tau/workbench/layout.json', digest, previousDigest: 'missing' }],
-          visible: [{ kind: 'view', view: 'front' }],
+          visible: [{ kind: 'view', view: workbenchViewIdSchema.parse('front') }],
         },
       };
       const message: MyUIMessage = {
@@ -1671,7 +1672,7 @@ describe('ChatMessage external Tau MCP porcelain', () => {
       /* A valid request: the gate admits it, so the card shows each state (an invalid one shows as unreadable). */
       const call = {
         toolCallId: 'arrange-running',
-        input: { views: [{ id: 'front', name: 'Front' }] },
+        input: { views: [{ id: workbenchViewIdSchema.parse('front'), name: 'Front' }] },
         state: 'input-available',
       } satisfies Partial<Extract<MyUIMessage['parts'][number], { type: 'tool-arrange_workbench' }>>;
       let message: MyUIMessage = {

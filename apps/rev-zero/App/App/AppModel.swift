@@ -44,6 +44,8 @@ final class AppModel {
     private(set) var projects: [Project] = []
     /// How often each project's pictures were written since the app started, so that its row reads them again.
     private(set) var pictures: [UUID: Int] = [:]
+    /// The turning pictures of the examples that this device has drawn.
+    private(set) var exampleTiles: [Example.ID: URL] = [:]
     private(set) var isLoaded = false
     /// The assistant that works on what is on the screen.
     var agent: AgentSession { front ?? first }
@@ -103,6 +105,10 @@ final class AppModel {
     var projectKind = ProjectKind.all
     /// The bar for a new project takes the keyboard as soon as it is there.
     var wantsRequest = false
+    /// The person's photos lie in a drawer under the bar.
+    var photoTray: PhotoTray?
+    /// They were asked for where there is no room for them, and the next bar on the screen opens them.
+    var wantsPhotos = false
 
     /// How new models are made.
     var kernel = Kernel(rawValue: UserDefaults.standard.string(forKey: "kernel") ?? "") ?? .auto {
@@ -150,6 +156,31 @@ final class AppModel {
         set { if let document { document.note { $0.team = newValue } } else { usualTeam = newValue } }
     }
     func team(in document: ModelDocument?) -> TeamChoice { document?.project.team ?? usualTeam }
+
+    /// The person picks a model for one project, or with no project for all that have none of their own. `nil` is Auto.
+    func choose(_ model: String?, for project: UUID?) {
+        guard let project else { return models.choose(model) }
+        change(project) { $0.model = model ?? ModelCatalog.auto }
+        if model.map(ModelCatalog.isOnDevice) != true { language.rest() }
+    }
+    func choose(_ effort: Effort, for project: UUID?) {
+        guard let project else { return models.choose(effort, usual: content.pack) }
+        let word = effort == models.usualEffort(content.pack) ? ModelCatalog.usual : effort.rawValue
+        change(project) { $0.effort = word }
+    }
+    /// The project has no choice of its own any more.
+    func followSettings(_ project: UUID) { change(project) { ($0.model, $0.effort) = (nil, nil) } }
+
+    /// At once in a project that is open, on the screen or behind it, because the next request may follow.
+    private func change(_ id: UUID, _ change: @escaping (inout Project) -> Void) {
+        guard let document = session(of: id)?.document else {
+            Task { await note(id, change) }
+            return
+        }
+        document.note(change)
+        list(document.project)
+    }
+
     /// Whether the next model is a new one, for which a kernel has still to be chosen.
     func awaitsKernel(in document: ModelDocument?) -> Bool { kernel == .auto && document?.isEmpty != false }
 
@@ -162,6 +193,8 @@ final class AppModel {
     let dictation = Dictation()
     let measurements = Measurements()
     @ObservationIgnored private(set) lazy var credit = CreditStore(account: account)
+    @ObservationIgnored private(set) lazy var signingDevices = SigningDevices(account: account)
+    @ObservationIgnored private(set) lazy var gitHub = GitHub(account: account)
     @ObservationIgnored let store = ProjectStore()
     /// `nil` only where Metal is missing, which no supported device is.
     @ObservationIgnored let renderer = MTLCreateSystemDefaultDevice().flatMap { Renderer(device: $0) }
@@ -332,9 +365,12 @@ final class AppModel {
     func open(_ example: Example, inPlaceOfWork stops: Bool = false) async throws {
         guard let folder = example.folder else { throw AppError.noExample }
         let project = Project(name: example.name, entry: example.entry)
+        // Made for the request that this takes the place of, with nothing in it but that.
+        let early = document.flatMap { stops && $0.isEmpty && $0.project.chat.count(where: { $0.role == .person }) == 1 ? $0.project : nil }
         opening = project.id
         defer { opening = nil }
         await stepAway(stops: stops)
+        if let early { await delete(early) }
         if peek?.piece == .example(example.id) { peek?.project = project.id }
         try await store.add(project, from: folder)
         try await open(project)
@@ -595,6 +631,9 @@ final class AppModel {
         projects[index].pinned = project.pinned
         projects[index].instructions = project.instructions
         projects[index].context = project.context
+        projects[index].team = project.team
+        projects[index].model = project.model
+        projects[index].effort = project.effort
     }
 
     func delete(_ project: Project) async {
@@ -615,22 +654,27 @@ final class AppModel {
 
     // MARK: - Turning pictures
 
-    /// Draw a model from every side for the project list. Returns false when that was not possible now.
+    /// Draw a model from every side for the project list and the page of projects. Returns false when that was not possible now.
     private func picture(_ scene: ModelScene, of id: UUID) async -> Bool {
         // The system takes the GPU away from an app that has left the screen.
-        guard let renderer, UIApplication.shared.applicationState != .background, let pictures = await renderer.turntable(of: scene)
-        else { return false }
-        do { try await store.saveTurntable(pictures, of: id) } catch { return false }
-        self.pictures[id, default: 0] += 1
+        for place in [Turntable.Place.row, .tile] {
+            guard let renderer, UIApplication.shared.applicationState != .background,
+                  let pictures = await renderer.turntable(of: scene, for: place)
+            else { return false }
+            do { try await store.saveTurntable(pictures, for: place, of: id) } catch { return false }
+            self.pictures[id, default: 0] += 1
+        }
         return true
     }
 
     /// Wait for the picture of the project that was closed last.
     func pictured() async { await picturing?.value }
 
-    private static let triedKey = "picturesTried"
+    /// Named after the newest kind of pictures, so that projects which have only the older ones are tried again.
+    private static let triedKey = "tilesTried"
 
-    /// Projects from before there were turning pictures get theirs, one at a time, while none is open.
+    /// Projects from before there were these turning pictures get theirs, one at a time, while none is open. So do the
+    /// examples, for as long as their page is there.
     private func fillIn() {
         // What the assistant does somewhere else needs the memory more.
         guard filling == nil, documents.isEmpty, opening == nil, let renderer else { return }
@@ -642,27 +686,52 @@ final class AppModel {
 
     private func fill(on device: any MTLDevice) async {
         for project in projects where !store.isPictured(project) {
-            // Noted before it is built, so a model that is too much for the phone cannot close the app at every start.
-            let tried = UserDefaults.standard.stringArray(forKey: Self.triedKey) ?? []
             guard !Task.isCancelled else { return }
-            guard !tried.contains(project.id.uuidString), let files = try? await store.files(of: project),
-                  let text = files.first(where: { $0.path == project.start })?.bytes.flatMap({ String(data: $0, encoding: .utf8) }),
-                  !text.allSatisfy(\.isWhitespace), !Task.isCancelled
-            else { continue }
-            UserDefaults.standard.set(tried + [project.id.uuidString], forKey: Self.triedKey)
-            let engine = EngineHost(device: device, project: project, files: files)
-            fillingEngine = engine
-            let scene = try? await engine.build(source: text, overrides: project.overrideList)
-            var isDone = scene == nil
-            if let scene, !Task.isCancelled { isDone = await picture(scene, of: project.id) }
-            guard !Task.isCancelled else {
-                // Interrupted, not too much.
-                if !isDone || scene == nil { UserDefaults.standard.set(tried, forKey: Self.triedKey) }
-                return
-            }
-            fillingEngine = nil
+            guard let files = try? await store.files(of: project) else { continue }
+            await fill(project, files: files, as: project.id.uuidString, on: device) { await self.picture($0, of: project.id) }
         }
-        filling = nil
+        for example in Example.all where page == .examples && exampleTiles[example.id] == nil {
+            guard !Task.isCancelled else { return }
+            guard let folder = example.folder, let file = await example.tile(), let files = await example.files(in: folder) else { continue }
+            guard !FileManager.default.fileExists(atPath: file.path(percentEncoded: false)) else {
+                exampleTiles[example.id] = file
+                continue
+            }
+            await fill(Project(name: example.name, entry: example.entry), files: files, as: file.lastPathComponent, on: device) { scene in
+                guard let renderer = self.renderer, UIApplication.shared.applicationState != .background,
+                      let sides = await renderer.turntable(of: scene, for: .tile), (try? await example.keep(sides, in: file)) != nil
+                else { return false }
+                self.exampleTiles[example.id] = file
+                return true
+            }
+        }
+        if !Task.isCancelled { filling = nil }
+    }
+
+    /// Build a model that nobody has open, and draw it.
+    private func fill(_ project: Project, files: [ProjectFile], as name: String, on device: any MTLDevice, draw: (ModelScene) async -> Bool) async {
+        // Noted before it is built, so a model that is too much for the phone cannot close the app at every start.
+        let tried = UserDefaults.standard.stringArray(forKey: Self.triedKey) ?? []
+        guard !tried.contains(name),
+              let text = files.first(where: { $0.path == project.start })?.bytes.flatMap({ String(data: $0, encoding: .utf8) }),
+              !text.allSatisfy(\.isWhitespace), !Task.isCancelled
+        else { return }
+        UserDefaults.standard.set(tried + [name], forKey: Self.triedKey)
+        let engine = EngineHost(device: device, project: project, files: files)
+        fillingEngine = engine
+        let scene = try? await engine.build(source: text, overrides: project.overrideList)
+        var isDone = scene == nil && !Task.isCancelled
+        if let scene, !Task.isCancelled { isDone = await draw(scene) }
+        // Interrupted, not too much.
+        if !isDone { UserDefaults.standard.set(tried, forKey: Self.triedKey) }
+        if !Task.isCancelled { fillingEngine = nil }
+    }
+
+    /// Those that were drawn before.
+    func findExampleTiles() async {
+        for example in Example.all where exampleTiles[example.id] == nil {
+            if let file = await example.tile(), FileManager.default.fileExists(atPath: file.path(percentEncoded: false)) { exampleTiles[example.id] = file }
+        }
     }
 
     private func stopFilling() {
@@ -762,6 +831,7 @@ final class AppModel {
             if !showsLines { lines.append("They have turned the lines on its edges off.") }
             if !showsGrid { lines.append("They have turned the grid under it off.") }
             lines.append(document.summary(withSource: true))
+            if let title = document.isolatedTitle { lines.append("Only the part “\(title)” is shown, without the rest of the model, which is all still there.") }
             if !document.parts.isEmpty, let title = document.selectedTitle {
                 let names = document.parts.sorted().prefix(20).joined(separator: ", ")
                 lines.append("They have selected the part “\(title)” (\(names)), and “this” or “it” most likely means it.")
@@ -782,11 +852,12 @@ final class AppModel {
         }
         // A model on the device has steps of its own and no tool for exact shapes.
         if let brief = kernel.brief ?? (ModelCatalog.isOnDevice(pick.model) ? nil : session.making.brief) { lines.append(brief) }
-        lines.append("The assistant's model is \(models.name(of: pick.model))\(models.choice(content.pack) == nil ? ", which Auto picked for this request" : ""), with \(pick.effort.title.lowercased()) effort.")
+        lines.append("The assistant's model is \(models.name(of: pick.model))\(models.choice(content.pack, in: document?.project) == nil ? ", which Auto picked for this request" : ""), with \(pick.effort.title.lowercased()) effort.")
         guard isInSight else { return "<screen>\n\(lines.joined(separator: "\n"))\n</screen>" }
         if showsSettings {
-            lines.append("The settings are open on top\(settingsPage.map { ", at “\($0.title)”" } ?? ""). They hold: \(SettingsPage.allCases.map(\.title).joined(separator: ", ")).")
+            lines.append("The settings are open on top\(settingsPage.map { ", at “\($0.title)”" } ?? ""). They hold: \(([.account] + SettingsPage.groups(in: self).joined()).map(\.title).joined(separator: ", ")).")
         }
+        if showsSettings, settingsPage == .github { lines.append("There they connect their GitHub account and see its repositories. Only they can connect it or disconnect it, and no repository can be opened yet.") }
         if let projectInSettings { lines.append("The settings of the project “\(projectInSettings.name)” are open on top: its name, your instructions and context for it, and what it has used.\(flags.contains(.debugging) ? " Under General is a debug zip of it, which only they can save or share." : "")") }
         if showsCredit { lines.append("The page where they buy credit is open on top. Only they can buy; you cannot do it for them.") }
         return "<screen>\n\(lines.joined(separator: "\n"))\n</screen>"

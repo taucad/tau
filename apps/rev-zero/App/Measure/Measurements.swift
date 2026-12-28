@@ -15,6 +15,7 @@ final class Measurements {
 
     /// Builds that are running now, because pictures come later while one does.
     @ObservationIgnored private var building = 0
+    @ObservationIgnored private var lastRoomPicture: Double?
     @ObservationIgnored private var lastPicture: (run: UUID, time: Double)?
     /// The heat since when. `nil` while the app is away.
     @ObservationIgnored private var warmth: (state: ProcessInfo.ThermalState, since: ContinuousClock.Instant)?
@@ -53,6 +54,7 @@ final class Measurements {
         warmth = nil
         // Nothing is drawn while the app is away, and that is no delay.
         lastPicture = nil
+        lastRoomPicture = nil
         noteMemory()
         log.isInUse = false
         saving?.cancel()
@@ -64,6 +66,7 @@ final class Measurements {
         log.starts = 1
         earlierMost = Footprint.read()?.most ?? 0
         lastPicture = nil
+        lastRoomPicture = nil
         warmth = nil
         resume()
     }
@@ -112,6 +115,21 @@ final class Measurements {
     /// The room was drawn again, `gap` seconds after the last time. It follows the camera, which gives 60 pictures a second.
     func showedRoom(after gap: Double) {
         log.pictures[building > 0 ? "Room, while the model is built" : "Room", default: Pictures()].add(after: gap, rate: 60)
+    }
+
+    /// The same for the room that `RoomScreen` draws, which knows more about its pictures.
+    func counted(_ report: RoomReport) {
+        switch report {
+        case .shown(let time, let rate):
+            guard time > 0 else { return }
+            // Longer than any stutter is time spent elsewhere.
+            if let lastRoomPicture, time - lastRoomPicture < 2 {
+                log.pictures[building > 0 ? "Smoother room, while the model is built" : "Smoother room", default: Pictures()].add(after: time - lastRoomPicture, rate: rate)
+            }
+            lastRoomPicture = time
+        case .drawn(let milliseconds): log.room["Model drawn", default: Tally()].add(milliseconds)
+        case .turned(let milliseconds): log.room["Last picture turned", default: Tally()].add(milliseconds)
+        }
     }
 
     /// A model on the device, such as the one that picks the assistant's model, was read into memory.
@@ -247,6 +265,8 @@ nonisolated struct MeasurementLog: Codable, Sendable {
     /// By kernel and by how much had to be made.
     var builds: [String: Tally] = [:]
     var pictures: [String: Pictures] = [:]
+    /// Work of the graphics processor on the room's pictures.
+    var room: [String: Tally] = [:]
     var models: [String: Tally] = [:]
     var tokensPerSecond: [String: Tally] = [:]
     /// In megabytes.

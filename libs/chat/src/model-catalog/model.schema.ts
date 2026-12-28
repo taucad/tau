@@ -1,3 +1,4 @@
+import { modelRouteIdSchema } from '@taucad/project-core/model-route-id';
 import { z } from 'zod';
 import { reasoningLevels } from '#constants/index.js';
 import { modelFamilySchema, providerIdSchema } from '#model-catalog/provider.schema.js';
@@ -117,7 +118,7 @@ const modelProviderSchema = z.object({
 export const modelProviderKindSchema = z.enum(['tau-hosted', 'local', 'in-browser']);
 
 export const modelSchema = z.object({
-  id: z.string().describe('The unique identifier of the model'),
+  id: modelRouteIdSchema.describe('The unique identifier of the model'),
   providerKind: modelProviderKindSchema.describe('Where the model provider runs and whether Tau meters it'),
   name: z.string().describe('The human readable name of the model'),
   slug: z.string().describe('The slug of the model'),

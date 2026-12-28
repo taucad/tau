@@ -85,6 +85,7 @@
     "@taucad/runtime": "workspace:*",
     "@taucad/types": "workspace:*",
     "@taucad/ui": "workspace:*",
+    "@taucad/utils": "workspace:*",
     "@taucad/viewer": "workspace:*",
     "@taucad/workbench": "workspace:*",
     "@taucad/workbench-panes": "workspace:*",

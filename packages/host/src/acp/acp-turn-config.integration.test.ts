@@ -14,12 +14,13 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { ContentBlock } from '@agentclientprotocol/sdk';
 
 import type { JsonObject } from '@taucad/agent-host';
-import { messageIdSchema } from '@taucad/agent-host/wire';
+import { messageIdSchema, interruptIdSchema } from '@taucad/agent-host/wire';
 
 import { provideAcpSession } from '#acp/acp-session-logic.js';
 import type { AcpLentSeams } from '#acp/acp-session-logic.js';
 import type { AcpLend, AcpOpening, AcpTurnResult } from '#acp/acp-session.machine.js';
 import type { AcpAdapter } from '#acp/registry.js';
+import { acpRequestIdSchema } from '#host-ids.js';
 
 /** The fixture's two models: `auto` is offered only on the first. */
 const spark = 'gpt-5.3-codex-spark';
@@ -66,7 +67,7 @@ const startSession = async (mode: string, opening: Partial<AcpOpening> = {}) => 
         }
       }
     },
-    approve: async () => ({ interruptId: 'stub', outcome: 'approved' }),
+    approve: async () => ({ interruptId: interruptIdSchema.parse('stub'), outcome: 'approved' }),
     publishLive: async () => undefined,
     signal: new AbortController().signal,
     remember: async (record) => {
@@ -110,7 +111,7 @@ const startSession = async (mode: string, opening: Partial<AcpOpening> = {}) => 
   let turn = 0;
   const run = async (lend: Omit<AcpLend, 'requestId' | 'prompt'>): Promise<AcpTurnResult> => {
     turn += 1;
-    const requestId = `run-${String(turn)}:0`;
+    const requestId = acpRequestIdSchema.parse(`run-${String(turn)}:0`);
     const prompt: ContentBlock[] = [{ type: 'text', text: 'noask' }];
     const outcome = new Promise<AcpTurnResult>((resolve) => {
       ended.set(requestId, resolve);

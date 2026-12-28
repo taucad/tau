@@ -12,6 +12,7 @@ import { Suspense, lazy, useLayoutEffect } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
 import type { ChatSession, ChatSessionStore } from '#services/chat-session-store.js';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 
 const harness = vi.hoisted(() => {
   const editorState = {
@@ -104,7 +105,7 @@ vi.mock('#hooks/active-chat-provider.js', async () => {
     }: {
       readonly children: ReactNode;
       readonly chatId: ChatId;
-      readonly projectId: string;
+      readonly projectId: WorkingCopyId;
     }) {
       const session = useChatSession(chatId, projectId);
       return session === undefined ? undefined : (

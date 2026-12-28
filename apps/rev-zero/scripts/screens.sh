@@ -140,6 +140,14 @@ said() {
         && grep -Fxq 'away: left too often: This stopped while you were away. What was done so far is kept.' "$log" \
         && grep -Fxq 'away: went on: It has a handle now.' "$log"
       ;;
+    # Git and GnuPG accept a version that the device's key signed. The Macs of CI have no GnuPG, and then only the app checks.
+    settings-signatures)
+      grep '^signing: ' "$log" || true
+      local files home
+      files="$(xcrun simctl get_app_container "$device" "$bundle" data)/Documents"
+      cp "$files/signing-key.asc" "$files/signed-version" "$out/" || return 1
+      grep -q '^signing: version and seal hold' "$log"
+      ;;
     # What Rev0 does not make is refused when it is asked for, and when a model writes it.
     refused)
       grep -Fxq 'refused: Rev0 does not make weapons that work, or parts for them.' "$log" \
@@ -148,10 +156,12 @@ said() {
     # An example that already is what was asked for, opened in place of the assistant's work.
     offer) grep -q '^offer: opened Twisted vase, nothing else goes on$' "$log" ;;
     # A thread is in every place where it can stand.
-    threads-*) grep -Fxq 'threads: Waiting on you: Lid; Working: Clasp; Idle: Base; Resolved: Feet; Notes: Wall and floor' "$log" ;;
+    threads-*) grep -Fxq 'threads: Waiting on you: Lid; Working: Clasp; Idle: Base; Resolved: Feet; Memory: Wall and floor' "$log" ;;
     # The conversation opens and closes while the assistant works.
     working) grep -q '^working: true, over the model: nothing$' "$log" && grep -q '^activity: Thinking, said in the conversation: false$' "$log" ;;
     working-conversation) grep -q '^working: true, over the model: conversation$' "$log" && grep -q '^activity: Thinking, said in the conversation: true$' "$log" ;;
+    # What was asked without a project is in the conversation of the new one from its start.
+    started) grep -Fxq 'started: working: true, said: Make a desk tidy with a pen cup and a tray' "$log" ;;
     # More can be written while the assistant works, and waits in sight once it is sent.
     working-typing) grep -Fxq 'working: true, written: And make the cup a little taller' "$log" ;;
     working-waiting) grep -Fxq 'waiting: And make the cup a little taller' "$log" ;;
@@ -191,11 +201,17 @@ said() {
     together)
       grep '^together: ' "$log" || true
       local line
-      for line in 'at work: 2, done: The answer is ready' 'pictures: 3' 'the same copy: true, still working: true' 'Pencil stand: 100, The answer is ready' \
+      for line in 'at work: 2, done: The answer is ready' 'pictures: 3' 'kept on the device: true, as in the settings again: true' 'the same copy: true, still working: true' 'Pencil stand: 100, The answer is ready' \
         'Shelf tidy: 120, The answer is ready' 'Plant pot: 90, The answer is ready' 'the memory is back: true' \
         'opened again: The cup is 100 mm tall now.'; do
         grep -Fxq "together: $line" "$log" || { echo "together: not said: $line"; return 1; }
       done
+      ;;
+    # The project is there before the assistant has answered, keeps the name it got, and is the only one.
+    named*)
+      grep '^named: ' "$log" || true
+      grep -Fxq 'named: Pencil stand, said 1, still thinking: true' "$log" && grep -Fxq 'named: on the page: true, Thinking' "$log" || return 1
+      [[ "$1" == named-working ]] || { grep -Fxq 'named: Pencil stand, The answer is ready' "$log" && grep -Fxq 'named: has a model: true, said 2' "$log"; }
       ;;
     projects-working*) grep -Fxq 'together: at work: 2, done: The answer is ready' "$log" && grep -Fxq 'together: pictures: 3' "$log" ;;
     # What was said reaches the assistant once, corrected, and the voice hears how it ended.
@@ -209,14 +225,18 @@ said() {
 }
 
 if wants phone; then
-  views light welcome projects preview sidebar examples examples-held examples-tapped model plain composer photos models effort kernels teams selection quick command away offer reply reply-parameters reply-conversation talk talk-working working working-parameters working-conversation working-typing working-waiting follow parameters parts conversation settings settings-usage settings-assistant settings-models settings-account settings-privacy settings-about project-general project-setup project-usage permission credit no-credit refused licences threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved threads-working "${downloads[@]}"
+  views light welcome projects preview sidebar examples examples-held examples-tapped model plain composer photos models effort kernels teams selection quick command away offer reply reply-parameters reply-conversation talk talk-working working working-parameters working-conversation working-typing working-waiting follow parameters parts conversation settings settings-usage settings-assistant settings-models settings-account settings-privacy settings-about settings-signatures project-general project-setup project-usage permission credit no-credit refused licences threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved threads-working "${downloads[@]}"
   views light working-list
 fi
 if wants work; then
-  views light assembly assembly-parameters assembly-parts assembly-copies assembly-shared engine-parts chess-parts chess-copies chess-steps quadcopter-parts arm arm-moved arm-parameters arm-broken arm-hand box box-shared vase-shared
+  views light assembly assembly-parameters assembly-parts assembly-copies assembly-shared alone alone-parts alone-copy alone-script engine-parts chess-parts chess-copies chess-steps quadcopter-parts arm arm-moved arm-parameters arm-broken arm-hand box box-shared vase-shared
   # Copies of a part are one row with their number, from an assembly and from a script.
   grep -Fq 'Parts: Cap × 2, Bolt × 8, Housing, Core.' "$out/assembly-parts-light.log" || failed=1
   grep -Fq 'demo ready: engine-parts Piston × 8 selected' "$out/engine-parts-light.log" || failed=1
+  # A tap on a row shows its parts alone, and the button brings the rest back.
+  for line in 'a row: 2, Cap × 2 alone' 'one copy: 1, Cap alone' 'the same again: everything, nothing alone' 'the button: everything, nothing alone'; do
+    grep -Fxq "alone: $line" "$out/alone-light.log" || { echo "alone: not said: $line"; grep '^alone' "$out/alone-light.log" || true; failed=1; }
+  done
   # And from the modules of a single file, whose steps stay below them.
   grep -Fq 'Parts: Board, Rook × 2, Pawn × 8, Knight × 2, Bishop × 2, Queen 1, King 1, Rook × 2, Pawn × 8,' "$out/chess-parts-light.log" || failed=1
   grep -Fq 'demo ready: chess-copies Pawn 3 selected' "$out/chess-copies-light.log" || failed=1
@@ -230,7 +250,7 @@ if wants work; then
   usdchecker --arkit "$out/shared.usdz" 2>&1 | tee "$out/shared-check.txt" || true
 fi
 if wants dark; then
-  views dark welcome projects preview sidebar examples examples-held model composer photos models effort kernels quick command away offer reply talk parameters parts assembly-parts conversation settings settings-usage project-setup permission credit no-credit teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved "${downloads[@]}"
+  views dark welcome projects preview sidebar examples examples-held model composer photos models effort kernels quick command away offer reply talk parameters parts assembly-parts alone conversation settings settings-usage project-setup permission credit no-credit teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved "${downloads[@]}"
   views dark working-conversation working-list working-typing working-waiting
 fi
 # A project picked up from the list, and its picture where the viewer takes over.
@@ -239,8 +259,11 @@ if wants dark; then views dark preview-list preview-landed; fi
 # The search, the filter and the picking of several on the page of projects.
 if wants phone; then views light projects-search projects-nothing projects-filter projects-pick; fi
 if wants dark; then views dark projects-search projects-pick; fi
+# A project the assistant has just made, while it goes on.
+if wants phone; then views light started; fi
+if wants dark; then views dark started; fi
 # Several projects at work at the same time.
-if wants phone; then views light together projects-working projects-working-list; fi
+if wants phone; then views light together projects-working projects-working-list named named-working; fi
 if wants dark; then views dark projects-working projects-working-list; fi
 if wants phone; then
   # A phone on its side, where there is hardly any height.
@@ -252,9 +275,9 @@ if wants text; then
   # One of the sizes for people who need large text.
   xcrun simctl ui "$device" content_size accessibility-extra-large
   prefix=large-text-
-  views light welcome projects examples model composer models quick command away offer reply-parameters talk-working working-conversation working-typing working-waiting follow parameters parts conversation settings settings-usage project-setup permission credit no-credit teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved "${downloads[@]}"
+  views light welcome projects examples model composer models quick command away offer reply-parameters talk-working working-conversation working-typing working-waiting follow parameters parts alone-parts conversation settings settings-usage project-setup permission credit no-credit teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved "${downloads[@]}"
   views light working-list projects-working
-  views light settings-flags project-zip
+  views light settings-flags project-zip settings-github
   prefix=
   prefix=large-text- views light projects-search projects-pick
   xcrun simctl ui "$device" content_size large
@@ -296,10 +319,10 @@ if wants speed; then
   grep -Eq '^speed: ([0-9]+) of \1 timed, 0 failed' "$out/speed-light.log" || failed=1
 fi
 # The flag, the row it adds to a project's settings, and what the zip says about itself.
-if wants phone; then views light settings-flags project-debug project-zip; fi
-if wants dark; then views dark project-zip; fi
-# The second page of the model list.
-if wants phone; then views light more-models; fi
+if wants phone; then views light settings-flags project-debug project-zip settings-github settings-github-new; fi
+if wants dark; then views dark project-zip settings-github; fi
+# The second page of the model list, and the list for one project.
+if wants phone; then views light more-models models-project; fi
 if wants hard; then
   # Hard use, for memory that only grows (App/App/Stress.swift). Then the system's own search for lost memory, for the eye.
   running() { xcrun simctl spawn "$device" launchctl list | awk -v app="$bundle" 'index($3, app) { print $1; exit }'; }
@@ -336,9 +359,23 @@ if wants work; then
   grep '^team: ' "$out/team-light.log" || failed=1
   grep -Fxq 'team: both parts changed: true, workers left: 0, answer: The stand has thicker feet and taller posts.' "$out/team-light.log" || failed=1
   grep -Fxq 'team: after the answer: The lid is round, as you asked.' "$out/team-light.log" || failed=1
+  # A closed thread and a finished worker go on when they are written to, and no second session appears.
+  grep -Fxq 'team: went on: Lid, Plate, Posts, lid: It is 4 mm thick., plate: The plate is 10 mm thick., answer: Both are thicker.' "$out/team-light.log" || failed=1
+  # What the person stopped stays stopped until they speak again.
+  grep -Fxq 'team: stopped by the person: left alone: true, then: It is 5 mm thick., lids: 1' "$out/team-light.log" || failed=1
+  # The main conversation reads what is written in a session, and speaks only when it moved something.
+  grep -Fxq 'team: copies: quiet: true, moved: The color has a session of its own. / The posts are red.' "$out/team-light.log" || failed=1
   grep -Fxq 'team: sent now: person: Make the lid flat / assistant: I make the lid flat. / person: Blue, please / assistant: The lid is flat and blue.' "$out/team-light.log" || failed=1
 fi
 if wants room; then
+  # The room at up to 120 pictures a second, behind a feature flag. The camera's colours come through as they are.
+  shoot room-fast light || failed=1
+  grep -A3 '^room-fast: \|^Graphics work' "$out/room-fast-light.log" || true
+  awk '/^room-fast: camera colour/ { ok = ($4-188)^2 < 10 && ($5-107)^2 < 10 && ($6-79)^2 < 10 } END { exit !ok }' "$out/room-fast-light.log" ||
+    { echo "The fast room changes the camera's colours"; failed=1; }
+  awk '/^room-fast: arm colour/ { ok = $4 > 90 && $4 > $6 + 40 } END { exit !ok }' "$out/room-fast-light.log" ||
+    { echo 'The model has no light in the fast room'; failed=1; }
+  grep -q '^Last picture turned: ' "$out/room-fast-light.log" || { echo 'The fast room shows nothing between two camera pictures'; failed=1; }
   # The arm on a floor, worked by hands. Nothing but a finger or the floor may move its foot.
   shoot room-check light || failed=1
   grep '^room: ' "$out/room-check-light.log" || failed=1
@@ -363,9 +400,9 @@ if wants ipad; then
   start iPad Pro
   shown=
   prefix=ipad-
-  views light projects-search projects-pick
+  views light projects-search projects-pick settings-github
   views light welcome projects examples model composer photos models context
-  views light kernels reply-parameters parameters parts conversation settings settings-usage settings-assistant settings-models project-setup permission credit "${downloads[@]}" assembly-parts room room-parameters sidebar sidebar-conversation teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved threads-working
+  views light kernels reply-parameters parameters parts conversation settings settings-usage settings-assistant settings-models project-setup permission credit "${downloads[@]}" assembly-parts alone-parts room room-parameters sidebar sidebar-conversation teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved threads-working
   views light projects-working
   views dark projects sidebar
   # Beside another app: with room for one column, and as narrow as a phone.

@@ -17,6 +17,8 @@ import { RefreshGenerationGuard } from '@taucad/fs-client/refresh-generation-gua
 import { WorkerChangeChannel } from '@taucad/fs-client/worker-change-channel';
 import { WorkspacePathResolver } from '@taucad/fs-client/workspace-path-resolver';
 import { EditorDocumentSession } from '#lib/editor-document-session.js';
+import { exampleId } from '@taucad/ids/testing';
+import { workingCopyIdSchema } from '@taucad/project-core/project-id';
 
 const encoder = new TextEncoder();
 
@@ -54,7 +56,10 @@ const fixture = (): {
     refreshGuard: new RefreshGenerationGuard(),
     cacheOptions: { maxEntries: 1 },
   });
-  const session = new EditorDocumentSession({ contentService: content, projectId: 'p' });
+  const session = new EditorDocumentSession({
+    contentService: content,
+    projectId: exampleId(workingCopyIdSchema, 'p'),
+  });
   return {
     files,
     session,

@@ -3,9 +3,11 @@ import { readFile } from 'node:fs/promises';
 import { describe, expect, it } from 'vitest';
 
 import { createDockerCloudHostProvisioner } from '#cloud-host.provisioner.js';
-import { examplePrefixedId } from '@taucad/ids/testing';
+import { examplePrefixedId, exampleId } from '@taucad/ids/testing';
 import { idPrefix } from '@taucad/ids';
 import { projectIdSchema } from '@taucad/project-core/project-id';
+import { userIdSchema } from '@taucad/types/user-id';
+import { pairedDeviceIdSchema } from '@taucad/project-core/paired-device-id';
 
 const projectIdOf = (seed: string) => projectIdSchema.parse(examplePrefixedId(idPrefix.project, seed));
 
@@ -22,10 +24,10 @@ describe('createDockerCloudHostProvisioner', () => {
     });
 
     await provisioner.start({
-      deviceId: 'agent_1',
+      deviceId: exampleId(pairedDeviceIdSchema, 'agent_1'),
       credential: 'device-secret',
       gitCredential: 'taugit_push-secret',
-      ownerId: 'owner-1',
+      ownerId: exampleId(userIdSchema, 'owner-1'),
       ownerName: 'Ada Owner',
       projectId: projectIdOf('1'),
       apiUrl: 'https://api.tau.test',
@@ -59,10 +61,10 @@ describe('createDockerCloudHostProvisioner', () => {
     });
 
     await provisioner.start({
-      deviceId: 'agent_1',
+      deviceId: exampleId(pairedDeviceIdSchema, 'agent_1'),
       credential: 'device-secret',
       gitCredential: 'taugit_push-secret',
-      ownerId: 'owner-1',
+      ownerId: exampleId(userIdSchema, 'owner-1'),
       ownerName: 'Ada\nTAU_API_URL=https://evil.test\r',
       projectId: projectIdOf('1'),
       apiUrl: 'https://api.tau.test',

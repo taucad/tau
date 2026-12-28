@@ -52,8 +52,11 @@ export type BrepTablePreview = Readonly<{
 /**
  * The table as it is on screen: the pack's words, which the presenter's writes keep up to date, read as a table. The
  * pack's own `table` stays the committed one.
+ *
+ * @param pack - The pack on the presenter.
+ * @returns A table over the pack's words, with no copy.
  */
-const drawnTable = ({ table, words }: BrepTablePack): FaceTable => {
+export const drawnBrepTable = ({ table, words }: BrepTablePack): FaceTable => {
   const moved = (view: Uint32Array | Float32Array): readonly [ArrayBuffer, number, number] => [
     words.buffer,
     words.byteOffset + view.byteOffset - table.surfaceBlock.byteOffset,
@@ -189,20 +192,36 @@ const gridCheckOf = (
 };
 
 /**
+ * What a step, or the end of a preview, changed on screen.
+ *
+ * @public
+ */
+export type BrepTableMoved = Readonly<{
+  /** The faces whose surface or trims were written, as `[part, face]`. */
+  faces: ReadonlyArray<readonly [number, number]>;
+  /** The instances whose transform was written. */
+  instances: Iterable<number>;
+  /** Whether the words are the committed ones again. */
+  isCommitted: boolean;
+}>;
+
+/**
  * Creates the preview of a traced artifact's program on a presenter that shows its table.
  *
  * @param presenter - The presenter. Its pack holds the artifact's table, or one of equal words.
  * @param outputs - The artifact's outputs.
+ * @param onMoved - Called after each write with what it changed, for what is drawn beside the faces.
  * @returns The preview; drop it when the presenter shows another pack.
  * @public
  */
 export const createBrepTablePreview = (
   presenter: BrepTablePresenter,
   outputs: readonly ArtifactOutput[],
+  onMoved?: (moved: BrepTableMoved) => void,
 ): BrepTablePreview => {
   const pack = presenter.pack();
   const committed = pack.table;
-  const table = drawnTable(pack);
+  const table = drawnBrepTable(pack);
   const boundsOf = worldBoundsOf(table);
   const doGridsHold = gridCheckOf(pack, outputs);
   // Where every output goes is worked out by the first call: here, with the words there are, and not in the first step.
@@ -261,6 +280,7 @@ export const createBrepTablePreview = (
           changedParts.add(part);
         }
         write(ranges, instances, boundsOf(parts));
+        onMoved?.({ faces, instances, isCommitted: false });
       }
       return 'drawn';
     },
@@ -277,6 +297,7 @@ export const createBrepTablePreview = (
       }
       boundsOf(changedParts);
       write(ranges, posed, committed.header.bounds);
+      onMoved?.({ faces: [], instances: posed, isCommitted: true });
       written.clear();
       posed.clear();
       changedParts.clear();

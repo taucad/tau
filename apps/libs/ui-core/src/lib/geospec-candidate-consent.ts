@@ -1,4 +1,6 @@
 /** Device-local candidate consent coordination, never portable project state. */
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
+
 export const candidateConsentChannelName = 'tau-geospec-candidate-consent';
 
 /**
@@ -13,7 +15,7 @@ export const withCandidateConsentLock = async <T>(routeKey: string, work: () => 
 };
 
 /** Wake an in-flight bounded fetch when this device turns sharing off. */
-export const announceCandidateConsent = (projectId: string, enabled: boolean): void => {
+export const announceCandidateConsent = (projectId: WorkingCopyId, enabled: boolean): void => {
   if (typeof BroadcastChannel === 'undefined') {
     return;
   }

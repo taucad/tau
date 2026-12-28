@@ -1,0 +1,133 @@
+import RevZeroCore
+import SwiftUI
+
+/// The person's GitHub accounts and their repositories.
+struct GitHubPage: View {
+    @Environment(AppModel.self) private var app
+    @State private var words = ""
+    @State private var leaving: GitHub.Connection?
+
+    var body: some View {
+        let gitHub = app.gitHub
+        Form { // NATIVE
+            if gitHub.needsSignIn {
+                Section {
+                    Text("Your GitHub connection is kept with your Tau account.").foregroundStyle(.secondary)
+                    SignInButton().listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 12, trailing: 16))
+                }
+            } else if !gitHub.isLoaded, gitHub.problem == nil {
+                Section { ProgressView().frame(maxWidth: .infinity).accessibilityLabel("Reading your repositories") }
+            } else if gitHub.connections.isEmpty, gitHub.isLoaded {
+                connect
+            } else {
+                repositories
+                if !gitHub.connections.isEmpty { accounts }
+            }
+            if let problem = gitHub.problem {
+                Section {
+                    Text(problem).foregroundStyle(.secondary)
+                    Button("Try again") { Task { await gitHub.read() } }.disabled(gitHub.isBusy)
+                }
+            }
+        }
+        .refreshable { await gitHub.read() }
+        .modifier(Searches(words: $words, isOn: gitHub.repositories.count > 8))
+        .task(id: app.account.isSignedIn) { await gitHub.read() }
+        .confirmationDialog("Disconnect \(leaving?.login ?? "GitHub")?", isPresented: Binding(get: { leaving != nil }, set: { if !$0 { leaving = nil } }), titleVisibility: .visible, presenting: leaving) { connection in // NATIVE
+            Button("Disconnect", role: .destructive) { Task { await gitHub.disconnect(connection) } }
+        } message: { _ in
+            Text("Tau forgets the account, here and on Tau’s website. Nothing on GitHub changes.")
+        }
+    }
+
+    private var connect: some View {
+        Section {
+            Text("Connect GitHub to see your repositories here.").foregroundStyle(.secondary)
+            Button { Task { await app.gitHub.connect() } } label: {
+                Text("Connect GitHub").fontWeight(.semibold).foregroundStyle(Theme.onAccent).frame(maxWidth: .infinity, minHeight: 32)
+            }
+            .buttonStyle(.borderedProminent) // NATIVE
+            .buttonBorderShape(.capsule)
+            .disabled(app.gitHub.isBusy)
+            .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 12, trailing: 16))
+        } footer: {
+            Text("You choose on GitHub which repositories Tau may see.")
+        }
+    }
+
+    // MARK: - Repositories
+
+    @ViewBuilder private var repositories: some View {
+        let gitHub = app.gitHub
+        let wanted = words.trimmingCharacters(in: .whitespacesAndNewlines)
+        let found = gitHub.repositories.filter { wanted.isEmpty || $0.name.localizedStandardContains(wanted) || $0.owner.localizedStandardContains(wanted) }
+        let owners = Dictionary(grouping: found, by: \.owner).sorted { $0.key.localizedStandardCompare($1.key) == .orderedAscending }
+        ForEach(owners, id: \.key) { owner, repositories in
+            Section(owner) {
+                ForEach(repositories.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }) { RepositoryRow(repository: $0) }
+            }
+        }
+        if gitHub.isReading {
+            Section { ProgressView().frame(maxWidth: .infinity).accessibilityLabel("Reading more repositories") }
+        } else if found.isEmpty, gitHub.problem == nil, gitHub.connections.contains(where: { !$0.hasEnded }) {
+            Section { Text(wanted.isEmpty ? "Tau may not see any of your repositories yet." : "No repository is called that.").foregroundStyle(.secondary) }
+        }
+        if gitHub.connections.contains(where: { !$0.hasEnded }) {
+            Section {
+                Button("Choose repositories") { Task { await gitHub.choose() } }.disabled(gitHub.isBusy)
+            } footer: {
+                Text("Opens GitHub, where you say which of them Tau may see.")
+            }
+        }
+    }
+
+    private var accounts: some View {
+        Section("Accounts") {
+            ForEach(app.gitHub.connections) { connection in
+                VStack(alignment: .leading, spacing: 2) {
+                    LabeledContent(connection.login) {
+                        Button("Disconnect") { leaving = connection }.disabled(app.gitHub.isBusy)
+                            .accessibilityLabel("Disconnect \(connection.login)")
+                    }
+                    if connection.hasEnded { Text("GitHub has ended this connection. Connect it again.").font(.footnote).foregroundStyle(.secondary) }
+                }
+            }
+            Button(app.gitHub.connections.contains(where: \.hasEnded) ? "Connect again" : "Add an account") { Task { await app.gitHub.connect() } }
+                .disabled(app.gitHub.isBusy)
+        }
+    }
+}
+
+private struct RepositoryRow: View {
+    let repository: GitHub.Repository
+
+    var body: some View {
+        HStack(spacing: Theme.gap) {
+            Image(systemName: repository.isPrivate ? "lock" : "book.closed").frame(width: 28).accessibilityLabel(repository.isPrivate ? "Private" : "Public")
+            VStack(alignment: .leading, spacing: 2) {
+                Text(repository.name)
+                if let detail = repository.detail { Text(detail).font(.footnote).foregroundStyle(.secondary).lineLimit(2) }
+                if let limit { Text(limit).font(.footnote).foregroundStyle(.secondary) }
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private var limit: String? {
+        switch repository.offer {
+        case .change: nil
+        case .look: "You can look at it, not change it"
+        case .nothing: "GitHub does not let Tau open it"
+        }
+    }
+}
+
+/// A field to search in once there is something to search.
+private struct Searches: ViewModifier {
+    @Binding var words: String
+    let isOn: Bool
+
+    func body(content: Content) -> some View {
+        if isOn { content.searchable(text: $words, prompt: "Search repositories") } else { content } // NATIVE
+    }
+}

@@ -1,0 +1,18 @@
+[package]
+name = "tau-git-signing"
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+publish = false
+description = "OpenPGP signatures for Git versions, and seals over a history, without holding any key"
+
+[workspace]
+exclude = ["interop"]
+
+[dependencies]
+sha1 = "0.10"
+sha2 = "0.10"
+
+[lints.rust]
+unsafe_code = "forbid"
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kani)"] }

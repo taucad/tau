@@ -1,4 +1,5 @@
 # Nest controller routes: METHOD path | version | guards | auth | handler
+DELETE /account/signing-devices/:id | v1 | AuthGuard | required | SigningDevicesController.remove
 DELETE /agents/:id | v1 | AuthGuard,AuthGuard | required | HostsController.revokeDevice
 DELETE /git/:repo/refs | v1 | AuthGuard | required | GitController.removeRef
 DELETE /github/connection-attempts/:attemptId | v1 | AuthGuard | required | GithubController.cancel
@@ -9,11 +10,13 @@ DELETE /projects/:projectId | v1 | AuthGuard | required | ProjectDeletionControl
 DELETE /projects/:projectId/collaborators/:email | v1 | AuthGuard | required | CollaboratorsController.revoke
 GET /account/desktop-sign-ins | v1 | AuthGuard | required | AccountController.listDesktopSignIns
 GET /account/session | v1 | AuthGuard | required | AccountController.session
+GET /account/signing-devices | v1 | AuthGuard | required | SigningDevicesController.list
 GET /agents | v1 | AuthGuard | optional | HostsController.listDevices
 GET /agents/:id/runs | v1 | AuthGuard,AuthGuard | required | HostsController.listRuns
 GET /agents/worker-affinity | v1 | AuthGuard | public | HostsController.getWorkerAffinity
 GET /billing/account-closure | v1 | AuthGuard | required | BillingController.getCurrentClosure
 GET /billing/account-closure/:closureId | v1 | AuthGuard | required | BillingController.getClosure
+GET /billing/apple/products | v1 | AuthGuard | required | BillingAppleController.getProducts
 GET /billing/attempts/:surface/:attemptKey | v1 | LlmGatewayAuthGuard | required | BillingAttemptController.getAttemptReceipt
 GET /billing/credits | v1 | AuthGuard | required | BillingController.getCredits
 GET /billing/entitlements | v1 | AuthGuard | required | BillingController.getEntitlements
@@ -25,6 +28,7 @@ GET /billing/payment-actions/:actionId | v1 | AuthGuard | required | BillingCont
 GET /billing/reload-consent | v1 | AuthGuard | required | BillingController.getReloadConsent
 GET /billing/usage | v1 | AuthGuard | required | BillingController.getUsage
 GET /deployment | v1 | AuthGuard | public | DeploymentController.deployment
+GET /device-models | v1 | - | required | DeviceModelController.getDeviceModels
 GET /email/deliverability | v1 | AuthGuard | required | EmailDeliverabilityController.getOwnDeliverability
 GET /git/:repo/info/refs | v1 | AuthGuard | required | GitController.infoRefs
 GET /git/lfs/:handle | v1 | AuthGuard | required | GitProxyController.relayGet
@@ -59,12 +63,14 @@ GET /projects/:projectId/usage | v1 | AuthGuard | required | UsageController.usa
 GET /publications/:id/files | v1 | AuthGuard | optional | PublicationsController.getPublicationFile
 GET /repositories/archive | v1 | - | public | RepositoriesController.getArchive
 GET /repositories/branches | v1 | - | public | RepositoriesController.listBranches
+GET /repositories/version | v1 | - | public | RepositoriesController.getVersion
 GET /revisions/salt | v1 | AuthGuard | required | RevisionSaltController.salt
 GET /shares/:shareId | v1 | AuthGuard | optional | SharesController.getShare
 GET /shares/:shareId/card/:fileName | v1 | AuthGuard | public | SharesController.getShareCard
 GET /streams/:streamId/events | v1 | AuthGuard,AuthGuard | required | DurableEventsController.readEvents
 GET /telemetry-purposes | v1 | CloudHostEvidenceGuard | required | TelemetryPurposeController.getEffectivePurposes
 GET /telemetry/policy | v1 | AuthGuard | public | TelemetryController.policy
+GET /voice/conversation | v1 | AuthGuard | required | VoiceController.conversation
 GET /voice/status | v1 | AuthGuard | optional | VoiceController.status
 PATCH /agents/:id | v1 | AuthGuard,AuthGuard | required | HostsController.renameDevice
 PATCH /privacy | v1 | AuthGuard | required | PrivacyController.updatePrivacyPreferences
@@ -72,6 +78,7 @@ PATCH /projects/:id/share | v1 | AuthGuard,AuthGuard | required | ProjectShareCo
 PATCH /projects/:projectId/collaborators/:email | v1 | AuthGuard | required | CollaboratorsController.setRole
 PATCH /publications/:id/views | v1 | AuthGuard | optional | PublicationsController.recordView
 POST /account/desktop-sign-ins/:signInId/revoke | v1 | AuthGuard | required | AccountController.revokeDesktopSignIn
+POST /account/signing-devices | v1 | AuthGuard | required | SigningDevicesController.add
 POST /agent-observability/evidence | v1 | CloudHostEvidenceGuard | required | EvidenceIngressController.admit
 POST /agents/:id/sessions | v1 | AuthGuard,AuthGuard | required | HostsController.createSession
 POST /agents/cloud | v1 | AuthGuard,AuthGuard | required | HostsController.provisionCloudHost
@@ -79,6 +86,8 @@ POST /agents/pairings | v1 | AuthGuard | public | HostsController.createPairing
 POST /agents/pairings/approve | v1 | AuthGuard,AuthGuard | required | HostsController.approvePairing
 POST /agents/pairings/token | v1 | AuthGuard | public | HostsController.exchangePairing
 POST /billing/account-closure | v1 | AuthGuard | required | BillingController.prepareClosure
+POST /billing/apple/notifications | v1 | - | required | BillingAppleNotificationController.receive
+POST /billing/apple/transactions | v1 | AuthGuard | required | BillingAppleController.redeem
 POST /billing/enterprise-invoice | v1 | AuthGuard | required | BillingController.requestEnterpriseInvoice
 POST /billing/payment-actions/:actionId/cancel | v1 | AuthGuard | required | BillingController.cancelPayment
 POST /billing/payment-actions/:actionId/confirm | v1 | AuthGuard | required | BillingController.confirmPayment

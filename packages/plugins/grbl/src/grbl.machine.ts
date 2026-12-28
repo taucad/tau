@@ -1,5 +1,10 @@
 import { defineConfiguration } from '@taucad/runtime/schema';
-import { defineMachine, machineManifestOf } from '@taucad/runtime/machine';
+import {
+  defineMachine,
+  machineCandidateIdSchema,
+  machineManifestOf,
+  machinePhysicalIdSchema,
+} from '@taucad/runtime/machine';
 import type {
   MachineDiscoveryEvent,
   MachineDiscoveryInput,
@@ -71,7 +76,7 @@ export async function* discoverGrblPorts(
     yield {
       type: 'found',
       candidate: {
-        id: `serial:${port.path}`,
+        id: machineCandidateIdSchema.parse(`serial:${port.path}`),
         name: `Grbl controller on ${port.path}`,
         endpoint: { transport: 'serial', path: port.path },
         claimedIdentity: {
@@ -124,7 +129,7 @@ export const grblMachine = defineMachine({
       runtime,
       manifest: machineManifestOf(manifest, grblSubmissionConfiguration.manifest),
       // The host binds the claimed serial as the physical identity; the session must report the same.
-      id: input.candidate.claimedIdentity.serial ?? input.candidate.id,
+      id: machinePhysicalIdSchema.parse(input.candidate.claimedIdentity.serial ?? input.candidate.id),
       name: input.candidate.name,
       signal: input.signal,
     });

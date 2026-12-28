@@ -5,6 +5,12 @@ import { selectRatableRun } from '#services/chat-rating.js';
 import { lifecycleRow, logRow, writerOwnedCatchUp } from '#machines/chat-projection.fixture.js';
 import type { AgentHostClient } from '#services/agent-host-client.js';
 import { testChatId } from '#services/agent-ids.fixture.js';
+import { turnIdSchema } from '@taucad/project-core/chat-history-id';
+import { exampleId } from '@taucad/ids/testing';
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
+
+const project1 = routeKeyFixture('project_1');
+const turn1 = exampleId(turnIdSchema, 'turn-1');
 
 const unusedHostCommand = async (): Promise<never> => {
   throw new Error('Unexpected host command.');
@@ -26,7 +32,7 @@ const rows = (ended: boolean, runId = 'run_1', sequence = 0): Array<Record<strin
 
 const observed = async (events: ReadonlyArray<Record<string, unknown>>) => {
   const store = new ChatSessionStore();
-  const release = store.observe(testChatId('chat_rated'), 'project_1');
+  const release = store.observe(testChatId('chat_rated'), project1);
   const batch: ReadAnswer = {
     status: 'batch',
     sourceHealth: { historyIntact: true, newerHistory: false, quarantined: false },
@@ -36,7 +42,7 @@ const observed = async (events: ReadonlyArray<Record<string, unknown>>) => {
     endCursor: events.length,
     events: events as Extract<ReadAnswer, { status: 'batch' }>['events'],
   };
-  const unpublish = store.publishProjectHostConnector('project_1', async () => ({
+  const unpublish = store.publishProjectHostConnector(project1, async () => ({
     catchUp: writerOwnedCatchUp,
     read: async (): Promise<ReadAnswer> => batch,
     subscribe: (...parameters: Parameters<AgentHostClient['subscribe']>) => {
@@ -64,8 +70,10 @@ describe('ChatSessionStore ratings', () => {
   it('offers the ended run that answered a turn, and no run for another turn', async () => {
     const { store, close } = await observed(rows(true));
     try {
-      expect(selectRatableRun(store.getProjection(testChatId('chat_rated')), 'turn-1')).toBe('run_1');
-      expect(selectRatableRun(store.getProjection(testChatId('chat_rated')), 'turn-other')).toBeUndefined();
+      expect(selectRatableRun(store.getProjection(testChatId('chat_rated')), turn1)).toBe('run_1');
+      expect(
+        selectRatableRun(store.getProjection(testChatId('chat_rated')), exampleId(turnIdSchema, 'turn-other')),
+      ).toBeUndefined();
     } finally {
       close();
     }
@@ -74,7 +82,7 @@ describe('ChatSessionStore ratings', () => {
   it('offers no rating for a run that is still open', async () => {
     const { store, close } = await observed(rows(false));
     try {
-      expect(selectRatableRun(store.getProjection(testChatId('chat_rated')), 'turn-1')).toBeUndefined();
+      expect(selectRatableRun(store.getProjection(testChatId('chat_rated')), turn1)).toBeUndefined();
     } finally {
       close();
     }
@@ -84,7 +92,7 @@ describe('ChatSessionStore ratings', () => {
     const paused = await observed([...rows(false), lifecycleRow(3, 'paused')]);
     try {
       expect(paused.store.getProjection(testChatId('chat_rated'))?.ledger.runs['run_1']?.appendState).toBe('terminal');
-      expect(selectRatableRun(paused.store.getProjection(testChatId('chat_rated')), 'turn-1')).toBeUndefined();
+      expect(selectRatableRun(paused.store.getProjection(testChatId('chat_rated')), turn1)).toBeUndefined();
     } finally {
       paused.close();
     }
@@ -93,13 +101,13 @@ describe('ChatSessionStore ratings', () => {
   it('offers the newest run of a regenerated turn, never the ended run it replaced', async () => {
     const open = await observed([...rows(true), ...rows(false, 'run_2', 4)]);
     try {
-      expect(selectRatableRun(open.store.getProjection(testChatId('chat_rated')), 'turn-1')).toBeUndefined();
+      expect(selectRatableRun(open.store.getProjection(testChatId('chat_rated')), turn1)).toBeUndefined();
     } finally {
       open.close();
     }
     const ended = await observed([...rows(true), ...rows(true, 'run_2', 4)]);
     try {
-      expect(selectRatableRun(ended.store.getProjection(testChatId('chat_rated')), 'turn-1')).toBe('run_2');
+      expect(selectRatableRun(ended.store.getProjection(testChatId('chat_rated')), turn1)).toBe('run_2');
     } finally {
       ended.close();
     }

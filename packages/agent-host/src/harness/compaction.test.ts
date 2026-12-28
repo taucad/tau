@@ -20,6 +20,7 @@ import { abandonedTurnKind } from '#log/event-types.js';
 import type { AgentLogEvent, AssistantProviderMessage, UserProviderMessage } from '#log/event-types.js';
 import type { ModelStreamEvent, ModelStreamRequest, ModelTransport, ToolRegistry } from '#waist/ports.js';
 import { testChatId, testMessageId, testToolCallId } from '#test/wire-ids.fixture.js';
+import { storedRunIdSchema } from '#wire/stored-ids.js';
 
 const oversizedToolHistory = (toolName = 'read_file'): AgentMessage[] =>
   Array.from(
@@ -336,7 +337,7 @@ describe('Compaction', () => {
       leaderEpoch: 'seed-epoch',
       sequence,
       recordedAt: '2026-09-20T00:00:00.000Z',
-      runId: 'seed-run',
+      runId: storedRunIdSchema.parse('seed-run'),
       type: 'message.appended',
       message: {
         id: testMessageId(`safety-${sequence}`),
@@ -350,7 +351,7 @@ describe('Compaction', () => {
     }
     const record = await createSessionRecord({
       log,
-      runId: 'safety-run',
+      runId: storedRunIdSchema.parse('safety-run'),
       leaderEpoch: 'safety-epoch',
       createId: (() => {
         let id = 0;
@@ -437,7 +438,7 @@ describe('Compaction', () => {
         leaderEpoch: 'headroom-seed',
         sequence,
         recordedAt: '2026-09-20T00:00:00.000Z',
-        runId: 'headroom-seed-run',
+        runId: storedRunIdSchema.parse('headroom-seed-run'),
         type: 'message.appended',
         message: {
           id: testMessageId(`headroom-${sequence}`),
@@ -448,7 +449,7 @@ describe('Compaction', () => {
     }
     const record = await createSessionRecord({
       log,
-      runId: 'headroom-run',
+      runId: storedRunIdSchema.parse('headroom-run'),
       leaderEpoch: 'headroom-epoch',
       createId: (() => {
         let id = 0;
@@ -948,7 +949,7 @@ describe('Compaction', () => {
         leaderEpoch: 'seed-epoch',
         sequence,
         recordedAt: '2026-09-01T00:00:00.000Z',
-        runId: 'seed-run',
+        runId: storedRunIdSchema.parse('seed-run'),
       }) as const;
     const seedEvents: AgentLogEvent[] = [];
     /* Twelve calls of about 620 tokens against an 8,192-token window: past the trigger, and a fifth of the window holds two. */
@@ -1007,7 +1008,7 @@ describe('Compaction', () => {
     let firstId = 0;
     const first = await createAgentSession({
       chatId: testChatId('chat-tier-2'),
-      runId: 'run-tier-2',
+      runId: storedRunIdSchema.parse('run-tier-2'),
       leaderEpoch: 'tier-2-epoch',
       systemPrompt: 'system',
       model: { id: 'stub', contextWindow: 8192 },
@@ -1060,7 +1061,7 @@ describe('Compaction', () => {
     };
     const second = await createAgentSession({
       chatId: testChatId('chat-tier-2'),
-      runId: 'run-after-tier-2',
+      runId: storedRunIdSchema.parse('run-after-tier-2'),
       leaderEpoch: 'after-tier-2-epoch',
       systemPrompt: 'system',
       model: { id: 'stub', contextWindow: 200_000 },
@@ -1106,7 +1107,7 @@ describe('Compaction', () => {
         leaderEpoch: 'fail-closed-epoch',
         sequence,
         recordedAt: '2026-09-01T00:00:00.000Z',
-        runId: 'run-fail-closed',
+        runId: storedRunIdSchema.parse('run-fail-closed'),
       }) as const;
     const seedEvents: AgentLogEvent[] = [];
     for (let index = 0; index < 6; index++) {
@@ -1164,7 +1165,7 @@ describe('Compaction', () => {
     const opened = await file.open();
     const session = await createAgentSession({
       chatId: testChatId('chat-fail-closed'),
-      runId: 'run-fail-closed',
+      runId: storedRunIdSchema.parse('run-fail-closed'),
       leaderEpoch: 'fail-closed-run-epoch',
       systemPrompt: 'system',
       model: { id: 'stub', contextWindow: 8192 },

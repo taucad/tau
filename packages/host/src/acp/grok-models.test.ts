@@ -23,6 +23,7 @@ import { grokModelsSchema, withGrokModels } from '#acp/grok-models.js';
 import type { AcpPromptTurn } from '#acp/session.js';
 import { modelChoice, protocolVersion } from '#acp/session.js';
 import type { AcpAdapter } from '#acp/registry.js';
+import { interruptIdSchema } from '@taucad/agent-host/wire';
 
 const builtIn: SessionConfigOption[] = [
   {
@@ -177,7 +178,7 @@ describe('a live ACP session', () => {
     });
     const turn: AcpPromptTurn = {
       append: async () => undefined,
-      approve: async () => ({ interruptId: 'unused', outcome: 'cancelled' }),
+      approve: async () => ({ interruptId: interruptIdSchema.parse('unused'), outcome: 'cancelled' }),
       publishLive: async () => undefined,
       signal: new AbortController().signal,
     };

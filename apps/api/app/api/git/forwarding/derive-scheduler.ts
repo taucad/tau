@@ -37,6 +37,9 @@ export const repairBackoffMaximumMilliseconds = 60 * 60 * 1000;
 /** The most backed-off rows a scan reads past; beyond it, the oldest waits are what a scan skips. */
 const backoffReadLimit = 1000;
 
+/** A project as its row holds it: a row whose id no longer parses still waits its turn. */
+type StoredProject = (typeof projectGit.$inferSelect)['projectId'];
+
 /**
  * Which rows' last repair failed, and when each may be tried again (review
  * S5): without it, 25 rows that never repair would fill every scan and starve
@@ -44,22 +47,22 @@ const backoffReadLimit = 1000;
  * new holder retries once more before backing off costs one repair.
  */
 export class RepairBackoff {
-  readonly #waits = new Map<string, { readonly failures: number; readonly until: number }>();
+  readonly #waits = new Map<StoredProject, { readonly failures: number; readonly until: number }>();
 
   /** Records a failed repair; the row waits `base × 2^(failures − 1)`, capped. */
-  public failed(projectId: string, now: number): void {
+  public failed(projectId: StoredProject, now: number): void {
     const failures = (this.#waits.get(projectId)?.failures ?? 0) + 1;
     const wait = Math.min(repairBackoffBaseMilliseconds * 2 ** (failures - 1), repairBackoffMaximumMilliseconds);
     this.#waits.set(projectId, { failures, until: now + wait });
   }
 
   /** Forgets a row once it repaired. */
-  public succeeded(projectId: string): void {
+  public succeeded(projectId: StoredProject): void {
     this.#waits.delete(projectId);
   }
 
   /** Whether a row is still waiting out its backoff. */
-  public waiting(projectId: string, now: number): boolean {
+  public waiting(projectId: StoredProject, now: number): boolean {
     return (this.#waits.get(projectId)?.until ?? 0) > now;
   }
 

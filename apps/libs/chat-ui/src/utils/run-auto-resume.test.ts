@@ -15,6 +15,7 @@ import {
   recordRateLimitAutoResume,
   resetAutoResumes,
 } from '#utils/run-auto-resume.js';
+import { storedRunIdSchema, modelAttemptIdSchema } from '@taucad/agent-host/wire';
 
 describe('rateLimitBackoffMilliseconds', () => {
   it('should start at 200 ms and double per retry, as Codex does', () => {
@@ -46,19 +47,19 @@ describe('nextRateLimitRetry', () => {
 
   it('should number retries per run and stop after the budget', () => {
     for (let attempt = 1; attempt <= maximumRateLimitAutoResumes; attempt += 1) {
-      expect(nextRateLimitRetry('run-1', attempt)).toBe(attempt);
-      recordRateLimitAutoResume('run-1', attempt);
+      expect(nextRateLimitRetry(storedRunIdSchema.parse('run-1'), attempt)).toBe(attempt);
+      recordRateLimitAutoResume(storedRunIdSchema.parse('run-1'), attempt);
     }
 
-    expect(nextRateLimitRetry('run-1', maximumRateLimitAutoResumes + 1)).toBeUndefined();
-    expect(nextRateLimitRetry('run-2', 1)).toBe(1);
+    expect(nextRateLimitRetry(storedRunIdSchema.parse('run-1'), maximumRateLimitAutoResumes + 1)).toBeUndefined();
+    expect(nextRateLimitRetry(storedRunIdSchema.parse('run-2'), 1)).toBe(1);
   });
 
   it('should never resume the same failed attempt twice', () => {
-    recordRateLimitAutoResume('run-1', 1);
+    recordRateLimitAutoResume(storedRunIdSchema.parse('run-1'), 1);
 
-    expect(nextRateLimitRetry('run-1', 1)).toBeUndefined();
-    expect(nextRateLimitRetry('run-1', 2)).toBe(2);
+    expect(nextRateLimitRetry(storedRunIdSchema.parse('run-1'), 1)).toBeUndefined();
+    expect(nextRateLimitRetry(storedRunIdSchema.parse('run-1'), 2)).toBe(2);
   });
 });
 
@@ -68,9 +69,15 @@ describe('modelPendingResumeBy', () => {
   });
 
   it('should bound a run from when this page first saw it wait, across later looks', () => {
-    expect(modelPendingResumeBy('run-1', 1000)).toBe(1000 + modelPendingAutoResumeBoundMilliseconds);
-    expect(modelPendingResumeBy('run-1', 90_000)).toBe(1000 + modelPendingAutoResumeBoundMilliseconds);
-    expect(modelPendingResumeBy('run-2', 90_000)).toBe(90_000 + modelPendingAutoResumeBoundMilliseconds);
+    expect(modelPendingResumeBy(storedRunIdSchema.parse('run-1'), 1000)).toBe(
+      1000 + modelPendingAutoResumeBoundMilliseconds,
+    );
+    expect(modelPendingResumeBy(storedRunIdSchema.parse('run-1'), 90_000)).toBe(
+      1000 + modelPendingAutoResumeBoundMilliseconds,
+    );
+    expect(modelPendingResumeBy(storedRunIdSchema.parse('run-2'), 90_000)).toBe(
+      90_000 + modelPendingAutoResumeBoundMilliseconds,
+    );
   });
 });
 
@@ -80,28 +87,34 @@ describe('canAutoResumeModelPending', () => {
   });
 
   it('should allow a resume only within the run bound', () => {
-    expect(canAutoResumeModelPending('run-1', 1, 0)).toBe(true);
-    expect(canAutoResumeModelPending('run-1', 1, modelPendingAutoResumeBoundMilliseconds - 1)).toBe(true);
-    expect(canAutoResumeModelPending('run-1', 1, modelPendingAutoResumeBoundMilliseconds)).toBe(false);
+    expect(canAutoResumeModelPending(storedRunIdSchema.parse('run-1'), 1, 0)).toBe(true);
+    expect(
+      canAutoResumeModelPending(storedRunIdSchema.parse('run-1'), 1, modelPendingAutoResumeBoundMilliseconds - 1),
+    ).toBe(true);
+    expect(
+      canAutoResumeModelPending(storedRunIdSchema.parse('run-1'), 1, modelPendingAutoResumeBoundMilliseconds),
+    ).toBe(false);
   });
 
   it('should keep one bound for the whole run, so a later attempt does not restart it', () => {
-    expect(canAutoResumeModelPending('run-1', 1, 0)).toBe(true);
-    recordModelPendingAutoResume('run-1', 1);
+    expect(canAutoResumeModelPending(storedRunIdSchema.parse('run-1'), 1, 0)).toBe(true);
+    recordModelPendingAutoResume(storedRunIdSchema.parse('run-1'), 1);
 
-    expect(canAutoResumeModelPending('run-1', 2, modelPendingAutoResumeBoundMilliseconds)).toBe(false);
+    expect(
+      canAutoResumeModelPending(storedRunIdSchema.parse('run-1'), 2, modelPendingAutoResumeBoundMilliseconds),
+    ).toBe(false);
   });
 
   it('should never resume the same failed attempt twice', () => {
-    recordModelPendingAutoResume('run-1', 1);
+    recordModelPendingAutoResume(storedRunIdSchema.parse('run-1'), 1);
 
-    expect(canAutoResumeModelPending('run-1', 1, 0)).toBe(false);
-    expect(canAutoResumeModelPending('run-1', 2, 0)).toBe(true);
+    expect(canAutoResumeModelPending(storedRunIdSchema.parse('run-1'), 1, 0)).toBe(false);
+    expect(canAutoResumeModelPending(storedRunIdSchema.parse('run-1'), 2, 0)).toBe(true);
   });
 });
 
 describe('lookUpModelAttempt', () => {
-  const attemptId = 'run_1:1:5';
+  const attemptId = modelAttemptIdSchema.parse('run_1:1:5');
   const lookUp = async (fetch: typeof globalThis.fetch): Promise<'settled' | 'waiting'> =>
     lookUpModelAttempt({
       apiBaseUrl: 'https://api.example.test/',
@@ -161,12 +174,12 @@ describe('nextProviderUnavailableRetry', () => {
   });
 
   it('should allow one automatic resume per run, then wait for a click', () => {
-    expect(nextProviderUnavailableRetry('run-1', 1)).toBe(1);
-    recordProviderUnavailableAutoResume('run-1', 1);
+    expect(nextProviderUnavailableRetry(storedRunIdSchema.parse('run-1'), 1)).toBe(1);
+    recordProviderUnavailableAutoResume(storedRunIdSchema.parse('run-1'), 1);
 
-    expect(nextProviderUnavailableRetry('run-1', 1)).toBeUndefined();
-    expect(nextProviderUnavailableRetry('run-1', 2)).toBeUndefined();
-    expect(nextProviderUnavailableRetry('run-2', 1)).toBe(1);
+    expect(nextProviderUnavailableRetry(storedRunIdSchema.parse('run-1'), 1)).toBeUndefined();
+    expect(nextProviderUnavailableRetry(storedRunIdSchema.parse('run-1'), 2)).toBeUndefined();
+    expect(nextProviderUnavailableRetry(storedRunIdSchema.parse('run-2'), 1)).toBe(1);
   });
 
   it('should wait a couple of seconds before resuming', () => {

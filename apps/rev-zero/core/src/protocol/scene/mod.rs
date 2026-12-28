@@ -16,10 +16,12 @@
 
 mod build;
 mod commit;
+mod display;
 mod drafts;
 mod event;
 mod history;
 mod index;
+mod landmarks;
 #[cfg(not(kani))]
 mod list {
     /// A list. The proofs put one of a fixed size in its place, `proofs/src/scene/list.rs`, because a list that
@@ -33,19 +35,23 @@ mod present;
 mod resume;
 mod rights;
 mod step;
+mod surface;
 mod types;
 mod views;
 
 pub use build::*;
 pub use commit::*;
+pub use display::*;
 pub use drafts::*;
 pub use event::*;
 pub use history::*;
 pub use index::*;
+pub use landmarks::*;
 pub use list::List;
 pub use present::*;
 pub use resume::*;
 pub use rights::*;
 pub use step::*;
+pub use surface::*;
 pub use types::*;
 pub use views::*;

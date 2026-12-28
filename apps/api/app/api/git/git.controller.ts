@@ -698,9 +698,9 @@ export class GitController implements OnModuleInit {
   private async admitRequest(
     reply: FastifyReply,
     args: {
-      userId: string;
+      userId: UserId;
       viaDevice: string | undefined;
-      projectId: string;
+      projectId: ProjectId;
       family: keyof typeof gitRequestsPerWindow;
       /** The sync operation this request is, when it is one. */
       operation?: SyncOperation;
@@ -767,7 +767,7 @@ export class GitController implements OnModuleInit {
    * so the request log alone reads a refused push as a good one.
    */
   private logPushRefs(
-    projectId: string,
+    projectId: ProjectId,
     outcome: SyncOutcome | undefined,
     answers: readonly ReceivePackRefResult[],
   ): void {
@@ -795,8 +795,7 @@ export class GitController implements OnModuleInit {
   private recordHookRefusal(
     refusal: HookRefusal,
     push: Readonly<{
-      // oxlint-disable-next-line tau-lint/branded-id-signature -- the request project id, as the other handlers here take it until the API brands it (branded-ids ID9)
-      projectId: string;
+      projectId: ProjectId;
       userId: UserId;
       firstBackup: FirstBackup;
       clientRules: ClientRules;

@@ -1,4 +1,5 @@
 import type { PreparationState } from '#preparation/preparation-host.types.js';
+import type { PreparationAttemptId } from '#preparation/preparation-ids.js';
 
 const loaderPatterns: readonly RegExp[] = [
   // Glibc's loader and CPython's ImportError: "libGL.so.1: cannot open shared object file: No such file or directory".
@@ -43,7 +44,7 @@ export const missingSystemLibrary = (output: string): string | undefined => {
 export const systemLibraryRefusal = (input: {
   readonly package: string;
   readonly output: string;
-  readonly attemptId: string;
+  readonly attemptId: PreparationAttemptId;
 }): Extract<PreparationState, { status: 'blocked' }> | undefined => {
   const library = missingSystemLibrary(input.output);
   if (library === undefined) {

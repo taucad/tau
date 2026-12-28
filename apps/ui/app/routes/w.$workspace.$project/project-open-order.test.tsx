@@ -14,6 +14,7 @@
  * the scripted status through the real derivation (`isFileCheckSettled`), as
  * `session-revisions.ts` does from its client's projections.
  */
+import { workbenchViewIdSchema } from '@taucad/workbench';
 import { routeIdOf } from '@taucad/project-library/types/project-library.types';
 import { routeKeyFixture } from '#machines/route-key.fixture.js';
 import { createProjectFixture } from '@taucad/ui-core/lib/project.fixture';
@@ -48,6 +49,7 @@ import type { Actor } from 'xstate';
 import { graphicsMachine } from '@taucad/viewer/machines/graphics.machine';
 import { viewerAdapterLogic } from '#workbench-records/viewer-adapter.js';
 import type { ViewerDockReady } from '#workbench-records/viewer-adapter.js';
+import { exampleId } from '@taucad/ids/testing';
 
 const projectA = routeKeyFixture('proj_aaaaaaaaaaaaaaaaaaaaa');
 const mainEntryPath = 'main.ts';
@@ -233,7 +235,10 @@ const projectValue = {
  * registers after the record was read is applied at once, and one that registered before it is applied when it is read
  * (`readLayoutRecord`). The phone rows read it before the route mounts, except the A8d rows, which read it later.
  */
-const mainViewer: ViewerNode = { kind: 'group', tabs: [{ kind: 'view', view: 'view-main' }] };
+const mainViewer: ViewerNode = {
+  kind: 'group',
+  tabs: [{ kind: 'view', view: workbenchViewIdSchema.parse('view-main') }],
+};
 const layoutRecord: {
   viewer: ViewerNode | undefined;
   applyViewer: ((node: ViewerNode, applied: () => void) => void) | undefined;
@@ -515,7 +520,12 @@ vi.mock('#routes/w.$workspace.$project/chat-viewer-dockview.js', async (importOr
         <actual.ViewerDockview {...props} />
       ) : (
         <div data-testid='viewer-dock'>
-          <ChatViewer viewId='view-main' entryPath={mainEntryPath} panelApi={panelApi} profile='editor' />
+          <ChatViewer
+            viewId={exampleId(workbenchViewIdSchema, 'view-main')}
+            entryPath={mainEntryPath}
+            panelApi={panelApi}
+            profile='editor'
+          />
         </div>
       ),
   };
@@ -739,7 +749,7 @@ beforeEach(() => {
   getProjectRouteAccess.mockImplementation(async (id) => ({
     status: 'ready',
     project: createProjectFixture({
-      id,
+      id: routeIdOf(id),
       name: id,
       description: '',
       tags: [],

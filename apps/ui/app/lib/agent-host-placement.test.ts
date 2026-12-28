@@ -26,6 +26,12 @@ import { RemoteHostApiError } from '#lib/remote-host-client.js';
 import { getComputeReuseMode, setComputeReuseMode } from '@taucad/ui-core/lib/compute-reuse-preference';
 import type { DesktopBridge } from '@taucad/files-ui/filesystem/desktop-bridge';
 import type { AgentHostPlacementTarget } from '#lib/agent-host-placement.js';
+import { exampleId } from '@taucad/ids/testing';
+import { projectIdSchema } from '@taucad/project-core/project-id';
+import { pairedDeviceIdSchema } from '@taucad/project-core/paired-device-id';
+import { hostSessionIdSchema } from '@taucad/project-core/host-session-id';
+
+const projectProjWidget = exampleId(projectIdSchema, 'proj_widget');
 
 /** The build target `@taucad/*` libraries resolve; the app's own reads still follow `TAU_TARGET`. */
 const buildTarget = vi.hoisted(() => ({ desktop: false }));
@@ -266,7 +272,7 @@ describe('listAgentHostPlacements', () => {
         discoverOrigin: async () => descriptor,
         listHosts: async () => [
           {
-            id: 'device-agent',
+            id: exampleId(pairedDeviceIdSchema, 'device-agent'),
             label: 'workshop',
             createdAt: new Date(0),
             lastSeenAt: null,
@@ -275,7 +281,7 @@ describe('listAgentHostPlacements', () => {
             agent: { workspaceRoot: '/srv/tau' },
           },
           {
-            id: 'device-offline',
+            id: exampleId(pairedDeviceIdSchema, 'device-offline'),
             label: 'laptop',
             createdAt: new Date(0),
             lastSeenAt: null,
@@ -285,7 +291,7 @@ describe('listAgentHostPlacements', () => {
           },
           // Online, but running compute only — no agent workspace to place on.
           {
-            id: 'device-compute',
+            id: exampleId(pairedDeviceIdSchema, 'device-compute'),
             label: 'render-box',
             createdAt: new Date(0),
             lastSeenAt: null,
@@ -324,8 +330,8 @@ describe('listAgentHostPlacements', () => {
   it('leaves out and reports a paired device whose id does not parse, and lists the rest', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     try {
-      const device = (id: string, label: string) => ({
-        id,
+      const device = (seed: string, label: string) => ({
+        id: pairedDeviceIdSchema.parse(seed),
         label,
         createdAt: new Date(0),
         lastSeenAt: null,
@@ -333,10 +339,13 @@ describe('listAgentHostPlacements', () => {
         online: true,
         agent: { workspaceRoot: '/srv/tau' },
       });
+      const unreadable = device('device-long', 'unreadable');
+      /* Text no schema has read, longer than any id. */
+      Reflect.set(unreadable, 'id', 'h'.repeat(257));
       await expect(
         listAgentHostPlacements({
           discoverOrigin: async () => undefined,
-          listHosts: async () => [device('h'.repeat(257), 'unreadable'), device('device-agent', 'workshop')],
+          listHosts: async () => [unreadable, device('device-agent', 'workshop')],
           desktop: false,
         }),
       ).resolves.toEqual([
@@ -360,17 +369,17 @@ describe('listAgentHostPlacements', () => {
         discoverOrigin: async () => undefined,
         listHosts: async () => [
           {
-            id: 'agent_cloud',
+            id: exampleId(pairedDeviceIdSchema, 'agent_cloud'),
             label: 'Cloud',
             createdAt: new Date(0),
             lastSeenAt: null,
             revokedAt: null,
             online: true,
             agent: { workspaceRoot: '/workspace' },
-            cloudProjectId: 'project-a',
+            cloudProjectId: exampleId(projectIdSchema, 'project-a'),
           },
           {
-            id: 'device-laptop',
+            id: exampleId(pairedDeviceIdSchema, 'device-laptop'),
             label: 'workshop',
             createdAt: new Date(0),
             lastSeenAt: null,
@@ -388,7 +397,7 @@ describe('listAgentHostPlacements', () => {
         label: 'Cloud',
         workspaceRoot: '/workspace',
         online: true,
-        cloudProjectId: 'project-a',
+        cloudProjectId: exampleId(projectIdSchema, 'project-a'),
       },
       {
         hostId: agentHostIdSchema.parse('device-laptop'),
@@ -406,7 +415,7 @@ describe('listAgentHostPlacements', () => {
         discoverOrigin: async () => ({ ...descriptor, externalAgents: [claudeAgent, codexAgent] }),
         listHosts: async () => [
           {
-            id: 'device-agent',
+            id: exampleId(pairedDeviceIdSchema, 'device-agent'),
             label: 'workshop',
             createdAt: new Date(0),
             lastSeenAt: null,
@@ -487,7 +496,7 @@ describe('listAgentHostPlacements', () => {
       discoverOrigin: async () => descriptor,
       listHosts: async () => [
         {
-          id: 'device-agent',
+          id: exampleId(pairedDeviceIdSchema, 'device-agent'),
           label: 'workshop',
           createdAt: new Date(0),
           lastSeenAt: null,
@@ -591,8 +600,16 @@ describe('openAgentHostChannel', () => {
   });
 
   it.each([
-    ['an offline device', { id: 'device-1', online: false, agent: { workspaceRoot: '/srv/tau' } }, 'HOST_OFFLINE'],
-    ['a device with no agent workspace', { id: 'device-1', online: true }, 'HOST_NO_AGENT_ROUTE'],
+    [
+      'an offline device',
+      { id: exampleId(pairedDeviceIdSchema, 'device-1'), online: false, agent: { workspaceRoot: '/srv/tau' } },
+      'HOST_OFFLINE',
+    ],
+    [
+      'a device with no agent workspace',
+      { id: exampleId(pairedDeviceIdSchema, 'device-1'), online: true },
+      'HOST_NO_AGENT_ROUTE',
+    ],
   ])('refuses rung 2 for %s with a typed reason', async (_name, device, code) => {
     await expect(
       openAgentHostChannel(agentHostIdSchema.parse('device-1'), {
@@ -611,7 +628,7 @@ describe('openAgentHostChannel', () => {
       openAgentHostChannel(agentHostIdSchema.parse('device-1'), {
         listHosts: async () => [
           {
-            id: 'device-1',
+            id: exampleId(pairedDeviceIdSchema, 'device-1'),
             label: 'workshop',
             createdAt: new Date(0),
             lastSeenAt: null,
@@ -621,7 +638,7 @@ describe('openAgentHostChannel', () => {
           },
         ],
         createSession: async () => ({
-          id: 'session-1',
+          id: exampleId(hostSessionIdSchema, 'session-1'),
           runtimeVersion: '0.0.0',
           expiresAt: new Date().toISOString(),
           url: 'wss://api.tau.test/relay',
@@ -651,7 +668,7 @@ describe('launcher 2', () => {
     const channel = new MessageChannel();
     const connect = vi.fn(async () => channel.port1);
     const client = await openAgentHostChannel(desktopAgentHostId, {
-      projectId: 'proj_widget',
+      projectId: projectProjWidget,
       workspaceRoot: '/Users/x/Projects/lamp',
       bridge: () => ({ agentHost: { connect } }),
       machinesSetting: async () => true,
@@ -672,7 +689,7 @@ describe('launcher 2', () => {
 
     try {
       const client = await openAgentHostChannel(desktopAgentHostId, {
-        projectId: 'proj_widget',
+        projectId: projectProjWidget,
         workspaceRoot: '/Users/x/Library/Application Support/Tau/home/lamp',
         bridge: () => ({ agentHost: { connect } }),
         machinesSetting: async () => false,
@@ -680,9 +697,9 @@ describe('launcher 2', () => {
 
       expect(connect).toHaveBeenCalledWith({
         workspaceRoot: '/Users/x/Library/Application Support/Tau/home/lamp',
-        projectId: 'proj_widget',
+        projectId: projectProjWidget,
         /* No route key given: the project id is the copy's key, as a migrated row's is (project identity W8). */
-        routeKey: 'proj_widget',
+        routeKey: projectProjWidget,
         computeMode: 'memory',
         machines: 'off',
       });

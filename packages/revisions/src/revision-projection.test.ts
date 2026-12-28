@@ -13,7 +13,13 @@ import { tauPathPolicy } from '@taucad/filesystem/path-registry';
 import { revisionId } from '#algorithms/index.js';
 import { sameRevisionStatus, versionedChangePaths } from '#revision-projection.js';
 import type { RevisionStatusProjection } from '#project-revisions.types.js';
-import { exampleChatId, exampleCheckoutId, exampleProjectId } from '#test/example-ids.js';
+import {
+  exampleChatId,
+  exampleCheckoutId,
+  exampleProjectId,
+  examplePublicationId,
+  exampleRevisionVersionId,
+} from '#test/example-ids.js';
 
 describe('the projection comparator (P52, W18 DEF-6)', () => {
   /*
@@ -53,7 +59,7 @@ describe('the projection comparator (P52, W18 DEF-6)', () => {
       phase: 'success',
       tags: [
         {
-          id: '2'.repeat(32),
+          id: exampleRevisionVersionId('2'.repeat(32)),
           number: 2,
           name: 'v1',
           revisionId: revisionId('rev-1'),
@@ -62,7 +68,7 @@ describe('the projection comparator (P52, W18 DEF-6)', () => {
           createdAt: 1,
         },
       ],
-      publicationId: 'publication-1',
+      publicationId: examplePublicationId('publication-1'),
       shareUrl: 'https://tau.new/p/publication-1',
       error: 'Previous publish failed.',
     } as const,
@@ -189,7 +195,7 @@ describe('the projection comparator (P52, W18 DEF-6)', () => {
       'publish.publicationId',
       (status) => ({
         ...status,
-        publish: { ...status.publish, publicationId: 'publication-2' },
+        publish: { ...status.publish, publicationId: examplePublicationId('publication-2') },
       }),
     ],
     [

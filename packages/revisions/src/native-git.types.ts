@@ -2,13 +2,8 @@ import type { GitObjectId } from '#git-object-id.js';
 import type { ParameterRecordCodec, RevisionId, RevisionTreeConflict } from '#algorithms/index.js';
 import type { Checkout } from '#revision-port.js';
 import type { LeasedRunName } from '#revision-ids.types.js';
-import type {
-  BranchHeadUpdateResult,
-  Revision,
-  RevisionBranchName,
-  RevisionProvenance,
-  RevisionSummary,
-} from '#revision-authority.js';
+import type { BranchHeadUpdateResult, Revision, RevisionProvenance, RevisionSummary } from '#revision-authority.js';
+import type { RevisionBranchName } from '#revision-branch-id.js';
 
 /** Stable failure categories emitted by the native Git adapter. @public */
 export type NativeGitErrorCode =

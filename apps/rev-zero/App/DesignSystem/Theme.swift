@@ -58,4 +58,6 @@ extension EnvironmentValues {
     @Entry var isAtTop = false
     /// A panel stands beside the model. Otherwise it is a sheet over the lower half.
     @Entry var isPanelBeside = false
+    /// In that sheet.
+    @Entry var isInPanelSheet = false
 }

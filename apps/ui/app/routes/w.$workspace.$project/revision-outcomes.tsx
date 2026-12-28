@@ -10,6 +10,10 @@ import { useOptionalChatSessionStore } from '#hooks/chat-session-store-provider.
 import { turnSupersededCode, turnWithdrawnCode } from '@taucad/agent-host';
 import { describeRevisionFailure } from '@taucad/ui-core/lib/revision-failure-copy';
 import type { WorkerRevisionEvent } from '@taucad/revisions-ui/types/revision-worker-protocol';
+import type { StoredRunId } from '@taucad/agent-host/wire';
+import type { TurnId } from '@taucad/project-core/chat-history-id';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
+import type { ChatName } from '@taucad/project-core/stored-chat-id';
 
 /**
  * A turn that ended without recording a revision, as a surface reads it.
@@ -22,11 +26,11 @@ import type { WorkerRevisionEvent } from '@taucad/revisions-ui/types/revision-wo
  * @public
  */
 export type TurnOutcomeNotice = Readonly<{
-  projectId: string;
+  projectId: WorkingCopyId;
   kind: 'conflicted' | 'failed';
-  turnId: string;
+  turnId: TurnId;
   /* The chat as the revision engine names it (its record's id): a notice for a chat the kind refuses is still shown. */
-  chatId: string;
+  chatId: ChatName;
   code: string | undefined;
 }>;
 
@@ -35,7 +39,7 @@ const outcomes = new Map<string, TurnOutcomeNotice[]>();
 const noOutcomes: readonly TurnOutcomeNotice[] = Object.freeze([]);
 
 /** Forget the notice a surface has acted on. @public */
-export const clearTurnOutcome = (projectId: string, turnId?: string): void => {
+export const clearTurnOutcome = (projectId: WorkingCopyId, turnId?: TurnId): void => {
   outcomes.set(
     projectId,
     turnId === undefined ? [] : (outcomes.get(projectId) ?? []).filter((notice) => notice.turnId !== turnId),
@@ -53,7 +57,7 @@ export const clearTurnOutcome = (projectId: string, turnId?: string): void => {
  * @returns The notice, until a surface clears it.
  * @public
  */
-export const useTurnOutcomes = (projectId: string): readonly TurnOutcomeNotice[] =>
+export const useTurnOutcomes = (projectId: WorkingCopyId): readonly TurnOutcomeNotice[] =>
   useSyncExternalStore(
     (listener) => topic.subscribe(listener),
     () => outcomes.get(projectId) ?? noOutcomes,
@@ -74,7 +78,7 @@ export const useTurnOutcomes = (projectId: string): readonly TurnOutcomeNotice[]
  */
 export const isOrdinaryRelease = (
   event: WorkerRevisionEvent,
-  stoppedByPerson: (chatId: ChatId, runId: string) => boolean,
+  stoppedByPerson: (chatId: ChatId, runId: StoredRunId) => boolean,
 ): boolean => {
   if (event.type !== 'turn.failed' || event.code !== 'TURN_RELEASED') {
     return false;
@@ -84,7 +88,7 @@ export const isOrdinaryRelease = (
   return chatId !== undefined && stoppedByPerson(chatId, event.runId);
 };
 
-const noticeOf = (projectId: string, event: WorkerRevisionEvent): TurnOutcomeNotice | undefined => {
+const noticeOf = (projectId: WorkingCopyId, event: WorkerRevisionEvent): TurnOutcomeNotice | undefined => {
   if (event.type === 'turn.finalized' || event.type === 'chats.projected' || event.type === 'checkout.changed') {
     return undefined;
   }

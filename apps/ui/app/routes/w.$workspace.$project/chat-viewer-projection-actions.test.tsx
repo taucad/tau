@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
-import { workbenchRecords } from '@taucad/workbench';
+import { workbenchRecords, workbenchViewIdSchema } from '@taucad/workbench';
 import type { Evaluation } from '@taucad/runtime';
 import type { ActorRefFrom } from 'xstate';
 import type { cadMachine } from '#machines/cad.machine.js';
@@ -9,6 +9,10 @@ import { setLocalInstanceChoice } from '#workbench-records/local-instance.js';
 import { viewTabTitle } from '#workbench-records/view-titles.js';
 import { mock } from 'vitest-mock-extended';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
+import { runtimeEvaluationIdSchema } from '@taucad/runtime/types';
+import { exampleId } from '@taucad/ids/testing';
+
+const viewPane1 = exampleId(workbenchViewIdSchema, 'pane-1');
 
 const mockState = vi.hoisted(() => ({
   evaluation: undefined as Evaluation | undefined,
@@ -49,7 +53,7 @@ describe('viewer pane projection picker', () => {
       selectedKernelView: 'drawing',
     });
     const evaluation: Evaluation = {
-      id: 'titles',
+      id: runtimeEvaluationIdSchema.parse('titles'),
       success: true,
       transient: false,
       views: [model, drawing],
@@ -63,17 +67,24 @@ describe('viewer pane projection picker', () => {
 
   it('hides for a single offered view and opens for multiple titled offers', () => {
     mockState.record = undefined;
-    mockState.evaluation = { id: 'e1', success: true, transient: false, views: [model], exports: [], issues: [] };
-    const pane = renderPicker(<ViewerProjectionPicker viewId='pane-1' entryPath='main.tsx' cadActor={cadActor} />);
+    mockState.evaluation = {
+      id: runtimeEvaluationIdSchema.parse('e1'),
+      success: true,
+      transient: false,
+      views: [model],
+      exports: [],
+      issues: [],
+    };
+    const pane = renderPicker(<ViewerProjectionPicker viewId={viewPane1} entryPath='main.tsx' cadActor={cadActor} />);
     expect(screen.queryByRole('group', { name: 'View controls' })).not.toBeInTheDocument();
 
     // A view's options are Kernel settings in Viewer settings, so they no longer keep the bar.
     mockState.evaluation = { ...mockState.evaluation, views: [{ ...model, options: drawing.options }] };
-    pane.rerender(<ViewerProjectionPicker viewId='pane-1' entryPath='main.tsx' cadActor={cadActor} />);
+    pane.rerender(<ViewerProjectionPicker viewId={viewPane1} entryPath='main.tsx' cadActor={cadActor} />);
     expect(screen.queryByRole('group', { name: 'View controls' })).not.toBeInTheDocument();
 
     mockState.evaluation = { ...mockState.evaluation, views: [model, drawing] };
-    pane.rerender(<ViewerProjectionPicker viewId='pane-1' entryPath='main.tsx' cadActor={cadActor} />);
+    pane.rerender(<ViewerProjectionPicker viewId={viewPane1} entryPath='main.tsx' cadActor={cadActor} />);
     fireEvent.keyDown(screen.getByRole('button', { name: /^View:/ }), { key: 'ArrowDown' });
     expect(screen.getByRole('menuitemradio', { name: 'Drawing' })).toBeInTheDocument();
     expect(screen.queryByRole('menuitemradio', { name: /Default/ })).not.toBeInTheDocument();
@@ -84,14 +95,14 @@ describe('viewer pane projection picker', () => {
     mockState.record = undefined;
     mockState.edit.mockClear();
     mockState.evaluation = {
-      id: 'e2',
+      id: runtimeEvaluationIdSchema.parse('e2'),
       success: true,
       transient: false,
       views: [model, drawing],
       exports: [],
       issues: [],
     };
-    renderPicker(<ViewerProjectionPicker viewId='pane-1' entryPath='main.tsx' cadActor={cadActor} />);
+    renderPicker(<ViewerProjectionPicker viewId={viewPane1} entryPath='main.tsx' cadActor={cadActor} />);
 
     fireEvent.keyDown(screen.getByRole('button', { name: /^View:/ }), { key: 'ArrowDown' });
     fireEvent.click(screen.getByRole('menuitemradio', { name: 'Drawing' }));
@@ -108,14 +119,14 @@ describe('viewer pane projection picker', () => {
   it('offers no Open beside: split view opens another pane', () => {
     mockState.record = undefined;
     mockState.evaluation = {
-      id: 'e2',
+      id: runtimeEvaluationIdSchema.parse('e2'),
       success: true,
       transient: false,
       views: [model, drawing],
       exports: [],
       issues: [],
     };
-    renderPicker(<ViewerProjectionPicker viewId='pane-1' entryPath='main.tsx' cadActor={cadActor} />);
+    renderPicker(<ViewerProjectionPicker viewId={viewPane1} entryPath='main.tsx' cadActor={cadActor} />);
 
     fireEvent.keyDown(screen.getByRole('button', { name: /^View:/ }), { key: 'ArrowDown' });
     expect(screen.getByRole('menuitemradio', { name: 'Drawing' })).toBeInTheDocument();
@@ -128,8 +139,15 @@ describe('viewer pane projection picker', () => {
       entryPath: 'main.tsx',
       selectedKernelView: 'old',
     });
-    mockState.evaluation = { id: 'e3', success: true, transient: false, views: [model], exports: [], issues: [] };
-    renderPicker(<ViewerProjectionPicker viewId='pane-1' entryPath='main.tsx' cadActor={cadActor} />);
+    mockState.evaluation = {
+      id: runtimeEvaluationIdSchema.parse('e3'),
+      success: true,
+      transient: false,
+      views: [model],
+      exports: [],
+      issues: [],
+    };
+    renderPicker(<ViewerProjectionPicker viewId={viewPane1} entryPath='main.tsx' cadActor={cadActor} />);
 
     expect(screen.getByRole('button', { name: 'View: old unavailable' })).toBeInTheDocument();
     fireEvent.keyDown(screen.getByRole('button', { name: /^View:/ }), { key: 'ArrowDown' });
@@ -144,7 +162,7 @@ describe('viewer pane projection picker', () => {
       selectedKernelView: 'drawing',
     });
     mockState.evaluation = {
-      id: 'e4',
+      id: runtimeEvaluationIdSchema.parse('e4'),
       success: true,
       transient: false,
       exports: [],
@@ -156,7 +174,7 @@ describe('viewer pane projection picker', () => {
         },
       ],
     };
-    renderPicker(<ViewerProjectionPicker viewId='pane-1' entryPath='main.tsx' cadActor={cadActor} />);
+    renderPicker(<ViewerProjectionPicker viewId={viewPane1} entryPath='main.tsx' cadActor={cadActor} />);
 
     fireEvent.keyDown(screen.getByRole('button', { name: 'Drawing instance: Whole view' }), { key: 'ArrowDown' });
     fireEvent.click(screen.getByRole('menuitemradio', { name: 'Power' }));
@@ -174,21 +192,25 @@ describe('viewer pane projection picker', () => {
       selectedKernelView: 'drawing',
     });
     mockState.evaluation = {
-      id: 'e5',
+      id: runtimeEvaluationIdSchema.parse('e5'),
       success: true,
       transient: false,
       exports: [],
       issues: [],
       views: [{ ...drawing, instances: [{ id: 'local:e5:unnamed', title: 'Unnamed (current evaluation)' }] }],
     };
-    const pane = renderPicker(<ViewerProjectionPicker viewId='pane-1' entryPath='main.tsx' cadActor={cadActor} />);
+    const pane = renderPicker(<ViewerProjectionPicker viewId={viewPane1} entryPath='main.tsx' cadActor={cadActor} />);
     fireEvent.keyDown(screen.getByRole('button', { name: 'Drawing instance: Whole view' }), { key: 'ArrowDown' });
     fireEvent.click(screen.getByRole('menuitemradio', { name: 'Unnamed (current evaluation)' }));
     expect(mockState.edit).not.toHaveBeenCalled();
     expect(screen.getByRole('button', { name: 'Drawing instance: Unnamed (current evaluation)' })).toBeInTheDocument();
 
-    mockState.evaluation = { ...mockState.evaluation, id: 'e6', views: [{ ...drawing, instances: [] }] };
-    pane.rerender(<ViewerProjectionPicker viewId='pane-1' entryPath='main.tsx' cadActor={cadActor} />);
+    mockState.evaluation = {
+      ...mockState.evaluation,
+      id: runtimeEvaluationIdSchema.parse('e6'),
+      views: [{ ...drawing, instances: [] }],
+    };
+    pane.rerender(<ViewerProjectionPicker viewId={viewPane1} entryPath='main.tsx' cadActor={cadActor} />);
     const trigger = screen.getByRole('button', { name: 'Drawing instance: local:e5:unnamed (expired)' });
     fireEvent.keyDown(trigger, { key: 'ArrowDown' });
     expect(screen.getByRole('menuitemradio', { name: 'local:e5:unnamed (expired)' })).toHaveAttribute(
@@ -196,6 +218,6 @@ describe('viewer pane projection picker', () => {
       'true',
     );
     pane.unmount();
-    setLocalInstanceChoice('pane-1', undefined);
+    setLocalInstanceChoice(viewPane1, undefined);
   });
 });

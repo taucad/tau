@@ -108,6 +108,8 @@ import { useCommercialFeatures } from '#cloud/commercial-features.js';
 import { useProjectManager } from '#hooks/use-project-manager.js';
 import { toast } from '@taucad/ui/components/sonner';
 import { PaneSurface } from '@taucad/workbench-panes/components/pane-surface';
+import type { RevisionId } from '@taucad/project-core/revision-id';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 
 /** Sync settings live in tau.json, which Tau refuses to write while it needs repair (R4). */
 const reportSyncSettingError = (error: unknown): void => {
@@ -377,7 +379,7 @@ function BranchChip({
   branch,
   isBranchable,
 }: {
-  readonly projectId: string;
+  readonly projectId: WorkingCopyId;
   readonly branch: string;
   readonly isBranchable: boolean;
 }): React.JSX.Element {
@@ -521,7 +523,7 @@ const isSetupCard = (revision: RevisionCard): boolean =>
  */
 export const groupRevisionHistory = (
   revisions: readonly RevisionCard[],
-  headRevisionId: string | undefined,
+  headRevisionId: RevisionId | undefined,
   { backedUpTo, lineOf }: Readonly<{ backedUpTo?: string; lineOf?: ReadonlyMap<string, string> }> = {},
 ): readonly HistoryGroup[] => {
   const groups: HistoryGroup[] = [];
@@ -573,7 +575,7 @@ export const groupRevisionHistory = (
  */
 export const currentRevisionOf = (
   revisions: readonly RevisionCard[],
-  headRevisionId: string | undefined,
+  headRevisionId: RevisionId | undefined,
 ): string | undefined => {
   const byId = new Map<string, RevisionCard>(revisions.map((revision) => [revision.revisionId, revision] as const));
   let current = headRevisionId === undefined ? undefined : byId.get(headRevisionId);

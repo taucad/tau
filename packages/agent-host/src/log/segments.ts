@@ -1,6 +1,7 @@
 import { canonicalJson } from '#log/canonical-json.js';
 import { parseEventLogBytes } from '#log/serialization.js';
 import type { AgentLogEvent, RowKey } from '#log/event-types.js';
+import type { SegmentDeviceId } from '#wire/ids.js';
 
 /**
  * Reading one chat's log when more than one device has written it.
@@ -45,7 +46,7 @@ import type { AgentLogEvent, RowKey } from '#log/event-types.js';
 /** One device's log, as the ref's tree holds it. @public */
 export type ChatLogSegment = {
   /** Which device wrote it. Used only to break a tie deterministically. */
-  readonly deviceId: string;
+  readonly deviceId: SegmentDeviceId;
   /** The segment file's bytes. A malformed tail is dropped, as on a single log. */
   readonly bytes: Uint8Array<ArrayBuffer>;
   /**
@@ -76,17 +77,27 @@ export type ChatLogSegment = {
  * @public
  */
 export const compareSegmentDeviceIds = (
-  left: Readonly<{ deviceId: string }>,
-  right: Readonly<{ deviceId: string }>,
+  left: Readonly<{ deviceId: MergeableLogSegment['deviceId'] }>,
+  right: Readonly<{ deviceId: MergeableLogSegment['deviceId'] }>,
 ): number => (left.deviceId < right.deviceId ? -1 : left.deviceId > right.deviceId ? 1 : 0);
 
 /** @public */
 export type MergeLogSegmentsOptions = Readonly<{
   /** Two segments hold different rows under one key; the smallest canonical copy is kept. */
-  onConflict?: (conflict: Readonly<{ key: RowKey; keptDeviceId: string; droppedDeviceId: string }>) => void;
+  onConflict?: (
+    conflict: Readonly<{
+      key: RowKey;
+      keptDeviceId: MergeableLogSegment['deviceId'];
+      droppedDeviceId: MergeableLogSegment['deviceId'];
+    }>,
+  ) => void;
 }>;
 
-type Copy = { readonly event: AgentLogEvent; readonly deviceId: string; readonly canonical: string };
+type Copy = {
+  readonly event: AgentLogEvent;
+  readonly deviceId: MergeableLogSegment['deviceId'];
+  readonly canonical: string;
+};
 
 type Term = {
   readonly leaderEpoch: string;
@@ -131,13 +142,14 @@ const writerOf = (term: Term): string => [...term.orderByWriter.keys()].toSorted
  * @example <caption>Reading a chat two devices have written</caption>
  * ```typescript
  * import { mergeLogSegments } from '@taucad/agent-host';
+ * import { segmentDeviceIdSchema } from '@taucad/agent-host/wire';
  *
  * declare const read: (path: string) => Promise<Uint8Array<ArrayBuffer>>;
  *
  * const events = mergeLogSegments(
  *   [
- *     { deviceId: 'device-a', bytes: await read('.tau/chats/c1/events.jsonl') },
- *     { deviceId: 'device-b', bytes: await read('.tau/chats/c1/events/device-b.jsonl') },
+ *     { deviceId: segmentDeviceIdSchema.parse('device-a'), bytes: await read('.tau/chats/c1/events.jsonl') },
+ *     { deviceId: segmentDeviceIdSchema.parse('device-b'), bytes: await read('.tau/chats/c1/events/device-b.jsonl') },
  *   ],
  *   { onConflict: ({ key }) => console.warn('conflicting copies of', key) },
  * );
@@ -150,13 +162,17 @@ export const mergeLogSegments = (
 
 /** One device's segment, already parsed: a writer's own rows as it holds them, or a segment it read. @public */
 export type ParsedLogSegment = Readonly<{
-  deviceId: string;
+  deviceId: SegmentDeviceId;
   events: readonly AgentLogEvent[];
   /** {@link ChatLogSegment.receivedAt}. */
   receivedAt?: number | undefined;
   /** {@link ChatLogSegment.pulledQuiet}. */
   pulledQuiet?: number | undefined;
 }>;
+
+/** One segment to merge: another device's, or this device's own log under `''`, which then sorts first. @public */
+export type MergeableLogSegment = Omit<ParsedLogSegment, 'deviceId'> &
+  Readonly<{ deviceId: ParsedLogSegment['deviceId'] | '' }>;
 
 /**
  * Parse each segment once, for a reader that both merges them and reads their runs (`mergeSegmentRows`,
@@ -184,7 +200,7 @@ export const parseLogSegments = (segments: readonly ChatLogSegment[]): readonly 
  * @public
  */
 export const mergeSegmentRows = (
-  segments: readonly ParsedLogSegment[],
+  segments: readonly MergeableLogSegment[],
   options: MergeLogSegmentsOptions = {},
 ): readonly AgentLogEvent[] => mergeSegmentsUpTo(segments, Number.POSITIVE_INFINITY, options).rows;
 
@@ -231,7 +247,7 @@ export type BoundedMerge = Readonly<{
  * @internal
  */
 export const mergeSegmentsUpTo = (
-  segments: readonly ParsedLogSegment[],
+  segments: readonly MergeableLogSegment[],
   notAfter: number,
   options: MergeLogSegmentsOptions = {},
 ): BoundedMerge => {
@@ -295,7 +311,7 @@ export const mergeSegmentsUpTo = (
         const kept = copies.toSorted(
           (left, right) => compare(left.canonical, right.canonical) || compare(left.deviceId, right.deviceId),
         )[0]!;
-        const dropped = new Map<string, string>();
+        const dropped = new Map<string, MergeableLogSegment['deviceId']>();
         for (const copy of copies.toSorted((left, right) => compare(left.deviceId, right.deviceId))) {
           if (copy.canonical !== kept.canonical && !dropped.has(copy.canonical)) {
             dropped.set(copy.canonical, copy.deviceId);

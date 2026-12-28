@@ -38,7 +38,7 @@ private struct Flight: View {
     @State private var isThere = false
     /// The viewer has the model, and the picture goes.
     @State private var isOver = false
-    /// The small picture from the list, which turns to the side that the viewer begins with.
+    /// The turning picture from the list or the page, which turns to the side that the viewer begins with.
     @State private var turning: UIImage?
     @State private var still: UIImage?
     @State private var doomed: Project?
@@ -193,17 +193,23 @@ private struct Flight: View {
         async let large = StillPicture.picture(of: piece.id, in: app)
         if !isCalm { await turn(from: step) }
         let picture = await large
+        // From the page both are as large and show the same side, so one takes the other's place. A second picture that
+        // comes in on the way would be ahead of the first, and both would be seen.
+        if peek.place == .page { return turning = picture ?? turning }
         withAnimation(Theme.quick) { still = picture }
-        // Under the sharp picture the small one would only blur its edges.
+        // Under the sharp picture a small one would only blur its edges.
         try? await Task.sleep(for: .seconds(0.4))
         if still != nil { turning = nil }
     }
 
     /// The shorter way round to the first side, in a quarter of a second.
     private func turn(from step: Int) async {
-        // Only the list has pictures that turn.
-        guard case .project(let project) = piece else { return }
-        let pictures = await Turntable.read(app.store.turntable(of: project.id))
+        let file: URL? = switch piece {
+        case .project(let project): peek.place == .list ? app.store.turntable(of: project.id) : app.store.tile(of: project.id)
+        case .example(let example): app.exampleTiles[example.id]
+        }
+        guard let file else { return }
+        let pictures = await Turntable.read(file)
         guard pictures.count > 1 else { return }
         let start = step % pictures.count
         let way = start > pictures.count / 2 ? pictures.count - start : -start

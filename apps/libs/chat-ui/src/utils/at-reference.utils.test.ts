@@ -1,3 +1,5 @@
+import { chatNameSchema } from '@taucad/project-core/stored-chat-id';
+import { storedProjectIdSchema } from '@taucad/project-core/stored-project-id';
 import { describe, it, expect } from 'vitest';
 import type { FileEntry } from '@taucad/types';
 import type { Chat } from '@taucad/chat';
@@ -166,7 +168,17 @@ describe('resolveAtReference', () => {
 
   const createChatsById = (chats: Array<{ id: string; name: string }>): Map<string, Chat> =>
     new Map(
-      chats.map((c) => [c.id, { id: c.id, name: c.name, resourceId: 'r1', messages: [], createdAt: 0, updatedAt: 0 }]),
+      chats.map((c) => [
+        c.id,
+        {
+          id: chatNameSchema.parse(c.id),
+          name: c.name,
+          resourceId: storedProjectIdSchema.parse('r1'),
+          messages: [],
+          createdAt: 0,
+          updatedAt: 0,
+        },
+      ]),
     );
 
   it('should resolve existing file path', () => {
@@ -263,7 +275,14 @@ describe('buildPastedContent', () => {
     );
 
   const createChats = (chats: Array<{ id: string; name: string }>): Chat[] =>
-    chats.map((c) => ({ id: c.id, name: c.name, resourceId: 'r1', messages: [], createdAt: 0, updatedAt: 0 }));
+    chats.map((c) => ({
+      id: chatNameSchema.parse(c.id),
+      name: c.name,
+      resourceId: storedProjectIdSchema.parse('r1'),
+      messages: [],
+      createdAt: 0,
+      updatedAt: 0,
+    }));
 
   it('should return text-only for text without references', () => {
     const result = buildPastedContent('hello world', { fileTree: new Map(), chats: [] });

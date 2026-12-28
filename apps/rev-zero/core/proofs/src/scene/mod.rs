@@ -3,9 +3,11 @@
 
 mod build;
 mod commit;
+mod display;
 mod event;
 mod history;
 mod index;
+mod landmarks;
 mod line;
 mod present;
 mod resume;

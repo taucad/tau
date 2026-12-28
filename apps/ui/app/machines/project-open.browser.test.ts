@@ -10,6 +10,8 @@ import {
   setProjectFileSystemConfig,
 } from '@taucad/files-ui/filesystem/handle-store';
 import { fileManagerMachine } from '#machines/file-manager.machine.js';
+import { exampleId } from '@taucad/ids/testing';
+import { projectIdSchema } from '@taucad/project-core/project-id';
 
 /**
  * This probe uses the real file-manager worker and its OPFS provider. The
@@ -122,7 +124,11 @@ it.each([10, 1000])(
     } = { rootListingCalls: 0 };
 
     try {
-      await setProjectFileSystemConfig({ projectId, backend: 'opfs', providerBasePath: projectId });
+      await setProjectFileSystemConfig({
+        projectId: exampleId(projectIdSchema, projectId),
+        backend: 'opfs',
+        providerBasePath: projectId,
+      });
       await seedProjectRoot(projectId, count);
 
       try {

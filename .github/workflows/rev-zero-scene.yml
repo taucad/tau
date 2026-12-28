@@ -2,7 +2,7 @@ name: Rev0 Scene
 
 # Proves the core of the live scene (apps/rev-zero/core/src/protocol/scene/). These proofs take minutes where the
 # app's other proofs take seconds, and they read few files, so they run only when one of those changed: the same files
-# always give the same verdict. They take about four minutes on four cores.
+# always give the same verdict. They take about eight minutes on four cores.
 
 on:
   pull_request:
@@ -10,6 +10,7 @@ on:
     paths: &paths
       - apps/rev-zero/core/src/protocol/scene/**
       - apps/rev-zero/core/proofs/src/scene/**
+      - apps/rev-zero/core/proofs/reach/**
       - apps/rev-zero/core/proofs/src/lib.rs
       - apps/rev-zero/core/proofs/Cargo.*
       - apps/rev-zero/scripts/scene.sh

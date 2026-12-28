@@ -8,25 +8,20 @@ import {
   electricalPourIdSchema,
   electricalTraceIdSchema,
   electricalViaIdSchema,
-} from '#types.js';
+} from '#electrical-ids.js';
 import type {
   AdmitElectricalOutcome,
   ElectricalBoard,
-  ElectricalBoardId,
   ElectricalComponent,
-  ElectricalComponentId,
   ElectricalComponentSide,
   ElectricalIssue,
   ElectricalIssueCode,
   ElectricalLayer,
-  ElectricalLayerId,
   ElectricalLayerKind,
   ElectricalLimits,
   ElectricalMarker,
   ElectricalMarkerSeverity,
   ElectricalNet,
-  ElectricalNetId,
-  ElectricalObjectId,
   ElectricalPad,
   ElectricalPoint,
   ElectricalPolyline,
@@ -37,6 +32,13 @@ import type {
   ElectricalVia,
   TauElectricalPayload,
 } from '#types.js';
+import type {
+  ElectricalBoardId,
+  ElectricalComponentId,
+  ElectricalLayerId,
+  ElectricalNetId,
+  ElectricalObjectId,
+} from '#electrical-ids.js';
 
 /** Default {@link ElectricalLimits.maxBytes}: 8 MiB. */
 const defaultMaxBytes = 8 * 1024 * 1024;

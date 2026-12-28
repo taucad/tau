@@ -1,3 +1,4 @@
+import { parameterRequestIdSchema } from '@taucad/project-core/parameter-request-id';
 import { assertBoundedJson } from '#bounded-json.js';
 import type { JSONValue } from '@taucad/types';
 import type {
@@ -175,7 +176,7 @@ const validBase = (value: unknown, operation: unknown): boolean => {
 const requestShape = (request: unknown): request is ParameterSetRequest =>
   isJsonValue(request) &&
   isRecord(request) &&
-  hasText(typeof request['requestId'] === 'string' ? request['requestId'] : undefined) &&
+  hasText(parameterRequestIdSchema.safeParse(request['requestId']).data) &&
   (request['fingerprint'] === undefined ||
     hasText(typeof request['fingerprint'] === 'string' ? request['fingerprint'] : undefined)) &&
   isIdentity(request['expected']) &&

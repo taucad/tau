@@ -33,7 +33,7 @@ enum Demo {
     private static var prepared: Composer?
 
     static func composer() async -> Composer? {
-        guard let view, ["composer", "photos", "working-typing", "models", "more-models", "effort", "kernels", "teams", "context"].contains(view) else { return nil }
+        guard let view, ["composer", "photos", "working-typing", "models", "models-project", "more-models", "effort", "kernels", "teams", "context"].contains(view) else { return nil }
         while prepared == nil {
             do { try await Task.sleep(for: .milliseconds(200)) } catch { return nil }
         }
@@ -66,6 +66,8 @@ enum Demo {
         (app.showsLines, app.showsGrid) = (view != "plain", view != "plain")
         app.instructions = view.hasPrefix("settings") || view.hasPrefix("project-") ? "My printer has a 0.4 mm nozzle. I use M3 screws." : ""
         app.turn(.debugging, on: view == "project-debug")
+        app.turn(.github, on: view.hasPrefix("settings-github"))
+        app.turn(.signatures, on: view == "settings-signatures")
         for project in app.projects where project.name == name || DemoTogether.names.contains(project.name) || Example.all.contains(where: { $0.name == project.name }) { await app.delete(project) }
         app.models.allowed = view == "permission" ? [] : ["Anthropic", "OpenAI"]
         // Written straight away, so CI sees it even if the app then stops.
@@ -82,6 +84,14 @@ enum Demo {
                 _ = await app.go(to: view == "assembly-parts" || view == "assembly-copies" ? .parts : view == "assembly-parameters" ? .parameters : .model)
                 if view == "assembly-shared" { try await showShared(in: app) }
                 return print("demo ready: \(view) \(app.document?.summary(withSource: false) ?? "")") // lint: allow read by CI
+            }
+            // Parts of the list shown without the rest: every copy of one, one copy, and from a script. Then the way back.
+            if view.hasPrefix("alone"), let example = Example.with(id: view == "alone-script" ? "v8-engine" : "heat-exchanger") {
+                try await app.open(example)
+                await app.document?.settled()
+                _ = await app.go(to: .parts)
+                try await showAlone(in: app)
+                return print("demo ready: \(view)") // lint: allow read by CI
             }
             // A script that names its parts, with every copy of one selected.
             if view == "engine-parts", let example = Example.with(id: "v8-engine") {
@@ -144,6 +154,7 @@ enum Demo {
                 try await ask(for: "Twisted vase", in: app)
                 return print("demo ready: offer") // lint: allow read by CI
             }
+            if view == "started" { return try await startProject(in: app) }
             if view == "device" { return try await makeFromList(in: app) }
             if view == "stress" {
                 let passed = try await Stress.run(in: app)
@@ -164,6 +175,13 @@ enum Demo {
                     try await Task.sleep(for: .seconds(2))
                 }
                 return print("demo ready: \(view)") // lint: allow read by CI
+            }
+            if view == "room-fast", let example = Example.with(id: "robot-arm") {
+                try await app.open(example)
+                await app.document?.settled()
+                guard try await enterRoom(in: app) else { return }
+                try await lookAtFastRoom(in: app)
+                return print("demo ready: room-fast in the room: \(app.isInRoom)") // lint: allow read by CI
             }
             if view == "room-house" {
                 try await app.create(named: "Dollhouse")
@@ -219,8 +237,8 @@ enum Demo {
                 try await Task.sleep(for: .seconds(5))
                 await measureList()
             case "sidebar-conversation": app.panel = .conversation
-            case "models", "more-models", "effort", "kernels", "teams", "context":
-                await app.close()
+            case "models", "models-project", "more-models", "effort", "kernels", "teams", "context":
+                if view != "models-project" { await app.close() }
                 await app.models.refresh()
                 try await Task.sleep(for: .seconds(1))
                 prepared = Composer(chooser: view == "kernels" ? .kernel : view == "teams" ? .team : view == "context" ? .context : .model)
@@ -268,9 +286,10 @@ enum Demo {
             case "quick": try await change(in: app)
             case "away": try await goAway(in: app)
             case "command": try await command(in: app)
-            case "settings", "settings-usage", "settings-assistant", "settings-models", "settings-account", "settings-privacy", "settings-about", "settings-flags":
+            case "settings", "settings-usage", "settings-assistant", "settings-models", "settings-account", "settings-privacy", "settings-about", "settings-flags", "settings-signatures", "settings-github", "settings-github-new":
                 await app.close()
-                app.settingsPage = SettingsPage(rawValue: String(view.dropFirst("settings-".count)))
+                if view == "settings-signatures" { try await sign(in: app) }
+                app.settingsPage = SettingsPage(rawValue: String(view.dropFirst("settings-".count).prefix { $0 != "-" }))
                 app.showsSettings = true
             case "project-general", "project-setup", "project-usage":
                 guard let id = app.document?.id else { break }
@@ -362,9 +381,12 @@ enum Demo {
             let start = clock.now
             await app.pictured()
             guard let project = app.projects.first(where: { $0.name == example.name }) else { continue }
-            let pictures = await Turntable.read(app.store.turntable(of: project.id))
-            print("turntable: \(id) \(pictures.count) pictures, \(pictures.reduce(0) { $0 + $1.count } / 1024) KB in \((clock.now - start) / .milliseconds(1)) ms") // lint: allow read by CI
-            if pictures.count != Turntable.count { throw AppError.noGraphics }
+            let time = (clock.now - start) / .milliseconds(1)
+            for file in [app.store.turntable(of: project.id), app.store.tile(of: project.id)] {
+                let pictures = await Turntable.read(file)
+                print("turntable: \(id) \(file.lastPathComponent) \(pictures.count) pictures, \(pictures.reduce(0) { $0 + $1.count } / 1024) KB, both in \(time) ms") // lint: allow read by CI
+                if pictures.count != Turntable.count { throw AppError.noGraphics }
+            }
             if ["robot-arm", "gyroid-ball"].contains(id) { await app.pin(project, true) }
         }
     }
@@ -412,6 +434,23 @@ enum Demo {
         return true
     }
 
+    /// The room that `RoomScreen` draws. A point where nothing hides the camera's picture has to have its very colour.
+    private static func lookAtFastRoom(in app: AppModel) async throws {
+        guard let picture = await app.roomPicture?()?.cgImage, let bytes = picture.dataProvider?.data as Data? else {
+            return print("room-fast: no picture") // lint: allow read by CI
+        }
+        // The middle of the fourth field of the top row (`StillCamera`), which is as tall as the screen.
+        let (width, height) = (Double(picture.width), Double(picture.height))
+        func colour(across: Double, down: Double) -> String {
+            let place = Int(down) * picture.bytesPerRow + Int(across) * 4
+            return "\(bytes[place + 2]) \(bytes[place + 1]) \(bytes[place])"
+        }
+        print("room-fast: camera colour \(colour(across: width / 2 - height / 12, down: height / 12))") // lint: allow read by CI
+        // The plate between the arm's two bars, which is orange.
+        print("room-fast: arm colour \(colour(across: width * 0.493, down: height * 0.34))") // lint: allow read by CI
+        print(Report(log: app.measurements.log).text) // lint: allow read by CI
+    }
+
     /// Share the open model as USDZ, and show the file as RealityKit draws it. That is the renderer behind Apple's own
     /// viewers; Quick Look itself shows only a file's name in the simulator.
     private static func showShared(in app: AppModel) async throws {
@@ -449,6 +488,32 @@ enum Demo {
     static func present(_ screen: UIViewController) {
         let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
         scene?.keyWindow?.rootViewController?.present(screen, animated: false)
+    }
+
+    /// What taps on rows of the parts list do, and the button that leads back. The view is left as its name says.
+    private static func showAlone(in app: AppModel) async throws {
+        guard let document = app.document, let whole = document.scene?.build.instances.count,
+              let part = document.scene?.build.parts.first(where: { $0.names.count > 1 }), let one = part.names.first
+        else { return print("demo failed: no part that repeats") } // lint: allow read by CI
+        func report(_ what: String) {
+            let count = document.shown?.build.instances.count ?? 0
+            print("alone: \(what): \(count == whole ? "everything" : "\(count)"), \(document.isolatedTitle ?? "nothing") alone") // lint: allow read by CI
+        }
+        let all = Set(part.names)
+        // Seen before it goes, as by a person.
+        try await Task.sleep(for: .seconds(1))
+        document.toggleAlone(all)
+        report("a row")
+        document.toggleAlone([one])
+        report("one copy")
+        document.toggleAlone([one])
+        report("the same again")
+        document.toggleAlone(all)
+        document.showWhole()
+        report("the button")
+        document.toggleAlone(view == "alone-copy" ? [one] : all)
+        if view == "alone" { app.panel = nil }
+        try await Task.sleep(for: .seconds(2))
     }
 
     /// Take hold of the forearm and pull it, as a finger would, then undo and redo. The hand stays on it for the photograph.
@@ -653,6 +718,20 @@ enum Demo {
         app.agent.send("Make me a vase with a twist")
         while app.agent.example == nil, app.agent.isWorking { try await Task.sleep(for: .milliseconds(50)) }
         print("offer: \(app.agent.example?.name ?? "nothing")") // lint: allow read by CI
+    }
+
+    /// A request made without a project, seen in the conversation of the one the assistant has just made for it.
+    private static func startProject(in app: AppModel) async throws {
+        picks = ["None of these", "From simple solids", "None of these"]
+        script = [call("create_project", ["name": .string(name)])]
+        // The answer after that never comes to its end.
+        meanwhile = [{ half = ("", {}) }]
+        app.agent.send("Make a desk tidy with a pen cup and a tray")
+        while app.document == nil, app.agent.isWorking { try await Task.sleep(for: .milliseconds(50)) }
+        app.panel = .conversation
+        try await Task.sleep(for: .seconds(2))
+        print("started: working: \(app.agent.isWorking), said: \((app.document?.project.chat ?? []).map(\.text).joined(separator: " / "))") // lint: allow read by CI
+        print("demo ready: started") // lint: allow read by CI
     }
 
     /// A file that is half written, as while the assistant works on it. What the person can set stays, and so does what
@@ -916,6 +995,7 @@ enum Demo {
 
     /// Tau's books in the form Tau sends them, for the pages that show them. Nobody is signed in here.
     static func answer(to path: String, _ query: [String: String]) -> JSONValue? {
+        if view?.hasPrefix("settings-github") == true { return gitHub(path, query) }
         guard view == "settings-usage" || view == "project-usage" else { return nil }
         func model(_ id: String, _ name: String, _ atoms: String) -> JSONValue {
             ["modelId": .string(id), "modelDisplayName": .string(name), "netUsedCreditAtoms": .string(atoms), "eventCount": "9"]
@@ -935,6 +1015,42 @@ enum Demo {
                 "planGrantCreditAtoms": "13880000", "purchasedCreditAtoms": "2500000", "promoGrantCreditAtoms": "0", "debtCreditAtoms": "0",
             ]]
         case "v1/billing/entitlements": return ["tier": "pro"]
+        default: return nil
+        }
+    }
+
+    /// The keys as CryptoKit has them, signing and checking. The files are for CI, which asks GnuPG and Git about them.
+    private static func sign(in app: AppModel) async throws {
+        let keys = try SigningKeys.passing()
+        let trial = try keys.tryOut()
+        app.signingDevices.show(keys, trial, others: [SigningDevices.Device(id: "ipad", name: "iPad", added: Date(timeIntervalSince1970: 1_797_000_000), isRemoved: false)])
+        let who = "Ada <ada@example.com>"
+        let content = Data("tree 4b825dc642cb6eb9a060e54bf8d69288fbee4904\nauthor \(who) 1798000000 +0000\ncommitter \(who) 1798000000 +0000\n\nMake a cube\n".utf8)
+        try Data(keys.certificate(for: who).utf8).write(to: .documentsDirectory.appending(path: "signing-key.asc"))
+        try keys.sign(version: content).write(to: .documentsDirectory.appending(path: "signed-version"))
+        print("signing: version and seal hold, in the chip: \(keys.isInChip), \(trial.version) and \(trial.seal)") // lint: allow read by CI
+    }
+
+    /// A connected account with two owners, one of them an organization, or none yet.
+    private static func gitHub(_ path: String, _ query: [String: String]) -> JSONValue? {
+        func repository(_ id: Int, _ name: String, of owner: String, _ detail: JSONValue, isPrivate: Bool = false, access: String = "write", archived: Bool = false) -> JSONValue {
+            [
+                "id": .number(Double(id)), "name": .string(name), "owner": ["login": .string(owner)], "description": detail,
+                "visibility": .string(isPrivate ? "private" : "public"), "access": .string(access), "archived": .bool(archived), "disabled": false,
+            ]
+        }
+        switch path {
+        case "v1/github/connections": return view == "settings-github-new" ? [] : [["id": "one", "login": "ada"]]
+        case "v1/github/installations":
+            return ["totalCount": 2, "installations": [["id": 1, "suspended": false], ["id": 2, "suspended": false]]]
+        case "v1/github/repositories" where query["installationId"] == "1":
+            return ["totalCount": 3, "repositories": [
+                repository(11, "pencil-pots", of: "ada", "Pots for the desk, one size for each drawer", isPrivate: true),
+                repository(12, "bike-parts", of: "ada", .null),
+                repository(13, "first-prints", of: "ada", "What I made in 2024", archived: true),
+            ]]
+        case "v1/github/repositories":
+            return ["totalCount": 1, "repositories": [repository(21, "bench-fixtures", of: "north-workshop", "Clamps and jigs", access: "read")]]
         default: return nil
         }
     }

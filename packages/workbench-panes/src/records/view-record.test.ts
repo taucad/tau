@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { resolveViewSettings, tauViewDefaults, workbenchRecords } from '@taucad/workbench';
+import { measurementIdSchema } from '@taucad/project-core/measurement-id';
 import type { WorkbenchView } from '@taucad/workbench';
 import { graphicsSettingsForView, newViewRecord, viewCameraOrientation, viewSettingsOf } from '#records/view-record.js';
 
@@ -31,7 +32,15 @@ describe('view-record', () => {
         perspectiveZoom: 1,
       },
       section: { active: true, cuts: [{ kind: 'plane', plane: 'xz', offset: 0.2, isFlipped: true }] },
-      measurements: [{ id: 'm', frameId: 'tau:root', startPoint: [0, 0, 0], endPoint: [1, 0, 0], distance: 1 }],
+      measurements: [
+        {
+          id: measurementIdSchema.parse('m'),
+          frameId: 'tau:root',
+          startPoint: [0, 0, 0],
+          endPoint: [1, 0, 0],
+          distance: 1,
+        },
+      ],
     });
 
     expect(graphicsSettingsForView(view)).toMatchObject({
@@ -123,7 +132,14 @@ describe('view-record', () => {
       grid: { unit: 'in' },
       section: { active: true, cuts: [{ kind: 'plane', plane: 'xy', offset: 0, isFlipped: false }] },
       measurements: [
-        { id: 'm', frameId: 'tau:root', startPoint: [0, 0, 0], endPoint: [0, 1, 0], distance: 1, name: 'Gap' },
+        {
+          id: measurementIdSchema.parse('m'),
+          frameId: 'tau:root',
+          startPoint: [0, 0, 0],
+          endPoint: [0, 1, 0],
+          distance: 1,
+          name: 'Gap',
+        },
       ],
     });
     const seed = graphicsSettingsForView(view);
@@ -134,7 +150,7 @@ describe('view-record', () => {
       sectionCuts: seed.sectionView!.cuts.map((cut, index) => ({ ...cut, id: `cut-${String(index)}` })),
       measurements: [
         ...seed.pinnedMeasurements!.map((measurement) => ({ ...measurement, isPinned: true })),
-        { ...seed.pinnedMeasurements![0]!, id: 'unpinned', isPinned: false },
+        { ...seed.pinnedMeasurements![0]!, id: measurementIdSchema.parse('unpinned'), isPinned: false },
       ],
     };
 

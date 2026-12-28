@@ -5,6 +5,9 @@ import type { Stripe } from 'stripe';
 import { drizzle } from 'drizzle-orm/postgres-js';
 import postgres from 'postgres';
 import * as schema from '@taucad/api-database/schema';
+import { exampleId } from '@taucad/ids/testing';
+import { financialCaseIdSchema } from '@taucad/billing/billing-ids';
+import { stripeAccountIdSchema } from '@taucad/billing/stripe-ids';
 import { cashProjectionDigest, cashProjectionEvidenceSchema } from '#billing-payment-contract.js';
 import { BillingCashReconciliationService } from '#billing-cash-reconciliation.service.js';
 
@@ -93,7 +96,11 @@ describe('cash reconciliation foundation', () => {
 
   it('lets an operator re-scope an unattributed case only once its owned successor exists, then resolve it', async () => {
     const stripeAccountId = `acct_operator_${randomUUID()}`;
-    const scope = { environment: 'development', stripeAccountId, livemode: false } as const;
+    const scope = {
+      environment: 'development',
+      stripeAccountId: exampleId(stripeAccountIdSchema, stripeAccountId),
+      livemode: false,
+    } as const;
     const accountId = randomUUID();
     await database.insert(schema.creditAccount).values({ id: accountId, environment: 'development' });
     const sourceId = `re_${randomUUID()}`;
@@ -115,7 +122,7 @@ describe('cash reconciliation foundation', () => {
     const operator = new BillingCashReconciliationService({ database }, {} as unknown as Stripe, scope);
     const request = {
       environment: 'development',
-      caseId: unattributed,
+      caseId: exampleId(financialCaseIdSchema, unattributed),
       disposition: 'rescoped',
       reviewActorId: 'operator_fixture',
       reason: 'CL12 re-scope',
@@ -131,7 +138,12 @@ describe('cash reconciliation foundation', () => {
     });
 
     await expect(
-      operator.resolveCaseByOperator({ ...request, caseId: owned, disposition: 'resolved', reason: 'refund reviewed' }),
+      operator.resolveCaseByOperator({
+        ...request,
+        caseId: exampleId(financialCaseIdSchema, owned),
+        disposition: 'resolved',
+        reason: 'refund reviewed',
+      }),
     ).resolves.toEqual({ caseId: owned, before: 'open', after: 'resolved' });
     const [resolved] = await database
       .select()

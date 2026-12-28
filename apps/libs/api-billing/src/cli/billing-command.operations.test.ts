@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { mockDeep } from 'vitest-mock-extended';
+import { exampleId } from '@taucad/ids/testing';
+import type { BillingSubjectId } from '@taucad/billing/billing-ids';
+import { billingSubjectIdSchema } from '@taucad/billing/billing-ids';
 import { cashBlockingFinancialCaseKinds } from '#billing-cash-reconciliation.service.js';
 import {
   deliverRecoveryNotices,
@@ -358,7 +361,7 @@ describe('billing operations worker', () => {
       abandoned: string[],
       undeliverable: Array<{
         readonly notice: string;
-        readonly accountId: string;
+        readonly accountId: BillingSubjectId;
       }> = [],
     ) => ({
       processed: ['n-1'],
@@ -399,9 +402,9 @@ describe('billing operations worker', () => {
         // Test-local stderr sink.
       });
       const parked = [
-        { notice: 'n-4', accountId: 'acct_a' },
-        { notice: 'n-5', accountId: 'acct_a' },
-        { notice: 'n-6', accountId: 'acct_b' },
+        { notice: 'n-4', accountId: exampleId(billingSubjectIdSchema, 'acct_a') },
+        { notice: 'n-5', accountId: exampleId(billingSubjectIdSchema, 'acct_a') },
+        { notice: 'n-6', accountId: exampleId(billingSubjectIdSchema, 'acct_b') },
       ];
 
       try {

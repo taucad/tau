@@ -6,6 +6,7 @@ import {
   FlaskConical,
   HardDrive,
   Lock,
+  PanelsTopLeft,
   Printer,
   Shield,
   Settings2,
@@ -17,6 +18,10 @@ import {
 import type { LucideIcon } from 'lucide-react';
 import type { SettingsSection } from '#components/settings/settings-section.js';
 import { gizmoStyleCopy, mousePresetCopy, orbitStyleCopy } from '#components/settings/viewer/viewer-settings-copy.js';
+import {
+  commonExportFormatNames,
+  preferredExportFormatCopy,
+} from '#components/settings/workbench/workbench-settings-copy.js';
 
 export type SettingDefinition = {
   readonly id: string;
@@ -113,7 +118,7 @@ const baseSections = [
         id: 'linked-accounts',
         label: 'Sign-in methods',
         description: 'Manage Google, GitHub and other sign-in providers',
-        keywords: ['github', 'google', 'login'],
+        keywords: ['github', 'google', 'apple', 'login'],
       },
       {
         id: 'github-permissions',
@@ -129,9 +134,9 @@ const baseSections = [
       },
       {
         id: 'desktop-sign-ins',
-        label: 'Tau Desktop',
-        description: 'Review where Tau Desktop is signed in and sign it out',
-        keywords: ['desktop', 'app', 'logout', 'sign out', 'revoke'],
+        label: 'Signed-in apps',
+        description: 'Review where Tau Desktop and Rev0 are signed in and sign them out',
+        keywords: ['desktop', 'phone', 'rev0', 'app', 'logout', 'sign out', 'revoke'],
       },
     ],
   },
@@ -343,6 +348,22 @@ const baseSections = [
     ],
   },
   {
+    /* Settings of workbench panes and plugin capabilities, kept across projects: one group per pane. */
+    id: 'workbench',
+    label: 'Workbench',
+    icon: PanelsTopLeft,
+    group: 'Workspace',
+    entries: [
+      {
+        id: 'export-preferred-format',
+        label: preferredExportFormatCopy.title,
+        description: preferredExportFormatCopy.description,
+        keywords: ['export', 'format', 'default', 'download', 'cad'],
+        options: [preferredExportFormatCopy.lastUsed.name, ...commonExportFormatNames],
+      },
+    ],
+  },
+  {
     id: 'compute',
     label: 'Compute',
     icon: Cpu,
@@ -533,8 +554,8 @@ const baseSections = [
   },
 ] as const satisfies readonly SettingsSectionDefinition[];
 
-/** The id of a setting: a catalogue entry, or `flag-<name>` for an Experimental feature flag. */
-export type SettingId = (typeof baseSections)[number]['entries'][number]['id'] | `flag-${string}`;
+/** The key of a setting, which names its landmark: a catalogue entry, or `flag-<name>` for an Experimental feature flag. */
+export type SettingKey = (typeof baseSections)[number]['entries'][number]['id'] | `flag-${string}`;
 
 /**
  * The whole settings catalogue, ungated. Navigation and search share it; entries point to explicit settings

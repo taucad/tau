@@ -7,6 +7,8 @@ import type { BillingPaymentsService } from '#billing-payments.service.js';
 import type { FinancialEnvironment } from '#billing-policy.js';
 import type { MetricsService } from '@taucad/api-observability/metrics';
 import { entitlementLifecycleKinds } from '@taucad/billing';
+import { recordedBillingId } from '@taucad/billing/recorded-billing-id';
+import { cashScanIdSchema } from '@taucad/billing/ledger-ids';
 import { lifecycleOf } from '#entitlement-lifecycle.js';
 import type { LifecycleRow } from '#entitlement-lifecycle.js';
 
@@ -361,10 +363,13 @@ export const runHourlyOperationsJobs = async (jobs: HourlyOperationsJobs): Promi
     // The purchase comparison is stateless per pass, so it runs even when the cash scan is done or busy.
     let cash: string;
     try {
-      if (await jobs.cashScans.isComplete(scanId)) {
+      if (await jobs.cashScans.isComplete(recordedBillingId(cashScanIdSchema, scanId))) {
         cash = 'complete';
       } else {
-        const scanned = await jobs.cashScans.runScan({ scanId, maximumPagesPerStream: 20 });
+        const scanned = await jobs.cashScans.runScan({
+          scanId: recordedBillingId(cashScanIdSchema, scanId),
+          maximumPagesPerStream: 20,
+        });
         cash = scanned.status;
       }
     } catch (error) {
@@ -373,7 +378,7 @@ export const runHourlyOperationsJobs = async (jobs: HourlyOperationsJobs): Promi
     let purchase: Awaited<ReturnType<HourlyOperationsJobs['purchaseScans']['runScan']>>;
     try {
       purchase = await jobs.purchaseScans.runScan({
-        scanId,
+        scanId: recordedBillingId(cashScanIdSchema, scanId),
         maximumObligations: 100,
         maximumGrants: 100,
         maximumSubscriptions: 100,

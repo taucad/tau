@@ -64,6 +64,14 @@ Browser smart HTTP and LFS batch requests pass through the Tau API with one repo
 
 Tau-managed credentials are exclusive. When Tau supplies a credential for a remote, or has marked it unavailable, native Git runs with the user's credential helpers and askpass disabled, so a missing or expired App token fails as reconnect-required instead of pushing with a personal identity; an unavailable credential is refused before Git starts. Remotes Tau holds no credential for keep the user's own Git configuration. The page renews the App user token before it expires (from five minutes out) and once after a genuine authentication failure, then re-sends the credential; a revoked grant still ends at Reconnect GitHub. A github.com address entered without a connected account is linked as an anonymous, fetch-only remote; pushing to it requires connecting GitHub.
 
+## Links to one version
+
+`/s/git~github-<repository id>.<commit>[.<folder>]` names one exact version of a public repository's project. The folder is base64url and absent for the root (`apps/libs/share/src/git-reference.ts`).
+
+`GET /v1/repositories/version?reference=…` asks GitHub for the version's trees, then for the files under the folder, over Git's own protocol and without an account. It answers those objects one after another in the form Git hashes. The browser computes every name again, starting from the commit in the link, and opens nothing that does not match (`git-objects.ts`). The gateway is therefore trusted to answer, not to be right.
+
+GitHub answers for any commit in a repository's network of forks. The link proves what the content is, not that the repository's owner published it, so the page never says so. A version with symbolic links, submodules or Git LFS files in the folder is refused, as is one past the portable-share limits.
+
 ## Supported content and bounds
 
 Linked import preserves regular files with `100644` or `100755` mode and standard Git LFS pointers. It refuses symlinks, gitlinks, unknown modes, tracked paths outside Tau's versioned registry, unsafe/colliding paths, custom LFS endpoints, and large ordinary Git blobs that Tau would otherwise convert invisibly; track those blobs with Git LFS before import. Custom Git filters are never executed by Tau. Initial browser admission is bounded to 100,000 tree entries, 128 MiB received pack per request, and 256 MiB expanded authored bytes. These are Tau engineering limits, not GitHub plan limits.

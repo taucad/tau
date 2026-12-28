@@ -15,6 +15,8 @@ import { RevisionMenu, RevisionRow, nextVersionNumber } from '#routes/w.$workspa
 import { revisionTitle } from '#routes/w.$workspace.$project/revision-vocabulary.js';
 import type { RevisionRowProps } from '#routes/w.$workspace.$project/revision-marker.js';
 import type { RevisionCard } from '@taucad/revisions-ui/hooks/use-revisions';
+import { toast } from '@taucad/ui/components/sonner';
+import { githubRepositoryIdSchema } from '@taucad/revisions';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
 import { revisionStatusHarness } from '#hooks/use-revision-status.test-harness.js';
 import type * as UseFeatureModule from '#flags/use-feature.js';
@@ -42,6 +44,8 @@ vi.mock('#hooks/use-revision-status.js', async () => {
   const harness = await import('#hooks/use-revision-status.test-harness.js');
   return harness.revisionStatusMock();
 });
+const createGitVersionLink = vi.hoisted(() => vi.fn<() => Promise<string>>());
+vi.mock('#lib/git-version-link.js', () => ({ createGitVersionLink }));
 vi.mock('#environment.config.js', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   requireClientEnvironmentUrl: () => 'https://api.test',
@@ -658,6 +662,51 @@ describe('RevisionMenu', () => {
     expect(fetching).not.toHaveBeenCalled();
     expect(screen.queryByRole('alertdialog')).toBeNull();
     fetching.mockRestore();
+  });
+
+  describe('on a project kept on GitHub', () => {
+    beforeEach(() => {
+      revisionStatusHarness.status = {
+        ...revisionStatusHarness.status,
+        remote: {
+          ...revisionStatusHarness.status.remote,
+          kind: 'git',
+          provider: 'github',
+          repositoryId: githubRepositoryIdSchema.parse('42'),
+        },
+      };
+    });
+
+    const copyLink = async (): Promise<void> => {
+      const user = userEvent.setup();
+      renderMenu();
+      await user.click(screen.getByRole('button', { name: 'More' }));
+      await user.click(screen.getByRole('menuitem', { name: 'Copy link to this version' }));
+    };
+
+    it('should copy a link that names the entry', async () => {
+      const success = vi.spyOn(toast, 'success');
+      createGitVersionLink.mockResolvedValue('https://tau.new/s/git~one');
+      /* The stand-in clipboard cannot read an item that is still a promise, so the copy takes its other way. */
+      vi.stubGlobal('ClipboardItem', undefined);
+      await copyLink();
+      await waitFor(() => {
+        expect(success).toHaveBeenCalledWith('Link copied', expect.anything());
+      });
+      expect(createGitVersionLink).toHaveBeenCalledWith('42', 'rev-2');
+      expect(await navigator.clipboard.readText()).toBe('https://tau.new/s/git~one');
+    });
+
+    it('should say why when the link would not open', async () => {
+      const failure = vi.spyOn(toast, 'error');
+      createGitVersionLink.mockRejectedValue(new Error('This version is not on GitHub.'));
+      await copyLink();
+      await waitFor(() => {
+        expect(failure).toHaveBeenCalledWith('Couldn’t make a link to this version', {
+          description: 'This version is not on GitHub.',
+        });
+      });
+    });
   });
 
   it('starts a new branch from the entry (round 16)', async () => {

@@ -451,7 +451,10 @@ const restoreFromTrash = async (
 };
 
 /** The project's session child when its close failed: it holds its slot until a reopen closes it again. */
-const selectFailedSession = (sessions: SessionsActorRef, projectId: string): ProjectSessionActorRef | undefined => {
+const selectFailedSession = (
+  sessions: SessionsActorRef,
+  projectId: WorkingCopyId,
+): ProjectSessionActorRef | undefined => {
   const { status, refs } = sessions.getSnapshot().context;
   return status[projectId]?.state === 'failed' ? refs[projectId] : undefined;
 };

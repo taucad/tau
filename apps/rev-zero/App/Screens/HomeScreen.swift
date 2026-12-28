@@ -45,6 +45,8 @@ struct HomeScreen: View {
         .environment(\.window, room)
         .environment(\.isAtTop, isAtTop)
         .environment(\.isPanelBeside, shares.isPanelBeside)
+        // Never with a fade: the photos would take no touch.
+        .overlay { if let tray = app.photoTray { PhotoDrawer(tray: tray).transition(.move(edge: .bottom)) } }
         .overlay { ProjectFlight(side: isWide && showsList ? Theme.sideWidth + 1 : 0) }
         .background {
             Color.clear
@@ -56,6 +58,7 @@ struct HomeScreen: View {
         .onChange(of: isWide ? showsList : app.isDrawerOpen, initial: true) { app.isListShown = $1 }
         // On a phone a panel is a sheet, which would cover the list.
         .onChange(of: app.isDrawerOpen) { if $1, !isWide, app.panel != .conversation { app.panel = nil } }
+        .onChange(of: app.account.isSignedIn) { if !$1 { app.gitHub.forget() } }
         .modifier(SaysAnswers())
         // On a Mac a sheet is built before it is given what is around it, so each is handed the app (DESIGN.md).
         .sheet(isPresented: $app.showsSettings, onDismiss: { app.settingsPage = nil }) { SettingsScreen(isWide: isWide).environment(app) }

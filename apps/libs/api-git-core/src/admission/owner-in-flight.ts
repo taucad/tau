@@ -6,6 +6,7 @@ import { HttpException, HttpStatus, Logger } from '@nestjs/common';
 import type { Redis } from 'ioredis';
 import type { GitOperation, MetricsService } from '@taucad/api-observability/metrics';
 import type { UserId } from '@taucad/types/user-id';
+import type { GitInstanceId } from '#git-ids.js';
 
 /**
  * The per-owner in-flight cap at the API's git admission (Hosted Remote
@@ -208,7 +209,7 @@ export class RedisOwnerInFlightCap implements OwnerInFlightCap {
   public constructor(
     client: Redis,
     options: {
-      instanceId?: string;
+      instanceId?: GitInstanceId;
       keyPrefix?: string;
       heartbeatMilliseconds?: number;
       expiryMilliseconds?: number;

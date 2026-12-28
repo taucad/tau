@@ -2,9 +2,14 @@ import { describe, expect, it, vi } from 'vitest';
 import { sha256Bytes } from '@taucad/utils/hash';
 import { createAttachmentStore, createChatAttachmentStore } from '#db/attachment-store.js';
 import { attachmentUrl } from '#utils/attachment.utils.js';
+import { exampleId } from '@taucad/ids/testing';
+import { workingCopyIdSchema } from '@taucad/project-core/project-id';
+import { chatIdSchema } from '@taucad/project-core/chat-id';
+
+const copyP1 = exampleId(workingCopyIdSchema, 'p1');
 
 const directory = '/.tau/composers/new-project/attachments';
-const otherDirectory = '/projects/p1/.tau/chats/c1/attachments';
+const otherDirectory = `/projects/${copyP1}/.tau/chats/c1/attachments`;
 
 const png = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
 const pdf = new TextEncoder().encode('%PDF-1.7\n');
@@ -232,7 +237,7 @@ describe('attachment store', () => {
   describe('createChatAttachmentStore', () => {
     it('should root a chat attachment store beside that chat record', async () => {
       const client = memoryClient();
-      const chat = createChatAttachmentStore(client, 'p1', 'c1');
+      const chat = createChatAttachmentStore(client, copyP1, chatIdSchema.parse('c1'));
       const stored = await chat.put(png, 'image/png');
 
       expect([...client.files.keys()]).toEqual([`${otherDirectory}/${stored.hash}.png`]);

@@ -13,7 +13,7 @@ use futures_util::future::BoxFuture;
 use futures_util::stream::FuturesUnordered;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use tau_git_rules::{Phase, Writer, WriterEffect, WriterEvent, writer_step};
+use tau_git_rules::{Phase, Writer, WriterEffect, WriterEvent, may_carry, must_carry, writer_step};
 
 pub enum Outcome {
     Done(Arc<Known>),
@@ -242,13 +242,4 @@ pub async fn settle(repositories: &Repositories, folder: &str) -> Result<u64, Re
         }
     }
     Err(Refusal::raced())
-}
-
-/// Stands in for the rules of the same names until they are generated.
-fn may_carry(size: u64, carried: u64, limit: u64, total: u64) -> bool {
-    size <= limit && carried + size <= total
-}
-
-fn must_carry(listed: bool, file_stored: bool) -> bool {
-    listed && !file_stored
 }

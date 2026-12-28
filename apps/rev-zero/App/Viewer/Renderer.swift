@@ -449,8 +449,8 @@ final class Renderer {
     }
 
     @concurrent private nonisolated static func pack(_ pixels: Data, for place: Turntable.Place) async -> Data? {
-        guard let picture = image(of: pixels, size: place.size, isOpaque: false) else { return nil }
-        return (place == .tile ? Turntable.heic(picture) : nil) ?? UIImage(cgImage: picture).pngData()
+        if place == .tile { return Turntable.layers(of: pixels, size: place.size) }
+        return image(of: pixels, size: place.size, isOpaque: false).flatMap { UIImage(cgImage: $0).pngData() }
     }
 
     /// What the assistant sees: a square JPEG, which uploads several times faster than a PNG, and the width it covers.

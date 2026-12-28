@@ -1,3 +1,4 @@
+import Accelerate
 import ImageIO
 import RevZeroCore
 import SwiftUI
@@ -38,19 +39,70 @@ nonisolated enum Turntable {
     }
 
     @concurrent static func unpack(_ picture: Data) async -> UIImage? {
-        await UIImage(data: picture)?.byPreparingForDisplay()
+        if picture.starts(with: Data("bplist".utf8)) { return joined(picture) }
+        return await UIImage(data: picture)?.byPreparingForDisplay()
     }
 
     @concurrent static func still(_ file: URL) async -> UIImage? {
         await UIImage(contentsOfFile: file.path(percentEncoded: false))?.byPreparingThumbnail(ofSize: CGSize(width: Place.row.size, height: Place.row.size))
     }
 
-    /// See-through as a PNG is, and several times smaller, which counts for the large ones.
-    static func heic(_ picture: CGImage) -> Data? {
+    /// Two JPEGs in a list: the colours, and how solid each point is. Together they are see-through as a PNG is and several
+    /// times smaller, which counts for the large ones. HEIC holds both in one, but several encoders at once can wait for each
+    /// other for ever. `pixels` are those that the renderer draws, blue first and multiplied by how solid they are.
+    static func layers(of pixels: Data, size: Int) -> Data? {
+        var (colours, solid) = (pixels, Data(count: size * size))
+        let isDone = colours.withUnsafeMutableBytes { colours in
+            solid.withUnsafeMutableBytes { solid in
+                let (height, width) = (vImagePixelCount(size), vImagePixelCount(size))
+                var from = vImage_Buffer(data: colours.baseAddress, height: height, width: width, rowBytes: size * 4)
+                var whole = from
+                var to = vImage_Buffer(data: solid.baseAddress, height: height, width: width, rowBytes: size)
+                return vImageExtractChannel_ARGB8888(&from, &to, 3, vImage_Flags(kvImageNoFlags)) == kvImageNoError
+                    && vImageUnpremultiplyData_RGBA8888(&from, &whole, vImage_Flags(kvImageNoFlags)) == kvImageNoError
+            }
+        }
+        guard isDone, let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let colour = CGDataProvider(data: colours as CFData).flatMap({ provider in
+                  CGImage(
+                      width: size, height: size, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: size * 4, space: space,
+                      bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue),
+                      provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent
+                  )
+              }),
+              let mask = CGDataProvider(data: solid as CFData).flatMap({ provider in
+                  CGImage(
+                      width: size, height: size, bitsPerComponent: 8, bitsPerPixel: 8, bytesPerRow: size, space: CGColorSpaceCreateDeviceGray(),
+                      bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.none.rawValue),
+                      provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent
+                  )
+              }),
+              let first = jpeg(colour), let second = jpeg(mask)
+        else { return nil }
+        return try? pack([first, second])
+    }
+
+    private static func jpeg(_ picture: CGImage) -> Data? {
         let data = NSMutableData()
-        guard let file = CGImageDestinationCreateWithData(data, UTType.heic.identifier as CFString, 1, nil) else { return nil }
-        CGImageDestinationAddImage(file, picture, [kCGImageDestinationLossyCompressionQuality: 0.7] as CFDictionary)
+        guard let file = CGImageDestinationCreateWithData(data, UTType.jpeg.identifier as CFString, 1, nil) else { return nil }
+        CGImageDestinationAddImage(file, picture, [kCGImageDestinationLossyCompressionQuality: 0.8] as CFDictionary)
         return CGImageDestinationFinalize(file) ? data as Data : nil
+    }
+
+    private static func joined(_ layers: Data) -> UIImage? {
+        guard let parts = try? PropertyListDecoder().decode([Data].self, from: layers), parts.count == 2,
+              let colour = UIImage(data: parts[0])?.cgImage, let space = CGColorSpace(name: CGColorSpace.sRGB),
+              // Only in this space are its values how solid a point is.
+              let mask = UIImage(data: parts[1])?.cgImage?.copy(colorSpace: CGColorSpaceCreateDeviceGray()),
+              let canvas = CGContext(
+                  data: nil, width: colour.width, height: colour.height, bitsPerComponent: 8, bytesPerRow: 0, space: space,
+                  bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
+              )
+        else { return nil }
+        let whole = CGRect(x: 0, y: 0, width: colour.width, height: colour.height)
+        canvas.clip(to: whole, mask: mask)
+        canvas.draw(colour, in: whole)
+        return canvas.makeImage().map { UIImage(cgImage: $0) }
     }
 
     /// Every row counts from the same moment, so all of them turn together and change the screen once.

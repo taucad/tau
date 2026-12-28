@@ -1,6 +1,6 @@
 {
   "lean": {
-    "modules": ["GitRules", "GitCode", "GitPrograms", "GitProofs"],
+    "modules": ["GitRules", "GitCode", "GitPrograms", "GitProofs", "GitLinks"],
     "axioms": ["propext", "Quot.sound", "Classical.choice"],
     "oracle": "GitOracle.lean"
   }

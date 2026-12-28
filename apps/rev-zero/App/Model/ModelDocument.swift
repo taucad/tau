@@ -92,17 +92,18 @@ final class ModelDocument: Identifiable {
         written = texts
         engine = EngineHost(device: device, project: project, files: files)
         isPictured = store.isPictured(project)
-        self.project = project
-        self.project.start = page.start
-        self.project.overrides = page.overrides
+        var opened = project
+        (opened.start, opened.overrides) = (page.start, page.overrides)
+        self.project = opened
         self.store = store
         self.keeper = keeper
         self.measurements = measurements
         versions = Dictionary(uniqueKeysWithValues: (Array(page.files.keys) + page.overrides.keys.map { "=\($0)" }).map { ($0, 1) })
         revision = 1
-        self.files = page.files.merging([page.start: ""]) { text, _ in text }
+        let now = page.files.merging([page.start: ""]) { text, _ in text }
+        self.files = now
         (canUndo, canRedo) = (page.canUndo, page.canRedo)
-        engine.setFiles(self.files, start: page.start, insteadOf: texts)
+        engine.setFiles(now, start: page.start, insteadOf: texts)
         readSource()
         Task { [weak self, news = keeper.news] in
             for await news in news { self?.hear(news) }

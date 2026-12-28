@@ -132,13 +132,9 @@ final class Room {
         gliding.leaving.forEach { $0.components.set(OpacityComponent(opacity: 1 - motion.arrived)) }
         measure()
         model.position += gliding.lean * shares.offset
-        let whole = simd_max(size, .init(repeating: 0.000_1))
         size += gliding.growth * shares.offset
         base += gliding.drift * shares.offset
-        light?.stretch = [size.x / whole.x, size.z / whole.z]
-        let drift = gliding.drift * shares.offset
-        // Once it is set down the floor does not move.
-        light?.shift = [drift.x, drift.y, isPlaced ? 0 : drift.z]
+        followLight()
     }
 
     /// From here on it is the build itself.
@@ -154,8 +150,6 @@ final class Room {
 
     /// Every part whole and where it belongs.
     private func settle() {
-        light?.stretch = .init(repeating: 1)
-        light?.shift = .zero
         for part in shown {
             part.entity.components.remove(OpacityComponent.self)
             part.entity.transform = Transform(matrix: simd_float4x4(columnMajor: part.instance.transform))
@@ -210,8 +204,7 @@ final class Room {
         // Centred while it hangs. Once it is set down nothing that changes, comes or goes lifts or shifts the rest (D143).
         if !isPlaced || origin == nil { origin = Self.foot(low, high) }
         if isChanged || looksAnew {
-            let parts = shown.compactMap { part in scene?.meshes[part.instance.meshKey].map { (part.instance, $0) } }
-            light?.light(parts, low: low, high: high, floor: origin?.z ?? low.z)
+            light?.light(shown.compactMap { part in scene?.meshes[part.instance.meshKey].map { (part.instance, $0) } }, low: low, high: high)
         }
         // While it glides, the next picture says how large it is and where it rests.
         guard isChanged || gliding == nil else { return }
@@ -224,6 +217,12 @@ final class Room {
         size = SIMD3(high.x - low.x, high.z - low.z, high.y - low.y) * 0.001
         base = Self.foot(low, high)
         model.position = -(model.orientation.act(origin ?? base) * 0.001)
+        followLight()
+    }
+
+    /// Once it is set down the floor stays at its height, whatever comes to lie lower.
+    private func followLight() {
+        light?.follow(extent: [size.x * 1_000, size.z * 1_000], foot: [base.x, base.y, isPlaced ? origin?.z ?? base.z : base.z])
     }
 
     /// The middle of the lowest side of a box.
@@ -344,9 +343,10 @@ final class Room {
     private func light(with camera: RoomCamera, after time: TimeInterval) {
         guard let light else { return }
         // On the way out the shadow goes as the shade does.
-        let hasFloor = isPlaced && !isFloating && (passage == nil || light.presence > 0)
+        let hasFloor = light.isReady && isPlaced && !isFloating && (passage == nil || light.presence > 0)
         if light.floor.isEnabled != hasFloor { light.floor.isEnabled = hasFloor }
         light.turn(with: model)
+        light.advance()
         sinceGlance += time
         guard sinceGlance >= 0.5 else { return }
         sinceGlance = 0

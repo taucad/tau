@@ -273,9 +273,12 @@ struct SessionPage: View {
             let path = [app.document?.project.name ?? ""] + team.path(to: session).map(\.title)
             parts.append(TalkPart(id: .init(message: TalkPart.start, place: .note), content: .note(path.joined(separator: " › "))))
         }
-        parts += session.chat.flatMap { [TalkPart].message($0, in: team, place: session.id, unnamed: unnamed[$0.id]) }
+        parts += session.chat.flatMap { [TalkPart].message($0, in: team, place: session.id, unnamed: unnamed[$0.id], tasks: $0.id == session.tasksPlace ? session.tasks : []) }
         if let resolver { parts.append(TalkPart(id: .init(message: TalkPart.end, place: .note), content: .note(resolver))) }
-        if team.isAtWork(session.id) { parts.add(team.traffic(session.log?.passed, of: session.id), answer: "", isWorking: true) }
+        if team.isAtWork(session.id) {
+            // The list of tasks moves down here with the first change in this turn.
+            parts.add(team.traffic(session.log?.passed, of: session.id), answer: "", isWorking: true, tasks: session.tasksPlace == nil ? session.tasks : [], isMoving: team.isMoving(session))
+        }
         return parts.joined
     }
 

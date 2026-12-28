@@ -60,7 +60,7 @@ pub(super) struct Look {
 }
 
 /// How much of a surface a picture covers unless the material scales it, in millimetres.
-pub(super) const COVERS: f64 = 100.0;
+pub(crate) const COVERS: f64 = 100.0;
 
 /// The shader that an input takes its value from, if it is of this kind.
 fn source(shader: &Prim, input: &str, id: &str) -> Result<Option<Prim>, SchemaError> {

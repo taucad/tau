@@ -15,6 +15,8 @@ nonisolated struct TalkPart: Identifiable {
         /// What passed between sessions, in one line.
         case messages([Passed])
         case work(WorkLog)
+        /// The list of tasks of a session. `isMoving` while it is at work on them.
+        case tasks([SessionTask], isMoving: Bool)
         case note(String)
         /// What goes on. The screen says it in its own way.
         case now
@@ -22,7 +24,7 @@ nonisolated struct TalkPart: Identifiable {
     }
 
     /// Where it stands in its message. Not a number, which would change when something comes before it.
-    enum Place { case note, pictures, workBefore, above, words, below, workAfter, messages, now }
+    enum Place { case note, pictures, workBefore, above, words, below, workAfter, messages, tasks, now }
 
     struct ID: Hashable {
         let message: UUID
@@ -45,7 +47,7 @@ nonisolated struct TalkPart: Identifiable {
         case .words, .answer, .pictures, .waiting: isPersons ? .person : .answer
         case .sessions: .sessions
         case .messages, .work, .note: .line
-        case .now: .card
+        case .now, .tasks: .card
         }
     }
 
@@ -57,7 +59,9 @@ nonisolated struct TalkPart: Identifiable {
 
 extension [TalkPart] {
     /// Everything about one message. Nothing comes between its words and the sessions they went to.
-    static func message(_ entry: ChatEntry, in team: Team?, place: UInt32, unnamed: [Passed]?) -> [TalkPart] {
+    /// `tasks` are those of the session, when they last changed in this turn.
+    static func message(_ entry: ChatEntry, in team: Team?, place: UInt32, unnamed: [Passed]?, tasks: [SessionTask] = []) -> [TalkPart] {
+        let list = tasks.isEmpty ? [] : [TalkPart(id: .init(message: entry.id, place: .tasks), content: .tasks(tasks, isMoving: false))]
         // What another session said is not said to the person.
         if let passed = team?.passed(entry, isTask: false) {
             let traffic = team?.traffic(entry.work?.passed, of: place) ?? Traffic()
@@ -65,7 +69,7 @@ extension [TalkPart] {
             // What was done for it, when nothing was said at the end.
             if let work = entry.work, !work.steps.isEmpty { parts.append(TalkPart(id: .init(message: entry.id, place: .workAfter), content: .work(work))) }
             if case let all = traffic.from + traffic.to, !all.isEmpty { parts.append(TalkPart(id: .init(message: entry.id, place: .below), content: .sessions(all, .below))) }
-            return parts
+            return parts + list
         }
         let traffic = team?.traffic((entry.work?.passed ?? []) + (unnamed ?? []), of: place) ?? Traffic()
         let isPersons = entry.role == .person
@@ -79,8 +83,10 @@ extension [TalkPart] {
             add(.words, .words(entry), atPersons: true)
             if case let all = traffic.from + traffic.to, !all.isEmpty { add(.below, .sessions(all, .below), atPersons: true) }
             if let work { add(.workAfter, .work(work)) }
+            parts += list
         } else {
             if let work { add(.workBefore, .work(work)) }
+            parts += list
             if !traffic.from.isEmpty { add(.above, .sessions(traffic.from, .above)) }
             add(.words, .words(entry))
             if !traffic.to.isEmpty { add(.below, .sessions(traffic.to, .below)) }
@@ -90,7 +96,7 @@ extension [TalkPart] {
     }
 
     /// What goes on now, under what was said before. `isWorking` is false when there is nothing to say of it.
-    mutating func add(_ traffic: Traffic, answer: String, isWorking: Bool) {
+    mutating func add(_ traffic: Traffic, answer: String, isWorking: Bool, tasks: [SessionTask] = [], isMoving: Bool = false) {
         let live = TalkPart.live
         if !answer.isEmpty {
             if !traffic.from.isEmpty { append(TalkPart(id: .init(message: live, place: .above), content: .sessions(traffic.from, .above))) }
@@ -105,6 +111,7 @@ extension [TalkPart] {
             }
         }
         if !traffic.beside.isEmpty { append(TalkPart(id: .init(message: live, place: .messages), content: .messages(traffic.beside))) }
+        if !tasks.isEmpty { append(TalkPart(id: .init(message: live, place: .tasks), content: .tasks(tasks, isMoving: isMoving))) }
         if isWorking { append(TalkPart(id: .init(message: live, place: .now), content: .now)) }
     }
 

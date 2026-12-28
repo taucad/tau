@@ -54,9 +54,9 @@ const ROOT: usize = 0;
 pub enum Permission {
     /// Take and view pictures and measurements of the model.
     Look,
-    /// Read the model's text and values, the libraries and the shared notes.
+    /// Read the model's text and values, the libraries and the project's memory.
     Read,
-    /// Write shared notes.
+    /// Write to the project's memory.
     Note,
     /// Change its working copy of the model.
     Change,
@@ -252,7 +252,7 @@ fn standard_roles(reach: u8) -> Vec<RoleRule> {
         RoleRule { layer: 1, starts: 0b11100, peers: true, durable: true, grants: THREAD_MAY },
         // Changes the model.
         worker(BUILDER_MAY),
-        // Reads, looks and takes notes.
+        // Reads, looks and writes to the memory.
         worker(READER_MAY),
         // Only takes and views pictures and measurements.
         worker(MAY_LOOK),

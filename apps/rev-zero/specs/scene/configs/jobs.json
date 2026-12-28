@@ -52,6 +52,11 @@
       "Hand": "bounded",
       "MaxMoves": 1,
       "lanes": [1]
+    },
+    "mistake-only-after-a-taken-look": {
+      "spec": "FairSpec",
+      "check": "PROPERTY KeepsShowing",
+      "Follow": "taken"
     }
   }
 }

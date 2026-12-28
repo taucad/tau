@@ -58,13 +58,17 @@ struct ConversationPanel: View {
             .opensSessions(of: team, in: app)
             .modifier(SessionDrawers(isInFront: app.path.isEmpty))
             .overlay {
-                if document.project.chat.isEmpty {
+                if isUntouched {
                     ContentUnavailableView("No conversation yet", systemImage: "text.bubble", description: Text("Tap the microphone and say what to change."))
                 }
             }
         }
     }
 
+    /// Nothing was said, and nothing goes on that the list shows.
+    private var isUntouched: Bool {
+        document.project.chat.isEmpty && !isAnswering && app.agent.waiting.isEmpty && app.activity(in: document.id) == nil
+    }
     private var isAnswering: Bool { app.agent.isWorking && !app.agent.reply.isEmpty }
     private var team: Team? { app.agent.team.flatMap { $0.project == document.id ? $0 : nil } }
 }
@@ -108,11 +112,16 @@ struct ChatLine: View {
     var place: UInt32 = 0
     /// Sessions of this answer that nothing was written down of.
     var unnamed: [Passed]?
+    /// The tasks of the session, when they last changed in this turn.
+    var tasks: [SessionTask] = []
 
     var body: some View {
         let traffic = team?.traffic((entry.work?.passed ?? []) + (unnamed ?? []), of: place) ?? Traffic()
         VStack(alignment: .leading, spacing: 6) {
-            if entry.role != .person { work }
+            if entry.role != .person {
+                work
+                if !tasks.isEmpty { TasksCard(tasks: tasks) }
+            }
             VStack(alignment: .leading, spacing: 0) {
                 // Under what the person asked, when nothing was said to it.
                 if let team, !traffic.from.isEmpty, entry.role != .person { ArcRow(team: team, passed: traffic.from, side: .above) }
@@ -127,6 +136,7 @@ struct ChatLine: View {
             if entry.role == .person {
                 work
                 if let team, case let all = traffic.from + traffic.to, !all.isEmpty { ArcRow(team: team, passed: all, side: .below) }
+                if !tasks.isEmpty { TasksCard(tasks: tasks) }
             }
             if let team, !traffic.beside.isEmpty { TrafficLine(team: team, passed: traffic.beside) }
         }

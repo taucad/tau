@@ -247,6 +247,8 @@ enum Demo {
                 try await app.open(example)
                 await app.document?.settled()
                 guard try await enterRoom(in: app) else { return }
+                // A slow Mac takes its time until the model stands. Before that it goes along with the phone.
+                for _ in 0..<60 where app.measurements.log.room["Last picture turned"] == nil { try await Task.sleep(for: .milliseconds(500)) }
                 try await lookAtCamera(in: app)
                 return print("demo ready: room-camera in the room: \(app.isInRoom)") // lint: allow read by CI
             }

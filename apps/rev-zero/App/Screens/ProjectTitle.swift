@@ -40,11 +40,15 @@ struct ProjectTitle: View {
                 Image(systemName: "chevron.down").mark(beside: .detail).accessibilityHidden(true)
             }
             .surface(.bar)
-            .frame(minHeight: visit == nil ? Theme.target : nil)
-            .frame(maxWidth: visit == nil ? width : nil)
+            .padding(.horizontal, visit == nil ? 0 : 14)
+            .frame(minHeight: Theme.target)
+            // Over the camera's picture the words need something behind them, like the buttons. The menu that comes out of it is
+            // the system's and moves by itself, so this does not answer to the finger as well.
+            .glassEffect(visit == nil ? .identity : .regular, in: .capsule) // NATIVE: Liquid Glass
+            .frame(maxWidth: width)
             .contentShape(.rect)
         }
-        .modifier(Backing(isInRoom: visit != nil, width: width))
+        .buttonStyle(.plain)
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .animation(Theme.quick, value: title)
         .accessibilityHint(visit == nil ? "Project and viewer settings" : "Size and project settings")
@@ -96,22 +100,6 @@ struct ProjectTitle: View {
                 Button("For drawing and animation (OBJ)") { export(.obj) }
             }
             .disabled(document.scene == nil || isBusy)
-        }
-    }
-}
-
-/// Over the camera's picture the words need something behind them, like the buttons. It is the system's own glass button,
-/// which turns into its menu by itself. Glass of ours under the words was a second layer to work out while a menu opened,
-/// over a picture that never rests.
-private struct Backing: ViewModifier {
-    let isInRoom: Bool
-    let width: CGFloat
-
-    func body(content: Content) -> some View {
-        if isInRoom {
-            content.buttonStyle(.glass).buttonBorderShape(.capsule).controlSize(.large).frame(maxWidth: width) // NATIVE: Liquid Glass
-        } else {
-            content.buttonStyle(.plain)
         }
     }
 }

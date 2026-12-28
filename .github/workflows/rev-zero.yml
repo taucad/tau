@@ -198,6 +198,11 @@ jobs:
               xcrun --sdk "$sdk" metal -target "air64-apple-ios26.0$suffix" -Wall -c "$file" -o /dev/null
             done
           done
+      # A picture must be done in time whatever the model, so what runs for each pixel has a fixed length.
+      - name: Hold the room's shaders to their budget
+        run: |
+          xcrun --sdk iphoneos metal -target air64-apple-ios26.0 -S -emit-llvm App/AR/Room.metal -o "$RUNNER_TEMP/room.ll"
+          scripts/shader_budget.py "$RUNNER_TEMP/room.ll"
       # The simulator has no camera and does not say when a picture was shown, so its build leaves that code out.
       - name: Check for a phone what the simulator lacks
         run: |

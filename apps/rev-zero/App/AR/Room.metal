@@ -19,11 +19,12 @@ struct SkyOut {
     float height;
 };
 
-/// Every part once for each direction, each into that direction's tile.
-vertex SkyOut sky_vertex(uint vertexID [[vertex_id]], uint index [[instance_id]],
+/// A part for some of the directions, each into that direction's tile. `first` is where they begin.
+vertex SkyOut sky_vertex(uint vertexID [[vertex_id]], uint instance [[instance_id]],
                          const device SkyVertex *vertices [[buffer(0)]],
                          constant Placed &placed [[buffer(1)]],
-                         constant Sky &sky [[buffer(2)]]) {
+                         constant Sky &sky [[buffer(2)]], constant uint &first [[buffer(3)]]) {
+    uint index = first + instance;
     float4 own = float4(float3(vertices[vertexID].position), 1);
     float3 point = float3(dot(placed.rows[0], own), dot(placed.rows[1], own), dot(placed.rows[2], own));
     SkyAxis axis = sky_axis(int(index), sky);
@@ -38,10 +39,20 @@ vertex SkyOut sky_vertex(uint vertexID [[vertex_id]], uint index [[instance_id]]
 /// The greatest of each is kept: the farthest surface towards the direction, and the farthest away from it.
 fragment float2 sky_fragment(SkyOut in [[stage_in]]) { return float2(in.height, -in.height); }
 
-/// The shadow on the floor, from 0 for none to 1. `size` is half the picture's, in millimetres.
+/// Some rows of the grid's picture (Sky.h).
+kernel void sky_fill(texture2d<float> atlas [[texture(0)]], texture2d<float, access::write> cells [[texture(1)]],
+                     constant Sky &sky [[buffer(0)]], constant SkyGrid &grid [[buffer(1)]], constant uint &first [[buffer(2)]],
+                     uint2 slot [[thread_position_in_grid]]) {
+    uint2 at = slot + uint2(0, first);
+    float4 point = sky_cell(at, grid);
+    if (point.w > 0) cells.write(sky_missing(atlas, sky, point.xyz), at);
+}
+
+/// Some rows of the shadow on the floor, from 0 for none to 1. `size` is half the picture's, in millimetres.
 kernel void sky_shadow(texture2d<float> atlas [[texture(0)]], texture2d<float, access::write> shadow [[texture(1)]],
-                       constant Sky &sky [[buffer(0)]], constant float2 &size [[buffer(1)]],
-                       uint2 at [[thread_position_in_grid]]) {
+                       constant Sky &sky [[buffer(0)]], constant float2 &size [[buffer(1)]], constant uint &first [[buffer(2)]],
+                       uint2 slot [[thread_position_in_grid]]) {
+    uint2 at = slot + uint2(0, first);
     float2 place = (float2(at) + 0.5) / float2(shadow.get_width(), shadow.get_height()) * 2 - 1;
     // Fades out before the picture ends.
     float2 edge = 1 - smoothstep(0.6, 1.0, abs(place));
@@ -63,7 +74,10 @@ kernel void room_glance(texturecube<float> room [[texture(0)]], const device flo
 
 // MARK: - The model
 
-// The table (RoomLight.swift): row 0 holds the sky and the others a part each. A material reads its textures in half
+// These run for every point and every pixel of every picture. They have no loops, and `scripts/shader_budget.py` holds
+// them to a number of reads and steps, so what a picture costs does not depend on the model or its light.
+
+// The table (RoomLight.swift): row 0 holds the grid and the light, and the others a part each. A material reads its textures in half
 // precision, so where a part stands is kept in two pieces that add up to all of it.
 static float4 whole(texture2d<half> table, uint column, uint row) {
     return float4(table.read(uint2(column, row))) + float4(table.read(uint2(column + 3, row)));
@@ -78,7 +92,8 @@ static float4 whole(texture2d<half> table, uint column, uint row) {
     // The shade is worked out for the finished shape. A point on its way there has the shade of where it belongs.
     float4 own = float4(custom.z > 0 ? float3(geometry.uv0(), geometry.uv1().x) : geometry.model_position(), 1);
     float3 facing = geometry.normal();
-    geometry.set_custom_attribute(float4(dot(rows[0], own), dot(rows[1], own), dot(rows[2], own), 1));
+    // In cells of the grid, and how much of the shade there is.
+    geometry.set_custom_attribute(float4(dot(rows[0], own), dot(rows[1], own), dot(rows[2], own), float(table.read(uint2(2, 0)).x)));
 
     // Cofactors, so normals stay right under uneven scale and mirroring.
     float3 x = rows[0].xyz, y = rows[1].xyz, z = rows[2].xyz;
@@ -110,18 +125,19 @@ static float4 whole(texture2d<half> table, uint column, uint row) {
     surface.set_metallic(half(params.material_constants().metallic_scale()));
     surface.set_opacity(half(params.material_constants().opacity_scale()));
 
-    float4 first = float4(table.read(uint2(0, 0))), second = float4(table.read(uint2(1, 0)));
-    Sky sky = {first.xyz, second.xyz, second.w, int(first.w)};
-    if (sky.count == 0) return;
+    float4 own = geometry.custom_attribute();
+    if (own.w <= 0) return;
+    float4 cells = float4(table.read(uint2(0, 0))), light = float4(table.read(uint2(1, 0)));
     float3 normal = normalize(float3(geometry.uv0(), geometry.uv1().x));
     // Both sides are lit: flat shapes have only one.
     if (dot(geometry.normal(), geometry.view_direction()) < 0) normal = -normal;
-    float3 point = geometry.custom_attribute().xyz;
-    float2 pixel = geometry.screen_position().xy;
-    float noise = fract(52.9829189 * fract(dot(pixel, float2(0.06711056, 0.00583715))));
-    float share = sky_share(params.textures().ambient_occlusion(), sky, point, normal, point.z + sky.box.z, noise, 3);
+    constexpr sampler smooth(filter::linear, address::clamp_to_edge);
+    SkyPlace place = sky_place(own.xyz + normal * skyOff, cells);
+    auto grid = params.textures().ambient_occlusion();
+    float4 missing = float4(mix(grid.sample(smooth, place.lower), grid.sample(smooth, place.upper), half(place.share)));
+    float share = sky_share(missing, normal, light.xyz, light.w);
     // The far corner of a hollow is never black: light finds its way in round the parts beside it.
-    share = mix(1.0, mix(0.12, 1.0, share), float(table.read(uint2(2, 0)).x));
+    share = mix(1.0, mix(0.12, 1.0, share), own.w);
     // Light that bounces between the walls of a hollow fills it again, the more the paler it is (Jimenez and others, 2016).
     float3 a = 2.0404 * color - 0.3324, b = -4.7951 * color + 0.6417, c = 2.7552 * color + 0.6903;
     float3 filled = max(float3(share), ((share * a + b) * share + c) * share);

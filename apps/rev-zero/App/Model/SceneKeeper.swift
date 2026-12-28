@@ -91,6 +91,14 @@ nonisolated struct ScenePast: Sendable {
     var steps: [SceneStep] = []
 }
 
+/// One version of a model, to take a picture of.
+nonisolated struct SceneStill: Sendable {
+    /// `nil` while nothing in it has a shape.
+    var scene: ModelScene?
+    /// Why things are left out, the first thing in front.
+    var missing: [String]
+}
+
 /// What is drawn now.
 nonisolated struct SceneNews: Sendable {
     /// How many asks are in it.
@@ -109,7 +117,7 @@ actor SceneKeeper {
     nonisolated var unownedExecutor: UnownedSerialExecutor { queue.asUnownedSerialExecutor() }
     private let jobs = DispatchQueue(label: "com.taucad.revzero.scene.jobs", qos: .userInitiated)
 
-    /// The viewer, the room and the pictures all draw what this one shows.
+    /// The viewer and the room draw what this one shows. A picture for an agent has a camera of its own.
     private static let surface: UInt32 = 0
 
     /// Only the newest is kept for whoever listens.
@@ -126,6 +134,8 @@ actor SceneKeeper {
     /// What the scene knows each agent by that has changed something since it was opened.
     private var agents: [String: String] = [:]
     private var cameras = SceneKeeper.surface
+    /// The cameras that pictures are taken with.
+    private var stills: Set<UInt32> = []
     /// Those who wait for what a camera reads to be built.
     private var waiting: [UInt32: CheckedContinuation<Void, Never>] = [:]
     /// How long the jobs of the model that is being made took so far.
@@ -266,13 +276,37 @@ actor SceneKeeper {
     }
 
     private func drop(_ camera: UInt32) {
+        stills.remove(camera)
         host.closeCamera(name: camera)
         goOn()
     }
 
     /// Whoever waits for a camera whose shapes are all there.
     private func wake() {
-        for camera in waiting.keys.filter({ host.landmarks(name: $0) != nil }) { waiting.removeValue(forKey: camera)?.resume() }
+        for camera in waiting.keys.filter(isReady) { waiting.removeValue(forKey: camera)?.resume() }
+    }
+
+    private func isReady(_ camera: UInt32) -> Bool {
+        stills.contains(camera) ? host.draw(name: camera).settled : host.landmarks(name: camera) != nil
+    }
+
+    // MARK: - Pictures
+
+    /// One version as it is recorded, whatever happens to the scene meanwhile. `nil` when there is no such version.
+    func still(of version: String) async -> SceneStill? {
+        cameras += 1
+        let camera = cameras
+        guard host.openPicture(name: camera, version: version) else { return nil }
+        stills.insert(camera)
+        defer { drop(camera) }
+        goOn()
+        if !isReady(camera) { await withCheckedContinuation { waiting[camera] = $0 } }
+        let drawing = fitted(camera)
+        guard drawing.now.settled else { return nil }
+        let scene = drawing.now.build.map { build in
+            ModelScene(build: build, meshes: meshes.filter { drawing.keys.contains($0.key) }, pictures: finishes(of: build))
+        }
+        return SceneStill(scene: scene, missing: drawing.now.troubles)
     }
 
     // MARK: - Drawing
@@ -309,18 +343,10 @@ actor SceneKeeper {
     }
 
     private func tell() {
-        var drawing = fetched()
-        // Each time there is no room, the surface goes back to a smaller or an older shape, or to none.
-        while !drawing.refused.isEmpty {
-            host.didNotFit(meshes: drawing.refused)
-            drawing = fetched()
-        }
+        let drawing = fitted(Self.surface)
         let now = drawing.now
         if let build = now.build {
-            // A picture that cannot be read leaves the part in its plain colour.
-            pictures = build.pictures.reduce(into: [:]) { kept, picture in
-                kept[picture.key] = pictures[picture.key] ?? host.picture(path: picture.path).flatMap { GPUPicture($0, device: device) }
-            }
+            pictures = finishes(of: build)
             if last.map({ !Self.looksSame($0.build, build) }) ?? true {
                 var next = ModelScene(build: build, meshes: meshes.filter { drawing.keys.contains($0.key) }, pictures: pictures)
                 next.build.milliseconds = worked / .milliseconds(1)
@@ -334,9 +360,25 @@ actor SceneKeeper {
         teller.yield(SceneNews(asks: asks, scene: last, failure: now.troubles.first, isSettled: now.settled))
     }
 
+    /// A picture that cannot be read leaves the part in its plain colour.
+    private func finishes(of build: Build) -> [UInt64: GPUPicture] {
+        build.pictures.reduce(into: [:]) { kept, picture in
+            kept[picture.key] = pictures[picture.key] ?? host.picture(path: picture.path).flatMap { GPUPicture($0, device: device) }
+        }
+    }
+
+    /// What to draw. Each time there is no room, the surface goes back to a smaller or an older shape, or to none.
+    private func fitted(_ surface: UInt32) -> (now: SceneDrawing, keys: Set<UInt64>) {
+        while true {
+            let drawing = fetched(surface)
+            if drawing.refused.isEmpty { return (drawing.now, drawing.keys) }
+            host.didNotFit(meshes: drawing.refused)
+        }
+    }
+
     /// What to draw, with every mesh of it that the GPU has room for.
-    private func fetched() -> (now: SceneDrawing, keys: Set<UInt64>, refused: [UInt64]) {
-        let now = host.draw(name: Self.surface)
+    private func fetched(_ surface: UInt32) -> (now: SceneDrawing, keys: Set<UInt64>, refused: [UInt64]) {
+        let now = host.draw(name: surface)
         for key in host.takeGone() { meshes[key] = nil }
         let keys = Set((now.build?.instances ?? []).map(\.meshKey))
         var refused: [UInt64] = []

@@ -587,6 +587,14 @@ final class ModelDocument: Identifiable {
         await withCheckedContinuation { waiting.append($0) }
     }
 
+    /// The model as it is recorded now, to take a picture of, with the version that it is. What the person's hand holds is
+    /// not in it, and nor is the last good shape of something that does not build any more.
+    func still() async -> (still: SceneStill, version: String)? {
+        await settled()
+        let version = version
+        return await keeper.still(of: version).map { ($0, version) }
+    }
+
     var overrideList: [ParameterOverride] { project.overrideList }
 
     private func beginBuilding() {

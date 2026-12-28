@@ -352,7 +352,7 @@ extension AppModel {
                 part = parts.first { $0.name == name } ?? InspectedPart(statement: name, in: parts)
                 guard part != nil else { return .failure("No part is called \(name). The parts are: \(parts.prefix(40).map(\.name).joined(separator: ", ")).") }
             }
-            return look(at: document, from: direction, part: part, expecting: input["expecting"]?.string ?? "")
+            return await look(at: document, from: direction, part: part, expecting: input["expecting"]?.string ?? "")
                 ?? .failure("There is nothing to look at yet.")
         case .undo:
             guard document.canUndo else { return .failure("There is nothing to undo.") }
@@ -414,7 +414,7 @@ extension AppModel {
         guard !result.failed else { return result }
         if before == document.scene?.build.instances {
             result.text += "\nNothing visible changed: every shape, place and colour is the same as before."
-        } else if tool != .setParameters, !work.isBrief, let seen = look(at: document, from: .corner, part: nil, expecting: work.look) {
+        } else if tool != .setParameters, !work.isBrief, let seen = await look(at: document, from: .corner, part: nil, expecting: work.look) {
             // Sent along at once: asking for it would cost another round.
             result.text += "\n\n" + seen.text
             (result.image, result.sight) = (seen.image, seen.sight)
@@ -564,7 +564,7 @@ extension AppModel {
             let measures = size.map(Literal.format).joined(separator: " × ")
             let placed = ["“\(name)” stands \(side.phrase) “\(besides)”, \(Literal.format(max(gap, 0))) mm away. It is \(measures) mm."]
             result.text = (placed + wrong.map { "PROBLEM with its shape: \($0)" } + [result.text]).joined(separator: "\n")
-            if !result.failed, !work.isBrief, let seen = look(at: document, from: .corner, part: nil, expecting: input["expecting"]?.string ?? "") {
+            if !result.failed, !work.isBrief, let seen = await look(at: document, from: .corner, part: nil, expecting: input["expecting"]?.string ?? "") {
                 result.text += "\n\n" + seen.text
                 (result.image, result.sight) = (seen.image, seen.sight)
             }
@@ -644,8 +644,11 @@ extension AppModel {
     ///
     /// A model tends to approve of its own work. Its expectation was written before it saw the picture, and the
     /// words beside the picture ask for the differences first.
-    func look(at document: ModelDocument, from direction: ViewDirection, part: InspectedPart?, expecting: String) -> ToolResult? {
-        guard let scene = document.scene else { return nil }
+    func look(at document: ModelDocument, from direction: ViewDirection, part: InspectedPart?, expecting: String) async -> ToolResult? {
+        // While it is made the person can go on, and the picture still shows the version that it says.
+        guard !document.isEmpty, let (still, version) = await document.still() else { return nil }
+        let missing = still.missing.map { "NOT IN THE PICTURE, because it does not build: \($0)" }.joined(separator: "\n")
+        guard let scene = still.scene else { return still.missing.isEmpty ? nil : ToolResult.failure("There is no picture.\n" + missing) }
         // The system takes the GPU away from an app that has left the screen.
         guard UIApplication.shared.applicationState != .background else {
             return ToolResult(text: "There is no picture, because the person is in another app and the model cannot be drawn until they are back. Go by the measurements.")
@@ -654,8 +657,9 @@ extension AppModel {
         let subject = part.map { "\($0.name), with the rest faded," } ?? "The whole model"
         var text = "\(subject) \(direction.caption). The picture is \(Literal.format(Double(picture.width.rounded()))) mm wide at its middle."
         if !expecting.isEmpty { text += " You expected: \(expecting)" }
+        if !missing.isEmpty { text += "\n" + missing }
         text += "\nLook at it as an inspector who did not make it. Find what differs from the request first: missing or misplaced features, pieces that float or run into each other, wrong proportions, rough or broken surfaces."
-        let sight = Vantage(version: document.version, direction: direction, low: picture.low, high: picture.high)
+        let sight = Vantage(version: version, direction: direction, low: picture.low, high: picture.high)
         return ToolResult(text: text, image: picture.data, sight: sight)
     }
 }

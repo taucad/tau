@@ -56,10 +56,13 @@ struct AgentBar: View {
     @Environment(\.horizontalSizeClass) private var width
     @Environment(\.isLow) private var isLow
     @Environment(\.window) private var window
-    @Environment(\.isPanelBeside) private var isPanelBeside
+    /// The sheet has no height for the photos as well.
+    @Environment(\.isInPanelSheet) private var isInSheet
     /// Put away by the person. The title still says that the model is not built.
     @State private var seenFailure: String?
     @State private var photos: [PhotosPickerItem] = []
+    /// Chosen, and on their way: one that lies in iCloud takes its time.
+    @State private var arriving = 0
     @State private var source: Source?
     @State private var chooser: Chooser?
     /// Picked in a sheet, and opened when the sheet is gone.
@@ -138,6 +141,7 @@ struct AgentBar: View {
         .frame(maxWidth: Theme.barWidth)
         .animation(Theme.quick, value: isOpen)
         .animation(Theme.quick, value: pictures)
+        .animation(Theme.quick, value: arriving)
         .animation(Theme.quick, value: source)
         .animation(Theme.quick, value: app.dictation.phase)
         .animation(Theme.quick, value: app.agent.isWorking)
@@ -229,7 +233,7 @@ struct AgentBar: View {
     /// The assistant's work does not close the card: more can be said while it goes on.
     private var isBusy: Bool { app.dictation.phase != .idle || app.conversation.isOn }
     /// A list or a picker takes the keyboard away and must not close the card beneath it.
-    private var isOpen: Bool { !isBusy && (isTyping || source != nil || next != nil || chooser != nil || !pictures.isEmpty) }
+    private var isOpen: Bool { !isBusy && (isTyping || source != nil || next != nil || chooser != nil || !pictures.isEmpty || arriving > 0) }
 
     /// What there is to say. At rest it takes the place of the hint, because a card above the bar would cover the model.
     private var note: AgentNote.Content? {
@@ -275,7 +279,7 @@ struct AgentBar: View {
         VStack(alignment: .leading, spacing: 0) {
             // Over the words that are being written only a problem is worth the room.
             if isOpen, let note, note.isProblem { AgentNote(content: note, dismiss: dismissNote) }
-            if !pictures.isEmpty, !isLow { strip }
+            if !pictures.isEmpty || arriving > 0, !isLow { strip }
             HStack(spacing: 0) {
                 if !pictures.isEmpty, isLow { smallStrip }
                 if isWorkShown {
@@ -495,9 +499,9 @@ struct AgentBar: View {
     }
 
     private var sendButton: some View {
-        Button(action: send) { Chip(symbol: "arrow.up", isMain: true).opacity(isReady ? 1 : 0.3) }
+        Button(action: send) { Chip(symbol: "arrow.up", isMain: true).opacity(canSend ? 1 : 0.3) }
             .buttonStyle(.plain)
-            .disabled(!isReady)
+            .disabled(!canSend)
             .accessibilityLabel("Send")
             .accessibilityShowsLargeContentViewer { Label("Send", systemImage: "arrow.up") }
     }
@@ -511,6 +515,9 @@ struct AgentBar: View {
     }
 
     private var isReady: Bool { !pictures.isEmpty || !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+
+    /// Not without a photo that is still on its way.
+    private var canSend: Bool { isReady && arriving == 0 }
 
     private static func isReturn(from old: String, to new: String) -> Bool {
         guard new.last?.isNewline == true, old.last?.isNewline != true else { return false }
@@ -529,14 +536,14 @@ struct AgentBar: View {
         if !app.agent.isWorking { app.agent.dismiss() }
         app.dictation.start { [app] words, isWhole in
             // Words said on top of a written request join it, and so do those that may lack an end. Alone they are the request.
-            if isWhole, !isReady, app.agent.send(words) { return }
+            if isWhole, !isReady, arriving == 0, app.agent.send(words) { return }
             draft = draft.isEmpty ? words : "\(draft) \(words)"
             isTyping = true
         }
     }
 
     private func send() {
-        guard isReady else { return }
+        guard canSend else { return }
         // Not taken, the words stay to be changed, and the card says why.
         guard app.agent.send(draft, pictures: pictures) else { return }
         draft = ""
@@ -547,10 +554,7 @@ struct AgentBar: View {
 
     // MARK: - Pictures
 
-    private var room: Int { max(0, Attachment.limit - pictures.count) }
-
-    /// In the sheet of a panel, which has no height for the photos as well.
-    private var isInSheet: Bool { !isPanelBeside && app.panel != nil && app.panel != .conversation }
+    private var room: Int { max(0, Attachment.limit - pictures.count - arriving) }
 
     private func openPhotos() {
         if width == .regular || isLow {
@@ -583,7 +587,16 @@ struct AgentBar: View {
     }
 
     private func add(_ chosen: [PhotosPickerItem]) {
-        Task { for item in chosen { await read(try? await item.loadTransferable(type: Data.self)) } }
+        arriving += chosen.count
+        Task {
+            for item in chosen {
+                var picture: Attachment?
+                if let data = try? await item.loadTransferable(type: Data.self) { picture = await Attachment.make(from: data) }
+                // Its place is free before it takes it.
+                arriving -= 1
+                keep(picture)
+            }
+        }
     }
 
     private var strip: some View {
@@ -611,6 +624,11 @@ struct AgentBar: View {
                                 .accessibilityLabel("Remove the picture")
                             }
                     }
+                }
+                ForEach(0..<arriving, id: \.self) { _ in
+                    ProgressView().frame(width: 72, height: 72)
+                        .background(Theme.fill, in: .rect(cornerRadius: 14))
+                        .accessibilityLabel("A picture is loading")
                 }
             }
             .padding(.horizontal, 12)

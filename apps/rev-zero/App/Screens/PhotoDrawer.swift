@@ -90,23 +90,24 @@ struct PhotoDrawer: View {
             .shadow(color: .black.opacity(0.4), radius: 2)
             .padding(.top, 8)
             .frame(width: 180, height: Theme.target, alignment: .top)
-            .contentShape(.rect)
-            .gesture(
-                // Measured on the screen, because the handle moves with the drawer.
-                DragGesture(minimumDistance: 2, coordinateSpace: .global)
-                    .onChanged { drag in
+            .overlay {
+                Grip { pull in
+                    switch pull {
+                    case .moved(let up):
                         let from = start ?? top
                         start = from
-                        pulled = from - drag.translation.height
-                    }
-                    .onEnded { drag in
-                        let end = (start ?? top) - drag.predictedEndTranslation.height
+                        pulled = from + up
+                    case .ended(let up, let speed):
+                        // Where it would come to rest by itself.
+                        let end = (start ?? top) + up + speed * 0.2
                         start = nil
                         if end < low * 0.6 { return tray.close() }
                         withAnimation(Theme.quick) { pulled = end > (low + tall) / 2 ? tall : nil }
+                    case .tapped:
+                        withAnimation(Theme.quick) { pulled = pulled == nil ? tall : nil }
                     }
-            )
-            .onTapGesture { withAnimation(Theme.quick) { pulled = pulled == nil ? tall : nil } }
+                }
+            }
             .accessibilityElement()
             .accessibilityLabel("Height of the photos")
             .accessibilityValue(pulled == nil ? "Low" : "Tall")
@@ -146,5 +147,46 @@ struct PhotoDrawer: View {
             }
         }
         .animation(Theme.quick, value: tray.picked.count)
+    }
+}
+
+/// Takes hold of the drawer.
+// CUSTOM: a view of its own, because a drag that begins on a drawing over the photos goes to the photos.
+private struct Grip: UIViewRepresentable {
+    enum Pull {
+        case moved(up: CGFloat), ended(up: CGFloat, speed: CGFloat), tapped
+    }
+
+    let action: (Pull) -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(action: action) }
+
+    func makeUIView(context: Context) -> UIView {
+        let view = UIView()
+        view.addGestureRecognizer(UIPanGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.pan)))
+        view.addGestureRecognizer(UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.tap)))
+        return view
+    }
+
+    func updateUIView(_ view: UIView, context: Context) { context.coordinator.action = action }
+
+    final class Coordinator: NSObject {
+        var action: (Pull) -> Void
+
+        init(action: @escaping (Pull) -> Void) { self.action = action }
+
+        @objc func pan(_ pan: UIPanGestureRecognizer) {
+            // Measured in the window, because the handle moves with the drawer.
+            let window = pan.view?.window
+            let up = -pan.translation(in: window).y
+            switch pan.state {
+            case .began, .changed: action(.moved(up: up))
+            case .ended: action(.ended(up: up, speed: -pan.velocity(in: window).y))
+            case .cancelled, .failed: action(.ended(up: up, speed: 0))
+            default: break
+            }
+        }
+
+        @objc func tap() { action(.tapped) }
     }
 }

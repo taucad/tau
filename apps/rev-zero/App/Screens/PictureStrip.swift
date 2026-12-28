@@ -68,7 +68,7 @@ struct SmallPictureStrip: View {
             HStack(spacing: Theme.talk.pictureGap) {
                 ForEach(pictures) { picture in
                     Button { pictures.removeAll { $0.id == picture.id } } label: {
-                        PictureTile(picture: picture, side: Self.side, radius: 10)
+                        PictureTile(picture: picture, side: Self.side, radius: Theme.pictureRadius)
                             .overlay(alignment: .topTrailing) { RemoveMark(size: 16).padding(2) }
                             .frame(height: Theme.target)
                             .contentShape(.rect)
@@ -76,7 +76,7 @@ struct SmallPictureStrip: View {
                     .buttonStyle(.plain)
                     .accessibilityLabel("Remove the picture")
                 }
-                ForEach(0..<arriving, id: \.self) { _ in ArrivingTile(side: Self.side, radius: 10) }
+                ForEach(0..<arriving, id: \.self) { _ in ArrivingTile(side: Self.side, radius: Theme.pictureRadius) }
             }
         }
         .scrollIndicators(.hidden)

@@ -6,7 +6,7 @@ Never pick a font, a weight or a grey. Say where a text stands and what it is fo
 2. **What is it for?** Put `.styled(…)` on the text: `.figure`, `.title`, `.heading`, `.name`, `.words`, `.action`, `.choice`, `.detail`, `.count` or `.hint`. A symbol beside it takes `.mark(beside:)`, one alone `.symbol(in:)`.
 3. **How does it stand now?** Add `.back` for what is done, not begun or said to somebody else, `.problem` for what is wrong or waits for the person, `.filled` on a button filled with ink.
 
-- Colours that are not of a text are in `Theme`, with the spacing.
+- Corners, lines, fills: `Theme`, from `Corner` and `Shade` there.
 - Where the system draws the text (a `Form` row, a navigation title, a menu), leave it alone.
 - If a result looks wrong, the role is wrong, or a rule is. Change the rule, with its proof, never one view.
 - State changes colour and nothing else, so no line breaks elsewhere. Never say something with colour alone.

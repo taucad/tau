@@ -94,11 +94,15 @@ struct PickedUp: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .opacity(app.peek?.piece == piece && app.peek?.place == place ? 0 : 1)
+            .opacity(isInTheAir ? 0 : 1)
+            // A list that stands beside the viewer is still there when the picture has landed. The row fills again softly.
+            .animation(isInTheAir ? nil : Theme.quick, value: isInTheAir)
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { app.places.put($0, of: piece, in: place) }
             .onChange(of: image, initial: true) { app.places.show(image, step: step, of: piece, in: place) }
             .onDisappear { app.places.leave(piece, in: place) }
     }
+
+    private var isInTheAir: Bool { app.peek?.piece == piece && app.peek?.place == place }
 }
 
 struct PinButton: View {

@@ -14,6 +14,8 @@ The graph is `text_style` in `core/src/protocol/style.rs`, with three questions:
 
 What the proofs cannot say is whether it is beautiful. `--demo styles` puts every role on every surface on one screen, for the eye.
 
-The screens move over in steps, because others are at work on them. `scripts/unstyled.txt` lists those still to go. Corners, lines and fills come after them, in the same way.
+The screens move over in steps, because others are at work on them. `scripts/unstyled.txt` lists those still to go.
 
 **A symbol alone takes its size from what it stands in** (`symbol_in`), added with the second group of screens: two fifths of the side, at most 34 points, and four ninths where a button is seen smaller than 44. Below the size of any words it is semibold, as marks are. It gives the 17 that the round buttons already had, and leaves more than half of the button free. The symbol does not grow with the text, because the button does not. The system shows a large one when such a button is held.
+
+**Corners, lines and fills** came third (`Corner` and `Shade`). There were six radii and eight strengths of ink, among them 0.06 and 0.07, and 0.25, 0.3 and 0.4 for lines that mean the same. Now there are four radii and five strengths. A line that says something by itself is as strong as a mark, because it has to be seen at 3 to 1, and the edge of a card is that strong when the person asks for more contrast. The dot and the signs of a problem have the colour of the words that say so, not the system's orange, which has 2.2 to 1 on white.

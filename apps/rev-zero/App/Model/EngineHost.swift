@@ -36,14 +36,23 @@ actor EngineHost {
     private var generation = 0
     private var last: ModelScene?
 
-    /// `folder` is where finished geometry is kept, if not with that of every other project.
-    init(device: any MTLDevice, project: Project, files: [ProjectFile], folder: URL? = nil) {
+    /// `folder` is where finished geometry is kept, if not with that of every other project. The meshes of `scene` are on
+    /// the GPU already, so the first build brings only what it lacks.
+    init(device: any MTLDevice, project: Project, files: [ProjectFile], folder: URL? = nil, scene: ModelScene? = nil) {
         let plan = memoryPlan(available: UInt64(Self.available))
         engine = Engine(cacheBytes: plan.engineCacheBytes, folder: (folder ?? Self.folder())?.path(percentEncoded: false))
         engine.setEntry(path: project.start)
         engine.setFiles(files: files)
         gpuBudget = Int(plan.gpuBytes)
         self.device = device
+        meshes = scene?.meshes ?? [:]
+        pictures = scene?.pictures ?? [:]
+        recent = meshes.mapValues { _ in 0 }
+    }
+
+    /// The same, off the main thread.
+    @concurrent nonisolated static func start(_ project: Project, files: [ProjectFile], showing scene: ModelScene?, on device: any MTLDevice) async -> EngineHost {
+        EngineHost(device: device, project: project, files: files, scene: scene)
     }
 
     /// Bytes the app may still use. The simulator has no limit and says 0, which would leave no room for caches,

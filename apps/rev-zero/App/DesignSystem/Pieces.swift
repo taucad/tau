@@ -78,12 +78,7 @@ struct PieceTile: View {
                 RoundedRectangle(cornerRadius: Theme.cardRadius)
                     .fill(Theme.card)
                     .aspectRatio(1, contentMode: .fit)
-                    .overlay {
-                        switch piece {
-                        case .project(let project): TurningTile(project: project)
-                        case .example: StillPicture(piece: piece.id, place: .page)
-                        }
-                    }
+                    .overlay { TurningTile(piece: piece) }
                     .clipShape(.rect(cornerRadius: Theme.cardRadius))
                     .overlay(alignment: .topTrailing) { if let pick { mark(pick.isPicked) } }
                 PieceCaption(piece: piece).padding(.horizontal, 6)

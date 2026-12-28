@@ -110,7 +110,7 @@ Rev0 has no warm palette, so its warmth comes from other places: plain words, pa
 | ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Colour      | Black, white and grey through `Theme`. Orange is for a problem only. Teal, Tau's own colour, marks the selected part in the viewer and lies behind the person's words in a conversation, and is used nowhere else. State is never shown by colour alone. |
 | Emphasis    | One filled black control in a group: the main action, or whatever is on. In dark it is white. If two things are filled, one of them is wrong.                                                                                                            |
-| Type        | The system typeface in the system's text styles, so it grows with the person's setting. Two sizes and two weights are enough for most screens. Sentence case everywhere. Numbers that change are monospaced digits.                                      |
+| Type        | The system typeface in the system's text styles, so it grows with the person's setting. Nobody picks one: [the graph](#choosing-a-text-style) does. Sentence case everywhere. Numbers that change are monospaced digits.                                 |
 | Surfaces    | Three layers: the canvas, paper cards for reading and writing, glass for small controls that float. Never put glass behind text to be read, or a card inside a card.                                                                                     |
 | Edges       | A hairline and a faint shadow lift a card. Not a heavy shadow, a gradient or a coloured border.                                                                                                                                                          |
 | Corners     | Buttons are circles, short labels are capsules, cards have `Theme.cardRadius`. A shape inside a card has a smaller radius than the card.                                                                                                                 |
@@ -118,10 +118,61 @@ Rev0 has no warm palette, so its warmth comes from other places: plain words, pa
 | Symbols     | SF Symbols in one weight. A symbol alone needs to be one that people already know, and always has an accessibility label.                                                                                                                                |
 | Line length | Words stop at `Theme.barWidth` on an iPad.                                                                                                                                                                                                               |
 
+### Choosing a text style
+
+Three questions lead to one size, weight and colour. `text_style` in `core/src/protocol/style.rs` is this graph, and a view gives the answers with `.surface` and `.styled`.
+
+```mermaid
+flowchart TD
+  S{"1. Where does it stand?"}
+  S -->|"Bar: shares a row with buttons, so a small name shows more letters"| B["words are 15"]
+  S -->|"Talk: read in sentences"| T["words are 16"]
+  S -->|"Rows: looked through, many at once"| R["words are 15"]
+  S -->|"Page: the system draws the rows around it"| P["words are 17"]
+  B & T & R & P --> Q{"2. What is it for?"}
+  Q -->|"the one number of a page"| F["28, semibold"]
+  Q -->|"title: where you are"| TI["semibold: 15 in a bar, 16 in talk, 17 over rows, 22 on a page"]
+  Q -->|"heading: names a group"| H["as the words, semibold"]
+  Q -->|"name: one thing among several"| N["as the words, medium (regular on a page)"]
+  Q -->|"words"| W["as the words, regular"]
+  Q -->|"action: what a tap does"| A["medium: as the words in a bar and on a page, else 13"]
+  Q -->|"choice: what is chosen now"| C["13, regular"]
+  Q -->|"detail, count"| D["13, regular, quiet"]
+  Q -->|"hint: what to write"| I["as the words, quiet"]
+  F & TI & H & N & W & A & C & D & I --> G{"3. How does it stand now?"}
+  G -->|"usual"| K["ink, or quiet where it says so"]
+  G -->|"back: done, not begun, for somebody else"| KQ["quiet"]
+  G -->|"problem"| KP["orange"]
+  G -->|"filled button"| KO["the colour on ink"]
+```
+
+The reasons are rules that hold everywhere, and each is proved for every surface, role, state and size of text a person can set (`core/proofs/src/style.rs`):
+
+| Rule                                                       | Why                                                                                              |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| What matters less is never larger, heavier or darker       | The eye finds the order of a screen before it reads a word                                       |
+| Two sizes on one surface are the same or 2 points apart    | One point of difference looks like a mistake                                                     |
+| At most three sizes on a surface, besides one large number | Balance comes from few steps, used again                                                         |
+| Nothing is louder than the title but that number           | There is one place to start                                                                      |
+| A change of state changes the colour and nothing else      | Letters keep their width, so no line breaks elsewhere when a task begins or ends                 |
+| A detail differs from its words in size and in colour      | At the smallest setting the system draws both sizes alike, and the colour still tells them apart |
+| Words are never as small as a mark, and never faint        | 11 points and the faint tone are for arrows, which repeat what the row says                      |
+
+Four tones are enough. Whether they can be read on the canvas, a card and both bubbles, on light and dark, is checked when the core is compiled, so a colour that fails does not build:
+
+| Tone    | What                                              | Contrast at least | With Increase Contrast |
+| ------- | ------------------------------------------------- | ----------------- | ---------------------- |
+| Ink     | Black, white on dark                              |                   |                        |
+| Quiet   | 62 of 100 parts of ink, so it takes on the bubble | 4.5               | 7                      |
+| Faint   | 44 parts, for marks                               | 3                 | 4.5                    |
+| Problem | Dark orange, bright on dark                       | 4.5               | 7                      |
+
+The system's own secondary grey is not used: measured on a phone it had 2.9 to 3.7 to 1, where the Claude app has 6.
+
 ### Motion
 
 - Motion answers a touch and shows where something came from or went. Use `Theme.quick`.
-- Nothing moves on its own except signs of real work, such as the voice bars, the progress line and the model changing, and the models in the project list and on the page of projects and the parts of an assembly in their panel, which turn slowly so that every side can be seen. They rest after a minute, and stand still with Reduce Motion and in Low Power Mode.
+- Nothing moves on its own except signs of real work, such as the voice bars, the progress line and the model changing, and the models in the project list and on the pages of projects and examples and the parts of an assembly in their panel, which turn slowly so that every side can be seen. They rest after a minute, and stand still with Reduce Motion and in Low Power Mode.
 - A value under a finger follows it with no animation at all. A whole screen under a finger keeps the finger's speed when it is let go, comes to rest with `Theme.slide`, and can be caught again on its way.
 - A model glides from one build to the next and never jumps. What has no counterpart fades.
 - With Reduce Motion, things fade instead of travelling.

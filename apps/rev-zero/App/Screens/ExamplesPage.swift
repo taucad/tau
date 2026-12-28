@@ -2,6 +2,8 @@ import SwiftUI
 
 /// Finished models to open, change and take apart, on a page like that of the projects. Opening one makes a copy.
 struct ExamplesPage: View {
+    @Environment(AppModel.self) private var app
+
     var body: some View {
         PiecePage {
             ForEach(Example.groups) { group in
@@ -9,8 +11,8 @@ struct ExamplesPage: View {
                     ForEach(group.examples) { PieceTile(.example($0)) }
                 } header: {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(group.name).font(.headline).accessibilityAddTraits(.isHeader)
-                        Text(group.detail).font(.subheadline).foregroundStyle(.secondary)
+                        Text(group.name).styled(.heading).accessibilityAddTraits(.isHeader)
+                        Text(group.detail).styled(.detail)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 6)
@@ -19,5 +21,6 @@ struct ExamplesPage: View {
             }
         }
         .navigationTitle("Examples")
+        .task { await app.findExampleTiles() }
     }
 }

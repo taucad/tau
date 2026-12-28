@@ -74,7 +74,7 @@ private struct ReportPage: View {
     var body: some View {
         ScrollView {
             Text(Report(log: app.measurements.log).text)
-                .font(.footnote)
+                .styled(.detail)
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(Theme.pad)

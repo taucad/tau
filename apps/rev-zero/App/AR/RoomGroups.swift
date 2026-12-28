@@ -95,8 +95,15 @@ final class RoomGroups {
     private let light: RoomLight
     private let model: Entity
     private var groups: [Group] = []
+    private struct Next {
+        var groups: [Group]
+        var wanted: [[Member]]
+        var pictures: [UInt64: GPUPicture]
+        var onReady: () -> Void
+    }
+
     /// Those that take their place once the GPU has written them.
-    private var next: [Group]?
+    private var next: Next?
     /// What could not be made is not tried again.
     private var refused: [[Member]]?
 
@@ -162,7 +169,7 @@ final class RoomGroups {
     /// Only one lot is made at a time, and then the question is asked again.
     func gather(
         _ parts: [Part?], from meshes: [UInt64: GPUMesh], low: SIMD3<Float>, high: SIMD3<Float>, pictures: [UInt64: GPUPicture],
-        onReady: @escaping @MainActor () -> Void
+        onReady: @escaping () -> Void
     ) {
         guard next == nil else { return }
         var looks: [Look: UInt32] = [:]
@@ -182,9 +189,9 @@ final class RoomGroups {
         }
         guard wanted != groups.map(\.members), wanted != refused else { return }
         guard !wanted.isEmpty else {
-            next = []
+            next = Next(groups: [], wanted: [], pictures: [:], onReady: onReady)
             // Not now: whoever asks is still going through the parts.
-            Task { [weak self] in self?.take(isWhole: true, wanted: [], pictures: [:], onReady) }
+            Task { [weak self] in self?.take(isWhole: true) }
             return
         }
         guard let commands = light.queue.makeCommandBuffer() else { return }
@@ -207,37 +214,37 @@ final class RoomGroups {
             // The lines of the new groups are there before the groups are.
             light.lines = groups.map(\.line) + fresh.map(\.line)
             light.fillTable(commands)
-            next = made
+            next = Next(groups: made, wanted: wanted, pictures: pictures, onReady: onReady)
         } catch {
             refused = wanted
             return
         }
         commands.addCompletedHandler { @Sendable [weak self] done in
             let isWhole = done.status == .completed
-            Task { @MainActor in self?.take(isWhole: isWhole, wanted: wanted, pictures: pictures, onReady) }
+            Task { @MainActor in self?.take(isWhole: isWhole) }
         }
         commands.commit()
     }
 
     /// The new groups for the old ones, all at once.
-    private func take(isWhole: Bool, wanted: [[Member]], pictures: [UInt64: GPUPicture], _ onReady: @MainActor () -> Void) {
+    private func take(isWhole: Bool) {
         guard let next else { return }
         self.next = nil
         if isWhole {
             let isNew = { (group: Group, others: [Group]) in !others.contains { $0.mesh === group.mesh } }
-            for group in groups where isNew(group, next) { group.entity.removeFromParent() }
-            for group in next where isNew(group, groups) {
+            for group in groups where isNew(group, next.groups) { group.entity.removeFromParent() }
+            for group in next.groups where isNew(group, groups) {
                 // The table may have grown since.
-                group.entity.model?.materials = [light.material(of: group.look, line: group.line, pictures: pictures)]
+                group.entity.model?.materials = [light.material(of: group.look, line: group.line, pictures: next.pictures)]
                 model.addChild(group.entity)
             }
             // What the old ones show may have changed since.
-            groups = next.map { group in groups.first { $0.mesh === group.mesh } ?? group }
+            groups = next.groups.map { group in groups.first { $0.mesh === group.mesh } ?? group }
         } else {
-            refused = wanted
+            refused = next.wanted
         }
         light.lines = groups.map(\.line)
-        onReady()
+        next.onReady()
     }
 
     /// Bytes of a point: its place and the way it faces, its colour and finish, and below a picture its place on the part.

@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { DiagnosticsLog } from '#main/diagnostics.js';
 import {
   createExternalAgentDiscovery,
+  externalAgentListingAgeMilliseconds,
   externalAgentRediscoveryMilliseconds,
   externalAgentRefreshMilliseconds,
 } from '#main/external-agent-discovery.js';
@@ -42,6 +43,7 @@ const createHarness = (environment: NodeJS.ProcessEnv = {}) => {
     pending.push(next);
     return next.promise;
   });
+  const onChange = vi.fn<() => void>();
   const configure = vi.fn<(agents: readonly AcpAdapter[] | undefined) => void>();
   const records: Array<{ level: string; event: string; detail: unknown }> = [];
   const log: DiagnosticsLog = {
@@ -57,6 +59,7 @@ const createHarness = (environment: NodeJS.ProcessEnv = {}) => {
     log,
     now: () => time,
     environment,
+    onChange,
   });
   /** Settle the oldest discovery still waiting. */
   const settle = async (answer: AcpAgentDiscovery | Error): Promise<void> => {
@@ -74,6 +77,7 @@ const createHarness = (environment: NodeJS.ProcessEnv = {}) => {
   return {
     discover,
     configure,
+    onChange,
     records,
     discovery,
     settle,
@@ -160,20 +164,20 @@ describe('createExternalAgentDiscovery', () => {
     expect(harness.discovery.adapterOf('unknown')).toBeUndefined();
   });
 
-  it('should not probe a clean result again within the refresh interval', async () => {
+  it('should not probe a clean result again within the listing age', async () => {
     const harness = createHarness();
     const initial = harness.discovery.list();
     await harness.settle({ agents: [adapterFor('claude'), adapterFor('codex')], refused: [] });
     await initial;
 
-    harness.advance(externalAgentRefreshMilliseconds - 1);
+    harness.advance(externalAgentListingAgeMilliseconds - 1);
     const later = await harness.discovery.list();
 
     expect(harness.discover).toHaveBeenCalledOnce();
     expect(later.map((descriptor) => descriptor.id)).toEqual(['claude', 'codex']);
   });
 
-  it('should refresh a clean result in the background once it is older than the refresh interval', async () => {
+  it('should refresh a clean result in the background once it is older than the listing age', async () => {
     const harness = createHarness();
     const initial = harness.discovery.list();
     /* A boot under load: Claude Code answers its aliases alone. */
@@ -183,7 +187,7 @@ describe('createExternalAgentDiscovery', () => {
     });
     await initial;
 
-    harness.advance(externalAgentRefreshMilliseconds);
+    harness.advance(externalAgentListingAgeMilliseconds);
     const during = await harness.discovery.list();
 
     expect(during[0]?.models.map((model) => model.name)).toEqual(['Opus']);
@@ -274,6 +278,66 @@ describe('createExternalAgentDiscovery', () => {
     expect(harness.configure.mock.lastCall?.[0]?.[0]?.models?.map(({ id }) => id)).toEqual(['fable']);
   });
 
+  it('should not withdraw a model because the picker was opened several times within one interval', async () => {
+    const harness = createHarness();
+    const full = [
+      { id: 'fable', name: 'Fable' },
+      { id: 'fable[1m]', name: 'Fable (1M context)' },
+    ];
+    const initial = harness.discovery.list();
+    await harness.settle({ agents: [{ ...adapterFor('claude'), models: full }], refused: [] });
+    await initial;
+
+    for (let opened = 0; opened < 5; opened += 1) {
+      harness.advance(externalAgentListingAgeMilliseconds);
+      // oxlint-disable-next-line no-await-in-loop -- one refresh at a time.
+      await harness.discovery.list();
+      // oxlint-disable-next-line no-await-in-loop -- one refresh at a time.
+      await harness.settle({ agents: [{ ...adapterFor('claude'), models: [full[0]!] }], refused: [] });
+    }
+
+    const listed = await harness.discovery.list();
+    expect(listed[0]?.models.map(({ id }) => id)).toEqual(['fable', 'fable[1m]']);
+  });
+
+  it('should refresh on request without waiting for a listing, and say when the answer changed', async () => {
+    const harness = createHarness();
+    const answer = (name: string): AcpAgentDiscovery => ({
+      agents: [{ ...adapterFor('claude'), models: [{ id: 'opus', name }] }],
+      refused: [],
+    });
+    const initial = harness.discovery.list();
+    await harness.settle(answer('Opus 5.5'));
+    await initial;
+    expect(harness.onChange).toHaveBeenCalledOnce();
+
+    const unchanged = harness.discovery.refresh();
+    await vi.waitFor(async () => harness.settle(answer('Opus 5.5')));
+    await unchanged;
+    expect(harness.onChange).toHaveBeenCalledOnce();
+
+    const changed = harness.discovery.refresh();
+    await vi.waitFor(async () => harness.settle(answer('Opus 5.6')));
+    await changed;
+    expect(harness.onChange).toHaveBeenCalledTimes(2);
+    const listed = await harness.discovery.list();
+    expect(listed[0]?.models[0]?.name).toBe('Opus 5.6');
+  });
+
+  it('should start a requested refresh after a discovery already running, which may have read the old CLI', async () => {
+    const harness = createHarness();
+    const initial = harness.discovery.list();
+    const requested = harness.discovery.refresh();
+    expect(harness.discover).toHaveBeenCalledOnce();
+
+    await harness.settle({ agents: [adapterFor('claude')], refused: [] });
+    await initial;
+    await vi.waitFor(async () => harness.settle({ agents: [adapterFor('claude')], refused: [] }));
+    await requested;
+
+    expect(harness.discover).toHaveBeenCalledTimes(2);
+  });
+
   it('should keep a model a degraded refresh omitted once a later refresh lists it again', async () => {
     const harness = createHarness();
     const full = [
@@ -321,15 +385,15 @@ describe('createExternalAgentDiscovery', () => {
     expect(adapter?.defaultModel).toBe('opus');
   });
 
-  it('should still refresh every agent while a refused one is retried between refreshes', async () => {
+  it('should still refresh every agent while a refused one is retried between listings', async () => {
     const harness = createHarness();
     const initial = harness.discovery.list();
     await harness.settle({ agents: [adapterFor('claude')], refused: [refusalOf('codex')] });
     await initial;
 
-    /* Refused-only retries until the refresh interval has passed since the full discovery. */
+    /* Refused-only retries until the listing age has passed since the full discovery. */
     let elapsed = 0;
-    while (elapsed + externalAgentRediscoveryMilliseconds < externalAgentRefreshMilliseconds) {
+    while (elapsed + externalAgentRediscoveryMilliseconds < externalAgentListingAgeMilliseconds) {
       harness.advance(externalAgentRediscoveryMilliseconds);
       elapsed += externalAgentRediscoveryMilliseconds;
       const retry = harness.discovery.list();
@@ -341,7 +405,7 @@ describe('createExternalAgentDiscovery', () => {
     const retries = harness.discover.mock.calls.length;
     expect(harness.discover.mock.calls.slice(1).every(([options]) => options.pins !== undefined)).toBe(true);
 
-    harness.advance(externalAgentRefreshMilliseconds - elapsed);
+    harness.advance(externalAgentListingAgeMilliseconds - elapsed);
     await harness.discovery.list();
     expect(harness.discover).toHaveBeenCalledTimes(retries + 1);
     expect(harness.discover.mock.lastCall?.[0].pins).toBeUndefined();

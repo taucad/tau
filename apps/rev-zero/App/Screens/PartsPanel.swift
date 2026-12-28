@@ -182,6 +182,8 @@ struct PartsPanel: View {
     }
 
     private func tap(_ index: Int, _ node: OutlineNode) {
+        // A step can be anywhere in the model.
+        document.showWhole()
         document.parts = []
         if opened == index {
             opened = nil

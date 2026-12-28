@@ -19,6 +19,8 @@ nonisolated struct Project: Codable, Identifiable, Hashable, Sendable {
     var cloudAccount: String?
     /// What it is called there. Missing means that the name comes from `id`.
     var cloudProject: String?
+    /// Set while the person has paused it. Nobody works here until they resume it.
+    var pause: ProjectPause?
     /// What the person wants the assistant to keep in mind here.
     var instructions: String?
     /// What it gets with every request here.
@@ -46,6 +48,7 @@ nonisolated struct Project: Codable, Identifiable, Hashable, Sendable {
     }
 
     var isPinned: Bool { pinned == true }
+    var isPaused: Bool { pause != nil }
 
     static let defaultEntry = "main.scad"
     static let exactEntry = "main.ts"
@@ -61,6 +64,12 @@ nonisolated struct Project: Codable, Identifiable, Hashable, Sendable {
     var kernel: Kernel? { isExact ? .replicad : hasOutline ? .openscad : nil }
     /// Whether the model's text is in the language `modelOutline` reads.
     var hasOutline: Bool { start.hasSuffix(".scad") }
+}
+
+/// What a project was doing when the person paused it.
+nonisolated struct ProjectPause: Codable, Hashable, Sendable {
+    /// The request that goes on when they resume it, empty when the project's agents have it. Missing when nothing was under way.
+    var request: String?
 }
 
 nonisolated struct ChatEntry: Codable, Identifiable, Hashable, Sendable {

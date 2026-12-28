@@ -144,6 +144,15 @@ said() {
         && grep -Fxq 'away: left too often: This stopped while you were away. What was done so far is kept.' "$log" \
         && grep -Fxq 'away: went on: It has a handle now.' "$log"
       ;;
+    # A project that is paused keeps what was asked, takes nothing new, and goes on when it is resumed after it was closed.
+    paused)
+      grep '^paused: ' "$log" || true
+      grep -Fxq 'paused: Put a handle on the cup, takes more: false' "$log" \
+        && grep -Fxq 'paused: closed, still paused: true' "$log" \
+        && grep -Fxq 'paused: resumed: The cup has a handle now.' "$log"
+      ;;
+    # Every session stands still while the project is paused, and goes on from there.
+    threads-paused) grep -Fxq 'paused: Paused, then Waiting for “Spring”, then Paused' "$log" ;;
     # Git and GnuPG accept a version that the device's key signed. The Macs of CI have no GnuPG, and then only the app checks.
     settings-signatures)
       grep '^signing: ' "$log" || true
@@ -161,6 +170,18 @@ said() {
     offer) grep -q '^offer: opened Twisted vase, nothing else goes on$' "$log" ;;
     # A thread is in every place where it can stand.
     threads-*) grep -Fxq 'threads: Waiting on you: Lid; Working: Clasp; Idle: Base; Resolved: Feet; Memory: Wall and floor' "$log" ;;
+    # What was read in an answer: its bubbles, and in each the blocks with their depth and mark.
+    formatting | formatting-lists | formatting-wide)
+      grep '^said' "$log" || true
+      local line lines
+      case "$1" in
+        formatting) lines=('said 0: [0 141] [0 table3x6]' 'said 1: # Changed from before [1• 31]' 'said first: The steering wheel has no slider of its own. It follows Steering at exactly 20 to 1, so ±18° at the road wheels gives one full turn each way.') ;;
+        formatting-lists) lines=('said 0: # Print it [11. 43] [2• 19] [3◦ 22] [2• 19] [12. 14]' 'said 1: # Still to do [1done 13] [1open 12]' 'said 2: # Good to know [0 quote([0 30] [1• 14])] [0 rule] [0 46]') ;;
+        formatting-wide) lines=('said 0: [0 table7x2] [0 code3]') ;;
+      esac
+      for line in "${lines[@]}"; do grep -Fxq "$line" "$log" || { echo "$1: not read: $line"; return 1; }; done
+      grep -Eq '^said: 0 of [0-9]+ beginnings' "$log"
+      ;;
     # The core's table of sizes, which the proofs rest on, is the system's.
     styles)
       grep '^styles: ' "$log" || true
@@ -266,7 +287,7 @@ said() {
 }
 
 if wants phone; then
-  views light welcome projects preview sidebar examples examples-held examples-tapped model plain composer photos models effort kernels teams selection quick command away offer reply reply-parameters reply-conversation talk talk-working working working-parameters working-conversation working-typing working-waiting follow parameters parts conversation settings settings-usage settings-assistant settings-models settings-account settings-privacy settings-about settings-signatures project-general project-setup project-usage permission credit no-credit refused licences threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved threads-working "${downloads[@]}"
+  views light welcome projects preview sidebar examples examples-held examples-tapped model plain composer photos models effort kernels teams selection quick command away paused offer reply reply-parameters reply-conversation talk talk-working working working-parameters working-conversation working-typing working-waiting follow parameters parts conversation settings settings-usage settings-assistant settings-models settings-account settings-privacy settings-about settings-signatures project-general project-setup project-usage permission credit no-credit refused licences threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved threads-working threads-paused "${downloads[@]}"
   views light composer-pictures threads-asked threads-status threads-behind threads-messages threads-message threads-draft
   views light questions-open questions-answered questions-opened questions-agent questions-forwarded questions-passed questions-own
   views light working-list
@@ -298,7 +319,7 @@ if wants work; then
   usdchecker --arkit "$out/shared.usdz" 2>&1 | tee "$out/shared-check.txt" || true
 fi
 if wants dark; then
-  views dark welcome projects preview sidebar examples examples-held model composer photos models effort kernels quick command away offer reply talk parameters parts assembly-parts alone conversation settings settings-usage project-setup permission credit no-credit teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved "${downloads[@]}"
+  views dark welcome projects preview sidebar examples examples-held model composer photos models effort kernels quick command away paused offer reply talk parameters parts assembly-parts alone conversation settings settings-usage project-setup permission credit no-credit teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved "${downloads[@]}"
   views dark composer-pictures threads-asked threads-status threads-behind threads-messages threads-message threads-draft
   views dark questions-open questions-answered questions-own
   views dark working-conversation working-list working-typing working-waiting
@@ -322,6 +343,14 @@ if wants phone; then
   views light composer-pictures threads-status threads-draft
   shape= prefix=
 fi
+# Tables, lists and all else that an answer can have in it, also in a session and before all of it is there.
+if wants phone; then
+  views light formatting formatting-lists formatting-wide formatting-half threads-table
+  shape=sideways prefix=sideways-
+  views light formatting-wide
+  shape= prefix=
+fi
+if wants dark; then views dark formatting formatting-lists formatting-wide; fi
 # Every style of text on every surface.
 if wants phone; then views light styles styles-more; fi
 if wants dark; then views dark styles styles-more; fi
@@ -330,6 +359,7 @@ if wants text; then
   xcrun simctl ui "$device" content_size accessibility-extra-large
   prefix=large-text-
   views light styles
+  views light formatting formatting-lists formatting-wide
   views light welcome projects examples model composer models quick command away offer reply-parameters talk-working working-conversation working-typing working-waiting follow parameters parts alone-parts conversation settings settings-usage project-setup permission credit no-credit teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved "${downloads[@]}"
   views light composer-pictures threads-asked threads-status threads-behind threads-messages threads-message threads-draft
   views light questions-open questions-answered questions-own
@@ -416,6 +446,8 @@ if wants work; then
   # Two workers change different files of one assembly at the same time, and a thread asks the person.
   shoot team light || failed=1
   grep '^team: ' "$out/team-light.log" || failed=1
+  # Whoever leads has no tool for the model and thinks as little as it can. The core proves the rule, and this is the app.
+  grep -Fxq 'team: the assistant has tools for the model: false, was refused one: true, effort: low' "$out/team-light.log" || failed=1
   grep -Fxq 'team: both parts changed: true, workers left: 0, answer: The stand has thicker feet and taller posts.' "$out/team-light.log" || failed=1
   grep -Fxq 'team: after the answer: The lid is round, as you asked.' "$out/team-light.log" || failed=1
   # A closed thread and a finished worker go on when they are written to, and no second session appears.
@@ -469,10 +501,10 @@ if wants ipad; then
   prefix=ipad-
   views light projects-search projects-pick settings-github
   views light welcome projects examples model composer photos models context
-  views light kernels reply-parameters parameters parts conversation settings settings-usage settings-assistant settings-models project-setup permission credit "${downloads[@]}" assembly-parts alone-parts room room-parameters sidebar sidebar-conversation teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved threads-working
+  views light kernels reply-parameters parameters parts conversation settings settings-usage settings-assistant settings-models project-setup permission credit "${downloads[@]}" assembly-parts alone-parts room room-parameters sidebar sidebar-conversation teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved threads-working threads-paused
   views light composer-pictures threads-asked threads-status threads-behind threads-messages threads-message threads-draft
   views light questions-open questions-answered questions-own
-  views light projects-working
+  views light projects-working formatting formatting-wide
   views dark projects sidebar
   # Beside another app: with room for one column, and as narrow as a phone.
   shape=678x900 prefix=ipad-678-

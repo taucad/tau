@@ -50,6 +50,9 @@ nonisolated enum Effort: String, CaseIterable, Comparable, Identifiable, Sendabl
 
     var id: String { rawValue }
     var title: String { self == .xhigh ? "Extra" : rawValue.capitalized }
+    /// How many steps above the least, as the core counts them.
+    var step: UInt8 { UInt8(clamping: Self.allCases.firstIndex(of: self) ?? 0) }
+    init(step: UInt8) { self = Self.allCases.dropFirst(Int(step)).first ?? .max }
     static func < (one: Effort, other: Effort) -> Bool {
         (allCases.firstIndex(of: one) ?? 0) < (allCases.firstIndex(of: other) ?? 0)
     }
@@ -59,8 +62,6 @@ nonisolated enum Effort: String, CaseIterable, Comparable, Identifiable, Sendabl
 struct ModelPick {
     var model: String
     var effort: Effort
-    /// Why it is not the model that was wanted.
-    var reason: String?
 }
 
 /// Which model answers. Auto picks one for each request, until the person picks one for all.
@@ -184,33 +185,41 @@ final class ModelCatalog {
         if id.map(Self.isOnDevice) != true { LanguageHost.shared.rest() }
     }
 
-    /// The model for a request. The person's choice comes first, then `wanted`, then the routes of the pack. `level` is how
-    /// hard the model is asked to think, when the person has not said.
-    func pick(for demand: Demand, _ pack: ContentPack, in project: Project?, preferring wanted: String? = nil, at level: String? = nil) -> ModelPick {
+    /// The model for a request. The person's choice comes first, then the routes of the pack. `level` is how hard the model is
+    /// asked to think, when the person has not said.
+    func pick(for demand: Demand, _ pack: ContentPack, in project: Project?, at level: String? = nil) -> ModelPick {
         if let choice = choice(pack, in: project) { return ModelPick(model: choice, effort: effort(in: pack, for: choice, of: project, route: level)) }
-        return substitute(for: demand, pack, in: project, preferring: wanted, at: level)
+        return substitute(for: demand, pack, in: project, at: level)
+    }
+
+    /// The model for one agent among several, started by one of the role `starter`. What was named for it comes first, then
+    /// the project's choice, the one in the settings, and Auto. The core decides who always thinks as little as it can.
+    func pick(for role: AgentRole, startedBy starter: AgentRole, in topology: Topology, asked: TeamRecord.Asked = .init(), _ pack: ContentPack, in project: Project?) -> ModelPick {
+        let usual = pick(for: .standard, pack, in: project, at: pack.roles?[role.name]?.effort)
+        // One that is named goes nowhere the person did not allow, and never replaces a model on this device.
+        let named = asked.model.flatMap { !isPrivate(pack, in: project) && !Self.isOnDevice($0) && mayReceive($0) && trouble(with: $0, pack) == nil ? $0 : nil }
+        let model = named ?? usual.model
+        let thinks = named.map { effort(in: pack, for: $0, of: project, route: pack.roles?[role.name]?.effort) } ?? usual.effort
+        let level = effortLevel(topology: topology, starter: starter.rawValue, role: role.rawValue, asked: asked.effort.flatMap(Effort.init(rawValue:))?.step, usual: thinks.step)
+        return ModelPick(model: model, effort: accepted(Effort(step: level), by: model, pack))
     }
 
     /// The same, whatever the person chose.
-    func substitute(for demand: Demand, _ pack: ContentPack, in project: Project?, preferring wanted: String? = nil, at level: String? = nil) -> ModelPick {
-        var reason: String?
-        if let wanted, mayReceive(wanted) {
-            reason = trouble(with: wanted, pack)
-            if reason == nil { return ModelPick(model: wanted, effort: effort(in: pack, for: wanted, of: project, route: level)) }
-        }
+    func substitute(for demand: Demand, _ pack: ContentPack, in project: Project?, at level: String? = nil) -> ModelPick {
         let routes = (pack.routes ?? []).compactMap { route in Demand(route.suits).map { (route, $0) } }
         let offers = routes.map { ModelOffer(suits: $1, canAnswer: trouble(with: $0.model, pack) == nil && mayReceive($0.model)) }
         guard let place = pickModel(offers: offers, demand: demand) else {
-            return ModelPick(model: pack.currentModel, effort: effort(in: pack, for: pack.currentModel, of: project, route: level), reason: reason)
+            return ModelPick(model: pack.currentModel, effort: effort(in: pack, for: pack.currentModel, of: project, route: level))
         }
         let route = routes[Int(place)].0
-        return ModelPick(model: route.model, effort: effort(in: pack, for: route.model, of: project, route: level ?? route.effort), reason: reason)
+        return ModelPick(model: route.model, effort: effort(in: pack, for: route.model, of: project, route: level ?? route.effort))
     }
 
     /// What an agent may name for one it starts: for each kind of work, the first model of the pack's routes that Tau offers
-    /// and the person allowed. Empty when the person chose a model, because that one answers for every agent.
+    /// and the person allowed. The person's choice of a model is what an agent gets when none is named. Empty when they chose
+    /// one on this device, which answers alone.
     func offers(_ pack: ContentPack, in project: Project?) -> [ContentPack.Route] {
-        guard choice(pack, in: project) == nil else { return [] }
+        guard !isPrivate(pack, in: project) else { return [] }
         return ["quick", "standard", "demanding"].compactMap { kind in
             pack.routes?.first { $0.suits == kind && mayReceive($0.model) && absence(of: $0.model, pack) == nil }
         }
@@ -260,7 +269,10 @@ final class ModelCatalog {
     /// route's, then the pack's. A model that does not accept it gets the most below it.
     func effort(in pack: ContentPack, for id: String, of project: Project?, route: String? = nil) -> Effort {
         let picked: Effort? = project?.effort.map(Effort.init(rawValue:)) ?? chosenEffort
-        let wanted = picked ?? route.flatMap(Effort.init(rawValue:)) ?? usualEffort(pack)
+        return accepted(picked ?? route.flatMap(Effort.init(rawValue:)) ?? usualEffort(pack), by: id, pack)
+    }
+
+    private func accepted(_ wanted: Effort, by id: String, _ pack: ContentPack) -> Effort {
         let levels = levels(of: id)
         // Before the first list arrives, every model takes the usual one.
         guard !levels.isEmpty else { return min(wanted, usualEffort(pack)) }

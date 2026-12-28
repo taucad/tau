@@ -150,6 +150,7 @@ struct AgentBar: View {
         .animation(Theme.quick, value: source)
         .animation(Theme.quick, value: app.dictation.phase)
         .animation(Theme.quick, value: app.agent.isWorking)
+        .animation(Theme.quick, value: app.agent.isPaused)
         .animation(Theme.quick, value: isSaidAbove)
         .animation(Theme.quick, value: app.agent.example?.id)
         .animation(Theme.quick, value: app.conversation.isOn)
@@ -238,7 +239,7 @@ struct AgentBar: View {
     /// The assistant's work does not close the card: more can be said while it goes on.
     private var isBusy: Bool { app.dictation.phase != .idle || app.conversation.isOn }
     /// A list or a picker takes the keyboard away and must not close the card beneath it.
-    private var isOpen: Bool { !isBusy && (isTyping || source != nil || next != nil || chooser != nil || !pictures.isEmpty || arriving > 0) }
+    private var isOpen: Bool { !isBusy && !app.agent.isPaused && (isTyping || source != nil || next != nil || chooser != nil || !pictures.isEmpty || arriving > 0) }
 
     /// What there is to say. At rest it takes the place of the hint, because a card above the bar would cover the model.
     private var note: AgentNote.Content? {
@@ -269,7 +270,7 @@ struct AgentBar: View {
     private var card: some View {
         let shape = RoundedRectangle(cornerRadius: isOpen ? Theme.cardRadius : Theme.target / 2)
         return Group {
-            if app.conversation.isOn { TalkRow() } else if app.dictation.phase != .idle { listening } else if let note, !isOpen, !app.agent.isWorking { AgentNote(content: note, dismiss: dismissNote) } else { composer }
+            if app.agent.isPaused { PausedRow() } else if app.conversation.isOn { TalkRow() } else if app.dictation.phase != .idle { listening } else if let note, !isOpen, !app.agent.isWorking { AgentNote(content: note, dismiss: dismissNote) } else { composer }
         }
         .frame(maxWidth: .infinity, minHeight: Theme.target)
         // CUSTOM: paper and a hairline, not glass, because it holds words to read and write.
@@ -700,6 +701,29 @@ struct Chip: View {
             .background(isMain ? Theme.accent : isQuiet ? Color.clear : Theme.fill, in: .circle)
             .frame(width: Theme.target, height: Theme.target)
             .contentShape(.rect)
+    }
+}
+
+/// Takes the place of the words to write while the person has the project paused.
+struct PausedRow: View {
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        HStack(spacing: Theme.gap) {
+            Label("Project paused", systemImage: "pause.fill")
+                .font(.footnote)
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, minHeight: Theme.target, alignment: .leading)
+            Button("Resume") {
+                guard let id = app.document?.id else { return }
+                Task { await app.resume(id) }
+            }
+            .font(.footnote.weight(.medium))
+            .buttonStyle(.bordered) // NATIVE
+            .buttonBorderShape(.capsule)
+            .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+        }
+        .padding(.leading, Theme.pad).padding(.trailing, 8)
     }
 }
 

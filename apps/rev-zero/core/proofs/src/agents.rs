@@ -99,7 +99,7 @@ fn any_verdict() -> Verdict {
 }
 
 fn any_pause() -> Pause {
-    match below(8) {
+    match below(9) {
         0 => Pause::Suspended,
         1 => Pause::Offline,
         2 => Pause::Limited,
@@ -107,7 +107,8 @@ fn any_pause() -> Pause {
         4 => Pause::NoCredit,
         5 => Pause::ModelPaused,
         6 => Pause::Closed,
-        _ => Pause::NoAnswer,
+        7 => Pause::NoAnswer,
+        _ => Pause::Held,
     }
 }
 
@@ -233,6 +234,18 @@ fn words_end() -> u16 {
 fn both_peers(rules: &Rules, one: u8, other: u8) -> bool {
     let says = |role: u8| usize::from(role) < rules.count && usize::from(role) < MAXIMUM_ROLES && rules.roles[usize::from(role)].peers;
     says(one) && says(other)
+}
+
+/// How many places are taken by agents that start others: those at work, and a coordinator that does, always.
+fn leaders(rules: &Rules, tree: &Board) -> u8 {
+    let starts = |role: u8| usize::from(role) < rules.count && usize::from(role) < MAXIMUM_ROLES && rules.roles[usize::from(role)].starts != 0;
+    let mut count = u8::from(starts(0));
+    let mut slot = 1;
+    while slot < MAXIMUM_AGENTS {
+        count += u8::from(at_work(tree.agents[slot].phase) && starts(tree.agents[slot].role));
+        slot += 1;
+    }
+    count
 }
 
 /// Whether the agent in this seat asks the model on the device.
@@ -504,6 +517,59 @@ fn the_shipped_topologies_are_sound() {
     assert!(looks == MAY_LOOK && !permits(reads, MAY_CHANGE) && permits(changes, MAY_CHANGE) && all == MAY_EVERYTHING, "the shipped roles are the four kinds of access");
 }
 
+/// Whoever can start others runs no tool that reads, looks at or changes the model, under any topology and in any tree,
+/// also ones that do not fit. In the shipped ones that is the coordinator of a team and every thread. The workers use all
+/// they are allowed, and so does a coordinator that is alone.
+#[kani::proof]
+#[kani::solver(kissat)]
+#[kani::unwind(13)]
+fn who_leads_never_works_on_the_model() {
+    let (rules, tree) = (any_rules(), any_board());
+    let (by, ticket, needs): (u8, u32, u16) = (kani::any(), kani::any(), kani::any());
+    if usize::from(by) < MAXIMUM_AGENTS {
+        let role = usize::from(tree.agents[usize::from(by)].role);
+        let starts = role < rules.count && role < MAXIMUM_ROLES && rules.roles[role].starts != 0;
+        if starts && needs & (MAY_LOOK | MAY_READ | MAY_CHANGE) != 0 {
+            assert!(!tool_allowed(&rules, &tree, by, ticket, needs), "whoever starts others runs no tool that reads, looks at or changes the model");
+        }
+        if starts {
+            assert!(write_target(&rules, &tree, by, ticket).is_none(), "whoever starts others changes no model");
+        }
+        // What the host offers is what the machine lets it run.
+        if role < rules.count && role < MAXIMUM_ROLES && tree.agents[usize::from(by)].grants == rules.roles[role].grants && runs_tools(&tree, by, ticket) {
+            assert!(tool_allowed(&rules, &tree, by, ticket, needs) == permits(uses(rules.roles[role]), needs), "an agent is offered exactly the tools it may run");
+        }
+    }
+    let (solo, flat, threaded) = (topology_solo(), topology_flat(), topology_threaded());
+    assert!(role_uses(&solo, 0) == MAY_EVERYTHING && !role_leads(&solo, 0), "a coordinator that is alone does everything itself");
+    assert!(role_leads(&flat, 0) && role_leads(&threaded, 0), "the coordinator of a team leads");
+    let worker = 2 + below(3);
+    for topology in [&solo, &flat, &threaded] {
+        assert!(role_leads(topology, 1), "a thread leads");
+        assert!(!role_leads(topology, worker) && role_uses(topology, worker) == topology.roles[usize::from(worker)].grants, "a worker uses all it is allowed");
+    }
+}
+
+/// The coordinator of a team always thinks the least it can, whatever anybody chose. So do the workers it starts itself
+/// beside threads. Everyone else gets what was asked for it, or the usual.
+#[kani::proof]
+#[kani::solver(kissat)]
+#[kani::unwind(13)]
+fn how_hard_an_agent_thinks() {
+    let (asked, usual): (Option<u8>, u8) = (kani::any(), kani::any());
+    let (starter, worker) = (below(2), 2 + below(3));
+    let wanted = asked.unwrap_or(usual);
+    let (solo, flat, threaded) = (topology_solo(), topology_flat(), topology_threaded());
+    assert!(effort_level(&flat, 0, 0, asked, usual) == 0 && effort_level(&threaded, 0, 0, asked, usual) == 0, "the coordinator of a team thinks the least it can");
+    assert!(effort_level(&solo, 0, 0, asked, usual) == usual, "a coordinator that is alone thinks as hard as the person chose");
+    assert!(effort_level(&threaded, 0, worker, asked, usual) == 0, "beside threads, the coordinator's own workers think the least they can");
+    assert!(effort_level(&threaded, 1, worker, asked, usual) == wanted && effort_level(&threaded, 0, 1, asked, usual) == wanted, "a thread and its workers think as hard as was asked for them");
+    assert!(effort_level(&flat, starter, worker, asked, usual) == wanted, "without threads, a worker thinks as hard as was asked for it");
+    let rules = any_rules();
+    let any = effort_of(&rules, kani::any(), kani::any(), asked, usual);
+    assert!(any == 0 || any == wanted || any == usual, "nobody thinks harder than was asked for it or is usual");
+}
+
 /// In a sound topology, starting leads to a greater layer, only a thread starts agents, and no
 /// role is allowed more than a role that may start it, however long the chain.
 #[kani::proof]
@@ -552,8 +618,8 @@ fn the_machine_never_fails() {
     let _ = board_fits(&rules, &tree);
     let _ = slot_agrees(&rules, &tree, kani::any());
     let _ = owed(&tree, kani::any());
-    let _ = tool_allowed(&tree, kani::any(), kani::any(), kani::any());
-    let _ = adoption_target(&tree, kani::any(), kani::any(), kani::any());
+    let _ = tool_allowed(&rules, &tree, kani::any(), kani::any(), kani::any());
+    let _ = adoption_target(&rules, &tree, kani::any(), kani::any(), kani::any());
     let _ = stepped(&rules, tree, any_event());
 }
 
@@ -641,10 +707,10 @@ fn what_every_fitting_tree_is_like() {
     // that started its owner, into its own copy, if it may choose.
     let (by, ticket, wanted, from): (u8, u32, u16, u32) = (below(SEATS), kani::any(), kani::any(), kani::any());
     let caller = tree.agents[usize::from(by)];
-    if tool_allowed(&tree, by, ticket, wanted) {
+    if tool_allowed(&rules, &tree, by, ticket, wanted) {
         assert!(runs_tools(&tree, by, ticket) && wanted & !caller.grants == 0, "a tool is run only by an agent whose role covers it");
     }
-    if let Some(copy) = write_target(&tree, by, ticket) {
+    if let Some(copy) = write_target(&rules, &tree, by, ticket) {
         assert!(runs_tools(&tree, by, ticket) && permits(caller.grants, MAY_CHANGE) && copy == caller.variant, "a change goes only to the agent's own copy");
         let (parent, above) = (tree.agents[usize::from(caller.parent)], tree.agents[usize::from(caller.above)]);
         if copy == 0 {
@@ -654,10 +720,10 @@ fn what_every_fitting_tree_is_like() {
             assert!(usize::from(by) != ROOT && owned && seat_of(&tree, copy).is_some(), "a variant belongs to the agent that changes it or to one above it");
         }
     }
-    if let Some(copy) = adoption_target(&tree, by, ticket, from) {
+    if let Some(copy) = adoption_target(&rules, &tree, by, ticket, from) {
         let owner = tree.agents[seat_of(&tree, from).unwrap()];
         assert!(permits(caller.grants, MAY_CHOOSE | MAY_CHANGE) && owner.parent == by && owner.variant == from, "a variant is chosen only by the agent that started its owner");
-        assert!(from != 0 && copy == caller.variant && copy != from && write_target(&tree, by, ticket) == Some(copy), "a chosen variant goes into the chooser's own copy");
+        assert!(from != 0 && copy == caller.variant && copy != from && runs_tools(&tree, by, ticket), "a chosen variant goes into the chooser's own copy");
     }
 }
 
@@ -940,6 +1006,9 @@ fn a_start() {
         assert!(started.variant == if own { id } else { starter.variant }, "a new agent changes its own variant or its starter's copy");
         assert!(!own || started.durable, "only a thread is given a variant of its own");
         assert!(working(&tree) < rules.limits.at_once, "starting keeps within the limits");
+        assert!(!tool_allowed(&rules, &tree, by, ticket, MAY_CHANGE), "whoever starts another cannot change the model itself");
+        let starts = rules.roles[usize::from(role)].starts != 0;
+        assert!(!starts || 2 * leaders(&rules, &next) <= rules.limits.at_once, "agents that start others never fill more than half of the places by an agent's doing");
     } else {
         assert!(matches!(answer, Answer::Refused { .. }), "a start is answered");
     }
@@ -957,7 +1026,8 @@ fn a_start() {
                 let may = permits(starter.grants, MAY_START) && own_rule.starts >> role & 1 == 1;
                 let below = starter.durable && wanted.layer > starter.layer && wanted.layer < MAXIMUM_LAYERS && permits(starter.grants, wanted.grants);
                 let within = working(&tree) < rules.limits.at_once;
-                may && below && within && room && (!own || wanted.durable) && tree.births < u32::MAX
+                let led = wanted.starts == 0 || 2 * leaders(&rules, &tree) + 2 <= rules.limits.at_once;
+                may && below && within && led && room && (!own || wanted.durable) && tree.births < u32::MAX
             }
             _ => false,
         };
@@ -1006,7 +1076,9 @@ fn a_message() {
         let up = sender != ROOT && usize::from(this.parent) == receiver;
         let down = receiver != ROOT && usize::from(that.parent) == sender;
         let across = sender != ROOT && receiver != ROOT && this.parent == that.parent && both_peers(&rules, this.role, that.role);
-        let within = that.phase != Phase::Resting || working(&tree) < rules.limits.at_once;
+        let starts = usize::from(that.role) < rules.count && usize::from(that.role) < MAXIMUM_ROLES && rules.roles[usize::from(that.role)].starts != 0;
+        let led = !starts || receiver == ROOT || 2 * leaders(&rules, &tree) + 2 <= rules.limits.at_once;
+        let within = that.phase != Phase::Resting || (working(&tree) < rules.limits.at_once && led);
         let expected = permits(this.grants, MAY_MESSAGE) && sender != receiver && (up || down || across) && within;
         assert!(matches!(answer, Answer::Delivered | Answer::Woke) == expected, "a message is refused only for a reason that holds");
     }
@@ -1436,7 +1508,7 @@ fn nothing_is_lost_at_the_boundary() {
     let mut short = tree;
     short.agents.pop();
     assert!(Board::of(&short).is_none() && !tree_fits(&topology_flat(), &short), "a tree of the wrong size is refused");
-    assert!(!tree_allows(&short, kani::any(), kani::any(), 0), "a tree of the wrong size allows no tool");
+    assert!(!tree_allows(&topology_flat(), &short, kani::any(), kani::any(), 0), "a tree of the wrong size allows no tool");
     let step = tree_step(&topology_flat(), short.clone(), TreeEvent::Said { to: COORDINATOR });
     assert!(step.answer == Answer::Ignored && step.next == short, "a tree of the wrong size is left as it is");
 }
@@ -1491,14 +1563,20 @@ fn the_host_asks_the_proved_questions() {
     let board = any_board();
     let tree = board.tree();
     let (agent, ticket, id): (u8, u32, u32) = (kani::any(), kani::any(), kani::any());
-    let same = tree_allows(&tree, agent, ticket, MAY_CHANGE) == tool_allowed(&board, agent, ticket, MAY_CHANGE)
-        && tree_write_target(&tree, agent, ticket) == write_target(&board, agent, ticket)
-        && tree_adoption_target(&tree, agent, ticket, id) == adoption_target(&board, agent, ticket, id)
+    let topology = match below(3) {
+        0 => topology_solo(),
+        1 => topology_flat(),
+        _ => topology_threaded(),
+    };
+    let rules = Rules::of(&topology).unwrap();
+    let same = tree_allows(&topology, &tree, agent, ticket, MAY_CHANGE) == tool_allowed(&rules, &board, agent, ticket, MAY_CHANGE)
+        && tree_write_target(&topology, &tree, agent, ticket) == write_target(&rules, &board, agent, ticket)
+        && tree_adoption_target(&topology, &tree, agent, ticket, id) == adoption_target(&rules, &board, agent, ticket, id)
         && tree_seat(&tree, id) == seat_of(&board, id).map(|slot| slot as u8);
     assert!(same, "the questions the host asks are the proved ones");
     // Every reason to pause has a bit of its own, and the host is told exactly the reasons that hold.
     let (one, other) = (any_pause(), any_pause());
-    assert!(pause_bit(one).count_ones() == 1 && pause_bit(one) < 1 << 8 && (one == other || pause_bit(one) != pause_bit(other)), "every reason to pause has a bit of its own");
+    assert!(pause_bit(one).count_ones() == 1 && pause_bit(one) < 1 << 9 && (one == other || pause_bit(one) != pause_bit(other)), "every reason to pause has a bit of its own");
     assert!(tree_pauses(&tree).contains(&one) == (tree.why & pause_bit(one) != 0), "the host is told every reason that holds, and no other");
     // A tree that starts again gives no number that was given before.
     let births: u32 = kani::any();

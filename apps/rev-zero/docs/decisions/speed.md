@@ -16,4 +16,4 @@ The same work on every device and version, so two reports can be compared. Each 
 
 The flag "Smoother room" and the system's `ARView` are gone since the owner tried it on a phone. The system hands `RoomScreen` a picture to draw on with each refresh (`CAMetalDisplayLink`). Asking for one can wait up to a second, and a menu that opens over the room is when the screen is busiest.
 
-When pictures take longer than a refresh, the room gives up points and not pictures (`room_sharpness`, proved to settle). The report has the main thread's part of a refresh, to say on a phone whether anything there is still slow.
+An iPhone 14 Pro took 11 ms for a picture of the room, a refresh is 8.3 ms, and it was hot after two minutes. So the room gives up points and not pictures (`room_sharpness`, proved to settle), and takes them back when they buy no time. The camera's own picture has 1,920 points along its long side, so a phone's screen shows it whole down to 75 %. The report has the main thread's part of a refresh, to say on a phone whether anything there is still slow.

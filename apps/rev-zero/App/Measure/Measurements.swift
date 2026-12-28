@@ -122,9 +122,11 @@ final class Measurements {
                 log.pictures[building > 0 ? "Room, while the model is built" : "Room", default: Pictures()].add(after: time - lastRoomPicture, rate: rate)
             }
             lastRoomPicture = time
-        case .drawn(let milliseconds): log.room["Model drawn", default: Tally()].add(milliseconds)
+        case .drawn(let milliseconds, let side): log.room["Model drawn, \(side) % of the screen's side", default: Tally()].add(milliseconds)
+        case .filled(let milliseconds): log.room["Camera's picture, of that", default: Tally()].add(milliseconds)
         case .turned(let milliseconds): log.room["Last picture turned", default: Tally()].add(milliseconds)
         case .worked(let milliseconds): log.room["Main thread, for one refresh", default: Tally()].add(milliseconds)
+        case .handed(let milliseconds): log.room["Main thread, RealityKit, of that", default: Tally()].add(milliseconds)
         }
     }
 

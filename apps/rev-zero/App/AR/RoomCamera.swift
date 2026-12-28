@@ -43,11 +43,15 @@ struct RoomMoment {
 enum RoomReport {
     /// A picture reached the screen, on one that shows `rate` a second.
     case shown(at: Double, rate: Int)
-    /// Work of the graphics processor on one picture, from its beginning to its end.
-    case drawn(milliseconds: Double)
+    /// Work of the graphics processor on one picture, from its beginning to its end, with `side` percent of the screen's side.
+    case drawn(milliseconds: Double, side: Int)
+    /// The first part of that: the camera's picture.
+    case filled(milliseconds: Double)
     case turned(milliseconds: Double)
     /// The main thread's part in one refresh. Nothing else on the screen moves meanwhile.
     case worked(milliseconds: Double)
+    /// What RealityKit takes of that before the graphics processor can begin.
+    case handed(milliseconds: Double)
 }
 
 #if !targetEnvironment(simulator)

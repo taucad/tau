@@ -1,7 +1,14 @@
 use crate::protocol::*;
 
 fn any_sharpness() -> RoomSharpness {
-    RoomSharpness { level: kani::any(), late: kani::any(), spare: kani::any() }
+    RoomSharpness {
+        level: kani::any(),
+        late: kani::any(),
+        spare: kani::any(),
+        best: kani::any(),
+        before: kani::any(),
+        is_pointless: kani::any(),
+    }
 }
 
 fn sharpness_holds(s: &RoomSharpness) -> bool {
@@ -27,18 +34,37 @@ fn pictures_in_time_never_lose_points() {
     kani::assume(sharpness_holds(&state));
     let next = room_sharpness(state, time, refresh);
     if next.level > state.level {
-        assert!(time > refresh && state.late + 1 == SHARPNESS_LATE);
+        assert!(is_late(time, refresh) && state.late + 1 == SHARPNESS_LATE);
     }
 }
 
-/// A room that is late every time has fewer points after `SHARPNESS_LATE` pictures, until it is at the last level.
+/// Late pictures are never just put up with: they are counted until there is a decision, which is fewer points while
+/// there are any to give up and it helps.
 #[kani::proof]
-fn late_pictures_always_lead_to_fewer_points() {
+fn late_pictures_always_lead_to_a_decision() {
     let state = any_sharpness();
     let (time, refresh) = (kani::any(), kani::any());
-    kani::assume(sharpness_holds(&state) && time > refresh);
+    kani::assume(sharpness_holds(&state) && is_late(time, refresh) && !state.is_pointless);
     let next = room_sharpness(state, time, refresh);
-    assert!(next.late == state.late + 1 || usize::from(next.level) == ROOM_SIDES.len() - 1 || next.level == state.level + 1);
+    let is_last = usize::from(state.level) == ROOM_SIDES.len() - 1;
+    assert!(next.late == state.late + 1 || next.level == state.level + 1 || next.is_pointless || is_last);
+}
+
+/// Points that bought no time come back, and the room stays as it is from then on.
+#[kani::proof]
+fn points_are_not_given_up_for_nothing() {
+    let state = any_sharpness();
+    let (time, refresh) = (kani::any(), kani::any());
+    kani::assume(sharpness_holds(&state));
+    let next = room_sharpness(state, time, refresh);
+    // As slow as at the level before, and late long enough to say so.
+    let is_decided = state.late + 1 == SHARPNESS_LATE && is_late(time, refresh);
+    if !state.is_pointless && state.level > 0 && is_decided && state.best.min(time) >= state.before && state.before > 0 {
+        assert!(next.level == state.level - 1 && next.is_pointless);
+    }
+    if state.is_pointless {
+        assert!(next == state);
+    }
 }
 
 /// It settles. A picture takes some time whatever its size and some for each point. When the room gets its points back
@@ -50,7 +76,7 @@ fn points_that_come_back_can_stay() {
     kani::assume(sharpness_holds(&state));
     let time = |s: RoomSharpness| u32::from(fixed) + u32::from(each) * room_side(s) * room_side(s) / 100;
     let next = room_sharpness(state, time(state), u32::from(refresh));
-    if next.level < state.level {
-        assert!(time(next) <= u32::from(refresh));
+    if next.level < state.level && !next.is_pointless {
+        assert!(!is_late(time(next), u32::from(refresh)));
     }
 }

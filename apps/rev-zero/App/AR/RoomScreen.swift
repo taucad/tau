@@ -45,7 +45,11 @@ final class RoomScreen: UIView {
     private var link: CAMetalDisplayLink?
     private var beat = roomBeatInitial()
     /// Fewer points for a hot phone or a large model, rather than fewer pictures.
-    private var sharpness = roomSharpnessInitial()
+    private var sharpness = RoomScreen.known {
+        didSet { Self.known = sharpness.isPointless ? roomSharpnessInitial() : sharpness }
+    }
+    /// The next visit begins as the last one ended, so that nobody sees it settle each time.
+    private static var known = roomSharpnessInitial()
     private var last: TimeInterval?
     /// Time that `onFrame` has not been told of.
     private var owed: TimeInterval = 0
@@ -196,10 +200,15 @@ final class RoomScreen: UIView {
         commands.encodeSignalEvent(event, value: turn - 1)
         let turn = self.turn
         commands.addCompletedHandler { @Sendable [weak self] done in
-            let start = done.gpuStartTime
-            Task { @MainActor in self?.began[turn] = start }
+            let (start, end) = (done.gpuStartTime, done.gpuEndTime)
+            Task { @MainActor in
+                self?.began[turn] = start
+                if start > 0, end > start { self?.report(.filled(milliseconds: (end - start) * 1_000)) }
+            }
         }
         commands.commit()
+        let began = CACurrentMediaTime()
+        defer { report(.handed(milliseconds: (CACurrentMediaTime() - began) * 1_000)) }
         do {
             try renderer.updateAndRender(
                 deltaTime: time, cameraOutput: picture.output,
@@ -242,7 +251,7 @@ final class RoomScreen: UIView {
         began = began.filter { $0.key > turn }
         // 0 when the graphics processor was taken away, as when the app goes to the background.
         guard let first, first > 0, end > first else { return }
-        report(wasDrawn ? .drawn(milliseconds: (end - first) * 1_000) : .turned(milliseconds: (end - first) * 1_000))
+        report(wasDrawn ? .drawn(milliseconds: (end - first) * 1_000, side: Int(roomSide(state: sharpness))) : .turned(milliseconds: (end - first) * 1_000))
         if wasDrawn, settles { sharpness = roomSharpness(state: sharpness, time: UInt32(min(end - first, 1) * 1_000_000), refresh: UInt32(1_000_000 / rate)) }
     }
 

@@ -1,15 +1,27 @@
+import ImageIO
 import RevZeroCore
 import SwiftUI
+import UniformTypeIdentifiers
 
-/// A model from every side, as small pictures drawn once and played in the project list. The parts of an
-/// assembly turn the same way in their panel.
+/// A model from every side, as pictures drawn once and played in the project list and on the page of projects. The parts
+/// of an assembly turn the same way in their panel.
 ///
-/// A model of its own in every row would keep the engine, meshes and GPU of every project busy. These pictures are drawn
-/// when a model has been left alone, and playing them only unpacks one small picture for each row in sight at a time.
+/// A live model in every row would keep the engine, meshes and GPU of every project busy. These pictures are drawn
+/// when a model has been left alone, and playing them only unpacks one picture at a time for each row or tile in sight.
 nonisolated enum Turntable {
     static let count = 96
-    /// Pixels along a side, which is `Theme.picture` on the sharpest screen.
-    static let size = 144
+    /// Where the pictures are shown.
+    nonisolated enum Place {
+        case row, tile
+
+        /// Pixels along a side: `Theme.picture` on the sharpest screen, and as many as a project's still picture has.
+        var size: Int { self == .row ? 144 : 512 }
+        /// How heavy the lines are, as in the still picture where that is the first side.
+        var scale: Float { self == .row ? 1 : 2 }
+        /// A tile stands on the ground of its still picture, which turns with the model.
+        var hasGrid: Bool { self == .tile }
+    }
+
     static let picturesPerSecond = 12.0
     /// Seconds until a row nobody has asked for anything rests. An iPad can show the list all day.
     static let patience = 60.0
@@ -30,7 +42,15 @@ nonisolated enum Turntable {
     }
 
     @concurrent static func still(_ file: URL) async -> UIImage? {
-        await UIImage(contentsOfFile: file.path(percentEncoded: false))?.byPreparingThumbnail(ofSize: CGSize(width: size, height: size))
+        await UIImage(contentsOfFile: file.path(percentEncoded: false))?.byPreparingThumbnail(ofSize: CGSize(width: Place.row.size, height: Place.row.size))
+    }
+
+    /// See-through as a PNG is, and several times smaller, which counts for the large ones.
+    static func heic(_ picture: CGImage) -> Data? {
+        let data = NSMutableData()
+        guard let file = CGImageDestinationCreateWithData(data, UTType.heic.identifier as CFString, 1, nil) else { return nil }
+        CGImageDestinationAddImage(file, picture, [kCGImageDestinationLossyCompressionQuality: 0.7] as CFDictionary)
+        return CGImageDestinationFinalize(file) ? data as Data : nil
     }
 
     /// Every row counts from the same moment, so all of them turn together and change the screen once.
@@ -61,7 +81,6 @@ struct Turning<Subject: Equatable, Content: View>: View {
 
     var body: some View {
         content(image, side)
-            .frame(width: Theme.picture, height: Theme.picture)
             .accessibilityHidden(true)
             .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange).receive(on: RunLoop.main)) { _ in
                 isSaving = ProcessInfo.processInfo.isLowPowerModeEnabled
@@ -125,6 +144,36 @@ struct TurningPicture: View {
     }
 }
 
+/// A project's model on the page of projects.
+struct TurningTile: View {
+    let project: Project
+    @Environment(AppModel.self) private var app
+
+    private struct Subject: Equatable {
+        var project: UUID
+        var updatedAt: Date
+        /// Rises when the pictures are written.
+        var version: Int
+    }
+
+    var body: some View {
+        Turning(subject: Subject(project: project.id, updatedAt: project.updatedAt, version: app.pictures[project.id, default: 0])) {
+            // After a change the still picture is there first. The model as it was before must not turn in its place.
+            let sides = app.store.isPictured(project) ? await Turntable.read(app.store.tile(of: project.id)) : []
+            return (sides, sides.isEmpty ? await StillPicture.picture(of: .project(project.id), in: app) : nil)
+        } content: { image, side in
+            ZStack {
+                if let image {
+                    Image(uiImage: image).resizable().scaledToFill()
+                } else {
+                    Image(systemName: "cube").font(.largeTitle).foregroundStyle(.tertiary)
+                }
+            }
+            .modifier(PickedUp(piece: .project(project.id), place: .page, image: image, step: side))
+        }
+    }
+}
+
 /// One part of the open assembly, by itself.
 ///
 /// Its pictures are drawn when its row comes into sight and go with the row, so they need no cache. A change to the model
@@ -168,6 +217,7 @@ struct TurningPart: View {
             ZStack {
                 if let image { Image(uiImage: image).resizable().scaledToFit() }
             }
+            .frame(width: Theme.picture, height: Theme.picture)
         }
         .task(id: Drawing(look: Look(pieces: pieces, isStill: isCalm), isActive: phase == .active)) { await draw() }
     }

@@ -158,7 +158,7 @@ struct PhotoDrawer: View {
 
 /// Takes hold of the drawer.
 // CUSTOM: the photos are another process, and a touch goes through to them wherever nothing is drawn above. So this draws
-// a shade that no one sees, over all of its area.
+// the drawer's own colour over all of its area, too thin to see.
 private struct Grip: UIViewRepresentable {
     enum Pull {
         case moved(up: CGFloat), ended(up: CGFloat, speed: CGFloat), tapped
@@ -170,7 +170,7 @@ private struct Grip: UIViewRepresentable {
 
     func makeUIView(context: Context) -> UIView {
         let view = UIView()
-        view.backgroundColor = UIColor(white: 0, alpha: 0.02)
+        view.backgroundColor = UIColor(Theme.card).withAlphaComponent(0.02)
         view.addGestureRecognizer(UIPanGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.pan)))
         view.addGestureRecognizer(UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.tap)))
         return view

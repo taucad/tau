@@ -52,8 +52,6 @@ final class AppModel {
     }
     /// How often each project's pictures were written since the app started, so that its row reads them again.
     private(set) var pictures: [UUID: Int] = [:]
-    /// The turning pictures of the examples that this device has drawn.
-    private(set) var exampleTiles: [Example.ID: URL] = [:]
     private(set) var isLoaded = false
     /// The assistant that works on what is on the screen.
     var agent: AgentSession { front ?? first }
@@ -94,6 +92,7 @@ final class AppModel {
     /// What a long hold has picked up.
     private(set) var peek: Peek?
     @ObservationIgnored let places = ProjectPlaces()
+    @ObservationIgnored let stills = Stills()
     var showsCredit = false
     var problem: String?
     var appearance = Appearance(rawValue: UserDefaults.standard.string(forKey: "appearance") ?? "") ?? .system {
@@ -231,6 +230,7 @@ final class AppModel {
         language.app = self
         await measurements.start()
         await reload()
+        await store.dropTiles()
         credit.start()
         #if DEBUG
         await Demo.run(in: self)
@@ -258,6 +258,7 @@ final class AppModel {
     func releaseMemory() {
         measurements.warnedOfMemory()
         language.warn()
+        stills.release()
         Task { await releaseEngines() }
     }
 
@@ -269,7 +270,19 @@ final class AppModel {
         let others = cloudOwner == nil ? [] : cloud.filter { $0.isOpen && !names.contains($0.id) && !gone.contains($0.id) }
         elsewhere = Dictionary(others.map { ($0.here, $0) }) { first, _ in first }
         projects = others.isEmpty ? here : (here + others.map { Project($0, of: cloudOwner) }).sorted { $0.updatedAt > $1.updatedAt }
+        guard !isLoaded else { return }
+        // The first page comes with its pictures, and not one after another.
+        let first = projects.filter(\.isPinned) + projects.filter { !$0.isPinned }
+        await stills.load(first.prefix(12).compactMap { still(of: .project($0.id)) })
         isLoaded = true
+    }
+
+    /// Where the picture of a project or an example is, and how often it was written.
+    func still(of piece: Piece.ID) -> Stills.Want? {
+        switch piece {
+        case .project(let id): Stills.Want(piece: piece, file: store.thumbnail(of: id), version: pictures[id, default: 0])
+        case .example(let id): Example.with(id: id)?.picture.map { Stills.Want(piece: piece, file: $0) }
+        }
     }
 
     /// An empty project, on the screen or for the assistant that asks for one.
@@ -882,27 +895,22 @@ final class AppModel {
 
     // MARK: - Turning pictures
 
-    /// Draw a model from every side for the project list and the page of projects. Returns false when that was not possible now.
+    /// Draw a model from every side for the project list. Returns false when that was not possible now.
     private func picture(_ scene: ModelScene, of id: UUID) async -> Bool {
         // The system takes the GPU away from an app that has left the screen.
-        for place in [Turntable.Place.row, .tile] {
-            guard let renderer, UIApplication.shared.applicationState != .background,
-                  let pictures = await renderer.turntable(of: scene, for: place)
-            else { return false }
-            do { try await store.saveTurntable(pictures, for: place, of: id) } catch { return false }
-            self.pictures[id, default: 0] += 1
-        }
+        guard let renderer, UIApplication.shared.applicationState != .background, let pictures = await renderer.turntable(of: scene)
+        else { return false }
+        do { try await store.saveTurntable(pictures, of: id) } catch { return false }
+        self.pictures[id, default: 0] += 1
         return true
     }
 
     /// Wait for the picture of the project that was closed last.
     func pictured() async { await picturing?.value }
 
-    /// Named after the newest kind of pictures, so that projects which have only the older ones are tried again.
-    private static let triedKey = "tilesTried"
+    private static let triedKey = "picturesTried"
 
-    /// Projects from before there were these turning pictures get theirs, one at a time, while none is open. So do the
-    /// examples, for as long as their page is there.
+    /// Projects from before there were turning pictures get theirs, one at a time, while none is open.
     private func fillIn() {
         // What the assistant does somewhere else needs the memory more.
         guard filling == nil, documents.isEmpty, opening == nil, let renderer else { return }
@@ -914,52 +922,25 @@ final class AppModel {
 
     private func fill(on device: any MTLDevice) async {
         for project in projects where !store.isPictured(project) {
+            // Noted before it is built, so a model that is too much for the phone cannot close the app at every start.
+            let tried = UserDefaults.standard.stringArray(forKey: Self.triedKey) ?? []
             guard !Task.isCancelled else { return }
-            guard let files = try? await store.files(of: project) else { continue }
-            await fill(project, files: files, as: project.id.uuidString, on: device) { await self.picture($0, of: project.id) }
-        }
-        for example in Example.all where page == .examples && exampleTiles[example.id] == nil {
+            guard !tried.contains(project.id.uuidString), let files = try? await store.files(of: project),
+                  let text = files.first(where: { $0.path == project.start })?.bytes.flatMap({ String(data: $0, encoding: .utf8) }),
+                  !text.allSatisfy(\.isWhitespace), !Task.isCancelled
+            else { continue }
+            UserDefaults.standard.set(tried + [project.id.uuidString], forKey: Self.triedKey)
+            let engine = EngineHost(device: device, project: project, files: files)
+            fillingEngine = engine
+            let scene = try? await engine.build(source: text, overrides: project.overrideList)
+            var isDone = scene == nil
+            if let scene, !Task.isCancelled { isDone = await picture(scene, of: project.id) }
+            // Interrupted, not too much.
+            if !isDone || Task.isCancelled && scene == nil { UserDefaults.standard.set(tried, forKey: Self.triedKey) }
             guard !Task.isCancelled else { return }
-            guard let folder = example.folder, let file = await example.tile(), let files = await example.files(in: folder) else { continue }
-            guard !FileManager.default.fileExists(atPath: file.path(percentEncoded: false)) else {
-                exampleTiles[example.id] = file
-                continue
-            }
-            await fill(Project(name: example.name, entry: example.entry), files: files, as: file.lastPathComponent, on: device) { scene in
-                guard let renderer = self.renderer, UIApplication.shared.applicationState != .background,
-                      let sides = await renderer.turntable(of: scene, for: .tile), (try? await example.keep(sides, in: file)) != nil
-                else { return false }
-                self.exampleTiles[example.id] = file
-                return true
-            }
+            fillingEngine = nil
         }
-        if !Task.isCancelled { filling = nil }
-    }
-
-    /// Build a model that nobody has open, and draw it.
-    private func fill(_ project: Project, files: [ProjectFile], as name: String, on device: any MTLDevice, draw: (ModelScene) async -> Bool) async {
-        // Noted before it is built, so a model that is too much for the phone cannot close the app at every start.
-        let tried = UserDefaults.standard.stringArray(forKey: Self.triedKey) ?? []
-        guard !tried.contains(name),
-              let text = files.first(where: { $0.path == project.start })?.bytes.flatMap({ String(data: $0, encoding: .utf8) }),
-              !text.allSatisfy(\.isWhitespace), !Task.isCancelled
-        else { return }
-        UserDefaults.standard.set(tried + [name], forKey: Self.triedKey)
-        let engine = EngineHost(device: device, project: project, files: files)
-        fillingEngine = engine
-        let scene = try? await engine.build(source: text, overrides: project.overrideList)
-        var isDone = scene == nil && !Task.isCancelled
-        if let scene, !Task.isCancelled { isDone = await draw(scene) }
-        // Interrupted, not too much.
-        if !isDone { UserDefaults.standard.set(tried, forKey: Self.triedKey) }
-        if !Task.isCancelled { fillingEngine = nil }
-    }
-
-    /// Those that were drawn before.
-    func findExampleTiles() async {
-        for example in Example.all where exampleTiles[example.id] == nil {
-            if let file = await example.tile(), FileManager.default.fileExists(atPath: file.path(percentEncoded: false)) { exampleTiles[example.id] = file }
-        }
+        filling = nil
     }
 
     private func stopFilling() {

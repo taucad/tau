@@ -1,28 +1,15 @@
-import Accelerate
-import ImageIO
 import RevZeroCore
 import SwiftUI
-import UniformTypeIdentifiers
 
-/// A model from every side, as pictures drawn once and played in the project list and on the page of projects. The parts
-/// of an assembly turn the same way in their panel.
+/// A model from every side, as small pictures drawn once and played in the project list. The parts of an
+/// assembly turn the same way in their panel.
 ///
-/// A live model in every row would keep the engine, meshes and GPU of every project busy. These pictures are drawn
-/// when a model has been left alone, and playing them only unpacks one picture at a time for each row or tile in sight.
+/// A model of its own in every row would keep the engine, meshes and GPU of every project busy. These pictures are drawn
+/// when a model has been left alone, and playing them only unpacks one small picture for each row in sight at a time.
 nonisolated enum Turntable {
     static let count = 96
-    /// Where the pictures are shown.
-    nonisolated enum Place {
-        case row, tile
-
-        /// Pixels along a side: `Theme.picture` on the sharpest screen, and as many as a project's still picture has.
-        var size: Int { self == .row ? 144 : 512 }
-        /// How heavy the lines are, as in the still picture where that is the first side.
-        var scale: Float { self == .row ? 1 : 2 }
-        /// A tile stands on the ground of its still picture, which turns with the model.
-        var hasGrid: Bool { self == .tile }
-    }
-
+    /// Pixels along a side, which is `Theme.picture` on the sharpest screen.
+    static let size = 144
     static let picturesPerSecond = 12.0
     /// Seconds until a row nobody has asked for anything rests. An iPad can show the list all day.
     static let patience = 60.0
@@ -39,70 +26,11 @@ nonisolated enum Turntable {
     }
 
     @concurrent static func unpack(_ picture: Data) async -> UIImage? {
-        if picture.starts(with: Data("bplist".utf8)) { return joined(picture) }
-        return await UIImage(data: picture)?.byPreparingForDisplay()
+        await UIImage(data: picture)?.byPreparingForDisplay()
     }
 
     @concurrent static func still(_ file: URL) async -> UIImage? {
-        await UIImage(contentsOfFile: file.path(percentEncoded: false))?.byPreparingThumbnail(ofSize: CGSize(width: Place.row.size, height: Place.row.size))
-    }
-
-    /// Two JPEGs in a list: the colours, and how solid each point is. Together they are see-through as a PNG is and several
-    /// times smaller, which counts for the large ones. HEIC holds both in one, but several encoders at once can wait for each
-    /// other for ever. `pixels` are those that the renderer draws, blue first and multiplied by how solid they are.
-    static func layers(of pixels: Data, size: Int) -> Data? {
-        var (colours, solid) = (pixels, Data(count: size * size))
-        let isDone = colours.withUnsafeMutableBytes { colours in
-            solid.withUnsafeMutableBytes { solid in
-                let (height, width) = (vImagePixelCount(size), vImagePixelCount(size))
-                var from = vImage_Buffer(data: colours.baseAddress, height: height, width: width, rowBytes: size * 4)
-                var whole = from
-                var to = vImage_Buffer(data: solid.baseAddress, height: height, width: width, rowBytes: size)
-                return vImageExtractChannel_ARGB8888(&from, &to, 3, vImage_Flags(kvImageNoFlags)) == kvImageNoError
-                    && vImageUnpremultiplyData_RGBA8888(&from, &whole, vImage_Flags(kvImageNoFlags)) == kvImageNoError
-            }
-        }
-        guard isDone, let space = CGColorSpace(name: CGColorSpace.sRGB),
-              let colour = CGDataProvider(data: colours as CFData).flatMap({ provider in
-                  CGImage(
-                      width: size, height: size, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: size * 4, space: space,
-                      bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue),
-                      provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent
-                  )
-              }),
-              let mask = CGDataProvider(data: solid as CFData).flatMap({ provider in
-                  CGImage(
-                      width: size, height: size, bitsPerComponent: 8, bitsPerPixel: 8, bytesPerRow: size, space: CGColorSpaceCreateDeviceGray(),
-                      bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.none.rawValue),
-                      provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent
-                  )
-              }),
-              let first = jpeg(colour), let second = jpeg(mask)
-        else { return nil }
-        return try? pack([first, second])
-    }
-
-    private static func jpeg(_ picture: CGImage) -> Data? {
-        let data = NSMutableData()
-        guard let file = CGImageDestinationCreateWithData(data, UTType.jpeg.identifier as CFString, 1, nil) else { return nil }
-        CGImageDestinationAddImage(file, picture, [kCGImageDestinationLossyCompressionQuality: 0.6] as CFDictionary)
-        return CGImageDestinationFinalize(file) ? data as Data : nil
-    }
-
-    private static func joined(_ layers: Data) -> UIImage? {
-        guard let parts = try? PropertyListDecoder().decode([Data].self, from: layers), parts.count == 2,
-              let colour = UIImage(data: parts[0])?.cgImage, let space = CGColorSpace(name: CGColorSpace.sRGB),
-              // Only in this space are its values how solid a point is.
-              let mask = UIImage(data: parts[1])?.cgImage?.copy(colorSpace: CGColorSpaceCreateDeviceGray()),
-              let canvas = CGContext(
-                  data: nil, width: colour.width, height: colour.height, bitsPerComponent: 8, bytesPerRow: 0, space: space,
-                  bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
-              )
-        else { return nil }
-        let whole = CGRect(x: 0, y: 0, width: colour.width, height: colour.height)
-        canvas.clip(to: whole, mask: mask)
-        canvas.draw(colour, in: whole)
-        return canvas.makeImage().map { UIImage(cgImage: $0) }
+        await UIImage(contentsOfFile: file.path(percentEncoded: false))?.byPreparingThumbnail(ofSize: CGSize(width: size, height: size))
     }
 
     /// Every row counts from the same moment, so all of them turn together and change the screen once.
@@ -133,6 +61,7 @@ struct Turning<Subject: Equatable, Content: View>: View {
 
     var body: some View {
         content(image, side)
+            .frame(width: Theme.picture, height: Theme.picture)
             .accessibilityHidden(true)
             .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange).receive(on: RunLoop.main)) { _ in
                 isSaving = ProcessInfo.processInfo.isLowPowerModeEnabled
@@ -196,49 +125,6 @@ struct TurningPicture: View {
     }
 }
 
-/// A project's model, or an example, on its page.
-struct TurningTile: View {
-    let piece: Piece
-    @Environment(AppModel.self) private var app
-
-    private struct Subject: Equatable {
-        var piece: Piece.ID
-        var updatedAt: Date?
-        /// Rises when the pictures are written.
-        var version: Int
-        /// Those of an example, once they are drawn.
-        var file: URL?
-    }
-
-    var body: some View {
-        Turning(subject: subject) {
-            // After a change the still picture is there first. The model as it was before must not turn in its place.
-            let file: URL? = switch piece {
-            case .project(let project): app.store.isPictured(project) ? app.store.tile(of: project.id) : nil
-            case .example(let example): app.exampleTiles[example.id]
-            }
-            let sides = if let file { await Turntable.read(file) } else { [Data]() }
-            return (sides, sides.isEmpty ? await StillPicture.picture(of: piece.id, in: app) : nil)
-        } content: { image, side in
-            ZStack {
-                if let image {
-                    Image(uiImage: image).resizable().scaledToFill()
-                } else {
-                    Image(systemName: "cube").placeholder(in: Theme.tile)
-                }
-            }
-            .modifier(PickedUp(piece: piece.id, place: .page, image: image, step: side))
-        }
-    }
-
-    private var subject: Subject {
-        switch piece {
-        case .project(let project): Subject(piece: piece.id, updatedAt: project.updatedAt, version: app.pictures[project.id, default: 0])
-        case .example(let example): Subject(piece: piece.id, version: 0, file: app.exampleTiles[example.id])
-        }
-    }
-}
-
 /// One part of the open assembly, by itself.
 ///
 /// Its pictures are drawn when its row comes into sight and go with the row, so they need no cache. A change to the model
@@ -282,7 +168,6 @@ struct TurningPart: View {
             ZStack {
                 if let image { Image(uiImage: image).resizable().scaledToFit() }
             }
-            .frame(width: Theme.picture, height: Theme.picture)
         }
         .task(id: Drawing(look: Look(pieces: pieces, isStill: isCalm), isActive: phase == .active)) { await draw() }
     }

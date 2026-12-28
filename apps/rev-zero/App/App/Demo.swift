@@ -175,6 +175,7 @@ enum Demo {
             // One of those in sight without scrolling.
             if view.hasPrefix("examples"), let example = Example.with(id: "gearbox") {
                 await app.showExamples()
+                await watchStills(in: app)
                 try await hold(.example(example), from: .page, in: app)
                 return print("demo ready: \(view)") // lint: allow read by CI
             }
@@ -288,6 +289,7 @@ enum Demo {
                 await app.close()
                 await app.pictured()
                 _ = await app.go(to: .projects)
+                if view == "projects" { await waitForRest() }
             case "preview", "preview-landed", "tapped":
                 await app.close()
                 await app.pictured()
@@ -301,7 +303,7 @@ enum Demo {
                 _ = await app.go(to: .projects)
                 // Its own row turns once the model has been left alone.
                 try await Task.sleep(for: .seconds(5))
-                await measureList()
+                await measureTurning()
             case "sidebar-conversation": app.panel = .conversation
             case "models", "models-project", "more-models", "effort", "kernels", "teams", "context":
                 if view != "models-project" { await app.close() }
@@ -485,12 +487,9 @@ enum Demo {
             let start = clock.now
             await app.pictured()
             guard let project = app.projects.first(where: { $0.name == example.name }) else { continue }
-            let time = (clock.now - start) / .milliseconds(1)
-            for file in [app.store.turntable(of: project.id), app.store.tile(of: project.id)] {
-                let pictures = await Turntable.read(file)
-                print("turntable: \(id) \(file.lastPathComponent) \(pictures.count) pictures, \(pictures.reduce(0) { $0 + $1.count } / 1024) KB, both in \(time) ms") // lint: allow read by CI
-                if pictures.count != Turntable.count { throw AppError.noGraphics }
-            }
+            let pictures = await Turntable.read(app.store.turntable(of: project.id))
+            print("turntable: \(id) \(pictures.count) pictures, \(pictures.reduce(0) { $0 + $1.count } / 1024) KB in \((clock.now - start) / .milliseconds(1)) ms") // lint: allow read by CI
+            if pictures.count != Turntable.count { throw AppError.noGraphics }
             if ["robot-arm", "gyroid-ball"].contains(id) { await app.pin(project, true) }
         }
     }
@@ -503,7 +502,9 @@ enum Demo {
         if view?.hasSuffix("tapped") == true {
             app.choose(piece, from: place)
             let flew = app.peek != nil
-            try await Task.sleep(for: .seconds(4))
+            // Drawing the first model of a new simulator takes a while, and the picture stays until then.
+            for _ in 0..<200 where app.peek != nil || app.document == nil { try await Task.sleep(for: .milliseconds(100)) }
+            try await Task.sleep(for: .seconds(1))
             if !flew || app.peek != nil || app.document?.project.name != piece.name { print("demo failed: \(piece.name) did not fly to the viewer") } // lint: allow read by CI
             return
         }
@@ -512,18 +513,51 @@ enum Demo {
         if app.peek == nil { print("demo failed: \(piece.name) was not picked up") } // lint: allow read by CI
     }
 
-    /// What it costs to have every row turning.
-    private static func measureList() async {
+    /// The pictures in sight come in one go, and not one after another.
+    private static func watchStills(in app: AppModel) async {
+        func count(_ isThere: (Piece.ID) -> Bool) -> Int { Example.all.count { isThere(.example($0.id)) } }
+        for _ in 0..<2_000 where count({ app.stills[$0] != nil }) == 0 { try? await Task.sleep(for: .milliseconds(1)) }
+        let first = count { app.stills[$0]?.image != nil }
+        print("stills: \(first) at first, \(count { app.places.spot(of: $0, in: .page) != nil }) in sight") // lint: allow read by CI
+    }
+
+    /// Percent of one core that the app uses during the next second.
+    private static func nextSecond() async -> Int {
         func processorTime() -> Double {
             var usage = rusage()
             getrusage(RUSAGE_SELF, &usage)
             return Double(usage.ru_utime.tv_sec + usage.ru_stime.tv_sec) + Double(usage.ru_utime.tv_usec + usage.ru_stime.tv_usec) / 1_000_000
         }
-        try? await Task.sleep(for: .seconds(2))
-        let (before, memory) = (processorTime(), Stress.megabytes())
-        try? await Task.sleep(for: .seconds(8))
-        print("turning: \(Int((processorTime() - before) / 8 * 100)) % of one core, \(memory) MB, then \(Stress.megabytes()) MB") // lint: allow read by CI
+        let before = processorTime()
+        try? await Task.sleep(for: .seconds(1))
+        return Int((processorTime() - before) * 100)
     }
+
+    /// What it costs to have every row turning.
+    private static func measureTurning() async {
+        try? await Task.sleep(for: .seconds(2))
+        let memory = Stress.megabytes()
+        var seconds: [Int] = []
+        for _ in 0..<9 { seconds.append(await nextSecond()) }
+        print("turning: \(seconds.sorted()[4]) % of one core, by the second \(list(seconds)), \(memory) MB, then \(Stress.megabytes()) MB") // lint: allow read by CI
+    }
+
+    /// A page of pictures that stand still costs nothing once what came before it is done. What goes on by itself, as
+    /// pictures that turn do, never lets three seconds in a row be this quiet.
+    private static func waitForRest() async {
+        var seconds: [Int] = []
+        while seconds.count < 40 {
+            seconds.append(await nextSecond())
+            if seconds.count >= 3, seconds.suffix(3).allSatisfy({ $0 <= 10 }) {
+                return print("page: at rest, by the second \(list(seconds)) % of one core") // lint: allow read by CI
+            }
+            // `screens.sh` then writes down what the app is doing.
+            if seconds.count == 5 { print("page: busy") } // lint: allow read by CI
+        }
+        print("page: never at rest, by the second \(list(seconds)) % of one core") // lint: allow read by CI
+    }
+
+    private static func list(_ numbers: [Int]) -> String { numbers.map(String.init).joined(separator: " ") }
 
     /// The first room of a run starts RealityKit, which takes a stalled machine a while.
     private static func enterRoom(in app: AppModel) async throws -> Bool {

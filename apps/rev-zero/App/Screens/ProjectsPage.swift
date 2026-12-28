@@ -30,6 +30,7 @@ struct ProjectsPage: View {
             .animation(Theme.quick, value: isSearching)
             .animation(Theme.quick, value: picked == nil)
         }
+        .onChange(of: projects.map(\.id), initial: true) { app.stills.expect($1.compactMap { app.still(of: .project($0)) }) }
         .overlay { if projects.isEmpty { nothing } }
         .navigationTitle(isBesideList ? "Projects" : "")
         .toolbar {

@@ -10,7 +10,7 @@ enum FeatureFlag: String, CaseIterable, Identifiable {
     var detail: String {
         switch self {
         case .debugging: "Adds a zip of the whole project to each project’s settings. With it, whoever looks into a fault can open the same model."
-        case .github: "Adds a page to these settings where you connect GitHub and see your repositories. Rev0 cannot open one yet."
+        case .github: "Adds a page to these settings where you connect GitHub and open models from your repositories. You send changes back from the project’s settings."
         }
     }
 

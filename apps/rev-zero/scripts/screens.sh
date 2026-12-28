@@ -190,6 +190,9 @@ said() {
     # A link opens the version it names, straight from GitHub, and one that names nothing says so.
     link) grep '^link: ' "$log" || true; grep -Fxq 'link: opened Fluted Vase, built' "$log" ;;
     link-refused) grep '^link: ' "$log" || true; grep -Fxq 'link: This version is not on GitHub, or its repository is private.' "$log" ;;
+    # A repository's models are found and one opens as a project, straight from GitHub.
+    repository) grep '^repository: ' "$log" || true; grep -Fxq 'repository: opened Fluted Vase from main, built' "$log" ;;
+    settings-github-models) grep '^models: ' "$log" || true; grep -Fxq 'models: found the vase' "$log" ;;
     # The project's row in the list says it too.
     working-list) grep -q '^activity: Thinking, said in the conversation: false$' "$log" ;;
     # Three projects are asked at once. Each goes on without the screen, changes only its own model and gives its memory back.
@@ -218,7 +221,7 @@ if wants phone; then
   views light working-list
 fi
 if wants work; then
-  views light assembly assembly-parameters assembly-parts assembly-copies assembly-shared alone alone-parts alone-copy alone-script engine-parts chess-parts chess-copies chess-steps quadcopter-parts arm arm-moved arm-parameters arm-broken arm-hand box box-shared vase-shared link link-refused
+  views light assembly assembly-parameters assembly-parts assembly-copies assembly-shared alone alone-parts alone-copy alone-script engine-parts chess-parts chess-copies chess-steps quadcopter-parts arm arm-moved arm-parameters arm-broken arm-hand box box-shared vase-shared link link-refused repository
   # Copies of a part are one row with their number, from an assembly and from a script.
   grep -Fq 'Parts: Cap × 2, Bolt × 8, Housing, Core.' "$out/assembly-parts-light.log" || failed=1
   grep -Fq 'demo ready: engine-parts Piston × 8 selected' "$out/engine-parts-light.log" || failed=1
@@ -266,7 +269,7 @@ if wants text; then
   prefix=large-text-
   views light welcome projects examples model composer models quick command away offer reply-parameters talk-working working-conversation working-typing working-waiting follow parameters parts alone-parts conversation settings settings-usage project-setup permission credit no-credit teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved "${downloads[@]}"
   views light working-list projects-working
-  views light settings-flags project-zip settings-github
+  views light settings-flags project-zip settings-github project-github
   prefix=
   prefix=large-text- views light projects-search projects-pick
   xcrun simctl ui "$device" content_size large
@@ -308,7 +311,7 @@ if wants speed; then
   grep -Eq '^speed: ([0-9]+) of \1 timed, 0 failed' "$out/speed-light.log" || failed=1
 fi
 # The flag, the row it adds to a project's settings, and what the zip says about itself.
-if wants phone; then views light settings-flags project-debug project-zip settings-github settings-github-new; fi
+if wants phone; then views light settings-flags project-debug project-zip settings-github settings-github-new settings-github-models project-github; fi
 if wants dark; then views dark project-zip settings-github; fi
 # The second page of the model list, and the list for one project.
 if wants phone; then views light more-models models-project; fi

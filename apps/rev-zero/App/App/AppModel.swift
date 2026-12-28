@@ -189,6 +189,7 @@ final class AppModel {
     let links = Links()
     @ObservationIgnored private(set) lazy var credit = CreditStore(account: account)
     @ObservationIgnored private(set) lazy var gitHub = GitHub(account: account)
+    @ObservationIgnored private(set) lazy var gitHubProjects = GitHubProjects(gitHub: gitHub, account: account)
     @ObservationIgnored let store = ProjectStore()
     /// `nil` only where Metal is missing, which no supported device is.
     @ObservationIgnored let renderer = MTLCreateSystemDefaultDevice().flatMap { Renderer(device: $0) }
@@ -827,8 +828,8 @@ final class AppModel {
         if showsSettings {
             lines.append("The settings are open on top\(settingsPage.map { ", at “\($0.title)”" } ?? ""). They hold: \(([.account] + SettingsPage.groups(in: self).joined()).map(\.title).joined(separator: ", ")).")
         }
-        if showsSettings, settingsPage == .github { lines.append("There they connect their GitHub account and see its repositories. Only they can connect it or disconnect it, and no repository can be opened yet.") }
-        if let projectInSettings { lines.append("The settings of the project “\(projectInSettings.name)” are open on top: its name, your instructions and context for it, and what it has used.\(flags.contains(.debugging) ? " Under General is a debug zip of it, which only they can save or share." : "")") }
+        if showsSettings, settingsPage == .github { lines.append("There they connect their GitHub account and see its repositories. A tap on a repository opens the model in it as a project. Only they can connect it, disconnect it or open one.") }
+        if let projectInSettings { lines.append("The settings of the project “\(projectInSettings.name)” are open on top: its name, your instructions and context for it, and what it has used.\(flags.contains(.debugging) ? " Under General is a debug zip of it, which only they can save or share." : "")\(projectInSettings.source == nil ? "" : " It came from GitHub, and under General they send their changes back. Only they can do that.")") }
         if showsCredit { lines.append("The page where they buy credit is open on top. Only they can buy; you cannot do it for them.") }
         return "<screen>\n\(lines.joined(separator: "\n"))\n</screen>"
     }

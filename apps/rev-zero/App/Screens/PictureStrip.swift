@@ -26,7 +26,7 @@ struct PictureStrip: View {
             .scrollIndicators(.hidden)
             // One that was just added is seen.
             .onChange(of: pictures.count) { before, now in
-                if now > before { withAnimation(Theme.quick) { row.scrollTo(pictures.last?.id, anchor: .trailing) } }
+                if now > before, let last = pictures.last { withAnimation(Theme.quick) { row.scrollTo(last.id, anchor: .trailing) } }
             }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }

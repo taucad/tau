@@ -151,7 +151,8 @@ struct MessagesList: View {
 
     @ViewBuilder private func time(_ item: Passed) -> some View {
         if let at = item.at {
-            Text(at, format: Calendar.current.isDateInToday(at) ? .dateTime.hour().minute() : .dateTime.day().month().hour().minute()).lineLimit(1)
+            let time = Date.FormatStyle.dateTime.hour().minute()
+            Text(at, format: Calendar.current.isDateInToday(at) ? time : time.day().month()).lineLimit(1)
         }
     }
 }

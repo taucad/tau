@@ -100,7 +100,7 @@ pub(super) fn list(stage: &Stage, files: &Recorder, kernels: &Kernels) -> Result
         found.push(Parameter {
             name: format!("{called}.{JOINT}"),
             group: words(&called),
-            summary: Some("You can also hold the part and move it".to_owned()),
+            summary: None,
             literal: literal(&ParamValue::Number(position)),
             control: ParameterControl::Slider { min, max, step: joint.step() },
         });

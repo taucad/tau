@@ -2,13 +2,15 @@
 //!
 //! A rebuild gives new triangles with no link to the old ones. Two builds of one parametric model still share
 //! nearly all of their faces, so this matches faces first, as a CAD program names them: by which way they look,
-//! where they are and what they touch. A corner then goes to the corner of the same faces, a point on an edge to
-//! the edge between them, and a point inside a face to the place in it that looks the same way. A face with no
-//! partner grows out of its own middle. Kernels take no part: this reads only finished meshes.
+//! where they are and what they touch. A solid that stayed where it was keeps to its own faces. A corner then goes
+//! to the corner of the same faces, a point on an edge to the edge between them, and a point inside a face to the
+//! place in it that looks the same way. A face with no partner grows out of its own middle. Kernels take no part:
+//! this reads only finished meshes.
 
 use std::collections::{BTreeMap, HashMap};
 
 use crate::mesh::PartMesh;
+use crate::protocol::{PartMark, unchanged_parts};
 
 type V3 = [f32; 3];
 
@@ -97,7 +99,7 @@ pub fn trace_passage(new: PartMesh, old: PartMesh) -> Option<Passage> {
         (Surface::new(&new), from.join().ok().flatten())
     });
     let (to, from) = (to?, from?);
-    let found = origins(&to, &from);
+    let found = origins(&to, &from)?;
     if found.unlike.iter().zip(MOST_UNLIKE).any(|(is, most)| !(*is <= most)) {
         return None;
     }
@@ -156,6 +158,10 @@ impl Extent {
 
 /// Triangles that meet without a crease.
 struct Face {
+    /// The same for two faces of the same triangles in the same places, in whatever order.
+    key: u64,
+    /// The solid it is of: faces that hang together.
+    body: u32,
     area: f32,
     /// Summed over its area, so its length tells flat from round.
     normal: V3,
@@ -185,6 +191,8 @@ pub struct Surface {
     /// Creases as pairs of points.
     creases: Vec<[u32; 2]>,
     extent: Extent,
+    /// How many solids there are.
+    bodies: u32,
 }
 
 fn floats(bytes: &[u8]) -> impl Iterator<Item = f32> + '_ {
@@ -202,6 +210,25 @@ fn root(parent: &mut [u32], mut i: u32) -> u32 {
         i = parent[i as usize];
     }
     i
+}
+
+/// The bits of a point. Zero has two bit patterns.
+fn name(p: V3) -> [u32; 3] {
+    p.map(|c| (c + 0.0).to_bits())
+}
+
+/// A number for a triangle in its place, whichever corner comes first.
+fn named(corners: [V3; 3]) -> u64 {
+    // SplitMix64: every bit of the result depends on every bit so far.
+    let mix = |seed: u64, more: u32| {
+        let mut z = (seed ^ u64::from(more)).wrapping_add(0x9e37_79b9_7f4a_7c15);
+        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+        z ^ (z >> 31)
+    };
+    let names = corners.map(name);
+    let first = (0..3).min_by_key(|i| names[*i]).unwrap_or(0);
+    (0..3).flat_map(|i| names[(first + i) % 3]).fold(0, mix)
 }
 
 /// Lists of items by owner, as one flat array and where each owner's part of it starts.
@@ -230,8 +257,6 @@ impl Surface {
         }
         let both = triples(&mesh.vertices);
         let (mut points, mut point_of, mut normals) = (Vec::new(), Vec::new(), Vec::new());
-        // Zero has two bit patterns.
-        let name = |p: V3| p.map(|c| (c + 0.0).to_bits());
         let mut known: HashMap<[u32; 3], u32> = HashMap::with_capacity(both.len() / 2);
         let mut extent = Extent::EMPTY;
         for vertex in both.chunks_exact(2) {
@@ -275,6 +300,8 @@ impl Surface {
             if number[first] == NONE {
                 number[first] = faces.len() as u32;
                 faces.push(Face {
+                    key: 0,
+                    body: 0,
                     area: 0.0,
                     normal: [0.0; 3],
                     middle: [0.0; 3],
@@ -288,6 +315,7 @@ impl Surface {
             let area = length(normal);
             face.area += area;
             face.normal = add(face.normal, normal, 1.0);
+            face.key = face.key.wrapping_add(named([a, b, c]));
             for (corner, v) in [a, b, c].into_iter().zip(t) {
                 face.middle = add(face.middle, corner, area / 3.0);
                 face.extent.grow(corner);
@@ -309,7 +337,7 @@ impl Surface {
         let corners = triangles.iter().enumerate().flat_map(|(i, t)| t.map(|v| (v, i as u32)));
         let (around_starts, around) = grouped(point_of.len(), corners);
         let mut surface =
-            Self { points, point_of, normals, face_of, triangles, faces, starts, at, around_starts, around, creases, extent };
+            Self { points, point_of, normals, face_of, triangles, faces, starts, at, around_starts, around, creases, extent, bodies: 0 };
         for point in 0..surface.points.len() as u32 {
             let here = surface.faces_at(point);
             for a in &here {
@@ -321,7 +349,44 @@ impl Surface {
                 }
             }
         }
+        surface.count_bodies();
         Some(surface)
+    }
+
+    fn count_bodies(&mut self) {
+        let mut parent: Vec<u32> = (0..self.faces.len() as u32).collect();
+        for (face, other) in self.faces.iter().enumerate().flat_map(|(i, f)| f.touches.iter().map(move |t| (i as u32, *t))) {
+            let (a, b) = (root(&mut parent, face), root(&mut parent, other));
+            parent[a.max(b) as usize] = a.min(b);
+        }
+        let mut number = vec![NONE; self.faces.len()];
+        for face in 0..self.faces.len() {
+            let first = root(&mut parent, face as u32) as usize;
+            if number[first] == NONE {
+                number[first] = self.bodies;
+                self.bodies += 1;
+            }
+            self.faces[face].body = number[first];
+        }
+    }
+
+    /// The solids of this mesh, with their boxes in thousandths of `size`.
+    fn marks(&self, size: f32) -> Vec<PartMark> {
+        let mut all = vec![(0u64, Extent::EMPTY); self.bodies as usize];
+        for face in &self.faces {
+            let body = &mut all[face.body as usize];
+            body.0 = body.0.wrapping_add(face.key);
+            body.1.grow(face.extent.low);
+            body.1.grow(face.extent.high);
+        }
+        all.iter()
+            .enumerate()
+            .map(|(place, (mesh, extent))| {
+                let part = |c: f32| (c / size * 1_000.0).round() as i32;
+                let ([low_x, low_y, low_z], [high_x, high_y, high_z]) = (extent.low.map(part), extent.high.map(part));
+                PartMark { mesh: *mesh, spot: 0, kind: 0, place: place as u32, low_x, low_y, low_z, high_x, high_y, high_z }
+            })
+            .collect()
     }
 
     fn vertices_at(&self, point: u32) -> &[u32] {
@@ -479,9 +544,30 @@ impl<const N: usize> Tree<N> {
     }
 }
 
-/// For each face of `new` the face of `old` that it was, each used once.
-fn partners(new: &Surface, old: &Surface) -> Vec<u32> {
+/// For each face of `new` the face of `old` that it was, each used once. A solid that stayed in its place has only its
+/// own faces to choose from, so one that comes, goes or moves takes nothing from it.
+///
+/// `None` when solids only came or only went: they fade, and the others, which are the same in both, stand still.
+fn partners(new: &Surface, old: &Surface) -> Option<Vec<u32>> {
     let size = old.extent.size().max(new.extent.size());
+    let (stayed, taken) = unchanged_parts(&new.marks(size), &old.marks(size));
+    if stayed.iter().any(Option::is_none) != taken.contains(&false) {
+        return None;
+    }
+    let can_be = |n: &Face, o: &Face| match stayed[n.body as usize] {
+        Some(body) => body == o.body,
+        None => !taken[o.body as usize],
+    };
+    // Faces with the same triangles in the same places are sure.
+    let theirs: HashMap<u64, u32> = old.faces.iter().enumerate().map(|(j, o)| (o.key, j as u32)).collect();
+    let mut kept = vec![NONE; new.faces.len()];
+    let mut is_kept = vec![false; old.faces.len()];
+    for (i, n) in new.faces.iter().enumerate() {
+        if let Some(j) = theirs.get(&n.key).filter(|j| can_be(n, &old.faces[**j as usize]) && !is_kept[**j as usize]) {
+            kept[i] = *j;
+            is_kept[*j as usize] = true;
+        }
+    }
     let unlike = |n: &Face, o: &Face| {
         let turned = length(sub(n.normal, o.normal));
         // A model grows from its origin or as a whole; either way a face that kept its place is itself.
@@ -491,14 +577,15 @@ fn partners(new: &Surface, old: &Surface) -> Vec<u32> {
         1.5 * turned + 2.0 * moved / size + 0.2 * grown + 0.3 * stretched
     };
     let mut pairs: Vec<(f32, u32, u32)> = Vec::new();
-    for (i, n) in new.faces.iter().enumerate() {
+    for (i, n) in new.faces.iter().enumerate().filter(|(i, _)| kept[*i] == NONE) {
         let from = pairs.len();
-        pairs.extend(old.faces.iter().enumerate().map(|(j, o)| (unlike(n, o), i as u32, j as u32)).filter(|p| p.0 < UNLIKE));
+        let free = old.faces.iter().enumerate().filter(|(j, o)| !is_kept[*j] && can_be(n, o));
+        pairs.extend(free.map(|(j, o)| (unlike(n, o), i as u32, j as u32)).filter(|p| p.0 < UNLIKE));
         // The likeliest few are enough, and keep the list short.
         pairs[from..].sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
         pairs.truncate(from + 12);
     }
-    let mut to_old = vec![NONE; new.faces.len()];
+    let mut to_old = kept.clone();
     // First each face by itself, then again with what its neighbours turned out to be.
     for round in 0..3 {
         let mut ranked: Vec<(f32, u32, u32)> = pairs
@@ -513,8 +600,8 @@ fn partners(new: &Surface, old: &Surface) -> Vec<u32> {
             })
             .collect();
         ranked.sort_unstable_by(|a, b| a.0.total_cmp(&b.0).then((a.1, a.2).cmp(&(b.1, b.2))));
-        let mut taken = vec![false; old.faces.len()];
-        to_old.fill(NONE);
+        let mut taken = is_kept.clone();
+        to_old.copy_from_slice(&kept);
         for (_, n, o) in ranked {
             if to_old[n as usize] == NONE && !taken[o as usize] {
                 to_old[n as usize] = o;
@@ -522,7 +609,7 @@ fn partners(new: &Surface, old: &Surface) -> Vec<u32> {
             }
         }
     }
-    to_old
+    Some(to_old)
 }
 
 /// What a face of the old mesh offers to search in.
@@ -543,14 +630,16 @@ pub struct Origins {
     pub unlike: [f32; 2],
 }
 
-pub fn origins(new: &Surface, old: &Surface) -> Origins {
+/// `None` when no part of the new mesh changed but for solids that came or went.
+pub fn origins(new: &Surface, old: &Surface) -> Option<Origins> {
     // The usual case of a small change: the same triangles in other places.
     if new.triangles == old.triangles && new.point_of == old.point_of {
         let places = (0..new.vertex_count() as u32).map(Place::at).collect();
-        return Origins { places, unlike: [0.0; 2] };
+        return Some(Origins { places, unlike: [0.0; 2] });
     }
-    let to_old = partners(new, old);
-    let mut matched = Matcher { turn: TURN, new, old, to_old: &to_old, insides: BTreeMap::new(), curves: BTreeMap::new(), corners: BTreeMap::new() };
+    let to_old = partners(new, old)?;
+    let mut matched = Matcher { turn: TURN, new, old, to_old: &to_old, insides: BTreeMap::new(), curves: BTreeMap::new(), corners: BTreeMap::new(), kept: HashMap::new() };
+    matched.keep();
     matched.index();
     let mut found = spread(new.points.len(), |point| matched.point(point));
     let before = size(old, |v| old.position(v));
@@ -580,7 +669,7 @@ pub fn origins(new: &Surface, old: &Surface) -> Origins {
         }
     }
     let (places, unlike) = best.unwrap_or_default();
-    Origins { places, unlike }
+    Some(Origins { places, unlike })
 }
 
 /// Six times the volume and twice the area of a mesh with its vertices put somewhere.
@@ -615,9 +704,26 @@ struct Matcher<'a> {
     insides: BTreeMap<u32, Inside>,
     curves: BTreeMap<[u32; 2], Along>,
     corners: BTreeMap<Vec<u32>, Vec<u32>>,
+    /// Points of the new mesh with only faces around them that did not change, and which point each was.
+    kept: HashMap<u32, u32>,
 }
 
 impl Matcher<'_> {
+    fn keep(&mut self) {
+        let (new, old) = (self.new, self.old);
+        let known: HashMap<[u32; 3], u32> = old.points.iter().enumerate().map(|(i, p)| (name(*p), i as u32)).collect();
+        let is_same = |face: &u32| {
+            let was = self.to_old[*face as usize];
+            was != NONE && old.faces[was as usize].key == new.faces[*face as usize].key
+        };
+        for point in 0..new.points.len() as u32 {
+            let faces = new.faces_at(point);
+            if let Some(was) = known.get(&name(new.points[point as usize])).filter(|_| faces.iter().all(is_same)) {
+                self.kept.insert(point, *was);
+            }
+        }
+    }
+
     fn index(&mut self) {
         let old = self.old;
         let mut inside: BTreeMap<u32, Vec<([f32; 6], u32)>> = BTreeMap::new();
@@ -677,6 +783,9 @@ impl Matcher<'_> {
     }
 
     fn point(&self, point: u32) -> Option<Found> {
+        if let Some(was) = self.kept.get(&point) {
+            return Some(Found::at(*was));
+        }
         let faces = self.new.faces_at(point);
         if faces.is_empty() || faces.iter().any(|f| self.to_old[*f as usize] == NONE) {
             return None;
@@ -723,7 +832,8 @@ impl Matcher<'_> {
     fn settle(&mut self, found: &mut [Option<Found>]) {
         let new = self.new;
         let faces: Vec<Vec<u32>> = (0..new.points.len() as u32).map(|p| new.faces_at(p)).collect();
-        let free = |p: usize| found[p].is_some() && faces[p].len() < 3;
+        let kept = &self.kept;
+        let free = |p: usize| found[p].is_some() && faces[p].len() < 3 && !kept.contains_key(&(p as u32));
         let old = self.old;
         let spot = |f: &Found| f.points.iter().zip(f.shares).fold([0.0; 3], |sum, (p, share)| add(sum, old.points[*p as usize], share));
         let mut moves: Vec<V3> =
@@ -760,7 +870,7 @@ impl Matcher<'_> {
         let near = &*self;
         let again = spread(found.len(), |point| {
             let p = point as usize;
-            if found[p].is_none() || faces[p].len() > 2 {
+            if found[p].is_none() || faces[p].len() > 2 || near.kept.contains_key(&point) {
                 return None;
             }
             let guess = add(new.points[p], moves[p], 1.0);
@@ -877,6 +987,29 @@ impl Matcher<'_> {
             let middle = ring.iter().fold([0.0; 3], |sum, p| add(sum, guess(*p), share));
             if let Some(from) = self.nearest_in(middle, self.to_old[mine as usize]) {
                 ring.iter().for_each(|p| _ = place.insert(*p, from));
+            }
+        }
+        // A solid that touches nothing that was there grows from the nearest point that was.
+        let mut looked: HashMap<u32, ()> = HashMap::new();
+        for start in next.keys() {
+            if looked.insert(*start, ()).is_some() {
+                continue;
+            }
+            let (mut body, mut stack) = (Vec::new(), vec![*start]);
+            let mut is_joined = false;
+            while let Some(point) = stack.pop() {
+                body.push(point);
+                is_joined |= place.contains_key(&point);
+                stack.extend(next[&point].iter().filter(|other| looked.insert(**other, ()).is_none()));
+            }
+            if is_joined {
+                continue;
+            }
+            let share = 1.0 / body.len() as f32;
+            let middle = body.iter().fold([0.0; 3], |sum, p| add(sum, new.points[*p as usize], share));
+            let off = |p: &u32| length(sub(self.old.points[*p as usize], middle));
+            if let Some(from) = (0..self.old.points.len() as u32).min_by(|a, b| off(a).total_cmp(&off(b))) {
+                body.iter().for_each(|p| _ = place.insert(*p, Found::at(from)));
             }
         }
         // Everything further in follows the nearest ring.

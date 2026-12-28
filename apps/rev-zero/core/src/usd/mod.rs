@@ -10,6 +10,7 @@ mod joints;
 mod look;
 mod mapper;
 mod polygons;
+mod scene;
 
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -28,6 +29,7 @@ use crate::reads::{Files as _, Kernels, Recorder};
 use crate::source::Parameter;
 
 pub(crate) use export::{fused, measured, package};
+pub(crate) use scene::{Exported, Material, Pictured, package as package_scene};
 use mapper::{Mapper, PARAMETERS, SOURCE};
 
 const IDENTITY: Identity = Identity { id: "usd", version: "2" };
@@ -188,6 +190,11 @@ impl Kernel for Usd {
         plan.warnings.extend(problems);
         let space = Space::of(&stage)?;
         let mut places = geom::XformCache::default();
+        if let Some(top) = controls::top(&stage) {
+            let top = stage.prim(top).map_err(failed)?;
+            let world = matrix(places.local_to_world_transform(&top).map_err(failed)?);
+            plan.root = Some(space.to_ours.then_inside(&world).then_inside(&space.from_ours));
+        }
         for prim in stage
             .prim("/")
             .map_err(failed)?

@@ -58,7 +58,10 @@ private struct Toned: ViewModifier {
 }
 
 private extension Font {
-    static func symbol(in side: CGFloat) -> Font { .system(size: CGFloat(symbolIn(side: UInt32(side))), weight: .medium) }
+    static func symbol(in side: CGFloat) -> Font {
+        let style = symbolIn(side: UInt32(side))
+        return .system(size: CGFloat(style.points), weight: style.weight.weight)
+    }
 }
 
 private struct Mark: ViewModifier {

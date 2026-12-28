@@ -74,14 +74,14 @@ fn a_mark_follows_its_words() {
     assert!(points_at(mark)[setting] <= points_at(size)[setting]);
 }
 
-/// A symbol alone leaves at least half of what it stands in free, a larger place never has a smaller symbol, and the
-/// smallest thing a finger is asked to hit has one the size of the words on a page.
+/// A symbol alone leaves at least half of what it stands in free, and a larger place never has a smaller symbol. The
+/// smallest thing a finger is asked to hit has one the size of the words on a page, in the weight of an action.
 #[kani::proof]
 fn a_symbol_has_room() {
     let (side, larger): (u32, u32) = (kani::any(), kani::any());
     kani::assume(side >= 2 && larger >= side);
-    let symbol = symbol_in(side);
-    assert!(symbol >= 1 && symbol <= side / 2 && symbol <= SYMBOL_MOST);
-    assert!(symbol_in(larger) >= symbol);
-    assert!(symbol_in(44) == points_at(TextSize::Body)[USUAL_SETTING]);
+    let (symbol, on_larger, on_button) = (symbol_in(side), symbol_in(larger), symbol_in(TARGET));
+    assert!(symbol.points >= 1 && symbol.points <= side / 2 && symbol.points <= SYMBOL_MOST);
+    assert!(on_larger.points >= symbol.points && on_larger.weight <= symbol.weight);
+    assert!(on_button.points == points_at(TextSize::Body)[USUAL_SETTING] && on_button.weight == TextWeight::Medium);
 }

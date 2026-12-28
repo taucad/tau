@@ -48,6 +48,12 @@ enum DemoTeam {
         let leads = AgentTool.offered(to: .coordinator, in: AgentTopology.threaded.rules).contains { [.look, .read, .change].contains($0.needs) }
         let effort = app.agent.team?.members.first?.pick.effort.rawValue ?? "none"
         print("team: the assistant has tools for the model: \(leads), was refused one: \(wasRefused), effort: \(effort)") // lint: allow read by CI
+        let offers = AgentTopology.allCases.flatMap { topology in
+            AgentRole.allCases.map { role in (role, Set(TeamTool.definitions(of: role, in: topology.rules, naming: []).compactMap { $0["name"]?.string })) }
+        }
+        let remember = offers.allSatisfy { $0.1.isSuperset(of: ["write_memory", "read_memory"]) }
+        let keepTasks = offers.allSatisfy { $0.0 == .coordinator || $0.1.contains("set_tasks") }
+        print("team: every agent has the memory: \(remember), every session has a task list: \(keepTasks)") // lint: allow read by CI
         print("team: both parts changed: \(isChanged), workers left: \(workers), answer: \(last(in: app))") // lint: allow read by CI
 
         script = [
@@ -195,11 +201,13 @@ enum DemoTeam {
 
         // Also when it works alone. Whatever the person writes next is the answer.
         app.team = .solo
-        Demo.script = [says(ask("Which color?", .preference)), says("It is green now.")]
+        let color = ToolCall(id: "color", name: "write_memory", input: ["title": "Color", "text": "Green like moss, as the person chose."])
+        Demo.script = [says(ask("Which color?", .preference)), says(color), says("It is green now.")]
         try await play("Paint it", in: app)
         let alone = app.document?.openQuestion
         try await play("Something like moss", in: app)
         let settled = app.document?.project.chat.first { $0.id == alone?.id }?.question
+        print("team: the assistant alone remembers: \(app.agent.team?.memory.last?.text ?? "nothing")") // lint: allow read by CI
         print("question: alone: \(alone?.text ?? "nothing"), answered: \(settled?.answer ?? "open"), then: \(last(in: app))") // lint: allow read by CI
     }
 

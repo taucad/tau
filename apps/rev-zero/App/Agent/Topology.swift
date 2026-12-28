@@ -142,9 +142,8 @@ nonisolated enum TeamTool: String, CaseIterable, Sendable {
         case .startAgent, .wait, .stopAgent, .resolveThread, .renameAgent: .start
         case .messageAgent, .listAgents, .readAgent, .answerQuestion, .passQuestion: .message
         case .askPerson: .ask
-        case .writeMemory, .readMemory: .note
-        // Every agent may look.
-        case .setTasks: .look
+        // The core gives this to every agent, whatever its role.
+        case .writeMemory, .readMemory, .setTasks: .note
         }
     }
 
@@ -292,14 +291,19 @@ nonisolated enum TeamTool: String, CaseIterable, Sendable {
             if tool == .askPerson { return true }
             // The person follows the coordinator by its conversation.
             if tool == .setTasks { return role != .coordinator }
-            if tool == .writeMemory || tool == .readMemory { return true }
+            if memory.contains(tool) { return true }
             // An agent that starts nobody has nobody to wait for.
             return !starts.isEmpty || tool == .messageAgent && role != .coordinator
         }
         .map { $0.definition(starts, models) }
     }
 
-    /// As it is sent to a model. The assistant alone is offered one of them, `askPerson`.
+    static let memory = [writeMemory, readMemory]
+
+    /// What the assistant alone is offered beside its own tools.
+    static let alone = ([askPerson] + memory).map { $0.definition() }
+
+    /// As it is sent to a model.
     func definition(_ starts: [AgentRole] = [], _ models: [ContentPack.Route] = []) -> JSONValue {
         ["name": .string(rawValue), "description": .string(summary), "input_schema": input(starts, models)]
     }

@@ -1055,8 +1055,9 @@ final class AgentSession {
         let resumed = request.isResumed ? "\n\n(You were stopped while you worked on this, so some of it may be done. Look at the model before you change it.)" : ""
         let team = isLeading(topology, request) ? topology.rules : nil
         let words: JSONValue = ["type": "text", "text": .string(app.screenDescription(for: pick, in: self, isLeading: team != nil) + "\n\n" + request.words + resumed)]
+        let memory = ModelCatalog.isOnDevice(pick.model) ? [] : [self.team?.memoryTitles].compactMap(\.self)
         // Another model may have heard some of it already, and not have answered.
-        messages.append(["role": "user", "content": .array([words] + request.pictures.map(\.block) + heard.flatMap(\.blocks))])
+        messages.append(["role": "user", "content": .array([words] + memory + request.pictures.map(\.block) + heard.flatMap(\.blocks))])
         let isBrief = ModelCatalog.isOnDevice(pick.model) && pack.profile(for: pick.model)?.pictures == false
         var work = TurnWork(base: self.document?.revision ?? 0, isBrief: isBrief, isLeading: team != nil)
         var state = turnInitial()
@@ -1134,6 +1135,12 @@ final class AgentSession {
                     results.append(ask(as: call).message(for: call))
                     continue
                 }
+                if let tool = TeamTool(calledAs: call.name), TeamTool.memory.contains(tool) {
+                    let result = useMemory(tool, call)
+                    results.append(result.message(for: call))
+                    state = turnToolResult(state: state, failed: result.failed, changed: false)
+                    continue
+                }
                 let tool = AgentTool(rawValue: call.name)
                 if let team, let tool, !AgentTool.offered(to: .coordinator, in: team).contains(tool) {
                     results.append(ToolResult.failure(Denial.notPermitted.words).message(for: call))
@@ -1162,6 +1169,17 @@ final class AgentSession {
             messages.append(["role": "user", "content": .array(results)])
             progress = "Thinking"
         }
+    }
+
+    /// The assistant alone reads or writes the project's memory.
+    private func useMemory(_ tool: TeamTool, _ call: ToolCall) -> ToolResult {
+        // It is kept with the project.
+        guard let team, team.project == self.document?.id else { return .failure("No project is open, so there is no memory yet.") }
+        func words(failed: Bool = false) -> String { tool.words(for: call.input, as: team.word, about: nil, failed: failed) ?? "" }
+        note { $0.begin(words(), tool.detail(of: call.input), call: call.id) }
+        let result = team.useMemory(tool, call.input ?? [:])
+        note { $0.finish(call: call.id, as: words(failed: result.failed), failed: result.failed) }
+        return result
     }
 
     /// The assistant alone asks the person. That ends its turn.
@@ -1270,7 +1288,7 @@ final class AgentSession {
         clearReply()
         if ModelCatalog.isOnDevice(pick.model) {
             let ask = DeviceAsk(
-                words: request.words, pictures: request.pictures.count, added: added,
+                words: request.words, pictures: request.pictures.count, added: added + [self.team?.memoryInShort].compactMap(\.self),
                 earlier: Array(messages.prefix(earlier)), steps: Array(messages.dropFirst(earlier + 1))
             )
             return try await app.reply(to: ask, from: pick, pack, in: self) { [weak self] text in self?.write(text) }
@@ -1279,13 +1297,13 @@ final class AgentSession {
             let tools = AgentTool.offered(to: .coordinator, in: team)
             return try await send(
                 Self.with(added, messages), to: pick, as: system(pack, words(for: .coordinator, in: team, pack), for: tools),
-                with: .array(tools.map(\.definition) + [TeamTool.askPerson.definition()])
+                with: .array(tools.map(\.definition) + TeamTool.alone)
             ) { [weak self] text in self?.write(text) }
         }
         let canSee = app.models.canSee(pick.model)
         return try await send(
             Self.with(added, messages), to: pick, as: system(pack, pack.instructions + [AgentRole.coordinator.brief(in: AgentTopology.solo.rules)]),
-            with: .array(((canSee ? AgentTool.definitions : AgentTool.definitionsWithoutPictures).array ?? []) + [TeamTool.askPerson.definition()])
+            with: .array(((canSee ? AgentTool.definitions : AgentTool.definitionsWithoutPictures).array ?? []) + TeamTool.alone)
         ) { [weak self] text in self?.write(text) }
     }
 
@@ -1326,10 +1344,7 @@ final class AgentSession {
         case .inspector: nil
         }
         var blocks: [JSONValue] = screen.map { [["type": "text", "text": .string($0)]] } ?? []
-        // Only what they are about. Who needs one reads it.
-        if screen != nil, let memory = team?.memory, !memory.isEmpty {
-            blocks.append(["type": "text", "text": .string("<project_memory>\nThe project memory has something about: \(memory.map(\.title).joined(separator: "; ")). Use read_memory to read it.\n</project_memory>")])
-        }
+        if let titles = team?.memoryTitles { blocks.append(titles) }
         // It has not seen their numbers before: earlier turns are only what was said.
         if let sessions = team?.roster(for: member) { blocks.append(["type": "text", "text": .string(sessions)]) }
         return (turns(of: chat, toTau: true), blocks, screen != nil)

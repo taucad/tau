@@ -32,17 +32,17 @@ struct ProjectScreen: View {
             } else if isPanelBeside, !isTalking, let panel = app.panel {
                 Divider().ignoresSafeArea()
                 VStack(spacing: 0) {
-                    HStack {
-                        Text(panel.title).font(.headline).accessibilityAddTraits(.isHeader)
-                        Spacer()
+                    PanelHeader(panel.title) { app.panel = nil } actions: {
+                        if SmallWholeModel.isWanted(in: panel, of: document) {
+                            RoundWholeModelButton(document: document)
+                        }
                         if panel == .parameters, !document.parameters.isEmpty {
                             ResetAll(document: document) { ask in
                                 RoundButton("Reset all", symbol: "arrow.counterclockwise", action: ask).opacity(document.hasChangedParameters ? 1 : 0.4)
                             }
                         }
-                        RoundButton("Done", symbol: "xmark") { app.panel = nil }
                     }
-                    .padding(.horizontal, Theme.pad).padding(.top, 8).padding(.bottom, Theme.gap)
+                    .padding(.top, 8).padding(.bottom, Theme.gap)
                     PanelContent(panel: panel, document: document)
                 }
                 .modifier(SideColumn(scheme: scheme) { app.panel = nil })
@@ -64,6 +64,11 @@ struct ProjectScreen: View {
         .sheet(isPresented: Binding(get: { isCovered }, set: { if !$0, isCovered { app.panel = nil } })) { PanelSheet(document: document).environment(app).environment(\.isInPanelSheet, true).preferredColorScheme(isRoomOpen ? .dark : app.appearance.scheme) }
         .sheet(item: $exported) { ShareSheet(file: $0.url) }
         .toolbarColorScheme(scheme, for: .navigationBar)
+        .onChange(of: wayBack) { old, new in
+            guard let new else { return app.wayBack.land() }
+            if old != nil, !isStill { app.wayBack.fly(to: new, scheme: scheme) }
+        }
+        .onChange(of: isCovered) { app.wayBack.isPanelLeaving = false }
         .onChange(of: app.isInRoom, initial: true) { if app.isInRoom { enterRoom() } else { leaveRoom() } }
         .onChange(of: isRoomOpen && app.isInRoom) { offerRoomPicture() }
         // A session on a phone covers this screen for a while.
@@ -145,13 +150,13 @@ struct ProjectScreen: View {
         }
         .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
         // A sheet brings its own bar; a second one would only show through it.
-        .safeAreaBar(edge: .bottom) { if !isCovered { bar.environment(\.colorScheme, scheme) } } // NATIVE: blurs the messages that scroll beneath
+        .safeAreaBar(edge: .bottom) { if !isCovered || app.wayBack.isPanelLeaving { bar.environment(\.colorScheme, scheme) } } // NATIVE: blurs the messages that scroll beneath
     }
 
     private var bar: some View {
         VStack(spacing: 0) {
             // The conversation covers the model.
-            if !isTalking { WholeModelButton(document: document) }
+            if wayBack == .bar || document.isolated.isEmpty, !isTalking { WholeModelButton(document: document) }
             AgentBar(actions: AgentBar.panels(of: app))
         }
     }
@@ -172,6 +177,13 @@ struct ProjectScreen: View {
     private var isCovered: Bool { app.panel != nil && !isTalking && !isPanelBeside }
     /// The conversation lies over the model on every screen.
     private var isTalking: Bool { app.panel == .conversation }
+
+    /// Where the button stands that leads back from parts shown alone. The conversation covers the model, and with it the button.
+    private var wayBack: WayBack.Place? {
+        if document.isolated.isEmpty || isTalking { return nil }
+        let isInPanel = isCovered ? !app.wayBack.isPanelLeaving : isPanelBeside && app.panel != nil && !app.isAtSessions
+        return isInPanel ? .panel : .bar
+    }
 
     /// What the buttons on both sides leave: one on the left, and on the right one over a conversation, or else two or three.
     private var titleWidth: CGFloat {
@@ -308,20 +320,30 @@ struct PanelSheet: View {
                 .navigationTitle(panel.title)
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
+                    if SmallWholeModel.isWanted(in: panel, of: document), !app.wayBack.isFlying {
+                        ToolbarItem(placement: .topBarTrailing) {
+                            Button(WholeModelButton.title, systemImage: WholeModelButton.symbol, action: document.showWhole).disabled(document.isolated.isEmpty)
+                        }
+                        ToolbarSpacer(.fixed, placement: .topBarTrailing)
+                    }
                     if panel == .parameters, !document.parameters.isEmpty {
                         ToolbarItem(placement: .topBarTrailing) {
                             ResetAll(document: document) { Button("Reset all", systemImage: "arrow.counterclockwise", action: $0) }
                         }
-                        ToolbarSpacer(.fixed, placement: .topBarTrailing)
                     }
-                    ToolbarItem(placement: .topBarTrailing) { Button("Done", systemImage: "xmark") { dismiss() } }
                 }
+                .closes { dismiss() }
                 .safeAreaBar(edge: .bottom) { // NATIVE: blurs what scrolls beneath
-                    VStack(spacing: 0) {
-                        WholeModelButton(document: document)
-                        AgentBar(actions: AgentBar.panels(of: app))
-                    }
+                    AgentBar(actions: AgentBar.panels(of: app))
                 }
+        }
+        .background {
+            Departure(
+                spot: app.wayBack.panel, neighbours: panel == .parameters && !document.parameters.isEmpty ? 1 : 0,
+                // Closed by a button the panel is gone already, and for the conversation there is no way back to show.
+                leaves: { if let panel = app.panel, panel != .conversation { app.wayBack.isPanelLeaving = true } },
+                stays: { if app.wayBack.isPanelLeaving { app.wayBack.isPanelLeaving = false } }
+            )
         }
         .onChange(of: app.panel, initial: true) { last = panel }
         // Pulled up it hides the model, and with it the part that was tapped.
@@ -329,31 +351,6 @@ struct PanelSheet: View {
         .presentationDetents([.medium, .large], selection: $height)
         .presentationBackgroundInteraction(.enabled(upThrough: .medium))
         .presentationContentInteraction(.scrolls)
-    }
-}
-
-/// The way back from parts shown alone. It stands over the bar on the screen and in a panel's sheet alike, so it stays
-/// where it is when the sheet goes.
-private struct WholeModelButton: View {
-    let document: ModelDocument
-
-    var body: some View {
-        ZStack {
-            if !document.isolated.isEmpty {
-                Button(action: document.showWhole) {
-                    Text("Show whole model")
-                        .font(.subheadline.weight(.medium))
-                        .padding(.horizontal, 20)
-                        .frame(minHeight: Theme.target)
-                        .contentShape(.capsule)
-                }
-                .buttonStyle(.plain)
-                .glassEffect(.regular.interactive(), in: .capsule) // NATIVE: Liquid Glass
-                .padding(.top, Theme.gap)
-                .transition(.scale(scale: 0.8).combined(with: .opacity))
-            }
-        }
-        .animation(Theme.quick, value: document.isolated.isEmpty)
     }
 }
 

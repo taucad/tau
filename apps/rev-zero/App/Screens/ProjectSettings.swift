@@ -50,9 +50,7 @@ struct ProjectSettings: View {
                 }
                 .scrollDismissesKeyboard(.interactively)
                 .page("Project settings")
-                .toolbar {
-                    ToolbarItem(placement: .topBarLeading) { Button("Close", systemImage: "xmark") { dismiss() } }
-                }
+                .closes { dismiss() }
             }
         }
         .task(id: Reading(isWanted: tab == .usage, isSignedIn: app.account.isSignedIn)) {
@@ -178,11 +176,18 @@ private struct GitHubSection: View {
             }
             if let outcome = projects.outcomes[project.id] { Text(outcome).foregroundStyle(.secondary) }
             if let page = source.page { Link("See it on GitHub", destination: page) }
+            if let link = source.link { ShareLink("Share a link", item: link) } // NATIVE
         } header: {
             Text("GitHub")
         } footer: {
-            Text(hint)
+            Text("\(hint) \(linkHint)")
         }
+    }
+
+    private var linkHint: String {
+        source.link == nil
+            ? "There is no link to share, because the folder holds several models and a link cannot say which one."
+            : "A link opens the project as you last opened or sent it, for people who can see the repository."
     }
 
     private var hint: String {

@@ -76,10 +76,14 @@ enum Demo {
         print("shape: \(window.bounds.size), \(window.traitCollection.horizontalSizeClass.rawValue), \(scene.effectiveGeometry.interfaceOrientation.rawValue), \(scene.screen.bounds.size)") // lint: allow read by CI
     }
 
+    /// CI's Macs share their addresses, and GitHub answers only 60 requests an hour from one without a token.
+    private static let token = ProcessInfo.processInfo.environment["GITHUB_TOKEN"].flatMap { $0.isEmpty ? nil : $0 }
+
     /// A real version of one of Tau's own examples, from GitHub. `link-refused` names one that does not exist.
+    /// For `link-private` GitHub turns the first try away, as it does with a private repository, and the account opens it.
     private static func openLink(in app: AppModel) async throws {
-        // CI's Macs share their addresses, and GitHub answers only 60 requests an hour from one without a token.
-        if let token = ProcessInfo.processInfo.environment["GITHUB_TOKEN"], !token.isEmpty { app.links.token = { token } }
+        let first = view == "link-private" ? "nobody" : token
+        app.links.token = { first }
         let digits = "dea74ba02d354316ddeba0755db052ac29cd0a1", folder = "libs/tau-examples/src/kernels/openscad/fluted-vase"
         let link = VersionLink(repository: "911881422", version: digits + (view == "link-refused" ? "5" : "4"), folder: folder)
         guard let path = versionLinkPath(link: link), let address = URL(string: path, relativeTo: Configuration.web), app.links.open(address.absoluteURL, in: app) else {
@@ -96,7 +100,7 @@ enum Demo {
     private static let repository = GitHub.Repository(id: 911_881_422, name: "tau", owner: "taucad", isPrivate: false, offer: .change, connection: "one")
     private static let vase = "libs/tau-examples/src/kernels/openscad/fluted-vase"
 
-    /// The way a tap in the list goes: look for models, pick one and open it as a project.
+    /// The way a tap in the list goes: look for models, pick one and open it as a project. Then the link to it is opened.
     private static func openFromRepository(in app: AppModel) async throws {
         await app.gitHubProjects.open(repository, in: app)
         if let choice = app.gitHubProjects.choice, let model = choice.models.first(where: { $0.folder == vase }) {
@@ -105,6 +109,13 @@ enum Demo {
         await app.document?.settled()
         let source = app.document?.project.source
         print("repository: \(app.gitHubProjects.problem ?? "opened \(app.document?.project.name ?? "nothing") from \(source?.main.name ?? "nowhere"), \(app.document?.scene == nil ? "not built" : "built")")") // lint: allow read by CI
+        app.links.token = { [token] in token }
+        if let link = source?.link, app.links.open(link, in: app) {
+            await app.links.settled()
+            await app.document?.settled()
+        }
+        let copy = app.document?.project
+        print("shared: \(app.problem ?? (copy?.source == nil ? "opened \(copy?.name ?? "nothing"), \(app.document?.scene == nil ? "not built" : "built")" : "no link"))") // lint: allow read by CI
         print("demo ready: repository") // lint: allow read by CI
     }
 
@@ -115,7 +126,7 @@ enum Demo {
         (app.showsLines, app.showsGrid) = (view != "plain", view != "plain")
         app.instructions = view.hasPrefix("settings") || view.hasPrefix("project-") ? "My printer has a 0.4 mm nozzle. I use M3 screws." : ""
         app.turn(.debugging, on: view == "project-debug")
-        app.turn(.github, on: view.hasPrefix("settings-github"))
+        app.turn(.github, on: view.hasPrefix("settings-github") || view == "link-private")
         app.turn(.signatures, on: view == "settings-signatures")
         for project in app.projects where project.name == name || DemoTogether.names.contains(project.name) || Example.all.contains(where: { $0.name == project.name }) { await app.delete(project) }
         app.models.allowed = view == "permission" ? [] : ["Anthropic", "OpenAI"]
@@ -389,7 +400,7 @@ enum Demo {
                 guard let id = app.document?.id else { break }
                 await app.note(id) {
                     $0.source = GitHubSource(
-                        repository: 11, owner: "ada", name: "pencil-pots", connection: "one", login: "ada", canChange: true, folder: "", entry: $0.start, version: "",
+                        repository: 11, owner: "ada", name: "pencil-pots", connection: "one", login: "ada", canChange: true, folder: "", entry: $0.start, version: String(repeating: "a", count: 40),
                         main: GitHubSource.Stand(name: "main", version: ""), own: GitHubSource.Stand(name: "rev0/pencil-pot", version: "")
                     )
                 }
@@ -682,7 +693,39 @@ enum Demo {
         report("the button")
         document.toggleAlone(view == "alone-copy" ? [one] : all)
         if view == "alone" { app.panel = nil }
+        if view == "alone-parameters" { app.panel = .parameters }
         try await Task.sleep(for: .seconds(2))
+        if view == "alone-moving" { try await followWayBack(in: app) }
+    }
+
+    /// The button that leads back, on its way from the panel to the bar and back again: where it is, and pictures of it.
+    private static func followWayBack(in app: AppModel) async throws {
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        guard let window = scene?.keyWindow else { return }
+        func follow(_ what: String) async throws {
+            var places: [String] = []
+            for number in 0..<12 {
+                try await Task.sleep(for: .milliseconds(30))
+                guard let place = app.wayBack.place else { continue }
+                places.append("\(Int(place.frame.midX)),\(Int(place.frame.midY)) \(Int(place.frame.width)) wide \(Int(place.share * 100)) %")
+                guard number.isMultiple(of: 2) else { continue }
+                let picture = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in window.drawHierarchy(in: window.bounds, afterScreenUpdates: false) }
+                try picture.jpegData(compressionQuality: 0.8)?.write(to: .documentsDirectory.appending(path: "way-back-\(what)-\(number).jpg"))
+            }
+            try await Task.sleep(for: .seconds(1.5))
+            let turned = Set(places).count > 2
+            print("way back: \(what): \(turned ? "moved" : "did not move"), \(app.wayBack.isFlying ? "still going" : "landed")") // lint: allow read by CI
+            print("way back: \(what): \(places.joined(separator: "; "))") // lint: allow read by CI
+        }
+        app.panel = nil
+        try await follow("closed")
+        app.panel = .parts
+        try await follow("opened")
+        // As by a finger that pulls the sheet down: the system closes it, and the app hears of it afterwards.
+        window.rootViewController?.presentedViewController?.dismiss(animated: true)
+        try await follow("pulled")
+        app.panel = .parts
+        try await Task.sleep(for: .seconds(1))
     }
 
     /// Take hold of the forearm and pull it, as a finger would, then undo and redo. The hand stays on it for the photograph.
@@ -1164,7 +1207,7 @@ enum Demo {
 
     /// Tau's books in the form Tau sends them, for the pages that show them. Nobody is signed in here.
     static func answer(to path: String, _ query: [String: String]) -> JSONValue? {
-        if view?.hasPrefix("settings-github") == true || view == "repository" { return gitHub(path, query) }
+        if view?.hasPrefix("settings-github") == true || view == "repository" || view == "link-private" { return gitHub(path, query) }
         guard view == "settings-usage" || view == "project-usage" else { return nil }
         func model(_ id: String, _ name: String, _ atoms: String) -> JSONValue {
             ["modelId": .string(id), "modelDisplayName": .string(name), "netUsedCreditAtoms": .string(atoms), "eventCount": "9"]
@@ -1210,7 +1253,7 @@ enum Demo {
         }
         switch path {
         // Without one GitHub is asked as anybody may.
-        case "v1/github/connections/one/token": return ["accessToken": .null]
+        case "v1/github/connections/one/token": return ["accessToken": token.map { .string($0) } ?? .null]
         case "v1/github/connections": return view == "settings-github-new" ? [] : [["id": "one", "login": "ada"]]
         case "v1/github/installations":
             return ["totalCount": 2, "installations": [["id": 1, "suspended": false], ["id": 2, "suspended": false]]]

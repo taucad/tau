@@ -59,6 +59,8 @@ final class AppModel {
     /// The project on its way to the screen. Its row is marked at once, and nothing else is shown in between.
     private(set) var opening: UUID?
     var panel: Panel?
+    /// The button that leads back from parts shown alone, on its way between the bar and the panel.
+    let wayBack = WayBack()
     /// The project's sessions are on screen: beside the model, or in a drawer where there is no room for that.
     var showsSessions = false
     /// The session that is open, after those it was started by.
@@ -1007,7 +1009,7 @@ final class AppModel {
             lines.append("The settings are open on top\(settingsPage.map { ", at “\($0.title)”" } ?? ""). They hold: \(([.account] + SettingsPage.groups(in: self).joined()).map(\.title).joined(separator: ", ")).")
         }
         if showsSettings, settingsPage == .github { lines.append("There they connect their GitHub account and see its repositories. A tap on a repository opens the model in it as a project. Only they can connect it, disconnect it or open one.") }
-        if let projectInSettings { lines.append("The settings of the project “\(projectInSettings.name)” are open on top: its name, your instructions and context for it, and what it has used.\(flags.contains(.debugging) ? " Under General is a debug zip of it, which only they can save or share." : "")\(projectInSettings.source == nil ? "" : " It came from GitHub, and under General they send their changes back. Only they can do that.")") }
+        if let projectInSettings { lines.append("The settings of the project “\(projectInSettings.name)” are open on top: its name, your instructions and context for it, and what it has used.\(flags.contains(.debugging) ? " Under General is a debug zip of it, which only they can save or share." : "")\(projectInSettings.source == nil ? "" : " It came from GitHub, and under General they send their changes back and share a link to it. Only they can do that.")") }
         if showsCredit { lines.append("The page where they buy credit is open on top. Only they can buy; you cannot do it for them.") }
         return "<screen>\n\(lines.joined(separator: "\n"))\n</screen>"
     }

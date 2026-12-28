@@ -372,6 +372,7 @@ enum Demo {
             case "follow": try await followUp(in: app)
             case "quick": try await change(in: app)
             case "away": try await goAway(in: app)
+            case "paused": try await pause(in: app)
             case "command": try await command(in: app)
             case "settings", "settings-usage", "settings-assistant", "settings-models", "settings-account", "settings-privacy", "settings-about", "settings-flags", "settings-signatures", "settings-github", "settings-github-new", "settings-github-models":
                 await app.close()
@@ -1082,6 +1083,24 @@ enum Demo {
         print("away: went on: \(app.agent.reply)") // lint: allow read by CI
         (picks, breaks) = (["None of these", "None of these"], 4)
         try await play("Put a foot under the cup", in: app)
+    }
+
+    /// The person pauses the project in the middle of an answer, leaves it, and resumes it later. Then they pause it at rest.
+    private static func pause(in app: AppModel) async throws {
+        guard let id = app.document?.id else { return }
+        let text = "The cup has a handle now."
+        (picks, script) = (["None of these", "None of these"], [Reply(content: [["type": "text", "text": .string(text)]], text: text, stopReason: "end_turn")])
+        half = ("First I look at the cup.", { Task { await app.pause(id) } })
+        try await play("Put a handle on the cup", in: app)
+        print("paused: \(app.project(id)?.pause?.request ?? "nothing kept"), takes more: \(app.agent.send("Make it taller"))") // lint: allow read by CI
+        await app.close()
+        print("paused: closed, still paused: \(app.project(id)?.isPaused == true)") // lint: allow read by CI
+        await app.resume(id)
+        await app.agent.finished()
+        print("paused: resumed: \(app.agent.reply)") // lint: allow read by CI
+        await app.pause(id)
+        app.panel = .conversation
+        try await Task.sleep(for: .seconds(1))
     }
 
     /// Requests the app answers by itself: a question, a command, a step back, and one part brought closer.

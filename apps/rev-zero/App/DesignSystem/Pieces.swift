@@ -122,6 +122,8 @@ struct PieceCaption: View {
                             Text(activity.words).lineLimit(textSize.isAccessibilitySize ? nil : 1).contentTransition(.opacity)
                         }
                         .animation(Theme.quick, value: activity)
+                    } else if project.isPaused {
+                        Text("Paused")
                     } else if let news = app.news(in: project.id) {
                         Text(news.words)
                     } else {

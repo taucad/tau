@@ -768,6 +768,28 @@ final class AppModel {
         await note(project.id) { $0.pinned = isPinned ? true : nil }
     }
 
+    /// Stop all work in a project and let none begin, until the person resumes it.
+    func pause(_ id: UUID) async {
+        await session(of: id)?.closing?.value
+        if agent.project == id {
+            dictation.cancel()
+            await conversation.end(goesOn: true)
+        }
+        await note(id) { $0.pause = ProjectPause() }
+        session(of: id)?.pause()
+    }
+
+    /// What was under way when it was paused goes on. For that its project has to be open.
+    func resume(_ id: UUID) async {
+        await session(of: id)?.closing?.value
+        guard let project = project(id), project.isPaused else { return }
+        if project.pause?.request != nil, session(of: id)?.document == nil {
+            do { try await open(project) } catch { return problem = message(for: error) }
+        }
+        await note(id) { $0.pause = nil }
+        await session(of: id)?.resume()
+    }
+
     /// Change what is written down about a project, open or not.
     func note(_ id: UUID, _ change: (inout Project) -> Void) async {
         // One that is at work off the screen would write over what is written past it.
@@ -806,6 +828,7 @@ final class AppModel {
         guard let index = projects.firstIndex(where: { $0.id == project.id }) else { return }
         projects[index].name = project.name
         projects[index].pinned = project.pinned
+        projects[index].pause = project.pause
         projects[index].instructions = project.instructions
         projects[index].context = project.context
         projects[index].team = project.team

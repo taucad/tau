@@ -168,9 +168,6 @@ struct SessionsList: View {
                     Text("Rev0 works alone here so far. With Workers or Threads as its team, it gives parts of the work to other \(team.word.many), and they appear here while they work.")
                 }
             }
-            if team.isMoving {
-                Button("Stop all", systemImage: "stop.fill", action: app.agent.stop)
-            }
             if !team.memory.isEmpty {
                 Section {
                     ForEach(team.memory.reversed()) { entry in
@@ -249,7 +246,11 @@ struct SessionPage: View {
                     AgentNote(content: .init(text: problem, isProblem: true), dismiss: app.agent.dismiss)
                         .background(Theme.card, in: .rect(cornerRadius: Theme.target / 2))
                 }
-                if session.role == .thread {
+                if app.agent.isPaused {
+                    PausedRow()
+                        .background(Theme.card, in: .capsule)
+                        .overlay { Capsule().strokeBorder(Theme.line) }
+                } else if session.role == .thread {
                     if team.state(of: session) == .resolved { closed }
                     composer
                 } else {

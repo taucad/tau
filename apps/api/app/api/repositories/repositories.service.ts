@@ -9,9 +9,14 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { promisify } from 'node:util';
+import { gzip } from 'node:zlib';
 import { Octokit } from '@octokit/rest';
 import { normalizeRepositoryArchive, repositoryImportLimits } from '@taucad/share/repository-archive';
 import { shareArtifactLimits } from '@taucad/share/artifact';
+import { frameGitObject, gitVersionMaxBytes, openGitVersion, planGitVersion } from '@taucad/share/git-objects';
+import type { GitObject } from '@taucad/share/git-objects';
+import { parseGitReference } from '@taucad/share/git-reference';
 import { isShareError } from '@taucad/share/provider';
 import { parseRepositoryTarget } from '@taucad/share/repository-target';
 import type {
@@ -24,7 +29,13 @@ import type { Environment } from '@taucad/api-core';
 import { corsBaseConfiguration } from '@taucad/api-core/constants/cors';
 import { RedisService } from '@taucad/api-redis';
 import { isOneOf } from '@taucad/utils/one-of';
-import type { ArchiveQueryDto, BranchesQueryDto, GithubBranchesResponse } from '#api/repositories/repositories.dto.js';
+import { GitPackError, gitFetchBody, readGitAnswer } from '#api/repositories/git-pack.js';
+import type {
+  ArchiveQueryDto,
+  BranchesQueryDto,
+  GithubBranchesResponse,
+  VersionQueryDto,
+} from '#api/repositories/repositories.dto.js';
 
 /** Until the provider answers with headers; a share request also reads its whole body within it. */
 const requestTimeoutMilliseconds = 20_000;
@@ -211,14 +222,15 @@ const assertPublicGithubRepository = (metadata: Readonly<Record<string, unknown>
   }
 };
 
-const githubArchiveUrl = async (
-  target: GitHubRepoTargetV1,
+/** The current owner and name of a public repository, from the id a link carries. */
+const publicGithubRepository = async (
+  repositoryId: number,
   signal: AbortSignal,
   githubToken: string | undefined,
-): Promise<URL> => {
+): Promise<Readonly<{ owner: string; repository: string }>> => {
   const metadataResponse = await fetchProvider({
     providerId: 'github',
-    url: new URL(`https://api.github.com/repositories/${target.repositoryId}`),
+    url: new URL(`https://api.github.com/repositories/${repositoryId}`),
     signal,
     githubToken,
   });
@@ -226,7 +238,7 @@ const githubArchiveUrl = async (
   if (githubToken) {
     assertPublicGithubRepository(metadata);
   }
-  if (metadata['id'] !== target.repositoryId || typeof metadata['full_name'] !== 'string') {
+  if (metadata['id'] !== repositoryId || typeof metadata['full_name'] !== 'string') {
     throw new GatewayError(404, 'The GitHub repository identity does not match this share link.');
   }
   const [owner, repository, ...extra] = metadata['full_name'].split('/');
@@ -239,9 +251,81 @@ const githubArchiveUrl = async (
   ) {
     throw new GatewayError(502, 'GitHub returned an invalid repository identity.');
   }
+  return { owner, repository };
+};
+
+const githubArchiveUrl = async (
+  target: GitHubRepoTargetV1,
+  signal: AbortSignal,
+  githubToken: string | undefined,
+): Promise<URL> => {
+  const { owner, repository } = await publicGithubRepository(target.repositoryId, signal, githubToken);
   return new URL(
     `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repository)}/zipball/${target.commit}`,
   );
+};
+
+const gzipAsync = promisify(gzip);
+/** A repository's folders alone, as sent and as expanded: about 60,000 folders. */
+const maximumTreePackBytes = 16 * 1024 * 1024;
+const maximumTreeBytes = 64 * 1024 * 1024;
+
+/**
+ * Ask GitHub for objects, as Git does and without an account, so only a public repository can answer.
+ */
+const fetchGithubObjects = async (options: {
+  readonly repository: Readonly<{ owner: string; repository: string }>;
+  readonly names: readonly string[];
+  readonly withoutFiles: boolean;
+  readonly signal: AbortSignal;
+}): Promise<Map<string, GitObject>> => {
+  const { repository, names, withoutFiles, signal } = options;
+  let response: Response;
+  try {
+    response = await fetch(
+      `https://github.com/${encodeURIComponent(repository.owner)}/${encodeURIComponent(repository.repository)}.git/git-upload-pack`,
+      {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/x-git-upload-pack-request',
+          accept: 'application/x-git-upload-pack-result',
+          'git-protocol': 'version=2',
+          'user-agent': 'tau-repository-gateway',
+        },
+        body: gitFetchBody(names, withoutFiles),
+        credentials: 'omit',
+        redirect: 'manual',
+        signal,
+      },
+    );
+  } catch (error) {
+    if (error instanceof Error && (error.name === 'AbortError' || error.name === 'TimeoutError')) {
+      throw error;
+    }
+    throw new GatewayError(502, 'The repository provider could not be reached.');
+  }
+  if (!response.ok) {
+    await response.body?.cancel();
+    throw new GatewayError(
+      response.status === 401 || response.status === 404 ? 404 : response.status === 429 ? 429 : 502,
+      'The version could not be fetched.',
+      response.status === 429 ? retryAfter(response) : undefined,
+    );
+  }
+  try {
+    return await readGitAnswer(
+      await readBounded(response, withoutFiles ? maximumTreePackBytes : gitVersionMaxBytes),
+      withoutFiles ? maximumTreeBytes : gitVersionMaxBytes * 2,
+    );
+  } catch (error) {
+    if (error instanceof GitPackError) {
+      throw new GatewayError(
+        { refused: 404, damaged: 502, 'too-large': 413 }[error.kind],
+        'The version could not be read.',
+      );
+    }
+    throw error;
+  }
 };
 
 const bitbucketArchiveUrl = async (target: BitbucketRepoTargetV1, signal: AbortSignal): Promise<URL> => {
@@ -515,6 +599,37 @@ const streamImportArchive = (
   return new Response(boundedImportBody(response.body, abortUpstream, budget.spend), { headers });
 };
 
+/** What a failed gateway request answers. */
+const failureResponse = (error: unknown): Response => {
+  if (error instanceof GatewayError) {
+    const headers = new Headers({ 'Cache-Control': 'no-store' });
+    if (error.retryAfter) {
+      headers.set('Retry-After', error.retryAfter);
+    }
+    return new Response(error.message, { status: error.status, headers });
+  }
+  if (isShareError(error)) {
+    const status = error.code === 'SHARE_LOCATOR_INVALID' ? 400 : error.code === 'SHARE_ARTIFACT_LIMIT' ? 413 : 422;
+    return new Response(error.message, { status, headers: { 'Cache-Control': 'no-store' } });
+  }
+  if (error instanceof Error && error.name === 'TimeoutError') {
+    return new Response('The repository provider timed out.', {
+      status: 504,
+      headers: { 'Cache-Control': 'no-store' },
+    });
+  }
+  if (error instanceof Error && error.name === 'AbortError') {
+    return new Response('The repository request was cancelled.', {
+      status: 499,
+      headers: { 'Cache-Control': 'no-store' },
+    });
+  }
+  return new Response('The repository archive could not be loaded.', {
+    status: 502,
+    headers: { 'Cache-Control': 'no-store' },
+  });
+};
+
 type BranchNode = {
   readonly name: string;
   readonly target: {
@@ -699,35 +814,62 @@ export class RepositoriesService {
         },
       });
     } catch (error) {
-      if (error instanceof GatewayError) {
-        const headers = new Headers({ 'Cache-Control': 'no-store' });
-        if (error.retryAfter) {
-          headers.set('Retry-After', error.retryAfter);
-        }
-        return new Response(error.message, { status: error.status, headers });
-      }
-      if (isShareError(error)) {
-        const status = error.code === 'SHARE_LOCATOR_INVALID' ? 400 : error.code === 'SHARE_ARTIFACT_LIMIT' ? 413 : 422;
-        return new Response(error.message, { status, headers: { 'Cache-Control': 'no-store' } });
-      }
-      if (error instanceof Error && error.name === 'TimeoutError') {
-        return new Response('The repository provider timed out.', {
-          status: 504,
-          headers: { 'Cache-Control': 'no-store' },
-        });
-      }
-      if (error instanceof Error && error.name === 'AbortError') {
-        return new Response('The repository request was cancelled.', {
-          status: 499,
-          headers: { 'Cache-Control': 'no-store' },
-        });
-      }
-      return new Response('The repository archive could not be loaded.', {
-        status: 502,
-        headers: { 'Cache-Control': 'no-store' },
-      });
+      return failureResponse(error);
     } finally {
       clearTimeout(responseTimer);
+    }
+  }
+
+  /**
+   * The Git objects of one version, for a reader who checks each against its name.
+   *
+   * Two questions to GitHub: the version's folders, then only the files under the folder the link names. So a small
+   * project in a large repository costs its own size, and the answer is what GitHub has, byte for byte.
+   */
+  public async getVersion(query: VersionQueryDto, ip: string, requestSignal: AbortSignal): Promise<Response> {
+    await this.consumeArchiveSlot(ip);
+    const deadline = new AbortController();
+    const timer = setTimeout(() => {
+      deadline.abort(timeoutError());
+    }, requestTimeoutMilliseconds);
+    const signal = AbortSignal.any([requestSignal, deadline.signal]);
+    try {
+      const { place, version, root } = parseGitReference(query.reference);
+      const repository = await publicGithubRepository(
+        place.repositoryId,
+        signal,
+        this.configService.get('GITHUB_API_TOKEN', { infer: true }),
+      );
+      const objects = await fetchGithubObjects({ repository, names: [version], withoutFiles: true, signal });
+      const { trail, files } = planGitVersion(objects, { version, root });
+      const names = [...new Set(files.map(({ name }) => name))];
+      if (names.length > 0) {
+        const blobs = await fetchGithubObjects({ repository, names, withoutFiles: false, signal });
+        for (const [name, object] of blobs) {
+          objects.set(name, object);
+        }
+      }
+      /* The reader's own check, so that a version it would refuse is never cached as an answer. */
+      openGitVersion(objects, { version, root });
+      const frames = [...trail, ...names].map((name) => frameGitObject(objects.get(name)!));
+      const bytes = Buffer.concat(frames);
+      if (bytes.byteLength > gitVersionMaxBytes) {
+        throw new GatewayError(413, 'The version exceeds the size limit.');
+      }
+      const body = await gzipAsync(bytes);
+      return new Response(new Uint8Array(body), {
+        headers: {
+          'Content-Type': 'application/x-tau-git-objects',
+          'Content-Encoding': 'gzip',
+          'Content-Length': String(body.byteLength),
+          'Cache-Control': 'public, max-age=31536000, immutable',
+          'X-Content-Type-Options': 'nosniff',
+        },
+      });
+    } catch (error) {
+      return failureResponse(error);
+    } finally {
+      clearTimeout(timer);
     }
   }
 

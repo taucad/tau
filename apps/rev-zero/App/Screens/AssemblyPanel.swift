@@ -15,9 +15,10 @@ struct AssemblyPanel: View {
     }
 }
 
-/// The rows of a parts list, each part turning by itself as the models in the project list do. A tap shows where it is.
+/// The rows of a parts list, each part turning by itself as the models in the project list do. A tap shows it alone, and
+/// another one the whole model again.
 ///
-/// A part that the model has several times is one row with their number, and a tap selects all of them. Its copies are
+/// A part that the model has several times is one row with their number, and a tap shows all of them. Its copies are
 /// listed below it when they are asked for, or when one is tapped in the model.
 struct PartRows: View {
     let document: ModelDocument
@@ -127,9 +128,8 @@ struct PartRows: View {
     fileprivate static func place(of name: String) -> String { "copy \(name)" }
 
     private func select(_ names: Set<String>) {
-        shown.touched = document.parts == names ? [] : names
-        document.selection = nil
-        document.parts = shown.touched
+        document.toggleAlone(names)
+        shown.touched = document.parts
     }
 
     private func toggle(_ row: Row) {
@@ -148,13 +148,18 @@ struct PartRows: View {
 }
 
 extension View {
-    /// Goes to the part that was tapped in the model, for a list with ``PartRows``.
+    /// Goes to the part that was tapped in the model, and keeps one that was tapped in the list in sight, for a list with ``PartRows``.
     func finds(partsOf document: ModelDocument, shown: Binding<PartRows.Shown>, in reader: ScrollViewProxy) -> some View {
         task(id: document.parts) {
-            guard document.parts != shown.wrappedValue.touched, let name = document.parts.first,
+            guard let name = document.parts.first,
                   let row = document.scene?.build.parts.first(where: { $0.names.contains(name) }), let id = row.names.first
             else { return }
             let isOneOfSeveral = document.parts.count < row.names.count
+            if document.parts == shown.wrappedValue.touched {
+                // The way back to the whole model takes some of the list's room, and may do so over what was tapped.
+                do { try await Task.sleep(for: .milliseconds(350)) } catch { return }
+                return withAnimation(Theme.quick) { reader.scrollTo(isOneOfSeveral ? PartRows.place(of: name) : id) }
+            }
             if isOneOfSeveral { withAnimation(Theme.quick) { _ = shown.wrappedValue.opened.insert(id) } }
             // The list has to know the new rows before it can go to one.
             do { try await Task.sleep(for: .milliseconds(100)) } catch { return }

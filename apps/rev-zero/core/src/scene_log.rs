@@ -15,6 +15,7 @@ use std::collections::HashMap;
 use std::fs::{self, File};
 use std::io::{Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use sha2::{Digest, Sha256};
 
@@ -103,6 +104,29 @@ fn contents_of(value: Option<&Value>) -> Option<Address> {
         Some(Value::Content(address)) => Some(*address),
         Some(Value::Finish(finish)) => finish.picture.map(|picture| picture.content),
         _ => None,
+    }
+}
+
+fn content_path(folder: &Path, address: Address) -> PathBuf {
+    folder.join("contents").join(format!("{:032x}{:032x}", address.0, address.1))
+}
+
+fn read_content(folder: &Path, texts: &HashMap<Address, Vec<u8>>, address: Address) -> Option<Vec<u8>> {
+    let held = texts.get(&address).cloned();
+    held.or_else(|| fs::read(content_path(folder, address)).ok().filter(|bytes| address_of(bytes) == address))
+}
+
+/// The contents of a scene as they were at one moment. A recorded one is never changed or removed, so it needs no lock.
+#[derive(Clone)]
+pub struct Contents {
+    folder: PathBuf,
+    texts: Arc<HashMap<Address, Vec<u8>>>,
+}
+
+impl Contents {
+    /// The bytes that an address names. `None` when they are not held, or are not what was written.
+    pub fn read(&self, address: Address) -> Option<Vec<u8>> {
+        read_content(&self.folder, &self.texts, address)
     }
 }
 
@@ -332,12 +356,47 @@ impl SceneLog {
 
     /// The bytes that an address names. `None` when they are not held, or are not what was written.
     pub fn content(&self, address: Address) -> Option<Vec<u8>> {
-        let held = self.texts.get(&address).cloned();
-        held.or_else(|| fs::read(self.content_path(address)).ok().filter(|bytes| address_of(bytes) == address))
+        read_content(&self.folder, &self.texts, address)
+    }
+
+    /// The contents that can be named now, to read from while the scene goes on.
+    pub fn contents(&self) -> Contents {
+        Contents { folder: self.folder.clone(), texts: Arc::new(self.texts.clone()) }
     }
 
     fn content_path(&self, address: Address) -> PathBuf {
-        self.folder.join("contents").join(format!("{:032x}{:032x}", address.0, address.1))
+        content_path(&self.folder, address)
+    }
+
+    /// Whether a press of Undo in a view, or one of Redo, has something to do.
+    pub fn can_undo(&self, view: View) -> bool {
+        // A hand that moved something is recorded first, and then taken back.
+        let drafted = self.state.draft.as_ref().is_some_and(|draft| draft.view == view && !drafted(draft).is_empty());
+        drafted || find_view(&self.state.views, view).is_some_and(|shown| !undo_plan(&self.events, shown.newest).is_empty())
+    }
+
+    pub fn can_redo(&self, view: View) -> bool {
+        find_view(&self.state.views, view).is_some_and(|shown| !redo_plan(&self.events, shown.newest).is_empty())
+    }
+
+    /// What the plain files of the project held when they were last written from the scene, or `None` when that is not
+    /// known or was not finished.
+    pub fn copied(&self) -> Option<Vec<(Register, Value)>> {
+        let saved = fs::read(self.folder.join("copy")).ok()?;
+        read_all(unframed(&saved)?.0)
+    }
+
+    /// Say that the plain files are about to be written, with `None`, or that they now hold this.
+    pub fn set_copied(&self, copied: Option<&Vec<(Register, Value)>>) -> Result<(), SceneError> {
+        let path = self.folder.join("copy");
+        let done = match copied {
+            Some(copied) => framed(&bytes_of(copied)).and_then(|frame| put(&path, &frame, true)),
+            None => match fs::remove_file(&path) {
+                Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error),
+                _ => File::open(&self.folder).and_then(|folder| folder.sync_all()),
+            },
+        };
+        done.map_err(SceneError::NotRecorded)
     }
 
     /// Answers one ask. `contents` are the files and pictures that its values name and the scene may not have yet.

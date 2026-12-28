@@ -77,6 +77,7 @@ enum DemoTeam {
         try await play("Give it feet", in: app)
         if let feet = app.agent.team?.threads.first { app.agent.team?.resolve(feet.id) }
         script["Base"] = [
+            says(tasks(3, "Look at the base", "Make its floor 3 mm", "Write the thickness down")),
             says(ToolCall(id: "look", name: "look_at_model", input: ["from": "corner", "expecting": "A flat plate."])),
             says(ToolCall(id: "note", name: "write_note", input: ["title": "Wall and floor", "text": "3 mm everywhere, as the person asked."])),
             says("The base is 60 mm square with a floor of 3 mm."),

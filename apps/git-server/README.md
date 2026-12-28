@@ -16,6 +16,10 @@ and does what it says.
 | Push         | Name and check every object it brings, ask the rules, store the pack, then replace the manifest if it is still the one the push started from. Two writes to the bucket, one after the other |
 | After a push | List the files of the new version. If there are more than 8 packs, join the newest and delete what no manifest has needed for a while                                                       |
 
+For a link, the server also gives a version's SHA-256 name (`version-name`), and sends one version or a folder of it by
+that name (`version`) as the objects that prove it. It keeps the names in the bucket, in `names/sha256`, and can always
+work them out again. Only what a branch or tag leads to is sent.
+
 A push starts from the manifest in memory. If another server has replaced it, the bucket refuses the write, and the
 push is decided again on the new one. A push that would be refused is always decided on what the bucket has.
 

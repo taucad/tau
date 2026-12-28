@@ -98,7 +98,7 @@ enum DemoTeam {
         script["Wall"] = [says("The wall is 3 mm thick and flat.")]
         script["Spring"] = [says(tasks(1, "Look at the clasp", "Bend the spring", "Check its thickness"), look), says("")]
         held = "Spring"
-        script[""] = [says([start(.thread, "Lid", "Work out the lid and how it opens."), start(.thread, "Clasp", "Work out a clasp that a thumb can open.")]), says("The lid and the clasp each have a thread now.")]
+        script[""] = [says([start(.thread, "Lid", "Work out the lid and how it opens."), start(.thread, "Clasp", "Work out a clasp that a thumb can open.")]), says("[Lid](#3) and [Clasp](#4) each have a thread now.")]
         app.agent.send("It needs a lid and a clasp")
         guard let team = app.agent.team else { return print("demo failed: no team") } // lint: allow read by CI
         for _ in 0..<100 where app.agent.reply.isEmpty || !team.threads.contains(where: { team.state(of: $0) == .waitingOnYou }) { try await Task.sleep(for: .milliseconds(50)) }
@@ -119,6 +119,9 @@ enum DemoTeam {
             app.drawer = app.session.map(SessionDrawer.tasks)
         case "threads-work":
             app.drawer = team.members.first { $0.title == "Base" }?.chat.lazy.compactMap(\.work).first.map(SessionDrawer.work)
+        case "threads-base": open("Base")
+        case "threads-resolved": open("Feet")
+        case "threads-several": app.drawer = (app.document?.project.chat.last?.work?.passed ?? app.agent.log?.passed).flatMap { app.agent.team?.once($0) }.map(SessionDrawer.passed)
         default: break
         }
         try await Task.sleep(for: .seconds(1))

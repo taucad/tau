@@ -99,6 +99,8 @@ final class AppModel {
     /// What is on screen while no project is open.
     private enum Page { case projects, examples, new }
     private var page = Page.projects
+    /// What the page of projects shows. Not kept for the next start, where projects would seem to be lost.
+    var projectKind = ProjectKind.all
     /// The bar for a new project takes the keyboard as soon as it is there.
     var wantsRequest = false
 
@@ -126,6 +128,12 @@ final class AppModel {
     }
     var showsGrid = UserDefaults.standard.object(forKey: "grid") as? Bool ?? true {
         didSet { UserDefaults.standard.set(showsGrid, forKey: "grid") }
+    }
+    private(set) var flags = FeatureFlag.kept {
+        didSet { FeatureFlag.kept = flags }
+    }
+    func turn(_ flag: FeatureFlag, on isOn: Bool) {
+        if isOn { flags.insert(flag) } else { flags.remove(flag) }
     }
     /// The kernel at work, as Tau's records name it. The open model's own comes before the choice for new ones.
     func kernelLabel(in session: AgentSession) -> String {
@@ -190,6 +198,7 @@ final class AppModel {
     func enterBackground() async {
         // Before anything else: iOS ends an app that uses the graphics processor from the background.
         language.enterBackground()
+        dictation.stop()
         conversation.leave()
         // A few seconds are enough to write the project and its geometry.
         let task = UIApplication.shared.beginBackgroundTask()
@@ -778,7 +787,7 @@ final class AppModel {
         if showsSettings {
             lines.append("The settings are open on top\(settingsPage.map { ", at “\($0.title)”" } ?? ""). They hold: \(SettingsPage.allCases.map(\.title).joined(separator: ", ")).")
         }
-        if let projectInSettings { lines.append("The settings of the project “\(projectInSettings.name)” are open on top: its name, your instructions and context for it, and what it has used.") }
+        if let projectInSettings { lines.append("The settings of the project “\(projectInSettings.name)” are open on top: its name, your instructions and context for it, and what it has used.\(flags.contains(.debugging) ? " Under General is a debug zip of it, which only they can save or share." : "")") }
         if showsCredit { lines.append("The page where they buy credit is open on top. Only they can buy; you cannot do it for them.") }
         return "<screen>\n\(lines.joined(separator: "\n"))\n</screen>"
     }

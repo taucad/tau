@@ -3,6 +3,7 @@
 
 use std::sync::Arc;
 
+use sha2::{Digest, Sha256};
 use tau_git_signing::key::Key;
 use tau_git_signing::seal::{self, Seal};
 use tau_git_signing::signature::{self, Draft};
@@ -48,15 +49,9 @@ impl DeviceKeys {
         device::statement(account, &self.version, &self.seal)
     }
 
-    /// The key of versions as other tools take it. `who` is a name and an address, such as `Ada <ada@example.com>`.
-    pub fn certificate(&self, who: &str, at: u32) -> Arc<Unsigned> {
-        Arc::new(Unsigned::Certificate(certificate::request(&self.version, who, at, [0; signature::SALT])))
-    }
-
     /// A commit's content without a signature.
     pub fn version(&self, content: Vec<u8>, at: u32) -> Arc<Unsigned> {
-        let draft = signature::sign(&self.version, &content, at, [0; signature::SALT]);
-        Arc::new(Unsigned::Commit { content, draft, checksum: true })
+        unsigned(&self.version, content, at)
     }
 
     /// A seal over the version that Git calls `version` and whose SHA-256 name is `covers`. `salt` is 32 random bytes.
@@ -69,6 +64,48 @@ impl DeviceKeys {
         let content = seal::write(&seal, who, at)?;
         let draft = signature::sign(&self.seal, &content, at, sized(salt)?);
         Ok(Arc::new(Unsigned::Commit { content, draft, checksum: false }))
+    }
+}
+
+fn unsigned(key: &Key, content: Vec<u8>, at: u32) -> Arc<Unsigned> {
+    let draft = signature::sign(key, &content, at, [0; signature::SALT]);
+    Arc::new(Unsigned::Commit { content, draft, checksum: true })
+}
+
+/// The public half of a key that signs for one GitHub account.
+#[derive(uniffi::Object)]
+pub struct AccountKey(Key);
+
+#[uniffi::export]
+impl AccountKey {
+    /// `made` is in seconds since 1970, and `key` is P-256's two coordinates.
+    #[uniffi::constructor]
+    pub fn new(made: u32, key: &[u8]) -> Result<Arc<Self>, SigningError> {
+        if key.len() != 64 {
+            return Err(SigningError::Form);
+        }
+        Ok(Arc::new(AccountKey(Key::from_raw(made, key)?)))
+    }
+
+    pub fn fingerprint(&self) -> String {
+        hex(&self.0.fingerprint())
+    }
+
+    /// The key as other tools take it. `who` is a name and an address, such as `Ada <ada@example.com>`.
+    pub fn certificate(&self, who: &str, at: u32) -> Arc<Unsigned> {
+        Arc::new(Unsigned::Certificate(certificate::request(&self.0, who, at, [0; signature::SALT])))
+    }
+
+    /// What the device's own key signs to vouch for this one. It names the person's Tau account, GitHub's number for
+    /// theirs, and the exact certificate.
+    pub fn statement(&self, account: &str, github: u64, certificate: &str) -> Vec<u8> {
+        let (key, sha256) = (self.fingerprint(), hex(&Sha256::digest(certificate)));
+        format!("Tau GitHub signing key 1\naccount {account}\ngithub {github}\nkey {key}\ncertificate {sha256}\n").into_bytes()
+    }
+
+    /// A commit's content without a signature.
+    pub fn version(&self, content: Vec<u8>, at: u32) -> Arc<Unsigned> {
+        unsigned(&self.0, content, at)
     }
 }
 

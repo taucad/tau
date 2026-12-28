@@ -751,7 +751,7 @@ final class AppModel {
     }
 
     /// Show what an agent saw. The conversation of a session makes room for it.
-    func look(like sight: Sight) {
+    func look(like sight: Vantage) {
         if isAtSessions { closeSessions() }
         drawer = nil
         panel = .history

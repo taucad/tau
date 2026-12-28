@@ -49,7 +49,7 @@ nonisolated enum ViewDirection: String, CaseIterable, Codable, Sendable {
 }
 
 /// Where a picture was taken from, and of what: enough to show the same thing again in the viewer.
-nonisolated struct Sight: Codable, Hashable, Sendable {
+nonisolated struct Vantage: Codable, Hashable, Sendable {
     /// Of the scene.
     var version: String
     var direction: ViewDirection

@@ -15,7 +15,7 @@ nonisolated struct WorkStep: Codable, Hashable, Identifiable, Sendable {
     /// What it saw: see `ProjectStore.picture(_:of:)`.
     var picture: UUID?
     /// Where the picture was taken from. Missing in what is older than the scene.
-    var sight: Sight?
+    var sight: Vantage?
     /// The call of the tool, until it has ended.
     var call: String?
 
@@ -63,7 +63,7 @@ nonisolated struct WorkLog: Codable, Hashable, Sendable {
         steps.removeFirst(max(0, steps.count - Self.limit))
     }
 
-    mutating func finish(call: String, as words: String, failed: Bool, picture: UUID? = nil, sight: Sight? = nil) {
+    mutating func finish(call: String, as words: String, failed: Bool, picture: UUID? = nil, sight: Vantage? = nil) {
         guard let place = steps.lastIndex(where: { $0.call == call }) else { return }
         (steps[place].words, steps[place].end, steps[place].picture, steps[place].call) = (words, .now, picture, nil)
         steps[place].sight = picture == nil ? nil : sight

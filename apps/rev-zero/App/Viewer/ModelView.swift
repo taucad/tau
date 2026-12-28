@@ -90,7 +90,7 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     private var parts: Set<String> = []
     private var look: Int?
     /// What a picture showed, until something else is asked for. The person turns it like anything else.
-    private var sight: Sight?
+    private var sight: Vantage?
     private var palette = Renderer.Palette.light
     private var (lines, grid) = (true, true)
     private var drawing = Renderer.Drawing()
@@ -245,7 +245,7 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         releaseDrawables()
     }
 
-    func show(_ scene: ModelScene?, selection: Range<UInt32>?, parts: Set<String>, look: Int, sight: Sight?, palette: Renderer.Palette, lines: Bool, grid: Bool) {
+    func show(_ scene: ModelScene?, selection: Range<UInt32>?, parts: Set<String>, look: Int, sight: Vantage?, palette: Renderer.Palette, lines: Bool, grid: Bool) {
         let wasEmpty = drawing.isEmpty
         let showsOthers = scene?.excerpt?.names != newest?.excerpt?.names
         if scene?.id != newest?.id {
@@ -327,7 +327,7 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     }
 
     /// Move to where a picture was taken from.
-    private func frame(like sight: Sight) {
+    private func frame(like sight: Vantage) {
         spin = .zero
         goal = shownCamera.facing(sight.direction).framing(low: sight.low, high: sight.high, aspect: shape).nearest(to: shownCamera)
         wake()

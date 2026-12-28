@@ -102,7 +102,7 @@ private struct StepRow: View {
 /// What the agent saw. An old one may be gone. A tap shows the model as it was then, from the same side.
 private struct StepPicture: View {
     let name: UUID
-    let sight: Sight?
+    let sight: Vantage?
     @Environment(AppModel.self) private var app
     @State private var picture: UIImage?
     @State private var isGone = false

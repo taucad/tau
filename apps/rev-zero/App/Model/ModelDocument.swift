@@ -26,7 +26,7 @@ final class ModelDocument: Identifiable {
     private(set) var isFixed: Bool
     private(set) var isLook: Bool
     /// What a picture showed, while the viewer shows it again.
-    private(set) var sight: Sight?
+    private(set) var sight: Vantage?
     /// What the viewer and the room show: `scene`, or the parts of it that are shown alone.
     private(set) var shown: ModelScene?
     /// The names of those parts. Empty while the whole model is shown.
@@ -321,7 +321,7 @@ final class ModelDocument: Identifiable {
     }
 
     /// Show again what a picture showed: the version it was taken of, from the same side and cut open in the same place.
-    func look(like sight: Sight) async {
+    func look(like sight: Vantage) async {
         guard case .done = await step(.look(sight.version)) else { return }
         showWhole()
         self.sight = sight

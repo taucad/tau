@@ -7,7 +7,7 @@ struct ToolResult {
     var text: String
     var image: Data?
     /// Where `image` was taken from.
-    var sight: Sight?
+    var sight: Vantage?
     var failed = false
 
     static func failure(_ text: String) -> ToolResult { ToolResult(text: text, failed: true) }
@@ -643,7 +643,7 @@ extension AppModel {
         var text = "\(subject) \(direction.caption). The picture is \(Literal.format(Double(picture.width.rounded()))) mm wide at its middle."
         if !expecting.isEmpty { text += " You expected: \(expecting)" }
         text += "\nLook at it as an inspector who did not make it. Find what differs from the request first: missing or misplaced features, pieces that float or run into each other, wrong proportions, rough or broken surfaces."
-        let sight = Sight(version: document.version, direction: direction, low: picture.low, high: picture.high)
+        let sight = Vantage(version: document.version, direction: direction, low: picture.low, high: picture.high)
         return ToolResult(text: text, image: picture.data, sight: sight)
     }
 }

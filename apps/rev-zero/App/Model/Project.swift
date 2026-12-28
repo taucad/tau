@@ -1,8 +1,8 @@
 import Foundation
 import RevZeroCore
 
-/// A project as the app lists and saves it. The model's own text is in files of its own, so a project
-/// folder can later be a Git repository without a change of format.
+/// A project as the app lists it. `ProjectParts` says which file each part of it is saved in. The model's own text is in
+/// files of its own.
 nonisolated struct Project: Codable, Identifiable, Hashable, Sendable {
     var id: UUID
     var name: String

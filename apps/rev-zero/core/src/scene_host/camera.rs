@@ -55,7 +55,7 @@ pub enum SceneSpot {
 
 /// What one camera reads.
 pub(super) struct Camera {
-    page: Arc<Page>,
+    pub(super) page: Arc<Page>,
     /// What was laid over the version.
     laid: Vec<Register>,
 }
@@ -120,14 +120,10 @@ impl Owner {
     }
 }
 
-#[uniffi::export]
 impl SceneHost {
-    /// Makes a camera that takes no picture. It reads `version` with `laid` over it, which is recorded nowhere, and it
-    /// stays until [`SceneHost::close_camera`]. `name` is no surface's. `false` when there is no such version, or when
-    /// what is laid over it could not be proposed.
-    pub fn open_camera(&self, name: u32, version: String, laid: SceneChange) -> bool {
+    fn camera(&self, name: u32, version: &str, laid: SceneChange, kind: Kind) -> bool {
         let mut owner = self.owner();
-        let Some(base) = unhex(&version).filter(|base| owner.log.event(*base).is_some()) else { return false };
+        let Some(base) = unhex(version).filter(|base| owner.log.event(*base).is_some()) else { return false };
         let Some((writes, contents)) = writes(laid) else { return false };
         if owner.is_taken(name) || !writes.iter().all(|(register, value)| register.takes(value.as_ref())) {
             return false;
@@ -142,14 +138,33 @@ impl SceneHost {
         let page = Arc::new(Page { recorded, hand: writes, contents: owner.log.contents().with(contents) });
         owner.cameras.insert(name, Camera { page: Arc::clone(&page), laid });
         let items = items(&page.registers());
-        let work = owner.view.make(name, Kind::Measure, page, items);
+        let work = owner.view.make(name, kind, page, items);
         owner.went_on(work);
         true
+    }
+}
+
+#[uniffi::export]
+impl SceneHost {
+    /// Makes a camera that takes no picture. It reads `version` with `laid` over it, which is recorded nowhere, and it
+    /// stays until [`SceneHost::close_camera`]. `name` is no surface's. `false` when there is no such version, or when
+    /// what is laid over it could not be proposed.
+    pub fn open_camera(&self, name: u32, version: String, laid: SceneChange) -> bool {
+        self.camera(name, &version, laid, Kind::Measure)
+    }
+
+    /// Makes a camera for a picture of `version`, exactly as it is recorded. Nothing that happens to the scene meanwhile
+    /// changes what it shows. Fetch its [`SceneHost::draw`] once that is settled: a thing without a shape is left out and
+    /// named among the troubles. It stays until [`SceneHost::close_camera`]. `false` when there is no such version.
+    pub fn open_picture(&self, name: u32, version: String) -> bool {
+        let nothing = SceneChange { files: Vec::new(), start: None, values: Vec::new(), items: Vec::new() };
+        self.camera(name, &version, nothing, Kind::Camera)
     }
 
     pub fn close_camera(&self, name: u32) {
         let mut owner = self.owner();
         if owner.cameras.remove(&name).is_some() {
+            owner.drew.remove(&name);
             let work = owner.view.close(name);
             owner.went_on(work);
         }

@@ -33,7 +33,7 @@ struct ProjectTitle: View {
                     Image(systemName: "lock.fill").font(.footnote).accessibilityLabel("Size locked")
                 }
                 Text(title)
-                    .font(.headline)
+                    .font(.subheadline.weight(.semibold))
                     .monospacedDigit()
                     .lineLimit(1)
                     .contentTransition(.numericText())

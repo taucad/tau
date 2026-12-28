@@ -27,17 +27,30 @@ enum Demo {
     struct Composer {
         var chooser: Chooser?
         var draft = ""
-        var picture: Data?
+        var pictures: [Data] = []
         var showsPhotos = false
     }
     private static var prepared: Composer?
 
     static func composer() async -> Composer? {
-        guard let view, ["composer", "photos", "working-typing", "models", "models-project", "more-models", "effort", "kernels", "teams", "context"].contains(view) else { return nil }
+        guard let view, ["composer", "composer-pictures", "photos", "working-typing", "models", "models-project", "more-models", "effort", "kernels", "teams", "context"].contains(view) else { return nil }
         while prepared == nil {
             do { try await Task.sleep(for: .milliseconds(200)) } catch { return nil }
         }
         return prepared
+    }
+
+    /// Pictures of every shape with the model on them: square, high as a phone's screen and dark, and wide.
+    static func photos(of app: AppModel, count: Int) -> [Data] {
+        (0..<count).compactMap { place in
+            let size = [CGSize(width: 512, height: 512), CGSize(width: 590, height: 1_278), CGSize(width: 1_280, height: 640)][place % 3]
+            guard let model = app.document?.scene.flatMap({ app.renderer?.closeUp(of: $0, from: place < 3 ? .front : .corner, part: nil, size: 512)?.data }).flatMap(UIImage.init(data:)) else { return nil }
+            return UIGraphicsImageRenderer(size: size).jpegData(withCompressionQuality: 0.9) { context in
+                UIColor(white: place % 3 == 1 ? 0.1 : 0.85, alpha: 1).setFill()
+                context.fill(CGRect(origin: .zero, size: size))
+                model.draw(in: CGRect(x: (size.width - 512) / 2, y: (size.height - 512) / 2, width: 512, height: 512))
+            }
+        }
     }
 
     /// Turn the screen, or make the window as small as beside another app. The system tells an app nothing else then.
@@ -265,8 +278,12 @@ enum Demo {
             case "composer":
                 let picture = app.document?.scene.flatMap { app.renderer?.closeUp(of: $0, from: .front, part: nil, size: 512)?.data }
                 try await Task.sleep(for: .seconds(1))
-                prepared = Composer(draft: "Make the cup taller, like the one in this picture", picture: picture)
+                prepared = Composer(draft: "Make the cup taller, like the one in this picture", pictures: [picture].compactMap(\.self))
                 try await Task.sleep(for: .seconds(2))
+            case "composer-pictures":
+                try await Task.sleep(for: .seconds(1))
+                prepared = Composer(draft: "Make the cup taller, with a rim like the one in these pictures and a foot as wide as the tray", pictures: photos(of: app, count: 6))
+                try await Task.sleep(for: .seconds(3))
             case "photos":
                 try await Task.sleep(for: .seconds(1))
                 prepared = Composer(draft: "Make a stand for this", showsPhotos: true)
@@ -374,6 +391,7 @@ enum Demo {
                 }
             default: _ = await app.go(to: Destination(rawValue: view) ?? .model)
             }
+            Ruler.report()
             print("demo ready: \(view) \(app.document?.summary(withSource: false) ?? "")") // lint: allow read by CI
         } catch {
             print("demo failed: \(error)") // lint: allow read by CI

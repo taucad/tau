@@ -42,6 +42,8 @@ nonisolated struct Passed: Codable, Hashable, Identifiable, Sendable {
     var title: String
     /// Empty when it is what stands above: a report is the last thing its session said.
     var text = ""
+    /// Missing in what is older than this.
+    var at: Date? = .now
 }
 
 /// Everything that was done for one request.

@@ -150,6 +150,8 @@ final class AgentSession {
     @ObservationIgnored private var heard: [FollowUp] = []
     /// What the conversation gets once there is a project to have one.
     @ObservationIgnored private var unsaid: [ChatEntry] = []
+    /// For messages that are passed on.
+    @ObservationIgnored var sent = SentPictures()
     /// How far the app is with a project for a request that began without one.
     @ObservationIgnored private var placing = Placing.idle
     @ObservationIgnored private var naming: Task<Void, Never>?
@@ -257,7 +259,11 @@ final class AgentSession {
     /// These are part of the request now.
     private func hear(_ messages: [FollowUp]) {
         heard += messages
-        unsaid += messages.map { ChatEntry(role: .person, text: $0.words, pictures: $0.pictures.isEmpty ? nil : $0.pictures.count) }
+        for message in messages {
+            let entry = ChatEntry(role: .person, text: message.words, pictures: message.pictures.isEmpty ? nil : message.pictures.count)
+            sent.keep(message.pictures, of: entry.id)
+            unsaid.append(entry)
+        }
         sayUnsaid()
     }
 
@@ -558,6 +564,7 @@ final class AgentSession {
         count += 1
         let staysHere = request.standIn != nil || app.models.isPrivate(app.content.pack, in: own) ? true : nil
         let entry = ChatEntry(role: .person, text: request.words, pictures: request.pictures.isEmpty ? nil : request.pictures.count, staysHere: staysHere)
+        if staysHere == nil { sent.keep(request.pictures, of: entry.id) }
         task = Task {
             let place = self.document?.id
             var (isHeld, isAnswered) = (false, false)

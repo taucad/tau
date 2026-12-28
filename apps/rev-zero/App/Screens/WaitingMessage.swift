@@ -9,14 +9,17 @@ struct WaitingMessage: View {
     @Environment(AppModel.self) private var app
 
     var body: some View {
-        VStack(alignment: .trailing, spacing: 6) {
+        VStack(alignment: .trailing, spacing: Theme.talk.within) {
+            if !message.pictures.isEmpty {
+                Label(message.pictures.count == 1 ? "1 picture" : "\(message.pictures.count) pictures", systemImage: "photo")
+                    .font(.footnote).foregroundStyle(.secondary)
+                    .padding(.trailing, Theme.talk.bubbleSide)
+            }
             Text(message.words)
                 .foregroundStyle(.secondary)
-                .padding(.horizontal, 14).padding(.vertical, 10)
                 // A long hold lifts this, and without anything behind them the words would be lost.
-                .background(Theme.canvas, in: .rect(cornerRadius: 20))
-                .overlay { RoundedRectangle(cornerRadius: 20).strokeBorder(Theme.line) }
-                .contentShape([.interaction, .contextMenuPreview], .rect(cornerRadius: 20))
+                .filled(Theme.canvas)
+                .overlay { RoundedRectangle(cornerRadius: Theme.talk.bubbleRadius).strokeBorder(Theme.line) }
                 .accessibilityValue("Waiting to be read")
                 .contextMenu { // NATIVE
                     if app.agent.canHurry(message) {
@@ -28,12 +31,8 @@ struct WaitingMessage: View {
                     }
                     Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = message.words }
                 }
-            if !message.pictures.isEmpty {
-                Label(message.pictures.count == 1 ? "1 picture" : "\(message.pictures.count) pictures", systemImage: "photo")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
         }
         .frame(maxWidth: .infinity, alignment: .trailing)
-        .padding(.leading, 48)
+        .padding(.leading, Theme.talk.personFree)
     }
 }

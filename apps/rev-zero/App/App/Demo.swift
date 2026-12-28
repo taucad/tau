@@ -499,9 +499,15 @@ enum Demo {
             return Double(usage.ru_utime.tv_sec + usage.ru_stime.tv_sec) + Double(usage.ru_utime.tv_usec + usage.ru_stime.tv_usec) / 1_000_000
         }
         try? await Task.sleep(for: .seconds(2))
-        let (before, memory) = (processorTime(), Stress.megabytes())
-        try? await Task.sleep(for: .seconds(8))
-        print("\(name): \(Int((processorTime() - before) / 8 * 100)) % of one core, \(memory) MB, then \(Stress.megabytes()) MB") // lint: allow read by CI
+        let memory = Stress.megabytes()
+        // What goes on by itself is in every second. What a phone that has just started does once is in some.
+        var seconds: [Int] = []
+        for _ in 0..<9 {
+            let before = processorTime()
+            try? await Task.sleep(for: .seconds(1))
+            seconds.append(Int((processorTime() - before) * 100))
+        }
+        print("\(name): \(seconds.sorted()[4]) % of one core, by the second \(seconds.map(String.init).joined(separator: " ")), \(memory) MB, then \(Stress.megabytes()) MB") // lint: allow read by CI
     }
 
     /// The first room of a run starts RealityKit, which takes a stalled machine a while.

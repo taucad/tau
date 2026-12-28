@@ -86,7 +86,7 @@ extension Team {
     /// What it does or did.
     func status(of member: TeamMember) -> String {
         guard state(of: member) == .working else {
-            if let open = openQuestion(of: member) { return open.question?.isWithPerson == false ? "Asked “\(open.question?.agent ?? "another session")”" : open.text }
+            if let open = openQuestion(of: member) { return open.question?.isWithPerson == false ? "Asked “\(open.question?.agent ?? "another \(word.one)")”" : open.text }
             if state(of: member) == .waitingOnYou, let question = member.chat.last(where: { $0.role == .assistant }) { return question.text }
             return switch member.aside?.outcome ?? agent(member.id)?.outcome {
             case .flawed: "Done, but one thing is not right"
@@ -107,7 +107,7 @@ extension Team {
 
     private func waiting(_ member: TeamMember) -> String {
         let others = sessions(of: member.id).filter { isAtWork($0.id) }
-        return others.count == 1 ? "Waiting for “\(others[0].title)”" : "Waiting for \(others.count) sessions"
+        return others.count == 1 ? "Waiting for “\(others[0].title)”" : "Waiting for \(word.count(others.count))"
     }
 
     /// Without the marks that a model writes for bold words and headings.

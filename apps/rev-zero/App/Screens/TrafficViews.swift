@@ -12,63 +12,39 @@ struct ArcRow: View {
     var isPersons = false
     @Environment(AppModel.self) private var app
 
-    /// Of the one session, or how many there are.
-    private var name: String { passed.count == 1 ? team.session(numbered: passed[0].other)?.title ?? passed[0].title : "\(passed.count) sessions" }
-
-    /// Of several it is not all of them.
-    private func waiting(_ sessions: [TeamMember]) -> String {
-        sessions.count == 1 ? "Waiting on you" : "\(sessions.count { team.state(of: $0) == .waitingOnYou }) waiting on you"
-    }
-
-    private func names(of sessions: [TeamMember], isShort: Bool) -> some View {
-        HStack(spacing: 6) {
-            Text(name).lineLimit(1)
-            if let shown = sessions.max(by: { team.urgency(of: $0) < team.urgency(of: $1) }) {
-                // One at work needs no mark: how far its tasks are says so.
-                if team.state(of: shown) != .working {
-                    SessionSymbol(team: team, session: shown)
-                } else if passed.count == 1, !shown.tasks.isEmpty {
-                    Text("\(shown.tasks.count { $0.state == .done })/\(shown.tasks.count)").monospacedDigit()
-                }
-                if !isShort, team.state(of: shown) == .waitingOnYou { Text(waiting(sessions)).foregroundStyle(Theme.warning).lineLimit(1) }
-            }
-        }
-    }
+    /// Of the one session, or how many there are. Nothing else stands here: how a session is doing is in the list of them.
+    private var name: String { passed.count == 1 ? team.session(numbered: passed[0].other)?.title ?? passed[0].title : team.word.count(passed.count) }
 
     var body: some View {
         let sessions = passed.compactMap { team.session(numbered: $0.other) }
         Button {
             if passed.count > 1 { app.drawer = .passed(passed) } else if let session = sessions.first { app.open(session) }
         } label: {
-            // Of large words the mark alone is left, which is better than two halves of a word.
-            ViewThatFits(in: .horizontal) {
-                names(of: sessions, isShort: false)
-                names(of: sessions, isShort: true)
-            }
-            .font(.subheadline)
-            .foregroundStyle(.secondary)
-            .padding(isPersons ? .trailing : .leading, Theme.talk.arcWords)
-            .frame(maxWidth: .infinity, minHeight: Theme.talk.sessionsNear, alignment: isPersons ? .trailing : .leading)
-            .background(alignment: isPersons ? .trailing : .leading) {
-                Arc(side: side, isMirrored: isPersons)
-                    .stroke(Color.primary.opacity(0.3), style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
-                    .frame(width: Theme.talk.arcEnd)
-                    .accessibilityHidden(true)
-            }
-            // Room for the finger, at the side away from the message.
-            .padding(side == .below ? .bottom : .top, Theme.talk.sessionsFar)
-            .contentShape(.rect)
+            Text(name).lineLimit(1)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .padding(isPersons ? .trailing : .leading, Theme.talk.arcWords)
+                .frame(maxWidth: .infinity, minHeight: Theme.talk.sessionsNear, alignment: isPersons ? .trailing : .leading)
+                .background(alignment: isPersons ? .trailing : .leading) {
+                    Arc(side: side, isMirrored: isPersons)
+                        .stroke(Color.primary.opacity(0.4), style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
+                        .frame(width: Theme.talk.arcEnd)
+                        .accessibilityHidden(true)
+                }
+                // Room for the finger, at the side away from the message.
+                .padding(side == .below ? .bottom : .top, Theme.talk.sessionsFar)
+                .contentShape(.rect)
         }
         .buttonStyle(.plain)
         .disabled(sessions.isEmpty)
         .accessibilityElement(children: .combine)
         .accessibilityLabel(side == .above ? "From \(name)" : "Sent to \(name)")
-        .accessibilityValue(sessions.contains { team.state(of: $0) == .waitingOnYou } ? waiting(sessions) : "")
-        .accessibilityHint(passed.count == 1 ? "Opens the session" : "Shows the sessions")
+        .accessibilityHint(passed.count == 1 ? "Opens the \(team.word.one)" : "Shows the \(team.word.many)")
     }
 }
 
-/// From the edge of the words to a session: down from those above it, or up to those below it.
+/// An even quarter of a round between a message and its sessions: down from those above it, or up from those below it. Under
+/// a message it is the same shape turned over.
 // CUSTOM: the system draws no line between a message and what came of it.
 private struct Arc: Shape {
     let side: ArcRow.Side
@@ -81,7 +57,12 @@ private struct Arc: Shape {
         let edge = side == .below ? area.minY + free : area.maxY - free
         return Path { path in
             path.move(to: CGPoint(x: left, y: edge))
-            path.addQuadCurve(to: CGPoint(x: end, y: area.midY), control: CGPoint(x: left, y: area.midY))
+            // This far along both sides of the corner, the curve is as round as a circle.
+            let round = 0.5523
+            path.addCurve(
+                to: CGPoint(x: end, y: area.midY),
+                control1: CGPoint(x: left, y: edge + (area.midY - edge) * round), control2: CGPoint(x: end + (left - end) * round, y: area.midY)
+            )
         }
     }
 }
@@ -174,7 +155,7 @@ struct MessagesList: View {
 extension Passed {
     /// Which way it went. `main` is what the project's own conversation is called.
     fileprivate func way(in team: Team, main: String?) -> String {
-        let name = other == 0 ? main ?? "the main conversation" : team.session(numbered: other)?.title ?? (title.isEmpty ? "another session" : title)
+        let name = other == 0 ? main ?? "the main conversation" : team.session(numbered: other)?.title ?? (title.isEmpty ? "another \(team.word.one)" : title)
         return isSent ? "Sent to \(name)" : "From \(name)"
     }
 }
@@ -206,18 +187,6 @@ struct PassedList: View {
             .accessibilityElement(children: .combine)
         }
         .scrollContentBackground(.hidden)
-    }
-}
-
-extension Team {
-    /// Which of several sessions the sign beside their number is for.
-    fileprivate func urgency(of session: TeamMember) -> Int {
-        switch state(of: session) {
-        case .waitingOnYou: 3
-        case .working: 2
-        case .idle: 1
-        case .resolved: 0
-        }
     }
 }
 

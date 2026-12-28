@@ -72,7 +72,8 @@ nonisolated enum AgentRole: UInt8, CaseIterable, Codable, Sendable {
     /// For the person, when the one that started it gave it no name.
     var title: String {
         switch self {
-        case .coordinator, .thread: "Session"
+        case .coordinator: "Session"
+        case .thread: "Thread"
         case .builder: "Building"
         case .reader: "Finding out"
         case .inspector: "Checking"
@@ -141,17 +142,17 @@ nonisolated enum TeamTool: String, CaseIterable, Sendable {
     }
 
     /// What it did, in the person's words. `nil` for what shows elsewhere: the tasks, a question, and the waiting.
-    func words(for input: JSONValue?, to title: (UInt32) -> String) -> String? {
+    func words(for input: JSONValue?, as word: TeamWord, to title: (UInt32) -> String) -> String? {
         let other = (input?["agent"]?.number.flatMap { UInt32(exactly: $0) }).map(title) ?? ""
         return switch self {
-        case .startAgent: "Started “\(input?["title"]?.string ?? "a session")”"
+        case .startAgent: "Started “\(input?["title"]?.string ?? "a \(word.one)")”"
         case .messageAgent: other.isEmpty ? "Wrote to the one that started it" : "Wrote to “\(other)”"
         case .answerQuestion: "Answered “\(other)”"
         case .passQuestion: input?["to"]?.number == nil ? "Left a question of “\(other)” to you" : "Passed on a question of “\(other)”"
         case .stopAgent: "Stopped “\(other)”"
         case .resolveThread: "Closed “\(other)”"
-        case .renameAgent: "Renamed a session to “\(input?["title"]?.string ?? "")”"
-        case .listAgents: "Looked through the sessions"
+        case .renameAgent: "Renamed a \(word.one) to “\(input?["title"]?.string ?? "")”"
+        case .listAgents: "Looked through the \(word.many)"
         case .readAgent: "Read “\(other)”"
         case .writeMemory: "Saved to project memory"
         case .readMemory: "Read the project memory"

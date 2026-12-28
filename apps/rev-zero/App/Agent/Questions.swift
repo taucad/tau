@@ -121,10 +121,10 @@ nonisolated extension ChatEntry {
         guard let question else { return text }
         let offered = choices.map { "\n(Offered: \($0.map(\.title).joined(separator: "; ")).)" } ?? ""
         let end = switch question.state.phase {
-        case .open: question.isWithPerson ? "The person has not answered yet." : "“\(question.agent ?? "Another session")” has it and has not answered yet."
+        case .open: question.isWithPerson ? "The person has not answered yet." : "“\(question.agent ?? "Somebody else")” has it and has not answered yet."
         case .byPerson: "The person answered: \(question.answer ?? "")"
         case .forPerson: "Answered with the person's words: \(question.answer ?? "")"
-        case .byAgent: "“\(question.agent ?? "Another session")” answered: \(question.answer ?? "")"
+        case .byAgent: "“\(question.agent ?? "Somebody else")” answered: \(question.answer ?? "")"
         case .withdrawn: "It went on without an answer."
         }
         return "\(text)\(offered)\n(\(end))"

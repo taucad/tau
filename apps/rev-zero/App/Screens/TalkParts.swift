@@ -61,8 +61,8 @@ nonisolated struct TalkPart: Identifiable {
 
 extension [TalkPart] {
     /// Everything about one message. Nothing comes between its words and the sessions they went to.
-    /// `tasks` are those of the session, when they last changed in this turn.
-    static func message(_ entry: ChatEntry, in team: Team?, place: UInt32, unnamed: [Passed]?, tasks: [SessionTask] = []) -> [TalkPart] {
+    /// `heard` came in before it, and nothing was said about it. `tasks` are those of the session, when they last changed in this turn.
+    static func message(_ entry: ChatEntry, in team: Team?, place: UInt32, unnamed: [Passed]?, heard: [Passed]?, tasks: [SessionTask] = []) -> [TalkPart] {
         let list = tasks.isEmpty ? [] : [TalkPart(id: .init(message: entry.id, place: .tasks), content: .tasks(tasks, isMoving: false))]
         // What another session said is not said to the person.
         if let passed = team?.passed(entry, isTask: false) {
@@ -73,8 +73,9 @@ extension [TalkPart] {
             if case let all = traffic.from + traffic.to, !all.isEmpty { parts.append(TalkPart(id: .init(message: entry.id, place: .below), content: .sessions(all, .below))) }
             return parts + list
         }
-        let traffic = team?.traffic((entry.work?.passed ?? []) + (unnamed ?? []), of: place) ?? Traffic()
         let isPersons = entry.role == .person
+        let passed = (entry.work?.passed ?? []) + (unnamed ?? [])
+        let traffic = (isPersons || entry.asks != nil ? team?.traffic(passed, of: place) : team?.traffic(passed, of: place, saying: entry.text, after: heard ?? [])) ?? Traffic()
         var parts: [TalkPart] = []
         func add(_ place: TalkPart.Place, _ content: TalkPart.Content, atPersons: Bool = false) {
             parts.append(TalkPart(id: .init(message: entry.id, place: place), content: content, isPersons: atPersons))

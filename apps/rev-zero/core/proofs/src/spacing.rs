@@ -41,9 +41,9 @@ fn sessions_are_nearest_to_their_message() {
     assert!(own_above < other_above);
 }
 
-/// The arc touches its message, whatever that is.
+/// The arc stands at its message, with nothing between them, whatever that is.
 #[kani::proof]
-fn an_arc_touches_its_message() {
+fn an_arc_stands_at_its_message() {
     let own: TalkPiece = kani::any();
     assert!(space(own, TalkPiece::Sessions, true) == 0 && space(TalkPiece::Sessions, own, true) == 0);
 }

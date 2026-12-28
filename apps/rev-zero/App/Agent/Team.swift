@@ -106,6 +106,9 @@ final class Team {
     /// Whether something will still happen without the person doing anything.
     var goesOn: Bool { isMoving || isAway }
 
+    /// The team that the person chose for this project.
+    var choice: TeamChoice { app.team(in: session.document) }
+
     /// The project's own conversation.
     var conversation: [ChatEntry] { session.document?.id == project ? session.document?.project.chat ?? [] : [] }
 
@@ -752,9 +755,9 @@ final class Team {
             let result: ToolResult
             if let tool = TeamTool(calledAs: call.name) {
                 let detail = tool.detail(of: call.input)
-                if let words = tool.words(for: call.input, to: { self.title(of: $0) }) { note(for: member) { $0.begin(words, detail, call: call.id) } }
+                if let words = tool.words(for: call.input, as: word, to: { self.title(of: $0) }) { note(for: member) { $0.begin(words, detail, call: call.id) } }
                 result = run(tool, call.input ?? [:], by: member, seat, ticket)
-                if let words = tool.words(for: call.input, to: { self.title(of: $0) }) { note(for: member) { $0.finish(call: call.id, as: words, failed: result.failed) } }
+                if let words = tool.words(for: call.input, as: word, to: { self.title(of: $0) }) { note(for: member) { $0.finish(call: call.id, as: words, failed: result.failed) } }
                 // A question ends the turn.
                 guard isCurrent(seat, ticket) else { return }
                 member.results[call.id] = result

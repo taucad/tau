@@ -40,7 +40,7 @@ struct QuestionCard: View {
                         .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
-                .accessibilityHint("Opens the session")
+                .accessibilityHint("Opens the \(word.one)")
             }
         }
         .padding(.top, entry.asks == nil ? Theme.talk.bubbleTop : Theme.talk.optionInset)
@@ -58,6 +58,7 @@ struct QuestionCard: View {
     }
 
     private static let youDecide = "You decide"
+    private var word: TeamWord { team?.word ?? .session }
 
     /// Which session asks. A tap leads to it.
     private func source(_ title: String, _ session: TeamMember?) -> some View {
@@ -70,7 +71,7 @@ struct QuestionCard: View {
         .buttonStyle(.plain)
         .disabled(session == nil)
         .accessibilityLabel("Question from \(title)")
-        .accessibilityHint("Opens the session")
+        .accessibilityHint("Opens the \(word.one)")
     }
 
     @ViewBuilder private func head(_ shown: ChatEntry, isAsked: Bool) -> some View {
@@ -155,7 +156,7 @@ struct QuestionCard: View {
     /// Who has it or who settled it, when that was not simply the person's tap.
     private func status(of shown: ChatEntry) -> String? {
         guard let question = shown.question else { return nil }
-        let agent = question.agent ?? "Another session"
+        let agent = question.agent ?? "Another \(word.one)"
         switch question.state.phase {
         case .open where !question.isWithPerson: return "\(agent) looks into this. You can still answer."
         case .open: return shown.choices == nil && entry.asks == nil ? "Write or say your answer." : nil
@@ -170,7 +171,7 @@ struct QuestionCard: View {
         if shown.question?.isOpen == true {
             Button(Self.youDecide, systemImage: "wand.and.sparkles") { answer(shown, session, with: Self.youDecide) }
             if let team, let session {
-                Menu("Ask another session", systemImage: "arrowshape.turn.up.right") {
+                Menu("Ask another \(word.one)", systemImage: "arrowshape.turn.up.right") {
                     Button(app.document?.project.name ?? "The main conversation") { team.pass(shown.id, of: session, to: nil) }
                     ForEach(team.deciders(for: session)) { decider in
                         Button(decider.title) { team.pass(shown.id, of: session, to: decider) }

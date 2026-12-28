@@ -30,11 +30,12 @@ struct QuestionCard: View {
                 if let status = status(of: shown) { small(status) }
             }
             .padding(.horizontal, Theme.talk.cardSide)
+            .padding(.bottom, isAsked && shown.choices != nil ? Theme.talk.optionInset : 0)
             answers(to: shown, from: session)
             if isAsked, let session, entry.asks != nil {
                 Button { app.open(session) } label: {
                     Text("Write another answer").font(.callout).foregroundStyle(.secondary)
-                        .padding(.horizontal, Theme.talk.bubbleSide)
+                        .padding(.horizontal, Theme.talk.cardSide)
                         .frame(maxWidth: .infinity, minHeight: Theme.target, alignment: .leading)
                         .contentShape(.rect)
                 }

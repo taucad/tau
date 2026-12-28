@@ -2,14 +2,20 @@ import Foundation
 
 /// Something that is off until the person turns it on, on the Feature flags page of the settings. One case adds one everywhere.
 enum FeatureFlag: String, CaseIterable, Identifiable {
-    case debugging
+    case debugging, fastRoom
 
     var id: String { rawValue }
-    var title: String { rawValue.capitalized }
+    var title: String {
+        switch self {
+        case .debugging: "Debugging"
+        case .fastRoom: "Smoother room"
+        }
+    }
 
     var detail: String {
         switch self {
         case .debugging: "Adds a zip of the whole project to each project’s settings. With it, whoever looks into a fault can open the same model."
+        case .fastRoom: "Shows your model in the room at up to 120 pictures a second, on a screen that has them. It counts from the next time you open the room."
         }
     }
 

@@ -186,7 +186,7 @@ jobs:
         run: |
           for sdk in iphoneos iphonesimulator; do
             suffix="$([[ "$sdk" == iphonesimulator ]] && echo -simulator || true)"
-            for file in App/Viewer/Shaders.metal App/AR/Room.metal; do
+            for file in App/Viewer/Shaders.metal App/AR/Room.metal App/AR/RoomFrame.metal; do
               xcrun --sdk "$sdk" metal -target "air64-apple-ios26.0$suffix" -Wall -c "$file" -o /dev/null
             done
           done

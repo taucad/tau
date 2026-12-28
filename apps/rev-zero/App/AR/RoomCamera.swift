@@ -30,6 +30,25 @@ enum Sense {
     case lost
 }
 
+/// What the model does just now. It says how the room is drawn between two pictures of the camera.
+struct RoomMoment {
+    /// By itself or by a hand.
+    var isMoving = false
+    /// It goes along with the phone.
+    var isCarried = false
+    /// The middle of the model, in the room.
+    var middle = SIMD3<Float>.zero
+}
+
+/// What `RoomScreen` counts. ARView says none of it.
+enum RoomReport {
+    /// A picture reached the screen, on one that shows `rate` a second.
+    case shown(at: Double, rate: Int)
+    /// Work of the graphics processor on one picture, from its beginning to its end.
+    case drawn(milliseconds: Double)
+    case turned(milliseconds: Double)
+}
+
 #if !targetEnvironment(simulator)
 import ARKit
 import AVFoundation
@@ -37,7 +56,8 @@ import AVFoundation
 /// The camera picture and what ARKit finds in it.
 ///
 /// RealityView finds only whole planes, which a plain white desk may never give, and does not say where the camera
-/// is. ARView does both. CI checks this file for a phone by itself, because the simulator has no camera.
+/// is. ARKit's session does both, and a `RoomStage` puts it on the screen. CI checks this file for a phone by itself,
+/// because the simulator has no camera.
 @Observable
 final class RoomCamera {
     /// Seconds have passed and the camera has given no picture.
@@ -48,9 +68,13 @@ final class RoomCamera {
     @ObservationIgnored var bottomInset: CGFloat = 0
     private(set) var sense = Sense.starting
 
-    @ObservationIgnored let view = ARView(frame: .zero, cameraMode: .ar, automaticallyConfigureSession: false)
+    /// Counted by `RoomScreen` alone.
+    @ObservationIgnored var onReport: ((RoomReport) -> Void)?
+    /// What the model does, for `RoomScreen`.
+    @ObservationIgnored var moment: () -> RoomMoment = { RoomMoment() }
+
+    @ObservationIgnored let stage: any RoomStage
     @ObservationIgnored private let watcher = SessionWatcher()
-    @ObservationIgnored private var frames: (any Cancellable)?
     @ObservationIgnored private var wait: TimeInterval = 0
     /// Holds the model's place in the room.
     @ObservationIgnored private var held: ARAnchor?
@@ -61,10 +85,8 @@ final class RoomCamera {
     static func isAllowed() async -> Bool { await AVCaptureDevice.requestAccess(for: .video) }
 
     /// `onFrame` runs before every picture is drawn, with the seconds since the last.
-    init(showing content: AnchorEntity, onFrame: @escaping (RoomCamera, TimeInterval) -> Void) {
-        view.scene.addAnchor(content)
-        // Each costs a pass over the whole picture, and blurs a model that should look crisp.
-        view.renderOptions.formUnion([.disableMotionBlur, .disableDepthOfField, .disableFaceMesh, .disablePersonOcclusion, .disableGroundingShadows])
+    init(on stage: any RoomStage, onFrame: @escaping (RoomCamera, TimeInterval) -> Void) {
+        self.stage = stage
         watcher.onSense = { [weak self] sense in
             guard let self, self.sense != sense else { return }
             self.sense = sense
@@ -73,12 +95,16 @@ final class RoomCamera {
             guard let self, let held, let anchor = anchors.first(where: { $0.identifier == held.identifier }) else { return }
             onMove?(anchor.transform)
         }
-        view.session.delegate = watcher
-        frames = view.scene.subscribe(to: SceneEvents.Update.self) { [weak self] event in
-            guard let self else { return }
-            watch(for: event.deltaTime)
-            onFrame(self, event.deltaTime)
-        }
+        stage.session.delegate = watcher
+        stage.start(
+            onFrame: { [weak self] time in
+                guard let self else { return }
+                watch(for: time)
+                onFrame(self, time)
+            },
+            moment: { [weak self] in self?.moment() ?? RoomMoment() },
+            report: { [weak self] in self?.onReport?($0) }
+        )
         run(looksHard: true, options: [])
     }
 
@@ -90,7 +116,7 @@ final class RoomCamera {
         if ARWorldTrackingConfiguration.supportsSceneReconstruction(.mesh) {
             if looksHard { configuration.sceneReconstruction = .mesh }
         }
-        view.session.run(configuration, options: options)
+        stage.session.run(configuration, options: options)
     }
 
     /// Look for a surface. What ARKit knows of the room is kept, because starting over is when it is least steady;
@@ -109,16 +135,14 @@ final class RoomCamera {
     }
 
     func stop() {
-        frames?.cancel()
-        frames = nil
         onMove = nil
-        view.session.delegate = nil
-        view.session.pause()
-        view.scene.anchors.removeAll()
+        stage.session.delegate = nil
+        stage.session.pause()
+        stage.stop()
     }
 
     private func watch(for time: TimeInterval) {
-        isSeeing = view.session.currentFrame != nil
+        isSeeing = stage.session.currentFrame != nil
         wait = isSeeing ? 0 : wait + time
         if isBlind != (wait > 5) { isBlind = wait > 5 }
     }
@@ -133,37 +157,37 @@ final class RoomCamera {
         let anchor = ARAnchor(name: "model", transform: place)
         held = anchor
         self.onMove = onMove
-        view.session.add(anchor: anchor)
+        stage.session.add(anchor: anchor)
     }
 
     private func unpin() {
-        if let held { view.session.remove(anchor: held) }
+        if let held { stage.session.remove(anchor: held) }
         held = nil
         onMove = nil
     }
 
     // MARK: - Looking
 
-    var middle: CGPoint { CGPoint(x: view.bounds.midX, y: (view.bounds.height - bottomInset) / 2) }
+    var middle: CGPoint { CGPoint(x: stage.view.bounds.midX, y: (stage.view.bounds.height - bottomInset) / 2) }
 
     func ray(at place: CGPoint) -> (origin: SIMD3<Float>, direction: SIMD3<Float>)? {
-        view.ray(through: place).map { ($0.origin, simd_normalize($0.direction)) }
+        stage.ray(at: place)
     }
 
     /// Where on the picture a point in the room is.
     func place(of point: SIMD3<Float>) -> CGPoint? {
         // A point behind the camera has a place on the picture too.
         guard let sight, simd_dot(point - sight.origin, sight.forward) > 0 else { return nil }
-        return view.project(point)
+        return stage.project(point)
     }
 
     var sight: Sight? {
         // Rays through the picture hold however the phone is turned.
-        let centre = CGPoint(x: view.bounds.midX, y: view.bounds.midY)
-        guard !view.bounds.isEmpty,
-              let ahead = view.ray(through: centre),
-              let side = view.ray(through: CGPoint(x: 0, y: centre.y)),
-              let top = view.ray(through: CGPoint(x: centre.x, y: 0)) else { return nil }
+        let centre = CGPoint(x: stage.view.bounds.midX, y: stage.view.bounds.midY)
+        guard !stage.view.bounds.isEmpty,
+              let ahead = stage.ray(at: centre),
+              let side = stage.ray(at: CGPoint(x: 0, y: centre.y)),
+              let top = stage.ray(at: CGPoint(x: centre.x, y: 0)) else { return nil }
         let forward = simd_normalize(ahead.direction)
         let edge = simd_normalize(side.direction), above = simd_normalize(top.direction)
         let up = above - forward * simd_dot(above, forward)
@@ -179,13 +203,13 @@ final class RoomCamera {
 
     /// The level surface behind a point of the picture.
     func surface(at place: CGPoint) -> Surface? {
-        guard view.bounds.contains(place) else { return nil }
-        if let plane = view.raycast(from: place, allowing: .existingPlaneGeometry, alignment: .horizontal).first {
+        guard stage.view.bounds.contains(place) else { return nil }
+        if let plane = stage.raycast(from: place, allowing: .existingPlaneGeometry, alignment: .horizontal).first {
             return Surface(point: plane.worldTransform.columns.3.xyz, isWhole: true)
         }
         // Not yet a whole plane: a patch of the depth sensor's mesh, or a few points that lie level.
         let isMeshed = ARWorldTrackingConfiguration.supportsSceneReconstruction(.mesh)
-        let patches = view.raycast(from: place, allowing: .estimatedPlane, alignment: isMeshed ? .any : .horizontal)
+        let patches = stage.raycast(from: place, allowing: .estimatedPlane, alignment: isMeshed ? .any : .horizontal)
         return patches.first.flatMap {
             $0.worldTransform.columns.1.y > 0.9 ? Surface(point: $0.worldTransform.columns.3.xyz, isWhole: false) : nil
         }
@@ -196,27 +220,83 @@ final class RoomCamera {
         let query = ARRaycastQuery(
             origin: point + [0, 0.15, 0], direction: [0, -1, 0], allowing: .existingPlaneGeometry, alignment: .horizontal
         )
-        return view.session.raycast(query).first?.worldTransform.columns.3.y
+        return stage.session.raycast(query).first?.worldTransform.columns.3.y
     }
 
     // MARK: - Light
 
     /// ARKit's picture of everything around a point, pieced together from what the camera has seen.
     func surroundings(of point: SIMD3<Float>) -> (any MTLTexture)? {
-        let probes = view.session.currentFrame?.anchors.compactMap { $0 as? AREnvironmentProbeAnchor } ?? []
+        let probes = stage.session.currentFrame?.anchors.compactMap { $0 as? AREnvironmentProbeAnchor } ?? []
         func distance(_ probe: AREnvironmentProbeAnchor) -> Float { simd_distance(probe.transform.columns.3.xyz, point) }
         return probes.filter { $0.environmentTexture != nil }.min { distance($0) < distance($1) }?.environmentTexture
     }
 
     /// Light the model more than that picture does, in powers of two.
     func brighten(by exposure: Float) {
-        guard abs(view.environment.lighting.intensityExponent - exposure) > 0.01 else { return }
-        view.environment.lighting.intensityExponent = exposure
+        guard abs(stage.exposure - exposure) > 0.01 else { return }
+        stage.exposure = exposure
     }
 
     /// What the person sees, with the model in it.
+    func picture() async -> UIImage? { await stage.picture() }
+}
+
+/// What puts the camera's picture on the screen, with the model in it.
+protocol RoomStage: AnyObject {
+    var view: UIView { get }
+    var session: ARSession { get }
+    /// How much brighter than its surroundings the model is lit, in powers of two.
+    var exposure: Float { get set }
+    /// `onFrame` runs before every picture is drawn, with the seconds since the last.
+    func start(onFrame: @escaping (TimeInterval) -> Void, moment: @escaping () -> RoomMoment, report: @escaping (RoomReport) -> Void)
+    func stop()
+    func ray(at place: CGPoint) -> (origin: SIMD3<Float>, direction: SIMD3<Float>)?
+    func project(_ point: SIMD3<Float>) -> CGPoint?
+    func raycast(from place: CGPoint, allowing target: ARRaycastQuery.Target, alignment: ARRaycastQuery.TargetAlignment) -> [ARRaycastResult]
+    func picture() async -> UIImage?
+}
+
+/// The system's own view of a room. It draws at most 60 pictures a second.
+final class SystemStage: RoomStage {
+    private let arView = ARView(frame: .zero, cameraMode: .ar, automaticallyConfigureSession: false)
+    private var frames: (any Cancellable)?
+
+    init(showing content: AnchorEntity) {
+        arView.scene.addAnchor(content)
+        // Each costs a pass over the whole picture, and blurs a model that should look crisp.
+        arView.renderOptions.formUnion([.disableMotionBlur, .disableDepthOfField, .disableFaceMesh, .disablePersonOcclusion, .disableGroundingShadows])
+    }
+
+    var view: UIView { arView }
+    var session: ARSession { arView.session }
+    var exposure: Float {
+        get { arView.environment.lighting.intensityExponent }
+        set { arView.environment.lighting.intensityExponent = newValue }
+    }
+
+    func start(onFrame: @escaping (TimeInterval) -> Void, moment: @escaping () -> RoomMoment, report: @escaping (RoomReport) -> Void) {
+        frames = arView.scene.subscribe(to: SceneEvents.Update.self) { onFrame($0.deltaTime) }
+    }
+
+    func stop() {
+        frames?.cancel()
+        frames = nil
+        arView.scene.anchors.removeAll()
+    }
+
+    func ray(at place: CGPoint) -> (origin: SIMD3<Float>, direction: SIMD3<Float>)? {
+        arView.ray(through: place).map { ($0.origin, simd_normalize($0.direction)) }
+    }
+
+    func project(_ point: SIMD3<Float>) -> CGPoint? { arView.project(point) }
+
+    func raycast(from place: CGPoint, allowing target: ARRaycastQuery.Target, alignment: ARRaycastQuery.TargetAlignment) -> [ARRaycastResult] {
+        arView.raycast(from: place, allowing: target, alignment: alignment)
+    }
+
     func picture() async -> UIImage? {
-        await withCheckedContinuation { answer in view.snapshot(saveToHDR: false) { answer.resume(returning: $0) } }
+        await withCheckedContinuation { answer in arView.snapshot(saveToHDR: false) { answer.resume(returning: $0) } }
     }
 }
 
@@ -242,14 +322,14 @@ private final class SessionWatcher: NSObject, ARSessionDelegate {
 }
 
 /// The camera picture, on the screen.
-// CUSTOM: ARView in SwiftUI, for the reasons above.
+// CUSTOM: a UIKit view in SwiftUI, for the reasons above.
 struct RoomPicture: UIViewRepresentable {
     let camera: RoomCamera
 
     func makeCoordinator() -> RoomCamera { camera }
-    func makeUIView(context: Context) -> ARView { camera.view }
-    func updateUIView(_ view: ARView, context: Context) {}
-    static func dismantleUIView(_ view: ARView, coordinator: RoomCamera) { coordinator.stop() }
+    func makeUIView(context: Context) -> UIView { camera.stage.view }
+    func updateUIView(_ view: UIView, context: Context) {}
+    static func dismantleUIView(_ view: UIView, coordinator: RoomCamera) { coordinator.stop() }
 }
 
 private extension SIMD4<Float> {
@@ -268,13 +348,17 @@ final class RoomCamera {
     static func isAllowed() async -> Bool { true }
     @ObservationIgnored let content = Entity()
     @ObservationIgnored let onFrame: (RoomCamera, TimeInterval) -> Void
+    @ObservationIgnored var onReport: ((RoomReport) -> Void)?
+    @ObservationIgnored var moment: () -> RoomMoment = { RoomMoment() }
+    /// Drawn by `RoomScreen` over a camera picture of its own making, instead of by the system.
+    @ObservationIgnored var screen: RoomScreen?
     @ObservationIgnored var size = CGSize(width: 400, height: 800)
     /// `nil` before a surface is found.
     @ObservationIgnored var floorHeight: Float? = -0.35
     @ObservationIgnored private(set) var onMove: ((simd_float4x4) -> Void)?
 
-    private static let angle: Float = 60 * .pi / 180
-    private static let forward = simd_normalize(SIMD3<Float>(0, -0.6, -1))
+    static let angle: Float = 60 * .pi / 180
+    static let forward = simd_normalize(SIMD3<Float>(0, -0.6, -1))
     private static let up = simd_normalize(SIMD3<Float>(0, 1, -0.6))
 
     init(showing content: AnchorEntity, onFrame: @escaping (RoomCamera, TimeInterval) -> Void) {
@@ -293,7 +377,7 @@ final class RoomCamera {
     func search() { onMove = nil }
     func rest() {}
     func pin(at point: SIMD3<Float>, onMove: @escaping (simd_float4x4) -> Void) { self.onMove = onMove }
-    func picture() async -> UIImage? { nil }
+    func picture() async -> UIImage? { await screen?.image() }
     func surroundings(of point: SIMD3<Float>) -> (any MTLTexture)? { nil }
     func brighten(by exposure: Float) {}
 
@@ -326,12 +410,25 @@ struct RoomPicture: View {
     @State private var frames: EventSubscription?
 
     var body: some View {
+        Group {
+            if let screen = camera.screen { Drawn(screen: screen) } else { system }
+        }
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { camera.size = $0 }
+    }
+
+    private struct Drawn: UIViewRepresentable {
+        let screen: RoomScreen
+        func makeUIView(context: Context) -> RoomScreen { screen }
+        func updateUIView(_ view: RoomScreen, context: Context) {}
+        static func dismantleUIView(_ view: RoomScreen, coordinator: ()) { view.stop() }
+    }
+
+    private var system: some View {
         RealityView { content in // NATIVE
             content.camera = .virtual
             content.add(camera.content)
             frames = content.subscribe(to: SceneEvents.Update.self) { [camera] in camera.onFrame(camera, $0.deltaTime) }
         }
-        .onGeometryChange(for: CGSize.self) { $0.size } action: { camera.size = $0 }
     }
 }
 #endif

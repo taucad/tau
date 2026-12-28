@@ -165,6 +165,13 @@ enum Demo {
                 }
                 return print("demo ready: \(view)") // lint: allow read by CI
             }
+            if view == "room-fast", let example = Example.with(id: "robot-arm") {
+                try await app.open(example)
+                await app.document?.settled()
+                guard try await enterRoom(in: app) else { return }
+                try await lookAtFastRoom(in: app)
+                return print("demo ready: room-fast in the room: \(app.isInRoom)") // lint: allow read by CI
+            }
             if view == "room-house" {
                 try await app.create(named: "Dollhouse")
                 app.document?.write(house)
@@ -410,6 +417,18 @@ enum Demo {
         // Long enough for the viewer to fade and the model to come down.
         try await Task.sleep(for: .seconds(4))
         return true
+    }
+
+    /// The room that `RoomScreen` draws. A point where nothing hides the camera's picture has to have its very colour.
+    private static func lookAtFastRoom(in app: AppModel) async throws {
+        guard let picture = await app.roomPicture?()?.cgImage, let bytes = picture.dataProvider?.data as Data? else {
+            return print("room-fast: no picture") // lint: allow read by CI
+        }
+        // The middle of the fourth field of the top row (`StillCamera`), which is as tall as the screen.
+        let (width, height) = (Double(picture.width), Double(picture.height))
+        let place = Int(height / 12) * picture.bytesPerRow + Int(width / 2 - height / 12) * 4
+        print("room-fast: camera colour \(bytes[place + 2]) \(bytes[place + 1]) \(bytes[place])") // lint: allow read by CI
+        print(Report(log: app.measurements.log).text) // lint: allow read by CI
     }
 
     /// Share the open model as USDZ, and show the file as RealityKit draws it. That is the renderer behind Apple's own

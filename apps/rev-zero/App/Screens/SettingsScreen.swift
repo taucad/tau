@@ -3,10 +3,13 @@ import SwiftUI
 /// The parts of the settings. To add one, name it here, put it in a group and give it a page in `content`. The list,
 /// the two columns of an iPad and the assistant's knowledge of what is there all follow from it.
 enum SettingsPage: String, CaseIterable, Identifiable {
-    case account, usage, credit, assistant, models, appearance, privacy, speed, flags, about
+    case account, usage, credit, assistant, models, appearance, privacy, signatures, speed, flags, about
 
     /// Parts that belong together stand together. The account has the row at the top.
-    static let groups: [[SettingsPage]] = [[.usage, .credit], [.assistant, .models, .appearance], [.privacy, .speed, .flags, .about]]
+    static let groups: [[SettingsPage]] = [[.usage, .credit], [.assistant, .models, .appearance], [.privacy, .signatures, .speed, .flags, .about]]
+
+    /// Without those whose flag is off.
+    static func shown(in app: AppModel) -> [SettingsPage] { allCases.filter { $0 != .signatures || app.flags.contains(.signatures) } }
 
     var id: String { rawValue }
     var title: String {
@@ -26,6 +29,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .models: "cpu"
         case .appearance: "circle.lefthalf.filled"
         case .privacy: "hand.raised"
+        case .signatures: "signature"
         case .speed: "stopwatch"
         case .flags: "flag"
         case .about: "info.circle"
@@ -50,6 +54,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .models: DeviceModelsPage()
         case .appearance: AppearancePage()
         case .privacy: PrivacyPage()
+        case .signatures: SignaturesPage()
         case .speed: SpeedPage()
         case .flags: FeatureFlagsPage()
         case .about: AboutPage()
@@ -97,7 +102,7 @@ struct SettingsScreen: View {
             }
             ForEach(SettingsPage.groups, id: \.self) { group in
                 Section {
-                    ForEach(group) { page in
+                    ForEach(group.filter(SettingsPage.shown(in: app).contains)) { page in
                         Button { app.settingsPage = page } label: { chevron { PageLabel(page: page) } }
                     }
                 }
@@ -124,7 +129,7 @@ struct SettingsScreen: View {
                 pill(.account) { AccountLabel() }
                 ForEach(SettingsPage.groups, id: \.self) { group in
                     Color.clear.frame(height: Theme.pad)
-                    ForEach(group) { page in pill(page) { PageLabel(page: page) } }
+                    ForEach(group.filter(SettingsPage.shown(in: app).contains)) { page in pill(page) { PageLabel(page: page) } }
                 }
             }
             .padding(Theme.gap)

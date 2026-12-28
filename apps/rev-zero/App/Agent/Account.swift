@@ -34,6 +34,8 @@ nonisolated enum AccountError: LocalizedError {
 final class Account {
     private(set) var name: String?
     private(set) var email: String?
+    /// Tau's own name for the account.
+    private(set) var id: String?
     private(set) var isSigningIn = false
     private var state: SessionState
 
@@ -48,6 +50,7 @@ final class Account {
     /// Someone signed in to the other service is signed out here, and signed in again if the app moves back.
     private static let nameKey = TauService.current.key("accountName")
     private static let emailKey = TauService.current.key("accountEmail")
+    private static let idKey = TauService.current.key("accountId")
     private static let client = "rev0"
     /// Only the sign-in sheet this app opened can receive an address with this scheme.
     private static let scheme = "com.taucad.revzero"
@@ -60,6 +63,7 @@ final class Account {
         state = SessionState(epoch: 0, signedIn: stored != nil, refreshing: false)
         name = UserDefaults.standard.string(forKey: Self.nameKey)
         email = UserDefaults.standard.string(forKey: Self.emailKey)
+        id = UserDefaults.standard.string(forKey: Self.idKey)
     }
 
     /// For the round button that stands for the person.
@@ -100,9 +104,11 @@ final class Account {
             tokens = nil
             name = nil
             email = nil
+            id = nil
             Keychain.erase()
             UserDefaults.standard.removeObject(forKey: Self.nameKey)
             UserDefaults.standard.removeObject(forKey: Self.emailKey)
+            UserDefaults.standard.removeObject(forKey: Self.idKey)
         case .refresh(let epoch):
             guard let token = tokens?.refresh else { return step(.signedOut) }
             refreshing = Task { await refresh(token, epoch: epoch) }
@@ -185,10 +191,12 @@ final class Account {
             let user = try await answer(to: "v1/account/session")["user"]
             // Someone may have signed out while it was on its way.
             guard isSignedIn, let user else { return }
+            id = user["id"]?.string
             email = user["email"]?.string
             name = user["name"]?.string ?? email
             UserDefaults.standard.set(name, forKey: Self.nameKey)
             UserDefaults.standard.set(email, forKey: Self.emailKey)
+            UserDefaults.standard.set(id, forKey: Self.idKey)
         } catch {
             log.notice("Account name not loaded: \(error, privacy: .public)")
         }
@@ -215,7 +223,7 @@ final class Account {
     }
 
     /// Ask Tau for something of this account's, or send it something.
-    func answer(to path: String, _ query: [String: String] = [:], sending body: JSONValue? = nil) async throws -> JSONValue {
+    func answer(to path: String, _ query: [String: String] = [:], sending body: JSONValue? = nil, method: String? = nil) async throws -> JSONValue {
         #if DEBUG
         if let scripted = Demo.answer(to: path, query) { return scripted }
         #endif
@@ -228,6 +236,7 @@ final class Account {
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             request.httpBody = try JSONEncoder().encode(body)
         }
+        if let method { request.httpMethod = method }
         // One retry, for an access token that ended early.
         for attempt in 0..<2 {
             let token = try await accessToken()
@@ -235,6 +244,7 @@ final class Account {
             let (data, response) = try await URLSession.shared.data(for: request)
             switch (response as? HTTPURLResponse)?.statusCode ?? 0 {
             case 200: return try JSONDecoder().decode(JSONValue.self, from: data)
+            case 204: return .null
             case 401 where attempt == 0: reject(token)
             default: throw AccountError.unreachable
             }
@@ -271,11 +281,33 @@ private final class PresentationWindow: NSObject, ASWebAuthenticationPresentatio
     func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor { window }
 }
 
-/// The one stored secret. It never leaves this device and is unreadable while the phone is locked after a restart.
+/// The stored secrets: the sign-in, and the keys of `SigningKeys`. They never leave this device and are unreadable while
+/// the phone is locked after a restart.
 nonisolated enum Keychain {
-    private static var query: [CFString: Any] {
-        [kSecClass: kSecClassGenericPassword, kSecAttrService: "com.taucad.revzero", kSecAttrAccount: TauService.current.key("tokens")]
+    private static var query: [CFString: Any] { query(TauService.current.key("tokens")) }
+
+    private static func query(_ name: String) -> [CFString: Any] {
+        [kSecClass: kSecClassGenericPassword, kSecAttrService: "com.taucad.revzero", kSecAttrAccount: name]
     }
+
+    /// What is kept under a name. Throws when it cannot be read now, which is not the same as there being nothing.
+    static func kept(_ name: String) throws -> Data? {
+        var result: CFTypeRef?
+        let status = SecItemCopyMatching(query(name).merging([kSecReturnData: true, kSecMatchLimit: kSecMatchLimitOne]) { $1 } as CFDictionary, &result)
+        if status == errSecItemNotFound { return nil }
+        guard status == errSecSuccess, let data = result as? Data else { throw NSError(domain: NSOSStatusErrorDomain, code: Int(status)) }
+        return data
+    }
+
+    static func keep(_ data: Data, as name: String) throws {
+        erase(name)
+        let status = SecItemAdd(query(name).merging([
+            kSecValueData: data, kSecAttrAccessible: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
+        ]) { $1 } as CFDictionary, nil)
+        guard status == errSecSuccess else { throw NSError(domain: NSOSStatusErrorDomain, code: Int(status)) }
+    }
+
+    static func erase(_ name: String) { SecItemDelete(query(name) as CFDictionary) }
 
     static func read() -> Tokens? {
         var result: CFTypeRef?

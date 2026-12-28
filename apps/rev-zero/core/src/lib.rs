@@ -48,6 +48,7 @@ mod reuse;
 mod saved;
 mod scene_build;
 mod scene_log;
+mod signing;
 mod source;
 mod spoken;
 mod store;
@@ -70,6 +71,7 @@ pub use reads::model_path;
 pub use refusal::*;
 pub use scene_build::*;
 pub use scene_log::*;
+pub use signing::*;
 pub use source::{Parameter, ParameterChoice, ParameterControl, ParameterOverride};
 pub use spoken::*;
 

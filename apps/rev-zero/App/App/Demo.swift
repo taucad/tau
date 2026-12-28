@@ -268,8 +268,9 @@ enum Demo {
             case "quick": try await change(in: app)
             case "away": try await goAway(in: app)
             case "command": try await command(in: app)
-            case "settings", "settings-usage", "settings-assistant", "settings-models", "settings-account", "settings-privacy", "settings-about", "settings-flags":
+            case "settings", "settings-usage", "settings-assistant", "settings-models", "settings-account", "settings-privacy", "settings-about", "settings-flags", "settings-signatures":
                 await app.close()
+                if view == "settings-signatures" { try await sign(in: app) }
                 app.settingsPage = SettingsPage(rawValue: String(view.dropFirst("settings-".count)))
                 app.showsSettings = true
             case "project-general", "project-setup", "project-usage":
@@ -937,6 +938,19 @@ enum Demo {
         case "v1/billing/entitlements": return ["tier": "pro"]
         default: return nil
         }
+    }
+
+    /// The keys as CryptoKit has them, signing and checking. The files are for CI, which asks GnuPG and Git about them.
+    private static func sign(in app: AppModel) async throws {
+        app.turn(.signatures, on: true)
+        let keys = try SigningKeys.passing()
+        let trial = try keys.tryOut()
+        app.signingDevices.show(keys, trial, others: [SigningDevices.Device(id: "ipad", name: "iPad", added: Date(timeIntervalSince1970: 1_797_000_000), isRemoved: false)])
+        let who = "Ada <ada@example.com>"
+        let content = Data("tree 4b825dc642cb6eb9a060e54bf8d69288fbee4904\nauthor \(who) 1798000000 +0000\ncommitter \(who) 1798000000 +0000\n\nMake a cube\n".utf8)
+        try Data(keys.certificate(for: who).utf8).write(to: .documentsDirectory.appending(path: "signing-key.asc"))
+        try keys.sign(version: content).write(to: .documentsDirectory.appending(path: "signed-version"))
+        print("signing: version and seal hold, in the chip: \(keys.isInChip), \(trial.version) and \(trial.seal)") // lint: allow read by CI
     }
 
     /// What the App Store would offer. The simulator has no products.

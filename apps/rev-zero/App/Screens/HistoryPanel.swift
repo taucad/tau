@@ -32,9 +32,12 @@ struct HistoryPanel: View {
                 HStack {
                     Text("Steps")
                     Spacer()
-                    Button("Start an idea", systemImage: "arrow.triangle.branch", action: askName)
-                        .font(.footnote.weight(.medium)).textCase(nil).frame(minHeight: Theme.target)
-                        .disabled(isBusy)
+                    // What is looked at has the same button above.
+                    if !document.isFixed {
+                        Button("Start an idea", systemImage: "arrow.triangle.branch", action: askName)
+                            .font(.footnote.weight(.medium)).textCase(nil).frame(minHeight: Theme.target)
+                            .disabled(isBusy)
+                    }
                 }
             }
             if !ended.isEmpty { Section("Used or put away") { ForEach(ended, id: \.view, content: idea) } }

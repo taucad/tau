@@ -14,6 +14,8 @@ struct TurnWork {
     var tried: [String: String]?
     /// Whether results leave out the model's text and pictures, for a model that has no room for them.
     var isBrief = false
+    /// Whether it leads others, who read and measure the model. A result then says only what there is.
+    var isLeading = false
     /// The version of each file and value it last read, where several agents change one model. `nil` when it is alone.
     var seen: [String: UInt64]?
     /// Counts its own changes.
@@ -47,13 +49,17 @@ struct ModelCheck {
     static let sound = ModelCheck(verdict: .sound)
 
     /// Sent in the person's place, so it says that it is not from them.
-    var message: JSONValue {
+    var message: JSONValue { message(isLeading: false) }
+
+    /// The same for one that leads, which has others correct it.
+    func message(isLeading: Bool) -> JSONValue {
+        let correct = isLeading ? "Have what is wrong corrected: write to the one that made that part, or start somebody for it, and wait for the report." : "Correct what is wrong."
         let note = """
         <automatic_check>
         This is from the app, not from the person. The model has these findings:
         \(text)
 
-        Correct what is wrong. If a finding is exactly what the person asked for, leave it. Then write your reply to the \
+        \(correct) If a finding is exactly what the person asked for, leave it. Then write your reply to the \
         person again in full, without mentioning this check: they have not kept the last one. If you cannot correct \
         something, tell them plainly what is still wrong.
         </automatic_check>

@@ -11,7 +11,12 @@ enum DemoTeam {
     /// The sessions whose models never answer, so that they can be photographed at work. The coordinator has no title.
     private static var held: Set<String> = []
 
+    /// Whether the assistant was refused a tool that its role lacks.
+    private static var wasRefused = false
+
     static func nextReply(for member: TeamMember) async throws -> Reply? {
+        let results = member.messages.last?["content"]?.array?.flatMap { $0["content"]?.array ?? [] } ?? []
+        if member.id == 0, results.contains(where: { $0["text"]?.string == Denial.notPermitted.words }) { wasRefused = true }
         // It is seen after its first step.
         if held.contains(member.title), member.title.isEmpty ? script[""]?.count == 1 : member.messages.count > 1 { try await Task.sleep(for: .seconds(3_600)) }
         guard let replies = script[member.title], let next = replies.first else { return nil }
@@ -31,7 +36,8 @@ enum DemoTeam {
             Demo.call("edit_model", ["edits": [["file": .string(file), "find": .string(old), "replace": .string(new)]]])
         }
         script = [
-            "": [says(start(.builder, "Plate"), start(.builder, "Posts"), wait), says(wait), says("The stand has thicker feet and taller posts.")],
+            // It leads, so its own change is refused.
+            "": [edit("post.scad", "d = 12", "d = 20"), says(start(.builder, "Plate"), start(.builder, "Posts"), wait), says(wait), says("The stand has thicker feet and taller posts.")],
             "Plate": [edit("plate.scad", "60, 6]", "60, 8]"), says("The plate is 8 mm thick.")],
             "Posts": [edit("post.scad", "d = 12", "d = 14"), says("The posts are 14 mm across.")],
         ]
@@ -39,6 +45,9 @@ enum DemoTeam {
         let files = app.document?.files ?? [:]
         let isChanged = files["plate.scad"]?.contains("60, 8]") == true && files["post.scad"]?.contains("d = 14") == true
         let workers = app.agent.team?.members.filter { $0.role == .builder && $0.aside == nil }.count ?? 0
+        let leads = AgentTool.offered(to: .coordinator, in: AgentTopology.threaded.rules).contains { [.look, .read, .change].contains($0.needs) }
+        let effort = app.agent.team?.members.first?.pick.effort.rawValue ?? "none"
+        print("team: the assistant has tools for the model: \(leads), was refused one: \(wasRefused), effort: \(effort)") // lint: allow read by CI
         print("team: both parts changed: \(isChanged), workers left: \(workers), answer: \(last(in: app))") // lint: allow read by CI
 
         script = [
@@ -260,13 +269,12 @@ enum DemoTeam {
         func prepare(_ titles: String..., answer: String) {
             script[""] = [says(titles.map { start(.thread, $0, "Work out the \($0.lowercased()) of the box and say what you chose.") } + [wait]), says(answer)]
         }
-        script = ["Feet": [says("Four round feet, 12 mm across and 5 mm tall.")]]
+        script = ["Feet": [says(view == "threads-table" ? table : "Four round feet, 12 mm across and 5 mm tall.")]]
         prepare("Feet", answer: "The box stands on four round feet.")
         try await play("Give it feet. They should be round and wide enough that the box stands still on a table that is not quite even, low enough that nothing rolls under it, and they must not scratch the wood. Four of them, one near each corner, and leave the middle of the floor free so that I can stick a label there. Use the same radius as the corners of the box if that works.", in: app)
         if let feet = app.agent.team?.threads.first { app.agent.team?.resolve(feet.id) }
         script["Base"] = [
             says(tasks(3, "Look at the base", "Make its floor 3 mm", "Write the thickness down")),
-            says(ToolCall(id: "look", name: "look_at_model", input: ["from": "corner", "expecting": "A flat plate."])),
             says(ToolCall(id: "memory", name: "write_memory", input: ["title": "Wall and floor", "text": "3 mm everywhere, as the person asked."])),
             says("The base is 60 mm square with a floor of 3 mm."),
         ]
@@ -282,7 +290,7 @@ enum DemoTeam {
         }
         let look = ToolCall(id: "look", name: "look_at_model", input: ["from": "corner", "expecting": "The wall where the clasp goes, 3 mm thick."])
         script["Clasp"] = [
-            says(tasks(0, "Look at the wall it goes on", "Shape the clasp", "Shape the spring behind it", "Check that a thumb opens it"), look),
+            says(tasks(0, "Look at the wall it goes on", "Shape the clasp", "Shape the spring behind it", "Check that a thumb opens it")),
             says(tasks(2, "Look at the wall it goes on", "Shape the clasp", "Shape the spring behind it", "Check that a thumb opens it"), start(.inspector, "Wall", "Measure the wall."), start(.builder, "Spring", "Make the spring behind the clasp: 0.8 mm thick, 12 mm long."), wait),
             says(wait),
         ]
@@ -322,7 +330,7 @@ enum DemoTeam {
         case "threads-work":
             app.drawer = team.members.first { $0.title == "Base" }?.chat.lazy.compactMap(\.work).first.map(SessionDrawer.work)
         case "threads-base": open("Base")
-        case "threads-resolved": open("Feet")
+        case "threads-resolved", "threads-table": open("Feet")
         case "threads-several": app.drawer = (app.document?.project.chat.last?.work?.passed ?? app.agent.log?.passed).flatMap { app.agent.team?.once($0) }.map(SessionDrawer.passed)
         default: break
         }
@@ -330,6 +338,16 @@ enum DemoTeam {
         Ruler.report()
         print("demo ready: \(view)") // lint: allow read by CI
     }
+
+    /// Its first column has names of sessions, which can be opened.
+    private static let table = """
+        The feet touch these parts:
+
+        | Session | What it makes | Gap |
+        |---|---|--:|
+        | [Base](#2) | the floor that the feet stand under | 0 mm |
+        | [The lid](#3) | nothing here | 40.5 mm |
+        """
 
     /// How things stand, as the instructions ask for it. The last name is of a session that does not exist.
     private static let status = """

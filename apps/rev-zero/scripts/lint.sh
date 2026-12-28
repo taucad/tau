@@ -27,6 +27,7 @@ forbid 'import (XCTest|Testing)' 'No unit tests: prove the rule in core/proofs (
 forbid '#\[(cfg\(test\)|test)\]' 'No unit tests: prove the rule in core/proofs (AGENTS.md).' "${rust[@]}" core/proofs/src
 forbid '\.unwrap\(\)|\.expect\(|panic!|todo!' 'The core returns errors; it does not panic.' "${rust[@]}"
 forbid 'import (WebKit|JavaScriptCore)' 'Native only: no web view and no JavaScript.' "${swift[@]}"
+forbid '[^A-Za-z]Button\(.*systemImage: "xmark"|RoundButton\(.*symbol: "xmark"|placement: \.(confirmationAction|cancellationAction)' 'The way out of a sheet or panel is at its top left: use .closes or PanelHeader (App/DesignSystem/Closing.swift).' "${swift[@]}"
 forbid 'Rev[ ]Zero' 'The name is written Rev0.' App content project.yml docs README.md AGENTS.md
 
 # A text says what it is for, and the core picks its size, weight and colour. The files still listed do it by hand.
@@ -63,8 +64,8 @@ for model in $(jq -r '.model, .stagingModel // empty' content/pack.json); do
 done
 
 # A block of instructions that is put in between moves the numbers of those after it.
-if ! jq -e '(.instructions | length) as $n | .roles | .coordinator.blocks == [range($n)] and .thread.blocks == [range($n)]' content/pack.json > /dev/null; then
-  printf 'content/pack.json: the coordinator and the threads read every block of the instructions. Check the numbers of the other roles too.\n\n'
+if ! jq -e '(.instructions | length) as $n | .roles | .coordinator.blocks == [range($n)] and .lead.blocks == [2, 8] and .thread.blocks == [2, 8]' content/pack.json > /dev/null; then
+  printf 'content/pack.json: the coordinator reads every block of the instructions, and those that lead read how to speak to the person and what Rev0 does not make. Check the numbers of the other roles too.\n\n'
   failed=1
 fi
 

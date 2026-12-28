@@ -328,6 +328,19 @@ enum Demo {
                 try await play("How do I print it?", in: app)
                 if view == "reply-parameters" { app.panel = .parameters }
                 if view == "reply-conversation" { app.showReply() }
+            case "formatting", "formatting-lists", "formatting-wide":
+                let words = DemoWords.answer(for: view)
+                script = [Reply(content: [["type": "text", "text": .string(words)]], text: words, stopReason: "end_turn")]
+                try await play("Which sliders are there?", in: app)
+                app.showReply()
+                try await Task.sleep(for: .seconds(1))
+                DemoWords.report(view)
+            case "formatting-half":
+                // In the middle of a row.
+                half = (String(DemoWords.answer(for: view).prefix { $0 != "D" }) + "Diff_lo", {})
+                app.agent.send("Which sliders are there?")
+                app.showReply()
+                try await Task.sleep(for: .seconds(2))
             case "talk", "talk-working": try await talk(in: app)
             case "working", "working-conversation", "working-list", "working-parameters":
                 app.agent.send("Round every edge that a hand touches")
@@ -635,7 +648,39 @@ enum Demo {
         report("the button")
         document.toggleAlone(view == "alone-copy" ? [one] : all)
         if view == "alone" { app.panel = nil }
+        if view == "alone-parameters" { app.panel = .parameters }
         try await Task.sleep(for: .seconds(2))
+        if view == "alone-moving" { try await followWayBack(in: app) }
+    }
+
+    /// The button that leads back, on its way from the panel to the bar and back again: where it is, and pictures of it.
+    private static func followWayBack(in app: AppModel) async throws {
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        guard let window = scene?.keyWindow else { return }
+        func follow(_ what: String) async throws {
+            var places: [String] = []
+            for number in 0..<12 {
+                try await Task.sleep(for: .milliseconds(30))
+                guard let place = app.wayBack.place else { continue }
+                places.append("\(Int(place.frame.midX)),\(Int(place.frame.midY)) \(Int(place.frame.width)) wide \(Int(place.share * 100)) %")
+                guard number.isMultiple(of: 2) else { continue }
+                let picture = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in window.drawHierarchy(in: window.bounds, afterScreenUpdates: false) }
+                try picture.jpegData(compressionQuality: 0.8)?.write(to: .documentsDirectory.appending(path: "way-back-\(what)-\(number).jpg"))
+            }
+            try await Task.sleep(for: .seconds(1.5))
+            let turned = Set(places).count > 2
+            print("way back: \(what): \(turned ? "moved" : "did not move"), \(app.wayBack.isFlying ? "still going" : "landed")") // lint: allow read by CI
+            print("way back: \(what): \(places.joined(separator: "; "))") // lint: allow read by CI
+        }
+        app.panel = nil
+        try await follow("closed")
+        app.panel = .parts
+        try await follow("opened")
+        // As by a finger that pulls the sheet down: the system closes it, and the app hears of it afterwards.
+        window.rootViewController?.presentedViewController?.dismiss(animated: true)
+        try await follow("pulled")
+        app.panel = .parts
+        try await Task.sleep(for: .seconds(1))
     }
 
     /// Take hold of the forearm and pull it, as a finger would, then undo and redo. The hand stays on it for the photograph.

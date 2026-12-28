@@ -43,20 +43,23 @@ fn main() -> Result<(), Error> {
         reader.receive(read(&request)?)?;
     }
     println!("findings: {:?}", reader.tree().ok_or("no folders")?.findings);
-    let (mut files, mut start) = (reader.files()?, reader.start()?);
+    let (mut files, mut start) = (reader.files()?, reader.start(None)?);
     println!("{start:?}");
-    files.retain(|one| one.path != *file);
+    // The app keeps Tau's own files apart from the model's.
+    files.retain(|one| one.path != *file && one.path != "tau.json" && !one.path.starts_with('.'));
     if text != "-" {
         files.push(ProjectFile { path: file.clone(), bytes: Some(text.clone().into_bytes()) });
     }
+    // `<name>=` takes a value away.
     start.overrides.extend(values.iter().filter_map(|value| value.split_once('=')).map(|(name, value)| (name.to_owned(), value.to_owned())));
+    start.overrides.retain(|_, value| !value.is_empty());
 
     let maker = ChangeMaker::new(main.version.clone(), folder.clone())?;
     while let Some(request) = maker.request() {
         maker.receive(read(&request)?)?;
     }
     let project = ChangedProject {
-        name: "Test: Größe 2".into(), files, entry: start.entry.unwrap_or_default(), is_entry_new: false, overrides: start.overrides,
+        name: start.name.unwrap_or("Test: Größe 2".into()), files, entry: start.entry.unwrap_or_default(), is_entry_new: false, overrides: start.overrides,
     };
     let author = ChangeAuthor { name: "Ada".into(), mail: "ada@example.com".into(), time: 1_800_000_000, zone: 60 };
     let name = own_branch(project.name.clone(), branches.others.into_iter().map(|branch| branch.name).collect());

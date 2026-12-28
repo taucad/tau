@@ -143,7 +143,7 @@ private struct ModelsInRepository: View {
             .disabled(projects.opening != nil)
             .modifier(Searches(words: $words, isOn: choice.models.count > 8, prompt: "Search models"))
             .page(choice.repository.name)
-            .toolbar { ToolbarItem(placement: .topBarLeading) { Button("Close", systemImage: "xmark") { dismiss() } } }
+            .closes { dismiss() }
         }
     }
 }

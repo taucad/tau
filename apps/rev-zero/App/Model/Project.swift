@@ -79,6 +79,8 @@ nonisolated struct ChatEntry: Codable, Identifiable, Hashable, Sendable {
     var asks: QuestionLink?
     /// The question this answers with a tap. The card of the question shows it, so it is not shown a second time.
     var answers: UUID?
+    /// When it was said. Missing in what is older than this.
+    var at: Date? = .now
 
     struct Choice: Codable, Hashable, Sendable {
         /// What is sent when it is tapped.

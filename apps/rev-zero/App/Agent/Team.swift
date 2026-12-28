@@ -216,7 +216,7 @@ final class Team {
     }
 
     /// The person's words for a thread, which is given its seat again when it had left it.
-    func say(_ words: String, to id: UInt32) {
+    func say(_ words: String, pictures: [Attachment] = [], to id: UInt32) {
         guard let member = member(id), member.role == .thread else { return }
         // The same words are refused here as in the project's own conversation.
         if let refusal = Refusals.reason(for: words) {
@@ -228,7 +228,7 @@ final class Team {
         if let open, open.choices?.contains(where: { $0.title == words }) == true { return answer(open.id, of: member, with: words) }
         guard isSeated(member) else { return }
         let note = startsThreads ? "\n\n(From the app: The main conversation has a copy, and may move work that does not belong here. Answer the person as always.)" : ""
-        tell(member, ChatEntry(role: .person, text: words), "The person writes to you: \(words)\(note)")
+        tell(member, ChatEntry(role: .person, text: words, pictures: pictures.isEmpty ? nil : pictures.count), "The person writes to you: \(words)\(note)", pictures)
         if let open { settle(member, open.id, .personAnswered, answer: words) }
         guard startsThreads else { return }
         copies.append((member, words))
@@ -236,12 +236,13 @@ final class Team {
     }
 
     /// What the person says or does reaches a session that has its seat.
-    private func tell(_ member: TeamMember, _ entry: ChatEntry, _ words: String) {
+    private func tell(_ member: TeamMember, _ entry: ChatEntry, _ words: String, _ pictures: [Attachment] = []) {
         member.halt = nil
         spoke(to: member.id, entry.text)
         member.chat.append(entry)
         member.changedAt = .now
         member.arrived.append(["type": "text", "text": .string(words)])
+        member.arrived += pictures.map(\.block)
         resume(treePauses(tree: tree))
         step(.said(to: member.id))
     }

@@ -14,8 +14,7 @@ struct WorkLine: View {
             }
             .font(.footnote)
             .foregroundStyle(.secondary)
-            .padding(.horizontal, 4)
-            .frame(minHeight: 32)
+            .frame(minHeight: Theme.target)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
@@ -55,9 +54,9 @@ struct LiveWork<Now: View>: View {
                 now()
             }
             .padding(14)
-            .background(Theme.card, in: .rect(cornerRadius: 20))
-            .overlay { RoundedRectangle(cornerRadius: 20).strokeBorder(Theme.line) }
-            .padding(.trailing, 16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Theme.card, in: .rect(cornerRadius: Theme.talk.bubbleRadius))
+            .overlay { RoundedRectangle(cornerRadius: Theme.talk.bubbleRadius).strokeBorder(Theme.line) }
             .animation(Theme.quick, value: steps.count)
         } else {
             now()
@@ -142,6 +141,8 @@ enum SessionDrawer: Identifiable {
     case work(WorkLog)
     /// The sessions that one answer went to or came from.
     case passed([Passed])
+    /// What passed between sessions.
+    case messages([Passed])
 
     var id: String {
         switch self {
@@ -149,6 +150,7 @@ enum SessionDrawer: Identifiable {
         case .tasks(let member): "tasks \(member.id)"
         case .work(let log): "work \(log.start.timeIntervalSince1970)"
         case .passed(let passed): "passed \(passed.first?.id.uuidString ?? "")"
+        case .messages(let passed): "messages \(passed.first?.id.uuidString ?? "")"
         }
     }
 }
@@ -186,6 +188,7 @@ private struct DrawerContent: View {
                 case .tasks(let member): TasksList(tasks: member.tasks)
                 case .work(let log): steps(log)
                 case .passed(let passed): if let team = app.agent.team { PassedList(team: team, passed: passed) }
+                case .messages(let passed): if let team = app.agent.team { MessagesList(team: team, passed: passed) }
                 }
             }
             .background(Theme.canvas)
@@ -203,6 +206,7 @@ private struct DrawerContent: View {
         case .tasks(let member): "\(member.tasks.count { $0.state == .done })/\(member.tasks.count) tasks"
         case .work(let log): log.title
         case .passed(let passed): "\(passed.count) sessions"
+        case .messages(let passed): passed.count == 1 ? "1 message" : "\(passed.count) messages"
         }
     }
 

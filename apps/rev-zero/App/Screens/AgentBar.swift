@@ -104,10 +104,10 @@ struct AgentBar: View {
             #if DEBUG
             .task {
                 // For the photographs: the open card over a model, and the two lists.
-                guard ["composer", "photos", "working-typing", "models-project"].contains(Demo.view) == (app.document != nil), let wanted = await Demo.composer() else { return }
+                guard ["composer", "composer-pictures", "photos", "working-typing", "models-project"].contains(Demo.view) == (app.document != nil), let wanted = await Demo.composer() else { return }
                 chooser = wanted.chooser
                 draft = wanted.draft
-                if let picture = wanted.picture { keep(await Attachment.make(from: picture)) }
+                for picture in wanted.pictures { keep(await Attachment.make(from: picture)) }
                 isTyping = wanted.chooser == nil && !wanted.showsPhotos
                 if wanted.showsPhotos { source = .photos }
             }
@@ -250,9 +250,9 @@ struct AgentBar: View {
         VStack(alignment: .leading, spacing: 0) {
             // Over the words that are being written only a problem is worth the room.
             if isOpen, let note, note.isProblem { AgentNote(content: note, dismiss: dismissNote) }
-            if !pictures.isEmpty, !isLow { strip }
+            if !pictures.isEmpty, !isLow { PictureStrip(pictures: Bindable(app.agent).draft.pictures) }
             HStack(spacing: 0) {
-                if !pictures.isEmpty, isLow { smallStrip }
+                if !pictures.isEmpty, isLow { SmallPictureStrip(pictures: Bindable(app.agent).draft.pictures) }
                 if isWorkShown {
                     ProgressView().padding(.leading, 14)
                         .accessibilityLabel(app.agent.activity?.words ?? "Working")
@@ -529,73 +529,6 @@ struct AgentBar: View {
         // The next time it opens with nothing chosen.
         photos = []
         Task { for item in chosen { await read(try? await item.loadTransferable(type: Data.self)) } }
-    }
-
-    private var strip: some View {
-        ScrollView(.horizontal) {
-            HStack(spacing: 8) {
-                ForEach(pictures) { picture in
-                    if let image = UIImage(data: picture.preview) {
-                        Image(uiImage: image).resizable().scaledToFill()
-                            .frame(width: 72, height: 72)
-                            .clipShape(.rect(cornerRadius: 14))
-                            .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(Theme.line) }
-                            .accessibilityLabel("Picture to send")
-                            .overlay(alignment: .topTrailing) {
-                                Button { pictures.removeAll { $0.id == picture.id } } label: {
-                                    Image(systemName: "xmark")
-                                        .font(.system(size: 10, weight: .bold))
-                                        .foregroundStyle(Theme.onAccent)
-                                        .frame(width: 22, height: 22)
-                                        .background(Theme.accent, in: .circle)
-                                        .padding(4)
-                                        .frame(width: Theme.target, height: Theme.target, alignment: .topTrailing)
-                                        .contentShape(.rect)
-                                }
-                                .buttonStyle(.plain)
-                                .accessibilityLabel("Remove the picture")
-                            }
-                    }
-                }
-            }
-            .padding(.horizontal, 12)
-        }
-        .scrollIndicators(.hidden)
-        .padding(.top, 12)
-    }
-
-    /// Beside the words, because over a keyboard a low window has no height for a strip above them. A tap takes one out.
-    private var smallStrip: some View {
-        ScrollView(.horizontal) {
-            HStack(spacing: 6) {
-                ForEach(pictures) { picture in
-                    if let image = UIImage(data: picture.preview) {
-                        Button { pictures.removeAll { $0.id == picture.id } } label: {
-                            Image(uiImage: image).resizable().scaledToFill()
-                                .frame(width: Theme.target, height: Theme.target)
-                                .clipShape(.rect(cornerRadius: 10))
-                                .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.line) }
-                                .overlay(alignment: .topTrailing) {
-                                    Image(systemName: "xmark")
-                                        .font(.system(size: 8, weight: .bold))
-                                        .foregroundStyle(Theme.onAccent)
-                                        .frame(width: 16, height: 16)
-                                        .background(Theme.accent, in: .circle)
-                                        .padding(2)
-                                }
-                                .contentShape(.rect)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Remove the picture")
-                    }
-                }
-            }
-        }
-        .scrollIndicators(.hidden)
-        // Three side by side, and the rest a pull away.
-        .frame(width: CGFloat(min(pictures.count, 3)) * (Theme.target + 6))
-        .padding(.leading, 12)
-        .padding(.top, 8)
     }
 
     private func isShowing(_ picker: Source) -> Binding<Bool> {

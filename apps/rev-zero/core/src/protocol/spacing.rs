@@ -1,0 +1,211 @@
+//! Where things stand in a conversation and in the card to write in, in points.
+//!
+//! One idea is behind all of it: what belongs together stands closer than what does not. The numbers here are the only
+//! ones, and those that depend on each other are checked when this is compiled. So a change that breaks a rule does not
+//! build. The app draws from `spacing`, `space` and `picture_side` and has no numbers of its own.
+
+/// The smallest thing a finger is asked to hit. `Theme.target` reads it.
+pub const TARGET: u32 = 44;
+/// The edge of the screen.
+pub const MARGIN: u32 = 16;
+
+/// Between two things of one message.
+pub const WITHIN: u32 = 8;
+/// Between two messages from the same side.
+pub const NEXT: u32 = 16;
+/// Between what the person said and what others said, and around sessions.
+pub const APART: u32 = 24;
+
+/// The bubble: its corners, and the room around its words.
+pub const BUBBLE_RADIUS: u32 = 22;
+pub const BUBBLE_SIDE: u32 = 16;
+pub const BUBBLE_TOP: u32 = 12;
+/// What a long message of the person leaves free at the other side, so that it is seen at once whose it is.
+pub const PERSON_FREE: u32 = 36;
+
+/// The line that names the sessions of a message. Its words stand in the middle of the part that touches the bubble, and
+/// the rest is room for the finger at the side away from it.
+pub const SESSIONS_NEAR: u32 = 36;
+pub const SESSIONS_FAR: u32 = 8;
+/// The arc from the bubble to those words, from the edge of the bubble.
+pub const ARC_START: u32 = 8;
+pub const ARC_END: u32 = 24;
+pub const ARC_WORDS: u32 = 32;
+/// What the arc leaves free under the bubble.
+pub const ARC_FREE: u32 = 4;
+
+/// The card to write in, and a card of the conversation.
+pub const CARD_RADIUS: u32 = 26;
+/// From the edge of a card of the conversation to its words.
+pub const CARD_SIDE: u32 = 20;
+/// An answer that can be tapped lies this far inside its card, and its corners follow those of the card.
+pub const OPTION_INSET: u32 = 4;
+pub const OPTION_RADIUS: u32 = CARD_RADIUS - OPTION_INSET;
+/// A picture in the card to write in stands this far from its edge, and its corners follow those of the card.
+pub const PICTURE_INSET: u32 = 8;
+pub const PICTURE_RADIUS: u32 = CARD_RADIUS - PICTURE_INSET;
+pub const PICTURE_GAP: u32 = 4;
+/// The sides a picture may have, and the one it has when nothing speaks against it.
+pub const PICTURE_LEAST: u32 = 72;
+pub const PICTURE: u32 = 80;
+pub const PICTURE_MOST: u32 = 88;
+/// The button that takes a picture out, and how far it stands from the picture's corner.
+pub const REMOVE: u32 = 24;
+pub const REMOVE_INSET: u32 = 8;
+/// From the pictures to the words.
+pub const PICTURE_WORDS: u32 = 16;
+
+/// Of long words these many lines are seen at first, the last one fading: of what the person said, and of what sessions
+/// said to each other.
+pub const FOLD_PERSON: u32 = 6;
+pub const FOLD_PASSED: u32 = 4;
+/// And at least this many more have to be there, or opening them would not be worth a tap.
+pub const FOLD_LEAST: u32 = 2;
+
+/// The conversation is left further up than this when there is something to go down to.
+pub const LEFT_BEHIND: u32 = 160;
+
+// An arc starts within the bubble, its words stand clear of it, and a finger finds the line.
+const _: () = assert!(ARC_START < ARC_END && ARC_END + 8 <= ARC_WORDS);
+const _: () = assert!(ARC_FREE < SESSIONS_NEAR / 2);
+const _: () = assert!(SESSIONS_NEAR + SESSIONS_FAR >= TARGET);
+// A message of one line has round ends, and no larger corners than it is high.
+const _: () = assert!(BUBBLE_TOP * 2 + 20 >= BUBBLE_RADIUS * 2);
+// The words of a card start no further out than its corners allow.
+const _: () = assert!(PICTURE_INSET < CARD_RADIUS);
+// The words of an answer to tap stand below those of the question, and one of a single line has round ends.
+const _: () = assert!(OPTION_INSET + BUBBLE_SIDE == CARD_SIDE && OPTION_RADIUS * 2 == TARGET);
+const _: () = assert!(WITHIN < NEXT && NEXT < APART);
+// The targets of two buttons side by side do not meet, though each is larger than what is seen of it.
+const _: () = assert!(REMOVE + 2 * REMOVE_INSET <= TARGET && PICTURE_LEAST + PICTURE_GAP >= TARGET);
+const _: () = assert!(PICTURE_LEAST <= PICTURE && PICTURE <= PICTURE_MOST);
+
+const _: () = assert!(FOLD_LEAST >= 2 && FOLD_PASSED > FOLD_LEAST && FOLD_PERSON > FOLD_LEAST);
+
+/// What can stand in a conversation.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(kani), derive(uniffi::Enum))]
+#[cfg_attr(kani, derive(kani::Arbitrary))]
+pub enum TalkPiece {
+    /// Words of the person, sent or still waiting, with their pictures.
+    Person,
+    /// Words of the assistant, a session or the app.
+    Answer,
+    /// The sessions a message came from or went to.
+    Sessions,
+    /// One quiet line: what was done, or what passed between sessions.
+    Line,
+    /// Something larger than a line: work that goes on, or a question.
+    Card,
+}
+
+/// The room between two things that stand one below the other.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn space(above: TalkPiece, below: TalkPiece, is_one_message: bool) -> u32 {
+    let sessions = (above == TalkPiece::Sessions) as u32 + (below == TalkPiece::Sessions) as u32;
+    if is_one_message {
+        // The arc comes out of the bubble.
+        return if sessions > 0 { 0 } else { WITHIN };
+    }
+    if sessions > 0 {
+        // The room for the finger is part of what is seen as empty.
+        return APART - sessions * SESSIONS_FAR;
+    }
+    if (above == TalkPiece::Person) == (below == TalkPiece::Person) { NEXT } else { APART }
+}
+
+/// How large the pictures in the card are. When not all of them fit, the last one in sight is cut, and by enough to be
+/// seen as cut: never at its edge, where the row would look complete. `width` is from the first picture to the edge of the
+/// card.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn picture_side(width: u32, count: u32) -> u32 {
+    if count == 0 || (count as u64) * (PICTURE + PICTURE_GAP) as u64 <= width as u64 + PICTURE_GAP as u64 {
+        return PICTURE;
+    }
+    // The nearest to the usual size.
+    let mut away = 0;
+    while away <= PICTURE_MOST - PICTURE {
+        if is_cut(width, PICTURE + away) {
+            return PICTURE + away;
+        }
+        if is_cut(width, PICTURE - away) {
+            return PICTURE - away;
+        }
+        away += 1;
+    }
+    PICTURE
+}
+
+/// Whether between a quarter and three quarters of the last picture in sight are seen.
+pub fn is_cut(width: u32, side: u32) -> bool {
+    let seen = width % (side + PICTURE_GAP);
+    seen * 4 >= side && seen * 4 <= side * 3
+}
+
+/// The numbers above, for the app to draw with.
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[cfg_attr(not(kani), derive(uniffi::Record))]
+pub struct Spacing {
+    pub target: f64,
+    pub margin: f64,
+    pub within: f64,
+    pub bubble_radius: f64,
+    pub bubble_side: f64,
+    pub bubble_top: f64,
+    pub person_free: f64,
+    pub sessions_near: f64,
+    pub sessions_far: f64,
+    pub arc_start: f64,
+    pub arc_end: f64,
+    pub arc_words: f64,
+    pub arc_free: f64,
+    pub card_radius: f64,
+    pub card_side: f64,
+    pub option_inset: f64,
+    pub option_radius: f64,
+    pub picture_inset: f64,
+    pub picture_radius: f64,
+    pub picture_gap: f64,
+    pub picture_most: f64,
+    pub picture_words: f64,
+    pub remove: f64,
+    pub remove_inset: f64,
+    pub fold_person: u32,
+    pub fold_passed: u32,
+    pub fold_least: u32,
+    pub left_behind: f64,
+}
+
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn spacing() -> Spacing {
+    Spacing {
+        target: TARGET.into(),
+        margin: MARGIN.into(),
+        within: WITHIN.into(),
+        bubble_radius: BUBBLE_RADIUS.into(),
+        bubble_side: BUBBLE_SIDE.into(),
+        bubble_top: BUBBLE_TOP.into(),
+        person_free: PERSON_FREE.into(),
+        sessions_near: SESSIONS_NEAR.into(),
+        sessions_far: SESSIONS_FAR.into(),
+        arc_start: ARC_START.into(),
+        arc_end: ARC_END.into(),
+        arc_words: ARC_WORDS.into(),
+        arc_free: ARC_FREE.into(),
+        card_radius: CARD_RADIUS.into(),
+        card_side: CARD_SIDE.into(),
+        option_inset: OPTION_INSET.into(),
+        option_radius: OPTION_RADIUS.into(),
+        picture_inset: PICTURE_INSET.into(),
+        picture_radius: PICTURE_RADIUS.into(),
+        picture_gap: PICTURE_GAP.into(),
+        picture_most: PICTURE_MOST.into(),
+        picture_words: PICTURE_WORDS.into(),
+        remove: REMOVE.into(),
+        remove_inset: REMOVE_INSET.into(),
+        fold_person: FOLD_PERSON,
+        fold_passed: FOLD_PASSED,
+        fold_least: FOLD_LEAST,
+        left_behind: LEFT_BEHIND.into(),
+    }
+}

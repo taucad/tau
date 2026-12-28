@@ -1,6 +1,7 @@
 //! Runs model files, says what each gave, and checks that building it again from nothing gives the
 //! same shapes and triangles, and that every part is where its copy of a shape is put. `cargo run --release -p rev-zero-replicad --example run -- <main.ts>...`
 
+use std::hash::{Hash as _, Hasher as _};
 use std::path::Path;
 use std::process::ExitCode;
 use std::time::Instant;
@@ -47,6 +48,7 @@ fn model(engine: &Engine, path: &str) -> Result<(String, bool), Error> {
         "prepared {prepared:.1}, built {:.1}, again {:.1} to {:.1}, mesh {:.1} ms; {} parts, {triangles} triangles, volume {volume:.1}, kept {kept} MB",
         first.built, repeats[0], repeats[4], first.meshed, first.meshes.len(),
     );
+    let line = format!("{line}, sum {:016x}", sum(&first.meshes));
     let (shapes, strays) = copies(engine, &program)?;
     let line = format!("{line}, {shapes} different shapes{}", if strays == 0 { String::new() } else { format!("; {strays} PARTS ARE NOT WHERE THEY SHOULD BE") });
     Ok((line, first.same(&again) && first.same(&fresh) && strays == 0))
@@ -126,6 +128,17 @@ fn bounds(mesh: &Mesh) -> [f64; 6] {
         }
     }
     bounds
+}
+
+/// One number for all the triangles, to see whether a change of OpenCascade changed any.
+fn sum(meshes: &[Mesh]) -> u64 {
+    let mut hasher = std::hash::DefaultHasher::new();
+    for mesh in meshes {
+        // To a tenth of a nanometre, for the reason `same` gives.
+        mesh.points.iter().flatten().for_each(|c| ((c * 1e7).round() as i64).hash(&mut hasher));
+        mesh.triangles.hash(&mut hasher);
+    }
+    hasher.finish()
 }
 
 fn milliseconds(from: Instant) -> f64 {

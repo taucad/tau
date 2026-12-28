@@ -178,7 +178,7 @@ private struct GitHubSection: View {
             }
             if let outcome = projects.outcomes[project.id] { Text(outcome).foregroundStyle(.secondary) }
             if let page = source.page { Link("See it on GitHub", destination: page) }
-            if let link = source.link { ShareLink("Share a link", item: link) } // NATIVE
+            if let link = source.link { ShareLink(item: link) { Text("Share a link") } } // NATIVE
         } header: {
             Text("GitHub")
         } footer: {

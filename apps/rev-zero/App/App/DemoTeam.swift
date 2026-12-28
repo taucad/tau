@@ -86,6 +86,22 @@ enum DemoTeam {
         for _ in 0..<200 where !team.isIdle || last(in: app) != "The lid is thicker." { try await Task.sleep(for: .milliseconds(50)) }
         print("team: stopped by the person: left alone: \(isLeft), then: \(lid.chat.last?.text ?? "nothing"), lids: \(team.members.count { $0.title == "Lid" })") // lint: allow read by CI
 
+        // The person writes in a session. The main conversation gets a copy and says nothing, until something has to move.
+        var count = app.document?.project.chat.count ?? 0
+        script = ["": [says("It belongs there.")], "Lid": [says("Yes, it is flat.")]]
+        team.say("Is it flat?", to: lid.id)
+        while team.isMoving || app.agent.isWorking { try await Task.sleep(for: .milliseconds(50)) }
+        let isQuiet = app.document?.project.chat.count == count && lid.chat.last?.text == "Yes, it is flat."
+        script = [
+            "": [says(start(.thread, "Paint"), write("Paint has the color now.", to: lid)), says("The color has a session of its own."), says("The posts are red.")],
+            "Lid": [says("I leave the color.")],
+            "Paint": [says("Red it is.")],
+        ]
+        count = app.document?.project.chat.count ?? 0
+        team.say("Make the posts red", to: lid.id)
+        for _ in 0..<200 where !team.isIdle || app.agent.isWorking || last(in: app) != "The posts are red." { try await Task.sleep(for: .milliseconds(50)) }
+        print("team: copies: quiet: \(isQuiet), moved: \((app.document?.project.chat ?? []).dropFirst(count).map(\.text).joined(separator: " / "))") // lint: allow read by CI
+
         // The person has something read in the middle of the coordinator's answer.
         let before = app.document?.project.chat.count ?? 0
         script = ["": [says("The lid is flat and blue.")]]

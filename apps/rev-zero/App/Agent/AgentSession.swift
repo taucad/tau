@@ -628,6 +628,7 @@ final class AgentSession {
             }
             isWorking = false
             progress = ""
+            team?.passOnCopies()
             app.cameToRest(self)
         }
     }
@@ -637,6 +638,17 @@ final class AgentSession {
         var new = log ?? WorkLog()
         change(&new)
         log = new
+    }
+
+    /// The coordinator has read what the person wrote in a session, with nobody waiting for it here. The conversation says
+    /// so only when it did something about it.
+    func endAside(_ words: String, otherwise: String, by model: String?, changed: Bool) {
+        // A new request has begun, and has its own.
+        guard !isWorking else { return }
+        let work = log?.closed
+        log = nil
+        guard changed || work?.passed?.contains(where: \.isSent) == true else { return }
+        self.document?.say(ChatEntry(role: .assistant, text: words.isEmpty ? otherwise : words, author: model, work: work))
     }
 
     /// What went wrong, and what the person can do about it.

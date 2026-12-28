@@ -110,3 +110,11 @@ An agent can also go on with a session that the person closed. New words from th
 An agent could go on with a session right after the person had stopped it, because writing to a session opens it again (D216). Now `message_agent` and a second `start_agent` for it are refused until the person has spoken to the agent that started it. From then on the session is listed as stopped by the person, and the agent reads in their words whether they want more of it. Writing to the session takes the mark away. Stop for everything marks nothing, because people often say to go on after it.
 
 `ask_person` takes 2 to 4 choices beside the question, each with a title and a line on what follows. They stand under the question while the session waits. A tap sends the title as the person's own words, and the composer stays for any other answer. The choices are kept with the question, and an agent that is told of the question reads them too. The assistant in the main conversation still asks by answering, without choices: the core keeps `ask_person` for threads.
+
+## D223: The main conversation reads what the person writes in a session, and speaks only when it moved something
+
+A session knows only its own part. What the person writes there may be work for another one, and only the main conversation can start a session. Now it gets a copy of the words when Threads is the team. The session answers the person as always. The main conversation can write to another session or start one, and tells the first one what it moved.
+
+Nobody waits for the main conversation then, so its words are dropped unless it started or wrote to a session, stopped or closed one, or changed the model. So the person does not get two answers. The report of the session that was told is dropped in the same way, and a report of work that was moved is not. When the person writes in the main conversation meanwhile, that is answered as always. While it is at work on a request, copies wait for its end.
+
+A tap on an answer that the session offered is not copied, because it belongs nowhere else. Every other message in a session costs one more request to the main conversation's model.

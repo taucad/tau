@@ -317,6 +317,8 @@ if wants work; then
   grep -Fxq 'team: went on: Lid, Plate, Posts, lid: It is 4 mm thick., plate: The plate is 10 mm thick., answer: Both are thicker.' "$out/team-light.log" || failed=1
   # What the person stopped stays stopped until they speak again.
   grep -Fxq 'team: stopped by the person: left alone: true, then: It is 5 mm thick., lids: 1' "$out/team-light.log" || failed=1
+  # The main conversation reads what is written in a session, and speaks only when it moved something.
+  grep -Fxq 'team: copies: quiet: true, moved: The color has a session of its own. / The posts are red.' "$out/team-light.log" || failed=1
   grep -Fxq 'team: sent now: person: Make the lid flat / assistant: I make the lid flat. / person: Blue, please / assistant: The lid is flat and blue.' "$out/team-light.log" || failed=1
 fi
 if wants room; then

@@ -29,6 +29,8 @@ final class TeamMember: Identifiable {
     var tasks: [SessionTask] = []
     /// Set while it has no seat.
     var aside: TeamRecord.Aside?
+    /// The coordinator told it, beside its other work, what became of words the person wrote here. Its report is no news.
+    @ObservationIgnored var isToldAside = false
     /// Set when the person stopped it, until it goes on.
     var halt: TeamRecord.Halt?
     /// The person's request that a thread was started for. The conversation shows the thread under the answer to it.

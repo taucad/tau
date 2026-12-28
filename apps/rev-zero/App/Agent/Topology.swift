@@ -72,7 +72,8 @@ nonisolated enum AgentRole: UInt8, CaseIterable, Codable, Sendable {
     /// For the person, when the one that started it gave it no name.
     var title: String {
         switch self {
-        case .coordinator, .thread: "Session"
+        case .coordinator: "Session"
+        case .thread: "Thread"
         case .builder: "Building"
         case .reader: "Finding out"
         case .inspector: "Checking"
@@ -139,15 +140,15 @@ nonisolated enum TeamTool: String, CaseIterable, Sendable {
     }
 
     /// What it did, in the person's words. `nil` for what shows elsewhere: the tasks, a question, and the waiting.
-    func words(for input: JSONValue?, to title: (UInt32) -> String) -> String? {
+    func words(for input: JSONValue?, as word: TeamWord, to title: (UInt32) -> String) -> String? {
         let other = (input?["agent"]?.number.flatMap { UInt32(exactly: $0) }).map(title) ?? ""
         return switch self {
-        case .startAgent: "Started “\(input?["title"]?.string ?? "a session")”"
+        case .startAgent: "Started “\(input?["title"]?.string ?? "a \(word.one)")”"
         case .messageAgent: other.isEmpty ? "Wrote to the one that started it" : "Wrote to “\(other)”"
         case .stopAgent: "Stopped “\(other)”"
         case .resolveThread: "Closed “\(other)”"
-        case .renameAgent: "Renamed a session to “\(input?["title"]?.string ?? "")”"
-        case .listAgents: "Looked through the sessions"
+        case .renameAgent: "Renamed a \(word.one) to “\(input?["title"]?.string ?? "")”"
+        case .listAgents: "Looked through the \(word.many)"
         case .readAgent: "Read “\(other)”"
         case .writeMemory: "Saved to project memory"
         case .readMemory: "Read the project memory"
@@ -185,13 +186,15 @@ nonisolated enum TeamTool: String, CaseIterable, Sendable {
             ["type": "object", "properties": properties, "required": required, "additionalProperties": false]
         }
         let agent: JSONValue = ["type": "integer", "description": "The agent's number."]
+        let forward: JSONValue = ["type": "integer", "description": .string("Passes on the person's own newest messages here, word for word and with their pictures: 1 for the last one, at most \(Forwarding.limit). The app copies them, and the person sees them there as theirs. Leave out when this is not about what they wrote.")]
         let title: JSONValue = ["type": "string", "description": "Two to four words for the work, in sentence case."]
         switch self {
         case .startAgent:
             var properties: [String: JSONValue] = [
                 "role": ["type": "string", "enum": .array(roles.map { .string($0.name) })],
                 "title": title,
-                "task": ["type": "string", "description": "All it needs to know: what to do, which files or parts are its own, the sizes that have to fit, and what to report."],
+                "forward": forward,
+                "task": ["type": "string", "description": "All it needs to know beside a message you forward: what to do, which files or parts are its own, the sizes that have to fit, and what to report."],
                 "effort": ["type": "string", "enum": .array(Effort.allCases.map { .string($0.rawValue) }), "description": "How hard it thinks. Leave out for the usual."],
             ]
             if !models.isEmpty {
@@ -202,7 +205,8 @@ nonisolated enum TeamTool: String, CaseIterable, Sendable {
                 ]
             }
             return object(.object(properties), ["role", "title", "task"])
-        case .messageAgent: return object(["agent": agent, "text": ["type": "string"]], ["agent", "text"])
+        case .messageAgent: 
+            return object(["agent": agent, "text": ["type": "string", "description": "Your own words. Leave out when a message you forward says it all."], "forward": forward], ["agent"])
         case .listAgents:
             let states = ThreadState.allCases.map { JSONValue.string($0.name) }
             return object(["state": ["type": "string", "enum": .array(states), "description": "Only those in this state. Leave out for all."]], [])

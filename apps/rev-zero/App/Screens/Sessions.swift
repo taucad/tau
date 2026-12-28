@@ -1,3 +1,4 @@
+import PhotosUI
 import RevZeroCore
 import SwiftUI
 
@@ -26,7 +27,7 @@ struct SessionBranches: View {
                 HStack(spacing: 0) {
                     Button { app.open(row.session) } label: { label(row) }
                         .buttonStyle(.plain)
-                        .accessibilityHint("Opens the session")
+                        .accessibilityHint("Opens the \(team.word.one)")
                     if row.inside > 0 { fold(row) }
                 }
                 .background(alignment: .leading) { lines(row) }
@@ -76,7 +77,7 @@ struct SessionBranches: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(row.inside == 1 ? "1 session inside \(row.session.title)" : "\(row.inside) sessions inside \(row.session.title)")
+        .accessibilityLabel("\(team.word.count(row.inside)) inside \(row.session.title)")
         .accessibilityValue(isOpen ? "Shown" : "Hidden")
     }
 
@@ -164,7 +165,7 @@ struct SessionsList: View {
                 .listRowInsets(EdgeInsets(top: 6, leading: 12, bottom: 6, trailing: 12))
             } footer: {
                 if sessions.isEmpty {
-                    Text("Rev0 works alone here so far. With Workers or Threads as its team, it gives parts of the work to other sessions, and they appear here while they work.")
+                    Text("Rev0 works alone here so far. With Workers or Threads as its team, it gives parts of the work to other \(team.word.many), and they appear here while they work.")
                 }
             }
             if team.isMoving {
@@ -183,7 +184,7 @@ struct SessionsList: View {
                 } header: {
                     Text("Project memory")
                 } footer: {
-                    Text("What the sessions of this project remember. Swipe to delete something.")
+                    Text("What the \(team.word.many) of this project remember. Swipe to delete something.")
                 }
             }
         }
@@ -222,58 +223,24 @@ struct SessionPage: View {
     @Environment(AppModel.self) private var app
     @Environment(\.isPanelBeside) private var isPanelBeside
     @Environment(\.dynamicTypeSize) private var typeSize
-    @State private var draft = ""
+    @State private var photos: [PhotosPickerItem] = []
+    @Environment(\.isLow) private var isLow
     @FocusState private var isTyping: Bool
 
     var body: some View {
-        let unnamed = team.unnamed(in: session.chat, and: session.log, of: session.id)
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: Theme.gap) {
-                if session.starter != 0 {
-                    Text(([app.document?.project.name ?? ""] + team.path(to: session).map(\.title)).joined(separator: " › "))
-                        .font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 4)
-                }
-                ForEach(lines) { line in
-                    let tasks = line.id == session.tasksPlace ? session.tasks : []
-                    if line.passed.isEmpty {
-                        ChatLine(entry: line.entry, team: team, place: session.id, unnamed: unnamed[line.id], tasks: tasks)
-                    } else {
-                        // What it was asked to do is worth reading at once.
-                        TrafficLine(team: team, passed: line.passed, isOpen: line.id == session.chat.first?.id)
-                        // What was done for it, when nothing was said at the end.
-                        if let work = line.entry.work { WorkOnly(team: team, work: work, place: session.id) }
-                        if !tasks.isEmpty { TasksCard(tasks: tasks) }
+        Talk(parts: parts, team: team) {
+            LiveWork(log: session.log) {
+                Marked {
+                    SessionSymbol(team: team, session: session).font(.callout)
+                } words: {
+                    Text(team.status(of: session)).font(.callout).foregroundStyle(.secondary).contentTransition(.opacity)
+                    if let start = session.log?.start, team.isMoving(session) {
+                        Text(start, style: .timer).font(.callout).monospacedDigit().foregroundStyle(.secondary)
                     }
                 }
-                if team.state(of: session) == .waitingOnYou, let choices = session.chat.last?.choices {
-                    Choices(choices: choices) { team.say($0, to: session.id) }
-                }
-                if let resolver { Text(resolver).font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 4) }
-                if team.isAtWork(session.id) {
-                    let traffic = team.traffic(session.log?.passed, of: session.id)
-                    if !traffic.from.isEmpty { ArcRow(team: team, passed: traffic.from, side: .below) }
-                    if !traffic.to.isEmpty { ArcRow(team: team, passed: traffic.to, side: .below) }
-                    if !traffic.beside.isEmpty { TrafficLine(team: team, passed: traffic.beside) }
-                    // It moves down here with the first change in this turn.
-                    if !session.tasks.isEmpty, session.tasksPlace == nil { TasksCard(tasks: session.tasks, isMoving: team.isMoving(session)) }
-                    LiveWork(log: session.log) {
-                        HStack(spacing: 8) {
-                            SessionSymbol(team: team, session: session)
-                            Text(team.status(of: session)).font(.callout).foregroundStyle(.secondary).contentTransition(.opacity)
-                            if let start = session.log?.start, team.isMoving(session) {
-                                Text(start, style: .timer).font(.callout).monospacedDigit().foregroundStyle(.secondary)
-                            }
-                        }
-                        .accessibilityElement(children: .combine)
-                    }
-                }
+                .accessibilityElement(children: .combine)
             }
-            .padding(Theme.pad)
-            .frame(maxWidth: Theme.barWidth)
-            .frame(maxWidth: .infinity)
         }
-        .defaultScrollAnchor(.bottom)
-        .scrollDismissesKeyboard(.interactively)
         .background(Theme.canvas)
         .safeAreaBar(edge: .bottom) { // NATIVE: blurs the messages that scroll beneath
             VStack(spacing: 8) {
@@ -301,29 +268,31 @@ struct SessionPage: View {
         }
     }
 
-    /// One thing that was said here, or all that other sessions wrote to it in a row.
-    private struct Line: Identifiable {
-        var entry: ChatEntry
-        var passed: [Passed]
-        var id: ChatEntry.ID { entry.id }
-    }
-
-    private var lines: [Line] {
-        session.chat.enumerated().reduce(into: []) { lines, next in
-            let passed = team.passed(next.element, isTask: next.offset == 0)
-            // The task stands by itself, because it is open, and so does what the list of tasks stands under.
-            if let passed, next.element.work == nil, ![next.element.id, lines.last?.id].contains(session.tasksPlace), lines.count > 1, let last = lines.last, !last.passed.isEmpty, last.entry.work == nil {
-                lines[lines.count - 1].passed.append(passed)
-            } else {
-                lines.append(Line(entry: next.element, passed: passed.map { [$0] } ?? []))
-            }
+    private var parts: [TalkPart] {
+        let unnamed = team.unnamed(in: session.chat, and: session.log, of: session.id)
+        let heard = team.heard(in: session.chat)
+        var parts: [TalkPart] = []
+        if session.starter != 0 {
+            let path = [app.document?.project.name ?? ""] + team.path(to: session).map(\.title)
+            parts.append(TalkPart(id: .init(message: TalkPart.start, place: .note), content: .note(path.joined(separator: " › "))))
         }
+        parts += session.chat.flatMap { [TalkPart].message($0, in: team, place: session.id, unnamed: unnamed[$0.id], heard: heard[$0.id], tasks: $0.id == session.tasksPlace ? session.tasks : []) }
+        // They belong to the question, which is the last thing that was said.
+        if team.state(of: session) == .waitingOnYou, let last = session.chat.last, let choices = last.choices {
+            parts.append(TalkPart(id: .init(message: last.id, place: .choices), content: .choices(choices, session.id)))
+        }
+        if let resolver { parts.append(TalkPart(id: .init(message: TalkPart.end, place: .note), content: .note(resolver))) }
+        if team.isAtWork(session.id) {
+            // The list of tasks moves down here with the first change in this turn.
+            parts.add(team.traffic(session.log?.passed, of: session.id), answer: "", isWorking: true, tasks: session.tasksPlace == nil ? session.tasks : [], isMoving: team.isMoving(session))
+        }
+        return parts.joined
     }
 
     /// Who said that it is done with.
     private var resolver: String? {
         guard session.role == .thread, let aside = session.aside, aside.isResolved else { return nil }
-        return aside.isByPerson == true ? "You resolved this session" : "\(starter) resolved this session"
+        return aside.isByPerson == true ? "You resolved this \(team.word.one)" : "\(starter) resolved this \(team.word.one)"
     }
 
     /// The name of the one that started it.
@@ -336,7 +305,7 @@ struct SessionPage: View {
             HStack(spacing: Theme.gap) {
                 Image(systemName: "checkmark.circle.fill").foregroundStyle(.secondary).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("This session is resolved").font(.subheadline.weight(.semibold))
+                    Text("This \(team.word.one) is resolved").font(.subheadline.weight(.semibold))
                     Text("Send a message to reopen it.").font(.footnote).foregroundStyle(.secondary)
                 }
             }
@@ -353,13 +322,13 @@ struct SessionPage: View {
 
     private var worker: some View {
         HStack(spacing: Theme.gap) {
-            Text(team.isAtWork(session.id) ? "\(starter) gives this session its work. Write there to change it." : "This session has finished. Write in \(starter) to go on from here.")
+            Text(team.isAtWork(session.id) ? "\(starter) gives this \(team.word.one) its work. Write there to change it." : "This \(team.word.one) has finished. Write in \(starter) to go on from here.")
                 .font(.footnote).foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
             if team.isAtWork(session.id) {
                 Button { team.stop(session.id) } label: { Chip(symbol: "stop.fill", isMain: true) }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("Stop this session")
+                    .accessibilityLabel("Stop this \(team.word.one)")
             }
         }
         .padding(.leading, Theme.pad).padding(.trailing, 4).padding(.vertical, 4)
@@ -369,49 +338,76 @@ struct SessionPage: View {
 
     private var composer: some View {
         let shape = RoundedRectangle(cornerRadius: Theme.cardRadius)
-        return HStack(alignment: .bottom, spacing: 0) {
-            TextField("Reply in \(session.title)", text: $draft, axis: .vertical)
-                .lineLimit(1...5)
-                .font(.callout)
-                .focused($isTyping)
-                .padding(.leading, Theme.pad).padding(.vertical, 12)
-            if team.isAtWork(session.id), !isReady {
-                Button { team.stop(session.id) } label: { Chip(symbol: "stop.fill", isMain: true) }
+        return VStack(alignment: .leading, spacing: 0) {
+            if !session.draft.pictures.isEmpty, !isLow { PictureStrip(pictures: Bindable(session).draft.pictures) }
+            HStack(alignment: .bottom, spacing: 0) {
+                PhotosPicker(selection: $photos, maxSelectionCount: max(1, room), selectionBehavior: .ordered, matching: .images) { Chip(symbol: "plus") } // NATIVE
                     .buttonStyle(.plain)
-                    .accessibilityLabel("Stop this session")
-            } else {
-                Button(action: send) { Chip(symbol: "arrow.up", isMain: true).opacity(isReady ? 1 : 0.3) }
-                    .buttonStyle(.plain)
-                    .disabled(!isReady)
-                    .accessibilityLabel("Send")
+                    .disabled(room == 0)
+                    .accessibilityLabel("Add pictures")
+                if !session.draft.pictures.isEmpty, isLow { SmallPictureStrip(pictures: Bindable(session).draft.pictures) }
+                TextField("Reply in \(session.title)", text: Bindable(session).draft.words, axis: .vertical)
+                    .lineLimit(1...(isLow ? 2 : 5))
+                    .font(.callout)
+                    .focused($isTyping)
+                    .padding(.leading, 8).padding(.vertical, 12)
+                if team.isAtWork(session.id), !isReady {
+                    Button { team.stop(session.id) } label: { Chip(symbol: "stop.fill", isMain: true) }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Stop this \(team.word.one)")
+                } else {
+                    Button(action: send) { Chip(symbol: "arrow.up", isMain: true).opacity(isReady ? 1 : 0.3) }
+                        .buttonStyle(.plain)
+                        .disabled(!isReady)
+                        .accessibilityLabel("Send")
+                }
             }
+            .padding(4)
         }
-        .padding(4)
         .contentShape(.rect)
         .onTapGesture { isTyping = true }
         // CUSTOM: paper and a hairline, as the assistant's own bar.
         .background(Theme.card, in: shape)
         .overlay { shape.strokeBorder(Theme.line) }
         .shadow(color: .black.opacity(0.06), radius: 12, y: 4)
+        .animation(Theme.quick, value: session.draft.pictures)
+        .onChange(of: photos) { addPhotos() }
     }
 
-    private var isReady: Bool { !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    private var isReady: Bool { !session.draft.pictures.isEmpty || !session.draft.words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    private var room: Int { max(0, Attachment.limit - session.draft.pictures.count) }
+
+    private func addPhotos() {
+        let chosen = photos
+        guard !chosen.isEmpty else { return }
+        // The next time it opens with nothing chosen.
+        photos = []
+        Task {
+            for item in chosen {
+                var picture: Attachment?
+                if let data = try? await item.loadTransferable(type: Data.self) { picture = await Attachment.make(from: data) }
+                if let picture { if room > 0 { session.draft.pictures.append(picture) } } else { app.problem = "That picture could not be read." }
+            }
+            isTyping = true
+        }
+    }
 
     private func send() {
         guard isReady else { return }
-        team.say(draft.trimmingCharacters(in: .whitespacesAndNewlines), to: session.id)
-        draft = ""
+        let words = session.draft.words.trimmingCharacters(in: .whitespacesAndNewlines)
+        team.say(words.isEmpty ? "Use this picture." : words, pictures: session.draft.pictures, to: session.id)
+        session.draft = Draft()
         isTyping = false
     }
 }
 
 /// Answers to a question, to be tapped. The composer stays for any other.
-private struct Choices: View {
+struct Choices: View {
     let choices: [ChatEntry.Choice]
     let answer: (String) -> Void
 
     var body: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: Theme.talk.within) {
             ForEach(choices, id: \.title) { choice in
                 Button { answer(choice.title) } label: {
                     VStack(alignment: .leading, spacing: 2) {
@@ -419,18 +415,17 @@ private struct Choices: View {
                         if let detail = choice.detail, !detail.isEmpty { Text(detail).font(.footnote).foregroundStyle(.secondary) }
                     }
                     .multilineTextAlignment(.leading)
-                    .padding(.horizontal, 14).padding(.vertical, 10)
+                    .padding(.horizontal, Theme.talk.bubbleSide).padding(.vertical, Theme.talk.bubbleTop)
                     .frame(maxWidth: .infinity, minHeight: Theme.target, alignment: .leading)
                     .contentShape(.rect)
                     // CUSTOM: paper and a hairline, as the composer.
-                    .background(Theme.card, in: .rect(cornerRadius: 20))
-                    .overlay { RoundedRectangle(cornerRadius: 20).strokeBorder(Theme.line) }
+                    .background(Theme.card, in: .rect(cornerRadius: Theme.talk.bubbleRadius))
+                    .overlay { RoundedRectangle(cornerRadius: Theme.talk.bubbleRadius).strokeBorder(Theme.line) }
                 }
                 .buttonStyle(.plain)
                 .accessibilityElement(children: .combine)
             }
         }
-        .padding(.trailing, 16)
     }
 }
 
@@ -482,11 +477,11 @@ private struct SessionMenu: View {
             Section(session.title) {
                 if !session.tasks.isEmpty {
                     Button { app.drawer = .tasks(session) } label: {
-                        Label("Tasks", systemImage: "checklist")
+                        Label("Tasks", systemImage: "list.bullet.clipboard")
                         Text("\(session.tasks.count { $0.state == .done }) of \(session.tasks.count) done")
                     }
                 }
-                Button("All sessions", systemImage: "list.bullet.indent") { app.drawer = .sessions }
+                Button("All \(team.word.many)", systemImage: "checklist") { app.drawer = .sessions }
             }
             Section {
                 Button("Rename", systemImage: "pencil") {
@@ -501,7 +496,7 @@ private struct SessionMenu: View {
                 Button("Stop", systemImage: "stop", role: .destructive) { team.stop(session.id) }
             }
         }
-        .alert("Rename session", isPresented: $isRenaming) {
+        .alert("Rename \(team.word.one)", isPresented: $isRenaming) {
             TextField("Name", text: $name)
             Button("Cancel", role: .cancel) {}
             Button("Rename") { team.rename(session, to: name) }
@@ -518,7 +513,7 @@ struct SessionsSide: View {
         SessionsList(team: team)
             .safeAreaBar(edge: .top) { // NATIVE: blurs the rows that scroll beneath
                 HStack {
-                    Text("Sessions").font(.headline).accessibilityAddTraits(.isHeader)
+                    Text(team.word.titles).font(.headline).accessibilityAddTraits(.isHeader)
                     Spacer(minLength: 0)
                     RoundButton("Back to projects", symbol: "xmark", action: app.closeSessions)
                 }
@@ -537,13 +532,13 @@ struct SessionsColumn: View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
                 if let session = app.session {
-                    RoundButton(app.path.count > 1 ? "Back" : "All sessions", symbol: "chevron.left") {
+                    RoundButton(app.path.count > 1 ? "Back" : "All \(team.word.many)", symbol: "chevron.left") {
                         app.path.removeLast()
                         if app.path.isEmpty { app.showsSessions = true }
                     }
                     SessionTitle(team: team, session: session)
                 } else {
-                    Text("Sessions").font(.headline).lineLimit(1).accessibilityAddTraits(.isHeader)
+                    Text(team.word.titles).font(.headline).lineLimit(1).accessibilityAddTraits(.isHeader)
                 }
                 Spacer(minLength: 0)
                 if let session = app.session {

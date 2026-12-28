@@ -418,6 +418,7 @@ enum Demo {
             case "licences":
                 await app.close()
                 present(UIHostingController(rootView: NavigationStack { LicencesScreen() }.environment(app)))
+            case "things": try await showThings(in: app)
             case "history", "history-look", "history-ideas", "history-picture": try await showHistory(view, in: app)
             case "selection":
                 app.document?.selection = app.document?.scene?.build.instances.first.flatMap { part in
@@ -698,7 +699,6 @@ enum Demo {
             let lines = result.text.split(separator: "\n")
             print("beside: \(what): \(result.failed ? "failed, " : "")\(lines.first ?? "")") // lint: allow read by CI
         }
-        let candlestick = "color(\"#c9a24b\") { cylinder(r=26, h=6); cylinder(r=5, h=110); translate([0, 0, 104]) cylinder(r=14, h=8); }"
         await call("a mistake", ["name": "Candlestick", "file": "candlestick.scad", "text": "cylinder(r=26", "side": "right", "gap": 40, "expecting": ""])
         await call("next to it", ["name": "Candlestick", "file": "candlestick.scad", "text": .string(candlestick), "side": "right", "gap": 40, "expecting": ""])
         await app.document?.undo()
@@ -710,6 +710,33 @@ enum Demo {
         print("beside: at the end: \(app.document?.items.count ?? 0) and \(app.document?.files.count ?? 0) files") // lint: allow read by CI
         try await Task.sleep(for: .seconds(1))
         print("demo ready: room-beside in the room: \(app.isInRoom)") // lint: allow read by CI
+    }
+
+    private static let candlestick = "color(\"#c9a24b\") { cylinder(r=26, h=6); cylinder(r=5, h=110); translate([0, 0, 104]) cylinder(r=14, h=8); }"
+
+    /// Two things beside the dollhouse, which the assistant and then the person give other colours and names.
+    private static func showThings(in app: AppModel) async throws {
+        try await app.create(named: "Dollhouse")
+        guard let document = app.document else { return }
+        document.write(house)
+        await document.settled()
+        var work = TurnWork(base: document.revision)
+        func call(_ tool: AgentTool, _ input: JSONValue) async {
+            let result = await app.run(ToolCall(id: "demo", name: tool.rawValue, input: input), work: &work, in: app.agent)
+            print("things: \(result.failed ? "failed, " : "")\(result.text.split(separator: "\n").first ?? "")") // lint: allow read by CI
+        }
+        await call(.placeBeside, ["name": "Candlestick", "file": "candlestick.scad", "text": .string(candlestick), "side": "right", "gap": 40, "expecting": ""])
+        await call(.placeBeside, ["name": "Second candlestick", "file": "candlestick.scad", "side": "left", "gap": 40, "expecting": ""])
+        await call(.changeThing, ["name": "candlestick", "colour": "#2f6fb5", "new_name": "Blue candlestick"])
+        await call(.changeThing, ["name": "Dollhouse", "take_away": true])
+        await call(.changeThing, ["name": "Second candlestick", "take_away": true])
+        print("things: \(document.items.map(document.title).joined(separator: ", "))") // lint: allow read by CI
+        await document.undo()
+        if let second = document.items.last { await document.change(second, [.finish(finish: SceneFinish(colour: 0xB4B8BD, metalness: 1, roughness: 0.35))]) }
+        await document.settled()
+        print("things: \(document.items.map(document.title).joined(separator: ", "))") // lint: allow read by CI
+        _ = await app.go(to: .parts)
+        try await Task.sleep(for: .seconds(1))
     }
 
     /// Put the arm on the simulator's floor and work it as hands and ARKit would. Its foot has to stay where it is unless

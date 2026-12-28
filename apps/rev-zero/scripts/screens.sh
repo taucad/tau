@@ -122,6 +122,14 @@ said() {
         && grep -Eq '^device whole: .*keep it shallow.*240 mm wide.*You cannot see it' "$log" \
         && grep -Eq '^device noHistory: .*keep it shallow' "$log"
       ;;
+    things)
+      local line
+      for line in 'things: “Candlestick” has the new finish.' 'things: failed, The project starts with “Dollhouse”, so it cannot be taken away. Nothing was changed.' \
+        'things: “Second candlestick” is taken away. Its file candlestick.scad is still in the project.' 'things: Dollhouse, Blue candlestick' \
+        'things: Dollhouse, Blue candlestick, Second candlestick'; do
+        grep -Fxq "$line" "$log" || { echo "things: not said: $line"; return 1; }
+      done
+      ;;
     history) grep -Fxq 'history: 1 views, in main, look: false, steps: you taken back, Assistant, you, you' "$log" ;;
     history-look) grep -Fxq 'history: 1 views, in main, look: true, steps: you taken back, Assistant, you, you' "$log" ;;
     history-picture) grep -Fxq 'history: a look like the picture: true, true, 110' "$log" ;;
@@ -296,8 +304,8 @@ fi
 if wants phone; then views light preview-list preview-landed tapped; fi
 if wants dark; then views dark preview-list preview-landed; fi
 # The steps of a model and its ideas.
-if wants phone; then views light history history-look history-picture history-ideas; fi
-if wants dark; then views dark history-look; fi
+if wants phone; then views light history history-look history-picture history-ideas things; fi
+if wants dark; then views dark history-look things; fi
 # The search, the filter and the picking of several on the page of projects.
 if wants phone; then views light projects-search projects-nothing projects-filter projects-pick; fi
 if wants dark; then views dark projects-search projects-pick; fi
@@ -322,7 +330,7 @@ if wants text; then
   xcrun simctl ui "$device" content_size accessibility-extra-large
   prefix=large-text-
   views light styles
-  views light welcome projects examples model composer models quick command away offer reply-parameters talk-working working-conversation working-typing working-waiting follow parameters parts history-look history-ideas alone-parts conversation settings settings-usage project-setup permission credit no-credit teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved "${downloads[@]}"
+  views light welcome projects examples model composer models quick command away offer reply-parameters talk-working working-conversation working-typing working-waiting follow parameters parts things history-look history-ideas alone-parts conversation settings settings-usage project-setup permission credit no-credit teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved "${downloads[@]}"
   views light composer-pictures threads-asked threads-status threads-behind threads-messages threads-message threads-draft
   views light working-list projects-working
   views light settings-flags project-zip settings-github project-github
@@ -453,7 +461,7 @@ if wants ipad; then
   prefix=ipad-
   views light projects-search projects-pick settings-github
   views light welcome projects examples model composer photos models context
-  views light kernels reply-parameters parameters parts history-ideas conversation settings settings-usage settings-assistant settings-models project-setup permission credit "${downloads[@]}" assembly-parts alone-parts room room-parameters sidebar sidebar-conversation teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved threads-working
+  views light kernels reply-parameters parameters parts things history-ideas conversation settings settings-usage settings-assistant settings-models project-setup permission credit "${downloads[@]}" assembly-parts alone-parts room room-parameters sidebar sidebar-conversation teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved threads-working
   views light composer-pictures threads-asked threads-status threads-behind threads-messages threads-message threads-draft
   views light projects-working
   views dark projects sidebar

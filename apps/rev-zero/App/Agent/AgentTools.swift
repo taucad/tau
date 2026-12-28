@@ -34,6 +34,7 @@ enum AgentTool: String, CaseIterable {
     case writeAssembly = "write_assembly"
     case editModel = "edit_model"
     case placeBeside = "place_beside"
+    case changeThing = "change_thing"
     case lookUpLibrary = "look_up_library"
     case setParameters = "set_parameters"
     case readModel = "read_model"
@@ -57,6 +58,7 @@ enum AgentTool: String, CaseIterable {
         case .writeModel, .writeExactModel, .writeFeatures: "Building the model"
         case .writeAssembly: "Putting the parts together"
         case .placeBeside: "Putting it in its place"
+        case .changeThing: "Changing something in the scene"
         case .editModel: "Changing the model"
         case .lookUpLibrary: "Looking up how to make it"
         case .setParameters: "Adjusting sizes"
@@ -82,6 +84,7 @@ enum AgentTool: String, CaseIterable {
         case .writeAssembly: "Write the open project as an OpenUSD assembly of several models, each in a file of its own, and build it. It turns a single model into an assembly, and later adds, replaces or removes whole files; anything not named stays as it is. Use edit_model for smaller changes. The result is the same as for write_model."
         case .editModel: "Change part of the open model by exact text replacement, then build it. Every `find` must occur exactly once in the current text of its file. Edits apply in order and all together, or not at all. The result is the same as for write_model."
         case .placeBeside: "Put another thing beside the open model, or beside anything else in the scene: a candlestick next to the dollhouse. The app builds it, measures both and works out a free place, so you need no coordinates, and the first model's files stay as they are. Give `file` and `text` for a new thing, written around its own origin; leave both out to move a thing that is there. Use write_assembly instead for the parts of one object. The result says where it stands, with a picture."
+        case .changeThing: "Give a whole thing in the scene one colour or finish, another name, or take it away: the candlestick in brass. Its file is not changed. To colour only a part of a thing, change its text with edit_model."
         case .lookUpLibrary: "Read how to use a module or function of the BOSL2 library, or find the ones that fit a word or two, such as “gear” or “threaded rod”. It works at once and changes nothing."
         case .setParameters: "Set values of the open model's existing parameters, exactly as if the person had moved the sliders. Prefer it whenever a parameter already covers the request."
         case .readModel: "Read the open model's current text, parameter values and build result, or one file of an assembly."
@@ -147,6 +150,15 @@ enum AgentTool: String, CaseIterable {
                 "gap": ["type": "number", "description": "Millimetres between the two."],
                 "expecting": ["type": "string", "description": "What a picture of a correct result shows."],
             ], required: ["name", "side", "gap", "expecting"])
+        case .changeThing:
+            let share: JSONValue = ["type": "number", "minimum": 0, "maximum": 1]
+            return object([
+                "name": ["type": "string", "description": "What the thing is called now. Leave out for the model the project starts with."],
+                "new_name": ["type": "string"],
+                "colour": ["type": "string", "description": "As #rrggbb, or “own” to go back to the colours in its file."],
+                "metalness": share, "roughness": share,
+                "take_away": ["type": "boolean", "description": "Take it out of the scene. Its file stays in the project."],
+            ], required: [])
         case .lookUpLibrary:
             return object(["query": ["type": "string", "description": "An exact name, such as screw_hole, for its arguments, or one or two words to search for."]], required: ["query"])
         case .setParameters:
@@ -360,6 +372,7 @@ extension AppModel {
             work.expectation = nil
             return await report(on: document, work: &work, withSource: true)
         case .placeBeside: return await place(input, in: document, work: &work)
+        case .changeThing: return await changeThing(input, in: document, work: &work)
         case .history: return await goThroughHistory(input, in: document, work: &work)
         default: break
         }
@@ -516,22 +529,16 @@ extension AppModel {
 
     /// The scene itself makes sure that nothing it goes by has changed, so this needs no newest view of the model.
     private func place(_ input: JSONValue, in document: ModelDocument, work: inout TurnWork) async -> ToolResult {
-        func thing(_ name: String) -> SceneItem? {
-            document.items.first { document.title(of: $0).localizedCaseInsensitiveCompare(name) == .orderedSame }
-        }
-        func nothing(called name: String) -> ToolResult {
-            .failure("Nothing is called “\(name)”. There is: \(document.items.map(document.title).joined(separator: ", ")). Nothing was changed.")
-        }
         guard !document.isEmpty, let first = document.items.first else { return .failure("There is nothing to stand beside yet. Make the model first.") }
         guard let name = input["name"]?.string?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty,
               let side = SceneSide.words.first(where: { $0.word == input["side"]?.string }), let gap = input["gap"]?.number
         else { return .failure("Give a name, a side and a gap.") }
         var other = first
         if let beside = input["beside"]?.string, !beside.isEmpty {
-            guard let found = thing(beside) else { return nothing(called: beside) }
+            guard let found = document.thing(called: beside) else { return .failure(document.nothing(called: beside)) }
             other = found
         }
-        let there = thing(name)
+        let there = document.thing(called: name)
         let placing: ScenePlacing.Thing
         if let named = input["file"]?.string, !named.isEmpty {
             guard there == nil else { return .failure("There is a “\(name)” already. Leave out file and text to move it, or give the new one another name.") }
@@ -540,7 +547,7 @@ extension AppModel {
             guard text != nil || document.files[path] != nil else { return .failure("\(document.noFile(at: path)) Give the text of a new one.") }
             placing = .new(name: name, path: path, text: text)
         } else {
-            guard let there else { return nothing(called: name) }
+            guard let there else { return .failure(document.nothing(called: name)) }
             guard there.item != other.item else { return .failure("“\(name)” cannot stand beside itself.") }
             placing = .there(item: there.item)
         }
@@ -570,6 +577,59 @@ extension AppModel {
             }
             return result
         }
+    }
+
+    /// A thing as a whole. Nothing is built by this.
+    private func changeThing(_ input: JSONValue, in document: ModelDocument, work: inout TurnWork) async -> ToolResult {
+        guard let first = document.items.first, !document.isEmpty else { return .failure("There is nothing in the scene yet. Make the model first.") }
+        var item = first
+        if let name = input["name"]?.string, !name.isEmpty {
+            guard let found = document.thing(called: name) else { return .failure(document.nothing(called: name)) }
+            item = found
+        }
+        let title = document.title(of: item)
+        var traits: [SceneTrait] = [], done: [String] = []
+        if input["take_away"]?.bool == true {
+            guard item != first else { return .failure("The project starts with “\(title)”, so it cannot be taken away. Nothing was changed.") }
+            (traits, done) = ([.there(is: false)], ["“\(title)” is taken away. Its file \(item.model) is still in the project."])
+        } else {
+            let share = (metalness: input["metalness"]?.number, roughness: input["roughness"]?.number)
+            let colour = input["colour"]?.string.flatMap { $0.isEmpty ? nil : $0 }
+            if colour == "own" {
+                traits.append(.finish(finish: nil))
+                done.append("“\(title)” has the colours in its file.")
+            } else if colour != nil || share.metalness != nil || share.roughness != nil {
+                guard let shade = colour.map(SceneFinish.colour(written:)) ?? item.finish?.colour else {
+                    return .failure("Give a colour as #rrggbb. Nothing was changed.")
+                }
+                let finish = SceneFinish(
+                    colour: shade, metalness: share.metalness ?? item.finish?.metalness ?? 0, roughness: share.roughness ?? item.finish?.roughness ?? 0.5
+                )
+                traits.append(.finish(finish: finish))
+                done.append("“\(title)” has the new finish.")
+            }
+            if let name = input["new_name"]?.string?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty {
+                guard item != first else { return .failure("“\(title)” goes by the project's name. Use rename_project. Nothing was changed.") }
+                guard document.thing(called: name).map({ $0.item == item.item }) ?? true else {
+                    return .failure("Something is called “\(name)” already. Nothing was changed.")
+                }
+                traits.append(.name(name: name))
+                done.append("“\(title)” is called “\(name)” now.")
+            }
+        }
+        guard !traits.isEmpty else { return .failure("Say what to change: a colour, a finish, a new name, or take_away.") }
+        let revision = document.revision
+        let hadSeenAll = work.seen != nil || editIsCurrent(base: work.base, current: revision)
+        switch await document.change(item, traits, by: work.author) {
+        case .landed: work.wrote(document, after: revision)
+        case .unchanged: done = ["“\(title)” was like that already."]
+        case .held: return .failure("The person or another agent is changing it at this moment. Nothing was changed. Try it again.")
+        case .outOfDate: return .failure("The scene changed at this moment. Nothing was changed. Try it again.")
+        case .done, .started, .closed, .conflict, .refused, nil: return .failure("That could not be done, and nothing was changed.")
+        }
+        var result = await report(on: document, work: &work, withSource: !hadSeenAll)
+        result.text = (done + [result.text]).joined(separator: "\n")
+        return result
     }
 
     private struct NotWritten: Error { var words: String }
@@ -740,6 +800,14 @@ extension ModelDocument {
         return files[path].map { (path, $0) }
     }
 
+    func thing(called name: String) -> SceneItem? {
+        items.first { title(of: $0).localizedCaseInsensitiveCompare(name) == .orderedSame }
+    }
+
+    func nothing(called name: String) -> String {
+        "Nothing is called “\(name)”. There is: \(items.map(title).joined(separator: ", ")). Nothing was changed."
+    }
+
     func noFile(at path: String) -> String {
         "There is no file \(path). The files are: \(files.keys.sorted().joined(separator: ", "))."
     }
@@ -773,6 +841,19 @@ extension ModelDocument {
         let bytes = Array(source.utf8)
         guard Int(selection.upperBound) <= bytes.count else { return nil }
         return String(bytes: bytes[Int(selection.lowerBound)..<Int(selection.upperBound)], encoding: .utf8)
+    }
+}
+
+extension SceneFinish {
+    /// Red, green and blue from 0 to 1.
+    init(colour: Int, metalness: Double, roughness: Double) {
+        self.init(colour: [16, 8, 0].map { Double(colour >> $0 & 0xFF) / 255 }, metalness: metalness, roughness: roughness)
+    }
+
+    /// From #rrggbb.
+    static func colour(written text: String) -> [Double]? {
+        guard text.count == 7, text.first == "#", let number = Int(text.dropFirst(), radix: 16), number >= 0 else { return nil }
+        return SceneFinish(colour: number, metalness: 0, roughness: 0).colour
     }
 }
 

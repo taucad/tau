@@ -138,6 +138,8 @@ A picture has a camera of its own as well (`SceneHost::open_picture`). It reads 
 
 The tool `place_beside` takes a name, a side and a gap. The app builds the thing where nobody sees it, finds the place and lets it land with its shape, as one step of Undo (`ModelDocument.place`). A model that writes coordinates has to guess how large both things are, and a thing that shows up in the wrong place and is moved afterwards is what the person would see. When something changed between looking and landing, the app looks again by itself, three times at most. An error in the new file comes back with its line, and nothing lands. All agents of a project propose under one name for now, because the tree of agents already decides which of them may change the model.
 
+The tool `change_thing` gives a whole thing a colour, a finish or a name, or takes it away, and the person does the same in the parts panel, where the things are listed once there are two. It writes to the scene and to no file, so a file that two things share stays as it is. A thing that is taken away leaves its file behind, because another thing may show it. The first thing is the project's own model and cannot be taken away.
+
 ## D143: What stands in the room stays where it is
 
 The room put the model down again after each change: on its lowest point, and over its middle when it had grown away from there. With one model nobody noticed. With two things, a candlestick beside the dollhouse would shift the dollhouse, and a thing that hangs lower than the rest would lift it. So the room keeps which point of the scene stands on the floor from when it is set down until somebody presses Place again. The price is that a single model that grows downwards grows into the floor.

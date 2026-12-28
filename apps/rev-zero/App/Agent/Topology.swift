@@ -92,7 +92,7 @@ extension AgentTool {
         switch self {
         case .lookAtModel: .look
         case .readModel, .lookUpLibrary: .read
-        case .writeModel, .writeExactModel, .writeAssembly, .editModel, .setParameters, .writeFeatures, .placeBeside, .undo, .history: .change
+        case .writeModel, .writeExactModel, .writeAssembly, .editModel, .setParameters, .writeFeatures, .placeBeside, .changeThing, .undo, .history: .change
         case .createProject, .openProject, .renameProject, .pinProject, .show, .setAppearance, .setChoices, .setInstructions: .steer
         }
     }

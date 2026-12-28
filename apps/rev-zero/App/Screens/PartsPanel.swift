@@ -15,6 +15,7 @@ struct PartsPanel: View {
     var body: some View {
         ScrollViewReader { reader in
             List { // NATIVE
+                ThingRows(document: document)
                 if hasCopies {
                     Section {
                         if !hidesParts { PartRows(document: document, shown: $shown) }

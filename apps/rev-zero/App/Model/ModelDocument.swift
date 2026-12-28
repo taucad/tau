@@ -401,6 +401,17 @@ final class ModelDocument: Identifiable {
         case taken, held, impossible
     }
 
+    /// Give a thing in the scene another name or finish, or take it away, as one step. Its file stays, for another like it.
+    @discardableResult
+    func change(_ item: SceneItem, _ traits: [SceneTrait], by author: SceneAuthor? = nil) async -> SceneAnswer? {
+        guard !isFixed, !traits.isEmpty else { return nil }
+        endGesture()
+        // The files and values stay as they are here, and what stands in the scene is read from its page.
+        hasOtherPage = true
+        let items = traits.map { SceneItemChange(item: item.item, change: $0) }
+        return await ask(.change(SceneChange(files: [], start: nil, values: [], items: items), by: author)).value
+    }
+
     /// What a thing in the scene is called.
     func title(of item: SceneItem) -> String {
         if let name = item.name { return name }

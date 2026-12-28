@@ -85,7 +85,7 @@ nonisolated enum Turntable {
     private static func jpeg(_ picture: CGImage) -> Data? {
         let data = NSMutableData()
         guard let file = CGImageDestinationCreateWithData(data, UTType.jpeg.identifier as CFString, 1, nil) else { return nil }
-        CGImageDestinationAddImage(file, picture, [kCGImageDestinationLossyCompressionQuality: 0.8] as CFDictionary)
+        CGImageDestinationAddImage(file, picture, [kCGImageDestinationLossyCompressionQuality: 0.6] as CFDictionary)
         return CGImageDestinationFinalize(file) ? data as Data : nil
     }
 

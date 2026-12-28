@@ -84,6 +84,17 @@ actor EngineHost {
         return next
     }
 
+    /// The finished model of a project that nobody has open, or `nil` where there is none or the task is cancelled. One
+    /// that had to be made is kept on the disk.
+    @concurrent nonisolated static func model(of project: Project, files: [ProjectFile], on device: any MTLDevice) async -> ModelScene? {
+        guard let text = files.first(where: { $0.path == project.start })?.bytes.flatMap({ String(data: $0, encoding: .utf8) }), !Task.isCancelled
+        else { return nil }
+        let host = EngineHost(device: device, project: project, files: files)
+        let scene = await withTaskCancellationHandler { try? await host.build(source: text, overrides: project.overrideList) } onCancel: { host.stop() }
+        if scene != nil { Task(priority: .utility) { await host.save() } }
+        return scene
+    }
+
     /// Tell the engine what the project's files say now. It does not wait for a build, which keeps the files it began with.
     nonisolated func setFiles(_ files: [String: String], start: String, insteadOf old: [String: String]) {
         let gone = old.keys.filter { files[$0] == nil }.map { ProjectFile(path: $0, bytes: nil) }

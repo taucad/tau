@@ -201,6 +201,10 @@ final class AppModel {
     @ObservationIgnored let store = ProjectStore()
     /// `nil` only where Metal is missing, which no supported device is.
     @ObservationIgnored let renderer = MTLCreateSystemDefaultDevice().flatMap { Renderer(device: $0) }
+    /// The model on a page of pictures that turns because it is touched.
+    @ObservationIgnored private(set) lazy var spinner = Spinner(renderer: renderer) { [weak self] in await self?.model(of: $0) }
+    /// The model that turned last, for the next touch.
+    @ObservationIgnored private var touched: (picture: Stills.Want, scene: ModelScene)?
     /// Time in the background, for all of them together.
     @ObservationIgnored let away = AwayWork()
     @ObservationIgnored private(set) lazy var providers = Providers(
@@ -235,6 +239,7 @@ final class AppModel {
     func enterBackground() async {
         // Before anything else: iOS ends an app that uses the graphics processor from the background.
         language.enterBackground()
+        spinner.stop()
         dictation.stop()
         conversation.leave()
         // A few seconds are enough to write the project and its geometry.
@@ -250,6 +255,7 @@ final class AppModel {
         measurements.warnedOfMemory()
         language.warn()
         stills.release()
+        touched = nil
         Task { await releaseEngines() }
     }
 
@@ -450,6 +456,7 @@ final class AppModel {
             opening = project.id
         }
         stopFilling()
+        touched = nil
         await putAway(session)
         let document = ModelDocument(project: project, files: files, store: store, device: renderer.device, measurements: measurements)
         await document.saveNow()
@@ -715,6 +722,23 @@ final class AppModel {
 
     /// Wait for the picture of the project that was closed last.
     func pictured() async { await picturing?.value }
+
+    /// The model of a project or an example that nobody has open, to turn on its page. What was built before comes from the
+    /// disk in a moment.
+    private func model(of piece: Piece.ID) async -> ModelScene? {
+        if case .project(let id) = piece, let scene = session(of: id)?.document?.scene { return scene }
+        guard let picture = still(of: piece), let device = renderer?.device else { return nil }
+        if let touched, touched.picture == picture { return touched.scene }
+        let project: Project, files: [ProjectFile]?
+        switch self.piece(piece) {
+        case .project(let found): (project, files) = (found, try? await store.files(of: found))
+        case .example(let example): (project, files) = (Project(name: example.name, entry: example.entry), await example.files())
+        case nil: return nil
+        }
+        guard let files, let scene = await EngineHost.model(of: project, files: files, on: device), !Task.isCancelled else { return nil }
+        touched = (picture, scene)
+        return scene
+    }
 
     private static let triedKey = "picturesTried"
 

@@ -53,7 +53,14 @@ private struct Flight: View {
                 .accessibilityHidden(true)
             ZStack(alignment: .topLeading) {
                 surface.place(surfaceFrame)
-                picture.place(pictureFrame)
+                picture.place(pictureFrame).opacity(isSpinning ? 0 : 1)
+                // Its size stays, because a view of the system does not follow an animated one.
+                if peek.place == .page {
+                    SpinPicture(piece: piece.id)
+                        .frame(width: peek.spot.frame.width, height: peek.spot.frame.height)
+                        .scaleEffect(pictureFrame.width / max(peek.spot.frame.width, 1))
+                        .position(x: pictureFrame.midX, y: pictureFrame.midY)
+                }
             }
             .mask { Rectangle().place(stage == .held ? peek.window ?? whole : whole) }
             .allowsHitTesting(false)
@@ -81,6 +88,9 @@ private struct Flight: View {
     }
 
     // MARK: - What is seen
+
+    /// The model turns on the card, and is back at its first side by the time that the card is left.
+    private var isSpinning: Bool { peek.place == .page && app.spinner.shows(piece.id) }
 
     private var surface: some View {
         RoundedRectangle(cornerRadius: stage == .viewer && !isCalm ? 0 : Theme.cardRadius, style: .continuous)
@@ -223,6 +233,7 @@ private struct Flight: View {
     }
 
     private func goBack() {
+        app.spinner.letGo(piece.id)
         guard !isCalm else { return withAnimation(Theme.quick) { app.putDown(peek) } }
         withAnimation(Theme.slide) { stage = .held } completion: {
             withAnimation(.easeOut(duration: 0.12)) { app.putDown(peek) }
@@ -231,6 +242,7 @@ private struct Flight: View {
 
     private func open() {
         guard stage != .viewer else { return }
+        app.spinner.letGo(piece.id)
         withAnimation(isCalm ? Theme.quick : Theme.slide) { stage = .viewer }
         // Out of the way by the time that the picture has arrived.
         app.isDrawerOpen = false

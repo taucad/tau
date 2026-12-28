@@ -229,7 +229,7 @@ enum Demo {
             if view == "team" { return try await DemoTeam.run(in: app) }
             if view.hasPrefix("questions-") { return try await DemoTeam.showQuestions(view, in: app) }
             if view.hasPrefix("threads-") { return try await DemoTeam.show(view, in: app) }
-            if ["projects", "sidebar", "preview", "tapped"].contains(where: view.hasPrefix) { try await fillList(in: app) }
+            if ["projects", "sidebar", "preview", "tapped", "turning"].contains(where: view.hasPrefix) { try await fillList(in: app) }
             if view == "room-check" { return try await standInRoom(in: app) }
             if ["room", "room-entering", "room-left"].contains(view), let example = Example.with(id: "robot-arm") {
                 try await app.open(example)
@@ -293,6 +293,11 @@ enum Demo {
                 await app.pictured()
                 _ = await app.go(to: .projects)
                 if let project = app.projects.first(where: { $0.name == name }) { try await hold(.project(project), from: .page, in: app) }
+            case "turning":
+                await app.close()
+                await app.pictured()
+                _ = await app.go(to: .projects)
+                try await turnTile(in: app)
             case "preview-list":
                 await app.pictured()
                 _ = await app.go(to: .projects)
@@ -509,6 +514,38 @@ enum Demo {
         app.pickUp(piece.id, from: place)
         try await Task.sleep(for: .seconds(view == "preview-landed" ? 6 : 2))
         if app.peek == nil { print("demo failed: \(piece.name) was not picked up") } // lint: allow read by CI
+    }
+
+    /// One tile is touched and let go, and another is touched while the first goes back. Then nothing may be drawn.
+    private static func turnTile(in app: AppModel) async throws {
+        let spinner = app.spinner
+        guard let surface = spinner.surface, app.projects.count > 1 else { throw AppError.noGraphics }
+        try await Task.sleep(for: .seconds(1))
+        let clock = ContinuousClock()
+        func seen(_ piece: Piece.ID) async throws -> Int {
+            let start = clock.now
+            while !spinner.shows(piece), clock.now - start < .seconds(20) { try await Task.sleep(for: .milliseconds(2)) }
+            return Int((clock.now - start) / .milliseconds(1))
+        }
+        let (one, other) = (Piece.ID.project(app.projects[0].id), Piece.ID.project(app.projects[1].id))
+        spinner.touch(one)
+        let first = try await seen(one)
+        let before = surface.drawn
+        try await Task.sleep(for: .seconds(2))
+        let (pictures, seconds) = (surface.drawn.pictures - before.pictures, surface.drawn.seconds - before.seconds)
+        print("spin: seen after \(first) ms, \(pictures) pictures in 2 s, main thread \(Int(seconds / Double(max(pictures, 1)) * 1_000_000)) us each") // lint: allow read by CI
+        spinner.letGo(one)
+        spinner.touch(other)
+        let second = try await seen(other)
+        print("spin: the next one after \(second) ms, first gone: \(!spinner.shows(one))") // lint: allow read by CI
+        spinner.letGo(other)
+        try await Task.sleep(for: .seconds(2))
+        let rest = surface.drawn.pictures
+        try await Task.sleep(for: .seconds(1))
+        print("spin: at rest: \(spinner.shown == nil), \(surface.drawn.pictures - rest) pictures drawn") // lint: allow read by CI
+        // For the photograph.
+        spinner.touch(one)
+        _ = try await seen(one)
     }
 
     /// The pictures in sight come in one go, and not one after another.

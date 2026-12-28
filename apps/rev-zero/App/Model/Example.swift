@@ -1,4 +1,5 @@
 import Foundation
+import RevZeroCore
 
 /// A finished model that comes with the app, in `content/examples`.
 nonisolated struct Example: Identifiable, Hashable, Sendable {
@@ -78,4 +79,6 @@ nonisolated struct Example: Identifiable, Hashable, Sendable {
             Example("keepsake-box", "Keepsake box", "shippingbox", "Wood, stone and brass, with a hinged lid", is: "a small jewellery box with a hinged lid", entry: "keepsake-box.usda"),
         ]),
     ]
+
+    @concurrent func files() async -> [ProjectFile]? { folder.flatMap { try? ProjectStore.modelFiles(in: $0) } }
 }

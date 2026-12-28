@@ -66,6 +66,9 @@ struct PieceTile: View {
     let piece: Piece
     let pick: Pick?
     @Environment(AppModel.self) private var app
+    @Environment(\.accessibilityReduceMotion) private var isCalm
+    @State private var isPressed = false
+    @State private var isPointedAt = false
 
     init(_ piece: Piece, pick: Pick? = nil) {
         self.piece = piece
@@ -86,9 +89,20 @@ struct PieceTile: View {
             .contentShape(.rect)
             .accessibilityElement(children: .combine)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(Pressed(isPressed: $isPressed, dims: isCalm || pick != nil))
+        .onHover { isPointedAt = $0 } // NATIVE
+        .onChange(of: isTouched) { if $1 { app.spinner.touch(piece.id) } else { app.spinner.letGo(piece.id) } }
+        .onDisappear { app.spinner.leave(piece.id) }
         .accessibilityAddTraits(pick?.isPicked == true ? .isSelected : [])
         .picksUp(piece.id, in: .page, isEnabled: pick == nil)
+    }
+
+    /// Its model turns while a finger or a pointer is on it, and on the card that a hold makes of it. The system gives the
+    /// button a touch only once it is no scroll.
+    private var isTouched: Bool {
+        guard pick == nil, !isCalm else { return false }
+        if let peek = app.peek, peek.piece == piece.id { return peek.place == .page && !peek.opens }
+        return isPressed || isPointedAt
     }
 
     private func mark(_ isPicked: Bool) -> some View {
@@ -98,6 +112,18 @@ struct PieceTile: View {
             .foregroundStyle(isPicked ? Theme.onAccent : Color.secondary, Theme.accent)
             .padding(Theme.gap)
             .accessibilityHidden(true)
+    }
+}
+
+/// Says when it is pressed. It turns then, so it is dimmed only where it does not.
+private struct Pressed: ButtonStyle {
+    @Binding var isPressed: Bool
+    let dims: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .opacity(dims && configuration.isPressed ? 0.7 : 1)
+            .onChange(of: configuration.isPressed) { isPressed = $1 }
     }
 }
 

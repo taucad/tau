@@ -8,6 +8,10 @@ The pictures on the page stand still. For a day they turned as those in the list
 
 They also came one after another, because each tile read its own. `Stills` reads those that come into sight together side by side and shows them in one go, has the first of them before the page is shown at the start of the app, and reads the rest of the page ahead of a scroll. How many it keeps follows `memory_plan`.
 
+One model turns while it is touched, which the owner asked for, and goes on turning on the card that a hold makes of it. It is drawn live on one surface that all tiles share (`Spinner`), at the pace of the screen. Its geometry is on the disk already, so nothing is drawn or stored ahead: the examples took 4 to 150 ms to open again in the simulator. The other ways were weighed: sets of pictures jump from side to side, take megabytes for each model and have to be drawn before anyone asks, a video has the same faults and is slow to start, and a surface for each tile costs memory for tiles that nobody touches.
+
+The surface begins with the drawing that made the still picture, from the same side and at the same size, takes its place only once it is drawn, and picks up speed from rest. Let go, it goes back the shorter way along the curve of a glide, whose proofs say that it starts at the speed it had and ends exactly at rest. Which tile has the surface is a proved rule too (`core/src/protocol/spin.rs`): only a touch starts a turn, a turning picture is never cut off by the next, and after the last touch nothing is drawn. A touch that begins a scroll starts nothing, because the system holds it back from the button.
+
 ## D181: A long hold on a project shows it in a bubble, the same in the list and on the page
 
 It was the system's context menu until D186. `picksUp` is the one place it is made.

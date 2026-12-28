@@ -55,10 +55,11 @@ struct StillPicture: View {
         let still = app.stills[piece]
         ZStack {
             if let image = still?.image {
-                Image(uiImage: image).resizable().scaledToFill()
+                Image(uiImage: image).resizable().scaledToFill().opacity(app.spinner.shows(piece) ? 0 : 1)
             } else if still != nil {
                 Image(systemName: "cube").placeholder(in: Theme.tile)
             }
+            SpinPicture(piece: piece, isHere: app.peek?.piece != piece)
         }
         .accessibilityHidden(true)
         // Its version rises when the picture is written, which is after the page is already back on screen.

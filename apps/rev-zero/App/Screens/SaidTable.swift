@@ -59,7 +59,7 @@ struct SaidTableView: View {
     }
 }
 
-private extension SaidTable.Side {
+private nonisolated extension SaidTable.Side {
     var text: TextAlignment {
         switch self {
         case .leading: .leading
@@ -78,7 +78,7 @@ private extension SaidTable.Side {
 }
 
 /// Places the longest words of every column, which are only measured, then what lies behind every row, then the cells.
-private struct TableLayout: Layout {
+private nonisolated struct TableLayout: Layout {
     let sides: [SaidTable.Side]
     let rows: Int
     let isMoved: Bool

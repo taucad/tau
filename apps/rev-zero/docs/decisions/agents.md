@@ -71,6 +71,12 @@ A finished task has a blue tick on a pale disc and struck words, and a blue line
 
 The blue is Claude's. It is the one place in the app with it, so that what is done stands out from what is not.
 
+## D226: The task list stands in the session where it last changed
+
+A session's conversation shows the list as a card at the turn that last changed it, before the answer of that turn. While the session works, the card stands over the steps that go on. There is one card, which moves with each change, so no old copy says something else. The header and the drawer keep the list too.
+
+The card is drawn as Claude draws it in a thread: a ring that turns for the task at work, dotted rings for those that wait, and no line between them.
+
 ## D217: Work has no limit on its cost, its length or its agents
 
 A request with five threads on a car stopped after five minutes with 7 of 22 tasks done, because it had cost two dollars. The number was ours, not the person's. So the limits on cost, on answers of models, on steps in a turn, and on agents and messages in a request are gone, and with them the time after which an answer, a tool or a measurement was given up. This takes back the limits in D77 and in the first design.
@@ -80,3 +86,15 @@ What still ends work: the model finds nothing more to do, the person presses Sto
 An agent that waits while nobody it started is at work is told so, and that counts as a failure. Without it such an agent would ask its model again at once, for as long as there is credit.
 
 The proof that every request ends by itself went with the limits. What is proved instead is that only an answer of a model makes more work, and that an agent which does not fail again and again is never cut off.
+
+## D209: On Auto, an agent may name the model of one it starts
+
+Every role used the same model, so a quick measurement cost as much per word as the hardest part. Now `start_agent` takes an optional model beside the effort. It offers one for quick, one for ordinary and one for demanding work: the first of each kind in the pack's `routes` that Tau offers and the person allowed. So a new model needs no new build. Without a name the session's default answers (D219).
+
+The person's choice of a model still holds for every agent, and then the tool does not mention models at all. What an agent named is kept with the session. A thread that is written to later follows a choice the person has made since, and returns to what was named when they go back to Auto. A named model that cannot answer gives way to the default.
+
+## D219: A session's model comes from the project, and the project's from the settings
+
+The content pack named Opus 5.6 for every role, so with Auto a session did not follow what Auto picks. The pack now says only how hard a role thinks. A project can have a model and an effort of its own, as it has a team (D198). Without one it follows the settings. The order is the project's choice, the choice in the settings, then Auto, which takes the first model that can answer in the pack's `routes`. A choice that is gone or paused gives way to the next in that order.
+
+A model picked in an open project is that project's own. Before, it changed the model of every project. The project's settings and the list of models both offer "As in the settings".

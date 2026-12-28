@@ -8,11 +8,15 @@ import UIKit
 
 /// The camera's picture with the model in it, as often as the screen can show one.
 ///
-/// ARView draws at most 60 times a second and cannot be asked for more, and the camera gives no more than that
-/// either. So this draws the model over each camera picture with RealityKit's own renderer, from where the phone was
-/// when it was taken. At the refresh between two of them it shows the finished picture again, moved to where the phone
-/// is by then (`RoomShot.turned`). Model and room move as one picture, so neither swims against the other, and the
-/// refresh costs one read for each point of the screen. `roomBeat`, proved in `core/proofs`, says which it is.
+/// The system's own view of a room draws at most 60 times a second, and the camera gives no more than that either. So
+/// this draws the model over each camera picture with RealityKit's own renderer, from where the phone was when it was
+/// taken. At the refresh between two of them it shows the finished picture again, moved to where the phone is by then
+/// (`RoomShot.turned`). Model and room move as one picture, so neither swims against the other, and the refresh costs
+/// one read for each point of the screen. `roomBeat`, proved in `core/proofs`, says which it is.
+///
+/// The main thread never waits for the screen. The system brings the picture to draw on along with the refresh, and
+/// leaves refreshes out while it has none, as when a menu's glass over the room keeps it busy. Asking for one instead
+/// can take up to a second, in which nothing else would move.
 // CUSTOM: no system view shows a room at 120 pictures a second.
 final class RoomScreen: UIView {
     /// The camera's newest picture, for the way the phone is held.
@@ -38,8 +42,14 @@ final class RoomScreen: UIView {
     private let eye = Entity()
     private let surface = CAMetalLayer()
     private var picture: (texture: any MTLTexture, plain: any MTLTexture, output: RealityRenderer.CameraOutput)?
-    private var link: CADisplayLink?
+    private var link: CAMetalDisplayLink?
     private var beat = roomBeatInitial()
+    /// Fewer points for a hot phone or a large model, rather than fewer pictures.
+    private var sharpness = RoomScreen.known {
+        didSet { Self.known = sharpness.isPointless ? roomSharpnessInitial() : sharpness }
+    }
+    /// The next visit begins as the last one ended, so that nobody sees it settle each time.
+    private static var known = roomSharpnessInitial()
     private var last: TimeInterval?
     /// Time that `onFrame` has not been told of.
     private var owed: TimeInterval = 0
@@ -109,9 +119,15 @@ final class RoomScreen: UIView {
         link?.invalidate()
         link = nil
         last = nil
-        guard let screen = window?.windowScene?.screen else { return }
+        begin()
+    }
+
+    /// There is nothing to draw on before it has a size.
+    private func begin() {
+        guard link == nil, let screen = window?.windowScene?.screen, surface.drawableSize.width >= 1, surface.drawableSize.height >= 1 else { return }
         let most = Float(screen.maximumFramesPerSecond)
-        let link = CADisplayLink(target: Ticker(screen: self), selector: #selector(Ticker.tick(_:)))
+        let link = CAMetalDisplayLink(metalLayer: surface)
+        link.delegate = self
         link.preferredFrameRateRange = CAFrameRateRange(minimum: min(80, most), maximum: most, preferred: most)
         link.add(to: .main, forMode: .common)
         self.link = link
@@ -135,27 +151,22 @@ final class RoomScreen: UIView {
         surface.contentsScale = window?.windowScene?.screen.scale ?? 1
         surface.drawableSize = CGSize(width: (bounds.width * surface.contentsScale).rounded(), height: (bounds.height * surface.contentsScale).rounded())
         CATransaction.commit()
-    }
-
-    /// The screen's link holds on to its target, which would keep this view for ever.
-    private final class Ticker: NSObject {
-        private weak var screen: RoomScreen?
-        init(screen: RoomScreen) { self.screen = screen }
-        @objc func tick(_ link: CADisplayLink) { screen?.refresh(at: link.targetTimestamp) }
+        begin()
     }
 
     // MARK: - Drawing
 
-    private func refresh(at time: TimeInterval) {
+    private func refresh(at time: TimeInterval, on drawable: any CAMetalDrawable) {
         owed += last.map { time - $0 } ?? 0
         last = time
-        guard surface.drawableSize.width >= 1, surface.drawableSize.height >= 1 else { return }
         let next = newest(), moment = self.moment()
         let isNew = next.map { $0.time != shot?.time } ?? false
+        let isLost = !moment.isCarried && !canTurn(for: moment), isFull = beat.waiting >= roomWaiting()
         let step = roomBeat(state: beat, refresh: RoomRefresh(
-            at: UInt64(max(time, 0) * 1_000_000), isNew: isNew, isMoving: moment.isMoving, isCarried: moment.isCarried || !canTurn(for: moment)
+            at: UInt64(max(time, 0) * 1_000_000), isNew: isNew, isMoving: moment.isMoving, isCarried: moment.isCarried || isLost
         ))
         beat = step.next
+        report(.refreshed(step.picture != .keep ? .shown : isFull ? .full : isLost ? .lost : moment.isCarried ? .carried : .same))
         switch step.picture {
         case .keep:
             // Whoever waits for a camera that gives nothing still has to be told that time passes.
@@ -171,11 +182,10 @@ final class RoomScreen: UIView {
             onFrame(owed)
             draw(after: owed)
             owed = 0
-            show(ahead: ahead, wasDrawn: true)
+            show(ahead: ahead, wasDrawn: true, on: drawable)
         case .turn(let ahead):
-            onFrame(owed)
-            owed = 0
-            show(ahead: ahead, wasDrawn: false)
+            // Nothing moves, so whoever moves the model has nothing to do. The time is told with the next camera picture.
+            show(ahead: ahead, wasDrawn: false, on: drawable)
         }
     }
 
@@ -192,10 +202,15 @@ final class RoomScreen: UIView {
         commands.encodeSignalEvent(event, value: turn - 1)
         let turn = self.turn
         commands.addCompletedHandler { @Sendable [weak self] done in
-            let start = done.gpuStartTime
-            Task { @MainActor in self?.began[turn] = start }
+            let (start, end) = (done.gpuStartTime, done.gpuEndTime)
+            Task { @MainActor in
+                self?.began[turn] = start
+                if start > 0, end > start { self?.report(.filled(milliseconds: (end - start) * 1_000)) }
+            }
         }
         commands.commit()
+        let began = CACurrentMediaTime()
+        defer { report(.handed(milliseconds: (CACurrentMediaTime() - began) * 1_000)) }
         do {
             try renderer.updateAndRender(
                 deltaTime: time, cameraOutput: picture.output,
@@ -212,7 +227,7 @@ final class RoomScreen: UIView {
     }
 
     /// Bring the finished picture to the screen, as the phone sees it so many microseconds later.
-    private func show(ahead: UInt32, wasDrawn: Bool) {
+    private func show(ahead: UInt32, wasDrawn: Bool, on drawable: any CAMetalDrawable) {
         guard let picture, let shot, let commands = tools.queue.makeCommandBuffer() else {
             beat = roomBeatFinished(state: beat)
             return
@@ -220,14 +235,11 @@ final class RoomScreen: UIView {
         commands.label = "show"
         let turn = self.turn
         commands.encodeWaitForEvent(event, value: turn)
-        // Asked for last, because it can take a moment when the screen is behind.
-        if let drawable = surface.nextDrawable() {
-            let map = ahead > 0 ? turned(after: Float(ahead) / 1_000_000, of: shot, for: moment()) : nil
-            fill(drawable.texture, in: commands, with: tools.turned, reading: [picture.plain], map: map ?? matrix_identity_float3x3)
-            let rate = window?.windowScene?.screen.maximumFramesPerSecond ?? 60
-            drawable.whenShown { [weak self] in self?.report(.shown(at: $0, rate: rate)) }
-            commands.present(drawable)
-        }
+        let map = ahead > 0 ? turned(after: Float(ahead) / 1_000_000, of: shot, for: moment()) : nil
+        fill(drawable.texture, in: commands, with: tools.turned, reading: [picture.plain], map: map ?? matrix_identity_float3x3)
+        let rate = self.rate
+        drawable.whenShown { [weak self] in self?.report(.shown(at: $0, rate: rate)) }
+        commands.present(drawable)
         commands.addCompletedHandler { @Sendable [weak self] done in
             let (start, end) = (done.gpuStartTime, done.gpuEndTime)
             Task { @MainActor in self?.finish(turn, from: start, to: end, wasDrawn: wasDrawn) }
@@ -241,7 +253,20 @@ final class RoomScreen: UIView {
         began = began.filter { $0.key > turn }
         // 0 when the graphics processor was taken away, as when the app goes to the background.
         guard let first, first > 0, end > first else { return }
-        report(wasDrawn ? .drawn(milliseconds: (end - first) * 1_000) : .turned(milliseconds: (end - first) * 1_000))
+        report(wasDrawn ? .drawn(milliseconds: (end - first) * 1_000, side: Int(roomSide(state: sharpness))) : .turned(milliseconds: (end - first) * 1_000))
+        if wasDrawn, settles { sharpness = roomSharpness(state: sharpness, time: UInt32(min(end - first, 1) * 1_000_000), refresh: UInt32(1_000_000 / rate)) }
+    }
+
+    /// Pictures a second that the screen can show.
+    private var rate: Int { max(window?.windowScene?.screen.maximumFramesPerSecond ?? 60, 1) }
+
+    /// A Mac draws the simulator's room at its own pace, and CI compares its pictures point by point.
+    private var settles: Bool {
+        #if DEBUG && targetEnvironment(simulator)
+        Demo.view == "room-camera"
+        #else
+        true
+        #endif
     }
 
     private func fill(
@@ -262,7 +287,8 @@ final class RoomScreen: UIView {
     }
 
     private func target() -> (texture: any MTLTexture, plain: any MTLTexture, output: RealityRenderer.CameraOutput)? {
-        let (width, height) = (Int(surface.drawableSize.width), Int(surface.drawableSize.height))
+        let side = Int(roomSide(state: sharpness))
+        let (width, height) = (Int(surface.drawableSize.width) * side / 100, Int(surface.drawableSize.height) * side / 100)
         if let picture, picture.texture.width == width, picture.texture.height == height { return picture }
         let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm_srgb, width: width, height: height, mipmapped: false)
         descriptor.usage = [.renderTarget, .shaderRead, .pixelFormatView]
@@ -337,6 +363,14 @@ final class RoomScreen: UIView {
             bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue),
             provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent
         ) else { return nil }
-        return UIImage(cgImage: image, scale: surface.contentsScale, orientation: .up)
+        return UIImage(cgImage: image, scale: CGFloat(width) / max(bounds.width, 1), orientation: .up)
+    }
+}
+
+extension RoomScreen: CAMetalDisplayLinkDelegate {
+    func metalDisplayLink(_ link: CAMetalDisplayLink, needsUpdate update: CAMetalDisplayLink.Update) {
+        let began = CACurrentMediaTime()
+        refresh(at: update.targetPresentationTimestamp, on: update.drawable)
+        report(.worked(milliseconds: (CACurrentMediaTime() - began) * 1_000))
     }
 }

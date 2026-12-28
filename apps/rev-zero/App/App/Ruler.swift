@@ -5,6 +5,8 @@ extension View {
     func ruled(_ part: TalkPart, below above: TalkPart?, in column: UUID) -> some View {
         #if DEBUG
         return onGeometryChange(for: CGRect.self) { $0.frame(in: .scrollView) } action: { Ruler.keep($0, of: part, below: above, in: column) }
+            // Out of sight it may be kept without being told where it went.
+            .onScrollVisibilityChange(threshold: 0.01) { if !$0 { Ruler.forget(part, in: column) } }
             .onDisappear { Ruler.forget(part, in: column) }
         #else
         return self

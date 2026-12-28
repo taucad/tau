@@ -20,22 +20,30 @@ struct ArcRow: View {
         sessions.count == 1 ? "Waiting on you" : "\(sessions.count { team.state(of: $0) == .waitingOnYou }) waiting on you"
     }
 
+    private func names(of sessions: [TeamMember], isShort: Bool) -> some View {
+        HStack(spacing: 6) {
+            Text(name).lineLimit(1)
+            if let shown = sessions.max(by: { team.urgency(of: $0) < team.urgency(of: $1) }) {
+                // One at work needs no mark: how far its tasks are says so.
+                if team.state(of: shown) != .working {
+                    SessionSymbol(team: team, session: shown)
+                } else if passed.count == 1, !shown.tasks.isEmpty {
+                    Text("\(shown.tasks.count { $0.state == .done })/\(shown.tasks.count)").monospacedDigit()
+                }
+                if !isShort, team.state(of: shown) == .waitingOnYou { Text(waiting(sessions)).foregroundStyle(Theme.warning).lineLimit(1) }
+            }
+        }
+    }
+
     var body: some View {
         let sessions = passed.compactMap { team.session(numbered: $0.other) }
         Button {
             if passed.count > 1 { app.drawer = .passed(passed) } else if let session = sessions.first { app.open(session) }
         } label: {
-            HStack(spacing: 6) {
-                Text(name).lineLimit(1)
-                if let shown = sessions.max(by: { team.urgency(of: $0) < team.urgency(of: $1) }) {
-                    // One at work needs no mark: how far its tasks are says so.
-                    if team.state(of: shown) != .working {
-                        SessionSymbol(team: team, session: shown)
-                    } else if passed.count == 1, !shown.tasks.isEmpty {
-                        Text("\(shown.tasks.count { $0.state == .done })/\(shown.tasks.count)").monospacedDigit()
-                    }
-                    if team.state(of: shown) == .waitingOnYou { Text(waiting(sessions)).foregroundStyle(Theme.warning).lineLimit(1) }
-                }
+            // Of large words the mark alone is left, which is better than two halves of a word.
+            ViewThatFits(in: .horizontal) {
+                names(of: sessions, isShort: false)
+                names(of: sessions, isShort: true)
             }
             .font(.subheadline)
             .foregroundStyle(.secondary)
@@ -55,6 +63,7 @@ struct ArcRow: View {
         .disabled(sessions.isEmpty)
         .accessibilityElement(children: .combine)
         .accessibilityLabel(side == .above ? "From \(name)" : "Sent to \(name)")
+        .accessibilityValue(sessions.contains { team.state(of: $0) == .waitingOnYou } ? waiting(sessions) : "")
         .accessibilityHint(passed.count == 1 ? "Opens the session" : "Shows the sessions")
     }
 }

@@ -124,3 +124,27 @@ A session knows only its own part. What the person writes there may be work for 
 Nobody waits for the main conversation then, so its words are dropped unless it started or wrote to a session, stopped or closed one, or changed the model. So the person does not get two answers. The report of the session that was told is dropped in the same way, and a report of work that was moved is not. When the person writes in the main conversation meanwhile, that is answered as always. While it is at work on a request, copies wait for its end.
 
 A tap on an answer that the session offered is not copied, because it belongs nowhere else. Every other message in a session costs one more request to the main conversation's model.
+
+## D236: Whoever starts others only leads, and only those that start nobody work on the model
+
+With Workers and Threads the assistant had every tool, and its instructions asked it to share the work out. So it could just as well do the work itself, or look at the model again after each report, while the person waited for it. Now the tools follow from the role. A role that can start others leads, and has no tool that reads the model's text, looks at it, measures it or changes it. That follows from `starts` in the topology, so a team that is added later cannot say otherwise. The core refuses such a call and the app does not offer the tool. The grants stay as they were, because they are what a role may hand on (D75).
+
+| Team    | Leads                                                                          | Works on the model               |
+| ------- | ------------------------------------------------------------------------------ | -------------------------------- |
+| Solo    | nobody                                                                         | the assistant                    |
+| Workers | the assistant                                                                  | builders, readers and inspectors |
+| Threads | the assistant leads threads and has workers for small things, threads lead too | builders, readers and inspectors |
+
+One that leads still reads the size, the parts and the parameter values, because without them it could not tell what a request is about. It steers the app: it opens, names and pins projects, and keeps the project memory. The app still measures the whole model at the end by itself, with no model asked, and one that leads has each finding corrected by the agent that made the part.
+
+Those that lead may take at most half of the places at work, so there is always one for somebody who works. With Threads eight agents work at the same time, four of them leading at most. When every place is taken, the app waits for one before it answers `start_agent`, so that no model is asked again and again.
+
+What each agent is told about who does what is written from the same topology, in `RoleBrief.swift`, so words and tools cannot differ. The content pack holds how to do it: `lead` for the assistant of a team, `thread`, and a text for each team. An app from before reads `coordinator` as it did.
+
+This takes back what D203 says about a value or a small change: with a team that is led, one worker gets it. So a small change takes longer there than with Solo. For that reason Auto now works alone for a quick or an ordinary request and takes Threads only for a demanding one. What the difference costs is not measured with real models yet.
+
+## D237: An agent has the model and effort its starter names, and the project's when none is named
+
+The assistant of a team always thinks at low effort, because it hands work out and passes on what came of it. With Threads the workers it starts itself do too: they are for small things, and what needs thought gets a thread. The core decides both (`effort_of`).
+
+Every other agent takes what `start_agent` names for it, a model, an effort or both. What is not named comes from the project's settings, then the settings, then Auto (D219). This takes back a part of D209: a model the person chose is now the usual one and no longer the only one, so the tool offers others beside it. A company the person did not allow is never offered and never used, and a model on this device still answers alone.

@@ -17,7 +17,7 @@ final class TeamMember: Identifiable {
     var starter: UInt32
     var title: String
     var pick: ModelPick
-    /// The model and the effort that the one who started it named, if any. The person's choice comes before them.
+    /// The model and the effort that the one who started it named, if any. They come before the project's own.
     var asked = TeamRecord.Asked()
     /// What was said in it, for the person. The coordinator's words are the project's own conversation.
     var chat: [ChatEntry] = []

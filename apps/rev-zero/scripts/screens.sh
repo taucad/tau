@@ -66,7 +66,7 @@ take() {
   [[ "$look" == "$shown" ]] || xcrun simctl ui "$device" appearance "$look" || return 2
   shown="$look"
   # Only the views that ask GitHub get the job's token, which can only read and ends with the job.
-  [[ "$view" == link* ]] && token="${GH_TOKEN:-}"
+  case "$view" in link* | repository | settings-github-models) token="${GH_TOKEN:-}" ;; esac
   started="$(SIMCTL_CHILD_GITHUB_TOKEN="$token" xcrun simctl launch --terminate-running-process --stdout="$PWD/$log" --stderr="$PWD/$log" "$device" "$bundle" --demo "$view" ${shape:+--shape "$shape"})" || return 2
   # The app says when the view is ready, which takes a stalled machine over half a minute. The wait after it is for
   # the transition.
@@ -246,10 +246,11 @@ said() {
         && grep -Fxq 'before: newer: left as it is' "$log"
       ;;
     # A link opens the version it names, straight from GitHub, and one that names nothing says so.
-    link) grep '^link: ' "$log" || true; grep -Fxq 'link: opened Fluted Vase, built' "$log" ;;
+    # Where not everybody may read, the person's own account opens it.
+    link | link-private) grep '^link: ' "$log" || true; grep -Fxq 'link: opened Fluted Vase, built' "$log" ;;
     link-refused) grep '^link: ' "$log" || true; grep -Fxq 'link: This version is not on GitHub, or its repository is private.' "$log" ;;
-    # A repository's models are found and one opens as a project, straight from GitHub.
-    repository) grep '^repository: ' "$log" || true; grep -Fxq 'repository: opened Fluted Vase from main, built' "$log" ;;
+    # A repository's models are found and one opens as a project, straight from GitHub. The link to it opens the same.
+    repository) grep -E '^(repository|shared): ' "$log" || true; grep -Fxq 'repository: opened Fluted Vase from main, built' "$log" && grep -Fxq 'shared: opened Fluted Vase, built' "$log" ;;
     settings-github-models) grep '^models: ' "$log" || true; grep -Fxq 'models: found the vase' "$log" ;;
     # The project's row in the list says it too.
     working-list) grep -q '^activity: Thinking, said in the conversation: false$' "$log" ;;
@@ -287,7 +288,7 @@ if wants phone; then
   views light working-list
 fi
 if wants work; then
-  views light assembly assembly-parameters assembly-parts assembly-copies assembly-shared alone alone-parts alone-copy alone-script engine-parts chess-parts chess-copies chess-steps quadcopter-parts arm arm-moved arm-parameters arm-broken arm-hand box box-shared vase-shared link link-refused repository
+  views light assembly assembly-parameters assembly-parts assembly-copies assembly-shared alone alone-parts alone-copy alone-script engine-parts chess-parts chess-copies chess-steps quadcopter-parts arm arm-moved arm-parameters arm-broken arm-hand box box-shared vase-shared link link-refused link-private repository
   # Copies of a part are one row with their number, from an assembly and from a script.
   grep -Fq 'Parts: Cap × 2, Bolt × 8, Housing, Core.' "$out/assembly-parts-light.log" || failed=1
   grep -Fq 'demo ready: engine-parts Piston × 8 selected' "$out/engine-parts-light.log" || failed=1
@@ -295,6 +296,11 @@ if wants work; then
   for line in 'a row: 2, Cap × 2 alone' 'one copy: 1, Cap alone' 'the same again: everything, nothing alone' 'the button: everything, nothing alone'; do
     grep -Fxq "alone: $line" "$out/alone-light.log" || { echo "alone: not said: $line"; grep '^alone' "$out/alone-light.log" || true; failed=1; }
   done
+  views light alone-parameters alone-moving
+  # That button goes from the panel to the bar when the panel closes, and back when it opens.
+  cp "$(xcrun simctl get_app_container "$device" "$bundle" data)"/Documents/way-back-*.jpg "$out/" || failed=1
+  grep '^way back' "$out/alone-moving-light.log" || true
+  for line in closed opened pulled; do grep -Fxq "way back: $line: moved, landed" "$out/alone-moving-light.log" || { echo "way back: $line"; failed=1; }; done
   # And from the modules of a single file, whose steps stay below them.
   grep -Fq 'Parts: Board, Rook × 2, Pawn × 8, Knight × 2, Bishop × 2, Queen 1, King 1, Rook × 2, Pawn × 8,' "$out/chess-parts-light.log" || failed=1
   grep -Fq 'demo ready: chess-copies Pawn 3 selected' "$out/chess-copies-light.log" || failed=1
@@ -350,6 +356,7 @@ if wants text; then
   views light settings-flags project-zip settings-github project-github
   prefix=
   prefix=large-text- views light projects-search projects-pick
+  prefix=large-text- views light alone alone-parameters
   xcrun simctl ui "$device" content_size large
   # Button Shapes, where the system draws a shape of its own behind a button that has no style.
   xcrun simctl spawn "$device" defaults write com.apple.Accessibility ButtonShapesEnabled -bool true
@@ -428,6 +435,8 @@ if wants work; then
   # Two workers change different files of one assembly at the same time, and a thread asks the person.
   shoot team light || failed=1
   grep '^team: ' "$out/team-light.log" || failed=1
+  # Whoever leads has no tool for the model and thinks as little as it can. The core proves the rule, and this is the app.
+  grep -Fxq 'team: the assistant has tools for the model: false, was refused one: true, effort: low' "$out/team-light.log" || failed=1
   grep -Fxq 'team: both parts changed: true, workers left: 0, answer: The stand has thicker feet and taller posts.' "$out/team-light.log" || failed=1
   grep -Fxq 'team: after the answer: The lid is round, as you asked.' "$out/team-light.log" || failed=1
   # A closed thread and a finished worker go on when they are written to, and no second session appears.

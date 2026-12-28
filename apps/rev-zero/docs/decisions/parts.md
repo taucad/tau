@@ -44,8 +44,16 @@ A shape that is modelled again in another place has no such link, and its triang
 
 ## D223: A tap on a row shows its parts alone
 
-The rest of the model goes, what was tapped fills the view, and a button at the bottom leads back. For "Bolt × 8" that is all eight where they stand, and for one of its copies that one. A second tap on the row leads back too. A tap in the model still only selects, since a finger lands there by chance.
+The rest of the model goes, what was tapped fills the view, and a button leads back (D233). For "Bolt × 8" that is all eight where they stand, and for one of its copies that one. A second tap on the row leads back too. A tap in the model still only selects, since a finger lands there by chance.
 
 It is a scene like any other (`App/Model/Excerpt.swift`): the instances that belong to it with the meshes they already have, and a glide from the scene before. So nothing is built, a slider moves the part while it stands alone, and the room shows the same. If a change leaves none of the parts, the whole model is back. If there are more or fewer copies than before, a row that was shown whole still is.
 
 The list stays open, so that one part after another can be looked at. What is saved, exported, measured and shown to the assistant is always the whole model. The assistant is told what is alone, and `show` takes a part for the same thing.
+
+## D233: The way out of a panel is at its top left, and the way back from a part at its top right
+
+The cross stood at the right in some sheets and at the left in others. It is now at the left in all of them, and two pieces draw it: `.closes` and `PanelHeader` in `App/DesignSystem/Closing.swift`. `scripts/lint.sh` refuses any other, so a new sheet cannot differ.
+
+The right side is then free for what acts on the content. "Show whole model" took a row of its own over the bar, which cost the list a row. In a panel it is now a small button at the top right, always there among the parts and pale while the whole model is shown. Among the parameters it comes only while a part is alone, left of "Reset all", with another symbol: one brings the model back and the other its values.
+
+When the panel closes, the button grows into the one with words over the bar, and it shrinks again when a panel opens. A sheet is a presentation of its own, and SwiftUI matches no shapes from one into another, so a drawn copy goes the way above both (`WayBack`). It starts when the sheet is let go, by the cross or by a finger. With Reduce Motion there is no copy, and the buttons fade.

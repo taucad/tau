@@ -501,7 +501,9 @@ enum Demo {
         if view?.hasSuffix("tapped") == true {
             app.choose(piece, from: place)
             let flew = app.peek != nil
-            try await Task.sleep(for: .seconds(4))
+            // Drawing the first model of a new simulator takes a while, and the picture stays until then.
+            for _ in 0..<200 where app.peek != nil || app.document == nil { try await Task.sleep(for: .milliseconds(100)) }
+            try await Task.sleep(for: .seconds(1))
             if !flew || app.peek != nil || app.document?.project.name != piece.name { print("demo failed: \(piece.name) did not fly to the viewer") } // lint: allow read by CI
             return
         }

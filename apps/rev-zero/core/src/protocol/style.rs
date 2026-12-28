@@ -183,6 +183,15 @@ pub fn mark_beside(size: TextSize) -> TextSize {
     }
 }
 
+/// The size of a symbol that stands alone, such as on a round button or where a picture will be, from the side of what it
+/// stands in, in points: two fifths, so that more than half of it stays free. It does not grow with the text, because
+/// what it stands in does not. A large tile does not get a large symbol: nothing there is worth more than a title.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn symbol_in(side: u32) -> u32 {
+    (side.min(SYMBOL_MOST * 5 / 2) * 2 / 5).max(1)
+}
+pub const SYMBOL_MOST: u32 = 34;
+
 /// The settings for the size of text, from the smallest: seven, and five more for people who need large text.
 pub const SETTINGS: usize = 12;
 /// The one a phone comes with.

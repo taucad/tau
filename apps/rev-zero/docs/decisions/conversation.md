@@ -105,6 +105,24 @@ In the other conversation it stands as the person's bubble. Under it an arc and 
 
 The pictures go along from the files the project keeps (D230). When they are gone, the agent is told that there were some. What was said to a model on this device is never passed on.
 
+## D235: An answer is read as Markdown by the system, and the core shares out the width of a table
+
+The owner sent a picture of a table that stood in an answer as bars and dashes, and asked for proper formatting of tables and other common elements.
+
+Answers were read line by line with our own patterns, which knew headings and flat lists. Now Foundation reads them, which knows all of Markdown with tables and words that are struck out, and `SaidGroup` puts its blocks into bubbles. Ours are only the boxes to tick, which Foundation does not know, and a line of bold words as a heading, because most models write headings so.
+
+`core/src/protocol/table.rs` says how wide each column is. The proofs say that a table fits whenever its longest words do, that no room is wasted while a line is still broken, that what fits is not broken, and that a narrow column stays whole beside a wide one. When not even the longest words fit, which takes many columns or large text, the table is moved with a finger, and each of its columns can be seen whole on the narrowest phone.
+
+While an answer comes in, what would look broken waits for its other half: the first line of a table, a line of signs, half a link. Bold words and code are closed as they grow.
+
+The same view draws the messages between sessions in their drawer.
+
+**Not built**
+
+- No colours in code. Rev0 shows no code of models, so what comes is rare and short.
+- No pictures from an address in an answer. That would fetch something the person did not ask for.
+- The instructions still ask for one or two sentences and no lists. This is for the answers that need more.
+
 ## D239: One mark and one line for everything a session can be or do
 
 The owner asked for the state of the most unresolved task beside a thread's name instead of a speech bubble, for the full names of threads that are started, for one line about the messages between threads, and for no tool calls in the main conversation. They also asked for a page of threads between the model and a thread.

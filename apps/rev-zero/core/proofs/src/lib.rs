@@ -65,6 +65,7 @@ mod sign_in;
 mod spacing;
 mod storage;
 mod style;
+mod table;
 mod talk;
 mod turns;
 

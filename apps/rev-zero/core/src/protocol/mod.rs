@@ -43,6 +43,7 @@ mod sign_in;
 mod spacing;
 mod storage;
 mod style;
+mod table;
 mod talk;
 mod turns;
 
@@ -80,5 +81,6 @@ pub use sign_in::*;
 pub use spacing::*;
 pub use storage::*;
 pub use style::*;
+pub use table::*;
 pub use talk::*;
 pub use turns::*;

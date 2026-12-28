@@ -113,7 +113,7 @@ struct Talk<Now: View>: View {
         case .question(let entry, let place): QuestionCard(entry: entry, team: team, place: place)
         case .answer(let words):
             VStack(alignment: .leading, spacing: Theme.talk.within) {
-                let groups = SaidGroup.all(in: words.withoutHalfLink)
+                let groups = SaidGroup.all(in: words.asFarAsGiven)
                 ForEach(Array(groups.enumerated()), id: \.offset) { _, group in
                     SaidWords(group: group, isOneOfSeveral: groups.count > 1).bubble(Theme.assistantBubble)
                 }
@@ -139,7 +139,7 @@ struct Talk<Now: View>: View {
     @ViewBuilder private func words(_ entry: ChatEntry) -> some View {
         switch entry.role {
         case .person:
-            FoldedWords(words: entry.text, lines: Int(Theme.talk.foldPerson))
+            FoldedWords(lines: Int(Theme.talk.foldPerson)) { Text(entry.text) }
                 .filled(Theme.personBubble)
                 .contextMenu { // NATIVE
                     Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = entry.text }
@@ -204,7 +204,9 @@ extension View {
     /// The bubble alone, without the empty room beside it. A menu goes on this, so that a long hold lifts the bubble itself.
     func filled(_ colour: Color) -> some View {
         padding(.horizontal, Theme.talk.bubbleSide).padding(.vertical, Theme.talk.bubbleTop)
-            .background(colour, in: .rect(cornerRadius: Theme.talk.bubbleRadius))
+            .background(colour)
+            // A wide table goes to the very edge.
+            .clipShape(.rect(cornerRadius: Theme.talk.bubbleRadius))
             .contentShape([.interaction, .contextMenuPreview], .rect(cornerRadius: Theme.talk.bubbleRadius))
     }
 
@@ -217,22 +219,23 @@ extension View {
 /// Long words, the first lines of them until the person wants the rest. The last line fades, so that nobody takes it for
 /// the end.
 // CUSTOM: the system cuts words with three dots and offers no way to the rest.
-struct FoldedWords: View {
-    let words: String
+struct FoldedWords<Words: View>: View {
     let lines: Int
     @State var isOpen = false
-    /// With one line fewer than makes folding worth it, and with that one.
+    @ViewBuilder let words: () -> Words
+    /// The lines to show, as many as are too few to be folded, and all there is.
     @State private var folded: CGFloat = 0
     @State private var short: CGFloat = 0
-    @State private var long: CGFloat = 0
+    @State private var whole: CGFloat = 0
     @ScaledMetric(relativeTo: .body) private var line = 22
 
     var body: some View {
-        let isLong = long > short + 1
+        let isLong = whole > short + 1
         let isFolded = isLong && !isOpen
         VStack(alignment: .leading, spacing: 4) {
-            Text(words)
+            words()
                 .fixedSize(horizontal: false, vertical: true)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { whole = $0 }
                 // Cut, not shortened: the system would put three dots into the line that fades.
                 .frame(height: isFolded ? folded : nil, alignment: .top)
                 .mask {
@@ -245,7 +248,6 @@ struct FoldedWords: View {
                     ZStack(alignment: .top) {
                         measure(lines) { folded = $0 }
                         measure(lines + Int(Theme.talk.foldLeast) - 1) { short = $0 }
-                        measure(lines + Int(Theme.talk.foldLeast)) { long = $0 }
                     }
                 }
             if isLong {
@@ -260,9 +262,8 @@ struct FoldedWords: View {
     }
 
     private func measure(_ lines: Int, _ keep: @escaping (CGFloat) -> Void) -> some View {
-        Text(words)
-            .lineLimit(lines)
-            .fixedSize(horizontal: false, vertical: true)
+        Text(Array(repeating: "M", count: lines).joined(separator: "\n"))
+            .fixedSize()
             .hidden()
             .accessibilityHidden(true)
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { keep($0) }

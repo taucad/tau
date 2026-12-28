@@ -4,7 +4,7 @@ extension View {
     /// Lets CI measure where a part of a conversation was drawn. It does nothing in the app that people get.
     func ruled(_ part: TalkPart, in column: UUID) -> some View {
         #if DEBUG
-        return onGeometryChange(for: [CGRect].self) { [$0.frame(in: .scrollView), $0.bounds(of: .scrollView) ?? .infinite] } action: { Ruler.keep($0[0], in: $0[1].height, of: part, in: column) }
+        return onGeometryChange(for: CGRect.self) { $0.frame(in: .scrollView) } action: { Ruler.keep($0, of: part, in: column) }
             // Out of sight it may be kept without being told where it went.
             .onScrollVisibilityChange(threshold: 0.01) { if !$0 { Ruler.forget(part, in: column) } }
             .onDisappear { Ruler.forget(part, in: column) }
@@ -19,6 +19,7 @@ extension View {
         #if DEBUG
         Ruler.parts[column] = parts
         return onAppear { Ruler.covered.remove(column) }.onDisappear { Ruler.covered.insert(column) }
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { Ruler.heights[column] = $0 }
         #else
         return self
         #endif
@@ -28,19 +29,15 @@ extension View {
 #if DEBUG
 /// Holds what was drawn against the core's rules (D230): the proofs are about the numbers, and this is about the screen.
 enum Ruler {
-    private struct Drawn {
-        var frame: CGRect
-        /// How much of the conversation is in sight, from 0 to this.
-        var height: CGFloat
-    }
-
-    private static var columns: [UUID: [TalkPart.ID: Drawn]] = [:]
+    private static var columns: [UUID: [TalkPart.ID: CGRect]] = [:]
     static var covered: Set<UUID> = []
     /// What each conversation holds, in its order.
     static var parts: [UUID: [TalkPart]] = [:]
+    /// Of what can be seen of each conversation.
+    static var heights: [UUID: CGFloat] = [:]
 
-    static func keep(_ frame: CGRect, in height: CGFloat, of part: TalkPart, in column: UUID) {
-        columns[column, default: [:]][part.id] = Drawn(frame: frame, height: height)
+    static func keep(_ frame: CGRect, of part: TalkPart, in column: UUID) {
+        columns[column, default: [:]][part.id] = frame
     }
 
     static func forget(_ part: TalkPart, in column: UUID) { columns[column]?[part.id] = nil }
@@ -48,18 +45,19 @@ enum Ruler {
     static func report() {
         var (count, faults) = (0, [String]())
         for (id, column) in columns where !covered.contains(id) {
+            // A part that is out of sight, above or below, may keep the place it had before the list moved.
+            let height = heights[id] ?? .infinity
+            func isSeen(_ frame: CGRect) -> Bool { frame.maxY > 0 && frame.minY < height }
             let parts = parts[id] ?? []
             for (place, part) in parts.enumerated() {
-                guard let drawn = column[part.id] else { continue }
+                guard let frame = column[part.id] else { continue }
                 count += 1
-                let (name, frame) = ("\(part.piece) \(part.id.place)", drawn.frame)
+                let name = "\(part.piece) \(part.id.place)"
                 if frame.minX < Theme.talk.margin - 0.5 { faults.append("\(name) begins at \(frame.minX)") }
                 if [.sessions, .line].contains(part.piece), part.id.place != .note, frame.height < Theme.target - 0.5 {
                     faults.append("\(name) is only \(frame.height) high")
                 }
-                // One that went out at the top or the bottom keeps the place it last had, so only two that meet in sight are
-                // measured against each other.
-                if place > 0, case let above = parts[place - 1], let its = column[above.id]?.frame, its.maxY > 0, max(its.maxY, frame.minY) < drawn.height {
+                if place > 0, case let above = parts[place - 1], let its = column[above.id], isSeen(its), isSeen(frame) {
                     let (space, wanted) = (frame.minY - its.maxY, TalkPart.space(above, part))
                     if abs(space - wanted) > 0.7 { faults.append("\(name) stands \(space) below \(above.piece), not \(wanted)") }
                     if abs(frame.minX - its.minX) > 0.7, !part.isPersons, !above.isPersons { faults.append("\(name) does not line up") }

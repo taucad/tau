@@ -296,6 +296,8 @@ In Rev0:
 - An answer with headings has a bubble for each, so that "Done", "Still working" and "Needs you" are seen before they are read. In a list the words stand in line and the marks beside them.
 - Pictures that were sent stand over the words of their message, large when there are few. A tap shows one as large as the screen.
 - On the way up "Previous message" leads to the start of the message above. On the way down it is gone.
+- Answers are read as Markdown by the system, and `SaidWords` draws all that a model commonly writes: tables, lists in lists, numbers, boxes to tick, quotes, code, lines across, links and words that are struck out. No sign of it is ever seen, also while the answer is still coming in (D235).
+- [A table](#where-things-stand) keeps its short columns whole and breaks the lines of the long ones. One that is still too wide moves under a finger, to the edge of its bubble. VoiceOver hears a row at a time, each value with the name of its column.
 - What is written in one session and not sent waits there while the person looks at another.
 
 ### Marks and lines of sessions
@@ -357,6 +359,7 @@ What passes between sessions has one of three forms (`passed_place`), also when 
 | A row that goes on looks as if it did                    | Pictures are 80, or a little more or less so that the last one in sight is cut near its middle        |
 | Pictures of a message end in line                        | Rows are 288 wide: two of 141, or three of 92, with 6 between. Three rows, and then "+3"              |
 | Done and going on line up                                | One square of 20 for every mark, and the words 8 from it (`Marked`)                                   |
+| A number in a table is never broken                      | Only the widest columns give way, none below its longest word (`table.rs`). 16 between columns        |
 | Folding is worth a tap                                   | Six lines of the person's words, four of a message between sessions, and at least two more            |
 
 In CI every photographed conversation is measured on screen, and the job fails when a part stands elsewhere (`App/App/Ruler.swift`).

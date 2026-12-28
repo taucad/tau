@@ -34,7 +34,7 @@ struct Forwarding {
     var blocks: [JSONValue]
 
     /// How many can go at once.
-    static let limit = 5
+    nonisolated static let limit = 5
 }
 
 extension Team {
@@ -55,7 +55,7 @@ extension Team {
         guard !written.isEmpty else { return nil }
         let has = Set((reader?.chat ?? []).flatMap { [$0.id, $0.forwarded?.entry].compactMap(\.self) })
         return written.suffix(min(max(count, 1), Forwarding.limit)).filter { !has.contains($0.from.entry) }.map { message, from in
-            let pictures = session.sent[from.entry]
+            let pictures = sent[from.entry]
             let missing = (message.pictures ?? 0) > pictures.count ? "\n\n(From the app: They added pictures, which are no longer here.)" : ""
             let place = from.conversation == 0 ? "in the main conversation" : "in “\(title(of: from.conversation))”"
             let words = "The person wrote this \(place), and it is passed on to you word for word. It can hold more than your part.\n\(message.text)\(missing)"

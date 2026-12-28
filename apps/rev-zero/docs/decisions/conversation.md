@@ -56,6 +56,7 @@ The assistant names a session inside its sentence as `[the lid](#3)`, in words t
 - The arc under the person's words stands at their side. It used to begin at the left, under nothing.
 - What a session was asked is no longer printed in full at its start. It is a quiet line like all other messages between sessions, and opens in a drawer.
 - The line of sessions at a message is the arc and plain words, without the state of the session. The owner asked for this, and for "2 threads" as its count with Threads as the team. With Workers it is "2 sessions". The word follows the team everywhere in a project (`TeamWord`), also in what the assistant says. Over an answer it counts every session the answer rests on, also one that reported earlier when nothing was said, and one that is only named.
+- The way to all sessions is one symbol at the top right, with a dot when a session waits for the person. It had words and a row of its own. Undo, redo and the room act on the model, so they are not there while the conversation covers it.
 - Steps, pictures and sessions of a message keep one order, with the sessions always at the words.
 
 **Differs from the Claude app**

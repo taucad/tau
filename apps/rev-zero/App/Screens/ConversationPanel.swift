@@ -15,23 +15,6 @@ struct ConversationPanel: View {
         // CUSTOM: a veil of the canvas, not glass, which would blur the model away. It leaves the words a contrast of at
         // least 4.5 to 1 over a black part in light and over a white one in dark.
         .background { Theme.canvas.opacity(isOpaque ? 0.96 : 0.6).ignoresSafeArea() }
-        .safeAreaBar(edge: .top, alignment: .trailing, spacing: 0) { // NATIVE: blurs the messages that scroll beneath
-            // Alone, the assistant has no sessions to show.
-            if let team, !document.project.chat.isEmpty, !team.sessions(of: 0).isEmpty {
-                HStack(spacing: 8) {
-                    // While the assistant works, its own bar has a stop for everything.
-                    if team.isMoving, !app.agent.isWorking {
-                        Button(action: app.agent.stop) { Label("Stop all", systemImage: "stop.fill").modifier(SmallLabel()) }
-                            .buttonStyle(.glass) // NATIVE
-                            .accessibilityShowsLargeContentViewer()
-                    }
-                    SessionsButton(team: team)
-                }
-                .padding(.horizontal, Theme.pad).padding(.top, 4)
-                // Larger than this they would cover what was said; a long hold shows them large.
-                .dynamicTypeSize(...DynamicTypeSize.xxLarge)
-            }
-        }
         .opensSessions(of: team, in: app)
         .modifier(SessionDrawers(isInFront: app.path.isEmpty))
         .overlay {
@@ -61,8 +44,8 @@ struct ConversationPanel: View {
     private var team: Team? { app.agent.team.flatMap { $0.project == document.id ? $0 : nil } }
 }
 
-/// The way to all sessions, with how many of them wait for the person.
-private struct SessionsButton: View {
+/// The way to all sessions. A dot says that one of them waits for the person.
+struct SessionsButton: View {
     let team: Team
     @Environment(AppModel.self) private var app
 
@@ -72,22 +55,17 @@ private struct SessionsButton: View {
             app.path = []
             app.showsSessions = true
         } label: {
-            Label(waiting > 0 ? "\(waiting) waiting on you" : team.word.titles, systemImage: waiting > 0 ? "questionmark.bubble" : "list.bullet.indent")
-                .modifier(SmallLabel())
+            Label {
+                Text(team.word.titles)
+            } icon: {
+                Image(systemName: "checklist")
+                    // CUSTOM: the system's badge is red and has a number, and nothing is wrong here.
+                    .overlay(alignment: .topTrailing) {
+                        if waiting > 0 { Circle().fill(Theme.warning).frame(width: 8, height: 8).offset(x: 3, y: -3) }
+                    }
+            }
         }
-        .buttonStyle(.glass) // NATIVE
-        .accessibilityShowsLargeContentViewer()
-        .accessibilityLabel(waiting > 0 ? "\(team.word.titles), \(waiting) waiting on you" : team.word.titles)
-    }
-}
-
-/// The words on a small button over the conversation.
-private struct SmallLabel: ViewModifier {
-    func body(content: Content) -> some View {
-        content
-            .font(.footnote.weight(.medium))
-            .lineLimit(1)
-            .padding(.horizontal, 6)
-            .frame(minHeight: 28)
+        .accessibilityLabel(team.word.titles)
+        .accessibilityValue(waiting > 0 ? "\(waiting) waiting on you" : "")
     }
 }

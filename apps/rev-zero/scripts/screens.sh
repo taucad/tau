@@ -220,6 +220,9 @@ said() {
     # A repository's models are found and one opens as a project, straight from GitHub. The link to it opens the same.
     repository) grep -E '^(repository|shared): ' "$log" || true; grep -Fxq 'repository: opened Fluted Vase from main, built' "$log" && grep -Fxq 'shared: opened Fluted Vase, built' "$log" ;;
     settings-github-models) grep '^models: ' "$log" || true; grep -Fxq 'models: found the vase' "$log" ;;
+    # Messages find their thread by its title, and one for nobody is told as lost.
+    threads-gathered) grep '^threads: ' "$log" || true; grep -Fxq 'threads: messages that went by title: 3' "$log" ;;
+    threads-lost | threads-steps) grep '^threads: ' "$log" || true; grep -Fxq 'threads: lost: 1, step: A message did not arrive' "$log" ;;
     # The project's row in the list says it too.
     working-list) grep -q '^activity: Thinking, said in the conversation: false$' "$log" ;;
     # Three projects are asked at once. Each goes on without the screen, changes only its own model and gives its memory back.
@@ -252,6 +255,7 @@ said() {
 if wants phone; then
   views light welcome projects preview sidebar examples examples-held examples-tapped model plain composer photos models effort kernels teams selection quick command away offer reply reply-parameters reply-conversation talk talk-working working working-parameters working-conversation working-typing working-waiting follow parameters parts conversation settings settings-usage settings-assistant settings-models settings-account settings-privacy settings-about settings-signatures project-general project-setup project-usage permission credit no-credit refused licences threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved threads-working "${downloads[@]}"
   views light composer-pictures threads-asked threads-status threads-behind threads-messages threads-message threads-draft threads-pictures threads-forwarded threads-previous
+  views light threads-started threads-gathered threads-lost threads-steps threads-marks threads-search threads-failed threads-paused threads-unfinished threads-news
   views light questions-open questions-answered questions-opened questions-agent questions-forwarded questions-passed questions-own
   views light working-list
 fi
@@ -284,6 +288,7 @@ fi
 if wants dark; then
   views dark welcome projects preview sidebar examples examples-held model composer photos models effort kernels quick command away offer reply talk parameters parts assembly-parts alone conversation settings settings-usage project-setup permission credit no-credit teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved "${downloads[@]}"
   views dark composer-pictures threads-asked threads-status threads-behind threads-messages threads-message threads-draft threads-pictures threads-forwarded threads-previous
+  views dark threads-started threads-gathered threads-lost threads-steps threads-marks threads-search threads-failed threads-paused threads-unfinished threads-news
   views dark questions-open questions-answered questions-own
   views dark working-conversation working-list working-typing working-waiting
 fi
@@ -316,6 +321,7 @@ if wants text; then
   views light styles
   views light welcome projects examples model composer models quick command away offer reply-parameters talk-working working-conversation working-typing working-waiting follow parameters parts alone-parts conversation settings settings-usage project-setup permission credit no-credit teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved "${downloads[@]}"
   views light composer-pictures threads-asked threads-status threads-behind threads-messages threads-message threads-draft threads-pictures threads-forwarded threads-previous
+  views light threads-started threads-gathered threads-lost threads-steps threads-marks threads-search threads-failed threads-paused threads-unfinished threads-news
   views light questions-open questions-answered questions-own
   views light working-list projects-working
   views light settings-flags project-zip settings-github project-github
@@ -457,6 +463,7 @@ if wants ipad; then
   views light welcome projects examples model composer photos models context
   views light kernels reply-parameters parameters parts conversation settings settings-usage settings-assistant settings-models project-setup permission credit "${downloads[@]}" assembly-parts alone-parts room room-parameters sidebar sidebar-conversation teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved threads-working
   views light composer-pictures threads-asked threads-status threads-behind threads-messages threads-message threads-draft threads-pictures threads-forwarded threads-previous
+  views light threads-started threads-gathered threads-lost threads-steps threads-marks threads-search threads-failed threads-paused threads-unfinished threads-news
   views light questions-open questions-answered questions-own
   views light projects-working
   views dark projects sidebar

@@ -1,0 +1,249 @@
+import RevZeroCore
+import SwiftUI
+
+/// Every session of a project, under headings that say how it stands, those that need the person first. It lies between the
+/// project and one session, so from any of them the way back leads to the others.
+struct SessionsList: View {
+    let team: Team
+    /// It stands beside an open session, where there is no room to search as well.
+    var isSide = false
+    @Environment(AppModel.self) private var app
+    /// The headings the person folded or unfolded. What is resolved is folded at first.
+    @State private var isOpen: [SessionMark: Bool] = [:]
+    @State private var isSearching = false
+    @State private var words = ""
+    @FocusState private var isTyping: Bool
+
+    /// Fewer are seen at one glance.
+    private static let worthSearching = 8
+
+    var body: some View {
+        let sessions = team.sessions(of: 0)
+        List { // NATIVE
+            Group {
+                if wanted.isEmpty {
+                    main
+                    ForEach(SessionMark.headings, id: \.self) { heading in
+                        let its = sessions.filter { team.group(of: $0) == heading }.sorted { $0.changedAt > $1.changedAt }
+                        if !its.isEmpty { group(heading, its) }
+                    }
+                    if sessions.isEmpty { nothing }
+                    if team.isMoving, !isSide { Button("Stop all", systemImage: "stop.fill", action: app.agent.stop) }
+                    if !team.memory.isEmpty, !isSide { memory }
+                } else {
+                    found
+                }
+            }
+            .listRowSeparator(.hidden)
+            .listRowBackground(Color.clear)
+            .listRowInsets(EdgeInsets(top: 0, leading: Theme.pad - 8, bottom: 0, trailing: Theme.pad))
+        }
+        .listStyle(.plain)
+        .listSectionSpacing(0)
+        .scrollContentBackground(.hidden)
+        .environment(\.defaultMinListRowHeight, Theme.target)
+        .surface(.rows)
+        .animation(Theme.quick, value: sessions.map(team.group))
+        .safeAreaBar(edge: .bottom) { // NATIVE: blurs the rows that scroll beneath
+            if isSearching {
+                SearchBar(hint: "Search \(team.word.many)", words: $words, isTyping: $isTyping) { (isSearching, words) = (false, "") }
+            } else if !isSide, team.members.count > Self.worthSearching {
+                HStack {
+                    Spacer(minLength: 0)
+                    RoundButton("Search \(team.word.many)", symbol: "magnifyingglass") { isSearching = true }
+                }
+                .padding(.horizontal, Theme.pad)
+                .bottomRow()
+            }
+        }
+        #if DEBUG
+        .onAppear { if Demo.view == "threads-search" { (isSearching, words) = (true, "in place") } }
+        #endif
+    }
+
+    // MARK: - The groups
+
+    @ViewBuilder private func group(_ heading: SessionMark, _ sessions: [TeamMember]) -> some View {
+        let isOpen = isOpen[heading] ?? (heading != .resolved)
+        Button { withAnimation(Theme.quick) { self.isOpen[heading] = !isOpen } } label: {
+            HStack(spacing: 6) {
+                Text("\(heading.title) · \(sessions.count)").styled(.detail)
+                Image(systemName: "chevron.down").mark(beside: .detail).rotationEffect(.degrees(isOpen ? 0 : -90)).accessibilityHidden(true)
+                Spacer(minLength: 0)
+            }
+            .padding(.leading, 8).padding(.top, Theme.gap)
+            .frame(minHeight: Theme.target)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(heading.title), \(team.word.count(sessions.count))")
+        .accessibilityValue(isOpen ? "Shown" : "Hidden")
+        .accessibilityAddTraits(.isHeader)
+        if isOpen { ForEach(sessions) { SessionRow(team: team, session: $0) } }
+    }
+
+    /// The project's own conversation, which all others come from.
+    private var main: some View {
+        Button {
+            app.closeSessions()
+            app.panel = .conversation
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "text.bubble").styled(.words, .back).frame(width: 24)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(app.document?.project.name ?? "").styled(.name)
+                    Text(app.agent.activity?.words ?? "The main conversation").styled(.detail).lineLimit(1).contentTransition(.opacity)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.leading, 8)
+            .frame(minHeight: Theme.target)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+    }
+
+    private var nothing: some View {
+        Text("Rev0 works alone here so far. With Workers or Threads as its team, it gives parts of the work to other \(team.word.many), and they appear here while they work.")
+            .styled(.detail)
+            .padding(.leading, 8).padding(.vertical, Theme.gap)
+    }
+
+    @ViewBuilder private var memory: some View {
+        Text("Project memory").styled(.detail)
+            .padding(.leading, 8).padding(.top, Theme.gap)
+            .frame(minHeight: Theme.target)
+            .accessibilityAddTraits(.isHeader)
+        ForEach(team.memory.reversed()) { entry in
+            VStack(alignment: .leading, spacing: 2) {
+                Text(entry.title).styled(.words)
+                Text(entry.text).styled(.detail)
+            }
+            .padding(.leading, 8).padding(.vertical, 6)
+            .accessibilityElement(children: .combine)
+            .swipeActions { Button("Delete", systemImage: "trash", role: .destructive) { team.forget(entry) } }
+        }
+        Text("What the \(team.word.many) of this project remember. Swipe to delete something.").styled(.detail).padding(.leading, 8).padding(.vertical, Theme.gap)
+    }
+
+    // MARK: - Searching
+
+    private var wanted: String { isSearching ? words.trimmingCharacters(in: .whitespacesAndNewlines) : "" }
+
+    /// By name first, then those in which the words were said. Also those that another session started.
+    @ViewBuilder private var found: some View {
+        let all = team.members.filter { $0.id != 0 }.sorted { $0.changedAt > $1.changedAt }
+        let named = all.filter { $0.title.localizedStandardContains(wanted) }
+        let said = all.filter { session in !named.contains { $0 === session } && session.chat.contains { $0.text.localizedStandardContains(wanted) } }
+        ForEach(named + said) { SessionRow(team: team, session: $0, isAlone: true) }
+        if named.isEmpty, said.isEmpty { Text("No \(team.word.one) has these words.").styled(.detail).padding(8) }
+    }
+}
+
+/// One session on that page: its mark, its full name, where it stands, and whether there is something new. Those it started
+/// unfold below it.
+private struct SessionRow: View {
+    let team: Team
+    let session: TeamMember
+    /// Without those it started.
+    var isAlone = false
+    @Environment(AppModel.self) private var app
+    /// Folded or unfolded by the person. Otherwise it is open while anything inside goes on.
+    @State private var isOpen: Bool?
+
+    var body: some View {
+        let inside = isAlone ? [] : team.sessions(of: session.id)
+        let isOpen = isOpen ?? inside.contains(where: team.isLive)
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 0) {
+                Button { app.open(session) } label: { label }
+                    .buttonStyle(.plain)
+                    .accessibilityHint("Opens the \(team.word.one)")
+                if !inside.isEmpty { fold(inside.count, isOpen) }
+            }
+            if isOpen, !inside.isEmpty { SessionBranches(team: team, sessions: inside) }
+        }
+    }
+
+    private var label: some View {
+        HStack(alignment: .top, spacing: 8) {
+            SessionSymbol(team: team, session: session)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(session.title).styled(.name).multilineTextAlignment(.leading)
+                Text(team.line(about: session)).styled(.detail).lineLimit(1).contentTransition(.opacity)
+            }
+            Spacer(minLength: 0)
+            if team.hasNews(session) {
+                Circle().fill(Theme.taskMark).frame(width: 8, height: 8).padding(.top, 6).accessibilityLabel("Something new")
+            } else if !team.isAtWork(session.id) {
+                Text(age).styled(.count)
+            }
+        }
+        .padding(8)
+        .frame(minHeight: Theme.target)
+        .contentShape(.rect)
+        .background {
+            // The page and the open session are side by side on a wide screen, so the page says which one it is.
+            if app.session === session { Color.primary.opacity(0.07).clipShape(.rect(cornerRadius: 10, style: .continuous)) }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(app.session === session ? .isSelected : [])
+    }
+
+    /// Such as "5h".
+    private var age: String {
+        let time = Date.now.timeIntervalSince(session.changedAt)
+        return time < 60 ? "now" : Duration.seconds(time).formatted(.units(allowed: [.days, .hours, .minutes], width: .narrow, maximumUnitCount: 1))
+    }
+
+    private func fold(_ count: Int, _ isOpen: Bool) -> some View {
+        Button { withAnimation(Theme.quick) { self.isOpen = !isOpen } } label: {
+            HStack(spacing: 4) {
+                Text(count, format: .number).styled(.count)
+                Image(systemName: "chevron.down").mark(beside: .count).rotationEffect(.degrees(isOpen ? 0 : -90))
+            }
+            .padding(.leading, 12)
+            .frame(minWidth: Theme.target, minHeight: Theme.target, alignment: .trailing)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(team.word.count(count)) inside \(session.title)")
+        .accessibilityValue(isOpen ? "Shown" : "Hidden")
+    }
+}
+
+/// How a session stands, in one mark that is the same wherever its name is. The core says which (`session_mark`).
+struct SessionSymbol: View {
+    let team: Team
+    let session: TeamMember
+
+    var body: some View { SessionMarkView(mark: team.mark(of: session)) }
+}
+
+/// Each has a shape of its own, so that nobody needs the colour.
+struct SessionMarkView: View {
+    let mark: SessionMark
+    @ScaledMetric(relativeTo: .subheadline) private var side = 24
+
+    var body: some View {
+        Group {
+            switch mark {
+            case .working: ProgressView().controlSize(.small) // NATIVE
+            case .waiting: symbol("circle.righthalf.filled", .problem)
+            case .failed: symbol("exclamationmark.circle", .problem)
+            case .paused: symbol("pause.circle", .back)
+            case .open: symbol("circle.dotted", .back)
+            case .done: symbol("checkmark.circle", .back)
+            case .resolved: symbol("checkmark.circle.fill", .back)
+            }
+        }
+        .frame(width: side, height: side)
+        .accessibilityElement()
+        .accessibilityLabel(mark.title)
+    }
+
+    private func symbol(_ name: String, _ standing: Standing) -> some View {
+        Image(systemName: name).styled(.name, standing).imageScale(.large).contentTransition(.symbolEffect(.replace)) // NATIVE
+    }
+}

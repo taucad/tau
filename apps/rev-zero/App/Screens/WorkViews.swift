@@ -1,3 +1,4 @@
+import RevZeroCore
 import SwiftUI
 
 /// Words with a mark before them. Every list of what is done, goes on or waits uses this, so that the words of all rows
@@ -66,7 +67,7 @@ struct LiveWork<Now: View>: View {
                 }
                 let shown = steps.suffix(Self.most)
                 let seen = shown.last { $0.picture != nil }?.id
-                ForEach(shown) { StepRow(step: $0, showsPicture: $0.id == seen, showsDetail: false) }
+                ForEach(shown) { StepRow(step: $0, showsPicture: $0.id == seen) }
                 now()
             }
             .padding(14)
@@ -80,35 +81,75 @@ struct LiveWork<Now: View>: View {
     }
 }
 
-/// One step: what was done, and what was seen.
+/// One step: what was done, and what was seen. In the drawer a tap on it leads on: to the session it is about, or to what
+/// exactly was said, saved or written, which nobody has to read past to see the next step.
 private struct StepRow: View {
     let step: WorkStep
     let showsPicture: Bool
-    let showsDetail: Bool
+    var leadsOn = false
+    @Environment(AppModel.self) private var app
+    @State private var isOpen = false
 
     var body: some View {
+        let session = leadsOn ? session : nil
+        let more = leadsOn ? step.more : nil
         Marked {
             Image(systemName: step.failed == true ? "exclamationmark.triangle" : step.end == nil ? "ellipsis" : "checkmark")
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(step.failed == true ? Theme.warning : .secondary)
-                .accessibilityHidden(true)
+                .styled(.detail, step.failed == true ? .problem : .usual)
+                .accessibilityLabel(step.failed == true ? "Did not work" : step.end == nil ? "At work on it" : "Done")
         } words: {
             VStack(alignment: .leading, spacing: 6) {
-                Text(step.title)
-                if showsDetail, let detail = step.detail {
-                    Text(detail)
-                        .font(.caption.monospaced())
-                        .foregroundStyle(.secondary)
-                        .textSelection(.enabled)
-                        .padding(.horizontal, 10).padding(.vertical, 8)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Theme.fill, in: .rect(cornerRadius: 10))
+                if more != nil {
+                    Button { withAnimation(Theme.quick) { isOpen.toggle() } } label: { title("chevron.right", turned: isOpen) }
+                        .buttonStyle(.plain)
+                        .accessibilityValue(isOpen ? "Open" : "Closed")
+                } else if let session {
+                    Button { app.open(session) } label: { title("chevron.right") }
+                        .buttonStyle(.plain)
+                        .accessibilityHint("Opens it")
+                } else {
+                    title(nil)
                 }
+                if isOpen, let more { detail(more, session) }
                 if showsPicture, let picture = step.picture { StepPicture(name: picture) }
             }
         }
-        .font(.callout)
-        .accessibilityElement(children: .combine)
+        .surface(.talk)
+    }
+
+    private func title(_ symbol: String?, turned: Bool = false) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Text(step.title).styled(.words).multilineTextAlignment(.leading)
+            if let symbol { Image(systemName: symbol).mark(beside: .words).rotationEffect(.degrees(turned ? 90 : 0)).accessibilityHidden(true) }
+        }
+        // Room for the finger, without moving the rows apart.
+        .contentShape(Rectangle().inset(by: -12))
+    }
+
+    private func detail(_ more: String, _ session: TeamMember?) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if step.isCode == true {
+                Text(more).font(.caption.monospaced()).foregroundStyle(.secondary) // lint: allow a piece of a model is code
+            } else {
+                Text(more.withoutSessionLinks).styled(.detail)
+            }
+            if let session {
+                Button("Open \(session.title)") { app.open(session) }
+                    .buttonStyle(.plain)
+                    .styled(.action)
+                    .frame(minHeight: Theme.target)
+            }
+        }
+        .textSelection(.enabled)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .transition(.opacity)
+    }
+
+    /// Steps from before the app wrote down whom they are about have only its name.
+    private var session: TeamMember? {
+        guard let team = app.agent.team, step.failed != true else { return nil }
+        if let id = step.session { return team.session(numbered: id) }
+        return team.members.first { !$0.title.isEmpty && step.title.hasSuffix("“\($0.title)”") && step.more == nil }
     }
 }
 
@@ -150,7 +191,6 @@ extension WorkLog {
 
 /// A part of a session that is looked at for a moment, over what stays where it was.
 enum SessionDrawer: Identifiable {
-    case sessions
     case tasks(TeamMember)
     case work(WorkLog)
     /// The sessions that one answer went to or came from.
@@ -160,7 +200,6 @@ enum SessionDrawer: Identifiable {
 
     var id: String {
         switch self {
-        case .sessions: "sessions"
         case .tasks(let member): "tasks \(member.id)"
         case .work(let log): "work \(log.start.timeIntervalSince1970)"
         case .passed(let passed): "passed \(passed.first?.id.uuidString ?? "")"
@@ -173,20 +212,13 @@ enum SessionDrawer: Identifiable {
 struct SessionDrawers: ViewModifier {
     let isInFront: Bool
     @Environment(AppModel.self) private var app
-    @Environment(\.isPanelBeside) private var isPanelBeside
 
     func body(content: Content) -> some View {
-        content.sheet(item: Binding(get: { isInFront ? drawer : nil }, set: { if $0 == nil, isInFront { close() } })) { drawer in // NATIVE
+        content.sheet(item: Binding(get: { isInFront ? app.drawer : nil }, set: { if $0 == nil, isInFront { app.drawer = nil } })) { drawer in // NATIVE
             DrawerContent(drawer: drawer).environment(app)
         }
     }
 
-    private var drawer: SessionDrawer? { app.drawer ?? (app.showsSessions && !isPanelBeside ? .sessions : nil) }
-
-    private func close() {
-        app.drawer = nil
-        if !isPanelBeside { app.showsSessions = false }
-    }
 }
 
 private struct DrawerContent: View {
@@ -198,7 +230,6 @@ private struct DrawerContent: View {
         NavigationStack {
             Group {
                 switch drawer {
-                case .sessions: if let team = app.agent.team { SessionsList(team: team) }
                 case .tasks(let member): TasksList(tasks: member.tasks)
                 case .work(let log): steps(log)
                 case .passed(let passed): if let team = app.agent.team { PassedList(team: team, passed: passed) }
@@ -218,7 +249,6 @@ private struct DrawerContent: View {
 
     private var title: String {
         switch drawer {
-        case .sessions: word.titles
         case .tasks(let member): "\(member.tasks.count { $0.state == .done })/\(member.tasks.count) tasks"
         case .work(let log): log.title
         case .passed(let passed): word.count(passed.count)
@@ -229,7 +259,7 @@ private struct DrawerContent: View {
     private func steps(_ log: WorkLog) -> some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 16) {
-                ForEach(log.steps) { StepRow(step: $0, showsPicture: true, showsDetail: true) }
+                ForEach(log.steps) { StepRow(step: $0, showsPicture: true, leadsOn: true) }
             }
             .padding(Theme.pad)
         }
@@ -290,7 +320,7 @@ struct TasksCard: View {
                         switch task.state {
                         case .done: TaskMark(state: .done)
                         case .doing where isMoving: ProgressView().controlSize(.small) // NATIVE
-                        case .doing: Image(systemName: "ellipsis.circle").foregroundStyle(.secondary)
+                        case .doing: Image(systemName: "pause.circle").foregroundStyle(.secondary)
                         case .open: Image(systemName: "circle.dotted").foregroundStyle(.secondary)
                         }
                     }

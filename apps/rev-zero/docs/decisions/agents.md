@@ -63,7 +63,7 @@ The tree of sessions under an answer said who was started and how far they were,
 | Down and answered in the same turn      | Only the arc over the answer                                                                              |
 | From or to the one above, or one beside | A grey line, such as "From Box, sent to Clasp", that opens to every message and the way to the other side |
 
-A session at work shows how many of its tasks are done, with no moving dots. One session opens with a tap. Several are a number, and a drawer asks which one. The assistant writes a session's name as a link to its number. A session keeps its former numbers, so an old link still finds it. Conversations from before this show the sessions they started and nothing more. The whole tree stays in the drawer of all sessions.
+A session at work shows how many of its tasks are done, with no moving dots. One session opens with a tap. Several are a number, and a drawer asks which one. The assistant writes a session's name as a link to its number. A session keeps its former numbers, so an old link still finds it. Conversations from before this show the sessions they started and nothing more. The whole tree stays in the drawer of all sessions. The page of all sessions has since taken the place of that drawer, and a session one mark that says how it stands (D236).
 
 A resolved session says who resolved it and can be reopened without a message.
 

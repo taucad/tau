@@ -260,8 +260,66 @@ enum DemoTeam {
         print("demo ready: \(view)") // lint: allow read by CI
     }
 
+    /// The views of `showLines`: what the main conversation says of its threads, and every mark one can have.
+    private static let lines: Set<String> = [
+        "threads-started", "threads-gathered", "threads-lost", "threads-steps", "threads-marks", "threads-search", "threads-failed", "threads-paused", "threads-unfinished", "threads-news",
+    ]
+
+    /// Four threads are started, get messages and answer, and one message goes to nobody.
+    private static func showLines(_ view: String, in app: AppModel) async throws {
+        try await app.create(named: "Land Rover")
+        app.team = .threaded
+        app.document?.write(Demo.plate)
+        await app.document?.settled()
+        func write(_ title: String, _ words: String) -> ToolCall {
+            ToolCall(id: "write_\(title)_\(words)", name: "message_agent", input: ["agent": .string(title), "text": .string(words)])
+        }
+        let titles = ["Doors and bonnet that open on their hinges", "Suspension", "Engine bay", "Cabin controls"]
+        let memory = ToolCall(id: "memory", name: "write_memory", input: ["title": "Who owns which file", "text": "Suspension has the chassis and the wheels. Engine bay has the engine. Nobody changes a shared size."])
+        for title in titles { script[title] = [says("My part is in place.")] }
+        script[""] = [says([memory] + titles.map { start(.thread, $0) } + [wait]), says(wait), says(wait), says(wait), says("The doors, the suspension, the engine bay and the cabin each have a thread now, and all four are in place.")]
+        try await play("Do it all, and make it move like the real one", in: app)
+        guard let team = app.agent.team, team.threads.count == 4 else { return print("demo failed: no threads") } // lint: allow read by CI
+        if view != "threads-started" {
+            script[""] = [
+                says(write("Suspension", "Keep below 25 mm at full travel."), write("Suspension", "The front is at the left."), write("Engine bay", "The suspension stays below 25 mm."), wait),
+                says(wait),
+                says("Both know where they meet now."),
+            ]
+            try await play("The wheels touch the engine", in: app)
+            let line = app.document?.project.chat.last?.work?.passed?.filter { $0.isSent && $0.kind == .words }.count ?? 0
+            print("threads: messages that went by title: \(line)") // lint: allow read by CI
+        }
+        if ["threads-lost", "threads-steps"].contains(view) {
+            script[""] = [says(memory, write("Gearbox", "Go ahead: build the gearbox as you proposed, with five gears."), write("Cabin controls", "Leave room for the gear stick."), wait), says("The cabin leaves room for the gear stick.")]
+            try await play("Go ahead with the gearbox", in: app)
+            let work = app.document?.project.chat.last?.work
+            print("threads: lost: \(work?.passed?.count { $0.kind == .lost } ?? 0), step: \(work?.steps.first { $0.failed == true }?.title ?? "none")") // lint: allow read by CI
+        }
+        app.panel = .conversation
+        try await Task.sleep(for: .seconds(1))
+        func thread(_ place: Int) -> TeamMember? { team.members.first { $0.title == titles[place] } }
+        // As they would stand after a day of work.
+        thread(1)?.aside = .init(outcome: .failed, reports: false, isResolved: false)
+        thread(2)?.aside = .init(outcome: .stopped, reports: false, isResolved: false)
+        thread(3)?.tasks = [.init(title: "Shape the wheel", state: .done), .init(title: "Put the sticks on joints", state: .open)]
+        if view != "threads-news" { for member in team.members { member.seenAt = .now } } else { thread(0)?.seenAt = .distantPast }
+        switch view {
+        case "threads-marks", "threads-search", "threads-news": app.showSessions()
+        case "threads-failed": thread(1).map(app.open)
+        case "threads-paused": thread(2).map(app.open)
+        case "threads-unfinished": thread(3).map(app.open)
+        case "threads-steps": app.drawer = app.document?.project.chat.last?.work.map(SessionDrawer.work)
+        default: break
+        }
+        try await Task.sleep(for: .seconds(1))
+        Ruler.report()
+        print("demo ready: \(view)") // lint: allow read by CI
+    }
+
     /// Four threads, one for each place a thread can stand, and what the person sees of them.
     static func show(_ view: String, in app: AppModel) async throws {
+        if lines.contains(view) { return try await showLines(view, in: app) }
         try await app.create(named: "Box")
         app.team = .threaded
         app.document?.write(Demo.plate)
@@ -312,7 +370,7 @@ enum DemoTeam {
         try await Task.sleep(for: .seconds(1))
         func open(_ title: String) { if let session = team.members.first(where: { $0.title == title }) { app.open(session) } }
         switch view {
-        case "threads-list": app.showsSessions = true
+        case "threads-list": app.showSessions()
         case "threads-open": open("Lid")
         case "threads-working": open("Clasp")
         case "threads-nested": open("Spring")
@@ -342,7 +400,7 @@ enum DemoTeam {
             app.drawer = team.members.first { $0.title == "Base" }?.chat.lazy.compactMap(\.work).first.map(SessionDrawer.work)
         case "threads-base": open("Base")
         case "threads-resolved": open("Feet")
-        case "threads-several": app.drawer = (app.document?.project.chat.last?.work?.passed ?? app.agent.log?.passed).flatMap { app.agent.team?.once($0) }.map(SessionDrawer.passed)
+        case "threads-several": app.drawer = (app.document?.project.chat.last?.work?.passed ?? app.agent.log?.passed).flatMap { app.agent.team?.once($0.filter { !$0.isSent || $0.kind == .task }) }.map(SessionDrawer.passed)
         default: break
         }
         try await Task.sleep(for: .seconds(1))

@@ -1074,7 +1074,8 @@ final class AgentSession {
                     continue
                 }
                 progress = tool?.progress ?? "Working"
-                note { $0.begin(progress, tool?.detail(of: call.input), call: call.id) }
+                // What is no tool of ours did nothing, so there is nothing to tell.
+                if let tool { note { $0.begin(tool.progress, tool.detail(of: call.input), isCode: tool.showsCode, call: call.id) } }
                 let before = self.document.map { ($0.id, $0.revision) }
                 let result = await app.run(call, work: &work, in: self)
                 // Asked without a project, and this made or opened one: its conversation begins with the request.
@@ -1083,8 +1084,7 @@ final class AgentSession {
                 state = turnToolResult(state: state, failed: result.failed, changed: changed)
                 var picture: UUID?
                 if let image = result.image, let id = self.document?.id { picture = await app.store.keep(picture: image, of: id) }
-                let words = result.failed ? "\(tool?.progress ?? "It") did not work" : tool?.done ?? "Done"
-                note { $0.finish(call: call.id, as: words, failed: result.failed, picture: picture) }
+                if let tool { note { $0.finish(call: call.id, as: result.failed ? "\(tool.progress) did not work" : tool.done, failed: result.failed, picture: picture) } }
                 results.append(result.message(for: call))
             }
             guard asking == nil else {

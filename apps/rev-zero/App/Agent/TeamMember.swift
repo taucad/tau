@@ -41,6 +41,8 @@ final class TeamMember: Identifiable {
     var draft = Draft()
     /// When it was last started, spoken to or done.
     var changedAt = Date.now
+    /// When the person last had it open.
+    var seenAt = Date.now
 
     /// This turn as its model reads it. Empty before the first request of a turn.
     @ObservationIgnored var messages: [JSONValue] = []
@@ -94,6 +96,7 @@ nonisolated struct TeamRecord: Codable, Sendable {
         var aside: Aside?
         var request: ChatEntry.ID?
         var changedAt: Date?
+        var seenAt: Date?
         var log: WorkLog?
         var tasks: [SessionTask]?
         var former: [UInt32]?
@@ -152,7 +155,7 @@ extension TeamMember {
         TeamRecord.Member(
             id: id, role: role, starter: starter, title: title, model: pick.model, effort: pick.effort.rawValue, chat: chat, tasksPlace: tasksPlace,
             messages: messages, arrived: arrived, calls: answer?.calls ?? [], results: results.mapValues(\.kept), aside: aside,
-            request: request, changedAt: changedAt, log: log, tasks: tasks, former: former, asked: asked, halt: halt
+            request: request, changedAt: changedAt, seenAt: seenAt, log: log, tasks: tasks, former: former, asked: asked, halt: halt
         )
     }
 
@@ -167,6 +170,7 @@ extension TeamMember {
         aside = record.aside
         request = record.request
         changedAt = record.changedAt ?? .now
+        seenAt = record.seenAt ?? .now
         log = record.log
         tasks = record.tasks ?? []
         // An older app did not write the place down.

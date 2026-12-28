@@ -411,6 +411,13 @@ final class Team {
         change()
     }
 
+    /// The person has it open, or had until now.
+    func saw(_ member: TeamMember) {
+        let hadNews = hasNews(member)
+        member.seenAt = .now
+        if hadNews { change() }
+    }
+
     /// The person takes an entry out of the memory.
     func forget(_ entry: MemoryEntry) {
         memory.removeAll { $0.id == entry.id }
@@ -771,9 +778,17 @@ final class Team {
                 await placeIsFree(for: tool, call.input ?? [:], by: member, seat, ticket)
                 guard isCurrent(seat, ticket) else { return }
                 let detail = tool.detail(of: call.input)
-                if let words = tool.words(for: call.input, as: word, to: { self.title(of: $0) }) { note(for: member) { $0.begin(words, detail, call: call.id) } }
+                let named = addressed(by: call.input?["agent"])
+                let other = named.map { $0.id == 0 ? self.name(of: 0) : $0.title }
+                if let words = tool.words(for: call.input, as: word, about: other) { note(for: member) { $0.begin(words, detail, session: named?.id, call: call.id) } }
                 result = run(tool, call.input ?? [:], by: member, seat, ticket)
-                if let words = tool.words(for: call.input, as: word, to: { self.title(of: $0) }) { note(for: member) { $0.finish(call: call.id, as: words, failed: result.failed) } }
+                if let words = tool.words(for: call.input, as: word, about: other, failed: result.failed) {
+                    let started = tool == .startAgent && !result.failed ? members.last?.id : nil
+                    note(for: member) { $0.finish(call: call.id, as: words, failed: result.failed, session: started) }
+                }
+                if tool == .messageAgent, result.failed, let detail, named !== member {
+                    note(for: member) { $0.pass(Passed(kind: .lost, isSent: true, other: named?.id ?? .max, title: named?.title ?? "", text: detail)) }
+                }
                 // A question ends the turn.
                 guard isCurrent(seat, ticket) else { return }
                 member.results[call.id] = result
@@ -807,7 +822,7 @@ final class Team {
             return keep(.failure("Other agents are at work in this project. Wait for them or stop them first."), of: call, for: member)
         }
         say(tool.progress, for: member)
-        note(for: member) { $0.begin(tool.progress, tool.detail(of: call.input), call: call.id) }
+        note(for: member) { $0.begin(tool.progress, tool.detail(of: call.input), isCode: tool.showsCode, call: call.id) }
         let task = member.running[call.id] ?? Task {
             var work = member.work
             work.isLeading = roleLeads(topology: topology, role: member.role.rawValue)
@@ -838,10 +853,14 @@ final class Team {
             default: ToolResult(text: words)
             }
         }
-        // A thread that is opened again gets a new number. Its old ones still lead to it.
-        let number = input["agent"]?.number.flatMap { UInt32(exactly: $0) } ?? .max
-        let named = number == 0 ? self.member(0) : session(numbered: number)
+        let named = addressed(by: input["agent"])
+        let number = Self.number(in: input["agent"]) ?? named?.id ?? .max
         let other = named?.id ?? number
+        /// So that words for somebody who is not found can be sent again to the right one.
+        var nobody: ToolResult {
+            let known = reach(of: member).map { "\($0.id) “\($0.title)”" }.joined(separator: ", ")
+            return .failure("\(Denial.noSuchAgent.words) Nothing was delivered. " + (known.isEmpty ? "You have started nobody yet." : "You can write to: \(known). Send it again to the right one, also when that one has finished: it goes on with it."))
+        }
         switch tool {
         case .wait:
             // One that waits for nobody would ask its model again at once, for as long as there is credit.
@@ -880,7 +899,7 @@ final class Team {
         case .messageAgent:
             let (words, forwards) = (input["text"]?.string ?? "", input["forward"]?.number.flatMap { Int(exactly: $0) } ?? 0)
             guard !words.isEmpty || forwards > 0 else { return .failure("There are no words.") }
-            guard let reader = named else { return .failure(Denial.noSuchAgent.words) }
+            guard let reader = named else { return nobody }
             guard forwards < 1 || reader.id != 0 else { return .failure("The person's words go down to the agents you started or to one beside you. Tell the main conversation in words of your own.") }
             let passedOn = forwards > 0 ? forwarding(forwards, from: member, to: reader) : []
             guard let passedOn else { return .failure(Self.nothingToForward) }
@@ -972,9 +991,9 @@ final class Team {
             return ToolResult(text: "Answered. “\(named.title)” goes on with it.")
         case .passQuestion:
             guard let named, let entry = openQuestion(of: named), let question = entry.question else { return .failure("It has no open question.") }
-            let to = input["to"]?.number.flatMap { UInt32(exactly: $0) }
-            let decider = to.flatMap { $0 == 0 ? self.member(0) : session(numbered: $0) }
-            if to != nil, decider == nil { return .failure(Denial.noSuchAgent.words) }
+            let to = input["to"]
+            let decider = addressed(by: to)
+            if to?.number != nil || to?.string != nil, decider == nil { return .failure(Denial.noSuchAgent.words) }
             func event() -> QuestionEvent { .passed(by: .agent(id: member.id), to: decider.map { .agent(id: $0.id) } ?? .person) }
             guard questionStep(state: question.state, event: event()).effect == .show else {
                 return .failure("You cannot pass that question there. Answer it, or leave out to, which gives it to the person.")
@@ -1003,6 +1022,20 @@ final class Team {
             guard treeAllows(topology: topology, tree: tree, agent: seat, ticket: ticket, needs: permissionBit(permission: tool.needs)) else { return .failure(Denial.notPermitted.words) }
             return tool == .readMemory ? ToolResult(text: memory.isEmpty ? "The project memory is empty." : memory.map { "\($0.title) (from \($0.author)): \($0.text)" }.joined(separator: "\n")) : write(input, by: member)
         }
+    }
+
+    /// The one a model means. Most write the number, some a text with it or the title. A thread that is opened again gets a
+    /// new number, and its old ones still lead to it.
+    private func addressed(by value: JSONValue?) -> TeamMember? {
+        if let number = Self.number(in: value) { return number == 0 ? member(0) : session(numbered: number) }
+        guard let title = value?.string?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(), !title.isEmpty else { return nil }
+        let found = members.filter { $0.title.lowercased() == title }
+        // Of two with one title nobody can say which is meant.
+        return found.count == 1 ? found[0] : nil
+    }
+
+    private static func number(in value: JSONValue?) -> UInt32? {
+        value?.number.flatMap { UInt32(exactly: $0) } ?? value?.string.flatMap { UInt32($0.trimmingCharacters(in: .whitespacesAndNewlines).drop { $0 == "#" }) }
     }
 
     /// Words of one agent reach another, which goes on when it was at rest.

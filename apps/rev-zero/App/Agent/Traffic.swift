@@ -1,19 +1,20 @@
 import Foundation
+import RevZeroCore
 
 /// What went between one conversation and the others for one answer, by the way it went.
 ///
-/// Sessions stand below the one that started them. What goes down to them or comes up from them is a row with an arc: under
-/// the answer when it was sent, over it when the answer rests on it, and each session only once. What passes between a session and the one above it, or
-/// one beside it, is summed up in a line.
+/// Sessions stand below the one that started them. One that was started has its name on an arc under the answer, and those
+/// the answer rests on are on an arc over it, each session only once. Everything else that passed is summed up in a line.
+/// The core has the table (`passed_place`).
 struct Traffic {
     /// Came from sessions below, each once.
     var from: [Passed] = []
-    /// Went to sessions below, each once. Not to one that has answered since.
-    var to: [Passed] = []
+    /// Were started, each once. They stay here when they have answered since.
+    var started: [Passed] = []
     /// Everything else, in its order.
     var beside: [Passed] = []
 
-    var isEmpty: Bool { from.isEmpty && to.isEmpty && beside.isEmpty }
+    var isEmpty: Bool { from.isEmpty && started.isEmpty && beside.isEmpty }
 }
 
 extension Team {
@@ -21,29 +22,29 @@ extension Team {
     func traffic(_ passed: [Passed]?, of id: UInt32) -> Traffic {
         var traffic = Traffic()
         for item in passed ?? [] {
-            guard isBelow(item, id) else {
-                traffic.beside.append(item)
-                continue
-            }
             let isSame: (Passed) -> Bool = { [self] in number($0.other) == number(item.other) }
-            traffic.to.removeAll(where: isSame)
-            if item.isSent { traffic.to.append(item) } else if !traffic.from.contains(where: isSame) { traffic.from.append(item) }
+            switch passedPlace(kind: item.kind.inCore, isSent: item.isSent, isBelow: isBelow(item, id)) {
+            case .started: if !traffic.started.contains(where: isSame) { traffic.started.append(item) }
+            case .source: if !traffic.from.contains(where: isSame) { traffic.from.append(item) }
+            case .summed: traffic.beside.append(item)
+            }
         }
+        let started = Set(traffic.started.map { number($0.other) })
+        traffic.from.removeAll { started.contains(number($0.other)) }
         return traffic
     }
 
     /// The same for an answer that says something. It rests on what came in for it, also `earlier`, when nothing was said
-    /// about that, and on the sessions it names. They all stand over it together, and none of them stands under it again.
-    /// One that only names those it has just written to rests on nothing yet.
+    /// about that, and on the sessions it names. They all stand over it together, but for those it started, which stand under
+    /// it. One that only names those it has just written to rests on nothing yet.
     func traffic(_ passed: [Passed]?, of id: UInt32, saying words: String, after earlier: [Passed]) -> Traffic {
         var traffic = traffic(passed, of: id)
         let heard = traffic.from + self.traffic(earlier.filter { !$0.isSent }, of: id).from
         let above = once(heard + named(in: words, of: id, isReport: !heard.isEmpty))
-        let sent = Set(traffic.to.map { number($0.other) })
+        let sent = Set((passed ?? []).filter(\.isSent).map { number($0.other) })
         guard !heard.isEmpty || above.contains(where: { !sent.contains(number($0.other)) }) else { return traffic }
-        let shown = Set(above.map { number($0.other) })
-        traffic.from = above
-        traffic.to.removeAll { shown.contains(number($0.other)) }
+        let started = Set(traffic.started.map { number($0.other) })
+        traffic.from = above.filter { !started.contains(number($0.other)) }
         return traffic
     }
 
@@ -104,6 +105,20 @@ extension Team {
         guard item.other != 0 else { return false }
         // Everything is below the project's own conversation, also what is gone.
         return id == 0 || session(numbered: item.other)?.starter == id
+    }
+}
+
+private extension Passed.Kind {
+    var inCore: PassedKind {
+        switch self {
+        case .task: .task
+        case .words: .words
+        case .report: .report
+        case .question: .question
+        case .stop: .stop
+        case .resolve: .resolve
+        case .lost: .lost
+        }
     }
 }
 

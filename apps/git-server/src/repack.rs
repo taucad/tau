@@ -34,8 +34,8 @@ pub fn build(
         }
         objects.insert(id, object);
     }
-    let items: Vec<Item<'_>> = in_order(needed)
-        .into_iter()
+    let items: Vec<Item<'_>> = needed
+        .iter()
         .map(|needed| {
             let object = &objects[&needed.link.id];
             let like = needed.like.and_then(|like| Some((like, objects.get(&like)?.data.as_slice())));
@@ -43,22 +43,4 @@ pub fn build(
         })
         .collect();
     pack::build(&items, !bases.is_empty(), Level::Small).map(Some)
-}
-
-/// Puts what an object is like before it, because only what comes before can be the base of a difference. The order of
-/// `needed` follows the commits' dates, which can be wrong or the same.
-fn in_order(needed: &[Needed]) -> Vec<&Needed> {
-    let mut left: HashMap<ObjectId, &Needed> = needed.iter().map(|needed| (needed.link.id, needed)).collect();
-    let mut ordered = Vec::with_capacity(needed.len());
-    for start in needed {
-        let first = ordered.len();
-        let mut next = Some(start.link.id);
-        // Each is taken once, so this ends even if two are like each other.
-        while let Some(needed) = next.and_then(|id| left.remove(&id)) {
-            ordered.push(needed);
-            next = needed.like;
-        }
-        ordered[first..].reverse();
-    }
-    ordered
 }

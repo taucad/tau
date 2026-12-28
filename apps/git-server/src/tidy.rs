@@ -1,19 +1,18 @@
 //! Keeps the number of packs small, and deletes what no manifest needs any more. Runs after the answer to a push.
 
-use crate::commit::{Kind, Outcome, commit, pack_files};
+use crate::commit::{self, Outcome, commit, pack_files};
 use crate::manifest::{Draft, JOINER, ListedPack, Manifest, random_hex};
 use crate::refusal::Refusal;
 use crate::repository::{Known, Repositories, Snapshot, StoredPack, stored_limits};
 use crate::storage::Sort;
-use crate::{clock, limits, repack};
+use crate::{clock, limits};
 use bytes::Bytes;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::io::Write;
 use std::sync::{Arc, OnceLock};
-use tau_git_engine::history::{self, Needed, Shallow};
-use tau_git_engine::object::{Commit, Link};
+use tau_git_engine::object::Commit;
 use tau_git_engine::pack::{self, Built, Choice, Pack};
-use tau_git_engine::{Error, ObjectId, Objects};
+use tau_git_engine::{Error, Kind, Level, Limits, ObjectId, Objects};
 use tau_git_rules::{join_pack, may_delete};
 
 /// Joins the newest packs into one, as the rule says, if there are too many. The branches stay as they are, and every
@@ -41,7 +40,7 @@ pub async fn join(repositories: &Repositories, folder: &str) -> Result<Option<Sn
     // Known now, so that the joined pack need not be read for them.
     crate::derive::large_files(repositories, folder, &snapshot).await?;
     let (joined, index) = tokio::task::spawn_blocking({
-        let (parts, snapshot) = (parts.clone(), Snapshot { known: None, packs: snapshot.packs });
+        let (parts, snapshot) = (parts.clone(), Snapshot { known: None, packs: snapshot.packs.clone() });
         move || join_parts(&snapshot, &parts)
     })
     .await??;
@@ -85,7 +84,7 @@ pub async fn join(repositories: &Repositories, folder: &str) -> Result<Option<Sn
         tombstone: None,
     };
     let next = Manifest::after(Some(&base.manifest), draft, clock::now_ms());
-    match commit(repositories, folder, Some(&base), next, Vec::new(), started, Kind::Join).await? {
+    match commit(repositories, folder, Some(&base), next, Vec::new(), started, commit::Kind::Join).await? {
         Outcome::Done(known) => {
             repositories.keep_pack(folder, &joined);
             repositories.open(folder, Some(known)).await.map(Some)
@@ -129,28 +128,27 @@ fn join_parts(open: &Snapshot, parts: &[Arc<StoredPack>]) -> Result<(StoredPack,
 
 /// The same objects with fresh differences, which history says where to look for. Nothing if there is too much of it.
 fn join_anew(open: &Snapshot, packs: &[&Pack<Bytes>]) -> Result<Option<Built>, Error> {
-    let mut commits = Vec::new();
-    let mut left: HashSet<ObjectId> = HashSet::new();
+    let mut commits = HashSet::new();
     for pack in packs {
         for (row, id) in pack.index().ids().enumerate() {
-            if left.insert(id) && pack.kind(row)? == tau_git_engine::Kind::Commit {
-                commits.push(id);
+            if pack.kind(row)? == Kind::Commit {
+                commits.insert(id);
             }
         }
     }
+    let commits: Vec<ObjectId> = commits.into_iter().collect();
     let inside = |id: &ObjectId| packs.iter().any(|pack| pack.index().find(id).is_some());
     let mut outside = Vec::new();
     for id in &commits {
         let commit = open.need(id)?;
         outside.extend(Commit::parse(&commit.data)?.parents().filter(|parent| !inside(parent)));
     }
-    let mut needed = history::missing(open, &commits, &outside, &Shallow::default())?;
-    needed.retain(|needed| left.remove(&needed.link.id));
-    // What no version leads to stays as well.
-    for id in left {
-        needed.push(Needed { link: Link { kind: open.need(&id)?.kind, id }, like: None });
+    let most = Limits { kept_bytes: limits::REPACKED_BYTES, ..stored_limits() };
+    match pack::tidy(open, packs, &commits, &outside, Level::Small, &most) {
+        Ok(built) => Ok(Some(built)),
+        Err(Error::TooLarge(_)) => Ok(None),
+        Err(error) => Err(error),
     }
-    repack::build(open, &needed, &HashSet::new(), limits::REPACKED_BYTES)
 }
 
 /// Deletes what the rule allows. Returns how many bytes of packs are kept that no manifest lists.

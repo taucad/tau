@@ -69,6 +69,16 @@ impl Snapshot {
     }
 }
 
+impl Drop for Snapshot {
+    /// The packs stay in memory for the next request. What was unpacked from them does not, or a thousand packs that
+    /// were each read once would fill the machine.
+    fn drop(&mut self) {
+        for held in &self.packs {
+            held.pack.rest();
+        }
+    }
+}
+
 impl Objects for Snapshot {
     fn read(&self, id: &ObjectId) -> tau_git_engine::Result<Option<Object>> {
         self.packs.iter().find_map(|held| held.pack.read(id).transpose()).transpose()

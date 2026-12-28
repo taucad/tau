@@ -804,7 +804,7 @@ final class ModelDocument: Identifiable {
             hasOtherPage = true
             isPictured = false
             endGesture()
-            await ask(.change(Self.change(from: now, to: next), by: nil), in: main.view).value
+            _ = await ask(.change(Self.change(from: now, to: next), by: nil), in: main.view).value
             return save()
         }
     }

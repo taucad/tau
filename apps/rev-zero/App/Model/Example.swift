@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import RevZeroCore
 
 /// A finished model that comes with the app, in `content/examples`.
 nonisolated struct Example: Identifiable, Hashable, Sendable {

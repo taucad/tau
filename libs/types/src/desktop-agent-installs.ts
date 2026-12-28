@@ -21,6 +21,9 @@ export const desktopAgentInstallsChannels = {
   changed: 'tau:agent-installs:changed',
 } as const;
 
+/** How many copies of one CLI main lists. @public */
+export const agentInstallCopiesLimit = 32;
+
 const versionSchema = z.string().max(64);
 const pathSchema = z.string().min(1).max(4096);
 
@@ -57,7 +60,7 @@ export const agentInstallsSchema = z.strictObject({
         isInUse: z.boolean(),
       }),
     )
-    .max(32),
+    .max(agentInstallCopiesLimit),
   /** The person turned this CLI's updates off, so Tau checks for none. */
   areUpdatesOff: z.boolean(),
   /** Whether the newest version is known, so no offer means the copy in use is current. */

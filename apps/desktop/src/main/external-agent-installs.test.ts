@@ -184,6 +184,68 @@ describe('createExternalAgentInstalls', () => {
     expect(harness.saveChosen).not.toHaveBeenCalled();
   });
 
+  it('should not call a copy of unknown version current', async () => {
+    const harness = createHarness(claude([copy({ version: undefined })]));
+
+    await expect(harness.installs.check()).resolves.toMatchObject([{ isLatestKnown: false }]);
+  });
+
+  it('should keep the answer of the newest request when an older one ends after it', async () => {
+    const older = Promise.withResolvers<unknown>();
+    const harness = createHarness(claude([copy()]));
+    harness.fetchJson.mockReturnValueOnce(older.promise);
+    await harness.installs.list();
+    await harness.installs.check();
+
+    older.resolve({ latest: '2.1.354' });
+    await older.promise;
+
+    await expect(harness.installs.list()).resolves.toMatchObject([{ offer: { version: '2.1.358' } }]);
+  });
+
+  it('should run two checks one after the other', async () => {
+    const first = Promise.withResolvers<AcpCliInstalls[]>();
+    const scan = vi
+      .fn<ExternalAgentInstallsOptions['scan']>()
+      .mockReturnValueOnce(first.promise)
+      .mockResolvedValueOnce([claude([copy({ version: '2.1.353' })])])
+      .mockResolvedValueOnce([claude([copy({ version: '2.1.358' })])]);
+    const { installs } = createHarness(claude([copy()]), { scan });
+    const running = installs.list();
+    const checks = [installs.check(), installs.check()];
+    expect(scan).toHaveBeenCalledOnce();
+
+    first.resolve([claude([copy({ version: '2.1.352' })])]);
+    await Promise.all([running, ...checks]);
+
+    expect(scan).toHaveBeenCalledTimes(3);
+    await expect(installs.list()).resolves.toMatchObject([{ copies: [{ version: '2.1.358' }] }]);
+  });
+
+  it('should keep the copy in use when a choice cannot be saved', async () => {
+    const own = copy({ executablePath: '/Users/ada/.local/bin/claude' });
+    const harness = createHarness(claude([copy(), own]));
+    await harness.installs.list();
+    harness.saveChosen.mockImplementationOnce(() => {
+      throw new Error('ENOSPC');
+    });
+
+    expect(() => harness.installs.choose('claude', own.executablePath)).toThrow('ENOSPC');
+    expect(harness.installs.chosen()).toEqual({});
+  });
+
+  it('should list no more copies than the page accepts, the one in use among them', async () => {
+    const copies = Array.from({ length: 40 }, (_, index) =>
+      copy({ executablePath: `/copies/${String(index)}/claude` }),
+    );
+    const harness = createHarness(claude(copies), { chosen: { claude: '/copies/39/claude' } });
+
+    const [listed] = await harness.installs.list();
+
+    expect(listed?.copies).toHaveLength(32);
+    expect(listed?.copies.find(({ isInUse }) => isInUse)?.path).toBe('/copies/39/claude');
+  });
+
   it('should ask for a manual update where Tau knows no command', async () => {
     const harness = createHarness(claude([copy({ method: 'winget' })]));
 

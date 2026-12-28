@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { acpLatestVersionSource, acpUpdateLaunch, listAcpCliInstalls } from '#acp/installs.js';
+import { acpLatestVersionSource, acpUpdateLaunch, isAcpCliOlder, listAcpCliInstalls } from '#acp/installs.js';
 import type { AcpCliInstall, AcpCliInstallOptions } from '#acp/installs.js';
 import { acpAgentProfiles, resolveAcpAdapters } from '#acp/registry.js';
 
@@ -17,7 +17,8 @@ const machine = (
     isExecutableFile: (path: string) => path in files,
     listDirectory: () => [],
     realPath: (path: string) => files[path]?.real ?? path,
-    readText: (path: string) => options.texts?.[path],
+    /* Windows joins with a backslash. */
+    readText: (path: string) => options.texts?.[path.replaceAll('\\', '/')],
   },
   readVersion: vi.fn(async (path: string) => {
     const version = files[path]?.version;
@@ -72,6 +73,26 @@ describe('listAcpCliInstalls', () => {
     ]);
   });
 
+  it('should list a chosen copy no search finds, with its whole prerelease version, until it is gone', async () => {
+    const chosenExecutables = { codex: '/Users/ada/.nvm/versions/node/v20.0.0/bin/codex' };
+    const files = {
+      '/opt/homebrew/bin/codex': { version: 'codex-cli 0.180.0' },
+      [chosenExecutables.codex]: { version: 'codex-cli 0.169.0-alpha.11.1' },
+    };
+
+    const [listed] = await listAcpCliInstalls({ ...machine(files), chosenExecutables });
+    expect(listed?.installs.map(({ version, isOnPath }) => [version, isOnPath])).toEqual([
+      ['0.180.0', true],
+      ['0.169.0-alpha.11.1', false],
+    ]);
+
+    const [gone] = await listAcpCliInstalls({
+      ...machine({ '/opt/homebrew/bin/codex': files['/opt/homebrew/bin/codex'] }),
+      chosenExecutables,
+    });
+    expect(gone?.installs).toHaveLength(1);
+  });
+
   it('should count two links to one file as one copy', async () => {
     const [agent] = await listAcpCliInstalls(
       machine(
@@ -122,24 +143,40 @@ describe('listAcpCliInstalls', () => {
     ]);
   });
 
-  it('should follow what the person set about Codex and Grok Build updates', async () => {
-    const listed = await listAcpCliInstalls(
-      machine(
-        {
-          '/opt/homebrew/bin/codex': { version: 'codex-cli 0.180.0' },
-          '/opt/homebrew/bin/grok': { version: 'grok 1.0.121' },
-        },
-        {
-          environment: { GROK_DISABLE_AUTOUPDATER: '1' },
-          texts: { '/Users/ada/.codex/config.toml': 'model = "gpt"\ncheck_for_update_on_startup = false\n' },
-        },
-      ),
-    );
+  it.each(['check_for_update_on_startup', '"check_for_update_on_startup"'])(
+    'should follow what the person set about Codex and Grok Build updates',
+    async (key) => {
+      const listed = await listAcpCliInstalls(
+        machine(
+          {
+            '/opt/homebrew/bin/codex': { version: 'codex-cli 0.180.0' },
+            '/opt/homebrew/bin/grok': { version: 'grok 1.0.121' },
+          },
+          {
+            environment: { GROK_DISABLE_AUTOUPDATER: '1' },
+            texts: { '/Users/ada/.codex/config.toml': `model = "gpt"\n${key} = false\n` },
+          },
+        ),
+      );
 
-    expect(listed.map(({ agentId, areUpdatesOff }) => [agentId, areUpdatesOff])).toEqual([
-      ['codex', true],
-      ['grok', true],
-    ]);
+      expect(listed.map(({ agentId, areUpdatesOff }) => [agentId, areUpdatesOff])).toEqual([
+        ['codex', true],
+        ['grok', true],
+      ]);
+    },
+  );
+});
+
+describe('isAcpCliOlder', () => {
+  it.each([
+    ['0.169.0-alpha.11.1', '0.169.0', true],
+    ['0.169.0', '0.169.0-alpha.11.1', false],
+    ['0.169.0-alpha.9', '0.169.0-alpha.11', true],
+    ['0.169.0-alpha.11.1', '0.168.0', false],
+    ['2.1.99', '2.1.100', true],
+    ['2.1.358', '2.1.358', false],
+  ])('should compare %s with %s', (installed, available, isOlder) => {
+    expect(isAcpCliOlder(installed, available)).toBe(isOlder);
   });
 });
 

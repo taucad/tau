@@ -13,6 +13,7 @@ import { dirname } from 'node:path';
 
 import { acpLatestVersionSource, acpUpdateLaunch, isAcpCliOlder } from '@taucad/host';
 import type { AcpCliInstall, AcpCliInstalls, AcpLoginLaunch } from '@taucad/host';
+import { agentInstallCopiesLimit } from '@taucad/types/desktop-agent-installs';
 import type { AgentInstallOffer, AgentInstalls } from '@taucad/types/desktop-agent-installs';
 import { z } from 'zod';
 
@@ -58,8 +59,8 @@ export const writeChosenAgentExecutables = (path: string, chosen: ChosenAgentExe
 
 /** Options for {@link createExternalAgentInstalls}. */
 export type ExternalAgentInstallsOptions = {
-  /** Reads every copy; `listAcpCliInstalls` outside a test. */
-  readonly scan: () => Promise<readonly AcpCliInstalls[]>;
+  /** Reads every copy, the chosen ones included; `listAcpCliInstalls` outside a test. */
+  readonly scan: (chosen: ChosenAgentExecutables) => Promise<readonly AcpCliInstalls[]>;
   /** Fetches one public JSON document; `undefined` when this Tau may not check for updates. */
   readonly fetchJson: ((url: string) => Promise<unknown>) | undefined;
   /** The choices saved on this computer. */
@@ -91,6 +92,18 @@ export type ExternalAgentInstalls = {
 };
 
 /**
+ * The copies a listing names: the first ones found, and always the one in use.
+ *
+ * @param copies - Every copy, in search order.
+ * @param current - The one in use.
+ * @returns At most as many as the page accepts.
+ */
+const listedCopies = (copies: readonly AcpCliInstall[], current: AcpCliInstall): readonly AcpCliInstall[] => {
+  const first = copies.slice(0, agentInstallCopiesLimit);
+  return first.includes(current) ? first : [...first.slice(0, -1), current];
+};
+
+/**
  * Create the desktop's record of installed external-agent CLIs.
  *
  * @param options - The scan, the fetch, the saved choices and a clock.
@@ -102,6 +115,8 @@ export const createExternalAgentInstalls = (options: ExternalAgentInstallsOption
   let agents: readonly AcpCliInstalls[] = [];
   let scannedAt: number | undefined;
   let scanning: Promise<void> | undefined;
+  /** The last check asked for: checks run one after the other, so an older one never answers last. */
+  let checking: Promise<void> | undefined;
   /** Each source's newest version and when it was asked for; a failed request holds none and waits as long. */
   const latest = new Map<string, { readonly version: string | undefined; readonly askedAt: number }>();
   let announced = '';
@@ -155,14 +170,14 @@ export const createExternalAgentInstalls = (options: ExternalAgentInstallsOption
         {
           agentId: agent.agentId,
           displayName: agent.displayName,
-          copies: agent.installs.map((copy) => ({
+          copies: listedCopies(agent.installs, current).map((copy) => ({
             path: copy.executablePath,
             ...(copy.version === undefined ? {} : { version: copy.version }),
             method: copy.method,
             isInUse: copy === current,
           })),
           areUpdatesOff: agent.areUpdatesOff,
-          isLatestKnown: latestOf(agent, current) !== undefined,
+          isLatestKnown: current.version !== undefined && latestOf(agent, current) !== undefined,
           ...(offer === undefined ? {} : { offer }),
         },
       ];
@@ -193,9 +208,14 @@ export const createExternalAgentInstalls = (options: ExternalAgentInstallsOption
         if (!isForced && known !== undefined && now() - known.askedAt < agentLatestVersionAgeMilliseconds) {
           return;
         }
-        latest.set(key, { version: known?.version, askedAt: now() });
+        const asked = { version: known?.version, askedAt: now() };
+        latest.set(key, asked);
         try {
-          latest.set(key, { version: source.versionOf(await fetchJson(source.url)), askedAt: now() });
+          const version = source.versionOf(await fetchJson(source.url));
+          /* A newer request for the same version was made since, and its answer stands. */
+          if (latest.get(key) === asked) {
+            latest.set(key, { version, askedAt: asked.askedAt });
+          }
         } catch (error) {
           /* Offline, or the vendor's registry is: the last answer stands. */
           log.log('warn', 'agent-installs.check-failed', { agentId: agent.agentId, message: String(error) });
@@ -206,7 +226,7 @@ export const createExternalAgentInstalls = (options: ExternalAgentInstallsOption
 
   const read = async (): Promise<void> => {
     try {
-      agents = await scan();
+      agents = await scan(chosen);
       log.log('info', 'agent-installs.scanned', {
         agents: agents.map(
           (agent) =>
@@ -254,9 +274,14 @@ export const createExternalAgentInstalls = (options: ExternalAgentInstallsOption
       return answer();
     },
     async check() {
-      /* A read already running may have seen a CLI before it changed. */
-      await scanning;
-      await start(true);
+      const earlier = checking;
+      checking = (async (): Promise<void> => {
+        await earlier;
+        /* A read already running may have seen a CLI before it changed. */
+        await scanning;
+        await start(true);
+      })();
+      await checking;
       return answer();
     },
     choose(agentId, path) {
@@ -265,8 +290,10 @@ export const createExternalAgentInstalls = (options: ExternalAgentInstallsOption
       if (copy === undefined || copy.method === 'app') {
         return false;
       }
-      chosen = { ...chosen, [agentId]: path };
-      options.saveChosen(chosen);
+      const next = { ...chosen, [agentId]: path };
+      /* Saved first: a choice that could not be kept changes nothing. */
+      options.saveChosen(next);
+      chosen = next;
       announce();
       // async-iife: bootstrap -- the chosen copy may come from another source; `checkLatest` never rejects.
       void (async (): Promise<void> => {

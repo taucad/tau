@@ -82,12 +82,23 @@ describe('ExternalAgentSettings', () => {
     });
   });
 
+  it("should offer the person's only own copy while the one inside another app is in use", async () => {
+    calls.choose.mockResolvedValue([claude()]);
+    show([claude({ copies: [{ ...appCopy, isInUse: true }, ownCopy] })]);
+    await userEvent.click(await screen.findByRole('radio', { name: /2\.1\.350, its own installer/ }));
+    expect(calls.choose).toHaveBeenCalledWith('claude', ownCopy.path);
+  });
+
   it('should check again on request and show the answer', async () => {
     calls.check.mockResolvedValue([claude({ offer: { kind: 'manual', version: '2.1.358' } })]);
     show([claude()]);
     await screen.findByText('Up to date');
     await userEvent.click(screen.getByRole('button', { name: 'Check for updates' }));
-    expect(await screen.findByText(/2\.1\.358 is available\. Update it the way/)).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByRole('status', { name: 'Claude Code updates' })).toHaveTextContent(
+        '2.1.358 is available. Update it the way',
+      );
+    });
     expect(screen.queryByRole('button', { name: /^Update/ })).not.toBeInTheDocument();
   });
 

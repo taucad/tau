@@ -124,6 +124,10 @@ export const holdAgentTerminalWorkbench = (): (() => void) => {
   workbenches += 1;
   return () => {
     workbenches -= 1;
+    if (workbenches === 0) {
+      /* The tab the click was for is gone: a later workbench draws it waiting for Enter. */
+      pendingStarts.clear();
+    }
   };
 };
 

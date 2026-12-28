@@ -482,8 +482,12 @@ export type DesktopAgentInstalls = {
   onChanged(listener: () => void): () => void;
 };
 
+/** Each agent on its own: one that does not parse never hides the others. */
 const parsedInstalls = (answer: unknown): readonly AgentInstalls[] =>
-  z.array(agentInstallsSchema).max(16).safeParse(answer).data ?? [];
+  (z.array(z.unknown()).max(16).safeParse(answer).data ?? []).flatMap((entry) => {
+    const { data } = agentInstallsSchema.safeParse(entry);
+    return data === undefined ? [] : [data];
+  });
 
 const agentInstallsOver = (shell: DesktopAgentInstallsShell): DesktopAgentInstalls => ({
   list: async () => parsedInstalls(await shell.list()),

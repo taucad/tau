@@ -59,6 +59,8 @@ export type AcpCliInstalls = {
 export type AcpCliInstallOptions = {
   readonly environment?: NodeJS.ProcessEnv | undefined;
   readonly platform?: NodeJS.Platform | undefined;
+  /** The executable a person picked per agent id, listed while it is there even where no search finds it. */
+  readonly chosenExecutables?: Readonly<Record<string, string>> | undefined;
   readonly fileSystem?:
     | (AcpExecutableFileSystem & {
         /** Follow every link of a path. */
@@ -70,6 +72,17 @@ export type AcpCliInstallOptions = {
   /** The `--version` line of one executable; runs it by default. */
   readonly readVersion?: ((executablePath: string) => Promise<string>) | undefined;
 };
+
+/** An `x.y.z` with any prerelease part, such as `0.169.0-alpha.11.1`. */
+const versionPattern = /\d+\.\d+\.\d+(?:-[\dA-Za-z.-]+)?/u;
+
+/**
+ * Split a version at its prerelease part.
+ *
+ * @param version - An `x.y.z`, with any prerelease part.
+ * @returns The `x.y.z`, then the prerelease part if it has one.
+ */
+const partsOf = (version: string): readonly string[] => /^([^-]+)(?:-(.+))?$/u.exec(version)?.slice(1) ?? [version];
 
 const localRealPath = (path: string): string => {
   try {
@@ -190,7 +203,14 @@ export const listAcpCliInstalls = async (options: AcpCliInstallOptions = {}): Pr
   const listed = await Promise.all(
     acpAgentProfiles.map(async (profile): Promise<AcpCliInstalls> => {
       const copies = new Map<string, { readonly executablePath: string; readonly isOnPath: boolean }>();
-      for (const { executablePath, executableSource } of locateAcpCliCopies(profile, context)) {
+      const chosen = options.chosenExecutables?.[profile.id];
+      const located = [
+        ...locateAcpCliCopies(profile, context),
+        ...(chosen !== undefined && context.isExecutableFile(chosen)
+          ? [{ executablePath: chosen, executableSource: 'fallback' }]
+          : []),
+      ];
+      for (const { executablePath, executableSource } of located) {
         const real = realPath(executablePath);
         if (!copies.has(real)) {
           /* Only the first PATH copy is what the bare name starts. */
@@ -200,7 +220,7 @@ export const listAcpCliInstalls = async (options: AcpCliInstallOptions = {}): Pr
       const installs = await Promise.all(
         [...copies].map(async ([real, copy]): Promise<AcpCliInstall> => {
           const line = await readVersion(copy.executablePath).catch(() => '');
-          const version = /\d+\.\d+\.\d+/u.exec(line)?.[0];
+          const version = versionPattern.exec(line)?.[0];
           return {
             ...copy,
             ...installMethodOf(profile.updates.installerDirectories, real),
@@ -220,19 +240,30 @@ export const listAcpCliInstalls = async (options: AcpCliInstallOptions = {}): Pr
 };
 
 /**
- * Whether one CLI version is older than another.
+ * Whether one CLI version is older than another; a prerelease is older than its release.
  *
- * @param installed - An `x.y.z`.
- * @param available - The `x.y.z` to compare it with.
+ * @param installed - An `x.y.z`, with any prerelease part.
+ * @param available - The version to compare it with.
  * @returns `true` when `installed` is the older one.
  * @public
  */
-export const isAcpCliOlder = (installed: string, available: string): boolean => olderThan(installed, available);
+export const isAcpCliOlder = (installed: string, available: string): boolean => {
+  const [installedRelease = '', installedPrerelease] = partsOf(installed);
+  const [availableRelease = '', availablePrerelease] = partsOf(available);
+  if (installedRelease !== availableRelease) {
+    return olderThan(installedRelease, availableRelease);
+  }
+  return (
+    installedPrerelease !== undefined &&
+    (availablePrerelease === undefined ||
+      installedPrerelease.localeCompare(availablePrerelease, 'en', { numeric: true }) < 0)
+  );
+};
 
 /** A public address that names a copy's newest version, and how to read it. @public */
 export type AcpLatestVersionSource = {
   readonly url: string;
-  /** The `x.y.z` in the parsed JSON answer, or `undefined`. */
+  /** The version in the parsed JSON answer, or `undefined`. */
   readonly versionOf: (body: unknown) => string | undefined;
 };
 
@@ -262,7 +293,7 @@ export const acpLatestVersionSource = (
   install: AcpCliInstall,
 ): AcpLatestVersionSource | undefined => {
   const versionIn = (value: unknown): string | undefined =>
-    typeof value === 'string' ? /^\d+\.\d+\.\d+/u.exec(value)?.[0] : undefined;
+    typeof value === 'string' && /^\d/u.test(value) ? versionPattern.exec(value)?.[0] : undefined;
   if (install.homebrew !== undefined) {
     const { kind, name } = install.homebrew;
     return {

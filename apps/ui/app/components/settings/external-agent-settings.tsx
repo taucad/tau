@@ -65,7 +65,9 @@ function ExternalAgentRow({
       description={
         <>
           {current === undefined ? null : <span className='block'>{copySummary(current)}</span>}
-          <span className='block'>{updateStatus(agent)}</span>
+          <span role='status' aria-label={`${displayName} updates`} className='block'>
+            {updateStatus(agent)}
+          </span>
         </>
       }
       control={
@@ -88,7 +90,7 @@ function ExternalAgentRow({
         )
       }
     >
-      {choices.length > 1 ? (
+      {choices.some((copy) => !copy.isInUse) ? (
         <RadioGroup
           aria-label={`${displayName} copy to use`}
           className='gap-2.5 pt-1'

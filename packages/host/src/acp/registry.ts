@@ -489,7 +489,7 @@ export const acpAgentProfiles: readonly ReviewedAcpAgentProfile[] = [
       settings: {
         file: 'config.toml',
         directory: '.codex',
-        off: /^\s*check_for_update_on_startup\s*=\s*false\b/mu,
+        off: /^\s*(?<quote>["']?)check_for_update_on_startup\k<quote>\s*=\s*false\b/mu,
       },
     },
     loginCommand: 'codex login',

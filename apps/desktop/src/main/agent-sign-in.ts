@@ -70,7 +70,7 @@ export type AgentSignInOptions = {
   readonly subject?: 'sign-in' | 'update' | undefined;
   /** The relay's own IPC routes; the sign-in's by default. */
   readonly channels?: Readonly<{ open: string; port: string }> | undefined;
-  /** Called when a started CLI exits by itself. */
+  /** Called once a started CLI has ended, also when Tau stopped it, but not on quit. */
   readonly onExit?: ((agentId: string) => void) | undefined;
   readonly log: (level: 'info' | 'warn' | 'error', event: string, detail?: Readonly<Record<string, unknown>>) => void;
 };
@@ -85,6 +85,8 @@ export type AgentSignIn = {
 
 type Session = {
   readonly agentId: string;
+  /** The command the tab shows. */
+  readonly commandLine: string;
   readonly port: MessagePortMain;
   started: boolean;
   ended: boolean;
@@ -155,6 +157,8 @@ export const registerAgentSignIn = (options: AgentSignInOptions): AgentSignIn =>
   const { log, subject = 'sign-in', channels = desktopAgentSignInChannels } = options;
   /** At most one sign-in per agent, whichever window asked. */
   const live = new Map<string, Session>();
+  /** Tau is quitting: nothing follows an exit. */
+  let isClosing = false;
 
   const post = (session: Session, frame: AgentSignInHostFrame): void => {
     try {
@@ -195,6 +199,15 @@ export const registerAgentSignIn = (options: AgentSignInOptions): AgentSignIn =>
     if ('type' in launch) {
       log('warn', `agent-${subject}.refused`, { agentId: session.agentId, code: launch.code });
       end(session, launch);
+      return;
+    }
+    /* What runs is what the tab shows: another window may have chosen a different copy since. */
+    if (launch.commandLine !== session.commandLine) {
+      log('warn', `agent-${subject}.refused`, { agentId: session.agentId, code: 'pty-unavailable' });
+      end(
+        session,
+        refusal('pty-unavailable', `The command for this ${subject} changed. Close this tab and try again.`),
+      );
       return;
     }
     let binding: AgentSignInPtyBinding;
@@ -239,6 +252,10 @@ export const registerAgentSignIn = (options: AgentSignInOptions): AgentSignIn =>
       if (session.ended) {
         /* Tau stopped it (tab closed, window gone, quit): not an exit the person's sign-in reached. */
         log('info', `agent-${subject}.stopped`, { agentId: session.agentId });
+        if (!isClosing) {
+          /* It may have changed what is installed before it stopped. */
+          options.onExit?.(session.agentId);
+        }
         return;
       }
       session.pty = undefined;
@@ -328,7 +345,13 @@ export const registerAgentSignIn = (options: AgentSignInOptions): AgentSignIn =>
       return;
     }
     const { port1, port2 } = options.createChannel();
-    const session: Session = { agentId: id.data, port: port1, started: false, ended: false };
+    const session: Session = {
+      agentId: id.data,
+      commandLine: launch.commandLine,
+      port: port1,
+      started: false,
+      ended: false,
+    };
     live.set(id.data, session);
     port1.on('message', (message: { data: unknown }) => {
       if (!session.ended) {
@@ -352,6 +375,7 @@ export const registerAgentSignIn = (options: AgentSignInOptions): AgentSignIn =>
 
   return {
     closeAll() {
+      isClosing = true;
       for (const session of live.values()) {
         end(session, { type: 'exited', exitCode: null, signal: null });
       }

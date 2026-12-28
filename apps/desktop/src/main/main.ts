@@ -1882,7 +1882,7 @@ const bootstrapElectronApp = async (): Promise<void> => {
     otaProbe === undefined &&
     routeQualification === undefined;
   const agentInstalls = createExternalAgentInstalls({
-    scan: async () => listAcpCliInstalls(),
+    scan: async (chosenExecutables) => listAcpCliInstalls({ chosenExecutables }),
     fetchJson: mayCheckAgentUpdates
       ? async (url): Promise<unknown> => {
           const response = await net.fetch(url, { credentials: 'omit', signal: AbortSignal.timeout(15_000) });

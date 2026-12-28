@@ -1477,10 +1477,19 @@ const workbenchDockOperations: Readonly<Record<WorkbenchProfile, WorkbenchDockOp
 
 /** The desktop Browser's tabs follow the workbench while it is not showing a record. */
 /** External-agent sign-ins open as tabs beside the Terminal, where this desktop can run one. */
-const connectWorkbenchAgentSignIns: NonNullable<WorkbenchAdapterPorts['connectAgentSignIns']> = (api, isRestoring) =>
-  desktopAgentSignInBridge() === undefined
-    ? () => undefined
-    : connectAgentSignInWorkbench({ api, isRestoring, terminalPanelId: workbenchPanels.terminal.id });
+const connectWorkbenchAgentSignIns =
+  (setWorkbenchOpen: (open: boolean) => void): NonNullable<WorkbenchAdapterPorts['connectAgentSignIns']> =>
+  (api, isRestoring) =>
+    desktopAgentSignInBridge() === undefined
+      ? () => undefined
+      : connectAgentSignInWorkbench({
+          api,
+          isRestoring,
+          terminalPanelId: workbenchPanels.terminal.id,
+          reveal() {
+            setWorkbenchOpen(true);
+          },
+        });
 
 const connectWorkbenchBrowser: NonNullable<WorkbenchAdapterPorts['connectBrowser']> = (api, isRestoring) => {
   const bridge = getBrowserBridge();
@@ -2345,7 +2354,7 @@ export const WorkbenchDockview = memo(function ({
       navigate: requestEditorNavigation,
       dock: workbenchDockOperations[profile],
       connectBrowser: profile === 'shared' ? undefined : connectWorkbenchBrowser,
-      connectAgentSignIns: profile === 'shared' ? undefined : connectWorkbenchAgentSignIns,
+      connectAgentSignIns: profile === 'shared' ? undefined : connectWorkbenchAgentSignIns(setWorkbenchOpen),
     };
   }, [connectWorkbench, editorRef, isMobile, layoutController, profile, routeKey, setWorkbenchOpen]);
 

@@ -284,8 +284,9 @@ final class AppModel {
     // MARK: - Projects
 
     func reload() async {
-        let here = await store.all()
-        let names = await store.names().union(here.compactMap(\.cloudProject))
+        let all = await store.all()
+        let here = all.filter { $0.isTaus != true }
+        let names = await store.names().union(all.compactMap(\.cloudProject))
         let others = cloudOwner == nil ? [] : cloud.filter { $0.isOpen && !names.contains($0.id) && !gone.contains($0.id) }
         elsewhere = Dictionary(others.map { ($0.here, $0) }) { first, _ in first }
         projects = others.isEmpty ? here : (here + others.map { Project($0, of: cloudOwner) }).sorted { $0.updatedAt > $1.updatedAt }
@@ -624,7 +625,7 @@ final class AppModel {
     /// Send an open project's versions there and bring in those of other devices.
     private func sync(_ document: ModelDocument) {
         document.keeper.onDeleted = { [weak self, id = document.id, name = TauPlace.id(of: document.project)] stays in Task { await self?.wasDeleted(id, name, stays: stays) } }
-        guard let owner = cloudOwner, document.project.cloudAccount ?? owner == owner else { return document.keeper.use(nil) }
+        guard let owner = cloudOwner, document.project.cloudAccount ?? owner == owner, document.project.isTaus != true else { return document.keeper.use(nil) }
         if document.project.cloudAccount == nil {
             document.note { $0.cloudAccount = owner }
             list(document.project)
@@ -664,6 +665,7 @@ final class AppModel {
         for project in listed where gone.contains(project.id) && project.canDeleteCloud { try? await tau.delete(project.id) }
         if listed != cloud {
             cloud = listed
+            await tellApart(listed, of: owner)
             await reload()
         }
         let names = Set(listed.map(\.id))
@@ -680,6 +682,31 @@ final class AppModel {
             keeper.onDeleted = { [weak self] stays in Task { await self?.wasDeleted(project.id, TauPlace.id(of: project), stays: stays) } }
             await keeper.wasDeleted()
         }
+    }
+
+    /// Rev0 shows only what was made in Rev0. A project of this device that was made in Tau is kept on the disk and not shown.
+    private func tellApart(_ listed: [CloudProject], of owner: String) async {
+        let there = Dictionary(listed.map { ($0.id, $0) }) { first, _ in first }
+        for project in await store.all() where project.cloudAccount == owner {
+            guard let place = there[TauPlace.id(of: project)], let isOurs = place.isOurs else { continue }
+            // One that came from there has the id that its name there gives. Any other was made here.
+            if !isOurs, place.here != project.id {
+                try? await TauCloud(account: account).register(place.id, project.name)
+            } else if isOurs == (project.isTaus == true) {
+                await set(isOurs ? nil : true, for: project.id)
+            }
+        }
+    }
+
+    private func set(_ isTaus: Bool?, for id: UUID) async {
+        await saved(id)
+        if let document = session(of: id)?.document {
+            document.note { $0.isTaus = isTaus }
+            return sync(document)
+        }
+        guard var project = try? await store.again(id).0 else { return }
+        project.isTaus = isTaus
+        try? await store.save(project, writing: [:], removing: [])
     }
 
     /// A project was deleted on another device. It goes here too, or stays as a project of its own because it has something

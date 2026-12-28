@@ -1,8 +1,8 @@
 # Flake inbox
 
-Rendered by `.github/workflows/flake-ledger.yml` from `ledger.json` and the `quarantine.json` files on `main`, 2026-12-28T00:42:08.885Z. Do not edit: the next run rewrites it.
+Rendered by `.github/workflows/flake-ledger.yml` from `ledger.json` and the `quarantine.json` files on `main`, 2026-12-28T00:44:39.974Z. Do not edit: the next run rewrites it.
 
-## Quarantined (15 of 20)
+## Quarantined (17 of 20)
 
 | Test | File | Owner issue | Class | Owner | Expires |
 | --- | --- | --- | --- | --- | --- |
@@ -21,6 +21,8 @@ Rendered by `.github/workflows/flake-ledger.yml` from `ledger.json` and the `qua
 | `src/revisions.sync-telemetry.test.ts > the disk host sync attempt reporter follows the Node host consent (runtime observability PR-7) > should send no sync attempt while the host consent is unknown (…` | `packages/host/quarantine.json` | [taucad/tau-brain#393](https://github.com/taucad/tau-brain/issues/393) | unreproduced | rifont | 2027-01-06 (9 d) |
 | `src/commands/mcp.integration.test.ts > tau mcp with one thread per project > should stop every thread within the shutdown grace, even one running a model that never returns` | `apps/cli-e2e/quarantine.json` | [taucad/tau-brain#346](https://github.com/taucad/tau-brain/issues/346) | unreproduced | rifont | 2027-01-08 (11 d) |
 | `src/revision-effects.working-copy.test.ts > the person chooses for a held copy (OQ1, OQ19, W9) > should converge when two clients with separate locks take the first-open step at once (W9)` | `packages/revisions/quarantine.json` | [taucad/tau-brain#402](https://github.com/taucad/tau-brain/issues/402) | timing-budget | rifont | 2027-01-08 (11 d) |
+| `e2e/viewer-page.hosts.test.ts > the viewer page from a text host > should carry Share, Export and the workbench toggle in the header of a narrow tab, and no host actions in the bar` | `packages/agent-plugin/quarantine.json` | [taucad/tau-brain#371](https://github.com/taucad/tau-brain/issues/371) | unreproduced | rifont | 2027-01-11 (14 d) |
+| `src/acp/run.integration.test.ts > the external agent run kind > cancels a turn through the run signal and records it, leaving the session up` | `packages/host/quarantine.json` | [taucad/tau-brain#374](https://github.com/taucad/tau-brain/issues/374) | timing-budget | rifont | 2027-01-11 (14 d) |
 
 ## Not quarantined, waiting on a person
 

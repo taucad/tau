@@ -235,6 +235,7 @@ In Rev0:
 - Long words show their first lines, the last one fading, with "Show more". Never fold what would only hide a line.
 - The agents beside the assistant are threads when the team is Threads, and sessions when it is Workers. `TeamWord` has the word, and no screen writes it by itself. This guide says session for both.
 - The sessions a message went to or came from hang on it by an arc. One is named, several are counted ("3 threads"), and a tap opens the session or the list. Nothing else stands on that line, no symbol and no state. Over an answer are all the sessions it rests on: those that reported and those it names. No session stands at one answer twice.
+- A message of the person's that an agent passes on stands in the other conversation as theirs, word for word and with its pictures. Under it an arc and "Forwarded from" say where they wrote it, and a tap goes there. The app copies the words; a model never writes in the person's name.
 - A session that is named in an answer is a small label in the assistant's own words, and a tap opens it. A name that belongs to no session stays plain words.
 - An answer with headings has a bubble for each, so that "Done", "Still working" and "Needs you" are seen before they are read. In a list the words stand in line and the marks beside them.
 - What is written in one session and not sent waits there while the person looks at another.

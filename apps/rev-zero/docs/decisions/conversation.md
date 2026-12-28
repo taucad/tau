@@ -65,3 +65,13 @@ The assistant names a session inside its sentence as `[the lid](#3)`, in words t
 - The other session is named, and a tap on its name goes there. "Another thread" says less.
 - A message that stands alone in the drawer is open at once.
 - Pictures change their size by a few points so that a row never looks complete when it is not.
+
+## D232: The person's own words are passed on, not retold
+
+The owner asked for "Forwarded from project chat" as in the Claude app, for the assistant and on the screen.
+
+An agent that gives work to another one can pass on the person's newest messages there: `forward` in `start_agent` and `message_agent`, with how many. It names no words. The app copies the message with its pictures, so a model can neither change what the person said nor write in their name. A message that the other one has already is not sent twice. A thread's own message moved to another thread keeps where it was written first.
+
+In the other conversation it stands as the person's bubble. Under it an arc and "Forwarded from project chat", or the name of the thread, say where they wrote it, and a tap goes there. What the agent added is the quiet line below it (D230).
+
+Pictures are kept only while the app runs. When they are gone, the agent is told that there were some. What was said to a model on this device is never passed on.

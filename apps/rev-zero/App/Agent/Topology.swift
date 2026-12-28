@@ -186,13 +186,15 @@ nonisolated enum TeamTool: String, CaseIterable, Sendable {
             ["type": "object", "properties": properties, "required": required, "additionalProperties": false]
         }
         let agent: JSONValue = ["type": "integer", "description": "The agent's number."]
+        let forward: JSONValue = ["type": "integer", "description": .string("Passes on the person's own newest messages here, word for word and with their pictures: 1 for the last one, at most \(Forwarding.limit). The app copies them, and the person sees them there as theirs. Leave out when this is not about what they wrote.")]
         let title: JSONValue = ["type": "string", "description": "Two to four words for the work, in sentence case."]
         switch self {
         case .startAgent:
             var properties: [String: JSONValue] = [
                 "role": ["type": "string", "enum": .array(roles.map { .string($0.name) })],
                 "title": title,
-                "task": ["type": "string", "description": "All it needs to know: what to do, which files or parts are its own, the sizes that have to fit, and what to report."],
+                "forward": forward,
+                "task": ["type": "string", "description": "All it needs to know beside a message you forward: what to do, which files or parts are its own, the sizes that have to fit, and what to report."],
                 "effort": ["type": "string", "enum": .array(Effort.allCases.map { .string($0.rawValue) }), "description": "How hard it thinks. Leave out for the usual."],
             ]
             if !models.isEmpty {
@@ -203,7 +205,8 @@ nonisolated enum TeamTool: String, CaseIterable, Sendable {
                 ]
             }
             return object(.object(properties), ["role", "title", "task"])
-        case .messageAgent: return object(["agent": agent, "text": ["type": "string"]], ["agent", "text"])
+        case .messageAgent: 
+            return object(["agent": agent, "text": ["type": "string", "description": "Your own words. Leave out when a message you forward says it all."], "forward": forward], ["agent"])
         case .listAgents:
             let states = ThreadState.allCases.map { JSONValue.string($0.name) }
             return object(["state": ["type": "string", "enum": .array(states), "description": "Only those in this state. Leave out for all."]], [])

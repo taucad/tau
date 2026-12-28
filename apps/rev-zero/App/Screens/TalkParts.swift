@@ -12,6 +12,8 @@ nonisolated struct TalkPart: Identifiable {
         case pictures(Int)
         /// The sessions a message came from or went to.
         case sessions([Passed], ArcRow.Side)
+        /// Where the person wrote a message that an agent passed on to here.
+        case forwarded(Forwarded)
         /// What passed between sessions, in one line.
         case messages([Passed])
         case work(WorkLog)
@@ -26,7 +28,7 @@ nonisolated struct TalkPart: Identifiable {
     }
 
     /// Where it stands in its message. Not a number, which would change when something comes before it.
-    enum Place { case note, pictures, workBefore, above, words, below, workAfter, messages, tasks, choices, now }
+    enum Place { case note, pictures, workBefore, above, words, origin, below, workAfter, messages, tasks, choices, now }
 
     struct ID: Hashable {
         let message: UUID
@@ -47,7 +49,7 @@ nonisolated struct TalkPart: Identifiable {
     var piece: TalkPiece {
         switch content {
         case .words, .answer, .pictures, .waiting: isPersons ? .person : .answer
-        case .sessions: .sessions
+        case .sessions, .forwarded: .sessions
         case .messages, .work, .note: .line
         case .now, .tasks, .choices: .card
         }
@@ -84,6 +86,7 @@ extension [TalkPart] {
         if isPersons {
             if let count = entry.pictures { add(.pictures, .pictures(count), atPersons: true) }
             add(.words, .words(entry), atPersons: true)
+            if let origin = entry.forwarded { add(.origin, .forwarded(origin), atPersons: true) }
             if case let all = traffic.from + traffic.to, !all.isEmpty { add(.below, .sessions(all, .below), atPersons: true) }
             if let work { add(.workAfter, .work(work)) }
             parts += list

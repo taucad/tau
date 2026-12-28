@@ -20,26 +20,59 @@ struct ArcRow: View {
         Button {
             if passed.count > 1 { app.drawer = .passed(passed) } else if let session = sessions.first { app.open(session) }
         } label: {
-            Text(name).lineLimit(1)
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .padding(isPersons ? .trailing : .leading, Theme.talk.arcWords)
-                .frame(maxWidth: .infinity, minHeight: Theme.talk.sessionsNear, alignment: isPersons ? .trailing : .leading)
-                .background(alignment: isPersons ? .trailing : .leading) {
-                    Arc(side: side, isMirrored: isPersons)
-                        .stroke(Color.primary.opacity(0.4), style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
-                        .frame(width: Theme.talk.arcEnd)
-                        .accessibilityHidden(true)
-                }
-                // Room for the finger, at the side away from the message.
-                .padding(side == .below ? .bottom : .top, Theme.talk.sessionsFar)
-                .contentShape(.rect)
+            ArcLine(words: name, side: side, isPersons: isPersons)
         }
         .buttonStyle(.plain)
         .disabled(sessions.isEmpty)
         .accessibilityElement(children: .combine)
         .accessibilityLabel(side == .above ? "From \(name)" : "Sent to \(name)")
         .accessibilityHint(passed.count == 1 ? "Opens the \(team.word.one)" : "Shows the \(team.word.many)")
+    }
+}
+
+/// Under a message of the person's that an agent passed on: where they wrote it. A tap goes there.
+struct ForwardedRow: View {
+    let team: Team
+    let origin: Forwarded
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        let isKnown = origin.conversation == 0 || team.session(numbered: origin.conversation) != nil
+        Button {
+            app.open(number: origin.conversation)
+            if origin.conversation == 0 { app.messageToShow = origin.entry }
+        } label: {
+            ArcLine(words: "Forwarded from \(name)", side: .below, isPersons: true)
+        }
+        .buttonStyle(.plain)
+        .disabled(!isKnown)
+        .accessibilityHint(isKnown ? "Opens it there" : "")
+    }
+
+    private var name: String { origin.conversation == 0 ? "project chat" : team.session(numbered: origin.conversation)?.title ?? origin.title }
+}
+
+/// Plain words at the end of an arc from a message.
+private struct ArcLine: View {
+    let words: String
+    let side: ArcRow.Side
+    let isPersons: Bool
+
+    var body: some View {
+        Text(words).lineLimit(1)
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
+            .padding(isPersons ? .trailing : .leading, Theme.talk.arcWords)
+            .frame(maxWidth: .infinity, minHeight: Theme.talk.sessionsNear, alignment: isPersons ? .trailing : .leading)
+            .background(alignment: isPersons ? .trailing : .leading) {
+                Arc(side: side, isMirrored: isPersons)
+                    .stroke(Color.primary.opacity(0.4), style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
+                    .frame(width: Theme.talk.arcEnd)
+                    .accessibilityHidden(true)
+            }
+            // Room for the finger, at the side away from the message.
+            .padding(side == .below ? .bottom : .top, Theme.talk.sessionsFar)
+            .contentShape(.rect)
     }
 }
 

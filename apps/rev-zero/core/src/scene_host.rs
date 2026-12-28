@@ -647,10 +647,8 @@ impl Owner {
     }
 
     fn propose(&mut self, who: Who, view: View, change: SceneChange) -> Result<SceneAnswer, SceneFault> {
-        let Some((mut writes, contents)) = writes(change) else { return Ok(SceneAnswer::Refused) };
+        let Some((writes, contents)) = writes(change) else { return Ok(SceneAnswer::Refused) };
         let base = self.newest(view);
-        // A value that is there already is no change, and a press of Undo must never seem to do nothing.
-        writes.retain(|(register, value)| self.log.read_at(base, register) != *value);
         if writes.is_empty() {
             return Ok(SceneAnswer::Unchanged { view: view_text(view), version: version_text(base) });
         }
@@ -1158,15 +1156,6 @@ impl SceneHost {
         // What it says about an item it says of one that is there.
         let of = writes.iter().filter_map(|(register, _)| shown_by(register));
         let reads = owner.seen(Some(base), written.chain(of).chain(read));
-        let shown = find_view(&owner.log.state().views, view);
-        let newest = shown.and_then(|shown| shown.newest);
-        let goes_on = shown.is_some_and(|shown| shown.end.is_none());
-        let same_items = listed.as_ref().is_none_or(|listed| *listed == owner.listed(newest));
-        let is_current = same_items && reads.iter().all(|(register, value)| owner.log.read_at(newest, register) == *value);
-        if goes_on && is_current && writes.iter().all(|write| reads.contains(write)) {
-            // What it wants is there already, and a press of Undo must never seem to do nothing.
-            return Ok(SceneAnswer::Unchanged { view: view_text(view), version: version_text(newest) });
-        }
         owner.ask_with(who, Ask::Propose { view, base: Some(base), reads, listed, writes }, contents, None)
     }
 
@@ -1372,7 +1361,7 @@ impl SceneHost {
             return Ok(());
         };
         let held = owner.values_in(Some(version));
-        Ok(owner.log.set_copied(Some(&plain(held.into_iter())))?)
+        Ok(owner.log.set_copied(Some(&(Some(version), plain(held.into_iter()))))?)
     }
 
     /// Puts one piece of finished geometry on disk. Call it in quiet moments until it answers false.
@@ -1469,15 +1458,17 @@ impl Owner {
         if self.newest(View::MAIN).is_none() {
             self.propose(who, View::MAIN, found)?;
             let held = plain(self.recorded(View::MAIN).into_iter());
-            return Ok(self.log.set_copied(Some(&held))?);
+            return Ok(self.log.set_copied(Some(&(self.newest(View::MAIN), held)))?);
         }
         // The scene is right about everything that the app did itself.
-        let Some(copied) = self.log.copied() else { return Ok(()) };
+        let Some((version, copied)) = self.log.copied() else { return Ok(()) };
         let Some((found, contents)) = writes(found) else { return Ok(()) };
         let found = plain(found.into_iter().filter_map(|(register, value)| Some((register, value?))));
         let base = self.newest(View::MAIN);
-        let mut writes = outside(&copied, &found);
-        writes.retain(|(register, value)| self.log.read_at(base, register) != *value);
+        // A log that lost its end, to damage or to an older backup, knows less than the files that were written from it.
+        let is_held = version.is_none_or(|version| self.log.event(version).is_some());
+        let copied = if is_held { copied } else { plain(self.recorded(View::MAIN).into_iter()) };
+        let writes = outside(&copied, &found);
         if !writes.is_empty() {
             let reads = self.seen(base, writes.iter().map(|(register, _)| register.clone()));
             self.ask_with(who, Ask::Propose { view: View::MAIN, base, reads, listed: None, writes }, contents, None)?;

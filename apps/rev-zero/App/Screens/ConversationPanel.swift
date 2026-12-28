@@ -116,11 +116,16 @@ struct ChatLine: View {
     var place: UInt32 = 0
     /// Sessions of this answer that nothing was written down of.
     var unnamed: [Passed]?
+    /// The tasks of the session, when they last changed in this turn.
+    var tasks: [SessionTask] = []
 
     var body: some View {
         let traffic = team?.traffic((entry.work?.passed ?? []) + (unnamed ?? []), of: place) ?? Traffic()
         VStack(alignment: .leading, spacing: 6) {
-            if entry.role != .person { work }
+            if entry.role != .person {
+                work
+                if !tasks.isEmpty { TasksCard(tasks: tasks) }
+            }
             VStack(alignment: .leading, spacing: 0) {
                 // Under what the person asked, when nothing was said to it.
                 if let team, !traffic.from.isEmpty, entry.role != .person { ArcRow(team: team, passed: traffic.from, side: .above) }
@@ -135,6 +140,7 @@ struct ChatLine: View {
             if entry.role == .person {
                 work
                 if let team, case let all = traffic.from + traffic.to, !all.isEmpty { ArcRow(team: team, passed: all, side: .below) }
+                if !tasks.isEmpty { TasksCard(tasks: tasks) }
             }
             if let team, !traffic.beside.isEmpty { TrafficLine(team: team, passed: traffic.beside) }
         }

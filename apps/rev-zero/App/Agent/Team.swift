@@ -293,6 +293,7 @@ final class Team {
             }
             if let work, let last = member.chat.indices.last { member.chat[last].work = work }
             member.log = nil
+            if !member.tasks.isEmpty, member.tasksPlace == nil { member.tasksPlace = member.chat.last?.id }
         }
         if isHeard, let starter = self.member(tree.agents[parent].id) {
             if outcome == .flawed { words += "\n\nThe app's check: \(member.finding?.text ?? member.plain)" }
@@ -668,7 +669,7 @@ final class Team {
                 return SessionTask(title: String(title.prefix(80)), state: task["state"]?.string.flatMap(SessionTask.State.init(rawValue:)) ?? .open)
             }
             guard !tasks.isEmpty, tasks.count <= SessionTask.limit else { return .failure("Give between 1 and \(SessionTask.limit) tasks, each with a title.") }
-            member.tasks = tasks
+            (member.tasks, member.tasksPlace) = (tasks, nil)
             return ToolResult(text: "Kept.")
         case .writeNote, .readNotes:
             guard treeAllows(tree: tree, agent: seat, ticket: ticket, needs: permissionBit(permission: tool.needs)) else { return .failure(Denial.notPermitted.words) }

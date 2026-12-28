@@ -120,6 +120,13 @@ private struct ProjectGeneral: View {
             LabeledContent("Started") { Text(project.createdAt, format: .dateTime.day().month().year()) }
             LabeledContent("Last changed") { Text(project.updatedAt, format: .relative(presentation: .named)) }
         }
+        Section {
+            Button(project.isPaused ? "Resume project" : "Pause project") {
+                Task { if project.isPaused { await app.resume(project.id) } else { await app.pause(project.id) } }
+            }
+        } footer: {
+            Text(project.isPaused ? "What was under way goes on from where it stopped." : "Stops all work in this project. Nothing starts here again until you resume it.")
+        }
         if app.flags.contains(.debugging) {
             Section {
                 NavigationLink("Debug zip") { DebugZipPage(project: project.id) }

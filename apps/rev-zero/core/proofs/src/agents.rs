@@ -99,7 +99,7 @@ fn any_verdict() -> Verdict {
 }
 
 fn any_pause() -> Pause {
-    match below(8) {
+    match below(9) {
         0 => Pause::Suspended,
         1 => Pause::Offline,
         2 => Pause::Limited,
@@ -107,7 +107,8 @@ fn any_pause() -> Pause {
         4 => Pause::NoCredit,
         5 => Pause::ModelPaused,
         6 => Pause::Closed,
-        _ => Pause::NoAnswer,
+        7 => Pause::NoAnswer,
+        _ => Pause::Held,
     }
 }
 
@@ -1498,7 +1499,7 @@ fn the_host_asks_the_proved_questions() {
     assert!(same, "the questions the host asks are the proved ones");
     // Every reason to pause has a bit of its own, and the host is told exactly the reasons that hold.
     let (one, other) = (any_pause(), any_pause());
-    assert!(pause_bit(one).count_ones() == 1 && pause_bit(one) < 1 << 8 && (one == other || pause_bit(one) != pause_bit(other)), "every reason to pause has a bit of its own");
+    assert!(pause_bit(one).count_ones() == 1 && pause_bit(one) < 1 << 9 && (one == other || pause_bit(one) != pause_bit(other)), "every reason to pause has a bit of its own");
     assert!(tree_pauses(&tree).contains(&one) == (tree.why & pause_bit(one) != 0), "the host is told every reason that holds, and no other");
     // A tree that starts again gives no number that was given before.
     let births: u32 = kani::any();

@@ -167,9 +167,6 @@ struct SessionsList: View {
                     Text("Rev0 works alone here so far. With Workers or Threads as its team, it gives parts of the work to other sessions, and they appear here while they work.")
                 }
             }
-            if team.isMoving {
-                Button("Stop all", systemImage: "stop.fill", action: app.agent.stop)
-            }
             if !team.notes.isEmpty {
                 Section {
                     ForEach(team.notes.reversed()) { note in
@@ -275,7 +272,9 @@ struct SessionPage: View {
                     AgentNote(content: .init(text: problem, isProblem: true), dismiss: app.agent.dismiss)
                         .background(Theme.card, in: .rect(cornerRadius: Theme.target / 2))
                 }
-                if session.role == .thread {
+                if app.agent.isPaused {
+                    PausedRow().background(Theme.card, in: .rect(cornerRadius: Theme.cardRadius))
+                } else if session.role == .thread {
                     if team.state(of: session) == .resolved { closed }
                     composer
                 } else {

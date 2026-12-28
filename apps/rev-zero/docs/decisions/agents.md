@@ -80,3 +80,11 @@ What still ends work: the model finds nothing more to do, the person presses Sto
 An agent that waits while nobody it started is at work is told so, and that counts as a failure. Without it such an agent would ask its model again at once, for as long as there is credit.
 
 The proof that every request ends by itself went with the limits. What is proved instead is that only an answer of a model makes more work, and that an agent which does not fail again and again is never cut off.
+
+## D227: All work in a project is stopped by pausing the project, in its settings
+
+“Stop all” stood over the conversation and in the list of sessions. It ended everything for good, one tap from where people scroll, and the next report could start work again. Now the project's settings have “Pause project”, and both buttons are gone. The composer's own Stop still ends one answer, and each session still has its own.
+
+While a project is paused nothing begins in it. A row with Resume takes the place of the composer, also in a session. The model can still be turned, measured and changed by hand. What was under way keeps where it was and goes on with Resume, also after the project or the app was closed. Pictures that were sent with a request to the assistant alone are not kept once the project is closed.
+
+For several agents it is one more reason to pause in the core, `Held`. The person's words do not end it, because only Resume does. The assistant alone has no tree, so `AgentSession.start` begins nothing in a paused project. There is no tool for it: an assistant that could resume a project would undo what the person did, and one that paused its own would stop in the middle of the answer.

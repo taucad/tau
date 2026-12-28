@@ -109,6 +109,15 @@ enum DemoTeam {
         try await Task.sleep(for: .seconds(1))
         func open(_ title: String) { if let session = team.members.first(where: { $0.title == title }) { app.open(session) } }
         switch view {
+        case "threads-paused":
+            guard let id = app.document?.id, let clasp = team.members.first(where: { $0.title == "Clasp" }) else { break }
+            await app.pause(id)
+            let paused = team.status(of: clasp)
+            await app.resume(id)
+            let resumed = team.status(of: clasp)
+            await app.pause(id)
+            print("paused: \(paused), then \(resumed), then \(team.status(of: clasp))") // lint: allow read by CI
+            open("Clasp")
         case "threads-list": app.showsSessions = true
         case "threads-open": open("Lid")
         case "threads-working": open("Clasp")

@@ -93,6 +93,8 @@ final class AgentSession {
 
     /// The agents of the open project. The assistant that talks with the person is one of them.
     private(set) var team: Team?
+    /// Whether the person paused the project. Nothing begins here then.
+    var isPaused: Bool { self.document?.project.isPaused == true }
 
     /// Values changed on the device, without the assistant.
     private struct Quick {
@@ -138,6 +140,8 @@ final class AgentSession {
     @ObservationIgnored private var hasAnswer = false
     /// Whether the system ended the request while the app was away.
     @ObservationIgnored private var wasCutShort = false
+    /// Whether the person paused the project during the request, which the assistant has alone.
+    @ObservationIgnored private var wasHeld = false
     private var away: AwayWork { app.away }
     /// What to ask again with `alternative` or `standIn`, after it was cut short, or once there is credit or permission.
     @ObservationIgnored private var unanswered: Request?
@@ -169,6 +173,10 @@ final class AgentSession {
         guard !words.isEmpty || !pictures.isEmpty else { return false }
         let message = FollowUp(words: words.isEmpty ? "Use this picture." : words, pictures: pictures)
         objection = nil
+        guard !isPaused else {
+            objection = "This project is paused. Resume it to go on."
+            return false
+        }
         guard isWorking else {
             start(Request(words: message.words, pictures: message.pictures))
             return true
@@ -454,6 +462,7 @@ final class AgentSession {
                 // It may go on by now, or have been said already.
                 guard let self, let team = self.team, team.isPaused, !isWorking, !canGoOn else { return }
                 dismiss()
+                if isPaused { return keepForLater() }
                 tell(cause)
                 hold()
             }
@@ -465,7 +474,15 @@ final class AgentSession {
         }
         self.team = team
         team.onRead = { [weak self] isAnswered in self?.handedAreRead(after: isAnswered) }
-        guard !team.isIdle, !isWorking else { return }
+        if isPaused { team.hold() }
+        guard !isWorking else { return }
+        if isPaused, let words = document.project.pause?.request, team.isIdle, !canGoOn {
+            // What the assistant alone was asked before the person paused it.
+            canGoOn = true
+            unanswered = Request(words: words, pictures: [], isSaid: true)
+        }
+        guard !team.isIdle else { return }
+        if isPaused { return hold() }
         // It may have said already what is in the way.
         if problem == nil { problem = message(for: TeamError.leftOpen) }
         hold()
@@ -477,8 +494,33 @@ final class AgentSession {
         unanswered = Request(words: "", pictures: [], isSaid: true, isForAssistant: true, team: .held)
     }
 
+    /// The person paused the project. What is under way stops where it is.
+    func pause() {
+        let isShared = team?.isIdle == false
+        team?.hold()
+        // The agents' own request ends by itself once they stand still.
+        guard isWorking, !isShared else { return }
+        wasHeld = true
+        task?.cancel()
+    }
+
+    /// The person resumed it, so what stood still goes on.
+    func resume() async {
+        // It may not have come to a stand yet.
+        await finished()
+        guard !isPaused else { return }
+        team?.letGo()
+        goOn()
+    }
+
+    /// Agents stand still because the person paused the project, with nobody waiting for the coordinator.
+    private func keepForLater() {
+        hold()
+        self.document?.note { $0.pause?.request = "" }
+    }
+
     private func start(_ request: Request) {
-        guard !isWorking else { return }
+        guard !isWorking, !isPaused else { return }
         // Before anything else reads it, on the device or outside.
         if let refusal = Refusals.reason(for: request.words) {
             dismiss()
@@ -494,6 +536,7 @@ final class AgentSession {
         needsPermission = false
         canGoOn = false
         wasCutShort = false
+        wasHeld = false
         alternative = nil
         standIn = nil
         unanswered = nil
@@ -532,6 +575,9 @@ final class AgentSession {
             // After what the assistant waits for, so that this does not hold it up.
             if !isDone, isNew, !request.isForAssistant, request.pictures.isEmpty { findExample(for: request.words) }
             do {
+                // Paused while the words were read, so nothing was done about them.
+                if isPaused, reply.isEmpty { wasHeld = true }
+                if wasHeld, reply.isEmpty { throw CancellationError() }
                 if !isDone, app.models.destination(of: pick, pack) == .nowhere {
                     let trouble = app.models.trouble(with: pick.model, pack) ?? "\(app.models.name(of: pick.model)) cannot answer now."
                     throw DeviceModelError.cannotAnswer("\(trouble) Pick another model to go on.")
@@ -563,9 +609,11 @@ final class AgentSession {
             } catch let paused as TeamPaused where paused.isClosed {
                 // It asks when it is opened again.
             } catch let paused as TeamPaused {
-                tell(paused.cause)
+                if !paused.isHeld { tell(paused.cause) }
                 canGoOn = !needsCredit && !needsPermission
                 isHeld = true
+            } catch where wasHeld {
+                canGoOn = true
             } catch let error where wasCutShort || error is AwayError {
                 problem = message(for: AwayError.stopped)
                 canGoOn = true
@@ -584,7 +632,7 @@ final class AgentSession {
             }
             // The conversation keeps all of it, also after a stop.
             finishWriting()
-            let ending: RequestEnd = isLeaving ? .left : isAnswered ? .answered : Task.isCancelled && !wasCutShort ? .stopped : .failed
+            let ending: RequestEnd = isLeaving ? .left : isPaused || wasHeld ? .failed : isAnswered ? .answered : Task.isCancelled && !wasCutShort ? .stopped : .failed
             if isAnswered || isHeld || isLeaving {
                 // Agents that stand still keep it, and read it when they go on.
                 handedAreRead(after: false)
@@ -599,6 +647,7 @@ final class AgentSession {
                 unanswered?.isSaid = request.isSaid || self.document != nil
                 unanswered?.take(in: heard)
                 if isHeld { unanswered?.team = .held }
+                if isPaused { self.document?.note { $0.pause?.request = isHeld ? "" : unanswered?.words } }
             }
             var work = log?.closed
             log = nil
@@ -616,7 +665,7 @@ final class AgentSession {
             if away.isAway { await self.document?.saveNow() }
             // Threads may be at work still.
             let goesOn = follow(.ended(how: ending)) == .next
-            if team?.isMoving != true, !goesOn { away.end(for: self, succeeded: problem == nil && !Task.isCancelled) }
+            if team?.isMoving != true, !goesOn { away.end(for: self, succeeded: problem == nil && !canGoOn && !Task.isCancelled) }
             settle(ending)
             if goesOn {
                 // Unless it was refused.

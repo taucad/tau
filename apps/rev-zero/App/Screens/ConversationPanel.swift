@@ -43,18 +43,10 @@ struct ConversationPanel: View {
             .safeAreaBar(edge: .top, alignment: .trailing, spacing: 0) { // NATIVE: blurs the messages that scroll beneath
                 // Alone, the assistant has no sessions to show.
                 if let team, !document.project.chat.isEmpty, !team.sessions(of: 0).isEmpty {
-                    HStack(spacing: 8) {
-                        // While the assistant works, its own bar has a stop for everything.
-                        if team.isMoving, !app.agent.isWorking {
-                            Button(action: app.agent.stop) { Label("Stop all", systemImage: "stop.fill").modifier(SmallLabel()) }
-                                .buttonStyle(.glass) // NATIVE
-                                .accessibilityShowsLargeContentViewer()
-                        }
-                        SessionsButton(team: team)
-                    }
-                    .padding(.horizontal, Theme.pad).padding(.top, 4)
-                    // Larger than this they would cover what was said; a long hold shows them large.
-                    .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+                    SessionsButton(team: team)
+                        .padding(.horizontal, Theme.pad).padding(.top, 4)
+                        // Larger than this it would cover what was said; a long hold shows it large.
+                        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
                 }
             }
             .task(id: app.messageToShow) {

@@ -400,9 +400,11 @@ pub enum Pause {
     /// The coordinator's model failed again and again. Only the machine gives this reason, and
     /// only the person takes it away.
     NoAnswer,
+    /// The person paused the project. Their words do not end it, only their word that it goes on.
+    Held,
 }
 
-const EVERY_PAUSE: [Pause; 8] = [
+const EVERY_PAUSE: [Pause; 9] = [
     Pause::Suspended,
     Pause::Offline,
     Pause::Limited,
@@ -411,6 +413,7 @@ const EVERY_PAUSE: [Pause; 8] = [
     Pause::ModelPaused,
     Pause::Closed,
     Pause::NoAnswer,
+    Pause::Held,
 ];
 
 /// The bit of a reason to pause in [`Tree::why`]. Several reasons can hold at once, and the tree
@@ -426,10 +429,11 @@ pub fn pause_bit(why: Pause) -> u16 {
         Pause::ModelPaused => 1 << 5,
         Pause::Closed => 1 << 6,
         Pause::NoAnswer => 1 << 7,
+        Pause::Held => 1 << 8,
     }
 }
 
-const ANY_PAUSE: u16 = (1 << 8) - 1;
+const ANY_PAUSE: u16 = (1 << 9) - 1;
 /// The reason only the machine gives. It is about the work in hand and ends with it.
 const OWN: u16 = 1 << 7;
 /// The reasons the person's words end: the machine's own, because writing is saying to go on,

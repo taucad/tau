@@ -51,6 +51,10 @@ A conversation is one list of parts (`TalkPart`) that one view draws, for the pr
 
 The assistant names a session inside its sentence as `[the lid](#3)`, in words that fit there. The app checks the number before it makes a label of it, because a model can name what is not there. Headings and lists are drawn too, for an answer that says how several sessions stand: the instructions ask for one sentence first, and then Done, Still working and Needs you, with one line for each session. Only that answer has them. The small card over the bar shows the first sentence alone.
 
+**Pictures of a message.** They were counted and not kept. Now the project keeps what the person sent, as it went to the model, in `.agents/sent`: the newest 80, apart from what agents saw, so that neither takes the other's room. They stand over the words in full rows of two or three, and a tap shows one with the system's Quick Look. A message from before this has its count. Nothing more leaves the device than before.
+
+**The way back up.** While the person scrolls up, "Previous message" goes to where the message above begins. It goes on the way down, and is not there at the end, so it never covers what somebody only reads on in. The core decides (`offers_previous`).
+
 **Differs from what was there**
 
 - The arc under the person's words stands at their side. It used to begin at the left, under nothing.
@@ -81,6 +85,8 @@ The app checks a quote against what the person has written to that agent since t
 
 **Where it stands.** What became of a question is kept once, with the session that asked. The main conversation has a pointer to it, so the two cards never disagree. A question that agents settle among themselves is not put before the person, and is seen in the session.
 
+**It looks like the one in the Claude app**, by the owner's wish and measured from their picture: the name of the session in grey at the size of the question and close above it, 20 from the edge of the card to its words, 12 from the question to the answer, the tick and the arrow in one line, and 8 further down when it was chosen. Questions that were answered before the time was kept have no such line.
+
 **The main assistant asks too**, also when it works alone, which is the usual case. The tree of agents is unchanged: for it, the assistant ends its turn as with any answer.
 
 **No small model decides.** The app's own on-device model was measured on 76 questions written for this, half of them the person's to answer. It chose rightly for 42 and sent 27 of the person's 38 to an agent. One trained on that set chose rightly for 83 in 100 and still sent one in five of the person's to an agent. The words of a question do not say who knows the answer, and the one that asks can say what it is about for nothing. The set is small and has one author, so it speaks against this use and not against the model.
@@ -99,7 +105,7 @@ An agent that gives work to another one can pass on the person's newest messages
 
 In the other conversation it stands as the person's bubble. Under it an arc and "Forwarded from project chat", or the name of the thread, say where they wrote it, and a tap goes there. What the agent added is the quiet line below it (D230).
 
-Pictures are kept only while the app runs. When they are gone, the agent is told that there were some. What was said to a model on this device is never passed on.
+The pictures go along from the files the project keeps (D230). When they are gone, the agent is told that there were some. What was said to a model on this device is never passed on.
 
 ## D235: An answer is read as Markdown by the system, and the core shares out the width of a table
 
@@ -118,3 +124,21 @@ The same view draws the messages between sessions in their drawer.
 - No colours in code. Rev0 shows no code of models, so what comes is rare and short.
 - No pictures from an address in an answer. That would fetch something the person did not ask for.
 - The instructions still ask for one or two sentences and no lists. This is for the answers that need more.
+
+## D239: One mark and one line for everything a session can be or do
+
+The owner asked for the state of the most unresolved task beside a thread's name instead of a speech bubble, for the full names of threads that are started, for one line about the messages between threads, and for no tool calls in the main conversation. They also asked for a page of threads between the model and a thread.
+
+**Three tables in the core.** `core/src/protocol/sessions.rs` says which mark a session has, under which heading it is listed, and in which form something that passed is told. The proofs say that a question to the person is never hidden, that nothing looks done while a task is left, that one more open task never makes a session look more settled, and that a start is always named.
+
+**A session has one mark.** The header, the page and every list show the same one. A session that rests while a task of its list is open is not done, whatever it says. Only what the person or its starter resolved stands above its tasks.
+
+**Messages are gathered.** Several in one answer are "3 messages from 2 threads, sent to Lid". They went out on an arc before, where they looked like threads that were started.
+
+**The main conversation shows sessions and no work.** With sessions, "Worked for 8s, 1 step" between its messages said nothing that the person could use. The steps are under a long hold on the answer (D215), each as a sentence. A saved memory is also on the page of sessions, and a change to the model is seen in the model. An assistant that works alone keeps the line, because nothing else would say what it did.
+
+**No turn ends blank.** The assistant started four threads and rested without a word, and the person saw their own request with "4 threads" under it, also when the model was finished. The prompt asks for words now, but a model can forget. So the core counts what the person was not told (`closing.rs`): a request, a deed without words, and the last report of all. When the turn ends, or the assistant rests for threads, the model is asked once. If it stays silent the app says it from its own notes: "I started Lid and Clasp." The proofs say that no turn ends with something untold and that the model is asked once only. A report that comes while other threads are still at work may go without words, because more will follow. The same rule holds for the assistant alone, with Workers and with Threads, and for what a thread or a worker reports. An answer that is word for word the one just above it is not said again; its work joins that one's.
+
+**Started threads stand over the answer.** It tells what they are for, so they come first, as in the Claude app. They keep that place while the answer is still to come.
+
+**A message that does not arrive says so.** The assistant wrote to a thread by a number that no longer led anywhere, and the screen said "Wrote to the one that started it". A finished thread by now keeps its old numbers and goes on when it is written to. Now a title is understood too, the assistant is told whom it can write to so that it sends the words again, and the person reads "1 message did not arrive" unless they did arrive on the next try.

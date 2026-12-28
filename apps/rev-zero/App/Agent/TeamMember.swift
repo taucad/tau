@@ -43,6 +43,8 @@ final class TeamMember: Identifiable {
     var draft = Draft()
     /// When it was last started, spoken to or done.
     var changedAt = Date.now
+    /// When the person last had it open.
+    var seenAt = Date.now
 
     /// This turn as its model reads it. Empty before the first request of a turn.
     @ObservationIgnored var messages: [JSONValue] = []
@@ -58,6 +60,8 @@ final class TeamMember: Identifiable {
     @ObservationIgnored var work = TurnWork(base: 0, seen: [:])
     /// The last thing its model said in this turn.
     @ObservationIgnored var said = ""
+    /// What the person was not told yet in this turn.
+    @ObservationIgnored var lastWords = LastWords()
     /// What it has asked, until its turn ends.
     @ObservationIgnored var asking: Asking?
     /// Why its model did not answer.
@@ -73,7 +77,7 @@ final class TeamMember: Identifiable {
     func forget() {
         (messages, answer, results, running) = ([], nil, [:], [:])
         (finding, plain, said, asking, failure, added) = (nil, "", "", nil, nil, nil)
-        work = TurnWork(base: 0, seen: [:])
+        (work, lastWords) = (TurnWork(base: 0, seen: [:]), LastWords())
     }
 }
 
@@ -96,6 +100,7 @@ nonisolated struct TeamRecord: Codable, Sendable {
         var aside: Aside?
         var request: ChatEntry.ID?
         var changedAt: Date?
+        var seenAt: Date?
         var log: WorkLog?
         var tasks: [SessionTask]?
         var former: [UInt32]?
@@ -154,7 +159,7 @@ extension TeamMember {
         TeamRecord.Member(
             id: id, role: role, starter: starter, title: title, model: pick.model, effort: pick.effort.rawValue, chat: chat, tasksPlace: tasksPlace,
             messages: messages, arrived: arrived, calls: answer?.calls ?? [], results: results.mapValues(\.kept), aside: aside,
-            request: request, changedAt: changedAt, log: log, tasks: tasks, former: former, asked: asked, halt: halt
+            request: request, changedAt: changedAt, seenAt: seenAt, log: log, tasks: tasks, former: former, asked: asked, halt: halt
         )
     }
 
@@ -169,6 +174,7 @@ extension TeamMember {
         aside = record.aside
         request = record.request
         changedAt = record.changedAt ?? .now
+        seenAt = record.seenAt ?? .now
         log = record.log
         tasks = record.tasks ?? []
         // An older app did not write the place down.

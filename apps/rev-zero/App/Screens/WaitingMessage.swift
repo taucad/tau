@@ -11,9 +11,8 @@ struct WaitingMessage: View {
     var body: some View {
         VStack(alignment: .trailing, spacing: Theme.talk.within) {
             if !message.pictures.isEmpty {
-                Label(message.pictures.count == 1 ? "1 picture" : "\(message.pictures.count) pictures", systemImage: "photo")
-                    .font(.footnote).foregroundStyle(.secondary)
-                    .padding(.trailing, Theme.talk.bubbleSide)
+                SentPictureGrid(names: message.pictures.map(\.id), waiting: message.pictures)
+                    .opacity(0.6)
             }
             Text(message.words)
                 .foregroundStyle(.secondary)

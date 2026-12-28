@@ -10,10 +10,14 @@ nonisolated struct TalkPart: Identifiable {
         case question(ChatEntry, UInt32)
         /// An answer that is still being given.
         case answer(String)
-        /// How many pictures went with a message.
-        case pictures(Int)
+        /// The pictures that went with a message, by name.
+        case pictures([UUID])
+        /// How many did, in a message from before they were kept.
+        case pictureCount(Int)
         /// The sessions a message came from or went to.
         case sessions([Passed], ArcRow.Side)
+        /// The sessions that were started, each with its name. Over an answer its `sources` stand on the same arc.
+        case started([Passed], sources: [Passed], ArcRow.Side)
         /// Where the person wrote a message that an agent passed on to here.
         case forwarded(Forwarded)
         /// What passed between sessions, in one line.
@@ -28,7 +32,7 @@ nonisolated struct TalkPart: Identifiable {
     }
 
     /// Where it stands in its message. Not a number, which would change when something comes before it.
-    enum Place { case note, pictures, workBefore, above, words, origin, below, workAfter, messages, tasks, now }
+    enum Place { case note, pictures, workBefore, above, words, origin, below, started, workAfter, messages, tasks, now }
 
     struct ID: Hashable {
         let message: UUID
@@ -48,8 +52,8 @@ nonisolated struct TalkPart: Identifiable {
 
     var piece: TalkPiece {
         switch content {
-        case .words, .answer, .pictures, .waiting: isPersons ? .person : .answer
-        case .sessions, .forwarded: .sessions
+        case .words, .answer, .pictures, .pictureCount, .waiting: isPersons ? .person : .answer
+        case .sessions, .started, .forwarded: .sessions
         case .messages, .work, .note: .line
         case .now, .question, .tasks: .card
         }
@@ -61,18 +65,40 @@ nonisolated struct TalkPart: Identifiable {
     }
 }
 
+private extension Traffic {
+    /// Everything that stands over an answer: what it rests on, then the sessions that were started, nearest to the words
+    /// that tell of them.
+    var above: TalkPart.Content? {
+        guard started.isEmpty else { return .started(started, sources: from, .above) }
+        return from.isEmpty ? nil : .sessions(from, .above)
+    }
+}
+
+extension [ChatEntry] {
+    /// A problem that came again at the next try is said once.
+    var withoutRepeats: [ChatEntry] {
+        enumerated().filter { place, entry in
+            guard entry.role == .problem, indices.contains(place + 1) else { return true }
+            return self[place + 1].role != .problem || self[place + 1].text != entry.text
+        }
+        .map(\.element)
+    }
+}
+
 extension [TalkPart] {
     /// Everything about one message. Nothing comes between its words and the sessions they went to.
     /// `heard` came in before it, and nothing was said about it. `tasks` are those of the session, when they last changed in this turn.
-    static func message(_ entry: ChatEntry, in team: Team?, place: UInt32, unnamed: [Passed]?, heard: [Passed]?, tasks: [SessionTask] = []) -> [TalkPart] {
+    /// `showsWork` is false where sessions do the work: there only they stand between the messages.
+    static func message(_ entry: ChatEntry, in team: Team?, place: UInt32, unnamed: [Passed]?, heard: [Passed]?, tasks: [SessionTask] = [], showsWork: Bool = true) -> [TalkPart] {
         let list = tasks.isEmpty ? [] : [TalkPart(id: .init(message: entry.id, place: .tasks), content: .tasks(tasks, isMoving: false))]
         // What another session said is not said to the person.
         if let passed = team?.passed(entry, isTask: false) {
             let traffic = team?.traffic(entry.work?.passed, of: place) ?? Traffic()
             var parts = [TalkPart(id: .init(message: entry.id, place: .messages), content: .messages([passed] + traffic.beside))]
             // What was done for it, when nothing was said at the end.
-            if let work = entry.work, !work.steps.isEmpty { parts.append(TalkPart(id: .init(message: entry.id, place: .workAfter), content: .work(work))) }
-            if case let all = traffic.from + traffic.to, !all.isEmpty { parts.append(TalkPart(id: .init(message: entry.id, place: .below), content: .sessions(all, .below))) }
+            if showsWork, let work = entry.work, !work.steps.isEmpty { parts.append(TalkPart(id: .init(message: entry.id, place: .workAfter), content: .work(work))) }
+            if !traffic.from.isEmpty { parts.append(TalkPart(id: .init(message: entry.id, place: .below), content: .sessions(traffic.from, .below))) }
+            if !traffic.started.isEmpty { parts.append(TalkPart(id: .init(message: entry.id, place: .started), content: .started(traffic.started, sources: [], .below))) }
             return parts + list
         }
         let isPersons = entry.role == .person
@@ -82,21 +108,21 @@ extension [TalkPart] {
         func add(_ place: TalkPart.Place, _ content: TalkPart.Content, atPersons: Bool = false) {
             parts.append(TalkPart(id: .init(message: entry.id, place: place), content: content, isPersons: atPersons))
         }
-        let work = entry.work.flatMap { $0.steps.isEmpty ? nil : $0 }
+        let work = showsWork ? entry.work.flatMap { $0.steps.isEmpty ? nil : $0 } : nil
         if isPersons {
-            if let count = entry.pictures { add(.pictures, .pictures(count), atPersons: true) }
+            if let shown = entry.shown { add(.pictures, .pictures(shown), atPersons: true) } else if let count = entry.pictures { add(.pictures, .pictureCount(count), atPersons: true) }
             // The card of the question shows an answer that was tapped.
             if entry.answers == nil { add(.words, .words(entry), atPersons: true) }
             if let origin = entry.forwarded { add(.origin, .forwarded(origin), atPersons: true) }
-            if case let all = traffic.from + traffic.to, !all.isEmpty { add(.below, .sessions(all, .below), atPersons: true) }
+            if !traffic.from.isEmpty { add(.below, .sessions(traffic.from, .below), atPersons: true) }
+            if !traffic.started.isEmpty { add(.started, .started(traffic.started, sources: [], .below), atPersons: true) }
             if let work { add(.workAfter, .work(work)) }
             parts += list
         } else {
             if let work { add(.workBefore, .work(work)) }
             parts += list
-            if !traffic.from.isEmpty { add(.above, .sessions(traffic.from, .above)) }
+            if let above = traffic.above { add(.above, above) }
             add(.words, entry.question != nil || entry.asks != nil ? .question(entry, place) : .words(entry))
-            if !traffic.to.isEmpty { add(.below, .sessions(traffic.to, .below)) }
         }
         if !traffic.beside.isEmpty { add(.messages, .messages(traffic.beside)) }
         return parts
@@ -106,16 +132,17 @@ extension [TalkPart] {
     mutating func add(_ traffic: Traffic, answer: String, isWorking: Bool, tasks: [SessionTask] = [], isMoving: Bool = false) {
         let live = TalkPart.live
         if !answer.isEmpty {
-            if !traffic.from.isEmpty { append(TalkPart(id: .init(message: live, place: .above), content: .sessions(traffic.from, .above))) }
+            if let above = traffic.above { append(TalkPart(id: .init(message: live, place: .above), content: above)) }
             append(TalkPart(id: .init(message: live, place: .words), content: .answer(answer)))
-            if !traffic.to.isEmpty { append(TalkPart(id: .init(message: live, place: .below), content: .sessions(traffic.to, .below))) }
-        } else if case let all = traffic.from + traffic.to, !all.isEmpty {
+        } else if isWorking, !traffic.started.isEmpty {
+            // They keep this place once the answer comes.
+            traffic.above.map { append(TalkPart(id: .init(message: live, place: .above), content: $0)) }
+        } else {
             // Nothing is said yet, so they hang on what was asked, or else on the work itself.
-            if let last, last.isPersons {
-                append(TalkPart(id: .init(message: last.id.message, place: .below), content: .sessions(all, .below), isPersons: true))
-            } else if isWorking {
-                append(TalkPart(id: .init(message: live, place: .above), content: .sessions(all, .above)))
-            }
+            let isAsked = last?.isPersons == true
+            let (message, side) = isAsked ? (last?.id.message ?? live, ArcRow.Side.below) : (live, .above)
+            if !traffic.from.isEmpty, isAsked || isWorking { append(TalkPart(id: .init(message: message, place: isAsked ? .below : .above), content: .sessions(traffic.from, side), isPersons: isAsked)) }
+            if !traffic.started.isEmpty, isAsked || isWorking { append(TalkPart(id: .init(message: message, place: .started), content: .started(traffic.started, sources: [], side), isPersons: isAsked)) }
         }
         if !traffic.beside.isEmpty { append(TalkPart(id: .init(message: live, place: .messages), content: .messages(traffic.beside))) }
         if !tasks.isEmpty { append(TalkPart(id: .init(message: live, place: .tasks), content: .tasks(tasks, isMoving: isMoving))) }

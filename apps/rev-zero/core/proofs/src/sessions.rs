@@ -1,0 +1,69 @@
+//! What the marks of sessions and the lines between them promise.
+
+use crate::protocol::*;
+
+fn mark() -> (SessionStands, bool, u32, u32, SessionMark) {
+    let (stands, is_moving, open, doing): (SessionStands, bool, u32, u32) = kani::any();
+    (stands, is_moving, open, doing, session_mark(stands, is_moving, open, doing))
+}
+
+/// The person is always told when a session waits for them, and never when it does not.
+#[kani::proof]
+fn waiting_is_never_hidden() {
+    let (stands, _, _, _, mark) = mark();
+    assert!((mark == SessionMark::Waiting) == (stands == SessionStands::Asks));
+    assert!((mark == SessionMark::Failed) == (stands == SessionStands::Failed));
+}
+
+/// Nothing looks done while something is left, and nothing looks at work that stands still.
+#[kani::proof]
+fn a_mark_does_not_promise_too_much() {
+    let (stands, is_moving, open, doing, mark) = mark();
+    if mark == SessionMark::Done {
+        assert!(stands == SessionStands::AtRest && open == 0 && doing == 0);
+    }
+    assert!((mark == SessionMark::Working) == (stands == SessionStands::AtWork && is_moving));
+    assert!((mark == SessionMark::Resolved) == (stands == SessionStands::Resolved));
+}
+
+/// Another task that is open or under way never makes a session look more settled.
+#[kani::proof]
+fn more_to_do_never_looks_like_less() {
+    let (stands, is_moving, open, doing, mark) = mark();
+    let (more_open, more_doing): (u32, u32) = kani::any();
+    kani::assume(more_open >= open && more_doing >= doing);
+    assert!(session_mark(stands, is_moving, more_open, more_doing) >= mark);
+}
+
+/// A session is never listed as more settled than its own mark, and one that holds a question to the person is with those
+/// that wait.
+#[kani::proof]
+fn a_question_inside_is_found() {
+    let own: SessionMark = kani::any();
+    let inside: Option<SessionMark> = kani::any();
+    let group = session_group(own, inside);
+    assert!(group >= own);
+    assert!(inside != Some(SessionMark::Waiting) || group == SessionMark::Waiting);
+    assert!(group == own || Some(group) == inside);
+}
+
+/// Each start has its name, and no message has a line of its own.
+#[kani::proof]
+fn a_start_is_named_and_messages_are_summed_up() {
+    let (kind, is_sent, is_below): (PassedKind, bool, bool) = kani::any();
+    let place = passed_place(kind, is_sent, is_below);
+    assert!((place == PassedPlace::Started) == (kind == PassedKind::Task && is_sent));
+    // An answer rests only on what came in from below.
+    assert!(place != PassedPlace::Source || (is_below && !is_sent));
+    assert!(kind != PassedKind::Lost || place == PassedPlace::Summed);
+}
+
+/// One session is always named, several never are, and more than one message is always counted.
+#[kani::proof]
+fn a_line_names_one_and_counts_several() {
+    let (times, others): (u32, u32) = kani::any();
+    kani::assume(others >= 1 && times >= others);
+    let form = passed_form(times, others);
+    assert!((form == PassedForm::Counts) == (others > 1));
+    assert!((form == PassedForm::Name) == (times == 1));
+}

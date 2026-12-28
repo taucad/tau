@@ -78,8 +78,10 @@ nonisolated struct ChatEntry: Codable, Identifiable, Hashable, Sendable {
     var id = UUID()
     var role: Role
     var text: String
-    /// How many pictures went with it. They are not kept.
+    /// How many pictures went with it.
     var pictures: Int?
+    /// Their names, to show them: see `ProjectStore.sentPicture(_:of:)`. Missing in what is older than this.
+    var shown: [UUID]?
     /// Set when it was said to a model on this device, or by one. It is never sent to Tau.
     var staysHere: Bool?
     /// What wrote an answer: the id of a model, or one of the names below. Missing in what is older than this.

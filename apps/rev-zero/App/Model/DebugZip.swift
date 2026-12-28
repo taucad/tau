@@ -93,6 +93,7 @@ nonisolated struct DebugZip: Sendable {
             ("Messages in the conversation", project.chat.count),
             // The first is the conversation itself.
             ("Sessions, with their work", team?.members.count { $0.id != 0 } ?? 0),
+            ("Pictures you sent", names(ProjectStore.sent).count),
             ("Pictures the assistant saw", names("\(ProjectStore.agents)/pictures").count),
             ("Context you added", names(ContextItem.folder).count),
         ]

@@ -89,6 +89,10 @@ pub const MAY_EVERYTHING: u16 = (1 << 9) - 1;
 /// What it takes to make a model or to check one. A role that starts others may hand these on and never uses them itself.
 pub const MODEL_WORK: u16 = MAY_LOOK | MAY_READ | MAY_CHANGE;
 
+/// What every agent may do in every topology, whatever its role is granted: read and write the project's memory, which is
+/// how the agents of a project know what the others settled.
+pub const ALWAYS: u16 = MAY_NOTE;
+
 /// The bit of one permission in a set of them.
 #[cfg_attr(not(kani), uniffi::export)]
 pub fn permission_bit(permission: Permission) -> u16 {
@@ -191,10 +195,10 @@ pub fn leads(rule: RoleRule) -> bool {
     rule.starts != 0
 }
 
-/// The permissions whose tools an agent of this role runs itself: all it is allowed, but nothing of [`MODEL_WORK`] when
-/// it leads.
+/// The permissions whose tools an agent of this role runs itself: [`ALWAYS`] and all it is allowed, but nothing of
+/// [`MODEL_WORK`] when it leads.
 pub fn uses(rule: RoleRule) -> u16 {
-    if leads(rule) { rule.grants & !MODEL_WORK } else { rule.grants }
+    ALWAYS | if leads(rule) { rule.grants & !MODEL_WORK } else { rule.grants }
 }
 
 /// [`uses`] for the host, which offers a model these tools and tells it so.
@@ -313,9 +317,9 @@ fn standard_roles(reach: u8) -> Vec<RoleRule> {
         RoleRule { layer: 1, starts: 0b11100, peers: true, durable: true, grants: THREAD_MAY },
         // Changes the model.
         worker(BUILDER_MAY),
-        // Reads, looks and writes to the memory.
+        // Reads and looks.
         worker(READER_MAY),
-        // Only takes and views pictures and measurements.
+        // Only takes and views pictures and measurements, beside the memory that everybody has.
         worker(MAY_LOOK),
     ]
 }
@@ -839,13 +843,14 @@ fn current(tree: &Board, slot: u8, ticket: u32, phase: Phase) -> bool {
 }
 
 /// Whether the agent in this seat may run a tool that needs these permissions: its tools are
-/// running now, under this ticket, it holds every one of them, and it does not lead if any is of [`MODEL_WORK`].
+/// running now, under this ticket, it holds every one of them that is not for everybody ([`ALWAYS`]), and it does not lead
+/// if any is of [`MODEL_WORK`].
 pub fn tool_allowed(rules: &Rules, tree: &Board, agent: u8, ticket: u32, needs: u16) -> bool {
     if !current(tree, agent, ticket, Phase::Tools) {
         return false;
     }
     let this = tree.agents[usize::from(agent)];
-    permits(this.grants, needs) && (needs & MODEL_WORK == 0 || !leads(rule(rules, this.role)))
+    permits(this.grants | ALWAYS, needs) && (needs & MODEL_WORK == 0 || !leads(rule(rules, this.role)))
 }
 
 /// The copy of the model a change by this agent goes to: 0 for what the person sees, otherwise

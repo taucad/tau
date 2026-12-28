@@ -50,6 +50,8 @@ nonisolated struct Question: Codable, Hashable, Sendable {
     var why: String?
     /// The title of a choice, or other words.
     var answer: String?
+    /// When it was given, or changed. Missing for questions of before this was kept.
+    var answeredAt: Date?
     /// Where the person wrote the answer, when an agent passed it on.
     var origin: Forwarded?
     /// What the agent that has it, or that settled it, was called then.

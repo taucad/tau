@@ -32,6 +32,7 @@ mod beat;
 mod behind;
 mod builds;
 mod choice;
+mod closing;
 mod columns;
 mod command;
 mod context;
@@ -60,6 +61,7 @@ mod room;
 mod saving;
 #[cfg(feature = "scene")]
 mod scene;
+mod sessions;
 mod shade;
 mod sign_in;
 mod spacing;

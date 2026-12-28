@@ -51,7 +51,9 @@ nonisolated struct Attachment: Identifiable, Hashable, Sendable {
         return CGImageDestinationFinalize(file) ? data as Data : nil
     }
 
-    var block: JSONValue {
+    var block: JSONValue { Self.block(of: data) }
+
+    static func block(of data: Data) -> JSONValue {
         ["type": "image", "source": ["type": "base64", "media_type": "image/jpeg", "data": .string(data.base64EncodedString())]]
     }
 }

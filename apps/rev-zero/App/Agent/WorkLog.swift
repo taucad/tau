@@ -18,21 +18,34 @@ nonisolated struct WorkStep: Codable, Hashable, Identifiable, Sendable {
     var sight: Vantage?
     /// The call of the tool, until it has ended.
     var call: String?
+    /// The session it is about, which a tap opens.
+    var session: UInt32?
+    /// `detail` is a piece of a model, and not a sentence.
+    var isCode: Bool?
 
-    /// `words` as the app says it now. What was written down before the project's memory had its name calls it notes.
+    /// `words` as the app says it now. What was written down earlier had other words, and kept a title in `detail`.
     var title: String {
         switch words {
         case "Read the shared notes": "Read the project memory"
-        case "Kept a note": "Saved to project memory"
+        case "Kept a note", "Saved to project memory": detail.map { "Remembered “\($0.prefix { !$0.isNewline })”" } ?? words
+        case _ where failed == true && words.hasPrefix("Wrote to"): "A message did not arrive"
         default: words
         }
+    }
+
+    /// What is one tap away.
+    var more: String? {
+        guard ["Kept a note", "Saved to project memory"].contains(words) else { return detail }
+        let text = detail?.drop { !$0.isNewline }.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return text.isEmpty ? nil : text
     }
 }
 
 /// Words that went from one agent to another, or what one did to another, as one of the two has it. It is written down on
 /// both sides, by the app, so each conversation can say whom it heard from and whom it wrote to.
 nonisolated struct Passed: Codable, Hashable, Identifiable, Sendable {
-    enum Kind: String, Codable, Sendable { case task, words, report, question, stop, resolve }
+    /// `lost` are words that did not arrive.
+    enum Kind: String, Codable, Sendable { case task, words, report, question, stop, resolve, lost }
 
     var id = UUID()
     var kind: Kind
@@ -59,17 +72,18 @@ nonisolated struct WorkLog: Codable, Hashable, Sendable {
     private static let limit = 80
 
     /// A tool begins. One that was begun before and is only waited for again stays the same step.
-    mutating func begin(_ words: String, _ detail: String? = nil, call: String) {
+    mutating func begin(_ words: String, _ detail: String? = nil, isCode: Bool = false, session: UInt32? = nil, call: String) {
         guard !steps.contains(where: { $0.call == call }) else { return }
-        steps.append(WorkStep(words: words, detail: detail, start: .now, call: call))
+        steps.append(WorkStep(words: words, detail: detail, start: .now, call: call, session: session, isCode: isCode ? true : nil))
         steps.removeFirst(max(0, steps.count - Self.limit))
     }
 
-    mutating func finish(call: String, as words: String, failed: Bool, picture: UUID? = nil, sight: Vantage? = nil) {
+    mutating func finish(call: String, as words: String, failed: Bool, picture: UUID? = nil, sight: Vantage? = nil, session: UInt32? = nil) {
         guard let place = steps.lastIndex(where: { $0.call == call }) else { return }
         (steps[place].words, steps[place].end, steps[place].picture, steps[place].call) = (words, .now, picture, nil)
         steps[place].sight = picture == nil ? nil : sight
         if failed { steps[place].failed = true }
+        if let session { steps[place].session = session }
     }
 
     /// The app looked at the model by itself. A look that found nothing and took no time is not worth a line.
@@ -82,7 +96,20 @@ nonisolated struct WorkLog: Codable, Hashable, Sendable {
         ))
     }
 
-    mutating func pass(_ new: Passed) { passed = (passed ?? []) + [new] }
+    /// Words that arrive on the second try were not lost.
+    mutating func pass(_ new: Passed) {
+        let isArrival = new.isSent && (new.kind == .words || new.kind == .task)
+        passed = (passed ?? []).filter { !(isArrival && $0.kind == .lost && $0.text == new.text) } + [new]
+    }
+
+    /// This and what was done after it, as one.
+    func joined(with next: WorkLog) -> WorkLog {
+        var log = self
+        log.end = next.end
+        log.steps = Array((steps + next.steps).suffix(Self.limit))
+        for item in next.passed ?? [] { log.pass(item) }
+        return log
+    }
 
     /// The work is over. `nil` when there is nothing to show of it.
     var closed: WorkLog? {
@@ -132,6 +159,14 @@ extension AgentTool {
         }
     }
 
+    /// `detail` is a piece of a model.
+    var showsCode: Bool {
+        switch self {
+        case .writeModel, .writeExactModel, .editModel, .setParameters: true
+        case .writeAssembly, .writeFeatures, .lookUpLibrary, .readModel, .lookAtModel, .createProject, .openProject, .renameProject, .pinProject, .undo, .show, .setAppearance, .setChoices, .setInstructions: false
+        }
+    }
+
     /// What it was given, as far as it says something to the person.
     func detail(of input: JSONValue?) -> String? {
         guard let input else { return nil }
@@ -151,7 +186,8 @@ extension AgentTool {
         case .lookUpLibrary: input["query"]?.string
         case .readModel: input["file"]?.string
         case .lookAtModel: input["expecting"]?.string
-        default: nil
+        // What they did says it all.
+        case .createProject, .openProject, .renameProject, .pinProject, .writeFeatures, .undo, .show, .setAppearance, .setChoices, .setInstructions: nil
         }
         guard let text = text?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return nil }
         return text.count > 400 ? text.prefix(400) + " …" : text
@@ -162,23 +198,38 @@ extension ProjectStore {
     private static let pictures = "\(agents)/pictures"
     /// The oldest make room. One is about a hundred kilobytes.
     private static let mostPictures = 40
+    /// What the person sent, apart from what agents saw, so that neither takes the other's room.
+    static let sent = "\(agents)/sent"
+    /// One is about three hundred kilobytes.
+    private static let mostSent = 80
 
     /// Keep what an agent saw, so that its work can be looked at later. `nil` when it cannot be kept.
     func keep(picture: Data, of id: UUID) -> UUID? {
+        let name = UUID()
+        return write([(name, picture)], to: Self.pictures, of: id, most: Self.mostPictures) ? name : nil
+    }
+
+    /// Keep what the person sent, so that the conversation can show it.
+    func keep(sent pictures: [Attachment], of id: UUID) { _ = write(pictures.map { ($0.id, $0.data) }, to: Self.sent, of: id, most: Self.mostSent) }
+
+    private func write(_ pictures: [(name: UUID, data: Data)], to path: String, of id: UUID, most: Int) -> Bool {
         let folder = folder(id)
-        guard FileManager.default.fileExists(atPath: folder.path(percentEncoded: false)) else { return nil }
-        let (name, place) = (UUID(), folder.appending(path: Self.pictures))
+        guard FileManager.default.fileExists(atPath: folder.path(percentEncoded: false)) else { return false }
+        let place = folder.appending(path: path)
         do {
             try FileManager.default.createDirectory(at: place, withIntermediateDirectories: true)
-            try picture.write(to: place.appending(path: "\(name.uuidString).jpg"), options: .atomic)
-        } catch { return nil }
+            for picture in pictures { try picture.data.write(to: place.appending(path: "\(picture.name.uuidString).jpg"), options: .atomic) }
+        } catch { return false }
         let all = (try? FileManager.default.contentsOfDirectory(at: place, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
-        if all.count > Self.mostPictures {
+        if all.count > most {
             func age(_ url: URL) -> Date { (try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast }
-            for old in all.sorted(by: { age($0) < age($1) }).prefix(all.count - Self.mostPictures) { try? FileManager.default.removeItem(at: old) }
+            for old in all.sorted(by: { age($0) < age($1) }).prefix(all.count - most) { try? FileManager.default.removeItem(at: old) }
         }
-        return name
+        return true
     }
+
+    /// Where a picture is that the person sent. An old one may be gone.
+    nonisolated func sentPicture(_ name: UUID, of id: UUID) -> URL { folder(id).appending(path: "\(Self.sent)/\(name.uuidString).jpg") }
 
     func picture(_ name: UUID, of id: UUID) -> Data? { try? Data(contentsOf: folder(id).appending(path: "\(Self.pictures)/\(name.uuidString).jpg")) }
 }

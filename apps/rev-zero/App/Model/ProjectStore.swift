@@ -175,7 +175,7 @@ actor ProjectStore {
         try FileManager.default.removeItem(at: folder(id))
     }
 
-    func folder(_ id: UUID) -> URL { root.appending(path: id.uuidString, directoryHint: .isDirectory) }
+    nonisolated func folder(_ id: UUID) -> URL { root.appending(path: id.uuidString, directoryHint: .isDirectory) }
 }
 
 nonisolated extension JSONEncoder {

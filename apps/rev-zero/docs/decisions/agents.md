@@ -26,9 +26,9 @@ The names on screen are Auto, Solo, Workers and Threads. The person's choice of 
 
 ## D199: What one agent learns, the others can read in the project memory
 
-A project has one memory of at most 32 entries of 600 characters, saved with the tree. Every turn names their titles, and an agent reads them when it needs one, so they cost little in requests that do not. An entry with the same title is replaced. An inspector neither reads nor writes any, because it goes by what it sees. The person finds the memory under the list of sessions and can delete what is in it.
+A project has one memory of at most 32 entries of 600 characters, saved with the tree. Every turn names their titles, and an agent reads them when it needs one, so they cost little in requests that do not. An entry with the same title is replaced. The person finds the memory under the list of sessions and can delete what is in it.
 
-It was called shared notes at first. What was saved then is read as before, and older conversations that call `write_note` and `read_notes` reach the same tools. Solo does not use it yet: it has no team that would keep it.
+It was called shared notes at first. What was saved then is read as before, and older conversations that call `write_note` and `read_notes` reach the same tools. Every agent has it, whatever its role and whatever the team (D240).
 
 ## D200: Everything said in a conversation has a bubble, teal for the person and grey for the assistant
 
@@ -58,12 +58,12 @@ The tree of sessions under an answer said who was started and how far they were,
 
 | What passed                             | How it shows                                                                                              |
 | --------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| Down to a session this one started      | An arc under the answer, to the session's name and state                                                  |
+| Down to a session this one started      | An arc to the session's name: under the answer at first, over it since D239                               |
 | Up from such a session                  | An arc over the answer that rests on it                                                                   |
 | Down and answered in the same turn      | Only the arc over the answer                                                                              |
 | From or to the one above, or one beside | A grey line, such as "From Box, sent to Clasp", that opens to every message and the way to the other side |
 
-A session at work shows how many of its tasks are done, with no moving dots. One session opens with a tap. Several are a number, and a drawer asks which one. The assistant writes a session's name as a link to its number. A session keeps its former numbers, so an old link still finds it. Conversations from before this show the sessions they started and nothing more. The whole tree stays in the drawer of all sessions.
+A session at work shows how many of its tasks are done, with no moving dots. One session opens with a tap. Several are a number, and a drawer asks which one. The assistant writes a session's name as a link to its number. A session keeps its former numbers, so an old link still finds it. Conversations from before this show the sessions they started and nothing more. The whole tree stays in the drawer of all sessions. The page of all sessions has since taken the place of that drawer, and a session one mark that says how it stands (D239).
 
 A resolved session says who resolved it and can be reopened without a message.
 
@@ -156,3 +156,11 @@ This takes back what D203 says about a value or a small change: with a team that
 The assistant of a team always thinks at low effort, because it hands work out and passes on what came of it. With Threads the workers it starts itself do too: they are for small things, and what needs thought gets a thread. The core decides both (`effort_of`).
 
 Every other agent takes what `start_agent` names for it, a model, an effort or both. What is not named comes from the project's settings, then the settings, then Auto (D219). This takes back a part of D209: a model the person chose is now the usual one and no longer the only one, so the tool offers others beside it. A company the person did not allow is never offered and never used, and a model on this device still answers alone.
+
+## D240: Every agent has the project memory, and every session keeps a task list
+
+The memory was a permission of a role, so an inspector had none, and Solo had none either. Now the core gives it to every role in every topology (`ALWAYS`), so no team that is added later can leave it out. An inspector still goes by what it sees, but it learns what was settled, such as a size the person chose. The assistant alone reads and writes the same memory, which is saved with the project and shown in the list of sessions.
+
+A model on this device has room for a few tools only. It gets the newest entries with the request, up to 1,200 characters, and cannot write any.
+
+The task list needed the permission to look at the model. D236 took that from threads, and the list went with it. It needs no permission of a role any more. The assistant in the main conversation has none, because the person follows it by what it says.

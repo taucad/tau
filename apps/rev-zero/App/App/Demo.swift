@@ -231,7 +231,7 @@ enum Demo {
             if view == "team" { return try await DemoTeam.run(in: app) }
             if view.hasPrefix("questions-") { return try await DemoTeam.showQuestions(view, in: app) }
             if view.hasPrefix("threads-") { return try await DemoTeam.show(view, in: app) }
-            if ["projects", "sidebar", "preview", "tapped", "list-tapped", "turning"].contains(where: view.hasPrefix) { try await fillList(in: app) }
+            if ["projects", "sidebar", "preview", "tapped", "list-tapped", "turning", "leaving"].contains(where: view.hasPrefix) { try await fillList(in: app) }
             if view == "room-check" { return try await standInRoom(in: app) }
             if ["room", "room-entering", "room-left"].contains(view), let example = Example.with(id: "robot-arm") {
                 try await app.open(example)
@@ -310,6 +310,7 @@ enum Demo {
                 try await Task.sleep(for: .seconds(5))
                 await measureTurning()
             case "list-tapped": try await openFromList(in: app)
+            case "leaving": try await leaveForPages(in: app)
             case "sidebar-conversation": app.panel = .conversation
             case "models", "models-project", "more-models", "effort", "kernels", "teams", "context":
                 if view != "models-project" { await app.close() }
@@ -624,6 +625,41 @@ enum Demo {
         }
         for (time, picture) in pictures {
             try picture.jpegData(compressionQuality: 0.8)?.write(to: .documentsDirectory.appending(path: "opening-\(String(format: "%04d", time)).jpg"))
+        }
+    }
+
+    /// Taps on “Projects” and “Examples” in the list while a project is open, as it was and with a change just made.
+    private static func leaveForPages(in app: AppModel) async throws {
+        await app.pictured()
+        let clock = ContinuousClock()
+        guard let arm = app.projects.first(where: { $0.name == "Robot arm" }) else { throw AppError.noExample }
+        for (page, isChanged) in [("projects", false), ("projects", true), ("examples", true), ("projects", false), ("projects", true)] {
+            try await app.open(arm)
+            await app.document?.settled()
+            // Until it has been left alone and drawn.
+            try await Task.sleep(for: .seconds(4))
+            if isChanged {
+                _ = app.document?.set(["Elbow.position": app.document?.project.overrides["Elbow.position"] == "-60" ? "-70" : "-60"])
+                await app.document?.settled()
+            }
+            _ = await app.go(to: .projects)
+            try await Task.sleep(for: .seconds(1.5))
+            let frames = FrameMeter()
+            let start = clock.now
+            let leaving = Task { if page == "projects" { await app.showProjects() } else { await app.showExamples() } }
+            var there: Duration?, back: Duration?
+            while clock.now - start < .seconds(10), there == nil || back == nil {
+                // Its tiles have been laid out.
+                if there == nil, page == "projects" ? app.isAtProjects : app.isAtExamples, app.places.hasAny(in: .page) { there = clock.now - start }
+                if back == nil, !app.isDrawerOpen { back = clock.now - start }
+                try await Task.sleep(for: .milliseconds(2))
+            }
+            await leaving.value
+            let done = clock.now - start
+            // Until the list has slid away.
+            try await Task.sleep(for: .seconds(0.8))
+            let times = [there, back, done].map { $0.map { "\(Int($0 / .milliseconds(1)))" } ?? "never" }
+            print("leaving: to \(page), \(isChanged ? "changed" : "as it was"): there after \(times[0]) ms, the list goes after \(times[1]), done after \(times[2]); \(frames.stop())") // lint: allow read by CI
         }
     }
 

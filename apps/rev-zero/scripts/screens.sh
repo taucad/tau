@@ -175,6 +175,10 @@ said() {
       cp "$files/signing-key.asc" "$files/signed-version" "$out/" || return 1
       grep -q '^signing: version and seal hold' "$log"
       ;;
+    # The page of projects is there at once, however much there is to save.
+    leaving)
+      grep '^leaving: ' "$log" || true
+      ;;
     # A page of pictures that stand still costs next to nothing.
     projects)
       grep '^page: ' "$log" || true
@@ -374,7 +378,7 @@ if wants dark; then
   views dark working-conversation working-list working-typing working-waiting
 fi
 # A project picked up from the list, and its picture where the viewer takes over.
-if wants phone; then views light preview-list preview-landed tapped list-tapped turning; fi
+if wants phone; then views light preview-list preview-landed tapped list-tapped turning leaving; fi
 if wants dark; then views dark preview-list preview-landed list-tapped turning; fi
 # The search, the filter and the picking of several on the page of projects.
 if wants phone; then views light projects-search projects-nothing projects-filter projects-pick; fi

@@ -197,7 +197,7 @@ enum Stress {
 }
 
 /// Counts the moments the main thread was too busy to draw.
-private final class FrameMeter: NSObject {
+final class FrameMeter: NSObject {
     private var link: CADisplayLink?
     private var last: CFTimeInterval?
     private var frames = 0

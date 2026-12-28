@@ -22,6 +22,7 @@ final class ProjectPlaces {
     var page: CGRect?
 
     func spot(of piece: Piece.ID, in place: ProjectPlace) -> Spot? { spots[Key(piece: piece, place: place)] }
+    func hasAny(in place: ProjectPlace) -> Bool { spots.contains { $0.key.place == place && $0.value.frame != .zero } }
     func leave(_ piece: Piece.ID, in place: ProjectPlace) { spots[Key(piece: piece, place: place)] = nil }
     func put(_ frame: CGRect, of piece: Piece.ID, in place: ProjectPlace) { spots[Key(piece: piece, place: place), default: Spot()].frame = frame }
     func show(_ image: UIImage?, step: Int?, of piece: Piece.ID, in place: ProjectPlace) {

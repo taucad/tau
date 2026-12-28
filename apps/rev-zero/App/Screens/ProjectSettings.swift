@@ -100,6 +100,7 @@ private struct ProjectGeneral: View {
     @FocusState private var isNaming: Bool
 
     var body: some View {
+        if let source = project.source { GitHubSection(project: project, source: source) }
         Section("Name") {
             TextField("Name", text: $name)
                 .focused($isNaming)
@@ -135,7 +136,7 @@ private struct ProjectGeneral: View {
                         Task { await app.delete(project) }
                     }
                 } message: {
-                    Text("It exists only on this device, so this cannot be undone.")
+                    Text(project.source == nil ? "It exists only on this device, so this cannot be undone." : "What you have not sent to GitHub is lost, and this cannot be undone. The repository stays as it is.")
                 }
         }
     }
@@ -146,6 +147,48 @@ private struct ProjectGeneral: View {
         guard !wanted.isEmpty else { return name = project.name }
         guard wanted != project.name else { return }
         Task { await app.note(project.id) { $0.name = wanted } }
+    }
+}
+
+/// The repository the project came from, and the way back to it.
+private struct GitHubSection: View {
+    let project: Project
+    let source: GitHubSource
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        let projects = app.gitHubProjects
+        Section {
+            LabeledContent("Repository", value: "\(source.owner)/\(source.name)")
+            if source.canChange {
+                Picker("Send to", selection: Binding(get: { source.sendsToMain == true }, set: { isMain in Task { await app.note(project.id) { $0.source?.sendsToMain = isMain ? true : nil } } })) {
+                    Text("Own branch").tag(false)
+                    Text(source.main.name).tag(true)
+                }
+                .disabled(projects.sending != nil)
+                Button { Task { await projects.send(project.id, in: app) } } label: {
+                    HStack {
+                        Text("Send changes")
+                        Spacer()
+                        if projects.sending == project.id { ProgressView().accessibilityLabel("Sending") }
+                    }
+                    .contentShape(.rect)
+                }
+                .disabled(projects.sending != nil)
+            }
+            if let outcome = projects.outcomes[project.id] { Text(outcome).foregroundStyle(.secondary) }
+            if let page = source.page { Link("See it on GitHub", destination: page) }
+        } header: {
+            Text("GitHub")
+        } footer: {
+            Text(hint)
+        }
+    }
+
+    private var hint: String {
+        guard source.canChange else { return "GitHub does not let you change this repository. What you change stays on this device." }
+        guard source.sendsToMain != true else { return "Your changes go straight into \(source.main.name), for everybody who uses the repository." }
+        return "Your changes go to \(source.own.map { "the branch \($0.name)" } ?? "a branch of their own"). The branch \(source.main.name) stays as it is until you take them in on GitHub."
     }
 }
 
@@ -176,7 +219,7 @@ private struct ProjectSetup: View {
             .buttonStyle(.plain)
             .sheet(isPresented: $picksModel) { ModelChooser(project: project.id) { picksModel = false }.environment(app) } // NATIVE
         } footer: {
-            Text("Answers here, and in every session started here.")
+            Text("Answers here, and in every \(TeamWord(for: project.team ?? app.usualTeam).one) started here.")
         }
         Section {
             Picker("Team", selection: Binding(get: { project.team }, set: { team in Task { await app.note(project.id) { $0.team = team } } })) {

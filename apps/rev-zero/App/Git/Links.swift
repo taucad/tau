@@ -1,0 +1,78 @@
+import Foundation
+import Observation
+import os
+import RevZeroCore
+
+/// Opens a link to one exact version of a project, as Tau makes them on the web.
+///
+/// The link holds the version's own hash, so what is opened is what the link names, whoever sent it. The person gets a
+/// copy, as with an example, and nothing they do changes the version.
+@Observable
+final class Links {
+    /// A link is being read. What is open stays until it is here.
+    private(set) var isReading = false
+    /// Lets GitHub count the requests for a person instead of for the network they are on.
+    @ObservationIgnored var token: GitHubVersion.Token?
+    @ObservationIgnored private var reading: Task<Void, Never>?
+    @ObservationIgnored private let log = Logger(subsystem: "com.taucad.revzero", category: "links")
+
+    /// Whether the address is such a link. Any other is left alone.
+    @discardableResult func open(_ address: URL, in app: AppModel) -> Bool {
+        guard let link = readVersionLink(path: address.path(percentEncoded: false)) else { return false }
+        // The last one asked for is the one that is wanted.
+        reading?.cancel()
+        isReading = true
+        reading = Task { [weak self, weak app, token] in
+            do {
+                let version = try await Self.read(link, token: token)
+                try Task.checkCancellation()
+                try await app?.open(version)
+            } catch {
+                guard !Task.isCancelled else { return }
+                self?.log.notice("A link was not opened: \(error, privacy: .public)")
+                app?.problem = Self.words(for: error)
+            }
+            guard !Task.isCancelled else { return }
+            self?.isReading = false
+        }
+        return true
+    }
+
+    func cancel() {
+        reading?.cancel()
+        isReading = false
+    }
+
+    /// Until what was asked for is open, or has failed.
+    func settled() async { await reading?.value }
+
+    @concurrent private nonisolated static func read(_ link: VersionLink, token: GitHubVersion.Token?) async throws -> LinkedProject {
+        let place = try await GitHubVersion.find(link.repository, token: token)
+        let reader = try await place.read(link.version, folder: link.folder)
+        if let finding = reader.tree()?.findings.first { throw LinkError.obstructed(finding) }
+        let start = try reader.start()
+        guard let entry = start.entry else { throw LinkError.noModel }
+        var project = Project(name: start.name ?? link.folder.split(separator: "/").last.map(String.init) ?? place.address.name)
+        project.start = entry
+        project.overrides = start.overrides
+        return LinkedProject(project: project, files: try reader.files())
+    }
+
+    private nonisolated static func words(for error: any Error) -> String {
+        switch error {
+        case VersionError.Missing: message(for: LinkError.missing)
+        case VersionError.Damaged: "What arrived is not the version this link names, so it was not opened."
+        case VersionError.TooLarge: "This project is too large to open from a link."
+        case VersionError.NoFolder: "This version does not have the project that the link names."
+        case VersionError.Obstructed: message(for: LinkError.noModel)
+        case is URLError: message(for: LinkError.unreachable)
+        default: message(for: error)
+        }
+    }
+}
+
+/// A project as a link names it, before it is saved.
+nonisolated struct LinkedProject: Sendable {
+    var project: Project
+    var files: [ProjectFile]
+}

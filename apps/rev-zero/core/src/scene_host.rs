@@ -66,7 +66,18 @@ pub enum SceneTrait {
     Name { name: Option<String> },
     /// Where it stands: the first three rows of a transform in millimetres, twelve numbers.
     Place { rows: Option<Vec<f64>> },
+    /// What the whole item looks to be made of, in place of the finish of every part of it.
+    Finish { finish: Option<SceneFinish> },
     Value { value: SceneValue },
+}
+
+/// A plain finish. Every number is between 0 and 1.
+#[derive(uniffi::Record, Clone, Debug, PartialEq)]
+pub struct SceneFinish {
+    /// Red, green and blue as a screen has them, like [`crate::engine::Instance`]'s colour.
+    pub colour: Vec<f64>,
+    pub metalness: f64,
+    pub roughness: f64,
 }
 
 #[derive(uniffi::Record, Clone, Debug, PartialEq)]
@@ -241,6 +252,8 @@ pub struct SceneItem {
     pub name: Option<String>,
     /// The model file that it shows.
     pub model: String,
+    /// The finish that it was given.
+    pub finish: Option<SceneFinish>,
 }
 
 /// What a surface draws.
@@ -519,12 +532,31 @@ fn writes(change: SceneChange) -> Option<Writes> {
                 };
                 write(property(Property::Place), place);
             }
+            SceneTrait::Finish { finish } => {
+                let finish = match finish {
+                    None => None,
+                    Some(finish) => Some(Value::Finish(finish_of(finish)?)),
+                };
+                write(property(Property::Material), finish);
+            }
             SceneTrait::Value { value } => {
                 write(Register::Parameter { item, name: value.name }, value.literal.map(Value::Text));
             }
         }
     }
     Some((writes, contents))
+}
+
+/// `None` for what cannot be drawn.
+fn finish_of(finish: SceneFinish) -> Option<Finish> {
+    let share = |value: f64| Number::new(value).filter(|_| (0.0..=1.0).contains(&value));
+    let colour: Vec<Number> = finish.colour.into_iter().map(share).collect::<Option<_>>()?;
+    Some(Finish {
+        colour: colour.try_into().ok()?,
+        metalness: share(finish.metalness)?,
+        roughness: share(finish.roughness)?,
+        picture: None,
+    })
 }
 
 /// What the plain files hold of a scene: the files, the starting file and the first item's values.
@@ -748,7 +780,16 @@ impl Owner {
         let items = items(&page.registers()).into_iter().map(|item| {
             let property = |property| text(&Register::Property { item, property });
             let model = if item == Item::FIRST { text(&Register::Start) } else { property(Property::Model) };
-            SceneItem { item: item_text(item), name: property(Property::Name), model: model.unwrap_or_default() }
+            let finish = match page.value(&Register::Property { item, property: Property::Material }) {
+                Some(Value::Finish(finish)) => Some(SceneFinish {
+                    colour: finish.colour.map(Number::get).to_vec(),
+                    metalness: finish.metalness.get(),
+                    roughness: finish.roughness.get(),
+                }),
+                _ => None,
+            };
+            let (name, model) = (property(Property::Name), model.unwrap_or_default());
+            SceneItem { item: item_text(item), name, model, finish }
         });
         // Nothing is undone in a version that is looked at, nor where the work has ended.
         let goes_on = look.is_none() && find_view(&self.log.state().views, view).is_some_and(|shown| shown.end.is_none());

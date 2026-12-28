@@ -3,7 +3,7 @@ import Foundation
 /// What went between one conversation and the others for one answer, by the way it went.
 ///
 /// Sessions stand below the one that started them. What goes down to them or comes up from them is a row with an arc: under
-/// the answer when it was sent, over it when the answer rests on it. What passes between a session and the one above it, or
+/// the answer when it was sent, over it when the answer rests on it, and each session only once. What passes between a session and the one above it, or
 /// one beside it, is summed up in a line.
 struct Traffic {
     /// Came from sessions below, each once.
@@ -32,6 +32,41 @@ extension Team {
         return traffic
     }
 
+    /// The same for an answer that says something. It rests on what came in for it, also `earlier`, when nothing was said
+    /// about that, and on the sessions it names. They all stand over it together, and none of them stands under it again.
+    /// One that only names those it has just written to rests on nothing yet.
+    func traffic(_ passed: [Passed]?, of id: UInt32, saying words: String, after earlier: [Passed]) -> Traffic {
+        var traffic = traffic(passed, of: id)
+        let heard = traffic.from + self.traffic(earlier.filter { !$0.isSent }, of: id).from
+        let above = once(heard + named(in: words, of: id, isReport: !heard.isEmpty))
+        let sent = Set(traffic.to.map { number($0.other) })
+        guard !heard.isEmpty || above.contains(where: { !sent.contains(number($0.other)) }) else { return traffic }
+        let shown = Set(above.map { number($0.other) })
+        traffic.from = above
+        traffic.to.removeAll { shown.contains(number($0.other)) }
+        return traffic
+    }
+
+    /// The sessions below that an answer names with a link. A model may forget the links, so in the answer to a report
+    /// their titles count too.
+    private func named(in words: String, of id: UInt32, isReport: Bool) -> [Passed] {
+        let links = words.utf8.contains(UInt8(ascii: "#")) ? words.matches(of: /\]\(#(\d+)\)/).compactMap { UInt32($0.output.1) } : []
+        let found = links.isEmpty && isReport ? members.filter { words.hasWords($0.title) } : links.compactMap { session(numbered: $0) }
+        return found.map { Passed(kind: .report, isSent: false, other: $0.id, title: $0.title, at: nil) }.filter { isBelow($0, id) }
+    }
+
+    /// What came in for each answer before it, since the last time something was said. What came in after the last answer is
+    /// under `TalkPart.live`.
+    func heard(in chat: [ChatEntry]) -> [ChatEntry.ID: [Passed]] {
+        var (rows, open) = ([ChatEntry.ID: [Passed]](), [Passed]())
+        // The card of a question names its session itself, and is no answer that rests on others.
+        for entry in chat where entry.asks == nil {
+            if entry.role == .person { open += entry.work?.passed ?? [] } else if !open.isEmpty { (rows[entry.id], open) = (open, []) }
+        }
+        rows[TalkPart.live] = open
+        return rows
+    }
+
     /// Each session once, by the first thing that passed.
     func once(_ passed: [Passed]) -> [Passed] {
         var seen: Set<UInt32> = []
@@ -41,7 +76,7 @@ extension Team {
     /// What is written down in a session as said to it by another one.
     func passed(_ entry: ChatEntry, isTask: Bool) -> Passed? {
         guard entry.role == .person, let other = entry.author.flatMap({ UInt32($0) }) else { return nil }
-        return Passed(id: entry.id, kind: isTask ? .task : .words, isSent: false, other: other, title: session(numbered: other)?.title ?? "", text: entry.text)
+        return Passed(id: entry.id, kind: isTask ? .task : .words, isSent: false, other: other, title: session(numbered: other)?.title ?? "", text: entry.text, at: entry.at)
     }
 
     /// The sessions of a conversation from before the app wrote down what was passed, by the last thing that was said about
@@ -56,7 +91,7 @@ extension Team {
             let isLast = place == chat.count - 1
             guard isLast || chat[place + 1].role == .person else { continue }
             let its = waiting.filter { $0.request == request || $0.request == nil || isLast }
-            if !its.isEmpty { rows[entry.id] = its.map { Passed(kind: .task, isSent: true, other: $0.id, title: $0.title) } }
+            if !its.isEmpty { rows[entry.id] = its.map { Passed(kind: .task, isSent: true, other: $0.id, title: $0.title, at: nil) } }
             waiting.removeAll { member in its.contains { $0 === member } }
         }
         return rows
@@ -75,4 +110,12 @@ extension Team {
 nonisolated extension String {
     /// The assistant names a session as a link to its number, `[Lid](#3)`. Where nothing can be tapped, its name is left.
     var withoutSessionLinks: String { replacing(/\[([^\]]+)\]\(#\d+\)/) { String($0.output.1) } }
+
+    /// Whether `title` stands in it as words of its own, written the same way.
+    fileprivate func hasWords(_ title: String) -> Bool {
+        !title.isEmpty && ranges(of: title).contains { place in
+            let (before, after) = (self[..<place.lowerBound].last, self[place.upperBound...].first)
+            return ![before, after].contains { $0?.isLetter == true || $0?.isNumber == true }
+        }
+    }
 }

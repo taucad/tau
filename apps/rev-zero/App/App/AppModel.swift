@@ -192,9 +192,11 @@ final class AppModel {
     let account = Account()
     let dictation = Dictation()
     let measurements = Measurements()
+    let links = Links()
     @ObservationIgnored private(set) lazy var credit = CreditStore(account: account)
     @ObservationIgnored private(set) lazy var signingDevices = SigningDevices(account: account)
     @ObservationIgnored private(set) lazy var gitHub = GitHub(account: account)
+    @ObservationIgnored private(set) lazy var gitHubProjects = GitHubProjects(gitHub: gitHub, account: account)
     @ObservationIgnored let store = ProjectStore()
     /// `nil` only where Metal is missing, which no supported device is.
     @ObservationIgnored let renderer = MTLCreateSystemDefaultDevice().flatMap { Renderer(device: $0) }
@@ -374,6 +376,15 @@ final class AppModel {
         if peek?.piece == .example(example.id) { peek?.project = project.id }
         try await store.add(project, from: folder)
         try await open(project)
+    }
+
+    /// Open a copy of what a link names.
+    func open(_ linked: LinkedProject) async throws {
+        try await store.add(linked.project, linked.files)
+        opening = linked.project.id
+        defer { opening = nil }
+        await stepAway()
+        try await open(linked.project)
     }
 
     /// Show a project: the copy that is open already, with whoever works on it, or the one on disk.
@@ -826,7 +837,7 @@ final class AppModel {
             case nil: "the model"
             }
             lines.append("The person has the project “\(document.project.name)” open and sees \(view).")
-            if let session = self.session { lines.append("The session “\(session.title)” is open beside it.") }
+            if let session = self.session { lines.append("The \((agent.team?.word ?? .session).one) “\(session.title)” is open beside it.") }
             if isInRoom { lines.append("The model stands in their room, seen through the camera.") }
             if !showsLines { lines.append("They have turned the lines on its edges off.") }
             if !showsGrid { lines.append("They have turned the grid under it off.") }
@@ -857,8 +868,8 @@ final class AppModel {
         if showsSettings {
             lines.append("The settings are open on top\(settingsPage.map { ", at “\($0.title)”" } ?? ""). They hold: \(([.account] + SettingsPage.groups(in: self).joined()).map(\.title).joined(separator: ", ")).")
         }
-        if showsSettings, settingsPage == .github { lines.append("There they connect their GitHub account and see its repositories. Only they can connect it or disconnect it, and no repository can be opened yet.") }
-        if let projectInSettings { lines.append("The settings of the project “\(projectInSettings.name)” are open on top: its name, your instructions and context for it, and what it has used.\(flags.contains(.debugging) ? " Under General is a debug zip of it, which only they can save or share." : "")") }
+        if showsSettings, settingsPage == .github { lines.append("There they connect their GitHub account and see its repositories. A tap on a repository opens the model in it as a project. Only they can connect it, disconnect it or open one.") }
+        if let projectInSettings { lines.append("The settings of the project “\(projectInSettings.name)” are open on top: its name, your instructions and context for it, and what it has used.\(flags.contains(.debugging) ? " Under General is a debug zip of it, which only they can save or share." : "")\(projectInSettings.source == nil ? "" : " It came from GitHub, and under General they send their changes back. Only they can do that.")") }
         if showsCredit { lines.append("The page where they buy credit is open on top. Only they can buy; you cannot do it for them.") }
         return "<screen>\n\(lines.joined(separator: "\n"))\n</screen>"
     }

@@ -61,11 +61,13 @@ shape=
 
 # Fails with 2 when the simulator gave up, and with 1 when the app did.
 take() {
-  local view="$1" look="$2" log="$out/$prefix$1-$2.log" patience="${3:-240}" started began=$SECONDS ready
+  local view="$1" look="$2" log="$out/$prefix$1-$2.log" patience="${3:-240}" token="" started began=$SECONDS ready
   # Only a change is worth the second it takes.
   [[ "$look" == "$shown" ]] || xcrun simctl ui "$device" appearance "$look" || return 2
   shown="$look"
-  started="$(xcrun simctl launch --terminate-running-process --stdout="$PWD/$log" --stderr="$PWD/$log" "$device" "$bundle" --demo "$view" ${shape:+--shape "$shape"})" || return 2
+  # Only the views that ask GitHub get the job's token, which can only read and ends with the job.
+  [[ "$view" == link* ]] && token="${GH_TOKEN:-}"
+  started="$(SIMCTL_CHILD_GITHUB_TOKEN="$token" xcrun simctl launch --terminate-running-process --stdout="$PWD/$log" --stderr="$PWD/$log" "$device" "$bundle" --demo "$view" ${shape:+--shape "$shape"})" || return 2
   # The app says when the view is ready, which takes a stalled machine over half a minute. The wait after it is for
   # the transition.
   for _ in $(seq "$patience"); do grep -q '^demo ' "$log" 2> /dev/null && break; sleep 0.5; done
@@ -76,6 +78,8 @@ take() {
   # A view takes about ten seconds. When it took far longer, this says what the Mac was busy with.
   ((SECONDS - began < 25)) || ps -Aro %cpu,comm | head -8 | sed 's|/.*/||'
   { grep -q '^demo ready' "$log" && ! grep -q '^demo failed' "$log"; } || { echo "$view ($look) never became ready"; cat "$log"; return 1; }
+  # Every conversation is measured against the core's rules, whatever view it is in.
+  ! grep '^layout off' "$log" || { echo "$view ($look) breaks a rule of the layout"; return 1; }
   # `launch` answers with the process, which is one of the Mac's own.
   kill -0 "${started##* }" 2> /dev/null || { echo "$view ($look) is no longer running"; return 1; }
 }
@@ -157,6 +161,11 @@ said() {
     offer) grep -q '^offer: opened Twisted vase, nothing else goes on$' "$log" ;;
     # A thread is in every place where it can stand.
     threads-*) grep -Fxq 'threads: Waiting on you: Lid; Working: Clasp; Idle: Base; Resolved: Feet; Memory: Wall and floor' "$log" ;;
+    # The core's table of sizes, which the proofs rest on, is the system's.
+    styles)
+      grep '^styles: ' "$log" || true
+      grep -Fxq 'styles: 84 sizes, 0 off' "$log"
+      ;;
     # The conversation opens and closes while the assistant works.
     working) grep -q '^working: true, over the model: nothing$' "$log" && grep -q '^activity: Thinking, said in the conversation: false$' "$log" ;;
     working-conversation) grep -q '^working: true, over the model: conversation$' "$log" && grep -q '^activity: Thinking, said in the conversation: true$' "$log" ;;
@@ -189,12 +198,27 @@ said() {
       unzip -q "$(xcrun simctl get_app_container "$device" "$bundle" data)/Documents/debug.zip" -d "$zip" || return 1
       inside="$(cd "$zip"/* && find . -type f ! -name thumbnail.png | sed -E 's/[0-9A-F-]{36}/ID/' | LC_ALL=C sort | tr '\n' ' ')"
       echo "zip holds: $inside"
-      [[ "$inside" == './about.json ./project/.agents/pictures/ID.jpg ./project/.agents/team.json ./project/.context/ID.txt ./project/main.scad ./project/project.json ' ]] \
+      [[ "$inside" == './about.json ./project/.agents/pictures/ID.jpg ./project/.agents/team.json ./project/.context/ID.txt ./project/.rev0/conversation.json ./project/.rev0/project.json ./project/.tau/parameters/main.scad.json ./project/main.scad ./project/tau.json ' ]] \
         && grep -Fxq 'zip: Model files: 1; Parameters you changed: 1; Messages in the conversation: 4; Sessions, with their work: 1; Pictures the assistant saw: 1; Context you added: 1; Instructions: For this project' "$log" \
-        && grep -q '"77"' "$zip"/*/about.json && grep -q '"77"' "$zip"/*/project/project.json \
+        && grep -q '"77"' "$zip"/*/about.json && grep -Eq ': 77$' "$zip"/*/project/.tau/parameters/main.scad.json \
         && grep -q '(pinned)\\n(another project)\\nMake it wider' "$zip"/*/project/.agents/team.json \
         && ! grep -rq 'Ada' "$zip"
       ;;
+    # A project as it was saved before opens with everything in it, though a save that did not end left files beside it. It is
+    # taken apart when it is saved, and is the same afterwards. One of a newer version is left as it is.
+    project-before)
+      grep '^before: ' "$log" || true
+      grep -Fxq 'before: opened: Old cup, 77, 2 said, pinned true, It stands on a shelf.' "$log" \
+        && grep -Fxq 'before: files: .rev0/conversation.json .rev0/project.json .tau/parameters/main.scad.json main.scad tau.json' "$log" \
+        && grep -Fxq 'before: read again: true, the record names nothing: true' "$log" \
+        && grep -Fxq 'before: newer: left as it is' "$log"
+      ;;
+    # A link opens the version it names, straight from GitHub, and one that names nothing says so.
+    link) grep '^link: ' "$log" || true; grep -Fxq 'link: opened Fluted Vase, built' "$log" ;;
+    link-refused) grep '^link: ' "$log" || true; grep -Fxq 'link: This version is not on GitHub, or its repository is private.' "$log" ;;
+    # A repository's models are found and one opens as a project, straight from GitHub.
+    repository) grep '^repository: ' "$log" || true; grep -Fxq 'repository: opened Fluted Vase from main, built' "$log" ;;
+    settings-github-models) grep '^models: ' "$log" || true; grep -Fxq 'models: found the vase' "$log" ;;
     # The project's row in the list says it too.
     working-list) grep -q '^activity: Thinking, said in the conversation: false$' "$log" ;;
     # Three projects are asked at once. Each goes on without the screen, changes only its own model and gives its memory back.
@@ -226,10 +250,12 @@ said() {
 
 if wants phone; then
   views light welcome projects preview sidebar examples examples-held examples-tapped model plain composer photos models effort kernels teams selection quick command away offer reply reply-parameters reply-conversation talk talk-working working working-parameters working-conversation working-typing working-waiting follow parameters parts conversation settings settings-usage settings-assistant settings-models settings-account settings-privacy settings-about settings-signatures project-general project-setup project-usage permission credit no-credit refused licences threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved threads-working "${downloads[@]}"
+  views light composer-pictures threads-asked threads-status threads-behind threads-messages threads-message threads-draft
+  views light questions-open questions-answered questions-opened questions-agent questions-forwarded questions-passed questions-own
   views light working-list
 fi
 if wants work; then
-  views light assembly assembly-parameters assembly-parts assembly-copies assembly-shared alone alone-parts alone-copy alone-script engine-parts chess-parts chess-copies chess-steps quadcopter-parts arm arm-moved arm-parameters arm-broken arm-hand box box-shared vase-shared
+  views light assembly assembly-parameters assembly-parts assembly-copies assembly-shared alone alone-parts alone-copy alone-script engine-parts chess-parts chess-copies chess-steps quadcopter-parts arm arm-moved arm-parameters arm-broken arm-hand box box-shared vase-shared link link-refused repository
   # Copies of a part are one row with their number, from an assembly and from a script.
   grep -Fq 'Parts: Cap × 2, Bolt × 8, Housing, Core.' "$out/assembly-parts-light.log" || failed=1
   grep -Fq 'demo ready: engine-parts Piston × 8 selected' "$out/engine-parts-light.log" || failed=1
@@ -251,6 +277,8 @@ if wants work; then
 fi
 if wants dark; then
   views dark welcome projects preview sidebar examples examples-held model composer photos models effort kernels quick command away offer reply talk parameters parts assembly-parts alone conversation settings settings-usage project-setup permission credit no-credit teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved "${downloads[@]}"
+  views dark composer-pictures threads-asked threads-status threads-behind threads-messages threads-message threads-draft
+  views dark questions-open questions-answered questions-own
   views dark working-conversation working-list working-typing working-waiting
 fi
 # A project picked up from the list, and its picture where the viewer takes over.
@@ -269,15 +297,22 @@ if wants phone; then
   # A phone on its side, where there is hardly any height.
   shape=sideways prefix=sideways-
   views light welcome composer photos parameters sidebar-conversation
+  views light composer-pictures threads-status threads-draft
   shape= prefix=
 fi
+# Every style of text on every surface.
+if wants phone; then views light styles styles-more; fi
+if wants dark; then views dark styles styles-more; fi
 if wants text; then
   # One of the sizes for people who need large text.
   xcrun simctl ui "$device" content_size accessibility-extra-large
   prefix=large-text-
+  views light styles
   views light welcome projects examples model composer models quick command away offer reply-parameters talk-working working-conversation working-typing working-waiting follow parameters parts alone-parts conversation settings settings-usage project-setup permission credit no-credit teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved "${downloads[@]}"
+  views light composer-pictures threads-asked threads-status threads-behind threads-messages threads-message threads-draft
+  views light questions-open questions-answered questions-own
   views light working-list projects-working
-  views light settings-flags project-zip settings-github
+  views light settings-flags project-zip settings-github project-github
   prefix=
   prefix=large-text- views light projects-search projects-pick
   xcrun simctl ui "$device" content_size large
@@ -286,6 +321,7 @@ if wants text; then
   prefix=button-shapes-
   views light projects-search projects-pick
   views light projects model composer photos kernels reply parameters parts settings
+  views light composer-pictures threads-status
   grep -h '^button shapes:' "$out/button-shapes-model-light.log" 2> /dev/null || true
   prefix=
   xcrun simctl spawn "$device" defaults delete com.apple.Accessibility ButtonShapesEnabled || true
@@ -319,7 +355,7 @@ if wants speed; then
   grep -Eq '^speed: ([0-9]+) of \1 timed, 0 failed' "$out/speed-light.log" || failed=1
 fi
 # The flag, the row it adds to a project's settings, and what the zip says about itself.
-if wants phone; then views light settings-flags project-debug project-zip settings-github settings-github-new; fi
+if wants phone; then views light settings-flags project-debug project-zip project-before settings-github settings-github-new settings-github-models project-github; fi
 if wants dark; then views dark project-zip settings-github; fi
 # The second page of the model list, and the list for one project.
 if wants phone; then views light more-models models-project; fi
@@ -361,6 +397,14 @@ if wants work; then
   grep -Fxq 'team: after the answer: The lid is round, as you asked.' "$out/team-light.log" || failed=1
   # A closed thread and a finished worker go on when they are written to, and no second session appears.
   grep -Fxq 'team: went on: Lid, Plate, Posts, lid: It is 4 mm thick., plate: The plate is 10 mm thick., answer: Both are thicker.' "$out/team-light.log" || failed=1
+  # A question goes to whoever can answer it, and what the person wants is never decided for them.
+  grep '^question: ' "$out/team-light.log" || failed=1
+  grep -Fxq 'question: a fact: 3 mm, shown to the person: false' "$out/team-light.log" || failed=1
+  grep -Fxq 'question: nobody knows: with the person: true, shown to the person: true' "$out/team-light.log" || failed=1
+  grep -Fxq 'question: what the person wants: left to them: true, from their words: Sharp' "$out/team-light.log" || failed=1
+  grep -Fxq 'question: decided otherwise: Round, then: The corners are round now.' "$out/team-light.log" || failed=1
+  grep -Fxq "question: the assistant's own: One stand, or two?, then: Two stands it is., left open: false" "$out/team-light.log" || failed=1
+  grep -Fxq 'question: alone: Which color?, answered: Something like moss, then: It is green now.' "$out/team-light.log" || failed=1
   # What the person stopped stays stopped until they speak again.
   grep -Fxq 'team: stopped by the person: left alone: true, then: It is 5 mm thick., lids: 1' "$out/team-light.log" || failed=1
   # The main conversation reads what is written in a session, and speaks only when it moved something.
@@ -403,6 +447,8 @@ if wants ipad; then
   views light projects-search projects-pick settings-github
   views light welcome projects examples model composer photos models context
   views light kernels reply-parameters parameters parts conversation settings settings-usage settings-assistant settings-models project-setup permission credit "${downloads[@]}" assembly-parts alone-parts room room-parameters sidebar sidebar-conversation teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved threads-working
+  views light composer-pictures threads-asked threads-status threads-behind threads-messages threads-message threads-draft
+  views light questions-open questions-answered questions-own
   views light projects-working
   views dark projects sidebar
   # Beside another app: with room for one column, and as narrow as a phone.

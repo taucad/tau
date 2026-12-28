@@ -43,21 +43,27 @@ mod github;
 mod glide;
 mod install;
 mod kernel;
+mod link;
+mod send;
 mod lines_proofs;
 mod measure_proofs;
 mod memory;
 mod offer;
 mod partners;
+mod question;
 mod model_memory;
 mod placing;
 mod refusal;
 mod reuse_proofs;
 mod room;
+mod saving;
 #[cfg(feature = "scene")]
 mod scene;
 mod shade;
 mod sign_in;
+mod spacing;
 mod storage;
+mod style;
 mod talk;
 mod turns;
 

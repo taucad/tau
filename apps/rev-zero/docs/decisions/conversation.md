@@ -40,3 +40,63 @@ Send now does not end the request, because what was asked before still counts:
 - **The message may not go to the model at work** (D201). The request is stopped, and the message is worked on next, before others that wait.
 
 All that waits goes in together, in the order it was sent. With several agents only the coordinator's answer is broken off and the threads go on. To `tree_step` it is an answer that ended with words still unread, for which it already asks the coordinator again. A message the agents may not have offers no Send now, because it would stop all of them. The proofs say that only the person's word breaks anything off, and that the message then goes in at once.
+
+## D230: The core says where everything in a conversation stands
+
+The owner asked for the grouping of sessions, the messages between sessions and the pictures in the composer to work as in the Claude app, with every layout rule found and followed by design.
+
+The screens were measured, and the measures with the rules behind them are in `core/src/protocol/spacing.rs`. The proofs say that parts of one message are always closer than two messages, that the names of sessions are always nearer to their own message than to any other, and that a row of pictures that goes on is always cut where it shows. Numbers that depend on each other are checked when the core is compiled.
+
+A conversation is one list of parts (`TalkPart`) that one view draws, for the project and for every session. Before, both put their lines together on their own. A question or a new kind of line is a new part, and gets its place from the same rules.
+
+The assistant names a session inside its sentence as `[the lid](#3)`, in words that fit there. The app checks the number before it makes a label of it, because a model can name what is not there. Headings and lists are drawn too, for an answer that says how several sessions stand: the instructions ask for one sentence first, and then Done, Still working and Needs you, with one line for each session. Only that answer has them. The small card over the bar shows the first sentence alone.
+
+**Differs from what was there**
+
+- The arc under the person's words stands at their side. It used to begin at the left, under nothing.
+- What a session was asked is no longer printed in full at its start. It is a quiet line like all other messages between sessions, and opens in a drawer.
+- The line of sessions at a message is the arc and plain words, without the state of the session. The owner asked for this, and for "2 threads" as its count with Threads as the team. With Workers it is "2 sessions". The word follows the team everywhere in a project (`TeamWord`), also in what the assistant says. Over an answer it counts every session the answer rests on, also one that reported earlier when nothing was said, and one that is only named.
+- The way to all sessions is one symbol at the top right, with a dot when a session waits for the person. It had words and a row of its own. Undo, redo and the room act on the model, so they are not there while the conversation covers it.
+- Steps, pictures and sessions of a message keep one order, with the sessions always at the words.
+
+**Differs from the Claude app**
+
+- The label of a session has no speech bubble before its name. The shape says enough, and the picture would be a part of it that cannot be tapped.
+- The other session is named, and a tap on its name goes there. "Another thread" says less.
+- A message that stands alone in the drawer is open at once.
+- Pictures change their size by a few points so that a row never looks complete when it is not.
+
+## D231: A question is a card, and a proved rule says who may answer it
+
+The owner asked that sessions can put questions to whoever runs them, that a question can be passed on until a person or an agent answers it, and that the right information goes with it.
+
+**Who gets it.** The one that asks names the kind of question: a preference, a permission, a fact or an approach. A preference or a permission is before the person at once. A fact or an approach goes first to the agent that started the session, which answers it, gives it to a session that knows, or leaves it to the person. `core/src/protocol/question.rs` has the rules, and the proofs say that:
+
+- no agent settles what is the person's to decide, unless the person gave it away or the agent quotes their words;
+- every question that nobody answers reaches the person, because agents may pass it on twice at most, and one that rests, waits or is stopped loses it to them;
+- the person's answer is taken whoever has the question, and also after it was settled;
+- the one that asked gets one answer. After that only the person changes anything.
+
+The app checks a quote against what the person has written to that agent since the question was asked. That shows that they wrote the words, not that they meant them as an answer, so the card says where the answer came from and can be changed.
+
+**Where it stands.** What became of a question is kept once, with the session that asked. The main conversation has a pointer to it, so the two cards never disagree. A question that agents settle among themselves is not put before the person, and is seen in the session.
+
+**The main assistant asks too**, also when it works alone, which is the usual case. The tree of agents is unchanged: for it, the assistant ends its turn as with any answer.
+
+**No small model decides.** The app's own on-device model was measured on 76 questions written for this, half of them the person's to answer. It chose rightly for 42 and sent 27 of the person's 38 to an agent. One trained on that set chose rightly for 83 in 100 and still sent one in five of the person's to an agent. The words of a question do not say who knows the answer, and the one that asks can say what it is about for nothing. The set is small and has one author, so it speaks against this use and not against the model.
+
+**Not built**
+
+- No time limit and no answer taken by default. Silence is not a yes.
+- No list of several questions on one card. One at a time is easier to answer by voice and on a phone.
+- Workers do not ask. They put the question into their report, and the session that started them answers or asks it.
+
+## D232: The person's own words are passed on, not retold
+
+The owner asked for "Forwarded from project chat" as in the Claude app, for the assistant and on the screen.
+
+An agent that gives work to another one can pass on the person's newest messages there: `forward` in `start_agent` and `message_agent`, with how many. It names no words. The app copies the message with its pictures, so a model can neither change what the person said nor write in their name. A message that the other one has already is not sent twice. A thread's own message moved to another thread keeps where it was written first.
+
+In the other conversation it stands as the person's bubble. Under it an arc and "Forwarded from project chat", or the name of the thread, say where they wrote it, and a tap goes there. What the agent added is the quiet line below it (D230).
+
+Pictures are kept only while the app runs. When they are gone, the agent is told that there were some. What was said to a model on this device is never passed on.

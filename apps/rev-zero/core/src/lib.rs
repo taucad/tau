@@ -44,6 +44,7 @@ mod reads;
 #[cfg(feature = "replicad")]
 mod replicad;
 mod refusal;
+mod repository;
 mod reuse;
 mod saved;
 mod scene_build;
@@ -51,11 +52,13 @@ mod scene_draw;
 mod scene_host;
 mod scene_log;
 pub mod scene_view;
+mod shared;
 mod signing;
 mod source;
 mod spoken;
 mod store;
 mod usd;
+mod version;
 
 pub use adjust::*;
 pub use command::*;
@@ -76,8 +79,11 @@ pub use refusal::*;
 pub use scene_build::*;
 pub use scene_host::*;
 pub use scene_log::*;
+pub use shared::*;
 pub use signing::*;
 pub use source::{Parameter, ParameterChoice, ParameterControl, ParameterOverride};
 pub use spoken::*;
+pub use repository::*;
+pub use version::*;
 
 uniffi::setup_scaffolding!();

@@ -2,8 +2,10 @@ import Foundation
 import RevZeroCore
 import os
 
-/// Projects on this device: one folder each, holding `project.json`, its pictures and the model's files.
+/// Projects on this device: one folder each, holding the model's files, what is known about them and pictures.
 /// Most models are one file, `main.scad`. An assembly starts in a `.usda` file and has one more for each kind of part.
+///
+/// `ProjectParts` says which file holds what.
 ///
 /// Finished geometry is not here. The engine keeps it for every project together (`EngineHost`).
 actor ProjectStore {
@@ -29,9 +31,8 @@ actor ProjectStore {
     func all() -> [Project] {
         let folders = (try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? []
         return folders.compactMap { folder in
-            let file = folder.appending(path: "project.json")
             do {
-                return try JSONDecoder.project.decode(Project.self, from: Data(contentsOf: file))
+                return try ProjectParts.read(folder)
             } catch {
                 // Left where it is: an unreadable project is evidence, not rubbish.
                 log.error("Skipped \(folder.lastPathComponent, privacy: .public): \(error, privacy: .public)")
@@ -58,7 +59,7 @@ actor ProjectStore {
         return try (found?.compactMap { $0 as? URL } ?? []).compactMap { url in
             guard try url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else { return nil }
             let path = String(url.resolvingSymlinksInPath().path(percentEncoded: false).dropFirst(root.count).drop { $0 == "/" })
-            guard !["project.json", "thumbnail.png", "turntable.plist", "tile.plist"].contains(path), !path.hasPrefix("\(ContextItem.folder)/"), !path.hasPrefix(".") else { return nil }
+            guard ![ProjectParts.former, ProjectParts.manifest, "thumbnail.png", "turntable.plist", "tile.plist"].contains(path), !path.hasPrefix("\(ContextItem.folder)/"), !path.hasPrefix(".") else { return nil }
             return ProjectFile(path: path, bytes: try Data(contentsOf: url))
         }
     }
@@ -67,30 +68,42 @@ actor ProjectStore {
     func add(_ project: Project, from folder: URL) throws {
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         try FileManager.default.copyItem(at: folder, to: self.folder(project.id))
-        try write(project)
+        try save(project, writing: [:], removing: [])
+    }
+
+    /// Start a project from files that came from elsewhere. Their paths come from `VersionReader`, so they stay in the
+    /// project's folder.
+    func add(_ project: Project, _ files: [ProjectFile]) throws {
+        let folder = folder(project.id)
+        do {
+            for file in files {
+                let place = folder.appending(path: file.path)
+                try FileManager.default.createDirectory(at: place.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try file.bytes?.write(to: place)
+            }
+            try save(project, writing: [:], removing: [])
+        } catch {
+            // Half a project is none.
+            try? FileManager.default.removeItem(at: folder)
+            throw error
+        }
     }
 
     /// Write what changed. The paths come from `modelPath`, so they stay in the project's folder.
     ///
-    /// Files go first, the project that names them next and deletions last, so stopping in between leaves a
-    /// file too many and never one too few.
+    /// `nextPart` gives the order, so that stopping in between leaves a file too many and never one too few.
     func save(_ project: Project, writing files: [String: String], removing gone: [String]) throws {
         let folder = folder(project.id)
-        for (path, text) in files {
-            let file = folder.appending(path: path)
-            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try Data(text.utf8).write(to: file, options: .atomic)
+        let parts = ProjectParts(project, in: folder)
+        var part = nextPart(after: nil)
+        while let now = part {
+            switch now {
+            case .model: for (path, text) in files { try ProjectParts.write(Data(text.utf8), to: folder.appending(path: path)) }
+            case .leftovers: for path in gone + parts.leftovers { try ProjectParts.remove(folder.appending(path: path)) }
+            default: try parts.write(now)
+            }
+            part = nextPart(after: now)
         }
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        try write(project)
-        for path in gone {
-            let file = folder.appending(path: path)
-            if FileManager.default.fileExists(atPath: file.path(percentEncoded: false)) { try FileManager.default.removeItem(at: file) }
-        }
-    }
-
-    private func write(_ project: Project) throws {
-        try JSONEncoder.project.encode(project).write(to: folder(project.id).appending(path: "project.json"), options: .atomic)
     }
 
     func saveThumbnail(_ png: Data, of id: UUID) throws {

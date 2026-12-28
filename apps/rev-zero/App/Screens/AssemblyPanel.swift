@@ -74,7 +74,7 @@ struct PartRows: View {
             if let scene = document.scene { TurningPart(name: row.id, pieces: row.pieces, scene: scene, selected: document.parts) }
             VStack(alignment: .leading, spacing: 1) {
                 Text(row.title)
-                if !row.place.isEmpty { Text(row.place).font(.caption).foregroundStyle(.secondary) }
+                if !row.place.isEmpty { Text(row.place).styled(.detail) }
             }
             Spacer(minLength: 0)
             if row.names.count > 1 { count(row) }
@@ -96,9 +96,9 @@ struct PartRows: View {
     private func count(_ row: Row) -> some View {
         Button { toggle(row) } label: {
             HStack(spacing: 6) {
-                Text("× \(row.names.count)").monospacedDigit().foregroundStyle(.secondary)
+                Text("× \(row.names.count)").styled(.count)
                 Image(systemName: "chevron.right")
-                    .font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                    .mark(beside: .name)
                     .rotationEffect(.degrees(shown.opened.contains(row.id) ? 90 : 0))
             }
             .fixedSize()
@@ -113,7 +113,7 @@ struct PartRows: View {
         let isSelected = document.parts == [name]
         return VStack(alignment: .leading, spacing: 1) {
             Text(title ?? document.project.name)
-            if !place.isEmpty { Text(place).font(.caption).foregroundStyle(.secondary) }
+            if !place.isEmpty { Text(place).styled(.detail) }
         }
         .padding(.leading, Theme.picture + Theme.gap)
         .frame(maxWidth: .infinity, minHeight: Theme.target, alignment: .leading)

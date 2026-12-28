@@ -72,7 +72,8 @@ nonisolated enum AgentRole: UInt8, CaseIterable, Codable, Sendable {
     /// For the person, when the one that started it gave it no name.
     var title: String {
         switch self {
-        case .coordinator, .thread: "Session"
+        case .coordinator: "Session"
+        case .thread: "Thread"
         case .builder: "Building"
         case .reader: "Finding out"
         case .inspector: "Checking"
@@ -113,6 +114,8 @@ nonisolated enum TeamTool: String, CaseIterable, Sendable {
     case resolveThread = "resolve_thread"
     case renameAgent = "rename_agent"
     case askPerson = "ask_person"
+    case answerQuestion = "answer_question"
+    case passQuestion = "pass_question"
     case writeMemory = "write_memory"
     case readMemory = "read_memory"
     case setTasks = "set_tasks"
@@ -129,7 +132,7 @@ nonisolated enum TeamTool: String, CaseIterable, Sendable {
     var needs: Permission {
         switch self {
         case .startAgent, .wait, .stopAgent, .resolveThread, .renameAgent: .start
-        case .messageAgent, .listAgents, .readAgent: .message
+        case .messageAgent, .listAgents, .readAgent, .answerQuestion, .passQuestion: .message
         case .askPerson: .ask
         case .writeMemory: .note
         case .readMemory: .read
@@ -139,15 +142,17 @@ nonisolated enum TeamTool: String, CaseIterable, Sendable {
     }
 
     /// What it did, in the person's words. `nil` for what shows elsewhere: the tasks, a question, and the waiting.
-    func words(for input: JSONValue?, to title: (UInt32) -> String) -> String? {
+    func words(for input: JSONValue?, as word: TeamWord, to title: (UInt32) -> String) -> String? {
         let other = (input?["agent"]?.number.flatMap { UInt32(exactly: $0) }).map(title) ?? ""
         return switch self {
-        case .startAgent: "Started “\(input?["title"]?.string ?? "a session")”"
+        case .startAgent: "Started “\(input?["title"]?.string ?? "a \(word.one)")”"
         case .messageAgent: other.isEmpty ? "Wrote to the one that started it" : "Wrote to “\(other)”"
+        case .answerQuestion: "Answered “\(other)”"
+        case .passQuestion: input?["to"]?.number == nil ? "Left a question of “\(other)” to you" : "Passed on a question of “\(other)”"
         case .stopAgent: "Stopped “\(other)”"
         case .resolveThread: "Closed “\(other)”"
-        case .renameAgent: "Renamed a session to “\(input?["title"]?.string ?? "")”"
-        case .listAgents: "Looked through the sessions"
+        case .renameAgent: "Renamed a \(word.one) to “\(input?["title"]?.string ?? "")”"
+        case .listAgents: "Looked through the \(word.many)"
         case .readAgent: "Read “\(other)”"
         case .writeMemory: "Saved to project memory"
         case .readMemory: "Read the project memory"
@@ -158,6 +163,7 @@ nonisolated enum TeamTool: String, CaseIterable, Sendable {
     func detail(of input: JSONValue?) -> String? {
         switch self {
         case .messageAgent: input?["text"]?.string
+        case .answerQuestion: input?["answer"]?.string
         case .writeMemory: [input?["title"]?.string, input?["text"]?.string].compactMap(\.self).joined(separator: "\n")
         default: nil
         }
@@ -173,7 +179,9 @@ nonisolated enum TeamTool: String, CaseIterable, Sendable {
         case .stopAgent: "Stop an agent you started, and everything it started."
         case .resolveThread: "Close a thread you started whose work is finished. It opens again when you or the person write to it."
         case .renameAgent: "Give an agent you started another title, when its work is no longer what the title says."
-        case .askPerson: "Ask the person one question and rest until they answer in this thread. Other work goes on. Do not ask what you can decide. When you can name the likely answers, give them as choices, which the person taps. They can always write something else."
+        case .askPerson: "Ask one question and rest until the answer comes, which begins your next turn. Ask early, before you build on a guess, and only when the answer changes the result. What the model, the memory or the conversation shows, find out by yourself; what is easy to change later, decide by yourself and say so. The person sees your question on a card and may have read nothing else, so it has to make sense alone. When you can name the likely answers, give them as choices to tap; they can always write something else. Say what kind of question it is: a preference or a permission goes to the person, and a fact or an approach first to the agent that started you, if there is one. Never ask for passwords or other secrets."
+        case .answerQuestion: "Answer the open question of another agent, which goes on with it at once. Only when you know it from the conversation, the model or the memory, not to be helpful with a guess. What is the person's to decide you can answer only with their own words, given as quote."
+        case .passQuestion: "Give a question you were asked to somebody who knows the answer: another thread, the main conversation, which is 0, or the person."
         case .writeMemory: "Save something in the project memory, for every agent of this project, also later ones: a size that has to fit, a choice the person made, what was tried and did not work. An entry with the same title is replaced, and one without text is taken away. Not for reports or for what the model shows by itself."
         case .readMemory: "Read the project memory: what the agents of this project have saved for each other."
         case .setTasks: "Keep the list of your tasks, which the person watches. Give the whole list each time: it replaces the one before. Call it in the same answer as your next other tool, so that it costs no time."
@@ -185,13 +193,15 @@ nonisolated enum TeamTool: String, CaseIterable, Sendable {
             ["type": "object", "properties": properties, "required": required, "additionalProperties": false]
         }
         let agent: JSONValue = ["type": "integer", "description": "The agent's number."]
+        let forward: JSONValue = ["type": "integer", "description": .string("Passes on the person's own newest messages here, word for word and with their pictures: 1 for the last one, at most \(Forwarding.limit). The app copies them, and the person sees them there as theirs. Leave out when this is not about what they wrote.")]
         let title: JSONValue = ["type": "string", "description": "Two to four words for the work, in sentence case."]
         switch self {
         case .startAgent:
             var properties: [String: JSONValue] = [
                 "role": ["type": "string", "enum": .array(roles.map { .string($0.name) })],
                 "title": title,
-                "task": ["type": "string", "description": "All it needs to know: what to do, which files or parts are its own, the sizes that have to fit, and what to report."],
+                "forward": forward,
+                "task": ["type": "string", "description": "All it needs to know beside a message you forward: what to do, which files or parts are its own, the sizes that have to fit, and what to report."],
                 "effort": ["type": "string", "enum": .array(Effort.allCases.map { .string($0.rawValue) }), "description": "How hard it thinks. Leave out for the usual."],
             ]
             if !models.isEmpty {
@@ -202,7 +212,8 @@ nonisolated enum TeamTool: String, CaseIterable, Sendable {
                 ]
             }
             return object(.object(properties), ["role", "title", "task"])
-        case .messageAgent: return object(["agent": agent, "text": ["type": "string"]], ["agent", "text"])
+        case .messageAgent: 
+            return object(["agent": agent, "text": ["type": "string", "description": "Your own words. Leave out when a message you forward says it all."], "forward": forward], ["agent"])
         case .listAgents:
             let states = ThreadState.allCases.map { JSONValue.string($0.name) }
             return object(["state": ["type": "string", "enum": .array(states), "description": "Only those in this state. Leave out for all."]], [])
@@ -217,12 +228,29 @@ nonisolated enum TeamTool: String, CaseIterable, Sendable {
         case .askPerson:
             let choice = object([
                 "title": ["type": "string", "description": "The answer as the person would say it, in one to five words. It is sent to you when they tap it."],
-                "detail": ["type": "string", "description": "What follows from it, in one short sentence."],
+                "detail": ["type": "string", "description": "What follows from it, good and bad, in one short sentence."],
+                "advised": ["type": "boolean", "description": "True for the one you would take, if you have a reason. The detail says the reason."],
             ], ["title"])
             return object([
-                "question": ["type": "string"],
-                "choices": ["type": "array", "items": choice, "description": "2 to 4 answers that differ, the one you advise first. Leave out for an open question."],
-            ], ["question"])
+                "question": ["type": "string", "description": "One question in one sentence, in the person's words, that names the part it is about."],
+                "why": ["type": "string", "description": "What the answer changes, in one short sentence. Leave out when the question or its choices say it."],
+                "kind": [
+                    "type": "string", "enum": .array(QuestionKind.allNamed.map { .string($0.name) }),
+                    "description": "preference: what the person wants or likes. permission: something that costs, cannot be taken back or removes what they made. fact: a size or a fact that another agent may know. approach: how to do the work, where the result is the same for the person. When in doubt, preference.",
+                ],
+                "choices": ["type": "array", "items": choice, "description": "2 to 4 answers that differ. Leave out for an open question. Do not add one for something else."],
+            ], ["question", "kind"])
+        case .answerQuestion:
+            return object([
+                "agent": ["type": "integer", "description": "The number of the agent that asks."],
+                "answer": ["type": "string", "description": "The answer, with what it stands on."],
+                "quote": ["type": "string", "description": "The person's exact words to you that answer it. Needed when the question is theirs."],
+            ], ["agent", "answer"])
+        case .passQuestion:
+            return object([
+                "agent": ["type": "integer", "description": "The number of the agent that asks."],
+                "to": ["type": "integer", "description": "The number of the one to give it to. Leave out for the person."],
+            ], ["agent"])
         case .writeMemory:
             return object([
                 "title": ["type": "string", "description": "What it is about, in a few words. Every agent sees the titles."],
@@ -243,15 +271,22 @@ nonisolated enum TeamTool: String, CaseIterable, Sendable {
         let rule = topology.roles[Int(role.rawValue)]
         let starts = AgentRole.allCases.filter { rule.starts & (1 << $0.rawValue) != 0 }
         return allCases.filter { tool in
+            // The core keeps it for those that rest on a question. The coordinator ends its turn with one.
+            if tool == .askPerson, role == .coordinator { return true }
             guard permits(grants: rule.grants, needs: permissionBit(permission: tool.needs)) else { return false }
-            // The coordinator asks by answering, and an agent that starts nobody has nobody to wait for.
-            if tool == .askPerson { return role != .coordinator }
+            if tool == .askPerson { return true }
             // The person follows the coordinator by its conversation.
             if tool == .setTasks { return role != .coordinator }
             if tool == .writeMemory || tool == .readMemory { return true }
+            // An agent that starts nobody has nobody to wait for.
             return !starts.isEmpty || tool == .messageAgent && role != .coordinator
         }
-        .map { ["name": .string($0.rawValue), "description": .string($0.summary), "input_schema": $0.input(starts, models)] }
+        .map { $0.definition(starts, models) }
+    }
+
+    /// As it is sent to a model. The assistant alone is offered one of them, `askPerson`.
+    func definition(_ starts: [AgentRole] = [], _ models: [ContentPack.Route] = []) -> JSONValue {
+        ["name": .string(rawValue), "description": .string(summary), "input_schema": input(starts, models)]
     }
 }
 
@@ -283,7 +318,7 @@ extension Outcome {
         case .failed: "failed, because its model did not answer"
         case .declined: "declined the task"
         case .stopped: "was stopped before it finished"
-        case .asked: "asked the person and waits for their answer"
+        case .asked: "asked a question and waits for the answer"
         }
     }
 }

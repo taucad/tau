@@ -29,8 +29,11 @@ openusd-schemas = { version = "0.9", default-features = false, features = ["geom
 manifold-rust = { git = "https://github.com/taucad/openrscad", rev = "31b056db2cdb2c17f7b944c9016974860c7ce4ec" }
 # Shape keys that stay the same across launches and devices.
 sha2 = "0.10"
-# Circuit boards arrive as Circuit JSON.
-serde_json = "1"
+# Circuit boards arrive as Circuit JSON. What a project shares with Tau is JSON too: Tau's order of its fields is kept,
+# and a number reads back as the one that was written.
+serde_json = { version = "1", features = ["float_roundtrip", "preserve_order"] }
+# Git's own bytes: what a link to a version of a project names, read from GitHub.
+tau-git-engine = { path = "../../../libs/git-engine/core" }
 # Signatures on versions and seals. Shared with the Git server.
 tau-git-signing = { path = "../../../libs/git-engine/signing" }
 thiserror = "2"

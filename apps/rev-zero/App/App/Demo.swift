@@ -27,17 +27,30 @@ enum Demo {
     struct Composer {
         var chooser: Chooser?
         var draft = ""
-        var picture: Data?
+        var pictures: [Data] = []
         var showsPhotos = false
     }
     private static var prepared: Composer?
 
     static func composer() async -> Composer? {
-        guard let view, ["composer", "photos", "working-typing", "models", "models-project", "more-models", "effort", "kernels", "teams", "context"].contains(view) else { return nil }
+        guard let view, ["composer", "composer-pictures", "photos", "working-typing", "models", "models-project", "more-models", "effort", "kernels", "teams", "context"].contains(view) else { return nil }
         while prepared == nil {
             do { try await Task.sleep(for: .milliseconds(200)) } catch { return nil }
         }
         return prepared
+    }
+
+    /// Pictures of every shape with the model on them: square, high as a phone's screen and dark, and wide.
+    static func photos(of app: AppModel, count: Int) -> [Data] {
+        (0..<count).compactMap { place in
+            let size = [CGSize(width: 512, height: 512), CGSize(width: 590, height: 1_278), CGSize(width: 1_280, height: 640)][place % 3]
+            guard let model = app.document?.scene.flatMap({ app.renderer?.closeUp(of: $0, from: place < 3 ? .front : .corner, part: nil, size: 512)?.data }).flatMap(UIImage.init(data:)) else { return nil }
+            return UIGraphicsImageRenderer(size: size).jpegData(withCompressionQuality: 0.9) { context in
+                UIColor(white: place % 3 == 1 ? 0.1 : 0.85, alpha: 1).setFill()
+                context.fill(CGRect(origin: .zero, size: size))
+                model.draw(in: CGRect(x: (size.width - 512) / 2, y: (size.height - 512) / 2, width: 512, height: 512))
+            }
+        }
     }
 
     /// Turn the screen, or make the window as small as beside another app. The system tells an app nothing else then.
@@ -53,10 +66,46 @@ enum Demo {
             window.center = CGPoint(x: sides[0] * scale / 2, y: sides[1] * scale / 2)
             window.traitOverrides.horizontalSizeClass = sides[0] < 600 ? .compact : .regular
         } else {
-            scene.requestGeometryUpdate(.iOS(interfaceOrientations: .landscapeRight)) { print("shape: \($0)") } // lint: allow read by CI
+            // A busy Mac can let the request run out. It is then answered on another queue, so the answer is no part of the main actor.
+            for _ in 0 ..< 5 where !scene.effectiveGeometry.interfaceOrientation.isLandscape {
+                scene.requestGeometryUpdate(.iOS(interfaceOrientations: .landscapeRight)) { @Sendable error in print("shape: \(error)") } // lint: allow read by CI
+                try? await Task.sleep(for: .seconds(1))
+            }
         }
         try? await Task.sleep(for: .seconds(1))
         print("shape: \(window.bounds.size), \(window.traitCollection.horizontalSizeClass.rawValue), \(scene.effectiveGeometry.interfaceOrientation.rawValue), \(scene.screen.bounds.size)") // lint: allow read by CI
+    }
+
+    /// A real version of one of Tau's own examples, from GitHub. `link-refused` names one that does not exist.
+    private static func openLink(in app: AppModel) async throws {
+        // CI's Macs share their addresses, and GitHub answers only 60 requests an hour from one without a token.
+        if let token = ProcessInfo.processInfo.environment["GITHUB_TOKEN"], !token.isEmpty { app.links.token = { token } }
+        let digits = "dea74ba02d354316ddeba0755db052ac29cd0a1", folder = "libs/tau-examples/src/kernels/openscad/fluted-vase"
+        let link = VersionLink(repository: "911881422", version: digits + (view == "link-refused" ? "5" : "4"), folder: folder)
+        guard let path = versionLinkPath(link: link), let address = URL(string: path, relativeTo: Configuration.web), app.links.open(address.absoluteURL, in: app) else {
+            return print("demo failed: not a link") // lint: allow read by CI
+        }
+        if view == "link-reading" { return print("demo ready: link-reading") } // lint: allow read by CI
+        await app.links.settled()
+        await app.document?.settled()
+        print("link: \(app.problem ?? "opened \(app.document?.project.name ?? "nothing"), \(app.document?.scene == nil ? "not built" : "built")")") // lint: allow read by CI
+        print("demo ready: \(view ?? "")") // lint: allow read by CI
+    }
+
+    /// Tau's own repository, which anybody may read, and a model in it.
+    private static let repository = GitHub.Repository(id: 911_881_422, name: "tau", owner: "taucad", isPrivate: false, offer: .change, connection: "one")
+    private static let vase = "libs/tau-examples/src/kernels/openscad/fluted-vase"
+
+    /// The way a tap in the list goes: look for models, pick one and open it as a project.
+    private static func openFromRepository(in app: AppModel) async throws {
+        await app.gitHubProjects.open(repository, in: app)
+        if let choice = app.gitHubProjects.choice, let model = choice.models.first(where: { $0.folder == vase }) {
+            await app.gitHubProjects.open(model, from: choice, in: app)
+        }
+        await app.document?.settled()
+        let source = app.document?.project.source
+        print("repository: \(app.gitHubProjects.problem ?? "opened \(app.document?.project.name ?? "nothing") from \(source?.main.name ?? "nowhere"), \(app.document?.scene == nil ? "not built" : "built")")") // lint: allow read by CI
+        print("demo ready: repository") // lint: allow read by CI
     }
 
     static func run(in app: AppModel) async {
@@ -124,7 +173,10 @@ enum Demo {
                 try await showShared(in: app)
                 return print("demo ready: vase-shared") // lint: allow read by CI
             }
+            if view == "repository" { return try await openFromRepository(in: app) }
+            if view.hasPrefix("link") { return try await openLink(in: app) }
             if view == "samples" { return try await openEach(in: app) }
+            if view == "project-before" { return try await DemoBefore.run(in: app) }
             if view == "library" { return try await showLibrary(in: app) }
             if view.hasPrefix("arm") || view.hasPrefix("box"),
                let example = Example.with(id: view.hasPrefix("arm") ? "robot-arm" : "keepsake-box") {
@@ -163,6 +215,7 @@ enum Demo {
             if view == "glide" { return try await Glides.run(in: app) }
             if view == "build" { return try await buildAssembly(in: app) }
             if view == "team" { return try await DemoTeam.run(in: app) }
+            if view.hasPrefix("questions-") { return try await DemoTeam.showQuestions(view, in: app) }
             if view.hasPrefix("threads-") { return try await DemoTeam.show(view, in: app) }
             if ["projects", "sidebar", "preview", "tapped"].contains(where: view.hasPrefix) { try await fillList(in: app) }
             if view == "room-check" { return try await standInRoom(in: app) }
@@ -246,8 +299,12 @@ enum Demo {
             case "composer":
                 let picture = app.document?.scene.flatMap { app.renderer?.closeUp(of: $0, from: .front, part: nil, size: 512)?.data }
                 try await Task.sleep(for: .seconds(1))
-                prepared = Composer(draft: "Make the cup taller, like the one in this picture", picture: picture)
+                prepared = Composer(draft: "Make the cup taller, like the one in this picture", pictures: [picture].compactMap(\.self))
                 try await Task.sleep(for: .seconds(2))
+            case "composer-pictures":
+                try await Task.sleep(for: .seconds(1))
+                prepared = Composer(draft: "Make the cup taller, with a rim like the one in these pictures and a foot as wide as the tray", pictures: photos(of: app, count: 6))
+                try await Task.sleep(for: .seconds(3))
             case "photos":
                 try await Task.sleep(for: .seconds(1))
                 prepared = Composer(draft: "Make a stand for this", showsPhotos: true)
@@ -282,15 +339,24 @@ enum Demo {
                 app.agent.send("And make the cup a little taller")
                 try await Task.sleep(for: .seconds(1))
                 print("waiting: \(app.agent.waiting.map(\.words).joined(separator: " / "))") // lint: allow read by CI
+            case "styles", "styles-more":
+                present(UIHostingController(rootView: Specimen(surfaces: view == "styles" ? [.bar, .rows] : [.talk, .page])))
+                Specimen.measure()
             case "follow": try await followUp(in: app)
             case "quick": try await change(in: app)
             case "away": try await goAway(in: app)
             case "command": try await command(in: app)
-            case "settings", "settings-usage", "settings-assistant", "settings-models", "settings-account", "settings-privacy", "settings-about", "settings-flags", "settings-signatures", "settings-github", "settings-github-new":
+            case "settings", "settings-usage", "settings-assistant", "settings-models", "settings-account", "settings-privacy", "settings-about", "settings-flags", "settings-signatures", "settings-github", "settings-github-new", "settings-github-models":
                 await app.close()
                 if view == "settings-signatures" { try await sign(in: app) }
                 app.settingsPage = SettingsPage(rawValue: String(view.dropFirst("settings-".count).prefix { $0 != "-" }))
                 app.showsSettings = true
+                if view == "settings-github-models" {
+                    try await Task.sleep(for: .seconds(1))
+                    await app.gitHubProjects.open(repository, in: app)
+                    print("models: \(app.gitHubProjects.problem ?? "\(app.gitHubProjects.choice?.models.contains { $0.folder == vase } == true ? "found" : "missed") the vase")") // lint: allow read by CI
+                    try await Task.sleep(for: .seconds(1))
+                }
             case "project-general", "project-setup", "project-usage":
                 guard let id = app.document?.id else { break }
                 await app.note(id) { $0.instructions = "It stands on a shelf 90 mm deep, so keep it shallow. Round every edge that a hand touches." }
@@ -313,6 +379,16 @@ enum Demo {
                         let words = [body.instructions.suffix(400), body.conversation[0].text.prefix(400)].joined(separator: " ")
                         print("device \(cut): \(words.replacing("\n", with: " "))") // lint: allow read by CI
                     }
+                }
+                app.projectInSettings = app.project(id)
+                try await Task.sleep(for: .seconds(1))
+            case "project-github":
+                guard let id = app.document?.id else { break }
+                await app.note(id) {
+                    $0.source = GitHubSource(
+                        repository: 11, owner: "ada", name: "pencil-pots", connection: "one", login: "ada", canChange: true, folder: "", entry: $0.start, version: "",
+                        main: GitHubSource.Stand(name: "main", version: ""), own: GitHubSource.Stand(name: "rev0/pencil-pot", version: "")
+                    )
                 }
                 app.projectInSettings = app.project(id)
                 try await Task.sleep(for: .seconds(1))
@@ -351,6 +427,7 @@ enum Demo {
                 }
             default: _ = await app.go(to: Destination(rawValue: view) ?? .model)
             }
+            Ruler.report()
             print("demo ready: \(view) \(app.document?.summary(withSource: false) ?? "")") // lint: allow read by CI
         } catch {
             print("demo failed: \(error)") // lint: allow read by CI
@@ -676,7 +753,7 @@ enum Demo {
     // MARK: - The feedback loop
 
     /// Replies to play instead of asking the gateway, so the whole loop runs where nobody is signed in.
-    private static var script: [Reply] = []
+    static var script: [Reply] = []
     /// Long enough to be cut short on its card.
     private static let answer = """
     Print it standing up, as it is on the screen, with no supports. Use a 0.2 mm layer and three walls. The cup is the \
@@ -995,7 +1072,7 @@ enum Demo {
 
     /// Tau's books in the form Tau sends them, for the pages that show them. Nobody is signed in here.
     static func answer(to path: String, _ query: [String: String]) -> JSONValue? {
-        if view?.hasPrefix("settings-github") == true { return gitHub(path, query) }
+        if view?.hasPrefix("settings-github") == true || view == "repository" { return gitHub(path, query) }
         guard view == "settings-usage" || view == "project-usage" else { return nil }
         func model(_ id: String, _ name: String, _ atoms: String) -> JSONValue {
             ["modelId": .string(id), "modelDisplayName": .string(name), "netUsedCreditAtoms": .string(atoms), "eventCount": "9"]
@@ -1040,6 +1117,8 @@ enum Demo {
             ]
         }
         switch path {
+        // Without one GitHub is asked as anybody may.
+        case "v1/github/connections/one/token": return ["accessToken": .null]
         case "v1/github/connections": return view == "settings-github-new" ? [] : [["id": "one", "login": "ada"]]
         case "v1/github/installations":
             return ["totalCount": 2, "installations": [["id": 1, "suspended": false], ["id": 2, "suspended": false]]]

@@ -12,10 +12,7 @@ struct WorkLine: View {
                 Image(systemName: "chevron.right").font(.caption2.weight(.semibold))
                 Spacer(minLength: 0)
             }
-            .font(.footnote)
-            .foregroundStyle(.secondary)
-            .frame(minHeight: Theme.target)
-            .contentShape(.rect)
+            .quietLine()
         }
         .buttonStyle(.plain)
         .accessibilityHint("Shows every step")

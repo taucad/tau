@@ -87,10 +87,7 @@ struct MessagesLine: View {
                 Text(summary).lineLimit(2).multilineTextAlignment(.leading)
                 Image(systemName: "chevron.right").font(.caption2.weight(.semibold))
             }
-            .font(.footnote)
-            .foregroundStyle(.secondary)
-            .frame(maxWidth: .infinity, minHeight: Theme.target, alignment: .leading)
-            .contentShape(.rect)
+            .quietLine()
         }
         .buttonStyle(.plain)
         .accessibilityHint(passed.count == 1 && passed[0].text.isEmpty ? "Opens the other side" : "Shows the messages")

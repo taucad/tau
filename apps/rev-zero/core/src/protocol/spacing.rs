@@ -29,6 +29,8 @@ pub const PERSON_FREE: u32 = 36;
 /// the rest is room for the finger at the side away from it.
 pub const SESSIONS_NEAR: u32 = 36;
 pub const SESSIONS_FAR: u32 = 8;
+/// A quiet line is as high as a finger needs, and its small words leave this much of it empty above and below them.
+pub const LINE_AIR: u32 = 12;
 /// The arc from the bubble to those words, from the edge of the bubble.
 pub const ARC_START: u32 = 8;
 pub const ARC_END: u32 = 24;
@@ -66,6 +68,8 @@ pub const LEFT_BEHIND: u32 = 160;
 const _: () = assert!(ARC_START < ARC_END && ARC_END + 8 <= ARC_WORDS);
 const _: () = assert!(ARC_FREE < SESSIONS_NEAR / 2);
 const _: () = assert!(SESSIONS_NEAR + SESSIONS_FAR >= TARGET);
+// One line of footnote is 18 high.
+const _: () = assert!(LINE_AIR * 2 + 18 <= TARGET);
 // A message of one line has round ends, and no larger corners than it is high.
 const _: () = assert!(BUBBLE_TOP * 2 + 20 >= BUBBLE_RADIUS * 2);
 // The words of a card start no further out than its corners allow.
@@ -96,19 +100,28 @@ pub enum TalkPiece {
     Card,
 }
 
+/// What a piece leaves empty at its own edge, as room for the finger. It looks like space and counts as such.
+pub fn air(piece: TalkPiece) -> u32 {
+    match piece {
+        TalkPiece::Sessions => SESSIONS_FAR,
+        TalkPiece::Line => LINE_AIR,
+        _ => 0,
+    }
+}
+
 /// The room between two things that stand one below the other.
 #[cfg_attr(not(kani), uniffi::export)]
 pub fn space(above: TalkPiece, below: TalkPiece, is_one_message: bool) -> u32 {
-    let sessions = (above == TalkPiece::Sessions) as u32 + (below == TalkPiece::Sessions) as u32;
-    if is_one_message {
+    let has_sessions = above == TalkPiece::Sessions || below == TalkPiece::Sessions;
+    let seen = if is_one_message {
         // The arc comes out of the bubble.
-        return if sessions > 0 { 0 } else { WITHIN };
-    }
-    if sessions > 0 {
-        // The room for the finger is part of what is seen as empty.
-        return APART - sessions * SESSIONS_FAR;
-    }
-    if (above == TalkPiece::Person) == (below == TalkPiece::Person) { NEXT } else { APART }
+        if has_sessions { 0 } else { WITHIN }
+    } else if has_sessions || (above == TalkPiece::Person) != (below == TalkPiece::Person) {
+        APART
+    } else {
+        NEXT
+    };
+    seen.saturating_sub(air(above) + air(below))
 }
 
 /// How large the pictures in the card are. When not all of them fit, the last one in sight is cut, and by enough to be
@@ -153,6 +166,7 @@ pub struct Spacing {
     pub person_free: f64,
     pub sessions_near: f64,
     pub sessions_far: f64,
+    pub line_air: f64,
     pub arc_start: f64,
     pub arc_end: f64,
     pub arc_words: f64,
@@ -184,6 +198,7 @@ pub fn spacing() -> Spacing {
         person_free: PERSON_FREE.into(),
         sessions_near: SESSIONS_NEAR.into(),
         sessions_far: SESSIONS_FAR.into(),
+        line_air: LINE_AIR.into(),
         arc_start: ARC_START.into(),
         arc_end: ARC_END.into(),
         arc_words: ARC_WORDS.into(),

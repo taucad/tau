@@ -1,0 +1,29 @@
+//! The numbers this server keeps to. They are those of `apps/libs/api-git-core/src/store/limits.ts`: both servers work
+//! on the same stored files, so a sweep of one must spare what the other is still writing.
+
+pub const MB: u64 = 1 << 20;
+
+/// The largest file in a project.
+pub const FILE_BYTES: u64 = 100 * MB;
+/// All listed packs of one repository.
+pub const REPOSITORY_BYTES: u64 = 1024 * MB;
+/// How much further than its room a push is read, so that it is refused with a reason and a list of files.
+pub const OVERRUN_BYTES: u64 = 64 * MB;
+/// Everything in one pack together, unpacked.
+pub const UNPACKED_BYTES: u64 = 16 * 1024 * MB;
+/// `want` and `have` lines.
+pub const NEGOTIATION_BYTES: u64 = 64 * MB;
+pub const READ_BODY_BYTES: u64 = 9 * MB;
+pub const PREVIEW_BYTES: u64 = MB;
+/// The branches and options before a push's pack.
+pub const COMMAND_BYTES: usize = 16 << 20;
+
+/// With more listed packs than this, some are joined.
+pub const PACKS: usize = 8;
+
+/// From the first stored byte of a push to its manifest.
+pub const COMMIT_DEADLINE_MS: u64 = 5 * 60 * 1000;
+/// How old a file no manifest ever listed must be before it is deleted. Much longer than the deadline.
+pub const GRACE_MS: u64 = 24 * 60 * 60 * 1000;
+/// How long what a manifest stopped listing is kept.
+pub const RETENTION_MS: u64 = 30 * 24 * 60 * 60 * 1000;

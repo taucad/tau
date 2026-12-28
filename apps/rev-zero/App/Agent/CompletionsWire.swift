@@ -80,7 +80,6 @@ nonisolated struct CompletionsAssembler: Assembler {
 
     private var said = ""
     private var stopReason: String?
-    private var tokens = TokenUse()
     private var calls: [Call] = []
     private var thinking = Thinking()
     /// What an open model thought. It works on from there in the next step.
@@ -92,7 +91,6 @@ nonisolated struct CompletionsAssembler: Assembler {
     /// Returns new text to show, if the event carries any.
     mutating func take(_ event: JSONValue) throws -> String? {
         if let error = event["error"], error != .null { throw GatewayError.stream(error["message"]?.string) }
-        if let usage = event["usage"], usage != .null { tokens = TokenUse(usage) }
         guard let choice = event["choices"]?.array?.first else { return nil }
         if let reason = choice["finish_reason"]?.string { stopReason = reason }
         guard let delta = choice["delta"] else { return nil }
@@ -118,7 +116,7 @@ nonisolated struct CompletionsAssembler: Assembler {
     }
 
     var reply: Reply {
-        var reply = Reply(text: said, tokens: tokens)
+        var reply = Reply(text: said)
         switch stopReason {
         case nil: break
         case "length": reply.stopReason = "max_tokens"

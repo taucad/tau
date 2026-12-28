@@ -1,11 +1,11 @@
 //! Runs model files, says what each gave, and checks that building it again from nothing gives the
-//! same shapes and triangles. `cargo run --release -p rev-zero-replicad --example run -- <main.ts>...`
+//! same shapes and triangles, and that every part is where its copy of a shape is put. `cargo run --release -p rev-zero-replicad --example run -- <main.ts>...`
 
 use std::path::Path;
 use std::process::ExitCode;
 use std::time::Instant;
 
-use rev_zero_replicad::{Engine, Error, Mesh, Program};
+use rev_zero_replicad::{Engine, Error, Mesh, Piece, Program, Shape};
 
 fn main() -> ExitCode {
     let engine = Engine::default();
@@ -47,7 +47,9 @@ fn model(engine: &Engine, path: &str) -> Result<(String, bool), Error> {
         "prepared {prepared:.1}, built {:.1}, again {:.1} to {:.1}, mesh {:.1} ms; {} parts, {triangles} triangles, volume {volume:.1}, kept {kept} MB",
         first.built, repeats[0], repeats[4], first.meshed, first.meshes.len(),
     );
-    Ok((line, first.same(&again) && first.same(&fresh)))
+    let (shapes, strays) = copies(engine, &program)?;
+    let line = format!("{line}, {shapes} different shapes{}", if strays == 0 { String::new() } else { format!("; {strays} PARTS ARE NOT WHERE THEY SHOULD BE") });
+    Ok((line, first.same(&again) && first.same(&fresh) && strays == 0))
 }
 
 struct Built {
@@ -80,6 +82,50 @@ fn build(engine: &Engine, program: &Program) -> Result<Built, Error> {
     let meshes = meshes.collect::<Result<_, _>>()?;
     let names = model.parts.iter().map(|part| part.name).collect();
     Ok(Built { names, meshes, built, meshed: milliseconds(started) })
+}
+
+/// How many shapes the parts are copies of, and how many parts do not have the box and the volume of their copies.
+fn copies(engine: &Engine, program: &Program) -> Result<(usize, usize), Error> {
+    let model = engine.run(program, "{}", &|| false)?;
+    let mesh = |shape: &Shape| engine.mesh(&[shape], 0.05, 0.2, &|| false);
+    let put = |pieces: &[Piece]| -> Result<Mesh, Error> {
+        let mut all = Mesh::default();
+        for piece in pieces {
+            let [x, y, z] = piece.placed;
+            let mirrors = x[0] * (y[1] * z[2] - y[2] * z[1]) - x[1] * (y[0] * z[2] - y[2] * z[0])
+                + x[2] * (y[0] * z[1] - y[1] * z[0]) < 0.0;
+            let one = mesh(&piece.shape)?;
+            let first = all.points.len() as u32;
+            let to = |p: &[f64; 3]| piece.placed.map(|row| row[0] * p[0] + row[1] * p[1] + row[2] * p[2] + row[3]);
+            all.points.extend(one.points.iter().map(to));
+            all.triangles.extend(one.triangles.iter().map(|[a, b, c]| if mirrors { [a, c, b] } else { [a, b, c] }.map(|i| i + first)));
+        }
+        Ok(all)
+    };
+    let mut names = std::collections::HashSet::new();
+    let mut strays = 0;
+    for part in &model.parts {
+        let own = mesh(&part.shape)?;
+        let near = |other: &Mesh| {
+            let (a, b) = (bounds(&own), bounds(other));
+            a.iter().zip(&b).all(|(a, b)| (a - b).abs() < 0.1) && (volume(&own) - volume(other)).abs() <= 2e-3 * volume(&own).abs() + 1e-6
+        };
+        names.insert(part.whole.name);
+        let is_right = near(&put(std::slice::from_ref(&part.whole))?) && (part.pieces.is_empty() || near(&put(&part.pieces)?));
+        strays += usize::from(!is_right);
+    }
+    Ok((names.len(), strays))
+}
+
+fn bounds(mesh: &Mesh) -> [f64; 6] {
+    let mut bounds = [f64::INFINITY; 6];
+    for point in &mesh.points {
+        for axis in 0..3 {
+            bounds[axis] = bounds[axis].min(point[axis]);
+            bounds[axis + 3] = bounds[axis + 3].min(-point[axis]);
+        }
+    }
+    bounds
 }
 
 fn milliseconds(from: Instant) -> f64 {

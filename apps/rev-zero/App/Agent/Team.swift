@@ -7,7 +7,7 @@ import RevZeroCore
 ///
 /// The core's `tree_step` decides who works, waits, rests and ends, and is proved to leave nobody stuck. This carries it
 /// out. Every event goes through `step`, the tree is saved before anything is done about it, and `perform` gives each
-/// agent what `tree_owes` says, always within a deadline. No rule about agents is written here a second time.
+/// agent what `tree_owes` says. No rule about agents is written here a second time.
 @Observable
 final class Team {
     let project: UUID
@@ -49,7 +49,7 @@ final class Team {
     /// Whether a request of the person's waits for the coordinator.
     @ObservationIgnored private var isAttended = false
     /// The answer the coordinator is giving, and whether the person broke it off to have their words read.
-    @ObservationIgnored private var speaking: Task<Reply?, any Error>?
+    @ObservationIgnored private var speaking: Task<Reply, any Error>?
     @ObservationIgnored private var spoken = ""
     @ObservationIgnored private var isBrokenOff = false
     /// Set when the coordinator went on to another project.
@@ -58,11 +58,6 @@ final class Team {
     /// Whose agents these are. What was begun may outlast its end, so this holds on to it until the project is left.
     @ObservationIgnored private let session: AgentSession
     @ObservationIgnored private let log = Logger(subsystem: "com.taucad.revzero", category: "team")
-
-    /// A connection that is still sending has no end of its own.
-    private static let answerTime = Duration.seconds(600)
-    private static let toolTime = Duration.seconds(180)
-    private static let checkTime = Duration.seconds(60)
 
     init(_ document: ModelDocument, _ record: TeamRecord?, app: AppModel, session: AgentSession) {
         (self.app, self.session) = (app, session)
@@ -75,8 +70,12 @@ final class Team {
             return
         }
         members = record.members.map(TeamMember.init)
-        if topologyIsSound(topology: record.topology), treeFits(topology: record.topology, tree: record.tree) {
-            (tree, topology) = (record.tree, record.topology)
+        // Two reasons to pause are gone: they asked whether a request may cost more. A project saved during one goes on
+        // when the person says so, as after any time away.
+        var saved = record.tree
+        if saved.why >> 8 != 0 { saved.why = saved.why & 0xFF | pauseBit(why: .suspended) }
+        if topologyIsSound(topology: record.topology), treeFits(topology: record.topology, tree: saved) {
+            (tree, topology) = (saved, record.topology)
             // Nothing is owed while the rest is put right, and nothing is asked before the person says so.
             for event in [TreeEvent.interrupt(why: .suspended), .landed(copy: 0)] { tree = treeStep(topology: topology, tree: tree, event: event).next }
         } else {
@@ -200,7 +199,16 @@ final class Team {
 
     /// The person is done with a thread that rests.
     func resolve(_ id: UInt32) {
-        if let member = member(id), member.aside != nil { member.aside?.isResolved = true } else { release(id, isResolved: true) }
+        let member = member(id)
+        if member?.aside != nil { member?.aside?.isResolved = true } else { release(id, isResolved: true) }
+        if member?.aside?.isResolved == true { member?.aside?.isByPerson = true }
+        change()
+    }
+
+    /// The person takes that back. It gets its seat again when somebody writes to it.
+    func reopen(_ member: TeamMember) {
+        member.aside?.isResolved = false
+        member.aside?.isByPerson = nil
         change()
     }
 
@@ -237,7 +245,8 @@ final class Team {
             let (did, does) = (old.phase != .resting, new.phase != .resting && new.phase != .free)
             if did, !does { ended(old, as: new.outcome, before) } else if !did, does, let member = member(old.id) {
                 member.forget()
-                member.log = WorkLog()
+                // What it was woken by may be written down already.
+                member.log = member.log ?? WorkLog()
             }
             if new.phase == .free, let member = member(old.id) {
                 putAside(member, old.outcome, reports: old.reports)
@@ -266,6 +275,12 @@ final class Team {
         guard let member = member(old.id) else { return }
         let parent = Int(old.parent)
         var words = [member.said, member.question ?? ""].filter { !$0.isEmpty }.joined(separator: "\n\n")
+        let isHeard = old.id != 0 && Self.unread(tree.agents[parent]) > Self.unread(before.agents[parent])
+        if isHeard, let starter = self.member(tree.agents[parent].id) {
+            let kind = outcome == .asked ? Passed.Kind.question : .report
+            note(for: member) { $0.pass(Passed(kind: kind, isSent: true, other: starter.id, title: starter.title)) }
+            note(for: starter) { $0.pass(Passed(kind: kind, isSent: false, other: member.id, title: member.title, text: words)) }
+        }
         if old.id != 0 {
             var work = member.log?.closed
             if !words.isEmpty {
@@ -279,7 +294,7 @@ final class Team {
             if let work, let last = member.chat.indices.last { member.chat[last].work = work }
             member.log = nil
         }
-        if old.id != 0, Self.unread(tree.agents[parent]) > Self.unread(before.agents[parent]), let starter = self.member(tree.agents[parent].id) {
+        if isHeard, let starter = self.member(tree.agents[parent].id) {
             if outcome == .flawed { words += "\n\nThe app's check: \(member.finding?.text ?? member.plain)" }
             starter.arrived.append(["type": "text", "text": .string("""
             <report from="\(old.id)" title="\(member.title)">
@@ -350,14 +365,10 @@ final class Team {
         case .check:
             say("Checking the model", for: member)
             let start = Date.now
-            let check = await Self.within(Self.checkTime) { [app, session] in
-                var work = member.work
-                let check = await app.check(&work, of: session.document)
-                return (check, work)
-            }
+            var work = member.work
+            let result = await app.check(&work, of: session.document)
             guard isCurrent(seat, ticket) else { return }
-            if let check { member.work = check.1 }
-            let result = check?.0 ?? ModelCheck(verdict: .broken, text: "It took too long to measure.", plain: "The shape could not be checked.")
+            member.work = work
             member.finding = result.verdict == .sound ? nil : result
             member.plain = result.plain
             note(for: member) { $0.checked(since: start, result) }
@@ -389,15 +400,12 @@ final class Team {
         do {
             let agent = tree.agents[Int(seat)]
             let asking = Task { [session, topology] in
-                try await Self.within(Self.answerTime) {
-                    try await session.ask(for: member, allowed: agent.grants, in: topology, onText: hears)
-                }
+                try await session.ask(for: member, allowed: agent.grants, in: topology, onText: hears)
             }
             if member.id == 0 { (speaking, spoken, isBrokenOff) = (asking, "", false) }
             defer { if member.id == 0, speaking == asking { speaking = nil } }
             let reply = try await withTaskCancellationHandler { try await asking.value } onCancel: { asking.cancel() }
             guard isCurrent(seat, ticket) else { return }
-            guard let reply else { throw GatewayError.unfinished }
             app.models.answered(member.pick.model)
             take(reply, for: member, seat, ticket)
         } catch {
@@ -407,7 +415,7 @@ final class Team {
                 // To the core this is an answer like any other: words have arrived, so the coordinator is asked again.
                 let half = spoken.trimmingCharacters(in: .whitespacesAndNewlines)
                 if !half.isEmpty { member.messages.append(["role": "assistant", "content": [["type": "text", "text": .string(half)]]]) }
-                step(.reply(agent: seat, ticket: ticket, ending: .done, cost: 0))
+                step(.reply(agent: seat, ticket: ticket, ending: .done))
                 return
             }
             fail(error, for: member, seat, ticket)
@@ -456,7 +464,7 @@ final class Team {
         member.messages.append(["role": "assistant", "content": .array(reply.content.isEmpty ? [["type": "text", "text": "Done."]] : reply.content)])
         if !reply.text.isEmpty { member.said = reply.text }
         (member.answer, member.results, member.running) = (ending == .tools || ending == .cutOff || !reply.calls.isEmpty ? reply : nil, [:], [:])
-        step(.reply(agent: seat, ticket: ticket, ending: ending, cost: app.models.cost(of: reply.tokens, on: member.pick.model)))
+        step(.reply(agent: seat, ticket: ticket, ending: ending))
     }
 
     /// Why no answer came, in the core's terms. What stands in everybody's way pauses all of them.
@@ -556,9 +564,8 @@ final class Team {
             return keep(result, of: call, for: member)
         }
         member.running[call.id] = task
-        let result = await Self.within(Self.toolTime) { await task.value }
-        guard isCurrent(seat, ticket) else { return nil }
-        return result ?? keep(.failure("This took too long. It may still be done later; read the model before you change it again."), of: call, for: member)
+        let result = await task.value
+        return isCurrent(seat, ticket) ? result : nil
     }
 
     @discardableResult
@@ -578,7 +585,10 @@ final class Team {
         }
         let other = input["agent"]?.number.flatMap { UInt32(exactly: $0) } ?? .max
         switch tool {
-        case .wait: return ToolResult(text: "Whatever arrived follows.")
+        case .wait:
+            // One that waits for nobody would ask its model again at once, for as long as there is credit.
+            let isAlone = tree.agents[Int(seat)].inbox == 0 && !members.contains { $0.id != member.id && $0.starter == member.id && isAtWork($0.id) }
+            return isAlone ? .failure("Nobody you started is at work, so nothing will arrive. Go on by yourself, or finish.") : ToolResult(text: "Whatever arrived follows.")
         case .startAgent:
             guard let role = input["role"]?.string.flatMap(AgentRole.init(name:)), let task = input["task"]?.string, !task.isEmpty else {
                 return .failure("Give a role and a task.")
@@ -598,19 +608,31 @@ final class Team {
             new.log = WorkLog()
             new.request = (member.id == 0 ? session.document?.project.chat ?? [] : member.chat).last { $0.role == .person }?.id
             members.append(new)
+            note(for: member) { $0.pass(Passed(kind: .task, isSent: true, other: id, title: new.title, text: task)) }
             return ToolResult(text: "Agent \(id) has started.")
         case .messageAgent:
             guard let words = input["text"]?.string, !words.isEmpty else { return .failure("There are no words.") }
             let answer = step(.message(from: seat, ticket: ticket, to: other))
             guard answer == .delivered || answer == .woke, let reader = self.member(other) else { return said(answer, "") }
             reader.arrived.append(["type": "text", "text": .string("<message from=\"\(member.id)\" title=\"\(member.title)\">\n\(words)\n</message>")])
-            if reader.id != 0 { reader.chat.append(ChatEntry(role: .person, text: words, author: String(member.id))) }
+            note(for: member) { $0.pass(Passed(kind: .words, isSent: true, other: reader.id, title: reader.title, text: words)) }
+            if reader.id != 0 {
+                reader.chat.append(ChatEntry(role: .person, text: words, author: String(member.id)))
+            } else {
+                note(for: reader) { $0.pass(Passed(kind: .words, isSent: false, other: member.id, title: member.title, text: words)) }
+            }
             reader.changedAt = .now
             return ToolResult(text: "Delivered.")
-        case .stopAgent: return said(step(.stopAgent(by: seat, ticket: ticket, agent: other)), "Stopped.")
+        case .stopAgent:
+            let answer = step(.stopAgent(by: seat, ticket: ticket, agent: other))
+            if case .refused = answer {} else if answer != .ignored { pass(.stop, from: member, to: other) }
+            return said(answer, "Stopped.")
         case .resolveThread:
             let answer = step(.resolve(by: seat, ticket: ticket, agent: other))
-            if answer == .released { self.member(other)?.aside?.isResolved = true }
+            if answer == .released {
+                self.member(other)?.aside?.isResolved = true
+                pass(.resolve, from: member, to: other)
+            }
             return said(answer, "Resolved.")
         case .askPerson:
             guard let question = input["question"]?.string, !question.isEmpty else { return .failure("There is no question.") }
@@ -651,6 +673,11 @@ final class Team {
         var log = member.log ?? WorkLog()
         change(&log)
         member.log = log
+    }
+
+    private func pass(_ kind: Passed.Kind, from member: TeamMember, to id: UInt32) {
+        guard let other = self.member(id) else { return }
+        note(for: member) { $0.pass(Passed(kind: kind, isSent: true, other: id, title: other.title)) }
     }
 
     func title(of id: UInt32) -> String { member(id)?.title ?? "" }
@@ -709,6 +736,7 @@ final class Team {
         }
         guard case .started(_, let id) = answer else { return false }
         for other in members where other.starter == member.id { other.starter = id }
+        member.former.append(member.id)
         (member.id, member.aside) = (id, nil)
         change()
         return true
@@ -761,7 +789,6 @@ final class Team {
     /// Why nothing moves.
     private var cause: any Error {
         let reasons = treePauses(tree: tree)
-        if reasons.contains(.budget) || reasons.contains(.steps) { return TeamError.muchUsed }
         return (reasons == [.noAnswer] ? member(0)?.failure : obstacle) ?? AwayError.stopped
     }
 
@@ -771,29 +798,6 @@ final class Team {
         if member.id == 0 { onProgress?(words) } else if member.starter == 0, agent(0)?.phase == .waiting {
             onProgress?(member.role == .thread ? "Waiting for “\(member.title)”" : words)
         }
-    }
-
-    /// `nil` when it takes longer. What was begun goes on, and nobody waits for it.
-    private static func within<Value: Sendable>(_ time: Duration, _ work: @escaping @MainActor @Sendable () async throws -> Value) async throws -> Value? {
-        let (answers, answer) = AsyncThrowingStream.makeStream(of: Value?.self)
-        let doing = Task {
-            do { answer.yield(try await work()) } catch { answer.finish(throwing: error) }
-        }
-        let deadline = Task {
-            try await Task.sleep(for: time)
-            answer.yield(nil)
-        }
-        defer {
-            deadline.cancel()
-            doing.cancel()
-        }
-        for try await first in answers { return first }
-        throw CancellationError()
-    }
-
-    private static func within<Value: Sendable>(_ time: Duration, _ work: @escaping @MainActor @Sendable () async -> Value) async -> Value? {
-        let throwing: @MainActor @Sendable () async throws -> Value = work
-        return try? await within(time, throwing)
     }
 }
 
@@ -810,11 +814,10 @@ struct TeamMoved: Error {
 }
 
 nonisolated enum TeamError: LocalizedError {
-    case muchUsed, keptHere, leftOpen, ended(String)
+    case keptHere, leftOpen, ended(String)
 
     var errorDescription: String? {
         switch self {
-        case .muchUsed: "This takes more than a request usually does. Go on with it?"
         case .keptHere: "You chose a model on this device, so nothing more was sent. Pick another model to go on."
         case .leftOpen: "The assistant was still at work here when you left. What was done so far is kept."
         case .ended(let words): words

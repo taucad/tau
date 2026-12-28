@@ -156,6 +156,7 @@ enum AgentTool: String, CaseIterable {
                 "model": ["type": "string", "description": "The model's name, such as GPT-6.2 Sol, or Auto, which picks a model for each request."],
                 "effort": ["type": "string", "enum": .array(Effort.allCases.map { .string($0.rawValue) })],
                 "lines": ["type": "boolean", "description": "Lines on the edges of the model."],
+                "debugging": ["type": "boolean", "description": "Offer a debug zip of each project in its settings. It is a feature flag."],
                 "grid": ["type": "boolean", "description": "The grid under the model."],
             ], required: [])
         case .setInstructions:
@@ -260,6 +261,7 @@ extension AppModel {
                 models.choose(effort, usual: content.pack)
             }
             if let lines = input["lines"]?.bool { showsLines = lines }
+            if let debugging = input["debugging"]?.bool { turn(.debugging, on: debugging) }
             if let grid = input["grid"]?.bool { showsGrid = grid }
             let answers = models.choice(content.pack) == nil ? "the model Auto picks for it" : models.name(of: model)
             return ToolResult(text: "New models: \(kernel.title). The next request goes to \(answers) with \(models.effort(in: content.pack, for: model).rawValue) effort. Lines are \(showsLines ? "on" : "off") and the grid is \(showsGrid ? "on" : "off").")
@@ -484,6 +486,10 @@ extension ModelDocument {
             let size = zip(bounds.min, bounds.max).map { Literal.format($1 - $0) }.joined(separator: " × ")
             let low = bounds.min.map(Literal.format).joined(separator: ", ")
             lines.append("Built: \(size) mm, lowest corner at (\(low)), drawn in \(build.instances.count) pieces.")
+            if !build.parts.isEmpty {
+                let parts = build.parts.prefix(60).map { $0.names.count == 1 ? Naming.words($0.title) : "\(Naming.words($0.title)) × \($0.names.count)" }
+                lines.append("Parts: \(parts.joined(separator: ", "))\(build.parts.count > 60 ? " and \(build.parts.count - 60) more kinds" : "").")
+            }
             // A wrong boolean must never pass for a good one.
             lines += build.degradations.map { "PROBLEM, the shape on screen is wrong: \($0)" }
             lines += build.warnings.prefix(10).map { "Warning: \($0)" }

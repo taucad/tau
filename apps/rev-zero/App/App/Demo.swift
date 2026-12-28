@@ -16,7 +16,7 @@ enum Demo {
         return arguments[flag + 1]
     }()
 
-    /// The shape to stand in, from the start: `sideways`, or the size of a window in points, such as `507x900`.
+    /// The shape to stand in, from the start: `sideways`, or the size of a window in points, such as `507x900` or, for an iPad on its side, `1194x834`.
     private static let shape: String? = {
         let arguments = ProcessInfo.processInfo.arguments
         guard let flag = arguments.firstIndex(of: "--shape"), arguments.indices.contains(flag + 1) else { return nil }
@@ -45,7 +45,12 @@ enum Demo {
         guard let shape, let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first, let window = scene.keyWindow else { return }
         let sides = shape.split(separator: "x").compactMap { Double($0) }
         if sides.count == 2 {
-            window.frame = CGRect(x: 0, y: 0, width: sides[0], height: sides[1])
+            // An iPad does not turn for an app. A window wider than its screen is drawn smaller, so all of it can be seen.
+            let room = scene.effectiveGeometry.coordinateSpace.bounds.size
+            let scale = min(1, room.width / sides[0], room.height / sides[1])
+            window.bounds = CGRect(x: 0, y: 0, width: sides[0], height: sides[1])
+            window.transform = CGAffineTransform(scaleX: scale, y: scale)
+            window.center = CGPoint(x: sides[0] * scale / 2, y: sides[1] * scale / 2)
             window.traitOverrides.horizontalSizeClass = sides[0] < 600 ? .compact : .regular
         } else {
             scene.requestGeometryUpdate(.iOS(interfaceOrientations: .landscapeRight)) { print("shape: \($0)") } // lint: allow read by CI
@@ -60,6 +65,7 @@ enum Demo {
         // Kept between runs, so set for each.
         (app.showsLines, app.showsGrid) = (view != "plain", view != "plain")
         app.instructions = view.hasPrefix("settings") || view.hasPrefix("project-") ? "My printer has a 0.4 mm nozzle. I use M3 screws." : ""
+        app.turn(.debugging, on: view == "project-debug")
         for project in app.projects where project.name == name || DemoTogether.names.contains(project.name) || project.name == "Pen holder" || Example.all.contains(where: { $0.name == project.name }) { await app.delete(project) }
         app.models.allowed = view == "permission" ? [] : ["Anthropic", "OpenAI"]
         // Written straight away, so CI sees it even if the app then stops.
@@ -71,9 +77,30 @@ enum Demo {
             if view.hasPrefix("assembly"), let example = Example.with(id: "heat-exchanger") {
                 try await app.open(example)
                 await app.document?.settled()
-                _ = await app.go(to: view == "assembly-parts" ? .parts : view == "assembly-parameters" ? .parameters : .model)
+                // One bolt touched in the model, which shows it among its copies.
+                if view == "assembly-copies" { app.document?.select(app.document?.scene?.build.instances.first { $0.name?.hasSuffix("Bottom/Bolts/Bolt_2") == true }) }
+                _ = await app.go(to: view == "assembly-parts" || view == "assembly-copies" ? .parts : view == "assembly-parameters" ? .parameters : .model)
                 if view == "assembly-shared" { try await showShared(in: app) }
                 return print("demo ready: \(view) \(app.document?.summary(withSource: false) ?? "")") // lint: allow read by CI
+            }
+            // A script that names its parts, with every copy of one selected.
+            if view == "engine-parts", let example = Example.with(id: "v8-engine") {
+                try await app.open(example)
+                await app.document?.settled()
+                _ = await app.go(to: .parts)
+                if let pistons = app.document?.scene?.build.parts.first(where: { $0.title == "Piston" }) { app.document?.parts = Set(pistons.names) }
+                return print("demo ready: \(view) \(app.document?.selectedTitle ?? "nothing") selected, \(app.document?.summary(withSource: false) ?? "")") // lint: allow read by CI
+            }
+            // One file with modules: its parts are counted above its steps.
+            if view.hasPrefix("chess-") || view == "quadcopter-parts", let example = Example.with(id: view.hasPrefix("chess-") ? "chess-set" : "quadcopter") {
+                try await app.open(example)
+                await app.document?.settled()
+                if view == "chess-copies" { app.document?.select(app.document?.scene?.build.instances.first { $0.name?.hasSuffix("/pawn_3") == true }) }
+                _ = await app.go(to: .parts)
+                if view == "chess-steps" { app.document?.selection = app.document?.scene?.build.instances.last.flatMap { part in
+                    part.sourceStart.flatMap { start in part.sourceEnd.map { start..<$0 } }
+                } }
+                return print("demo ready: \(view) \(app.document?.selectedTitle ?? "nothing") selected, \(app.document?.summary(withSource: false) ?? "")") // lint: allow read by CI
             }
             // One of those in sight without scrolling.
             if view.hasPrefix("examples"), let example = Example.with(id: "gearbox") {
@@ -172,7 +199,8 @@ enum Demo {
             app.document?.say(ChatEntry(role: .assistant, text: "Here is a desk tidy with a cup for pens and a shallow tray. The cup is 80 mm tall, so short pencils still stand out.", author: app.content.pack.currentModel))
             await app.document?.settled()
             switch view {
-            case "projects":
+            case "projects", "projects-search", "projects-nothing", "projects-filter", "projects-pick":
+                if view == "projects-filter" { app.projectKind = .assembly }
                 await app.close()
                 await app.pictured()
                 _ = await app.go(to: .projects)
@@ -240,7 +268,7 @@ enum Demo {
             case "quick": try await change(in: app)
             case "away": try await goAway(in: app)
             case "command": try await command(in: app)
-            case "settings", "settings-usage", "settings-assistant", "settings-models", "settings-account", "settings-privacy", "settings-about":
+            case "settings", "settings-usage", "settings-assistant", "settings-models", "settings-account", "settings-privacy", "settings-about", "settings-flags":
                 await app.close()
                 app.settingsPage = SettingsPage(rawValue: String(view.dropFirst("settings-".count)))
                 app.showsSettings = true
@@ -269,6 +297,15 @@ enum Demo {
                 }
                 app.projectInSettings = app.project(id)
                 try await Task.sleep(for: .seconds(1))
+            case "project-debug":
+                app.projectInSettings = app.document?.project
+                try await Task.sleep(for: .seconds(1))
+            case "project-zip":
+                guard let id = app.document?.id else { break }
+                try await DemoZip.prepare(in: app)
+                try await DemoZip.check(in: app)
+                present(UIHostingController(rootView: NavigationStack { DebugZipPage(project: id) }.environment(app)))
+                try await Task.sleep(for: .seconds(2))
             case "speed":
                 try await measure(in: app)
                 present(UIHostingController(rootView: NavigationStack { SettingsPage.speed.content.page("Speed") }.environment(app)))
@@ -298,6 +335,18 @@ enum Demo {
             print("demo ready: \(view) \(app.document?.summary(withSource: false) ?? "")") // lint: allow read by CI
         } catch {
             print("demo failed: \(error)") // lint: allow read by CI
+        }
+    }
+
+    /// What only a tap on the page of projects brings.
+    static func arrange(search: (String) -> Void, pick: (Int) -> Void) async {
+        guard let view, view.hasPrefix("projects-") else { return }
+        do { try await Task.sleep(for: .seconds(1)) } catch { return }
+        switch view {
+        case "projects-search": search("ro")
+        case "projects-nothing": search("teapot")
+        case "projects-pick": pick(2)
+        default: break
         }
     }
 

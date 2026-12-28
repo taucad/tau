@@ -23,7 +23,7 @@ struct Talk<Now: View>: View {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     ForEach(Array(parts.enumerated()), id: \.element.id) { place, part in
                         view(of: part)
-                            .ruled(part, below: place == 0 ? nil : parts[place - 1], in: column)
+                            .ruled(part, in: column)
                             .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { ends.starts[part.id] = $0 }
                             .onDisappear { ends.starts[part.id] = nil }
                             .padding(.top, place == 0 ? 0 : TalkPart.space(parts[place - 1], part))
@@ -62,7 +62,7 @@ struct Talk<Now: View>: View {
             }
             .animation(Theme.quick, value: isBehind)
             .animation(Theme.quick, value: previous == nil)
-            .ruled(column: column)
+            .ruled(column: column, of: parts)
             .task(id: message.wrappedValue) {
                 guard let wanted = message.wrappedValue else { return }
                 if let part = parts.first(where: { $0.id.message == wanted }) { await go(to: part.id, in: list, isShown: false) }

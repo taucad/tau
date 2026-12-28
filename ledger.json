@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-28T00:42:08.885Z",
+  "updatedAt": "2026-12-28T00:44:39.974Z",
   "ingested": [
     {
       "run": 49182763315,
@@ -25,19 +25,6 @@
       "artifacts": 3,
       "counted": 238,
       "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 49184834279,
-      "attempt": 1,
-      "event": "merge_group",
-      "lineage": "pr-3668",
-      "sha": "78a274e8e1ffa5887f7a4bc78fe0a20be602713f",
-      "at": "2026-12-14T00:42:43Z",
-      "conclusion": "success",
-      "artifacts": 24,
-      "counted": 28623,
-      "replayed": 4730,
       "rejected": 0
     },
     {
@@ -17044,6 +17031,19 @@
       "conclusion": "success",
       "artifacts": 1,
       "counted": 1,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
+      "run": 52195257365,
+      "attempt": 1,
+      "event": "merge_group",
+      "lineage": "pr-4138",
+      "sha": "803c9f5b8adaefe08857a386990065a865567607",
+      "at": "2026-12-28T00:44:20Z",
+      "conclusion": "success",
+      "artifacts": 0,
+      "counted": 0,
       "replayed": 0,
       "rejected": 0
     },
@@ -144002,7 +144002,6 @@
     }
   },
   "shadowTimedRuns": [
-    50147788739,
     50152527640,
     50152536010,
     50152542132,
@@ -144401,6 +144400,7 @@
     52194045858,
     52194143509,
     52194261587,
+    52195257365,
     52196205553
   ],
   "quarantineTracks": {
@@ -144550,6 +144550,15 @@
         "at": "2026-12-27T04:57:51Z"
       }
     },
+    "packages/agent-plugin/quarantine.json [\"e2e/viewer-page.hosts.test.ts > the viewer page from a text host > should carry Share, Export and the workbench toggle in the header of a narrow tab, and no host actions in the bar\",null,null,null] #371 2026-12-28": {
+      "path": "packages/agent-plugin/quarantine.json",
+      "id": "agent-plugin › e2e/viewer-page.hosts.test.ts > the viewer page from a text host > should carry Share, Export and the workbench toggle in the header of a narrow tab, and no host actions in the bar",
+      "since": "2026-12-28T00:44:39.974Z",
+      "executions": 0,
+      "failures": 0,
+      "streak": 0,
+      "streakRuns": []
+    },
     "packages/filesystem/quarantine.json [\"src/backend/node/provider.confinement.test.ts > NodeFsProvider confined to one child > should settle a watch whose served folder was deleted even when the kernel already dropped its native watch\",null,\"win32\",null] #355 2026-12-23": {
       "path": "packages/filesystem/quarantine.json",
       "id": "filesystem › src/backend/node/provider.confinement.test.ts > NodeFsProvider confined to one child > should settle a watch whose served folder was deleted even when the kernel already dropped its native watch",
@@ -144624,6 +144633,15 @@
         "attempt": 1,
         "at": "2026-12-25T02:47:03Z"
       }
+    },
+    "packages/host/quarantine.json [\"src/acp/run.integration.test.ts > the external agent run kind > cancels a turn through the run signal and records it, leaving the session up\",null,\"win32\",null] #374 2026-12-28": {
+      "path": "packages/host/quarantine.json",
+      "id": "host › src/acp/run.integration.test.ts > the external agent run kind > cancels a turn through the run signal and records it, leaving the session up",
+      "since": "2026-12-28T00:44:39.974Z",
+      "executions": 0,
+      "failures": 0,
+      "streak": 0,
+      "streakRuns": []
     },
     "packages/host/quarantine.json [\"src/revisions.engine-gate.test.ts > engine gate on a disk host (I8) > should wait out an engine that cannot start, raise one state at the cap and clear it when git starts\",null,\"win32\",null] #359 2026-12-23": {
       "path": "packages/host/quarantine.json",

@@ -3,8 +3,8 @@ import Observation
 import RevZeroCore
 import SwiftUI
 
-/// Turns the model on a page of pictures that is touched, drawn live at the pace of the screen. Every other tile is a still
-/// picture and costs nothing.
+/// Turns the model on a page of pictures that was touched last, or that a pointer is on, drawn live at the pace of the
+/// screen. Every other tile is a still picture and costs nothing.
 ///
 /// There is one surface for all tiles. It begins with exactly the still picture and goes back to it, so neither change can
 /// be seen. Which tile has it, and when, is in the core (`spin`).
@@ -22,6 +22,10 @@ final class Spinner {
     @ObservationIgnored private var reading: Task<Void, Never>?
     /// The model of the tile that is wanted.
     @ObservationIgnored private var next: ModelScene?
+    /// The tile that was touched last on this page. It turns again when it comes back into sight.
+    @ObservationIgnored private var last: Piece.ID?
+    /// While the page moves under a finger no other model comes on the surface, so nothing holds the scroll up.
+    @ObservationIgnored var isPageMoving = false { didSet { if !isPageMoving { begin() } } }
 
     init(renderer: Renderer?, model: @escaping (Piece.ID) async -> ModelScene?) {
         self.model = model
@@ -30,21 +34,45 @@ final class Spinner {
         surface?.onReturned = { [weak self] in self?.send(.returned) }
     }
 
+    /// It turns from now on, also when the finger has gone.
     func touch(_ piece: Piece.ID) {
-        guard surface != nil else { return }
-        if !tiles.contains(piece) { tiles.append(piece) }
-        send(SpinEvent.touched, piece)
+        last = piece
+        start(SpinEvent.touched, piece)
     }
 
+    /// It turns while the pointer is on it.
+    func point(at piece: Piece.ID, _ isOn: Bool) {
+        if isOn { start(SpinEvent.pointedAt, piece) } else { send(SpinEvent.pointedAway, piece) }
+    }
+
+    /// It turns back, because it is opened or put down.
     func letGo(_ piece: Piece.ID) { send(SpinEvent.letGo, piece) }
+
+    func appear(_ piece: Piece.ID) { if last == piece { touch(piece) } }
 
     /// It is out of sight.
     func leave(_ piece: Piece.ID) { send(SpinEvent.gone, piece) }
 
-    /// At once, as when the app leaves the screen and may not draw any more.
-    func stop() { for piece in tiles { leave(piece) } }
+    /// Its picture is another one now, and so is its model.
+    func renew(_ piece: Piece.ID) {
+        guard last == piece else { return }
+        leave(piece)
+        touch(piece)
+    }
+
+    /// At once, as when the person leaves the page, or the app the screen and may not draw any more.
+    func stop() {
+        last = nil
+        for piece in tiles { leave(piece) }
+    }
 
     func shows(_ piece: Piece.ID) -> Bool { isSeen && shown == piece }
+
+    private func start(_ event: (UInt32) -> SpinEvent, _ piece: Piece.ID) {
+        guard surface != nil else { return }
+        if !tiles.contains(piece) { tiles.append(piece) }
+        send(event, piece)
+    }
 
     private func send(_ event: (UInt32) -> SpinEvent, _ piece: Piece.ID) {
         if let tile = tiles.firstIndex(of: piece) { send(event(UInt32(tile))) }
@@ -78,8 +106,13 @@ final class Spinner {
             let scene = await model(piece)
             guard !Task.isCancelled, let self else { return }
             next = scene
-            send(scene == nil ? .gone(tile: tile) : .ready(tile: tile))
+            if scene == nil { send(.gone(tile: tile)) } else { begin() }
         }
+    }
+
+    /// The model that is wanted has been read, and nothing else moves.
+    private func begin() {
+        if !isPageMoving, next != nil, let tile = spin.wanted { send(.ready(tile: tile)) }
     }
 }
 

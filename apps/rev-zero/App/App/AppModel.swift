@@ -188,6 +188,7 @@ final class AppModel {
     let measurements = Measurements()
     let links = Links()
     @ObservationIgnored private(set) lazy var credit = CreditStore(account: account)
+    @ObservationIgnored private(set) lazy var signingDevices = SigningDevices(account: account)
     @ObservationIgnored private(set) lazy var gitHub = GitHub(account: account)
     @ObservationIgnored private(set) lazy var gitHubProjects = GitHubProjects(gitHub: gitHub, account: account)
     @ObservationIgnored let store = ProjectStore()

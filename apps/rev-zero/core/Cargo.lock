@@ -1901,6 +1901,7 @@ dependencies = [
  "serde_json",
  "sha2 0.10.9",
  "tau-git-engine",
+ "tau-git-signing",
  "thiserror",
  "uniffi",
 ]
@@ -2261,6 +2262,14 @@ dependencies = [
  "sha1 0.11.0",
  "sha1-checked",
  "sha2 0.11.3",
+]
+
+[[package]]
+name = "tau-git-signing"
+version = "0.1.0"
+dependencies = [
+ "sha1 0.10.7",
+ "sha2 0.10.9",
 ]
 
 [[package]]

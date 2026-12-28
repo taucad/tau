@@ -59,6 +59,8 @@ final class Team {
     @ObservationIgnored private var isReportAside = false
     /// Whether a request of the person's waits for the coordinator.
     @ObservationIgnored private var isAttended = false
+    /// The person said something that the coordinator has not read.
+    @ObservationIgnored private var isAsked = false
     /// The answer the coordinator is giving, and whether the person broke it off to have their words read.
     @ObservationIgnored private var speaking: Task<Reply, any Error>?
     @ObservationIgnored private var spoken = ""
@@ -129,9 +131,9 @@ final class Team {
     func isAtWork(_ id: UInt32) -> Bool { agent(id).map { $0.phase != .resting } ?? false }
 
     /// The coordinator only waits for threads, which the person can see by themselves. So they can go on talking with it.
-    private var isFree: Bool {
-        agent(0)?.phase == .waiting && !members.contains { $0.starter == 0 && $0.id != 0 && $0.role != .thread && isAtWork($0.id) }
-    }
+    private var isFree: Bool { agent(0)?.phase == .waiting && !isWaitingForWorkers }
+
+    private var isWaitingForWorkers: Bool { members.contains { $0.starter == 0 && $0.id != 0 && $0.role != .thread && isAtWork($0.id) } }
 
     /// Work under other rules from now on. Not while anybody is at work: those keep the rules they began with. What only
     /// waits after a pause ends when the person `chose` another team and asks for something, or their choice would be
@@ -149,6 +151,7 @@ final class Team {
         let coordinator = coordinator(pick)
         if isIdle { coordinator.pick = pick }
         coordinator.arrived += blocks
+        isAsked = true
         spoke(to: 0, Self.words(in: blocks))
         resume(treePauses(tree: tree))
         step(.said(to: 0))
@@ -163,6 +166,7 @@ final class Team {
     func hear(_ blocks: [JSONValue]) {
         guard isAttending, let coordinator = member(0) else { return }
         coordinator.arrived += blocks
+        isAsked = true
         spoke(to: 0, Self.words(in: blocks))
         step(.said(to: 0))
     }
@@ -184,7 +188,7 @@ final class Team {
         coordinator.pick = pick
         resume(treePauses(tree: tree))
         step(.said(to: 0))
-        coordinator.messages = messages
+        (coordinator.messages, coordinator.lastWords) = (messages, session.lastWords)
         try await coordinatorEnds()
     }
 
@@ -473,6 +477,7 @@ final class Team {
         if !isAttended, event != .said(to: 0), does, !did || isNews {
             if isReportAside { readAside([]) } else if let onWake {
                 (isAttended, origins, reading) = (true, nil, [])
+                member(0)?.lastWords = .woken
                 onWake()
             }
         }
@@ -489,6 +494,7 @@ final class Team {
         guard let member = member(old.id) else { return }
         let parent = Int(old.parent)
         let asking = outcome == .asked ? member.asking : nil
+        if old.id != 0, outcome == .done, let last = member.lastWords.said(isLast: true, of: member.log, in: self) { member.said = last.words }
         var words = [member.said, asking?.text ?? ""].filter { !$0.isEmpty }.joined(separator: "\n\n")
         let isHeard = old.id != 0 && Self.unread(tree.agents[parent]) > Self.unread(before.agents[parent])
         if isHeard, let starter = self.member(tree.agents[parent].id) {
@@ -644,6 +650,10 @@ final class Team {
         guard !app.models.isPrivate(app.content.pack, in: app.project(project)) else { return pause(.modelPaused, for: TeamError.keptHere) }
         // Also when somebody begins to wait for it in the middle of this answer: it is asked again for them.
         let isAside = origins != nil
+        if !member.arrived.isEmpty {
+            if member.id != 0 || isAsked { member.lastWords.beAsked() } else { member.lastWords.hearNews() }
+            if member.id == 0 { isAsked = false }
+        }
         if member.id == 0, !isAside {
             if !member.arrived.isEmpty { onRead?(member.messages.last?["role"]?.string == "assistant") }
             onText?(nil)
@@ -722,9 +732,28 @@ final class Team {
         // The supplier refuses an empty message.
         member.messages.append(["role": "assistant", "content": .array(reply.content.isEmpty ? [["type": "text", "text": "Done."]] : reply.content)])
         if !reply.text.isEmpty { member.said = reply.text }
+        member.lastWords.hear(reply)
+        if ending == .done, owesWords(member, isLast: member.id != 0 || isLast) {
+            // To the core this is an answer whose tools have nothing to do: the model is asked again.
+            member.lastWords.ask()
+            member.messages.append(["role": "user", "content": [LastWords.request]])
+            (member.answer, member.results, member.running) = (nil, [:], [:])
+            step(.reply(agent: seat, ticket: ticket, ending: .tools))
+            return
+        }
         (member.answer, member.results, member.running) = (ending == .tools || ending == .cutOff || !reply.calls.isEmpty ? reply : nil, [:], [:])
         step(.reply(agent: seat, ticket: ticket, ending: ending))
     }
+
+    /// Whether the model of an agent whose turn is about to end is asked for words first. Not when more has arrived, which it
+    /// reads anyway, and not for what the coordinator reads beside its work.
+    private func owesWords(_ member: TeamMember, isLast: Bool) -> Bool {
+        guard member.arrived.isEmpty, member.id != 0 || isAttended && origins == nil else { return false }
+        return member.lastWords.end(isLast: isLast) == .asks
+    }
+
+    /// Nobody beside the coordinator is at work, so nothing more will come in.
+    var isLast: Bool { !members.contains { $0.id != 0 && isAtWork($0.id) } }
 
     /// Why no answer came, in the core's terms. What stands in everybody's way pauses all of them.
     private func fail(_ error: any Error, for member: TeamMember, _ seat: UInt8, _ ticket: UInt32) {
@@ -796,10 +825,18 @@ final class Team {
                 guard let ran = await run(call, by: member, seat, ticket) else { return }
                 result = ran
             }
+            if member.work.changes != before { member.lastWords.hasChanged = true }
             step(.toolResult(agent: seat, ticket: ticket, failed: result.failed, changed: member.work.changes != before))
         }
         guard isCurrent(seat, ticket) else { return }
-        let results = calls.map { (member.results[$0.id] ?? .failure("It did not run.")).message(for: $0) }
+        var results = calls.map { (member.results[$0.id] ?? .failure("It did not run.")).message(for: $0) }
+        var rests = calls.contains { $0.name == TeamTool.wait.rawValue }
+        // The person's request is over when the coordinator only waits for threads.
+        if rests, member.id == 0, !isWaitingForWorkers, owesWords(member, isLast: false) {
+            member.lastWords.ask()
+            results.append(LastWords.request)
+            rests = false
+        }
         if !results.isEmpty { member.messages.append(["role": "user", "content": .array(results)]) }
         (member.answer, member.results, member.running) = (nil, [:], [:])
         if let document = session.document, document.id != project {
@@ -808,7 +845,7 @@ final class Team {
             stop()
             return
         }
-        step(.toolsDone(agent: seat, ticket: ticket, wait: calls.contains { $0.name == TeamTool.wait.rawValue }))
+        step(.toolsDone(agent: seat, ticket: ticket, wait: rests))
     }
 
     /// One of the assistant's own tools. It finishes also when its agent is stopped, so a change is whole or not made, and
@@ -1214,7 +1251,10 @@ final class Team {
     /// Returns when the coordinator has ended and is content with it, or has nothing left but to wait for threads.
     func coordinatorEnds() async throws {
         (isAttended, origins, reading) = (true, nil, [])
-        defer { isAttended = false }
+        defer {
+            isAttended = false
+            if let coordinator = member(0) { session.lastWords = coordinator.lastWords }
+        }
         while isAtWork(0) || pumping != nil {
             if tree.phase == .paused, !isAway, pumping == nil {
                 throw TeamPaused(cause: cause, isClosed: treePauses(tree: tree).contains(.closed))

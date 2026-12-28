@@ -95,7 +95,7 @@ pub enum PassedKind {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(not(kani), derive(uniffi::Enum))]
 pub enum PassedPlace {
-    /// Under the answer, with its full name in a line of its own.
+    /// Over the answer that tells of it, with its full name in a line of its own.
     Started,
     /// Over the answer, which rests on it. Several are counted.
     Source,

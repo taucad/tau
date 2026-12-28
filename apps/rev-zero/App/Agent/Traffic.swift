@@ -3,8 +3,8 @@ import RevZeroCore
 
 /// What went between one conversation and the others for one answer, by the way it went.
 ///
-/// Sessions stand below the one that started them. One that was started has its name on an arc under the answer, and those
-/// the answer rests on are on an arc over it, each session only once. Everything else that passed is summed up in a line.
+/// Sessions stand below the one that started them. Those that were started have their names on an arc over the answer
+/// that tells of them, with those the answer rests on, each session only once. Everything else that passed is summed up in a line.
 /// The core has the table (`passed_place`).
 struct Traffic {
     /// Came from sessions below, each once.
@@ -35,8 +35,8 @@ extension Team {
     }
 
     /// The same for an answer that says something. It rests on what came in for it, also `earlier`, when nothing was said
-    /// about that, and on the sessions it names. They all stand over it together, but for those it started, which stand under
-    /// it. One that only names those it has just written to rests on nothing yet.
+    /// about that, and on the sessions it names. They all stand over it together, with those it started, which
+    /// are named. One that only names those it has just written to rests on nothing yet.
     func traffic(_ passed: [Passed]?, of id: UInt32, saying words: String, after earlier: [Passed]) -> Traffic {
         var traffic = traffic(passed, of: id)
         let heard = traffic.from + self.traffic(earlier.filter { !$0.isSent }, of: id).from

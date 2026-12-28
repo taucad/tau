@@ -32,6 +32,7 @@ mod beat;
 mod behind;
 mod builds;
 mod choice;
+mod closing;
 mod columns;
 mod command;
 mod context;

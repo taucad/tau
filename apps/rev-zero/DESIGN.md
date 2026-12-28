@@ -286,7 +286,8 @@ In Rev0:
 - What sessions wrote to each other is one grey line that says from whom and to whom, however many messages there were. A tap opens them in a drawer: which way each went, when, and its first lines.
 - Long words show their first lines, the last one fading, with "Show more". Never fold what would only hide a line.
 - The agents beside the assistant are threads when the team is Threads, and sessions when it is Workers. `TeamWord` has the word, and no screen writes it by itself. This guide says session for both.
-- A session that was started is named in full under the answer, each in a line of its own on one arc. The person has not heard of it before, so it is never only counted. A tap opens it.
+- No turn ends without words for the person (`closing.rs`). A model that says nothing is asked once more, and then the app says what was done.
+- A session that was started is named in full over the answer that tells of it, each in a line of its own on one arc. The person has not heard of it before, so it is never only counted. A tap opens it.
 - Over an answer an arc holds the sessions it rests on: those that reported and those it names. One is named, several are counted ("3 threads"), and a tap opens the session or the list. No symbol and no state stands on these lines.
 - In a conversation whose work is shared out, only sessions stand between the messages. What the assistant did beside that, such as a saved memory or a change of its own, is under Show steps, and the memory itself is on the page of all sessions. A session, and an assistant that works alone, has its "Worked for" line.
 - A message of the person's that an agent passes on stands in the other conversation as theirs, word for word and with its pictures. Under it an arc and "Forwarded from" say where they wrote it, and a tap goes there. The app copies the words; a model never writes in the person's name.
@@ -315,7 +316,7 @@ What passes between sessions has one of three forms (`passed_place`), also when 
 
 | What passed                                  | Where it stands                                                                        |
 | -------------------------------------------- | -------------------------------------------------------------------------------------- |
-| A session was started                        | Its full name under the answer                                                         |
+| A session was started                        | Its full name over the answer that tells of it                                         |
 | A report or message came from one it started | Over the answer, counted when there are several                                        |
 | Everything else                              | One quiet line, such as "3 messages from 2 threads, sent to Lid". A tap shows them all |
 | A message that did not arrive                | In that line, with a sign of warning: "1 message did not arrive"                       |

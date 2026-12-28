@@ -58,6 +58,8 @@ final class TeamMember: Identifiable {
     @ObservationIgnored var work = TurnWork(base: 0, seen: [:])
     /// The last thing its model said in this turn.
     @ObservationIgnored var said = ""
+    /// What the person was not told yet in this turn.
+    @ObservationIgnored var lastWords = LastWords()
     /// What it has asked, until its turn ends.
     @ObservationIgnored var asking: Asking?
     /// Why its model did not answer.
@@ -73,7 +75,7 @@ final class TeamMember: Identifiable {
     func forget() {
         (messages, answer, results, running) = ([], nil, [:], [:])
         (finding, plain, said, asking, failure, added) = (nil, "", "", nil, nil, nil)
-        work = TurnWork(base: 0, seen: [:])
+        (work, lastWords) = (TurnWork(base: 0, seen: [:]), LastWords())
     }
 }
 

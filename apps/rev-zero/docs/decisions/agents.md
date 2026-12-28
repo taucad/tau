@@ -58,7 +58,7 @@ The tree of sessions under an answer said who was started and how far they were,
 
 | What passed                             | How it shows                                                                                              |
 | --------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| Down to a session this one started      | An arc under the answer, to the session's name and state                                                  |
+| Down to a session this one started      | An arc to the session's name: under the answer at first, over it since D236                               |
 | Up from such a session                  | An arc over the answer that rests on it                                                                   |
 | Down and answered in the same turn      | Only the arc over the answer                                                                              |
 | From or to the one above, or one beside | A grey line, such as "From Box, sent to Clasp", that opens to every message and the way to the other side |

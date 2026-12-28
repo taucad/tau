@@ -262,7 +262,7 @@ enum DemoTeam {
 
     /// The views of `showLines`: what the main conversation says of its threads, and every mark one can have.
     private static let lines: Set<String> = [
-        "threads-started", "threads-gathered", "threads-lost", "threads-steps", "threads-marks", "threads-search", "threads-failed", "threads-paused", "threads-unfinished", "threads-news",
+        "threads-started", "threads-silent", "threads-gathered", "threads-lost", "threads-steps", "threads-marks", "threads-search", "threads-failed", "threads-paused", "threads-unfinished", "threads-news",
     ]
 
     /// Four threads are started, get messages and answer, and one message goes to nobody.
@@ -277,24 +277,35 @@ enum DemoTeam {
         let titles = ["Doors and bonnet that open on their hinges", "Suspension", "Engine bay", "Cabin controls"]
         let memory = ToolCall(id: "memory", name: "write_memory", input: ["title": "Who owns which file", "text": "Suspension has the chassis and the wheels. Engine bay has the engine. Nobody changes a shared size."])
         for title in titles { script[title] = [says("My part is in place.")] }
-        script[""] = [says([memory] + titles.map { start(.thread, $0) } + [wait]), says(wait), says(wait), says(wait), says("The doors, the suspension, the engine bay and the cabin each have a thread now, and all four are in place.")]
+        let begins = [memory] + titles.map { start(.thread, $0) } + [wait]
+        // One coordinator says what it did when the app asks for it, and the other never says anything.
+        script[""] = view == "threads-silent" ? [does(begins, saying: ""), says("")] : [
+            does(begins, saying: ""), says("The doors, the suspension, the engine bay and the cabin each have a thread now. They keep to the sizes in the project memory."),
+            says(wait), says(wait), says(wait), says("All four parts are in place, and the doors open without touching the body."),
+        ]
         try await play("Do it all, and make it move like the real one", in: app)
         guard let team = app.agent.team, team.threads.count == 4 else { return print("demo failed: no threads") } // lint: allow read by CI
-        if view != "threads-started" {
+        // Neither the start nor the end goes without words.
+        try await become { !(app.document?.project.chat.last?.text ?? "").hasPrefix("The doors") && last(in: app) != "nothing" }
+        let said = (app.document?.project.chat ?? []).filter { $0.role == .assistant }
+        print("threads: answers: \(said.count), by the app: \(said.count { $0.author == ChatEntry.app }), blank: \(said.count { $0.text.isEmpty })") // lint: allow read by CI
+        /// What passed since the person last wrote.
+        func passed() -> [Passed] { (app.document?.project.chat ?? []).reversed().prefix { $0.role != .person }.flatMap { $0.work?.passed ?? [] } }
+        if !["threads-started", "threads-silent"].contains(view) {
             script[""] = [
                 says(write("Suspension", "Keep below 25 mm at full travel."), write("Suspension", "The front is at the left."), write("Engine bay", "The suspension stays below 25 mm."), wait),
                 says(wait),
                 says("Both know where they meet now."),
             ]
             try await play("The wheels touch the engine", in: app)
-            let line = app.document?.project.chat.last?.work?.passed?.filter { $0.isSent && $0.kind == .words }.count ?? 0
+            let line = passed().count { $0.isSent && $0.kind == .words }
             print("threads: messages that went by title: \(line)") // lint: allow read by CI
         }
         if ["threads-lost", "threads-steps"].contains(view) {
             script[""] = [says(memory, write("Gearbox", "Go ahead: build the gearbox as you proposed, with five gears."), write("Cabin controls", "Leave room for the gear stick."), wait), says("The cabin leaves room for the gear stick.")]
             try await play("Go ahead with the gearbox", in: app)
-            let work = app.document?.project.chat.last?.work
-            print("threads: lost: \(work?.passed?.count { $0.kind == .lost } ?? 0), step: \(work?.steps.first { $0.failed == true }?.title ?? "none")") // lint: allow read by CI
+            let steps = (app.document?.project.chat ?? []).compactMap(\.work).flatMap(\.steps)
+            print("threads: lost: \(passed().count { $0.kind == .lost }), step: \(steps.first { $0.failed == true }?.title ?? "none")") // lint: allow read by CI
         }
         app.panel = .conversation
         try await Task.sleep(for: .seconds(1))
@@ -309,7 +320,7 @@ enum DemoTeam {
         case "threads-failed": thread(1).map(app.open)
         case "threads-paused": thread(2).map(app.open)
         case "threads-unfinished": thread(3).map(app.open)
-        case "threads-steps": app.drawer = app.document?.project.chat.last?.work.map(SessionDrawer.work)
+        case "threads-steps": app.drawer = app.document?.project.chat.last { $0.work?.steps.contains { $0.failed == true } == true }?.work.map(SessionDrawer.work)
         default: break
         }
         try await Task.sleep(for: .seconds(1))
@@ -443,9 +454,14 @@ enum DemoTeam {
 
     private static func says(_ calls: ToolCall...) -> Reply { says(calls) }
 
+    /// Whoever gives work away and rests says so.
     private static func says(_ calls: [ToolCall]) -> Reply {
+        does(calls, saying: calls.count > 1 && calls.contains { $0.name == wait.name } ? "The work is shared out." : "")
+    }
+
+    private static func does(_ calls: [ToolCall], saying words: String) -> Reply {
         let content: [JSONValue] = calls.map { ["type": "tool_use", "id": .string($0.id), "name": .string($0.name), "input": $0.input ?? [:]] }
-        return Reply(content: content, calls: calls, stopReason: "tool_use")
+        return Reply(content: (words.isEmpty ? [] : [["type": "text", "text": .string(words)]]) + content, text: words, calls: calls, stopReason: "tool_use")
     }
 }
 #endif

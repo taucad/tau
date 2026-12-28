@@ -11,6 +11,8 @@ struct ArcRow: View {
     let side: Side
     /// The arc grows from the bubble at its own side, so under the person's words it stands at the right.
     var isPersons = false
+    /// `false` when others stand between it and the answer, on the same arc.
+    var isNearest = true
     @Environment(AppModel.self) private var app
 
     /// Of the one session, or how many there are. Nothing else stands here: how a session is doing is in the list of them.
@@ -21,7 +23,7 @@ struct ArcRow: View {
         Button {
             if passed.count > 1 { app.drawer = .passed(passed) } else if let session = sessions.first { app.open(session) }
         } label: {
-            ArcLine(words: name, side: side, isPersons: isPersons)
+            ArcLine(words: name, side: side, isPersons: isPersons, isNearest: isNearest)
         }
         .buttonStyle(.plain)
         .disabled(sessions.isEmpty)
@@ -36,17 +38,20 @@ struct ArcRow: View {
 struct StartedRows: View {
     let team: Team
     let passed: [Passed]
+    /// What the answer rests on besides. They stand over those that were started.
+    var sources: [Passed] = []
     let side: ArcRow.Side
     var isPersons = false
     @Environment(AppModel.self) private var app
 
     var body: some View {
         VStack(spacing: 0) {
+            if !sources.isEmpty { ArcRow(team: team, passed: sources, side: side, isPersons: isPersons, isNearest: false) }
             ForEach(Array(passed.enumerated()), id: \.element.id) { place, item in
                 let session = team.session(numbered: item.other)
                 let name = session?.title ?? item.title
                 Button { if let session { app.open(session) } } label: {
-                    ArcLine(words: name, side: side, isPersons: isPersons, isNearest: place == (side == .below ? 0 : passed.count - 1), isFurthest: place == (side == .below ? passed.count - 1 : 0))
+                    ArcLine(words: name, side: side, isPersons: isPersons, isNearest: place == (side == .below ? 0 : passed.count - 1), isFurthest: sources.isEmpty && place == (side == .below ? passed.count - 1 : 0))
                 }
                 .buttonStyle(.plain)
                 .disabled(session == nil)

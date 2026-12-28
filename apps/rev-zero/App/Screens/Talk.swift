@@ -125,8 +125,7 @@ struct Talk<Now: View>: View {
                 .padding(.trailing, Theme.talk.bubbleSide)
                 .frame(maxWidth: .infinity, alignment: .trailing)
         case .sessions(let passed, let side): if let team { ArcRow(team: team, passed: passed, side: side, isPersons: part.isPersons) }
-        case .started(let passed): if let team { StartedRows(team: team, passed: passed, isPersons: part.isPersons) }
-        case .started(let passed, let side): if let team { StartedRows(team: team, passed: passed, side: side, isPersons: part.isPersons) }
+        case .started(let passed, let sources, let side): if let team { StartedRows(team: team, passed: passed, sources: sources, side: side, isPersons: part.isPersons) }
         case .forwarded(let origin): if let team { ForwardedRow(team: team, origin: origin) }
         case .messages(let passed): if let team { MessagesLine(team: team, passed: passed) }
         case .work(let log): WorkLine(log: log)

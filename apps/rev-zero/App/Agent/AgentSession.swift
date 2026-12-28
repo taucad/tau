@@ -141,6 +141,8 @@ final class AgentSession {
 
     /// Whether the model has answered anything to this request. From then on another one cannot take over unseen.
     @ObservationIgnored private var hasAnswer = false
+    /// What the person was not told yet of the request under way.
+    @ObservationIgnored var lastWords = LastWords()
     /// Whether the system ended the request while the app was away.
     @ObservationIgnored private var wasCutShort = false
     private var away: AwayWork { app.away }
@@ -556,6 +558,8 @@ final class AgentSession {
         clearReply()
         problem = nil
         hasAnswer = false
+        // The project's agents keep their own.
+        lastWords = LastWords()
         obeyed = nil
         offer = nil
         objection = nil
@@ -667,8 +671,14 @@ final class AgentSession {
             }
             var work = log?.closed
             log = nil
+            // Nobody who asked for something is left without a word, whatever the model does.
+            var isByApp = false
+            if isAnswered, problem == nil, asking == nil, reply.allSatisfy(\.isWhitespace) {
+                clearReply()
+                if let last = lastWords.said(isLast: team?.isLast ?? true, of: work, in: team) { (reply, isByApp) = last }
+            }
             if !reply.isEmpty {
-                self.document?.say(ChatEntry(role: .assistant, text: reply, staysHere: staysHere, author: isDone ? ChatEntry.app : pick.model, work: work))
+                self.document?.say(ChatEntry(role: .assistant, text: reply, staysHere: staysHere, author: isDone || isByApp ? ChatEntry.app : pick.model, work: work))
                 work = nil
             }
             if isAnswered, let question = asking?.text, sayQuestion(by: pick.model, staysHere: staysHere, work: work) {
@@ -1010,6 +1020,7 @@ final class AgentSession {
             let joined = join(pick.model)
             if !joined.isEmpty {
                 messages.add(joined)
+                lastWords.beAsked()
                 state = turnHeard(state: state)
             }
             // It began without a project and has made or opened one, which has agents.
@@ -1027,6 +1038,7 @@ final class AgentSession {
                 continue
             }
             hasAnswer = true
+            lastWords.hear(answer)
             app.models.answered(pick.model)
             try Task.checkCancellation()
             if answer.stopReason == "max_tokens" { throw GatewayError.stream("That was too much for one go. Ask for a smaller step.") }
@@ -1045,7 +1057,13 @@ final class AgentSession {
             case .finish, .check:
                 // The last words come at the same pace.
                 await writing?.value
-                return
+                // A model on this device has no room for another round. The app speaks for it.
+                guard lastWords.end(isLast: true) == .asks, !ModelCatalog.isOnDevice(pick.model) else { return }
+                lastWords.ask()
+                messages.append(["role": "assistant", "content": .array(answer.content.isEmpty ? [["type": "text", "text": "Done."]] : answer.content)])
+                messages.append(["role": "user", "content": [LastWords.request]])
+                progress = "Thinking"
+                continue
             case .finishFlawed:
                 problem = "One thing is still not right. \(check.plain)"
                 return
@@ -1081,6 +1099,7 @@ final class AgentSession {
                 // Asked without a project, and this made or opened one: its conversation begins with the request.
                 sayUnsaid()
                 let changed = self.document.map { $0.id == before?.0 && $0.revision != before?.1 } ?? false
+                if changed { lastWords.hasChanged = true }
                 state = turnToolResult(state: state, failed: result.failed, changed: changed)
                 var picture: UUID?
                 if let image = result.image, let id = self.document?.id { picture = await app.store.keep(picture: image, of: id) }

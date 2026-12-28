@@ -30,7 +30,7 @@ final class RoomVisit {
         guard camera == nil else { return }
         come()
         #if DEBUG
-        let isFast = FeatureFlag.kept.contains(.fastRoom) || Demo.view == "room-fast"
+        let isFast = FeatureFlag.kept.contains(.fastRoom) || ["room-fast", "room-many", "room-alike"].contains(Demo.view)
         #else
         let isFast = FeatureFlag.kept.contains(.fastRoom)
         #endif

@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit.UIGestureRecognizerSubclass
 
 /// What a page shows as a picture with a name: a project of the person's, or an example. Both look and answer alike.
 nonisolated enum Piece: Identifiable, Hashable, Sendable {
@@ -37,11 +38,19 @@ struct PiecePage<Tiles: View, Bar: View>: View {
             LazyVGrid(columns: columns, spacing: Theme.gap) { tiles }.padding(Theme.pad)
         }
         .scrollDismissesKeyboard(.interactively)
+        .onScrollPhaseChange { app.spinner.isPageMoving = $1 == .interacting || $1 == .decelerating || $1 == .animating }
+        .onChange(of: isCovered) { if $1 { app.spinner.stop() } }
+        .onDisappear {
+            app.spinner.stop()
+            app.spinner.isPageMoving = false
+        }
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { app.places.page = $0 }
         .background(Theme.canvas)
         .toolbarTitleDisplayMode(.inline)
         .safeAreaBar(edge: .bottom) { bar }
     }
+
+    private var isCovered: Bool { app.showsSettings || app.projectInSettings != nil }
 }
 
 extension PiecePage where Bar == PageBar {
@@ -67,8 +76,6 @@ struct PieceTile: View {
     let pick: Pick?
     @Environment(AppModel.self) private var app
     @Environment(\.accessibilityReduceMotion) private var isCalm
-    @State private var isPressed = false
-    @State private var isPointedAt = false
 
     init(_ piece: Piece, pick: Pick? = nil) {
         self.piece = piece
@@ -89,21 +96,21 @@ struct PieceTile: View {
             .contentShape(.rect)
             .accessibilityElement(children: .combine)
         }
-        .buttonStyle(Pressed(isPressed: $isPressed, dims: isCalm || pick != nil))
-        .onHover { isPointedAt = $0 } // NATIVE
-        .onChange(of: isTouched) { if $1 { app.spinner.touch(piece.id) } else { app.spinner.letGo(piece.id) } }
+        .buttonStyle(Pressed(dims: !turns, action: touch))
+        .gesture(TouchDown(action: touch))
+        .onHover { if turns || !$0 { app.spinner.point(at: piece.id, $0) } } // NATIVE
+        .onChange(of: turns) { if !$1 { app.spinner.stop() } }
+        .onChange(of: app.still(of: piece.id)) { app.spinner.renew(piece.id) }
+        .onAppear { if turns { app.spinner.appear(piece.id) } }
         .onDisappear { app.spinner.leave(piece.id) }
         .accessibilityAddTraits(pick?.isPicked == true ? .isSelected : [])
         .picksUp(piece.id, in: .page, isEnabled: pick == nil)
     }
 
-    /// Its model turns while a finger or a pointer is on it, and on the card that a hold makes of it. The system gives the
-    /// button a touch only once it is no scroll.
-    private var isTouched: Bool {
-        guard pick == nil, !isCalm else { return false }
-        if let peek = app.peek, peek.piece == piece.id { return peek.place == .page && !peek.opens }
-        return isPressed || isPointedAt
-    }
+    /// Whether a touch makes its model turn, until another one is touched or the page is left.
+    private var turns: Bool { pick == nil && !isCalm }
+
+    private func touch() { if turns { app.spinner.touch(piece.id) } }
 
     private func mark(_ isPicked: Bool) -> some View {
         Image(systemName: isPicked ? "checkmark.circle.fill" : "circle")
@@ -115,16 +122,35 @@ struct PieceTile: View {
     }
 }
 
-/// Says when it is pressed. It turns then, so it is dimmed only where it does not.
+/// Says when it is pressed. The model turns then, so it is dimmed only where that does not.
 // The app has a `Configuration` of its own, so the name of the system's is written out.
 private struct Pressed: ButtonStyle {
-    @Binding var isPressed: Bool
     let dims: Bool
+    let action: () -> Void
 
     func makeBody(configuration: ButtonStyleConfiguration) -> some View {
         configuration.label
             .opacity(dims && configuration.isPressed ? 0.7 : 1)
-            .onChange(of: configuration.isPressed) { isPressed = $1 }
+            .onChange(of: configuration.isPressed) { if $1 { action() } }
+    }
+}
+
+/// A finger has come down, whatever it does next. A button hears of it later, and of one that scrolls the page not at all.
+private struct TouchDown: UIGestureRecognizerRepresentable {
+    let action: () -> Void
+
+    func makeUIGestureRecognizer(context: Context) -> Recognizer { Recognizer() }
+    func updateUIGestureRecognizer(_ recognizer: Recognizer, context: Context) { recognizer.action = action }
+
+    /// It only listens: it gives up at once, so that everything else goes on as if it were not there.
+    final class Recognizer: UIGestureRecognizer {
+        var action: () -> Void = {}
+
+        override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+            super.touchesBegan(touches, with: event)
+            action()
+            state = .failed
+        }
     }
 }
 

@@ -187,6 +187,9 @@ said() {
         && grep -q '(pinned)\\n(another project)\\nMake it wider' "$zip"/*/project/.agents/team.json \
         && ! grep -rq 'Ada' "$zip"
       ;;
+    # A link opens the version it names, straight from GitHub, and one that names nothing says so.
+    link) grep '^link: ' "$log" || true; grep -Fxq 'link: opened Fluted Vase, built' "$log" ;;
+    link-refused) grep '^link: ' "$log" || true; grep -Fxq 'link: This version is not on GitHub, or its repository is private.' "$log" ;;
     # The project's row in the list says it too.
     working-list) grep -q '^activity: Thinking, said in the conversation: false$' "$log" ;;
     # Three projects are asked at once. Each goes on without the screen, changes only its own model and gives its memory back.
@@ -215,7 +218,7 @@ if wants phone; then
   views light working-list
 fi
 if wants work; then
-  views light assembly assembly-parameters assembly-parts assembly-copies assembly-shared alone alone-parts alone-copy alone-script engine-parts chess-parts chess-copies chess-steps quadcopter-parts arm arm-moved arm-parameters arm-broken arm-hand box box-shared vase-shared
+  views light assembly assembly-parameters assembly-parts assembly-copies assembly-shared alone alone-parts alone-copy alone-script engine-parts chess-parts chess-copies chess-steps quadcopter-parts arm arm-moved arm-parameters arm-broken arm-hand box box-shared vase-shared link link-refused
   # Copies of a part are one row with their number, from an assembly and from a script.
   grep -Fq 'Parts: Cap × 2, Bolt × 8, Housing, Core.' "$out/assembly-parts-light.log" || failed=1
   grep -Fq 'demo ready: engine-parts Piston × 8 selected' "$out/engine-parts-light.log" || failed=1

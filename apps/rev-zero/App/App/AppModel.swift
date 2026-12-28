@@ -186,6 +186,7 @@ final class AppModel {
     let account = Account()
     let dictation = Dictation()
     let measurements = Measurements()
+    let links = Links()
     @ObservationIgnored private(set) lazy var credit = CreditStore(account: account)
     @ObservationIgnored private(set) lazy var gitHub = GitHub(account: account)
     @ObservationIgnored let store = ProjectStore()
@@ -364,6 +365,15 @@ final class AppModel {
         if peek?.piece == .example(example.id) { peek?.project = project.id }
         try await store.add(project, from: folder)
         try await open(project)
+    }
+
+    /// Open a copy of what a link names.
+    func open(_ linked: LinkedProject) async throws {
+        try await store.add(linked.project, linked.files)
+        opening = linked.project.id
+        defer { opening = nil }
+        await stepAway()
+        try await open(linked.project)
     }
 
     /// Show a project: the copy that is open already, with whoever works on it, or the one on disk.

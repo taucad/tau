@@ -55,6 +55,7 @@ mod source;
 mod spoken;
 mod store;
 mod usd;
+mod version;
 
 pub use adjust::*;
 pub use command::*;
@@ -77,5 +78,6 @@ pub use scene_host::*;
 pub use scene_log::*;
 pub use source::{Parameter, ParameterChoice, ParameterControl, ParameterOverride};
 pub use spoken::*;
+pub use version::*;
 
 uniffi::setup_scaffolding!();

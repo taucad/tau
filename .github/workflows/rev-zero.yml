@@ -14,7 +14,14 @@ on:
     types: [checks_requested]
   push:
     branches: [rev-zero]
-    paths: [apps/rev-zero/**, tools/formal/**, .github/workflows/rev-zero.yml, .github/actions/rev-zero-core/**]
+    paths:
+      [
+        apps/rev-zero/**,
+        libs/git-engine/core/**,
+        tools/formal/**,
+        .github/workflows/rev-zero.yml,
+        .github/actions/rev-zero-core/**,
+      ]
 
 # A newer push to a pull request replaces its older run. A run on the trunk is never cancelled: its
 # upload below waits its turn.
@@ -162,6 +169,7 @@ jobs:
           persist-credentials: false
           sparse-checkout: |
             apps/rev-zero
+            libs/git-engine
             .github/actions/rev-zero-core
       # For the eye, and early: the icon as the Home Screen draws it, from the Icon Composer document. The tool
       # comes with Xcode and says little about itself, so a look it does not know is no failure.
@@ -221,6 +229,7 @@ jobs:
           fetch-depth: 2
           sparse-checkout: |
             apps/rev-zero
+            libs/git-engine
             .github/actions/rev-zero-core
       - id: touched
         working-directory: .
@@ -228,7 +237,7 @@ jobs:
           app=true
           # What is only read or proved needs no Mac.
           if git diff --quiet HEAD^1 HEAD -- \
-            apps/rev-zero .github/workflows/rev-zero.yml .github/actions/rev-zero-core \
+            apps/rev-zero libs/git-engine/core .github/workflows/rev-zero.yml .github/actions/rev-zero-core \
             ':!apps/rev-zero/docs' ':!apps/rev-zero/specs' ':!apps/rev-zero/core/proofs' \
             ':!apps/rev-zero/README.md' ':!apps/rev-zero/AGENTS.md'; then app=false; fi
           specs=true
@@ -259,6 +268,7 @@ jobs:
           persist-credentials: false
           sparse-checkout: |
             apps/rev-zero
+            libs/git-engine
             .github/actions/rev-zero-core
       - name: Build the core, or fetch it
         uses: ./.github/actions/rev-zero-core
@@ -382,6 +392,7 @@ jobs:
           persist-credentials: false
           sparse-checkout: |
             apps/rev-zero
+            libs/git-engine
             .github/actions/rev-zero-core
       - name: Photograph the screens
         env:
@@ -414,6 +425,7 @@ jobs:
           persist-credentials: false
           sparse-checkout: |
             apps/rev-zero
+            libs/git-engine
             .github/actions/rev-zero-core
       - name: Build the core, or fetch it
         uses: ./.github/actions/rev-zero-core
@@ -504,6 +516,7 @@ jobs:
           persist-credentials: false
           sparse-checkout: |
             apps/rev-zero
+            libs/git-engine
             .github/actions/rev-zero-core
       - name: Fetch the kept archive
         id: archive

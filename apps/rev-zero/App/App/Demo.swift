@@ -59,6 +59,20 @@ enum Demo {
         print("shape: \(window.bounds.size), \(window.traitCollection.horizontalSizeClass.rawValue), \(scene.effectiveGeometry.interfaceOrientation.rawValue), \(scene.screen.bounds.size)") // lint: allow read by CI
     }
 
+    /// A real version of one of Tau's own examples, from GitHub. `link-refused` names one that does not exist.
+    private static func openLink(in app: AppModel) async throws {
+        let digits = "dea74ba02d354316ddeba0755db052ac29cd0a1", folder = "libs/tau-examples/src/kernels/openscad/fluted-vase"
+        let link = VersionLink(repository: "911881422", version: digits + (view == "link-refused" ? "5" : "4"), folder: folder)
+        guard let path = versionLinkPath(link: link), let address = URL(string: path, relativeTo: Configuration.web), app.links.open(address.absoluteURL, in: app) else {
+            return print("demo failed: not a link") // lint: allow read by CI
+        }
+        if view == "link-reading" { return print("demo ready: link-reading") } // lint: allow read by CI
+        await app.links.settled()
+        await app.document?.settled()
+        print("link: \(app.problem ?? "opened \(app.document?.project.name ?? "nothing"), \(app.document?.scene == nil ? "not built" : "built")")") // lint: allow read by CI
+        print("demo ready: \(view ?? "")") // lint: allow read by CI
+    }
+
     static func run(in app: AppModel) async {
         guard let view else { return }
         await takeShape()
@@ -123,6 +137,7 @@ enum Demo {
                 try await showShared(in: app)
                 return print("demo ready: vase-shared") // lint: allow read by CI
             }
+            if view.hasPrefix("link") { return try await openLink(in: app) }
             if view == "samples" { return try await openEach(in: app) }
             if view == "library" { return try await showLibrary(in: app) }
             if view.hasPrefix("arm") || view.hasPrefix("box"),

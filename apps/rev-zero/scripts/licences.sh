@@ -38,7 +38,8 @@ jq -r '.packages[] | [.name, .version, (.license // "-"), (.repository // "-"), 
 
 missing=0
 while IFS=$'\t' read -r name version licence address folder; do
-  [[ "$name" == rev-zero-* ]] && continue
+  # Tau's own code needs no licence from itself.
+  [[ "$name" == rev-zero-* || "$name" == tau-git-engine ]] && continue
   grep -qxF "$name"$'\t'"$version" "$work/crates" || continue
   files=()
   while IFS= read -r file; do files+=("$file"); done < <(find "$folder" -maxdepth 1 -type f \

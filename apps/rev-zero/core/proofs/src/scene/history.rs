@@ -113,6 +113,49 @@ fn redo_brings_back_what_the_newest_press_hides() {
     assert!(named == if expected { Some(line.undone(count, change) + 1) } else { None });
 }
 
+/// Every press names all of a step or nothing of it, when every press before it did. So a step counts as a whole.
+#[kani::proof]
+#[kani::unwind(5)]
+fn a_press_marks_whole_steps() {
+    let line = Line::any(N);
+    kani::assume(line.is_whole());
+    let at = version(line.count);
+    let marks = if kani::any() { undo_plan(&line, at) } else { redo_plan(&line, at) };
+    let change = crate::any_below(N);
+    kani::assume(change < line.count && line.goes_on(change));
+    let named = |change: usize| marks.iter().find(|(named, _)| *named == name(change)).map(|(_, times)| *times);
+    assert!(named(change) == named(change - 1));
+}
+
+/// The rows of the history, found one below the other from the newest event on, have each change once: a row is the newest
+/// change that is left with every other change of its step, or the opening change alone (H39, H41). What is told of the
+/// whole row is so of each of its changes, and one press of Undo takes back the first row that counts.
+#[kani::proof]
+#[kani::unwind(5)]
+fn a_row_of_the_history_is_one_whole_step() {
+    let line = Line::any(N);
+    let count = line.count;
+    // Where a search goes on: at the newest event, or under a row, where no step goes on.
+    let here = crate::any_below(N + 1);
+    kani::assume(here <= count);
+    kani::assume(here == count || !line.goes_on(here));
+    let newest = (0..here).rev().find(|&event| line.change[event]);
+    let row = run_below(&line, version(count), version(here));
+    assert!(row.is_some() == newest.is_some());
+    let (Some(row), Some(newest)) = (row, newest) else { return };
+    let first = length(row.before);
+    assert!(*row.changes.get(0).unwrap() == name(newest));
+    assert!(row.changes.len() == newest + 1 - first && first <= newest && !line.goes_on(first));
+    let change = crate::any_below(N);
+    let listed = row.changes.iter().any(|listed| *listed == name(change));
+    let of_step = if newest == 0 { change == 0 } else { change > 0 && line.change[change] && line.step[change] == line.step[newest] };
+    assert!(listed == (of_step && change < here));
+    if listed {
+        kani::assume(line.is_whole());
+        assert!(line.counts(count, change) == row.counts);
+    }
+}
+
 /// Going back writes exactly the registers that read differently, with what they read as then, and keeps what those
 /// values were worked out from (H15, H20, H36). It is told the registers touched since, which are all that can differ, as
 /// the proof above has it.

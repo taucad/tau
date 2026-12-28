@@ -42,23 +42,41 @@ pub fn refusal<K>(
     }
 }
 
-/// A proposal writes something, no register twice, and none without saying what its author saw there.
-pub fn well_formed<K: PartialEq, V>(reads: &List<Entry<K, V>>, writes: &List<Entry<K, V>>) -> bool {
+/// A proposal writes something, no register twice, and none without saying what its author saw there. The list of the items
+/// is no register: nobody writes it, and what an author saw of it is said apart.
+pub fn well_formed<K: Thing, V>(reads: &List<Entry<K, V>>, writes: &List<Entry<K, V>>) -> bool {
     let once = |register: &K| writes.iter().filter(|(written, _)| written == register).count() == 1;
     let seen = |register: &K| reads.iter().any(|(read, _)| read == register);
-    !writes.is_empty() && writes.iter().all(|(register, _)| once(register) && seen(register))
+    let list = K::list();
+    !seen(&list) && !writes.is_empty() && writes.iter().all(|(register, _)| once(register) && seen(register))
 }
 
-/// Of what an ask read, the registers that read differently now.
-pub fn stale_reads<K: Clone + PartialEq, V: PartialEq>(
+/// Of what an ask read, the registers that read differently now. When it read the list of the items, `listed` has the
+/// registers that were set then and that put an item in it.
+pub fn stale_reads<K: Thing, V: PartialEq>(
     past: &impl Past<K, V>,
     winners: &Winners<K>,
     reads: &List<Entry<K, V>>,
+    listed: Option<&List<K>>,
 ) -> List<K> {
     let mut stale = List::new();
     for (register, seen) in reads.iter() {
         if value_of(past, winning(winners, register), register) != *seen {
             include(&mut stale, register.clone());
+        }
+    }
+    if let Some(listed) = listed {
+        // An item that was there then and came to be known by no change is not there now.
+        for register in listed.iter() {
+            if value_of(past, winning(winners, register), register).is_none() {
+                include(&mut stale, register.clone());
+            }
+        }
+        for (register, winner) in winners.iter() {
+            let there = listed.iter().any(|listed| listed == register);
+            if register.lists() && !there && value_of(past, *winner, register).is_some() {
+                include(&mut stale, register.clone());
+            }
         }
     }
     stale
@@ -118,8 +136,9 @@ pub fn adoption<K: Clone + PartialEq, V: PartialEq>(
 }
 
 /// Of what an alternative depends on, the registers for which the view it goes into now has neither the value the
-/// alternative started from nor the alternative's own. Care refuses a taking in while there is one.
-pub fn conflicts<K: Clone + PartialEq, V: PartialEq>(
+/// alternative started from nor the alternative's own. Care refuses a taking in while there is one. For the list of the
+/// items they are the registers in which it differs from the one that the alternative started from.
+pub fn conflicts<K: Thing, V: PartialEq>(
     past: &impl Past<K, V>,
     depends: &List<K>,
     start: Version,
@@ -127,10 +146,29 @@ pub fn conflicts<K: Clone + PartialEq, V: PartialEq>(
     ours: &Winners<K>,
 ) -> List<K> {
     let mut conflicts = List::new();
+    let list = K::list();
     for register in depends.iter() {
+        if *register == list {
+            continue;
+        }
         let now = value_of(past, winning(ours, register), register);
         if now != read(past, start, register) && now != value_of(past, winning(theirs, register), register) {
-            conflicts.push(register.clone());
+            include(&mut conflicts, register.clone());
+        }
+    }
+    if depends.iter().any(|register| *register == list) {
+        let (mut moved, mut is_theirs) = (List::new(), true);
+        for (register, _) in ours.iter().chain(theirs.iter()) {
+            if register.lists() {
+                let now = value_of(past, winning(ours, register), register).is_some();
+                is_theirs &= now == value_of(past, winning(theirs, register), register).is_some();
+                if now != read(past, start, register).is_some() {
+                    include(&mut moved, register.clone());
+                }
+            }
+        }
+        if !is_theirs {
+            moved.iter().for_each(|register| include(&mut conflicts, register.clone()));
         }
     }
     conflicts

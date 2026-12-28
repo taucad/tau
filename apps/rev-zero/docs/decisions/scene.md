@@ -109,3 +109,31 @@ The design lets the log win whenever the plain files differ from it. But a perso
 ## D136: A change that changes nothing is not recorded
 
 The core records a proposal whose values are there already, which does no harm to the history. But the next press of Undo would then seem to do nothing. `SceneHost` answers that everything is so already, after it has made sure that what an agent read is still so.
+
+## D139: What a change was worked out from can be the list of the items
+
+Two agents that each looked at a scene with only a dollhouse could put a vase and a candlestick in one spot, because nothing either of them had read was changed by the other. So `Register` has `Items` beside the registers. It can be read and never written, an event keeps it among its reads, and taking an alternative in asks for it as for a register. What was seen of it is said as the registers that put an item in the list, so the answer can name those that differ. `SceneHost::propose` also reads, for everything an agent says about an item, that the item is there.
+
+## D140: A new thing is measured before it lands
+
+Where a candlestick has to stand depends on its own size, which nobody knows before it is built. So an agent's camera (`SceneHost::open_camera`) reads a version with the change that the agent means to propose laid over it. It draws nothing and records nothing. `SceneHost::spot` then gives the place for the same change, with what that was worked out from. Then the thing lands in its place in one change, with its shape built already. The rule for the place is `free` and `stand` (`core/src/protocol/scene/landmarks.rs`), in whole micrometres and with the box of each shape rounded outwards, so nothing is put into anything else by rounding. Boxes lie along the scene's axes: a thing that is turned by 45° gets more room than it needs.
+
+## D141: A camera that draws nothing takes the boxes in the step that builds the shape
+
+The step let such a camera count as drawing a shape without handing it anything, and the store could throw the shape away in the same step. `Owner::measure` hands it over before the store makes room, and `core/proofs/reach` stops when that comes too late or not at all.
+
+## D144: Whatever the person asks names the view they saw
+
+The screen and the owner of the scene run on different threads. An assistant can take an idea in while a touch on that idea is on its way, and the owner would then put the touch into the main scene. So `Ask::Hold`, `Ask::Move` and `Ask::Lift` name a view, as every other ask does, and the owner never fills in the one in front. When the work in that view has ended the answer is `Closed`, whatever else the ask names, and the app drops the touch. A hand still comes down only in the view in front, because the app shows what is under it there and nowhere else.
+
+## D145: Views and agents have names in the log, and no rule reads them
+
+Three ideas that cannot be told apart after a restart cannot be chosen from. A record that starts a view says who started it and for which message, and stands in one frame of the log with the name that people read. An agent's name is written when it is admitted. The names are kept beside the state and not in it, so `step` cannot decide anything by one. An agent that was admitted may only look until it is granted more, for each view apart or for all of them.
+
+## D146: A row of the history is one step
+
+`run_below` finds the rows one below the other: the changes that one press of Undo takes back, and at the bottom the change that opened the project. A press is no row. It changes whether a row counts, and it always changes that for a whole step, which `a_press_marks_whole_steps` proves. In random runs of 400 asks over up to twelve views, with drags, agents, takings in, and closing and opening again, the views, the histories and the pages were those of a plain list of versions.
+
+## D147: A look at another version is known to the host and to no rule
+
+`SceneHost::look` turns the screen to a version. The page then says that it is a look, with Undo and Redo off, and the app switches its controls off. The rules are not told, because a look changes nothing. Whatever turns the screen to another view ends the look. Agents do not read the page on the screen but `SceneHost::page_in`, which is a view as it is recorded.

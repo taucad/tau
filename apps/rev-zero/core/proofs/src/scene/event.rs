@@ -118,7 +118,9 @@ fn a_mark_comes_back_from_its_bytes() {
 #[kani::proof]
 #[kani::unwind(6)]
 fn a_record_without_events_comes_back_from_its_bytes() {
-    let started = Started { name: View(kani::any()), from: View(kani::any()), start: any_version() };
+    let Origin { actor, request, task, .. } = any_origin();
+    let by = Who { actor, request, task };
+    let started = Started { name: View(kani::any()), from: View(kani::any()), by, start: any_version() };
     let end = if kani::any() { End::GivenUp } else { End::TakenInto(View(kani::any())) };
     comes_back(Record::<K, V> {
         events: List::new(),

@@ -65,6 +65,10 @@ fn a_proposal_says_what_it_overwrites() {
         let times = writes.iter().filter(|(there, _)| *there == register as K).count();
         formed &= times == 0 || (times == 1 && given(&reads, register).is_some());
     }
+    let mut listing = reads.clone();
+    listing.push((LIST, None));
+    // What was seen of the list is said apart, and nobody writes it.
+    assert!(!well_formed(&listing, &writes));
     assert!(well_formed(&reads, &writes) == formed);
 }
 
@@ -74,10 +78,26 @@ fn a_proposal_says_what_it_overwrites() {
 fn only_what_reads_differently_is_out_of_date() {
     let line = Line::any(3);
     let reads = any_entries(3);
-    let stale = stale_reads(&line, &line.winners(line.count), &reads);
+    let stale = stale_reads(&line, &line.winners(line.count), &reads, None);
     let register = crate::any_below(REGISTERS);
     let differs = reads.iter().any(|(there, seen)| *there == register as K && *seen != line.read(line.count, register));
     assert!(has(&stale, register) == differs);
+}
+
+/// An ask that read the list of the items is out of date also in each register that puts an item in it and did not then,
+/// or did then and does not now (H28 for the list).
+#[kani::proof]
+#[kani::unwind(5)]
+fn an_ask_that_read_the_list_is_out_of_date_when_it_differs() {
+    let line = Line::any(3);
+    let mut listed = List::new();
+    if kani::any() {
+        listed.push(1);
+    }
+    let was = !listed.is_empty();
+    let stale = stale_reads(&line, &line.winners(line.count), &List::new(), Some(&listed));
+    let register = crate::any_below(REGISTERS);
+    assert!(has(&stale, register) == (register == 1 && was != line.read(line.count, 1).is_some()));
 }
 
 /// An alternative on a line of its own, and any values at all in the view it goes into.
@@ -169,12 +189,20 @@ fn care_finds_every_conflict_and_no_other() {
     let line = &beside.line;
     let start = crate::any_below(4);
     kani::assume(start <= line.count);
-    let depends = any_registers();
+    let mut depends = any_registers();
+    let read_list: bool = kani::any();
+    if read_list {
+        depends.push(LIST);
+    }
     let found = conflicts(&beside, &depends, version(start), &line.winners(line.count), &beside.winners());
     let register = crate::any_below(REGISTERS);
     let now = beside.ours[register];
     let conflict = now != line.read(start, register) && now != line.read(line.count, register);
-    assert!(has(&found, register) == (has(&depends, register) && conflict));
+    // The one register that puts an item in the list.
+    let (then, own, there) = (line.read(start, 1), line.read(line.count, 1), beside.ours[1]);
+    let other_list = there.is_some() != then.is_some() && there.is_some() != own.is_some();
+    let listed = read_list && register == 1 && other_list;
+    assert!(has(&found, register) == ((has(&depends, register) && conflict) || listed));
 }
 
 /// What an alternative's own events were worked out from is all of it told.
@@ -202,9 +230,13 @@ fn the_hand_holds_what_it_is_on_and_records_what_it_changed() {
             draft.now.push((register as K, now[register]));
         }
     }
-    let (view, touched, register) = (View(kani::any()), any_registers(), crate::any_below(REGISTERS));
+    let (view, mut touched, register) = (View(kani::any()), any_registers(), crate::any_below(REGISTERS));
+    let read_list: bool = kani::any();
+    if read_list {
+        touched.push(LIST);
+    }
     let held = under_hand(Some(&draft), view, &touched);
-    assert!(has(&held, register) == (view == draft.view && on[register] && has(&touched, register)));
+    assert!(has(&held, register) == (view == draft.view && on[register] && (has(&touched, register) || (read_list && register == 1))));
     assert!(under_hand::<K, V>(None, view, &touched).is_empty());
     let changed = on[register] && before[register] != now[register];
     assert!(given(&drafted(&draft), register) == if changed { Some(now[register]) } else { None });

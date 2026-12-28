@@ -18,6 +18,8 @@ pub struct Shown<K> {
     pub name: View,
     /// The view it was started in. The main view names itself.
     pub from: View,
+    /// Who started it, and for what.
+    pub by: Who,
     /// The version it started from.
     pub start: Version,
     pub newest: Version,
@@ -29,7 +31,8 @@ pub struct Shown<K> {
 impl<K> Shown<K> {
     /// The main view of a project that was just made.
     pub fn main() -> Shown<K> {
-        Shown { name: View::MAIN, from: View::MAIN, start: None, newest: None, winners: List::new(), end: None }
+        let by = Who { actor: Actor::PERSON, request: Request(0), task: None };
+        Shown { name: View::MAIN, from: View::MAIN, by, start: None, newest: None, winners: List::new(), end: None }
     }
 }
 

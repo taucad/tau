@@ -392,6 +392,9 @@ enum DemoTeam {
         app.panel = .conversation
         try await Task.sleep(for: .seconds(1))
         func open(_ title: String) { if let session = team.members.first(where: { $0.title == title }) { app.open(session) } }
+        // It is started by another session, which can take a while on a busy machine.
+        for _ in 0..<200 where !team.members.contains(where: { $0.title == "Spring" }) { try await Task.sleep(for: .milliseconds(50)) }
+        guard team.members.contains(where: { $0.title == "Spring" }) else { return print("demo failed: the spring was not started") } // lint: allow read by CI
         switch view {
         case "threads-paused":
             guard let id = app.document?.id, let clasp = team.members.first(where: { $0.title == "Clasp" }) else { break }

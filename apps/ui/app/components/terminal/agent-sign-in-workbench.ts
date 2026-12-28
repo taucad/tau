@@ -7,9 +7,11 @@
  */
 
 import type { DockviewApi, IDockviewPanel } from 'dockview-react';
-import { externalAgentDisplayName } from '#lib/agent-host-placement.js';
+import { agentTerminalTitle } from '#components/terminal/agent-terminal-title.js';
 import {
+  agentTerminalTaskOf,
   dismissAgentSignIn,
+  holdAgentTerminalWorkbench,
   openAgentSignIns,
   subscribeAgentSignIns,
   takeAgentSignInFocus,
@@ -18,7 +20,7 @@ import {
 /** The Dockview component a sign-in panel renders. @public */
 export const agentSignInComponent = 'agentSignIn';
 
-/** A sign-in panel's parameters: the agent alone. @public */
+/** A sign-in or update panel's parameters: its tab key alone. @public */
 export type AgentSignInPanelParameters = Readonly<{ agentId: string }>;
 
 /**
@@ -75,7 +77,7 @@ export const connectAgentSignInWorkbench = ({
           api.addPanel({
             id,
             component: agentSignInComponent,
-            title: `Sign in to ${externalAgentDisplayName(agentId)}`,
+            title: agentTerminalTitle(agentTerminalTaskOf(agentId)),
             params: { agentId } satisfies AgentSignInPanelParameters,
             inactive: agentId !== focus,
             ...(group === undefined ? {} : { position: { direction: 'within', referenceGroup: group } }),
@@ -102,9 +104,11 @@ export const connectAgentSignInWorkbench = ({
       dismissAgentSignIn(agentId);
     }
   });
+  const releaseWorkbench = holdAgentTerminalWorkbench();
   reconcile();
   return () => {
     disposed = true;
+    releaseWorkbench();
     unsubscribe();
     layout.dispose();
     removed.dispose();

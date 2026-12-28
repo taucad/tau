@@ -110,8 +110,13 @@ const endWindowsTree = (pid: number | undefined): void => {
  * @param budget - Milliseconds before it is ended.
  * @returns Its stdout.
  * @throws What `execFile` rejects with; on Windows a run ended at the budget is `killed` by `taskkill /T /F`.
+ * @internal
  */
-const runVersion = async (executable: string, environment: NodeJS.ProcessEnv, budget: number): Promise<string> => {
+export const readCliVersion = async (
+  executable: string,
+  environment: NodeJS.ProcessEnv,
+  budget: number,
+): Promise<string> => {
   const windows = process.platform === 'win32';
   const run = execFileAsync(executable, ['--version'], {
     ...(windows ? {} : { timeout: budget }),
@@ -154,6 +159,28 @@ export const acpCliProbeTimeout = 10_000;
  * @public
  */
 export const acpModelProbeTimeout = 15_000;
+
+/** How one vendor publishes its CLI, and what a person sets to stop it updating. @public */
+export type AcpCliUpdates = {
+  /** The npm package the CLI is published as; its tags name the newest version. */
+  readonly npmPackage: string;
+  /** Parts of the real path, after links and with `/` separators, that only the vendor's own install script writes. */
+  readonly installerDirectories: readonly string[];
+  /** Variables that turn the CLI's own updates off. */
+  readonly offVariables: readonly string[];
+  /** The person's own settings file for the CLI. */
+  readonly settings?:
+    | {
+        /** Its file name, in the directory the first `configEnv` names, or in `directory` under the home directory. */
+        readonly file: string;
+        readonly directory: string;
+        /** Matches the file's text when it turns updates, or the check for them, off. */
+        readonly off: RegExp;
+        /** Matches it when the CLI follows its npm package's `stable` tag. */
+        readonly stable?: RegExp | undefined;
+      }
+    | undefined;
+};
 
 /** One reviewed external agent: its adapter pin and everything Tau knows about it. @public */
 export type AcpAgentProfile = {
@@ -250,8 +277,15 @@ export type AcpAgentProfile = {
    * never runs it; the host picks the line for its own platform.
    */
   readonly installCommand?: AcpShellCommand | undefined;
-  /** The vendor's own update command, shown on a `CLI_TOO_OLD` refusal. Tau never runs it. */
+  /**
+   * The vendor's own update command, shown on a `CLI_TOO_OLD` refusal.
+   *
+   * The desktop runs an update only when the person asks for it, with the command for how that copy was installed
+   * (`acpUpdateLaunch`), not with this line.
+   */
   readonly updateCommand?: AcpShellCommand | undefined;
+  /** How this CLI is published and what turns its updates off, for a host that offers them (policy rule 16). */
+  readonly updates?: AcpCliUpdates | undefined;
   /**
    * Terminal command shown when the agent needs its own local login. Tau never executes it.
    *
@@ -323,6 +357,7 @@ export type ReviewedAcpAgentProfile = AcpAgentProfile & {
   readonly fallbackExecutables: Readonly<Record<AcpSupportedPlatform, readonly string[]>>;
   readonly installCommand: AcpShellCommand;
   readonly updateCommand: AcpShellCommand;
+  readonly updates: AcpCliUpdates;
   readonly loginCommand: string;
   readonly loginArgs: readonly string[];
   readonly defaultModePreference: readonly string[];
@@ -381,6 +416,19 @@ export const acpAgentProfiles: readonly ReviewedAcpAgentProfile[] = [
       windows: 'irm https://claude.ai/install.ps1 | iex',
     },
     updateCommand: { posix: 'claude update', windows: 'claude update' },
+    updates: {
+      npmPackage: '@anthropic-ai/claude-code',
+      /* Where claude.ai/install.sh and install.ps1 put it: the setup page, read 2026-12-28. */
+      installerDirectories: ['/.local/share/claude/versions/', '/.local/bin/claude.exe'],
+      /* Variables, `env` settings and `autoUpdatesChannel`: the setup and settings pages, read 2026-12-28. */
+      offVariables: ['DISABLE_AUTOUPDATER', 'DISABLE_UPDATES'],
+      settings: {
+        file: 'settings.json',
+        directory: '.claude',
+        off: /"DISABLE_(?:AUTOUPDATER|UPDATES)"\s*:\s*"?(?:1|true|yes|on)\b/iu,
+        stable: /"autoUpdatesChannel"\s*:\s*"stable"/u,
+      },
+    },
     /* From code.claude.com/docs/en/cli-reference, read 2026-11-15. */
     loginCommand: 'claude auth login',
     loginArgs: ['auth', 'login'],
@@ -432,6 +480,18 @@ export const acpAgentProfiles: readonly ReviewedAcpAgentProfile[] = [
     },
     /* Listed by `codex --help` on the operator's Mac, 2026-11-15. */
     updateCommand: { posix: 'codex update', windows: 'codex update' },
+    updates: {
+      npmPackage: '@openai/codex',
+      /* From chatgpt.com/codex/install.sh:20 (`STANDALONE_ROOT`) and install.ps1, read 2026-12-28. */
+      installerDirectories: ['/packages/standalone/', '/Programs/OpenAI/Codex/'],
+      offVariables: [],
+      /* From the openai/codex configuration reference, read 2026-12-22. */
+      settings: {
+        file: 'config.toml',
+        directory: '.codex',
+        off: /^\s*check_for_update_on_startup\s*=\s*false\b/mu,
+      },
+    },
     loginCommand: 'codex login',
     loginArgs: ['login'],
     /* The codex-acp 1.7.0 `AgentMode` (dist/index.js:27297-27339) offers no `auto`: `agent`
@@ -473,6 +533,13 @@ export const acpAgentProfiles: readonly ReviewedAcpAgentProfile[] = [
       windows: 'irm https://x.ai/cli/install.ps1 | iex',
     },
     updateCommand: { posix: 'grok update', windows: 'grok update' },
+    updates: {
+      npmPackage: '@xai-official/grok',
+      /* From x.ai/cli/install.sh:179-180 (`DOWNLOAD_DIR`, `BIN_DIR`), read 2026-12-28. */
+      installerDirectories: ['/.grok/'],
+      /* Named by `grok --help` 1.0.116, 2026-12-22. */
+      offVariables: ['GROK_DISABLE_AUTOUPDATER'],
+    },
     loginCommand: 'grok login',
     loginArgs: ['login'],
     /* Grok's Tau-owned permission select (`grokControlOptions`) offers `auto` only when Grok reports
@@ -599,6 +666,11 @@ export const resolveAcpAdapters = (options: {
   readonly platform?: NodeJS.Platform | undefined;
   /** File probe for locating CLIs; the real file system unless a test confines it. */
   readonly fileSystem?: AcpExecutableFileSystem | undefined;
+  /**
+   * The copy of an agent's CLI the person chose, by agent id. One that is no longer an executable file is passed over
+   * for the search every other agent gets.
+   */
+  readonly chosenExecutables?: Readonly<Record<string, string>> | undefined;
 }): AcpAgentDiscovery => {
   const environment = options.environment ?? process.env;
   const locating = acpLocateContext({ environment, platform: options.platform, fileSystem: options.fileSystem });
@@ -624,7 +696,12 @@ export const resolveAcpAdapters = (options: {
     /* Found once here, not per probe: discovery probes versions and models in
      * parallel, and both must start the same executable. A CLI found nowhere
      * stays unset, and the version probe refuses it without running anything. */
-    const location = locateAcpCli(profile, locating);
+    const chosen = options.chosenExecutables?.[profile.id];
+    /* A chosen copy counts as a fallback: the bare name may start another, so its sign-in command names the path. */
+    const location =
+      chosen !== undefined && locating.isExecutableFile(chosen)
+        ? ({ found: true, executablePath: chosen, executableSource: 'fallback' } as const)
+        : locateAcpCli(profile, locating);
     const pin =
       location?.found === true
         ? { ...profile, executablePath: location.executablePath, executableSource: location.executableSource }
@@ -664,8 +741,9 @@ export const resolveAcpAdapters = (options: {
  * @param installed - The version the CLI reported.
  * @param floor - The pin's minimum.
  * @returns `true` when `installed` is older than `floor`.
+ * @internal
  */
-const olderThan = (installed: string, floor: string): boolean => {
+export const olderThan = (installed: string, floor: string): boolean => {
   const a = installed.split('.').map(Number);
   const b = floor.split('.').map(Number);
   for (let index = 0; index < 3; index += 1) {
@@ -788,7 +866,7 @@ export const probeAcpAgents = async (
       const executable = adapter.executablePath ?? location?.executablePath ?? adapter.cli;
       const started = performance.now();
       try {
-        const stdout = await runVersion(executable, environment, budget);
+        const stdout = await readCliVersion(executable, environment, budget);
         const line = stdout.trim().split('\n')[0] ?? '';
         const installed = /\d+\.\d+\.\d+/u.exec(line)?.[0];
         const elapsed = Math.round(performance.now() - started);
@@ -1087,6 +1165,8 @@ export const discoverAcpAgents = async (options: {
   readonly fileSystem?: AcpExecutableFileSystem | undefined;
   /** Receives a warning for a version line the probe cannot read; `console.warn` by default. */
   readonly onWarning?: ((message: string) => void) | undefined;
+  /** The copy of an agent's CLI the person chose, by agent id, as {@link resolveAcpAdapters} takes it. */
+  readonly chosenExecutables?: Readonly<Record<string, string>> | undefined;
 }): Promise<AcpAgentDiscovery> => {
   const resolved = resolveAcpAdapters(options);
   /* An agent whose CLI is not on this machine is refused by the version probe;

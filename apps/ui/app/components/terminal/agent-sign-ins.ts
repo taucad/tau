@@ -7,6 +7,9 @@
  * never carries on in its place, and a non-zero exit stays until the next sign-in for that agent so the card can say how
  * it ended. Asking again after a sign-in ended starts a fresh attempt in the same tab. The list lives for the page, not
  * in any saved layout, so a reload never reopens a sign-in.
+ *
+ * An agent CLI's own update (policy rule 16) is the same kind of tab, so it is held here too, under its own key: the
+ * agent's sign-in and its update never share a tab, an attempt or an outcome.
  */
 
 import type { ChatId } from '@taucad/project-core/chat-id';
@@ -18,6 +21,29 @@ import { isDesktopTarget } from '#lib/build-target.js';
 /** How a sign-in that failed ended: its exit code, or `undefined` when a signal stopped it. @public */
 export type AgentSignInFailure = Readonly<{ exitCode: number | undefined }>;
 
+/** What an agent's terminal tab runs. @public */
+export type AgentTerminalTask = Readonly<{ kind: 'sign-in' | 'update'; agentId: string }>;
+
+const updatePrefix = 'update:';
+
+/**
+ * The task one tab key names: an update for a key {@link requestAgentUpdate} made, else that agent's sign-in.
+ *
+ * @param key - A key from {@link openAgentSignIns}.
+ * @returns The task.
+ * @public
+ */
+export const agentTerminalTaskOf = (key: string): AgentTerminalTask =>
+  key.startsWith(updatePrefix)
+    ? { kind: 'update', agentId: key.slice(updatePrefix.length) }
+    : { kind: 'sign-in', agentId: key };
+
+/** Workbenches on the page that draw the tabs. */
+let workbenches = 0;
+/** The update asked for where no workbench could draw its tab, such as Home: the page draws it in a dialog. */
+let detached: string | undefined;
+/** Updates that start by themselves once their tab is ready: once for each click, never when a layout redraws the tab. */
+const pendingStarts = new Set<string>();
 let open: readonly string[] = [];
 /** The chats that asked for each agent's current sign-in. */
 const requesters = new Map<string, ReadonlySet<string>>();
@@ -64,6 +90,57 @@ export const requestAgentSignIn = (agentId: string, chatId?: ChatId): void => {
 };
 
 /**
+ * Open the tab that runs one agent CLI's own update, or bring it forward. It starts at once: the person's Update click
+ * asked for it.
+ *
+ * @param agentId - The agent whose CLI to update; main decides what runs for it.
+ * @public
+ */
+export const requestAgentUpdate = (agentId: string): void => {
+  const key = `${updatePrefix}${agentId}`;
+  if (!open.includes(key) || ended.has(key)) {
+    pendingStarts.add(key);
+    detached = workbenches === 0 ? key : undefined;
+  }
+  requestAgentSignIn(key);
+};
+
+/**
+ * Take a tab's leave to start without an Enter, once for each Update click.
+ *
+ * @param key - The tab's key.
+ * @returns Whether the person's click still waits to be carried out.
+ * @public
+ */
+export const takeAgentUpdateStart = (key: string): boolean => pendingStarts.delete(key);
+
+/**
+ * Say that a workbench draws the tabs from now on.
+ *
+ * @returns The undo, for when it goes.
+ * @public
+ */
+export const holdAgentTerminalWorkbench = (): (() => void) => {
+  workbenches += 1;
+  return () => {
+    workbenches -= 1;
+  };
+};
+
+/**
+ * The update the page draws in a dialog, re-rendering on each change.
+ *
+ * @returns Its key while it is open, or `undefined`.
+ * @public
+ */
+export const useDetachedAgentTerminal = (): string | undefined =>
+  useSyncExternalStore(
+    subscribeAgentSignIns,
+    () => (detached !== undefined && open.includes(detached) ? detached : undefined),
+    () => undefined,
+  );
+
+/**
  * Close one sign-in tab, which stops its CLI if it still runs.
  *
  * @param agentId - The tab's agent.
@@ -80,12 +157,12 @@ export const dismissAgentSignIn = (agentId: string): void => {
 };
 
 /**
- * The agents whose sign-in tabs are open, in the order they were asked for.
+ * The tabs a workbench draws, in the order they were asked for: all but an update the page draws in its dialog.
  *
- * @returns The agent ids.
+ * @returns The tab keys.
  * @public
  */
-export const openAgentSignIns = (): readonly string[] => open;
+export const openAgentSignIns = (): readonly string[] => open.filter((key) => key !== detached);
 
 /**
  * Follow the open sign-ins and their exits.
@@ -179,10 +256,21 @@ export const useAgentSignInAttempt = (agentId: string): number =>
   );
 
 /**
- * The preload's sign-in bridge, on a desktop build whose shell has one: the only place Tau can run a sign-in itself.
+ * The preload's bridge for one kind of tab, on a desktop build whose shell has it: the only place Tau can run a vendor's
+ * CLI itself.
  *
+ * @param kind - A sign-in, or an update.
  * @returns The bridge, or `undefined` in the browser, against a remote host and on an older shell.
  * @public
  */
-export const desktopAgentSignInBridge = (): DesktopAgentSignInBridge | undefined =>
-  isDesktopTarget() ? (globalThis as { tau?: { agentSignIn?: DesktopAgentSignInBridge } }).tau?.agentSignIn : undefined;
+export const desktopAgentSignInBridge = (
+  kind: AgentTerminalTask['kind'] = 'sign-in',
+): DesktopAgentSignInBridge | undefined => {
+  if (!isDesktopTarget()) {
+    return undefined;
+  }
+  const shell = (
+    globalThis as { tau?: { agentSignIn?: DesktopAgentSignInBridge; agentUpdate?: DesktopAgentSignInBridge } }
+  ).tau;
+  return kind === 'update' ? shell?.agentUpdate : shell?.agentSignIn;
+};

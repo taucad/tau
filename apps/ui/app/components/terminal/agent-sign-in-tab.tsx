@@ -7,6 +7,9 @@
  * renderer's in-memory scrollback, which goes when the tab closes. A link the CLI prints opens in the person's default
  * browser on Ctrl/Cmd+click, never inside Tau. The tab ends when the CLI exits, and tells the chat the exit code alone.
  * Asking for the sign-in again once it has ended starts a fresh attempt in the same tab.
+ *
+ * An update's tab (policy rule 16) is the same, except that it runs as soon as it is ready: the person already chose
+ * Update, on a control that named the command.
  */
 
 import { useEffect, useRef, useState } from 'react';
@@ -19,10 +22,13 @@ import type {
 import { Button } from '@taucad/ui/components/button';
 import { externalAgentDisplayName } from '#lib/agent-host-placement.js';
 import {
+  agentTerminalTaskOf,
   reportAgentSignInExit,
   reportAgentSignInRefused,
+  takeAgentUpdateStart,
   useAgentSignInAttempt,
 } from '#components/terminal/agent-sign-ins.js';
+import { agentTerminalTitle } from '#components/terminal/agent-terminal-title.js';
 import type { TerminalRendererView } from '#components/terminal/terminal-renderer.js';
 import { outputSlices } from '#components/terminal/terminal-output-text.js';
 import {
@@ -44,6 +50,7 @@ type TabState =
 const printable = (text: string): string => text.replaceAll(/[\u0000-\u001F\u007F-\u009F]/gu, '?');
 
 type AgentSignInTabProperties = {
+  /** The tab's key: an agent id for its sign-in, or the key `requestAgentUpdate` made for its update. */
   readonly agentId: string;
   readonly bridge: DesktopAgentSignInBridge;
   readonly onClose: () => void;
@@ -74,7 +81,9 @@ function AgentSignInAttempt({
   onClose,
   loadRenderer = loadTerminalRenderer,
 }: AgentSignInTabProperties): React.JSX.Element {
-  const name = externalAgentDisplayName(agentId);
+  const { kind, agentId: taskAgentId } = agentTerminalTaskOf(agentId);
+  const isUpdate = kind === 'update';
+  const name = externalAgentDisplayName(taskAgentId);
   const hostRef = useRef<HTMLDivElement>(null);
   const runRef = useRef<(() => void) | undefined>(undefined);
   const [state, setState] = useState<TabState>({ phase: 'opening' });
@@ -111,12 +120,16 @@ function AgentSignInAttempt({
       switch (frame.type) {
         case 'ready': {
           ready = true;
+          const isAsked = takeAgentUpdateStart(agentId);
           view.write(
-            `\u001B[2mPress Enter to run ${printable(externalAgentDisplayName(agentId))}'s own sign-in. Tau does not read what happens here.\u001B[0m\r\n$ ${printable(frame.commandLine)}`,
+            `\u001B[2m${isAsked ? 'Running' : 'Press Enter to run'} ${printable(externalAgentDisplayName(taskAgentId))}'s own ${kind}. Tau does not read what happens here.\u001B[0m\r\n$ ${printable(frame.commandLine)}`,
             () => undefined,
           );
           view.focus();
           setState({ phase: 'ready' });
+          if (isAsked) {
+            run();
+          }
           break;
         }
         case 'output': {
@@ -139,7 +152,7 @@ function AgentSignInAttempt({
       }
     };
 
-    session = bridge.open(agentId, (frame) => {
+    session = bridge.open(taskAgentId, (frame) => {
       if (!disposed) {
         draw(frame);
       }
@@ -212,12 +225,16 @@ function AgentSignInAttempt({
       view?.dispose();
       view = undefined;
     };
-  }, [agentId, bridge, loadRenderer]);
+  }, [agentId, bridge, kind, loadRenderer, taskAgentId]);
 
   return (
     /* `ph-no-capture`: neither analytics autocapture nor session replay records a vendor's sign-in URL or code,
      * which the renderer's hidden screen-reader region holds as text. */
-    <div role='region' aria-label={`Sign in to ${name}`} className='ph-no-capture flex size-full flex-col'>
+    <div
+      role='region'
+      aria-label={agentTerminalTitle({ kind, agentId: taskAgentId })}
+      className='ph-no-capture flex size-full flex-col'
+    >
       <div className='relative min-h-0 flex-1'>
         <div
           ref={hostRef}
@@ -228,7 +245,7 @@ function AgentSignInAttempt({
       {state.phase === 'ready' ? (
         <div className='flex flex-wrap items-center gap-2 border-t bg-card p-3 text-sm'>
           <span className='min-w-0 flex-1 text-muted-foreground'>
-            {`Press Enter to run ${name}'s own sign-in. It opens in your browser.`}
+            {`Press Enter to run ${name}'s own ${kind}.${isUpdate ? '' : ' It opens in your browser.'}`}
           </span>
           <Button size='sm' onClick={() => runRef.current?.()}>
             Run
@@ -240,8 +257,10 @@ function AgentSignInAttempt({
           <span className='min-w-0 flex-1'>
             {state.phase === 'ended'
               ? state.exitCode === 0
-                ? `Signed in. The chat that asked continues where ${name} stopped, as soon as it is open.`
-                : `The sign-in ended${state.exitCode === null ? ' before it finished' : ` with exit code ${String(state.exitCode)}`}.`
+                ? isUpdate
+                  ? `The update finished. Tau is reading ${name}'s models again.`
+                  : `Signed in. The chat that asked continues where ${name} stopped, as soon as it is open.`
+                : `The ${kind} ended${state.exitCode === null ? ' before it finished' : ` with exit code ${String(state.exitCode)}`}.`
               : state.message}
           </span>
           <Button size='sm' variant='outline' onClick={onClose}>

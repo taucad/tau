@@ -10,6 +10,9 @@
  * Main relays the person's keystrokes to the PTY and the PTY's output to the page, and reads, parses, logs or keeps
  * neither: a vendor's sign-in URL, a pasted code or a printed token passes through as opaque terminal data. The log
  * names the agent and the exit code only.
+ *
+ * The same relay runs an agent CLI's own update when the person chooses Update (policy rule 16), as a second instance
+ * with its own channels: the page still names only the agent, and main still chooses what runs.
  */
 
 import type { IpcMain, IpcMainEvent, MessagePortMain } from 'electron';
@@ -63,6 +66,12 @@ export type AgentSignInOptions = {
   readonly createChannel: () => { port1: MessagePortMain; port2: MessagePortMain };
   /** Where the CLI starts when its environment names no `HOME`. */
   readonly home: string;
+  /** What the tab is for, as its messages and the log name it: a sign-in unless this relay runs updates. */
+  readonly subject?: 'sign-in' | 'update' | undefined;
+  /** The relay's own IPC routes; the sign-in's by default. */
+  readonly channels?: Readonly<{ open: string; port: string }> | undefined;
+  /** Called when a started CLI exits by itself. */
+  readonly onExit?: ((agentId: string) => void) | undefined;
   readonly log: (level: 'info' | 'warn' | 'error', event: string, detail?: Readonly<Record<string, unknown>>) => void;
 };
 
@@ -109,7 +118,9 @@ const launchFor = (options: AgentSignInOptions, agentId: string): AgentSignInLau
   try {
     return options.launchOf(agentId) ?? notFound;
   } catch (error) {
-    return isCliNotFound(error) ? cliGone : refusal('pty-unavailable', 'Tau could not prepare the sign-in.');
+    return isCliNotFound(error)
+      ? cliGone
+      : refusal('pty-unavailable', `Tau could not prepare the ${options.subject ?? 'sign-in'}.`);
   }
 };
 
@@ -141,7 +152,7 @@ const outputPieces = (text: string): string[] => {
  * @returns The relay, for quit.
  */
 export const registerAgentSignIn = (options: AgentSignInOptions): AgentSignIn => {
-  const { log } = options;
+  const { log, subject = 'sign-in', channels = desktopAgentSignInChannels } = options;
   /** At most one sign-in per agent, whichever window asked. */
   const live = new Map<string, Session>();
 
@@ -182,7 +193,7 @@ export const registerAgentSignIn = (options: AgentSignInOptions): AgentSignIn =>
     /* Located again at Enter: the file may have moved or gone since the tab opened (policy rule 4). */
     const launch = launchFor(options, session.agentId);
     if ('type' in launch) {
-      log('warn', 'agent-sign-in.refused', { agentId: session.agentId, code: launch.code });
+      log('warn', `agent-${subject}.refused`, { agentId: session.agentId, code: launch.code });
       end(session, launch);
       return;
     }
@@ -190,8 +201,8 @@ export const registerAgentSignIn = (options: AgentSignInOptions): AgentSignIn =>
     try {
       binding = await options.loadPty();
     } catch {
-      log('warn', 'agent-sign-in.refused', { agentId: session.agentId, code: 'pty-unavailable' });
-      end(session, refusal('pty-unavailable', 'Tau could not open a terminal for the sign-in.'));
+      log('warn', `agent-${subject}.refused`, { agentId: session.agentId, code: 'pty-unavailable' });
+      end(session, refusal('pty-unavailable', `Tau could not open a terminal for the ${subject}.`));
       return;
     }
     if (session.ended) {
@@ -211,12 +222,12 @@ export const registerAgentSignIn = (options: AgentSignInOptions): AgentSignIn =>
         env: { ...env, TERM: 'xterm-256color' },
       });
     } catch {
-      log('warn', 'agent-sign-in.refused', { agentId: session.agentId, code: 'pty-unavailable' });
-      end(session, refusal('pty-unavailable', 'The sign-in could not start.'));
+      log('warn', `agent-${subject}.refused`, { agentId: session.agentId, code: 'pty-unavailable' });
+      end(session, refusal('pty-unavailable', `The ${subject} could not start.`));
       return;
     }
     session.pty = pty;
-    log('info', 'agent-sign-in.started', { agentId: session.agentId });
+    log('info', `agent-${subject}.started`, { agentId: session.agentId });
     pty.onData((data) => {
       if (!session.ended) {
         for (const piece of outputPieces(data)) {
@@ -227,7 +238,7 @@ export const registerAgentSignIn = (options: AgentSignInOptions): AgentSignIn =>
     pty.onExit(({ exitCode, signal }) => {
       if (session.ended) {
         /* Tau stopped it (tab closed, window gone, quit): not an exit the person's sign-in reached. */
-        log('info', 'agent-sign-in.stopped', { agentId: session.agentId });
+        log('info', `agent-${subject}.stopped`, { agentId: session.agentId });
         return;
       }
       session.pty = undefined;
@@ -235,19 +246,20 @@ export const registerAgentSignIn = (options: AgentSignInOptions): AgentSignIn =>
       const exited: AgentSignInHostFrame = signal
         ? { type: 'exited', exitCode: null, signal: String(signal) }
         : { type: 'exited', exitCode, signal: null };
-      log('info', 'agent-sign-in.exited', {
+      log('info', `agent-${subject}.exited`, {
         agentId: session.agentId,
         exitCode: exited.exitCode,
         signal: exited.signal,
       });
       end(session, exited);
+      options.onExit?.(session.agentId);
     });
   };
 
   const serve = (session: Session, message: unknown): void => {
     const parsed = agentSignInClientFrameSchema.safeParse(message);
     if (!parsed.success) {
-      end(session, refusal('invalid-frame', 'The sign-in closed after an invalid message.'));
+      end(session, refusal('invalid-frame', `The ${subject} closed after an invalid message.`));
       return;
     }
     const frame = parsed.data;
@@ -276,18 +288,18 @@ export const registerAgentSignIn = (options: AgentSignInOptions): AgentSignIn =>
     }
   };
 
-  options.ipcMain.on(desktopAgentSignInChannels.open, (event: IpcMainEvent, payload: unknown) => {
+  options.ipcMain.on(channels.open, (event: IpcMainEvent, payload: unknown) => {
     if (!options.trusted(event.senderFrame)) {
       return;
     }
     const { requestId, agentId } = (payload ?? {}) as { requestId?: unknown; agentId?: unknown };
     if (typeof requestId !== 'string' || requestId === '' || requestId.length > terminalLimits.requestIdCharacters) {
-      log('warn', 'agent-sign-in.invalid-request');
+      log('warn', `agent-${subject}.invalid-request`);
       return;
     }
     const answer = (message: Record<string, unknown>, ports?: MessagePortMain[]): boolean => {
       try {
-        event.senderFrame?.postMessage(desktopAgentSignInChannels.port, { requestId, ...message }, ports);
+        event.senderFrame?.postMessage(channels.port, { requestId, ...message }, ports);
         return true;
       } catch {
         return false;
@@ -295,13 +307,13 @@ export const registerAgentSignIn = (options: AgentSignInOptions): AgentSignIn =>
     };
     const id = signInAgentSchema.safeParse(agentId);
     if (!id.success) {
-      answer({ refusal: { code: 'invalid-frame', message: 'The sign-in closed after an invalid message.' } });
+      answer({ refusal: { code: 'invalid-frame', message: `The ${subject} closed after an invalid message.` } });
       return;
     }
     const existing = live.get(id.data);
     if (existing?.started === true) {
       answer({
-        refusal: { code: 'already-signing-in', message: 'A sign-in for this agent is already running in Tau.' },
+        refusal: { code: 'already-signing-in', message: `Tau is already running the ${subject} for this agent.` },
       });
       return;
     }
@@ -311,7 +323,7 @@ export const registerAgentSignIn = (options: AgentSignInOptions): AgentSignIn =>
     }
     const launch = launchFor(options, id.data);
     if ('type' in launch) {
-      log('warn', 'agent-sign-in.refused', { agentId: id.data, code: launch.code });
+      log('warn', `agent-${subject}.refused`, { agentId: id.data, code: launch.code });
       answer({ refusal: { code: launch.code, message: launch.message } });
       return;
     }

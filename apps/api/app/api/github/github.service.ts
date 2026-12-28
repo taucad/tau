@@ -23,7 +23,11 @@ import type { Environment } from '@taucad/api-core';
 import { DatabaseService } from '@taucad/api-database';
 import { githubConnection, githubRepositoryWrite } from '@taucad/api-database/schema';
 import { RedisService } from '@taucad/api-redis';
-import { generateGithubConnectionId, githubAttemptIdSchema } from '@taucad/types/github-connection-id';
+import {
+  generateGithubConnectionId,
+  githubAttemptIdSchema,
+  readGithubConnectionId,
+} from '@taucad/types/github-connection-id';
 import type { GithubConnectionId, GithubAttemptId } from '@taucad/types/github-connection-id';
 import { authSessionIdSchema } from '@taucad/api-auth';
 import type { AuthSessionId } from '@taucad/api-auth';
@@ -965,6 +969,28 @@ export class GithubService {
         },
       });
     return { writeEnabled: true };
+  }
+
+  /** Opens one repository for reading, by the first of the person's accounts that GitHub lets read it. */
+  public async readLease(userId: UserId, repositoryId: number): Promise<string | undefined> {
+    for (const { id } of await this.list(userId)) {
+      const connectionId = readGithubConnectionId(id);
+      if (connectionId === undefined) {
+        continue;
+      }
+      try {
+        // oxlint-disable-next-line no-await-in-loop -- the next account is asked only when this one may not read.
+        const { accessToken } = await this.repositoryToken(userId, connectionId, { repositoryId, operation: 'read' });
+        return accessToken;
+      } catch (error) {
+        /* This account may not, or its connection has ended. Anything else says nothing about access. */
+        const status = error instanceof HttpException ? error.getStatus() : 500;
+        if (![401, 403, 404, 409].includes(status)) {
+          throw error;
+        }
+      }
+    }
+    return undefined;
   }
 
   /** The root credential is never returned over HTTP; each client lease names one repository and operation. */

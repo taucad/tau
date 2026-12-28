@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/naming-convention -- GitHub wire fixtures. */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mock, mockDeep } from 'vitest-mock-extended';
+import { ForbiddenException } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
 import type { Environment } from '@taucad/api-core';
 import type { DatabaseService } from '@taucad/api-database';
@@ -137,6 +138,22 @@ describe('GitHub repository capabilities', () => {
       },
     ]);
   });
+  it('should read with the first account that may, and with none when none may', async () => {
+    const { service } = fixture();
+    const user = exampleId(userIdSchema, 'user');
+    const second = '00000000-0000-4000-8000-000000000003';
+    vi.spyOn(service, 'list').mockResolvedValue(
+      [connection, second].map((id) => ({ id, subject: 42, login: 'ada', generation: 1 })),
+    );
+    const denied = new ForbiddenException({ code: 'GITHUB_REPOSITORY_READ_DENIED' });
+    const token = vi.spyOn(service, 'repositoryToken').mockRejectedValue(denied);
+    await expect(service.readLease(user, 9)).resolves.toBeUndefined();
+    token.mockRejectedValueOnce(denied).mockResolvedValueOnce({ accessToken: 'second', expiresAt: '', generation: 1 });
+    await expect(service.readLease(user, 9)).resolves.toBe('second');
+    token.mockRejectedValueOnce(new Error('GitHub is away'));
+    await expect(service.readLease(user, 9)).rejects.toThrow('GitHub is away');
+  });
+
   it('should accept a matching installation ID when the provider includes it', async () => {
     const { service, provider } = fixture();
     Object.assign(provider.scoped.installation, { id: 12 });

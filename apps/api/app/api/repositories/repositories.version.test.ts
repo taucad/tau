@@ -62,7 +62,7 @@ afterEach(() => {
 });
 
 /** GitHub, played by Git itself on a local repository. */
-const stubGithub = (visibility = 'public') => {
+const stubGithub = (visibility = 'public', lease?: string) => {
   const asked: string[] = [];
   vi.stubGlobal(
     'fetch',
@@ -78,7 +78,9 @@ const stubGithub = (visibility = 'public') => {
         );
       }
       expect(url.href).toBe('https://github.com/taucad/examples.git/git-upload-pack');
-      expect(new Headers(init?.headers).has('authorization')).toBe(false);
+      expect(new Headers(init?.headers).get('authorization')).toBe(
+        lease === undefined ? null : `Basic ${Buffer.from(`x-access-token:${lease}`).toString('base64')}`,
+      );
       const body = init?.body;
       if (typeof body !== 'string') {
         throw new TypeError('Expected a text body');
@@ -95,12 +97,18 @@ const stubGithub = (visibility = 'public') => {
   return asked;
 };
 
-const getVersion = async (reference: string): Promise<Response> => {
+const getVersion = async (
+  reference: string,
+  readLease?: (repositoryId: number) => Promise<string | undefined>,
+): Promise<Response> => {
   const redis = mockDeep<RedisService>();
   redis.client.eval.mockResolvedValue(1);
   const config = mock<ConfigService<Environment, true>>();
   config.get.mockReturnValue('token');
-  return new RepositoriesService(config, redis).getVersion({ reference }, '203.0.113.7', new AbortController().signal);
+  return new RepositoriesService(config, redis).getVersion(
+    { reference },
+    { ip: '203.0.113.7', requestSignal: new AbortController().signal, readLease },
+  );
 };
 
 describe('repository version gateway', () => {
@@ -130,6 +138,23 @@ describe('repository version gateway', () => {
   it('should answer 404 for a private repository without asking it for anything', async () => {
     const asked = stubGithub('private');
     const response = await getVersion(formatGitReference({ place, version, root: '' }));
+    expect(response.status).toBe(404);
+    expect(asked).toHaveLength(0);
+  });
+
+  it('should answer a private repository to somebody whose account can read it, and let nothing keep the answer', async () => {
+    const asked = stubGithub('private', 'lease');
+    const readLease = vi.fn<(repositoryId: number) => Promise<string | undefined>>().mockResolvedValue('lease');
+    const response = await getVersion(formatGitReference({ place, version, root: 'house' }), readLease);
+    expect(response.status).toBe(200);
+    expect(response.headers.get('cache-control')).toBe('private, no-store');
+    expect(readLease).toHaveBeenCalledExactlyOnceWith(42);
+    expect(asked).toHaveLength(2);
+  });
+
+  it('should answer 404 to somebody none of whose accounts can read the repository', async () => {
+    const asked = stubGithub('private');
+    const response = await getVersion(formatGitReference({ place, version, root: '' }), async () => undefined);
     expect(response.status).toBe(404);
     expect(asked).toHaveLength(0);
   });

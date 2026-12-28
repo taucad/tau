@@ -265,6 +265,7 @@ export const createBrowserShareProviderContext = (): BrowserShareProviderContext
     origin: shareOrigin(),
     archiveUrl,
     gitVersionUrl: `${ENV.TAU_API_URL}/v1/repositories/version`,
+    privateGitVersionUrl: `${ENV.TAU_API_URL}/v1/github/version`,
     projectsUrl: `${ENV.TAU_API_URL}/v1/projects`,
     artifactCodec,
     fetch: globalThis.fetch.bind(globalThis),

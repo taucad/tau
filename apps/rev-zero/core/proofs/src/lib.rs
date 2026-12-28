@@ -50,6 +50,7 @@ mod model_memory;
 mod refusal;
 mod reuse_proofs;
 mod room;
+mod saving;
 #[cfg(feature = "scene")]
 mod scene;
 mod sign_in;

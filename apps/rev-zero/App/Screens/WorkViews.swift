@@ -249,13 +249,62 @@ private struct TasksList: View {
                         }
                     }
                     .accessibilityElement(children: .combine)
-                    .accessibilityValue(task.state == .done ? "Done" : task.state == .doing ? "At work on it" : "To do")
+                    .accessibilityValue(task.state.words)
                 }
             }
             .padding(.horizontal, 20).padding(.vertical, Theme.pad)
             .animation(Theme.quick, value: tasks.map(\.state))
         }
         .background(Theme.card)
+    }
+}
+
+/// The same list in the conversation, where it was last changed. There is one, which moves with each change.
+struct TasksCard: View {
+    let tasks: [SessionTask]
+    /// The session is at work, so the task that goes on turns.
+    var isMoving = false
+    /// As high as a line of the words, so that a mark stands beside the first one.
+    @ScaledMetric(relativeTo: .callout) private var mark = 20
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            ForEach(Array(tasks.enumerated()), id: \.offset) { _, task in
+                HStack(alignment: .top, spacing: 10) {
+                    Group {
+                        switch task.state {
+                        case .done: TaskMark(state: .done)
+                        case .doing where isMoving: ProgressView().controlSize(.small) // NATIVE
+                        case .doing: Image(systemName: "ellipsis.circle").foregroundStyle(.secondary)
+                        case .open: Image(systemName: "circle.dotted").foregroundStyle(.secondary)
+                        }
+                    }
+                    .frame(width: mark, height: mark)
+                    .accessibilityHidden(true)
+                    Text(task.title)
+                        .strikethrough(task.state == .done)
+                        .foregroundStyle(task.state == .done ? .secondary : .primary)
+                    Spacer(minLength: 0)
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityValue(task.state.words)
+            }
+        }
+        .font(.callout)
+        .padding(14)
+        .background(Theme.assistantBubble, in: .rect(cornerRadius: 20))
+        .padding(.trailing, 16)
+        .animation(Theme.quick, value: tasks)
+    }
+}
+
+private extension SessionTask.State {
+    var words: String {
+        switch self {
+        case .done: "Done"
+        case .doing: "At work on it"
+        case .open: "To do"
+        }
     }
 }
 

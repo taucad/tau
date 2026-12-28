@@ -74,7 +74,7 @@ struct ModelChooser: View {
         }
     }
 
-    private var own: Project? { project.flatMap { app.project($0) } }
+    private var own: Project? { project.flatMap { app.about($0) } }
     /// Whether what is chosen was chosen here, and not in the settings.
     private var isOwn: Bool { own == nil || own?.model != nil }
     private var usual: String { app.models.choice(app.content.pack, in: nil).map(app.models.name(of:)) ?? "Auto" }
@@ -93,7 +93,7 @@ private struct ModelRows: View {
     let done: () -> Void
     @Environment(AppModel.self) private var app
 
-    private var own: Project? { project.flatMap { app.project($0) } }
+    private var own: Project? { project.flatMap { app.about($0) } }
 
     var body: some View {
         let inUse = app.models.inUse(app.content.pack, in: own)
@@ -130,7 +130,7 @@ private struct EffortChooser: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
 
-    private var own: Project? { project.flatMap { app.project($0) } }
+    private var own: Project? { project.flatMap { app.about($0) } }
     private var isAutomatic: Bool { app.models.choice(app.content.pack, in: own) == nil }
 
     var body: some View {

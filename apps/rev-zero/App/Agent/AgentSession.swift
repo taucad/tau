@@ -248,7 +248,7 @@ final class AgentSession {
     }
 
     /// Whose choice of a model counts: this session's project, also while another one is on screen.
-    private var own: Project? { self.document?.project }
+    private var own: Project? { self.document?.about }
 
     /// Whether the person can have it read at once. The project's agents would all have to stop for a message that may not
     /// go to them, and that is for the stop button.

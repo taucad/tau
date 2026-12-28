@@ -145,7 +145,7 @@ final class AppModel {
     static let longestInstructions = 4_000
     /// The person's own words for every project and for one, as any assistant gets them.
     func standingInstructions(in document: ModelDocument?) -> String {
-        [("in every project", instructions), ("in the open project", document?.project.instructions ?? "")].compactMap { place, words -> String? in
+        [("in every project", instructions), ("in the open project", document?.about.instructions ?? "")].compactMap { place, words -> String? in
             let words = words.trimmingCharacters(in: .whitespacesAndNewlines)
             return words.isEmpty ? nil : "What the person wants you to keep in mind \(place), in their own words:\n<instructions>\n\(words)\n</instructions>"
         }
@@ -1023,6 +1023,9 @@ final class AppModel {
         await store.remove(item, from: id)
     }
 
+    /// What is known about a project beside its values and the time of its last change, for views (see `ModelDocument.about`).
+    func about(_ id: UUID) -> Project? { session(of: id)?.document?.about ?? projects.first { $0.id == id } }
+
     /// A project as it is now.
     func project(_ id: UUID) -> Project? { session(of: id)?.document?.project ?? projects.first { $0.id == id } }
 
@@ -1172,7 +1175,7 @@ final class AppModel {
         if destination == .settings || destination == .projectSettings {
             // Without its panel: one sheet at a time.
             if panel != .conversation { panel = nil }
-            if destination == .settings { showsSettings = true } else { projectInSettings = document?.project }
+            if destination == .settings { showsSettings = true } else { projectInSettings = document?.about }
             return destination == .settings || document != nil
         }
         if destination == .projects {
@@ -1285,7 +1288,7 @@ final class AppModel {
         }
         // A model on the device has steps of its own and no tool for exact shapes.
         if !isLeading, let brief = ModelCatalog.isOnDevice(pick.model) ? kernel.brief : kernelBrief(in: session) { lines.append(brief) }
-        lines.append("The assistant's model is \(models.name(of: pick.model))\(models.choice(content.pack, in: document?.project) == nil ? ", which Auto picked for this request" : ""), with \(pick.effort.title.lowercased()) effort.")
+        lines.append("The assistant's model is \(models.name(of: pick.model))\(models.choice(content.pack, in: document?.about) == nil ? ", which Auto picked for this request" : ""), with \(pick.effort.title.lowercased()) effort.")
         guard isInSight else { return "<screen>\n\(lines.joined(separator: "\n"))\n</screen>" }
         if showsSettings {
             lines.append("The settings are open on top\(settingsPage.map { ", at “\($0.title)”" } ?? ""). They hold: \(([.account] + SettingsPage.groups(in: self).joined()).map(\.title).joined(separator: ", ")).")

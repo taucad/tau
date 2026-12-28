@@ -265,7 +265,7 @@ extension AppModel {
                 choose(model.id, for: session.document?.id)
             }
             if let choice = input["kernel"]?.string.flatMap(Kernel.init(rawValue:)) { kernel = choice }
-            let model = models.inUse(content.pack, in: session.document?.project)
+            let model = models.inUse(content.pack, in: session.document?.about)
             if let effort = input["effort"]?.string.flatMap(Effort.init(rawValue:)) {
                 guard models.levels(of: model).contains(effort) else {
                     return .failure("\(models.name(of: model)) takes \(models.levels(of: model).map(\.rawValue).joined(separator: ", ")).")
@@ -276,7 +276,7 @@ extension AppModel {
             if let debugging = input["debugging"]?.bool { turn(.debugging, on: debugging) }
             if let github = input["github"]?.bool { turn(.github, on: github) }
             if let grid = input["grid"]?.bool { showsGrid = grid }
-            let answers = models.choice(content.pack, in: session.document?.project) == nil ? "the model Auto picks for it" : models.name(of: model)
+            let answers = models.choice(content.pack, in: session.document?.about) == nil ? "the model Auto picks for it" : models.name(of: model)
             return ToolResult(text: "New models: \(kernel.title). The next request goes to \(answers) with \(models.effort(in: content.pack, for: model, of: session.document?.project).rawValue) effort. Lines are \(showsLines ? "on" : "off") and the grid is \(showsGrid ? "on" : "off").")
         case .setInstructions:
             guard let text = input["text"]?.string, text.count <= Self.longestInstructions else {

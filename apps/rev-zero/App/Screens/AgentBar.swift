@@ -83,7 +83,7 @@ struct AgentBar: View {
 
     var body: some View {
         #if DEBUG
-        let _ = Stress.laysOut("bar")
+        let _ = Stress.laysOut("bar", Self._printChanges)
         #endif
         // In parts, because the compiler takes too long over all of it at once.
         presenting

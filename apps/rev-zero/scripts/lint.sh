@@ -35,6 +35,7 @@ forbid 'import (WebKit|JavaScriptCore)' 'Native only: no web view and no JavaScr
 forbid '[^A-Za-z]Button\(.*systemImage: "xmark"|RoundButton\(.*symbol: "xmark"|placement: \.(confirmationAction|cancellationAction)' 'The way out of a sheet or panel is at its top left: use .closes or PanelHeader (App/DesignSystem/Closing.swift).' "${swift[@]}"
 forbid 'waitUntilCompleted' 'The main thread never waits for the graphics processor: take onFinish (App/Viewer/Renderer.swift).' "${swift[@]}"
 forbid '(document|document\?)\.project\.' 'Every step of a slider changes the project, and lays out again what read it: take document.about.' --include=*.swift App/Screens App/Viewer App/AR
+forbid 'in: [a-z.]*document\?\.project\)' 'Views ask this too, and would follow every step of a slider: take document.about.' "${swift[@]}"
 forbid 'Rev[ ]Zero' 'The name is written Rev0.' App content project.yml docs README.md AGENTS.md
 
 # A text says what it is for, and the core picks its size, weight and colour.

@@ -21,7 +21,7 @@ struct ProjectScreen: View {
 
     var body: some View {
         #if DEBUG
-        let _ = Stress.laysOut("project")
+        let _ = Stress.laysOut("project", Self._printChanges)
         #endif
         @Bindable var app = app
         HStack(spacing: 0) {
@@ -206,7 +206,7 @@ struct ProjectScreen: View {
                 showSettings: {
                     // On a phone the panel is a sheet too, and there is room for one.
                     if isCovered { app.panel = nil }
-                    app.projectInSettings = document.project
+                    app.projectInSettings = document.about
                 },
                 export: export
             )

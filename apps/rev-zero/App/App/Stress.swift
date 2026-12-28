@@ -27,8 +27,12 @@ enum Stress {
 
     private static var layouts: [String: Int] = [:]
 
-    /// Counts how often a view is laid out.
-    static func laysOut(_ view: String) { layouts[view, default: 0] += 1 }
+    /// Counts how often a view is laid out, and has it say why a few times.
+    static func laysOut(_ view: String, _ why: () -> Void) {
+        layouts[view, default: 0] += 1
+        if isDragging, layouts[view, default: 0] < 8 { why() }
+    }
+    private static var isDragging = false
 
     // MARK: - Rounds
 
@@ -40,6 +44,8 @@ enum Stress {
         let frames = FrameMeter()
         var memory: [Double] = []
         layouts = [:]
+        isDragging = true
+        defer { isDragging = false }
         for round in 0..<12 {
             for step in 0..<60 {
                 set("cup_height", to: "\(40 + (step * 7 + round) % 100)", in: app, gesture: "drag")

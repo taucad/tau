@@ -9,7 +9,7 @@ struct DeviceModelGroup: View {
     let open: (String) -> Void
     @Environment(AppModel.self) private var app
 
-    private var own: Project? { project.flatMap { app.project($0) } }
+    private var own: Project? { project.flatMap { app.about($0) } }
     private var isOwn: Bool { own == nil || own?.model != nil }
 
     var body: some View {

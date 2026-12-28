@@ -19,3 +19,9 @@ The first report from a phone had a bench vise at 7.6 s, a helical gear at 1.9 s
 ## D154: Working out a glide holds a finished build back for an eighth of the time it took, at least 40 ms and at most 100
 
 The limit was checked only before each part, so one large part could take 100 to 300 ms on a phone, and a change was slower than the first build. Now the matching itself stops in time. It shows the best match it has, and only without one does the model fade (`glide_patience` in `core/src/protocol/glide.rs`, proved).
+
+## The room is drawn at the screen's own pace, and the main thread never waits for the screen
+
+The flag "Smoother room" and the system's `ARView` are gone since the owner tried it on a phone. The system hands `RoomScreen` a picture to draw on with each refresh (`CAMetalDisplayLink`). Asking for one can wait up to a second, and a menu that opens over the room is when the screen is busiest.
+
+An iPhone 14 Pro took 11 ms for a picture of the room, a refresh is 8.3 ms, and it was hot after two minutes. So the room gives up points and not pictures (`room_sharpness`, proved to settle), and takes them back when they buy no time. The camera's own picture has 1,920 points along its long side, so a phone's screen shows it whole down to 75 %. The report has the main thread's part of a refresh, to say on a phone whether anything there is still slow.

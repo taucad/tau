@@ -381,7 +381,7 @@ struct AgentBar: View {
     private var controls: some View {
         HStack(spacing: 0) {
             addButton
-            pill(app.models.choice(app.content.pack, in: app.document?.project).map(app.models.name(of:)) ?? "Auto", label: "Model", opens: .model)
+            pill(app.models.choice(app.content.pack, in: app.document?.about).map(app.models.name(of:)) ?? "Auto", label: "Model", opens: .model)
                 .layoutPriority(2)
             // Automatic goes without saying.
             if app.kernel != .auto {

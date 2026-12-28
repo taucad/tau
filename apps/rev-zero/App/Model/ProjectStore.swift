@@ -21,8 +21,13 @@ actor ProjectStore {
     nonisolated func turntable(of id: UUID) -> URL { root.appending(path: "\(id.uuidString)/turntable.plist") }
 
     /// Whether the turning picture shows the model as it is now.
-    nonisolated func isPictured(_ project: Project) -> Bool {
-        let attributes = try? FileManager.default.attributesOfItem(atPath: turntable(of: project.id).path(percentEncoded: false))
+    nonisolated func isPictured(_ project: Project) -> Bool { isNew(turntable(of: project.id), for: project) }
+
+    /// Whether the still picture does.
+    nonisolated func isPhotographed(_ project: Project) -> Bool { isNew(thumbnail(of: project.id), for: project) }
+
+    private nonisolated func isNew(_ file: URL, for project: Project) -> Bool {
+        let attributes = try? FileManager.default.attributesOfItem(atPath: file.path(percentEncoded: false))
         return (attributes?[.modificationDate] as? Date).map { $0 >= project.updatedAt } ?? false
     }
 

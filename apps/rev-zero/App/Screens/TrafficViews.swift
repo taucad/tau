@@ -183,7 +183,7 @@ struct MessagesLine: View {
         .accessibilityHint(passed.count == 1 && passed[0].text.isEmpty ? "Opens the other side" : "Shows the messages")
     }
 
-    private var summary: String { passed.summary(in: team, main: app.document?.project.name) }
+    private var summary: String { passed.summary(in: team, main: app.document?.about.name) }
 }
 
 /// The messages that one line stands for: which way each went, when, and its first lines.
@@ -226,7 +226,7 @@ struct MessagesList: View {
     private func way(_ item: Passed) -> some View {
         Button { app.open(number: item.other) } label: {
             HStack(spacing: 6) {
-                Text(item.way(in: team, main: app.document?.project.name)).lineLimit(1)
+                Text(item.way(in: team, main: app.document?.about.name)).lineLimit(1)
                 Image(systemName: "chevron.right").mark(beside: .detail)
             }
             .frame(minHeight: Theme.target)

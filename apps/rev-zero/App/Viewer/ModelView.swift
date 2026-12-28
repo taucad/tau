@@ -41,7 +41,7 @@ struct ModelView: UIViewRepresentable {
         canvas.isAway = isAway
         guard !isAway else { return }
         canvas.isPictured = isPictured && !isCalm
-        canvas.accessibilityLabel = "Model of \(document.project.name)"
+        canvas.accessibilityLabel = "Model of \(document.about.name)"
         canvas.accessibilityValue = document.isolatedTitle.map { "\($0) shown alone" } ?? document.selectedTitle.map { "\($0) selected" }
         canvas.show(document.shown, selection: document.marked.selection, parts: document.marked.parts, look: document.look, palette: colorScheme == .dark ? .dark : .light, lines: lines, grid: grid)
         canvas.bottomInset = bottomInset

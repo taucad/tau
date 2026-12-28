@@ -197,7 +197,7 @@ struct SessionPage: View {
         let heard = team.heard(in: session.chat)
         var parts: [TalkPart] = []
         if session.starter != 0 {
-            let path = [app.document?.project.name ?? ""] + team.path(to: session).map(\.title)
+            let path = [app.document?.about.name ?? ""] + team.path(to: session).map(\.title)
             parts.append(TalkPart(id: .init(message: TalkPart.start, place: .note), content: .note(path.joined(separator: " › "))))
         }
         parts += session.chat.flatMap { [TalkPart].message($0, in: team, place: session.id, unnamed: unnamed[$0.id], heard: heard[$0.id], tasks: $0.id == session.tasksPlace ? session.tasks : []) }
@@ -216,7 +216,7 @@ struct SessionPage: View {
     }
 
     /// The name of the one that started it.
-    private var starter: String { session.starter == 0 ? app.document?.project.name ?? "the main conversation" : team.title(of: session.starter) }
+    private var starter: String { session.starter == 0 ? app.document?.about.name ?? "the main conversation" : team.title(of: session.starter) }
 
     private var closed: some View {
         // Beside large words the button would break its own.

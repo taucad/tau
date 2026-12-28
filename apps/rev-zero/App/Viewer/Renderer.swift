@@ -408,9 +408,16 @@ final class Renderer {
     }
 
     /// A square PNG that is see-through where there is no model, so it suits a light and a dark project list.
-    func thumbnail(of scene: ModelScene, size: Int) -> Data? {
+    func thumbnail(of scene: ModelScene, size: Int) async -> Data? {
         let (drawing, camera) = portrait(of: scene)
-        return picture(drawing, camera: camera, size: size, isOpaque: false)?.pngData()
+        guard let pixels = await drawn(drawing, camera: camera, size: size, isOpaque: false) else { return nil }
+        return await Self.png(pixels, size: size)
+    }
+
+    /// The same, to be shown at once.
+    func still(of scene: ModelScene, size: Int) async -> UIImage? {
+        let (drawing, camera) = portrait(of: scene)
+        return await picture(drawing, camera: camera, size: size, isOpaque: false)
     }
 
     /// What the still picture of a project shows, and from where. A model that turns under a finger begins with the same.
@@ -459,24 +466,39 @@ final class Renderer {
     }
 
     /// What the assistant sees: a square JPEG, which uploads several times faster than a PNG, and the width it covers.
-    func closeUp(of scene: ModelScene, from direction: ViewDirection, part: InspectedPart?, size: Int) -> (data: Data, width: Float)? {
+    func closeUp(of scene: ModelScene, from direction: ViewDirection, part: InspectedPart?, size: Int) async -> (data: Data, width: Float)? {
         let drawing = drawing(of: scene, selection: nil, palette: .light, focus: part)
         let low = part.flatMap { SIMD3<Float>($0.min) } ?? drawing.low
         let high = part.flatMap { SIMD3<Float>($0.max) } ?? drawing.high
         let camera = Camera().facing(direction).framing(low: low, high: high, aspect: 1)
         let cut = direction.cut.map { SIMD4($0, dot($0, (low + high) / 2)) }
-        guard let data = picture(drawing, camera: camera, size: size, isOpaque: true, cut: cut)?.jpegData(compressionQuality: 0.85) else { return nil }
+        guard let pixels = await drawn(drawing, camera: camera, size: size, isOpaque: true, cut: cut), let data = await Self.jpeg(pixels, size: size) else { return nil }
         return (data, 2 * camera.distance * tan(Camera.fieldOfView / 2))
     }
 
-    func picture(_ drawing: Drawing, leaving: Drawing? = nil, camera: Camera, size: Int, isOpaque: Bool, cut: SIMD4<Float>? = nil) -> UIImage? {
+    @concurrent private nonisolated static func jpeg(_ pixels: Data, size: Int) async -> Data? {
+        image(of: pixels, size: size, isOpaque: true).flatMap { UIImage(cgImage: $0).jpegData(compressionQuality: 0.85) }
+    }
+
+    func picture(_ drawing: Drawing, leaving: Drawing? = nil, camera: Camera, size: Int, isOpaque: Bool) async -> UIImage? {
+        await drawn(drawing, leaving: leaving, camera: camera, size: size, isOpaque: isOpaque)
+            .flatMap { Self.image(of: $0, size: size, isOpaque: isOpaque) }.map { UIImage(cgImage: $0) }
+    }
+
+    /// The graphics processor draws it while the main thread goes on.
+    private func drawn(_ drawing: Drawing, leaving: Drawing? = nil, camera: Camera, size: Int, isOpaque: Bool, cut: SIMD4<Float>? = nil) async -> Data? {
         guard !drawing.isEmpty, let targets = Targets(device: device, width: size, height: size), let texture = canvas(size) else { return nil }
-        // Waiting takes a few milliseconds, and only when a picture is asked for.
-        let commands = draw(drawing, leaving: leaving, camera: camera, palette: .light, scale: Self.portraitScale, targets: targets, into: texture, isOpaque: isOpaque, cut: cut)
-        commands?.waitUntilCompleted()
+        var commands: (any MTLCommandBuffer)?
+        await withCheckedContinuation { done in
+            commands = draw(
+                drawing, leaving: leaving, camera: camera, palette: .light, scale: Self.portraitScale, targets: targets, into: texture,
+                isOpaque: isOpaque, cut: cut, onFinish: { done.resume() }
+            )
+            if commands == nil { done.resume() }
+        }
         // Not drawn when the app has just left the screen. What the texture holds then is no picture.
         guard commands?.status == .completed else { return nil }
-        return Self.image(of: pixels(of: texture), size: size, isOpaque: isOpaque).map { UIImage(cgImage: $0) }
+        return pixels(of: texture)
     }
 
     /// A square to draw a picture on.

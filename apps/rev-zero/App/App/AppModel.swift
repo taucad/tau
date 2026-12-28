@@ -50,8 +50,10 @@ final class AppModel {
     @ObservationIgnored private var gone = Set(UserDefaults.standard.stringArray(forKey: "deletedProjects") ?? []) {
         didSet { UserDefaults.standard.set(gone.sorted(), forKey: "deletedProjects") }
     }
-    /// How often each project's pictures were written since the app started, so that its row reads them again.
+    /// How often each project's turning pictures were written since the app started, so that its row reads them again.
     private(set) var pictures: [UUID: Int] = [:]
+    /// The same for its still picture, which the pages show.
+    private(set) var photos: [UUID: Int] = [:]
     private(set) var isLoaded = false
     /// The assistant that works on what is on the screen.
     var agent: AgentSession { front ?? first }
@@ -177,7 +179,7 @@ final class AppModel {
         get { team(in: document) }
         set { if let document { document.note { $0.team = newValue } } else { usualTeam = newValue } }
     }
-    func team(in document: ModelDocument?) -> TeamChoice { document?.project.team ?? usualTeam }
+    func team(in document: ModelDocument?) -> TeamChoice { document?.about.team ?? usualTeam }
 
     /// The person picks a model for one project, or with no project for all that have none of their own. `nil` is Auto.
     func choose(_ model: String?, for project: UUID?) {
@@ -268,7 +270,7 @@ final class AppModel {
         await measurements.pause()
         if let document { await keep(document) }
         for session in behind { await session.document?.saveNow() }
-        for farewell in farewells.values { await farewell.value }
+        await farewelled()
         await language.settled()
         UIApplication.shared.endBackgroundTask(task)
     }
@@ -290,7 +292,9 @@ final class AppModel {
         let names = await store.names().union(all.compactMap(\.cloudProject))
         let others = cloudOwner == nil ? [] : cloud.filter { $0.isOpen && !names.contains($0.id) && !gone.contains($0.id) }
         elsewhere = Dictionary(others.map { ($0.here, $0) }) { first, _ in first }
-        projects = others.isEmpty ? here : (here + others.map { Project($0, of: cloudOwner) }).sorted { $0.updatedAt > $1.updatedAt }
+        let new = others.isEmpty ? here : (here + others.map { Project($0, of: cloudOwner) }).sorted { $0.updatedAt > $1.updatedAt }
+        // Nothing on the screen is laid out again for a list that is the same.
+        if new != projects { projects = new }
         guard !isLoaded else { return }
         // The first page comes with its pictures, and not one after another.
         let first = projects.filter(\.isPinned) + projects.filter { !$0.isPinned }
@@ -301,7 +305,7 @@ final class AppModel {
     /// Where the picture of a project or an example is, and how often it was written.
     func still(of piece: Piece.ID) -> Stills.Want? {
         switch piece {
-        case .project(let id): Stills.Want(piece: piece, file: store.thumbnail(of: id), version: pictures[id, default: 0])
+        case .project(let id): Stills.Want(piece: piece, file: store.thumbnail(of: id), version: photos[id, default: 0])
         case .example(let id): Example.with(id: id)?.picture.map { Stills.Want(piece: piece, file: $0) }
         }
     }
@@ -424,7 +428,6 @@ final class AppModel {
 
     /// Leave the open project for the start of a new one.
     func startNew() async {
-        isDrawerOpen = false
         await turn(to: .new)
         wantsRequest = true
     }
@@ -436,30 +439,34 @@ final class AppModel {
 
     /// Leave the open project for the page of all of them.
     func showProjects() async {
-        isDrawerOpen = false
-        // Nothing to leave: what the assistant was asked there goes on in sight.
-        if document == nil { page = .projects } else { await turn(to: .projects) }
+        await turn(to: .projects)
         bringBackUnplaced()
     }
 
     /// Leave the open project for the page of examples. A request that asked for them ends by itself, and shows its
     /// answer there.
     func showExamples(isAsked: Bool = false) async {
-        isDrawerOpen = false
-        guard document != nil, !isAsked else {
-            page = .examples
-            await putAway(agent)
-            await reload()
-            return fillIn()
-        }
+        if isAsked { putAway(agent) }
         await turn(to: .examples)
-        bringBackUnplaced()
+        if !isAsked { bringBackUnplaced() }
     }
 
-    /// The page first, so that no other is seen in between.
+    /// The page first, so that no other is seen in between. An open list slides away once the page is behind it, because
+    /// a page that is laid out while something slides holds it up.
     private func turn(to page: Page) async {
+        let patience = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(0.2)) } catch { return }
+            self?.isDrawerOpen = false
+        }
+        defer {
+            patience.cancel()
+            isDrawerOpen = false
+        }
         self.page = page
-        await close()
+        // Without a project there is nothing to leave: what the assistant was asked there goes on in sight.
+        if document != nil || page == .new { await close() } else { fillIn() }
+        // One picture of the screen.
+        if isDrawerOpen { try? await Task.sleep(for: .milliseconds(16)) }
     }
 
     /// Open a copy of an example, so that anything can be changed in it.
@@ -546,7 +553,11 @@ final class AppModel {
         }
         stopFilling()
         touched = nil
-        if before == nil { await putAway(session) }
+        if before == nil {
+            putAway(session)
+            // Without room for two engines the one before has to be gone first.
+            if !opensBeside(available: UInt64(max(0, EngineHost.available))) { await farewelled() }
+        }
         let scene = ready.take(project)
         // Not on the main thread, which has the screen to move.
         let engine = await EngineHost.start(project, files: files, showing: scene, on: renderer.device)
@@ -559,10 +570,10 @@ final class AppModel {
         )
         await document.saveNow()
         document.onRest = { [weak self] document in
-            guard let scene = document.scene, await self?.picture(scene, of: document.id) == true else { return }
+            // First, because it is quick: a project that is left then has its picture already.
+            await self?.photograph(document)
+            guard !Task.isCancelled, !document.isPictured, let scene = document.scene, await self?.picture(scene, of: document.id) == true else { return }
             document.isPictured = true
-            // The page of projects shows how far it is.
-            if let self, self.document !== document { await photograph(document) }
         }
         document.keeper.author = { [account] in VersionAuthor(account) }
         document.keeper.signer = { [weak self] in self?.signer() ?? VersionSigner() }
@@ -712,9 +723,11 @@ final class AppModel {
     /// Pictures of the open model as it is shown, and as another device has it.
     func pictures(of question: OtherVersion, in document: ModelDocument) async -> (shown: UIImage?, other: UIImage?) {
         await document.settled()
-        let picture = { [renderer] (scene: ModelScene?) in scene.flatMap { renderer?.thumbnail(of: $0, size: 512) }.flatMap(UIImage.init(data:)) }
-        guard let (project, files) = try? await store.other(question, of: document.id) else { return (picture(document.scene), nil) }
-        return (picture(document.scene), picture(await tryOut(project, files)))
+        guard let renderer else { return (nil, nil) }
+        func picture(_ scene: ModelScene?) async -> UIImage? { if let scene { await renderer.still(of: scene, size: 512) } else { nil } }
+        let shown = await picture(document.scene)
+        guard let (project, files) = try? await store.other(question, of: document.id) else { return (shown, nil) }
+        return (shown, await picture(await tryOut(project, files)))
     }
 
     /// Build a model that is not the open one. It has an engine of its own for as long as that takes.
@@ -756,33 +769,33 @@ final class AppModel {
     /// Leave the open project. The assistant goes on there if it is at work, and otherwise all of its memory comes back.
     func close() async {
         await stepAway()
-        await reload()
         fillIn()
     }
 
-    /// Let go of one project, and save it.
-    private func putAway(_ session: AgentSession) async {
+    /// Let go of one project at once. It is saved while the next thing is on the screen already.
+    private func putAway(_ session: AgentSession) {
         guard let document = session.document else { return }
         if session === agent { closeViews() }
         document.stop()
-        await keep(document)
         session.letGo()
-        setAside(document)
+        sayFarewell(to: document)
     }
 
-    /// Save a project that another one has taken the place of on the screen.
+    /// Save a project that has left the screen.
     private func sayFarewell(to document: ModelDocument) {
         let id = document.id
+        // The list has it as it is now, before the disk does.
+        relist(document.project)
         farewells[id] = Task { [weak self] in
-            await document.saveNow()
-            // Drawing its picture would hold up the screen as it comes back, unless somebody waits for it.
-            for _ in 0..<12 where self?.goal != id { try? await Task.sleep(for: .milliseconds(50)) }
             await self?.keep(document)
             self?.farewells[id] = nil
             self?.setAside(document)
             await self?.reload()
         }
     }
+
+    /// Wait until everything that was left is on the disk.
+    private func farewelled() async { for farewell in farewells.values { await farewell.value } }
 
     /// Wait until a project that is closing is on the disk.
     private func saved(_ id: UUID) async {
@@ -813,15 +826,21 @@ final class AppModel {
 
     /// Its picture on the page of projects, for one that stays open off the screen.
     private func photograph(_ document: ModelDocument) async {
-        guard let picture = document.scene.flatMap({ renderer?.thumbnail(of: $0, size: 512) }) else { return }
+        let revision = document.revision
+        // The system takes the graphics processor away from an app that has left the screen. It is drawn once it is back.
+        guard !document.isPhotographed, UIApplication.shared.applicationState != .background, let scene = document.scene, let picture = await renderer?.thumbnail(of: scene, size: 512) else { return }
         do { try await store.saveThumbnail(picture, of: document.id) } catch { return }
-        pictures[document.id, default: 0] += 1
+        // It may have changed while it was drawn. One that does not build shows how it was before.
+        document.isPhotographed = revision == document.revision && !document.isBuilding && document.failure == nil
+        photos[document.id, default: 0] += 1
+        // In memory too, so that the page has it when it comes.
+        if let still = still(of: .project(document.id)) { await stills.load([still]) }
     }
 
     private func keep(_ document: ModelDocument) async {
-        let picture = document.scene.flatMap { renderer?.thumbnail(of: $0, size: 512) }
-        await document.close(thumbnail: picture)
-        if picture != nil { pictures[document.id, default: 0] += 1 }
+        await document.saveNow()
+        await photograph(document)
+        await document.close()
     }
 
     // MARK: - Work off the screen
@@ -866,6 +885,7 @@ final class AppModel {
         guard left === agent else { return nil }
         if way == .goOn {
             closeViews()
+            if let document = left.document { relist(document.project) }
             behind.append(left)
             front = AgentSession(app: self)
             if let document = left.document {
@@ -887,7 +907,7 @@ final class AppModel {
             document.stop()
             return document
         }
-        await putAway(left)
+        putAway(left)
         return nil
     }
 
@@ -971,6 +991,8 @@ final class AppModel {
 
     /// Change what is written down about a project, open or not.
     func note(_ id: UUID, _ change: (inout Project) -> Void) async {
+        // One that was just left is still being written.
+        await saved(id)
         // One that is at work off the screen would write over what is written past it.
         if let document = session(of: id)?.document {
             document.note(change)
@@ -1004,6 +1026,14 @@ final class AppModel {
     /// A project as it is now.
     func project(_ id: UUID) -> Project? { session(of: id)?.document?.project ?? projects.first { $0.id == id } }
 
+    /// A project that was left, as it is now and where it belongs in the order.
+    private func relist(_ project: Project) {
+        guard let index = projects.firstIndex(where: { $0.id == project.id }), projects[index] != project else { return }
+        var projects = projects
+        projects[index] = project
+        self.projects = projects.sorted { $0.updatedAt > $1.updatedAt }
+    }
+
     /// Show what was changed without reading every project again.
     private func list(_ project: Project) {
         guard let index = projects.firstIndex(where: { $0.id == project.id }) else { return }
@@ -1036,6 +1066,8 @@ final class AppModel {
         await farewells[project.id]?.value
         if document?.id == project.id {
             await stepAway(stops: true)
+            // It is written once more as it goes, and must not come back that way.
+            await farewells[project.id]?.value
         } else if let session = session(of: project.id) {
             await session.closing?.value
             session.document?.stop()
@@ -1064,7 +1096,7 @@ final class AppModel {
 
     /// Wait for the picture of the project that was closed last.
     func pictured() async {
-        for farewell in farewells.values { await farewell.value }
+        await farewelled()
         await picturing?.value
     }
 
@@ -1092,7 +1124,9 @@ final class AppModel {
         // What the assistant does somewhere else needs the memory more.
         guard filling == nil, documents.isEmpty, opening == nil, let renderer else { return }
         filling = Task { [weak self] in
-            await self?.picturing?.value
+            // One that was just left is drawn as it goes.
+            await self?.pictured()
+            guard !Task.isCancelled else { return }
             await self?.fill(on: renderer.device)
         }
     }
@@ -1117,7 +1151,8 @@ final class AppModel {
             guard !Task.isCancelled else { return }
             fillingEngine = nil
         }
-        filling = nil
+        // One that was cancelled has no say about the next.
+        if !Task.isCancelled { filling = nil }
     }
 
     private func stopFilling() {

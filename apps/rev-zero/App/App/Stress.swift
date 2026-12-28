@@ -103,7 +103,8 @@ enum Stress {
         report("large: \(app.document?.scene?.build.triangleCount ?? 0) triangles, \(megabytes()) MB")
         let frames = FrameMeter()
         var memory: [Double] = []
-        for step in 0..<16 {
+        // More than the edits that caches keep, so that the later half shows whether they let go of the rest.
+        for step in 0..<40 {
             set("size", to: "\(20 + step)", in: app)
             await app.document?.settled()
             memory.append(megabytes())

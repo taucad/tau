@@ -318,7 +318,7 @@ extension AppModel {
                 part = parts.first { $0.name == name } ?? InspectedPart(statement: name, in: parts)
                 guard part != nil else { return .failure("No part is called \(name). The parts are: \(parts.prefix(40).map(\.name).joined(separator: ", ")).") }
             }
-            return look(at: document, from: direction, part: part, expecting: input["expecting"]?.string ?? "")
+            return await look(at: document, from: direction, part: part, expecting: input["expecting"]?.string ?? "")
                 ?? .failure("There is nothing to look at yet.")
         case .undo:
             guard document.canUndo else { return .failure("There is nothing to undo.") }
@@ -378,7 +378,7 @@ extension AppModel {
         guard !result.failed else { return result }
         if before == document.scene?.build.instances {
             result.text += "\nNothing visible changed: every shape, place and colour is the same as before."
-        } else if tool != .setParameters, !work.isBrief, let seen = look(at: document, from: .corner, part: nil, expecting: work.look) {
+        } else if tool != .setParameters, !work.isBrief, let seen = await look(at: document, from: .corner, part: nil, expecting: work.look) {
             // Sent along at once: asking for it would cost another round.
             result.text += "\n\n" + seen.text
             result.image = seen.image
@@ -458,13 +458,13 @@ extension AppModel {
     ///
     /// A model tends to approve of its own work. Its expectation was written before it saw the picture, and the
     /// words beside the picture ask for the differences first.
-    func look(at document: ModelDocument, from direction: ViewDirection, part: InspectedPart?, expecting: String) -> ToolResult? {
+    func look(at document: ModelDocument, from direction: ViewDirection, part: InspectedPart?, expecting: String) async -> ToolResult? {
         guard let scene = document.scene else { return nil }
         // The system takes the GPU away from an app that has left the screen.
         guard UIApplication.shared.applicationState != .background else {
             return ToolResult(text: "There is no picture, because the person is in another app and the model cannot be drawn until they are back. Go by the measurements.")
         }
-        guard let picture = renderer?.closeUp(of: scene, from: direction, part: part, size: 768) else { return nil }
+        guard let picture = await renderer?.closeUp(of: scene, from: direction, part: part, size: 768) else { return nil }
         let subject = part.map { "\($0.name), with the rest faded," } ?? "The whole model"
         var text = "\(subject) \(direction.caption). The picture is \(Literal.format(Double(picture.width.rounded()))) mm wide at its middle."
         if !expecting.isEmpty { text += " You expected: \(expecting)" }

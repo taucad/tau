@@ -41,16 +41,24 @@ enum Demo {
     }
 
     /// Pictures of every shape with the model on them: square, high as a phone's screen and dark, and wide.
-    static func photos(of app: AppModel, count: Int) -> [Data] {
-        (0..<count).compactMap { place in
+    static func photos(of app: AppModel, count: Int) async -> [Data] {
+        var photos: [Data] = []
+        for place in 0..<count {
             let size = [CGSize(width: 512, height: 512), CGSize(width: 590, height: 1_278), CGSize(width: 1_280, height: 640)][place % 3]
-            guard let model = app.document?.scene.flatMap({ app.renderer?.closeUp(of: $0, from: place < 3 ? .front : .corner, part: nil, size: 512)?.data }).flatMap(UIImage.init(data:)) else { return nil }
-            return UIGraphicsImageRenderer(size: size).jpegData(withCompressionQuality: 0.9) { context in
+            guard let model = await closeUp(in: app, from: place < 3 ? .front : .corner).flatMap(UIImage.init(data:)) else { continue }
+            photos.append(UIGraphicsImageRenderer(size: size).jpegData(withCompressionQuality: 0.9) { context in
                 UIColor(white: place % 3 == 1 ? 0.1 : 0.85, alpha: 1).setFill()
                 context.fill(CGRect(origin: .zero, size: size))
                 model.draw(in: CGRect(x: (size.width - 512) / 2, y: (size.height - 512) / 2, width: 512, height: 512))
-            }
+            })
         }
+        return photos
+    }
+
+    /// The open model, as the assistant sees it.
+    private static func closeUp(in app: AppModel, from direction: ViewDirection) async -> Data? {
+        guard let scene = app.document?.scene else { return nil }
+        return await app.renderer?.closeUp(of: scene, from: direction, part: nil, size: 512)?.data
     }
 
     /// Turn the screen, or make the window as small as beside another app. The system tells an app nothing else then.
@@ -319,13 +327,13 @@ enum Demo {
                 prepared = Composer(chooser: view == "kernels" ? .kernel : view == "teams" ? .team : view == "context" ? .context : .model)
                 try await Task.sleep(for: .seconds(1))
             case "composer":
-                let picture = app.document?.scene.flatMap { app.renderer?.closeUp(of: $0, from: .front, part: nil, size: 512)?.data }
+                let picture = await closeUp(in: app, from: .front)
                 try await Task.sleep(for: .seconds(1))
                 prepared = Composer(draft: "Make the cup taller, like the one in this picture", pictures: [picture].compactMap(\.self))
                 try await Task.sleep(for: .seconds(2))
             case "composer-pictures":
                 try await Task.sleep(for: .seconds(1))
-                prepared = Composer(draft: "Make the cup taller, with a rim like the one in these pictures and a foot as wide as the tray", pictures: photos(of: app, count: 6))
+                prepared = Composer(draft: "Make the cup taller, with a rim like the one in these pictures and a foot as wide as the tray", pictures: await photos(of: app, count: 6))
                 try await Task.sleep(for: .seconds(3))
             case "photos":
                 try await Task.sleep(for: .seconds(1))
@@ -398,7 +406,7 @@ enum Demo {
                 await app.note(id) { $0.instructions = "It stands on a shelf 90 mm deep, so keep it shallow. Round every edge that a hand touches." }
                 let note = ContextItem(name: "Shelf sizes.txt", isPicture: false)
                 try await app.add(note, Data("The shelf is 90 mm deep and 240 mm wide.".utf8), to: id)
-                if let picture = app.document?.scene.flatMap({ app.renderer?.closeUp(of: $0, from: .front, part: nil, size: 512)?.data }) {
+                if let picture = await closeUp(in: app, from: .front) {
                     let new = try await ContextItem.picture(picture, name: "The old one")
                     try await app.add(new.item, new.data, to: id)
                 }
@@ -745,7 +753,7 @@ enum Demo {
         guard let document = app.document else { return }
         let data = try await document.engine.export(source: document.source, overrides: document.overrideList, format: .usdz)
         try data.write(to: .documentsDirectory.appending(path: "shared.usdz"))
-        let file = try ExportedFile(data: data, name: document.project.name, format: .usdz)
+        let file = try await ExportedFile.write(data: data, name: document.project.name, format: .usdz)
         let model = try await Entity(contentsOf: file.url)
         let bounds = model.visualBounds(relativeTo: nil)
         print("shared: \(data.count) bytes, \(bounds.extents.x) × \(bounds.extents.y) × \(bounds.extents.z) m") // lint: allow read by CI
@@ -962,10 +970,10 @@ enum Demo {
             await app.document?.settled()
             guard let document = app.document else { continue }
             let build = document.scene?.build
-            if let scene = document.scene, let picture = app.renderer?.closeUp(of: scene, from: .corner, part: nil, size: 768) {
+            if let scene = document.scene, let picture = await app.renderer?.closeUp(of: scene, from: .corner, part: nil, size: 768) {
                 try picture.data.write(to: .documentsDirectory.appending(path: "sample-\(example.id).jpg"))
                 // What the page of examples shows, to be put in the example's folder when it has changed.
-                try app.renderer?.thumbnail(of: scene, size: 512)?.write(to: .documentsDirectory.appending(path: "sample-\(example.id).png"))
+                try await app.renderer?.thumbnail(of: scene, size: 512)?.write(to: .documentsDirectory.appending(path: "sample-\(example.id).png"))
             }
             if example.picture.flatMap({ UIImage(contentsOfFile: $0.path(percentEncoded: false)) }) == nil { broken.append("\(example.id) without a picture") }
             let problems = [document.failure].compactMap(\.self) + (build?.degradations ?? []) + (build?.warnings ?? [])

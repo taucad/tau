@@ -223,7 +223,7 @@ struct QuestionCard: View {
             Button(Self.youDecide, systemImage: "wand.and.sparkles") { answer(shown, session, with: Self.youDecide) }
             if let team, let session {
                 Menu("Ask another \(word.one)", systemImage: "arrowshape.turn.up.right") {
-                    Button(app.document?.project.name ?? "The main conversation") { team.pass(shown.id, of: session, to: nil) }
+                    Button(app.document?.about.name ?? "The main conversation") { team.pass(shown.id, of: session, to: nil) }
                     ForEach(team.deciders(for: session)) { decider in
                         Button(decider.title) { team.pass(shown.id, of: session, to: decider) }
                     }

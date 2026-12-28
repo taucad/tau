@@ -382,7 +382,7 @@ enum DemoTeam {
         var pictures: [Attachment] = []
         // Five stand in rows of three, and two in one row.
         let count = ["threads-pictures": 5, "threads-forwarded": 2, "threads-previous": 2][view] ?? 0
-        for data in Demo.photos(of: app, count: count) { if let picture = await Attachment.make(from: data) { pictures.append(picture) } }
+        for data in await Demo.photos(of: app, count: count) { if let picture = await Attachment.make(from: data) { pictures.append(picture) } }
         app.agent.send("It needs a lid and a clasp", pictures: pictures)
         guard let team = app.agent.team else { return print("demo failed: no team") } // lint: allow read by CI
         for _ in 0..<100 where app.agent.reply.isEmpty && view != "threads-asked" || !team.threads.contains(where: { team.state(of: $0) == .waitingOnYou }) { try await Task.sleep(for: .milliseconds(50)) }
@@ -416,7 +416,7 @@ enum DemoTeam {
             app.drawer = .messages([task, view == "threads-message" ? nil : Passed(kind: .words, isSent: true, other: 0, title: "", text: words)].compactMap(\.self))
         case "threads-draft":
             open("Lid")
-            for data in Demo.photos(of: app, count: 2) { if let picture = await Attachment.make(from: data) { app.session?.draft.pictures.append(picture) } }
+            for data in await Demo.photos(of: app, count: 2) { if let picture = await Attachment.make(from: data) { app.session?.draft.pictures.append(picture) } }
             app.session?.draft.words = "On a hinge, like the one here"
         case "threads-pictures", "threads-forwarded":
             // They are files by now, or nobody would see them after the app was closed.

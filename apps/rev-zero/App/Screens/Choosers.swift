@@ -251,7 +251,7 @@ struct KernelChooser: View {
             ChoiceHeader("Kernel for new models")
             KernelRows(done: done)
             if let document = app.document, !document.isEmpty {
-                Text("This project keeps the kernel it is made with\(document.project.kernel.map { ", \($0.title)" } ?? "").")
+                Text("This project keeps the kernel it is made with\(document.about.kernel.map { ", \($0.title)" } ?? "").")
                     .styled(.detail)
                     .padding(.horizontal, Theme.pad).padding(.vertical, 8)
             }
@@ -320,7 +320,7 @@ private struct TeamNote: View {
     @Environment(AppModel.self) private var app
 
     var body: some View {
-        Text(app.models.isPrivate(app.content.pack, in: app.document?.project) ? "A model on this \(ThisDevice.name) always works alone." : "More help costs more for each request.")
+        Text(app.models.isPrivate(app.content.pack, in: app.document?.about) ? "A model on this \(ThisDevice.name) always works alone." : "More help costs more for each request.")
             .styled(.detail)
     }
 }

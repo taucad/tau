@@ -122,7 +122,7 @@ final class Team {
     var choice: TeamChoice { app.team(in: session.document) }
 
     /// The project's own conversation.
-    var conversation: [ChatEntry] { session.document?.id == project ? session.document?.project.chat ?? [] : [] }
+    var conversation: [ChatEntry] { session.document?.id == project ? session.document?.about.chat ?? [] : [] }
 
     func member(_ id: UInt32) -> TeamMember? { members.first { $0.id == id } }
 

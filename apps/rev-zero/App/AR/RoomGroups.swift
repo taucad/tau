@@ -328,8 +328,10 @@ final class RoomGroups {
     }
 
     /// The square root of the light that a colour sends back. A point has eight bits for each, which go further this way.
+    /// RealityKit hands a material its tint with the primaries of Display P3, so a point has to have them too.
     private static func root(of color: SIMD3<Float>) -> SIMD3<Float> {
         func light(_ value: Float) -> Float { value <= 0.040_45 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4) }
-        return SIMD3(light(color.x), light(color.y), light(color.z)).squareRoot()
+        let wide = simd_float3x3(columns: ([0.8225, 0.0332, 0.0171], [0.1775, 0.9668, 0.0724], [0, 0, 0.9105]))
+        return simd_clamp(wide * SIMD3(light(color.x), light(color.y), light(color.z)), .zero, .one).squareRoot()
     }
 }

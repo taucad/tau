@@ -16,7 +16,7 @@ struct HistoryPanel: View {
 
     var body: some View {
         List { // NATIVE
-            if document.isFixed { Section { looking } }
+            if document.isFixed { Section { looking.listRowBackground(Color.clear) } }
             if past.views.count > 1 {
                 Section {
                     ForEach(open, id: \.view, content: idea)
@@ -140,6 +140,7 @@ struct HistoryPanel: View {
                 .disabled(isBusy)
             }
         }
+        .listRowBackground(Color.clear)
     }
 
     private func origin(of view: SceneViewed) -> String? {
@@ -179,6 +180,7 @@ struct HistoryPanel: View {
         .disabled(isBusy)
         .accessibilityAddTraits(isHere ? .isSelected : [])
         .accessibilityHint("Shows the model as it was then")
+        .listRowBackground(Color.clear)
     }
 
     private func details(of step: SceneStep, changed: String?) -> String {

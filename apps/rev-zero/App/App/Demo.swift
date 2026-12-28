@@ -607,7 +607,7 @@ enum Demo {
         (picks, script) = (["pen cup", "exactly", "Wall thickness", "goes up"], [])
         try await play("Make the cup 100 tall and the walls thicker", in: app)
         let (cup, wall) = (value("cup_height"), value("wall"))
-        app.agent.takeBack()
+        await app.agent.takeBack()
         print("quick: \(cup) and \(wall), one undo is \(value("cup_height")) and \(value("wall"))") // lint: allow read by CI
         picks = ["None of these"]
         script = [Reply(content: [["type": "text", "text": "It has a lid now."]], text: "It has a lid now.", stopReason: "end_turn")]

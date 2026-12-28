@@ -770,7 +770,7 @@ struct AgentNote: View {
         } else if app.agent.canTakeBack, !content.isProblem {
             // For a change made without the assistant, which can have read the words wrongly.
             Menu("Undo") {
-                Button("Undo", systemImage: "arrow.uturn.backward") { app.agent.takeBack() }
+                Button("Undo", systemImage: "arrow.uturn.backward") { Task { await app.agent.takeBack() } }
                 Button("Ask the assistant instead", systemImage: "text.bubble") { app.agent.askInstead() }
             }
         } else if app.agent.canAskInstead, !app.agent.isWorking, !content.isProblem {

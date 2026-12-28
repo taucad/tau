@@ -312,11 +312,11 @@ final class AgentSession {
     }
 
     /// Take the quick change back.
-    func takeBack() {
+    func takeBack() async {
         guard canTakeBack, !isWorking else { return }
         quick = nil
         dismiss()
-        Task { [document] in await document?.undo() }
+        await document?.undo()
     }
 
     /// It was read wrongly: take it back, and let the assistant have the same words.

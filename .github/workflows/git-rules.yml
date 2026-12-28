@@ -45,5 +45,5 @@ jobs:
           save-pnpm-store: 'false'
       - uses: ./.github/actions/setup-formal
         with:
-          tools: lean
+          tools: tlc,lean
       - run: node libs/git-engine/scripts/mutants.ts

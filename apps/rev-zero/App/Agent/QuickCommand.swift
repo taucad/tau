@@ -120,11 +120,11 @@ extension AppModel {
         switch settled.command {
         case .undo:
             guard document.canUndo else { return nil }
-            document.undo()
+            await document.undo()
             return "Took back the last change."
         case .redo:
             guard document.canRedo else { return nil }
-            document.redo()
+            await document.redo()
             return "Made the change again."
         case .rename:
             rename(document, to: settled.name ?? "")

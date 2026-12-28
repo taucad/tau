@@ -453,9 +453,9 @@ enum Demo {
         try await pull(from: start)
         canvas.letGo()
         let pulled = position()
-        document.undo()
+        await document.undo()
         let undone = position()
-        document.redo()
+        await document.redo()
         print("hand: pulled to \(pulled), one undo is \(undone), redo is \(position())") // lint: allow read by CI
         await document.settled()
         try await pull(from: CGPoint(x: start.x - 48, y: start.y - 84))
@@ -640,7 +640,7 @@ enum Demo {
         await document.settled()
         print("broken: whole again, Elbow.position is \(document.project.overrides["Elbow.position"] ?? "as written")") // lint: allow read by CI
         // The photograph has the broken one, with what is said about it in the bar.
-        document.undo()
+        await document.undo()
         await document.settled()
     }
 
@@ -873,9 +873,9 @@ enum Demo {
         try await play("Make a stand with two brass posts", in: app)
         guard let document = app.document else { return }
         let made = document.files
-        while document.canUndo { document.undo() }
+        while document.canUndo { await document.undo() }
         let undone = !document.project.isAssembly && document.isEmpty
-        while document.canRedo { document.redo() }
+        while document.canRedo { await document.redo() }
         await document.settled()
         await app.close()
         guard let project = app.projects.first(where: { $0.name == name }) else { return }

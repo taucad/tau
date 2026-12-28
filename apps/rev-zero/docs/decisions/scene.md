@@ -109,3 +109,11 @@ The design lets the log win whenever the plain files differ from it. But a perso
 ## D136: A change that changes nothing is not recorded
 
 The core records a proposal whose values are there already, which does no harm to the history. But the next press of Undo would then seem to do nothing. `SceneHost` answers that everything is so already, after it has made sure that what an agent read is still so.
+
+## D137: The open project is shown before its scene has answered
+
+A change is on disk before the scene answers, and that wait does not belong on the main thread. So `ModelDocument` takes a change at once and hands it to the scene's owner (`App/Model/SceneKeeper.swift`), which does everything in the order it was asked. What the scene says wins. After an Undo, and after a change it could not keep, the document reads the scene's page. Undo is the only call that waits, because nobody but the scene knows what was there before.
+
+## D138: The old engine still reads the controls, measures and exports
+
+`SceneHost` can do all three. But the assistant's checks measure models with values that nobody set, and the controls are read on the main thread while somebody types. Those calls move when the agents' tools do. Until then an open project has both, and only the scene keeps shapes.

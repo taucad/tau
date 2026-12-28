@@ -380,7 +380,7 @@ final class AppModel {
         }
         stopFilling()
         await putAway(session)
-        let document = ModelDocument(project: project, files: files, store: store, device: renderer.device, measurements: measurements)
+        let document = try await ModelDocument.load(project, files: files, store: store, device: renderer.device, measurements: measurements)
         await document.saveNow()
         document.onRest = { [weak self] document in
             guard let scene = document.scene, await self?.picture(scene, of: document.id) == true else { return }
@@ -535,7 +535,7 @@ final class AppModel {
     }
 
     /// The system needs memory for something else.
-    func releaseEngines() async { for document in documents { await document.engine.releaseMemory() } }
+    func releaseEngines() async { for document in documents { await document.releaseMemory() } }
 
     func rename(_ document: ModelDocument, to name: String) {
         document.rename(name)

@@ -5,8 +5,8 @@ import RevZeroCore
 
 /// An open project, on the screen or off it: its files and values, and the newest geometry built from them.
 ///
-/// Every change goes through `change`, which records an undo step, saves and asks for a build. The order
-/// of builds is decided by `buildScheduleStep`, which is proved in `core/proofs`.
+/// Every change goes through `change`. It is here at once, and the project's scene (`SceneKeeper`) records it, draws it and
+/// keeps the steps of Undo. What the scene says wins: when it could not keep a change, or took one back, its page is read.
 @Observable
 final class ModelDocument: Identifiable {
     private(set) var project: Project
@@ -18,7 +18,8 @@ final class ModelDocument: Identifiable {
     private(set) var scene: ModelScene?
     /// Why the newest text did not build. The last good geometry stays on screen.
     private(set) var failure: String?
-    private(set) var schedule = buildScheduleInitial()
+    /// Whether the newest change is not drawn yet.
+    private(set) var isBuilding = false
     /// Counts every change, so an edit prepared against older text can be refused.
     private(set) var revision: UInt64 = 0
     /// The revision that last changed each file, by its path, and each value, by its name after a `=`. A change prepared
@@ -35,9 +36,15 @@ final class ModelDocument: Identifiable {
     @ObservationIgnored let engine: EngineHost
     @ObservationIgnored let measurements: Measurements
     @ObservationIgnored private let store: ProjectStore
-    @ObservationIgnored private var undoSteps: [Snapshot] = []
-    @ObservationIgnored private var redoSteps: [Snapshot] = []
+    @ObservationIgnored private let keeper: SceneKeeper
     @ObservationIgnored private var gesture: String?
+    /// How often the scene was asked for something, and the last of these, which waits for those before it.
+    @ObservationIgnored private var asks = 0
+    @ObservationIgnored private var asking: Task<Void, Never>?
+    /// The scene has to be read again when it has answered everything.
+    @ObservationIgnored private var hasOtherPage = false
+    @ObservationIgnored private var isShown = false
+    @ObservationIgnored private var began: ContinuousClock.Instant?
     @ObservationIgnored private var saving: Task<Void, Never>?
     @ObservationIgnored private var savingGeometry: Task<Void, Never>?
     @ObservationIgnored private var resting: Task<Void, Never>?
@@ -59,32 +66,59 @@ final class ModelDocument: Identifiable {
     var id: UUID { project.id }
     /// The text of the file the model starts in.
     var source: String { files[project.start] ?? "" }
-    var isBuilding: Bool { schedule.building != nil }
     var isEmpty: Bool { source.allSatisfy(\.isWhitespace) }
     private(set) var canUndo = false
     private(set) var canRedo = false
 
-    init(project: Project, files: [ProjectFile], store: ProjectStore, device: any MTLDevice, measurements: Measurements) {
-        self.project = project
-        self.store = store
-        self.measurements = measurements
-        isPictured = store.isPictured(project)
+    /// Read a project's scene. The first time, that makes one from its plain files.
+    static func load(
+        _ project: Project, files: [ProjectFile], store: ProjectStore, device: any MTLDevice, measurements: Measurements
+    ) async throws -> ModelDocument {
+        let keeper = try await SceneKeeper.open(project, files: files, in: store.scene(of: project.id), device: device)
+        return ModelDocument(
+            project: project, files: files, page: await keeper.plain(), keeper: keeper, store: store, device: device, measurements: measurements
+        )
+    }
+
+    private init(
+        project: Project, files: [ProjectFile], page: ScenePlain, keeper: SceneKeeper, store: ProjectStore, device: any MTLDevice,
+        measurements: Measurements
+    ) {
         // Anything else in the folder is for the engine to read, and stays as it is.
         let texts: [String: String] = files.reduce(into: [:]) { texts, file in
             guard modelPath(path: file.path) == file.path || file.path == project.start else { return }
             texts[file.path] = file.bytes.flatMap { String(data: $0, encoding: .utf8) }
         }
         written = texts
-        versions = Dictionary(uniqueKeysWithValues: (Array(texts.keys) + project.overrides.keys.map { "=\($0)" }).map { ($0, 1) })
-        revision = 1
-        self.files = texts.merging([project.start: ""]) { text, _ in text }
         engine = EngineHost(device: device, project: project, files: files)
+        isPictured = store.isPictured(project)
+        self.project = project
+        self.project.start = page.start
+        self.project.overrides = page.overrides
+        self.store = store
+        self.keeper = keeper
+        self.measurements = measurements
+        versions = Dictionary(uniqueKeysWithValues: (Array(page.files.keys) + page.overrides.keys.map { "=\($0)" }).map { ($0, 1) })
+        revision = 1
+        self.files = page.files.merging([page.start: ""]) { text, _ in text }
+        (canUndo, canRedo) = (page.canUndo, page.canRedo)
+        engine.setFiles(self.files, start: page.start, insteadOf: texts)
         readSource()
+        Task { [weak self, news = keeper.news] in
+            for await news in news { self?.hear(news) }
+        }
     }
 
-    /// Show the model. The engine answers from disk when nothing changed since it was last built.
+    /// Show the model. The scene answers from disk when nothing changed since it was last built.
     func open() {
-        if !isEmpty { advance(.changed) }
+        if !isEmpty { show() }
+    }
+
+    private func show() {
+        guard !isShown else { return }
+        isShown = true
+        beginBuilding()
+        Task { [keeper] in await keeper.show() }
     }
 
     // MARK: - Selection
@@ -181,8 +215,15 @@ final class ModelDocument: Identifiable {
         change(files: files, start: start, overrides: project.overrides.filter { names?.contains($0.key) ?? true })
     }
 
-    func undo() { restore(from: \.undoSteps, to: \.redoSteps) }
-    func redo() { restore(from: \.redoSteps, to: \.undoSteps) }
+    /// Take back the last step, whatever made it. The model is the earlier one when this returns.
+    func undo() async { await step(.undo) }
+    func redo() async { await step(.redo) }
+
+    private func step(_ step: SceneAsk) async {
+        gesture = nil
+        ask(step)
+        await asking?.value
+    }
 
     func rename(_ name: String) {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -217,15 +258,19 @@ final class ModelDocument: Identifiable {
     }
 
     /// The end of a drag: the next change starts a new undo step.
-    func endGesture() { gesture = nil }
+    func endGesture() {
+        guard gesture != nil else { return }
+        gesture = nil
+        ask(.lift)
+    }
 
     private var snapshot: Snapshot { Snapshot(files: files, start: project.start, overrides: project.overrides) }
 
-    /// The files and values, as `versions` names them, that are not the same in both.
-    private static func differences(_ one: Snapshot, _ other: Snapshot) -> [String] {
+    /// The files and values that are not the same in both.
+    private static func differences(_ one: Snapshot, _ other: Snapshot) -> (files: [String], values: [String]) {
         let files = Set(one.files.keys).union(other.files.keys).filter { one.files[$0] != other.files[$0] }
         let values = Set(one.overrides.keys).union(other.overrides.keys).filter { one.overrides[$0] != other.overrides[$0] }
-        return files + values.map { "=\($0)" }
+        return (files.sorted(), values.sorted())
     }
 
     /// Whether files, or values, can be written by somebody who read what `seen` says: nobody has changed any of them since.
@@ -241,44 +286,81 @@ final class ModelDocument: Identifiable {
     private func change(files: [String: String]? = nil, start: String? = nil, overrides: [String: String]? = nil, gesture: String? = nil) {
         let step = Snapshot(files: files ?? self.files, start: start ?? project.start, overrides: overrides ?? project.overrides)
         guard step.files != self.files || step.start != project.start || step.overrides != project.overrides else { return }
-        if gesture == nil || gesture != self.gesture {
-            undoSteps.append(snapshot)
-            // Text is small, but not without end.
-            if undoSteps.count > 100 { undoSteps.removeFirst() }
-            redoSteps.removeAll()
+        let things = Self.differences(step, snapshot)
+        let change = SceneChange(
+            files: things.files.map { ProjectFile(path: $0, bytes: step.files[$0].map { Data($0.utf8) }) },
+            start: step.start == project.start ? nil : step.start,
+            values: things.values.map { SceneValue(name: $0, literal: step.overrides[$0]) }
+        )
+        if let gesture {
+            if gesture != self.gesture {
+                if self.gesture != nil { ask(.lift) }
+                ask(.hold(things.files.map { .file(path: $0) } + things.values.map { .value(name: $0) }))
+            }
+            ask(.drag(change))
+        } else {
+            ask(.change(change))
         }
         self.gesture = gesture
         apply(step)
+        (canUndo, canRedo) = (true, false)
     }
 
-    private func restore(
-        from: ReferenceWritableKeyPath<ModelDocument, [Snapshot]>, to: ReferenceWritableKeyPath<ModelDocument, [Snapshot]>
-    ) {
-        guard let step = self[keyPath: from].popLast() else { return }
-        self[keyPath: to].append(snapshot)
-        gesture = nil
-        apply(step)
+    /// Hand something to the scene, which answers in the order it was asked.
+    private func ask(_ ask: SceneAsk) {
+        asks += 1
+        show()
+        beginBuilding()
+        asking = Task { [weak self, keeper, before = asking, number = asks] in
+            await before?.value
+            var problem: String?
+            var isKept = false
+            do {
+                switch try await keeper.ask(ask) {
+                case .done, .unchanged: isKept = true
+                case .outOfDate, .held, .refused: break
+                }
+            } catch {
+                problem = message(for: error)
+            }
+            let page = await keeper.plain()
+            self?.heard(page, after: ask, number: number, isKept: isKept, problem: problem)
+        }
+    }
+
+    private func heard(_ page: ScenePlain, after ask: SceneAsk, number: Int, isKept: Bool, problem: String?) {
+        switch ask {
+        case .undo, .redo: hasOtherPage = true
+        default: if !isKept { hasOtherPage = true }
+        }
+        if let problem { failure = problem }
+        // What the person did meanwhile is on its way there, and is in the page that comes after it.
+        guard number == asks else { return }
+        if hasOtherPage {
+            hasOtherPage = false
+            let step = Snapshot(files: page.files.merging([page.start: ""]) { text, _ in text }, start: page.start, overrides: page.overrides)
+            if step.files != files || step.start != project.start || step.overrides != project.overrides { apply(step) }
+        }
+        (canUndo, canRedo) = (page.canUndo, page.canRedo)
     }
 
     private func apply(_ snapshot: Snapshot) {
         let textChanged = snapshot.files != files || snapshot.start != project.start
         revision += 1
-        for key in Self.differences(snapshot, self.snapshot) { versions[key] = revision }
+        let things = Self.differences(snapshot, self.snapshot)
+        for key in things.files + things.values.map({ "=\($0)" }) { versions[key] = revision }
         if textChanged { engine.setFiles(snapshot.files, start: snapshot.start, insteadOf: files) }
         files = snapshot.files
         project.start = snapshot.start
         project.overrides = snapshot.overrides
         project.updatedAt = .now
         isPictured = false
-        canUndo = !undoSteps.isEmpty
-        canRedo = !redoSteps.isEmpty
         if textChanged {
             readSource()
             // Byte ranges moved with the text. A drag in the tree keeps its row, which has the same start.
             if gesture == nil { selection = nil }
         }
         save()
-        advance(.changed)
     }
 
     private func readSource() {
@@ -288,50 +370,36 @@ final class ModelDocument: Identifiable {
 
     // MARK: - Builds
 
-    /// Wait until the newest text has been tried.
+    /// Wait until the newest change has been tried.
     func settled() async {
-        guard schedule.building != nil else { return }
+        guard isBuilding else { return }
         await withCheckedContinuation { waiting.append($0) }
     }
 
     var overrideList: [ParameterOverride] { project.overrideList }
 
-    private func advance(_ event: BuildEvent, result: Result<ModelScene, any Error>? = nil) {
+    private func beginBuilding() {
         savingGeometry?.cancel()
         resting?.cancel()
-        let step = buildScheduleStep(state: schedule, event: event)
-        schedule = step.next
-        switch result {
-        case .success(let scene) where step.show:
-            self.scene = scene
-            failure = nil
-        case .failure(let error): failure = message(for: error)
-        default: break
-        }
-        if let revision = step.start {
-            start(revision)
-        } else if schedule.building == nil {
-            let finished = waiting
-            waiting = []
-            for continuation in finished { continuation.resume() }
-            saveGeometry()
-            rest()
-        }
+        guard !isBuilding else { return }
+        isBuilding = true
+        began = .now
+        measurements.buildBegan()
     }
 
-    private func start(_ revision: UInt64) {
-        Task { [engine, source, overrideList, measurements, entry = project.start] in
-            let began = ContinuousClock.now
-            measurements.buildBegan()
-            let result: Result<ModelScene, any Error>
-            do {
-                result = .success(try await engine.build(source: source, overrides: overrideList))
-            } catch {
-                result = .failure(error)
-            }
-            measurements.buildEnded(result, startingIn: entry, source: source, in: ContinuousClock.now - began)
-            advance(.finished(revision: revision, succeeded: (try? result.get()) != nil), result: result)
-        }
+    private func hear(_ news: SceneNews) {
+        if let scene = news.scene, scene.id != self.scene?.id { self.scene = scene }
+        failure = news.failure
+        guard news.isSettled, news.asks == asks, isBuilding else { return }
+        isBuilding = false
+        let result: Result<ModelScene, any Error> =
+            if let scene, failure == nil { .success(scene) } else { .failure(EngineError.Geometry(reason: failure ?? "")) }
+        measurements.buildEnded(result, startingIn: project.start, source: source, in: ContinuousClock.now - (began ?? .now))
+        let finished = waiting
+        waiting = []
+        for continuation in finished { continuation.resume() }
+        saveGeometry()
+        rest()
     }
 
     // MARK: - Saving
@@ -347,10 +415,10 @@ final class ModelDocument: Identifiable {
 
     /// Waits for the same quiet, so the values a drag passes through never reach the disk.
     private func saveGeometry() {
-        savingGeometry = Task { [weak self, engine] in
+        savingGeometry = Task { [weak self, keeper] in
             do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
             self?.scene?.handover.take()
-            await engine.save()
+            await keeper.save()
         }
     }
 
@@ -367,11 +435,18 @@ final class ModelDocument: Identifiable {
     func saveNow() async {
         saving?.cancel()
         saving = nil
-        let (before, now) = (written, files)
-        // Set before the wait, so that a save which starts meanwhile goes on from this one.
-        written = now
+        await asking?.value
+        let before = written
         do {
-            try await store.save(project, writing: now.filter { before[$0.key] != $0.value }, removing: before.keys.filter { now[$0] == nil })
+            let copy = try await keeper.copy()
+            var project = project
+            (project.start, project.overrides) = (copy.start, copy.overrides)
+            // Set before the wait, so that a save which starts meanwhile goes on from this one.
+            written = copy.files
+            try await store.save(
+                project, writing: copy.files.filter { before[$0.key] != $0.value }, removing: before.keys.filter { copy.files[$0] == nil }
+            )
+            try await keeper.copied(copy.version)
         } catch {
             written = before
             failure = "This project could not be saved: \(error.localizedDescription)"
@@ -379,21 +454,38 @@ final class ModelDocument: Identifiable {
     }
 
     /// Off the screen it keeps only what its newest model needs.
-    func stand(behind isBehind: Bool) { Task { [engine] in await engine.stand(behind: isBehind) } }
+    func stand(behind isBehind: Bool) {
+        Task { [engine, keeper] in
+            await engine.stand(behind: isBehind)
+            if isBehind { await keeper.releaseMemory() }
+        }
+    }
+
+    /// Give back everything except what is on screen.
+    func releaseMemory() async {
+        await engine.releaseMemory()
+        await keeper.releaseMemory()
+    }
 
     /// The project is going away: a build still running is of no use to anyone.
     func stop() {
         resting?.cancel()
         engine.stop()
+        keeper.stop()
     }
 
     /// Save everything, including the picture for the project list and the finished geometry.
     func close(thumbnail: Data?) async {
+        endGesture()
         await saveNow()
         if let thumbnail { try? await store.saveThumbnail(thumbnail, of: id) }
         savingGeometry?.cancel()
-        await engine.save()
-        await engine.tidy()
+        await keeper.save()
+        await keeper.tidy()
+        await keeper.leave()
+        // Nothing is drawn from here on.
+        for continuation in waiting { continuation.resume() }
+        waiting = []
     }
 }
 
@@ -402,6 +494,8 @@ nonisolated func message(for error: any Error) -> String {
     switch error {
     case EngineError.Source(let line, let reason): "Line \(line): \(reason)"
     case EngineError.Geometry(let reason): reason
+    case SceneFault.NotRecorded(let reason), SceneFault.Unreadable(let reason): reason
+    case SceneFault.Unknown: "This project was made by a newer version of Rev0. Update the app to open it."
     case EngineError.StaleEdit: "That value changed a moment ago. Try again."
     case EngineError.Internal: "The model engine stopped. Your project is safe; undo the last change or try again."
     default: error.localizedDescription

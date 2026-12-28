@@ -15,6 +15,9 @@ nonisolated struct ModelScene: Sendable {
 
 /// Runs the native engine off the main thread, one call at a time, and owns the GPU copies.
 ///
+/// An open project is drawn from its scene (`SceneKeeper`). This one reads its controls, measures it and exports it, and
+/// builds the models that nobody has open.
+///
 /// The engine hands each mesh over once and keeps none, so a model's triangles exist once in memory.
 actor EngineHost {
     /// Engine calls block for as long as a boolean takes. They get a thread of their own, because
@@ -109,7 +112,7 @@ actor EngineHost {
     /// Finished geometry, shared by every project. It is kept outside Caches, which the system empties
     /// while the app is away, because opening a large model at once depends on it. It stays out of
     /// backups, because it can always be built again.
-    private static func folder() -> URL? {
+    nonisolated static func folder() -> URL? {
         var folder = URL.applicationSupportDirectory.appending(path: "Geometry", directoryHint: .isDirectory)
         var values = URLResourceValues()
         values.isExcludedFromBackup = true
@@ -131,10 +134,14 @@ actor EngineHost {
 
     /// Delete the geometry used longest ago once there is more than the disk can spare.
     func tidy() {
+        guard let free = Self.free else { return }
+        engine.tidy(free: free)
+    }
+
+    /// What the disk can spare, or `nil` when that is not known, which is no reason to delete anything.
+    nonisolated static var free: UInt64? {
         let values = try? URL.applicationSupportDirectory.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
-        // Not knowing how much is free is no reason to delete anything.
-        guard let free = values?.volumeAvailableCapacityForImportantUsage else { return }
-        engine.tidy(free: UInt64(max(0, free)))
+        return values?.volumeAvailableCapacityForImportantUsage.map { UInt64(max(0, $0)) }
     }
 
     /// Whether nobody sees the model now. Then it keeps no older geometry.

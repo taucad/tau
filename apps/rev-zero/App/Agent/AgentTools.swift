@@ -295,7 +295,7 @@ extension AppModel {
                 ?? .failure("There is nothing to look at yet.")
         case .undo:
             guard document.canUndo else { return .failure("There is nothing to undo.") }
-            document.undo()
+            await document.undo()
             work.expectation = nil
             return await report(on: document, work: &work, withSource: true)
         default: break

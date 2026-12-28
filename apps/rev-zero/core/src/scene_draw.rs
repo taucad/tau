@@ -3,7 +3,7 @@
 //! Each part stands where its item stands. The first item is drawn as its model is drawn alone, with the same names, so a
 //! project with one item shows what it always has.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use crate::bulk::Bulk;
 use crate::engine::{Bounds, Build, Finish, Instance, Picture, Texture, grow};
@@ -11,7 +11,7 @@ use crate::kernel::{Shape as BuiltShape, ShapeKey};
 use crate::listing::{self, Look};
 use crate::matrix::Matrix;
 use crate::parts::DisplayMode;
-use crate::protocol::scene::{Address, Item, Number, Value};
+use crate::protocol::scene::{Address, Item, Number, Register, Value};
 use crate::scene_build::moved;
 use crate::scene_view::Drawing;
 use crate::usd::PICTURE_COVERS;
@@ -81,6 +81,7 @@ pub(crate) fn compose(drawings: &[Drawing], card: &HashMap<ShapeKey, CardShape>)
     let mut names = Vec::new();
     let mut bounds = None;
     let mut told = HashSet::new();
+    let mut files = BTreeSet::new();
     for drawing in drawings {
         let Some(model) = drawing.draws.as_ref().and_then(|looked| looked.look.model.as_ref().ok()) else { continue };
         let stands = place(&drawing.place.0).or(model.root).unwrap_or(Matrix::IDENTITY);
@@ -91,6 +92,11 @@ pub(crate) fn compose(drawings: &[Drawing], card: &HashMap<ShapeKey, CardShape>)
         build.warnings.extend_from_slice(&model.warnings);
         build.degradations.extend_from_slice(&model.errors);
         build.echoes.extend_from_slice(&model.echoes);
+        for (register, _) in drawing.draws.iter().flat_map(|looked| &looked.under) {
+            if let Register::File(path) = register {
+                files.insert(path.clone());
+            }
+        }
         if let Some(Cover { picture: Some(picture), .. }) = &cover {
             build.pictures.push(picture.clone());
         } else if cover.is_none() {
@@ -142,6 +148,7 @@ pub(crate) fn compose(drawings: &[Drawing], card: &HashMap<ShapeKey, CardShape>)
             }
         }
     }
+    build.read_files = files.into_iter().collect();
     let mut seen = HashSet::new();
     build.pictures.retain(|picture| seen.insert(picture.key));
     build.parts = listing::list(names.iter().map(String::as_str).zip(pieces).collect());

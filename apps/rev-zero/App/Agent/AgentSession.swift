@@ -314,22 +314,29 @@ final class AgentSession {
     /// Take the quick change back.
     func takeBack() {
         guard canTakeBack, !isWorking else { return }
-        self.document?.undo()
         quick = nil
         dismiss()
+        Task { [document] in await document?.undo() }
     }
 
     /// It was read wrongly: take it back, and let the assistant have the same words.
     func askInstead() {
         guard canAskInstead, !isWorking, var request = obeyed?.request ?? quick?.request else { return }
-        if let step = obeyed?.step, let document = self.document, document.id == step.project,
-           editIsCurrent(base: step.revision, current: document.revision) {
-            step.command == .undo ? document.redo() : document.undo()
+        let document = self.document
+        var back: Command?
+        if let step = obeyed?.step, let document, document.id == step.project, editIsCurrent(base: step.revision, current: document.revision) {
+            back = step.command == .undo ? .redo : .undo
+        } else if obeyed == nil {
+            back = .undo
         }
-        if obeyed == nil { takeBack() }
+        quick = nil
         dismiss()
         (request.isSaid, request.isForAssistant) = (true, true)
-        start(request)
+        Task {
+            // The assistant starts from the model as it was before.
+            if back == .redo { await document?.redo() } else if back != nil { await document?.undo() }
+            start(request)
+        }
     }
 
     /// Change the values a request asks for, when it asks for nothing else. Returns whether it is dealt with.
@@ -356,7 +363,7 @@ final class AgentSession {
             reply = values.sentence
             return true
         case .takeBackAndHand:
-            document.undo()
+            await document.undo()
             return Task.isCancelled
         default: return Task.isCancelled
         }

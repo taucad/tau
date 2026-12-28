@@ -24,7 +24,7 @@ struct RoomLayer: View {
             }
         }
         .ignoresSafeArea()
-        .onChange(of: document.schedule.shown, initial: true) { show() }
+        .onChange(of: document.scene?.id, initial: true) { show() }
         .onChange(of: document.selection) { show() }
         .onChange(of: document.parts) { show() }
         .sensoryFeedback(.impact, trigger: room.phase) { $1 == .standing && $0 != .held }

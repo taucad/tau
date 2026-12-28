@@ -111,7 +111,7 @@ enum Stress {
         report("large: \(frames.stop())")
         report("large: one edit takes \(try await edits(of: "size", from: 36, in: app))")
         // What the phone does when it runs short.
-        await app.document?.engine.releaseMemory()
+        await app.document?.releaseMemory()
         report("large: \(megabytes()) MB after a memory warning")
         let steady = isSteady("large", memory, within: whileCaching)
         return await closes("large", app) && steady

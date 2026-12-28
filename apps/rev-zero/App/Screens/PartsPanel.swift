@@ -21,6 +21,8 @@ struct PartsPanel: View {
                         if !hidesParts { PartRows(document: document, shown: $shown) }
                     } header: { partsHeader }
                     Section("Steps") { steps }
+                } else if document.items.count > 1 {
+                    Section("Steps") { steps }
                 } else {
                     steps
                 }

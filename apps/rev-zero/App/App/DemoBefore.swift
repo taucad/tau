@@ -53,7 +53,8 @@ enum DemoBefore {
         await app.document?.settled()
         await app.document?.saveNow()
         let files = (FileManager.default.enumerator(atPath: folder.path(percentEncoded: false))?.compactMap { $0 as? String } ?? [])
-            .filter { $0.contains(".") && !$0.hasSuffix(".plist") && !$0.hasSuffix(".png") && ![ProjectParts.own, ".tau", ".tau/parameters"].contains($0) }
+            // The history of the model has a folder of its own, and the debug zip says what is in it.
+            .filter { $0.contains(".") && !$0.hasPrefix(ProjectStore.scene) && !$0.hasSuffix(".plist") && !$0.hasSuffix(".png") && ![ProjectParts.own, ".tau", ".tau/parameters"].contains($0) }
         say("files: \(files.sorted().joined(separator: " "))")
         let written = try String(contentsOf: folder.appending(path: ProjectParts.record), encoding: .utf8)
         say("read again: \(try ProjectParts.read(folder) == before), the record names nothing: \(!written.contains(name) && !written.contains("wider"))")

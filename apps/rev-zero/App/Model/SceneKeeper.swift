@@ -225,8 +225,17 @@ actor SceneKeeper {
         return ScenePlain(
             view: page.view, name: viewed?.name, isFixed: page.isLook || viewed?.end != nil, isLook: page.isLook, version: page.version,
             files: files, start: page.start, overrides: Dictionary(page.values.map { ($0.name, $0.literal) }) { first, _ in first },
-            items: page.items, canUndo: page.canUndo, canRedo: page.canRedo
+            items: Self.sorted(page.items), canUndo: page.canUndo, canRedo: page.canRedo
         )
+    }
+
+    /// The first is the project's own model. The others come in no order that says anything, so they go by their names.
+    private static func sorted(_ items: [SceneItem]) -> [SceneItem] {
+        func name(_ item: SceneItem) -> String { item.name ?? item.model }
+        return items.prefix(1) + items.dropFirst().sorted { one, other in
+            let order = name(one).localizedStandardCompare(name(other))
+            return order == .orderedSame ? one.item < other.item : order == .orderedAscending
+        }
     }
 
     // MARK: - Placing

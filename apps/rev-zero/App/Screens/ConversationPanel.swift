@@ -55,14 +55,11 @@ struct SessionsButton: View {
             app.path = []
             app.showsSessions = true
         } label: {
-            Label {
-                Text(team.word.titles)
-            } icon: {
+            // CUSTOM: the system's badge is red and has a number, and nothing is wrong here. Not a `Label`, because a bar
+            // draws only the symbol of one and leaves the dot out.
+            ZStack(alignment: .topTrailing) {
                 Image(systemName: "checklist")
-                    // CUSTOM: the system's badge is red and has a number, and nothing is wrong here.
-                    .overlay(alignment: .topTrailing) {
-                        if waiting > 0 { Circle().fill(Theme.warning).frame(width: 8, height: 8).offset(x: 3, y: -3) }
-                    }
+                if waiting > 0 { Circle().fill(Theme.warning).frame(width: 8, height: 8).offset(x: 3, y: -3) }
             }
         }
         .accessibilityLabel(team.word.titles)

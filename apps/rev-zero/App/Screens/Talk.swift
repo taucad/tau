@@ -46,6 +46,7 @@ struct Talk<Now: View>: View {
                 }
             }
             .animation(Theme.quick, value: isBehind)
+            .ruled(column: column)
             .task(id: message.wrappedValue) {
                 guard let wanted = message.wrappedValue else { return }
                 if let part = parts.first(where: { $0.id.message == wanted }) {

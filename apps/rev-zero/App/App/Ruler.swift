@@ -12,6 +12,15 @@ extension View {
         return self
         #endif
     }
+
+    /// Lets the measuring leave out a conversation that another page covers: its parts are no longer placed.
+    func ruled(column: UUID) -> some View {
+        #if DEBUG
+        return onAppear { Ruler.covered.remove(column) }.onDisappear { Ruler.covered.insert(column) }
+        #else
+        return self
+        #endif
+    }
 }
 
 #if DEBUG
@@ -24,6 +33,7 @@ enum Ruler {
     }
 
     private static var columns: [UUID: [TalkPart.ID: Drawn]] = [:]
+    static var covered: Set<UUID> = []
 
     static func keep(_ frame: CGRect, of part: TalkPart, below above: TalkPart?, in column: UUID) {
         columns[column, default: [:]][part.id] = Drawn(frame: frame, part: part, above: above)
@@ -33,7 +43,7 @@ enum Ruler {
 
     static func report() {
         var (count, faults) = (0, [String]())
-        for column in columns.values {
+        for column in columns.filter({ !covered.contains($0.key) }).values {
             for drawn in column.values {
                 count += 1
                 let (name, frame) = ("\(drawn.part.piece) \(drawn.part.id.place)", drawn.frame)

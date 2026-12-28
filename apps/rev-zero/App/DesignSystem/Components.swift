@@ -17,8 +17,7 @@ struct RoundButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(.system(size: 17, weight: .medium))
-                .foregroundStyle(isOn ? Theme.onAccent : .primary)
+                .symbol(in: Theme.target, isOn ? .filled : .usual)
                 .frame(width: Theme.target, height: Theme.target)
                 .contentShape(.circle)
         }
@@ -27,6 +26,7 @@ struct RoundButton: View {
         .glassEffect(isOn ? .regular.tint(Theme.accent).interactive() : .regular.interactive(), in: .circle) // NATIVE: Liquid Glass
         .accessibilityLabel(title)
         .accessibilityAddTraits(isOn ? .isSelected : [])
+        .accessibilityShowsLargeContentViewer { Label(title, systemImage: symbol) }
     }
 }
 

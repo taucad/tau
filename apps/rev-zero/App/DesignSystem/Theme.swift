@@ -39,6 +39,8 @@ enum Theme {
     static let panelWidth: CGFloat = 360
     /// The model in a row of the project list.
     static let picture: CGFloat = 48
+    /// The narrowest tile on a page of projects.
+    static let tile: CGFloat = 156
     /// Every round button, and the smallest thing a finger is asked to hit.
     static let target: CGFloat = 44
     /// What is seen of a small button inside a card. Its target is still the full size.

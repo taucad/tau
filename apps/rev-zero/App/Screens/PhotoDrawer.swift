@@ -125,8 +125,7 @@ struct PhotoDrawer: View {
     private var closeButton: some View {
         Button(action: tray.close) {
             Image(systemName: "xmark")
-                .font(.system(size: 17, weight: .medium))
-                .foregroundStyle(Theme.onAccent)
+                .symbol(in: Theme.target, .filled)
                 .frame(width: Theme.target, height: Theme.target)
                 .background(Theme.accent, in: .circle)
                 .contentShape(.circle)
@@ -144,7 +143,7 @@ struct PhotoDrawer: View {
             } else {
                 Button { tray.attach(tray.picked) } label: {
                     Text(tray.picked.count == 1 ? "Attach 1 photo" : "Attach \(tray.picked.count) photos")
-                        .font(.body.weight(.medium)).foregroundStyle(Theme.onAccent)
+                        .styled(.action, .filled)
                         .monospacedDigit().contentTransition(.numericText())
                         .padding(.horizontal, 20).frame(minHeight: Theme.target)
                         .background(Theme.accent, in: .capsule)

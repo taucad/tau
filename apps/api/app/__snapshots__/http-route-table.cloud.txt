@@ -1,4 +1,5 @@
 # Nest controller routes: METHOD path | version | guards | auth | handler
+DELETE /account/signing-devices/:id | v1 | AuthGuard | required | SigningDevicesController.remove
 DELETE /agents/:id | v1 | AuthGuard,AuthGuard | required | HostsController.revokeDevice
 DELETE /git/:repo/refs | v1 | AuthGuard | required | GitController.removeRef
 DELETE /github/connection-attempts/:attemptId | v1 | AuthGuard | required | GithubController.cancel
@@ -9,6 +10,7 @@ DELETE /projects/:projectId | v1 | AuthGuard | required | ProjectDeletionControl
 DELETE /projects/:projectId/collaborators/:email | v1 | AuthGuard | required | CollaboratorsController.revoke
 GET /account/desktop-sign-ins | v1 | AuthGuard | required | AccountController.listDesktopSignIns
 GET /account/session | v1 | AuthGuard | required | AccountController.session
+GET /account/signing-devices | v1 | AuthGuard | required | SigningDevicesController.list
 GET /agents | v1 | AuthGuard | optional | HostsController.listDevices
 GET /agents/:id/runs | v1 | AuthGuard,AuthGuard | required | HostsController.listRuns
 GET /agents/worker-affinity | v1 | AuthGuard | public | HostsController.getWorkerAffinity
@@ -75,6 +77,7 @@ PATCH /projects/:id/share | v1 | AuthGuard,AuthGuard | required | ProjectShareCo
 PATCH /projects/:projectId/collaborators/:email | v1 | AuthGuard | required | CollaboratorsController.setRole
 PATCH /publications/:id/views | v1 | AuthGuard | optional | PublicationsController.recordView
 POST /account/desktop-sign-ins/:signInId/revoke | v1 | AuthGuard | required | AccountController.revokeDesktopSignIn
+POST /account/signing-devices | v1 | AuthGuard | required | SigningDevicesController.add
 POST /agent-observability/evidence | v1 | CloudHostEvidenceGuard | required | EvidenceIngressController.admit
 POST /agents/:id/sessions | v1 | AuthGuard,AuthGuard | required | HostsController.createSession
 POST /agents/cloud | v1 | AuthGuard,AuthGuard | required | HostsController.provisionCloudHost

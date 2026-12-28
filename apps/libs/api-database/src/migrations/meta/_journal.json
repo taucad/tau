@@ -526,6 +526,13 @@
       "when": 1798250267259,
       "tag": "0075_apple_purchases",
       "breakpoints": true
+    },
+    {
+      "idx": 76,
+      "version": "7",
+      "when": 1798422964315,
+      "tag": "0076_signing_device",
+      "breakpoints": true
     }
   ]
 }

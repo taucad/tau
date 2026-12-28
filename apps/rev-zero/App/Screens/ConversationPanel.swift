@@ -146,7 +146,12 @@ struct ChatLine: View {
 
     @ViewBuilder private var bubble: some View {
         if entry.role == .person {
-            Text(entry.text).bubble(Theme.personBubble, at: .trailing)
+            Text(entry.text)
+                .filled(Theme.personBubble)
+                .contextMenu { // NATIVE
+                    Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = entry.text }
+                }
+                .placed(at: .trailing)
         } else {
             Label { Text(entry.text) } icon: { Image(systemName: "exclamationmark.triangle").foregroundStyle(Theme.warning) }
                 .font(.callout)
@@ -158,10 +163,17 @@ struct ChatLine: View {
 extension View {
     /// The shape behind everything that is said. The person's stands at the right, all others at the left.
     // CUSTOM: the system has no message bubble.
-    fileprivate func bubble(_ colour: Color, at side: Alignment = .leading) -> some View {
+    fileprivate func bubble(_ colour: Color) -> some View { filled(colour).placed(at: .leading) }
+
+    /// The bubble alone, without the empty room beside it. A menu goes on this, so that a long hold lifts the bubble itself.
+    fileprivate func filled(_ colour: Color) -> some View {
         padding(.horizontal, 14).padding(.vertical, 10)
             .background(colour, in: .rect(cornerRadius: 20))
-            .frame(maxWidth: .infinity, alignment: side)
+            .contentShape([.interaction, .contextMenuPreview], .rect(cornerRadius: 20))
+    }
+
+    fileprivate func placed(at side: Alignment) -> some View {
+        frame(maxWidth: .infinity, alignment: side)
             .padding(side == .trailing ? .leading : .trailing, side == .trailing ? 48 : 16)
     }
 }
@@ -172,30 +184,16 @@ private struct Answer: View {
     @Environment(AppModel.self) private var app
     @Environment(\.openURL) private var openURL
 
-    /// As wide as the words are here, so that they do not break differently on the card.
-    @State private var width: CGFloat = 0
-
     var body: some View {
-        words
-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
-            .bubble(Theme.assistantBubble)
-            .contentShape(.rect)
+        Text(LocalizedStringKey(entry.text))
+            .filled(Theme.assistantBubble)
             .contextMenu { // NATIVE
                 Section(author) {
                     Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = entry.text.withoutSessionLinks }
                     Button("Report", systemImage: "flag", action: report)
                 }
-            } preview: {
-                // Only the bubble is lifted, not the empty room beside it. The system makes it narrower when it is too tall for
-                // the screen, so the width is no more than a wish.
-                words.frame(idealWidth: width, maxWidth: width, alignment: .leading)
-                    .padding(.horizontal, 14).padding(.vertical, 10)
-                    .background(Theme.assistantBubble)
             }
-    }
-
-    private var words: some View {
-        Text(LocalizedStringKey(entry.text))
+            .placed(at: .leading)
     }
 
     /// Tells Tau about an answer that is wrong or offensive, in a mail the person reads and sends. App Review asks for a

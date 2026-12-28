@@ -88,21 +88,21 @@ private struct TableLayout: Layout {
     /// Above and below the words of a row. The first and the last have the room of the bubble instead.
     private var air: CGFloat { Theme.talk.within }
 
-    func makeCache(subviews: Subviews) -> [TableColumn] {
+    func makeCache(subviews: Subviews) -> [ColumnWords] {
         sides.indices.map { column in
             let least = subviews[column].sizeThatFits(.unspecified).width
             let natural = (0..<rows).map { cell($0, column, subviews).sizeThatFits(.unspecified).width }.max() ?? 0
-            return TableColumn(least: UInt32(least.rounded(.up)), natural: UInt32(max(least, natural).rounded(.up)))
+            return ColumnWords(least: UInt32(least.rounded(.up)), natural: UInt32(max(least, natural).rounded(.up)))
         }
     }
 
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout [TableColumn]) -> CGSize {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout [ColumnWords]) -> CGSize {
         let widths = widths(in: proposal.width, cache)
         let heights = heights(widths, subviews)
         return CGSize(width: widths.reduce(gaps, +), height: heights.reduce(0, +))
     }
 
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout [TableColumn]) {
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout [ColumnWords]) {
         let widths = widths(in: bounds.width, cache)
         var top = bounds.minY
         for (row, height) in heights(widths, subviews).enumerated() {
@@ -125,7 +125,7 @@ private struct TableLayout: Layout {
 
     /// Without a width to fit into, it is as narrow as its words allow. The hundredth is for sums that come back a hair
     /// smaller than they were.
-    private func widths(in width: CGFloat?, _ columns: [TableColumn]) -> [CGFloat] {
+    private func widths(in width: CGFloat?, _ columns: [ColumnWords]) -> [CGFloat] {
         let least = tableLeast(columns: columns)
         let room = isMoved ? 0 : max(least, UInt32(min(max((width ?? 0) - gaps + 0.01, 0), 10_000)))
         return tableColumns(columns: columns, width: room).map { CGFloat($0) }

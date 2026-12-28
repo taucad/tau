@@ -1,8 +1,8 @@
 use crate::protocol::*;
 
 /// The proofs are for tables of three columns. What they say of a column does not depend on how many there are.
-fn any_columns() -> [TableColumn; 3] {
-    let columns: [TableColumn; 3] = kani::any();
+fn any_columns() -> [ColumnWords; 3] {
+    let columns: [ColumnWords; 3] = kani::any();
     for column in columns {
         kani::assume(column.least <= column.natural && column.natural <= 100_000);
     }

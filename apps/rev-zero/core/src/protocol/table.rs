@@ -14,7 +14,7 @@ pub const TABLE_WIDEST: u32 = 4095;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(not(kani), derive(uniffi::Record))]
 #[cfg_attr(kani, derive(kani::Arbitrary))]
-pub struct TableColumn {
+pub struct ColumnWords {
     /// Its longest word.
     pub least: u32,
     /// Its longest line, unbroken.
@@ -22,13 +22,13 @@ pub struct TableColumn {
 }
 
 /// How wide a column is when none may be wider than `most`.
-pub fn column_width(column: TableColumn, most: u32) -> u32 {
+pub fn column_width(column: ColumnWords, most: u32) -> u32 {
     let least = column.least.min(TABLE_COLUMN);
     column.natural.min(most).max(least)
 }
 
 /// All columns together.
-pub fn table_width(columns: &[TableColumn], most: u32) -> u32 {
+pub fn table_width(columns: &[ColumnWords], most: u32) -> u32 {
     let mut sum = 0u32;
     for column in columns {
         sum = sum.saturating_add(column_width(*column, most));
@@ -38,7 +38,7 @@ pub fn table_width(columns: &[TableColumn], most: u32) -> u32 {
 
 /// The widest that a column may be so that all of them fit into `width`, and nothing when even the longest words do not.
 /// `width` is without the gaps between the columns.
-pub fn widest_column(columns: &[TableColumn], width: u32) -> Option<u32> {
+pub fn widest_column(columns: &[ColumnWords], width: u32) -> Option<u32> {
     if table_width(columns, 0) > width {
         return None;
     }
@@ -56,7 +56,7 @@ pub fn widest_column(columns: &[TableColumn], width: u32) -> Option<u32> {
 /// The width of each column. Those of a table that does not fit stay as wide as they can be read, and it is moved.
 #[cfg(not(kani))]
 #[uniffi::export]
-pub fn table_columns(columns: Vec<TableColumn>, width: u32) -> Vec<u32> {
+pub fn table_columns(columns: Vec<ColumnWords>, width: u32) -> Vec<u32> {
     let most = widest_column(&columns, width).unwrap_or(TABLE_COLUMN);
     columns.into_iter().map(|column| column_width(column, most)).collect()
 }
@@ -64,6 +64,6 @@ pub fn table_columns(columns: Vec<TableColumn>, width: u32) -> Vec<u32> {
 /// The least that all columns need side by side, without the gaps between them.
 #[cfg(not(kani))]
 #[uniffi::export]
-pub fn table_least(columns: Vec<TableColumn>) -> u32 {
+pub fn table_least(columns: Vec<ColumnWords>) -> u32 {
     table_width(&columns, 0)
 }

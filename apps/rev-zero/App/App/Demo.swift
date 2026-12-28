@@ -326,6 +326,19 @@ enum Demo {
                 try await play("How do I print it?", in: app)
                 if view == "reply-parameters" { app.panel = .parameters }
                 if view == "reply-conversation" { app.showReply() }
+            case "formatting", "formatting-lists", "formatting-wide":
+                let words = DemoWords.answer(for: view)
+                script = [Reply(content: [["type": "text", "text": .string(words)]], text: words, stopReason: "end_turn")]
+                try await play("Which sliders are there?", in: app)
+                app.showReply()
+                try await Task.sleep(for: .seconds(1))
+                DemoWords.report(view)
+            case "formatting-half":
+                // In the middle of a row.
+                half = (String(DemoWords.answer(for: view).prefix { $0 != "D" }) + "Diff_lo", {})
+                app.agent.send("Which sliders are there?")
+                app.showReply()
+                try await Task.sleep(for: .seconds(2))
             case "talk", "talk-working": try await talk(in: app)
             case "working", "working-conversation", "working-list", "working-parameters":
                 app.agent.send("Round every edge that a hand touches")

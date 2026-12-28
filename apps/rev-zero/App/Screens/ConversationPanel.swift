@@ -46,9 +46,12 @@ struct ConversationPanel: View {
     private var parts: [TalkPart] {
         let (chat, agent) = (document.project.chat, app.agent)
         let unnamed = team?.unnamed(in: chat, and: agent.log, of: 0) ?? [:]
-        var parts = chat.flatMap { [TalkPart].message($0, in: team, place: 0, unnamed: unnamed[$0.id]) }
+        let heard = team?.heard(in: chat) ?? [:]
+        var parts = chat.flatMap { [TalkPart].message($0, in: team, place: 0, unnamed: unnamed[$0.id], heard: heard[$0.id]) }
+        let (passed, answer) = agent.isWorking ? (agent.log?.passed, agent.reply) : (nil, "")
         parts.add(
-            team?.traffic(agent.isWorking ? agent.log?.passed : nil, of: 0) ?? Traffic(), answer: agent.isWorking ? agent.reply : "",
+            (answer.isEmpty ? team?.traffic(passed, of: 0) : team?.traffic(passed, of: 0, saying: answer, after: heard[TalkPart.live] ?? [])) ?? Traffic(),
+            answer: answer,
             isWorking: app.activity(in: document.id) != nil
         )
         parts += agent.waiting.map { TalkPart(id: .init(message: $0.id, place: .words), content: .waiting($0), isPersons: true) }
@@ -69,12 +72,12 @@ private struct SessionsButton: View {
             app.path = []
             app.showsSessions = true
         } label: {
-            Label(waiting > 0 ? "\(waiting) waiting on you" : "Sessions", systemImage: waiting > 0 ? "questionmark.bubble" : "list.bullet.indent")
+            Label(waiting > 0 ? "\(waiting) waiting on you" : team.word.titles, systemImage: waiting > 0 ? "questionmark.bubble" : "list.bullet.indent")
                 .modifier(SmallLabel())
         }
         .buttonStyle(.glass) // NATIVE
         .accessibilityShowsLargeContentViewer()
-        .accessibilityLabel(waiting > 0 ? "Sessions, \(waiting) waiting on you" : "Sessions")
+        .accessibilityLabel(waiting > 0 ? "\(team.word.titles), \(waiting) waiting on you" : team.word.titles)
     }
 }
 

@@ -15,7 +15,7 @@ extension AgentSession {
         guard isAtWork, let began else { return nil }
         guard isWorking else {
             // Beside an open project its threads are in sight.
-            return app.agent === self ? nil : Activity(words: "Its threads are at work", start: began)
+            return app.agent === self ? nil : Activity(words: "Its \((team?.word ?? .session).many) are at work", start: began)
         }
         let words = app.language.isLoading ? "Getting the model ready" : progress
         return words.isEmpty ? nil : Activity(words: words, start: began)

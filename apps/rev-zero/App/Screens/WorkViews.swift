@@ -197,12 +197,14 @@ private struct DrawerContent: View {
         .presentationDragIndicator(.visible)
     }
 
+    private var word: TeamWord { app.agent.team?.word ?? .session }
+
     private var title: String {
         switch drawer {
-        case .sessions: "Sessions"
+        case .sessions: word.titles
         case .tasks(let member): "\(member.tasks.count { $0.state == .done })/\(member.tasks.count) tasks"
         case .work(let log): log.title
-        case .passed(let passed): "\(passed.count) sessions"
+        case .passed(let passed): word.count(passed.count)
         case .messages(let passed): passed.count == 1 ? "1 message" : "\(passed.count) messages"
         }
     }

@@ -231,7 +231,8 @@ In Rev0:
 - A new reply does not pull someone away from what they are reading. A round button with an arrow takes them down.
 - What sessions wrote to each other is one grey line that says from whom and to whom, however many messages there were. A tap opens them in a drawer: which way each went, when, and its first lines.
 - Long words show their first lines, the last one fading, with "Show more". Never fold what would only hide a line.
-- The sessions a message went to or came from hang on it by an arc. One is named, several are counted, and a tap opens the session or the list.
+- The agents beside the assistant are threads when the team is Threads, and sessions when it is Workers. `TeamWord` has the word, and no screen writes it by itself. This guide says session for both.
+- The sessions a message went to or came from hang on it by an arc. One is named, several are counted ("3 threads"), and a tap opens the session or the list. Nothing else stands on that line, no symbol and no state. Over an answer are all the sessions it rests on: those that reported and those it names. No session stands at one answer twice.
 - A session that is named in an answer is a small label in the assistant's own words, and a tap opens it. A name that belongs to no session stays plain words.
 - An answer with headings has a bubble for each, so that "Done", "Still working" and "Needs you" are seen before they are read. In a list the words stand in line and the marks beside them.
 - What is written in one session and not sent waits there while the person looks at another.

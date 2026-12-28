@@ -103,7 +103,7 @@ extension Team {
 
     private func waiting(_ member: TeamMember) -> String {
         let others = sessions(of: member.id).filter { isAtWork($0.id) }
-        return others.count == 1 ? "Waiting for “\(others[0].title)”" : "Waiting for \(others.count) sessions"
+        return others.count == 1 ? "Waiting for “\(others[0].title)”" : "Waiting for \(word.count(others.count))"
     }
 
     /// Without the marks that a model writes for bold words and headings.

@@ -176,7 +176,7 @@ private struct ProjectSetup: View {
             .buttonStyle(.plain)
             .sheet(isPresented: $picksModel) { ModelChooser(project: project.id) { picksModel = false }.environment(app) } // NATIVE
         } footer: {
-            Text("Answers here, and in every session started here.")
+            Text("Answers here, and in every \(TeamWord(for: project.team ?? app.usualTeam).one) started here.")
         }
         Section {
             Picker("Team", selection: Binding(get: { project.team }, set: { team in Task { await app.note(project.id) { $0.team = team } } })) {

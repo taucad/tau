@@ -648,6 +648,8 @@ enum Demo {
         }
     }
 
+    private final class Moment { var time: ContinuousClock.Instant? }
+
     /// Taps on “Projects” and “Examples” in the list while a project is open, as it was and with a change just made.
     private static func leaveForPages(in app: AppModel) async throws {
         await app.pictured()
@@ -666,6 +668,9 @@ enum Demo {
             try await Task.sleep(for: .seconds(1.5))
             let frames = FrameMeter()
             let start = clock.now
+            // The moment the project lets go of the screen. What comes after that is the system's drawing.
+            let released = Moment()
+            withObservationTracking { _ = app.document } onChange: { MainActor.assumeIsolated { released.time = ContinuousClock.now } }
             let leaving = Task { if page == "projects" { await app.showProjects() } else { await app.showExamples() } }
             var there: Duration?, back: Duration?
             while clock.now - start < .seconds(10), there == nil || back == nil {
@@ -678,8 +683,8 @@ enum Demo {
             let done = clock.now - start
             // Until the list has slid away.
             try await Task.sleep(for: .seconds(0.8))
-            let times = [there, back, done].map { $0.map { "\(Int($0 / .milliseconds(1)))" } ?? "never" }
-            print("leaving: to \(page), \(isChanged ? "changed" : "as it was"): there after \(times[0]) ms, the list goes after \(times[1]), done after \(times[2]); \(frames.stop())") // lint: allow read by CI
+            let times = [released.time.map { $0 - start }, there, back, done].map { $0.map { "\(Int($0 / .milliseconds(1)))" } ?? "never" }
+            print("leaving: to \(page), \(isChanged ? "changed" : "as it was"): let go after \(times[0]) ms, there after \(times[1]) ms, the list goes after \(times[2]), done after \(times[3]); \(frames.stop())") // lint: allow read by CI
         }
         // Again and not timed, for the calls that CI writes down meanwhile. That starts a few seconds late.
         print("leaving: once more") // lint: allow read by CI

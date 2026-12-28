@@ -82,3 +82,5 @@ The owner found that the page of projects came late from an open project. The pa
 - **An open list slides away once the page is behind it**, for the reason in D238: what is laid out while something slides holds it up.
 - **No picture is drawn while the main thread waits for it.** The graphics processor says when it is done, and the packing has a thread of its own.
 - **A view reads `ModelDocument.about`, not `project`, for everything but the values.** A slider changes `project` with every step, and each view that had read as much as its name from it was laid out again: the whole screen, some sixty times a second.
+- **The viewer gives the graphics processor a second picture while it draws the first.** One at a time halved the pace as soon as a picture took longer than a refresh: 53 a second on an iPhone 14 Pro, with a model whose picture takes about 10 ms in the room.
+- **CI checks the app's own part**, the time until the project lets go of the screen. The rest is the system's drawing, which on a busy Mac takes 150 to 380 ms and says little about a phone.

@@ -98,7 +98,8 @@ nonisolated struct ContentPack: Codable, Hashable, Sendable {
     /// tools can be explained here without misleading an older app.
     var guides: [String: String]?
     var starters: [Starter]
-    /// By the names of `AgentRole`. Without all of them the assistant works alone.
+    /// By the names of `AgentRole`. Without all of them the assistant works alone. Under `lead`, what the assistant reads in
+    /// place of `coordinator` where others do the work. Who does what is not in here: see `RoleBrief`.
     var roles: [String: Role]?
     /// What the one that leads reads besides, by the name of the team the person chose (`AgentTopology`).
     /// Under `tasks`, what all others read about their list of tasks. An older app has no such list and passes this over.

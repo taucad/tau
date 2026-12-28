@@ -121,8 +121,7 @@ private struct RemoveMark: View {
 
     var body: some View {
         Image(systemName: "xmark")
-            .font(.system(size: size * 0.46, weight: .bold))
-            .foregroundStyle(Theme.onAccent)
+            .symbol(in: size, .filled)
             .frame(width: size, height: size)
             .background(Theme.accent, in: .circle)
             .overlay { Circle().strokeBorder(Theme.onAccent.opacity(0.35)) }

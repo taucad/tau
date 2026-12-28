@@ -35,7 +35,7 @@ struct QuestionCard: View {
             if let team, let origin = question?.origin, origin.conversation != place { ForwardedRow(team: team, origin: origin) }
             if isAsked, let session, entry.asks != nil {
                 Button { app.open(session) } label: {
-                    Text("Write another answer").font(.callout).foregroundStyle(.secondary)
+                    Text("Write another answer").styled(.hint)
                         .padding(.horizontal, Theme.talk.cardSide)
                         .frame(maxWidth: .infinity, minHeight: Theme.target, alignment: .leading)
                         .contentShape(.rect)
@@ -44,6 +44,7 @@ struct QuestionCard: View {
                 .accessibilityHint("Opens the \(word.one)")
             }
         }
+        .surface(.talk)
         .padding(.top, entry.asks == nil ? Theme.talk.bubbleTop : Theme.talk.optionInset)
         .padding(.bottom, Theme.talk.optionInset)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -65,7 +66,7 @@ struct QuestionCard: View {
     private func source(_ title: String, _ session: TeamMember?) -> some View {
         Button { if let session { app.open(session) } } label: {
             Label(title, systemImage: "text.bubble")
-                .font(.footnote.weight(.medium)).foregroundStyle(.secondary).lineLimit(1)
+                .styled(.action, .back).lineLimit(1)
                 .frame(maxWidth: .infinity, minHeight: Theme.target, alignment: .leading)
                 .contentShape(.rect)
         }
@@ -76,7 +77,7 @@ struct QuestionCard: View {
     }
 
     @ViewBuilder private func head(_ shown: ChatEntry, isAsked: Bool) -> some View {
-        let words = Text(shown.text.withoutSessionLinks).font(.body.weight(isAsked ? .semibold : .regular)).multilineTextAlignment(.leading)
+        let words = Text(shown.text.withoutSessionLinks).styled(isAsked ? .heading : .words).multilineTextAlignment(.leading)
         if isAsked || shown.choices == nil {
             words.frame(maxWidth: .infinity, alignment: .leading).accessibilityAddTraits(.isHeader)
         } else {
@@ -87,7 +88,7 @@ struct QuestionCard: View {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     words.frame(maxWidth: .infinity, alignment: .leading)
                     Image(systemName: "chevron.right")
-                        .font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                        .mark(beside: .words)
                         .rotationEffect(.degrees(isOpen ? 90 : 0))
                         .accessibilityHidden(true)
                 }
@@ -129,7 +130,7 @@ struct QuestionCard: View {
     private func row(_ title: String, _ detail: String?, isAdvised: Bool, isTaken: Bool) -> some View {
         HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 2) {
-                let name = Text(title).font(.callout.weight(.medium))
+                let name = Text(title).styled(.name)
                 if isAdvised {
                     ViewThatFits(in: .horizontal) { // NATIVE: large text puts the mark on a line of its own
                         HStack(spacing: 8) { name; Advised() }
@@ -138,11 +139,11 @@ struct QuestionCard: View {
                 } else {
                     name.lineLimit(isTaken ? 6 : nil)
                 }
-                if let detail { Text(detail).font(.footnote).foregroundStyle(.secondary) }
+                if let detail { Text(detail).styled(.detail) }
             }
             .multilineTextAlignment(.leading)
             .frame(maxWidth: .infinity, alignment: .leading)
-            if isTaken { Image(systemName: "checkmark").font(.callout.weight(.semibold)).accessibilityHidden(true) }
+            if isTaken { Image(systemName: "checkmark").styled(.name).accessibilityHidden(true) }
         }
         .padding(.horizontal, Theme.talk.bubbleSide).padding(.vertical, 10)
         .frame(minHeight: Theme.target)
@@ -152,7 +153,7 @@ struct QuestionCard: View {
         .accessibilityAddTraits(isTaken ? .isSelected : [])
     }
 
-    private func small(_ words: String) -> some View { Text(words).font(.footnote).foregroundStyle(.secondary) }
+    private func small(_ words: String) -> some View { Text(words).styled(.detail) }
 
     /// Who has it or who settled it, when that was not simply the person's tap.
     private func status(of shown: ChatEntry) -> String? {
@@ -200,7 +201,7 @@ struct QuestionCard: View {
 private struct Advised: View {
     var body: some View {
         Text("Recommended")
-            .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            .styled(.detail).lineLimit(1)
             .padding(.horizontal, 8).padding(.vertical, 2)
             .background(Theme.fill, in: .capsule)
     }

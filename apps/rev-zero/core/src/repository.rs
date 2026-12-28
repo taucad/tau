@@ -4,10 +4,9 @@
 //! What is sent is made from the repository's own folders with only the project's changed files put in, so everything
 //! else in it, also what Rev0 cannot open, stays as it is to the byte.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use serde_json::{Map, Value};
 use tau_git_engine::commit::{Draft, Person};
 use tau_git_engine::object::{Commit, Mode, entries};
 use tau_git_engine::pack::{Item, build};
@@ -17,7 +16,9 @@ use tau_git_engine::{Kind, Level, MemoryObjects, ObjectId, Objects};
 use crate::engine::ProjectFile;
 use crate::protocol::{FolderFacts, FolderOffer, folder_offer, stays_inside};
 use crate::VersionError;
-use crate::version::{FILES, MANIFEST, PROJECT, TREES, fetch, is_plain_model, packed_objects, walk};
+use crate::shared::{read_manifest, read_values, values_path, write_manifest, write_values};
+use crate::source::ParameterOverride;
+use crate::version::{FILES, MANIFEST, PROJECT, TREES, fetch, is_plain_model, is_shared, packed_objects, walk};
 
 // MARK: Branches
 
@@ -133,7 +134,7 @@ pub fn find_models(version: String, answer: Vec<u8>) -> Result<Vec<RepositoryMod
     while let Some((tree, folder, is_inside)) = waiting.pop() {
         let data = objects.need_kind(&tree, Kind::Tree)?;
         let (mut facts, mut models) = (FolderFacts { is_project: false, has_main: false, models: 0 }, Vec::new());
-        let (mut has_script, mut folders) = (false, Vec::new());
+        let mut folders = Vec::new();
         for entry in entries(&data) {
             let entry = entry?;
             // What has no plain name could not be opened.
@@ -146,9 +147,7 @@ pub fn find_models(version: String, answer: Vec<u8>) -> Result<Vec<RepositoryMod
                 Mode::Tree => folders.push((entry.id, path)),
                 Mode::File | Mode::GroupFile | Mode::Program => {
                     facts.is_project |= name == MANIFEST;
-                    has_script |= name == "main.ts";
-                    // Other tools have a `project.json` too, so it counts only beside a model.
-                    facts.has_main |= name == PROJECT && has_script || matches!(name, "main.scad" | "main.field");
+                    facts.has_main |= matches!(name, "main.scad" | "main.field");
                     if is_plain_model(name) {
                         models.push(name.to_owned());
                     }
@@ -241,18 +240,19 @@ impl ChangeMaker {
         if base.root.is_none() {
             return Some(fetch(&[self.version], true));
         }
-        base.missing_description().map(|object| fetch(&[object], false))
+        let missing = base.missing();
+        (!missing.is_empty()).then(|| fetch(&missing, false))
     }
 
     pub fn receive(&self, answer: Vec<u8>) -> Result<(), VersionError> {
         let mut base = self.base();
         let base = &mut *base;
         if base.root.is_some() {
-            let wanted = base.missing_description();
-            packed_objects(&answer, FILES, |_, id| Some(id) == wanted, |_, kind, data| {
+            let wanted = base.missing();
+            packed_objects(&answer, FILES, |_, id| wanted.contains(&id), |_, kind, data| {
                 base.objects.insert(kind, data);
             })?;
-            return if base.missing_description().is_some() { Err(VersionError::Damaged) } else { Ok(()) };
+            return if !base.missing().is_empty() { Err(VersionError::Damaged) } else { Ok(()) };
         }
         let mut held = HashMap::new();
         packed_objects(&answer, TREES, |kind, _| kind != Kind::Blob, |id, kind, data| drop(held.insert(id, (kind, data))))?;
@@ -274,8 +274,7 @@ impl ChangeMaker {
         let root = base.root.ok_or(VersionError::Missing)?;
         let mut made = MemoryObjects::default();
         let mut edits: BTreeMap<String, Option<ObjectId>> = BTreeMap::new();
-        // The app keeps these two apart from the model's files, so that they are not among them does not mean they are gone.
-        let mut present: HashSet<&str> = HashSet::from([PROJECT, MANIFEST]);
+        let mut present: HashSet<&str> = HashSet::new();
         for file in &project.files {
             let Some(bytes) = &file.bytes else { continue };
             if !stays_inside(file.path.as_bytes()) {
@@ -288,10 +287,12 @@ impl ChangeMaker {
                 edits.insert(file.path.clone(), Some(object));
             }
         }
-        edits.extend(base.files.keys().filter(|path| !present.contains(path.as_str())).map(|path| (path.clone(), None)));
-        if let Some(description) = base.description(&project)? {
-            edits.insert(PROJECT.to_owned(), Some(made.insert(Kind::Blob, description)));
-        }
+        // The app keeps these apart from the model's files, so that they are not among them does not mean they are gone.
+        let is_apart = |path: &str| path == PROJECT || is_shared(path);
+        edits.extend(base.files.keys().filter(|path| !present.contains(path.as_str()) && !is_apart(path)).map(|path| (path.clone(), None)));
+        base.shared(&project, |path, content| {
+            edits.insert(path, content.map(|content| made.insert(Kind::Blob, content)));
+        })?;
         if edits.is_empty() {
             return Ok(None);
         }
@@ -351,39 +352,45 @@ impl ChangeMaker {
 }
 
 impl Base {
-    /// The project's own description, when the version has one that is not here yet.
-    fn missing_description(&self) -> Option<ObjectId> {
-        self.files.get(PROJECT).copied().filter(|object| !self.objects.contains(object).unwrap_or(false))
+    /// Tau's files that are not here yet.
+    fn missing(&self) -> Vec<ObjectId> {
+        let shared = self.files.iter().filter(|(path, _)| is_shared(path)).map(|(_, object)| *object);
+        shared.filter(|object| !self.objects.contains(object).unwrap_or(false)).collect::<BTreeSet<_>>().into_iter().collect()
     }
 
-    /// The project's description with the values that are set now, when it has to say something new. What else is in it
-    /// stays.
-    fn description(&self, project: &ChangedProject) -> Result<Option<Vec<u8>>, VersionError> {
-        let before = match self.files.get(PROJECT) {
-            Some(object) => Some(self.objects.need_kind(object, Kind::Blob)?),
-            None => None,
+    fn content(&self, path: &str) -> Result<Option<Vec<u8>>, VersionError> {
+        self.files.get(path).map(|object| Ok(self.objects.need_kind(object, Kind::Blob)?)).transpose()
+    }
+
+    /// Hands over Tau's files that have something new to say, by path. What else is in them stays, and a file of that name that is
+    /// not Tau's is left alone.
+    fn shared(&self, project: &ChangedProject, mut say: impl FnMut(String, Option<Vec<u8>>)) -> Result<(), VersionError> {
+        let before = self.content(MANIFEST)?;
+        let is_new = match &before {
+            Some(bytes) => read_manifest(bytes.clone()).is_some_and(|manifest| project.is_entry_new || manifest.name != project.name),
+            // A repository that says enough without one does not get one.
+            None => project.is_entry_new,
         };
-        let old: Option<Map<String, Value>> = match &before {
-            // Somebody else's file of that name is left alone.
-            Some(bytes) => match serde_json::from_slice(bytes) {
-                Ok(Value::Object(fields)) => Some(fields),
-                _ => return Ok(None),
-            },
-            None => None,
-        };
-        let values = old.as_ref().and_then(|fields| fields.get("overrides")).and_then(Value::as_object).cloned().unwrap_or_default();
-        let mut wanted = values.clone();
-        wanted.retain(|name, value| !value.is_string() || project.overrides.contains_key(name));
-        wanted.extend(project.overrides.iter().map(|(name, value)| (name.clone(), Value::String(value.clone()))));
-        if wanted == values && !project.is_entry_new {
-            return Ok(None);
+        if is_new {
+            say(MANIFEST.to_owned(), Some(write_manifest(project.name.clone(), project.entry.clone(), before)));
         }
-        let mut fields = old.unwrap_or_else(|| Map::from_iter([("name".to_owned(), Value::String(project.name.clone()))]));
-        fields.insert("entry".to_owned(), Value::String(project.entry.clone()));
-        fields.insert("overrides".to_owned(), Value::Object(wanted));
-        let mut text = serde_json::to_vec_pretty(&fields).map_err(|_| VersionError::Damaged)?;
-        text.push(b'\n');
-        Ok((before.as_ref() != Some(&text)).then_some(text))
+
+        let path = values_path(project.entry.clone());
+        let before = self.content(&path)?;
+        let known = match &before {
+            Some(bytes) => read_values(bytes.clone()),
+            None => Some(Vec::new()),
+        };
+        let mut values: Vec<ParameterOverride> =
+            project.overrides.iter().map(|(name, literal)| ParameterOverride { name: name.clone(), literal: literal.clone() }).collect();
+        values.sort_by(|one, other| one.name.cmp(&other.name));
+        if known.is_some_and(|known| known != values) {
+            let file = write_values(values, before.clone()).file;
+            if file != before {
+                say(path, file);
+            }
+        }
+        Ok(())
     }
 }
 

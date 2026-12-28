@@ -45,7 +45,7 @@ fn main() -> Result<(), Error> {
     }
     let tree = reader.tree().ok_or("no folders")?;
     println!("{} entries, findings: {:?}", tree.entries.len(), tree.findings);
-    println!("{:?}", reader.start()?);
+    println!("{:?}", reader.start(None)?);
     for file in reader.files()? {
         println!("{:>9}  {}", file.bytes.map_or(0, |bytes| bytes.len()), file.path);
     }

@@ -113,8 +113,8 @@ final class GitHubProjects {
     @concurrent private nonisolated static func read(_ model: RepositoryModel, at version: String, from place: GitHubVersion) async throws -> Opened {
         let reader = try await place.read(version, folder: model.folder)
         if let finding = reader.tree()?.findings.first { throw GitHubProjectError.obstructed(finding) }
-        let start = try reader.start()
-        guard let entry = model.entry ?? start.entry else { throw GitHubProjectError.noModels }
+        let start = try reader.start(picked: model.entry)
+        guard let entry = start.entry else { throw GitHubProjectError.noModels }
         return Opened(start: start, entry: entry, files: try reader.files())
     }
 
@@ -213,6 +213,14 @@ final class GitHubProjects {
         }
     }
 
+    /// What each of the person's accounts has to open a repository with, to try one after the other.
+    func ways(into repository: String) async -> [GitHubVersion.Token] {
+        guard let number = Int(repository), let connections = try? await account.answer(to: "v1/github/connections").array else { return [] }
+        return connections.compactMap { $0["id"]?.string }.map { connection -> GitHubVersion.Token in
+            { try await self.token(for: number, by: connection, operation: "read") }
+        }
+    }
+
     /// Opens this one repository, for a few hours at most. It is never written down.
     private func token(for repository: Int, by connection: String, operation: String) async throws -> String? {
         let lease = Lease(connection: connection, repository: repository, operation: operation)
@@ -293,6 +301,13 @@ nonisolated struct GitHubSource: Codable, Hashable, Sendable {
         own.flatMap { own in
             URL(string: "https://github.com")?.appending(components: owner, name, "tree").appending(path: own.name)
         }
+    }
+
+    /// Opens the version that was opened or sent last, for whoever may see the repository. Nothing where the person had
+    /// to pick the model, because a link names a folder and not a file in it.
+    var link: URL? {
+        guard picked == nil, let path = versionLinkPath(link: VersionLink(repository: "\(repository)", version: version, folder: folder)) else { return nil }
+        return URL(string: path, relativeTo: Configuration.web)?.absoluteURL
     }
 
     mutating func settle(_ branch: String, at version: String) {

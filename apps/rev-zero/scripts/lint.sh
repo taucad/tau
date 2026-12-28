@@ -64,8 +64,8 @@ for model in $(jq -r '.model, .stagingModel // empty' content/pack.json); do
 done
 
 # A block of instructions that is put in between moves the numbers of those after it.
-if ! jq -e '(.instructions | length) as $n | .roles | .coordinator.blocks == [range($n)] and .thread.blocks == [range($n)]' content/pack.json > /dev/null; then
-  printf 'content/pack.json: the coordinator and the threads read every block of the instructions. Check the numbers of the other roles too.\n\n'
+if ! jq -e '(.instructions | length) as $n | .roles | .coordinator.blocks == [range($n)] and .lead.blocks == [2, 8] and .thread.blocks == [2, 8]' content/pack.json > /dev/null; then
+  printf 'content/pack.json: the coordinator reads every block of the instructions, and those that lead read how to speak to the person and what Rev0 does not make. Check the numbers of the other roles too.\n\n'
   failed=1
 fi
 

@@ -1,0 +1,16 @@
+[package]
+name = "rev-zero-reach"
+version = "0.0.0"
+edition = "2021"
+publish = false
+license = "Apache-2.0"
+description = "Takes the owner's second step through every state that a small scene can reach"
+
+[profile.release]
+debug-assertions = true
+overflow-checks = true
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kani)"] }
+
+[workspace]

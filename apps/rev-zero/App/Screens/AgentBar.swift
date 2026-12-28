@@ -753,7 +753,7 @@ struct AgentNote: View {
         HStack(spacing: 0) {
             if content.isProblem {
                 Image(systemName: "exclamationmark.triangle.fill")
-                    .styled(.detail, .problem).padding(.trailing, 8)
+                    .foregroundStyle(Theme.warning).styled(.detail).padding(.trailing, 8)
                     .accessibilityLabel("Problem")
             }
             Text(LocalizedStringKey(content.text.replacing(/\s*\n\s*/, with: " ")))

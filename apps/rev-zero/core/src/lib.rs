@@ -48,6 +48,7 @@ mod reuse;
 mod saved;
 mod scene_log;
 mod source;
+mod spoken;
 mod store;
 mod usd;
 
@@ -68,5 +69,6 @@ pub use reads::model_path;
 pub use refusal::*;
 pub use scene_log::*;
 pub use source::{Parameter, ParameterChoice, ParameterControl, ParameterOverride};
+pub use spoken::*;
 
 uniffi::setup_scaffolding!();

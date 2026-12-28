@@ -65,6 +65,7 @@ enum Demo {
         // Kept between runs, so set for each.
         (app.showsLines, app.showsGrid) = (view != "plain", view != "plain")
         app.instructions = view.hasPrefix("settings") || view.hasPrefix("project-") ? "My printer has a 0.4 mm nozzle. I use M3 screws." : ""
+        app.turn(.debugging, on: view == "project-debug")
         for project in app.projects where project.name == name || DemoTogether.names.contains(project.name) || Example.all.contains(where: { $0.name == project.name }) { await app.delete(project) }
         app.models.allowed = view == "permission" ? [] : ["Anthropic", "OpenAI"]
         // Written straight away, so CI sees it even if the app then stops.
@@ -198,7 +199,8 @@ enum Demo {
             app.document?.say(ChatEntry(role: .assistant, text: "Here is a desk tidy with a cup for pens and a shallow tray. The cup is 80 mm tall, so short pencils still stand out.", author: app.content.pack.currentModel))
             await app.document?.settled()
             switch view {
-            case "projects":
+            case "projects", "projects-search", "projects-nothing", "projects-filter", "projects-pick":
+                if view == "projects-filter" { app.projectKind = .assembly }
                 await app.close()
                 await app.pictured()
                 _ = await app.go(to: .projects)
@@ -266,7 +268,7 @@ enum Demo {
             case "quick": try await change(in: app)
             case "away": try await goAway(in: app)
             case "command": try await command(in: app)
-            case "settings", "settings-usage", "settings-assistant", "settings-models", "settings-account", "settings-privacy", "settings-about":
+            case "settings", "settings-usage", "settings-assistant", "settings-models", "settings-account", "settings-privacy", "settings-about", "settings-flags":
                 await app.close()
                 app.settingsPage = SettingsPage(rawValue: String(view.dropFirst("settings-".count)))
                 app.showsSettings = true
@@ -295,6 +297,15 @@ enum Demo {
                 }
                 app.projectInSettings = app.project(id)
                 try await Task.sleep(for: .seconds(1))
+            case "project-debug":
+                app.projectInSettings = app.document?.project
+                try await Task.sleep(for: .seconds(1))
+            case "project-zip":
+                guard let id = app.document?.id else { break }
+                try await DemoZip.prepare(in: app)
+                try await DemoZip.check(in: app)
+                present(UIHostingController(rootView: NavigationStack { DebugZipPage(project: id) }.environment(app)))
+                try await Task.sleep(for: .seconds(2))
             case "speed":
                 try await measure(in: app)
                 present(UIHostingController(rootView: NavigationStack { SettingsPage.speed.content.page("Speed") }.environment(app)))
@@ -324,6 +335,18 @@ enum Demo {
             print("demo ready: \(view) \(app.document?.summary(withSource: false) ?? "")") // lint: allow read by CI
         } catch {
             print("demo failed: \(error)") // lint: allow read by CI
+        }
+    }
+
+    /// What only a tap on the page of projects brings.
+    static func arrange(search: (String) -> Void, pick: (Int) -> Void) async {
+        guard let view, view.hasPrefix("projects-") else { return }
+        do { try await Task.sleep(for: .seconds(1)) } catch { return }
+        switch view {
+        case "projects-search": search("ro")
+        case "projects-nothing": search("teapot")
+        case "projects-pick": pick(2)
+        default: break
         }
     }
 

@@ -243,6 +243,15 @@ export const createStorageRequestHandler = (
         const output = await options.service.gitRead(grant, parsed.data);
         response.writeHead(200, { 'content-type': 'application/octet-stream' });
         response.end(output);
+        return;
+      }
+      case 'version':
+      case 'version-name': {
+        request.resume();
+        throw new BadRequestException({
+          code: 'GIT_READ_REFUSED',
+          message: 'This server does not name versions by SHA-256; tau-git does.',
+        });
       }
     }
   };

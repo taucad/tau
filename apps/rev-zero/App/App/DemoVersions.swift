@@ -9,7 +9,7 @@ enum DemoVersions {
         for project in app.projects where project.name == name { await app.delete(project) }
         try await app.create(named: name)
         guard let document = app.document else { throw AppError.noExample }
-        let folder = await app.store.folder(document.id).path(percentEncoded: false)
+        let folder = app.store.folder(document.id).path(percentEncoded: false)
         func newest() throws -> String? { try Versions(folder: folder).newest() }
 
         document.write("width = 60; // [40:100]\ncube([width, 40, 20]);\n")
@@ -34,7 +34,7 @@ enum DemoVersions {
         await app.document?.saveNow()
         let copy = URL.documentsDirectory.appending(path: "versions")
         if FileManager.default.fileExists(atPath: copy.path(percentEncoded: false)) { try FileManager.default.removeItem(at: copy) }
-        try FileManager.default.copyItem(at: await app.store.folder(document.id), to: copy)
+        try FileManager.default.copyItem(at: app.store.folder(document.id), to: copy)
         _ = await app.go(to: .parameters)
         print("demo ready: project-versions") // lint: allow read by CI
     }
@@ -49,7 +49,7 @@ enum DemoVersions {
         await document.saveNow()
         await document.keeper.record()
         let files = FileManager.default
-        let here = await app.store.folder(document.id)
+        let here = app.store.folder(document.id)
         let there = files.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
         try files.copyItem(at: here, to: there)
         try Data(document.source.replacing("[60, 40, 30]", with: "[60, 40, 12]").utf8).write(to: there.appending(path: "main.scad"))

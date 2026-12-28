@@ -1,3 +1,4 @@
+import { defaultMachineProfileId } from '@taucad/types/machine-profile-id';
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('#configuration/configuration.js', () => {
@@ -11,7 +12,7 @@ describe('machine settings envelope entry', () => {
     const record = {
       version: 1,
       typeId: 'bambu.x1c',
-      activeProfile: 'default',
+      activeProfile: defaultMachineProfileId,
       profiles: {
         default: {
           name: 'Default',

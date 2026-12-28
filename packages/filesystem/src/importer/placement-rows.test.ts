@@ -20,6 +20,7 @@ import { createInlineImportDecoder, createInlineImportMeasurer } from '#importer
 import { importFactsPath } from '#importer/facts.js';
 import { planImport, zipImportSource } from '#importer/sources.js';
 import { stageImport } from '#importer/staging.js';
+import { exampleOperationId } from '#testing/example-ids.js';
 
 /*
  * STO-25 E1b-5: a placement records its rows through the writer protocol, and the import facts record stays the path
@@ -27,7 +28,7 @@ import { stageImport } from '#importer/staging.js';
  */
 
 const projectId = projectIdSchema.parse('proj_iiiiiiiiiiiiiiiiiiiii');
-const operationId = 'req_import';
+const operationId = exampleOperationId('import');
 const directory = 'imported-project';
 const scope: StorageRootConfig = { backend: 'indexeddb' };
 const manifest = serializeProjectManifest(

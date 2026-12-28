@@ -11,6 +11,8 @@ import { githubConnectionIdSchema } from '@taucad/types/github-connection-id';
 import { GithubService } from '#api/github/github.service.js';
 import { testAuthSessionId } from '@taucad/api-auth/testing';
 import { testUserId } from '@taucad/types/testing/user-id.fixture';
+import { userIdSchema } from '@taucad/types/user-id';
+import { exampleId } from '@taucad/ids/testing';
 
 const connectionOne = githubConnectionIdSchema.parse('00000000-0000-4000-8000-000000000001');
 
@@ -266,18 +268,42 @@ describe('GithubService connection completion', () => {
       'https://tau.test/github/complete?error=GITHUB_CALLBACK_EXPIRED',
     );
   });
+});
 
-  it.each(['', 'attempt-1', '00000000-0000-0000-0000-000000000000'])(
-    'should refuse completion of the malformed attempt id %j with 400 GITHUB_COMPLETION_INVALID',
-    async (attemptId) => {
-      await expect(
-        service().complete(testUserId('tau-user'), testAuthSessionId('session-1'), attemptId),
-      ).rejects.toMatchObject({
-        status: 400,
-        response: { code: 'GITHUB_COMPLETION_INVALID' },
+describe('GithubService completion in an app', () => {
+  const user = testUserId('tau-user');
+  const session = testAuthSessionId('session-1');
+
+  it('should return to the app with a proof and complete only with it', async () => {
+    stubGithub(() => json(tokenBody));
+    const { github, values } = harness();
+    const started = await github.start(user, session, undefined, 'app');
+
+    const back = new URL(await github.callback({ state: stateOf(started.authorizationUrl), code: 'a'.repeat(32) }));
+    const proof = back.searchParams.get('proof') ?? '';
+
+    expect(back.href.startsWith('com.taucad.revzero:/github?')).toBe(true);
+    expect([...back.searchParams.keys()]).toStrictEqual(['attempt', 'proof']);
+    expect(back.searchParams.get('attempt')).toBe(started.attemptId);
+    expect(proof).toMatch(/^[\w-]{43}$/u);
+    expect([...values.values()].join('')).not.toContain(proof);
+    for (const wrong of [undefined, '', 'b'.repeat(43)]) {
+      // oxlint-disable-next-line no-await-in-loop -- each refusal must leave the attempt for the next.
+      await expect(github.complete(user, session, started.attemptId, wrong)).rejects.toMatchObject({
+        response: { code: 'GITHUB_COMPLETION_OWNER_MISMATCH' },
       });
-    },
-  );
+    }
+    await expect(github.complete(user, session, started.attemptId, proof)).resolves.toMatchObject({ login: 'octo' });
+  });
+
+  it('should return a refusal to the app without a proof', async () => {
+    const { github } = harness();
+    const started = await github.start(user, session, undefined, 'app');
+
+    await expect(github.callback({ state: stateOf(started.authorizationUrl), error: 'access_denied' })).resolves.toBe(
+      `com.taucad.revzero:/github?attempt=${started.attemptId}&error=GITHUB_CONSENT_DENIED`,
+    );
+  });
 });
 
 describe('GithubService REST cache and refusals', () => {
@@ -575,7 +601,7 @@ describe('GithubService refresh token retention', () => {
     vi.stubGlobal('fetch', vi.fn(answer));
     const context = harness();
     context.connect(new Date(Date.now() - 1000));
-    const outcome = context.github.token('tau-user', connectionOne);
+    const outcome = context.github.token(exampleId(userIdSchema, 'tau-user'), connectionOne);
     return { ...context, outcome };
   };
   const cleared = (updates: readonly Row[]): boolean => updates.some((patch) => patch['refreshToken'] === null);
@@ -653,7 +679,7 @@ describe('GithubService connection removal', () => {
     const { github, rows, connect } = harness();
     connect(new Date(Date.now() + 3_600_000));
 
-    await github.remove('tau-user', connectionOne);
+    await github.remove(exampleId(userIdSchema, 'tau-user'), connectionOne);
 
     expect(requests).toHaveLength(1);
     expect(requests[0]?.url).toBe('https://api.github.com/applications/client-id/grant');
@@ -678,7 +704,7 @@ describe('GithubService connection removal', () => {
     const { github, rows, connect } = harness();
     connect(new Date(Date.now() + 3_600_000));
 
-    await expect(github.remove('tau-user', connectionOne)).resolves.toBeUndefined();
+    await expect(github.remove(exampleId(userIdSchema, 'tau-user'), connectionOne)).resolves.toBeUndefined();
     expect(rows).toHaveLength(0);
   });
 });
@@ -704,12 +730,12 @@ describe('GithubService connection ownership', () => {
       },
     });
 
-    await expect(github.token('other-user', connectionOne)).rejects.toMatchObject({
+    await expect(github.token(exampleId(userIdSchema, 'other-user'), connectionOne)).rejects.toMatchObject({
       status: 401,
       response: { code: 'GITHUB_CONNECTION_NOT_FOUND' },
     });
     expect(fetch).not.toHaveBeenCalled();
-    await expect(github.token('tau-user', connectionOne)).resolves.toMatchObject({
+    await expect(github.token(exampleId(userIdSchema, 'tau-user'), connectionOne)).resolves.toMatchObject({
       accessToken: 'stored-access',
     });
   });
@@ -772,7 +798,8 @@ describe('GithubService lookup by stable id', () => {
   const accessOf = async (): Promise<unknown> => {
     const { github, connect } = harness();
     connect(new Date(Date.now() + 3_600_000));
-    return ((await github.repository('tau-user', connectionId, 7)) as { access: unknown }).access;
+    return ((await github.repository(exampleId(userIdSchema, 'tau-user'), connectionId, 7)) as { access: unknown })
+      .access;
   };
 
   it('should resolve a moved repository by id in the catalog shape', async () => {
@@ -783,7 +810,7 @@ describe('GithubService lookup by stable id', () => {
     const { github, connect } = harness();
     connect(new Date(Date.now() + 3_600_000));
 
-    await expect(github.repository('tau-user', connectionId, 7)).resolves.toStrictEqual({
+    await expect(github.repository(exampleId(userIdSchema, 'tau-user'), connectionId, 7)).resolves.toStrictEqual({
       id: 7,
       name: 'renamed',
       fullName: 'new-owner/renamed',
@@ -844,7 +871,9 @@ describe('GithubService lookup by stable id', () => {
     const { github, connect } = harness();
     connect(new Date(Date.now() + 3_600_000));
 
-    await expect(github.branch('tau-user', connectionId, 7, 'feature/deep')).resolves.toStrictEqual({
+    await expect(
+      github.branch(exampleId(userIdSchema, 'tau-user'), connectionId, 7, 'feature/deep'),
+    ).resolves.toStrictEqual({
       name: 'feature/deep',
       head,
     });
@@ -858,7 +887,7 @@ describe('GithubService lookup by stable id', () => {
       const { github, connect } = harness();
       connect(new Date(Date.now() + 3_600_000));
 
-      await expect(github.branch('tau-user', connectionId, 7, name)).rejects.toMatchObject({
+      await expect(github.branch(exampleId(userIdSchema, 'tau-user'), connectionId, 7, name)).rejects.toMatchObject({
         status: 400,
         response: { code: 'GITHUB_BRANCH_INVALID' },
       });
@@ -871,7 +900,7 @@ describe('GithubService lookup by stable id', () => {
     const { github, connect } = harness();
     connect(new Date(Date.now() + 3_600_000));
 
-    await expect(github.branch('tau-user', connectionId, 7, 'gone')).rejects.toMatchObject({
+    await expect(github.branch(exampleId(userIdSchema, 'tau-user'), connectionId, 7, 'gone')).rejects.toMatchObject({
       status: 404,
       response: { code: 'GITHUB_NOT_FOUND_OR_DENIED' },
     });
@@ -897,7 +926,7 @@ describe('GithubService rate limits', () => {
     const { github, connect } = harness();
     connect(new Date(Date.now() + 3_600_000));
 
-    const rejection = github.repository('tau-user', connectionOne, 7);
+    const rejection = github.repository(exampleId(userIdSchema, 'tau-user'), connectionOne, 7);
     await expect(rejection).rejects.toMatchObject({ status: 429, response: { code: 'GITHUB_RATE_LIMITED' } });
     await expect(rejection).rejects.toSatisfy(
       (error: { response: { retryAfterSeconds?: number } }) => error.response.retryAfterSeconds === seconds,
@@ -912,7 +941,7 @@ describe('GithubService rate limits', () => {
     const { github, connect } = harness();
     connect(new Date(Date.now() + 3_600_000));
 
-    await expect(github.repository('tau-user', connectionOne, 7)).rejects.toMatchObject({
+    await expect(github.repository(exampleId(userIdSchema, 'tau-user'), connectionOne, 7)).rejects.toMatchObject({
       status: 403,
       response: { code: 'GITHUB_ACCESS_REFUSED' },
     });

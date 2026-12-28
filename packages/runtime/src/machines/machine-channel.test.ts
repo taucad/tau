@@ -11,11 +11,25 @@ import type { MachineDirectory, MachineDirectoryFrame, MachineDirectorySnapshot 
 import type { MachineJob, MachinePreparedJob } from '#machines/machine-jobs.js';
 import type { MachineArtifactReference, MachineCandidate } from '#machines/machine.js';
 import { fixtureProvider } from '#machines/machine-session.fixture.js';
+import {
+  hostActorIdSchema,
+  hostAuthorityIdSchema,
+  hostInstanceIdSchema,
+  hostWorkspaceIdSchema,
+} from '#host/host-ids.js';
+import {
+  machineCandidateIdSchema,
+  machineIdSchema,
+  machineJobIdSchema,
+  machineOperationIdSchema,
+  machinePhysicalIdSchema,
+  machinePreparationIdSchema,
+} from '#machines/machine-ids.js';
 
 const provider = fixtureProvider();
 
 const candidate: MachineCandidate = {
-  id: 'candidate-1',
+  id: machineCandidateIdSchema.parse('candidate-1'),
   name: 'Printer',
   endpoint: { transport: 'network', address: 'printer.local', interface: 'manual' },
   claimedIdentity: { model: 'X1C' },
@@ -34,13 +48,13 @@ const artifact: MachineArtifactReference = {
   selectedMember: 'Metadata/plate_1.gcode',
 };
 const prepared: MachinePreparedJob = {
-  preparedId: 'prepared-1',
+  preparedId: machinePreparationIdSchema.parse('prepared-1'),
   preparedDigest: digest('3'),
   configurationDigest: digest('4'),
   providerDataDigest: digest('6'),
   setupDigest: digest('5'),
-  machineId: 'machine-1',
-  physicalMachineId: 'physical-1',
+  machineId: machineIdSchema.parse('machine-1'),
+  physicalMachineId: machinePhysicalIdSchema.parse('physical-1'),
   artifact,
   remoteName: 'tau-prepared-1.gcode.3mf',
   parser: { id: 'fixture-parser', version: '1' },
@@ -49,11 +63,11 @@ const prepared: MachinePreparedJob = {
 };
 const job: MachineJob = {
   version: 1,
-  jobId: 'job-1',
-  machineId: 'machine-1',
+  jobId: machineJobIdSchema.parse('job-1'),
+  machineId: machineIdSchema.parse('machine-1'),
   artifact,
   configuration: {},
-  requestedBy: { kind: 'agent', id: 'agent-1', label: 'Tau agent' },
+  requestedBy: { kind: 'agent', id: hostActorIdSchema.parse('agent-1'), label: 'Tau agent' },
   state: 'awaiting-approval',
   createdAt: '2026-09-14T00:00:00Z',
   updatedAt: '2026-09-14T00:00:00Z',
@@ -68,8 +82,8 @@ const job: MachineJob = {
 
 const snapshot: MachineDirectorySnapshot = {
   cursor: {
-    hostId: 'host',
-    authorityId: 'authority',
+    hostId: hostInstanceIdSchema.parse('host'),
+    authorityId: hostAuthorityIdSchema.parse('authority'),
     generation: 'generation',
     position: 0,
     revision: 0,
@@ -93,11 +107,11 @@ const open = ({
   operations?: Partial<MachineChannelHostOperations>;
   scope?: string;
 }> = {}) => {
-  const admission = createHostAdmissionAuthority({ hostId: 'host' });
+  const admission = createHostAdmissionAuthority({ hostId: hostInstanceIdSchema.parse('host') });
   const session = admission.issueTrustedSession({
-    actor: { kind: 'user', id: 'user' },
-    authorityId: 'authority',
-    workspaceId: scope,
+    actor: { kind: 'user', id: hostActorIdSchema.parse('user') },
+    authorityId: hostAuthorityIdSchema.parse('authority'),
+    workspaceId: hostWorkspaceIdSchema.parse(scope),
     grants: selectedGrants,
   });
   const directory: MachineDirectory = {
@@ -117,7 +131,7 @@ const open = ({
     },
     beginBinding: vi.fn<MachineChannelHostOperations['beginBinding']>(async () => ({
       status: 'bound',
-      machineId: 'machine-1',
+      machineId: machineIdSchema.parse('machine-1'),
     })),
     removeBinding: vi.fn<MachineChannelHostOperations['removeBinding']>(async (input) => ({
       status: 'removed',
@@ -161,7 +175,7 @@ const open = ({
       observedAt,
     })),
     stop: vi.fn<MachineChannelHostOperations['stop']>(async (input) => ({
-      operationId: input.operationId ?? 'stop-1',
+      operationId: input.operationId ?? machineOperationIdSchema.parse('stop-1'),
       machineId: input.machineId,
       kind: 'stop',
       status: 'accepted',
@@ -175,7 +189,7 @@ const open = ({
     renewHold: vi.fn<MachineChannelHostOperations['renewHold']>(async () => ({ status: 'held' })),
     endHold: vi.fn<MachineChannelHostOperations['endHold']>(async (input) => ({
       operationId: input.holdId,
-      machineId: 'machine-1',
+      machineId: machineIdSchema.parse('machine-1'),
       kind: 'hold',
       status: 'accepted',
       observedAt,
@@ -204,7 +218,7 @@ const open = ({
     port: ports.port1,
     admission,
     session,
-    authorityId: 'authority',
+    authorityId: hostAuthorityIdSchema.parse('authority'),
     directory,
     providers: [provider],
     operations,
@@ -220,20 +234,24 @@ describe('machine channel', () => {
       await fixture.client.ready;
       await expect(fixture.client.listProviders({})).resolves.toMatchObject([{ id: 'fixture-provider' }]);
       await expect(fixture.client.list({})).resolves.toEqual(snapshot);
-      await expect(fixture.client.get({ machineId: 'unknown' })).rejects.toThrow('MACHINE_DIRECTORY_UNKNOWN_MACHINE');
+      await expect(fixture.client.get({ machineId: machineIdSchema.parse('unknown') })).rejects.toThrow(
+        'MACHINE_DIRECTORY_UNKNOWN_MACHINE',
+      );
       await expect(fixture.client.beginBinding({ candidate, name: 'Workshop printer' })).resolves.toEqual({
         status: 'bound',
         machineId: 'machine-1',
       });
-      await expect(fixture.client.removeBinding({ machineId: 'machine-1' })).resolves.toEqual({
+      await expect(fixture.client.removeBinding({ machineId: machineIdSchema.parse('machine-1') })).resolves.toEqual({
         status: 'removed',
         machineId: 'machine-1',
       });
       expect(fixture.operations.removeBinding).toHaveBeenCalledExactlyOnceWith(
         expect.objectContaining({ machineId: 'machine-1' }),
       );
-      const requester = { kind: 'user', id: 'user', label: 'Operator' } as const;
-      await expect(fixture.client.checkJob({ machineId: 'machine-1', artifact, configuration: {} })).resolves.toEqual({
+      const requester = { kind: 'user', id: hostActorIdSchema.parse('user'), label: 'Operator' } as const;
+      await expect(
+        fixture.client.checkJob({ machineId: machineIdSchema.parse('machine-1'), artifact, configuration: {} }),
+      ).resolves.toEqual({
         status: 'ready',
         program: job.program,
         checks: job.checks,
@@ -241,8 +259,8 @@ describe('machine channel', () => {
       });
       await expect(
         fixture.client.requestJob({
-          jobId: 'job-2',
-          machineId: 'machine-1',
+          jobId: machineJobIdSchema.parse('job-2'),
+          machineId: machineIdSchema.parse('machine-1'),
           artifact,
           configuration: {},
           requestedBy: requester,
@@ -252,33 +270,35 @@ describe('machine channel', () => {
       await expect(fixture.client.listJobs({})).resolves.toEqual([job]);
       await expect(
         fixture.client.resolveJob({
-          jobId: 'job-1',
+          jobId: machineJobIdSchema.parse('job-1'),
           decision: 'approve',
           resolvedBy: requester,
           attestations: ['work-area-clear'],
           attended: true,
-          transferOperationId: 'transfer-1',
-          startOperationId: 'start-1',
+          transferOperationId: machineOperationIdSchema.parse('transfer-1'),
+          startOperationId: machineOperationIdSchema.parse('start-1'),
         }),
       ).resolves.toEqual({ ...job, state: 'started', resolvedBy: requester });
-      await expect(fixture.client.withdrawJob({ jobId: 'job-1', resolvedBy: requester })).resolves.toEqual({
+      await expect(
+        fixture.client.withdrawJob({ jobId: machineJobIdSchema.parse('job-1'), resolvedBy: requester }),
+      ).resolves.toEqual({
         ...job,
         state: 'withdrawn',
         resolvedBy: requester,
       });
-      const watched = fixture.client.watchJobs({ machineId: 'machine-1' });
+      const watched = fixture.client.watchJobs({ machineId: machineIdSchema.parse('machine-1') });
       await expect(watched[Symbol.asyncIterator]().next()).resolves.toEqual({ done: false, value: job });
       await expect(
         fixture.client.applyAction({
-          machineId: 'machine-1',
+          machineId: machineIdSchema.parse('machine-1'),
           componentId: 'chamber-light',
           capabilityRevision: digest('8'),
-          operationId: 'light-1',
+          operationId: machineOperationIdSchema.parse('light-1'),
           action: 'switch.set',
           version: 1,
           expectedRunId: null,
           parameters: { on: true },
-          requestedBy: { kind: 'agent', id: 'agent-1', label: 'Tau agent' },
+          requestedBy: { kind: 'agent', id: hostActorIdSchema.parse('agent-1'), label: 'Tau agent' },
         }),
       ).resolves.toMatchObject({ status: 'accepted', kind: 'action' });
       expect(fixture.operations.applyAction).toHaveBeenCalledWith(
@@ -293,8 +313,8 @@ describe('machine channel', () => {
       };
       await expect(
         fixture.client.approveAction({
-          machineId: 'machine-1',
-          operationId: 'light-1',
+          machineId: machineIdSchema.parse('machine-1'),
+          operationId: machineOperationIdSchema.parse('light-1'),
           intent,
           decision: 'approve',
           approvedBy: requester,
@@ -303,16 +323,18 @@ describe('machine channel', () => {
       expect(fixture.operations.approveAction).toHaveBeenCalledWith(
         expect.objectContaining({ operationId: 'light-1', intent, decision: 'approve', approvedBy: requester }),
       );
-      await expect(fixture.client.stop({ machineId: 'machine-1', requestedBy: requester })).resolves.toMatchObject({
+      await expect(
+        fixture.client.stop({ machineId: machineIdSchema.parse('machine-1'), requestedBy: requester }),
+      ).resolves.toMatchObject({
         status: 'accepted',
         kind: 'stop',
       });
       await expect(
         fixture.client.beginHold({
-          machineId: 'machine-1',
+          machineId: machineIdSchema.parse('machine-1'),
           componentId: 'motion',
           capabilityRevision: digest('8'),
-          operationId: 'jog-1',
+          operationId: machineOperationIdSchema.parse('jog-1'),
           hold: 'motion.jog',
           version: 1,
           parameters: { axis: 'x', direction: 1, feed: 600 },
@@ -320,15 +342,28 @@ describe('machine channel', () => {
           attended: true,
         }),
       ).resolves.toEqual({ status: 'held', holdId: 'jog-1', lease: 200 });
-      await expect(fixture.client.renewHold({ holdId: 'jog-1' })).resolves.toEqual({ status: 'held' });
-      await expect(fixture.client.endHold({ holdId: 'jog-1' })).resolves.toMatchObject({ kind: 'hold' });
+      await expect(fixture.client.renewHold({ holdId: machineOperationIdSchema.parse('jog-1') })).resolves.toEqual({
+        status: 'held',
+      });
+      await expect(fixture.client.endHold({ holdId: machineOperationIdSchema.parse('jog-1') })).resolves.toMatchObject({
+        kind: 'hold',
+      });
       await expect(
-        fixture.client.reconcileOperation({ machineId: 'machine-1', operationId: 'start-1' }),
+        fixture.client.reconcileOperation({
+          machineId: machineIdSchema.parse('machine-1'),
+          operationId: machineOperationIdSchema.parse('start-1'),
+        }),
       ).resolves.toMatchObject({ state: 'accepted', kind: 'start' });
       await expect(
-        fixture.client.setTesting({ machineId: 'machine-1', enabled: true, requestedBy: requester }),
+        fixture.client.setTesting({
+          machineId: machineIdSchema.parse('machine-1'),
+          enabled: true,
+          requestedBy: requester,
+        }),
       ).rejects.toThrow('MACHINE_DIRECTORY_UNKNOWN_MACHINE');
-      await expect(fixture.client.captureStill({ machineId: 'machine-1' })).resolves.toMatchObject({
+      await expect(
+        fixture.client.captureStill({ machineId: machineIdSchema.parse('machine-1') }),
+      ).resolves.toMatchObject({
         mediaType: 'image/jpeg',
         capturedAt: '2026-09-14T00:00:02Z',
       });
@@ -360,7 +395,9 @@ describe('machine channel', () => {
       operations: { checkJob: async () => ({ status: 'ready', program, checks: [], configuration: {} }) },
     });
     try {
-      await expect(fixture.client.checkJob({ machineId: 'machine-1', artifact, configuration: {} })).resolves.toEqual({
+      await expect(
+        fixture.client.checkJob({ machineId: machineIdSchema.parse('machine-1'), artifact, configuration: {} }),
+      ).resolves.toEqual({
         status: 'ready',
         program,
         checks: [],
@@ -401,7 +438,9 @@ describe('machine channel', () => {
   it('should refuse removeBinding without its exact grant before host work', async () => {
     const fixture = open({ grants: grants.filter(({ operation }) => operation !== 'machines.removeBinding') });
     try {
-      await expect(fixture.client.removeBinding({ machineId: 'machine-1' })).rejects.toThrow('ROUTE_DENIED');
+      await expect(fixture.client.removeBinding({ machineId: machineIdSchema.parse('machine-1') })).rejects.toThrow(
+        'ROUTE_DENIED',
+      );
       expect(fixture.operations.removeBinding).not.toHaveBeenCalled();
     } finally {
       fixture.client.close();
@@ -429,7 +468,9 @@ describe('machine channel', () => {
         [Symbol.asyncIterator]();
       await expect(iterator.next()).rejects.toThrow('ROUTE_DENIED');
       expect(discover).not.toHaveBeenCalled();
-      await expect(fixture.client.captureStill({ machineId: 'machine-1' })).rejects.toThrow('ROUTE_DENIED');
+      await expect(fixture.client.captureStill({ machineId: machineIdSchema.parse('machine-1') })).rejects.toThrow(
+        'ROUTE_DENIED',
+      );
       expect(captureStill).not.toHaveBeenCalled();
     } finally {
       fixture.client.close();
@@ -439,7 +480,7 @@ describe('machine channel', () => {
 
   it('should refuse an artifact reference outside a project before host work', async () => {
     const fixture = open();
-    const requester = { kind: 'user', id: 'user', label: 'Operator' } as const;
+    const requester = { kind: 'user', id: hostActorIdSchema.parse('user'), label: 'Operator' } as const;
     try {
       for (const invalid of [
         { ...artifact, projectId: 'project-1' },
@@ -454,8 +495,8 @@ describe('machine channel', () => {
         // oxlint-disable-next-line eslint/no-await-in-loop -- each reference is refused on its own.
         await expect(
           fixture.client.requestJob({
-            jobId: 'job-invalid',
-            machineId: 'machine-1',
+            jobId: machineJobIdSchema.parse('job-invalid'),
+            machineId: machineIdSchema.parse('machine-1'),
             // @ts-expect-error -- the wire refuses a reference whose project id does not parse.
             artifact: invalid,
             configuration: {},
@@ -484,7 +525,9 @@ describe('machine channel', () => {
     try {
       await expect(fixture.client.listJobs({ projectId })).resolves.toEqual([job]);
       expect(fixture.operations.listJobs).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ projectId }));
-      const watched = fixture.client.watchJobs({ machineId: 'machine-1', projectId })[Symbol.asyncIterator]();
+      const watched = fixture.client
+        .watchJobs({ machineId: machineIdSchema.parse('machine-1'), projectId })
+        [Symbol.asyncIterator]();
       await expect(watched.next()).resolves.toEqual({ done: false, value: job });
       expect(watchJobs).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ machineId: 'machine-1', projectId }));
       await watched.return?.();
@@ -507,15 +550,15 @@ describe('machine channel', () => {
     try {
       await expect(
         fixture.client.applyAction({
-          machineId: 'machine-1',
+          machineId: machineIdSchema.parse('machine-1'),
           componentId: 'chamber-light',
           capabilityRevision: digest('8'),
-          operationId: 'light-1',
+          operationId: machineOperationIdSchema.parse('light-1'),
           action: 'switch.set',
           version: 1,
           expectedRunId: null,
           parameters: { on: true },
-          requestedBy: { kind: 'user', id: 'user', label: 'Operator' },
+          requestedBy: { kind: 'user', id: hostActorIdSchema.parse('user'), label: 'Operator' },
         }),
       ).rejects.toThrow();
     } finally {

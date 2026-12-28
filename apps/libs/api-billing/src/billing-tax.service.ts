@@ -21,16 +21,22 @@ import {
   billingTaxFact,
 } from '@taucad/api-database/schema';
 import type { UserId } from '@taucad/types/user-id';
-import { billingSubjectIdSchema } from '@taucad/billing/billing-ids';
-import type { BillingSubjectId } from '@taucad/billing/billing-ids';
+import { billingSubjectIdSchema, financialCaseIdSchema } from '@taucad/billing/billing-ids';
+import type { BillingSubjectId, PaymentRequestId, FinancialCaseId } from '@taucad/billing/billing-ids';
+import type { StripeAccountId, StripeInvoiceId, StripeObjectId } from '@taucad/billing/stripe-ids';
+import { stripeObjectIdSchema, stripeAccountIdSchema } from '@taucad/billing/stripe-ids';
+import type { Recorded } from '@taucad/billing/recorded-billing-id';
+import { recordedBillingIdOf, recordedBillingId } from '@taucad/billing/recorded-billing-id';
+import type { BillingPeriodId, BillingPurchaseId, StripeSourceClaimId, TaxFactId } from '@taucad/billing/ledger-ids';
+import { taxFactIdSchema } from '@taucad/billing/ledger-ids';
 
 /**
  * A financial case as this API answers it. The subject is the stored credit account, branded where it parses as the
  * wire's subject kind; a stored value that does not parse is answered as the text it is, as before it was parsed,
  * because a read never fails on a row an earlier build wrote (OQ-B6).
  */
-export type FinancialCaseAnswer = Omit<WireFinancialCase, 'subjectId'> &
-  Readonly<{ subjectId: BillingSubjectId | StoredSubject }>;
+export type FinancialCaseAnswer = Omit<WireFinancialCase, 'subjectId' | 'caseId'> &
+  Readonly<{ caseId: Recorded<FinancialCaseId>; subjectId: BillingSubjectId | StoredSubject }>;
 
 /** The credit account as the owner's binding stores it: the text an earlier build wrote. */
 type StoredSubject = (typeof billingOwnerBinding.$inferSelect)['accountId'];
@@ -38,7 +44,7 @@ type StoredSubject = (typeof billingOwnerBinding.$inferSelect)['accountId'];
 export type DatabaseTransaction = Parameters<Parameters<DatabaseService['database']['transaction']>[0]>[0];
 
 export type QualifiedCashTaxCorrection = {
-  readonly sourceClaimId: string;
+  readonly sourceClaimId: Recorded<StripeSourceClaimId>;
   readonly sourceGeneration: bigint;
   readonly projectionDigest: string;
   readonly evidence: unknown;
@@ -130,7 +136,10 @@ export const taxFactEvidenceSchema = z
     taxabilityReason: z.string().min(1).nullable(),
     classificationReason: z.string().min(1),
     lineage: z
-      .object({ kind: z.enum(['sale', 'refund', 'correction', 'reinstatement']), canonicalSourceId: z.string().min(1) })
+      .object({
+        kind: z.enum(['sale', 'refund', 'correction', 'reinstatement']),
+        canonicalSourceId: recordedBillingIdOf(stripeObjectIdSchema).refine((id) => id !== ''),
+      })
       .strict(),
     correctionSource: z
       .object({
@@ -141,7 +150,7 @@ export const taxFactEvidenceSchema = z
             z
               .object({
                 kind: z.enum(['refund', 'dispute_balance_transaction']),
-                id: z.string().min(1),
+                id: recordedBillingIdOf(stripeObjectIdSchema).refine((id) => id !== ''),
                 created: z.number().int().positive(),
               })
               .strict(),
@@ -168,23 +177,23 @@ export type TaxFactEvidence = z.infer<typeof taxFactEvidenceSchema>;
 export type TaxSourceClaim = {
   readonly id: string;
   readonly environment: FinancialEnvironment;
-  readonly stripeAccountId: string;
+  readonly stripeAccountId: Recorded<StripeAccountId>;
   readonly livemode: boolean;
   readonly sourceType: string;
-  readonly sourceId: string;
+  readonly sourceId: Recorded<StripeObjectId>;
   readonly generation: bigint;
   readonly digest: string;
 };
 type TaxObservation = {
   readonly claim: TaxSourceClaim;
-  readonly accountId?: string;
+  readonly accountId?: Recorded<BillingSubjectId>;
   readonly effectiveAt: Date;
-  readonly supersedesFactId?: string;
+  readonly supersedesFactId?: Recorded<TaxFactId>;
   readonly evidence: TaxFactEvidence;
 };
 
 export type TaxObservationResult = {
-  readonly factId: string;
+  readonly factId: Recorded<TaxFactId>;
   readonly classification: 'eu_b2c' | 'uk_b2c' | 'enterprise_vat_invoice' | 'outside_monitor' | 'unknown';
   readonly reportingRevenueMinor: bigint | null;
 };
@@ -207,7 +216,7 @@ export class BillingTaxService {
   /** Projects an already-qualified paid Stripe source into one immutable tax fact or an explicit gap. */
   public async observePaidSource(input: {
     readonly claim: TaxSourceClaim;
-    readonly accountId: string;
+    readonly accountId: Recorded<BillingSubjectId>;
     readonly paidEvidence: PaidPaymentEvidence;
     readonly checkout?: Stripe.Checkout.Session;
     readonly invoice?: Stripe.Invoice;
@@ -249,7 +258,7 @@ export class BillingTaxService {
 
   public async currentFactForSource(input: {
     readonly claim: TaxSourceClaim;
-    readonly accountId: string;
+    readonly accountId: Recorded<BillingSubjectId>;
   }): Promise<TaxObservationResult | undefined> {
     const facts = await this.databaseService.database.query.billingTaxFact.findMany({
       where: and(
@@ -268,7 +277,7 @@ export class BillingTaxService {
     return current === undefined
       ? undefined
       : {
-          factId: current.id,
+          factId: recordedBillingId(taxFactIdSchema, current.id),
           classification: current.classification as TaxObservationResult['classification'],
           reportingRevenueMinor: current.reportingRevenueMinor,
         };
@@ -277,7 +286,7 @@ export class BillingTaxService {
   /** Appends a cumulative cash correction using only a live canonical Charge claim and persisted sale evidence. */
   public async observeQualifiedCashCorrection(input: {
     readonly transaction: DatabaseTransaction;
-    readonly causeId: string;
+    readonly causeId: Recorded<BillingPurchaseId | BillingPeriodId>;
     readonly source: 'plan' | 'purchased';
     readonly qualified: QualifiedCashTaxCorrection;
   }): Promise<TaxObservationResult | undefined> {
@@ -347,10 +356,10 @@ export class BillingTaxService {
     const claim: TaxSourceClaim = {
       id: input.qualified.sourceClaimId,
       environment: reversal.environment as FinancialEnvironment,
-      stripeAccountId: reversal.stripeAccountId,
+      stripeAccountId: recordedBillingId(stripeAccountIdSchema, reversal.stripeAccountId),
       livemode: reversal.livemode,
       sourceType: 'cash_charge',
-      sourceId: reversal.chargeId,
+      sourceId: recordedBillingId(stripeObjectIdSchema, reversal.chargeId),
       generation: input.qualified.sourceGeneration,
       digest: input.qualified.projectionDigest,
     };
@@ -382,7 +391,7 @@ export class BillingTaxService {
     }
     if (predecessor.sourceDigest === input.qualified.projectionDigest) {
       return {
-        factId: predecessor.id,
+        factId: recordedBillingId(taxFactIdSchema, predecessor.id),
         classification: predecessor.classification as TaxObservationResult['classification'],
         reportingRevenueMinor: predecessor.reportingRevenueMinor,
       };
@@ -415,9 +424,9 @@ export class BillingTaxService {
     return this.observe(
       {
         claim,
-        accountId: reversal.accountId,
+        accountId: recordedBillingId(billingSubjectIdSchema, reversal.accountId),
         effectiveAt: new Date(correction.effectiveAt),
-        supersedesFactId: predecessor.id,
+        supersedesFactId: recordedBillingId(taxFactIdSchema, predecessor.id),
         evidence,
       },
       tx,
@@ -468,7 +477,7 @@ export class BillingTaxService {
 
   public async evaluateRegistration(input: {
     readonly environment: FinancialEnvironment;
-    readonly stripeAccountId: string;
+    readonly stripeAccountId: Recorded<StripeAccountId>;
     readonly livemode: boolean;
     readonly asOf: Date;
   }): Promise<typeof billingFinancialCase.$inferSelect | undefined> {
@@ -496,7 +505,7 @@ export class BillingTaxService {
       stripeAccountId: input.stripeAccountId,
       livemode: input.livemode,
       sourceType: 'rolling_monitor',
-      sourceId: 'eu-uk-b2c',
+      sourceId: recordedBillingId(stripeObjectIdSchema, 'eu-uk-b2c'),
       generation: 1n,
       digest: 'derived',
     };
@@ -541,9 +550,9 @@ export class BillingTaxService {
   public async requestEnterpriseVatInvoice(input: {
     readonly claim: TaxSourceClaim;
     readonly effectiveAt: Date;
-    readonly accountId: string;
+    readonly accountId: Recorded<BillingSubjectId>;
     readonly authUserId: UserId;
-    readonly requestId: string;
+    readonly requestId: PaymentRequestId;
   }): Promise<void> {
     await this.databaseService.database.transaction(async (tx) => {
       await tx.execute(sql`select id from billing.credit_account where id=${input.accountId} for update`);
@@ -575,8 +584,8 @@ export class BillingTaxService {
   public async requestOwnedEnterpriseVatInvoice(input: {
     readonly environment: FinancialEnvironment;
     readonly authUserId: UserId;
-    readonly invoiceId: string;
-    readonly requestId: string;
+    readonly invoiceId: StripeInvoiceId;
+    readonly requestId: PaymentRequestId;
   }): Promise<FinancialCaseAnswer> {
     const discovered = await this.databaseService.database.query.billingOwnerBinding.findFirst({
       where: and(
@@ -653,7 +662,7 @@ export class BillingTaxService {
         stripeAccountId: paid.stripeAccountId,
         livemode: paid.livemode,
         sourceType: 'enterprise_invoice_request',
-        sourceId: input.invoiceId,
+        sourceId: recordedBillingId(stripeObjectIdSchema, input.invoiceId),
         generation: 1n,
         digest: requestDigest,
       };
@@ -735,7 +744,7 @@ export class BillingTaxService {
         )
           throw new Error('tax_source_replay_payload_mismatch');
         return {
-          factId: replay.id,
+          factId: recordedBillingId(taxFactIdSchema, replay.id),
           classification: replay.classification as TaxObservationResult['classification'],
           reportingRevenueMinor: replay.reportingRevenueMinor,
         };
@@ -802,7 +811,7 @@ export class BillingTaxService {
           null,
           { factId },
         );
-      return { factId, classification, reportingRevenueMinor };
+      return { factId: recordedBillingId(taxFactIdSchema, factId), classification, reportingRevenueMinor };
     };
     return transaction === undefined ? this.databaseService.database.transaction(persist) : persist(transaction);
   }
@@ -1035,7 +1044,7 @@ function checkoutTaxMinor(session: Stripe.Checkout.Session | undefined): bigint 
 export function earliestRollingCrossing(
   rows: ReadonlyArray<{
     readonly id: string;
-    readonly supersedesFactId: string | null;
+    readonly supersedesFactId: (typeof billingTaxFact.$inferSelect)['supersedesFactId'];
     readonly amount: bigint | null;
     readonly effectiveAt: Date;
   }>,
@@ -1135,7 +1144,7 @@ export function projectFinancialCase(input: {
     environment: input.environment,
     ownerId: input.ownerId,
     subjectId: subject.success ? subject.data : input.subjectId,
-    caseId: row.id,
+    caseId: recordedBillingId(financialCaseIdSchema, row.id),
     state: row.state as WireFinancialCase['state'],
     nextStep: row.nextStep === 'wait' ? 'wait' : 'contact_support',
     updatedAt: row.lastSeenAt.toISOString(),

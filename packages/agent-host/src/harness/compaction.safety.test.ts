@@ -12,6 +12,7 @@ import { reduceEventLog } from '#log/reducer.js';
 import { serializeLogEvent } from '#log/serialization.js';
 import type { ModelStreamEvent, ModelStreamRequest, ModelTransport, ToolRegistry } from '#waist/ports.js';
 import { testChatId, testMessageId, testToolCallId } from '#test/wire-ids.fixture.js';
+import { storedCreditOperationIdSchema, storedRunIdSchema } from '#wire/stored-ids.js';
 
 const contextWindow = 8192;
 const compactionBudget = Math.floor(contextWindow * 0.8);
@@ -77,7 +78,7 @@ const seedMessages = async (
       leaderEpoch: 'seed-epoch',
       sequence,
       recordedAt: '2026-09-20T00:00:00.000Z',
-      runId: 'seed-run',
+      runId: storedRunIdSchema.parse('seed-run'),
       type: 'message.appended',
       message,
     });
@@ -100,7 +101,7 @@ const createSession = async (options: {
   let tick = 0;
   return createAgentSession({
     chatId: testChatId('compaction-safety'),
-    runId: 'safety-run',
+    runId: storedRunIdSchema.parse('safety-run'),
     leaderEpoch: 'safety-epoch',
     systemPrompt: 'system',
     model: { id: 'stub', contextWindow },
@@ -1027,13 +1028,15 @@ describe('compaction safety regressions', () => {
       // The refused attempt was bound, so the retry resolves and records it first; a refusal settles uncharged (W0.19).
       funding: fundedFacet(async (attemptId) => ({
         status: 'terminal',
-        operationId: `operation-${attemptId}`,
+        operationId: storedCreditOperationIdSchema.parse(`operation-${attemptId}`),
         outcome: 'released',
         chargedCreditAtoms: '0',
       })),
       async *stream(request): AsyncGenerator<ModelStreamEvent> {
         requests.push(request);
-        await request.onInvocationBound?.({ operationId: `operation-${request.attemptId}` });
+        await request.onInvocationBound?.({
+          operationId: storedCreditOperationIdSchema.parse(`operation-${request.attemptId}`),
+        });
         if (request.invocationPurpose === 'compaction') {
           yield { type: 'text-delta', text: 'Earlier funded work.' };
           yield { type: 'completed', stopReason: 'stop' };

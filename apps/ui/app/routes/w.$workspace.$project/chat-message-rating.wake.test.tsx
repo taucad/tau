@@ -21,6 +21,8 @@ import { ChatSessionStore } from '#services/chat-session-store.js';
 import { ChatSessionStoreProvider } from '#hooks/chat-session-store-provider.js';
 import { ChatMessageRating } from '#routes/w.$workspace.$project/chat-message-rating.js';
 import recordedLog from '#utils/__fixtures__/in-project-ping-pong-turn.jsonl?raw';
+import { storedProjectIdSchema } from '@taucad/project-core/stored-project-id';
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
 
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Mirror the environment module's fixed exported names.
 vi.mock('#environment.config.js', () => ({ ENV: { TAU_API_URL: 'http://test.local' } }));
@@ -40,7 +42,7 @@ vi.mock('#hooks/active-chat-provider.js', async (importOriginal) => ({
 vi.mock('#hooks/use-privacy-preferences.js', () => ({
   usePrivacyPreferences: () => ({ preferences: { allowsAiTraining: true, allowsUsageMetrics: true } }),
 }));
-vi.mock('#hooks/use-project.js', () => ({ useProject: () => ({ routeKey: 'project_rating' }) }));
+vi.mock('#hooks/use-project.js', () => ({ useProject: () => ({ routeKey: projectId }) }));
 vi.mock('#hooks/use-telemetry-purposes.js', () => ({
   useTelemetryPurposes: () => ({
     isAllowed: (purpose: string) => purpose === 'feedback',
@@ -56,7 +58,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const projectId = 'project_rating';
+const projectId = routeKeyFixture('project_rating');
 const chatId = testChatId('chat_rating');
 
 const recordedRows = recordedLog
@@ -93,7 +95,7 @@ const emptyDisk = () => {
 
 const chatRecord: ChatEntity = {
   id: chatId,
-  resourceId: projectId,
+  resourceId: storedProjectIdSchema.parse(projectId),
   name: '',
   messages: [],
   createdAt: 0,

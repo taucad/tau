@@ -508,7 +508,7 @@ describe('ChatApprovalBanner', () => {
     expect(screen.queryByRole('button', { name: 'Approve' })).not.toBeInTheDocument();
   });
 
-  const actionInterrupt = () =>
+  const actionInterrupt = (ids: Readonly<Record<string, string>> = {}) =>
     approvalMessage({
       ...pendingInput,
       options: [],
@@ -520,6 +520,7 @@ describe('ChatApprovalBanner', () => {
         parameters: { on: true },
         version: 1,
         expectedRunId: null,
+        ...ids,
       },
     });
 
@@ -533,6 +534,27 @@ describe('ChatApprovalBanner', () => {
     await vi.waitFor(() => {
       expect(respondToToolApproval).toHaveBeenCalledExactlyOnceWith('interrupt-1', false, { optionId: undefined });
     });
+  });
+
+  it.each([
+    ['operationId', { operationId: 'x'.repeat(257) }],
+    ['machineId', { machineId: 'x'.repeat(257) }],
+  ])('leaves an approval unanswered when its %s cannot be read, and still answers a Deny', async (_name, ids) => {
+    const fixture = createFixture();
+    machines = { available: true, ...fixture.client };
+    messages = [actionInterrupt(ids)];
+    const user = userEvent.setup();
+
+    render(<ChatApprovalBanner />);
+    await user.click(screen.getByRole('button', { name: 'Approve' }));
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(respondToToolApproval).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', { name: 'Deny' }));
+    await vi.waitFor(() => {
+      expect(respondToToolApproval).toHaveBeenCalledExactlyOnceWith('interrupt-1', false, { optionId: undefined });
+    });
+    expect(fixture.approveAction).not.toHaveBeenCalled();
   });
 
   it('answers a Deny the host refuses to record', async () => {

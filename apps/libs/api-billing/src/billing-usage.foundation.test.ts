@@ -22,6 +22,15 @@ import { wireBalanceExplanationSchema } from '@taucad/billing';
 import { seedBillingFixturePolicy } from '#testing/billing-policy.fixture.js';
 import type { QualifiedAdmissionInput } from '#credit-ledger.types.js';
 import { testUserId } from '@taucad/types/testing/user-id.fixture';
+import { creditOperationIdSchema } from '@taucad/project-core/credit-operation-id';
+import { exampleId } from '@taucad/ids/testing';
+import { supplierRequestIdSchema } from '@taucad/billing/ledger-ids';
+import {
+  billingSubjectIdSchema,
+  creditTransactionIdSchema,
+  meterContractIdSchema,
+  supplierModelIdSchema,
+} from '@taucad/billing/billing-ids';
 
 const databaseUrl = process.env['BILLING_TEST_DATABASE_URL'];
 if (!databaseUrl) {
@@ -74,7 +83,7 @@ const createFixture = async () => {
   const cacheReadRateId = `usage-cache-read-${suffix}`;
   const outputRateId = `usage-output-${suffix}`;
   qualifiedMeterContracts.set(
-    meterContractId,
+    exampleId(meterContractIdSchema, meterContractId),
     new Set(['uncached_input:', 'cache_write:5m', 'cache_write:1h', 'cache_read:', 'output:']),
   );
   const policy = validateCommercialPolicy({
@@ -187,7 +196,7 @@ const admission = (fixture: Awaited<ReturnType<typeof createFixture>>, key: stri
   requestDigest: `sha256:${key}`,
   requestKeyVersion: 1,
   category: 'llm',
-  modelId: 'historical-model',
+  modelId: exampleId(supplierModelIdSchema, 'historical-model'),
   modelDisplayName: 'Historical Model',
   providerId: 'provider-test',
   activity: 'agent',
@@ -244,7 +253,11 @@ describe('BillingUsageService PostgreSQL foundation', () => {
         const admitted = await ledger.admitOperation({
           ...admission(fixture, key),
           ...(key === 'later-settled'
-            ? { modelId: 'second-model', modelDisplayName: 'Second Model', activity: 'completion' }
+            ? {
+                modelId: exampleId(supplierModelIdSchema, 'second-model'),
+                modelDisplayName: 'Second Model',
+                activity: 'completion',
+              }
             : {}),
         });
         if (admitted.status !== 'admitted') {
@@ -265,7 +278,7 @@ describe('BillingUsageService PostgreSQL foundation', () => {
         // oxlint-disable-next-line eslint/no-await-in-loop -- terminal revisions must be ordered for cursor assertions
         await ledger.terminalizeOperation({
           operationId: admitted.operationId,
-          accountId: fixture.accountId,
+          accountId: exampleId(billingSubjectIdSchema, fixture.accountId),
           requestDigest: `sha256:${key}`,
           expectedGeneration: admitted.generation,
           evidence: {
@@ -279,7 +292,11 @@ describe('BillingUsageService PostgreSQL foundation', () => {
               { dimension: 'cache_read', tier: null, quantity: 0n },
               { dimension: 'output', tier: null, quantity: 0n },
             ],
-            normalizationEvidence: { version: 'test-v1', providerRequestId: `request-${key}`, fields: { input: '1' } },
+            normalizationEvidence: {
+              version: 'test-v1',
+              providerRequestId: exampleId(supplierRequestIdSchema, `request-${key}`),
+              fields: { input: '1' },
+            },
           },
           resolvedAt: new Date(),
         }),
@@ -298,24 +315,24 @@ describe('BillingUsageService PostgreSQL foundation', () => {
     const cursor = required(page1.rows?.nextCursor ?? undefined, 'rows cursor');
     const correctionId = `usage-compensation-${randomUUID()}`;
     await secondLedger.applyCompensation({
-      accountId: fixture.accountId,
+      accountId: exampleId(billingSubjectIdSchema, fixture.accountId),
       originalTransactionId: receipts[0]!.baseTransactionId,
-      compensationId: correctionId,
+      compensationId: exampleId(creditTransactionIdSchema, correctionId),
       atoms: 9n,
       occurredAt: new Date(),
     });
     await secondLedger.applyCompensation({
-      accountId: fixture.accountId,
+      accountId: exampleId(billingSubjectIdSchema, fixture.accountId),
       originalTransactionId: receipts[0]!.baseTransactionId,
-      compensationId: `usage-compensation-${randomUUID()}`,
+      compensationId: exampleId(creditTransactionIdSchema, `usage-compensation-${randomUUID()}`),
       atoms: 1n,
       occurredAt: new Date(),
     });
     await expect(
       secondLedger.applyCompensation({
-        accountId: fixture.accountId,
+        accountId: exampleId(billingSubjectIdSchema, fixture.accountId),
         originalTransactionId: receipts[0]!.baseTransactionId,
-        compensationId: `usage-compensation-excess-${randomUUID()}`,
+        compensationId: exampleId(creditTransactionIdSchema, `usage-compensation-excess-${randomUUID()}`),
         atoms: 1n,
         occurredAt: new Date(),
       }),
@@ -329,7 +346,7 @@ describe('BillingUsageService PostgreSQL foundation', () => {
       // oxlint-disable-next-line eslint/no-await-in-loop -- second connection commits distinct post-snapshot terminal revisions
       await secondLedger.terminalizeOperation({
         operationId: admitted.operationId,
-        accountId: fixture.accountId,
+        accountId: exampleId(billingSubjectIdSchema, fixture.accountId),
         requestDigest: `sha256:${key}`,
         expectedGeneration: admitted.generation,
         evidence:
@@ -516,7 +533,7 @@ describe('BillingUsageService PostgreSQL foundation', () => {
     await ledger.markDispatchIntent(cached.operationId, cached.generation);
     await ledger.terminalizeOperation({
       operationId: cached.operationId,
-      accountId: fixture.accountId,
+      accountId: exampleId(billingSubjectIdSchema, fixture.accountId),
       requestDigest: cacheRequest.requestDigest,
       expectedGeneration: cached.generation,
       evidence: {
@@ -539,7 +556,7 @@ describe('BillingUsageService PostgreSQL foundation', () => {
     }
     await ledger.terminalizeOperation({
       operationId: unknown.operationId,
-      accountId: fixture.accountId,
+      accountId: exampleId(billingSubjectIdSchema, fixture.accountId),
       requestDigest: 'sha256:unknown-time',
       expectedGeneration: unknown.generation,
       evidence: {
@@ -700,7 +717,7 @@ describe('BillingUsageService PostgreSQL foundation', () => {
     });
     const receipt = await usage.getOperationReceipt({
       authUserId: fixture.userId,
-      operationId,
+      operationId: exampleId(creditOperationIdSchema, operationId),
       rawQuery: {},
     });
     expect(receipt).toMatchObject({ state: 'terminal', receipt: legacyRow });
@@ -743,7 +760,7 @@ describe('BillingUsageService PostgreSQL foundation', () => {
       // oxlint-disable-next-line eslint/no-await-in-loop -- terminal revisions intentionally form one account's ordered keyset
       const receipt = await ledger.terminalizeOperation({
         operationId: admitted.operationId,
-        accountId: fixture.accountId,
+        accountId: exampleId(billingSubjectIdSchema, fixture.accountId),
         requestDigest: `sha256:${key}`,
         expectedGeneration: admitted.generation,
         evidence: {
@@ -765,9 +782,9 @@ describe('BillingUsageService PostgreSQL foundation', () => {
     for (const [index, originalTransactionId] of baseTransactions.slice(0, 64).entries()) {
       // oxlint-disable-next-line eslint/no-await-in-loop -- each correction is a real capped financial mutation against a distinct base receipt
       await ledger.applyCompensation({
-        accountId: fixture.accountId,
-        originalTransactionId,
-        compensationId: `plan-compensation-${index}-${randomUUID()}`,
+        accountId: exampleId(billingSubjectIdSchema, fixture.accountId),
+        originalTransactionId: exampleId(creditTransactionIdSchema, originalTransactionId),
+        compensationId: exampleId(creditTransactionIdSchema, `plan-compensation-${index}-${randomUUID()}`),
         atoms: 1n,
         occurredAt: new Date(),
       });
@@ -920,7 +937,7 @@ it('should return a gateway operation with the project and chat it was attribute
   expect(await ledger.markDispatchIntent(admitted.operationId, admitted.generation)).toBe(true);
   await ledger.terminalizeOperation({
     operationId: admitted.operationId,
-    accountId: fixture.accountId,
+    accountId: exampleId(billingSubjectIdSchema, fixture.accountId),
     requestDigest: `sha256:${key}`,
     expectedGeneration: admitted.generation,
     evidence: {
@@ -934,7 +951,11 @@ it('should return a gateway operation with the project and chat it was attribute
         { dimension: 'cache_read', tier: null, quantity: 0n },
         { dimension: 'output', tier: null, quantity: 0n },
       ],
-      normalizationEvidence: { version: 'test-v1', providerRequestId: `request-${key}`, fields: { input: '1' } },
+      normalizationEvidence: {
+        version: 'test-v1',
+        providerRequestId: exampleId(supplierRequestIdSchema, `request-${key}`),
+        fields: { input: '1' },
+      },
     },
     resolvedAt: new Date(),
   });

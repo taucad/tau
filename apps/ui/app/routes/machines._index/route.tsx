@@ -26,6 +26,7 @@ import { searchParameterName } from '@taucad/ui-core/constants/search-parameter.
 import { z } from 'zod';
 import { stringParameter, enumParameter } from '@taucad/ui-core/utils/search-parameter.codecs';
 import { machineUrl } from '#utils/machine-url.utils.js';
+import type { HostInstanceId } from '@taucad/runtime/job';
 
 export const meta = (): Array<{ title: string }> => [{ title: 'Machines · Tau' }];
 const queryCodec = stringParameter();
@@ -36,7 +37,7 @@ const MachineRow = memo(function MachineRow({
   hostId,
 }: {
   readonly entry: MachineDirectoryEntry;
-  readonly hostId: string;
+  readonly hostId: HostInstanceId;
 }): React.JSX.Element {
   const status = presentMachine(entry);
   const Icon = status.icon;

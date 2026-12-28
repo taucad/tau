@@ -5,6 +5,7 @@ import { initialChatProjection, reduceChatProjection } from '#machines/chat-proj
 import type { ChatProjection } from '#machines/chat-projection.logic.js';
 import { lifecycleRow } from '#machines/chat-projection.fixture.js';
 import { subscribeRunElsewhere } from '#hooks/run-elsewhere-clock.js';
+import { segmentDeviceIdSchema } from '@taucad/agent-host/wire';
 
 const at = Date.parse('2026-10-23T10:00:00.000Z');
 
@@ -14,7 +15,7 @@ const withForeignRun = (): ChatProjection =>
     at,
     segments: [
       {
-        deviceId: 'device-phone',
+        deviceId: segmentDeviceIdSchema.parse('device-phone'),
         bytes: new TextEncoder().encode(
           `${JSON.stringify({ ...lifecycleRow(0, 'admitted', 'run_phone'), recordedAt: new Date(at).toISOString() })}\n`,
         ),

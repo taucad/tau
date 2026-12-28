@@ -5,6 +5,7 @@ import type { CheckJobOutput, ToolInvocation } from '@taucad/chat';
 import type { toolName } from '@taucad/chat/constants';
 import { ChatMessageToolCheckJob } from '#routes/w.$workspace.$project/chat-message-tool-check-job.js';
 import { admittedForTest } from '#routes/w.$workspace.$project/admitted-part.test-utils.js';
+import { machineIdSchema } from '@taucad/runtime/machine/ids';
 
 vi.mock('#components/chat/chat-tool-error.js', () => ({
   ChatToolError: ({ errorText, action }: { readonly errorText: string; readonly action: string }) => (
@@ -30,7 +31,7 @@ const checked = (output: CheckJobOutput) =>
   admittedForTest<ToolInvocation<typeof toolName.checkJob>>({
     toolCallId: 'check-1',
     state: 'output-available',
-    input: { machineId: 'workshop-x1c', targetFile: 'main.scad' },
+    input: { machineId: machineIdSchema.parse('workshop-x1c'), targetFile: 'main.scad' },
     output,
   });
 

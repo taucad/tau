@@ -15,7 +15,7 @@
 
 import type * as packResolverModule from '#engine/pack-resolver.js';
 import type { PackPad, PadFit } from '#engine/pack-resolver.js';
-import type { KicadColorName, LensAppearance, MaterialOverride } from '#presentation-materials.js';
+import type { KicadColorName, LensAppearance, MaterialOverride } from '#engine/presentation-materials.js';
 
 /**
  * Bump when entries, tessellation, how their materials present or how parts resolve to them change: it is part of

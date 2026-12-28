@@ -9,6 +9,10 @@ import {
   pageReprobe,
 } from '#telemetry/page-telemetry.js';
 import type { ObservedRuntimeClient, PageTelemetryDependencies } from '#telemetry/page-telemetry.js';
+import { exampleId } from '@taucad/ids/testing';
+import { userIdSchema } from '@taucad/project-core/user-id';
+
+const userAccount1 = exampleId(userIdSchema, 'account-1');
 
 const observation = (overrides: Partial<RuntimeObservationInput> = {}): RuntimeObservationInput => ({
   operation: 'render',
@@ -133,7 +137,7 @@ describe('createPageTelemetry', () => {
     expect(fetch).not.toHaveBeenCalled();
 
     page.setServerPreference(true);
-    page.setIdentity({ kind: 'signed-in', accountId: 'account-1' });
+    page.setIdentity({ kind: 'signed-in', accountId: userAccount1 });
     expect(page.heldCount()).toBe(0);
     await vi.advanceTimersByTimeAsync(reporterBounds.interval);
     expect(operations()).toBe(2);
@@ -182,7 +186,7 @@ describe('createPageTelemetry', () => {
     const { page, fetch } = harness({ cloudBuild: false });
     const { client, settle } = fakeClient();
     page.observeRuntimeClient(client, 'editor');
-    page.setIdentity({ kind: 'signed-in', accountId: 'account-1' });
+    page.setIdentity({ kind: 'signed-in', accountId: userAccount1 });
     settle();
     await vi.advanceTimersByTimeAsync(reporterBounds.interval);
 
@@ -223,7 +227,7 @@ describe('createPageTelemetry', () => {
 
   it('should mirror a server false into the device store on the transition, never while an update is pending', () => {
     const { page, writeDevicePreference } = harness();
-    page.setIdentity({ kind: 'signed-in', accountId: 'account-1' });
+    page.setIdentity({ kind: 'signed-in', accountId: userAccount1 });
 
     page.setServerPreference(false);
     page.onConsentInputsChanged({ updatePending: true });

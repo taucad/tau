@@ -17,6 +17,8 @@ import type { AgentLogEvent } from '#log/event-types.js';
 import { serializeLogEvent } from '#log/serialization.js';
 import type { ModelStreamEvent, ModelStreamRequest, ModelTransport, ToolRegistry } from '#waist/ports.js';
 import { testChatId, testMessageId, testToolCallId } from '#test/wire-ids.fixture.js';
+import { storedRunIdSchema } from '#wire/stored-ids.js';
+import { segmentDeviceIdSchema } from '#wire/ids.js';
 
 const minute = 60_000;
 const origin = Date.parse('2026-11-01T09:00:00.000Z');
@@ -81,7 +83,7 @@ const sessionOn = async (
 ) =>
   createAgentSession({
     chatId: testChatId('chat-r1'),
-    runId: input.runId,
+    runId: storedRunIdSchema.parse(input.runId),
     leaderEpoch: `epoch-${input.runId}`,
     systemPrompt: 'system',
     model: { id: 'stub', contextWindow: 200_000, providerKind: 'anthropic' },
@@ -101,7 +103,7 @@ const rowOf = (
   leaderEpoch: `epoch-seed-${runId}`,
   sequence,
   recordedAt: new Date(at).toISOString(),
-  runId,
+  runId: storedRunIdSchema.parse(runId),
 });
 
 const userRow = (runId: string, sequence: number, at: number): AgentLogEvent => ({
@@ -371,7 +373,7 @@ describe('R1 turn labels come from the log, not from a session’s memory', () =
       return createEventLogAppender(
         {
           ...storage,
-          segments: async () => [{ deviceId: 'device-desktop', bytes }],
+          segments: async () => [{ deviceId: segmentDeviceIdSchema.parse('device-desktop'), bytes }],
         },
         { now: () => now },
       );
@@ -436,7 +438,7 @@ describe('turnLabelsOf', () => {
 
   it('should ignore the run’s own rows when finding the previous model step', () => {
     const rows = [...answeredTurn(), assistantRow('run-1', 0, origin + 61 * minute)];
-    expect(turnLabelsOf({ rows, runId: 'run-1', now: origin + 62 * minute })).toEqual({
+    expect(turnLabelsOf({ rows, runId: storedRunIdSchema.parse('run-1'), now: origin + 62 * minute })).toEqual({
       step: 'continuation',
       gap: 'gt_60m',
     });
@@ -444,7 +446,7 @@ describe('turnLabelsOf', () => {
     expect(
       turnLabelsOf({
         rows: [userRow('run-0', 0, origin)],
-        runId: 'run-1',
+        runId: storedRunIdSchema.parse('run-1'),
         now: origin,
       }),
     ).toEqual({
@@ -458,7 +460,9 @@ describe('turnLabelsOf', () => {
       ...assistantRow('run-0', 1, origin),
       recordedAt: 'not a time',
     };
-    expect(turnLabelsOf({ rows: [unreadable], runId: 'run-1', now: origin })).toEqual({ step: 'first' });
+    expect(turnLabelsOf({ rows: [unreadable], runId: storedRunIdSchema.parse('run-1'), now: origin })).toEqual({
+      step: 'first',
+    });
   });
 });
 

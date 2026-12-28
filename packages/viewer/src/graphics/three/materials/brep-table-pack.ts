@@ -6,7 +6,7 @@
  *
  * - the table's `surface` block, copied unchanged into a word array with room to grow;
  * - the host block: a header, one draw for each face a program draws (analytic faces first, then Bézier sets), each
- *   instance's transform and inverse, the trim index of each face of many trim curves (W45a: derived in
+ *   instance's transform and inverse, the transparency the host gives it, the trim index of each face of many trim curves (W45a: derived in
  *   `brep-table-trims.ts`), and the evaluated grids of the Bézier sets' patches (W41: chosen from the control
  *   nets in `brep-table-grids.ts` and counted before they are stored; the points are evaluated on the GPU).
  *
@@ -370,10 +370,10 @@ const invertTransform = (c: Float32Array): number[] => {
 };
 
 /**
- * Every instance that is neither hidden nor an operand: its part, and the scale of its transform. The contract allows
+ * Every instance that is neither hidden nor an operand: its index, its part, and the scale of its transform. The contract allows
  * rigid and similarity transforms only (face-table-v1.md § 7.1), whose axes all have the length of the scale.
  */
-export const drawnInstancesOf = (table: FaceTable): BrepDrawnInstance[] => {
+export const drawnInstancesOf = (table: FaceTable): Array<BrepDrawnInstance & Readonly<{ instance: number }>> => {
   const words = table.words(-1, 'instances');
   const floats = table.floats(-1, 'instances');
   return table.header.instances.flatMap((_, instance) => {
@@ -383,7 +383,7 @@ export const drawnInstancesOf = (table: FaceTable): BrepDrawnInstance[] => {
     }
     const axis = (index: number): number =>
       Math.hypot(floats[at + 4 + index * 3]!, floats[at + 5 + index * 3]!, floats[at + 6 + index * 3]!);
-    return [{ part: words[at]!, scale: Math.max(axis(0), axis(1), axis(2)) }];
+    return [{ instance, part: words[at]!, scale: Math.max(axis(0), axis(1), axis(2)) }];
   });
 };
 
@@ -441,7 +441,7 @@ export function* isSameTableSteps(a: FaceTable, b: FaceTable): Generator<void, b
 const hostWordsOf = (table: FaceTable, drawn: readonly BrepDrawnInstance[], plan: BrepGridPlan): number =>
   brepHostHeaderWords +
   drawn.reduce((sum, { part }) => sum + table.header.parts[part]!.counts.faces, 0) * brepHostDrawWords +
-  table.header.instances.length * brepHostTransformWords +
+  table.header.instances.length * (brepHostTransformWords + 1) +
   plan.grids * brepHostGridWords;
 
 /** The most grids one step of {@link brepHostSteps} stores. */
@@ -522,7 +522,9 @@ export function* brepHostSteps(
   const analyticDraws = analytic.length / brepHostDrawWords;
   const drawCount = analyticDraws + freeform.length / brepHostDrawWords;
   const transformsOffset = brepHostHeaderWords + drawCount * brepHostDrawWords;
-  const trimsOffset = transformsOffset + instanceCount * brepHostTransformWords;
+  // A word an instance, 0 until the presenter is given an opacity for it.
+  const transparenciesOffset = transformsOffset + instanceCount * brepHostTransformWords;
+  const trimsOffset = transparenciesOffset + instanceCount;
   const gridsOffset = trimsOffset + trims.words.length;
   const host = new Uint32Array(gridsOffset + plan.grids * brepHostGridWords);
   host[0] = drawCount;
@@ -533,6 +535,7 @@ export function* brepHostSteps(
   host[5] = plan.grids;
   host[6] = gridsOffset;
   host[7] = trims.slots.length > 0 ? trimsOffset : 0;
+  host[8] = transparenciesOffset;
   host.set(trims.words, trimsOffset);
   host.set(analytic, brepHostHeaderWords);
   host.set(freeform, brepHostHeaderWords + analytic.length);
@@ -771,7 +774,8 @@ export type BrepTableSliceClock = Readonly<{
   later: (resume: () => void) => () => void;
 }>;
 
-const browserClock: BrepTableSliceClock = {
+/** The browser's clock, whose slices are tasks of their own. */
+export const browserClock: BrepTableSliceClock = {
   now: () => performance.now(),
   later(resume) {
     const timer = setTimeout(resume, 0);

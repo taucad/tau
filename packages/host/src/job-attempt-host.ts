@@ -1,21 +1,22 @@
 import { setTimeout as delay } from 'node:timers/promises';
+import type { JobAttemptId, JobId, JobRunnerId } from '@taucad/jobs';
 
 /** Scalar capability advertised by a host job runner. @public */
 export type HostJobCapabilityValue = boolean | number | string;
 
 /** Serializable runner identity, capabilities, and capacity. @public */
 export type HostJobRunnerRegistration = {
-  readonly runnerId: string;
+  readonly runnerId: JobRunnerId;
   readonly capabilities: Readonly<Record<string, HostJobCapabilityValue>>;
   readonly slots: number;
 };
 
 /** Identity shared by all coordinator mutations for one attempt. @public */
 export type HostJobAttemptIdentity = {
-  readonly jobId: string;
-  readonly attemptId: string;
+  readonly jobId: JobId;
+  readonly attemptId: JobAttemptId;
   readonly attempt: number;
-  readonly runnerId: string;
+  readonly runnerId: JobRunnerId;
 };
 
 /** Leased definition received by the host's multi-attempt host. @public */
@@ -49,7 +50,8 @@ type HostJobMutationOutcome = { readonly accepted: true } | { readonly accepted:
 
 /**
  * Structural coordinator port consumed by the host attempt host.
- * It intentionally has no package import so orchestration adapters can satisfy it without coupling the daemon package.
+ * It names only the job id kinds from `@taucad/jobs`, as types, so orchestration adapters can satisfy it without coupling
+ * the daemon package.
  *
  * @public
  */
@@ -59,11 +61,11 @@ export type HostJobCoordinatorPort<Definition, Artifact, Result> = {
     readonly heartbeatExpiresAt: number;
   }): Promise<HostJobMutationOutcome>;
   heartbeatRunner(input: {
-    readonly runnerId: string;
+    readonly runnerId: JobRunnerId;
     readonly heartbeatExpiresAt: number;
   }): Promise<HostJobMutationOutcome>;
   leaseNext(input: {
-    readonly runnerId: string;
+    readonly runnerId: JobRunnerId;
     readonly leaseDuration: number;
   }): Promise<
     | { readonly leased: true; readonly lease: HostJobAttemptLease<Definition> }
@@ -165,11 +167,12 @@ const asError = (error: unknown): Error => (error instanceof Error ? error : new
  * ```typescript
  * import { startHostJobAttemptHost } from '@taucad/host';
  * import type { HostJobCoordinatorPort, HostJobExecutor } from '@taucad/host';
+ * import { jobRunnerIdSchema } from '@taucad/jobs';
  *
  * declare const coordinator: HostJobCoordinatorPort<unknown, unknown, unknown>;
  * declare const executor: HostJobExecutor<unknown, unknown, unknown>;
  * const host = startHostJobAttemptHost({
- *   runner: { runnerId: 'desktop', capabilities: { container: true }, slots: 4 },
+ *   runner: { runnerId: jobRunnerIdSchema.parse('desktop'), capabilities: { container: true }, slots: 4 },
  *   coordinator,
  *   executor,
  * });

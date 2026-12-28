@@ -13,7 +13,7 @@ import {
   ZoomOut,
 } from 'lucide-react';
 import { CloseIcon } from '@taucad/ui/components/close-icon';
-import { annotationLimits, numberAfterRemoval } from '@taucad/chat/annotations';
+import { annotationLimits, generateAnnotationImageId, numberAfterRemoval } from '@taucad/chat/annotations';
 import type {
   AnnotatedImage,
   AnnotationComment,
@@ -31,7 +31,6 @@ import { ToggleGroup, ToggleGroupItem } from '@taucad/ui/components/toggle-group
 import { Tooltip, TooltipContent, TooltipTrigger } from '@taucad/ui/components/tooltip';
 import { useIsMobile } from '@taucad/ui/hooks/use-mobile';
 import { cn } from '@taucad/ui/utils/cn';
-import { randomUuid } from '@taucad/utils/id';
 import { ViewerLayerPortal } from '@taucad/ui-kit/components/viewer-layer';
 import {
   ImageCarouselDialog,
@@ -345,7 +344,7 @@ export function ImageMarkup({
   const naturalSize = useNaturalSize(imageSource);
   const natural = naturalSize === 'failed' ? undefined : naturalSize;
   // oxlint-disable-next-line react/hook-use-state -- the id a first mark gives the image; chosen once.
-  const [newImageId] = useState(randomUuid);
+  const [newImageId] = useState(generateAnnotationImageId);
   const stored = annotatedImageOf(annotations, url);
   const image = useMemo<AnnotatedImage | undefined>(
     () =>

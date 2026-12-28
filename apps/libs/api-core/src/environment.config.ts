@@ -296,6 +296,18 @@ export const environmentSchemaBase = z.object({
   GITHUB_REPOSITORY_CONNECTION_KEY_VERSION: z.coerce.number().int().positive().default(1),
   GOOGLE_CLIENT_ID: z.string().optional(),
   GOOGLE_CLIENT_SECRET: z.string().optional(),
+  // Sign in with Apple (all or none; an empty value counts as unset): the Services ID, the team and key ids, and the
+  // key's `.p8` PEM text. A one-line value may spell its line breaks `\n`.
+  APPLE_CLIENT_ID: unsetWhenEmpty(z.string().optional()),
+  APPLE_TEAM_ID: unsetWhenEmpty(z.string().optional()),
+  APPLE_KEY_ID: unsetWhenEmpty(z.string().optional()),
+  APPLE_PRIVATE_KEY: unsetWhenEmpty(
+    z
+      .string()
+      .transform((value) => value.replaceAll(String.raw`\n`, '\n'))
+      .refine((value) => value.includes('-----BEGIN PRIVATE KEY-----'), 'must be the PEM text of an Apple .p8 key')
+      .optional(),
+  ),
 
   // Email delivery
   RESEND_API_KEY: z.string().default(''),
@@ -344,6 +356,15 @@ export const environmentSchemaBase = z.object({
     .optional()
     .describe(
       'Development-only dictation upstream origin. OpenAI transcription keeps its path and is sent to this origin, and dictation is offered without OPENAI_API_KEY, so an e2e run can drive the real voice route against a local stub. Refused under NODE_ENV=production.',
+    ),
+  TAU_VOICE_CONVERSATION_MINUTES_PER_DAY: z.coerce
+    .number()
+    .int()
+    .min(0)
+    .max(240)
+    .default(0)
+    .describe(
+      "Minutes each person may hold a spoken conversation in a UTC day; 0 turns the feature off. Each minute costs Tau $0.05 at OpenAI, charged to the person's Tau credits where Tau Cloud is on.",
     ),
   BILLING_INVOCATION_DEADLINE: z.coerce
     .number()
@@ -394,6 +415,18 @@ export const environmentSchemaBase = z.object({
     .default('')
     .describe(
       'Terraform-provisioned Customer Portal configuration (bpc_...) every portal session uses, so cancellation ends at the period end; unset uses the account default',
+    ),
+  BILLING_APPLE_SANDBOX_ACCOUNT_IDS: z
+    .string()
+    .default('')
+    .transform((value) =>
+      value
+        .split(',')
+        .map((id) => id.trim())
+        .filter((id) => id !== ''),
+    )
+    .describe(
+      'Comma-separated credit account ids whose free Sandbox purchases a prod-* environment credits: the account Apple reviews the app with. Every other Sandbox purchase is refused there.',
     ),
 
   REDIS_URL: z.string().describe('Redis connection URL (e.g., redis://localhost:6379 or rediss://... for TLS)'),
@@ -651,6 +684,17 @@ export const environmentSchema = environmentSchemaBase.superRefine((data, contex
           path: [key],
         });
       }
+    }
+  }
+
+  const appleKeys = ['APPLE_CLIENT_ID', 'APPLE_TEAM_ID', 'APPLE_KEY_ID', 'APPLE_PRIVATE_KEY'] as const;
+  if (appleKeys.some((key) => data[key] !== undefined)) {
+    for (const key of appleKeys.filter((name) => data[name] === undefined)) {
+      context.addIssue({
+        code: 'custom',
+        message: `${key} is required when Sign in with Apple is configured`,
+        path: [key],
+      });
     }
   }
 

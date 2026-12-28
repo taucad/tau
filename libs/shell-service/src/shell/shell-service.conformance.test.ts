@@ -11,7 +11,7 @@
  * the row, `TAU_SHELL_CONFORMANCE_RECEIPT` where the JSON receipt goes and, on Linux, `TAU_SHELL_CONFORMANCE_BWRAP`
  * the installed, profiled bubblewrap.
  */
-import { toolCallIdSchema } from '@taucad/agent-host/wire';
+import { storedRunIdSchema, toolCallIdSchema } from '@taucad/agent-host/wire';
 import { execFileSync } from 'node:child_process';
 import {
   existsSync,
@@ -74,7 +74,7 @@ let mode: 'ask' | 'bypass' = 'ask';
 const run = async (input: ShellInput, signal = new AbortController().signal): Promise<ShellOutput> =>
   shell.run({
     toolCallId: toolCallIdSchema.parse(`call-${String(results.length + 1)}`),
-    runId: 'run-conformance',
+    runId: storedRunIdSchema.parse('run-conformance'),
     signal,
     input,
   });

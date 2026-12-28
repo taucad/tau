@@ -18,7 +18,14 @@ import type { AgentLogEvent } from '@taucad/agent-host';
 import type { AgentChannelClient } from '@taucad/agent-host/channel-client';
 import { serveAgentChannel } from '@taucad/agent-host/launcher';
 import type { AgentLauncher } from '@taucad/agent-host/launcher';
-import { chatIdSchema, generateCommandId, generateRunId, messageIdSchema } from '@taucad/agent-host/wire';
+import {
+  chatIdSchema,
+  generateCommandId,
+  generateRunId,
+  messageIdSchema,
+  storedRunIdSchema,
+  interruptIdSchema,
+} from '@taucad/agent-host/wire';
 import type { CommandAnswer, HostCommand, ReadAnswer, ReadInput } from '@taucad/agent-host/wire';
 
 import { agentCommand } from '#commands/agent.js';
@@ -73,7 +80,12 @@ describe('sendCommand settling admission', () => {
     const approval: HostCommand = {
       type: 'resolve-interrupt',
       commandId: oneApproval,
-      payload: { chatId: chatIdSchema.parse('chat-1'), runId, interruptId: 'interrupt-1', outcome: 'approved' },
+      payload: {
+        chatId: chatIdSchema.parse('chat-1'),
+        runId,
+        interruptId: interruptIdSchema.parse('interrupt-1'),
+        outcome: 'approved',
+      },
     };
     client.execute.mockResolvedValueOnce({ ...settling, commandId: approval.commandId }).mockResolvedValueOnce({
       commandId: approval.commandId,
@@ -143,7 +155,7 @@ const base = {
   leaderEpoch: 'leader-1',
   sequence: 7,
   recordedAt: '2026-09-08T00:00:00.000Z',
-  runId: 'run-1',
+  runId: storedRunIdSchema.parse('run-1'),
 } as const;
 
 const lineFor = (message: unknown): string =>

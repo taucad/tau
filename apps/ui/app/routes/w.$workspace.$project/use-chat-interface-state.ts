@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
+import { isOneOf } from '@taucad/utils/one-of';
 import { useSelector } from '@xstate/react';
 import type { PaneviewApi } from 'dockview-react';
 import { useProject } from '#hooks/use-project.js';
@@ -112,7 +113,9 @@ export function useChatInterfaceState(offeredSurfaces?: ReadonlySet<MobilePanelI
 
   const handleTabChange = useCallback(
     (value: string): void => {
-      setActiveTab(value as MobilePanelId);
+      if (isOneOf(mobilePanelIds, value)) {
+        setActiveTab(value);
+      }
     },
     [setActiveTab],
   );

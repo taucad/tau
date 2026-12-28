@@ -13,6 +13,8 @@
  */
 
 import { randomUuid } from '@taucad/utils/id';
+import { runtimeSessionIdSchema } from '#types/runtime-ids.js';
+import type { RuntimeSessionId } from '#types/runtime-ids.js';
 import type { RuntimeTransportCloseResult } from '#transport/runtime-transport.types.js';
 
 /** Literal transport id carried by the descriptor and the plugin. */
@@ -49,7 +51,7 @@ export const unexpectedFileSystemSocketCloseReason = 'host owns its filesystem; 
  *
  * @returns A fresh session id.
  */
-export const randomSessionId = (): string => randomUuid();
+export const randomSessionId = (): RuntimeSessionId => runtimeSessionIdSchema.parse(randomUuid());
 
 /**
  * Join a consumer-supplied base URL with one of the transport's routes and

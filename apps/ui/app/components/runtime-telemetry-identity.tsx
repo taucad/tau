@@ -19,6 +19,8 @@ import { isGlobalPrivacyControlEnabled } from '@taucad/ui-core/lib/global-privac
 import { setReportedUserId } from '#lib/sentry-context.lib.js';
 import type { BrowserIdentity } from '#telemetry/page-telemetry.js';
 import { pageTelemetry } from '#telemetry/runtime-telemetry.js';
+import type { UserId } from '@taucad/project-core/user-id';
+import { userIdSchema } from '@taucad/types/user-id';
 
 /**
  * The page's three-state identity from `useSession`: pending or failed is `unresolved`, never `signed-out`; a session
@@ -28,9 +30,9 @@ import { pageTelemetry } from '#telemetry/runtime-telemetry.js';
  * @returns The identity.
  */
 export const browserIdentityOf = (
-  input: Readonly<{ accountId: string | undefined; isPending: boolean; isError: boolean }>,
+  input: Readonly<{ accountId: UserId | undefined; isPending: boolean; isError: boolean }>,
 ): BrowserIdentity => {
-  if (input.accountId !== undefined && input.accountId !== '') {
+  if (input.accountId !== undefined) {
     return { kind: 'signed-in', accountId: input.accountId };
   }
   return input.isPending || input.isError ? { kind: 'unresolved' } : { kind: 'signed-out' };
@@ -43,7 +45,11 @@ export const browserIdentityOf = (
  */
 export function RuntimeTelemetryIdentity(): ReactNode {
   const { data: session, isPending, error } = useSession(authClient);
-  const identity = browserIdentityOf({ accountId: session?.user.id, isPending, isError: error !== null });
+  const identity = browserIdentityOf({
+    accountId: userIdSchema.safeParse(session?.user.id).data,
+    isPending,
+    isError: error !== null,
+  });
   const isSignedIn = identity.kind === 'signed-in';
   const { preferences } = usePrivacyPreferences({ enabled: isSignedIn });
   const updatePending = useIsMutating({ mutationKey: privacyPreferencesMutationKey }) > 0;

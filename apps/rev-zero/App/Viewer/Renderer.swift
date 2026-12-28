@@ -417,12 +417,16 @@ final class Renderer {
     /// The model from every side, one picture after another, so that the main thread and the screen keep their pace.
     /// `nil` when it could not be drawn whole, as when the app has left the screen.
     ///
+    /// The first side for a tile is the still picture of the project.
+    ///
     /// With `part` only that part of an assembly is drawn, as large as the pictures allow. `begin` gets the first side as
     /// soon as it is there.
-    func turntable(of scene: ModelScene, part: String? = nil, sides: Int = Turntable.count, begin: (Data) -> Void = { _ in }) async -> [Data]? {
+    func turntable(
+        of scene: ModelScene, for place: Turntable.Place = .row, part: String? = nil, sides: Int = Turntable.count, begin: (Data) -> Void = { _ in }
+    ) async -> [Data]? {
         let only = part.map { part in Set(scene.build.instances.indices.filter { scene.build.instances[$0].name == part }) }
         let drawing = drawing(of: scene, selection: nil, palette: .light, only: only)
-        let size = Turntable.size
+        let size = place.size
         guard !drawing.isEmpty, let targets = Targets(device: device, width: size, height: size), let texture = canvas(size) else { return nil }
         // Framed by the ball around the model, so no side of it leaves the picture.
         let box = part.flatMap { scene.box(of: nil, parts: [$0]) } ?? (drawing.low, drawing.high)
@@ -433,12 +437,13 @@ final class Renderer {
             var commands: (any MTLCommandBuffer)?
             await withCheckedContinuation { done in
                 commands = draw(
-                    drawing, camera: camera, palette: .light, scale: 1, targets: targets, into: texture, isOpaque: false, grid: false,
+                    drawing, camera: camera, palette: .light, scale: place.scale, targets: targets, into: texture, isOpaque: false,
+                    grid: place.hasGrid,
                     onFinish: { done.resume() }
                 )
                 if commands == nil { done.resume() }
             }
-            guard commands?.status == .completed, let picture = await Self.png(pixels(of: texture), size: size) else { return nil }
+            guard commands?.status == .completed, let picture = await Self.pack(pixels(of: texture), for: place) else { return nil }
             pictures.append(picture)
             if side == 0, !Task.isCancelled { begin(picture) }
             camera.yaw += 2 * .pi / Float(Turntable.count)
@@ -446,8 +451,9 @@ final class Renderer {
         return pictures
     }
 
-    @concurrent private nonisolated static func png(_ pixels: Data, size: Int) async -> Data? {
-        image(of: pixels, size: size, isOpaque: false).flatMap { UIImage(cgImage: $0).pngData() }
+    @concurrent private nonisolated static func pack(_ pixels: Data, for place: Turntable.Place) async -> Data? {
+        if place == .tile { return Turntable.layers(of: pixels, size: place.size) }
+        return image(of: pixels, size: place.size, isOpaque: false).flatMap { UIImage(cgImage: $0).pngData() }
     }
 
     /// What the assistant sees: a square JPEG, which uploads several times faster than a PNG, and the width it covers.

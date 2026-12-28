@@ -2,7 +2,7 @@
  * A Tau agent host's two collaborators for this package's tests that drive one: a scripted model and W8's placement
  * port. The host package keeps its own fixtures off its export map, so the same shapes live here.
  */
-import { toolCallIdSchema } from '@taucad/agent-host/wire';
+import { legacyStoredIdSchema, toolCallIdSchema } from '@taucad/agent-host/wire';
 import type {
   JsonValue,
   ModelStreamEvent,
@@ -82,7 +82,12 @@ export const placementOver = (registry: ToolRegistry): TurnPlacementPort => {
     admit: async ({ requestId, checkoutId }) => ({
       requestId,
       status: 'applied',
-      placement: { checkoutId: checkoutId ?? 'checkout-live', mode: 'direct', root: '/work', tools: registry },
+      placement: {
+        checkoutId: legacyStoredIdSchema.parse(checkoutId ?? 'checkout-live'),
+        mode: 'direct',
+        root: '/work',
+        tools: registry,
+      },
     }),
     complete: async ({ requestId, key }) => {
       facts.push({
@@ -94,7 +99,7 @@ export const placementOver = (registry: ToolRegistry): TurnPlacementPort => {
           attempt: key.attempt,
           turnId: key.turnId,
           chatId: key.chatId,
-          projectId: 'project-1',
+          projectId: legacyStoredIdSchema.parse('project-1'),
           changedPaths: [],
           trigger: 'turn',
           runIds: [key.runId],

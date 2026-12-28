@@ -40,7 +40,7 @@ const cadPreviewStatusToViewerState = (status: CadPreviewStatus, hasArtifact: bo
  *
  * @example
  * ```tsx
- * <CadPreviewProvider projectId="my-build" mainFile="main.ts" files={files}>
+ * <CadPreviewProvider mainFile="main.ts" files={files}>
  *   <CadPreviewViewer
  *     className="size-full"
  *     enablePan

@@ -20,6 +20,19 @@ import type Stripe from 'stripe';
 import * as schema from '@taucad/api-database/schema';
 import { testUserId } from '@taucad/types/testing/user-id.fixture';
 import type { UserId } from '@taucad/types/user-id';
+import { exampleId } from '@taucad/ids/testing';
+import {
+  stripeAccountIdSchema,
+  stripeBalanceTransactionIdSchema,
+  stripeChargeIdSchema,
+  stripeCustomerIdSchema,
+  stripeInvoiceIdSchema,
+  stripeObjectIdSchema,
+  stripePaymentIntentIdSchema,
+  stripeRefundIdSchema,
+} from '@taucad/billing/stripe-ids';
+import { billingPurchaseIdSchema, stripeSourceClaimIdSchema } from '@taucad/billing/ledger-ids';
+import { billingSubjectIdSchema, paymentRequestIdSchema } from '@taucad/billing/billing-ids';
 
 const databaseUrl = process.env['BILLING_TEST_DATABASE_URL'];
 const digest = (value: unknown): string => createHash('sha256').update(JSON.stringify(value)).digest('hex');
@@ -83,16 +96,16 @@ const paidFor = (input: {
   paidAt?: string;
 }): PaidPaymentEvidence => ({
   version: 'stripe-paid-v1',
-  stripeAccountId: input.stripeAccountId,
+  stripeAccountId: exampleId(stripeAccountIdSchema, input.stripeAccountId),
   livemode: false,
-  customerId: `cus-${input.suffix}`,
+  customerId: exampleId(stripeCustomerIdSchema, `cus-${input.suffix}`),
   currency: 'usd',
   principalMinor: input.principalMinor ?? '1100000',
   taxMinor: '0',
   grossMinor: input.principalMinor ?? '1100000',
-  paymentIntentIds: [`pi-${input.suffix}`],
-  chargeIds: [`ch-${input.suffix}`],
-  invoiceId: `in-${input.suffix}`,
+  paymentIntentIds: [exampleId(stripePaymentIntentIdSchema, `pi-${input.suffix}`)],
+  chargeIds: [exampleId(stripeChargeIdSchema, `ch-${input.suffix}`)],
+  invoiceId: exampleId(stripeInvoiceIdSchema, `in-${input.suffix}`),
   subscriptionId: null,
   subscriptionItemId: null,
   sourceDigest: 'a'.repeat(64),
@@ -174,10 +187,10 @@ async function source(
   return {
     id: input.id,
     environment: 'staging',
-    stripeAccountId: input.stripeAccountId,
+    stripeAccountId: exampleId(stripeAccountIdSchema, input.stripeAccountId),
     livemode: false,
     sourceType: 'invoice',
-    sourceId: input.sourceId,
+    sourceId: exampleId(stripeObjectIdSchema, input.sourceId),
     generation,
     digest: `digest-${generation.toString()}`,
   };
@@ -214,11 +227,11 @@ async function cashCause(input: {
   const sourceId = `cash-staging-${seeded.proof.chargeId}`;
   const initial: CashProjectionEvidence = {
     version: 'stripe-cash-projection-v1',
-    stripeAccountId: input.stripeAccountId,
+    stripeAccountId: exampleId(stripeAccountIdSchema, input.stripeAccountId),
     livemode: false,
     customerId: paid.customerId,
-    paymentIntentId: seeded.proof.paymentIntentId,
-    chargeId: seeded.proof.chargeId,
+    paymentIntentId: exampleId(stripePaymentIntentIdSchema, seeded.proof.paymentIntentId),
+    chargeId: exampleId(stripeChargeIdSchema, seeded.proof.chargeId),
     currency: 'usd',
     originalPrincipalMinor: paid.principalMinor,
     originalTaxMinor: paid.taxMinor,
@@ -243,8 +256,8 @@ async function cashCause(input: {
       ...initial,
       principalLossMinor: '200',
       grossLossMinor: '200',
-      refundIds: [`refund-${input.suffix}`],
-      balanceTransactionIds: [`txn-${input.suffix}`],
+      refundIds: [exampleId(stripeRefundIdSchema, `refund-${input.suffix}`)],
+      balanceTransactionIds: [exampleId(stripeBalanceTransactionIdSchema, `txn-${input.suffix}`)],
     },
   };
 }
@@ -280,14 +293,14 @@ describe.runIf(databaseUrl !== undefined)('tax PostgreSQL source and registratio
         claim: {
           id: cause.sourceId,
           environment: 'staging',
-          stripeAccountId,
+          stripeAccountId: exampleId(stripeAccountIdSchema, stripeAccountId),
           livemode: false,
           sourceType: 'cash_charge',
-          sourceId: cause.initial.chargeId,
+          sourceId: exampleId(stripeObjectIdSchema, cause.initial.chargeId),
           generation: 1n,
           digest: cashProjectionDigest(cause.initial),
         },
-        accountId: owner.accountId,
+        accountId: exampleId(billingSubjectIdSchema, owner.accountId),
         paidEvidence: cause.paid,
         checkout: completeCheckout(`cs-${suffix}`),
       });
@@ -300,10 +313,10 @@ describe.runIf(databaseUrl !== undefined)('tax PostgreSQL source and registratio
       const correction = await database.transaction(async (transaction) => {
         await ledger.applyCashDisposition(
           {
-            accountId: owner.accountId,
-            causeId: cause.purchaseId,
+            accountId: exampleId(billingSubjectIdSchema, owner.accountId),
+            causeId: exampleId(billingPurchaseIdSchema, cause.purchaseId),
             source: 'purchased',
-            sourceClaimId: cause.sourceId,
+            sourceClaimId: exampleId(stripeSourceClaimIdSchema, cause.sourceId),
             sourceGeneration: 2n,
             projectionDigest: correctedDigest,
             principalLossMinor: 200n,
@@ -316,10 +329,10 @@ describe.runIf(databaseUrl !== undefined)('tax PostgreSQL source and registratio
         );
         return service.observeQualifiedCashCorrection({
           transaction,
-          causeId: cause.purchaseId,
+          causeId: exampleId(billingPurchaseIdSchema, cause.purchaseId),
           source: 'purchased',
           qualified: {
-            sourceClaimId: cause.sourceId,
+            sourceClaimId: exampleId(stripeSourceClaimIdSchema, cause.sourceId),
             sourceGeneration: 2n,
             projectionDigest: correctedDigest,
             evidence: cause.corrected,
@@ -351,10 +364,10 @@ describe.runIf(databaseUrl !== undefined)('tax PostgreSQL source and registratio
       const correction = await database.transaction(async (transaction) => {
         await ledger.applyCashDisposition(
           {
-            accountId: owner.accountId,
-            causeId: cause.purchaseId,
+            accountId: exampleId(billingSubjectIdSchema, owner.accountId),
+            causeId: exampleId(billingPurchaseIdSchema, cause.purchaseId),
             source: 'purchased',
-            sourceClaimId: cause.sourceId,
+            sourceClaimId: exampleId(stripeSourceClaimIdSchema, cause.sourceId),
             sourceGeneration: 1n,
             projectionDigest: correctedDigest,
             principalLossMinor: 200n,
@@ -367,10 +380,10 @@ describe.runIf(databaseUrl !== undefined)('tax PostgreSQL source and registratio
         );
         return service.observeQualifiedCashCorrection({
           transaction,
-          causeId: cause.purchaseId,
+          causeId: exampleId(billingPurchaseIdSchema, cause.purchaseId),
           source: 'purchased',
           qualified: {
-            sourceClaimId: cause.sourceId,
+            sourceClaimId: exampleId(stripeSourceClaimIdSchema, cause.sourceId),
             sourceGeneration: 1n,
             projectionDigest: correctedDigest,
             evidence: cause.corrected,
@@ -408,14 +421,14 @@ describe.runIf(databaseUrl !== undefined)('tax PostgreSQL source and registratio
         claim: {
           id: cause.sourceId,
           environment: 'staging',
-          stripeAccountId,
+          stripeAccountId: exampleId(stripeAccountIdSchema, stripeAccountId),
           livemode: false,
           sourceType: 'cash_charge',
-          sourceId: cause.initial.chargeId,
+          sourceId: exampleId(stripeObjectIdSchema, cause.initial.chargeId),
           generation: 1n,
           digest: cashProjectionDigest(cause.initial),
         },
-        accountId: owner.accountId,
+        accountId: exampleId(billingSubjectIdSchema, owner.accountId),
         // The recorded sale snapshot describes different money than the reversal case's verified originals.
         paidEvidence: { ...cause.paid, principalMinor: '1100000', grossMinor: '1100000' },
         checkout: completeCheckout(`cs-${suffix}`),
@@ -427,10 +440,10 @@ describe.runIf(databaseUrl !== undefined)('tax PostgreSQL source and registratio
         database.transaction(async (transaction) => {
           await ledger.applyCashDisposition(
             {
-              accountId: owner.accountId,
-              causeId: cause.purchaseId,
+              accountId: exampleId(billingSubjectIdSchema, owner.accountId),
+              causeId: exampleId(billingPurchaseIdSchema, cause.purchaseId),
               source: 'purchased',
-              sourceClaimId: cause.sourceId,
+              sourceClaimId: exampleId(stripeSourceClaimIdSchema, cause.sourceId),
               sourceGeneration: 2n,
               projectionDigest: correctedDigest,
               principalLossMinor: 200n,
@@ -443,10 +456,10 @@ describe.runIf(databaseUrl !== undefined)('tax PostgreSQL source and registratio
           );
           return service.observeQualifiedCashCorrection({
             transaction,
-            causeId: cause.purchaseId,
+            causeId: exampleId(billingPurchaseIdSchema, cause.purchaseId),
             source: 'purchased',
             qualified: {
-              sourceClaimId: cause.sourceId,
+              sourceClaimId: exampleId(stripeSourceClaimIdSchema, cause.sourceId),
               sourceGeneration: 2n,
               projectionDigest: correctedDigest,
               evidence: cause.corrected,
@@ -474,15 +487,15 @@ describe.runIf(databaseUrl !== undefined)('tax PostgreSQL source and registratio
         claim: {
           id: cause.sourceId,
           environment: 'staging',
-          stripeAccountId,
+          stripeAccountId: exampleId(stripeAccountIdSchema, stripeAccountId),
           livemode: false,
           sourceType: 'cash_charge',
-          sourceId: cause.initial.chargeId,
+          sourceId: exampleId(stripeObjectIdSchema, cause.initial.chargeId),
           generation: 1n,
           digest: cashProjectionDigest(cause.initial),
         },
-        accountId: owner.accountId,
-        paidEvidence: { ...cause.paid, invoiceId: `in-${suffix}` },
+        accountId: exampleId(billingSubjectIdSchema, owner.accountId),
+        paidEvidence: { ...cause.paid, invoiceId: exampleId(stripeInvoiceIdSchema, `in-${suffix}`) },
         invoice: failed,
       });
       expect(observed).toBeUndefined();
@@ -510,7 +523,7 @@ describe.runIf(databaseUrl !== undefined)('tax PostgreSQL source and registratio
       const service = new BillingTaxService({ database } as DatabaseService);
       const observed = await service.observePaidSource({
         claim,
-        accountId: owner.accountId,
+        accountId: exampleId(billingSubjectIdSchema, owner.accountId),
         paidEvidence: paidFor({ suffix, stripeAccountId }),
         invoice: completeInvoice(`in-${suffix}`),
       });
@@ -524,7 +537,12 @@ describe.runIf(databaseUrl !== undefined)('tax PostgreSQL source and registratio
       });
       expect(gap).toMatchObject({ dedupeKey: `fx:invoice:in-${suffix}`, state: 'open', owner: 'finance' });
       await expect(
-        service.evaluateRegistration({ environment: 'staging', stripeAccountId, livemode: false, asOf: new Date() }),
+        service.evaluateRegistration({
+          environment: 'staging',
+          stripeAccountId: exampleId(stripeAccountIdSchema, stripeAccountId),
+          livemode: false,
+          asOf: new Date(),
+        }),
       ).resolves.toBeUndefined();
     }));
 
@@ -533,7 +551,11 @@ describe.runIf(databaseUrl !== undefined)('tax PostgreSQL source and registratio
       const owner = await ownedAccount(sql, suffix);
       const initial = await source(sql, { id: `source-${suffix}`, stripeAccountId, sourceId: `in-${suffix}` });
       const paidEvidence = paidFor({ suffix, stripeAccountId });
-      const snapshot = { accountId: owner.accountId, paidEvidence, invoice: completeInvoice(`in-${suffix}`) };
+      const snapshot = {
+        accountId: exampleId(billingSubjectIdSchema, owner.accountId),
+        paidEvidence,
+        invoice: completeInvoice(`in-${suffix}`),
+      };
       const first = await service.observePaidSource({ claim: initial, ...snapshot });
       if (first === undefined) {
         throw new Error('Tax sale fixture missing');
@@ -560,7 +582,7 @@ describe.runIf(databaseUrl !== undefined)('tax PostgreSQL source and registratio
       const initial = await source(sql, { id: `source-${suffix}`, stripeAccountId, sourceId: `in-${suffix}` });
       const sale = await service.observePaidSource({
         claim: initial,
-        accountId: owner.accountId,
+        accountId: exampleId(billingSubjectIdSchema, owner.accountId),
         paidEvidence: paidFor({ suffix, stripeAccountId }),
         invoice: completeInvoice(`in-${suffix}`),
       });
@@ -576,12 +598,12 @@ describe.runIf(databaseUrl !== undefined)('tax PostgreSQL source and registratio
         evidence: evidence({
           cumulativeRefundPrincipalMinor: '200000',
           cumulativeRefundGrossMinor: '200000',
-          lineage: { kind: 'refund', canonicalSourceId: `refund-${suffix}` },
+          lineage: { kind: 'refund', canonicalSourceId: exampleId(stripeObjectIdSchema, `refund-${suffix}`) },
         }),
       });
       const result = await service.evaluateRegistration({
         environment: 'staging',
-        stripeAccountId,
+        stripeAccountId: exampleId(stripeAccountIdSchema, stripeAccountId),
         livemode: false,
         asOf: new Date('2026-03-01T00:00:00Z'),
       });
@@ -594,7 +616,7 @@ describe.runIf(databaseUrl !== undefined)('tax PostgreSQL source and registratio
       const initial = await source(sql, { id: `source-${suffix}`, stripeAccountId, sourceId: `in-${suffix}` });
       const sale = await service.observePaidSource({
         claim: initial,
-        accountId: owner.accountId,
+        accountId: exampleId(billingSubjectIdSchema, owner.accountId),
         paidEvidence: paidFor({ suffix, stripeAccountId, paidAt: '2026-06-01T00:00:00.000Z' }),
         invoice: completeInvoice(`in-${suffix}`),
       });
@@ -603,7 +625,7 @@ describe.runIf(databaseUrl !== undefined)('tax PostgreSQL source and registratio
       }
       await service.evaluateRegistration({
         environment: 'staging',
-        stripeAccountId,
+        stripeAccountId: exampleId(stripeAccountIdSchema, stripeAccountId),
         livemode: false,
         asOf: new Date('2026-07-01T00:00:00Z'),
       });
@@ -616,12 +638,12 @@ describe.runIf(databaseUrl !== undefined)('tax PostgreSQL source and registratio
         evidence: evidence({
           principalMinor: '2100000',
           grossMinor: '2100000',
-          lineage: { kind: 'correction', canonicalSourceId: `correction-${suffix}` },
+          lineage: { kind: 'correction', canonicalSourceId: exampleId(stripeObjectIdSchema, `correction-${suffix}`) },
         }),
       });
       const result = await service.evaluateRegistration({
         environment: 'staging',
-        stripeAccountId,
+        stripeAccountId: exampleId(stripeAccountIdSchema, stripeAccountId),
         livemode: false,
         asOf: new Date('2026-07-01T00:00:00Z'),
       });
@@ -643,31 +665,34 @@ describe.runIf(databaseUrl !== undefined)('tax PostgreSQL source and registratio
       const request: Parameters<BillingTaxService['requestOwnedEnterpriseVatInvoice']>[0] = {
         environment: 'staging',
         authUserId: owner.userId,
-        invoiceId: `in-${suffix}`,
-        requestId: 'invoice-request-1',
+        invoiceId: exampleId(stripeInvoiceIdSchema, `in-${suffix}`),
+        requestId: exampleId(paymentRequestIdSchema, 'invoice-request-1'),
       };
       const first = await service.requestOwnedEnterpriseVatInvoice(request);
       const replay = await service.requestOwnedEnterpriseVatInvoice(request);
       expect(replay.caseId).toBe(first.caseId);
       await expect(
-        service.requestOwnedEnterpriseVatInvoice({ ...request, invoiceId: `in-other-${suffix}` }),
+        service.requestOwnedEnterpriseVatInvoice({
+          ...request,
+          invoiceId: exampleId(stripeInvoiceIdSchema, `in-other-${suffix}`),
+        }),
       ).rejects.toThrow('tax_invoice_request_conflict');
       await expect(
         service.requestOwnedEnterpriseVatInvoice({
           ...request,
-          invoiceId: `in-missing-${suffix}`,
-          requestId: 'missing',
+          invoiceId: exampleId(stripeInvoiceIdSchema, `in-missing-${suffix}`),
+          requestId: exampleId(paymentRequestIdSchema, 'missing'),
         }),
       ).rejects.toThrow('tax_owned_paid_invoice_not_found');
       await service.observePaidSource({
         claim,
-        accountId: owner.accountId,
+        accountId: exampleId(billingSubjectIdSchema, owner.accountId),
         paidEvidence: paid,
         invoice: completeInvoice(`in-${suffix}`),
       });
       const result = await service.evaluateRegistration({
         environment: 'staging',
-        stripeAccountId,
+        stripeAccountId: exampleId(stripeAccountIdSchema, stripeAccountId),
         livemode: false,
         asOf: new Date('2026-03-01T00:00:00Z'),
       });
@@ -682,13 +707,13 @@ describe.runIf(databaseUrl !== undefined)('tax PostgreSQL source and registratio
       expect(result).toMatchObject({ currency: 'eur', knownAmountMinor: 1_100_000n });
       const later = await service.requestOwnedEnterpriseVatInvoice({
         ...request,
-        invoiceId: `in-other-${suffix}`,
-        requestId: 'invoice-request-2',
+        invoiceId: exampleId(stripeInvoiceIdSchema, `in-other-${suffix}`),
+        requestId: exampleId(paymentRequestIdSchema, 'invoice-request-2'),
       });
       expect(later.caseId).toBe(result?.id);
       const retained = await service.evaluateRegistration({
         environment: 'staging',
-        stripeAccountId,
+        stripeAccountId: exampleId(stripeAccountIdSchema, stripeAccountId),
         livemode: false,
         asOf: new Date('2026-03-01T00:00:00Z'),
       });
@@ -706,7 +731,7 @@ it('produces a different canonical digest for a correction instead of mutating t
   const correction = evidence({
     cumulativeRefundPrincipalMinor: '500',
     cumulativeRefundGrossMinor: '500',
-    lineage: { kind: 'refund', canonicalSourceId: 're_1' },
+    lineage: { kind: 'refund', canonicalSourceId: exampleId(stripeObjectIdSchema, 're_1') },
   });
   expect(digest(base)).not.toBe(digest(correction));
 });

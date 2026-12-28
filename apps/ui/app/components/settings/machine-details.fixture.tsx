@@ -10,7 +10,7 @@
 
 import { z } from 'zod';
 import { defineConfiguration } from '@taucad/runtime/schema';
-import { parseMachineManifest, parseMachineProvider } from '@taucad/runtime/machine';
+import { parseMachineManifest, parseMachineProvider, machinePhysicalIdSchema } from '@taucad/runtime/machine';
 import type { MachineDirectoryEntry, MachineProvider } from '@taucad/runtime/machine';
 import {
   a1MiniManifest,
@@ -135,7 +135,12 @@ export const boundEntry = ({
   /* What the printer reports about itself; the list shows the name the person gave it (blueprint D3). */
   return {
     ...entry,
-    descriptor: { ...entry.descriptor, id: `serial-${machineId}`, name: `X1C-${machineId}`, model: 'X1C' },
+    descriptor: {
+      ...entry.descriptor,
+      id: machinePhysicalIdSchema.parse(`serial-${machineId}`),
+      name: `X1C-${machineId}`,
+      model: 'X1C',
+    },
   };
 };
 

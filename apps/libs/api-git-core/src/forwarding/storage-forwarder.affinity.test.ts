@@ -24,6 +24,8 @@ import { StorageRouter } from '#forwarding/storage-router.js';
 import { testRepositoryId } from '#testing/project-repository-id.fixture.js';
 import type { ProjectRepositoryId } from '#project-repository-id.js';
 import { testUserId } from '@taucad/types/testing/user-id.fixture';
+import { exampleId } from '@taucad/ids/testing';
+import { gitCallerIdSchema } from '#git-ids.js';
 
 /**
  * DC2's router against a stand-in for Fly Proxy in front of three tau-storage
@@ -37,7 +39,7 @@ const members = ['5683d5e1b46e18', '9185079a124e98', 'e2865123a62986'];
 const factsFor = (project: ProjectRepositoryId): GrantFacts => ({
   owner: testUserId('user-dc2-hop'),
   project,
-  callerId: 'user-dc2-hop',
+  callerId: exampleId(gitCallerIdSchema, 'user-dc2-hop'),
   committedBy: 'user-dc2-hop',
   remainingBytes: 1024 ** 3,
   storageLimitBytes: 1024 ** 3,

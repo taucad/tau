@@ -31,7 +31,7 @@ import { ChangeEventBus, MountTable, ProviderRegistry, ResourceQueue, WorkspaceF
 import { rootedPathOf } from '@taucad/fs-client/rooted-content-client';
 import type { useFileManager } from '#hooks/use-file-manager.js';
 import { consumableBytes } from '@taucad/fs-bridge';
-import { migratedWorkingCopyId, projectIdSchema, projectToManifest, serializeProjectManifest } from '@taucad/types';
+import { projectToManifest, serializeProjectManifest } from '@taucad/types';
 import type { Project, ProjectManifest } from '@taucad/types';
 import { serializeStartRecord, startRecordPath } from '@taucad/revisions';
 import { defaultPanelState } from '@taucad/ui-core/constants/editor.constants';
@@ -49,7 +49,12 @@ import type {
 } from '@taucad/project-library/types/pending-project-operation.types';
 import type { ProjectLibraryEntry, ProjectLibraryState } from '@taucad/project-library/types/project-library.types';
 import type { WorkingCopyId } from '@taucad/project-core/project-id';
-import { generateWorkingCopyId, workingCopyIdSchema } from '@taucad/project-core/project-id';
+import {
+  generateWorkingCopyId,
+  migratedWorkingCopyId,
+  workingCopyIdSchema,
+  projectIdSchema,
+} from '@taucad/project-core/project-id';
 import type { ProjectCreationLocation } from '@taucad/ui-core/types/project-creation-location.types';
 import type { ConnectedWorkspace } from '@taucad/project-library/runtime/project-library-workspace';
 import type {
@@ -64,6 +69,11 @@ import { uint8ArrayToBase64 } from 'uint8array-extras';
 import { storedRef } from '@taucad/chat-ui/utils/attachment.test-utils';
 import { testOperationId } from '@taucad/project-library/types/operation-id.fixture';
 import { testWorkspaceId } from '@taucad/files-ui/testing/workspace-id.fixture';
+import { chatNameSchema } from '@taucad/project-core/stored-chat-id';
+import { storedProjectIdSchema } from '@taucad/project-core/stored-project-id';
+import type { JournaledOperationId } from '@taucad/project-library/types/journal-ids';
+import { journaledOperationIdSchema } from '@taucad/project-library/types/journal-ids';
+import { exampleId } from '@taucad/ids/testing';
 
 const keyWcRowgonefromstore00000 = routeKeyFixture('wc_rowgonefromstore00000');
 
@@ -73,7 +83,7 @@ const unrelatedProjectId = projectIdSchema.parse('proj_bbbbbbbbbbbbbbbbbbbbb');
 /* The fake project's one working copy: a migrated row's key, its project id (project identity OQ3). */
 const fakeCopy = routeKeysOf(fakeProjectId).routeId;
 const fakeProject: Project = createProjectFixture({
-  id: fakeProjectId,
+  id: migratedWorkingCopyId(fakeProjectId),
   name: 'Test Project',
   description: '',
   tags: [],
@@ -85,7 +95,7 @@ const fakeLocator: ProjectLocator = {
   relativeDirectory: 'test-project',
 };
 const unrelatedProject: Project = createProjectFixture({
-  id: unrelatedProjectId,
+  id: migratedWorkingCopyId(unrelatedProjectId),
   name: 'Unrelated Project',
   description: '',
   tags: [],
@@ -457,7 +467,7 @@ const asRow = (config: ProjectFileSystemConfig | undefined): WorkingCopyRow | un
   if (config === undefined) {
     return undefined;
   }
-  const fields = { workingCopyId: config.projectId, origin: 'migrated', ...config };
+  const fields = { workingCopyId: migratedWorkingCopyId(config.projectId), origin: 'migrated', ...config };
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- a test row: the config and its key.
   const row = fields as WorkingCopyRow;
   rememberWorkingCopies([row]);
@@ -687,8 +697,8 @@ const pendingCreate: Extract<PendingProjectOperation, { kind: 'create' }> = {
   library: migratedLibraryState(fakeProjectId, { lastActivityAt: 10 }),
   files: { 'main.ts': { content: new Uint8Array([1, 2, 3]) } },
   chat: {
-    id: 'cht_create',
-    resourceId: fakeProject.id,
+    id: chatNameSchema.parse('cht_create'),
+    resourceId: storedProjectIdSchema.parse(fakeProject.id),
     name: 'Initial chat',
     messages: [],
     createdAt: 10,
@@ -778,7 +788,7 @@ const mockRestoreProject = vi.fn<(projectId: string) => Promise<ProjectLibrarySt
 );
 const activityChat: CreatedChat = {
   id: testChatId('chat_activity'),
-  resourceId: fakeProject.id,
+  resourceId: storedProjectIdSchema.parse(fakeProject.id),
   name: 'Activity',
   messages: [],
   createdAt: 1,
@@ -1270,7 +1280,7 @@ describe('useProjectManager.createProject', () => {
   });
 
   it('reports a recovery that starts while the routed project is still being read', async () => {
-    const begun = Promise.withResolvers<string>();
+    const begun = Promise.withResolvers<JournaledOperationId>();
     const libraryRead = Promise.withResolvers<ProjectLibraryState | undefined>();
     const deletion = Promise.withResolvers<{ status: 'deleted' }>();
     mockBeginPermanentDeleteProject.mockReturnValueOnce(begun.promise);
@@ -2052,7 +2062,7 @@ describe('useProjectManager.createProject', () => {
 
     it('keeps a route whose directory carries its own identity, or none it can read', async () => {
       const unreadableLocator: ProjectLocator = { ...fakeLocator, relativeDirectory: 'unreadable' };
-      const unreadableId = 'proj_uuuuuuuuuuuuuuuuuuuuu';
+      const unreadableId = projectIdSchema.parse('proj_uuuuuuuuuuuuuuuuuuuuu');
       mockGetAllProjectFileSystemConfigs.mockResolvedValue([
         boundToOriginal,
         { projectId: unreadableId, backend: 'opfs', providerBasePath: unreadableLocator.relativeDirectory },
@@ -2218,7 +2228,7 @@ describe('useProjectManager.createProject', () => {
    */
   describe('the drop rows take their vacancy from a probe', () => {
     const orphanConfig = (projectId: string): ProjectFileSystemConfig => ({
-      projectId,
+      projectId: exampleId(projectIdSchema, projectId),
       backend: 'opfs',
       providerBasePath: `gone-${projectId}`,
     });
@@ -2351,7 +2361,7 @@ describe('useProjectManager.createProject', () => {
       values.push(snapshot.data);
     });
     const record = (name: string): ChatRecord => ({
-      id: 'c',
+      id: chatNameSchema.parse('c'),
       resourceId: fakeProjectId,
       name,
       createdAt: 1,
@@ -2835,8 +2845,8 @@ describe('useProjectManager.createProject', () => {
       };
     });
     const record: ChatRecord = {
-      id: 'c',
-      resourceId: fakeProject.id,
+      id: chatNameSchema.parse('c'),
+      resourceId: storedProjectIdSchema.parse(fakeProject.id),
       name: 'Retained metadata',
       createdAt: 1,
       updatedAt: 2,
@@ -4845,7 +4855,7 @@ describe('useProjectManager.createProject', () => {
      second copy belongs at the owner rather than in the one caller. */
   it('refuses an id this device already holds', async () => {
     mockGetProjectFileSystemConfig.mockResolvedValue({
-      projectId: 'proj_ccccccccccccccccccccc',
+      projectId: projectIdSchema.parse('proj_ccccccccccccccccccccc'),
       backend: 'opfs',
       providerBasePath: 'already-here',
     });
@@ -4865,7 +4875,7 @@ describe('useProjectManager.createProject', () => {
   /* OQ5: every copy here is in a folder that is not connected, and the person chose *Download another copy*. */
   it('should make another copy of an id this device holds when the person asks for one', async () => {
     mockGetProjectFileSystemConfig.mockResolvedValue({
-      projectId: 'proj_ccccccccccccccccccccc',
+      projectId: projectIdSchema.parse('proj_ccccccccccccccccccccc'),
       backend: 'opfs',
       providerBasePath: 'already-here',
     });
@@ -4886,7 +4896,7 @@ describe('useProjectManager.createProject', () => {
   /* I11: another tab downloaded or found a copy after the prompt read the rows. The create re-reads them and refuses. */
   it('should refuse another copy when the project’s rows are not the ones the prompt read', async () => {
     mockGetProjectFileSystemConfig.mockResolvedValue({
-      projectId: 'proj_ccccccccccccccccccccc',
+      projectId: projectIdSchema.parse('proj_ccccccccccccccccccccc'),
       backend: 'opfs',
       providerBasePath: 'already-here',
     });
@@ -4935,9 +4945,9 @@ describe('useProjectManager.createProject', () => {
 
     beforeEach(() => {
       /* The route config survives until something deletes it. */
-      mockGetProjectFileSystemConfig.mockImplementation(async (projectId: string) =>
-        projectId === orphanedId && !mockDeleteProjectFileSystemConfig.mock.calls.some(([id]) => id === orphanedId)
-          ? { projectId, backend: 'opfs', providerBasePath: 'audit-sandbox' }
+      mockGetProjectFileSystemConfig.mockImplementation(async (key: string) =>
+        key === orphanedId && !mockDeleteProjectFileSystemConfig.mock.calls.some(([id]) => id === orphanedId)
+          ? { projectId: projectIdSchema.parse(key), backend: 'opfs', providerBasePath: 'audit-sandbox' }
           : undefined,
       );
     });
@@ -5008,9 +5018,9 @@ describe('useProjectManager.createProject', () => {
   it('creates one project when two creations of the same id race, refusing the second', async () => {
     const id = 'proj_ccccccccccccccccccccc';
     /* The route config exists once a creation of that id has been prepared. */
-    mockGetProjectFileSystemConfig.mockImplementation(async (projectId: string) =>
-      mockPrepareProjectCreation.mock.calls.some(([input]) => input.projectId === projectId)
-        ? { projectId, backend: 'opfs', providerBasePath: 'already-here' }
+    mockGetProjectFileSystemConfig.mockImplementation(async (key: string) =>
+      mockPrepareProjectCreation.mock.calls.some(([input]) => input.projectId === key)
+        ? { projectId: projectIdSchema.parse(key), backend: 'opfs', providerBasePath: 'already-here' }
         : undefined,
     );
     const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
@@ -5033,7 +5043,11 @@ describe('useProjectManager.createProject', () => {
     const interrupted = { ...pendingCreate, files: {} };
     const configured = async (projectId: string): Promise<ProjectFileSystemConfig | undefined> =>
       mockSetProjectFileSystemConfig.mock.calls.some(([config]) => config.projectId === projectId)
-        ? { projectId, backend: 'opfs', providerBasePath: interrupted.providerBasePath }
+        ? {
+            projectId: exampleId(projectIdSchema, projectId),
+            backend: 'opfs',
+            providerBasePath: interrupted.providerBasePath,
+          }
         : undefined;
     const createAgain = async (result: { readonly current: ReturnType<typeof useProjectManager> }) =>
       result.current.createProject({
@@ -5899,7 +5913,11 @@ describe('useProjectManager.createProject', () => {
     mockBuildSuperseded = true;
     mockListProjectManifests.mockResolvedValue(validProjectDiscovery);
     mockGetAllProjectFileSystemConfigs.mockResolvedValue([
-      { projectId: 'proj_ccccccccccccccccccccc', backend: 'opfs', providerBasePath: 'gone' },
+      {
+        projectId: projectIdSchema.parse('proj_ccccccccccccccccccccc'),
+        backend: 'opfs',
+        providerBasePath: 'gone',
+      },
     ]);
     const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
 
@@ -5926,7 +5944,11 @@ describe('useProjectManager.createProject', () => {
   it('stops writing when the stop flips while a pass is already reconciling', async () => {
     mockListProjectManifests.mockResolvedValue(validProjectDiscovery);
     mockGetAllProjectFileSystemConfigs.mockResolvedValue([
-      { projectId: 'proj_ccccccccccccccccccccc', backend: 'opfs', providerBasePath: 'gone' },
+      {
+        projectId: projectIdSchema.parse('proj_ccccccccccccccccccccc'),
+        backend: 'opfs',
+        providerBasePath: 'gone',
+      },
     ]);
     const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
     mockListWorkspaces.mockImplementation(async () => {
@@ -5944,7 +5966,11 @@ describe('useProjectManager.createProject', () => {
   it('writes no config upserts when the stop begins while orphaned resources are being deleted', async () => {
     mockListProjectManifests.mockResolvedValue(validProjectDiscovery);
     mockGetAllProjectFileSystemConfigs.mockResolvedValue([
-      { projectId: 'proj_ccccccccccccccccccccc', backend: 'opfs', providerBasePath: 'gone' },
+      {
+        projectId: projectIdSchema.parse('proj_ccccccccccccccccccccc'),
+        backend: 'opfs',
+        providerBasePath: 'gone',
+      },
     ]);
     const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
     mockDeleteProjectResources.mockImplementationOnce(async () => {
@@ -5963,7 +5989,11 @@ describe('useProjectManager.createProject', () => {
     mockBuildSuperseded = true;
     mockListProjectManifests.mockResolvedValue(validProjectDiscovery);
     mockGetAllProjectFileSystemConfigs.mockResolvedValue([
-      { projectId: 'proj_ccccccccccccccccccccc', backend: 'opfs', providerBasePath: 'gone' },
+      {
+        projectId: projectIdSchema.parse('proj_ccccccccccccccccccccc'),
+        backend: 'opfs',
+        providerBasePath: 'gone',
+      },
     ]);
     const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
     await result.current.getProjectListing();
@@ -6012,7 +6042,11 @@ describe('useProjectManager.createProject', () => {
   it('reconciles and garbage-collects normally when this build is current', async () => {
     mockListProjectManifests.mockResolvedValue(validProjectDiscovery);
     mockGetAllProjectFileSystemConfigs.mockResolvedValue([
-      { projectId: 'proj_ccccccccccccccccccccc', backend: 'opfs', providerBasePath: 'gone' },
+      {
+        projectId: projectIdSchema.parse('proj_ccccccccccccccccccccc'),
+        backend: 'opfs',
+        providerBasePath: 'gone',
+      },
     ]);
     const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
 
@@ -6149,9 +6183,15 @@ describe('useProjectManager.createProject', () => {
     library: migratedLibraryState(besideProjectId, { lastActivityAt: 10 }),
   };
   it.each([
-    ['a create', { ...pendingCreate, operationId: 'req_aaaaaaaaaaaaaaaaaaaaa' }],
-    ['a staged import', { ...pendingCreate, files: {}, staging: { operationId: 'req_staged' } }],
-    ['a permanent delete', { ...pendingPermanentDelete, operationId: 'req_bbbbbbbbbbbbbbbbbbbbb' }],
+    ['a create', { ...pendingCreate, operationId: journaledOperationIdSchema.parse('req_aaaaaaaaaaaaaaaaaaaaa') }],
+    [
+      'a staged import',
+      { ...pendingCreate, files: {}, staging: { operationId: journaledOperationIdSchema.parse('req_staged') } },
+    ],
+    [
+      'a permanent delete',
+      { ...pendingPermanentDelete, operationId: journaledOperationIdSchema.parse('req_bbbbbbbbbbbbbbbbbbbbb') },
+    ],
   ] satisfies ReadonlyArray<readonly [string, PendingProjectOperation]>)(
     'refuses %s journaled under the request prefix, lists it as failed and discards it',
     async (_name, legacy) => {
@@ -6175,7 +6215,7 @@ describe('useProjectManager.createProject', () => {
       mockCompletePending.mockClear();
 
       mockGetPendingProjectOperations.mockResolvedValue([]);
-      await act(async () => result.current.discardRecovery(legacy.operationId));
+      await act(async () => result.current.discardRecovery(journaledOperationIdSchema.parse(legacy.operationId)));
 
       expect(mockCompletePending).toHaveBeenCalledExactlyOnceWith(legacy.operationId);
       await expect(result.current.getProjectListing()).resolves.toMatchObject({ recoveries: [] });

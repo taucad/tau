@@ -14,7 +14,7 @@ import { isAbsolute, join, relative } from 'node:path';
 import { followChat, unsettledAttempts } from '@taucad/agent-host';
 import type { ChatLedger, OwnRowsRead, ToolRegistry, TurnAttemptKey, TurnPlacementPort } from '@taucad/agent-host';
 import { createAgentLauncher } from '@taucad/agent-host/launcher';
-import { chatIdSchema } from '@taucad/agent-host/wire';
+import { chatIdSchema, segmentDeviceIdSchema } from '@taucad/agent-host/wire';
 import type { AgentLauncher, AgentLauncherOptions } from '@taucad/agent-host/launcher';
 import { createNodeChatStore } from '@taucad/agent-host/node';
 import type { NodeFsProviderClient } from '@taucad/filesystem/backend';
@@ -46,7 +46,8 @@ import type {
   TurnCheckout,
 } from '#revisions.js';
 import type { ShellExecutionHolds, ShellHoldAnswer, ShellProjectExecutions } from '@taucad/shell-service';
-import type { ChatId } from '@taucad/agent-host/wire';
+import type { ChatId, StoredRunId } from '@taucad/agent-host/wire';
+import { readStored } from '@taucad/ids';
 
 /**
  * Admit a checkout's filesystem as the host tools' filesystem. Revision hosts type checkout filesystems loosely, so the
@@ -153,7 +154,7 @@ export type ProjectHostOptions = Pick<
     shell?:
       | ((
           checkouts: ShellCheckouts,
-          chatOfRun: (runId: string) => ChatId | undefined,
+          chatOfRun: (runId: StoredRunId) => ChatId | undefined,
         ) => HostToolRegistryOptions['shell'])
       | undefined;
     /**
@@ -191,7 +192,7 @@ export type ProjectHostOptions = Pick<
  *
  * @public
  */
-export type ShellCheckouts = ReadonlyMap<string, TurnCheckout> & Readonly<{ executions: ShellProjectExecutions }>;
+export type ShellCheckouts = ReadonlyMap<StoredRunId, TurnCheckout> & Readonly<{ executions: ShellProjectExecutions }>;
 
 const refusedHold = (message: string): ShellHoldAnswer => ({ status: 'refused', message });
 
@@ -207,12 +208,12 @@ const inside = (parent: string, path: string): boolean => {
 };
 
 const shellCheckoutView = (
-  checkouts: ReadonlyMap<string, TurnCheckout>,
-  holdsOf: (runId: string) => ShellExecutionHolds,
+  checkouts: ReadonlyMap<StoredRunId, TurnCheckout>,
+  holdsOf: (runId: StoredRunId) => ShellExecutionHolds,
   executions: ShellProjectExecutions,
 ): ShellCheckouts => {
   const views = new WeakMap<TurnCheckout, TurnCheckout>();
-  const get = (runId: string): TurnCheckout | undefined => {
+  const get = (runId: StoredRunId): TurnCheckout | undefined => {
     const checkout = checkouts.get(runId);
     if (checkout === undefined) {
       return undefined;
@@ -224,14 +225,14 @@ const shellCheckoutView = (
     }
     return view;
   };
-  const snapshot = (): Map<string, TurnCheckout> =>
+  const snapshot = (): Map<StoredRunId, TurnCheckout> =>
     new Map(
-      [...checkouts.keys()].flatMap((key): Array<[string, TurnCheckout]> => {
+      [...checkouts.keys()].flatMap((key): Array<[StoredRunId, TurnCheckout]> => {
         const value = get(key);
         return value === undefined ? [] : [[key, value]];
       }),
     );
-  const entries = (): MapIterator<[string, TurnCheckout]> => snapshot().entries();
+  const entries = (): MapIterator<[StoredRunId, TurnCheckout]> => snapshot().entries();
   const view: ShellCheckouts = {
     executions,
     get size() {
@@ -262,13 +263,13 @@ const shellCheckoutView = (
  */
 export const createShellCheckouts = (
   input: Readonly<{
-    checkouts: ReadonlyMap<string, TurnCheckout>;
+    checkouts: ReadonlyMap<StoredRunId, TurnCheckout>;
     executions: ProjectRevisions['executions'];
     workspaceRoot: string;
   }>,
 ): Readonly<{ checkouts: ShellCheckouts; placement: (port: TurnPlacementPort) => TurnPlacementPort }> => {
   const attempts = new Map<string, TurnAttemptKey>();
-  const holdsOf = (runId: string): ShellExecutionHolds => {
+  const holdsOf = (runId: StoredRunId): ShellExecutionHolds => {
     const heldUnder = new Map<LeasedShellExecutionName, TurnAttemptKey>();
     return Object.freeze({
       /*
@@ -385,7 +386,7 @@ const liveStates: ReadonlySet<string | undefined> = new Set(['admitted', 'runnin
 /* The runs this host admitted have ended and their attempts are settled (W8). An attempt another process left
  * unsettled is not this host's to wait for (W6.r1 finding 10). */
 const settled =
-  (runIds: ReadonlySet<string>) =>
+  (runIds: ReadonlySet<StoredRunId>) =>
   (ledger: ChatLedger): boolean => {
     const unsettled = new Set(unsettledAttempts(ledger).map(({ runId }) => runId));
     return [...runIds].every((runId) => {
@@ -396,8 +397,8 @@ const settled =
 
 /* The chat a client started a run under here, from the host's own count of entered runs; undefined for any other run. */
 const chatOfEntered =
-  (entered: ReadonlyMap<ChatId, ReadonlySet<string>>) =>
-  (runId: string): ChatId | undefined => {
+  (entered: ReadonlyMap<ChatId, ReadonlySet<StoredRunId>>) =>
+  (runId: StoredRunId): ChatId | undefined => {
     for (const [chatId, runIds] of entered) {
       if (runIds.has(runId)) {
         return chatId;
@@ -418,7 +419,7 @@ export const openProjectHost = (options: ProjectHostOptions, admitting?: () => b
   const { workspaceRoot, fileSystem } = options;
   /* The runs a client sent while this host served, by chat: counted before anything is awaited, so a drain that begins
    * while one is still being placed follows it, and the launcher admits it though it arrives during the drain (T3). */
-  const entered = new Map<ChatId, Set<string>>();
+  const entered = new Map<ChatId, Set<StoredRunId>>();
   /* The counted starts and resumes not yet answered: a drain waits for them, so it never follows a run it is still
    * unknown whether the launcher admitted (W6.r1 round 5). */
   const answering = new Set<Promise<unknown>>();
@@ -447,15 +448,15 @@ export const openProjectHost = (options: ProjectHostOptions, admitting?: () => b
   /* Where each admitted turn runs, by run id (V19): the revision tree writes it, the tool registry and the ACP port
    * read it. A candidate checkout's root is admitted while any run holds it. */
   const admissions = new Map<string, () => void>();
-  const checkouts = new (class extends Map<string, TurnCheckout> {
-    public override set(runId: string, checkout: TurnCheckout): this {
+  const checkouts = new (class extends Map<StoredRunId, TurnCheckout> {
+    public override set(runId: StoredRunId, checkout: TurnCheckout): this {
       if (checkout.mode === 'candidate' && !admissions.has(runId)) {
         admissions.set(runId, fileSystem.admit(checkout.cwd));
       }
       return super.set(runId, checkout);
     }
 
-    public override delete(runId: string): boolean {
+    public override delete(runId: StoredRunId): boolean {
       const checkout = this.get(runId);
       const deleted = super.delete(runId);
       const release = admissions.get(runId);
@@ -582,7 +583,7 @@ export const openProjectHost = (options: ProjectHostOptions, admitting?: () => b
     deviceId: async () => {
       try {
         await revisions.opened();
-        return await revisions.chatDevice();
+        return readStored(segmentDeviceIdSchema, await revisions.chatDevice());
       } catch {
         return undefined;
       }
@@ -679,7 +680,7 @@ export const openProjectHost = (options: ProjectHostOptions, admitting?: () => b
         if (admitting?.() === false) {
           return launcher.execute(command);
         }
-        const runs = entered.get(chatId) ?? new Set<string>();
+        const runs = entered.get(chatId) ?? new Set<StoredRunId>();
         const counted = !runs.has(runId);
         entered.set(chatId, runs.add(runId));
         /* A run that was refused, or whose placement threw, is no run to drain. */

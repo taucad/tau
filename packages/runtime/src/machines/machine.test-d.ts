@@ -3,10 +3,21 @@ import type { StandardJSONSchemaV1, StandardSchemaV1 } from '@standard-schema/sp
 
 import type { ConfigurationDefinition } from '#configuration/configuration.js';
 import { defineMachine } from '#machines/machine.js';
-import type { MachineProviderDefinition, MachineSession, MachineTransportTrust } from '#machines/machine.js';
+import type {
+  MachineCandidate,
+  MachineDescriptor,
+  MachineProviderDefinition,
+  MachineSession,
+  MachineTransportTrust,
+} from '#machines/machine.js';
+import type { MachineRequester } from '#machines/machine-jobs.js';
 import { machineManifestDefinitionFixture } from '#machines/machine-manifest.fixture.js';
 import type { MachineAlert } from '#machines/machine-observation.js';
 import type { MachineApplyActionInput, MachineClient } from '#machines/machine-client.js';
+import { machineIdSchema, machineOperationIdSchema } from '#machines/machine-ids.js';
+import type { MachineCandidateId, MachinePhysicalId } from '#machines/machine-ids.js';
+import { hostActorIdSchema } from '#host/host-ids.js';
+import type { HostActorId } from '#host/host-ids.js';
 
 type Binding = Readonly<{ serial: string }>;
 type Submission = Readonly<{ copies: number }>;
@@ -47,6 +58,15 @@ describe('machine authoring types', () => {
   });
 });
 
+describe('machine ids', () => {
+  it('should keep every id a machine record calls `id` branded, beside the names its author chose', () => {
+    expectTypeOf<MachineDescriptor['id']>().toEqualTypeOf<MachinePhysicalId>();
+    expectTypeOf<MachineCandidate['id']>().toEqualTypeOf<MachineCandidateId>();
+    expectTypeOf<MachineRequester['id']>().toEqualTypeOf<HostActorId>();
+    expectTypeOf<string>().not.toExtend<MachineDescriptor['id'] | MachineCandidate['id'] | MachineRequester['id']>();
+  });
+});
+
 describe('machine observation and manifest types', () => {
   it('should make stop a session method every provider has, outside the gated facets', () => {
     expectTypeOf<MachineSession['stop']>().toBeFunction();
@@ -75,13 +95,13 @@ declare const machines: MachineClient;
 
 describe('machine client types', () => {
   const intent = {
-    machineId: 'machine-1',
+    machineId: machineIdSchema.parse('machine-1'),
     componentId: 'filament',
     capabilityRevision: 'revision-1',
-    operationId: 'read-1',
+    operationId: machineOperationIdSchema.parse('read-1'),
     version: 1,
     expectedRunId: null,
-    requestedBy: { kind: 'user', id: 'user-1', label: 'Operator' },
+    requestedBy: { kind: 'user', id: hostActorIdSchema.parse('user-1'), label: 'Operator' },
   } satisfies Partial<MachineApplyActionInput>;
 
   it("should type a provider's own action parameters when the caller names its extensions", () => {

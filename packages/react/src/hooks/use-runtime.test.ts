@@ -13,6 +13,7 @@ import type { CompileParameterManifestInput } from '@taucad/parameters';
 import type { Description, DocumentStatus, Evaluation, Rendering, ViewStatus } from '@taucad/runtime';
 import { useRuntime } from '#hooks/use-runtime.js';
 import type { UseRuntimeOptions } from '#hooks/use-runtime.js';
+import { runtimeEvaluationIdSchema, runtimeRequestIdSchema } from '@taucad/runtime/types';
 
 vi.mock('@taucad/runtime/client', async (importOriginal) => {
   // oxlint-disable-next-line typescript/consistent-type-imports -- vi.mock factory needs the runtime module type.
@@ -101,8 +102,8 @@ const renderSuccess: Rendering = {
   view: 'pcb',
   artifact: { mimeType: 'image/svg+xml', content: '<svg />' },
   hash: 'hash',
-  requestId: 'request-1',
-  evaluationId: 'eval-1',
+  requestId: runtimeRequestIdSchema.parse('request-1'),
+  evaluationId: runtimeEvaluationIdSchema.parse('eval-1'),
   transient: false,
   issues: [],
 };
@@ -134,7 +135,7 @@ describe('useRuntime document lifecycle', () => {
     act(() => {
       mock.handlers.evaluated?.({
         success: true,
-        id: 'eval-1',
+        id: runtimeEvaluationIdSchema.parse('eval-1'),
         transient: false,
         views: [],
         exports: [],
@@ -164,7 +165,7 @@ describe('useRuntime document lifecycle', () => {
     act(() => {
       mock.handlers.evaluated?.({
         success: true,
-        id: 'eval-1',
+        id: runtimeEvaluationIdSchema.parse('eval-1'),
         transient: false,
         views: [],
         exports: [],
@@ -177,7 +178,7 @@ describe('useRuntime document lifecycle', () => {
       mock.handlers.status?.('evaluating');
       mock.handlers.evaluated?.({
         success: false,
-        id: 'eval-2',
+        id: runtimeEvaluationIdSchema.parse('eval-2'),
         transient: false,
         issues: [{ code: 'RUNTIME', severity: 'error', message: 'Bad model' }],
       });
@@ -188,7 +189,7 @@ describe('useRuntime document lifecycle', () => {
     act(() => {
       mock.handlers.evaluated?.({
         success: true,
-        id: 'eval-3',
+        id: runtimeEvaluationIdSchema.parse('eval-3'),
         transient: false,
         views: [],
         exports: [],
@@ -196,7 +197,7 @@ describe('useRuntime document lifecycle', () => {
       });
       mock.handlers.rendered?.({
         ...renderSuccess,
-        evaluationId: 'eval-3',
+        evaluationId: runtimeEvaluationIdSchema.parse('eval-3'),
         artifact: { mimeType: 'model/gltf-binary', content: new Uint8Array() },
       });
     });
@@ -214,7 +215,14 @@ describe('useRuntime document lifecycle', () => {
       expect(first.open).toHaveBeenCalled();
     });
     act(() => {
-      first.handlers.evaluated?.({ success: true, id: 'eval-1', transient: false, views: [], exports: [], issues: [] });
+      first.handlers.evaluated?.({
+        success: true,
+        id: runtimeEvaluationIdSchema.parse('eval-1'),
+        transient: false,
+        views: [],
+        exports: [],
+        issues: [],
+      });
       first.handlers.rendered?.(renderSuccess);
     });
     expect(result.current.artifactStatus).toBe('current');
@@ -237,7 +245,14 @@ describe('useRuntime document lifecycle', () => {
       expect(mock.open).toHaveBeenCalled();
     });
     act(() => {
-      mock.handlers.evaluated?.({ success: true, id: 'eval-1', transient: false, views: [], exports: [], issues: [] });
+      mock.handlers.evaluated?.({
+        success: true,
+        id: runtimeEvaluationIdSchema.parse('eval-1'),
+        transient: false,
+        views: [],
+        exports: [],
+        issues: [],
+      });
       mock.handlers.rendered?.(renderSuccess);
       mock.handlers.viewStatus?.('error');
     });

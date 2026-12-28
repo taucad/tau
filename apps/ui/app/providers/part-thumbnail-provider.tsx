@@ -4,6 +4,7 @@ import { isCodeLoadFailure, loadCode } from '@taucad/ui-core/lib/code-loading';
 import { useProject } from '#hooks/use-project.js';
 import { useOptionalHeadlessImageService } from '#providers/headless-image-provider.js';
 import type { PartThumbnailService } from '#services/part-thumbnail.service.js';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 
 type PartThumbnailServiceClass = typeof PartThumbnailService;
 
@@ -63,7 +64,7 @@ export function PartThumbnailProvider({ children }: { readonly children: ReactNo
   const project = useProject({ enableNoContext: true });
   const projectId = project?.routeKey;
   const imageService = useOptionalHeadlessImageService();
-  const [registryRecord, setRegistryRecord] = useState<{ projectId: string; registry: PartThumbnailRegistry }>();
+  const [registryRecord, setRegistryRecord] = useState<{ projectId: WorkingCopyId; registry: PartThumbnailRegistry }>();
   useEffect(() => {
     if (!imageService || !projectId) {
       return undefined;

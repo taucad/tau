@@ -5,12 +5,14 @@ import SwiftUI
 /// them alike.
 struct PictureStrip: View {
     @Binding var pictures: [Attachment]
+    /// Chosen, and still loading.
+    var arriving = 0
     @State private var width: CGFloat = 0
 
     var body: some View {
         let talk = Theme.talk
         // The core sees to it that the last one in sight is cut when there are more.
-        let side = CGFloat(pictureSide(width: UInt32(max(0, width - talk.pictureInset)), count: UInt32(pictures.count)))
+        let side = CGFloat(pictureSide(width: UInt32(max(0, width - talk.pictureInset)), count: UInt32(pictures.count + arriving)))
         ScrollViewReader { row in
             ScrollView(.horizontal) {
                 HStack(spacing: talk.pictureGap) {
@@ -20,13 +22,17 @@ struct PictureStrip: View {
                             .overlay(alignment: .topTrailing) { remove(picture, place) }
                             .transition(.scale(scale: 0.6).combined(with: .opacity))
                     }
+                    ForEach(0..<arriving, id: \.self) { ArrivingTile(side: side, radius: talk.pictureRadius).id("arriving \($0)") }
                 }
                 .padding(.horizontal, talk.pictureInset)
             }
             .scrollIndicators(.hidden)
             // One that was just added is seen.
-            .onChange(of: pictures.count) { before, now in
-                if now > before, let last = pictures.last { withAnimation(Theme.quick) { row.scrollTo(last.id, anchor: .trailing) } }
+            .onChange(of: pictures.count + arriving) { before, now in
+                guard now > before else { return }
+                withAnimation(Theme.quick) {
+                    if arriving > 0 { row.scrollTo("arriving \(arriving - 1)", anchor: .trailing) } else if let last = pictures.last { row.scrollTo(last.id, anchor: .trailing) }
+                }
             }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
@@ -53,6 +59,7 @@ struct PictureStrip: View {
 /// takes one out.
 struct SmallPictureStrip: View {
     @Binding var pictures: [Attachment]
+    var arriving = 0
     /// As high as the buttons beside them look.
     private static let side: CGFloat = 36
 
@@ -69,11 +76,12 @@ struct SmallPictureStrip: View {
                     .buttonStyle(.plain)
                     .accessibilityLabel("Remove the picture")
                 }
+                ForEach(0..<arriving, id: \.self) { _ in ArrivingTile(side: Self.side, radius: 10) }
             }
         }
         .scrollIndicators(.hidden)
         // Three and a part of the next, so that it shows when there are more.
-        .frame(width: min(CGFloat(pictures.count), 3.5) * (Self.side + Theme.talk.pictureGap))
+        .frame(width: min(CGFloat(pictures.count + arriving), 3.5) * (Self.side + Theme.talk.pictureGap))
         .padding(.leading, Theme.talk.within)
     }
 }
@@ -91,6 +99,19 @@ private struct PictureTile: View {
         .frame(width: side, height: side)
         .clipShape(shape)
         .overlay { shape.strokeBorder(Theme.line) }
+    }
+}
+
+/// The place of a picture that is still loading.
+private struct ArrivingTile: View {
+    let side: CGFloat
+    let radius: CGFloat
+
+    var body: some View {
+        ProgressView()
+            .frame(width: side, height: side)
+            .background(Theme.fill, in: .rect(cornerRadius: radius))
+            .accessibilityLabel("A picture is loading")
     }
 }
 

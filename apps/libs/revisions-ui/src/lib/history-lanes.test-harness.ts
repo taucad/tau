@@ -42,7 +42,6 @@ type Seed = Partial<Omit<RevisionRow, 'revisionId' | 'parent' | 'otherParents'>>
 
 const entry = ({ revisionId: id, parent, otherParents, ...seed }: Seed): RevisionRow => ({
   revisionNumber: undefined,
-  changeId: `change-${id}`,
   who: { kind: 'recorded', identity: { kind: 'user', id: 'usr_me' } },
   source: 'user',
   conflicted: false,

@@ -57,7 +57,8 @@
   "dependencies": {
     "@earendil-works/pi-telemetry": "catalog:",
     "@opentelemetry/api": "catalog:",
-    "@taucad/agent-host": "workspace:*"
+    "@taucad/agent-host": "workspace:*",
+    "@taucad/project-core": "workspace:*"
   },
   "devDependencies": {
     "@earendil-works/pi-ai": "catalog:",

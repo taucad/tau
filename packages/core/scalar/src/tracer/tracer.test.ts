@@ -105,6 +105,44 @@ describe('createScalarTracer', () => {
     expect(at([10, 3])[compiled.guards[0]!.reg]).toBe(0);
   });
 
+  it('should hand a test over, and record it as before when nobody holds it or when told to', () => {
+    const run = (hold?: (record: () => void) => boolean) => {
+      const values: number[] = [];
+      const tracer = createScalarTracer(
+        hold && {
+          sites: [{ path: 'main.ts', line: 1, column: 0, kind: 'less', context: 'loop-bound' }],
+          onTest: ({ value }, record) => {
+            values.push(value);
+            return hold(record);
+          },
+        },
+      );
+      const { a, n } = tracer.parameters({ a: 3, n: 2 });
+      expect(scalarRuntime.lt(a, 5, 1)).toBe(true);
+      expect(scalarRuntime.lt(0, n, 0)).toBe(true);
+      const { guards, parameters } = tracer.report();
+      return { values, guards, parameters };
+    };
+    const plain = run();
+    expect(plain.guards).toHaveLength(2);
+    const held = run(() => true);
+    // A loop's bound is never handed over.
+    expect(held.values).toEqual([2]);
+    expect(held.guards).toEqual([]);
+    expect(reasonsOf(held.parameters)).toEqual({ '/a': [], '/n': ['count'] });
+    for (const hold of [
+      () => false,
+      (record: () => void) => {
+        record();
+        return true;
+      },
+    ]) {
+      const { guards } = run(hold);
+      expect(guards).toHaveLength(1);
+      expect(guards[0]).toMatchObject({ kind: plain.guards[0]!.kind, pointers: ['/a'], value: { value: 2 } });
+    }
+  });
+
   it('should refuse to compile a geometry read', () => {
     const tracer = createScalarTracer();
     const read = tracer.read(4, 'length') as Scalar;

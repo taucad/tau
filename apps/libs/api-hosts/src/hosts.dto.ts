@@ -3,6 +3,11 @@ import { z } from 'zod';
 
 import { agentRunStates } from '@taucad/api-database/schema';
 import { projectIdSchema } from '@taucad/project-core/project-id';
+import { pairedDeviceIdSchema } from '@taucad/project-core/paired-device-id';
+import { hostSessionIdSchema } from '@taucad/project-core/host-session-id';
+import { chatIdSchema } from '@taucad/project-core/chat-id';
+import { runIdSchema } from '@taucad/project-core/chat-history-id';
+import { reportedHostIdSchema } from '#host-ids.js';
 
 export const createHostPairingSchema = z.object({
   deviceLabel: z.string().trim().min(1).max(100),
@@ -152,16 +157,16 @@ export const hostControlMessageSchema = z.discriminatedUnion('type', [
   z.object({
     v: z.literal(1),
     type: z.literal('ready'),
-    deviceId: z.string().min(1),
+    deviceId: pairedDeviceIdSchema,
     runtimeVersion: z.string().min(1),
     capacity: z.number().int().positive(),
     capabilities: hostCapabilitiesSchema.optional(),
   }),
-  z.object({ v: z.literal(1), type: z.literal('accept'), sessionId: z.string().min(1) }),
+  z.object({ v: z.literal(1), type: z.literal('accept'), sessionId: hostSessionIdSchema }),
   z.object({
     v: z.literal(1),
     type: z.literal('reject'),
-    sessionId: z.string().min(1),
+    sessionId: hostSessionIdSchema,
     code: z.enum(['BUSY', 'CHILD_UNAVAILABLE', 'VERSION_MISMATCH']),
   }),
   /**
@@ -178,8 +183,8 @@ export const hostControlMessageSchema = z.discriminatedUnion('type', [
   z.object({
     v: z.literal(1),
     type: z.literal('run'),
-    runId: z.string().min(1).max(128),
-    chatId: z.string().min(1).max(128),
+    runId: z.union([runIdSchema, reportedHostIdSchema]),
+    chatId: z.union([chatIdSchema, reportedHostIdSchema]),
     projectId: projectIdSchema.optional(),
     state: z.enum(agentRunStates),
     updatedAt: z.iso.datetime(),

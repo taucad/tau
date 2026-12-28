@@ -2,6 +2,16 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 import type { ProjectReadiness, RevisionStatusProjection } from '@taucad/revisions';
 import { cloudOpenLockName, followCloudOpen, holdCloudOpen, openSettled } from '#lib/cloud-open-lock.js';
+import { exampleId } from '@taucad/ids/testing';
+import { workingCopyIdSchema } from '@taucad/project-core/project-id';
+
+const copyP1 = exampleId(workingCopyIdSchema, 'p1');
+const copyP2 = exampleId(workingCopyIdSchema, 'p2');
+const copyP4 = exampleId(workingCopyIdSchema, 'p4');
+const copyP6 = exampleId(workingCopyIdSchema, 'p6');
+const copyP5 = exampleId(workingCopyIdSchema, 'p5');
+const copyP7 = exampleId(workingCopyIdSchema, 'p7');
+const copyP3 = exampleId(workingCopyIdSchema, 'p3');
 
 /* An exclusive Web Lock manager in one realm, as two tabs of one origin share one: `signal` stops a wait, `steal` skips it. */
 const fakeLocks = () => {
@@ -70,7 +80,7 @@ afterEach(() => {
 
 describe('one cold open per device (S20)', () => {
   it('names the project’s open lock', () => {
-    expect(cloudOpenLockName('p1')).toBe('tau:open-cloud-project:p1');
+    expect(cloudOpenLockName(copyP1)).toBe(`tau:open-cloud-project:${copyP1}`);
   });
 
   it('settles once the authored checkout is applied, or the pull or connection failed', () => {
@@ -103,8 +113,8 @@ describe('one cold open per device (S20)', () => {
       opener.move({ sync: { pullPhase: 'fetching' } });
     });
     const connectPeer = vi.fn(async () => undefined);
-    const first = holdCloudOpen({ projectId: 'p1', owed: () => owed, connect: connectOpener, source: opener.source });
-    const second = holdCloudOpen({ projectId: 'p1', owed: () => owed, connect: connectPeer, source: peer.source });
+    const first = holdCloudOpen({ projectId: copyP1, owed: () => owed, connect: connectOpener, source: opener.source });
+    const second = holdCloudOpen({ projectId: copyP1, owed: () => owed, connect: connectPeer, source: peer.source });
     await vi.waitFor(() => {
       expect(connectOpener).toHaveBeenCalledOnce();
     });
@@ -116,14 +126,14 @@ describe('one cold open per device (S20)', () => {
     expect(await first).toBe(true);
     expect(await second).toBe(false);
     expect(connectPeer).not.toHaveBeenCalled();
-    expect(locks.names).toStrictEqual(['tau:open-cloud-project:p1', 'tau:open-cloud-project:p1']);
+    expect(locks.names).toStrictEqual([`tau:open-cloud-project:${copyP1}`, `tau:open-cloud-project:${copyP1}`]);
   });
 
   it('lets the next tab try when the open failed and is still owed', async () => {
     vi.stubGlobal('navigator', { locks: fakeLocks() });
     const opener = tab();
     const first = holdCloudOpen({
-      projectId: 'p2',
+      projectId: copyP2,
       owed: () => true,
       connect: async () => {
         opener.move({ sync: { state: 'queued' } });
@@ -133,7 +143,7 @@ describe('one cold open per device (S20)', () => {
     expect(await first).toBe(true);
     const connect = vi.fn(async () => undefined);
     const peer = tab();
-    const second = holdCloudOpen({ projectId: 'p2', owed: () => true, connect, source: peer.source });
+    const second = holdCloudOpen({ projectId: copyP2, owed: () => true, connect, source: peer.source });
     await vi.waitFor(() => {
       expect(connect).toHaveBeenCalledOnce();
     });
@@ -146,7 +156,7 @@ describe('one cold open per device (S20)', () => {
     let alive = true;
     const opener = tab();
     const first = holdCloudOpen({
-      projectId: 'p4',
+      projectId: copyP4,
       owed: () => true,
       connect: async () => {
         opener.move({ sync: { pullPhase: 'fetching' } });
@@ -156,7 +166,7 @@ describe('one cold open per device (S20)', () => {
     });
     const connect = vi.fn(async () => undefined);
     const peer = tab();
-    const second = holdCloudOpen({ projectId: 'p4', owed: () => true, connect, source: peer.source });
+    const second = holdCloudOpen({ projectId: copyP4, owed: () => true, connect, source: peer.source });
     alive = false;
     expect(await first).toBe(true);
     await vi.waitFor(() => {
@@ -172,7 +182,7 @@ describe('one cold open per device (S20)', () => {
     let closed = false;
     const opener = tab();
     const first = holdCloudOpen({
-      projectId: 'p6',
+      projectId: copyP6,
       owed: () => true,
       connect: async () => {
         opener.move({ sync: { pullPhase: 'fetching' } });
@@ -195,7 +205,7 @@ describe('one cold open per device (S20)', () => {
     });
     const connect = vi.fn(async () => undefined);
     const peer = tab();
-    const second = holdCloudOpen({ projectId: 'p6', owed: () => true, connect, source: peer.source });
+    const second = holdCloudOpen({ projectId: copyP6, owed: () => true, connect, source: peer.source });
     await vi.waitFor(() => {
       expect(opener.source.status()).toBeDefined();
     });
@@ -212,7 +222,7 @@ describe('one cold open per device (S20)', () => {
     vi.stubGlobal('navigator', { locks: fakeLocks() });
     const opener = tab();
     const holding = holdCloudOpen({
-      projectId: 'p5',
+      projectId: copyP5,
       owed: () => true,
       connect: async () => {
         opener.move({ sync: { pullPhase: 'fetching' } });
@@ -228,7 +238,7 @@ describe('one cold open per device (S20)', () => {
     vi.stubGlobal('navigator', { locks });
     const opener = tab();
     const beating = holdCloudOpen({
-      projectId: 'p6',
+      projectId: copyP6,
       owed: () => true,
       connect: async () => {
         opener.move({ sync: { pullPhase: 'fetching' } });
@@ -239,7 +249,7 @@ describe('one cold open per device (S20)', () => {
     const connect = vi.fn(async () => undefined);
     const peer = tab();
     const waiting = holdCloudOpen({
-      projectId: 'p6',
+      projectId: copyP6,
       owed: () => true,
       connect,
       source: peer.source,
@@ -257,13 +267,13 @@ describe('one cold open per device (S20)', () => {
 
     /* A hung holder that never beats: the lock is held by a tab that says nothing. */
     const hung = Promise.withResolvers<void>();
-    void locks.request(cloudOpenLockName('p7'), {}, async () => hung.promise);
+    void locks.request(cloudOpenLockName(copyP7), {}, async () => hung.promise);
     const taker = vi.fn(async () => {
       peer.move({ sync: { hasAppliedRemote: true } });
     });
     expect(
       await holdCloudOpen({
-        projectId: 'p7',
+        projectId: copyP7,
         owed: () => true,
         connect: taker,
         source: peer.source,
@@ -277,10 +287,10 @@ describe('one cold open per device (S20)', () => {
   it('announces the opener’s readiness to the tabs that follow it', async () => {
     vi.stubGlobal('navigator', { locks: fakeLocks() });
     const heard: ProjectReadiness[] = [];
-    const stop = followCloudOpen('p3', (readiness) => heard.push(readiness));
+    const stop = followCloudOpen(copyP3, (readiness) => heard.push(readiness));
     const opener = tab();
     const holding = holdCloudOpen({
-      projectId: 'p3',
+      projectId: copyP3,
       owed: () => true,
       connect: async () => {
         opener.move({ readiness: 'connected' });

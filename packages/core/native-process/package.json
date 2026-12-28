@@ -35,6 +35,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./adopter": "./src/native-kernel-adopter.ts",
+    "./request-id": "./src/native-request-id.ts",
     "./shell": "./src/shell.ts",
     "./store": "./src/store.ts",
     "./package.json": "./package.json"
@@ -51,6 +52,11 @@
         "types": "./dist/native-kernel-adopter.d.mts",
         "import": "./dist/native-kernel-adopter.mjs",
         "default": "./dist/native-kernel-adopter.mjs"
+      },
+      "./request-id": {
+        "types": "./dist/native-request-id.d.mts",
+        "import": "./dist/native-request-id.mjs",
+        "default": "./dist/native-request-id.mjs"
       },
       "./shell": {
         "types": "./dist/shell.d.mts",
@@ -76,6 +82,7 @@
   },
   "devDependencies": {
     "@taucad/filesystem": "workspace:*",
+    "@taucad/ids": "workspace:*",
     "@taucad/nx": "workspace:*",
     "@taucad/project-core": "workspace:*",
     "@taucad/runtime": "workspace:*",

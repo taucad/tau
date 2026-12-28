@@ -9,6 +9,7 @@ import { createMemoryEventLog } from '#harness/harness.fixture.js';
 import { createAgentSession } from '#harness/session.js';
 import type { ModelStreamEvent, ModelStreamRequest, ModelTransport, ToolRegistry } from '#waist/ports.js';
 import { testChatId, testMessageId, testToolCallId } from '#test/wire-ids.fixture.js';
+import { storedRunIdSchema } from '#wire/stored-ids.js';
 
 const toolRegistry: ToolRegistry = {
   list: () => [
@@ -53,7 +54,7 @@ describe('run-scoped attempt ids on an unfunded transport', () => {
     const requests: ModelStreamRequest[] = [];
     const session = await createAgentSession({
       chatId: testChatId('chat-q13'),
-      runId: 'run-q13',
+      runId: storedRunIdSchema.parse('run-q13'),
       leaderEpoch: 'epoch-q13',
       systemPrompt: 'system',
       model: { id: 'stub', contextWindow: 200_000, providerKind: 'anthropic' },

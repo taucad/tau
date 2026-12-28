@@ -21,6 +21,8 @@ import {
   DropdownMenuTrigger,
 } from '@taucad/ui/components/dropdown-menu';
 import type { MachineSettingsRecord } from '@taucad/types';
+import { defaultMachineProfileId, machineProfileIdSchema } from '@taucad/types/machine-profile-id';
+import type { MachineProfileId } from '@taucad/types/machine-profile-id';
 import { slicingPreferences } from '@taucad/slicer/preferences';
 import { ParameterSelect } from '@taucad/viewer/parameters/parameter-select';
 import { PrintSetupRow } from '#components/print/print-setup-row.js';
@@ -33,19 +35,27 @@ const slug = (name: string): string =>
   name
     .toLowerCase()
     .replaceAll(/[^a-z0-9]+/gu, '-')
-    .replaceAll(/^-|-$/gu, '')
-    .slice(0, 48) || 'profile';
-const nextId = (name: string, existing: Readonly<Record<string, unknown>>): string => {
+    .slice(0, 48)
+    .replaceAll(/^-|-$/gu, '') || 'profile';
+const nextId = (name: string, existing: MachineSettingsRecord['profiles']): MachineProfileId => {
   const base = slug(name);
   let id = base;
   for (let index = 2; Object.hasOwn(existing, id); index += 1) {
     id = `${base}-${index}`;
   }
-  return id;
+  return machineProfileIdSchema.parse(id);
 };
 
-const replacementId = (profiles: MachineSettingsRecord['profiles'], activeId: string): string | undefined =>
-  activeId !== 'default' && profiles['default'] ? 'default' : Object.keys(profiles).find((id) => id !== activeId);
+const replacementId = (
+  profiles: MachineSettingsRecord['profiles'],
+  activeId: MachineProfileId,
+): MachineProfileId | undefined => {
+  if (activeId !== defaultMachineProfileId && profiles[defaultMachineProfileId]) {
+    return defaultMachineProfileId;
+  }
+  const other = Object.keys(profiles).find((id) => id !== activeId);
+  return other === undefined ? undefined : machineProfileIdSchema.parse(other);
+};
 
 const profileLimit = 16;
 const nameLimit = 128;
@@ -154,7 +164,7 @@ function ProfileMenu({
 }: {
   readonly settings: MachineSettingsHandle;
   readonly profiles: MachineSettingsRecord['profiles'];
-  readonly activeId: string;
+  readonly activeId: MachineProfileId;
 }): React.JSX.Element {
   const moreRef = useRef<HTMLButtonElement>(null);
   // The chosen verb opens its form or confirmation once the menu has handed focus back to its button.
@@ -352,7 +362,7 @@ export function MachineProfiles({
     }
   }, [qualified, settings.startingProfiles, settings.file.status]);
   const { record } = settings;
-  const activeId = record?.activeProfile ?? 'default';
+  const activeId = record?.activeProfile ?? defaultMachineProfileId;
   const profiles = record?.profiles ?? {
     default: { name: 'Default', configurations: {} },
   };
@@ -390,7 +400,7 @@ export function MachineProfiles({
   const choose = (value: string): void => {
     settings.updateRecord((current) => {
       if (!value.startsWith('starting:')) {
-        return { ...current, activeProfile: value };
+        return { ...current, activeProfile: machineProfileIdSchema.parse(value) };
       }
       const process = studio.processes.find((preset) => `starting:${preset.name}` === value);
       if (!process || Object.keys(current.profiles).length >= profileLimit) {

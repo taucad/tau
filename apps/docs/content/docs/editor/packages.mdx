@@ -23,10 +23,9 @@ Install changes only the `dependencies` of `package.json` and keeps every other 
 
 Install resolves `package.json` as npm does, writes `package-lock.json`, then downloads each locked tarball into `node_modules/`, checking its integrity first. Locked versions are kept while they satisfy `package.json`; Upgrade resolves afresh. A repeat Install with nothing changed makes no network requests.
 
-Three surfaces run the same installer:
+Two surfaces run the same installer:
 
-- **Editor**: Install, in the Details pane's Packages section.
-- **Agents**: the `install_packages` tool, with optional `add` (name to range), `remove` (names), and `upgrade` (names to re-resolve).
+- **Editor**: ask Tau in chat. It runs the `install_packages` tool, with optional `add` (name to range), `remove` (names), and `upgrade` (names to re-resolve).
 - **Terminal**: `tau install`.
 
 ```bash

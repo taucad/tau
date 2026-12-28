@@ -325,6 +325,19 @@ describe('billing snapshot store', () => {
     await expect(rawRecords()).resolves.toHaveLength(1);
   });
 
+  it('should remove records whose stored ids no kind has, and keep the bound owner', async () => {
+    await writeSavedUsage(snapshotA, queryKey);
+    await writeRaw('text', { environment: 'development', ownerId: 'an owner', subjectId: 'an account' });
+    await writeRaw('empty', { environment: 'development', ownerId: '', subjectId: '' });
+    await writeRaw('missing', { environment: 'development' });
+
+    await purgeSavedUsage(session);
+
+    const kept = await rawRecords();
+    expect(kept.map((record) => record.ownerId)).toEqual([session.ownerId]);
+    await expect(readSavedUsage(queryKey, session)).resolves.toMatchObject({ snapshot: snapshotA });
+  });
+
   it('should refuse a save for an owner the last purge did not keep', async () => {
     // The other tab still renders user-a; its refetch after the purge broadcast must not write user-a back.
     await writeSavedUsage(snapshotA, queryKey);

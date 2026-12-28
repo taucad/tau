@@ -9,7 +9,6 @@ import {
   financialEnvironmentSchema,
   parseSignedIntegerString,
   signedIntegerStringSchema,
-  supplierModelIdSchema,
   unsignedIntegerStringSchema,
   wireBalanceExplanationSchema,
   wireBaseReceiptSchema,
@@ -21,6 +20,7 @@ import {
   wireUsageQuerySchema,
   wireUsageSnapshotSchema,
 } from '#financial-wire.js';
+import { supplierModelIdSchema } from '#billing-ids.js';
 
 const identity = { schemaVersion: 1, environment: 'development', ownerId: 'owner-1', subjectId: 'subject-1' };
 const activity = { kind: 'agent', projectHint: null, chatHint: null, parentAttemptKey: null };

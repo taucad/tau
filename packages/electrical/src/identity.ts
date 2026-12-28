@@ -1,4 +1,4 @@
-import type { ElectricalBoardId, ElectricalLayerId, ElectricalMarkerId, ElectricalObjectId } from '#types.js';
+import type { ElectricalBoardId, ElectricalLayerId, ElectricalMarkerId, ElectricalObjectId } from '#electrical-ids.js';
 
 /** Id prefixes whose objects are numbered per evaluation: the same id names another object after a new one. */
 const evaluationScopedPrefixes = ['trace:', 'via:', 'pour:', 'marker:', 'net:~'] as const;

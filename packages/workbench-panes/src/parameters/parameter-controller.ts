@@ -12,6 +12,8 @@
  *   restores the committed render;
  * - a final value that the authority refuses stays in its row as a refused draft, with the authority's message.
  */
+import { generateParameterRequestId } from '@taucad/project-core/parameter-request-id';
+import type { ParameterRequestId } from '@taucad/project-core/parameter-request-id';
 import { useSyncExternalStore } from 'react';
 import type {
   ParameterManifest,
@@ -283,17 +285,11 @@ export const createParameterController = (options: ParameterControllerOptions): 
   const lanes = new Map<string, PreviewLane>();
   const own = options.drafts === undefined ? createSettlingDrafts() : undefined;
   const drafts = options.drafts ?? own!.drafts;
-  let sequence = 0;
   /* This pane is one editor: a field still holding its own last write is never a conflict for it. */
   controllers += 1;
   const editor = `pane:${String(Date.now())}-${String(controllers)}`;
   let gestures = 0;
   let isDisposed = false;
-
-  const nextRequestId = (): string => {
-    sequence += 1;
-    return `pane-${String(Date.now())}-${String(sequence)}`;
-  };
 
   const publish = (record: EntryRecord, state: ParametersEntryState): void => {
     record.state = state;
@@ -370,11 +366,11 @@ export const createParameterController = (options: ParameterControllerOptions): 
   const propose = async (
     entryPath: string,
     operation: ParameterSetOperation,
-    edit: Readonly<{ base?: ParameterSetRequestBase | undefined; requestId?: string }> = {},
+    edit: Readonly<{ base?: ParameterSetRequestBase | undefined; requestId?: ParameterRequestId }> = {},
   ): Promise<ParameterSetOutcome> => {
     const record = recordOf(entryPath);
     const { base } = edit;
-    const requestId = edit.requestId ?? nextRequestId();
+    const requestId = edit.requestId ?? generateParameterRequestId();
     const run = async (): Promise<ParameterSetOutcome> => {
       if (record.identity === undefined) {
         await read(entryPath);
@@ -538,11 +534,11 @@ export const createParameterController = (options: ParameterControllerOptions): 
         if (preview !== undefined) {
           laneOf(entryPath).scrub({ pointer: field.pointer, value: field.value });
         }
-        return { status: 'cancelled-before-apply', requestId: nextRequestId() };
+        return { status: 'cancelled-before-apply', requestId: generateParameterRequestId() };
       }
       const key: ParametersDraftKey = { entryPath, group: field.group, pointer: field.pointer };
       const { draft, base } = field;
-      const requestId = nextRequestId();
+      const requestId = generateParameterRequestId();
       const outcome = propose(
         entryPath,
         { kind: 'native-value', group: field.group, pointer: field.pointer, value: field.value },

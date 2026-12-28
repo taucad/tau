@@ -19,7 +19,12 @@ import { createKernelSuccess, defineKernel } from '@taucad/runtime/kernel';
 import { nodeWorkerHost } from '@taucad/runtime/transport/node';
 import type { RuntimeLogger } from '@taucad/runtime/types';
 import { createRuntimeWorker, defineRuntime } from '@taucad/runtime/worker';
-import { installNativeWorkerLauncher, NativeProcessSession, terminateProcessTree } from '#index.js';
+import {
+  installNativeWorkerLauncher,
+  NativeProcessSession,
+  nativeRequestIdSchema,
+  terminateProcessTree,
+} from '#index.js';
 
 /** What the test hands the worker. */
 export type NativeKernelWorkerData = Readonly<{
@@ -85,10 +90,9 @@ const session = new NativeProcessSession<{ message: string }>({
     }
   },
   parseResponse(value) {
-    const record = value as { requestId: string; result?: unknown; issues?: Array<{ message: string }> };
-    return record.issues === undefined
-      ? { requestId: record.requestId, result: record.result }
-      : { requestId: record.requestId, issues: record.issues };
+    const record = value as { requestId: unknown; result?: unknown; issues?: Array<{ message: string }> };
+    const requestId = nativeRequestIdSchema.parse(record.requestId);
+    return record.issues === undefined ? { requestId, result: record.result } : { requestId, issues: record.issues };
   },
   requestTimeout: data.requestTimeout,
   maxArtifactBytes: 1024,

@@ -285,6 +285,7 @@ jobs:
       ref: ${{ needs.reuse.outputs.ref }}
       seed: ${{ github.run_id }}
       uncached: true
+      checker: tlx
 
   # C2a: the suites the sweep leaves out because they need services, as `ci.yml`'s `api` job runs them, but for
   # every `tag:scope:api` project instead of the affected ones. Only the `test` targets: the service-backed

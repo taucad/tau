@@ -11,6 +11,7 @@ import { fakeSessionResolver } from '@taucad/api-auth/testing';
 import { testUserId } from '@taucad/types/testing/user-id.fixture';
 import type { FakeSession, FakeSessionLookup } from '@taucad/api-auth/testing';
 import { HttpExceptionFilter } from '#filters/http-exception.filter.js';
+import { ConversationAllowance } from '#api/voice/conversation-allowance.service.js';
 import { VoiceController } from '#api/voice/voice.controller.js';
 import { VoiceService } from '#api/voice/voice.service.js';
 import { TranscriptionProviderError, transcriptionProvidersKey } from '#api/voice/voice.types.js';
@@ -57,6 +58,7 @@ const createApp = async (provider: TranscriptionProvider, signedIn = true) => {
       AuthGuard,
       VoiceService,
       { provide: SessionResolver, useValue: fakeSessionResolver(getSession) },
+      { provide: ConversationAllowance, useValue: { left: async () => 90 } },
       { provide: transcriptionProvidersKey, useValue: [provider] },
     ],
   }).compile();

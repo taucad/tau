@@ -11,6 +11,13 @@ import {
 } from '#machines/chat-projection.fixture.js';
 import { testChatId, testRunId } from '#services/agent-ids.fixture.js';
 import { pendingAgentHostApprovals, pendingApprovals } from '#components/chat/chat-approval-banner.js';
+import { chatNameSchema } from '@taucad/project-core/stored-chat-id';
+import { storedProjectIdSchema } from '@taucad/project-core/stored-project-id';
+import { exampleId } from '@taucad/ids/testing';
+import { interruptIdSchema } from '@taucad/agent-host/wire';
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
+
+const project = routeKeyFixture('project');
 
 // eslint-disable-next-line @typescript-eslint/naming-convention -- mirror the environment module's fixed exported names.
 vi.mock('#environment.config.js', () => ({ ENV: { TAU_API_URL: 'http://test.local' } }));
@@ -148,7 +155,14 @@ const createStore = (): ChatSessionStore => {
     throw Object.assign(new Error('Missing record'), { code: 'ENOENT' });
   };
   store.setDependencies({
-    getChat: async () => ({ id: 'chat', resourceId: 'project', name: '', messages: [], createdAt: 0, updatedAt: 0 }),
+    getChat: async () => ({
+      id: chatNameSchema.parse('chat'),
+      resourceId: storedProjectIdSchema.parse(project),
+      name: '',
+      messages: [],
+      createdAt: 0,
+      updatedAt: 0,
+    }),
     chatRecordsOf: () => ({
       patchChat: async () => undefined,
       touchChatRecency: async () => undefined,
@@ -183,9 +197,9 @@ describe('ChatSessionStore approval cycles through the displayed fold (T3)', () 
       },
       lifecycleRow(1, 'running'),
     );
-    const session = store.acquire(testChatId('chat'), 'project');
-    const unobserve = store.observe(testChatId('chat'), 'project');
-    const unpublish = store.publishProjectHostConnector('project', host.connect);
+    const session = store.acquire(testChatId('chat'), project);
+    const unobserve = store.observe(testChatId('chat'), project);
+    const unpublish = store.publishProjectHostConnector(project, host.connect);
     const cardIds = (): string[] =>
       pendingApprovals(session.messages, Projection.selectOpenApprovals(store.getProjection(testChatId('chat'))!)).map(
         (approval) => approval.interruptId,
@@ -219,7 +233,7 @@ describe('ChatSessionStore approval cycles through the displayed fold (T3)', () 
             expect.objectContaining({ type: 'text', text: `Step ${cycle}` }),
           );
         });
-        const interruptId = `interrupt-${cycle}`;
+        const interruptId = exampleId(interruptIdSchema, `interrupt-${cycle}`);
         const request = [
           logRow(host.rows.length, {
             type: 'interrupt.recorded',
@@ -319,9 +333,9 @@ describe('ChatSessionStore approval cycles through the displayed fold (T3)', () 
       },
       lifecycleRow(1, 'running'),
     );
-    const session = store.acquire(testChatId('chat'), 'project');
-    const unobserve = store.observe(testChatId('chat'), 'project');
-    const unpublish = store.publishProjectHostConnector('project', host.connect);
+    const session = store.acquire(testChatId('chat'), project);
+    const unobserve = store.observe(testChatId('chat'), project);
+    const unpublish = store.publishProjectHostConnector(project, host.connect);
     /* What the composer offers Stop on (`useChatTextareaLogic`'s `canStop`) beside a streaming status. The open
      * approvals are the log's: the machine keeps no copy of them since turn reduction W6b. */
     const stopOffered = (): boolean => {

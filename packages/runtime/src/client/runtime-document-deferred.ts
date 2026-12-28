@@ -1,4 +1,5 @@
 import { randomUuid } from '@taucad/utils/id';
+import { runtimeDocumentIdSchema } from '#types/runtime-ids.js';
 import { OperationAbortedError } from '#framework/runtime-operation-errors.js';
 import type { RuntimeDocumentSessionClient } from '#client/runtime-document-session.js';
 import type {
@@ -48,7 +49,7 @@ export function openDeferredDocument(
   connect: () => Promise<RuntimeDocumentSessionClient>,
   signal?: AbortSignal,
 ): ConnectedDocument {
-  const id = randomUuid();
+  const id = runtimeDocumentIdSchema.parse(randomUuid());
   let closed = false;
   let connected: ConnectedDocument | undefined;
   const closedReads = Promise.withResolvers<never>();

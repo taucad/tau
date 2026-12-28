@@ -3,6 +3,7 @@ import type { ChatRecord } from '@taucad/chat/schemas';
 import { cadReferenceTokenLabel, parseCadReferenceTokens } from '@taucad/chat/references';
 import type { CadReferenceTokenTarget } from '@taucad/chat/references';
 import type { ChipType } from '#components/context-chip.js';
+import type { ChatName } from '@taucad/project-core/stored-chat-id';
 
 /**
  * Matches `@path` references preceded by whitespace or at string start.
@@ -69,7 +70,7 @@ export function extractChatIdFromChatLogPath(path: string): string | undefined {
 export type ResolvedAtReference =
   | { type: 'file'; path: string; displayName: string; chipType: ChipType }
   | { type: 'folder'; path: string; displayName: string; chipType: ChipType }
-  | { type: 'chat'; path: string; displayName: string; chipType: ChipType; chatId: string };
+  | { type: 'chat'; path: string; displayName: string; chipType: ChipType; chatId: ChatName };
 
 /**
  * Resolve an `@path` reference against the file tree and chats.
@@ -92,7 +93,7 @@ export function resolveAtReference(
     if (!chat) {
       return undefined;
     }
-    return { type: 'chat', path, displayName: chat.name, chipType: 'chat', chatId };
+    return { type: 'chat', path, displayName: chat.name, chipType: 'chat', chatId: chat.id };
   }
 
   const entry = fileTree.get(path);

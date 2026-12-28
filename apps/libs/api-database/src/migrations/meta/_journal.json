@@ -512,6 +512,27 @@
       "when": 1795994164484,
       "tag": "0073_stripe_source_outcome",
       "breakpoints": true
+    },
+    {
+      "idx": 74,
+      "version": "7",
+      "when": 1798138010529,
+      "tag": "0074_rev0_oauth_client",
+      "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "7",
+      "when": 1798250267259,
+      "tag": "0075_apple_purchases",
+      "breakpoints": true
+    },
+    {
+      "idx": 76,
+      "version": "7",
+      "when": 1798422964315,
+      "tag": "0076_signing_device",
+      "breakpoints": true
     }
   ]
 }

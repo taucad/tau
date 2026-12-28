@@ -4,6 +4,8 @@ import type { FileContentService } from '@taucad/fs-client/file-content-service'
 import type { FileTreeService } from '@taucad/fs-client/file-tree-service';
 import { EditorDocumentSession } from '#lib/editor-document-session.js';
 import { applyEditorWorkspaceEdits } from '#lib/editor-workspace-edits.js';
+import { exampleId } from '@taucad/ids/testing';
+import { workingCopyIdSchema } from '@taucad/project-core/project-id';
 
 function fixture() {
   const content = mock<FileContentService>();
@@ -24,7 +26,10 @@ function fixture() {
     isLoaded: true,
     mtimeMs: 0,
   }));
-  const session = new EditorDocumentSession({ contentService: content, projectId: 'test' });
+  const session = new EditorDocumentSession({
+    contentService: content,
+    projectId: exampleId(workingCopyIdSchema, 'test'),
+  });
   onTestFinished(() => {
     session.dispose();
   });

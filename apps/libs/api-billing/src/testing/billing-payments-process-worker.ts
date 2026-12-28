@@ -8,6 +8,9 @@ import { CreditLedgerService } from '#credit-ledger.service.js';
 import { createBillingStripeClient } from '#billing-stripe.js';
 import { userIdSchema } from '@taucad/types/user-id';
 import type { UserId } from '@taucad/types/user-id';
+import { exampleId } from '@taucad/ids/testing';
+import { stripeAccountIdSchema, stripePriceIdSchema, stripeProductIdSchema } from '@taucad/billing/stripe-ids';
+import { paymentActionIdSchema } from '@taucad/billing/billing-ids';
 
 type Command =
   | { readonly stripeUrl: string; readonly operation: 'recover'; readonly limit: number }
@@ -81,17 +84,21 @@ const service = new BillingPaymentsService(
   stripe,
   {
     environment: 'development',
-    stripeAccountId: 'acct_fixture',
+    stripeAccountId: exampleId(stripeAccountIdSchema, 'acct_fixture'),
     livemode: false,
     uiOrigin: 'http://127.0.0.1:3000',
     webhookSecret: 'whsec_process',
-    collection: { kind: 'local_fixture', monthlyPriceId: 'price_monthly', topupProductId: 'prod_topup' },
+    collection: {
+      kind: 'local_fixture',
+      monthlyPriceId: exampleId(stripePriceIdSchema, 'price_monthly'),
+      topupProductId: exampleId(stripeProductIdSchema, 'prod_topup'),
+    },
   },
   policy,
   ledger,
   new BillingCashService({ database }, stripe, ledger, {
     environment: 'development',
-    stripeAccountId: 'acct_fixture',
+    stripeAccountId: exampleId(stripeAccountIdSchema, 'acct_fixture'),
     livemode: false,
   }),
 );
@@ -103,8 +110,8 @@ try {
       : command.operation === 'recover'
         ? await service.recoverPayments({ environment: 'development', limit: command.limit })
         : command.operation === 'confirm'
-          ? await service.confirmAction(command.userId, command.actionId)
-          : await service.recoverAction(command.userId, command.actionId);
+          ? await service.confirmAction(command.userId, exampleId(paymentActionIdSchema, command.actionId))
+          : await service.recoverAction(command.userId, exampleId(paymentActionIdSchema, command.actionId));
   send('complete', result);
 } catch (error) {
   send('failed', error instanceof Error ? error.message : String(error));

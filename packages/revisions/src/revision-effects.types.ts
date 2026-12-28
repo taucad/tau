@@ -1,4 +1,5 @@
 import type { PathPolicy, RootedFileSystem } from '@taucad/filesystem';
+import type { HostDeviceId } from '@taucad/project-core/host-device-id';
 import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import type { WorkingCopyOpened } from '#cloud-hold.js';
 import type { ParameterRecordCodec, RevisionId } from '#algorithms/index.js';
@@ -312,7 +313,7 @@ export type RevisionActorsOptions = Readonly<{
    *
    * @returns This device's id, or `undefined` before the host knows it.
    */
-  deviceId?: () => string | undefined;
+  deviceId?: () => HostDeviceId | undefined;
   /**
    * Whether this host can reach anything, as it changes (S41's three exits).
    *

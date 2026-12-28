@@ -8,6 +8,8 @@ import { createRequestHandler } from 'react-router';
 import type { ServerBuild } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createPublicationLoader } from '@taucad/publish-ui/components/share/tau-publication';
+import { exampleId } from '@taucad/ids/testing';
+import { projectShareIdSchema } from '@taucad/project-core/publication-id';
 import * as entryServer from '#entry.server.js';
 
 /* eslint-disable @typescript-eslint/naming-convention -- mocked React module exports keep their public names. */
@@ -71,10 +73,12 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+const share = exampleId(projectShareIdSchema, 'share');
+
 describe('/s/:slug document Cache-Control', () => {
   it('sends the publication loader no-store policy on an authorized cloud link document', async () => {
     apiAnswers(200, { publication: { id: 'pub' }, viewerRole: 'owner', files: {} });
-    const response = await serve('tau~shr_authorized');
+    const response = await serve(`tau~${share}`);
     expect(response.status).toBe(200);
     expect(response.headers.get('Cache-Control')).toBe('private, no-store');
   });
@@ -84,7 +88,7 @@ describe('/s/:slug document Cache-Control', () => {
     const response = await createRequestHandler(
       build,
       'production',
-    )(new Request('https://taucad.dev/s/tau~shr_authorized.data'));
+    )(new Request(`https://taucad.dev/s/tau~${share}.data`));
     expect(response.status).toBe(200);
     expect(response.headers.get('Cache-Control')).toBe('private, no-store');
   });
@@ -98,7 +102,7 @@ describe('/s/:slug document Cache-Control', () => {
     [500, 'service-unavailable'],
   ])('keeps the lock document for an API %i (%s) out of every cache', async (apiStatus) => {
     apiAnswers(apiStatus);
-    const response = await serve('tau~shr_locked');
+    const response = await serve(`tau~${share}`);
     expect(response.status).toBeGreaterThanOrEqual(400);
     expect(response.headers.get('Cache-Control')).toBe('private, no-store');
   });

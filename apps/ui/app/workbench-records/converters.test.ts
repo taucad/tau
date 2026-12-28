@@ -1,10 +1,12 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import type { IContentRenderer, SerializedDockview } from 'dockview-react';
 import { DockviewComponent } from 'dockview-react';
-import type { WorkbenchLaneNode, WorkbenchLaneTab, ViewerNode } from '@taucad/workbench';
-import { paneIds } from '@taucad/workbench';
-import { fromDockview, mintViewRecordId, toDockview } from '#workbench-records/converters.js';
+import type { WorkbenchViewId, WorkbenchLaneNode, WorkbenchLaneTab, ViewerNode } from '@taucad/workbench';
+import { generateWorkbenchViewId, paneIds, workbenchViewIdSchema } from '@taucad/workbench';
+import { fromDockview, toDockview } from '#workbench-records/converters.js';
 import persistedEditorRow from '#workbench-records/fixtures/persisted-editor-row.json';
+import { exampleId } from '@taucad/ids/testing';
+import { editorPaneIdSchema } from '@taucad/ui-core/types/editor-pane-id';
 
 const dockviews: Array<{ element: HTMLElement; dockview: DockviewComponent }> = [];
 const createDockview = (layout: SerializedDockview, disableFloatingGroups = false): DockviewComponent => {
@@ -35,8 +37,8 @@ const viewer: ViewerNode = {
       kind: 'group',
       size: 3,
       tabs: [
-        { kind: 'view', view: 'front' },
-        { kind: 'view', view: 'back' },
+        { kind: 'view', view: workbenchViewIdSchema.parse('front') },
+        { kind: 'view', view: workbenchViewIdSchema.parse('back') },
       ],
       active: 0,
     },
@@ -46,7 +48,7 @@ const viewer: ViewerNode = {
       direction: 'column',
       children: [
         { kind: 'group', size: 2, tabs: [] },
-        { kind: 'group', size: 1, tabs: [{ kind: 'view', view: 'top' }] },
+        { kind: 'group', size: 1, tabs: [{ kind: 'view', view: workbenchViewIdSchema.parse('top') }] },
       ],
     },
   ],
@@ -67,7 +69,7 @@ const workbench: WorkbenchLaneNode = {
     { kind: 'group', size: 2, tabs: [{ kind: 'pane', pane: 'print' }] },
   ],
 };
-const files = { 'docs/readme.md': { paneId: 'pane_real_1', filesWidth: 288 } };
+const files = { 'docs/readme.md': { paneId: exampleId(editorPaneIdSchema, 'pane_real_1'), filesWidth: 288 } };
 
 function shape(node: ViewerNode | WorkbenchLaneNode): Record<string, unknown> {
   if (node.kind === 'group') {
@@ -89,7 +91,10 @@ describe('workbench Dockview converters', () => {
           { kind: 'file', path: 'models/MainPart.ts' },
         ],
       },
-      { dimensions: { width: 800, height: 500 }, files: { 'models/MainPart.ts': { paneId: 'pane-main' } } },
+      {
+        dimensions: { width: 800, height: 500 },
+        files: { 'models/MainPart.ts': { paneId: exampleId(editorPaneIdSchema, 'pane-main') } },
+      },
     );
 
     expect(mount(layout).panels).toMatchObject({
@@ -243,14 +248,14 @@ describe('workbench Dockview converters', () => {
       kind: 'split',
       direction: 'row',
       children: [
-        { kind: 'group', size: 1, tabs: [{ kind: 'view', view: 'a' }] },
+        { kind: 'group', size: 1, tabs: [{ kind: 'view', view: workbenchViewIdSchema.parse('a') }] },
         {
           kind: 'split',
           direction: 'row',
           size: 3,
           children: [
-            { kind: 'group', size: 1, tabs: [{ kind: 'view', view: 'b' }] },
-            { kind: 'group', size: 2, tabs: [{ kind: 'view', view: 'c' }] },
+            { kind: 'group', size: 1, tabs: [{ kind: 'view', view: workbenchViewIdSchema.parse('b') }] },
+            { kind: 'group', size: 2, tabs: [{ kind: 'view', view: workbenchViewIdSchema.parse('c') }] },
           ],
         },
       ],
@@ -299,10 +304,10 @@ describe('workbench Dockview converters', () => {
   });
 
   it('mints portable lowercase view ids', () => {
-    expect(mintViewRecordId()).toMatch(/^v-[a-z0-9]{8}$/u);
+    expect(generateWorkbenchViewId()).toMatch(/^v-[a-z0-9]{8}$/u);
     const layout = toDockview(
       'viewer',
-      { kind: 'group', tabs: [{ kind: 'view', view: 'front' }] },
+      { kind: 'group', tabs: [{ kind: 'view', view: workbenchViewIdSchema.parse('front') }] },
       {
         dimensions: { width: 800, height: 500 },
       },
@@ -321,7 +326,7 @@ describe('workbench Dockview converters', () => {
       throw new TypeError('Expected leaf');
     }
     only.data.views = ['view_legacy'];
-    const ids = new Map<string, string>();
+    const ids = new Map<string, WorkbenchViewId>();
     const first = fromDockview('viewer', layout, ids);
     expect(first).toEqual(fromDockview('viewer', layout, ids));
     expect(ids.get('view_legacy')).toMatch(/^v-[a-z0-9]{8}$/u);
@@ -330,7 +335,7 @@ describe('workbench Dockview converters', () => {
   it('prevents the same Shift pointer-down that floats an enabled tab', () => {
     const layout = toDockview(
       'viewer',
-      { kind: 'group', tabs: [{ kind: 'view', view: 'front' }] },
+      { kind: 'group', tabs: [{ kind: 'view', view: workbenchViewIdSchema.parse('front') }] },
       {
         dimensions: { width: 800, height: 500 },
       },
@@ -358,12 +363,14 @@ describe('workbench Dockview converters', () => {
     expect(row.openFiles).toHaveLength(1);
     expect(row.viewerLayout.grid.root.size).toBe(740);
     expect(row.workbenchLayout.grid.root.size).toBe(720);
-    const legacyIds = new Map<string, string>();
+    const legacyIds = new Map<string, WorkbenchViewId>();
     const viewerTree = fromDockview('viewer', row.viewerLayout, legacyIds);
     const workbenchTree = fromDockview('workbench', row.workbenchLayout);
     expect(legacyIds.get('view_legacy')).toMatch(/^v-[a-z0-9]{8}$/u);
     expect(JSON.stringify(workbenchTree)).toContain('"filesOpen":true');
-    const files = Object.fromEntries(row.openFiles.map(({ path, paneId }) => [path, { paneId, filesWidth: 256 }]));
+    const files = Object.fromEntries(
+      row.openFiles.map(({ path, paneId }) => [path, { paneId: editorPaneIdSchema.parse(paneId), filesWidth: 256 }]),
+    );
     for (const dimensions of [
       { width: 1180, height: 740 },
       { width: 520, height: 1080 },

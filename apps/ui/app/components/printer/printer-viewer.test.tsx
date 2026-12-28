@@ -16,6 +16,7 @@ import { fixtureGcode } from '#components/printer/testing/toolpath-fixture.js';
 import { getViewerTabIcon } from '#components/panes/viewer-tab-context-menu.js';
 import { digestBytes } from '@taucad/ui-core/utils/crypto.utils';
 import type { FileViewerPaneContent } from '#routes/w.$workspace.$project/file-viewers/file-viewer.types.js';
+import { machineIdSchema } from '@taucad/runtime/machine';
 
 const mocks = vi.hoisted(() => ({
   scene: vi.fn<(props: PrinterSceneProps) => undefined>(() => undefined),
@@ -83,7 +84,7 @@ const latestSceneProps = (): PrinterSceneProps => {
 const loadedSpoolColor = '#3366FF';
 
 const liveState = (overrides: Partial<PrinterLiveState> = {}): PrinterLiveState => ({
-  machineId: 'machine-1',
+  machineId: machineIdSchema.parse('machine-1'),
   machineName: 'X1C simulator',
   runState: 'running',
   isActive: true,

@@ -1,6 +1,4 @@
 import JSZip from 'jszip';
-import { parseProjectManifestBytes, serializeProjectManifest } from '@taucad/types';
-import { convertLegacyProjectManifestBytes, mainEntryPath } from '@taucad/project-core';
 import {
   assertDistinctPaths,
   createShareArchive,
@@ -10,6 +8,7 @@ import {
 } from '#artifact.js';
 import type { ShareOpenedArtifact, ShareOpenedFile } from '#artifact.js';
 import { ShareError } from '#provider.js';
+import { repositoryProjectSnapshot } from '#repository-project.js';
 
 type ZipEntryInternal = JSZip.JSZipObject & {
   readonly unsafeOriginalName?: string;
@@ -225,32 +224,5 @@ export const normalizeRepositoryArchive = async (
   root: string,
 ): Promise<ShareOpenedArtifact> => {
   const files = await selectRepositoryFiles(archive, { root, limits: repositoryShareLimits });
-  const manifestFile = files.find(({ path }) => path === 'tau.json');
-  if (!manifestFile) {
-    return failInvalid('The repository project does not contain a root tau.json.');
-  }
-  const parsed = parseProjectManifestBytes(manifestFile.content);
-  const legacy = parsed.success ? undefined : convertLegacyProjectManifestBytes(manifestFile.content);
-  const manifest = parsed.success ? parsed.data : legacy?.success ? legacy.data.manifest : undefined;
-  if (!manifest) {
-    return failInvalid('The repository project manifest is invalid.');
-  }
-  const entryPath = mainEntryPath(manifest);
-  if (entryPath === undefined) {
-    return failInvalid('The repository project has no model file yet.');
-  }
-  if (!files.some(({ path }) => path === entryPath)) {
-    failInvalid('The repository project entry file does not exist.');
-  }
-  const normalized = await createShareArchive({
-    entryPath,
-    files: files.map((file) => ({
-      ...file,
-      content: file.path === 'tau.json' ? serializeProjectManifest(manifest) : file.content,
-      sha256: '',
-      role: file.path === entryPath ? 'entry' : 'project-metadata',
-    })),
-    warnings: [],
-  });
-  return openShareArchive(normalized);
+  return openShareArchive(await createShareArchive(repositoryProjectSnapshot(files)));
 };

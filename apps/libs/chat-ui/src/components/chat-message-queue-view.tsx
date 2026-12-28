@@ -13,19 +13,20 @@ import {
 } from '@taucad/ui/components/dropdown-menu';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@taucad/ui/components/tooltip';
 import type { QueuedChatMessage } from '#db/chat-message-queue-store.js';
+import type { MessageId } from '@taucad/project-core/chat-history-id';
 
 /** What Send now does: it interrupts the running turn, keeping that turn's work, and sends the message in its place. */
 export const sendNowTooltip = 'Stop the current turn and send this now. Work so far is kept.';
 
 export type ChatMessageQueueProps = {
   readonly items: readonly QueuedChatMessage[];
-  readonly sendingId?: string;
+  readonly sendingId?: MessageId;
   readonly error?: string;
   /** The chat's one failure region already says `error`'s failure: the strip shows it without a second alert. */
   readonly isErrorAnnounced?: boolean;
-  readonly onEdit: (id: string, text: string | undefined) => Promise<void>;
-  readonly onSteer: (id: string) => Promise<void>;
-  readonly onMove: (id: string, beforeId: string | undefined) => Promise<void>;
+  readonly onEdit: (id: MessageId, text: string | undefined) => Promise<void>;
+  readonly onSteer: (id: MessageId) => Promise<void>;
+  readonly onMove: (id: MessageId, beforeId: MessageId | undefined) => Promise<void>;
   readonly onRetry: () => void;
 };
 
@@ -40,18 +41,20 @@ export function ChatMessageQueueView({
   onMove,
   onRetry,
 }: ChatMessageQueueProps): React.JSX.Element | undefined {
-  const rows = useRef(new Map<string, HTMLLIElement>());
-  const pointer = useRef<{ id: string; startY: number; beforeId?: string; moved: boolean } | undefined>(undefined);
-  const [drag, setDrag] = useState<{ id: string; beforeId?: string }>();
-  const [editing, setEditing] = useState<string>();
+  const rows = useRef(new Map<MessageId, HTMLLIElement>());
+  const pointer = useRef<{ id: MessageId; startY: number; beforeId?: MessageId; moved: boolean } | undefined>(
+    undefined,
+  );
+  const [drag, setDrag] = useState<{ id: MessageId; beforeId?: MessageId }>();
+  const [editing, setEditing] = useState<MessageId>();
   const [text, setText] = useState('');
-  const [pending, setPending] = useState<{ id: string; label: string }>();
+  const [pending, setPending] = useState<{ id: MessageId; label: string }>();
   /* The row the person sent with Send now: it speaks until it stops being busy, past `onSteer` settling while the
    * durable steer is still in flight. */
-  const [steered, setSteered] = useState<string>();
+  const [steered, setSteered] = useState<MessageId>();
   const [actionError, setActionError] = useState<{
     message: string;
-    id: string;
+    id: MessageId;
     label: string;
     operation: () => Promise<void>;
   }>();
@@ -68,7 +71,7 @@ export function ChatMessageQueueView({
   if (items.length === 0 && error === undefined && visibleError === undefined) {
     return undefined;
   }
-  const act = (id: string, label: string, operation: () => Promise<void>): void => {
+  const act = (id: MessageId, label: string, operation: () => Promise<void>): void => {
     setPending({ id, label });
     setActionError(undefined);
     // async-iife: bootstrap — keep the row intact and report a failed filesystem action.

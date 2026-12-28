@@ -18,13 +18,14 @@ import { ImmutableRevisionTree, revisionId } from '@taucad/revisions/algorithms'
 import { createRevisionActors } from '@taucad/revisions/revision-effects';
 import type { RevisionFileSystem } from '@taucad/revisions/revision-effects';
 import { testProjectId } from '#services/revision-ids.fixture.js';
+import type { StoredRunId } from '@taucad/agent-host/wire';
 
 export type OpfsRequest =
   | Readonly<{ op: 'init'; directory: string }>
   | Readonly<{ op: 'writeRevision'; directory: string; parent: string | undefined; content: string }>
   | Readonly<{ op: 'updateRef'; directory: string; expectedHead: string | undefined; head: string }>
   | Readonly<{ op: 'readRef'; directory: string }>
-  | Readonly<{ op: 'writeLease'; directory: string; runId: string }>
+  | Readonly<{ op: 'writeLease'; directory: string; runId: StoredRunId }>
   | Readonly<{ op: 'readLeases'; directory: string }>
   | Readonly<{ op: 'applyPointerTree'; directory: string; files: number; surface: PointerTreeSurface }>;
 

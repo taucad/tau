@@ -217,11 +217,10 @@ type OpenRscadNativeHandle = {
   entryPath: string;
   is2d: boolean;
   issues: KernelIssue[];
+  /** Counts of the preview's separate parts. */
   stats: {
-    area: number;
     triangleCount: number;
     vertexCount: number;
-    volume: number;
   };
 };
 
@@ -563,7 +562,7 @@ class OpenRscadExportError extends Error {
 }
 
 /** Engine version this kernel is authored against. @public */
-const engineVersion = '0.11.0-beta.5';
+const engineVersion = '0.11.0-beta.6';
 
 /**
  * Build metadata for changes in this kernel's own meshing, which the engine release does not capture.
@@ -705,6 +704,8 @@ export const createOpenrscadKernel = ({
         logger,
       });
       const includeEdges = false;
+      // `measure: false` here and in `render`: nothing in a view shows the volume or area, and fusing every part to find
+      // them was most of a slider change on a model of many parts.
       const span = tracer.startSpan('openrscad.export-3d', {
         phase: 'computingGeometry',
         includeEdges,
@@ -721,6 +722,7 @@ export const createOpenrscadKernel = ({
               tessellation: scriptResolution,
               exportOptions: {
                 includeEdges,
+                measure: false,
               },
             }),
           ),
@@ -746,10 +748,8 @@ export const createOpenrscadKernel = ({
         is2d: result.is2d,
         issues,
         stats: {
-          area: result.area,
           triangleCount: result.triangleCount,
           vertexCount: result.vertexCount,
-          volume: result.volume,
         },
       };
       return {
@@ -795,6 +795,7 @@ export const createOpenrscadKernel = ({
                 tessellation: resolution,
                 exportOptions: {
                   includeEdges,
+                  measure: false,
                 },
               }),
             ),

@@ -37,6 +37,9 @@ import { TitleCapsule } from '#routes/w.$workspace.$project/title-capsule.js';
 import { useEditorFileLabels } from '#routes/w.$workspace.$project/editor-file-label.js';
 import { useFilePaneAlternateView } from '#routes/w.$workspace.$project/file-pane-alternate-view.js';
 import { requestWorkbenchNewFile } from '#routes/w.$workspace.$project/workbench-reveal.js';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
+import { editorPaneIdSchema } from '@taucad/ui-core/types/editor-pane-id';
+import type { EditorPaneId } from '@taucad/ui-core/types/editor-pane-id';
 
 export const keyCombinationEditor = projectWorkspaceKeyCombinations.editor;
 
@@ -81,9 +84,9 @@ const isPanelReadOnly = (panel: IDockviewPanel): boolean =>
   (panel.params as Readonly<Record<string, unknown>> | undefined)?.['readOnly'] === true;
 
 /** The pane a panel's source view registered under, for Find in file. */
-const panelPaneId = (panel: IDockviewPanel): string | undefined => {
+const panelPaneId = (panel: IDockviewPanel): EditorPaneId | undefined => {
   const paneId = (panel.params as Readonly<Record<string, unknown>> | undefined)?.['paneId'];
-  return typeof paneId === 'string' ? paneId : undefined;
+  return editorPaneIdSchema.safeParse(paneId).data;
 };
 
 /**
@@ -96,7 +99,7 @@ function FindInFileItem({
   panel,
   onFind,
 }: Readonly<{
-  projectId: string;
+  projectId: WorkingCopyId;
   panel: IDockviewPanel;
   /** Takes the find request; it runs as the page closes, so the find field keeps the focus. */
   onFind: (target: Parameters<typeof openEditorFind>[0]) => void;

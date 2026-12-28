@@ -64,6 +64,8 @@ import { createEventLogReducer } from '#log/reducer.js';
 import { mergeLogSegments, mergeSegmentsUpTo, parseLogSegments } from '#log/segments.js';
 import { serializeLogEventBytes } from '#log/serialization.js';
 import { testChatId, testMessageId, testToolCallId, testTurnId } from '#test/wire-ids.fixture.js';
+import { storedRunIdSchema, storedProjectIdSchema } from '#wire/stored-ids.js';
+import { segmentDeviceIdSchema } from '#wire/ids.js';
 
 const corpusDirectory = fileURLToPath(new URL('../../specs/lean/corpus/', import.meta.url));
 const freshDirectory = fileURLToPath(
@@ -146,7 +148,7 @@ const settlementBody = (content: number): Settlement =>
           type: 'turn.finalized',
           turnId: testTurnId('t'),
           chatId: testChatId('chat'),
-          projectId: 'p',
+          projectId: storedProjectIdSchema.parse('p'),
           changedPaths: [`f${content}`],
           trigger: 'turn',
           runIds: [],
@@ -324,7 +326,7 @@ const ledgerLines = (ledger: ChatLedger, prefix = ''): string[] => {
       listText(settlements),
       listText(pending),
       entry.openInvocation ?? '-',
-      replayedStartOutcome(ledger, runId),
+      replayedStartOutcome(ledger, storedRunIdSchema.parse(runId)),
     ].join(' ');
   });
   for (const [attemptId, invocation] of Object.entries(ledger.invocations)) {
@@ -367,7 +369,7 @@ const hostSettle = async (
       ledger: foldChatLedger(emptyChatLedger, initial),
       leaderEpoch: 'e99',
       recordedAt: new Date(base + 999_999).toISOString(),
-      rows: [{ runId: `r${settle.run}`, body: settlementBody(settle.content) }],
+      rows: [{ runId: storedRunIdSchema.parse(`r${settle.run}`), body: settlementBody(settle.content) }],
     });
     const after = await copy.read();
     return after.length > initial.length ? 'appended' : 'skipped';
@@ -381,7 +383,7 @@ const gateOne = (ledger: ChatLedger, run: number, body: LogRowBody): string => {
   const rows = stampRows({
     ledger,
     leaderEpoch: 'e99',
-    runId: `r${run}`,
+    runId: storedRunIdSchema.parse(`r${run}`),
     recordedAt: new Date(base).toISOString(),
     bodies: [body],
   });
@@ -922,7 +924,10 @@ const mergeTrace = (
   }
   const conflicts: string[] = [];
   const merged = mergeLogSegments(
-    segments.map((segment) => ({ deviceId: `d${segment.device}`, bytes: segmentBytes(segment.rows) })),
+    segments.map((segment) => ({
+      deviceId: segmentDeviceIdSchema.parse(`d${segment.device}`),
+      bytes: segmentBytes(segment.rows),
+    })),
     {
       onConflict: ({ key, keptDeviceId, droppedDeviceId }) => {
         conflicts.push(`${keyText(key)}:${keptDeviceId.slice(1)}:${droppedDeviceId.slice(1)}`);
@@ -937,7 +942,10 @@ const mergeTrace = (
   ];
   for (const bound of bounded?.bounds ?? []) {
     const parsed = parseLogSegments(
-      segments.map((segment) => ({ deviceId: `d${segment.device}`, bytes: segmentBytes(segment.rows) })),
+      segments.map((segment) => ({
+        deviceId: segmentDeviceIdSchema.parse(`d${segment.device}`),
+        bytes: segmentBytes(segment.rows),
+      })),
     );
     text.push(`MERGEB ${bound}`);
     expected.push(`MB ${listText(mergeSegmentsUpTo(parsed, base + bound).rows.map((event) => keyText(event)))}`);
@@ -1027,7 +1035,7 @@ const admissionTrace = (): Trace => {
 /** One batch of a run's rows for the term and carry traces: a lone heartbeat, or a row that is none. */
 const batchOf = (run: string, heartbeat: string): ChatRunRow[] => [
   {
-    runId: `r${run}`,
+    runId: storedRunIdSchema.parse(`r${run}`),
     body: (heartbeat === '1' ? { type: 'run.heartbeat' } : { type: 'run.lifecycle', state: 'running' }) as LogRowBody,
   },
 ];
@@ -1078,7 +1086,7 @@ const termsTrace = (): Trace => {
             ...terms,
             proposed: [
               ...(terms.proposed ?? []),
-              { replaces: 't1', leaderEpoch: `t${c!}`, admission: Number(a), runId: `r${b!}` },
+              { replaces: 't1', leaderEpoch: `t${c!}`, admission: Number(a), runId: storedRunIdSchema.parse(`r${b!}`) },
             ],
           };
         } else if (step.startsWith('w') || step.startsWith('b')) {
@@ -1123,7 +1131,12 @@ const crossAdmissionTrace = (): Trace => {
           );
           const foreign = list.map((run): PassedRun => {
             const [runId, abandoned, said, words] = run.split(':');
-            return { runId: runId!, abandoned: abandoned === '1', said: said === '1', words: words === '1' };
+            return {
+              runId: storedRunIdSchema.parse(runId!),
+              abandoned: abandoned === '1',
+              said: said === '1',
+              words: words === '1',
+            };
           });
           const admitted = commandAdmission(verb, { takenOver, foreignWrote, foreign });
           expected.push(
@@ -1167,8 +1180,10 @@ const carryTrace = (): Trace => {
           ...carried,
           {
             admission: Number(a),
-            runId: `r${b!}`,
-            says: says.map((run): ChatRunRow => ({ runId: run, body: { type: 'run.heartbeat' } })),
+            runId: storedRunIdSchema.parse(`r${b!}`),
+            says: says.map(
+              (run): ChatRunRow => ({ runId: storedRunIdSchema.parse(run), body: { type: 'run.heartbeat' } }),
+            ),
           },
         ];
       } else if (step.startsWith('w') || step.startsWith('h')) {
@@ -1194,7 +1209,11 @@ const carryTrace = (): Trace => {
         );
       } else if (step.startsWith('s')) {
         /* Round 22: a row settles the run, as a Stop's does while the approved call is open. */
-        carried = carriedAfterRow(carried, undefined, { runId: `r${a!}`, type: 'run.lifecycle', state: 'cancelled' });
+        carried = carriedAfterRow(carried, undefined, {
+          runId: storedRunIdSchema.parse(`r${a!}`),
+          type: 'run.lifecycle',
+          state: 'cancelled',
+        });
       } else {
         carried = carriedAfterAnswer(carried, Number(a), b === '1');
       }
@@ -1434,7 +1453,7 @@ const appendMergeTrace = (): Trace[] => {
     text.push(`APPENDM ${device} ${rowLine(appended)}`, 'X');
     const merged = mergeLogSegments(
       segments.map((segment) => ({
-        deviceId: `d${segment.device}`,
+        deviceId: segmentDeviceIdSchema.parse(`d${segment.device}`),
         bytes: segmentBytes(segment.device === device ? [...segment.rows, appended] : segment.rows),
       })),
     );
@@ -1484,7 +1503,10 @@ const refreshMergeTrace = (): Trace[] => {
       ? segments.map((segment) => (segment.device === device ? { device, rows: [...segment.rows, brought] } : segment))
       : [...segments, { device, rows: [brought] }];
     const merged = mergeLogSegments(
-      next.map((segment) => ({ deviceId: `d${segment.device}`, bytes: segmentBytes(segment.rows) })),
+      next.map((segment) => ({
+        deviceId: segmentDeviceIdSchema.parse(`d${segment.device}`),
+        bytes: segmentBytes(segment.rows),
+      })),
     );
     return { text, expected: [`T ${name}`, `MR ${merged.map((event) => mergedText(event)).join(',')}`, 'X'] };
   });

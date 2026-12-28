@@ -13,6 +13,7 @@
  * @module
  */
 import type { ViewerNode, WorkbenchLaneNode, WorkbenchLayout, WorkbenchTab } from '@taucad/workbench';
+import { isOneOf } from '@taucad/utils/one-of';
 import type { ActorRefFrom } from 'xstate';
 import { Topic } from '@taucad/events';
 import { isFeatureEnabled } from '#flags/feature-flags.js';
@@ -38,6 +39,7 @@ import type {
   WorkbenchLayoutSnapshot,
 } from '#routes/w.$workspace.$project/workbench-layout-controller.js';
 import type { WorkbenchPanelId } from '#routes/w.$workspace.$project/project-workspace-context.panels.js';
+import { workbenchPanelIds } from '#routes/w.$workspace.$project/project-workspace-context.panels.js';
 
 type EditorRef = ActorRefFrom<typeof editorMachine>;
 
@@ -243,7 +245,7 @@ export function createWorkbenchLayoutControllerShim(
     }
     let answer: WorkbenchLaneNode | false | undefined = false;
     if (delivery.target.kind === 'pane') {
-      answer = target.openPanel(delivery.target.pane as WorkbenchPanelId);
+      answer = isOneOf(workbenchPanelIds, delivery.target.pane) ? target.openPanel(delivery.target.pane) : false;
     } else if (target.activateFile !== undefined && selectOpenFilePaths(editor).includes(delivery.target.path)) {
       // A file the editor holds is shown; one it closed since is not reopened by its old intent.
       answer = target.activateFile(delivery.target.path);

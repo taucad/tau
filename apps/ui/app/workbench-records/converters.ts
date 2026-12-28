@@ -1,16 +1,29 @@
 import type { SerializedDockview } from 'dockview-react';
 import { Orientation } from 'dockview-react';
-import type { WorkbenchLaneNode, WorkbenchLaneTab, WorkbenchNode, ViewerNode, ViewerTab } from '@taucad/workbench';
-import { paneIds, workbenchIdSchema, workbenchLaneNodeSchema, viewerNodeSchema } from '@taucad/workbench';
-import { randomUuid } from '@taucad/utils/id';
+import type {
+  WorkbenchLaneNode,
+  WorkbenchLaneTab,
+  WorkbenchNode,
+  WorkbenchViewId,
+  ViewerNode,
+  ViewerTab,
+} from '@taucad/workbench';
+import {
+  generateWorkbenchViewId,
+  paneIds,
+  workbenchViewIdSchema,
+  workbenchLaneNodeSchema,
+  viewerNodeSchema,
+} from '@taucad/workbench';
 import { generateEditorPaneId } from '@taucad/ui-core/types/editor-pane-id';
 import { paneTitle } from '#workbench-records/pane-titles.js';
+import type { EditorPaneId } from '@taucad/ui-core/types/editor-pane-id';
 
 type Lane = 'viewer' | 'workbench';
 type LaneNode<L extends Lane> = L extends 'viewer' ? ViewerNode : WorkbenchLaneNode;
 type GridNode = SerializedDockview['grid']['root'];
 type Dimensions = Readonly<{ width: number; height: number }>;
-type FileDeviceState = Readonly<{ paneId: string; filesWidth?: number }>;
+type FileDeviceState = Readonly<{ paneId: EditorPaneId; filesWidth?: number }>;
 type BuildPosition = Readonly<{ orientation: Orientation; size: number; bounds: Dimensions; path: string }>;
 type GroupView = { id: string; views: string[]; activeView: string | undefined };
 
@@ -32,9 +45,6 @@ export type DockviewProjectionOptions = Readonly<{
   /** Every window-local placeholder to keep, each after its group's record tabs; records never carry them. */
   placeholders?: readonly DockviewPlaceholder[];
 }>;
-
-/** The view record id is portable; the Dockview panel id remains an implementation detail. */
-export const mintViewRecordId = (): string => `v-${randomUuid().replaceAll('-', '').slice(0, 8)}`;
 
 const directionOf = (orientation: Orientation): 'row' | 'column' =>
   orientation === Orientation.HORIZONTAL ? 'row' : 'column';
@@ -184,7 +194,7 @@ export function toDockview<L extends Lane>(
 export function fromDockview<L extends Lane>(
   lane: L,
   layout: SerializedDockview,
-  legacyViewIds: Map<string, string> = new Map<string, string>(),
+  legacyViewIds: Map<string, WorkbenchViewId> = new Map<string, WorkbenchViewId>(),
 ): LaneNode<L> {
   if ((layout.floatingGroups?.length ?? 0) > 0 || (layout.popoutGroups?.length ?? 0) > 0 || layout.edgeGroups) {
     throw new Error('Floating, popout and edge groups cannot be represented in a workbench record.');
@@ -246,9 +256,9 @@ export function fromDockview<L extends Lane>(
         if (typeof view !== 'string') {
           throw new TypeError(`Missing view id: ${id}`);
         }
-        let recordId = view;
-        if (!workbenchIdSchema.safeParse(view).success) {
-          recordId = legacyViewIds.get(id) ?? mintViewRecordId();
+        const parsed = workbenchViewIdSchema.safeParse(view);
+        const recordId = parsed.success ? parsed.data : (legacyViewIds.get(id) ?? generateWorkbenchViewId());
+        if (!parsed.success) {
           legacyViewIds.set(id, recordId);
         }
         tabs.push({ kind: 'view', view: recordId });

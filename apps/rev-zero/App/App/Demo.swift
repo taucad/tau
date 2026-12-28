@@ -392,9 +392,12 @@ enum Demo {
             let start = clock.now
             await app.pictured()
             guard let project = app.projects.first(where: { $0.name == example.name }) else { continue }
-            let pictures = await Turntable.read(app.store.turntable(of: project.id))
-            print("turntable: \(id) \(pictures.count) pictures, \(pictures.reduce(0) { $0 + $1.count } / 1024) KB in \((clock.now - start) / .milliseconds(1)) ms") // lint: allow read by CI
-            if pictures.count != Turntable.count { throw AppError.noGraphics }
+            let time = (clock.now - start) / .milliseconds(1)
+            for file in [app.store.turntable(of: project.id), app.store.tile(of: project.id)] {
+                let pictures = await Turntable.read(file)
+                print("turntable: \(id) \(file.lastPathComponent) \(pictures.count) pictures, \(pictures.reduce(0) { $0 + $1.count } / 1024) KB, both in \(time) ms") // lint: allow read by CI
+                if pictures.count != Turntable.count { throw AppError.noGraphics }
+            }
             if ["robot-arm", "gyroid-ball"].contains(id) { await app.pin(project, true) }
         }
     }

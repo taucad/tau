@@ -406,6 +406,7 @@ const runEvaluation = async <T>(input: {
     input.schedulePublication({
       actionDigest: actionKey,
       signal: evaluation.signal,
+      value,
       run: async ({ signal }): Promise<ComputePublicationOutcome> => {
         throwIfAborted(signal);
         // A best-effort publication never throws past an abort.

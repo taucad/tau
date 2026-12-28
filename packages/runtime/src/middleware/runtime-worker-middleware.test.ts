@@ -16,10 +16,12 @@ import type { EvaluateResult } from '#types/runtime-kernel-v2.types.js';
 import { defineMiddlewareV2 } from '#middleware/runtime-middleware-v2.js';
 // oxlint-disable-next-line no-restricted-imports, import/extensions -- Runtime-private white-box fixture stays outside the package build graph.
 import { createGeometryFile, MockKernelWorker } from '../../test/support/kernel-worker.fixture.js';
+import { runtimeRequestIdSchema, runtimeSubscriptionIdSchema, runtimeDocumentIdSchema } from '#types/runtime-ids.js';
+import type { RuntimeDocumentId } from '#types/runtime-ids.js';
 
 let documentSequence = 0;
 const evaluateDocument = async (worker: MockKernelWorker) => {
-  const documentId = `middleware-${++documentSequence}`;
+  const documentId = runtimeDocumentIdSchema.parse(`middleware-${++documentSequence}`);
   const evaluated: Array<Parameters<NonNullable<MockKernelWorker['onEvaluated']>>[0]> = [];
   worker.onEvaluated = (event) => {
     if (event.documentId === documentId) {
@@ -39,15 +41,20 @@ const evaluateDocument = async (worker: MockKernelWorker) => {
   return { documentId, result: evaluated[0]! };
 };
 
-const renderDocument = async (worker: MockKernelWorker, documentId: string) => {
-  const subscriptionId = `view-${++documentSequence}`;
+const renderDocument = async (worker: MockKernelWorker, documentId: RuntimeDocumentId) => {
+  const subscriptionId = runtimeSubscriptionIdSchema.parse(`view-${++documentSequence}`);
   const rendered: Array<Parameters<NonNullable<MockKernelWorker['onRendered']>>[0]> = [];
   worker.onRendered = (event) => {
     if (event.subscriptionId === subscriptionId) {
       rendered.push(event);
     }
   };
-  worker.handleOpenView({ documentId, subscriptionId, requestId: subscriptionId, view: 'model' });
+  worker.handleOpenView({
+    documentId,
+    subscriptionId,
+    requestId: runtimeRequestIdSchema.parse(subscriptionId),
+    view: 'model',
+  });
   await vi.waitFor(() => {
     expect(rendered).toHaveLength(1);
   });

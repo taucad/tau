@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { describe, it, expect, vi, afterAll, afterEach, beforeAll } from 'vitest';
+import { describe, it, expect, vi, afterAll, afterEach, beforeAll, beforeEach } from 'vitest';
 import { loadWasmBinary, compileWasmStreaming } from '#framework/wasm-loader.js';
 import type { RuntimeSpanTracer } from '#types/runtime-tracer.types.js';
 
@@ -269,6 +269,12 @@ describe('asset integrity', () => {
     });
   });
 
+  beforeEach(() => {
+    // `vitest.setup.ts` stubs `fetch` with an empty mock; these rows fetch from the local server, so each starts from
+    // the platform's own `fetch` rather than relying on an earlier row having unstubbed it.
+    vi.unstubAllGlobals();
+  });
+
   afterEach(() => {
     Reflect.deleteProperty(globalThis, registryKey);
   });
@@ -300,6 +306,67 @@ describe('asset integrity', () => {
     );
     await expect(loadWasmBinary(url)).rejects.toThrow('fetch failed');
     expect(compileSpy).not.toHaveBeenCalled();
+  });
+
+  it('retries a rejected fetch once with `cache: reload` when an integrity is registered (OW11, PK6)', async () => {
+    // A stored copy that fails its integrity is refused as a network error; the retry asks past every cache, so a
+    // service worker steps aside and the network's copy loads on the same page load.
+    const wasmBytes = new ArrayBuffer(8);
+    const fetchSpy = vi
+      .fn()
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockResolvedValue({ ok: true, arrayBuffer: vi.fn().mockResolvedValue(wasmBytes) });
+    vi.stubGlobal('fetch', fetchSpy);
+    register('https://example.com/assets/draco.wasm', 'sha384-expected');
+
+    try {
+      await expect(loadWasmBinary('https://example.com/assets/draco.wasm')).resolves.toBe(wasmBytes);
+      expect(fetchSpy.mock.calls).toEqual([
+        ['https://example.com/assets/draco.wasm', { integrity: 'sha384-expected' }],
+        ['https://example.com/assets/draco.wasm', { integrity: 'sha384-expected', cache: 'reload' }],
+      ]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('retries the streaming fetch once with `cache: reload`, and compiles the second answer (OW11, PK6)', async () => {
+    // oxlint-disable-next-line consistent-type-assertions -- WebAssembly.Module is opaque; empty object suffices for mock
+    const mockModule = {} as WebAssembly.Module;
+    const answer = { ok: true, arrayBuffer: vi.fn().mockResolvedValue(new ArrayBuffer(8)) };
+    const fetchSpy = vi.fn().mockRejectedValueOnce(new TypeError('Failed to fetch')).mockResolvedValue(answer);
+    vi.stubGlobal('fetch', fetchSpy);
+    const streamingSpy = vi
+      .spyOn(WebAssembly, 'compileStreaming')
+      .mockImplementation(async (source) =>
+        (await source) === (answer as unknown as Response) ? mockModule : expect.fail(),
+      );
+    const compileSpy = vi.spyOn(WebAssembly, 'compile');
+    register('https://example.com/assets/streamed.wasm', 'sha384-expected');
+
+    try {
+      await expect(compileWasmStreaming('https://example.com/assets/streamed.wasm')).resolves.toBe(mockModule);
+      expect(fetchSpy.mock.calls).toEqual([
+        ['https://example.com/assets/streamed.wasm', { integrity: 'sha384-expected' }],
+        ['https://example.com/assets/streamed.wasm', { integrity: 'sha384-expected', cache: 'reload' }],
+      ]);
+      expect(streamingSpy).toHaveBeenCalledTimes(1);
+      expect(compileSpy).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('does not retry a rejected fetch when no integrity is registered (OW11)', async () => {
+    const fetchSpy = vi.fn().mockRejectedValue(new TypeError('Failed to fetch'));
+    vi.stubGlobal('fetch', fetchSpy);
+
+    try {
+      await expect(loadWasmBinary('https://example.com/assets/plain.wasm')).rejects.toThrow('Failed to fetch');
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('passes the registered integrity to every fetch of that URL', async () => {

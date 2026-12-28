@@ -1,11 +1,11 @@
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, inArray, isNull } from 'drizzle-orm';
 import type { DatabaseService } from '@taucad/api-database';
 import { oauthAccessToken, oauthRefreshToken } from '@taucad/api-database/schema';
-import { desktopClientId } from '#config/desktop-oauth.js';
+import { nativeClientIds } from '#config/desktop-oauth.js';
 import type { BetterAuthUser } from '#auth.type.js';
 
 /**
- * Ends every Tau Desktop sign-in an account holds: its refresh tokens are revoked and its access tokens deleted, so
+ * Ends every native app sign-in an account holds (Tau Desktop, Rev0): its refresh tokens are revoked and its access tokens deleted, so
  * each desktop is refused on its next request and cannot refresh.
  *
  * A password reset or change calls it. Better Auth ends the account's sessions then, but a desktop sign-in is not a
@@ -28,11 +28,11 @@ export const revokeDesktopSignIns = async (
     .where(
       and(
         eq(oauthRefreshToken.userId, account.id),
-        eq(oauthRefreshToken.clientId, desktopClientId),
+        inArray(oauthRefreshToken.clientId, [...nativeClientIds]),
         isNull(oauthRefreshToken.revoked),
       ),
     );
   await database
     .delete(oauthAccessToken)
-    .where(and(eq(oauthAccessToken.userId, account.id), eq(oauthAccessToken.clientId, desktopClientId)));
+    .where(and(eq(oauthAccessToken.userId, account.id), inArray(oauthAccessToken.clientId, [...nativeClientIds])));
 };

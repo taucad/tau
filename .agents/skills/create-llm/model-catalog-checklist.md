@@ -7,12 +7,14 @@ Use this checklist after loading `SKILL.md` for model/provider work.
 | Concern                            | Primary files                                                      |
 | ---------------------------------- | ------------------------------------------------------------------ |
 | Model catalog rows                 | `apps/libs/api-llm-gateway/src/models/model.constants.ts`          |
-| Model schema                       | `apps/libs/api-llm-gateway/src/models/model.schema.ts`             |
+| Model schema                       | `libs/chat/src/model-catalog/model.schema.ts`                      |
 | Catalog cap/shape tests            | `apps/libs/api-llm-gateway/src/models/model.service.test.ts`       |
 | Gateway routes, wires, credentials | `apps/libs/api-llm-gateway/src/providers/provider-gateway.ts`      |
 | Strict gateway request boundary    | `apps/libs/api-llm-gateway/src/billable-model-request.ts`          |
 | Funded routes: rates, ceilings     | `apps/libs/api-billing/src/billable-model-qualification.ts`        |
 | Funded route contract test         | `apps/libs/api-billing/src/billable-model-qualification.test.ts`   |
+| Funded route identity table        | `apps/libs/api-billing/src/billable-model-invocation.test.ts`      |
+| OpenAI input-count allowlist       | `apps/libs/api-billing/src/billable-model-input-count.ts`          |
 | Provider/family enums (chat wire)  | `libs/chat/src/schemas/provider.schema.ts`                         |
 | Tool-schema contract test          | `libs/chat/src/schemas/provider-tool-schema-compat.test.ts`        |
 | Host transport: wire + reasoning   | `packages/agent-host/src/transport/gateway-model-transport.ts`     |
@@ -21,7 +23,7 @@ Use this checklist after loading `SKILL.md` for model/provider work.
 | Self-host helper codec             | `apps/libs/api-llm-gateway/src/providers/helper-wire.ts`           |
 | Provider metadata (OTel, cache)    | `apps/libs/api-llm-gateway/src/providers/provider.service.ts`      |
 | Helper invocation                  | `apps/libs/api-llm-gateway/src/direct-model-invocation.service.ts` |
-| Environment config                 | `apps/api/app/config/environment.config.ts`                        |
+| Environment config                 | `apps/libs/api-core/src/environment.config.ts`                     |
 | Live gateway suite (gateway URL)   | `packages/agent-host/tests/live/provider-streaming.live.test.ts`   |
 | Live helper path (self-host)       | `apps/api/app/api/llm/helper-path.live.test.ts`                    |
 
@@ -36,6 +38,8 @@ Before editing, verify current model facts from official/current sources:
 - Input modalities, especially image support.
 - Tool/function calling, structured output or JSON mode, and streaming support.
 - Reasoning controls and whether Tau's transport can pass them through.
+- The provider's migration guide from the predecessor: rejected parameters, new stop reasons and changed streaming. pi-ai's `mapStopReason` throws on a stop reason it does not know, so check the pinned version when the provider adds one that Tau's requests can trigger.
+- Data-retention requirements, and whether the organization behind Tau's key meets them (Opus 5.6 and Fable 5.2 need 30-day retention and answer 400 under zero data retention unless Anthropic has authorized the organization).
 - Whether an existing gateway provider already represents the billing and runtime identity.
 
 ## Provider Decision
@@ -95,6 +99,8 @@ A provider in `fundedGatewayProviderIds` reaches its supplier on Tau Cloud only 
 - Set `rates(input, cacheRead, cacheWrite, output)` in USD per million tokens from the supplier's published pricing, and `pricingRevision` to the date you read it. A route without rates is refused as temporarily unavailable.
 - Set `outputParameter` to the field the host transport actually sends. The default is `max_tokens` for `anthropic`, `max_output_tokens` for `openai-responses`, and `max_completion_tokens` for `openai-completions`. On `openai-completions`, pi-ai picks the field in `detectCompat` (`dist/api/openai-completions.js` in `@earendil-works/pi-ai`): it sends `max_tokens` for Together, DeepSeek, Moonshot and some other providers and base URLs, and `max_completion_tokens` otherwise, unless `piModelFor` sets `compat.maxTokensField`. Read `detectCompat` for the pinned pi-ai version; do not infer the field from the provider's docs. A mismatch refuses every turn with `Exactly one bounded output-token maximum is required`.
 - Set `allowsImage: false` for text-only models and `combinedMaximum` where the supplier bounds input plus output together.
+- Price every rate from the supplier's current page, not from the sibling row: cache-read multipliers differ between releases (Anthropic's 5.5 and 5.6 Opus and Sonnet read at 0.05x base input, Sonnet 5 at 0.1x). Keep the row's `details.cost` and the route's rates equal, except where a long-context tier prices the route higher.
+- Update the funded route count and identity table in the two test files above. For an OpenAI model, add the provider model id to `countModels` in `billable-model-input-count.ts`; for a tiered model, add the long-context base rates and the row in `development-reserve-promise.test.ts`.
 - Run the funded route contract test. It sends each funded row's real host request through the real resolver at the row's catalog output ceiling, so it catches a wrong field or a low ceiling. Re-check `outputParameter` for every funded route when pi-ai is upgraded.
 
 ## Catalog Row Checklist
@@ -103,7 +109,7 @@ Every model row should explicitly address:
 
 - `id`, `name`, `slug`, and provider `model`.
 - `provider.id`, `provider.name`, and `providerKind`.
-- `recommended` only when product-visible defaults should include it. Self-host helper surfaces fall back to the first `recommended` enabled row when `openai-gpt-5.6-luna` is unconfigured, so this flag also selects the helper model.
+- `recommended` only when product-visible defaults should include it. Self-host helper surfaces fall back to the first `recommended` enabled row when `openai-gpt-6-luna` is unconfigured, so this flag also selects the helper model.
 - `description` as one concise CAD-task sentence.
 - `support.tools`, `support.toolChoice`, and `support.modalities` when relevant.
 - `details.family` and `details.families`.
@@ -113,6 +119,7 @@ Every model row should explicitly address:
 - `configuration.streaming`.
 - Reasoning, thinking, temperature, or output config only when the transport forwards them.
 - `enabled: false` when public exposure is unsafe or intentionally staged.
+- When the row succeeds an older release in its family: set the new row `recommended: true`, set the predecessor `recommended: false` with a "Previous … release" description, and keep the predecessor enabled. If the predecessor was the default, move `default: true` to the new row in the same change; a default that is not recommended is off in the picker.
 - `default: true` on exactly one enabled row: the model a new chat starts on when the person has not chosen one. The field is optional; the API throws if more than one row sets it, and the UI holds no default of its own.
 
 ## Description Rubric
@@ -152,7 +159,7 @@ Two more facts live in the row's `support.reasoning` and are true per model, not
 
 A Vertex row goes through Tau's OpenAI-compatible route, not Gemini's native `generateContent`. Facts a model author must know:
 
-- Thinking levels are per model; Gemini 4 Hydrogen rejects `MINIMAL` outright. Tau cannot declare `MINIMAL`: the `thinkingLevel` enum in `model.schema.ts` and the gateway transport admit only `LOW`, `MEDIUM`, `HIGH`. Setting a level the model rejects is a request-time refusal, not a downgrade.
+- Thinking levels are per model; Gemini 4 Hydrogen rejects `MINIMAL` outright. Tau cannot declare `MINIMAL`: the `thinkingLevel` enum in `model.schema.ts` admits only `LOW`, `MEDIUM` and `HIGH` as a row default, and the gateway request boundary admits those plus `XHIGH`, which only the rows that list `xhigh` in `support.reasoning.levels` may send. Setting a level the model rejects is a request-time refusal, not a downgrade.
 - Streamed tool-call arguments are never requested: `extra_body.google.stream_function_call_arguments` on the OpenAI-compatible route is refused by `billable-model-request.ts` and never sent by the helper codec. Every Vertex call, the self-host helper included, uses that route; none uses native `generateContent`. Vertex sheds requests carrying it with a pre-stream 499 CANCELLED while its shared-quota pool is stressed (near-deterministic inside such a window, 0/120 outside one), and its streamed-arguments serializer also cancels a turn mid-stream — HTTP 200, real deltas, then a bare `[{"error":{"code":499,…"CANCELLED"}}]` tail no pre-stream retry can see — whenever a tool call closes a nested object on a string value. That value shape is why no schema contract test can guarantee it away: `apply_parameter_operation` is 0/9 live with the flag and 9/9 without it across Gemini 3.7 Flash, 3.8 Flash and 3.1 Pro, so the live matrix's `apply_parameter_operation` row is the standing guard for anyone re-enabling the flag once Google fixes the serializer.
 - Thought-signature echo is handled by `vertex-completions-shim.ts`: it captures `extra_content.google.thought_signature` off the response stream and replays it onto outbound tool calls. Do not add a second signature path in a catalog change.
 - Tool schemas must satisfy the contract test. Vertex rejects `$ref`/`definitions` loops and a non-object top-level schema outright.
@@ -196,7 +203,7 @@ When a funded route, a funded row's output ceiling or the pi-ai version changed:
 pnpm nx test api-billing --watch=false src/billable-model-qualification.test.ts
 ```
 
-Then the live ladder. `api:test:live` runs an in-process live gateway harness (suites under `apps/api/app/testing/live/`: a provider matrix suite and a provider-switch suite) against real keys from `apps/api/.env`, with no running API required. The harness boots the gateway with `ModelInvocationModule.forRoot({ tauCloudEnabled: false })` in `live-gateway.harness.ts`, so it skips route qualification, metering and settlement entirely. A green live matrix says nothing about whether Tau Cloud admits the model:
+Then the live ladder. `api:test:live` runs an in-process live gateway harness (suites under `apps/api/app/testing/live/`: a provider matrix suite and a provider-switch suite) against real keys from `apps/api/.env`, with no running API required. In a cloud agent session, supply the Anthropic key as `TAU_TEST_ANTHROPIC_API_KEY`; `vitest.live.config.ts` prefers it, because the session keeps `ANTHROPIC_API_KEY` for its own harness. The harness boots the gateway with `ModelInvocationModule.forRoot({ tauCloudEnabled: false })` in `live-gateway.harness.ts`, so it skips route qualification, metering and settlement entirely. A green live matrix says nothing about whether Tau Cloud admits the model:
 
 ```bash
 pnpm nx run api:test:live

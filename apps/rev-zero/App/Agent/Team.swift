@@ -17,7 +17,7 @@ final class Team {
     /// Every agent in a seat, every thread that ever was, and the workers that finished last.
     private(set) var members: [TeamMember]
     /// What the agents keep for each other, the oldest first.
-    private(set) var notes: [SharedNote]
+    private(set) var memory: [MemoryEntry]
     /// Why nothing moves, when something is in the way.
     private(set) var obstacle: (any Error)?
 
@@ -46,6 +46,15 @@ final class Team {
     @ObservationIgnored private var watchers: [CheckedContinuation<Void, Never>] = []
     /// Whether what is in the way goes by itself, once the person is back.
     @ObservationIgnored private var isAway = false
+    /// What the person wrote in sessions while the coordinator was at work on a request. It reads that afterwards.
+    @ObservationIgnored private var copies: [(session: TeamMember, words: String)] = []
+    /// The sessions whose copies the coordinator reads now. Nobody waits for it then, and what it says is not shown unless
+    /// it did something. `nil` at all other times.
+    @ObservationIgnored private var origins: [TeamMember]?
+    /// How often the coordinator had changed the model before it read them.
+    @ObservationIgnored private var changesBefore = 0
+    /// The words that come with this step answer what the coordinator said aside.
+    @ObservationIgnored private var isReportAside = false
     /// Whether a request of the person's waits for the coordinator.
     @ObservationIgnored private var isAttended = false
     /// The answer the coordinator is giving, and whether the person broke it off to have their words read.
@@ -64,7 +73,7 @@ final class Team {
         project = document.id
         revision = document.revision
         let solo = AgentTopology.solo.rules
-        notes = record?.notes ?? []
+        memory = record?.notes ?? []
         guard let record else {
             (tree, topology, members) = (treeInitial(), solo, [])
             return
@@ -96,6 +105,9 @@ final class Team {
     /// Whether something will still happen without the person doing anything.
     var goesOn: Bool { isMoving || isAway }
 
+    /// The project's own conversation.
+    var conversation: [ChatEntry] { session.document?.id == project ? session.document?.project.chat ?? [] : [] }
+
     func member(_ id: UInt32) -> TeamMember? { members.first { $0.id == id } }
 
     /// The agent as the core has it. `nil` once it has left its seat.
@@ -124,6 +136,7 @@ final class Team {
         let coordinator = coordinator(pick)
         if isIdle { coordinator.pick = pick }
         coordinator.arrived += blocks
+        spoke(to: 0)
         resume(treePauses(tree: tree))
         step(.said(to: 0))
         try await coordinatorEnds()
@@ -137,6 +150,7 @@ final class Team {
     func hear(_ blocks: [JSONValue]) {
         guard isAttending, let coordinator = member(0) else { return }
         coordinator.arrived += blocks
+        spoke(to: 0)
         step(.said(to: 0))
     }
 
@@ -162,11 +176,14 @@ final class Team {
     /// The person says to go on after a pause.
     func goOn() async throws {
         resume(treePauses(tree: tree))
-        // Threads may be at work without it.
-        if isAtWork(0) { try await coordinatorEnds() }
+        // Threads may be at work without it, and nobody waits for what it says to a copy.
+        if isAtWork(0), origins == nil { try await coordinatorEnds() }
     }
 
-    func stop() { step(.stop) }
+    func stop() {
+        copies = []
+        step(.stop)
+    }
 
     /// The project is closed. Whoever is at work goes on when it is opened again and the person says so.
     func close() async {
@@ -178,8 +195,18 @@ final class Team {
     /// The system ended the time in the background.
     func suspend() { pause(.suspended, for: AwayError.stopped) }
 
-    /// Stop one thread and everything it started.
-    func stop(_ id: UInt32) { step(.stopOne(agent: id)) }
+    /// Stop one session and everything it started. Other agents leave it alone until the person has spoken.
+    func stop(_ id: UInt32) {
+        let member = member(id)
+        let before = member?.halt
+        member?.halt = .fresh
+        if step(.stopOne(agent: id)) != .stopped { member?.halt = before }
+    }
+
+    /// The person said something to an agent, and may want more of what they had stopped below it.
+    private func spoke(to id: UInt32) {
+        for member in sessions(of: id) where member.halt == .fresh { member.halt = .past }
+    }
 
     /// The person's words for a thread, which is given its seat again when it had left it.
     func say(_ words: String, to id: UInt32) {
@@ -189,12 +216,67 @@ final class Team {
             member.chat.append(ChatEntry(role: .problem, text: refusal.plain))
             return change()
         }
+        // The answer to its own question belongs nowhere else.
+        let isChoice = state(of: member) == .waitingOnYou && member.chat.last?.choices?.contains { $0.title == words } == true
         guard isSeated(member) else { return }
+        member.halt = nil
+        spoke(to: member.id)
         member.chat.append(ChatEntry(role: .person, text: words))
         member.changedAt = .now
-        member.arrived.append(["type": "text", "text": .string("The person writes to you: \(words)")])
+        let isCopied = startsThreads && !isChoice
+        let note = isCopied ? "\n\n(From the app: The main conversation has a copy, and may move work that does not belong here. Answer the person as always.)" : ""
+        member.arrived.append(["type": "text", "text": .string("The person writes to you: \(words)\(note)")])
         resume(treePauses(tree: tree))
         step(.said(to: member.id))
+        guard isCopied else { return }
+        copies.append((member, words))
+        passOnCopies()
+    }
+
+    /// Only a coordinator that can give work to a thread has a use for a copy.
+    private var startsThreads: Bool { topology.roles.first.map { $0.starts & (1 << AgentRole.thread.rawValue) != 0 } ?? false }
+
+    /// The coordinator reads what the person wrote in sessions, so that it can move work to where it belongs. The session
+    /// answers them. While the coordinator is at work on a request this waits for the end of it.
+    func passOnCopies() {
+        guard !copies.isEmpty, !isAttended, !session.isWorking, session.document?.id == project else { return }
+        let coordinator = coordinator(pick(for: .coordinator))
+        if Self.isQuiet(tree.agents[0]) {
+            if tree.agents[0].phase == .resting { coordinator.pick = pick(for: .coordinator) }
+            readAside(copies.map(\.session))
+        } else {
+            guard origins != nil else { return }
+            origins? += copies.map(\.session)
+        }
+        for copy in copies {
+            coordinator.arrived.append(["type": "text", "text": .string("""
+            <copy session="\(copy.session.id)" title="\(copy.session.title)">
+            The person wrote this in “\(copy.session.title)”, which answers them. You get a copy only so that work reaches the right session.
+            \(copy.words)
+            </copy>
+            If it belongs there, or if you are not sure, use no tool and end. The person does not see what you say then. If it is work for another session, or they ask for one of its own, write to that session or start one, with the person's words and all it needs. Then tell “\(copy.session.title)” with message_agent what you moved, that it leaves that work, and to report what it has done of it already. Do not do the work yourself, and do not answer the person's question. If you moved something, end with one sentence to the person that says where it went.
+            """)])
+        }
+        copies = []
+        // They may want more of what they had stopped.
+        spoke(to: 0)
+        step(.said(to: 0))
+    }
+
+    private func readAside(_ sessions: [TeamMember]) {
+        origins = sessions
+        member(0)?.said = ""
+        // From rest it begins with a new count.
+        changesBefore = tree.agents[0].phase == .resting ? 0 : member(0)?.work.changes ?? 0
+    }
+
+    /// The coordinator has read a copy. What it did about it is written down in the project's own conversation.
+    private func endAside() {
+        guard origins != nil else { return }
+        let titles = Set((origins ?? []).map(\.title)).sorted().map { "“\($0)”" }.joined(separator: " and ")
+        origins = nil
+        let member = member(0)
+        session.endAside(member?.said ?? "", otherwise: "I passed on what you wrote in \(titles).", by: member?.pick.model, changed: (member?.work.changes ?? 0) > changesBefore)
     }
 
     /// The person is done with a thread that rests.
@@ -212,9 +294,9 @@ final class Team {
         change()
     }
 
-    /// The person takes a note away.
-    func forget(_ note: SharedNote) {
-        notes.removeAll { $0.id == note.id }
+    /// The person takes an entry out of the memory.
+    func forget(_ entry: MemoryEntry) {
+        memory.removeAll { $0.id == entry.id }
         change()
     }
 
@@ -240,6 +322,7 @@ final class Team {
 
     /// What a step means for the app's side of each agent.
     private func follow(_ before: Tree, _ event: TreeEvent) {
+        defer { isReportAside = false }
         for (seat, old) in before.agents.enumerated() where old.phase != .free {
             let new = tree.agents[seat]
             let (did, does) = (old.phase != .resting, new.phase != .resting && new.phase != .free)
@@ -258,9 +341,15 @@ final class Team {
             job.task.cancel()
             jobs[seat] = nil
         }
-        if !isAttended, event != .said(to: 0), Self.isQuiet(before.agents[0]), !Self.isQuiet(tree.agents[0]), let onWake {
-            isAttended = true
-            onWake()
+        let (did, does) = (!Self.isQuiet(before.agents[0]), !Self.isQuiet(tree.agents[0]))
+        if did, !does { endAside() }
+        // A report of real work came while it read a copy: what it says next is for the person.
+        let isNews = origins != nil && !isReportAside && Self.unread(tree.agents[0]) > Self.unread(before.agents[0])
+        if !isAttended, event != .said(to: 0), does, !did || isNews {
+            if isReportAside { readAside([]) } else if let onWake {
+                (isAttended, origins) = (true, nil)
+                onWake()
+            }
         }
         change()
     }
@@ -280,11 +369,13 @@ final class Team {
             let kind = outcome == .asked ? Passed.Kind.question : .report
             note(for: member) { $0.pass(Passed(kind: kind, isSent: true, other: starter.id, title: starter.title)) }
             note(for: starter) { $0.pass(Passed(kind: kind, isSent: false, other: member.id, title: member.title, text: words)) }
+            if starter.id == 0 { isReportAside = member.isToldAside }
         }
+        if isHeard { member.isToldAside = false }
         if old.id != 0 {
             var work = member.log?.closed
             if !words.isEmpty {
-                member.chat.append(ChatEntry(role: .assistant, text: words, author: member.pick.model, work: work))
+                member.chat.append(ChatEntry(role: .assistant, text: words, author: member.pick.model, work: work, choices: outcome == .asked ? member.choices : nil))
                 work = nil
             }
             if let problem = Self.problem(outcome, member) {
@@ -297,9 +388,11 @@ final class Team {
         }
         if isHeard, let starter = self.member(tree.agents[parent].id) {
             if outcome == .flawed { words += "\n\nThe app's check: \(member.finding?.text ?? member.plain)" }
+            if outcome == .asked, let choices = member.choices { words += "\n\nIt offers these answers: \(choices.map(\.title).joined(separator: "; "))" }
+            let end = outcome == .stopped && member.halt != nil ? "was stopped by the person before it finished. Leave its work until they ask for it" : outcome.words
             starter.arrived.append(["type": "text", "text": .string("""
             <report from="\(old.id)" title="\(member.title)">
-            This is from an agent, not from the person. It \(outcome.words).
+            This is from an agent, not from the person. It \(end).
             \(words)
             </report>
             """)])
@@ -342,7 +435,7 @@ final class Team {
         }
     }
 
-    private var record: TeamRecord { TeamRecord(tree: tree, topology: topology, members: members.map(\.record), notes: notes) }
+    private var record: TeamRecord { TeamRecord(tree: tree, topology: topology, members: members.map(\.record), notes: memory) }
 
     /// The one place where work begins.
     private func giveWhatIsOwed() {
@@ -387,7 +480,9 @@ final class Team {
         say(member.finding == nil ? "Thinking" : "Correcting the model", for: member)
         // The person chose a model on this device since the work began, and was told that nothing leaves it.
         guard !app.models.isPrivate(app.content.pack, in: app.project(project)) else { return pause(.modelPaused, for: TeamError.keptHere) }
-        if member.id == 0 {
+        // Also when somebody begins to wait for it in the middle of this answer: it is asked again for them.
+        let isAside = origins != nil
+        if member.id == 0, !isAside {
             if !member.arrived.isEmpty { onRead?(member.messages.last?["role"]?.string == "assistant") }
             onText?(nil)
         }
@@ -396,7 +491,7 @@ final class Team {
         await compose(for: member)
         guard isCurrent(seat, ticket) else { return }
         let hears: @MainActor @Sendable (String) -> Void = { [weak self] text in
-            guard let self, member.id == 0 else { return }
+            guard let self, member.id == 0, !isAside else { return }
             spoken += text
             onText?(text)
         }
@@ -518,7 +613,7 @@ final class Team {
         for call in calls where member.results[call.id] == nil {
             let before = member.work.changes
             let result: ToolResult
-            if let tool = TeamTool(rawValue: call.name) {
+            if let tool = TeamTool(calledAs: call.name) {
                 let detail = tool.detail(of: call.input)
                 if let words = tool.words(for: call.input, to: { self.title(of: $0) }) { note(for: member) { $0.begin(words, detail, call: call.id) } }
                 result = run(tool, call.input ?? [:], by: member, seat, ticket)
@@ -586,7 +681,10 @@ final class Team {
             default: ToolResult(text: words)
             }
         }
-        let other = input["agent"]?.number.flatMap { UInt32(exactly: $0) } ?? .max
+        // A thread that is opened again gets a new number. Its old ones still lead to it.
+        let number = input["agent"]?.number.flatMap { UInt32(exactly: $0) } ?? .max
+        let named = number == 0 ? self.member(0) : session(numbered: number)
+        let other = named?.id ?? number
         switch tool {
         case .wait:
             // One that waits for nobody would ask its model again at once, for as long as there is credit.
@@ -601,15 +699,14 @@ final class Team {
             if let model = asked.model, !offers.isEmpty, !offers.contains(where: { $0.model == model }) {
                 return .failure("You cannot name the model \(model). Leave it out, or take one of: \(offers.map(\.model).joined(separator: ", ")).")
             }
-            let start = TreeEvent.start(by: seat, ticket: ticket, role: role.rawValue, own: false, local: false)
-            var answer = step(start)
-            // A thread at rest makes room. It is opened again when somebody writes to it.
-            if answer == .refused(why: .noRoom), let idle = idlest {
-                release(idle)
-                answer = step(start)
-            }
-            guard case .started(_, let id) = answer else { return said(answer, "") }
             let title = input["title"]?.string ?? ""
+            // A second one for the same work would know nothing of the first, and the person would see both.
+            if let same = namesake(of: title, role, startedBy: member) {
+                if same.halt == .fresh { return .failure(Self.halted(same)) }
+                return .failure("You already have “\(same.title)”, number \(same.id). Write to it with message_agent, and it goes on from what it knows. If this is other work, give the new one another title.")
+            }
+            let answer = start(role, by: seat, ticket)
+            guard case .started(_, let id) = answer else { return said(answer, "") }
             let new = TeamMember(id: id, role: role, starter: member.id, title: title.isEmpty ? role.title : title, pick: pick(for: role, asked))
             new.asked = asked
             new.arrived = [["type": "text", "text": .string("Your task, from the agent that started you:\n\(task)")]]
@@ -622,8 +719,20 @@ final class Team {
             return ToolResult(text: "Agent \(id) has started." + (isOther ? " It uses \(new.pick.model) instead." : ""))
         case .messageAgent:
             guard let words = input["text"]?.string, !words.isEmpty else { return .failure("There are no words.") }
-            let answer = step(.message(from: seat, ticket: ticket, to: other))
-            guard answer == .delivered || answer == .woke, let reader = self.member(other) else { return said(answer, "") }
+            guard let reader = named else { return .failure(Denial.noSuchAgent.words) }
+            guard reader.halt != .fresh else { return .failure(Self.halted(reader)) }
+            // It answers what the coordinator told it aside.
+            if reader.id == 0, member.isToldAside { isReportAside = true }
+            // Its work is awaited already, whatever it is told beside it.
+            let isAwaited = agent(reader.id)?.reports ?? reader.aside?.reports ?? false
+            let answer: Answer
+            if reader.aside == nil { answer = step(.message(from: seat, ticket: ticket, to: other)) } else {
+                guard reach(of: member).contains(where: { $0 === reader }) else { return .failure(Denial.notAllowed.words) }
+                answer = goOn(reader, for: member, seat, ticket)
+            }
+            guard answer == .delivered || answer == .woke else { return said(answer, "") }
+            reader.halt = nil
+            if member.id == 0, !isAwaited, origins?.contains(where: { $0 === reader }) == true { reader.isToldAside = true }
             reader.arrived.append(["type": "text", "text": .string("<message from=\"\(member.id)\" title=\"\(member.title)\">\n\(words)\n</message>")])
             note(for: member) { $0.pass(Passed(kind: .words, isSent: true, other: reader.id, title: reader.title, text: words)) }
             if reader.id != 0 {
@@ -632,12 +741,40 @@ final class Team {
                 note(for: reader) { $0.pass(Passed(kind: .words, isSent: false, other: member.id, title: member.title, text: words)) }
             }
             reader.changedAt = .now
-            return ToolResult(text: "Delivered.")
+            let goesOn = answer == .woke ? " “\(reader.title)” goes on with it." : ""
+            return ToolResult(text: "Delivered.\(goesOn)" + (reader.id == number ? "" : " Its number is \(reader.id) now."))
+        case .listAgents, .readAgent:
+            guard treeAllows(tree: tree, agent: seat, ticket: ticket, needs: permissionBit(permission: tool.needs)) else { return .failure(Denial.notPermitted.words) }
+            if tool == .listAgents {
+                let state = input["state"]?.string
+                let lines = reach(of: member).filter { state == nil || self.state(of: $0).name == state }.map(line(naming:))
+                return ToolResult(text: lines.isEmpty ? "There are none." : lines.joined(separator: "\n"))
+            }
+            guard let named, named !== member else { return .failure(Denial.noSuchAgent.words) }
+            guard member.id == 0 || reach(of: member).contains(where: { $0 === named }) || path(to: named).contains(where: { $0 === member }) else {
+                return .failure(Denial.notAllowed.words)
+            }
+            return ToolResult(text: transcript(of: named, last: input["last"]?.number.flatMap { Int(exactly: $0) } ?? Self.usuallyRead))
+        case .renameAgent:
+            guard treeAllows(tree: tree, agent: seat, ticket: ticket, needs: permissionBit(permission: tool.needs)) else { return .failure(Denial.notPermitted.words) }
+            guard let named else { return .failure(Denial.noSuchAgent.words) }
+            guard sessions(of: member.id).contains(where: { $0 === named }) else { return .failure(Denial.notAllowed.words) }
+            let title = (input["title"]?.string ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !title.isEmpty, title.count <= 60 else { return .failure("Give a title of at most 60 characters.") }
+            rename(named, to: title)
+            return ToolResult(text: "Renamed.")
         case .stopAgent:
             let answer = step(.stopAgent(by: seat, ticket: ticket, agent: other))
             if case .refused = answer {} else if answer != .ignored { pass(.stop, from: member, to: other) }
             return said(answer, "Stopped.")
         case .resolveThread:
+            // It made room, and only has to be marked. A question to the person stays theirs to answer.
+            if let named, let aside = named.aside, named.role == .thread, sessions(of: member.id).contains(where: { $0 === named }) {
+                guard aside.outcome != .asked else { return .failure(Denial.busy.words) }
+                named.aside?.isResolved = true
+                pass(.resolve, from: member, to: other)
+                return ToolResult(text: "Resolved.")
+            }
             let answer = step(.resolve(by: seat, ticket: ticket, agent: other))
             if answer == .released {
                 self.member(other)?.aside?.isResolved = true
@@ -646,9 +783,16 @@ final class Team {
             return said(answer, "Resolved.")
         case .askPerson:
             guard let question = input["question"]?.string, !question.isEmpty else { return .failure("There is no question.") }
-            member.question = question
+            let choices = (input["choices"]?.array ?? []).compactMap { choice -> ChatEntry.Choice? in
+                guard let title = choice["title"]?.string?.trimmingCharacters(in: .whitespacesAndNewlines), !title.isEmpty, title.count <= 60 else { return nil }
+                return ChatEntry.Choice(title: title, detail: choice["detail"]?.string)
+            }
+            guard choices.count == input["choices"]?.array?.count ?? 0, choices.isEmpty || 2...4 ~= choices.count, Set(choices.map(\.title)).count == choices.count else {
+                return .failure("Give 2 to 4 choices, each with a title of its own of at most 60 characters, or none.")
+            }
+            (member.question, member.choices) = (question, choices.isEmpty ? nil : choices)
             let answer = step(.ask(by: seat, ticket: ticket))
-            if case .refused = answer { member.question = nil }
+            if case .refused = answer { (member.question, member.choices) = (nil, nil) }
             return said(answer, "Asked.")
         case .setTasks:
             let tasks: [SessionTask] = (input["tasks"]?.array ?? []).compactMap { task in
@@ -658,22 +802,26 @@ final class Team {
             guard !tasks.isEmpty, tasks.count <= SessionTask.limit else { return .failure("Give between 1 and \(SessionTask.limit) tasks, each with a title.") }
             (member.tasks, member.tasksPlace) = (tasks, nil)
             return ToolResult(text: "Kept.")
-        case .writeNote, .readNotes:
+        case .writeMemory, .readMemory:
             guard treeAllows(tree: tree, agent: seat, ticket: ticket, needs: permissionBit(permission: tool.needs)) else { return .failure(Denial.notPermitted.words) }
-            return tool == .readNotes ? ToolResult(text: notes.isEmpty ? "There are no notes." : notes.map { "\($0.title) (from \($0.author)): \($0.text)" }.joined(separator: "\n")) : write(input, by: member)
+            return tool == .readMemory ? ToolResult(text: memory.isEmpty ? "The project memory is empty." : memory.map { "\($0.title) (from \($0.author)): \($0.text)" }.joined(separator: "\n")) : write(input, by: member)
         }
     }
 
-    /// The tree is saved with the notes when the tool's answer goes in.
+    private static func halted(_ member: TeamMember) -> String {
+        "The person stopped “\(member.title)”. Leave that work, and do not give it to another agent, until they ask for it."
+    }
+
+    /// The tree is saved with the memory when the tool's answer goes in.
     private func write(_ input: JSONValue, by member: TeamMember) -> ToolResult {
         func words(_ key: String) -> String { (input[key]?.string ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
         let (title, text) = (words("title"), words("text"))
         guard !title.isEmpty, title.count <= 80 else { return .failure("Give a title of at most 80 characters.") }
-        guard text.count <= SharedNote.longest else { return .failure("That is \(text.count) characters. A note has at most \(SharedNote.longest).") }
-        notes.removeAll { $0.title.lowercased() == title.lowercased() }
+        guard text.count <= MemoryEntry.longest else { return .failure("That is \(text.count) characters. An entry has at most \(MemoryEntry.longest).") }
+        memory.removeAll { $0.title.lowercased() == title.lowercased() }
         guard !text.isEmpty else { return ToolResult(text: "Taken away.") }
-        notes.append(SharedNote(title: title, text: text, author: member.title.isEmpty ? "the assistant" : member.title))
-        notes.removeFirst(max(0, notes.count - SharedNote.limit))
+        memory.append(MemoryEntry(title: title, text: text, author: member.title.isEmpty ? "the assistant" : member.title))
+        memory.removeFirst(max(0, memory.count - MemoryEntry.limit))
         return ToolResult(text: "Kept.")
     }
 
@@ -690,7 +838,7 @@ final class Team {
         note(for: member) { $0.pass(Passed(kind: kind, isSent: true, other: id, title: other.title)) }
     }
 
-    func title(of id: UInt32) -> String { member(id)?.title ?? "" }
+    func title(of id: UInt32) -> String { session(numbered: id)?.title ?? "" }
 
     /// The person gives a session another name. Its agent keeps the one it knows.
     func rename(_ member: TeamMember, to title: String) {
@@ -711,9 +859,32 @@ final class Team {
         if !old.isEmpty { members.removeAll { old.contains($0.id) } }
     }
 
+    /// Start an agent. A thread at rest makes room for it, and is opened again when somebody writes to it.
+    private func start(_ role: AgentRole, by seat: UInt8, _ ticket: UInt32) -> Answer {
+        let start = TreeEvent.start(by: seat, ticket: ticket, role: role.rawValue, own: false, local: false)
+        let answer = step(start)
+        guard answer == .refused(why: .noRoom), let idle = idlest else { return answer }
+        release(idle)
+        return step(start)
+    }
+
+    /// One that has left its seat goes on for another agent that writes to it: a thread as when the person writes, and a
+    /// worker as if it was started again, in the same session. So nobody has to start a second one for the same work.
+    private func goOn(_ other: TeamMember, for member: TeamMember, _ seat: UInt8, _ ticket: UInt32) -> Answer {
+        if other.role == .thread {
+            guard isSeated(other) else { return .refused(why: .noRoom) }
+            return step(.message(from: seat, ticket: ticket, to: other.id))
+        }
+        let answer = start(other.role, by: seat, ticket)
+        guard case .started(_, let id) = answer else { return answer }
+        other.former.append(other.id)
+        (other.id, other.starter, other.aside, other.log) = (id, member.id, nil, WorkLog())
+        return .woke
+    }
+
     /// The thread that rests longest and may make room.
     private var idlest: UInt32? {
-        members.first { member in
+        members.sorted { $0.changedAt < $1.changedAt }.first { member in
             guard member.role == .thread, member.aside == nil, let agent = agent(member.id) else { return false }
             return agent.phase == .resting && agent.outcome != .asked && !members.contains { $0.starter == member.id && isAtWork($0.id) }
         }?.id
@@ -771,7 +942,7 @@ final class Team {
 
     /// Returns when the coordinator has ended and is content with it, or has nothing left but to wait for threads.
     func coordinatorEnds() async throws {
-        isAttended = true
+        (isAttended, origins) = (true, nil)
         defer { isAttended = false }
         while isAtWork(0) || pumping != nil {
             if tree.phase == .paused, !isAway, pumping == nil {

@@ -15,6 +15,16 @@ enum ThreadState: CaseIterable {
         }
     }
 
+    /// For the models.
+    nonisolated var name: String {
+        switch self {
+        case .waitingOnYou: "asks_person"
+        case .working: "working"
+        case .idle: "idle"
+        case .resolved: "closed"
+        }
+    }
+
     var symbol: String {
         switch self {
         case .waitingOnYou: "questionmark.bubble"

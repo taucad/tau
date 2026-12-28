@@ -44,6 +44,8 @@ const cachedReadAllowlist: Readonly<Record<string, string>> = {
   'app/api/git/usage.controller.ts#GET :projectId/usage': 'Storage usage read; no signed link',
   'app/api/github/github-gist.controller.ts#GET capability':
     'Reports whether gist sharing is available; the token stays server-side',
+  'app/api/github/github-versions.controller.ts#GET version':
+    'One version read through a server-held token; no signed link',
   'app/api/github/github.controller.ts#GET configuration': 'GitHub App configuration read',
   'app/api/github/github.controller.ts#GET connections': 'Connection list read; tokens stay server-side',
   'app/api/github/github.controller.ts#GET connections/:id/repositories/:repositoryId/access':

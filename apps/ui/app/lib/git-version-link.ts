@@ -10,7 +10,8 @@ import { shareProviderRegistry, withBrowserShareProviderContext } from '#lib/sha
  * Make a link to one version of a project kept on GitHub.
  *
  * The version is opened through the link first, as the person who receives it will, so a version that is not on
- * GitHub yet, or is in a private repository, gives a reason and not a link that does not open.
+ * GitHub yet gives a reason and not a link that does not open. One in a private repository opens for the people who
+ * can read the repository and have connected GitHub.
  *
  * @param repositoryId - The project's repository.
  * @param revisionId - The version, by its commit.

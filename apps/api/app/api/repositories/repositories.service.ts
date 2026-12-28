@@ -222,12 +222,19 @@ const assertPublicGithubRepository = (metadata: Readonly<Record<string, unknown>
   }
 };
 
-/** The current owner and name of a public repository, from the id a link carries. */
-const publicGithubRepository = async (
-  repositoryId: number,
-  signal: AbortSignal,
-  githubToken: string | undefined,
-): Promise<Readonly<{ owner: string; repository: string }>> => {
+/** The current owner and name of a repository, from the id a link carries. */
+const githubRepository = async ({
+  repositoryId,
+  signal,
+  githubToken,
+  isPublic,
+}: {
+  readonly repositoryId: number;
+  readonly signal: AbortSignal;
+  readonly githubToken: string | undefined;
+  /** Whether everybody has to be able to read it, whatever the token may. */
+  readonly isPublic: boolean;
+}): Promise<Readonly<{ owner: string; repository: string }>> => {
   const metadataResponse = await fetchProvider({
     providerId: 'github',
     url: new URL(`https://api.github.com/repositories/${repositoryId}`),
@@ -235,7 +242,7 @@ const publicGithubRepository = async (
     githubToken,
   });
   const metadata = await readJson(metadataResponse);
-  if (githubToken) {
+  if (githubToken && isPublic) {
     assertPublicGithubRepository(metadata);
   }
   if (metadata['id'] !== repositoryId || typeof metadata['full_name'] !== 'string') {
@@ -259,7 +266,12 @@ const githubArchiveUrl = async (
   signal: AbortSignal,
   githubToken: string | undefined,
 ): Promise<URL> => {
-  const { owner, repository } = await publicGithubRepository(target.repositoryId, signal, githubToken);
+  const { owner, repository } = await githubRepository({
+    repositoryId: target.repositoryId,
+    signal,
+    githubToken,
+    isPublic: true,
+  });
   return new URL(
     `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repository)}/zipball/${target.commit}`,
   );
@@ -271,15 +283,16 @@ const maximumTreePackBytes = 16 * 1024 * 1024;
 const maximumTreeBytes = 64 * 1024 * 1024;
 
 /**
- * Ask GitHub for objects, as Git does and without an account, so only a public repository can answer.
+ * Ask GitHub for objects, as Git does. Without a lease only a public repository can answer.
  */
 const fetchGithubObjects = async (options: {
   readonly repository: Readonly<{ owner: string; repository: string }>;
   readonly names: readonly string[];
   readonly withoutFiles: boolean;
   readonly signal: AbortSignal;
+  readonly lease: string | undefined;
 }): Promise<Map<string, GitObject>> => {
-  const { repository, names, withoutFiles, signal } = options;
+  const { repository, names, withoutFiles, signal, lease } = options;
   let response: Response;
   try {
     response = await fetch(
@@ -291,6 +304,9 @@ const fetchGithubObjects = async (options: {
           accept: 'application/x-git-upload-pack-result',
           'git-protocol': 'version=2',
           'user-agent': 'tau-repository-gateway',
+          ...(lease === undefined
+            ? {}
+            : { authorization: `Basic ${Buffer.from(`x-access-token:${lease}`).toString('base64')}` }),
         },
         body: gitFetchBody(names, withoutFiles),
         credentials: 'omit',
@@ -825,8 +841,20 @@ export class RepositoriesService {
    *
    * Two questions to GitHub: the version's folders, then only the files under the folder the link names. So a small
    * project in a large repository costs its own size, and the answer is what GitHub has, byte for byte.
+   *
+   * @param query - The link's reference.
+   * @param ip - The caller's address, whose hourly requests are counted.
+   * @param requestSignal - Aborted when the caller goes away.
+   * @param readLease - Opens a repository for the person who asks. Without it only a public one is read.
+   * @returns The objects, or why there are none.
    */
-  public async getVersion(query: VersionQueryDto, ip: string, requestSignal: AbortSignal): Promise<Response> {
+  // oxlint-disable-next-line max-params -- the three facets of the request, and who asks.
+  public async getVersion(
+    query: VersionQueryDto,
+    ip: string,
+    requestSignal: AbortSignal,
+    readLease?: (repositoryId: number) => Promise<string | undefined>,
+  ): Promise<Response> {
     await this.consumeArchiveSlot(ip);
     const deadline = new AbortController();
     const timer = setTimeout(() => {
@@ -838,16 +866,21 @@ export class RepositoriesService {
       if (place.host !== 'github') {
         throw new GatewayError(404, 'A version kept in Tau is asked for at its project.');
       }
-      const repository = await publicGithubRepository(
-        place.repositoryId,
+      const lease = await readLease?.(place.repositoryId);
+      if (readLease !== undefined && lease === undefined) {
+        throw new GatewayError(404, 'None of your GitHub accounts can read this repository.');
+      }
+      const repository = await githubRepository({
+        repositoryId: place.repositoryId,
         signal,
-        this.configService.get('GITHUB_API_TOKEN', { infer: true }),
-      );
-      const objects = await fetchGithubObjects({ repository, names: [version], withoutFiles: true, signal });
+        githubToken: lease ?? this.configService.get('GITHUB_API_TOKEN', { infer: true }),
+        isPublic: lease === undefined,
+      });
+      const objects = await fetchGithubObjects({ repository, names: [version], withoutFiles: true, signal, lease });
       const { trail, files } = planGitVersion(objects, { version, root });
       const names = [...new Set(files.map(({ name }) => name))];
       if (names.length > 0) {
-        const blobs = await fetchGithubObjects({ repository, names, withoutFiles: false, signal });
+        const blobs = await fetchGithubObjects({ repository, names, withoutFiles: false, signal, lease });
         for (const [name, object] of blobs) {
           objects.set(name, object);
         }
@@ -865,7 +898,8 @@ export class RepositoriesService {
           'Content-Type': 'application/x-tau-git-objects',
           'Content-Encoding': 'gzip',
           'Content-Length': String(body.byteLength),
-          'Cache-Control': 'public, max-age=31536000, immutable',
+          /* What only some may read is kept nowhere on the way to them. */
+          'Cache-Control': lease === undefined ? 'public, max-age=31536000, immutable' : 'private, no-store',
           'X-Content-Type-Options': 'nosniff',
         },
       });

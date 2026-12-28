@@ -73,6 +73,8 @@ export type ShareProviderContext = {
   readonly githubGist?: GithubGistTransport;
   /** Absolute address that answers one version's Git objects; without it `git~` links do not open. */
   readonly gitVersionUrl?: string;
+  /** The same for a repository that only the person's own GitHub accounts may read. */
+  readonly privateGitVersionUrl?: string;
   /** Absolute address of the projects kept in Tau; without it `git~tau-` links do not open. */
   readonly projectsUrl?: string;
   readonly tau?: TauShareTransport;

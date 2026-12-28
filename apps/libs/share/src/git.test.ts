@@ -90,6 +90,7 @@ const open = async (
     {
       origin: 'https://tau.new',
       gitVersionUrl: 'https://api.tau.new/v1/repositories/version',
+      privateGitVersionUrl: 'https://api.tau.new/v1/github/version',
       projectsUrl: 'https://api.tau.new/v1/projects',
       fetch,
       artifactCodec: {
@@ -145,6 +146,37 @@ describe('git share provider', () => {
       /^https:\/\/api\.tau\.new\/v1\/projects\/proj_0123456789abcdefghijk\/git\/versions\/[0-9a-f]{64}\?folder=birdhouse$/u,
     );
     expect(options).toMatchObject({ credentials: 'include' });
+  });
+
+  it.each([
+    [401, 'SHARE_AUTH_REQUIRED'],
+    [404, 'SHARE_PROVIDER_UNAVAILABLE'],
+  ])('should ask again as the person when GitHub has it for nobody, and say so on %i', async (status, code) => {
+    const asked = vi
+      .fn<typeof globalThis.fetch>()
+      .mockResolvedValueOnce(new Response(undefined, { status: 404 }))
+      .mockResolvedValueOnce(new Response(undefined, { status }));
+    await expect(open(createProject(), { fetch: asked })).rejects.toMatchObject({ code });
+    expect(asked.mock.calls.map(([url, options]) => [(url as URL).pathname, options?.credentials])).toEqual([
+      ['/v1/repositories/version', 'omit'],
+      ['/v1/github/version', 'include'],
+    ]);
+  });
+
+  it('should open a version that only the person may read, and still check every byte', async () => {
+    const project = createProject();
+    const answer = (sent: GitObject[]) => {
+      const body = new Uint8Array(Buffer.concat(sent.map((object) => frameGitObject(object))));
+      return vi
+        .fn<typeof globalThis.fetch>()
+        .mockResolvedValueOnce(new Response(undefined, { status: 404 }))
+        .mockResolvedValueOnce(new Response(body));
+    };
+    const objects = [...project.objects.values()];
+    await expect(open(project, { fetch: answer(objects) })).resolves.toHaveProperty(['main.ts'], 'export default 1;');
+    await expect(open(project, { fetch: answer(objects.slice(1)) })).rejects.toMatchObject({
+      code: 'SHARE_ARTIFACT_INVALID',
+    });
   });
 
   it('should refuse another whole version sent in its place', async () => {

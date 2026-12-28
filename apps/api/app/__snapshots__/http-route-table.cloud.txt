@@ -44,6 +44,7 @@ GET /github/repositories/:id | v1 | AuthGuard | required | GithubController.repo
 GET /github/repositories/:id/branch | v1 | AuthGuard | required | GithubController.branch
 GET /github/repositories/:id/branches | v1 | AuthGuard | required | GithubController.branches
 GET /github/repositories/:id/tree | v1 | AuthGuard | required | GithubController.tree
+GET /github/version | v1 | AuthGuard | required | GithubVersionsController.getVersion
 GET /health/live | v- | - | required | HealthController.checkLive
 GET /health/ready | v- | - | required | HealthController.checkReady
 GET /health/startup | v- | - | required | HealthController.checkStartup

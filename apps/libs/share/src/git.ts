@@ -50,26 +50,38 @@ export const gitShareProvider: ShareProvider = {
     if (url === undefined) {
       throw new ShareError('SHARE_PROVIDER_UNAVAILABLE', 'Links to one version cannot be opened here.');
     }
-    let response: Response;
-    try {
-      /* Tau answers for a private project to the people it is shared with, so it has to know who asks. */
-      const credentials = target.place.host === 'tau' ? 'include' : 'omit';
-      response = await context.fetch(url, { credentials, signal });
-    } catch (error) {
-      if (error instanceof Error && error.name === 'AbortError') {
-        throw error;
+    const ask = async (address: URL, credentials: RequestCredentials): Promise<Response> => {
+      try {
+        return await context.fetch(address, { credentials, signal });
+      } catch (error) {
+        if (error instanceof Error && error.name === 'AbortError') {
+          throw error;
+        }
+        throw new ShareError('SHARE_PROVIDER_UNAVAILABLE', 'This version could not be reached. Try again.');
       }
-      throw new ShareError('SHARE_PROVIDER_UNAVAILABLE', 'This version could not be reached. Try again.');
+    };
+    /* Tau answers for a private project to the people it is shared with, so it has to know who asks. */
+    let response = await ask(url, target.place.host === 'tau' ? 'include' : 'omit');
+    if (response.status === 404 && target.place.host === 'github' && context.privateGitVersionUrl !== undefined) {
+      /* Not for everybody: GitHub may still answer one of the person's own accounts. */
+      const own = new URL(context.privateGitVersionUrl);
+      own.searchParams.set('reference', reference);
+      response = await ask(own, 'include');
     }
     if (response.status === 401) {
-      throw new ShareError('SHARE_AUTH_REQUIRED', 'Sign in to open this version. Its project is kept in Tau.');
+      throw new ShareError(
+        'SHARE_AUTH_REQUIRED',
+        target.place.host === 'tau'
+          ? 'Sign in to open this version. Its project is kept in Tau.'
+          : 'This version is not on GitHub, or its repository is private. To open a private one, sign in and connect GitHub.',
+      );
     }
     if (response.status === 404) {
       throw new ShareError(
         'SHARE_PROVIDER_UNAVAILABLE',
         target.place.host === 'tau'
           ? 'This version is not in Tau, or its project is not shared with you.'
-          : 'This version is not on GitHub, or its repository is private.',
+          : 'This version is not on GitHub, or its repository is private and none of your connected GitHub accounts can read it.',
       );
     }
     if (response.status === 413) {

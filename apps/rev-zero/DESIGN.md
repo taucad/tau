@@ -256,6 +256,7 @@ In Rev0:
 | Room for a finger looks empty, so it counts as space     | A quiet line leaves 12 free above and below its words, and that much less stands around it     |
 | A corner inside a corner follows it                      | Pictures stand 8 inside the card of 26, so theirs are 18                                       |
 | A row that goes on looks as if it did                    | Pictures are 80, or a little more or less so that the last one in sight is cut near its middle |
+| Done and going on line up                                | One square of 20 for every mark, and the words 8 from it (`Marked`)                            |
 | Folding is worth a tap                                   | Six lines of the person's words, four of a message between sessions, and at least two more     |
 
 In CI every photographed conversation is measured on screen, and the job fails when a part stands elsewhere (`App/App/Ruler.swift`).

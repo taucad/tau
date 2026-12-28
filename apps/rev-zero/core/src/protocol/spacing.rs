@@ -22,6 +22,10 @@ pub const BUBBLE_SIDE: u32 = 16;
 pub const BUBBLE_TOP: u32 = 12;
 /// In a list the words stand this far in, all lines of them below each other, and the mark stands in that room.
 pub const LIST_WORDS: u32 = 24;
+/// A mark before a line of words, such as a tick or a wheel that turns, stands in the middle of a square of this side,
+/// whatever it is, and the words begin this far from it. So the words line up when one thing is done and the next goes on.
+pub const MARK: u32 = 20;
+pub const MARK_WORDS: u32 = 8;
 /// What a long message of the person leaves free at the other side, so that it is seen at once whose it is.
 pub const PERSON_FREE: u32 = 36;
 
@@ -81,6 +85,8 @@ const _: () = assert!(PICTURE_INSET < CARD_RADIUS);
 const _: () = assert!(WITHIN < NEXT && NEXT < APART);
 // There is room for a mark such as "10." before the words of a list.
 const _: () = assert!(LIST_WORDS >= NEXT);
+// The system's small wheel is 20 wide.
+const _: () = assert!(MARK >= 20);
 // The targets of two buttons side by side do not meet, though each is larger than what is seen of it.
 const _: () = assert!(REMOVE + 2 * REMOVE_INSET <= TARGET && PICTURE_LEAST + PICTURE_GAP >= TARGET);
 const _: () = assert!(PICTURE_LEAST <= PICTURE && PICTURE <= PICTURE_MOST);
@@ -167,6 +173,8 @@ pub struct Spacing {
     pub bubble_side: f64,
     pub bubble_top: f64,
     pub list_words: f64,
+    pub mark: f64,
+    pub mark_words: f64,
     pub person_free: f64,
     pub sessions_near: f64,
     pub sessions_far: f64,
@@ -199,6 +207,8 @@ pub fn spacing() -> Spacing {
         bubble_side: BUBBLE_SIDE.into(),
         bubble_top: BUBBLE_TOP.into(),
         list_words: LIST_WORDS.into(),
+        mark: MARK.into(),
+        mark_words: MARK_WORDS.into(),
         person_free: PERSON_FREE.into(),
         sessions_near: SESSIONS_NEAR.into(),
         sessions_far: SESSIONS_FAR.into(),

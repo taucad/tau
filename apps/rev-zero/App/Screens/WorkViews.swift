@@ -1,5 +1,22 @@
 import SwiftUI
 
+/// Words with a mark before them. Every list of what is done, goes on or waits uses this, so that the words of all rows
+/// begin at one line whatever stands before them.
+struct Marked<Mark: View, Words: View>: View {
+    @ViewBuilder let mark: () -> Mark
+    @ViewBuilder let words: () -> Words
+    /// As high as a line of the words, so that the mark stands beside the first one.
+    @ScaledMetric(relativeTo: .callout) private var side = Theme.talk.mark
+
+    var body: some View {
+        HStack(alignment: .top, spacing: Theme.talk.markWords) {
+            mark().frame(width: side, height: side)
+            words()
+            Spacer(minLength: 0)
+        }
+    }
+}
+
 /// What was done before an answer, in one line. A tap opens all of it.
 struct WorkLine: View {
     let log: WorkLog
@@ -35,9 +52,11 @@ struct LiveWork<Now: View>: View {
             VStack(alignment: .leading, spacing: 10) {
                 if steps.count > Self.most {
                     Button { app.drawer = .work(log) } label: {
-                        HStack(spacing: 4) {
-                            Text(steps.count == Self.most + 1 ? "1 earlier step" : "\(steps.count - Self.most) earlier steps")
-                            Image(systemName: "chevron.right").font(.caption2.weight(.semibold))
+                        Marked { Color.clear } words: {
+                            HStack(spacing: 4) {
+                                Text(steps.count == Self.most + 1 ? "1 earlier step" : "\(steps.count - Self.most) earlier steps")
+                                Image(systemName: "chevron.right").font(.caption2.weight(.semibold))
+                            }
                         }
                         .font(.footnote).foregroundStyle(.secondary)
                         .frame(minHeight: 28)
@@ -66,15 +85,14 @@ private struct StepRow: View {
     let step: WorkStep
     let showsPicture: Bool
     let showsDetail: Bool
-    @ScaledMetric(relativeTo: .callout) private var width = 20
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
+        Marked {
             Image(systemName: step.failed == true ? "exclamationmark.triangle" : step.end == nil ? "ellipsis" : "checkmark")
                 .font(.footnote.weight(.semibold))
                 .foregroundStyle(step.failed == true ? Theme.warning : .secondary)
-                .frame(width: width)
                 .accessibilityHidden(true)
+        } words: {
             VStack(alignment: .leading, spacing: 6) {
                 Text(step.title)
                 if showsDetail, let detail = step.detail {
@@ -88,7 +106,6 @@ private struct StepRow: View {
                 }
                 if showsPicture, let picture = step.picture { StepPicture(name: picture) }
             }
-            Spacer(minLength: 0)
         }
         .font(.callout)
         .accessibilityElement(children: .combine)
@@ -263,13 +280,11 @@ struct TasksCard: View {
     let tasks: [SessionTask]
     /// The session is at work, so the task that goes on turns.
     var isMoving = false
-    /// As high as a line of the words, so that a mark stands beside the first one.
-    @ScaledMetric(relativeTo: .callout) private var mark = 20
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             ForEach(Array(tasks.enumerated()), id: \.offset) { _, task in
-                HStack(alignment: .top, spacing: 10) {
+                Marked {
                     Group {
                         switch task.state {
                         case .done: TaskMark(state: .done)
@@ -278,12 +293,11 @@ struct TasksCard: View {
                         case .open: Image(systemName: "circle.dotted").foregroundStyle(.secondary)
                         }
                     }
-                    .frame(width: mark, height: mark)
                     .accessibilityHidden(true)
+                } words: {
                     Text(task.title)
                         .strikethrough(task.state == .done)
                         .foregroundStyle(task.state == .done ? .secondary : .primary)
-                    Spacer(minLength: 0)
                 }
                 .accessibilityElement(children: .combine)
                 .accessibilityValue(task.state.words)

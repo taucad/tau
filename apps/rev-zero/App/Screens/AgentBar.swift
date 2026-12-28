@@ -270,7 +270,7 @@ struct AgentBar: View {
                     .padding(.leading, isWorkShown ? 8 : Theme.pad)
                     .padding(.trailing, isOpen ? Theme.pad : 0)
                     .padding(.top, isOpen ? isLow ? 10 : 14 : 12)
-                    .padding(.bottom, isOpen ? isLow ? 2 : 6 : 12)
+                    .padding(.bottom, isOpen ? isLow ? 2 : 13 : 12)
                     // Longer words scroll, and there the same drag goes back to their start.
                     .simultaneousGesture(pullDown, isEnabled: isTyping && draft.count < 150)
                 if !isOpen, app.agent.isWorking {
@@ -439,7 +439,7 @@ struct AgentBar: View {
                 Text(title).lineLimit(1).fixedSize()
                 if let symbol { Image(systemName: symbol) } else { Text(title).lineLimit(1) }
             }
-            .font(.subheadline)
+            .font(.footnote)
             .padding(.horizontal, 12)
             .frame(height: Theme.chip)
             .background(Theme.fill, in: .capsule)

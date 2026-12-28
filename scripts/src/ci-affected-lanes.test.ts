@@ -355,6 +355,7 @@ describe('ci.yml affected-only lanes', () => {
     expect(Object.keys(planStep?.env ?? {}).sort()).toEqual([
       'COMPUTE_QUALIFY_LANE_PATHS',
       'COMPUTE_QUALIFY_LANE_PROJECTS',
+      'FORMAL_NIGHTLY_LANE_PATHS',
       'LANE_SELECTORS',
       'NATIVE_DARWIN_LANE_PATHS',
       'QUEUE_HUBS',
@@ -1412,6 +1413,7 @@ describe('plan lane selection', { timeout: 30_000 }, () => {
           ['REUSED', ''],
           ['LANE_SELECTORS', selectors],
           ['SHELL_LANE_PATHS', planStep?.env?.['SHELL_LANE_PATHS'] ?? '[]'],
+          ['FORMAL_NIGHTLY_LANE_PATHS', planStep?.env?.['FORMAL_NIGHTLY_LANE_PATHS'] ?? '[]'],
           ['NATIVE_DARWIN_LANE_PATHS', planStep?.env?.['NATIVE_DARWIN_LANE_PATHS'] ?? '[]'],
           ['COMPUTE_QUALIFY_LANE_PROJECTS', planStep?.env?.['COMPUTE_QUALIFY_LANE_PROJECTS'] ?? '[]'],
           ['COMPUTE_QUALIFY_LANE_PATHS', planStep?.env?.['COMPUTE_QUALIFY_LANE_PATHS'] ?? '[]'],
@@ -1821,6 +1823,25 @@ describe('plan lane selection', { timeout: 30_000 }, () => {
     expect(unrelated.status, unrelated.stderr).toBe(0);
     expect(unrelated.outputs['formal-nightly']).toBe('false');
   });
+
+  it.each(['tools/formal/src/tlc.ts', 'tools/formal/toolchain.lock'])(
+    'should run every formal nightly project in the merge queue when %s changes, since the gate only repeats its verdicts',
+    (file) => {
+      const queue = plan('merge_group', { affected: [], files: [file] });
+      expect(queue.status, queue.stderr).toBe(0);
+      expect(queue.outputs['formal-nightly']).toBe('true');
+      const owners = Object.entries(nodes)
+        .filter(([, node]) => node.targets?.includes('formal:nightly') === true)
+        .map(([name]) => name)
+        .toSorted();
+      expect(owners.length).toBeGreaterThan(1);
+      expect(JSON.parse(queue.outputs['formal-nightly-projects'] ?? 'null')).toEqual(owners);
+      const readme = plan('merge_group', { affected: [], files: ['tools/formal/README.md'] });
+      expect(readme.outputs['formal-nightly']).toBe('false');
+      const pullRequest = plan('pull_request', { affected: [], files: [file] });
+      expect(pullRequest.outputs['formal-nightly']).toBe('false');
+    },
+  );
 
   it('should run the shell rows in the merge queue only for the shell projects the entry touches (flake reset WP7)', () => {
     // A hub change (`agent-host` reaching `host`) selects no shell row (merge-queue defects MQ-2).

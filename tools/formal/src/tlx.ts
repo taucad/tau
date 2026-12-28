@@ -32,7 +32,7 @@ export const tlxCommand = (
   args: ['check', '-tlc', module, '-config', config, '-workers', '2', '-maxmem', '3G', '-metadir', metadir],
 });
 
-/** One bounded tlx run, its text read by TLC's parser: a text it cannot read is an error, never a pass. */
+/** One bounded tlx run, its text read by TLC's parser: a text it cannot read, or a tlx that does not start, is an error, never a pass. */
 export const runTlxCase = async (
   context: FormalContext,
   run: TlxCase,
@@ -46,7 +46,7 @@ export const runTlxCase = async (
       // Its compiled code goes to the scratch directory too, so no run reads what another one left.
       env: { ...run.env, TLX_CACHE: metadir }, // eslint-disable-line @typescript-eslint/naming-convention -- environment variable
       timeoutSeconds,
-    });
+    }).catch((error: unknown) => ({ output: `Error: tlx did not start: ${String(error)}`, seconds: 0, killed: false }));
     return {
       outcome: result.killed ? { error: `watchdog after ${timeoutSeconds}s` } : parseTlcOutput(result.output),
       result,

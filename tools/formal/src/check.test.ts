@@ -1,5 +1,14 @@
 /* eslint-disable @typescript-eslint/naming-convention -- Fixture names mirror TLA+ modules and environment variables. */
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, expect, it } from 'vitest';
@@ -180,6 +189,8 @@ const checkerProject = (
   tlcSays: string,
   configs: Readonly<Record<string, Expectation>>,
 ): {
+  /** The stand-in tlx's path. */
+  readonly tlx: string;
   readonly run: (env: NodeJS.ProcessEnv) => Promise<number>;
   readonly calls: () => string[];
   readonly runs: () => unknown;
@@ -207,6 +218,7 @@ const checkerProject = (
     tlx: { bin: standIn('tlx', `echo tlx >> '${calls}'; cat "$5"`) },
   };
   return {
+    tlx: tools.tlx.bin,
     run: async (env) =>
       checkProject(
         { root, env: { PATH: process.env['PATH'], ...env } },
@@ -239,6 +251,7 @@ it('should check with TLC alone when FORMAL_CHECKER is unset, though tlx is inst
 
   expect(await project.run({})).toBe(0);
   expect(project.calls()).toEqual(['tlc']);
+  expect(project.runs()).toMatchObject([{ checker: 'tlc' }]);
 });
 
 it.each([
@@ -269,4 +282,15 @@ it('should give a configuration recorded for TLC to TLC at once', async () => {
 
   expect(await project.run({ FORMAL_CHECKER: 'tlx' })).toBe(0);
   expect(project.calls()).toEqual(['tlc']);
+});
+
+it('should let TLC judge when tlx cannot start', async () => {
+  const project = checkerProject({ 'A.cfg': noError }, noError, { 'A.cfg': nightlyPass });
+  chmodSync(project.tlx, 0o644);
+
+  expect(await project.run({ FORMAL_CHECKER: 'tlx' })).toBe(0);
+  expect(project.calls()).toEqual(['tlc']);
+  expect(project.runs()).toMatchObject([
+    { ok: true, checker: 'tlc', note: expect.stringContaining('EACCES') as string },
+  ]);
 });

@@ -151,7 +151,7 @@ describe('formal nightly check shards and cache', () => {
     expect(checkerOf('.github/workflows/ci.yml')).toEqual([undefined]);
     expect(checkerOf('.github/workflows/release-gate.yml')).toEqual(['tlx']);
     const provision = shard?.steps?.find((candidate) => candidate.name === 'Provision tlx');
-    expect(provision?.if).toBe("inputs.checker == 'tlx'");
+    expect(provision?.if).toBe("inputs.checker == 'tlx' && matrix.tier.target != 'formal:nightly:mutants'");
     expect(provision?.run).toContain('pnpm nx run formal:setup --tools=tlx');
   });
 

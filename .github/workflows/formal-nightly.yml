@@ -210,7 +210,7 @@ jobs:
 
       # A few megabytes, verified against the lock like every other tool, so it needs no cache entry of its own.
       - name: Provision tlx
-        if: inputs.checker == 'tlx'
+        if: inputs.checker == 'tlx' && matrix.tier.target != 'formal:nightly:mutants'
         run: |
           if jq -e .tlx tools/formal/toolchain.lock > /dev/null; then
             pnpm nx run formal:setup --tools=tlx

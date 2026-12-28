@@ -9,7 +9,7 @@ Run from the workspace root, usually through an owner's Nx target:
 
 | Command                                                                          | Nx target                | What it does                                                                                                                                                                                   |
 | -------------------------------------------------------------------------------- | ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `formal setup --tools tlc,tlx,lean,apalache [--from <dir>]`                      | `formal:setup`           | Provisions each tool into `node_modules/.cache/formal`, refusing bytes whose sha256 differs from `toolchain.lock`                                                                              |
+| `formal setup --tools tlc,lean,apalache [--from <dir>]`                          | `formal:setup`           | Provisions each tool into `node_modules/.cache/formal`, refusing bytes whose sha256 differs from `toolchain.lock`                                                                              |
 | `formal check --tier pr <projectRoot>`                                           | `formal:tla`             | SANY, every pull-request config and log case against `expected.json`, graph and suite staleness                                                                                                |
 | `formal check --tier pr --family <family> <projectRoot>`                         | `formal:tla:<family>`    | The same for one family, the spec directory `specs/<family>/`; its summary goes under `pr/<family>/`                                                                                           |
 | `formal check --tier lean <projectRoot>`                                         | `formal:lean`            | Lean build, `sorry` and axiom audit, goldens current                                                                                                                                           |
@@ -32,7 +32,7 @@ anything but its recorded verdict runs on TLC in the same check, and `"checker":
 `expected.json` sends one to TLC at once. The log line and `summary.json` name the checker of each
 configuration. SANY, graph exports, logs, simulations and Apalache do not change. The merge queue
 leaves the variable unset; the release gate, which repeats verdicts the queue already has, sets it.
-To try a long configuration while writing it:
+tlx is optional, and has no build for an Intel Mac. To try a long configuration while writing it:
 
 ```bash
 pnpm nx run formal:setup --tools=tlc,tlx

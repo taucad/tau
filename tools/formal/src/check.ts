@@ -22,7 +22,7 @@ export type RunRecord = {
   readonly actual: string;
   readonly seconds: number;
   readonly ok: boolean;
-  /** What gave the verdict of a configuration, when the run selected tlx (`FORMAL_CHECKER`). */
+  /** What gave the verdict of a configuration; other runs have none. */
   readonly checker?: Checker;
   /** What tlx reported, when that was not the recorded verdict and TLC judged instead. */
   readonly note?: string;
@@ -139,7 +139,8 @@ const planDirectory = (
     .filter(([, expectation]) => expectation.tier === tier)
     .map(([config, expectation]): Job => {
       const module = moduleOfConfig(config);
-      const judged = tlcJob(`${relative}/${config}`, expectation, { config, module });
+      const tlc = tlcJob(`${relative}/${config}`, expectation, { config, module });
+      const judged: Job = { ...tlc, run: async () => ({ ...(await tlc.run()), checker: 'tlc' }) };
       if (!tlx) {
         return judged;
       }
@@ -147,18 +148,17 @@ const planDirectory = (
         ...judged,
         run: async () => {
           if (!isForTlx(expectation)) {
-            return { ...(await judged.run()), checker: 'tlc' };
+            return judged.run();
           }
           const repeated = await runTlxCase(context, { tlx, directory, module, config, env, timeoutSeconds });
           if (compareOutcome(expectation, repeated.outcome) === undefined) {
             return { ...repeated, checker: 'tlx' };
           }
           // Whatever tlx could not repeat, an error or another verdict, TLC judges: tlx never fails a run alone.
-          const { outcome, result } = await judged.run();
+          const { result, ...verdict } = await judged.run();
           return {
-            outcome,
+            ...verdict,
             result: { ...result, seconds: result.seconds + repeated.result.seconds },
-            checker: 'tlc',
             note: `tlx: ${describeOutcome(repeated.outcome)}`,
           };
         },

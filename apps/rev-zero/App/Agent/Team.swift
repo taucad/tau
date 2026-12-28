@@ -397,11 +397,13 @@ final class Team {
     private func ask(_ member: TeamMember, _ seat: UInt8, _ ticket: UInt32) async {
         say(member.finding == nil ? "Thinking" : "Correcting the model", for: member)
         // The person chose a model on this device since the work began, and was told that nothing leaves it.
-        guard !app.models.isPrivate(app.content.pack) else { return pause(.modelPaused, for: TeamError.keptHere) }
+        guard !app.models.isPrivate(app.content.pack, in: app.project(project)) else { return pause(.modelPaused, for: TeamError.keptHere) }
         if member.id == 0 {
             if !member.arrived.isEmpty { onRead?(member.messages.last?["role"]?.string == "assistant") }
             onText?(nil)
         }
+        // A thread lives on while the person chooses another model or goes back to Auto. It follows with its next turn.
+        if member.id != 0, member.messages.isEmpty { member.pick = pick(for: member.role, member.asked) }
         await compose(for: member)
         guard isCurrent(seat, ticket) else { return }
         let hears: @MainActor @Sendable (String) -> Void = { [weak self] text in
@@ -495,7 +497,7 @@ final class Team {
             app.models.rest(member.pick.model)
             // Another model can take over while this one has said nothing: each supplier has its own form for what was said.
             let hasAnswered = member.messages.contains { $0["role"]?.string == "assistant" && $0["content"]?.array?.contains { $0["type"]?.string != "text" } == true }
-            if app.models.choice(app.content.pack) == nil, !hasAnswered { member.pick = pick(for: member.role) }
+            if app.models.choice(app.content.pack, in: app.project(project)) == nil, !hasAnswered { member.pick = pick(for: member.role, member.asked) }
             failed(code == 404 && hasAnswered ? .rejected : .transient)
         case let error as URLError where app.away.isAway || error.code == .notConnectedToInternet:
             pause(app.away.isAway ? .suspended : .offline, for: error)
@@ -606,6 +608,11 @@ final class Team {
             guard let role = input["role"]?.string.flatMap(AgentRole.init(name:)), let task = input["task"]?.string, !task.isEmpty else {
                 return .failure("Give a role and a task.")
             }
+            let asked = TeamRecord.Asked(model: input["model"]?.string, effort: input["effort"]?.string)
+            let offers = app.models.offers(app.content.pack, in: app.project(project))
+            if let model = asked.model, !offers.isEmpty, !offers.contains(where: { $0.model == model }) {
+                return .failure("You cannot name the model \(model). Leave it out, or take one of: \(offers.map(\.model).joined(separator: ", ")).")
+            }
             let start = TreeEvent.start(by: seat, ticket: ticket, role: role.rawValue, own: false, local: false)
             var answer = step(start)
             // A thread at rest makes room. It is opened again when somebody writes to it.
@@ -615,14 +622,16 @@ final class Team {
             }
             guard case .started(_, let id) = answer else { return said(answer, "") }
             let title = input["title"]?.string ?? ""
-            let new = TeamMember(id: id, role: role, starter: member.id, title: title.isEmpty ? role.title : title, pick: pick(for: role, at: input["effort"]?.string))
+            let new = TeamMember(id: id, role: role, starter: member.id, title: title.isEmpty ? role.title : title, pick: pick(for: role, asked))
+            new.asked = asked
             new.arrived = [["type": "text", "text": .string("Your task, from the agent that started you:\n\(task)")]]
             new.chat = [ChatEntry(role: .person, text: task, author: String(member.id))]
             new.log = WorkLog()
             new.request = (member.id == 0 ? session.document?.project.chat ?? [] : member.chat).last { $0.role == .person }?.id
             members.append(new)
             note(for: member) { $0.pass(Passed(kind: .task, isSent: true, other: id, title: new.title, text: task)) }
-            return ToolResult(text: "Agent \(id) has started.")
+            let isOther = asked.model != nil && asked.model != new.pick.model
+            return ToolResult(text: "Agent \(id) has started." + (isOther ? " It uses \(new.pick.model) instead." : ""))
         case .messageAgent:
             guard let words = input["text"]?.string, !words.isEmpty else { return .failure("There are no words.") }
             let answer = step(.message(from: seat, ticket: ticket, to: other))
@@ -762,10 +771,12 @@ final class Team {
         return new
     }
 
-    /// The model for an agent of this role: the person's choice, then what the content pack says of the role.
-    func pick(for role: AgentRole, at level: String? = nil) -> ModelPick {
-        let usual = app.content.pack.roles?[role.name]
-        return app.models.pick(for: .standard, app.content.pack, preferring: usual?.model, at: level ?? usual?.effort)
+    /// The model for an agent of this role: the project's own, then the one in the settings. With Auto it is what the
+    /// starter asked for, then what Auto takes for ordinary work. The pack only says how hard a role thinks.
+    func pick(for role: AgentRole, _ asked: TeamRecord.Asked = .init()) -> ModelPick {
+        let pack = app.content.pack
+        let named = asked.model.flatMap { app.models.trouble(with: $0, pack) == nil ? $0 : nil }
+        return app.models.pick(for: .standard, pack, in: app.project(project), preferring: named, at: asked.effort ?? pack.roles?[role.name]?.effort)
     }
 
     // MARK: - The coordinator's end

@@ -35,7 +35,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
     /// What is chosen there, where one word says it.
     func value(in app: AppModel) -> String? {
         switch self {
-        case .assistant: app.models.choice(app.content.pack).map(app.models.name(of:)) ?? "Auto"
+        case .assistant: app.models.choice(app.content.pack, in: nil).map(app.models.name(of:)) ?? "Auto"
         case .appearance: app.appearance.title
         default: nil
         }

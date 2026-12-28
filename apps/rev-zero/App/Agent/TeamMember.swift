@@ -17,6 +17,8 @@ final class TeamMember: Identifiable {
     var starter: UInt32
     var title: String
     var pick: ModelPick
+    /// The model and the effort that the one who started it named, if any. The person's choice comes before them.
+    var asked = TeamRecord.Asked()
     /// What was said in it, for the person. The coordinator's words are the project's own conversation.
     var chat: [ChatEntry] = []
     /// What it is doing, in a few words.
@@ -85,6 +87,13 @@ nonisolated struct TeamRecord: Codable, Sendable {
         var log: WorkLog?
         var tasks: [SessionTask]?
         var former: [UInt32]?
+        var asked: Asked?
+    }
+
+    /// What an agent named for one it started.
+    struct Asked: Codable, Sendable {
+        var model: String?
+        var effort: String?
     }
 
     /// What is kept of an agent that has left its seat. A thread can be opened again as it was.
@@ -123,7 +132,7 @@ extension TeamMember {
         TeamRecord.Member(
             id: id, role: role, starter: starter, title: title, model: pick.model, effort: pick.effort.rawValue, chat: chat,
             messages: messages, arrived: arrived, calls: answer?.calls ?? [], results: results.mapValues(\.kept), aside: aside,
-            request: request, changedAt: changedAt, log: log, tasks: tasks, former: former
+            request: request, changedAt: changedAt, log: log, tasks: tasks, former: former, asked: asked
         )
     }
 
@@ -141,6 +150,7 @@ extension TeamMember {
         log = record.log
         tasks = record.tasks ?? []
         former = record.former ?? []
+        asked = record.asked ?? .init()
         guard !record.calls.isEmpty else { return }
         answer = Reply(calls: record.calls)
         // What was running when the app ended may have changed the model or not. The agent has to look.

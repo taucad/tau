@@ -142,7 +142,15 @@ struct ProjectScreen: View {
         }
         .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
         // A sheet brings its own bar; a second one would only show through it.
-        .safeAreaBar(edge: .bottom) { if !isCovered { AgentBar(actions: AgentBar.panels(of: app)).environment(\.colorScheme, scheme) } } // NATIVE: blurs the messages that scroll beneath
+        .safeAreaBar(edge: .bottom) { if !isCovered { bar.environment(\.colorScheme, scheme) } } // NATIVE: blurs the messages that scroll beneath
+    }
+
+    private var bar: some View {
+        VStack(spacing: 0) {
+            // The conversation covers the model.
+            if !isTalking { WholeModelButton(document: document) }
+            AgentBar(actions: AgentBar.panels(of: app))
+        }
     }
 
     /// Controls float over a camera picture in the room, whatever the phone's own appearance.
@@ -276,6 +284,7 @@ struct PanelSheet: View {
     @Environment(\.dismiss) private var dismiss
     /// What stays in the sheet while it slides away.
     @State private var last = Panel.parameters
+    @State private var height = PresentationDetent.medium
     private var panel: Panel { app.panel.flatMap { $0 == .conversation ? nil : $0 } ?? last }
 
     var body: some View {
@@ -292,12 +301,44 @@ struct PanelSheet: View {
                     }
                     ToolbarItem(placement: .topBarTrailing) { Button("Done", systemImage: "xmark") { dismiss() } }
                 }
-                .safeAreaBar(edge: .bottom) { AgentBar(actions: AgentBar.panels(of: app)) } // NATIVE: blurs what scrolls beneath
+                .safeAreaBar(edge: .bottom) { // NATIVE: blurs what scrolls beneath
+                    VStack(spacing: 0) {
+                        WholeModelButton(document: document)
+                        AgentBar(actions: AgentBar.panels(of: app))
+                    }
+                }
         }
         .onChange(of: app.panel, initial: true) { last = panel }
-        .presentationDetents([.medium, .large])
+        // Pulled up it hides the model, and with it the part that was tapped.
+        .onChange(of: document.isolated) { if !document.isolated.isEmpty { height = .medium } }
+        .presentationDetents([.medium, .large], selection: $height)
         .presentationBackgroundInteraction(.enabled(upThrough: .medium))
         .presentationContentInteraction(.scrolls)
+    }
+}
+
+/// The way back from parts shown alone. It stands over the bar on the screen and in a panel's sheet alike, so it stays
+/// where it is when the sheet goes.
+private struct WholeModelButton: View {
+    let document: ModelDocument
+
+    var body: some View {
+        ZStack {
+            if !document.isolated.isEmpty {
+                Button(action: document.showWhole) {
+                    Text("Show whole model")
+                        .font(.subheadline.weight(.medium))
+                        .padding(.horizontal, 20)
+                        .frame(minHeight: Theme.target)
+                        .contentShape(.capsule)
+                }
+                .buttonStyle(.plain)
+                .glassEffect(.regular.interactive(), in: .capsule) // NATIVE: Liquid Glass
+                .padding(.top, Theme.gap)
+                .transition(.scale(scale: 0.8).combined(with: .opacity))
+            }
+        }
+        .animation(Theme.quick, value: document.isolated.isEmpty)
     }
 }
 

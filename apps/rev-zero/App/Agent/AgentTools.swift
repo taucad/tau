@@ -85,7 +85,7 @@ enum AgentTool: String, CaseIterable {
         case .undo: "Take back the last change to the open model."
         case .show: "Take the person to a view: the model, its parameters, its parts, the conversation, the room (augmented reality), the list of their projects, the app's settings or the settings of the open project."
         case .setAppearance: "Make the app light, dark, or follow the phone."
-        case .setChoices: "Change how the app works, only when the person asks for it: the kernel new models are made with, the model that answers from their next request on, how hard it thinks, and whether the viewer draws lines on the model's edges and a grid under it."
+        case .setChoices: "Change how the app works, only when the person asks for it: the kernel new models are made with, the model that answers from their next request on and how hard it thinks (in the open project, or in every project when none is open), and whether the viewer draws lines on the model's edges and a grid under it."
         case .setInstructions: "Write down what the person wants you to keep in mind from now on, only when they ask you to remember something or to always do it. It replaces the instructions for that place, which you have been given if there are any, so repeat what should stay. An empty text clears them."
         case .writeFeatures: "Make or remake the whole model from a list of solids and cuts, and build it. The result reports its size and problems."
         }
@@ -159,7 +159,10 @@ enum AgentTool: String, CaseIterable {
             ], required: ["from", "expecting"])
         case .show:
             let views = JSONValue.array(Destination.allCases.map { .string($0.rawValue) })
-            return object(["view": ["type": "string", "enum": views]], required: ["view"])
+            return object([
+                "view": ["type": "string", "enum": views],
+                "part": ["type": "string", "description": "With the view of the model: a part from the list of parts, to show it alone and as large as fits. Leave out for the whole model."],
+            ], required: ["view"])
         case .setAppearance:
             let choices = JSONValue.array(Appearance.allCases.map { .string($0.rawValue) })
             return object(["appearance": ["type": "string", "enum": choices]], required: ["appearance"])
@@ -238,15 +241,22 @@ extension AppModel {
             // The screen is the person's own while they are elsewhere.
             guard session === agent else { return .failure("The person is in another part of the app, so nothing was shown. Go on without it.") }
             guard destination != .room || RoomCamera.isSupported else { return .failure("This \(ThisDevice.name) cannot show a model in the room. An iPhone or an iPad can.") }
-            return await go(to: destination)
-                ? ToolResult(text: "Done.") : .failure("Open or create a project first.")
+            guard await go(to: destination) else { return .failure("Open or create a project first.") }
+            if destination == .model, let document {
+                await document.settled()
+                let part = input["part"]?.string ?? ""
+                guard document.showAlone(partTitled: part) else {
+                    return .failure("There is no part “\(part)” to show alone. There are: \(document.listedTitles.joined(separator: ", ")).")
+                }
+            }
+            return ToolResult(text: "Done.")
         case .setAppearance:
             guard let choice = input["appearance"]?.string.flatMap(Appearance.init(rawValue:)) else { return .failure("Unknown appearance.") }
             appearance = choice
             return ToolResult(text: "Done.")
         case .setChoices:
             if let named = input["model"]?.string, named.lowercased() == "auto" {
-                models.choose(nil)
+                choose(nil, for: session.document?.id)
             } else if let named = input["model"]?.string, !named.isEmpty {
                 let all = models.models + models.deviceModels
                 guard let model = all.first(where: { $0.name.localizedCaseInsensitiveContains(named) }) else {
@@ -254,21 +264,21 @@ extension AppModel {
                 }
                 let reason = ModelCatalog.isOnDevice(model.id) ? models.trouble(with: model.id, content.pack) : content.pack.pause(of: model.id)?.reason
                 if let reason { return .failure("\(model.name) cannot answer now. \(reason)") }
-                models.choose(model.id)
+                choose(model.id, for: session.document?.id)
             }
             if let choice = input["kernel"]?.string.flatMap(Kernel.init(rawValue:)) { kernel = choice }
-            let model = models.inUse(content.pack)
+            let model = models.inUse(content.pack, in: session.document?.project)
             if let effort = input["effort"]?.string.flatMap(Effort.init(rawValue:)) {
                 guard models.levels(of: model).contains(effort) else {
                     return .failure("\(models.name(of: model)) takes \(models.levels(of: model).map(\.rawValue).joined(separator: ", ")).")
                 }
-                models.choose(effort, usual: content.pack)
+                choose(effort, for: session.document?.id)
             }
             if let lines = input["lines"]?.bool { showsLines = lines }
             if let debugging = input["debugging"]?.bool { turn(.debugging, on: debugging) }
             if let grid = input["grid"]?.bool { showsGrid = grid }
-            let answers = models.choice(content.pack) == nil ? "the model Auto picks for it" : models.name(of: model)
-            return ToolResult(text: "New models: \(kernel.title). The next request goes to \(answers) with \(models.effort(in: content.pack, for: model).rawValue) effort. Lines are \(showsLines ? "on" : "off") and the grid is \(showsGrid ? "on" : "off").")
+            let answers = models.choice(content.pack, in: session.document?.project) == nil ? "the model Auto picks for it" : models.name(of: model)
+            return ToolResult(text: "New models: \(kernel.title). The next request goes to \(answers) with \(models.effort(in: content.pack, for: model, of: session.document?.project).rawValue) effort. Lines are \(showsLines ? "on" : "off") and the grid is \(showsGrid ? "on" : "off").")
         case .setInstructions:
             guard let text = input["text"]?.string, text.count <= Self.longestInstructions else {
                 return .failure("Give the text, in at most \(Self.longestInstructions) characters.")

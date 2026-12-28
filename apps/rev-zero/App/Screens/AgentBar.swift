@@ -105,7 +105,7 @@ struct AgentBar: View {
             #if DEBUG
             .task {
                 // For the photographs: the open card over a model, and the two lists.
-                guard ["composer", "photos", "working-typing"].contains(Demo.view) == (app.document != nil), let wanted = await Demo.composer() else { return }
+                guard ["composer", "photos", "working-typing", "models-project"].contains(Demo.view) == (app.document != nil), let wanted = await Demo.composer() else { return }
                 chooser = wanted.chooser
                 draft = wanted.draft
                 if let picture = wanted.picture { keep(await Attachment.make(from: picture)) }
@@ -157,7 +157,7 @@ struct AgentBar: View {
     /// With everything that can open over it.
     private var presenting: some View {
         picking
-            .sheet(isPresented: isShowing(.model), onDismiss: { isTyping = true }) { ModelChooser(done: closeChooser).environment(app) } // NATIVE
+            .sheet(isPresented: isShowing(.model), onDismiss: { isTyping = true }) { ModelChooser(project: app.document?.id, done: closeChooser).environment(app) } // NATIVE
             .sheet(isPresented: isShowing(.context), onDismiss: openNext) { // NATIVE
                 ContextSheet(canAdd: room > 0, pick: { next = $0; chooser = nil }, done: closeChooser)
                     .environment(app)
@@ -345,7 +345,7 @@ struct AgentBar: View {
     private var controls: some View {
         HStack(spacing: 0) {
             addButton
-            pill(app.models.choice(app.content.pack).map(app.models.name(of:)) ?? "Auto", label: "Model", opens: .model)
+            pill(app.models.choice(app.content.pack, in: app.document?.project).map(app.models.name(of:)) ?? "Auto", label: "Model", opens: .model)
                 .layoutPriority(2)
             // Automatic goes without saying.
             if app.kernel != .auto {

@@ -27,11 +27,12 @@ struct RoomLayer: View {
         .onChange(of: document.scene?.id, initial: true) { show() }
         .onChange(of: document.selection) { show() }
         .onChange(of: document.parts) { show() }
+        .onChange(of: document.isolated) { show() }
         .sensoryFeedback(.impact, trigger: room.phase) { $1 == .standing && $0 != .held }
         .sensoryFeedback(.selection, trigger: room.scale == 1) { $1 && !room.holdsSize }
     }
 
-    private func show() { room.show(document.scene, selection: document.selection, parts: document.parts) }
+    private func show() { room.show(document.shown, selection: document.marked.selection, parts: document.marked.parts) }
 
     // MARK: - Hands
 

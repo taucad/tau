@@ -162,7 +162,7 @@ final class RoomGroups {
     /// Only one lot is made at a time, and then the question is asked again.
     func gather(
         _ parts: [Part?], from meshes: [UInt64: GPUMesh], low: SIMD3<Float>, high: SIMD3<Float>, pictures: [UInt64: GPUPicture],
-        onReady: @escaping () -> Void
+        onReady: @escaping @MainActor () -> Void
     ) {
         guard next == nil else { return }
         var looks: [Look: UInt32] = [:]
@@ -220,7 +220,7 @@ final class RoomGroups {
     }
 
     /// The new groups for the old ones, all at once.
-    private func take(isWhole: Bool, wanted: [[Member]], pictures: [UInt64: GPUPicture], _ onReady: () -> Void) {
+    private func take(isWhole: Bool, wanted: [[Member]], pictures: [UInt64: GPUPicture], _ onReady: @MainActor () -> Void) {
         guard let next else { return }
         self.next = nil
         if isWhole {

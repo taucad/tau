@@ -14,7 +14,14 @@ on:
     types: [checks_requested]
   push:
     branches: [rev-zero]
-    paths: [apps/rev-zero/**, libs/git-engine/core/**, tools/formal/**, .github/workflows/rev-zero.yml, .github/actions/rev-zero-core/**]
+    paths:
+      [
+        apps/rev-zero/**,
+        libs/git-engine/core/**,
+        tools/formal/**,
+        .github/workflows/rev-zero.yml,
+        .github/actions/rev-zero-core/**,
+      ]
 
 # A newer push to a pull request replaces its older run. A run on the trunk is never cancelled: its
 # upload below waits its turn.

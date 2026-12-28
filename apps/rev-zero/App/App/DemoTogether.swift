@@ -52,6 +52,13 @@ enum DemoTogether {
             return print("demo ready: \(view)") // lint: allow read by CI
         }
 
+        // A model on this device, chosen for one that is off the screen, is that one's alone.
+        app.choose(AppleProvider.id, for: ids[0])
+        let kept = ids.filter { app.models.isPrivate(app.content.pack, in: app.project($0)) }
+        app.followSettings(ids[0])
+        let isBack = !app.models.isPrivate(app.content.pack, in: app.project(ids[0]))
+        print("together: kept on the device: \(kept == [ids[0]]), as in the settings again: \(isBack)") // lint: allow read by CI
+
         // Back to one that is at work, and away again.
         weak let copy = app.session(of: ids[0])?.document
         if let project = app.project(ids[0]) { await app.visit(project) }

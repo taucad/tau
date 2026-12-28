@@ -741,6 +741,11 @@ enum Demo {
             let mean = Double(sum) / Double(one.count), share = 100 * Double(far) / Double(one.count)
             print("\(view): \(name): \(mean.formatted(.number.precision(.fractionLength(3)))) off, \(share.formatted(.number.precision(.fractionLength(3)))) % far off") // lint: allow read by CI
         }
+        // An engine at life size is more than the screen can hold.
+        if view == "room-many" {
+            room.zoom(by: 0.3)
+            room.endZoom()
+        }
         let together = try await look("together")
         room.keepsApart = true
         let apart = try await look("apart")

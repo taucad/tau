@@ -132,7 +132,7 @@ private struct Branch: Shape {
 }
 
 /// Moving dots while a session is at work, and where it stands otherwise.
-private struct SessionSymbol: View {
+struct SessionSymbol: View {
     let team: Team
     let session: TeamMember
     @Environment(\.accessibilityReduceMotion) private var isStill
@@ -221,22 +221,34 @@ struct SessionPage: View {
     let session: TeamMember
     @Environment(AppModel.self) private var app
     @Environment(\.isPanelBeside) private var isPanelBeside
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var draft = ""
     @FocusState private var isTyping: Bool
 
     var body: some View {
-        let branches = team.branches(of: session.id, in: session.chat)
+        let unnamed = team.unnamed(in: session.chat, and: session.log, of: session.id)
         ScrollView {
             LazyVStack(alignment: .leading, spacing: Theme.gap) {
                 if session.starter != 0 {
                     Text(([app.document?.project.name ?? ""] + team.path(to: session).map(\.title)).joined(separator: " › "))
                         .font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 4)
                 }
-                ForEach(session.chat) { entry in
-                    ChatLine(entry: entry, sender: starter)
-                    if let inside = branches[entry.id] { SessionBranches(team: team, sessions: inside) }
+                ForEach(lines) { line in
+                    if line.passed.isEmpty {
+                        ChatLine(entry: line.entry, team: team, place: session.id, unnamed: unnamed[line.id])
+                    } else {
+                        // What it was asked to do is worth reading at once.
+                        TrafficLine(team: team, passed: line.passed, isOpen: line.id == session.chat.first?.id)
+                        // What was done for it, when nothing was said at the end.
+                        if let work = line.entry.work { WorkOnly(team: team, work: work, place: session.id) }
+                    }
                 }
+                if let resolver { Text(resolver).font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 4) }
                 if team.isAtWork(session.id) {
+                    let traffic = team.traffic(session.log?.passed, of: session.id)
+                    if !traffic.from.isEmpty { ArcRow(team: team, passed: traffic.from, side: .below) }
+                    if !traffic.to.isEmpty { ArcRow(team: team, passed: traffic.to, side: .below) }
+                    if !traffic.beside.isEmpty { TrafficLine(team: team, passed: traffic.beside) }
                     LiveWork(log: session.log) {
                         HStack(spacing: 8) {
                             SessionSymbol(team: team, session: session)
@@ -274,6 +286,7 @@ struct SessionPage: View {
             .bottomRow()
             .frame(maxWidth: Theme.barWidth)
         }
+        .opensSessions(of: team, in: app)
         .modifier(SessionDrawers(isInFront: app.session === session))
         .onChange(of: app.agent.needsPermission) {
             // The question is asked on the screen beneath.
@@ -281,18 +294,54 @@ struct SessionPage: View {
         }
     }
 
+    /// One thing that was said here, or all that other sessions wrote to it in a row.
+    private struct Line: Identifiable {
+        var entry: ChatEntry
+        var passed: [Passed]
+        var id: ChatEntry.ID { entry.id }
+    }
+
+    private var lines: [Line] {
+        session.chat.enumerated().reduce(into: []) { lines, next in
+            let passed = team.passed(next.element, isTask: next.offset == 0)
+            // The task stands by itself, because it is open.
+            if let passed, next.element.work == nil, lines.count > 1, let last = lines.last, !last.passed.isEmpty, last.entry.work == nil {
+                lines[lines.count - 1].passed.append(passed)
+            } else {
+                lines.append(Line(entry: next.element, passed: passed.map { [$0] } ?? []))
+            }
+        }
+    }
+
+    /// Who said that it is done with.
+    private var resolver: String? {
+        guard session.role == .thread, let aside = session.aside, aside.isResolved else { return nil }
+        return aside.isByPerson == true ? "You resolved this session" : "\(starter) resolved this session"
+    }
+
     /// The name of the one that started it.
     private var starter: String { session.starter == 0 ? app.document?.project.name ?? "the main conversation" : team.title(of: session.starter) }
 
     private var closed: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text("This session is resolved").font(.subheadline.weight(.semibold))
-            Text("Send a message to open it again.").font(.footnote).foregroundStyle(.secondary)
+        // Beside large words the button would break its own.
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.gap)) : AnyLayout(HStackLayout(spacing: Theme.gap))
+        return layout {
+            HStack(spacing: Theme.gap) {
+                Image(systemName: "checkmark.circle.fill").foregroundStyle(.secondary).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("This session is resolved").font(.subheadline.weight(.semibold))
+                    Text("Send a message to reopen it.").font(.footnote).foregroundStyle(.secondary)
+                }
+            }
+            .accessibilityElement(children: .combine)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Button("Reopen") { team.reopen(session) }
+                .buttonStyle(.bordered) // NATIVE
+                .buttonBorderShape(.capsule)
+                .foregroundStyle(.primary)
         }
         .padding(.horizontal, Theme.pad).padding(.vertical, 10)
-        .frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.assistantBubble, in: .rect(cornerRadius: 20))
-        .accessibilityElement(children: .combine)
     }
 
     private var worker: some View {
@@ -349,7 +398,7 @@ struct SessionPage: View {
     }
 }
 
-/// The name of a session and how far its tasks are. A tap shows the tasks.
+/// Where a session stands, its name and how far its tasks are, in one pill. A tap shows the tasks.
 private struct SessionTitle: View {
     let team: Team
     let session: TeamMember
@@ -373,8 +422,10 @@ private struct SessionTitle: View {
                 Text("\(session.tasks.count { $0.state == .done })/\(session.tasks.count)").font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
             }
         }
+        .padding(.horizontal, 12)
         .frame(minHeight: Theme.target)
-        .contentShape(.rect)
+        .contentShape(.capsule)
+        .glassEffect(.regular.interactive(!session.tasks.isEmpty), in: .capsule) // NATIVE
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)
     }

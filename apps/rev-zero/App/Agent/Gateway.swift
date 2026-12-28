@@ -13,31 +13,6 @@ nonisolated struct Reply: Sendable {
     var text = ""
     var calls: [ToolCall] = []
     var stopReason: String?
-    var tokens = TokenUse()
-}
-
-/// What one answer took, as the supplier counts it.
-nonisolated struct TokenUse: Sendable {
-    /// Read afresh, read from the supplier's cache and written to it.
-    var fresh = 0.0
-    var cached = 0.0
-    var kept = 0.0
-    /// Thoughts included.
-    var written = 0.0
-
-    init() {}
-
-    /// The three forms of the wires. Two of them count what came from the cache among all that was read.
-    init(_ usage: JSONValue) {
-        written = usage["output_tokens"]?.number ?? usage["completion_tokens"]?.number ?? 0
-        if let cached = usage["cache_read_input_tokens"]?.number {
-            (self.cached, kept) = (cached, usage["cache_creation_input_tokens"]?.number ?? 0)
-            fresh = usage["input_tokens"]?.number ?? 0
-        } else {
-            cached = (usage["input_tokens_details"] ?? usage["prompt_tokens_details"])?["cached_tokens"]?.number ?? 0
-            fresh = max(0, (usage["input_tokens"]?.number ?? usage["prompt_tokens"]?.number ?? 0) - cached)
-        }
-    }
 }
 
 nonisolated enum GatewayError: LocalizedError {
@@ -168,7 +143,6 @@ nonisolated struct ReplyAssembler: Assembler {
     /// Returns new text to show, if the event carries any.
     mutating func take(_ event: JSONValue) throws -> String? {
         switch event["type"]?.string {
-        case "message_start": if let usage = event["message"]?["usage"] { reply.tokens = TokenUse(usage) }
         case "content_block_start":
             if case .object(let members) = event["content_block"] { block = members }
             json = ""
@@ -187,7 +161,6 @@ nonisolated struct ReplyAssembler: Assembler {
         case "content_block_stop": finishBlock()
         case "message_delta":
             if let reason = event["delta"]?["stop_reason"]?.string { reply.stopReason = reason }
-            if let written = event["usage"]?["output_tokens"]?.number { reply.tokens.written = written }
         case "message_stop": isFinished = true
         case "error": throw GatewayError.stream(event["error"]?["message"]?.string)
         default: break

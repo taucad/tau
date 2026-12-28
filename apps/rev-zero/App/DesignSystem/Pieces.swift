@@ -30,7 +30,7 @@ struct PiecePage<Tiles: View, Bar: View>: View {
     @ViewBuilder let bar: Bar
     @Environment(AppModel.self) private var app
 
-    private let columns = [GridItem(.adaptive(minimum: 156, maximum: 280), spacing: Theme.gap, alignment: .top)]
+    private let columns = [GridItem(.adaptive(minimum: Theme.tile, maximum: 280), spacing: Theme.gap, alignment: .top)]
 
     var body: some View {
         ScrollView {

@@ -61,11 +61,13 @@ shape=
 
 # Fails with 2 when the simulator gave up, and with 1 when the app did.
 take() {
-  local view="$1" look="$2" log="$out/$prefix$1-$2.log" patience="${3:-240}" started began=$SECONDS ready
+  local view="$1" look="$2" log="$out/$prefix$1-$2.log" patience="${3:-240}" token="" started began=$SECONDS ready
   # Only a change is worth the second it takes.
   [[ "$look" == "$shown" ]] || xcrun simctl ui "$device" appearance "$look" || return 2
   shown="$look"
-  started="$(xcrun simctl launch --terminate-running-process --stdout="$PWD/$log" --stderr="$PWD/$log" "$device" "$bundle" --demo "$view" ${shape:+--shape "$shape"})" || return 2
+  # Only the views that ask GitHub get the job's token, which can only read and ends with the job.
+  [[ "$view" == link* ]] && token="${GH_TOKEN:-}"
+  started="$(SIMCTL_CHILD_GITHUB_TOKEN="$token" xcrun simctl launch --terminate-running-process --stdout="$PWD/$log" --stderr="$PWD/$log" "$device" "$bundle" --demo "$view" ${shape:+--shape "$shape"})" || return 2
   # The app says when the view is ready, which takes a stalled machine over half a minute. The wait after it is for
   # the transition.
   for _ in $(seq "$patience"); do grep -q '^demo ' "$log" 2> /dev/null && break; sleep 0.5; done
@@ -205,11 +207,20 @@ said() {
       unzip -q "$(xcrun simctl get_app_container "$device" "$bundle" data)/Documents/debug.zip" -d "$zip" || return 1
       inside="$(cd "$zip"/* && find . -type f ! -name thumbnail.png | sed -E 's/[0-9A-F-]{36}/ID/' | LC_ALL=C sort | tr '\n' ' ')"
       echo "zip holds: $inside"
-      [[ "$inside" == './about.json ./project/.agents/pictures/ID.jpg ./project/.agents/team.json ./project/.context/ID.txt ./project/main.scad ./project/project.json ' ]] \
+      [[ "$inside" == './about.json ./project/.agents/pictures/ID.jpg ./project/.agents/team.json ./project/.context/ID.txt ./project/.rev0/conversation.json ./project/.rev0/project.json ./project/.tau/parameters/main.scad.json ./project/main.scad ./project/tau.json ' ]] \
         && grep -Fxq 'zip: Model files: 1; Parameters you changed: 1; Messages in the conversation: 4; Sessions, with their work: 1; Pictures the assistant saw: 1; Context you added: 1; Instructions: For this project' "$log" \
-        && grep -q '"77"' "$zip"/*/about.json && grep -q '"77"' "$zip"/*/project/project.json \
+        && grep -q '"77"' "$zip"/*/about.json && grep -Eq ': 77$' "$zip"/*/project/.tau/parameters/main.scad.json \
         && grep -q '(pinned)\\n(another project)\\nMake it wider' "$zip"/*/project/.agents/team.json \
         && ! grep -rq 'Ada' "$zip"
+      ;;
+    # A project as it was saved before opens with everything in it, though a save that did not end left files beside it. It is
+    # taken apart when it is saved, and is the same afterwards. One of a newer version is left as it is.
+    project-before)
+      grep '^before: ' "$log" || true
+      grep -Fxq 'before: opened: Old cup, 77, 2 said, pinned true, It stands on a shelf.' "$log" \
+        && grep -Fxq 'before: files: .rev0/conversation.json .rev0/project.json .tau/parameters/main.scad.json main.scad tau.json' "$log" \
+        && grep -Fxq 'before: read again: true, the record names nothing: true' "$log" \
+        && grep -Fxq 'before: newer: left as it is' "$log"
       ;;
     # A link opens the version it names, straight from GitHub, and one that names nothing says so.
     link) grep '^link: ' "$log" || true; grep -Fxq 'link: opened Fluted Vase, built' "$log" ;;
@@ -353,7 +364,7 @@ if wants speed; then
   grep -Eq '^speed: ([0-9]+) of \1 timed, 0 failed' "$out/speed-light.log" || failed=1
 fi
 # The flag, the row it adds to a project's settings, and what the zip says about itself.
-if wants phone; then views light settings-flags project-debug project-zip settings-github settings-github-new settings-github-models project-github; fi
+if wants phone; then views light settings-flags project-debug project-zip project-before settings-github settings-github-new settings-github-models project-github; fi
 if wants dark; then views dark project-zip settings-github; fi
 # The second page of the model list, and the list for one project.
 if wants phone; then views light more-models models-project; fi

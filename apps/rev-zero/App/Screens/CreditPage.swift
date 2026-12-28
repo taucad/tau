@@ -17,7 +17,7 @@ struct CreditPage: View {
                 Section { ProgressView().frame(maxWidth: .infinity).accessibilityLabel("Reading your credit") }
             } else {
                 Section {
-                    Text("Credit is kept with your Tau account.").foregroundStyle(.secondary)
+                    Text("Credit is kept with your Tau account.").styled(.words, .back)
                     SignInButton().listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 12, trailing: 16))
                 }
             }
@@ -30,8 +30,7 @@ struct CreditPage: View {
     private var balance: some View {
         Section("Credits left") {
             Text(app.credit.left.map(Usage.words) ?? "Tau cannot say just now")
-                .font(app.credit.left == nil ? .body : .title.weight(.semibold))
-                .monospacedDigit()
+                .styled(app.credit.left == nil ? .words : .figure)
                 .contentTransition(.numericText())
             if app.credit.owed > 0 { LabeledContent("Owed", value: Usage.words(app.credit.owed)) }
             if let added = app.credit.added { Label("\(Usage.words(added)) credits added", systemImage: "checkmark.circle") }
@@ -41,11 +40,11 @@ struct CreditPage: View {
     private var packs: some View {
         Section {
             if app.credit.packs.isEmpty {
-                Text(app.credit.problem ?? "There is nothing to buy just now.").foregroundStyle(.secondary)
+                Text(app.credit.problem ?? "There is nothing to buy just now.").styled(.words, .back)
                 Button("Try again") { Task { await app.credit.load() } }
             } else {
                 ForEach(app.credit.packs) { pack in row(pack) }
-                if let problem = app.credit.problem ?? app.credit.notice { Text(problem).foregroundStyle(.secondary) }
+                if let problem = app.credit.problem ?? app.credit.notice { Text(problem).styled(.words, .back) }
             }
         } header: {
             Text("Add credit")
@@ -75,7 +74,7 @@ struct CreditPage: View {
             Task { await app.credit.buy(pack) { try await purchase($0, options: $1) } }
         } label: {
             ZStack {
-                Text(pack.price).fontWeight(.semibold).monospacedDigit().opacity(app.credit.buying == pack.id ? 0 : 1)
+                Text(pack.price).monospacedDigit().styled(.action).opacity(app.credit.buying == pack.id ? 0 : 1)
                 if app.credit.buying == pack.id { ProgressView() }
             }
             .frame(minHeight: 32)

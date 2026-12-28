@@ -157,6 +157,11 @@ said() {
     offer) grep -q '^offer: opened Twisted vase, nothing else goes on$' "$log" ;;
     # A thread is in every place where it can stand.
     threads-*) grep -Fxq 'threads: Waiting on you: Lid; Working: Clasp; Idle: Base; Resolved: Feet; Memory: Wall and floor' "$log" ;;
+    # The core's table of sizes, which the proofs rest on, is the system's.
+    styles)
+      grep '^styles: ' "$log" || true
+      grep -Fxq 'styles: 84 sizes, 0 off' "$log"
+      ;;
     # The conversation opens and closes while the assistant works.
     working) grep -q '^working: true, over the model: nothing$' "$log" && grep -q '^activity: Thinking, said in the conversation: false$' "$log" ;;
     working-conversation) grep -q '^working: true, over the model: conversation$' "$log" && grep -q '^activity: Thinking, said in the conversation: true$' "$log" ;;
@@ -274,10 +279,14 @@ if wants phone; then
   views light welcome composer photos parameters sidebar-conversation
   shape= prefix=
 fi
+# Every style of text on every surface.
+if wants phone; then views light styles styles-more; fi
+if wants dark; then views dark styles styles-more; fi
 if wants text; then
   # One of the sizes for people who need large text.
   xcrun simctl ui "$device" content_size accessibility-extra-large
   prefix=large-text-
+  views light styles
   views light welcome projects examples model composer models quick command away offer reply-parameters talk-working working-conversation working-typing working-waiting follow parameters parts alone-parts conversation settings settings-usage project-setup permission credit no-credit teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved "${downloads[@]}"
   views light working-list projects-working
   views light settings-flags project-zip settings-github

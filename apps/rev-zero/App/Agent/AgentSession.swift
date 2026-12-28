@@ -64,6 +64,8 @@ final class AgentSession {
     private struct Request {
         var words: String
         var pictures: [Attachment]
+        /// The question it answers with a tap.
+        var answers: ChatEntry.ID?
         /// Whether the conversation has it already.
         var isSaid = false
         /// Whether the person wants the assistant for it, and not a quick change.
@@ -90,6 +92,9 @@ final class AgentSession {
         /// They have gone on by themselves: an agent reported to the coordinator.
         case woken
     }
+
+    /// What the assistant asks the person at the end of this request.
+    @ObservationIgnored private var asking: Asking?
 
     /// The agents of the open project. The assistant that talks with the person is one of them.
     private(set) var team: Team?
@@ -164,13 +169,14 @@ final class AgentSession {
     /// While the assistant works this waits for the first moment that does not interrupt it. Returns false when it was
     /// not taken, and `objection` says why.
     @discardableResult
-    func send(_ words: String, pictures: [Attachment] = []) -> Bool {
+    func send(_ words: String, pictures: [Attachment] = [], answering question: ChatEntry.ID? = nil) -> Bool {
         let words = words.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !words.isEmpty || !pictures.isEmpty else { return false }
-        let message = FollowUp(words: words.isEmpty ? "Use this picture." : words, pictures: pictures)
+        let message = FollowUp(words: words.isEmpty ? "Use this picture." : words, pictures: pictures, answers: question)
         objection = nil
         guard isWorking else {
-            start(Request(words: message.words, pictures: message.pictures))
+            // The device would read an answer without its question as a command of its own.
+            start(Request(words: message.words, pictures: message.pictures, answers: question, isForAssistant: question != nil))
             return true
         }
         if let refusal = Refusals.reason(for: message.words) {
@@ -183,6 +189,31 @@ final class AgentSession {
     }
 
     func dismissObjection() { objection = nil }
+
+    // MARK: - Its own questions
+
+    /// The assistant ends its turn with this question. `nil` takes it back.
+    func ask(_ question: Asking?) { asking = question }
+
+    /// The person takes one of the answers the assistant offers, or another one later.
+    func answer(_ id: ChatEntry.ID, with choice: String) {
+        guard let entry = self.document?.project.chat.first(where: { $0.id == id }), let question = entry.question, question.answer != choice else { return }
+        switch self.document?.settle(id, .personAnswered, answer: choice) {
+        case .deliver: send(choice, answering: id)
+        case .correct: send("I decided otherwise. \(entry.text) \(choice)")
+        default: break
+        }
+    }
+
+    /// Put the question into the conversation, where it is answered, and into the note over the bar.
+    private func sayQuestion(by model: String?, staysHere: Bool? = nil, work: WorkLog? = nil) -> Bool {
+        guard let asking, let document = self.document else { return false }
+        self.asking = nil
+        // It asks something else now.
+        if let open = document.openQuestion { document.settle(open.id, .dropped) }
+        document.say(asking.entry(from: 0, by: model, staysHere: staysHere, work: work))
+        return true
+    }
 
     // MARK: - What waits
 
@@ -246,13 +277,17 @@ final class AgentSession {
     /// These are part of the request now.
     private func hear(_ messages: [FollowUp]) {
         heard += messages
-        unsaid += messages.map { ChatEntry(role: .person, text: $0.words, pictures: $0.pictures.isEmpty ? nil : $0.pictures.count) }
+        unsaid += messages.map { ChatEntry(role: .person, text: $0.words, pictures: $0.pictures.isEmpty ? nil : $0.pictures.count, answers: $0.answers) }
         sayUnsaid()
     }
 
     private func sayUnsaid() {
         guard let document = self.document else { return }
-        for entry in unsaid { document.say(entry) }
+        for entry in unsaid {
+            // Whatever they write after a question is their answer to it.
+            if entry.role == .person, entry.answers == nil, let open = document.openQuestion { document.settle(open.id, .personAnswered, answer: entry.text) }
+            document.say(entry)
+        }
         unsaid = []
     }
 
@@ -286,7 +321,7 @@ final class AgentSession {
             guard let next = kept.first else { return }
             waiting.removeAll { $0.id == next.id }
             isWorking = false
-            start(Request(words: next.words, pictures: next.pictures))
+            start(Request(words: next.words, pictures: next.pictures, answers: next.answers, isForAssistant: next.answers != nil))
         case .giveBack:
             for message in kept.reversed() { draft.take(back: message) }
             waiting = []
@@ -508,10 +543,11 @@ final class AgentSession {
         offer = nil
         objection = nil
         heard = []
+        if request.team == .new { asking = nil }
         chosen = app.models.choice(app.content.pack, in: own)
         count += 1
         let staysHere = request.standIn != nil || app.models.isPrivate(app.content.pack, in: own) ? true : nil
-        let entry = ChatEntry(role: .person, text: request.words, pictures: request.pictures.isEmpty ? nil : request.pictures.count, staysHere: staysHere)
+        let entry = ChatEntry(role: .person, text: request.words, pictures: request.pictures.isEmpty ? nil : request.pictures.count, staysHere: staysHere, answers: request.answers)
         task = Task {
             let place = self.document?.id
             var (isHeld, isAnswered) = (false, false)
@@ -609,6 +645,9 @@ final class AgentSession {
                 self.document?.say(ChatEntry(role: .assistant, text: reply, staysHere: staysHere, author: isDone ? ChatEntry.app : pick.model, work: work))
                 work = nil
             }
+            if isAnswered, let question = asking?.text, sayQuestion(by: pick.model, staysHere: staysHere, work: work) {
+                (reply, work) = (question, nil)
+            }
             // A question is no part of what was said.
             if let problem, !needsPermission {
                 self.document?.say(ChatEntry(role: .problem, text: problem, work: work))
@@ -647,8 +686,10 @@ final class AgentSession {
         guard !isWorking else { return }
         let work = log?.closed
         log = nil
-        guard changed || work?.passed?.contains(where: \.isSent) == true else { return }
-        self.document?.say(ChatEntry(role: .assistant, text: words.isEmpty ? otherwise : words, author: model, work: work))
+        if changed || work?.passed?.contains(where: \.isSent) == true {
+            self.document?.say(ChatEntry(role: .assistant, text: words.isEmpty ? otherwise : words, author: model, work: work))
+        }
+        _ = sayQuestion(by: model)
     }
 
     /// What went wrong, and what the person can do about it.
@@ -900,6 +941,10 @@ final class AgentSession {
             var results: [JSONValue] = []
             for call in answer.calls {
                 try Task.checkCancellation()
+                if call.name == TeamTool.askPerson.rawValue {
+                    results.append(ask(as: call).message(for: call))
+                    continue
+                }
                 let tool = AgentTool(rawValue: call.name)
                 progress = tool?.progress ?? "Working"
                 note { $0.begin(progress, tool?.detail(of: call.input), call: call.id) }
@@ -913,9 +958,21 @@ final class AgentSession {
                 note { $0.finish(call: call.id, as: words, failed: result.failed, picture: picture) }
                 results.append(result.message(for: call))
             }
+            guard asking == nil else {
+                await writing?.value
+                return
+            }
             messages.append(["role": "user", "content": .array(results)])
             progress = "Thinking"
         }
+    }
+
+    /// The assistant alone asks the person. That ends its turn.
+    private func ask(as call: ToolCall) -> ToolResult {
+        // There is no conversation yet to answer it in.
+        guard self.document != nil else { return .failure("No project is open. Ask in your answer instead.") }
+        do { asking = try Asking(call.input ?? [:]) } catch { return .failure(error.words) }
+        return ToolResult(text: "Asked.")
     }
 
     /// An answer that `hurry` can break off, without an end to the request.
@@ -1020,7 +1077,8 @@ final class AgentSession {
         }
         let canSee = app.models.canSee(pick.model)
         return try await send(
-            Self.with(added, messages), to: pick, as: system(pack), with: canSee ? AgentTool.definitions : AgentTool.definitionsWithoutPictures
+            Self.with(added, messages), to: pick, as: system(pack),
+            with: .array(((canSee ? AgentTool.definitions : AgentTool.definitionsWithoutPictures).array ?? []) + [TeamTool.askPerson.definition()])
         ) { [weak self] text in self?.write(text) }
     }
 
@@ -1063,7 +1121,7 @@ final class AgentSession {
         }
         // It has not seen their numbers before: earlier turns are only what was said.
         if let sessions = team?.roster(for: member) { blocks.append(["type": "text", "text": .string(sessions)]) }
-        return (Self.turns(of: chat, toTau: true), blocks, screen != nil)
+        return (turns(of: chat, toTau: true), blocks, screen != nil)
     }
 
     /// Ask an agent's model.
@@ -1162,16 +1220,16 @@ final class AgentSession {
     /// What was said to a model on this device stays out of what goes to Tau.
     func history(toTau: Bool) -> [JSONValue] {
         // The newest entry is the request itself, which is sent with the screen.
-        Self.turns(of: self.document?.project.chat.dropLast() ?? [], toTau: toTau)
+        turns(of: self.document?.project.chat.dropLast() ?? [], toTau: toTau)
     }
 
-    private static func turns(of chat: some Sequence<ChatEntry>, toTau: Bool) -> [JSONValue] {
+    private func turns(of chat: some Sequence<ChatEntry>, toTau: Bool) -> [JSONValue] {
         let entries = chat.filter { $0.role != .problem && !(toTau && $0.staysHere == true) }.suffix(20)
         var turns: [(role: String, text: String)] = []
         for entry in entries {
             let role = entry.role == .person ? "user" : "assistant"
             // A picture goes with its own request only.
-            let text = entry.text + (entry.pictures.map { "\n(They added pictures here: \($0). They are not shown again.)" } ?? "")
+            let text = (team?.words(of: entry) ?? entry.questionInWords) + (entry.pictures.map { "\n(They added pictures here: \($0). They are not shown again.)" } ?? "")
             if turns.last?.role == role { turns[turns.count - 1].text += "\n\n" + text } else { turns.append((role, text)) }
         }
         if turns.first?.role == "assistant" { turns.removeFirst() }

@@ -73,12 +73,20 @@ nonisolated struct ChatEntry: Codable, Identifiable, Hashable, Sendable {
     var work: WorkLog?
     /// Answers to a question that the person can tap.
     var choices: [Choice]?
+    /// Set when this is a question to be answered, and what became of it.
+    var question: Question?
+    /// This stands for the question of a session. What became of it is kept there.
+    var asks: QuestionLink?
+    /// The question this answers with a tap. The card of the question shows it, so it is not shown a second time.
+    var answers: UUID?
 
     struct Choice: Codable, Hashable, Sendable {
         /// What is sent when it is tapped.
         var title: String
         /// What follows from it.
         var detail: String?
+        /// The one the agent would take. It stands first.
+        var isAdvised: Bool?
     }
 
     /// The app answered by itself, without the assistant.

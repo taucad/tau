@@ -31,7 +31,7 @@ nonisolated struct ProjectParts {
         values = writeValues(values: project.overrideList, before: Self.bytes(folder.appending(path: path)))
         let start = Self.bytes(folder.appending(path: Self.manifest)).flatMap { readManifest(bytes: $0)?.start }
         let old = Self.bytes(folder.appending(path: Self.former)).flatMap { try? JSONDecoder.project.decode(Project.self, from: $0) }
-        leftovers = (start.map { valuesPath(start: $0) }.filter { $0 != path }.map { [$0] } ?? [])
+        leftovers = [start.map { valuesPath(start: $0) }].compactMap(\.self).filter { $0 != path }
             // Only this project's own, not a file of the model that has the name.
             + (old?.id == project.id ? [Self.former] : [])
     }

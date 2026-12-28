@@ -30,7 +30,7 @@ use crate::source::{Parameter, ParameterOverride};
 /// It covers the kernel, its version and everything that decides the geometry. It leaves out
 /// where the part sits and its colour, so moving or repeating a part never builds it again.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub(crate) struct ShapeKey(pub [u8; 16]);
+pub struct ShapeKey(pub [u8; 16]);
 
 impl ShapeKey {
     /// The key a host uses for one mesh of the shape while the app runs.
@@ -184,6 +184,8 @@ pub(crate) trait Kernel: Send + Sync {
 #[derive(Default)]
 pub(crate) struct Plan {
     pub parts: Vec<Part>,
+    /// Where the file puts its own root. The parts and handles have it in them.
+    pub root: Option<Matrix>,
     pub handles: Vec<Handle>,
     pub pictures: Vec<Picture>,
     pub warnings: Vec<String>,
@@ -214,7 +216,7 @@ pub(crate) trait Recipe: Send + Sync {
 }
 
 #[derive(Default)]
-pub(crate) struct Shape {
+pub struct Shape {
     /// One for each colour. Most shapes have exactly one.
     pub regions: Vec<Region>,
     pub warnings: Vec<String>,
@@ -227,14 +229,14 @@ pub(crate) fn no_exact_surfaces() -> EngineError {
     EngineError::Geometry { reason: "Only a model made of exact shapes can be shared as STEP".to_owned() }
 }
 
-pub(crate) struct Region {
+pub struct Region {
     pub mesh: PartMesh,
     pub color: Option<[f32; 4]>,
     pub mode: DisplayMode,
     /// The corners of the region's box.
     pub corners: Vec<[f64; 3]>,
     /// What the parts list knows it by.
-    pub bulk: Option<Bulk>,
+    pub(crate) bulk: Option<Bulk>,
 }
 
 /// The eight corners of a box.

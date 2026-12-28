@@ -10,7 +10,7 @@ fn is_ink(tone: Tone) -> bool {
 /// What matters less is never larger, heavier or darker than what matters more, whatever size of text the person has set.
 #[kani::proof]
 fn importance_only_falls() {
-    let surface: Surface = kani::any();
+    let surface: TextPlace = kani::any();
     let (more, less, setting) = (crate::any_below(ORDER.len()), crate::any_below(ORDER.len()), crate::any_below(SETTINGS));
     kani::assume(more < less);
     let (more, less) = (text_style(surface, ORDER[more], Standing::Usual), text_style(surface, ORDER[less], Standing::Usual));
@@ -22,7 +22,7 @@ fn importance_only_falls() {
 /// Two sizes on one surface are the same or clearly apart. One point of difference looks like a mistake.
 #[kani::proof]
 fn no_two_sizes_nearly_match() {
-    let (surface, one, other): (Surface, TextRole, TextRole) = (kani::any(), kani::any(), kani::any());
+    let (surface, one, other): (TextPlace, TextRole, TextRole) = (kani::any(), kani::any(), kani::any());
     let size = |role| points_at(text_style(surface, role, Standing::Usual).size)[USUAL_SETTING];
     assert!(size(one) == size(other) || size(one).abs_diff(size(other)) >= 2);
 }
@@ -30,7 +30,7 @@ fn no_two_sizes_nearly_match() {
 /// A surface has at most three sizes, besides a number that a page is about.
 #[kani::proof]
 fn a_surface_has_few_sizes() {
-    let surface: Surface = kani::any();
+    let surface: TextPlace = kani::any();
     let roles: [TextRole; 4] = kani::any();
     kani::assume(roles.iter().all(|role| *role != TextRole::Figure));
     let sizes = roles.map(|role| text_style(surface, role, Standing::Usual).size);
@@ -40,7 +40,7 @@ fn a_surface_has_few_sizes() {
 /// When a task begins or ends, or something goes wrong, no letter moves: only the colour says so.
 #[kani::proof]
 fn a_change_of_state_moves_nothing() {
-    let (surface, role, before, after): (Surface, TextRole, Standing, Standing) = (kani::any(), kani::any(), kani::any(), kani::any());
+    let (surface, role, before, after): (TextPlace, TextRole, Standing, Standing) = (kani::any(), kani::any(), kani::any(), kani::any());
     let (before, after) = (text_style(surface, role, before), text_style(surface, role, after));
     assert!(before.size == after.size && before.weight == after.weight && before.has_even_digits == after.has_even_digits);
 }
@@ -48,7 +48,7 @@ fn a_change_of_state_moves_nothing() {
 /// Nothing is louder than the title of its surface but the number a page is about.
 #[kani::proof]
 fn the_title_leads() {
-    let (surface, role, setting): (Surface, TextRole, usize) = (kani::any(), kani::any(), crate::any_below(SETTINGS));
+    let (surface, role, setting): (TextPlace, TextRole, usize) = (kani::any(), kani::any(), crate::any_below(SETTINGS));
     kani::assume(role != TextRole::Figure);
     let (title, other) = (text_style(surface, TextRole::Title, Standing::Usual), text_style(surface, role, Standing::Usual));
     assert!(points_at(title.size)[setting] >= points_at(other.size)[setting] && title.weight >= other.weight);
@@ -58,7 +58,7 @@ fn the_title_leads() {
 /// draws both alike, and a faint tone is for marks only.
 #[kani::proof]
 fn words_can_be_read() {
-    let (surface, role, standing): (Surface, TextRole, Standing) = (kani::any(), kani::any(), kani::any());
+    let (surface, role, standing): (TextPlace, TextRole, Standing) = (kani::any(), kani::any(), kani::any());
     let style = text_style(surface, role, standing);
     assert!(style.size > TextSize::Mark && style.tone != Tone::Faint);
     let (words, detail) = (text_style(surface, TextRole::Words, Standing::Usual), text_style(surface, TextRole::Detail, Standing::Usual));

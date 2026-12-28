@@ -4,7 +4,7 @@ import SwiftUI
 
 /// Every role on some surfaces, one below the other, for the photographs of CI: `--demo styles` and `--demo styles-more`.
 struct Specimen: View {
-    let surfaces: [Surface]
+    let surfaces: [TextPlace]
 
     var body: some View {
         ScrollView {

@@ -14,7 +14,7 @@ import SwiftUI
 /// This is the only place that turns an answer into a font. `scripts/lint.sh` refuses a font or a grey picked by hand.
 extension View {
     /// Where everything in here stands, until something inside says otherwise. Without it, it is a page.
-    func surface(_ surface: Surface) -> some View { environment(\.surface, surface) }
+    func surface(_ surface: TextPlace) -> some View { environment(\.surface, surface) }
 
     func styled(_ role: TextRole, _ standing: Standing = .usual) -> some View { modifier(Styled(role: role, standing: standing)) }
 
@@ -24,7 +24,7 @@ extension View {
 }
 
 extension EnvironmentValues {
-    @Entry var surface = Surface.page
+    @Entry var surface = TextPlace.page
 }
 
 private struct Styled: ViewModifier {
@@ -57,14 +57,14 @@ private struct Mark: ViewModifier {
 /// The core's answers, each asked for once: a list that scrolls draws many texts.
 enum Styles {
     private struct Question: Hashable {
-        let surface: Surface
+        let surface: TextPlace
         let role: TextRole
         let standing: Standing
     }
 
     private static var known: [Question: TextStyle] = [:]
 
-    static func of(_ role: TextRole, on surface: Surface, _ standing: Standing) -> TextStyle {
+    static func of(_ role: TextRole, on surface: TextPlace, _ standing: Standing) -> TextStyle {
         let question = Question(surface: surface, role: role, standing: standing)
         if let style = known[question] { return style }
         let style = textStyle(surface: surface, role: role, standing: standing)

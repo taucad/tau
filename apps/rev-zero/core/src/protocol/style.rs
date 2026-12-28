@@ -3,7 +3,7 @@
 //!
 //! The graph has three questions, asked in this order:
 //!
-//! 1. **Where does it stand?** (`Surface`) That gives the size of its words. A row shared with buttons is short, so its
+//! 1. **Where does it stand?** (`TextPlace`) That gives the size of its words. A row shared with buttons is short, so its
 //!    words are small. A conversation is read in sentences, so its words are larger.
 //! 2. **What is it for?** (`TextRole`) A name stands out by its weight, what explains a name is a clear step smaller and
 //!    grey. A role is never a size: it is a step from the words around it.
@@ -66,7 +66,7 @@ pub enum Tone {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(not(kani), derive(uniffi::Enum))]
 #[cfg_attr(kani, derive(kani::Arbitrary))]
-pub enum Surface {
+pub enum TextPlace {
     /// The rows at the top and the bottom of a screen, whose words share the width with buttons.
     Bar,
     /// A conversation, and the card to write in: words read in sentences.
@@ -129,37 +129,37 @@ pub struct TextStyle {
 }
 
 /// The first question: the size of the words of a surface. Everything else on it is a step from here.
-pub fn words(surface: Surface) -> TextSize {
+pub fn words(surface: TextPlace) -> TextSize {
     match surface {
-        Surface::Bar | Surface::Rows => TextSize::Compact,
-        Surface::Talk => TextSize::Reading,
-        Surface::Page => TextSize::Body,
+        TextPlace::Bar | TextPlace::Rows => TextSize::Compact,
+        TextPlace::Talk => TextSize::Reading,
+        TextPlace::Page => TextSize::Body,
     }
 }
 
 /// The three questions, in their order.
 #[cfg_attr(not(kani), uniffi::export)]
-pub fn text_style(surface: Surface, role: TextRole, standing: Standing) -> TextStyle {
+pub fn text_style(surface: TextPlace, role: TextRole, standing: Standing) -> TextStyle {
     let size = match role {
         TextRole::Figure => TextSize::Figure,
         TextRole::Title => match surface {
             // It shares the row, and in a conversation the title is in the bar above. Weight is enough.
-            Surface::Bar | Surface::Talk => words(surface),
-            Surface::Rows => TextSize::Body,
-            Surface::Page => TextSize::Large,
+            TextPlace::Bar | TextPlace::Talk => words(surface),
+            TextPlace::Rows => TextSize::Body,
+            TextPlace::Page => TextSize::Large,
         },
         TextRole::Heading | TextRole::Name | TextRole::Words | TextRole::Hint => words(surface),
         TextRole::Action => match surface {
             // There the button is a control of the screen, and elsewhere it belongs to the words above it.
-            Surface::Bar | Surface::Page => words(surface),
-            Surface::Talk | Surface::Rows => TextSize::Small,
+            TextPlace::Bar | TextPlace::Page => words(surface),
+            TextPlace::Talk | TextPlace::Rows => TextSize::Small,
         },
         TextRole::Choice | TextRole::Detail | TextRole::Count => TextSize::Small,
     };
     let weight = match role {
         TextRole::Figure | TextRole::Title | TextRole::Heading => TextWeight::Semibold,
         // The system's own rows on a page have regular names, and ours stand between them.
-        TextRole::Name if surface == Surface::Page => TextWeight::Regular,
+        TextRole::Name if surface == TextPlace::Page => TextWeight::Regular,
         TextRole::Name | TextRole::Action => TextWeight::Medium,
         _ => TextWeight::Regular,
     };

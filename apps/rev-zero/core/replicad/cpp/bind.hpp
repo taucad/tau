@@ -5,6 +5,7 @@
 #include "guard.hpp"
 #include <JavaScriptCore/JavaScript.h>
 #include <Standard_Failure.hxx>
+#include <Standard_OutOfMemory.hxx>
 #include <Standard_Handle.hxx>
 #include <Standard_Transient.hxx>
 #include <Standard_Type.hxx>
@@ -14,6 +15,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <new>
 #include <stdexcept>
 #include <string>
 #include <type_traits>
@@ -130,6 +132,8 @@ struct Runtime {
   std::vector<JSObjectRef> protos;
   bool (*asked)(const void*) = nullptr;
   const void* who = nullptr;
+  // A script can catch the error and go on, so it is also written down.
+  bool ranShort = false;
   bool stop() const { return asked && asked(who); }
 };
 
@@ -314,6 +318,8 @@ inline Val dispatch(Ctx c, Slot& slot, Box* self, size_t n, const Val* v, Val* e
     if (selfAfter) self->state = selfAfter;
     for (size_t i = 0; i < n; i++) if (after[i]) boxes[i]->state = after[i];
     return out;
+  } catch (const Standard_OutOfMemory&) { runtime()->ranShort = true; *ex = error(c, "Out of memory");
+  } catch (const std::bad_alloc&) { runtime()->ranShort = true; *ex = error(c, "Out of memory");
   } catch (const Standard_Failure& e) { *ex = error(c, slot.label + ": " + e.ExceptionType() + " " + e.what());
   } catch (const std::exception& e) { *ex = error(c, slot.label + ": " + e.what()); }
   return JSValueMakeUndefined(c);

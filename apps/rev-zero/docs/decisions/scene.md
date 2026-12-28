@@ -1,6 +1,6 @@
 # Decisions: the live scene
 
-The scene that a person and several agents change at the same time. The models of it are in [`specs/scene`](../../specs/scene/README.md) and [`specs/scene-lean`](../../specs/scene-lean/Scene.lean). What is here so far is its core: the history, who may change what, and saving. Nothing in the app uses it yet.
+The scene that a person and several agents change at the same time. The models of it are in [`specs/scene`](../../specs/scene/README.md) and [`specs/scene-lean`](../../specs/scene-lean/Scene.lean). What is here so far is its core (the history, who may change what, and saving) and how its items are built. Nothing in the app uses it yet.
 
 ## D110: The history of a scene is a line of changes that only grows, and everything on screen is worked out from it
 
@@ -45,3 +45,31 @@ The next thing the person does records it. Refusing to open would keep a person 
 ## D120: The core refuses a value of the wrong kind, and any word about whether the first item is there
 
 The line of events only grows, so a wrong value would stay for every later reader to cope with. The first item is there while the project has a starting file, and shows that file (`Register::takes`).
+
+## D121: What a look read decides whether it is worked out again
+
+The engine records what each task read and what it was told (`core/src/protocol/scene/build.rs`). A stored answer is used when every value it read is still the same, so a change that leaves a file's controls as they were stops there. The proofs say that a look from the store is the look that working it out anew would give. In random edits of 450 steps, every look was the same as one from an empty store, with 129 kernel runs in place of 3,600.
+
+## D122: Running an assembly is one task
+
+The design gives each part's model a run of its own. The assembly kernel opens its stage and runs the parts in one go, and it keeps each part's plan in memory by what that part read. So a change to one part runs that part and composes the stage again. After a restart the stage is not split, and one change runs every part once.
+
+## D123: An item's parts are listed from the root of its file, and the root's own place is told beside them
+
+The place of an item stands for what its file gives its root. With the two apart, moving an item changes no list, builds nothing and runs nothing. A root that flattens space has no way back, so its parts keep it in them.
+
+## D124: Facts are one file for a key, eight for a key at most
+
+A key is a project's own, because most projects have a `main.scad`. Shapes belong to every project, as before. What leaves memory first is on disk already, then what waits is written, and only what cannot be written is dropped, first what nobody sees. The same function decides in memory and on disk, and the proofs are about that function.
+
+## D125: What went wrong for a reason outside the model is not kept
+
+A panic, a stop, a file that could not be read and a lack of memory say nothing about the model, so the next look tries again. A mistake in a script is as wrong the next time, and is kept. Replicad now tells a lack of memory apart. A step of OpenCascade that catches it inside and answers something else still looks like a wrong model.
+
+## D126: An export of several items is whole, or it is an error that names the item
+
+A file for a printer must not lack a part without a word. STL, 3MF and OBJ join the parts of all items. USDZ holds each item in its place, with only what stands under the default prim of its file. STEP needs a single exact model that nobody has moved. A single item that is as its file has it gives the file that the model alone would.
+
+## D127: Two things of the design are still to come for building
+
+The design has each control say which files it was read from, for an agent that sets it. That comes with the agent's tools. It also has the live scene written into the project as a layer, which comes with the surfaces.

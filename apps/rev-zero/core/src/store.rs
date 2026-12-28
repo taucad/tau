@@ -20,10 +20,24 @@ const HEADER: usize = 8 + 32;
 /// The ending of a file that is still being written.
 const UNFINISHED: &str = "part";
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Kind {
     Shape,
     Build,
+    /// Why a kernel could not make a shape.
+    Failure,
+    /// What a task of a scene asked and answered, the newest first.
+    Facts,
+}
+
+const KINDS: [Kind; 4] = [Kind::Shape, Kind::Build, Kind::Failure, Kind::Facts];
+
+/// One file of the store.
+pub(crate) struct Stored {
+    pub kind: Kind,
+    pub key: ShapeKey,
+    pub bytes: u64,
+    pub used: SystemTime,
 }
 
 impl Kind {
@@ -31,6 +45,8 @@ impl Kind {
         match self {
             Self::Shape => "shape",
             Self::Build => "build",
+            Self::Failure => "failure",
+            Self::Facts => "facts",
         }
     }
 }
@@ -90,6 +106,21 @@ impl Store {
         })
     }
 
+    /// Everything here that is whole.
+    pub fn list(&self) -> Vec<Stored> {
+        let mut stored = Vec::new();
+        for entry in fs::read_dir(&self.folder).into_iter().flatten().flatten() {
+            let path = entry.path();
+            let (Ok(about), Some((kind, key))) = (entry.metadata(), named(&path)) else { continue };
+            stored.push(Stored { kind, key, bytes: about.len(), used: about.modified().unwrap_or(SystemTime::UNIX_EPOCH) });
+        }
+        stored
+    }
+
+    pub fn remove(&self, kind: Kind, key: ShapeKey) {
+        let _ = fs::remove_file(self.path(kind, key));
+    }
+
     /// Delete the files used longest ago until the rest fits the budget for this much free space.
     pub fn tidy(&self, free: u64) {
         let mut files: Vec<(SystemTime, u64, PathBuf)> = Vec::new();
@@ -115,6 +146,17 @@ impl Store {
 }
 
 fn ours(path: &Path) -> bool {
-    let ending = path.extension().and_then(|ending| ending.to_str());
-    ending.is_some_and(|e| e == Kind::Shape.ending() || e == Kind::Build.ending() || e == UNFINISHED)
+    path.extension().is_some_and(|ending| ending == UNFINISHED) || named(path).is_some()
+}
+
+/// What the name of a file says is in it.
+fn named(path: &Path) -> Option<(Kind, ShapeKey)> {
+    let ending = path.extension()?.to_str()?;
+    let kind = KINDS.into_iter().find(|kind| kind.ending() == ending)?;
+    let name = path.file_stem()?.to_str().filter(|name| name.len() == 32 && name.is_ascii())?;
+    let mut key = [0; 16];
+    for (at, byte) in key.iter_mut().enumerate() {
+        *byte = u8::from_str_radix(&name[2 * at..2 * at + 2], 16).ok()?;
+    }
+    Some((kind, ShapeKey(key)))
 }

@@ -147,32 +147,39 @@ nonisolated enum TeamTool: String, CaseIterable, Sendable {
         }
     }
 
-    /// What it did, in the person's words. `nil` for what shows elsewhere: the tasks, a question, and the waiting.
-    func words(for input: JSONValue?, as word: TeamWord, to title: (UInt32) -> String) -> String? {
-        let other = (input?["agent"]?.number.flatMap { UInt32(exactly: $0) }).map(title) ?? ""
+    /// What it did, in the person's words. `nil` for what shows elsewhere: the tasks, a question, and the waiting. `other` is
+    /// what the session is called that it is about. Every tool has its words here, or the app does not build.
+    func words(for input: JSONValue?, as word: TeamWord, about other: String?, failed: Bool = false) -> String? {
+        let name = other.map { "“\($0)”" } ?? "a \(word.one)"
+        let title = input?["title"]?.string ?? ""
         return switch self {
-        case .startAgent: "Started “\(input?["title"]?.string ?? "a \(word.one)")”"
-        case .messageAgent: other.isEmpty ? "Wrote to the one that started it" : "Wrote to “\(other)”"
-        case .answerQuestion: "Answered “\(other)”"
-        case .passQuestion: input?["to"]?.number == nil ? "Left a question of “\(other)” to you" : "Passed on a question of “\(other)”"
-        case .stopAgent: "Stopped “\(other)”"
-        case .resolveThread: "Closed “\(other)”"
-        case .renameAgent: "Renamed a \(word.one) to “\(input?["title"]?.string ?? "")”"
+        case .startAgent: failed ? "Could not start “\(title)”" : "Started “\(title)”"
+        case .messageAgent: failed ? other == nil ? "A message did not arrive" : "A message to \(name) did not arrive" : "Wrote to \(name)"
+        case .answerQuestion: failed ? "Could not answer \(name)" : "Answered \(name)"
+        case .passQuestion where failed: "Could not pass on a question"
+        case .passQuestion: input?["to"]?.number == nil ? "Left a question of \(name) to you" : "Passed on a question of \(name)"
+        case .stopAgent: failed ? "Could not stop \(name)" : "Stopped \(name)"
+        case .resolveThread: failed ? "Could not resolve \(name)" : "Resolved \(name)"
+        case .renameAgent: failed ? "Could not rename \(name)" : "Renamed a \(word.one) to “\(title)”"
         case .listAgents: "Looked through the \(word.many)"
-        case .readAgent: "Read “\(other)”"
-        case .writeMemory: "Saved to project memory"
+        case .readAgent: failed ? "Could not read \(name)" : "Read \(name)"
+        case .writeMemory where failed: "Could not save “\(title)” in the project memory"
+        case .writeMemory: input?["text"]?.string?.isEmpty == false ? "Remembered “\(title)”" : "Took “\(title)” out of the project memory"
         case .readMemory: "Read the project memory"
         case .wait, .askPerson, .setTasks: nil
         }
     }
 
+    /// What is one tap away from those words, always sentences.
     func detail(of input: JSONValue?) -> String? {
-        switch self {
-        case .messageAgent: input?["text"]?.string
+        let text: String? = switch self {
+        case .messageAgent, .writeMemory: input?["text"]?.string
         case .answerQuestion: input?["answer"]?.string
-        case .writeMemory: [input?["title"]?.string, input?["text"]?.string].compactMap(\.self).joined(separator: "\n")
-        default: nil
+        // The other session has it at its top.
+        case .startAgent: nil
+        case .listAgents, .readAgent, .wait, .stopAgent, .resolveThread, .renameAgent, .askPerson, .passQuestion, .readMemory, .setTasks: nil
         }
+        return text?.isEmpty == false ? text : nil
     }
 
     private var summary: String {

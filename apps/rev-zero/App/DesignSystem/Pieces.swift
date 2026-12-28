@@ -165,3 +165,11 @@ struct PieceCaption: View {
         .surface(.rows)
     }
 }
+
+extension Shape {
+    /// One row's part of a line that goes on in the next row. The round ends would overlap where two rows meet and show as
+    /// a dot, because the colour is partly clear. So nothing is drawn above or below the row.
+    func drawnAsBranch(in color: Color) -> some View {
+        stroke(color, style: StrokeStyle(lineWidth: 1.5, lineCap: .round)).mask { Rectangle().padding(.horizontal, -1) }
+    }
+}

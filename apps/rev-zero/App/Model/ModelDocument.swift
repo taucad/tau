@@ -305,8 +305,14 @@ final class ModelDocument: Identifiable {
         save()
     }
 
+    /// An answer that is word for word the one just above it is not said twice. What was done for it goes to that one.
     func say(_ entry: ChatEntry) {
-        project.chat.append(entry)
+        if entry.role == .assistant, entry.question == nil, entry.asks == nil, let last = project.chat.last,
+           last.role == .assistant, last.question == nil, last.asks == nil, last.text == entry.text {
+            if let work = entry.work { project.chat[project.chat.count - 1].work = last.work?.joined(with: work) ?? work }
+        } else {
+            project.chat.append(entry)
+        }
         save()
     }
 

@@ -38,7 +38,7 @@ enum DemoBefore {
     static func run(in app: AppModel) async throws {
         for project in app.projects where project.name == name { await app.delete(project) }
         let id = UUID()
-        let folder = await app.store.folder(id)
+        let folder = app.store.folder(id)
         func write(_ text: String, _ path: String) throws { try ProjectParts.write(Data(text.utf8), to: folder.appending(path: path)) }
         try write("width = 60; // [40:100]\ncube([width, 40, 20]);\n", "main.scad")
         try write(record(id), ProjectParts.former)

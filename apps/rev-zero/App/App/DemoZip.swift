@@ -14,7 +14,7 @@ enum DemoZip {
         let told = "Their projects:\n\(document.id) \(document.project.name) (pinned)\n\(UUID()) Lamp for “Ada” \"\\new\"\nMake it wider"
         let record: JSONValue = ["members": [["id": 0, "messages": [["role": "user", "content": .string(told)]]], ["id": 1, "messages": []]]]
         _ = await app.store.keep(picture: Data("A picture".utf8), of: document.id)
-        try JSONEncoder().encode(record).write(to: await app.store.folder(document.id).appending(path: "\(ProjectStore.agents)/team.json"))
+        try JSONEncoder().encode(record).write(to: app.store.folder(document.id).appending(path: "\(ProjectStore.agents)/team.json"))
     }
 
     /// The same way as the page makes it, and out of the way of the page's own.

@@ -24,15 +24,24 @@ enum ThreadState: CaseIterable {
         case .resolved: "closed"
         }
     }
+}
 
-    var symbol: String {
+extension SessionMark {
+    /// What it means, for VoiceOver, and the heading over those that have it on the page of all sessions.
+    var title: String {
         switch self {
-        case .waitingOnYou: "questionmark.bubble"
-        case .working: "ellipsis"
-        case .idle: "text.bubble"
-        case .resolved: "checkmark.circle"
+        case .waiting: "Waiting on you"
+        case .failed: "Did not work"
+        case .working: "Working"
+        case .paused: "Paused"
+        case .open: "Not finished"
+        case .done: "Done"
+        case .resolved: "Resolved"
         }
     }
+
+    /// From the one that needs the person first to the one nobody has to look at again.
+    static let headings: [SessionMark] = [.waiting, .failed, .working, .paused, .open, .done, .resolved]
 }
 
 extension Team {
@@ -44,6 +53,38 @@ extension Team {
         if let aside = member.aside { return aside.isResolved || member.role != .thread ? .resolved : waits(member, aside.outcome) ? .waitingOnYou : .idle }
         guard let agent = agent(member.id), agent.phase == .resting else { return .working }
         return waits(member, agent.outcome) ? .waitingOnYou : .idle
+    }
+
+    /// The one mark that stands beside its name everywhere: the most unresolved of itself and its tasks. The core decides.
+    func mark(of member: TeamMember) -> SessionMark {
+        let state = state(of: member)
+        let stands: SessionStands = switch member.aside?.outcome ?? agent(member.id)?.outcome {
+        case _ where state == .waitingOnYou: .asks
+        case _ where state == .working: .atWork
+        // A worker that has finished is done, and nobody has to say so.
+        case _ where state == .resolved && member.role == .thread: .resolved
+        case .failed, .gaveUp, .declined: .failed
+        case .stopped: .stopped
+        case .done, .flawed, .asked, nil: .atRest
+        }
+        return sessionMark(
+            stands: stands, isMoving: isMoving,
+            open: UInt32(member.tasks.count { $0.state == .open }), doing: UInt32(member.tasks.count { $0.state == .doing })
+        )
+    }
+
+    /// Under which heading it stands, with everything it started.
+    func group(of member: TeamMember) -> SessionMark {
+        let inside = sessions(of: member.id).map(group).max { rank($0) < rank($1) }
+        return sessionGroup(own: mark(of: member), inside: inside)
+    }
+
+    private func rank(_ mark: SessionMark) -> Int { -(SessionMark.headings.firstIndex(of: mark) ?? 0) }
+
+    /// Whether it said something that the person has not seen.
+    func hasNews(_ member: TeamMember) -> Bool {
+        guard let last = member.chat.last(where: { $0.role != .person })?.at else { return false }
+        return last > member.seenAt
     }
 
     /// Not while another agent has the question.

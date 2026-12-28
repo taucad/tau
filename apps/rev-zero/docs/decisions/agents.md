@@ -73,6 +73,12 @@ A finished task has a blue tick on a pale disc and struck words, and a blue line
 
 The blue is Claude's. It is the one place in the app with it, so that what is done stands out from what is not.
 
+## D226: The task list stands in the session where it last changed
+
+A session's conversation shows the list as a card at the turn that last changed it, before the answer of that turn. While the session works, the card stands over the steps that go on. There is one card, which moves with each change, so no old copy says something else. The header and the drawer keep the list too.
+
+The card is drawn as Claude draws it in a thread: a ring that turns for the task at work, dotted rings for those that wait, and no line between them.
+
 ## D217: Work has no limit on its cost, its length or its agents
 
 A request with five threads on a car stopped after five minutes with 7 of 22 tasks done, because it had cost two dollars. The number was ours, not the person's. So the limits on cost, on answers of models, on steps in a turn, and on agents and messages in a request are gone, and with them the time after which an answer, a tool or a measurement was given up. This takes back the limits in D77 and in the first design.

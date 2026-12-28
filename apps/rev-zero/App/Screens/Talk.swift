@@ -70,6 +70,7 @@ struct Talk<Now: View>: View {
         case .sessions(let passed, let side): if let team { ArcRow(team: team, passed: passed, side: side, isPersons: part.isPersons) }
         case .messages(let passed): if let team { MessagesLine(team: team, passed: passed) }
         case .work(let log): WorkLine(log: log)
+        case .tasks(let tasks, let isMoving): TasksCard(tasks: tasks, isMoving: isMoving)
         case .note(let words): Text(words).font(.footnote).foregroundStyle(.secondary)
         case .now: now()
         case .waiting(let message): WaitingMessage(message: message)

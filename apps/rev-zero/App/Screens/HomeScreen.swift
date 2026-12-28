@@ -143,12 +143,10 @@ private struct SaysAnswers: ViewModifier {
         content.onChange(of: said) { if let said { AccessibilityNotification.Announcement(said).post() } }
     }
 
-    private var said: AttributedString? {
+    private var said: String? {
         guard !app.agent.isWorking, !app.conversation.isOn, !app.agent.needsPermission else { return nil }
-        let words = (app.agent.problem ?? app.agent.reply).withoutSessionLinks
-        guard !words.isEmpty else { return nil }
-        // Without the marks for bold and the like.
-        return (try? AttributedString(markdown: words, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(words)
+        let words = app.agent.problem ?? app.agent.reply.spoken
+        return words.isEmpty ? nil : words
     }
 }
 

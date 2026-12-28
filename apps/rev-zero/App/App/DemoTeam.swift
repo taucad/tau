@@ -260,7 +260,7 @@ enum DemoTeam {
         func prepare(_ titles: String..., answer: String) {
             script[""] = [says(titles.map { start(.thread, $0, "Work out the \($0.lowercased()) of the box and say what you chose.") } + [wait]), says(answer)]
         }
-        script = ["Feet": [says("Four round feet, 12 mm across and 5 mm tall.")]]
+        script = ["Feet": [says(view == "threads-table" ? table : "Four round feet, 12 mm across and 5 mm tall.")]]
         prepare("Feet", answer: "The box stands on four round feet.")
         try await play("Give it feet. They should be round and wide enough that the box stands still on a table that is not quite even, low enough that nothing rolls under it, and they must not scratch the wood. Four of them, one near each corner, and leave the middle of the floor free so that I can stick a label there. Use the same radius as the corners of the box if that works.", in: app)
         if let feet = app.agent.team?.threads.first { app.agent.team?.resolve(feet.id) }
@@ -322,7 +322,7 @@ enum DemoTeam {
         case "threads-work":
             app.drawer = team.members.first { $0.title == "Base" }?.chat.lazy.compactMap(\.work).first.map(SessionDrawer.work)
         case "threads-base": open("Base")
-        case "threads-resolved": open("Feet")
+        case "threads-resolved", "threads-table": open("Feet")
         case "threads-several": app.drawer = (app.document?.project.chat.last?.work?.passed ?? app.agent.log?.passed).flatMap { app.agent.team?.once($0) }.map(SessionDrawer.passed)
         default: break
         }
@@ -330,6 +330,16 @@ enum DemoTeam {
         Ruler.report()
         print("demo ready: \(view)") // lint: allow read by CI
     }
+
+    /// Its first column has names of sessions, which can be opened.
+    private static let table = """
+        The feet touch these parts:
+
+        | Session | What it makes | Gap |
+        |---|---|--:|
+        | [Base](#2) | the floor that the feet stand under | 0 mm |
+        | [The lid](#3) | nothing here | 40.5 mm |
+        """
 
     /// How things stand, as the instructions ask for it. The last name is of a session that does not exist.
     private static let status = """

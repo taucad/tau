@@ -290,6 +290,8 @@ In Rev0:
 - [A question](#questions) is a card of its own, in the session that asks and in the main conversation.
 - A session that is named in an answer is a small label in the assistant's own words, and a tap opens it. A name that belongs to no session stays plain words.
 - An answer with headings has a bubble for each, so that "Done", "Still working" and "Needs you" are seen before they are read. In a list the words stand in line and the marks beside them.
+- Answers are read as Markdown by the system, and `SaidWords` draws all that a model commonly writes: tables, lists in lists, numbers, boxes to tick, quotes, code, lines across, links and words that are struck out. No sign of it is ever seen, also while the answer is still coming in (D235).
+- [A table](#where-things-stand) keeps its short columns whole and breaks the lines of the long ones. One that is still too wide moves under a finger, to the edge of its bubble. VoiceOver hears a row at a time, each value with the name of its column.
 - What is written in one session and not sent waits there while the person looks at another.
 
 ### Questions
@@ -321,6 +323,7 @@ In Rev0:
 | An answer to tap lines up with its question              | A card's words are 20 inside it. An answer lies 4 inside, with corners of 22 and its words 16 further |
 | A row that goes on looks as if it did                    | Pictures are 80, or a little more or less so that the last one in sight is cut near its middle        |
 | Done and going on line up                                | One square of 20 for every mark, and the words 8 from it (`Marked`)                                   |
+| A number in a table is never broken                      | Only the widest columns give way, none below its longest word (`table.rs`). 16 between columns        |
 | Folding is worth a tap                                   | Six lines of the person's words, four of a message between sessions, and at least two more            |
 
 In CI every photographed conversation is measured on screen, and the job fails when a part stands elsewhere (`App/App/Ruler.swift`).

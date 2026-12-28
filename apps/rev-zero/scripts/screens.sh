@@ -159,6 +159,18 @@ said() {
     offer) grep -q '^offer: opened Twisted vase, nothing else goes on$' "$log" ;;
     # A thread is in every place where it can stand.
     threads-*) grep -Fxq 'threads: Waiting on you: Lid; Working: Clasp; Idle: Base; Resolved: Feet; Memory: Wall and floor' "$log" ;;
+    # What was read in an answer: its bubbles, and in each the blocks with their depth and mark.
+    formatting | formatting-lists | formatting-wide)
+      grep '^said' "$log" || true
+      local line lines
+      case "$1" in
+        formatting) lines=('said 0: [0 141] [0 table3x6]' 'said 1: # Changed from before [1• 31]' 'said first: The steering wheel has no slider of its own. It follows Steering at exactly 20 to 1, so ±18° at the road wheels gives one full turn each way.') ;;
+        formatting-lists) lines=('said 0: # Print it [11. 43] [2• 19] [3◦ 22] [2• 19] [12. 14]' 'said 1: # Still to do [1done 13] [1open 12]' 'said 2: # Good to know [0 quote([0 30] [1• 14])] [0 rule] [0 46]') ;;
+        formatting-wide) lines=('said 0: [0 table7x2] [0 code3]') ;;
+      esac
+      for line in "${lines[@]}"; do grep -Fxq "$line" "$log" || { echo "$1: not read: $line"; return 1; }; done
+      grep -Eq '^said: 0 of [0-9]+ beginnings' "$log"
+      ;;
     # The core's table of sizes, which the proofs rest on, is the system's.
     styles)
       grep '^styles: ' "$log" || true
@@ -289,6 +301,14 @@ if wants phone; then
   views light composer-pictures threads-status threads-draft
   shape= prefix=
 fi
+# Tables, lists and all else that an answer can have in it, also in a session and before all of it is there.
+if wants phone; then
+  views light formatting formatting-lists formatting-wide formatting-half threads-table
+  shape=sideways prefix=sideways-
+  views light formatting-wide
+  shape= prefix=
+fi
+if wants dark; then views dark formatting formatting-lists formatting-wide; fi
 # Every style of text on every surface.
 if wants phone; then views light styles styles-more; fi
 if wants dark; then views dark styles styles-more; fi
@@ -297,6 +317,7 @@ if wants text; then
   xcrun simctl ui "$device" content_size accessibility-extra-large
   prefix=large-text-
   views light styles
+  views light formatting formatting-lists formatting-wide
   views light welcome projects examples model composer models quick command away offer reply-parameters talk-working working-conversation working-typing working-waiting follow parameters parts alone-parts conversation settings settings-usage project-setup permission credit no-credit teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved "${downloads[@]}"
   views light composer-pictures threads-asked threads-status threads-behind threads-messages threads-message threads-draft
   views light questions-open questions-answered questions-own
@@ -438,7 +459,7 @@ if wants ipad; then
   views light kernels reply-parameters parameters parts conversation settings settings-usage settings-assistant settings-models project-setup permission credit "${downloads[@]}" assembly-parts alone-parts room room-parameters sidebar sidebar-conversation teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved threads-working
   views light composer-pictures threads-asked threads-status threads-behind threads-messages threads-message threads-draft
   views light questions-open questions-answered questions-own
-  views light projects-working
+  views light projects-working formatting formatting-wide
   views dark projects sidebar
   # Beside another app: with room for one column, and as narrow as a phone.
   shape=678x900 prefix=ipad-678-

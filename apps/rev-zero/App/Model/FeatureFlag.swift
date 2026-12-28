@@ -18,7 +18,7 @@ enum FeatureFlag: String, CaseIterable, Identifiable {
         switch self {
         case .debugging: "Adds a zip of the whole project to each project’s settings. With it, whoever looks into a fault can open the same model."
         case .fastRoom: "Shows your model in the room at up to 120 pictures a second, on a screen that has them. It counts from the next time you open the room."
-        case .github: "Adds a page to these settings where you connect GitHub and see your repositories. Rev0 cannot open one yet."
+        case .github: "Adds a page to these settings where you connect GitHub and open models from your repositories. You send changes back from the project’s settings."
         case .signatures: "Adds a page to the settings with the keys this device can sign your projects with. Nothing is signed yet."
         }
     }

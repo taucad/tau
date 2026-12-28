@@ -102,6 +102,8 @@ The step does not need to be told how a build ended. When a mesh cannot be made,
 
 The viewer, the room and the pictures all read a `Build`. `core/src/scene_draw.rs` makes one from the shapes that the items draw, each where its item stands. The parts of every item but the first have its name in front, because the app finds a part by its name. Only the first item has handles so far: a handle names a value, and does not say whose.
 
+A thing can be given a finish of its own (`SceneTrait::Finish`): a colour, how metallic and how rough. It covers every part of the thing, builds nothing and is one step of Undo. A number outside 0 to 1 is refused and not pulled to the nearest end, because whoever sent it meant something else. A picture on a finish is drawn and exported already, but cannot be given yet.
+
 ## D135: What another program did to the plain files comes in as a change
 
 The design lets the log win whenever the plain files differ from it. But a person can go back to an older version of the app, which knows only the plain files, and work there. Their changes would be gone without a word after the next update. So the scene keeps a list of what it last wrote to the plain files. When a project is opened and they differ from that list, the differences land as one change that Undo takes back. While they are being written there is no such list, so half a copy is never taken for somebody's change.

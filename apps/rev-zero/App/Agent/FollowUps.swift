@@ -3,8 +3,8 @@ import RevZeroCore
 
 nonisolated extension ChatEntry {
     /// What the person sent.
-    init(_ words: String, with pictures: [Attachment], staysHere: Bool? = nil) {
-        self.init(role: .person, text: words, pictures: pictures.isEmpty ? nil : pictures.count, shown: pictures.isEmpty ? nil : pictures.map(\.id), staysHere: staysHere)
+    init(_ words: String, with pictures: [Attachment], staysHere: Bool? = nil, answers: ChatEntry.ID? = nil) {
+        self.init(role: .person, text: words, pictures: pictures.isEmpty ? nil : pictures.count, shown: pictures.isEmpty ? nil : pictures.map(\.id), staysHere: staysHere, answers: answers)
     }
 }
 
@@ -13,6 +13,8 @@ nonisolated struct FollowUp: Identifiable, Equatable {
     let id = UUID()
     let words: String
     let pictures: [Attachment]
+    /// The question it answers with a tap.
+    var answers: ChatEntry.ID?
     /// The project's agents have it, and read it when their coordinator is next asked. It cannot be taken back.
     var isHanded = false
 

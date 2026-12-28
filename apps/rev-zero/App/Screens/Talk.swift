@@ -110,6 +110,7 @@ struct Talk<Now: View>: View {
     @ViewBuilder private func view(of part: TalkPart) -> some View {
         switch part.content {
         case .words(let entry): words(entry)
+        case .question(let entry, let place): QuestionCard(entry: entry, team: team, place: place)
         case .answer(let words):
             VStack(alignment: .leading, spacing: Theme.talk.within) {
                 let groups = SaidGroup.all(in: words.withoutHalfLink)
@@ -128,7 +129,6 @@ struct Talk<Now: View>: View {
         case .messages(let passed): if let team { MessagesLine(team: team, passed: passed) }
         case .work(let log): WorkLine(log: log)
         case .tasks(let tasks, let isMoving): TasksCard(tasks: tasks, isMoving: isMoving)
-        case .choices(let choices, let id): Choices(choices: choices) { team?.say($0, to: id) }
         case .note(let words): Text(words).quietLine()
         case .now: now()
         case .waiting(let message): WaitingMessage(message: message)

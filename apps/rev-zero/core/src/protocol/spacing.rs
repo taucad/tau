@@ -46,6 +46,11 @@ pub const ARC_HEIGHT: u32 = SESSIONS_NEAR / 2 - ARC_FREE;
 
 /// The card to write in, and a card of the conversation.
 pub const CARD_RADIUS: u32 = 26;
+/// From the edge of a card of the conversation to its words.
+pub const CARD_SIDE: u32 = 20;
+/// An answer that can be tapped lies this far inside its card, and its corners follow those of the card.
+pub const OPTION_INSET: u32 = 4;
+pub const OPTION_RADIUS: u32 = CARD_RADIUS - OPTION_INSET;
 /// A picture in the card to write in stands this far from its edge, and its corners follow those of the card.
 pub const PICTURE_INSET: u32 = 8;
 pub const PICTURE_RADIUS: u32 = CARD_RADIUS - PICTURE_INSET;
@@ -91,6 +96,8 @@ const _: () = assert!(LINE_AIR * 2 + 18 <= TARGET);
 const _: () = assert!(BUBBLE_TOP * 2 + 20 >= BUBBLE_RADIUS * 2);
 // The words of a card start no further out than its corners allow.
 const _: () = assert!(PICTURE_INSET < CARD_RADIUS);
+// The words of an answer to tap stand below those of the question, and one of a single line has round ends.
+const _: () = assert!(OPTION_INSET + BUBBLE_SIDE == CARD_SIDE && OPTION_RADIUS * 2 == TARGET);
 const _: () = assert!(WITHIN < NEXT && NEXT < APART);
 // There is room for a mark such as "10." before the words of a list.
 const _: () = assert!(LIST_WORDS >= NEXT);
@@ -229,6 +236,9 @@ pub struct Spacing {
     pub arc_words: f64,
     pub arc_free: f64,
     pub card_radius: f64,
+    pub card_side: f64,
+    pub option_inset: f64,
+    pub option_radius: f64,
     pub picture_inset: f64,
     pub picture_radius: f64,
     pub picture_gap: f64,
@@ -264,6 +274,9 @@ pub fn spacing() -> Spacing {
         arc_words: ARC_WORDS.into(),
         arc_free: ARC_FREE.into(),
         card_radius: CARD_RADIUS.into(),
+        card_side: CARD_SIDE.into(),
+        option_inset: OPTION_INSET.into(),
+        option_radius: OPTION_RADIUS.into(),
         picture_inset: PICTURE_INSET.into(),
         picture_radius: PICTURE_RADIUS.into(),
         picture_gap: PICTURE_GAP.into(),

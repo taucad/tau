@@ -6,6 +6,8 @@ import RevZeroCore
 nonisolated struct TalkPart: Identifiable {
     enum Content {
         case words(ChatEntry)
+        /// A question, in the conversation with this number.
+        case question(ChatEntry, UInt32)
         /// An answer that is still being given.
         case answer(String)
         /// The pictures that went with a message, by name.
@@ -21,8 +23,6 @@ nonisolated struct TalkPart: Identifiable {
         case work(WorkLog)
         /// The list of tasks of a session. `isMoving` while it is at work on them.
         case tasks([SessionTask], isMoving: Bool)
-        /// What the person can answer with a tap, in the session with this number.
-        case choices([ChatEntry.Choice], UInt32)
         case note(String)
         /// What goes on. The screen says it in its own way.
         case now
@@ -30,7 +30,7 @@ nonisolated struct TalkPart: Identifiable {
     }
 
     /// Where it stands in its message. Not a number, which would change when something comes before it.
-    enum Place { case note, pictures, workBefore, above, words, origin, below, workAfter, messages, tasks, choices, now }
+    enum Place { case note, pictures, workBefore, above, words, origin, below, workAfter, messages, tasks, now }
 
     struct ID: Hashable {
         let message: UUID
@@ -53,7 +53,7 @@ nonisolated struct TalkPart: Identifiable {
         case .words, .answer, .pictures, .pictureCount, .waiting: isPersons ? .person : .answer
         case .sessions, .forwarded: .sessions
         case .messages, .work, .note: .line
-        case .now, .tasks, .choices: .card
+        case .now, .question, .tasks: .card
         }
     }
 
@@ -79,7 +79,7 @@ extension [TalkPart] {
         }
         let isPersons = entry.role == .person
         let passed = (entry.work?.passed ?? []) + (unnamed ?? [])
-        let traffic = (isPersons ? team?.traffic(passed, of: place) : team?.traffic(passed, of: place, saying: entry.text, after: heard ?? [])) ?? Traffic()
+        let traffic = (isPersons || entry.asks != nil ? team?.traffic(passed, of: place) : team?.traffic(passed, of: place, saying: entry.text, after: heard ?? [])) ?? Traffic()
         var parts: [TalkPart] = []
         func add(_ place: TalkPart.Place, _ content: TalkPart.Content, atPersons: Bool = false) {
             parts.append(TalkPart(id: .init(message: entry.id, place: place), content: content, isPersons: atPersons))
@@ -87,7 +87,8 @@ extension [TalkPart] {
         let work = entry.work.flatMap { $0.steps.isEmpty ? nil : $0 }
         if isPersons {
             if let shown = entry.shown { add(.pictures, .pictures(shown), atPersons: true) } else if let count = entry.pictures { add(.pictures, .pictureCount(count), atPersons: true) }
-            add(.words, .words(entry), atPersons: true)
+            // The card of the question shows an answer that was tapped.
+            if entry.answers == nil { add(.words, .words(entry), atPersons: true) }
             if let origin = entry.forwarded { add(.origin, .forwarded(origin), atPersons: true) }
             if case let all = traffic.from + traffic.to, !all.isEmpty { add(.below, .sessions(all, .below), atPersons: true) }
             if let work { add(.workAfter, .work(work)) }
@@ -96,7 +97,7 @@ extension [TalkPart] {
             if let work { add(.workBefore, .work(work)) }
             parts += list
             if !traffic.from.isEmpty { add(.above, .sessions(traffic.from, .above)) }
-            add(.words, .words(entry))
+            add(.words, entry.question != nil || entry.asks != nil ? .question(entry, place) : .words(entry))
             if !traffic.to.isEmpty { add(.below, .sessions(traffic.to, .below)) }
         }
         if !traffic.beside.isEmpty { add(.messages, .messages(traffic.beside)) }

@@ -90,6 +90,22 @@ enum Demo {
         print("demo ready: \(view ?? "")") // lint: allow read by CI
     }
 
+    /// Tau's own repository, which anybody may read, and a model in it.
+    private static let repository = GitHub.Repository(id: 911_881_422, name: "tau", owner: "taucad", isPrivate: false, offer: .change, connection: "one")
+    private static let vase = "libs/tau-examples/src/kernels/openscad/fluted-vase"
+
+    /// The way a tap in the list goes: look for models, pick one and open it as a project.
+    private static func openFromRepository(in app: AppModel) async throws {
+        await app.gitHubProjects.open(repository, in: app)
+        if let choice = app.gitHubProjects.choice, let model = choice.models.first(where: { $0.folder == vase }) {
+            await app.gitHubProjects.open(model, from: choice, in: app)
+        }
+        await app.document?.settled()
+        let source = app.document?.project.source
+        print("repository: \(app.gitHubProjects.problem ?? "opened \(app.document?.project.name ?? "nothing") from \(source?.main.name ?? "nowhere"), \(app.document?.scene == nil ? "not built" : "built")")") // lint: allow read by CI
+        print("demo ready: repository") // lint: allow read by CI
+    }
+
     static func run(in app: AppModel) async {
         guard let view else { return }
         await takeShape()
@@ -155,6 +171,7 @@ enum Demo {
                 try await showShared(in: app)
                 return print("demo ready: vase-shared") // lint: allow read by CI
             }
+            if view == "repository" { return try await openFromRepository(in: app) }
             if view.hasPrefix("link") { return try await openLink(in: app) }
             if view == "samples" { return try await openEach(in: app) }
             if view == "library" { return try await showLibrary(in: app) }
@@ -195,6 +212,7 @@ enum Demo {
             if view == "glide" { return try await Glides.run(in: app) }
             if view == "build" { return try await buildAssembly(in: app) }
             if view == "team" { return try await DemoTeam.run(in: app) }
+            if view.hasPrefix("questions-") { return try await DemoTeam.showQuestions(view, in: app) }
             if view.hasPrefix("threads-") { return try await DemoTeam.show(view, in: app) }
             if ["projects", "sidebar", "preview", "tapped"].contains(where: view.hasPrefix) { try await fillList(in: app) }
             if view == "room-check" { return try await standInRoom(in: app) }
@@ -325,11 +343,17 @@ enum Demo {
             case "quick": try await change(in: app)
             case "away": try await goAway(in: app)
             case "command": try await command(in: app)
-            case "settings", "settings-usage", "settings-assistant", "settings-models", "settings-account", "settings-privacy", "settings-about", "settings-flags", "settings-signatures", "settings-github", "settings-github-new":
+            case "settings", "settings-usage", "settings-assistant", "settings-models", "settings-account", "settings-privacy", "settings-about", "settings-flags", "settings-signatures", "settings-github", "settings-github-new", "settings-github-models":
                 await app.close()
                 if view == "settings-signatures" { try await sign(in: app) }
                 app.settingsPage = SettingsPage(rawValue: String(view.dropFirst("settings-".count).prefix { $0 != "-" }))
                 app.showsSettings = true
+                if view == "settings-github-models" {
+                    try await Task.sleep(for: .seconds(1))
+                    await app.gitHubProjects.open(repository, in: app)
+                    print("models: \(app.gitHubProjects.problem ?? "\(app.gitHubProjects.choice?.models.contains { $0.folder == vase } == true ? "found" : "missed") the vase")") // lint: allow read by CI
+                    try await Task.sleep(for: .seconds(1))
+                }
             case "project-general", "project-setup", "project-usage":
                 guard let id = app.document?.id else { break }
                 await app.note(id) { $0.instructions = "It stands on a shelf 90 mm deep, so keep it shallow. Round every edge that a hand touches." }
@@ -352,6 +376,16 @@ enum Demo {
                         let words = [body.instructions.suffix(400), body.conversation[0].text.prefix(400)].joined(separator: " ")
                         print("device \(cut): \(words.replacing("\n", with: " "))") // lint: allow read by CI
                     }
+                }
+                app.projectInSettings = app.project(id)
+                try await Task.sleep(for: .seconds(1))
+            case "project-github":
+                guard let id = app.document?.id else { break }
+                await app.note(id) {
+                    $0.source = GitHubSource(
+                        repository: 11, owner: "ada", name: "pencil-pots", connection: "one", login: "ada", canChange: true, folder: "", entry: $0.start, version: "",
+                        main: GitHubSource.Stand(name: "main", version: ""), own: GitHubSource.Stand(name: "rev0/pencil-pot", version: "")
+                    )
                 }
                 app.projectInSettings = app.project(id)
                 try await Task.sleep(for: .seconds(1))
@@ -716,7 +750,7 @@ enum Demo {
     // MARK: - The feedback loop
 
     /// Replies to play instead of asking the gateway, so the whole loop runs where nobody is signed in.
-    private static var script: [Reply] = []
+    static var script: [Reply] = []
     /// Long enough to be cut short on its card.
     private static let answer = """
     Print it standing up, as it is on the screen, with no supports. Use a 0.2 mm layer and three walls. The cup is the \
@@ -1035,7 +1069,7 @@ enum Demo {
 
     /// Tau's books in the form Tau sends them, for the pages that show them. Nobody is signed in here.
     static func answer(to path: String, _ query: [String: String]) -> JSONValue? {
-        if view?.hasPrefix("settings-github") == true { return gitHub(path, query) }
+        if view?.hasPrefix("settings-github") == true || view == "repository" { return gitHub(path, query) }
         guard view == "settings-usage" || view == "project-usage" else { return nil }
         func model(_ id: String, _ name: String, _ atoms: String) -> JSONValue {
             ["modelId": .string(id), "modelDisplayName": .string(name), "netUsedCreditAtoms": .string(atoms), "eventCount": "9"]
@@ -1080,6 +1114,8 @@ enum Demo {
             ]
         }
         switch path {
+        // Without one GitHub is asked as anybody may.
+        case "v1/github/connections/one/token": return ["accessToken": .null]
         case "v1/github/connections": return view == "settings-github-new" ? [] : [["id": "one", "login": "ada"]]
         case "v1/github/installations":
             return ["totalCount": 2, "installations": [["id": 1, "suspended": false], ["id": 2, "suspended": false]]]

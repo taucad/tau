@@ -51,7 +51,7 @@ extension Team {
                 return (entry: entry, from: Forwarded(conversation: copy.session.id, title: copy.session.title, entry: entry.id))
             }
         } else {
-            written = (member.id == 0 ? conversation : member.chat).filter { $0.role == .person && $0.author == nil && $0.staysHere != true }
+            written = (member.id == 0 ? conversation : member.chat).filter { $0.role == .person && $0.author == nil && $0.asks == nil && $0.staysHere != true }
                 .map { (entry: $0, from: $0.forwarded ?? Forwarded(conversation: member.id, title: member.id == 0 ? "" : member.title, entry: $0.id)) }
         }
         guard !written.isEmpty else { return nil }
